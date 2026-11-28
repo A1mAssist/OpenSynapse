@@ -7,6 +7,22 @@ namespace OpenSynapse.App.Views;
 
 public sealed partial class LightingStudioPage
 {
+    private void StudioHeaderSizeChanged(object sender, SizeChangedEventArgs e) => UpdateStudioHeaderLayout();
+
+    private void UpdateStudioHeaderLayout()
+    {
+        if (StudioHeader.ActualWidth <= 0 || StudioActions.Content is not FrameworkElement actions) return;
+        var available = new global::Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity);
+        actions.Measure(available);
+        StudioHeading.Measure(available);
+        var narrow = StudioHeader.ActualWidth < StudioHeading.DesiredSize.Width + actions.DesiredSize.Width + 16;
+        StudioHeader.RowSpacing = narrow ? 12 : 0;
+        Grid.SetRow(StudioActions, narrow ? 1 : 0);
+        Grid.SetColumn(StudioActions, narrow ? 0 : 1);
+        Grid.SetColumnSpan(StudioActions, narrow ? 2 : 1);
+        Grid.SetColumnSpan(StudioHeading, narrow ? 2 : 1);
+    }
+
     private void SetIconButtonLabels()
     {
         SetButtonLabel(ZoomOutButton, "LightingStudioZoomOut", tooltip: true);
@@ -16,9 +32,8 @@ public sealed partial class LightingStudioPage
         SetButtonLabel(UndoButton, "LightingStudioUndo", tooltip: true);
         SetButtonLabel(RedoButton, "LightingStudioRedo", tooltip: true);
 
-        SetButtonLabel(ApplyButton, "LightingStudioApply");
         SetButtonLabel(OutputScopeButton, "LightingStudioOutputScope", tooltip: true);
-        SetButtonLabel(StopButton, "LightingStudioStop");
+        SetButtonLabel(StopButton, "StudioRestoreLighting");
         SetButtonLabel(AddLayerButton, "LightingStudioAdd");
         SetButtonLabel(DuplicateLayerButton, "LightingStudioDuplicate");
         SetButtonLabel(RemoveLayerButton, "LightingStudioRemove");
@@ -82,6 +97,9 @@ public sealed partial class LightingStudioPage
         var editing = _viewModel?.IsEditing == true;
         var visibility = editing ? Visibility.Visible : Visibility.Collapsed;
         ProjectExpander.Visibility = visibility;
+        StudioSubtitle.Visibility = editing ? Visibility.Collapsed : Visibility.Visible;
+        SelectedDevicePreview.Visibility = editing ? Visibility.Collapsed : Visibility.Visible;
+        PendingOutputSummary.Visibility = editing ? Visibility.Collapsed : Visibility.Visible;
         LayerPanel.Visibility = visibility;
         DocumentPanel.Visibility = visibility;
         ToolPicker.Visibility = visibility;
@@ -90,8 +108,9 @@ public sealed partial class LightingStudioPage
         InspectorToggleButton.Visibility = visibility;
         InspectorSeparator.Visibility = visibility;
         SelectionActions.Visibility = visibility;
-        InspectorPanel.Visibility = visibility;
+        SetInspectorVisible(editing);
         ScenePanel.Visibility = editing ? Visibility.Collapsed : Visibility.Visible;
+        UpdateStudioHeaderLayout();
         AutomationProperties.SetName(
             EditButton,
             _viewModel?.EditButtonText ?? AppStrings.Text("LightingStudioEdit"));
@@ -117,11 +136,12 @@ public sealed partial class LightingStudioPage
     private void UpdatePlayButton()
     {
         var playing = _viewModel?.IsPlaying == true;
-        var label = AppStrings.Text(playing ? "LightingStudioPause" : "LightingStudioPlay");
+        var label = AppStrings.Text(playing ? "StudioPausePreview" : "StudioPreview");
         PlayButtonIcon.Glyph = playing ? "\uE103" : "\uE102";
         PlayButtonLabel.Text = label;
         AutomationProperties.SetName(PlayButton, label);
         PlayButton.HorizontalContentAlignment = HorizontalAlignment.Center;
+        UpdateStudioHeaderLayout();
     }
 
     private async void ApplyClick(object sender, RoutedEventArgs e)

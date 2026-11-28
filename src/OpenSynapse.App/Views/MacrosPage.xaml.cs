@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using OpenSynapse.App.ViewModels;
+using OpenSynapse.Core.Macros;
 using Windows.Storage.Pickers;
 
 namespace OpenSynapse.App.Views;
@@ -12,7 +13,7 @@ public sealed partial class MacrosPage : UserControl
     internal event EventHandler? OpenEditorRequested;
 
     private MainViewModel ViewModel => (MainViewModel)DataContext;
-    private CancellationToken Lifetime => Host.LifetimeToken;
+    private CancellationToken Lifetime => Host?.LifetimeToken ?? default;
 
     public MacrosPage() => InitializeComponent();
 
@@ -162,8 +163,53 @@ public sealed partial class MacrosPage : UserControl
         }
     }
 
-    private void ManageMacroBindingClick(object sender, RoutedEventArgs e) =>
-        Host.RequestNavigation("devices");
+    internal List<(object Device, string Name, MacroSoftwareBinding Binding)> FindMacroBindingTargets(IEnumerable<MacroSoftwareBinding> bindings)
+    {
+        var targets = new List<(object Device, string Name, MacroSoftwareBinding Binding)>();
+        foreach (var binding in bindings)
+        {
+            void Add(object device, string name, ushort productId, string instanceId)
+            {
+                if (productId == binding.ProductId &&
+                    (string.IsNullOrWhiteSpace(binding.InstanceId) ||
+                     StringComparer.OrdinalIgnoreCase.Equals(binding.InstanceId, instanceId)) &&
+                    !targets.Any(target => ReferenceEquals(target.Device, device) &&
+                        target.Binding.Layer == binding.Layer && target.Binding.ButtonId == binding.ButtonId))
+                    targets.Add((device, name, binding));
+            }
+            foreach (var device in ViewModel.RazerHid.Devices)
+                Add(device, device.Name, device.Connection.Definition.ProductId, device.Connection.InstanceId);
+            foreach (var device in ViewModel.Accessories.KeyboardDevices)
+                Add(device, device.Name, device.Connection.DisplayProductId, device.Connection.DevicePath);
+            foreach (var device in ViewModel.BleDevices)
+                Add(device, device.Name, device.Device.ProductId, device.Device.Id);
+            foreach (var device in ViewModel.Devices.Where(device => device.ProtocolFamily == OpenSynapse.Core.Devices.DeviceProtocolFamilies.Viper))
+                Add(device, device.Name, device.ProductId, device.Id);
+        }
+        return targets;
+    }
+
+    private void ManageMacroBindingClick(object sender, RoutedEventArgs e)
+    {
+        var targets = FindMacroBindingTargets(ViewModel.Macros.SelectedMacro?.Definition.AllTriggers
+            .Select(trigger => trigger.SoftwareBinding).OfType<MacroSoftwareBinding>() ?? []);
+        if (targets.Count == 1)
+        {
+            Host.RequestDeviceNavigation(targets[0].Device, targets[0].Binding);
+            return;
+        }
+        if (targets.Count == 0) { Host.RequestNavigation("devices"); return; }
+        var menu = new MenuFlyout();
+        foreach (var target in targets)
+        {
+            var item = new MenuFlyoutItem { Text = AppStrings.FormatText("MacroBindingTarget",
+                target.Name, target.Binding.ButtonId,
+                target.Binding.Layer == 0 ? AppStrings.Text("RazerMappingLayerNormal") : "HyperShift") };
+            item.Click += (_, _) => Host.RequestDeviceNavigation(target.Device, target.Binding);
+            menu.Items.Add(item);
+        }
+        menu.ShowAt((FrameworkElement)sender);
+    }
 
     private void OpenMacroEditorWindowClick(object sender, RoutedEventArgs e) =>
         OpenEditorRequested?.Invoke(this, EventArgs.Empty);

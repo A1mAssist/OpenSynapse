@@ -1,5 +1,6 @@
 using System.Globalization;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Data;
 using OpenSynapse.Core.Lighting;
@@ -16,7 +17,6 @@ public sealed partial class StudioEffectInspector
     {
         var box = new TextBox
         {
-            Header = AppStrings.Text("LightingStudioParamMediaSrc"),
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
         Bind(box, TextBox.TextProperty, nameof(StudioEffectParams.MediaSrc),
@@ -58,16 +58,19 @@ public sealed partial class StudioEffectInspector
             box.Text = file.Path;
         };
 
-        var row = new StackPanel { Spacing = 6 };
-        row.Children.Add(box);
-        row.Children.Add(browse);
-        return row;
+        var content = new Grid { ColumnSpacing = 8 };
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        content.Children.Add(box);
+        Grid.SetColumn(browse, 1);
+        content.Children.Add(browse);
+        return Rowed("LightingStudioParamMediaSrc", content);
     }
 
     private FrameworkElement BuildGenerateConfigRow()
     {
         var config = Normalize(StudioGenerateConfig.Parse(_parameters?.CurrentConfigJson));
-        var panel = new StackPanel { Spacing = 10 };
+        var panel = new StackPanel { Spacing = 8 };
         var history = StudioGeneratePresets.Read(_parameters?.EffectConfigListJson);
         var selected = history.Count == 0
             ? -1
@@ -104,13 +107,15 @@ public sealed partial class StudioEffectInspector
 
         var pattern = new ComboBox
         {
-            Header = AppStrings.Text("LightingStudioGeneratePattern"),
+            Header = CreateLabel(AppStrings.Text("LightingStudioGeneratePattern")),
             ItemsSource = Patterns,
             SelectedItem = config.Pattern.ToString(CultureInfo.InvariantCulture),
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
         var blend = CreateEnumPicker(config.Blend, value => Commit(current => current with { Blend = value }));
-        blend.Header = AppStrings.Text("LightingStudioGenerateBlend");
+        blend.Header = CreateLabel(AppStrings.Text("LightingStudioGenerateBlend"));
+        AutomationProperties.SetName(pattern, AppStrings.Text("LightingStudioGeneratePattern"));
+        AutomationProperties.SetName(blend, AppStrings.Text("LightingStudioGenerateBlend"));
         var spread = NumberField(AppStrings.Text("LightingStudioGenerateSpread"), config.PatternSpread, 1, 50, 0.1);
         var speed = NumberField(AppStrings.Text("LightingStudioGenerateSpeed"), config.PatternSpeed, -10, 10, 0.1);
 
@@ -167,11 +172,11 @@ public sealed partial class StudioEffectInspector
                 Commit(current => current with { Pattern = value });
             }
         };
-        panel.Children.Add(randomize);
         var historyHeader = new Grid { ColumnSpacing = 8 };
         historyHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         historyHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        historyHeader.Children.Add(CreateLabel(AppStrings.Text("LightingStudioGenerateHistory")));
+        historyHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        historyHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var position = CreateLabel(
             history.Count == 0
                 ? AppStrings.Text("LightingStudioGenerateHistoryEmpty")
@@ -179,16 +184,15 @@ public sealed partial class StudioEffectInspector
                     "LightingStudioGenerateHistoryPosition",
                     selected + 1,
                     history.Count));
-        Grid.SetColumn(position, 1);
+        position.VerticalAlignment = VerticalAlignment.Center;
         historyHeader.Children.Add(position);
+        Grid.SetColumn(previous, 1);
+        Grid.SetColumn(next, 2);
+        Grid.SetColumn(randomize, 3);
+        historyHeader.Children.Add(previous);
+        historyHeader.Children.Add(next);
+        historyHeader.Children.Add(randomize);
         panel.Children.Add(historyHeader);
-        panel.Children.Add(GridOf(2, previous, next));
-        panel.Children.Add(CreateLabel(AppStrings.Text("LightingStudioGenerateTransform")));
-        panel.Children.Add(GridOf(3, offsetX, offsetY, rotation, scaleX, scaleY));
-        panel.Children.Add(CreateLabel(AppStrings.Text("LightingStudioGenerateMirrorFlip")));
-        panel.Children.Add(GridOf(2, mirrorX, mirrorY, flipX, flipY));
-        panel.Children.Add(CreateLabel(AppStrings.Text("LightingStudioGeneratePatternSection")));
-        panel.Children.Add(GridOf(2, pattern, blend, spread, speed));
 
         var ai = new CheckBox
         {
@@ -196,10 +200,9 @@ public sealed partial class StudioEffectInspector
             IsChecked = false,
             IsEnabled = false,
         };
-        var color = new StackPanel { Spacing = 6 };
-        color.Children.Add(CreateLabel(AppStrings.Text("LightingStudioGenerateColorSource")));
-        color.Children.Add(ai);
-        panel.Children.Add(color);
+        panel.Children.Add(GridOf(5, offsetX, offsetY, rotation, scaleX, scaleY,
+            pattern, blend, spread, speed, Rowed("LightingStudioGenerateColorSource", ai)));
+        panel.Children.Add(GridOf(4, mirrorX, mirrorY, flipX, flipY));
         return panel;
     }
 
@@ -232,17 +235,22 @@ public sealed partial class StudioEffectInspector
         double value,
         double minimum,
         double maximum,
-        double step) => new()
+        double step)
     {
-        Header = header,
-        Minimum = minimum,
-        Maximum = maximum,
-        SmallChange = step,
-        LargeChange = step * 10,
-        SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact,
-        Value = double.IsFinite(value) ? Math.Clamp(value, minimum, maximum) : minimum,
-        HorizontalAlignment = HorizontalAlignment.Stretch,
-    };
+        var box = new NumberBox
+        {
+            Header = CreateLabel(header),
+            Minimum = minimum,
+            Maximum = maximum,
+            SmallChange = step,
+            LargeChange = step * 10,
+            SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact,
+            Value = double.IsFinite(value) ? Math.Clamp(value, minimum, maximum) : minimum,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        AutomationProperties.SetName(box, header);
+        return box;
+    }
 
     private static CheckBox Toggle(string label, bool value) => new()
     {

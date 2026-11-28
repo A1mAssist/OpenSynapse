@@ -35,6 +35,13 @@ public sealed partial class MainWindow
         }
 
         _pendingHelpTopic = topicId;
+        var returnPage = _currentPage;
+        var returnDevice = _displayedDeviceSource;
+        HelpPage.SetReturnToFeature(() =>
+        {
+            if (returnPage == "devices" && returnDevice is not null) RequestDeviceNavigation(returnDevice);
+            else RequestNavigation(returnPage);
+        });
         RequestNavigation("help");
     }
 }

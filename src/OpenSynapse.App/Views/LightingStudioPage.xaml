@@ -34,18 +34,20 @@
       <RowDefinition Height="*" />
     </Grid.RowDefinitions>
 
-    <Grid ColumnSpacing="16">
+    <Grid x:Name="StudioHeader" ColumnSpacing="16" RowSpacing="12" RowDefinitions="Auto,Auto" SizeChanged="StudioHeaderSizeChanged">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" />
         <ColumnDefinition Width="Auto" />
       </Grid.ColumnDefinitions>
-      <StackPanel Spacing="4">
+      <StackPanel x:Name="StudioHeading" Spacing="4">
         <TextBlock local:Localized.Uid="LightingStudioTitle"
                    FontSize="28" FontWeight="SemiBold" Foreground="{StaticResource DataBrush}" />
-        <TextBlock local:Localized.Uid="LightingStudioSubtitle" TextWrapping="Wrap"
+        <TextBlock x:Name="StudioSubtitle" local:Localized.Uid="LightingStudioSubtitle" TextWrapping="Wrap"
                    FontSize="13" Foreground="{StaticResource MutedBrush}" />
       </StackPanel>
-      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+      <ScrollViewer x:Name="StudioActions" Grid.Column="1" HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"
+                    VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" VerticalAlignment="Center">
+      <StackPanel Orientation="Horizontal" Spacing="8">
         <Button x:Name="EditButton" Click="ToggleEditClick" MinWidth="92"
                 Style="{StaticResource SecondaryButtonStyle}"
                 AutomationProperties.AutomationId="StudioEditButton">
@@ -54,28 +56,21 @@
             <TextBlock x:Name="EditButtonLabel" Text="{Binding EditButtonText}" />
           </StackPanel>
         </Button>
-        <Button x:Name="PresetEditorButton" Click="PresetEditorClick" MinWidth="112"
-                Style="{StaticResource SecondaryButtonStyle}"
-                AutomationProperties.AutomationId="StudioPresetEditorButton">
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <FontIcon Glyph="&#xE70F;" FontFamily="{StaticResource IconFontFamily}" FontSize="14" />
-            <TextBlock local:Localized.Uid="PresetEditorTitle" />
-          </StackPanel>
-        </Button>
-        <Button x:Name="PlayButton" Click="TogglePlayClick" MinWidth="104"
+        <Button x:Name="PlayButton" Click="TogglePlayClick"
                 Style="{StaticResource SecondaryButtonStyle}"
                 AutomationProperties.AutomationId="StudioPlayButton">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <FontIcon x:Name="PlayButtonIcon" Glyph="&#xE102;" FontFamily="{StaticResource IconFontFamily}" FontSize="14" />
-            <TextBlock x:Name="PlayButtonLabel" local:Localized.Uid="LightingStudioPlay" />
+            <TextBlock x:Name="PlayButtonLabel" />
           </StackPanel>
         </Button>
         <Button x:Name="ApplyButton" Click="ApplyClick" MinWidth="140" IsEnabled="{Binding CanApply}"
+                AutomationProperties.Name="{Binding ApplyButtonText}"
                 Style="{StaticResource PrimaryButtonStyle}"
                 AutomationProperties.AutomationId="StudioApplyButton">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <FontIcon Glyph="&#xE10B;" FontFamily="{StaticResource IconFontFamily}" FontSize="14" />
-            <TextBlock local:Localized.Uid="LightingStudioApply" />
+            <TextBlock Text="{Binding ApplyButtonText}" />
           </StackPanel>
         </Button>
         <DropDownButton x:Name="OutputScopeButton" MinWidth="34" MinHeight="34" Padding="8,0"
@@ -96,13 +91,18 @@
                 AutomationProperties.AutomationId="StudioStopButton">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <FontIcon Glyph="&#xE15B;" FontFamily="{StaticResource IconFontFamily}" FontSize="14" />
-            <TextBlock local:Localized.Uid="LightingStudioStop" />
+            <TextBlock local:Localized.Uid="StudioRestoreLighting" />
           </StackPanel>
         </Button>
       </StackPanel>
+      </ScrollViewer>
     </Grid>
 
-    <Grid Grid.Row="1" ColumnSpacing="16">
+    <Grid Grid.Row="1" ColumnSpacing="16" RowSpacing="12">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="*" />
+        <RowDefinition x:Name="InspectorRow" Height="0" />
+      </Grid.RowDefinitions>
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="248" />
         <ColumnDefinition Width="*" />
@@ -168,7 +168,7 @@
                     AutomationProperties.AutomationId="StudioDeviceSelector"
                     SelectedItem="{Binding SelectedDevice, Mode=TwoWay}"
                     HorizontalAlignment="Stretch" />
-          <Border Background="{StaticResource SurfaceBrush}" CornerRadius="10" Padding="10">
+          <Border x:Name="SelectedDevicePreview" Background="{StaticResource SurfaceBrush}" CornerRadius="10" Padding="10">
             <Grid ColumnSpacing="12" Height="68">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="84" />
@@ -385,6 +385,9 @@
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem local:Localized.Uid="LightingStudioImport" Click="ImportClick" />
                 <MenuFlyoutItem local:Localized.Uid="LightingStudioExport" Click="ExportChromaClick" />
+                <MenuFlyoutSeparator />
+                <MenuFlyoutItem local:Localized.Uid="PresetEditorTitle" Click="PresetEditorClick"
+                                AutomationProperties.AutomationId="StudioPresetEditorButton" />
               </MenuFlyout>
             </DropDownButton.Flyout>
           </DropDownButton>
@@ -403,14 +406,7 @@
         </Grid>
       </Grid>
 
-      <!-- Right: the canvas gets the width freed by the inspector dock below. -->
-      <Grid Grid.Column="1" RowSpacing="12">
-        <Grid.RowDefinitions>
-          <RowDefinition Height="*" />
-          <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
-
-        <Border Background="{StaticResource SurfaceBrush}" CornerRadius="12" Padding="0">
+        <Border Grid.Column="1" Background="{StaticResource SurfaceBrush}" CornerRadius="12" Padding="0">
           <Grid>
             <Grid.RowDefinitions>
               <RowDefinition Height="Auto" />
@@ -513,7 +509,7 @@
                 <Canvas x:Name="PreviewCanvas" Width="448" Height="196" />
               </Viewbox>
             </Grid>
-            <Grid Grid.Row="2" Padding="14,8,14,14" ColumnSpacing="12">
+            <Grid Grid.Row="2" Padding="14,6,14,8" ColumnSpacing="12">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -526,7 +522,7 @@
                            Visibility="{Binding NoPixelOutputVisibility}" />
                 <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap"
                            FontSize="12" Foreground="{StaticResource MutedBrush}" />
-                <TextBlock Text="{Binding PendingOutputSummary}" TextTrimming="CharacterEllipsis"
+                <TextBlock x:Name="PendingOutputSummary" Text="{Binding PendingOutputSummary}" TextTrimming="CharacterEllipsis"
                            ToolTipService.ToolTip="{Binding PendingOutputSummary}"
                            AutomationProperties.AutomationId="StudioPendingOutputScope"
                            FontSize="12" Foreground="{StaticResource MutedBrush}" />
@@ -563,7 +559,7 @@
           </Grid>
         </Border>
 
-        <Border x:Name="InspectorPanel" Grid.Row="1" Background="{StaticResource SurfaceBrush}"
+        <Border x:Name="InspectorPanel" Grid.Row="1" Grid.ColumnSpan="2" Background="{StaticResource SurfaceBrush}"
                 CornerRadius="12" Padding="14,12" Visibility="Collapsed"
                 AutomationProperties.AutomationId="StudioInspectorPanel">
           <Grid RowSpacing="8">
@@ -571,38 +567,15 @@
               <RowDefinition Height="Auto" />
               <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <Grid ColumnSpacing="12">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-              </Grid.ColumnDefinitions>
-              <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <FontIcon Glyph="&#xE138;" FontFamily="{StaticResource IconFontFamily}"
-                          FontSize="16" Foreground="{StaticResource AccentBrush}"
-                          VerticalAlignment="Center" />
-                <TextBlock local:Localized.Uid="LightingStudioLayerProperties"
-                           FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource DataBrush}"
-                           VerticalAlignment="Center" />
-              </StackPanel>
-              <CheckBox Grid.Column="1" local:Localized.Uid="LightingStudioEnabled"
-                        IsChecked="{Binding SelectedLayer.Visible, Mode=TwoWay}"
-                        VerticalAlignment="Center" />
-            </Grid>
-            <Grid Grid.Row="1" Height="172" ColumnSpacing="16">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="2*" />
-                <ColumnDefinition Width="3*" />
-              </Grid.ColumnDefinitions>
-              <Grid RowSpacing="6" ColumnSpacing="10">
+              <Grid ColumnSpacing="12" VerticalAlignment="Top">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="*" />
                   <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                  <RowDefinition Height="Auto" />
-                  <RowDefinition Height="Auto" />
-                  <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
                 <StackPanel Spacing="3">
                   <TextBlock local:Localized.Uid="LightingStudioLayerNameLabel"
                              FontSize="11" Foreground="{StaticResource MutedBrush}" />
@@ -616,7 +589,7 @@
                             SelectedItem="{Binding SelectedRegionChoice, Mode=TwoWay}"
                             HorizontalAlignment="Stretch" MinHeight="30" />
                 </StackPanel>
-                <StackPanel Grid.Row="1" Spacing="3">
+                <StackPanel Grid.Column="2" Spacing="3">
                   <TextBlock local:Localized.Uid="LightingStudioEffect"
                              FontSize="11" Foreground="{StaticResource MutedBrush}" />
                   <ComboBox AutomationProperties.AutomationId="StudioEffectComboBox"
@@ -624,30 +597,29 @@
                             SelectedItem="{Binding SelectedEffectChoice, Mode=TwoWay}"
                             HorizontalAlignment="Stretch" MinHeight="30" />
                 </StackPanel>
-                <StackPanel Grid.Row="1" Grid.Column="1" Spacing="3">
+                <StackPanel Grid.Column="3" Spacing="3">
                   <TextBlock local:Localized.Uid="LightingStudioBlend"
                              FontSize="11" Foreground="{StaticResource MutedBrush}" />
-                  <ComboBox ItemsSource="{Binding BlendChoices}" DisplayMemberPath="Label"
+                  <ComboBox AutomationProperties.AutomationId="StudioBlendComboBox"
+                            ItemsSource="{Binding BlendChoices}" DisplayMemberPath="Label"
                             SelectedItem="{Binding SelectedBlendChoice, Mode=TwoWay}"
                             HorizontalAlignment="Stretch" MinHeight="30" />
                 </StackPanel>
-                <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Spacing="2">
+                <StackPanel Grid.Column="4" Spacing="3">
                   <TextBlock local:Localized.Uid="LightingStudioOpacity"
                              FontSize="11" Foreground="{StaticResource MutedBrush}" />
-                  <Slider Minimum="0" Maximum="100" StepFrequency="1"
+                  <Slider AutomationProperties.AutomationId="StudioOpacitySlider"
+                          Minimum="0" Maximum="100" StepFrequency="1"
                           Value="{Binding SelectedLayer.Opacity, Mode=TwoWay}"
-                          ValueChanged="InspectorValueChanged" Height="28" />
+                          ValueChanged="InspectorValueChanged" Height="32" />
                 </StackPanel>
+                <CheckBox Grid.Column="5" local:Localized.Uid="LightingStudioEnabled" MinWidth="72"
+                          IsChecked="{Binding SelectedLayer.Visible, Mode=TwoWay}"
+                          VerticalAlignment="Bottom" />
               </Grid>
-              <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto"
-                            VerticalScrollMode="Auto" HorizontalScrollMode="Disabled">
-                <views:StudioEffectInspector x:Name="Inspector" />
-              </ScrollViewer>
-            </Grid>
+            <views:StudioEffectInspector x:Name="Inspector" Grid.Row="1" />
           </Grid>
         </Border>
-
-      </Grid>
     </Grid>
   </Grid>
 </UserControl>

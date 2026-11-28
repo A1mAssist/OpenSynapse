@@ -2069,7 +2069,7 @@
   <data name="BladeHyperboostPowerSource" xml:space="preserve"><value>HyperBoost requires a power adapter whose wattage was confirmed. It is unavailable on battery, on a lower-wattage adapter, or while the adapter reading fails; connect the supplied adapter and try again.</value></data>
   <data name="BladeHyperboostCoolingPadLost" xml:space="preserve"><value>The cooling pad stopped answering, so HyperBoost was rolled back</value></data>
   <data name="AdvancedFeaturesTitle" xml:space="preserve"><value>Advanced features (danger)</value></data>
-  <data name="AdvancedFeaturesSettingDescription" xml:space="preserve"><value>Show GPU overclocking, CPU power limits, Curve Optimizer, and other direct-hardware settings on the Devices page.</value></data>
+  <data name="AdvancedFeaturesSettingDescription" xml:space="preserve"><value>Show GPU overclocking, CPU power limits, Curve Optimizer, and other direct-hardware settings on the Devices page, plus HID command scanning in Diagnostics.</value></data>
   <data name="BladeChargeLimitHelp" xml:space="preserve"><value>Set the charge level where the battery stops charging; around 80% helps battery life when mostly plugged in.</value></data>
   <data name="BladeCustomPerformanceHelp" xml:space="preserve"><value>Adjust CPU/GPU performance levels and maximum fan speed for the current profile.</value></data>
   <data name="BladeLightingHelp" xml:space="preserve"><value>Control keyboard lighting power, brightness, effect, and colors.</value></data>
@@ -5434,9 +5434,9 @@
   <data name="Help_profiles_device_rules_Keywords" xml:space="preserve"><value>profile rule device application program exe foreground automatic switch binding path rules</value></data>
   <data name="Help_profiles_device_rules_Intro" xml:space="preserve"><value>Each rule links a specific device, saved profile, and application executable path. When that app is foreground, the profile is applied to the linked device. This is not a single global active profile for all devices.</value></data>
   <data name="Help_profiles_device_rules_Before" xml:space="preserve"><value>Create the required profiles and confirm the mouse or keyboard appears in the bindable list; it currently offers supported mouse/keyboard connections only. Matching uses the real executable path, which may differ from a launcher or shortcut.</value></data>
-  <data name="Help_profiles_device_rules_Step1" xml:space="preserve"><value>Open Profiles and choose both the device and profile in the application-rule section. Devices with an entry can also use their Auto-switch by application section.</value></data>
-  <data name="Help_profiles_device_rules_Step2" xml:space="preserve"><value>Select the target executable from running applications, or browse to its actual .exe file, then add the binding. Choose device and profile before browsing.</value></data>
-  <data name="Help_profiles_device_rules_Step3" xml:space="preserve"><value>Inspect the rule's device, full path, profile name, and enabled state. Enable application switching as needed. Rebinding the same device/path updates the existing rule.</value></data>
+  <data name="Help_profiles_device_rules_Step1" xml:space="preserve"><value>Open Profiles → App switching. The device page’s Manage app switching link opens the same manager.</value></data>
+  <data name="Help_profiles_device_rules_Step2" xml:space="preserve"><value>Choose Add rule, select a running app or browse for its executable, then select a device and profile.</value></data>
+  <data name="Help_profiles_device_rules_Step3" xml:space="preserve"><value>Check the device, executable, profile and enabled state. The top switch applies to all devices; each rule can also be enabled or disabled separately.</value></data>
   <data name="Help_profiles_device_rules_Step4" xml:space="preserve"><value>Bring the target app to the foreground and check the applied status and device settings. Switch to an unmatched app and inspect restoration.</value></data>
   <data name="Help_profiles_device_rules_Step5" xml:space="preserve"><value>After an executable path or device instance changes, relink the actual executable and device. Remove or redirect referring rules before deleting a profile.</value></data>
   <data name="Help_profiles_device_rules_Check" xml:space="preserve"><value>The linked device should use the intended settings while the app is foreground. Other devices follow their own rules. Treat waiting, offline, missing-profile, and apply-failed states separately.</value></data>
@@ -5755,18 +5755,18 @@
   <data name="Help_profiles_create_backup_Title" xml:space="preserve"><value>Create and back up profiles</value></data>
   <data name="Help_profiles_create_backup_Summary" xml:space="preserve"><value>Create, clone, and rename profiles, back up before importing, and distinguish the profile library from other data.</value></data>
   <data name="Help_profiles_create_backup_Keywords" xml:space="preserve"><value>profile create new clone copy rename delete import export JSON backup migration</value></data>
-  <data name="Help_profiles_create_backup_Intro" xml:space="preserve"><value>Profiles manages reusable saved configurations. Create starts a new configuration; Clone builds on existing settings. Application rules then link configurations to devices and programs. Exporting the library is not a full application-data backup.</value></data>
-  <data name="Help_profiles_create_backup_Before" xml:space="preserve"><value>Stop macro recording/playback and save important edits. Import replaces the current profile document. Export the current library to a writable, recognizable location first.</value></data>
-  <data name="Help_profiles_create_backup_Step1" xml:space="preserve"><value>Open Profiles, enter a new name, and create it. To reuse settings, select the source profile, enter a new name, and choose Clone.</value></data>
-  <data name="Help_profiles_create_backup_Step2" xml:space="preserve"><value>Confirm the intended profile is selected, then check the editing target and save status on the relevant device page. Add a separate device/profile/exe rule for automatic switching.</value></data>
+  <data name="Help_profiles_create_backup_Intro" xml:space="preserve"><value>Browse saved settings in the library. Set as current explicitly activates a profile. New profiles copy the current settings unless you uncheck that option.</value></data>
+  <data name="Help_profiles_create_backup_Before" xml:space="preserve"><value>Save any macro or mapping edits first. Import adds profiles by default. Replacing profiles or restoring the library creates a backup first.</value></data>
+  <data name="Help_profiles_create_backup_Step1" xml:space="preserve"><value>Choose New profile and enter a name. Keep Start from current selected to copy settings, or uncheck it to start blank.</value></data>
+  <data name="Help_profiles_create_backup_Step2" xml:space="preserve"><value>Select a profile to inspect it. Use Set as current or Activate &amp; edit devices, then confirm the Settings save to label before editing.</value></data>
   <data name="Help_profiles_create_backup_Step3" xml:space="preserve"><value>Use Rename so references are updated with the name. Redirect device rules before deleting a referenced profile, and keep at least one profile.</value></data>
-  <data name="Help_profiles_create_backup_Step4" xml:space="preserve"><value>Export the complete profile document to JSON and wait for success. Give the backup a recognizable date or purpose in its filename.</value></data>
-  <data name="Help_profiles_create_backup_Step5" xml:space="preserve"><value>Import only after making a backup. Inspect the profile list, macros, and rule states afterward. Repair missing references; import is not an automatic merge.</value></data>
+  <data name="Help_profiles_create_backup_Step4" xml:space="preserve"><value>Use the selected profile’s menu to export it. To save all profiles and the shared macro library, choose Import &amp; backup → Back up all profiles.</value></data>
+  <data name="Help_profiles_create_backup_Step5" xml:space="preserve"><value>Import profiles previews incoming names and adds them, giving duplicates new names. Existing content is replaced only when you explicitly choose replacement or library restore.</value></data>
   <data name="Help_profiles_create_backup_Step6" xml:space="preserve"><value>For a full application migration, quit and separately copy %LOCALAPPDATA%\A1mAssist\OpenSynapse. Studio projects also have their own export flow.</value></data>
   <data name="Help_profiles_create_backup_Check" xml:space="preserve"><value>Created or cloned names should appear, and export should report success with a file. After import, check referenced profiles and whether their settings suit the current hardware.</value></data>
-  <data name="Help_profiles_create_backup_Note1" xml:space="preserve"><value>Profile import replaces the library and does not migrate every separate data file. Device application rules and Studio projects are stored separately. Recheck device identities and executable paths after migration.</value></data>
+  <data name="Help_profiles_create_backup_Note1" xml:space="preserve"><value>A full profile backup includes profiles and the shared macro library. App rules, application settings and Studio projects are separate; back up the local data directory for a full migration.</value></data>
   <data name="Help_profiles_create_backup_Faq1Q" xml:space="preserve"><value>Why does a new profile already show macros?</value></data>
-  <data name="Help_profiles_create_backup_Faq1A" xml:space="preserve"><value>New profiles seed available library macros for reuse without trigger bindings, so you do not need to rerecord them all.</value></data>
+  <data name="Help_profiles_create_backup_Faq1A" xml:space="preserve"><value>New profiles copy current settings and bindings by default. Blank profiles still have access to the shared macro library, without copied trigger bindings.</value></data>
   <data name="Help_profiles_create_backup_Faq2Q" xml:space="preserve"><value>Why can I not delete a profile?</value></data>
   <data name="Help_profiles_create_backup_Faq2A" xml:space="preserve"><value>It may be the last profile or still referenced by device rules. Keep another profile and redirect those references first.</value></data>
   <data name="Help_profiles_create_backup_Faq3Q" xml:space="preserve"><value>Does profile export restore Studio and all settings?</value></data>
@@ -5834,4 +5834,120 @@
   <data name="RazerKeypadDriverInUse" xml:space="preserve"><value>Another application is capturing this keypad. Exit Razer Synapse, then refresh.</value></data>
   <data name="RazerKeypadAmbiguousDevice" xml:space="preserve"><value>This legacy keypad cannot be uniquely identified. Connect only one device of this model, reconnect it, then refresh.</value></data>
   <data name="RazerMappingKeypadStickClick" xml:space="preserve"><value>Right stick press</value></data>
+  <data name="ProfileLibraryIntro.Text" xml:space="preserve"><value>Review your saved settings, then choose a profile to apply.</value></data>
+  <data name="ProfileNew.Content" xml:space="preserve"><value>New profile</value></data>
+  <data name="ProfileLibraryTab.Content" xml:space="preserve"><value>Library</value></data>
+  <data name="ProfileRulesTab.Content" xml:space="preserve"><value>App switching</value></data>
+  <data name="ProfileTransferMenu.Content" xml:space="preserve"><value>Import &amp; backup</value></data>
+  <data name="ProfileImport.Text" xml:space="preserve"><value>Import profiles…</value></data>
+  <data name="ProfileBackup.Text" xml:space="preserve"><value>Back up all profiles…</value></data>
+  <data name="ProfileRestore.Text" xml:space="preserve"><value>Restore library…</value></data>
+  <data name="ProfileCopy.Text" xml:space="preserve"><value>Duplicate</value></data>
+  <data name="ProfileRename.Text" xml:space="preserve"><value>Rename</value></data>
+  <data name="ProfileExportOne.Text" xml:space="preserve"><value>Export this profile…</value></data>
+  <data name="ProfileDelete.Text" xml:space="preserve"><value>Delete profile</value></data>
+  <data name="ProfileCurrentBadge.Text" xml:space="preserve"><value>Current</value></data>
+  <data name="ProfileContentsHint.Text" xml:space="preserve"><value>Saved settings. Browsing does not change your devices.</value></data>
+  <data name="ProfileActivate.Content" xml:space="preserve"><value>Set as current</value></data>
+  <data name="ProfileEditDevices.Content" xml:space="preserve"><value>Activate &amp; edit devices</value></data>
+  <data name="ProfileRetry.Content" xml:space="preserve"><value>Retry apply</value></data>
+  <data name="ProfileEmptyContents.Text" xml:space="preserve"><value>No saved device settings yet. Activate this profile and edit a device to get started.</value></data>
+  <data name="ProfileRulesTitle.Text" xml:space="preserve"><value>App switching · all devices</value></data>
+  <data name="ProfileRulesHint.Text" xml:space="preserve"><value>Apply a profile to a device while its app is in the foreground; restore the default when you leave.</value></data>
+  <data name="ProfileAddRule.Content" xml:space="preserve"><value>Add rule</value></data>
+  <data name="ProfileEditRule.Content" xml:space="preserve"><value>Edit</value></data>
+  <data name="ProfileRulesEmpty.Text" xml:space="preserve"><value>No app rules yet. Link an app, a device and a profile.</value></data>
+  <data name="ProfileBasedOnCurrent" xml:space="preserve"><value>Start from the current profile (keep its settings)</value></data>
+  <data name="ProfileCopyName" xml:space="preserve"><value>{0} copy</value></data>
+  <data name="ProfileName" xml:space="preserve"><value>Profile name</value></data>
+  <data name="ProfileNameExists" xml:space="preserve"><value>A profile with this name already exists. Choose another name.</value></data>
+  <data name="ProfileConfirm" xml:space="preserve"><value>Confirm</value></data>
+  <data name="ProfileImportHint" xml:space="preserve"><value>Select profiles and review their destination names. Import adds new profiles by default.</value></data>
+  <data name="ProfileImportReplace" xml:space="preserve"><value>Replace matching names (a backup is created first)</value></data>
+  <data name="ProfileReplaceConfirm" xml:space="preserve"><value>These profiles will be replaced. A backup of your current library will be saved first.</value></data>
+  <data name="ProfileRestoreConfirm" xml:space="preserve"><value>Replace the current {0} profiles with the {1} profiles in this file. A backup is created first. App rules are kept; missing profile references will be reported.</value></data>
+  <data name="ProfileImportAction" xml:space="preserve"><value>Import profiles</value></data>
+  <data name="ProfileRestoreAction" xml:space="preserve"><value>Restore library</value></data>
+  <data name="ProfileExportedOne" xml:space="preserve"><value>Exported the selected profile and its macros.</value></data>
+  <data name="ProfileBackedUpAll" xml:space="preserve"><value>Backed up all profiles and the shared macro library.</value></data>
+  <data name="ProfileTransferError" xml:space="preserve"><value>Could not complete the operation</value></data>
+  <data name="ProfileRuleDevice" xml:space="preserve"><value>Device</value></data>
+  <data name="ProfileRuleProfile" xml:space="preserve"><value>Apply profile</value></data>
+  <data name="ProfileRuleApplication" xml:space="preserve"><value>Application path</value></data>
+  <data name="ProfileRuleEnabled" xml:space="preserve"><value>Enable this rule</value></data>
+  <data name="ProfileRuleIncomplete" xml:space="preserve"><value>Choose an application, a device and a profile.</value></data>
+  <data name="ProfileLibraryCounts" xml:space="preserve"><value>{0} devices · {1} bound macros</value></data>
+  <data name="ProfileSummaryLine" xml:space="preserve"><value>{0} · {1}</value></data>
+  <data name="ProfileScope_Global" xml:space="preserve"><value>General settings</value></data>
+  <data name="ProfileScope_Device" xml:space="preserve"><value>Device-specific</value></data>
+  <data name="ProfileScope_PluggedIn" xml:space="preserve"><value>Plugged in</value></data>
+  <data name="ProfileScope_LowPowerAdapter" xml:space="preserve"><value>Low-power adapter</value></data>
+  <data name="ProfileScope_OnBattery" xml:space="preserve"><value>On battery</value></data>
+  <data name="ProfileDefaultContext" xml:space="preserve"><value>Default profile: {0}</value></data>
+  <data name="ProfileSaveContext" xml:space="preserve"><value>Settings save to: {0}</value></data>
+  <data name="ProfileEffectiveContext" xml:space="preserve"><value>Currently applied: {0} · {1}</value></data>
+  <data name="ProfileApplyQueued" xml:space="preserve"><value>“{0}” saved. Waiting to apply to devices</value></data>
+  <data name="ProfileApplying" xml:space="preserve"><value>Applying “{0}” to devices…</value></data>
+  <data name="ProfileApplyPartial" xml:space="preserve"><value>“{0}” saved. Some devices need attention</value></data>
+  <data name="ProfileApplied" xml:space="preserve"><value>“{0}” applied to connected devices</value></data>
+  <data name="ProfileSavedOffline" xml:space="preserve"><value>“{0}” saved. Waiting for a device to connect</value></data>
+  <data name="ProfileApplyInterrupted" xml:space="preserve"><value>“{0}” saved. Apply was interrupted; you can retry</value></data>
+  <data name="ProfileOperationSaved" xml:space="preserve"><value>{0} · saved</value></data>
+  <data name="ProfileManageRules.Content" xml:space="preserve"><value>Manage app switching</value></data>
+  <data name="ProfileManage.Content" xml:space="preserve"><value>Manage profiles</value></data>
+  <data name="ProfileRulesReadOnly.Text" xml:space="preserve"><value>App rules for this device</value></data>
+  <data name="ProfileCurrentSettings.Text" xml:space="preserve"><value>Profile &amp; autosave</value></data>
+  <data name="ProfileCurrentSettingsHint.Text" xml:space="preserve"><value>Switches and choices apply immediately. Finish editing a number or click outside to save.</value></data>
+  <data name="ProfileMacrosGroup" xml:space="preserve"><value>Macro bindings</value></data>
+  <data name="ProfileDeviceSummary" xml:space="preserve"><value>Saved devices</value></data>
+  <data name="DeviceGroupAll" xml:space="preserve"><value>All</value></data>
+  <data name="DeviceGroupKeys" xml:space="preserve"><value>Buttons</value></data>
+  <data name="DeviceGroupPerformance" xml:space="preserve"><value>Performance</value></data>
+  <data name="DeviceGroupLighting" xml:space="preserve"><value>Lighting</value></data>
+  <data name="DeviceGroupPower" xml:space="preserve"><value>Power</value></data>
+  <data name="DeviceGroupAudio" xml:space="preserve"><value>Device audio</value></data>
+  <data name="DeviceGroupThx" xml:space="preserve"><value>THX</value></data>
+  <data name="DeviceGroupMicrophone" xml:space="preserve"><value>Microphone</value></data>
+  <data name="DeviceGroupOther" xml:space="preserve"><value>Other</value></data>
+  <data name="DeviceGroupDpi" xml:space="preserve"><value>DPI</value></data>
+  <data name="SettingsGroupAbout" xml:space="preserve"><value>About</value></data>
+  <data name="DeviceGroupQuickJump" xml:space="preserve"><value>Jump to</value></data>
+  <data name="DiagnosticsAdvanced.Header" xml:space="preserve"><value>Advanced diagnostics</value></data>
+  <data name="ProfileApplyDeviceIssues" xml:space="preserve"><value>{0} HID devices and {1} accessory checks reported errors. Open the affected device for details.</value></data>
+  <data name="ProfileRuleState_Idle" xml:space="preserve"><value>Idle</value></data>
+  <data name="ProfileRuleState_WaitingForApplication" xml:space="preserve"><value>Waiting for the app</value></data>
+  <data name="ProfileRuleState_Applied" xml:space="preserve"><value>Applied</value></data>
+  <data name="ProfileRuleState_Restored" xml:space="preserve"><value>Default restored</value></data>
+  <data name="ProfileRuleState_Suspended" xml:space="preserve"><value>Suspended</value></data>
+  <data name="ProfileRuleState_DeviceOffline" xml:space="preserve"><value>Device offline</value></data>
+  <data name="ProfileRuleState_PathUnavailable" xml:space="preserve"><value>Application path unavailable</value></data>
+  <data name="ProfileRuleState_ProfileMissing" xml:space="preserve"><value>Profile missing</value></data>
+  <data name="ProfileRuleState_ApplyFailed" xml:space="preserve"><value>Apply failed</value></data>
+  <data name="StudioApplyDeviceCount" xml:space="preserve"><value>Apply to {0} devices</value></data>
+  <data name="StudioPreview" xml:space="preserve"><value>Preview</value></data>
+  <data name="StudioPausePreview" xml:space="preserve"><value>Pause preview</value></data>
+  <data name="StudioRestoreLighting" xml:space="preserve"><value>Stop &amp; restore lighting</value></data>
+  <data name="SettingsGroupGeneral" xml:space="preserve"><value>General</value></data>
+  <data name="SettingsGroupDisplay" xml:space="preserve"><value>Display &amp; notifications</value></data>
+  <data name="SettingsGroupLighting" xml:space="preserve"><value>Lighting integrations</value></data>
+  <data name="SettingsGroupUpdates" xml:space="preserve"><value>Updates</value></data>
+  <data name="SettingsGroupAdvanced" xml:space="preserve"><value>Compatibility &amp; advanced</value></data>
+  <data name="ProfileValueOn" xml:space="preserve"><value>On</value></data>
+  <data name="ProfileValueOff" xml:space="preserve"><value>Off</value></data>
+  <data name="ProfileLibraryGeneral" xml:space="preserve"><value>General settings · {0} bound macros</value></data>
+  <data name="ProfileNewMacro.Content" xml:space="preserve"><value>New macro</value></data>
+  <data name="MacroBindingTarget" xml:space="preserve"><value>{0} · Button {1} · {2}</value></data>
+  <data name="FeatureHelp.Content" xml:space="preserve"><value>How to use</value></data>
+  <data name="HelpReturnToFeature" xml:space="preserve"><value>Return to feature</value></data>
+  <data name="Help_devices_mouse_calibration_Title" xml:space="preserve"><value>Surface calibration and lift-off distance</value></data>
+  <data name="Help_devices_mouse_calibration_Summary" xml:space="preserve"><value>Adjust tracking distances or calibrate the mouse for your current surface.</value></data>
+  <data name="Help_devices_mouse_calibration_Keywords" xml:space="preserve"><value>calibration surface mouse mat LOD lift landing sampling pointer frozen</value></data>
+  <data name="Help_devices_mouse_calibration_Intro" xml:space="preserve"><value>Open Surface calibration under the mouse's Performance section. Modes and ranges depend on the model and connection. Read the device state before adjusting the available settings.</value></data>
+  <data name="Help_devices_mouse_calibration_Step1" xml:space="preserve"><value>Select an available mode or saved surface. After changing tracking, lift-off or landing distance, choose Apply and save and wait for device confirmation.</value></data>
+  <data name="Help_devices_mouse_calibration_Step2" xml:space="preserve"><value>If manual calibration is available, name the surface and choose New calibration. Follow the start prompt, then move the mouse on the surface you will use.</value></data>
+  <data name="Help_devices_mouse_calibration_Step3" xml:space="preserve"><value>Press Enter, Space or a mouse's left button to finish sampling; Esc cancels. Wait for calibration to complete before leaving the page.</value></data>
+  <data name="Help_devices_mouse_calibration_Note1" xml:space="preserve"><value>The pointer may stop moving during sampling. Use the keyboard to finish or cancel. If sampling times out or recovery fails, follow the connection guidance before starting another calibration.</value></data>
+  <data name="Help_devices_mouse_calibration_Check" xml:space="preserve"><value>Lift and lower the mouse to check tracking. If calibration was applied but not saved, choose Retry save. Use Restore saved or Restore calibration defaults to undo the change.</value></data>
+  <data name="Help_devices_mouse_calibration_Faq1Q" xml:space="preserve"><value>Why is manual calibration or a distance control missing?</value></data>
+  <data name="Help_devices_mouse_calibration_Faq1A" xml:space="preserve"><value>Controls follow the device's capabilities and connection. Follow any connection guidance on the page. Models offering only distance adjustments can apply and save those values without sampling.</value></data>
 </root>

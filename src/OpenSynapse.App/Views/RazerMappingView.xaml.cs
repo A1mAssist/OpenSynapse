@@ -33,6 +33,13 @@ public sealed partial class RazerMappingView : UserControl
     }
 
     private RazerHidMappingViewModel? Mapping => DataContext as RazerHidMappingViewModel;
+    internal void ExpandEditor()
+    {
+        MappingBody.Visibility = Visibility.Visible;
+        CollapseButton.Content = AppStrings.Text("RazerMappingCollapse");
+        Mapping?.StartVisualLoad();
+        RequestConnectors();
+    }
 
     private async void ReadClick(object sender, RoutedEventArgs e)
     {

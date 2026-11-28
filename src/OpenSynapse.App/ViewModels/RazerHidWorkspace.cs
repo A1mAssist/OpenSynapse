@@ -257,9 +257,6 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
                 // because every read path returns early while the flag is set. Clear it
                 // so the rescan the user just asked for can actually recover.
                 selectedDevice.ClearRequiresRescan();
-                await selectedDevice.LoadBasicStateAsync(cancellationToken);
-                await selectedDevice.LoadSlowCardsAsync(cancellationToken: cancellationToken);
-                await selectedDevice.LoadSoundbarAsync(cancellationToken);
             }
         }
 
@@ -314,6 +311,15 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         }
 
         NotifyDeviceOverview();
+    }
+
+    internal async Task RefreshSelectedStateAsync(CancellationToken cancellationToken)
+    {
+        if (SelectedDevice is not { } device) return;
+        await device.LoadBasicStateAsync(cancellationToken);
+        await device.LoadDpiStagesAsync(cancellationToken);
+        await device.LoadSlowCardsAsync(force: true, cancellationToken: cancellationToken);
+        await device.LoadSoundbarAsync(cancellationToken);
     }
 
     public async Task SelectDeviceAsync(

@@ -1,130 +1,90 @@
 #if DEBUG
+using System.Reflection;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using OpenSynapse.App.ViewModels;
-using OpenSynapse.Core.Diagnostics;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Profiles;
+using OpenSynapse.Core.Sensors;
 using OpenSynapse.Core.Storage;
-
+using OpenSynapse.Windows.Devices;
 namespace OpenSynapse.App.Views;
-
 public sealed partial class ProfilesPage
 {
     internal static async Task<ProfilesPage> CreateProfileQaAsync()
     {
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENSSYNAPSE_UI_TEST_INSTANCE")))
-            throw new InvalidOperationException("Profile QA requires an isolated data instance.");
-        var store = new ProfileStore(AppDataPaths.Combine("profile-create-qa.json"));
+            throw new InvalidOperationException("Profile QA requires isolated storage.");
+        var store = new ProfileStore(AppDataPaths.Combine("profile-library-qa.json"));
         var document = ProfileDocument.CreateDefault();
-        var macros = new MacroWorkspace(() => document.Profiles[document.ActiveProfileName],
-            _ => Task.FromResult(true), new LocalDiagnosticLog(), getDocument: () => document);
-        var applied = 0;
-        var workspace = new ProfilesWorkspace(store, () => document, value => document = value,
-            () => document.Profiles[document.ActiveProfileName], _ => Task.FromResult(true), macros,
-            (_, _) => { }, () => [BladePerformanceMode.Balanced], () => [], () => null, () => null,
-            null, null, new SemaphoreSlim(1, 1), _ => { }, _ => { }, _ => { }, () => applied++);
-        await workspace.LoadAsync(default);
-        var page = new ProfilesPage();
-        page.Loaded -= page.ProfilesPageLoaded;
-        page.Unloaded += (_, _) => macros.Dispose();
-        var root = new StackPanel { Spacing = 16, Background = (Brush)Application.Current.Resources["CanvasBrush"] };
-        var picker = page.ActiveProfilePicker;
-        var profileCard = ((StackPanel)page.PageScrollViewer.Content).Children.OfType<Border>().First();
-        ((StackPanel)profileCard.Child).Children.OfType<Grid>().First().Children.Remove(picker);
-        page.Content = root;
-        root.Children.Add(new TextBlock { Text = "配置管理 · 隔离验收", FontSize = 26 });
-        picker.DataContext = workspace;
-        picker.IsEnabled = true;
-        root.Children.Add(picker);
-        var status = new TextBlock { Text = "READY", TextWrapping = TextWrapping.Wrap };
-        AutomationProperties.SetAutomationId(status, "ProfileQaStatus");
-        var create = new Button { Content = AppStrings.Text("Loc_9D032642E0/Content"),
-            Style = (Style)Application.Current.Resources["PrimaryButtonStyle"] };
-        AutomationProperties.SetAutomationId(create, "ProfileQaCreate");
-        create.Click += async (_, _) =>
+        ProfileCatalog.Rename(document, document.ActiveProfileName, "日常");
+        ProfileCatalog.Clone(document, "日常", "竞技游戏");
+        ProfileCatalog.Clone(document, "日常", "夜间工作");
+        foreach (var (name, profile) in document.Profiles)
         {
-            status.Text = "WORKING";
-            var before = document.Profiles.Count;
-            var previous = document.ActiveProfileName;
-            var applyBefore = applied;
-            await page.CreateProfileAsync(workspace, default);
-            var saved = await store.LoadAsync();
-            if (document.Profiles.Count == before + 1 && saved.Profiles.Count == before + 1 &&
-                saved.ActiveProfileName == document.ActiveProfileName && applied == applyBefore + 1)
-            {
-                document.Profiles[document.ActiveProfileName].Global.Viper.DpiX = 2400;
-                await store.SaveAsync(document);
-                var reloaded = await store.LoadAsync();
-                status.Text = reloaded.Profiles[document.ActiveProfileName].Global.Viper.DpiX == 2400 &&
-                    reloaded.Profiles[previous].Global.Viper.DpiX != 2400
-                    ? "PASS created, selected, edited and reloaded: " + document.ActiveProfileName
-                    : "FAIL new profile settings were not independent";
-            }
-            else if (document.Profiles.Count == before && saved.Profiles.Count == before &&
-                document.ActiveProfileName == previous && saved.ActiveProfileName == previous && applied == applyBefore)
-                status.Text = "PASS unchanged: " + workspace.ProfileStatusText;
-            else status.Text = "FAIL profile create or persistence";
-        };
-        root.Children.Add(create);
-        AddOperation("ProfileQaClone", "Loc_212999B9CD/Content", clone: true);
-        AddOperation("ProfileQaRename", "Loc_12964C8CFC/Content", clone: false);
-        root.Children.Add(status);
-        var refresh = new Button { Content = "刷新并检查当前配置" };
-        AutomationProperties.SetAutomationId(refresh, "ProfileQaRefresh");
-        refresh.Click += async (_, _) =>
-        {
-            var expected = picker.SelectedItem as string;
-            workspace.RefreshProfileState();
-            await Task.Delay(200);
-            var saved = await store.LoadAsync();
-            status.Text = expected == document.ActiveProfileName && expected == saved.ActiveProfileName &&
-                expected == picker.SelectedItem as string
-                ? "PASS selection persisted: " + expected
-                : $"FAIL selection reverted: before={expected ?? "null"}, document={document.ActiveProfileName}, saved={saved.ActiveProfileName}, after={picker.SelectedItem ?? "null"}";
-        };
-        root.Children.Add(refresh);
+            profile.Global.Viper.DpiX = name == "竞技游戏" ? 800 : 1600;
+            profile.Global.Viper.PollingRateHertz = name == "竞技游戏" ? 8000 : 1000;
+            profile.Global.Viper.IdleSeconds = 300;
+            profile.Global.Keyboard.GamingModeEnabled = name == "竞技游戏";
+            profile.Global.Lighting.Effect = name == "夜间工作" ? "Static" : "Spectrum";
+        }
+        await store.SaveAsync(document);
+        var model = new MainViewModel(
+            DispatchProxy.Create<IDeviceDiscovery, ProfileUiNoIo>(),
+            DispatchProxy.Create<IRazerDeviceTelemetryReader, ProfileUiNoIo>(),
+            DispatchProxy.Create<IPerformanceMonitor, ProfileUiNoIo>(),
+            profileStore: store,
+            razerHidDeviceService: new RazerHidDeviceService(RazerHidDeviceCatalog.BuiltIn,
+                DispatchProxy.Create<OpenSynapse.Windows.Protocols.IRazerFeatureTransport, ProfileUiNoIo>()),
+            liteMode: true);
+        await model.Profiles.LoadAsync(default);
+        await model.DeviceRules.AddAsync(new DeviceBindingKey(0x1532, 0x00C5, "preview-mouse"),
+            @"C:\Games\Counter-Strike 2\game\bin\win64\cs2.exe", "竞技游戏", default);
+        var page = new ProfilesPage { DataContext = model };
+        page.Unloaded += async (_, _) => await model.DisposeAsync();
         return page;
+    }
+    public class ProfileUiNoIo : DispatchProxy
+    {
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) =>
+            throw new InvalidOperationException("Profile UI preview attempted hardware I/O: " + targetMethod?.Name);
+    }
 
-        void AddOperation(string id, string label, bool clone)
+    internal static async Task VerifyProfileLibraryAsync(MainViewModel model)
+    {
+        var profiles = model.Profiles;
+        var original = profiles.Snapshot();
+        var store = new ProfileStore(AppDataPaths.Combine("profile-library-qa.json"));
+        await profiles.CreateLibraryProfileAsync("副本验证", original.ActiveProfileName, default);
+        Require(profiles.ActiveProfileName == original.ActiveProfileName, "Create activated the profile.");
+        var incoming = ProfileDocument.CreateDefault();
+        incoming.Global.Viper.DpiX = 3200;
+        await profiles.ImportSelectionAsync(incoming, new Dictionary<string, string> { [incoming.ActiveProfileName] = "导入验证" }, false, default);
+        var saved = await store.LoadAsync();
+        Require(saved.Profiles["导入验证"].Global.Viper.DpiX == 3200 && saved.ActiveProfileName == original.ActiveProfileName,
+            "Import changed selection or lost settings.");
+        await profiles.RenameProfileAsync("导入验证", "重命名验证");
+        Require(profiles.BrowsedProfileName == "重命名验证" && profiles.ActiveProfileName == original.ActiveProfileName,
+            "Renaming an inactive profile changed selection.");
+        await profiles.ImportSelectionAsync(incoming, new Dictionary<string, string> { [incoming.ActiveProfileName] = original.ActiveProfileName }, true, default);
+        var backupFolder = Path.Combine(Path.GetDirectoryName(store.FilePath)!, "profile-backups");
+        var backup = await ProfileStore.ImportAsync(Directory.GetFiles(backupFolder).Order().Last());
+        Require(backup.Profiles[original.ActiveProfileName].Global.Viper.DpiX == 1600, "Replace backup did not preserve the old profile.");
+        Require(profiles.Snapshot().Global.Viper.DpiX == 3200, "Replace did not update active settings.");
+        await profiles.RestoreLibraryAsync(original, default);
+        Require((await store.LoadAsync()).Profiles.Count == original.Profiles.Count, "Restore did not persist the original library.");
+        var attributes = File.GetAttributes(store.FilePath);
+        try
         {
-            var button = new Button { Content = AppStrings.Text(label),
-                Style = (Style)Application.Current.Resources["SecondaryButtonStyle"] };
-            AutomationProperties.SetAutomationId(button, id);
-            button.Click += async (_, _) =>
-            {
-                status.Text = "WORKING";
-                var before = document.Profiles.Count;
-                var previous = document.ActiveProfileName;
-                var dpi = document.Profiles[previous].Global.Viper.DpiX;
-                var applyBefore = applied;
-                if (clone) await page.CloneProfileAsync(workspace, default);
-                else await page.RenameProfileAsync(workspace, default);
-                var saved = await store.LoadAsync();
-                var current = document.ActiveProfileName;
-                if (current != previous && saved.ActiveProfileName == current &&
-                    document.Profiles.Count == before + (clone ? 1 : 0) &&
-                    saved.Profiles.Count == document.Profiles.Count && applied == applyBefore + 1 &&
-                    saved.Profiles[current].Global.Viper.DpiX == dpi &&
-                    saved.Profiles.ContainsKey(previous) == clone)
-                {
-                    document.Profiles[current].Global.Viper.DpiX = dpi + 100;
-                    await store.SaveAsync(document);
-                    var reloaded = await store.LoadAsync();
-                    status.Text = reloaded.Profiles[current].Global.Viper.DpiX == dpi + 100 &&
-                        (!clone || reloaded.Profiles[previous].Global.Viper.DpiX == dpi)
-                        ? $"PASS {(clone ? "cloned" : "renamed")}, selected, edited and reloaded: {current}"
-                        : "FAIL profile settings were not independent";
-                }
-                else if (document.Profiles.Count == before && saved.Profiles.Count == before &&
-                    current == previous && saved.ActiveProfileName == previous && applied == applyBefore &&
-                    saved.Profiles[previous].Global.Viper.DpiX == dpi)
-                    status.Text = "PASS unchanged: " + workspace.ProfileStatusText;
-                else status.Text = "FAIL profile operation or persistence";
-            };
-            root.Children.Add(button);
+            File.SetAttributes(store.FilePath, attributes | FileAttributes.ReadOnly);
+            await profiles.CreateLibraryProfileAsync("失败回滚", null, default);
+            Require(!profiles.ProfileNames.Contains("失败回滚") && !(await store.LoadAsync()).Profiles.ContainsKey("失败回滚"),
+                "Failed save left a partially created profile.");
+        }
+        finally { File.SetAttributes(store.FilePath, attributes); }
+
+        static void Require(bool condition, string error)
+        {
+            if (!condition) throw new InvalidOperationException(error);
         }
     }
 }

@@ -206,7 +206,15 @@ public static class HelpCatalog
             P("devices.mouse-performance", "Check"),
             Callout(HelpCalloutKind.Tip, "devices.mouse-performance"),
             Faq("devices.mouse-performance", 3),
-            Related("devices.mouse", "devices.mouse-power", "profiles.device-rules")),
+            Related("devices.mouse", "devices.mouse-calibration", "devices.mouse-power", "profiles.device-rules")),
+        Topic(
+            "devices.mouse-calibration", "devices", HelpAudience.Mouse,
+            P("devices.mouse-calibration"),
+            Steps("devices.mouse-calibration", ("Step1", null), ("Step2", null), ("Step3", null)),
+            Callout(HelpCalloutKind.Caution, "devices.mouse-calibration"),
+            P("devices.mouse-calibration", "Check"),
+            Faq("devices.mouse-calibration"),
+            Related("devices.mouse-performance", "diagnostics.logs")),
         Topic(
             "devices.mouse-power", "devices", HelpAudience.Mouse,
             P("devices.mouse-power"), P("devices.mouse-power", "Before"),

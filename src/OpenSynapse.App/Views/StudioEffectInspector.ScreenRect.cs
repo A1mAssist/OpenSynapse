@@ -29,7 +29,7 @@ public sealed partial class StudioEffectInspector
     {
         var box = new NumberBox
         {
-            Header = header,
+            Header = CreateLabel(header),
             Minimum = 0,
             Maximum = 100,
             SmallChange = 5,
@@ -38,13 +38,13 @@ public sealed partial class StudioEffectInspector
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
         AutomationProperties.SetAutomationId(box, $"{automationPrefix}{header}");
+        AutomationProperties.SetName(box, header);
         return box;
     }
 
     private FrameworkElement BuildScreenRectRow()
     {
-        var section = new StackPanel { Spacing = 12 };
-        section.Children.Add(BuildRectRow(
+        return GridOf(2, BuildRectRow(
             "LightingStudioParamScreenRect",
             "LightingStudioParamScreenRectHint",
             "LightingStudioParamScreenRectReset",
@@ -54,9 +54,7 @@ public sealed partial class StudioEffectInspector
             {
                 if (_parameters is { } parameters) parameters.ScreenRect = value;
                 RaiseChanged();
-            }));
-        section.Children.Add(BuildCaptureRegionRow());
-        return section;
+            }), BuildCaptureRegionRow());
     }
 
     private FrameworkElement BuildCaptureRegionRow() => BuildRectRow(
@@ -81,7 +79,11 @@ public sealed partial class StudioEffectInspector
         Action<StudioScreenRect> changed)
     {
         var row = new StackPanel { Spacing = 4 };
-        row.Children.Add(CreateLabel(AppStrings.Text(labelKey)));
+        var heading = new Grid { ColumnSpacing = 8 };
+        heading.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        heading.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        heading.Children.Add(CreateLabel(AppStrings.Text(labelKey)));
+        row.Children.Add(heading);
         var hint = CreateLabel(AppStrings.Text(hintKey));
         hint.FontSize = 11;
         hint.TextWrapping = TextWrapping.Wrap;
@@ -146,17 +148,28 @@ public sealed partial class StudioEffectInspector
         Grid.SetRow(height, 1);
         Grid.SetColumn(height, 1);
         grid.Children.Add(height);
-        row.Children.Add(grid);
-
         var reset = new Button
         {
-            Content = AppStrings.Text(resetKey),
-            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Content = new FontIcon { Glyph = "\uE72C", FontSize = 12 },
+            Width = 24,
+            Height = 24,
+            MinWidth = 24,
+            MinHeight = 24,
+            Padding = new Thickness(0),
         };
         AutomationProperties.SetAutomationId(reset, $"{automationPrefix}Reset");
+        AutomationProperties.SetName(reset, AppStrings.Text(resetKey));
+        ToolTipService.SetToolTip(reset, AppStrings.Text(resetKey));
         reset.Click += (_, _) => Apply(StudioScreenRect.FullScreen, syncBoxes: true);
-        row.Children.Add(reset);
-        row.Children.Add(preview.View);
+        Grid.SetColumn(reset, 1);
+        heading.Children.Add(reset);
+        var content = new Grid { ColumnSpacing = 8 };
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star) });
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
+        content.Children.Add(grid);
+        Grid.SetColumn(preview.View, 1);
+        content.Children.Add(preview.View);
+        row.Children.Add(content);
         return row;
     }
 

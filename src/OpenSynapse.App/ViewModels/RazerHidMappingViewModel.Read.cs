@@ -116,6 +116,20 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
     private bool _readQueued;
     private int _readStarting;
     private bool _hasReadAnyLayer;
+    private byte? _requestedButton;
+
+    internal async Task FocusButtonAsync(byte layer, byte button, CancellationToken token)
+    {
+        _requestedButton = button;
+        var sameLayer = LayerIndex == layer;
+        LayerIndex = layer;
+        if (sameLayer && IsLoaded && !IsBusy)
+        {
+            SelectedRow = Rows.FirstOrDefault(row => row.ButtonId == button);
+            _requestedButton = null;
+        }
+        else await EnsureLoadedAsync(token);
+    }
 
     public Task EnsureLoadedAsync(CancellationToken cancellationToken = default) =>
         IsLoaded || IsBusy ? Task.CompletedTask : ReadAsync(cancellationToken);
@@ -167,7 +181,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
     {
         if (IsBusy) return;
         var mode = Mode;
-        var selectedButtonId = _selectedRow?.ButtonId;
+        var selectedButtonId = _requestedButton ?? _selectedRow?.ButtonId;
         try
         {
             IsBusy = true;
@@ -431,7 +445,8 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 rows.Add(row);
             }
 
-            ReplaceRows(rows, selectedButtonId);
+            ReplaceRows(rows, _requestedButton ?? selectedButtonId);
+            if (Mode == mode) _requestedButton = null;
             StartVisualLoad();
             _loaded = rows.Count > unreadable;
             _hasReadAnyLayer = true;

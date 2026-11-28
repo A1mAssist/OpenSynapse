@@ -2456,7 +2456,7 @@
   <data name="BladeHyperboostPowerSource" xml:space="preserve"><value>HyperBoost 需要已确认功率的电源适配器。当前在电池供电、低功率适配器或未读到适配器功率时不提供该模式，请接上随附电源后重试。</value></data>
   <data name="BladeHyperboostCoolingPadLost" xml:space="preserve"><value>散热垫已停止响应，HyperBoost 已回退</value></data>
   <data name="AdvancedFeaturesTitle" xml:space="preserve"><value>高级功能（危险）</value></data>
-  <data name="AdvancedFeaturesSettingDescription" xml:space="preserve"><value>在设备页显示 GPU 超频、CPU 功耗墙和 Curve Optimizer 等直接写入硬件的设置。</value></data>
+  <data name="AdvancedFeaturesSettingDescription" xml:space="preserve"><value>在设备页显示 GPU 超频、CPU 功耗墙和 Curve Optimizer 等直接写入硬件的设置，并在诊断页显示 HID 命令扫描。</value></data>
   <data name="BladeChargeLimitHelp" xml:space="preserve"><value>设置电池停止充电的电量上限；80% 左右有助于延长长期插电时的电池寿命。</value></data>
   <data name="BladeCustomPerformanceHelp" xml:space="preserve"><value>调整当前配置下的 CPU/GPU 性能档位和风扇全速。</value></data>
   <data name="BladeLightingHelp" xml:space="preserve"><value>控制键盘灯光开关、亮度、灯效和颜色。</value></data>
@@ -5875,9 +5875,9 @@
   <data name="Help_profiles_device_rules_Keywords" xml:space="preserve"><value>配置 规则 设备 应用 程序 exe 前台 自动 切换 绑定 路径</value></data>
   <data name="Help_profiles_device_rules_Intro" xml:space="preserve"><value>每条规则把一个具体设备、一个已保存配置和一个应用 exe 路径关联起来。前台程序匹配时只对关联设备应用该配置；不要把它理解成所有设备共用一个全局当前配置。</value></data>
   <data name="Help_profiles_device_rules_Before" xml:space="preserve"><value>先创建需要的配置，并确认目标鼠标或键盘出现在可绑定列表中；当前列表只开放受支持的鼠标／键盘连接。应用匹配使用实际 exe 路径，启动器、快捷方式和最终游戏进程可能不是同一个目标。</value></data>
-  <data name="Help_profiles_device_rules_Step1" xml:space="preserve"><value>打开“配置”，在应用规则区域明确选择设备和配置。也可从提供入口的设备页展开“按程序自动切换”。</value></data>
-  <data name="Help_profiles_device_rules_Step2" xml:space="preserve"><value>从正在运行的程序列表选目标 exe，或点击 exe 浏览按钮选择实际程序文件，再添加绑定。浏览前必须已选设备和配置。</value></data>
-  <data name="Help_profiles_device_rules_Step3" xml:space="preserve"><value>检查规则中的设备、完整路径、配置名称及启用状态；按需开启程序自动切换。相同设备与相同 exe 再绑定会更新原规则。</value></data>
+  <data name="Help_profiles_device_rules_Step1" xml:space="preserve"><value>打开“配置 → 自动切换”。也可在设备页点击“管理自动切换”进入同一个管理页。</value></data>
+  <data name="Help_profiles_device_rules_Step2" xml:space="preserve"><value>点击“添加规则”，选择运行中的程序或浏览 exe，选择设备与配置后确认。</value></data>
+  <data name="Help_profiles_device_rules_Step3" xml:space="preserve"><value>检查规则中的设备、路径、配置及启用状态。顶部总开关控制全部设备；编辑规则可单独启用或停用。</value></data>
   <data name="Help_profiles_device_rules_Step4" xml:space="preserve"><value>切到目标程序前台，查看规则状态是否显示已应用，并检查该设备设置；再切到无匹配规则的程序，检查恢复结果。</value></data>
   <data name="Help_profiles_device_rules_Step5" xml:space="preserve"><value>应用安装路径改变或换了设备实例时，重新选择 exe 并关联当前设备。删除配置前先移除或改指向引用它的规则。</value></data>
   <data name="Help_profiles_device_rules_Check" xml:space="preserve"><value>目标程序在前台时，关联设备应显示预期设置；其他设备按各自规则工作。规则等待、设备离线、配置缺失或应用失败要分别处理。</value></data>
@@ -6196,18 +6196,18 @@
   <data name="Help_profiles_create_backup_Title" xml:space="preserve"><value>创建与备份配置</value></data>
   <data name="Help_profiles_create_backup_Summary" xml:space="preserve"><value>创建、复制和重命名配置，导入前保留备份，并区分配置库与其他本地数据。</value></data>
   <data name="Help_profiles_create_backup_Keywords" xml:space="preserve"><value>配置 创建 新建 复制 克隆 重命名 删除 导入 导出 JSON 备份 迁移</value></data>
-  <data name="Help_profiles_create_backup_Intro" xml:space="preserve"><value>配置页管理可复用的配置库。创建适合从新设置开始，复制适合在已有设置上试调；应用规则再把配置关联到设备和程序。配置库导出不等于备份整个应用数据目录。</value></data>
-  <data name="Help_profiles_create_backup_Before" xml:space="preserve"><value>先停止正在录制或播放的宏，保存重要编辑。导入会替换当前配置文档；开始之前导出当前库，选择一个可写且容易找到的位置。</value></data>
-  <data name="Help_profiles_create_backup_Step1" xml:space="preserve"><value>打开“配置”，输入新名称并创建。想沿用已有设置时，先选择来源配置，再输入新名称点击复制。</value></data>
-  <data name="Help_profiles_create_backup_Step2" xml:space="preserve"><value>确认列表已选中预期配置，再到对应设备页检查编辑目标与保存状态。需要自动切换时另建“设备＋配置＋exe”规则。</value></data>
+  <data name="Help_profiles_create_backup_Intro" xml:space="preserve"><value>在配置库中先查看内容，点击“设为当前”才切换。新建默认基于当前配置；也可取消勾选从空白开始。</value></data>
+  <data name="Help_profiles_create_backup_Before" xml:space="preserve"><value>先保存宏或映射中的编辑。导入默认追加；替换同名配置和恢复整库会先备份。</value></data>
+  <data name="Help_profiles_create_backup_Step1" xml:space="preserve"><value>点击“新建配置”，填写名称。默认复制当前配置；取消“基于当前配置创建”即可从空白开始。</value></data>
+  <data name="Help_profiles_create_backup_Step2" xml:space="preserve"><value>点击列表查看配置内容。使用“设为当前”或“启用并编辑设备”，在设备页确认“设置保存到”的名称后调整参数。</value></data>
   <data name="Help_profiles_create_backup_Step3" xml:space="preserve"><value>修改名称时用重命名入口，让引用一起更新；删除前先改掉引用该配置的设备规则，且至少保留一个配置。</value></data>
-  <data name="Help_profiles_create_backup_Step4" xml:space="preserve"><value>点击“导出”保存整个配置文档为 JSON，等待成功状态。备份文件名加入容易识别的日期或用途。</value></data>
-  <data name="Help_profiles_create_backup_Step5" xml:space="preserve"><value>确认已有备份后才导入目标文件。导入完成检查配置列表、宏和规则状态；缺失引用需重新选择有效配置，不能当成自动合并完成。</value></data>
+  <data name="Help_profiles_create_backup_Step4" xml:space="preserve"><value>选中配置后，从详情菜单选择“导出此配置”。需要全部配置和共享宏库时，使用“导入与备份 → 备份全部配置”。</value></data>
+  <data name="Help_profiles_create_backup_Step5" xml:space="preserve"><value>“导入配置”会预览文件中的名称，默认追加并为重名配置生成新名称。只有明确选择替换或恢复配置库才覆盖已有内容。</value></data>
   <data name="Help_profiles_create_backup_Step6" xml:space="preserve"><value>需要迁移整个应用时，退出后另外复制 %LOCALAPPDATA%\A1mAssist\OpenSynapse 数据目录；工作室工程也可用自己的导出入口备份。</value></data>
   <data name="Help_profiles_create_backup_Check" xml:space="preserve"><value>创建或复制后名称出现在列表，导出有成功状态与实际文件；导入后重点检查仍被规则引用的配置是否存在，设备设置是否适合当前硬件。</value></data>
-  <data name="Help_profiles_create_backup_Note1" xml:space="preserve"><value>配置导入替换库，不会把所有独立数据一起搬过来。设备应用规则保存在单独文件，工作室工程也独立保存；迁移后还需核对设备实例和 exe 路径。</value></data>
+  <data name="Help_profiles_create_backup_Note1" xml:space="preserve"><value>备份全部配置包含配置和共享宏库。程序规则、应用设置与工作室工程独立保存；完整迁移需另外备份本地数据目录。</value></data>
   <data name="Help_profiles_create_backup_Faq1Q" xml:space="preserve"><value>新建配置为什么也看到已有宏？</value></data>
-  <data name="Help_profiles_create_backup_Faq1A" xml:space="preserve"><value>新配置会带入宏库中的宏供复用，初始不带触发绑定；无需为了新配置重新录制全部宏。</value></data>
+  <data name="Help_profiles_create_backup_Faq1A" xml:space="preserve"><value>默认新建会复制当前设置和绑定。选择空白配置时仍可使用共享宏库，但不会带入触发绑定。</value></data>
   <data name="Help_profiles_create_backup_Faq2Q" xml:space="preserve"><value>为什么不能删除某个配置？</value></data>
   <data name="Help_profiles_create_backup_Faq2A" xml:space="preserve"><value>可能它是最后一个配置，或设备规则仍引用它。先保留另一个配置并改掉规则引用，再删除。</value></data>
   <data name="Help_profiles_create_backup_Faq3Q" xml:space="preserve"><value>导出配置能完整恢复工作室和设置吗？</value></data>
@@ -6275,4 +6275,120 @@
   <data name="RazerKeypadDriverInUse" xml:space="preserve"><value>另一个程序正在接管此单手键盘。请退出 Razer Synapse 后刷新。</value></data>
   <data name="RazerKeypadAmbiguousDevice" xml:space="preserve"><value>无法唯一识别此旧款单手键盘。请只连接一台同型号设备，重新插拔后刷新。</value></data>
   <data name="RazerMappingKeypadStickClick" xml:space="preserve"><value>右摇杆按下</value></data>
+  <data name="ProfileLibraryIntro.Text" xml:space="preserve"><value>查看配置内容，再选择要应用到设备的一套。</value></data>
+  <data name="ProfileNew.Content" xml:space="preserve"><value>新建配置</value></data>
+  <data name="ProfileLibraryTab.Content" xml:space="preserve"><value>配置库</value></data>
+  <data name="ProfileRulesTab.Content" xml:space="preserve"><value>自动切换</value></data>
+  <data name="ProfileTransferMenu.Content" xml:space="preserve"><value>导入与备份</value></data>
+  <data name="ProfileImport.Text" xml:space="preserve"><value>导入配置…</value></data>
+  <data name="ProfileBackup.Text" xml:space="preserve"><value>备份全部配置…</value></data>
+  <data name="ProfileRestore.Text" xml:space="preserve"><value>恢复配置库…</value></data>
+  <data name="ProfileCopy.Text" xml:space="preserve"><value>复制配置</value></data>
+  <data name="ProfileRename.Text" xml:space="preserve"><value>重命名</value></data>
+  <data name="ProfileExportOne.Text" xml:space="preserve"><value>导出此配置…</value></data>
+  <data name="ProfileDelete.Text" xml:space="preserve"><value>删除配置</value></data>
+  <data name="ProfileCurrentBadge.Text" xml:space="preserve"><value>当前</value></data>
+  <data name="ProfileContentsHint.Text" xml:space="preserve"><value>已保存的设置；查看不会切换设备配置。</value></data>
+  <data name="ProfileActivate.Content" xml:space="preserve"><value>设为当前</value></data>
+  <data name="ProfileEditDevices.Content" xml:space="preserve"><value>启用并编辑设备</value></data>
+  <data name="ProfileRetry.Content" xml:space="preserve"><value>重试应用</value></data>
+  <data name="ProfileEmptyContents.Text" xml:space="preserve"><value>尚未保存设备设置。启用此配置后，到设备页调整参数。</value></data>
+  <data name="ProfileRulesTitle.Text" xml:space="preserve"><value>程序自动切换 · 全部设备</value></data>
+  <data name="ProfileRulesHint.Text" xml:space="preserve"><value>指定程序在前台运行时，为对应设备应用配置；离开后恢复默认配置。</value></data>
+  <data name="ProfileAddRule.Content" xml:space="preserve"><value>添加规则</value></data>
+  <data name="ProfileEditRule.Content" xml:space="preserve"><value>编辑</value></data>
+  <data name="ProfileRulesEmpty.Text" xml:space="preserve"><value>还没有自动切换规则。添加程序、设备和配置之间的关联。</value></data>
+  <data name="ProfileBasedOnCurrent" xml:space="preserve"><value>基于当前配置创建（保留现有设置）</value></data>
+  <data name="ProfileCopyName" xml:space="preserve"><value>{0} 副本</value></data>
+  <data name="ProfileName" xml:space="preserve"><value>配置名称</value></data>
+  <data name="ProfileNameExists" xml:space="preserve"><value>已有同名配置，请换一个名称。</value></data>
+  <data name="ProfileConfirm" xml:space="preserve"><value>确定</value></data>
+  <data name="ProfileImportHint" xml:space="preserve"><value>选择要导入的配置，并确认导入后的名称。默认追加，已有配置保持不变。</value></data>
+  <data name="ProfileImportReplace" xml:space="preserve"><value>允许替换同名配置（会先备份）</value></data>
+  <data name="ProfileReplaceConfirm" xml:space="preserve"><value>以下配置将被替换。操作前会自动备份当前配置库。</value></data>
+  <data name="ProfileRestoreConfirm" xml:space="preserve"><value>将用文件中的 {1} 套配置替换当前的 {0} 套配置。恢复前会自动备份；程序规则保留，缺失的配置关联会提示。</value></data>
+  <data name="ProfileImportAction" xml:space="preserve"><value>导入配置</value></data>
+  <data name="ProfileRestoreAction" xml:space="preserve"><value>恢复配置库</value></data>
+  <data name="ProfileExportedOne" xml:space="preserve"><value>已导出选中的配置及其宏。</value></data>
+  <data name="ProfileBackedUpAll" xml:space="preserve"><value>已备份全部配置及共享宏库。</value></data>
+  <data name="ProfileTransferError" xml:space="preserve"><value>操作未完成</value></data>
+  <data name="ProfileRuleDevice" xml:space="preserve"><value>设备</value></data>
+  <data name="ProfileRuleProfile" xml:space="preserve"><value>应用配置</value></data>
+  <data name="ProfileRuleApplication" xml:space="preserve"><value>程序路径</value></data>
+  <data name="ProfileRuleEnabled" xml:space="preserve"><value>启用这条规则</value></data>
+  <data name="ProfileRuleIncomplete" xml:space="preserve"><value>请选择程序、设备和配置。</value></data>
+  <data name="ProfileLibraryCounts" xml:space="preserve"><value>{0} 台设备 · {1} 个宏绑定</value></data>
+  <data name="ProfileSummaryLine" xml:space="preserve"><value>{0} · {1}</value></data>
+  <data name="ProfileScope_Global" xml:space="preserve"><value>通用设置</value></data>
+  <data name="ProfileScope_Device" xml:space="preserve"><value>设备专用</value></data>
+  <data name="ProfileScope_PluggedIn" xml:space="preserve"><value>接通电源</value></data>
+  <data name="ProfileScope_LowPowerAdapter" xml:space="preserve"><value>低功率供电</value></data>
+  <data name="ProfileScope_OnBattery" xml:space="preserve"><value>使用电池</value></data>
+  <data name="ProfileDefaultContext" xml:space="preserve"><value>默认配置：{0}</value></data>
+  <data name="ProfileSaveContext" xml:space="preserve"><value>设置保存到：{0}</value></data>
+  <data name="ProfileEffectiveContext" xml:space="preserve"><value>当前生效：{0} · {1}</value></data>
+  <data name="ProfileApplyQueued" xml:space="preserve"><value>“{0}”已保存，等待应用到设备</value></data>
+  <data name="ProfileApplying" xml:space="preserve"><value>正在将“{0}”应用到设备…</value></data>
+  <data name="ProfileApplyPartial" xml:space="preserve"><value>“{0}”已保存，部分设备需要处理</value></data>
+  <data name="ProfileApplied" xml:space="preserve"><value>“{0}”已应用到已连接设备</value></data>
+  <data name="ProfileSavedOffline" xml:space="preserve"><value>“{0}”已保存，等待设备连接</value></data>
+  <data name="ProfileApplyInterrupted" xml:space="preserve"><value>“{0}”已保存，应用已中断，可重试</value></data>
+  <data name="ProfileOperationSaved" xml:space="preserve"><value>{0} · 已保存</value></data>
+  <data name="ProfileManageRules.Content" xml:space="preserve"><value>管理自动切换</value></data>
+  <data name="ProfileManage.Content" xml:space="preserve"><value>管理配置</value></data>
+  <data name="ProfileRulesReadOnly.Text" xml:space="preserve"><value>此设备的程序规则</value></data>
+  <data name="ProfileCurrentSettings.Text" xml:space="preserve"><value>配置与自动保存</value></data>
+  <data name="ProfileCurrentSettingsHint.Text" xml:space="preserve"><value>开关和下拉立即应用；数字输入完成或点击别处后保存。</value></data>
+  <data name="ProfileMacrosGroup" xml:space="preserve"><value>宏绑定</value></data>
+  <data name="ProfileDeviceSummary" xml:space="preserve"><value>已保存设备</value></data>
+  <data name="DeviceGroupAll" xml:space="preserve"><value>全部</value></data>
+  <data name="DeviceGroupKeys" xml:space="preserve"><value>按键</value></data>
+  <data name="DeviceGroupPerformance" xml:space="preserve"><value>性能</value></data>
+  <data name="DeviceGroupLighting" xml:space="preserve"><value>灯光</value></data>
+  <data name="DeviceGroupPower" xml:space="preserve"><value>电源</value></data>
+  <data name="DeviceGroupAudio" xml:space="preserve"><value>设备音效</value></data>
+  <data name="DeviceGroupThx" xml:space="preserve"><value>THX</value></data>
+  <data name="DeviceGroupMicrophone" xml:space="preserve"><value>麦克风</value></data>
+  <data name="DeviceGroupOther" xml:space="preserve"><value>其他</value></data>
+  <data name="DeviceGroupDpi" xml:space="preserve"><value>DPI</value></data>
+  <data name="SettingsGroupAbout" xml:space="preserve"><value>关于</value></data>
+  <data name="DeviceGroupQuickJump" xml:space="preserve"><value>快速定位</value></data>
+  <data name="DiagnosticsAdvanced.Header" xml:space="preserve"><value>高级诊断</value></data>
+  <data name="ProfileApplyDeviceIssues" xml:space="preserve"><value>{0} 台 HID 设备、{1} 项外设状态异常，请到对应设备页查看。</value></data>
+  <data name="ProfileRuleState_Idle" xml:space="preserve"><value>未触发</value></data>
+  <data name="ProfileRuleState_WaitingForApplication" xml:space="preserve"><value>等待程序进入前台</value></data>
+  <data name="ProfileRuleState_Applied" xml:space="preserve"><value>已应用</value></data>
+  <data name="ProfileRuleState_Restored" xml:space="preserve"><value>已恢复默认</value></data>
+  <data name="ProfileRuleState_Suspended" xml:space="preserve"><value>暂时停用</value></data>
+  <data name="ProfileRuleState_DeviceOffline" xml:space="preserve"><value>设备离线</value></data>
+  <data name="ProfileRuleState_PathUnavailable" xml:space="preserve"><value>无法读取程序路径</value></data>
+  <data name="ProfileRuleState_ProfileMissing" xml:space="preserve"><value>关联配置已缺失</value></data>
+  <data name="ProfileRuleState_ApplyFailed" xml:space="preserve"><value>应用失败</value></data>
+  <data name="StudioApplyDeviceCount" xml:space="preserve"><value>应用到 {0} 台设备</value></data>
+  <data name="StudioPreview" xml:space="preserve"><value>预览</value></data>
+  <data name="StudioPausePreview" xml:space="preserve"><value>暂停预览</value></data>
+  <data name="StudioRestoreLighting" xml:space="preserve"><value>停止并恢复灯光</value></data>
+  <data name="SettingsGroupGeneral" xml:space="preserve"><value>常规</value></data>
+  <data name="SettingsGroupDisplay" xml:space="preserve"><value>显示与通知</value></data>
+  <data name="SettingsGroupLighting" xml:space="preserve"><value>灯光联动</value></data>
+  <data name="SettingsGroupUpdates" xml:space="preserve"><value>更新</value></data>
+  <data name="SettingsGroupAdvanced" xml:space="preserve"><value>兼容与高级</value></data>
+  <data name="ProfileValueOn" xml:space="preserve"><value>开启</value></data>
+  <data name="ProfileValueOff" xml:space="preserve"><value>关闭</value></data>
+  <data name="ProfileLibraryGeneral" xml:space="preserve"><value>通用设置 · {0} 个宏绑定</value></data>
+  <data name="ProfileNewMacro.Content" xml:space="preserve"><value>新建宏</value></data>
+  <data name="MacroBindingTarget" xml:space="preserve"><value>{0} · 按键 {1} · {2}</value></data>
+  <data name="FeatureHelp.Content" xml:space="preserve"><value>使用帮助</value></data>
+  <data name="HelpReturnToFeature" xml:space="preserve"><value>返回刚才的功能</value></data>
+  <data name="Help_devices_mouse_calibration_Title" xml:space="preserve"><value>表面校准与抬升距离</value></data>
+  <data name="Help_devices_mouse_calibration_Summary" xml:space="preserve"><value>调整鼠标的抬升距离，或为当前鼠标垫采样校准。</value></data>
+  <data name="Help_devices_mouse_calibration_Keywords" xml:space="preserve"><value>校准 鼠标垫 表面 LOD 抬升 着陆 采样 指针不动</value></data>
+  <data name="Help_devices_mouse_calibration_Intro" xml:space="preserve"><value>在鼠标的“性能”分组找到“表面校准”。可选模式和数值范围取决于型号、连接方式；先读取设备状态，再调整页面提供的项目。</value></data>
+  <data name="Help_devices_mouse_calibration_Step1" xml:space="preserve"><value>选择支持的校准模式或已保存表面。调整抬升、着陆或追踪距离后，点“应用并保存”，等待设备确认。</value></data>
+  <data name="Help_devices_mouse_calibration_Step2" xml:space="preserve"><value>若提供手动校准，输入表面名称，点“新建校准”，按页面提示开始，然后在实际使用的表面上移动鼠标。</value></data>
+  <data name="Help_devices_mouse_calibration_Step3" xml:space="preserve"><value>按 Enter 或空格结束采样，也可以按鼠标左键；Esc 取消。等待“表面校准已完成”后再切换页面。</value></data>
+  <data name="Help_devices_mouse_calibration_Note1" xml:space="preserve"><value>采样期间指针可能暂时不动，使用键盘即可结束或取消。若超时或恢复失败，按页面提示处理连接，不要连续启动新一轮校准。</value></data>
+  <data name="Help_devices_mouse_calibration_Check" xml:space="preserve"><value>完成后抬起、放下鼠标检查追踪行为。若提示“已应用，但未保存”，用“重试保存”保留结果；需要撤回时使用“恢复已保存”或“恢复默认校准”。</value></data>
+  <data name="Help_devices_mouse_calibration_Faq1Q" xml:space="preserve"><value>为什么没有手动校准或某个距离选项？</value></data>
+  <data name="Help_devices_mouse_calibration_Faq1A" xml:space="preserve"><value>这些选项按设备能力和连接方式显示。若页面提示更换连接，请按提示连接；仅提供距离调节的型号可以直接调整和保存，无需采样。</value></data>
 </root>

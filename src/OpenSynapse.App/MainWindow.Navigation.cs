@@ -14,6 +14,11 @@ namespace OpenSynapse.App;
 public sealed partial class MainWindow
 {
     private int _studioRefreshQueued;
+    internal void RequestProfileRulesNavigation()
+    {
+        RequestNavigation("profiles");
+        _dispatcherQueue.TryEnqueue(() => ProfilesPage.ShowRules(true));
+    }
     private bool _studioDevicesDirty;
     private string _studioDeviceSignature = string.Empty;
 
@@ -26,9 +31,8 @@ public sealed partial class MainWindow
 
         if (StringComparer.Ordinal.Equals(page, "about"))
         {
-            RestoreAndActivate();
-            ShowAboutWindow();
-            return;
+            page = "settings";
+            _dispatcherQueue.TryEnqueue(() => SettingsPage.ShowAbout());
         }
 
         var item = RootNavigationView.MenuItems
@@ -68,15 +72,23 @@ public sealed partial class MainWindow
         }
     }
 
-    internal void RequestDeviceNavigation(object source)
+    internal void RequestDeviceNavigation(object source) => RequestDeviceNavigation(source, null);
+    internal void RequestDeviceNavigation(object source, OpenSynapse.Core.Macros.MacroSoftwareBinding? binding)
     {
-        _dispatcherQueue.TryEnqueue(() =>
+        _dispatcherQueue.TryEnqueue(async () =>
         {
             ShowPage("devices");
             _lightingStudioPage?.OnNavigatedFrom();
             _settingsPage?.UpdateChromaRestStatusTimer(AppWindow.IsVisible);
             DevicesNavigationItem.IsExpanded = true;
-            _ = SelectDeviceNavigationAsync(source);
+            await SelectDeviceNavigationAsync(source);
+            if (binding is not null && ReferenceEquals(_displayedDeviceSource, source))
+            {
+                try { await DevicesPage.FocusMappingAsync(binding); }
+                catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+                catch (Exception error) when (RuntimeErrors.IsExpected(error))
+                { _viewModel.ReportApplicationError(error.Message); }
+            }
             RestoreAndActivate();
         });
     }
@@ -97,7 +109,9 @@ public sealed partial class MainWindow
         {
             RequestStudioDeviceRefresh();
         }
-        _profilesPage?.OnViewModelPropertyChanged(args.PropertyName);
+        _devicesPage?.ProfileShortcutsChanged(args.PropertyName);
+        if (args.PropertyName == nameof(RazerHidWorkspace.CanScanHidCommands))
+            _diagnosticsPage?.RefreshScanVisibility();
         _devicesPage?.OnViewModelPropertyChanged(args.PropertyName);
     }
 

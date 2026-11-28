@@ -28,6 +28,7 @@ public partial class App
         if (TryLaunchPresetPerformanceQa()) return;
         if (TryLaunchMappingReviewQa()) return;
         if (TryLaunchKeypadMappingQa()) return;
+        if (TryLaunchProfileUiPreview()) return;
         if (TryLaunchSettingAutoApplyQa()) return;
         if (TryLaunchNavigationPaneQa()) return;
         if (TryLaunchStudioScopeQa()) return;

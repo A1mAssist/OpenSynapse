@@ -460,11 +460,8 @@ public sealed partial class MacroEditorWindow : Window
         }
     }
 
-    private async void MacroInsertCaptureClick(object sender, RoutedEventArgs e)
-    {
-        MacroKeyPickerExpander.IsExpanded = true;
+    private async void MacroInsertCaptureClick(object sender, RoutedEventArgs e) =>
         await _viewModel.Macros.AddMacroInputStepAsync(_lifetime.Token);
-    }
 
     private async void AddMacroDelayClick(object sender, RoutedEventArgs e) =>
         await _viewModel.Macros.AddMacroDelayAsync(_lifetime.Token);
@@ -537,11 +534,8 @@ public sealed partial class MacroEditorWindow : Window
     private async void SaveMacroClick(object sender, RoutedEventArgs e) =>
         await _viewModel.Macros.SaveSelectedMacroAsync(_lifetime.Token);
 
-    private async void RecaptureMacroStepClick(object sender, RoutedEventArgs e)
-    {
-        MacroKeyPickerExpander.IsExpanded = true;
+    private async void RecaptureMacroStepClick(object sender, RoutedEventArgs e) =>
         await _viewModel.Macros.RecaptureMacroStepInputAsync(_lifetime.Token);
-    }
 
     private async void MoveMacroStepUpClick(object sender, RoutedEventArgs e) =>
         await _viewModel.Macros.MoveSelectedMacroStepAsync(-1, _lifetime.Token);

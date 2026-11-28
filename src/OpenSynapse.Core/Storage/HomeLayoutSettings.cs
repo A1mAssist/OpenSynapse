@@ -18,7 +18,7 @@ public sealed class HomeLayoutSettings
         "status", "devices", "quick-actions", "profiles", "telemetry",
     };
 
-    public List<string> CardOrder { get; set; } = ["telemetry", "devices", "status", "quick-actions", "profiles"];
+    public List<string> CardOrder { get; set; } = ["devices", "profiles", "status", "quick-actions", "telemetry"];
     public HashSet<string> HiddenCards { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public List<HomeQuickAction> Actions { get; set; } = [];
 

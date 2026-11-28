@@ -34,7 +34,7 @@ public sealed partial class ProfilesWorkspace
         var migrated = EnsureActiveProfileExtensions();
         RefreshProfileState();
         RefreshStartupState();
-        ProfileStatusText = AppStrings.FormatText("ProfileLoaded", ActiveProfileName);
+        ProfileStatusText = string.Empty;
         if (!migrated)
         {
             return;

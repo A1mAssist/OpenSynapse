@@ -67,7 +67,8 @@
                MaxWidth="480"
                HorizontalAlignment="Stretch"
                FontSize="14" />
-      <Border Grid.Column="2" Width="72" />
+      <Button x:Name="ReturnToFeatureButton" Grid.Column="2" Visibility="Collapsed" Click="ReturnToFeatureClick"
+              Style="{StaticResource SecondaryButtonStyle}" />
     </Grid>
 
     <ScrollViewer x:Name="HelpScrollViewer"

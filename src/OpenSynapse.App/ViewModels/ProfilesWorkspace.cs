@@ -168,13 +168,17 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
     }
 
     public async Task DeleteActiveProfileAsync(CancellationToken cancellationToken = default)
+        => await DeleteProfileAsync(ActiveProfileName, cancellationToken);
+
+    internal async Task DeleteProfileAsync(string name, CancellationToken cancellationToken = default)
     {
         if (!CanDeleteProfile)
         {
             return;
         }
 
-        var name = ActiveProfileName;
+        if (!await _macros.CommitMacroEditsBeforeProfileSwitchAsync(cancellationToken)) return;
+
         var label = AppStrings.FormatText("DeleteProfile", name);
         if (!await TryEnterOperationAsync(cancellationToken))
         {
@@ -201,10 +205,8 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
             ProfileCatalog.Delete(_getProfile(), name);
             RefreshProfileState();
             await _profileStore.SaveAsync(_getProfile(), cancellationToken);
-            _requestProfileApply();
-            ProfileStatusText =
-                AppStrings.FormatText("ProfileOperationSucceeded", label, ActiveProfileName) +
-                " · " + AppStrings.Text("SavedToCurrentProfile");
+            if (StringComparer.OrdinalIgnoreCase.Equals(previous.ActiveProfileName, name)) _requestProfileApply();
+            ProfileStatusText = AppStrings.FormatText("ProfileOperationSaved", label);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -246,14 +248,15 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
     }
 
     public async Task RenameActiveProfileAsync(CancellationToken cancellationToken = default)
+        => await RenameProfileAsync(ActiveProfileName, ProfileNameInput, cancellationToken);
+
+    internal async Task RenameProfileAsync(string previousName, string requestedName, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(ProfileNameInput))
+        if (string.IsNullOrWhiteSpace(requestedName))
         {
             return;
         }
 
-        var requestedName = ProfileNameInput;
-        var previousName = ActiveProfileName;
         var label = AppStrings.FormatText("RenameProfile", requestedName);
         if (!await TryEnterOperationAsync(cancellationToken))
         {
@@ -266,8 +269,9 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
         try
         {
             ProfileCatalog.Rename(_getProfile(), previousName, requestedName);
+            var newName = requestedName.Trim();
+            if (StringComparer.OrdinalIgnoreCase.Equals(_browsedProfileName, previousName)) _browsedProfileName = newName;
             RefreshProfileState();
-            var newName = ActiveProfileName;
 
             // The profile file is the first half of the rename. If the rules
             // file cannot follow, restore the profile instead of leaving the
@@ -308,10 +312,7 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
             }
 
             ProfileNameInput = string.Empty;
-            _requestProfileApply();
-            ProfileStatusText =
-                AppStrings.FormatText("ProfileOperationSucceeded", label, newName) +
-                " · " + AppStrings.Text("SavedToCurrentProfile");
+            ProfileStatusText = AppStrings.FormatText("ProfileOperationSaved", label);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -500,6 +501,13 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
                 ProfileNames.Clear();
                 foreach (var name in names) ProfileNames.Add(name);
             }
+            if (!StringComparer.Ordinal.Equals(ActiveProfileName, profile.ActiveProfileName))
+            {
+                _applicationStatus = string.Empty;
+                _applicationSeverity = Microsoft.UI.Xaml.Controls.InfoBarSeverity.Informational;
+                _applicationPending = false;
+                NotifyApplicationStatus();
+            }
             ActiveProfileName = profile.ActiveProfileName;
             OnPropertyChanged(nameof(ActiveProfileName));
         }
@@ -519,6 +527,7 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
             ApplicationBindings.Add(new ApplicationBindingRowViewModel(binding.Key, binding.Value));
         }
         OnPropertyChanged(nameof(CanDeleteProfile));
+        RefreshLibrary();
     }
 
     /// <summary>
@@ -543,7 +552,8 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
     private async Task RunProfileOperationAsync(
         string label,
         Func<Task> operation,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool apply = true)
     {
         if (!await TryEnterOperationAsync(cancellationToken))
         {
@@ -555,10 +565,8 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
         {
             await operation();
             await _profileStore.SaveAsync(_getProfile(), cancellationToken);
-            _requestProfileApply();
-            ProfileStatusText =
-                AppStrings.FormatText("ProfileOperationSucceeded", label, ActiveProfileName) +
-                " · " + AppStrings.Text("SavedToCurrentProfile");
+            if (apply) _requestProfileApply();
+            ProfileStatusText = AppStrings.FormatText("ProfileOperationSaved", label);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

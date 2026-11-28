@@ -70,11 +70,18 @@ public sealed partial class StudioEffectInspector
         {
             if (current is not null) EditPresetRequested?.Invoke(this, new(parameters, current));
         });
-        var content = new StackPanel { Spacing = 8 };
+        var content = new StackPanel { Spacing = 6 };
+        var actions = new Grid { ColumnSpacing = 8 };
+        actions.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        actions.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
+        actions.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        actions.Children.Add(search);
+        Grid.SetColumn(combo, 1);
+        actions.Children.Add(combo);
+        Grid.SetColumn(edit, 2);
+        actions.Children.Add(edit);
+        content.Children.Add(actions);
         content.Children.Add(summary);
-        content.Children.Add(search);
-        content.Children.Add(combo);
-        content.Children.Add(edit);
         return Rowed("LightingStudioParamPreset", content);
     }
 }
