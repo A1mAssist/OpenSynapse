@@ -20,7 +20,7 @@ internal sealed class TaskbarStatusPresenter : IDisposable
     private readonly DispatcherQueue? _dispatcherQueue;
     private readonly DispatcherQueueTimer? _timer;
     private readonly Dictionary<string, int?> _batteryReadings = new(StringComparer.OrdinalIgnoreCase);
-    private TaskbarStatusWindow? _statusWindow;
+    private TaskbarStatusHost? _statusWindow;
     private CancellationTokenSource? _batteryReadCancellation;
     private string _lastBatterySummary = string.Empty;
     private TaskbarStatusSnapshot? _lastSnapshot;
@@ -81,9 +81,9 @@ internal sealed class TaskbarStatusPresenter : IDisposable
         Refresh();
     }
 
-    public void RefreshNow()
+    public void RefreshNow(bool readBatteries = true)
     {
-        _batteryReadRequested = true;
+        if (readBatteries) _batteryReadRequested = true;
         Refresh();
     }
 
@@ -115,7 +115,7 @@ internal sealed class TaskbarStatusPresenter : IDisposable
     private void Refresh()
     {
         if (!_enabled || _disposed) return;
-        _statusWindow?.SetClickEnabled(_settings.TaskbarStatusClickOpensApp);
+        _statusWindow?.SetPreferences(_settings.TaskbarStatusClickOpensApp, _settings.TaskbarAppearance);
         var available = CurrentBatteries()
             .Where(item => item.Percent is not null)
             .Select(item => new TaskbarBatteryStatus(
@@ -181,16 +181,21 @@ internal sealed class TaskbarStatusPresenter : IDisposable
         {
             if (_statusWindow is null)
             {
-                _statusWindow = new TaskbarStatusWindow(
-                    message => _diagnosticLog.TryWrite("taskbar-status", message), _showMainWindow);
-                _statusWindow.SetClickEnabled(_settings.TaskbarStatusClickOpensApp);
+                _statusWindow = new TaskbarStatusHost(
+                    message => _diagnosticLog.TryWrite("taskbar-status", message),
+                    () => _dispatcherQueue?.TryEnqueue(() =>
+                    {
+                        if (!_disposed && _enabled) _showMainWindow();
+                    }));
+                _statusWindow.SetPreferences(_settings.TaskbarStatusClickOpensApp, _settings.TaskbarAppearance);
             }
             _statusWindow.Update(snapshot, automationText);
             _lastSnapshot = snapshot;
             _lastAutomationText = automationText;
         }
         catch (Exception exception) when (
-            exception is InvalidOperationException or System.ComponentModel.Win32Exception)
+            exception is InvalidOperationException or System.ComponentModel.Win32Exception or
+                System.Runtime.InteropServices.COMException)
         {
             _diagnosticLog.TryWrite("taskbar-status", $"window unavailable: {exception.Message}");
             _statusWindow?.Dispose();

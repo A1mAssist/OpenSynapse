@@ -138,23 +138,26 @@ public partial class App
         _ = SwitchBladeAudioMuteRuntimeAsync(devicePath, productId, generation);
     }
 
-    private void OnBladeInputProfileChanged()
+    private Task OnBladeInputProfileChanged()
     {
+        var multimediaPrimary = _audioMuteViewModel?.Blade.ConfirmedFnKeyMultimediaPrimary;
         var generation = Interlocked.Increment(ref _audioMuteGeneration);
         _diagnosticLog.TryWrite(
             "blade-fn",
             $"input profile changed: generation={generation}");
-        _ = SwitchBladeAudioMuteRuntimeAsync(
+        return SwitchBladeAudioMuteRuntimeAsync(
             _activeBladeControlDevicePath,
             _activeBladeProductId,
-            generation);
+            generation,
+            confirmedFunctionPrimary: multimediaPrimary is { } multi ? !multi : null);
     }
 
     private async Task SwitchBladeAudioMuteRuntimeAsync(
         string? devicePath,
         ushort productId,
         int generation,
-        bool onlyIfMissing = false)
+        bool onlyIfMissing = false,
+        bool? confirmedFunctionPrimary = null)
     {
         await _audioMuteRuntimeGate.WaitAsync().ConfigureAwait(false);
         try
@@ -183,6 +186,10 @@ public partial class App
                 return;
             }
 
+            if (confirmedFunctionPrimary is null &&
+                _audioMuteViewModel?.Blade is { } blade && blade.BladeProductId == productId &&
+                blade.ConfirmedFnKeyMultimediaPrimary is { } multimediaPrimary)
+                confirmedFunctionPrimary = !multimediaPrimary;
             await DisposeBladeAudioStackAsync().ConfigureAwait(false);
 
             if (string.IsNullOrWhiteSpace(devicePath) || _razerTransport is null)
@@ -213,7 +220,8 @@ public partial class App
                         OpenSynapse.Core.Profiles.BladeProfileSettings.Product710DefaultMappingPreset,
                     _audioMuteViewModel?.Blade.ActiveSnapTapEnabled == true, enabled => PersistBladeSnapTap(enabled, generation),
                     enabled => _audioMuteViewModel?.Macros.SetHyperShiftHeld(enabled),
-                    message => _diagnosticLog.TryWrite("blade-input", message));
+                    message => _diagnosticLog.TryWrite("blade-input", message),
+                    confirmedFunctionPrimary);
                 await fnRuntime.StartAsync().ConfigureAwait(false);
                 fnRuntime.SetGameModeEnabled(_audioMuteViewModel?.Blade.GameModeEnabled == true);
                 if (generation == Volatile.Read(ref _audioMuteGeneration))
@@ -241,8 +249,10 @@ public partial class App
                 await audioRuntime.StartAsync(
                     Volatile.Read(ref _displayAvailable) != 0).ConfigureAwait(false);
 
-                // Entering software mode resets the Blade function lighting, so the
-                // touchpad lamp has to be written again after the takeover completes.
+                // Mode takeover resets function lighting; restore it after both runtimes are ready.
+                if (Volatile.Read(ref _displayAvailable) != 0 &&
+                    generation == Volatile.Read(ref _audioMuteGeneration))
+                    await fnRuntime.ReassertFunctionRowAsync().ConfigureAwait(false);
                 _audioMuteViewModel?.Blade.ReassertTouchpadIndicator();
 
                 fnRuntime = null;
@@ -496,6 +506,8 @@ public partial class App
             {
                 await _audioMuteRuntime.SetDisplayAvailableAsync(available).ConfigureAwait(false);
             }
+            if (available && _bladeFnRuntime is not null)
+                await _bladeFnRuntime.ReassertFunctionRowAsync().ConfigureAwait(false);
         }
         catch (Exception exception)
         {

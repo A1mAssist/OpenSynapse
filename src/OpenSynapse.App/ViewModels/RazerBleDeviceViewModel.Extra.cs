@@ -7,7 +7,7 @@ namespace OpenSynapse.App.ViewModels;
 
 /// <summary>
 /// Protocol 30 settings outside the main panels: battery chemistry, smart dimming, Snap Tap and
-/// debounce. Each one probes on load and stays hidden when the device refuses the read.
+/// debounce. Only an explicit unsupported response hides a previously available setting.
 /// </summary>
 public sealed partial class RazerBleDeviceViewModel
 {
@@ -524,9 +524,12 @@ public sealed partial class RazerBleDeviceViewModel
         {
             apply(await read());
         }
+        catch (OperationCanceledException) { }
+        catch (NotSupportedException) { hide(); }
         catch (Exception exception) when (IsExpectedException(exception))
         {
-            hide();
+            ErrorText = exception.Message;
+            _diagnostic?.Invoke($"ble optional read failed: {exception.GetType().Name}: {exception.Message}");
         }
         finally
         {

@@ -65,9 +65,7 @@ public sealed partial class RazerHeadsetAudioViewModel
     {
         if (state.Preset is { } preset)
         {
-            var index = Array.FindIndex(ActivePresets, item => item.Value == preset);
-            if (index < 0) return;
-            SelectedEqPresetIndex = index;
+            SelectEqReadback(preset);
             if (IsCarol) _carolPreset = preset;
         }
         if (state.Bands is { Count: 8 or 10 } bands &&
@@ -76,5 +74,18 @@ public sealed partial class RazerHeadsetAudioViewModel
             ApplyEqBands(bands);
         }
         AcceptEqReadback();
+    }
+
+    private void SelectEqReadback(byte preset)
+    {
+        var index = Array.FindIndex(ActivePresets, item => item.Value == preset);
+        if (index < 0)
+        {
+            // A newer firmware preset must not leave an old label and curve on screen.
+            index = ActivePresets.Length;
+            _activeEqPresets = [.. ActivePresets, (preset, $"0x{preset:X2}")];
+            OnPropertyChanged(nameof(EqPresetOptions));
+        }
+        SelectedEqPresetIndex = index;
     }
 }

@@ -6,7 +6,9 @@ namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class RazerHeadsetAudioViewModel
 {
-    private byte ToFirmwareBand(double level) => IsProtocol40
+    private byte ToFirmwareBand(double level) => RazerHeadsetEqCatalog.UsesSignedBands(_connection.ProductId)
+        ? unchecked((byte)(sbyte)Math.Round(level))
+        : IsProtocol40
         ? (byte)(level < 0
             ? 0x80 | (byte)Math.Abs(Math.Round(level))
             : (byte)Math.Round(level))
@@ -29,7 +31,9 @@ public sealed partial class RazerHeadsetAudioViewModel
         _ => (byte)Math.Round(level),
     };
 
-    private double FromFirmwareBand(byte level) => IsProtocol40
+    private double FromFirmwareBand(byte level) => RazerHeadsetEqCatalog.UsesSignedBands(_connection.ProductId)
+        ? unchecked((sbyte)level)
+        : IsProtocol40
         ? RazerProtocol40HeadsetProtocol.DecodeEqBandLevel(level)
         : _connection.Transport switch
     {

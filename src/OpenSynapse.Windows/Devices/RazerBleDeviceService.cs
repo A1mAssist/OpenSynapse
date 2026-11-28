@@ -386,7 +386,7 @@ public sealed partial class RazerBleDeviceService : IDisposable
                 return ReadFirstByte(response, "get scroll mode");
             },
             errors,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken, throwOnFailure: true).ConfigureAwait(false);
 
         var smartReel = await TryStructAsync(
             "scroll smart reel",
@@ -400,7 +400,7 @@ public sealed partial class RazerBleDeviceService : IDisposable
                 return RazerBleProtocol30.ReadBoolean(response);
             },
             errors,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken, throwOnFailure: true).ConfigureAwait(false);
 
         var threshold = await TryStructAsync(
             "scroll smart reel threshold",
@@ -414,7 +414,7 @@ public sealed partial class RazerBleDeviceService : IDisposable
                 return ReadFirstByte(response, "get scroll smart reel threshold");
             },
             errors,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken, throwOnFailure: true).ConfigureAwait(false);
 
         var acceleration = await TryStructAsync(
             "scroll acceleration",
@@ -428,7 +428,7 @@ public sealed partial class RazerBleDeviceService : IDisposable
                 return RazerBleProtocol30.ReadBoolean(response);
             },
             errors,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken, throwOnFailure: true).ConfigureAwait(false);
 
         return new RazerBleScrollState(mode, smartReel, threshold, acceleration, errors);
     }
@@ -518,7 +518,7 @@ public sealed partial class RazerBleDeviceService : IDisposable
                 return RazerBleProtocol30.ReadBatteryCriticalPercent(response);
             },
             errors,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken, throwOnFailure: true).ConfigureAwait(false);
 
         var autoSleep = await TryStructAsync(
             "auto sleep",
@@ -532,7 +532,7 @@ public sealed partial class RazerBleDeviceService : IDisposable
                 return RazerBleProtocol30.ReadBoolean(response);
             },
             errors,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken, throwOnFailure: true).ConfigureAwait(false);
 
         var sleepTime = await TryStructAsync(
             "sleep time",
@@ -546,7 +546,7 @@ public sealed partial class RazerBleDeviceService : IDisposable
                 return RazerBleProtocol30.ReadSleepMinutes(response);
             },
             errors,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken, throwOnFailure: true).ConfigureAwait(false);
 
         var timeToDim = await TryStructAsync(
             "time to dim",
@@ -560,7 +560,7 @@ public sealed partial class RazerBleDeviceService : IDisposable
                 return RazerBleProtocol30.ReadTimeToDim(response);
             },
             errors,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken, throwOnFailure: true).ConfigureAwait(false);
 
         return new RazerBlePowerState(lowBattery, autoSleep, sleepTime, timeToDim, errors);
     }
@@ -649,7 +649,7 @@ public sealed partial class RazerBleDeviceService : IDisposable
                 return (IReadOnlyList<byte>)RazerBleProtocol30.ReadProfileIds(response);
             },
             errors,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken, throwOnFailure: true).ConfigureAwait(false);
 
         var active = await TryStructAsync(
             "active profile",
@@ -663,7 +663,7 @@ public sealed partial class RazerBleDeviceService : IDisposable
                 return RazerBleProtocol30.ReadActiveProfileId(response);
             },
             errors,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken, throwOnFailure: true).ConfigureAwait(false);
 
         return new RazerBleProfileState(ids ?? [], active);
     }
@@ -831,17 +831,18 @@ public sealed partial class RazerBleDeviceService : IDisposable
         string label,
         Func<Task<T>> read,
         List<string> errors,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool throwOnFailure = false)
         where T : struct
     {
         try
         {
             return await read().ConfigureAwait(false);
         }
-        catch (Exception exception) when (
-            exception is InvalidOperationException or NotSupportedException)
+        catch (Exception exception) when (exception is NotSupportedException ||
+            !throwOnFailure && exception is InvalidOperationException)
         {
-            // A device that ignores this command class hides the field instead of failing the page.
+            // A busy/failed read must not turn a supported control into an absent field.
             errors.Add(label);
             return null;
         }
@@ -851,15 +852,16 @@ public sealed partial class RazerBleDeviceService : IDisposable
         string label,
         Func<Task<T>> read,
         List<string> errors,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool throwOnFailure = false)
         where T : class
     {
         try
         {
             return await read().ConfigureAwait(false);
         }
-        catch (Exception exception) when (
-            exception is InvalidOperationException or NotSupportedException)
+        catch (Exception exception) when (exception is NotSupportedException ||
+            !throwOnFailure && exception is InvalidOperationException)
         {
             errors.Add(label);
             return null;

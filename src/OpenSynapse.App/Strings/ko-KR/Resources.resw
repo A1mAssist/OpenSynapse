@@ -5048,4 +5048,16 @@
   <data name="HapticCurveInvalid" xml:space="preserve"><value>Enter finite whole numbers within the displayed range.</value></data>
   <data name="HapticCurveReadFirst" xml:space="preserve"><value>Read the device before editing its Hapticore settings.</value></data>
   <data name="HapticBleDescription.Text" xml:space="preserve"><value>Select a position in this onboard profile’s enabled wheel modes. Custom curves and mode names are configured over USB or the receiver. Changes apply and save automatically.</value></data>
+  <data name="RazerMappingRestoreDefaults" xml:space="preserve"><value>기본값 복원</value></data>
+  <data name="RazerMappingRestoreDefaultsHint" xml:space="preserve"><value>이 페이지의 현재 레이어를 장치 고유의 기본 매핑으로 복원하고 저장합니다. 해당 버튼의 소프트웨어 매크로 바인딩이 제거됩니다.</value></data>
+  <data name="RazerMappingDefaultsUnavailable" xml:space="preserve"><value>기본값을 복원하지 못했습니다. 페이지를 다시 읽어 주세요. 다음 버튼을 읽을 수 없거나 확인된 장치 기본 매핑이 없습니다: {0}.</value></data>
+  <data name="TaskbarAppearanceTitle.Header" xml:space="preserve"><value>모양</value></data>
+  <data name="TaskbarAppearanceFont.Header" xml:space="preserve"><value>글꼴</value></data>
+  <data name="TaskbarAppearanceSize.Text" xml:space="preserve"><value>표시 크기</value></data>
+  <data name="TaskbarAppearanceTextColor.Text" xml:space="preserve"><value>글자 색상</value></data>
+  <data name="TaskbarAppearanceAccentColor.Text" xml:space="preserve"><value>아이콘 및 충전 색상</value></data>
+  <data name="TaskbarAppearanceAutomatic" xml:space="preserve"><value>자동</value></data>
+  <data name="TaskbarAppearanceUseAutomatic.Content" xml:space="preserve"><value>자동 색상 사용</value></data>
+  <data name="TaskbarAppearancePreview.Text" xml:space="preserve"><value>미리 보기</value></data>
+  <data name="TaskbarAppearanceReset.Content" xml:space="preserve"><value>기본 모양 복원</value></data>
 </root>

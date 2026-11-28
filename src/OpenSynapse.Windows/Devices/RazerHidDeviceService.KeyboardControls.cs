@@ -444,9 +444,14 @@ public sealed partial class RazerHidDeviceService
             return;
         }
 
-        // Probe the core per-key actuation GET, not report mode: report mode is an
-        // 8KHz-era command that some analog keyboards do not answer, and a successful
-        // reply with an empty payload still means the firmware understands analog keys.
+        // Known analog models keep their editor when the device is busy during discovery.
+        if (AnalogKeyboardLayouts.TryGet(definition.ProductId, out _))
+        {
+            result.Add(RazerHidBackendCapability.AnalogKeyRead);
+            result.Add(RazerHidBackendCapability.AnalogKeyWrite);
+            return;
+        }
+        // Report mode is an 8KHz-era command; discover other analog models through actuation.
         var request = RazerAnalogKeyProtocol.CreateGetMultiAnalogKeyActuationPointRequest(
             MiddlewareTransactionId, dataType: 0x00, classId: 0x01, keyIds: [0x1F]);
         if (await ProbeMiddlewareAsync(definition.ProductId, devicePath, definition.DeviceWait,

@@ -50,6 +50,9 @@ public sealed partial class RazerMappingView : UserControl
     private async void ApplyClick(object sender, RoutedEventArgs e) =>
         await (Mapping?.ApplyAsync() ?? Task.CompletedTask);
 
+    private async void RestoreDefaultsClick(object sender, RoutedEventArgs e) =>
+        await (Mapping?.RestoreDefaultsAsync() ?? Task.CompletedTask);
+
     private async void SoftwareTriggerModeChanged(object sender, SelectionChangedEventArgs e)
     {
         if (sender is FrameworkElement { DataContext: RazerHidMappingRowViewModel row } &&

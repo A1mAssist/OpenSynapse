@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using System.Text;
 using OpenSynapse.Core.Sensors;
 using static OpenSynapse.Windows.Lifecycle.TaskbarStatusNative;
 
@@ -38,6 +37,7 @@ public sealed partial class TaskbarStatusWindow : IDisposable
         public IntPtr Window;
         public Rect LastRect;
         public int Dpi = 96;
+        public double SizeScale = 1;
         public int VisibleBatteryCount;
         public int LayoutFailures;
         public bool LayoutUnsafe;
@@ -93,34 +93,43 @@ public sealed partial class TaskbarStatusWindow : IDisposable
         }
 
         var statusClass = CreateWindowClass(_statusClassName, _statusProcedure, instance);
-        if (RegisterClassExW(ref statusClass) == 0)
+        try
         {
-            throw new InvalidOperationException(
-                $"taskbar-status: status class registration failed ({Marshal.GetLastWin32Error()}).");
-        }
+            if (RegisterClassExW(ref statusClass) == 0)
+            {
+                throw new InvalidOperationException(
+                    $"taskbar-status: status class registration failed ({Marshal.GetLastWin32Error()}).");
+            }
 
-        _hostWindow = CreateWindowExW(
-            WsExToolWindow | WsExNoActivate,
-            _hostClassName,
-            string.Empty,
-            WsPopup,
-            0, 0, 0, 0,
-            IntPtr.Zero,
-            IntPtr.Zero,
-            instance,
-            IntPtr.Zero);
-        if (_hostWindow == IntPtr.Zero)
+            _hostWindow = CreateWindowExW(
+                WsExToolWindow | WsExNoActivate,
+                _hostClassName,
+                string.Empty,
+                WsPopup,
+                0, 0, 0, 0,
+                IntPtr.Zero,
+                IntPtr.Zero,
+                instance,
+                IntPtr.Zero);
+            if (_hostWindow == IntPtr.Zero)
+            {
+                throw new InvalidOperationException(
+                    $"taskbar-status: host window creation failed ({Marshal.GetLastWin32Error()}).");
+            }
+
+            if (SetTimer(_hostWindow, HostTimerId, HostTimerInterval, IntPtr.Zero) == UIntPtr.Zero)
+            {
+                throw new InvalidOperationException(
+                    $"taskbar-status: lifecycle timer creation failed ({Marshal.GetLastWin32Error()}).");
+            }
+
+            EnsureAttached();
+        }
+        catch
         {
-            throw new InvalidOperationException(
-                $"taskbar-status: host window creation failed ({Marshal.GetLastWin32Error()}).");
+            Dispose();
+            throw;
         }
-
-        if (SetTimer(_hostWindow, HostTimerId, HostTimerInterval, IntPtr.Zero) == UIntPtr.Zero)
-        {
-            _log?.Invoke("taskbar-status: lifecycle timer creation failed.");
-        }
-
-        EnsureAttached();
     }
 
     public void Update(TaskbarStatusSnapshot snapshot, string automationText)
@@ -190,6 +199,9 @@ public sealed partial class TaskbarStatusWindow : IDisposable
             _hostWindow = IntPtr.Zero;
         }
         DestroyAllSurfaces();
+        var instance = GetModuleHandleW(null);
+        UnregisterClassW(_statusClassName, instance);
+        UnregisterClassW(_hostClassName, instance);
         GC.SuppressFinalize(this);
     }
 
@@ -255,21 +267,22 @@ public sealed partial class TaskbarStatusWindow : IDisposable
         return null;
     }
 
-    private static List<IntPtr> EnumerateTaskbars()
+    internal static List<IntPtr> EnumerateTaskbars()
     {
         var taskbars = new List<IntPtr>(3);
-        EnumWindows((window, _) =>
-        {
-            var name = new StringBuilder(64);
-            GetClassNameW(window, name, name.Capacity);
-            var className = name.ToString();
-            if (className is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd")
-            {
-                taskbars.Add(window);
-            }
-            return true;
-        }, IntPtr.Zero);
+        AddTaskbars("Shell_TrayWnd", taskbars);
+        AddTaskbars("Shell_SecondaryTrayWnd", taskbars);
         return taskbars;
+    }
+
+    private static void AddTaskbars(string className, List<IntPtr> taskbars)
+    {
+        // Query only taskbar classes; this runs four times a second on busy desktops.
+        var window = IntPtr.Zero;
+        while ((window = FindWindowExW(IntPtr.Zero, window, className, null)) != IntPtr.Zero)
+        {
+            taskbars.Add(window);
+        }
     }
 
     private void CreateStatusWindow(StatusSurface surface)
@@ -407,11 +420,6 @@ public sealed partial class TaskbarStatusWindow : IDisposable
             HideSurface(surface, "taskbar hidden or unavailable");
             return;
         }
-        if (IsFullscreenAppActive())
-        {
-            HideSurface(surface, "fullscreen notification state");
-            return;
-        }
         if (!TryGetLayout(surface, out var x, out var y, out var width, out var height))
         {
             // Explorer briefly invalidates the taskbar while input methods and
@@ -452,7 +460,7 @@ public sealed partial class TaskbarStatusWindow : IDisposable
                       rect.Bottom != surface.LastRect.Bottom;
         if (changed)
         {
-            var flags = SwpNoActivate | SwpNoZOrder;
+            var flags = SwpNoActivate | SwpNoZOrder | SwpNoOwnerZOrder;
             if (!visible) flags |= SwpShowWindow;
             if (!SetWindowPos(
                     surface.Window,
@@ -512,16 +520,29 @@ public sealed partial class TaskbarStatusWindow : IDisposable
     /// fallback, where SetParent is refused and Show desktop would cover an
     /// owned popup.
     /// </summary>
-    private void RaiseOwnerAboveTaskbar(StatusSurface surface)
+    private static void RaiseOwnerAboveTaskbar(StatusSurface surface) =>
+        FollowTaskbarZOrder(surface.Window, surface.Taskbar);
+
+    internal static void FollowTaskbarZOrder(IntPtr window, IntPtr taskbar)
     {
-        var above = GetWindow(surface.Taskbar, GwHwndPrev);
-        if (above == surface.Window) return;
-        if (above == IntPtr.Zero) above = new IntPtr(-1);
+        const int topmostStyle = 0x00000008;
+        var topmost = (GetWindowLongW(taskbar, GwlExStyle) & topmostStyle) != 0;
+        // Stay immediately above this taskbar, below anything covering it.
+        // Global game/notification state cannot tell whether a taskbar is exposed.
+        var above = GetWindow(taskbar, GwHwndPrev);
+        if (above == window)
+        {
+            if (((GetWindowLongW(window, GwlExStyle) & topmostStyle) != 0) == topmost) return;
+            above = GetWindow(window, GwHwndPrev);
+        }
+        if (above == IntPtr.Zero ||
+            (!topmost && (GetWindowLongW(above, GwlExStyle) & topmostStyle) != 0))
+            above = new IntPtr(topmost ? -1 : -2);
         SetWindowPos(
-            surface.Window,
+            window,
             above,
             0, 0, 0, 0,
-            SwpNoMove | SwpNoSize | SwpNoActivate);
+            SwpNoMove | SwpNoSize | SwpNoActivate | SwpNoOwnerZOrder);
     }
 
     private void InvalidateAll()

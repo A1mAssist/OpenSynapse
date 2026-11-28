@@ -40,6 +40,7 @@ internal static class TaskbarStatusNative
     public const uint SwpNoActivate = 0x0010;
     public const uint SwpFrameChanged = 0x0020;
     public const uint SwpShowWindow = 0x0040;
+    internal const uint SwpNoOwnerZOrder = 0x0200;
 
     public const uint GaRoot = 2;
 
@@ -50,9 +51,6 @@ internal static class TaskbarStatusNative
 
     public const uint MonitorDefaultToNearest = 2;
 
-    public const int QunsBusy = 2;
-    public const int QunsRunningD3dFullScreen = 3;
-    public const int QunsPresentationMode = 4;
 
     public const uint DtCenter = 0x0001;
     public const uint DtVCenter = 0x0004;
@@ -146,6 +144,10 @@ internal static class TaskbarStatusNative
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     public static extern ushort RegisterClassExW(ref WndClassEx windowClass);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool UnregisterClassW(string className, IntPtr instance);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     public static extern IntPtr CreateWindowExW(
@@ -385,12 +387,6 @@ internal static class TaskbarStatusNative
 
     [DllImport("kernel32.dll")]
     public static extern void SetLastError(uint errorCode);
-
-    [DllImport("shell32.dll")]
-    public static extern int SHQueryUserNotificationState(out int state);
-
-    internal static bool IsFullscreenNotificationState(int state) =>
-        state is QunsBusy or QunsRunningD3dFullScreen or QunsPresentationMode;
 
     public static uint Rgb(int red, int green, int blue) =>
         (uint)(red | (green << 8) | (blue << 16));

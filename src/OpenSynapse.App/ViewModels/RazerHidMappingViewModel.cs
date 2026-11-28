@@ -117,6 +117,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             OnPropertyChanged();
             OnPropertyChanged(nameof(CanRead));
             OnPropertyChanged(nameof(CanApply));
+            OnPropertyChanged(nameof(CanRestoreDefaults));
             OnPropertyChanged(nameof(BusyVisibility));
             OnPropertyChanged(nameof(ContentOpacity));
         }
@@ -124,6 +125,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
     public Visibility BusyVisibility => IsBusy ? Visibility.Visible : Visibility.Collapsed;
     public double ContentOpacity => IsBusy ? 0.55 : 1;
     public bool CanRead => !IsBusy;
+    public bool CanRestoreDefaults => !IsBusy && _readStarting == 0 && _canWrite && _loaded && Rows.Count > 0;
     public bool CanApply => !IsBusy && _loaded && Rows.Any(row =>
         row.CanApply &&
         (_canWrite ||
@@ -163,7 +165,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         get => _layerIndex;
         set
         {
-            if (_layerIndex == value || value < 0 || value >= LayerNames.Count) return;
+            if (_layerIndex == value || _restoringDefaults || value < 0 || value >= LayerNames.Count) return;
             _layerIndex = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(HyperShiftSoftwareUnavailableVisibility));

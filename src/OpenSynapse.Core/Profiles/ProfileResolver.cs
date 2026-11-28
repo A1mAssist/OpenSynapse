@@ -314,8 +314,10 @@ public static partial class ProfileResolver
             device?.ThxCaptureVoiceGateLevel,
             global?.ThxCaptureVoiceGateLevel),
         EqPreset = power?.EqPreset ?? device?.EqPreset ?? global?.EqPreset,
-        EqBands = CloneMap(power?.EqBands ?? device?.EqBands ?? global?.EqBands),
+        EqBands = CloneMap(FirstEqBandSource(power, device, global)?.EqBands),
         EqBandsTenths = CloneMap(FirstEqBandSource(power, device, global)?.EqBandsTenths),
+        EqBandsByPreset = ProfileDefinition.CloneBandsByPreset(
+            FirstEqBandSource(power, device, global)?.EqBandsByPreset),
         MicEqPreset = power?.MicEqPreset ?? device?.MicEqPreset ?? global?.MicEqPreset,
         MicEqBands = CloneMap(power?.MicEqBands ?? device?.MicEqBands ?? global?.MicEqBands),
         Bass = First(power?.Bass, device?.Bass, global?.Bass),
@@ -411,8 +413,8 @@ public static partial class ProfileResolver
 
     private static HeadsetProfileSettings? FirstEqBandSource(
         HeadsetProfileSettings? power, HeadsetProfileSettings? device, HeadsetProfileSettings? global) =>
-        power?.EqBandsTenths is not null || power?.EqBands is not null ? power :
-        device?.EqBandsTenths is not null || device?.EqBands is not null ? device : global;
+        power?.EqBandsTenths is not null || power?.EqBands is not null || power?.EqBandsByPreset is not null ? power :
+        device?.EqBandsTenths is not null || device?.EqBands is not null || device?.EqBandsByPreset is not null ? device : global;
 
     private static CoolingPadProfileSettings ResolveCoolingPad(
         CoolingPadProfileSettings? global,

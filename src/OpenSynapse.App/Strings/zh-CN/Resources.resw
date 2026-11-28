@@ -6391,4 +6391,16 @@
   <data name="Help_devices_mouse_calibration_Check" xml:space="preserve"><value>完成后抬起、放下鼠标检查追踪行为。若提示“已应用，但未保存”，用“重试保存”保留结果；需要撤回时使用“恢复已保存”或“恢复默认校准”。</value></data>
   <data name="Help_devices_mouse_calibration_Faq1Q" xml:space="preserve"><value>为什么没有手动校准或某个距离选项？</value></data>
   <data name="Help_devices_mouse_calibration_Faq1A" xml:space="preserve"><value>这些选项按设备能力和连接方式显示。若页面提示更换连接，请按提示连接；仅提供距离调节的型号可以直接调整和保存，无需采样。</value></data>
+  <data name="RazerMappingRestoreDefaults" xml:space="preserve"><value>恢复默认</value></data>
+  <data name="RazerMappingRestoreDefaultsHint" xml:space="preserve"><value>将当前页、当前层的按键恢复为设备原生默认映射并保存，同时移除这些按键的软件宏绑定。</value></data>
+  <data name="RazerMappingDefaultsUnavailable" xml:space="preserve"><value>未恢复默认。请重新读取页面；以下按键无法读取或缺少已确认的原生默认映射：{0}。</value></data>
+  <data name="TaskbarAppearanceTitle.Header" xml:space="preserve"><value>外观</value></data>
+  <data name="TaskbarAppearanceFont.Header" xml:space="preserve"><value>字体</value></data>
+  <data name="TaskbarAppearanceSize.Text" xml:space="preserve"><value>显示大小</value></data>
+  <data name="TaskbarAppearanceTextColor.Text" xml:space="preserve"><value>文字颜色</value></data>
+  <data name="TaskbarAppearanceAccentColor.Text" xml:space="preserve"><value>图标与充电颜色</value></data>
+  <data name="TaskbarAppearanceAutomatic" xml:space="preserve"><value>自动</value></data>
+  <data name="TaskbarAppearanceUseAutomatic.Content" xml:space="preserve"><value>使用自动颜色</value></data>
+  <data name="TaskbarAppearancePreview.Text" xml:space="preserve"><value>预览</value></data>
+  <data name="TaskbarAppearanceReset.Content" xml:space="preserve"><value>恢复默认外观</value></data>
 </root>

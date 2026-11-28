@@ -17,6 +17,7 @@ public sealed partial class RazerHidDeviceViewModel
     private AnalogKeyboardLayout? _analogKeyLayout;
     private StudioKeyboardVisual? _analogKeyVisual;
     private bool _analogKeyLayoutLoaded;
+    private byte? _analogKeyProfileId;
     private bool _analogKeyVisualLoaded;
     private bool _updatingAnalogKeySelection;
     private byte? _lastFirstSelectedKeyId;
@@ -146,6 +147,7 @@ public sealed partial class RazerHidDeviceViewModel
             if (changed)
             {
                 OnPropertyChanged(nameof(CanApplyAnalogSnapTap));
+                OnPropertyChanged(nameof(CanReadAnalogSnapTap));
             }
         }
     }
@@ -418,6 +420,17 @@ public sealed partial class RazerHidDeviceViewModel
         // not remove the whole analog card; keep the last value and let the per-key
         // actuation/Rapid Trigger read below decide whether the layout is usable.
         var profileId = await ResolveAnalogKeyProfileIdAsync(cancellationToken);
+        if (_analogKeyProfileId != profileId)
+        {
+            _analogKeyProfileId = profileId;
+            _analogKeyLayoutLoaded = false;
+            _confirmedAnalogKeys.Clear();
+            _analogSnapTapAvailable = false;
+            _confirmedAnalogSnapTap = null;
+        }
+        // Snap Tap is independent of actuation/RT and must retry even after the layout was cached.
+        if (_analogKeyLayout is not null && !_analogSnapTapAvailable)
+            await RefreshAnalogSnapTapAsync(cancellationToken);
         var continuous = await ReadOrKeepAsync(
             async token =>
             {
@@ -436,7 +449,6 @@ public sealed partial class RazerHidDeviceViewModel
                 await RefreshAnalogKeyLayoutAsync(cancellationToken);
                 SelectAnalogKeyForDisplay();
                 SynchronizeAnalogKeySelection(force: true);
-                await RefreshAnalogSnapTapAsync(cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {

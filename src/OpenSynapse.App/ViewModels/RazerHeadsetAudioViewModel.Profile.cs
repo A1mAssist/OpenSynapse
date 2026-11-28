@@ -125,7 +125,11 @@ public sealed partial class RazerHeadsetAudioViewModel
         if (_connection.ProductId == 0x0548 && profile.SpatialMode is { } spatialMode)
             await AttemptAsync("headset.spatial-mode", token => OpenService().SetSpatialModeAsync((byte)spatialMode, token));
 
-        if (ReadBandLevels(profile.EqBands) is { } levels)
+        if (RazerHeadsetEqCatalog.HasPresetBanks(_connection.ProductId))
+        {
+            await AttemptAsync("headset.eq.banks", token => ApplyPersistedOnboardEqAsync(profile, token));
+        }
+        else if (ReadBandLevels(profile.EqBands) is { } levels)
         {
             var bands = levels.Select(level => ToFirmwareBand(level)).ToArray();
             if (IsT3)
@@ -285,6 +289,9 @@ public sealed partial class RazerHeadsetAudioViewModel
 
     private async Task WriteEqPresetHardwareAsync(byte preset, CancellationToken cancellationToken)
     {
+#if DEBUG
+        if (_onboardEqQaSelect is { } preview) { await preview(preset, cancellationToken); return; }
+#endif
         switch (_connection.Transport)
         {
             case RazerHeadsetAudioTransport.Mxic64:

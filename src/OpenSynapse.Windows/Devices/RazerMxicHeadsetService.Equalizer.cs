@@ -35,7 +35,10 @@ public sealed partial class RazerMxicHeadsetService
     public Task SetCustomEqAsync(byte preset, IReadOnlyList<byte> bands, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(bands);
-        if (_dialect == MxicDialect.ValkyrieT3 && preset > 3) throw new ArgumentOutOfRangeException(nameof(preset));
+        if (OpenSynapse.Core.Devices.RazerHeadsetEqCatalog.CanEdit(_productId, preset))
+            return SetPresetEqAsync(preset, bands, cancellationToken);
+        if (_dialect == MxicDialect.ValkyrieT3 && !OpenSynapse.Core.Devices.RazerHeadsetEqCatalog.IsT3Preset(_productId, preset))
+            throw new ArgumentOutOfRangeException(nameof(preset));
         var requested = bands.ToArray();
         ValidateEqBands(requested);
         return ExecuteEqAsync(async token =>
@@ -83,6 +86,26 @@ public sealed partial class RazerMxicHeadsetService
         if (_dialect is MxicDialect.ValkyrieT3 or MxicDialect.Joliet &&
             bands.Any(value => value > 6 && value is not (>= 129 and <= 134)))
             throw new ArgumentOutOfRangeException(nameof(bands), $"{_dialect} bands must encode -6..6 dB.");
+    }
+
+    public async Task<RazerHeadsetEqSnapshot> SetPresetEqAsync(
+        byte preset, IReadOnlyList<byte> bands, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(bands);
+        if (!OpenSynapse.Core.Devices.RazerHeadsetEqCatalog.CanEdit(_productId, preset))
+            throw new ArgumentOutOfRangeException(nameof(preset));
+        var requested = bands.ToArray();
+        ValidateEqBands(requested);
+        await _eqGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await RazerHeadsetEqBankEdit.ApplyAsync(preset, requested,
+                async token => ReadEqPreset(await QueryReportAsync(CreateEqPresetRead(), EqPresetHeader, "EQ preset", token).ConfigureAwait(false)),
+                SetEqPresetCoreAsync,
+                async token => RazerMxicHeadsetProtocol.ReadEqBands(await QueryReportAsync(CreateEqBandsRead(), EqBandsHeader, "EQ bank", token).ConfigureAwait(false)),
+                (values, token) => SetEqBandsCoreAsync(values, token), cancellationToken).ConfigureAwait(false);
+        }
+        finally { _eqGate.Release(); }
     }
 
     private async Task ExecuteEqAsync(Func<CancellationToken, Task> operation, CancellationToken cancellationToken)

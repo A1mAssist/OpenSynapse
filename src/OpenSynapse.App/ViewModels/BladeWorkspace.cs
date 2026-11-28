@@ -153,7 +153,7 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
     internal event Action<bool>? GamingModeStateChanged;
     internal event Action<bool>? TouchpadChangedByUser;
     internal event Action<bool>? OneTimeFullChargeChangedByUser;
-    internal event Action? InputProfileChanged;
+    internal event Func<Task>? InputProfileChanged;
 
     private ProfileDocument Profile { get => _getProfile(); set => _setProfile(value); }
     private IReadOnlyList<DeviceDescriptor> ActiveDescriptors => _deviceDescriptors();
@@ -529,6 +529,7 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
         }
     }
     public bool CanSetFnKey => _blade._bladeFnKeyMultimediaPrimary is not null;
+    internal bool? ConfirmedFnKeyMultimediaPrimary => _blade._bladeFnKeyMultimediaPrimary;
     public bool FnKeyFunctionPrimarySelected => CanSetFnKey && !FnKeyMultimediaPrimary;
     public Visibility FnKeyCardVisibility =>
         CanSetFnKey ? Visibility.Visible : Visibility.Collapsed;

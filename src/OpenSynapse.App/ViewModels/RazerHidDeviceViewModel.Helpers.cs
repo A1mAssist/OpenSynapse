@@ -179,13 +179,15 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         {
             await read();
         }
-        catch (Exception exception) when (
-            (exception is NotSupportedException || exception is InvalidOperationException ||
-             exception is ArgumentException) &&
-            exception is not RazerDeviceTimeoutException)
+        catch (NotSupportedException)
         {
             unsupported.Add(zone);
             OnLightingSelectionChanged();
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or ArgumentException or InvalidDataException or IOException)
+        {
+            ErrorText = LocalizeProtocolError(exception);
+            _log?.Invoke($"lighting {zone} read failed: {exception.GetType().Name}: {exception.Message}");
         }
     }
 
@@ -246,27 +248,27 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
 
     /// <summary>
     /// Optional cards must not turn a transport hiccup into a device-wide pause. The main
-    /// state read already proved the endpoint answers, so disable only the failing card.
+    /// state read already proved the endpoint answers; only an unsupported reply removes a capability.
     /// </summary>
     private void HandleOptionalFailure(Exception exception, RazerHidBackendCapability capability)
     {
         _log?.Invoke(
             $"optional {capability} failed: {exception.GetType().Name}: {exception.Message}");
-        if (exception is RazerDeviceTimeoutException or RazerReportMismatchException)
+        if (exception is OperationCanceledException)
         {
-            // Transient; keep the capability enabled so the next poll retries it.
             return;
         }
 
         _operationSucceeded = false;
         _operationStatusOverride = null;
         OnPropertyChanged(nameof(OperationStatusText));
-        if (exception is NotSupportedException or InvalidDataException or InvalidOperationException)
+        if (exception is NotSupportedException)
         {
             // The card's protocol is unavailable; hide only that card, not the device.
             _unsupported.Add(capability);
             OnCapabilityChanged();
         }
+        ErrorText = LocalizeProtocolError(exception, capability);
     }
 
     private static string LocalizeProtocolError(
@@ -439,6 +441,8 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(ProtocolTotalCount));
         OnPropertyChanged(nameof(ProtocolDetails));
         OnPropertyChanged(nameof(CanWrite));
+        OnPropertyChanged(nameof(CanReadAnalogSnapTap));
+        OnPropertyChanged(nameof(CanApplyAnalogSnapTap));
         OnPropertyChanged(nameof(MappingVisibility));
         OnPropertyChanged(nameof(BasicVisibility));
         OnPropertyChanged(nameof(FirmwareVisibility));

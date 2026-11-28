@@ -106,6 +106,7 @@
     </Grid>
     <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}"
             BorderThickness="1" CornerRadius="4" Padding="12"
+            AutomationProperties.AutomationId="AnalogSnapTapPanel"
             Visibility="{Binding AnalogSnapTapVisibility}">
       <StackPanel x:Name="AnalogSnapTapGroup" Spacing="8">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
@@ -115,9 +116,9 @@
           </StackPanel>
           <ToggleSwitch local:Localized.Uid="CommonEnabled" Grid.Column="1"
                         IsOn="{Binding AnalogSnapTapEnabled, Mode=TwoWay}"
-                        IsEnabled="{Binding CanEditAnalogKey}" />
+                        IsEnabled="{Binding CanApplyAnalogSnapTap}" />
         </Grid>
-        <ItemsControl ItemsSource="{Binding AnalogSnapTapPairs}" IsEnabled="{Binding CanEditAnalogKey}">
+        <ItemsControl ItemsSource="{Binding AnalogSnapTapPairs}" IsEnabled="{Binding CanApplyAnalogSnapTap}">
           <ItemsControl.ItemTemplate>
             <DataTemplate>
               <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="8" Margin="0,0,0,6">
@@ -129,8 +130,11 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-          <Button local:Localized.Uid="AnalogKeyAddPair" Click="AddSnapTapPairClick" Style="{StaticResource SecondaryButtonStyle}" MinHeight="30" Padding="10,0" IsEnabled="{Binding CanEditAnalogKey}" />
+          <Button local:Localized.Uid="AnalogKeyAddPair" Click="AddSnapTapPairClick" Style="{StaticResource SecondaryButtonStyle}" MinHeight="30" Padding="10,0" IsEnabled="{Binding CanApplyAnalogSnapTap}" />
           <TextBlock Grid.Column="1" Text="{Binding AnalogSnapTapStatusText}" Style="{StaticResource MetricLabelStyle}" VerticalAlignment="Center" TextWrapping="Wrap" />
+          <Button Grid.Column="2" local:Localized.Uid="RazerKeyboardRefreshButton" Click="RefreshSnapTapClick"
+                  AutomationProperties.AutomationId="AnalogSnapTapRefresh"
+                  Style="{StaticResource SecondaryButtonStyle}" MinHeight="30" Padding="10,0" IsEnabled="{Binding CanReadAnalogSnapTap}" />
         </Grid>
       </StackPanel>
     </Border>

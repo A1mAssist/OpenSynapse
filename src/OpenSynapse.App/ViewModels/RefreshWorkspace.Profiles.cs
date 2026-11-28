@@ -101,7 +101,7 @@ public sealed partial class RefreshWorkspace
             return result;
         }
 
-        // Receiver children and saved instance keys come from resolved connections.
+        // USB enumeration omits receiver children and the instance keys used when saving settings.
         var razerHidDevices = _razerHid.CurrentConnections
             .Where(connection => connection.Definition.Category is DeviceCategory.Mouse or DeviceCategory.Keyboard)
             .Select(connection => connection.ToDescriptor())

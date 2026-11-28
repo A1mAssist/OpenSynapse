@@ -41,6 +41,7 @@ internal sealed class BladeFnRuntime : IAsyncDisposable
     private readonly bool _initialSnapTapEnabled;
     private readonly Action<bool> _snapTapChanged;
     private readonly Action<bool>? _hyperShiftChanged;
+    private bool? _functionPrimary;
     private readonly Channel<BladeMappingInputEvent> _queue =
         Channel.CreateUnbounded<BladeMappingInputEvent>(new UnboundedChannelOptions
         {
@@ -70,7 +71,8 @@ internal sealed class BladeFnRuntime : IAsyncDisposable
         bool initialSnapTapEnabled,
         Action<bool> snapTapChanged,
         Action<bool>? hyperShiftChanged = null,
-        Action<string>? diagnostic = null)
+        Action<string>? diagnostic = null,
+        bool? confirmedFunctionPrimary = null)
     {
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
         ArgumentException.ThrowIfNullOrWhiteSpace(featureDevicePath);
@@ -85,6 +87,7 @@ internal sealed class BladeFnRuntime : IAsyncDisposable
         _initialSnapTapEnabled = initialSnapTapEnabled;
         _snapTapChanged = snapTapChanged ?? throw new ArgumentNullException(nameof(snapTapChanged));
         _hyperShiftChanged = hyperShiftChanged;
+        _functionPrimary = confirmedFunctionPrimary;
     }
 
     internal Task Completion => _consumer ?? Task.CompletedTask;
@@ -93,6 +96,23 @@ internal sealed class BladeFnRuntime : IAsyncDisposable
     internal static bool HasMapping(ushort productId) => File.Exists(MappingPathFor(productId));
 
     internal void SetGameModeEnabled(bool enabled) => _mapping?.SetGameModeEnabled(enabled);
+
+    internal async Task ReassertFunctionRowAsync()
+    {
+        if (_session is not { } session || Volatile.Read(ref _disposed) != 0) return;
+        try
+        {
+            if (await BladeFunctionRowState.ReassertPrimaryAsync(
+                    session, _productId, _functionPrimary, _stop.Token).ConfigureAwait(false))
+                WriteDiagnostic($"fn row lighting synchronized: functionPrimary={_functionPrimary}");
+        }
+        catch (Exception exception) when (
+            RazerCapabilityClient.IsExpectedHardwareException(exception) || exception is TimeoutException)
+        {
+            // An indicator failure must not tear down working keyboard input.
+            WriteDiagnostic($"fn row lighting synchronization failed: {exception.Message}");
+        }
+    }
 
     private void WriteDiagnostic(string message)
     {
@@ -166,7 +186,7 @@ internal sealed class BladeFnRuntime : IAsyncDisposable
             await BladeAudioMuteRuntime
                 .InitializeSessionAsync(_session, cancellationToken)
                 .ConfigureAwait(false);
-            var functionPrimary = await BladeFunctionRowState.ReadPrimaryAsync(
+            _functionPrimary ??= await BladeFunctionRowState.TryReadPrimaryAsync(
                     _session,
                     WriteDiagnostic,
                     cancellationToken)
@@ -174,7 +194,7 @@ internal sealed class BladeFnRuntime : IAsyncDisposable
             _mapping = await LoadMappingAsync(
                     _productId,
                     _mappingPreset,
-                    functionPrimary,
+                    _functionPrimary ?? true,
                     cancellationToken)
                 .ConfigureAwait(false);
             _mapping.AddGameModeWindowsKeySuppression();

@@ -373,7 +373,8 @@ public sealed partial class BladeWorkspace
             FnKeyMultimediaPrimary = _blade._bladeFnKeyMultimediaPrimary ?? false);
         // The Fn row layer lives in the host mapping graph, so the runtime must
         // rebuild it after the device accepted a new primary layer.
-        InputProfileChanged?.Invoke();
+        // Keep the page's apply gate held until lighting and mapping share the new layer.
+        await (InputProfileChanged?.Invoke() ?? Task.CompletedTask);
     }
 
     internal async Task CycleInternalDisplayRefreshRateAsync(CancellationToken cancellationToken = default)

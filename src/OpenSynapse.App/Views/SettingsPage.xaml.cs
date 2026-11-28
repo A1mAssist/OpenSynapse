@@ -88,6 +88,7 @@ public sealed partial class SettingsPage : UserControl
         RefreshChromaOfficialDllUi();
         _behaviorUiReady = true;
         InitializeTaskbarBatteryUi();
+        InitializeTaskbarAppearanceUi();
     }
 
     internal void InitializeUpdateUi()
@@ -158,6 +159,7 @@ public sealed partial class SettingsPage : UserControl
         _chromaRestStatusTimer.Stop();
         _chromaRestStatusTimer.Tick -= OnChromaRestStatusTick;
         ShutdownTaskbarBatteryUi();
+        ShutdownTaskbarAppearanceUi();
     }
 
     internal async Task CheckForUpdatesAsync(bool downloadAutomatically)
@@ -225,6 +227,7 @@ public sealed partial class SettingsPage : UserControl
             RefreshUpdateUiText();
             SelectLanguage(language);
             RestoreComboBoxSelections(comboSelections);
+            RefreshTaskbarAppearanceUi();
             _languageSelectionReady = true;
         }
         catch (Exception exception)

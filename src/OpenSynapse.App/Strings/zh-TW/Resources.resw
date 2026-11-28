@@ -5489,4 +5489,16 @@
   <data name="HapticCurveInvalid" xml:space="preserve"><value>請輸入顯示範圍內的有限整數。</value></data>
   <data name="HapticCurveReadFirst" xml:space="preserve"><value>請先讀取裝置，再編輯 Hapticore 設定。</value></data>
   <data name="HapticBleDescription.Text" xml:space="preserve"><value>選擇目前板載設定中已啟用模式的位置。自訂曲線和模式名稱透過 USB 或接收器設定。修改後會自動套用並儲存。</value></data>
+  <data name="RazerMappingRestoreDefaults" xml:space="preserve"><value>恢復預設</value></data>
+  <data name="RazerMappingRestoreDefaultsHint" xml:space="preserve"><value>將目前頁面、目前層的按鍵還原為裝置原生預設對應並儲存，同時移除這些按鍵的軟體巨集綁定。</value></data>
+  <data name="RazerMappingDefaultsUnavailable" xml:space="preserve"><value>未恢復預設。請重新讀取頁面；以下按鍵無法讀取或缺少已確認的原生預設對應：{0}。</value></data>
+  <data name="TaskbarAppearanceTitle.Header" xml:space="preserve"><value>外觀</value></data>
+  <data name="TaskbarAppearanceFont.Header" xml:space="preserve"><value>字型</value></data>
+  <data name="TaskbarAppearanceSize.Text" xml:space="preserve"><value>顯示大小</value></data>
+  <data name="TaskbarAppearanceTextColor.Text" xml:space="preserve"><value>文字顏色</value></data>
+  <data name="TaskbarAppearanceAccentColor.Text" xml:space="preserve"><value>圖示與充電顏色</value></data>
+  <data name="TaskbarAppearanceAutomatic" xml:space="preserve"><value>自動</value></data>
+  <data name="TaskbarAppearanceUseAutomatic.Content" xml:space="preserve"><value>使用自動顏色</value></data>
+  <data name="TaskbarAppearancePreview.Text" xml:space="preserve"><value>預覽</value></data>
+  <data name="TaskbarAppearanceReset.Content" xml:space="preserve"><value>還原預設外觀</value></data>
 </root>

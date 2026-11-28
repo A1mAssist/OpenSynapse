@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Hosting;
@@ -29,7 +30,8 @@ public sealed partial class MainWindow
     private void HideLaunchOverlay()
     {
         LaunchProgressRing.IsActive = false;
-        if (s_uiSettings.AnimationsEnabled)
+        if (s_uiSettings.AnimationsEnabled && LaunchMarkImage.IsLoaded && TitleBarLogo.IsLoaded &&
+            LaunchMarkImage.ActualWidth > 0 && TitleBarLogo.ActualWidth > 0)
         {
             _ = PlayLaunchExitAsync();
         }
@@ -41,26 +43,39 @@ public sealed partial class MainWindow
 
     private async Task PlayLaunchExitAsync()
     {
-        var compositor = ElementCompositionPreview.GetElementVisual(LaunchContent).Compositor;
+        try
+        {
+            var compositor = ElementCompositionPreview.GetElementVisual(LaunchContent).Compositor;
 
-        FadeOut(compositor, LaunchTitleText, LaunchCaptionDuration, Ease(compositor, 0.42f, 0f, 0.18f, 1f));
-        FadeOut(compositor, LaunchSubtitleText, LaunchCaptionDuration, Ease(compositor, 0.42f, 0f, 0.18f, 1f));
-        FadeOut(compositor, LaunchStatusText, LaunchCaptionDuration, Ease(compositor, 0.42f, 0f, 0.18f, 1f));
-        FadeOut(compositor, LaunchProgressBar, LaunchCaptionDuration, Ease(compositor, 0.42f, 0f, 0.18f, 1f));
-        FadeOut(compositor, LaunchProgressStepText, LaunchCaptionDuration, Ease(compositor, 0.42f, 0f, 0.18f, 1f));
-        FadeOut(compositor, LaunchVeil, LaunchFlightDuration, Ease(compositor, 0.65f, 0f, 0.35f, 1f));
-        FadeOut(compositor, LaunchBackdrop, LaunchFlightDuration, Ease(compositor, 0.65f, 0f, 0.35f, 1f));
+            FadeOut(compositor, LaunchTitleText, LaunchCaptionDuration, Ease(compositor, 0.42f, 0f, 0.18f, 1f));
+            FadeOut(compositor, LaunchSubtitleText, LaunchCaptionDuration, Ease(compositor, 0.42f, 0f, 0.18f, 1f));
+            FadeOut(compositor, LaunchStatusText, LaunchCaptionDuration, Ease(compositor, 0.42f, 0f, 0.18f, 1f));
+            FadeOut(compositor, LaunchProgressBar, LaunchCaptionDuration, Ease(compositor, 0.42f, 0f, 0.18f, 1f));
+            FadeOut(compositor, LaunchProgressStepText, LaunchCaptionDuration, Ease(compositor, 0.42f, 0f, 0.18f, 1f));
+            FadeOut(compositor, LaunchVeil, LaunchFlightDuration, Ease(compositor, 0.65f, 0f, 0.35f, 1f));
+            FadeOut(compositor, LaunchBackdrop, LaunchFlightDuration, Ease(compositor, 0.65f, 0f, 0.35f, 1f));
 
-        await PlayMarkFlightAsync(compositor);
+            await PlayMarkFlightAsync(compositor);
 
-        LaunchContent.Opacity = 0;
-        TitleBarLogo.Opacity = 1;
-        TitleBarTitleText.Opacity = 1;
-        TitleBarSubtitleText.Opacity = 1;
+            LaunchContent.Opacity = 0;
+            TitleBarLogo.Opacity = 1;
+            TitleBarTitleText.Opacity = 1;
+            TitleBarSubtitleText.Opacity = 1;
 
-        PlayBrandArrival(compositor);
-        await Task.Delay(TimeSpan.FromMilliseconds(LaunchSpinDuration));
-        FinishLaunchOverlay();
+            PlayBrandArrival(compositor);
+            await Task.Delay(TimeSpan.FromMilliseconds(LaunchSpinDuration), _lifetime.Token);
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception) when (exception is COMException or ArgumentException or InvalidOperationException)
+        {
+            _diagnosticLog.TryWrite("launch", $"animation skipped: {exception}");
+        }
+        finally
+        {
+            if (!_lifetime.IsCancellationRequested) FinishLaunchOverlay();
+        }
     }
 
     private async Task PlayMarkFlightAsync(Compositor compositor)
@@ -94,7 +109,7 @@ public sealed partial class MainWindow
 
         FadeOut(compositor, LaunchProgressRing, LaunchCaptionDuration, Ease(compositor, 0.42f, 0f, 0.18f, 1f));
 
-        await Task.Delay(TimeSpan.FromMilliseconds(LaunchFlightDuration));
+        await Task.Delay(TimeSpan.FromMilliseconds(LaunchFlightDuration), _lifetime.Token);
     }
 
     private void SetLaunchProgress(int stage, double value)
@@ -176,24 +191,28 @@ public sealed partial class MainWindow
 
     private void FinishLaunchOverlay()
     {
-        AutomationProperties.SetAccessibilityView(LaunchContent, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
-        LaunchContent.Visibility = Visibility.Collapsed;
-        ShowTitleBarBrand();
+        // Release the page before touching composition objects that may be disconnected.
         CollapseLaunchLayers();
+        AutomationProperties.SetAccessibilityView(LaunchContent, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        try { ShowTitleBarBrand(); }
+        catch (Exception exception) when (exception is COMException or ArgumentException or InvalidOperationException)
+        {
+            _diagnosticLog.TryWrite("launch", $"brand animation cleanup skipped: {exception.Message}");
+        }
         ApplyTitleBarColors();
         StartPendingIntroduction();
     }
 
     private void ShowTitleBarBrand()
     {
+        TitleBarLogo.Opacity = 1;
+        TitleBarTitleText.Opacity = 1;
+        TitleBarSubtitleText.Opacity = 1;
         var logo = ElementCompositionPreview.GetElementVisual(TitleBarLogo);
         StopAnimationSafe(logo, "RotationAngleInDegrees");
         logo.RotationAngleInDegrees = 0f;
         logo.Opacity = 1f;
 
-        TitleBarLogo.Opacity = 1;
-        TitleBarTitleText.Opacity = 1;
-        TitleBarSubtitleText.Opacity = 1;
         var clip = (RectangleGeometry)TitleBarTitleClip.Clip;
         var titleWidth = TitleBarTextStack.ActualWidth;
         if (titleWidth > 1)

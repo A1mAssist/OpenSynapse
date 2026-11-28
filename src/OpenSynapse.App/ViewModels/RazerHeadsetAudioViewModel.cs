@@ -178,7 +178,11 @@ public sealed partial class RazerHeadsetAudioViewModel : INotifyPropertyChanged,
     private bool IsFeature91 => !IsRipsaw && !IsNxp && !IsMxic && !IsValkyrie && !IsMixer053E && !IsKrakenBase &&
         !IsAvnera65 && !IsProtocol25;
     // AudioMabelT3C (0574) uses the Mxic bundle indices 0/7/8/9/255, not the Billie 0..4 list.
-    private (byte Value, string Key)[] ActivePresets =>
+    private (byte Value, string Key)[]? _activeEqPresets;
+    private (byte Value, string Key)[] ActivePresets => _activeEqPresets ??=
+        RazerHeadsetEqCatalog.Presets(_connection.ProductId)?.ToArray() ?? DefaultPresets;
+
+    private (byte Value, string Key)[] DefaultPresets =>
         IsGip ? GipPresets :
         IsNommoV2Audio ? NommoV2Presets : IsMarciAudio ? MarciPresets :
         IsCarol ? CarolPresets : IsJolie ? JolietPresets : IsT3 ? Presets[..4] : IsFeature91 || IsProtocol25 ? Presets : MxicPresets;
@@ -473,11 +477,7 @@ public sealed partial class RazerHeadsetAudioViewModel : INotifyPropertyChanged,
         if (state.EqPreset is byte preset)
         {
             if (IsCarol) _carolPreset = preset;
-            var index = Array.FindIndex(ActivePresets, item => item.Value == preset);
-            if (index >= 0)
-            {
-                SelectedEqPresetIndex = index;
-            }
+            SelectEqReadback(preset);
 
             _hasEqPreset = true;
             OnPropertyChanged(nameof(EqPresetVisibility));

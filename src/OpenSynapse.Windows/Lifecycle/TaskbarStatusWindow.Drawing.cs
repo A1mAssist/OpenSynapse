@@ -12,14 +12,13 @@ public sealed partial class TaskbarStatusWindow
         Path.Combine("Assets", "Fonts", "TitilliumWeb-Regular.ttf"),
         Path.Combine("Assets", "Fonts", "TitilliumWeb-SemiBold.ttf"),
     ];
-    private static bool _displayFontsLoaded;
-    private static bool _displayFontsAvailable;
+    private static readonly Lazy<bool> DisplayFontsAvailable = new(LoadDisplayFonts);
     private static bool _displayFontLogged;
 
-    private static bool EnsureDisplayFonts()
+    private static bool EnsureDisplayFonts() => DisplayFontsAvailable.Value;
+
+    private static bool LoadDisplayFonts()
     {
-        if (_displayFontsLoaded) return _displayFontsAvailable;
-        _displayFontsLoaded = true;
         foreach (var relativePath in BundledDisplayFonts)
         {
             var path = Path.Combine(AppContext.BaseDirectory, relativePath);
@@ -30,20 +29,20 @@ public sealed partial class TaskbarStatusWindow
             }
         }
 
-        _displayFontsAvailable = true;
-        return _displayFontsAvailable;
+        return true;
     }
 
     private void CreateFonts(StatusSurface surface)
     {
         DeleteSurfaceFonts(surface);
-        var scale = surface.Dpi / 96.0;
+        var scale = ContentScale(surface);
         var bundled = EnsureDisplayFonts();
         // The bundled TTF registers as family "Titillium Web SemiBold" with a
         // Regular style; asking for "Titillium Web" + 600 makes GDI synthesize
         // bold from the Regular face.
-        var displayFamily = bundled ? "Titillium Web SemiBold" : "Segoe UI Variable Text";
-        var displayWeight = bundled ? FwNormal : FwSemibold;
+        var useDefault = _appearance.FontFamily == TaskbarStatusAppearance.DefaultFontFamily;
+        var displayFamily = useDefault && !bundled ? "Segoe UI Variable Text" : _appearance.FontFamily;
+        var displayWeight = useDefault && !bundled ? FwSemibold : FwNormal;
         var fontSize = surface.Vertical ? 13 : 14;
         surface.BatteryFont = CreateFontW(
             -(int)Math.Round(fontSize * scale), 0, 0, 0, displayWeight,
@@ -84,7 +83,7 @@ public sealed partial class TaskbarStatusWindow
 
     private int MeasureWidth(StatusSurface surface, int count)
     {
-        var scale = surface.Dpi / 96.0;
+        var scale = ContentScale(surface);
         var dc = GetDC(surface.Window);
         if (dc == IntPtr.Zero) return (int)Math.Round(BaseWidthDip * scale);
         try
@@ -196,9 +195,9 @@ public sealed partial class TaskbarStatusWindow
 
     private void Draw(IntPtr dc, Rect client, StatusSurface surface)
     {
-        var scale = surface.Dpi / 96.0;
+        var scale = ContentScale(surface);
         // Color-keyed gaps pass clicks through too; fill them when the strip is clickable.
-        var primary = _themeDark ? Rgb(255, 255, 255) : Rgb(1, 1, 1);
+        var primary = ToColorRef(_appearance.ResolveTextColor(_themeDark));
         var backgroundBrush = CreateSolidBrush(_clickEnabled
             ? (_themeDark ? Rgb(32, 32, 32) : Rgb(243, 243, 243)) : 0);
         FillRect(dc, ref client, backgroundBrush);
@@ -293,7 +292,7 @@ public sealed partial class TaskbarStatusWindow
                 // A vertical taskbar is too narrow for the inline bolt; use the
                 // same green as the bolt so charging still reads at a glance.
                 SetTextColor(dc, battery.IsCharging == true
-                    ? Rgb(68, 214, 44)
+                    ? ToColorRef(_appearance.ResolveChargingColor())
                     : primary);
                 var textRect = new Rect
                 {
@@ -327,8 +326,8 @@ public sealed partial class TaskbarStatusWindow
         var right = (int)Math.Round(x + size);
         var bottom = (int)Math.Round(top + size);
         var radius = (int)Math.Round(IconBadgeRadiusDip * 2 * scale);
-        var background = _themeDark ? Rgb(27, 54, 33) : Rgb(226, 244, 222);
-        var foreground = _themeDark ? Rgb(68, 214, 44) : Rgb(37, 127, 23);
+        var background = ToColorRef(_appearance.ResolveAccentBackground(_themeDark));
+        var foreground = ToColorRef(_appearance.ResolveAccentColor(_themeDark));
 
         var brush = CreateSolidBrush(background);
         var previousBrush = SelectObject(dc, brush);
@@ -362,7 +361,7 @@ public sealed partial class TaskbarStatusWindow
         }
     }
 
-    private static void DrawBolt(IntPtr dc, double x, double top, double scale)
+    private void DrawBolt(IntPtr dc, double x, double top, double scale)
     {
         var width = BoltWidthDip * scale;
         var boltHeight = BoltHeightDip * scale;
@@ -375,7 +374,7 @@ public sealed partial class TaskbarStatusWindow
             new Point { X = (int)(x + width * 0.95), Y = (int)(top + boltHeight * 0.40) },
             new Point { X = (int)(x + width * 0.60), Y = (int)(top + boltHeight * 0.40) },
         };
-        var brush = CreateSolidBrush(Rgb(68, 214, 44));
+        var brush = CreateSolidBrush(ToColorRef(_appearance.ResolveChargingColor()));
         var previousBrush = SelectObject(dc, brush);
         var previousPen = SelectObject(dc, GetStockObject(NullPen));
         try
@@ -503,7 +502,7 @@ public sealed partial class TaskbarStatusWindow
         }
     }
 
-    private static bool ReadThemeDark()
+    public static bool ReadThemeDark()
     {
         try
         {

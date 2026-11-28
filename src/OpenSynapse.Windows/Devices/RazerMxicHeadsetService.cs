@@ -331,9 +331,9 @@ public sealed partial class RazerMxicHeadsetService : IRazerHeadsetControlServic
             Errors: errors);
     }
 
-    private Task SetEqPresetCoreAsync(byte preset, CancellationToken cancellationToken = default) =>
-        _dialect == MxicDialect.ValkyrieT3 && preset > 3
-            ? Task.FromException(new ArgumentOutOfRangeException(nameof(preset), "T3 exposes presets 0..3."))
+    private Task SetEqPresetRawAsync(byte preset, CancellationToken cancellationToken = default) =>
+        _dialect == MxicDialect.ValkyrieT3 && !OpenSynapse.Core.Devices.RazerHeadsetEqCatalog.IsT3Preset(_productId, preset)
+            ? Task.FromException(new ArgumentOutOfRangeException(nameof(preset), "Unsupported preset for this headset."))
             :
         _dialect == MxicDialect.Protocol40
             ? Task.FromException(new InvalidOperationException(
@@ -348,6 +348,47 @@ public sealed partial class RazerMxicHeadsetService : IRazerHeadsetControlServic
             value => value == preset,
             "EQ preset",
             cancellationToken);
+
+    private async Task SetEqPresetCoreAsync(byte preset, CancellationToken cancellationToken = default)
+    {
+        if (_productId != 0x0555)
+        {
+            await SetEqPresetRawAsync(preset, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+        var group = OpenSynapse.Core.Devices.RazerHeadsetEqCatalog.Group(preset);
+        var previousGroup = RazerMxicHeadsetProtocol.ReadEqPreset(await QueryReportAsync(
+            RazerMxicHeadsetProtocol.CreateRequest(RazerMxicHeadsetProtocol.GetEqGroup),
+            RazerMxicHeadsetProtocol.EqGroupHeader, "EQ group", cancellationToken).ConfigureAwait(false));
+        if (group == previousGroup)
+        {
+            await SetEqPresetRawAsync(preset, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+        var previousPreset = ReadEqPreset(await QueryReportAsync(
+            CreateEqPresetRead(), EqPresetHeader, "snapshot EQ preset", cancellationToken).ConfigureAwait(false));
+        try
+        {
+            await SetEqGroupAsync(group, cancellationToken).ConfigureAwait(false);
+            await SetEqPresetRawAsync(preset, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception original)
+        {
+            var groupError = await RestoreEqFieldAsync(
+                () => SetEqGroupAsync(previousGroup, CancellationToken.None), "group").ConfigureAwait(false);
+            var presetError = await RestoreEqFieldAsync(
+                () => SetEqPresetRawAsync(previousPreset, CancellationToken.None), "preset").ConfigureAwait(false);
+            if (groupError is not null || presetError is not null)
+                throw new InvalidOperationException($"EQ selection failed: {original.Message}. Restore failed: {groupError} {presetError}", original);
+            throw;
+        }
+    }
+
+    private Task SetEqGroupAsync(byte group, CancellationToken token) => WriteAsync(
+        RazerMxicHeadsetProtocol.CreateRequest(RazerMxicHeadsetProtocol.GetEqGroup),
+        RazerMxicHeadsetProtocol.EqGroupHeader, RazerMxicHeadsetProtocol.ReadEqPreset,
+        group, RazerMxicHeadsetProtocol.CreateSetEqGroup, RazerMxicHeadsetProtocol.SetEqGroupHeader,
+        actual => actual == group, "EQ group", token);
 
     private async Task SetEqBandsCoreAsync(
         IReadOnlyList<byte> bands,

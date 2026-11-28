@@ -86,11 +86,10 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
             $"AudioValkyrie is not supported on product 0x{productId:X4}."),
     };
 
-    // The shared `bo`/`fU` helpers send Ph7 [15,00,01] with a one-byte selector and
-    // jX9 [95,00,0B] with the selector before the ten bands, so every current
-    // AudioValkyrie/Billie bundle uses the profile-prefixed shape.
+    // Billie/Odessa use inherited get/setCustomerEQBand for their active bank;
+    // Valkyrie's get/setSpeakerEQBandByPosition uses a separate selector byte.
     private static bool UsesProfilePrefixedEqBands(ushort productId) =>
-        IsSupported(productId);
+        IsSupported(productId) && !OpenSynapse.Core.Devices.RazerHeadsetEqCatalog.UsesSignedBands(productId);
 
     public async Task<RazerHeadsetAudioState> ReadStateAsync(
         CancellationToken cancellationToken = default)

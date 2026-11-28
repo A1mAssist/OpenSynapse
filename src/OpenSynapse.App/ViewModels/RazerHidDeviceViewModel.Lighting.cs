@@ -68,19 +68,8 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                 !_unsupportedLedEffectReads.Contains(selectedZone))
                 await ReadZoneAsync(selectedZone, _unsupportedLedEffectReads, async () =>
                 {
-                    RazerHidLightingEffect? effect;
-                    try
-                    {
-                        effect = await _service.GetLedEffectAsync(Connection,
-                            Connection.Definition.DefaultStorage, selectedZone, cancellationToken);
-                    }
-                    catch (Exception exception) when ((exception is IOException or InvalidDataException or InvalidOperationException) && exception is not RazerDeviceTimeoutException)
-                    {
-                        // The current effect is a display-only read; a firmware that rejects it
-                        // must not turn the page load into an error.
-                        _unsupportedLedEffectReads.Add(selectedZone);
-                        return;
-                    }
+                    var effect = await _service.GetLedEffectAsync(Connection,
+                        Connection.Definition.DefaultStorage, selectedZone, cancellationToken);
                     if (SelectedLightingZone != selectedZone) return;
                     if (effect is { } value && LightingEffects.Contains(value)) SelectedLightingEffect = value;
                 });

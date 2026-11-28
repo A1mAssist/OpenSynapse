@@ -315,11 +315,13 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
 
     internal async Task RefreshSelectedStateAsync(CancellationToken cancellationToken)
     {
-        if (SelectedDevice is not { } device) return;
-        await device.LoadBasicStateAsync(cancellationToken);
-        await device.LoadDpiStagesAsync(cancellationToken);
-        await device.LoadSlowCardsAsync(force: true, cancellationToken: cancellationToken);
-        await device.LoadSoundbarAsync(cancellationToken);
+        if (SelectedDevice is not { } selectedDevice) return;
+
+        // Read after profile replay so cached controls show the settings now on the device.
+        await selectedDevice.LoadBasicStateAsync(cancellationToken);
+        await selectedDevice.LoadDpiStagesAsync(cancellationToken);
+        await selectedDevice.LoadSlowCardsAsync(force: true, cancellationToken: cancellationToken);
+        await selectedDevice.LoadSoundbarAsync(cancellationToken);
     }
 
     public async Task SelectDeviceAsync(

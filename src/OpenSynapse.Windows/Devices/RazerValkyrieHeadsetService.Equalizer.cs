@@ -30,6 +30,8 @@ public sealed partial class RazerValkyrieHeadsetService
     public Task SetCustomEqAsync(byte preset, IReadOnlyList<byte> bands, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(bands);
+        if (OpenSynapse.Core.Devices.RazerHeadsetEqCatalog.CanEdit(_productId, preset))
+            return SetPresetEqAsync(preset, bands, cancellationToken);
         var requested = bands.ToArray();
         if (requested.Length != 10) throw new ArgumentException("Invalid EQ band count.", nameof(bands));
         return ExecuteEqAsync(async token =>
@@ -63,6 +65,30 @@ public sealed partial class RazerValkyrieHeadsetService
     {
         await _eqGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try { await operation(cancellationToken).ConfigureAwait(false); }
+        finally { _eqGate.Release(); }
+    }
+
+    public async Task<RazerHeadsetEqSnapshot> SetPresetEqAsync(
+        byte preset, IReadOnlyList<byte> bands, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(bands);
+        if (!OpenSynapse.Core.Devices.RazerHeadsetEqCatalog.CanEdit(_productId, preset))
+            throw new ArgumentOutOfRangeException(nameof(preset));
+        var requested = bands.ToArray();
+        if (requested.Length != 10) throw new ArgumentException("Invalid EQ band count.", nameof(bands));
+        await _eqGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await RazerHeadsetEqBankEdit.ApplyAsync(preset, requested,
+                async token => RazerValkyrieHeadsetProtocol.ReadEqPreset(await QueryAsync(
+                    RazerValkyrieHeadsetProtocol.CreateGetEqPreset(), RazerValkyrieHeadsetProtocol.EqPresetHeader, "EQ preset", token).ConfigureAwait(false)),
+                SetEqPresetCoreAsync,
+                async token => RazerValkyrieHeadsetProtocol.ReadEqBands(await QueryAsync(
+                    RazerValkyrieHeadsetProtocol.CreateGetEqBands(_eqBandsWithProfile),
+                    _eqBandsWithProfile ? RazerValkyrieHeadsetProtocol.EqBandsWithProfileHeader : RazerValkyrieHeadsetProtocol.EqBandsBareHeader,
+                    "EQ bank", token).ConfigureAwait(false), _eqBandsWithProfile),
+                (values, token) => SetEqBandsCoreAsync(values, token), cancellationToken).ConfigureAwait(false);
+        }
         finally { _eqGate.Release(); }
     }
 

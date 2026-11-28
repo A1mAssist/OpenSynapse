@@ -6,6 +6,30 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **Taskbar battery appearance**: customize the font, display size, text color and icon/charging color in Settings, with a live preview, automatic saving and a reset to defaults.
+- **Peripheral mapping defaults**: restore native button assignments for the current page, layer and device profile. Corresponding software triggers are removed while macro definitions and other layers remain intact; failures restore the previous assignments.
+- **Profile library**: browse device-setting summaries before activating a profile, create from the current profile or a blank one, and manage application-switching rules in a dedicated tab. Export one profile or back up the whole library; ordinary imports append profiles, while whole-library restore creates a recovery backup first.
+
+### Changed
+
+- **Device settings**: group controls into capability-based tabs, with mouse DPI in its own tab, profile shortcuts under buttons, and Blade power controls under Power. Profile context stays visible when multiple profiles exist; a single-profile setup does not show the extra card.
+- **Audio and settings**: keep device audio and microphone controls separate from THX. Blade THX controls and About now open inside the main window. Settings are grouped into tabs, and Diagnostics prioritizes log export.
+- **Lighting Studio**: bring device scope next to Apply, distinguish preview playback from device output, and give the editing canvas more room with compact property and color controls.
+- **Navigation and macros**: prioritize devices and profiles on the default overview, add direct navigation from macro bindings to device assignments, and retain the macro editor's side-by-side properties/recording options and expanded keyboard/mouse controls.
+
+### Fixed
+
+- **Taskbar visibility**: each battery strip follows its own taskbar, including when the taskbar is revealed over a fullscreen game or after Alt+Tab. A game on one monitor no longer hides strips on other monitors.
+- **Wireless battery after sleep**: retain the last reading and verified read endpoint while a mouse sleeps; a successful wake read refreshes discovery so device and tray state can recover.
+- **Profile switching**: re-read the selected device after saved settings are applied, including receiver-connected devices, so switching A → B → A does not leave controls showing the previous profile's values. The profile page reports hardware-application failures separately from file saves.
+- **Headset EQ presets**: preserve editable onboard curves by preset, restore their saved selection, and roll back unsuccessful writes or profile saves.
+- **Blade function-row lighting**: restore the confirmed Fn mode and its lighting after software-mode takeover, profile switching and display wake, without interrupting keyboard input if the indicator write fails.
+- **Startup navigation**: load the first device page on the initial click and complete startup-overlay cleanup when its exit animation cannot run.
+- **Huntsman V3 Pro Snap Tap**: keep the editor visible after a failed read, retry independently of per-key actuation and Rapid Trigger, and add a refresh button. Switching onboard profiles reloads the settings; failed or mismatched write readbacks no longer report success.
+- **Peripheral settings**: retain existing HID/Bluetooth controls, DPI stages and profile selection after transient read failures; lighting-zone reads can retry too. Explicitly unsupported settings remain hidden.
+
 ## [1.7.4] - 2026-11-28
 
 ### Added

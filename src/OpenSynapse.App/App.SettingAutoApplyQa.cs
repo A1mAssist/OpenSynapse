@@ -21,6 +21,7 @@ public partial class App
 
     private bool TryLaunchSettingAutoApplyQa()
     {
+        if (TryLaunchHeadsetEqQa()) return true;
         if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_SETTING_AUTO_APPLY_QA") != "1") return false;
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENSSYNAPSE_UI_TEST_INSTANCE")))
             throw new InvalidOperationException("Auto-apply QA requires an isolated instance.");
@@ -239,7 +240,18 @@ public partial class App
         Button("QaAnalogKeyboardVerify", "验证模拟轴选区", async () =>
         {
             await RazerHidDeviceViewModel.VerifyKeyboardAutoApplyAsync();
-            status.Text = "PASS analog keyboard selection/profile guards and Snap Tap validation";
+            status.Text = "PASS analog keyboard selection/profile guards, Snap Tap recovery and BLE optional reads";
+        });
+        Button("QaSnapTapPreview", "Snap Tap 读取恢复", async () =>
+        {
+            var model = await RazerHidDeviceViewModel.CreateSnapTapRecoveryPreviewAsync();
+            root.Children.Clear();
+            root.Children.Add(status);
+            root.Children.Add(new AnalogKeyEditor { DataContext = model });
+            _settingAutoApplyQaWindow!.Closed += async (_, _) => await model.DisposeAsync();
+            await Task.Delay(150);
+            if (_settingAutoApplyQaWindow.Content is ScrollViewer scroll)
+                scroll.ChangeView(null, scroll.ScrollableHeight, null);
         });
         Button("QaKeyboardRows", "验证新增键盘行", async () =>
         {

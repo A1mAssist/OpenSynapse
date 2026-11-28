@@ -142,6 +142,13 @@ public sealed partial class ViperWorkspace : INotifyPropertyChanged
             productId: 0x00B8,
             deviceKind: RazerMappingDeviceKind.Mouse,
             localMacros: _localMacros,
+            systemMacros: () =>
+            {
+                var document = Profile;
+                return document.Profiles.TryGetValue(document.ActiveProfileName, out var active)
+                    ? SystemMacroCatalog.Bindings(active.SystemMacros)
+                    : [];
+            },
             // The mapping page reports bundle button ids (0x60 DPI cycle up), while the
             // private key stream reports the DKM code (82). Resolve through the bundle map
             // so the DPI keys can host a macro at all.
@@ -427,10 +434,15 @@ public sealed partial class ViperWorkspace : INotifyPropertyChanged
         Profile.Global.Viper.ButtonAssignments = actual
             .Select(ToProfileAssignment)
             .ToList();
-        if (!await _saveProfileAsync(cancellationToken).ConfigureAwait(true))
+        try
+        {
+            if (!await _saveProfileAsync(cancellationToken).ConfigureAwait(true))
+                throw new InvalidOperationException(AppStrings.Text("ViperMappingReadProfileSaveFailed"));
+        }
+        catch
         {
             Profile.Global.Viper.ButtonAssignments = previous;
-            throw new InvalidOperationException(AppStrings.Text("ViperMappingReadProfileSaveFailed"));
+            throw;
         }
 
         var viper = _deviceDescriptors().FirstOrDefault(device =>

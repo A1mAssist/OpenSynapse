@@ -38,7 +38,7 @@ public sealed partial class MainWindow : Window
     private readonly Func<ChromaRestSnapshot>? _getChromaRestSnapshot;
     private readonly Func<string, bool, Task>? _setChromaSourceAllowed;
     private readonly Action<bool>? _setTaskbarStatusEnabled;
-    private readonly Action? _refreshTaskbarStatus;
+    private readonly Action<bool>? _refreshTaskbarStatus;
     private readonly IBladeLightingController? _bladeLightingController;
     private StudioInputSampler? _studioInputSampler;
     private DisplayPowerNotification? _displayPowerNotification;
@@ -59,7 +59,7 @@ public sealed partial class MainWindow : Window
         _setTaskbarStatusEnabled?.Invoke(enabled);
         UpdatePerformanceSamplingState();
     }
-    internal void RefreshTaskbarStatus() => _refreshTaskbarStatus?.Invoke();
+    internal void RefreshTaskbarStatus(bool readBatteries = true) => _refreshTaskbarStatus?.Invoke(readBatteries);
     internal Grid RootLayoutElement => RootLayout;
 
     internal MainWindow(
@@ -73,7 +73,7 @@ public sealed partial class MainWindow : Window
         IBladeLightingController? bladeLightingController = null,
         Action<bool>? setTaskbarStatusEnabled = null,
         Action<string>? displayPowerDiagnostic = null,
-        Action? refreshTaskbarStatus = null)
+        Action<bool>? refreshTaskbarStatus = null)
     {
         _viewModel = viewModel;
         _bladeLightingController = bladeLightingController;
@@ -230,7 +230,7 @@ public sealed partial class MainWindow : Window
         _viewModel.Refresh.RequestDeviceRefresh();
         // Opening the window is the user's cue that the strip should show the
         // same fresh reading as the tray, not wait for the next battery tick.
-        _refreshTaskbarStatus?.Invoke();
+        _refreshTaskbarStatus?.Invoke(true);
         TryPromptForStartupUpdate();
     }
 

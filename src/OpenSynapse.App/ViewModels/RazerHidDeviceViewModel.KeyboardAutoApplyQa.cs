@@ -66,6 +66,8 @@ public sealed partial class RazerHidDeviceViewModel
             viewModel.AnalogSnapTapStatusText == AppStrings.Text("SnapTapDuplicateInPair"), "A duplicate key was accepted.");
 
         await VerifyKeyboardAutoApplyRollbackAsync();
+        await VerifySnapTapRecoveryAsync();
+        await RazerBleDeviceViewModel.VerifyOptionalReadRecoveryAsync();
 
         static void Require(bool condition, string message)
         {

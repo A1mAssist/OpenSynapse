@@ -5048,4 +5048,16 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="HapticCurveInvalid" xml:space="preserve"><value>Enter finite whole numbers within the displayed range.</value></data>
   <data name="HapticCurveReadFirst" xml:space="preserve"><value>Read the device before editing its Hapticore settings.</value></data>
   <data name="HapticBleDescription.Text" xml:space="preserve"><value>Select a position in this onboard profile’s enabled wheel modes. Custom curves and mode names are configured over USB or the receiver. Changes apply and save automatically.</value></data>
+  <data name="RazerMappingRestoreDefaults" xml:space="preserve"><value>Standard wiederherstellen</value></data>
+  <data name="RazerMappingRestoreDefaultsHint" xml:space="preserve"><value>Die nativen Gerätebelegungen der aktuellen Ebene auf dieser Seite wiederherstellen und speichern. Softwaremakro-Bindungen dieser Tasten werden entfernt.</value></data>
+  <data name="RazerMappingDefaultsUnavailable" xml:space="preserve"><value>Die Standardbelegung konnte nicht wiederhergestellt werden. Lesen Sie die Seite erneut ein. Diese Tasten sind nicht lesbar oder haben keine bestätigte native Standardbelegung: {0}.</value></data>
+  <data name="TaskbarAppearanceTitle.Header" xml:space="preserve"><value>Darstellung</value></data>
+  <data name="TaskbarAppearanceFont.Header" xml:space="preserve"><value>Schriftart</value></data>
+  <data name="TaskbarAppearanceSize.Text" xml:space="preserve"><value>Anzeigegröße</value></data>
+  <data name="TaskbarAppearanceTextColor.Text" xml:space="preserve"><value>Textfarbe</value></data>
+  <data name="TaskbarAppearanceAccentColor.Text" xml:space="preserve"><value>Symbol- und Ladefarbe</value></data>
+  <data name="TaskbarAppearanceAutomatic" xml:space="preserve"><value>Automatisch</value></data>
+  <data name="TaskbarAppearanceUseAutomatic.Content" xml:space="preserve"><value>Automatische Farbe verwenden</value></data>
+  <data name="TaskbarAppearancePreview.Text" xml:space="preserve"><value>Vorschau</value></data>
+  <data name="TaskbarAppearanceReset.Content" xml:space="preserve"><value>Darstellung zurücksetzen</value></data>
 </root>

@@ -5950,4 +5950,16 @@
   <data name="Help_devices_mouse_calibration_Check" xml:space="preserve"><value>Lift and lower the mouse to check tracking. If calibration was applied but not saved, choose Retry save. Use Restore saved or Restore calibration defaults to undo the change.</value></data>
   <data name="Help_devices_mouse_calibration_Faq1Q" xml:space="preserve"><value>Why is manual calibration or a distance control missing?</value></data>
   <data name="Help_devices_mouse_calibration_Faq1A" xml:space="preserve"><value>Controls follow the device's capabilities and connection. Follow any connection guidance on the page. Models offering only distance adjustments can apply and save those values without sampling.</value></data>
+  <data name="RazerMappingRestoreDefaults" xml:space="preserve"><value>Restore defaults</value></data>
+  <data name="RazerMappingRestoreDefaultsHint" xml:space="preserve"><value>Restore and save the device’s native mappings for the current layer on this page. Software macro bindings for these buttons are removed.</value></data>
+  <data name="RazerMappingDefaultsUnavailable" xml:space="preserve"><value>Defaults could not be restored. Re-read the page; these buttons are unreadable or have no verified native default: {0}.</value></data>
+  <data name="TaskbarAppearanceTitle.Header" xml:space="preserve"><value>Appearance</value></data>
+  <data name="TaskbarAppearanceFont.Header" xml:space="preserve"><value>Font</value></data>
+  <data name="TaskbarAppearanceSize.Text" xml:space="preserve"><value>Display size</value></data>
+  <data name="TaskbarAppearanceTextColor.Text" xml:space="preserve"><value>Text color</value></data>
+  <data name="TaskbarAppearanceAccentColor.Text" xml:space="preserve"><value>Icon and charging color</value></data>
+  <data name="TaskbarAppearanceAutomatic" xml:space="preserve"><value>Automatic</value></data>
+  <data name="TaskbarAppearanceUseAutomatic.Content" xml:space="preserve"><value>Use automatic color</value></data>
+  <data name="TaskbarAppearancePreview.Text" xml:space="preserve"><value>Preview</value></data>
+  <data name="TaskbarAppearanceReset.Content" xml:space="preserve"><value>Reset appearance</value></data>
 </root>

@@ -137,6 +137,71 @@
                         </ItemsControl.ItemTemplate>
                       </ItemsControl>
                     </StackPanel>
+                    <Expander x:Name="TaskbarAppearanceExpander" local:Localized.Uid="TaskbarAppearanceTitle" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.AutomationId="TaskbarAppearanceExpander">
+                      <StackPanel Spacing="16">
+                        <Grid ColumnDefinitions="*,200" ColumnSpacing="16">
+                          <ComboBox x:Name="TaskbarFontPicker" local:Localized.Uid="TaskbarAppearanceFont" HorizontalAlignment="Stretch" DropDownOpened="TaskbarFontPickerOpened" SelectionChanged="TaskbarFontChanged" AutomationProperties.AutomationId="TaskbarFontPicker" />
+                          <Grid Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                            <Slider x:Name="TaskbarFontSize" Minimum="10" Maximum="22" StepFrequency="1" ValueChanged="TaskbarFontSizeChanged" AutomationProperties.LabeledBy="{Binding ElementName=TaskbarFontSizeTitle}" AutomationProperties.AutomationId="TaskbarFontSize">
+                              <Slider.Header><TextBlock x:Name="TaskbarFontSizeTitle" local:Localized.Uid="TaskbarAppearanceSize" /></Slider.Header>
+                            </Slider>
+                            <TextBlock x:Name="TaskbarFontSizeLabel" Grid.Column="1" VerticalAlignment="Bottom" Margin="0,0,0,10" />
+                          </Grid>
+                        </Grid>
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
+                          <StackPanel Spacing="6">
+                            <TextBlock x:Name="TaskbarTextColorTitle" local:Localized.Uid="TaskbarAppearanceTextColor" />
+                            <DropDownButton x:Name="TaskbarTextColorButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.LabeledBy="{Binding ElementName=TaskbarTextColorTitle}" AutomationProperties.AutomationId="TaskbarTextColorButton">
+                              <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Border x:Name="TaskbarTextSwatch" Width="18" Height="18" CornerRadius="3" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="1" />
+                                <TextBlock x:Name="TaskbarTextColorLabel" />
+                              </StackPanel>
+                              <DropDownButton.Flyout>
+                                <Flyout>
+                                  <StackPanel Spacing="12">
+                                    <ColorPicker x:Name="TaskbarTextColorPicker" Width="260" IsAlphaEnabled="False" IsColorChannelTextInputVisible="False" IsHexInputVisible="True" IsMoreButtonVisible="False" ColorChanged="TaskbarColorChanged" AutomationProperties.AutomationId="TaskbarTextColorPicker" />
+                                    <Button local:Localized.Uid="TaskbarAppearanceUseAutomatic" Tag="text" Click="TaskbarUseAutomaticColor" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="TaskbarTextAutomatic" />
+                                  </StackPanel>
+                                </Flyout>
+                              </DropDownButton.Flyout>
+                            </DropDownButton>
+                          </StackPanel>
+                          <StackPanel Grid.Column="1" Spacing="6">
+                            <TextBlock x:Name="TaskbarAccentColorTitle" local:Localized.Uid="TaskbarAppearanceAccentColor" />
+                            <DropDownButton x:Name="TaskbarAccentColorButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.LabeledBy="{Binding ElementName=TaskbarAccentColorTitle}" AutomationProperties.AutomationId="TaskbarAccentColorButton">
+                              <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Border x:Name="TaskbarAccentSwatch" Width="18" Height="18" CornerRadius="3" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="1" />
+                                <TextBlock x:Name="TaskbarAccentColorLabel" />
+                              </StackPanel>
+                              <DropDownButton.Flyout>
+                                <Flyout>
+                                  <StackPanel Spacing="12">
+                                    <ColorPicker x:Name="TaskbarAccentColorPicker" Width="260" IsAlphaEnabled="False" IsColorChannelTextInputVisible="False" IsHexInputVisible="True" IsMoreButtonVisible="False" ColorChanged="TaskbarColorChanged" AutomationProperties.AutomationId="TaskbarAccentColorPicker" />
+                                    <Button local:Localized.Uid="TaskbarAppearanceUseAutomatic" Tag="accent" Click="TaskbarUseAutomaticColor" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="TaskbarAccentAutomatic" />
+                                  </StackPanel>
+                                </Flyout>
+                              </DropDownButton.Flyout>
+                            </DropDownButton>
+                          </StackPanel>
+                        </Grid>
+                        <StackPanel Spacing="6">
+                          <TextBlock local:Localized.Uid="TaskbarAppearancePreview" Foreground="{StaticResource MutedBrush}" />
+                          <Border x:Name="TaskbarAppearancePreview" Height="64" CornerRadius="6" AutomationProperties.AutomationId="TaskbarAppearancePreview">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                              <Border x:Name="TaskbarPreviewBadge" VerticalAlignment="Center">
+                                <TextBlock x:Name="TaskbarPreviewIcon" Text="&#xE962;" FontFamily="Segoe MDL2 Assets" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                              </Border>
+                              <TextBlock x:Name="TaskbarPreviewPercent" Text="86%" VerticalAlignment="Center" />
+                              <Viewbox x:Name="TaskbarPreviewBolt" VerticalAlignment="Center">
+                                <Polygon x:Name="TaskbarPreviewBoltShape" Points="4,0 0,7 3,7 2,12 7,4 4,4" Width="7" Height="12" />
+                              </Viewbox>
+                            </StackPanel>
+                          </Border>
+                        </StackPanel>
+                        <Button local:Localized.Uid="TaskbarAppearanceReset" Click="TaskbarResetAppearance" HorizontalAlignment="Left" AutomationProperties.AutomationId="TaskbarAppearanceReset" />
+                        <TextBlock x:Name="TaskbarAppearanceError" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.AutomationId="TaskbarAppearanceError" />
+                      </StackPanel>
+                    </Expander>
                   </StackPanel>
                 </Border>
                 <Border Style="{StaticResource CardStyle}" Padding="16" Tag="SettingsGroupLighting">

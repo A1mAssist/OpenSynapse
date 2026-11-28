@@ -174,6 +174,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         finally
         {
             Volatile.Write(ref _readStarting, 0);
+            OnPropertyChanged(nameof(CanRestoreDefaults));
         }
     }
 

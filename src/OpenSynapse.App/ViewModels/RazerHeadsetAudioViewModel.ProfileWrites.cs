@@ -91,6 +91,11 @@ public sealed partial class RazerHeadsetAudioViewModel
         if (IsNommoV2Audio) return;
         if (IsMarciAudio) { await SaveMarciEqAsync(true, cancellationToken); return; }
         if (IsCarol) { await SaveCarolEqAsync(true, cancellationToken); return; }
+        if (RazerHeadsetEqCatalog.HasPresetBanks(_connection.ProductId))
+        {
+            await ApplyOnboardEqBandsAsync(cancellationToken);
+            return;
+        }
         var previousPresetIndex = ConfirmedAudioValue(HeadsetAudioSetting.EqPreset, SelectedEqPresetIndex);
         var previousPreset = ActivePresets[previousPresetIndex].Value;
         var previousBands = ConfirmedAudioValue(HeadsetAudioSetting.EqBands,

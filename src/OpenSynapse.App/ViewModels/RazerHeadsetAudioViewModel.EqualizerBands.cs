@@ -12,7 +12,7 @@ public sealed partial class RazerHeadsetAudioViewModel
         var frequencies = bands.Count == 10
             ? RazerHeadsetAudioProtocol.TenBandFrequencies
             : RazerHeadsetAudioProtocol.EightBandFrequencies;
-        var (minimum, maximum, step) = IsProtocol40
+        var (minimum, maximum, step) = IsProtocol40 || RazerHeadsetEqCatalog.UsesSignedBands(_connection.ProductId)
             ? (-12d, 12d, 1d)
             : _connection.Transport switch
         {

@@ -34,6 +34,7 @@ public sealed class HeadsetProfileSettings
     public string? EqPreset { get; set; }
     public Dictionary<string, int>? EqBands { get; set; }
     public Dictionary<string, int>? EqBandsTenths { get; set; }
+    public Dictionary<string, Dictionary<string, double>>? EqBandsByPreset { get; set; }
     public string? MicEqPreset { get; set; }
     public Dictionary<string, int>? MicEqBands { get; set; }
     public int? Bass { get; set; }
@@ -118,6 +119,17 @@ public sealed class HeadsetProfileSettings
         MouseProfileSettings.ValidateNonNegative(AutoShutdownMinutes, nameof(AutoShutdownMinutes));
         MouseProfileSettings.ValidatePercent(ChromaBrightness, nameof(ChromaBrightness));
         EqBands = NormalizeBands(EqBands, nameof(EqBands));
+        if (EqBandsByPreset is not null)
+        {
+            foreach (var (preset, bands) in EqBandsByPreset)
+            {
+                if (preset.Length != 2 || !byte.TryParse(preset, System.Globalization.NumberStyles.HexNumber,
+                        System.Globalization.CultureInfo.InvariantCulture, out _) ||
+                    bands is null || bands.Count != 10 || Enumerable.Range(0, 10).Any(index => !bands.ContainsKey(index.ToString(System.Globalization.CultureInfo.InvariantCulture))))
+                    throw new InvalidDataException("Hardware EQ banks require a byte preset id and ten indexed bands.");
+            }
+            EqBandsByPreset = NormalizeBandsByPreset(EqBandsByPreset);
+        }
         if (EqBandsTenths is not null)
         {
             foreach (var value in EqBandsTenths.Values)

@@ -38,6 +38,11 @@ public sealed partial class AnalogKeyEditor : UserControl
 
     private CancellationToken ApplyToken => _applyLifetime?.Token ?? new CancellationToken(true);
 
+    private async void RefreshSnapTapClick(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel is { } viewModel) await viewModel.LoadAnalogSnapTapAsync(ApplyToken);
+    }
+
     private void EditorDataContextChanged(FrameworkElement sender, DataContextChangedEventArgs args) =>
         BindViewModel();
 

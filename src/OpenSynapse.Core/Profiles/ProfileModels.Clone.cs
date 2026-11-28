@@ -216,6 +216,7 @@ public sealed partial class ProfileDefinition
         EqPreset = source.EqPreset,
         EqBands = CloneIntMap(source.EqBands),
         EqBandsTenths = CloneIntMap(source.EqBandsTenths),
+        EqBandsByPreset = CloneBandsByPreset(source.EqBandsByPreset),
         MicEqPreset = source.MicEqPreset,
         MicEqBands = CloneIntMap(source.MicEqBands),
         Bass = source.Bass,

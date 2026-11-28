@@ -41,6 +41,15 @@ public static class RazerMxicHeadsetProtocol
     public static readonly byte[] SetEqPresetCommand = [0x93, 0x00, 0x01];
     public static readonly byte[] SetEqPresetHeader = [0x93, 0x01, 0x01];
 
+    // 0555 AudioMxicDevice: get/setSpeakerPresetEQGroup (standard=1, esports=2).
+    public static readonly byte[] GetEqGroup = [0x1D, 0x00, 0x00];
+    public static readonly byte[] EqGroupHeader = [0x1D, 0x01, 0x01];
+    public static readonly byte[] SetEqGroupHeader = [0x9D, 0x01, 0x01];
+
+    public static byte[] CreateSetEqGroup(byte group) => group is 1 or 2
+        ? CreateRequest([0x9D, 0x00, 0x01], [group])
+        : throw new ArgumentOutOfRangeException(nameof(group));
+
     public static readonly byte[] GetEqBands = [0x15, 0x00, 0x00];
     public static readonly byte[] EqBandsHeader = [0x15, 0x01, 0x0A];
     public static readonly byte[] SetEqBandsCommand = [0x95, 0x00, 0x0A];

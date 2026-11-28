@@ -10563,4 +10563,16 @@
   <data name="HapticCurveInvalid" xml:space="preserve"><value>Enter finite whole numbers within the displayed range.</value></data>
   <data name="HapticCurveReadFirst" xml:space="preserve"><value>Read the device before editing its Hapticore settings.</value></data>
   <data name="HapticBleDescription.Text" xml:space="preserve"><value>Select a position in this onboard profile’s enabled wheel modes. Custom curves and mode names are configured over USB or the receiver. Changes apply and save automatically.</value></data>
+  <data name="RazerMappingRestoreDefaults" xml:space="preserve"><value>Восстановить по умолчанию</value></data>
+  <data name="RazerMappingRestoreDefaultsHint" xml:space="preserve"><value>Восстановить и сохранить исходные назначения устройства для текущего слоя этой страницы. Привязки программных макросов этих кнопок будут удалены.</value></data>
+  <data name="RazerMappingDefaultsUnavailable" xml:space="preserve"><value>Не удалось восстановить исходные назначения. Прочитайте страницу заново. Эти кнопки недоступны для чтения или для них нет проверенных исходных назначений: {0}.</value></data>
+  <data name="TaskbarAppearanceTitle.Header" xml:space="preserve"><value>Внешний вид</value></data>
+  <data name="TaskbarAppearanceFont.Header" xml:space="preserve"><value>Шрифт</value></data>
+  <data name="TaskbarAppearanceSize.Text" xml:space="preserve"><value>Размер</value></data>
+  <data name="TaskbarAppearanceTextColor.Text" xml:space="preserve"><value>Цвет текста</value></data>
+  <data name="TaskbarAppearanceAccentColor.Text" xml:space="preserve"><value>Цвет значков и зарядки</value></data>
+  <data name="TaskbarAppearanceAutomatic" xml:space="preserve"><value>Автоматически</value></data>
+  <data name="TaskbarAppearanceUseAutomatic.Content" xml:space="preserve"><value>Использовать автоматический цвет</value></data>
+  <data name="TaskbarAppearancePreview.Text" xml:space="preserve"><value>Предпросмотр</value></data>
+  <data name="TaskbarAppearanceReset.Content" xml:space="preserve"><value>Сбросить внешний вид</value></data>
 </root>

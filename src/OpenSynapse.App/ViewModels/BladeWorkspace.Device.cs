@@ -254,7 +254,7 @@ public sealed partial class BladeWorkspace
         OnPropertyChanged(nameof(PerformanceCycleModes));
         if (bladeInputChanged)
         {
-            InputProfileChanged?.Invoke();
+            _ = InputProfileChanged?.Invoke();
         }
     }
 

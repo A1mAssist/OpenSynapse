@@ -7,12 +7,6 @@ namespace OpenSynapse.Windows.Lifecycle;
 
 public sealed partial class TaskbarStatusWindow
 {
-    private static bool IsFullscreenAppActive()
-    {
-        return SHQueryUserNotificationState(out var state) == 0 &&
-            IsFullscreenNotificationState(state);
-    }
-
     private static bool IsVerticalTaskbar(IntPtr taskbar)
     {
         return GetWindowRect(taskbar, out var rect) &&
@@ -60,8 +54,22 @@ public sealed partial class TaskbarStatusWindow
             return false;
         }
 
-        var scale = surface.Dpi / 96.0;
-        var gap = Math.Max(1, (int)Math.Round(GapDip * scale));
+        if (!HasVisibleTaskbarArea(taskbarRect, monitorInfo.Monitor))
+        {
+            surface.LayoutUnsafe = true;
+            return false;
+        }
+
+        var dpiScale = surface.Dpi / 96.0;
+        var sizeScale = _appearance.FontSize / 14;
+        if (!vertical) sizeScale = Math.Min(sizeScale, client.Height / (TargetHeightDip * dpiScale));
+        if (Math.Abs(surface.SizeScale - sizeScale) > 0.001)
+        {
+            surface.SizeScale = sizeScale;
+            CreateFonts(surface);
+        }
+        var scale = ContentScale(surface);
+        var gap = Math.Max(1, (int)Math.Round(GapDip * dpiScale));
         var batteryCount = Math.Min(
             _snapshot.Batteries.Count, TaskbarStatusPolicy.MaximumBatteryCount);
         if (batteryCount <= 0) return false;
@@ -156,8 +164,8 @@ public sealed partial class TaskbarStatusWindow
             freeExtent: client.Width);
         for (var count = batteryCount; count >= 1; count--)
         {
-            var candidate = Math.Clamp(
-                MeasureWidth(surface, count), minimumWidth, maximumWidth);
+            var candidate = Math.Max(MeasureWidth(surface, count), minimumWidth);
+            if (candidate > maximumWidth) continue;
             if (!TaskbarStatusLayout.TryFindSlot(
                     horizontalStart,
                     horizontalEnd,
@@ -179,6 +187,10 @@ public sealed partial class TaskbarStatusWindow
         surface.LayoutUnsafe = true;
         return false;
     }
+
+    internal static bool HasVisibleTaskbarArea(Rect taskbar, Rect monitor) =>
+        Math.Min(taskbar.Right, monitor.Right) - Math.Max(taskbar.Left, monitor.Left) > 2 &&
+        Math.Min(taskbar.Bottom, monitor.Bottom) - Math.Max(taskbar.Top, monitor.Top) > 2;
 
     internal static (int Start, int End, bool FromStart) GetFreeRegion(
         IntPtr taskbar,

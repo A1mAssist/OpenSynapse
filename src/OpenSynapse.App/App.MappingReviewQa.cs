@@ -40,6 +40,8 @@ public partial class App
             });
             return true;
         }
+        if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_MAPPING_RESTORE_QA") == "1")
+            return LaunchMappingRestoreDefaultsQa(productId);
 
         var naga = RazerNagaSideButtons.TryGetMappingButtonIds(productId, out var nagaIds);
         var ids = naga ? nagaIds : RazerKeyboardExtraKeyCatalog.ExtraButtonIds(productId);
@@ -136,6 +138,14 @@ public partial class App
         {
             scroll.ChangeView(null, naga ? 360 : 320, null, disableAnimation: true);
             return Task.CompletedTask;
+        });
+        Add("QaMappingRestoreDefaults", "Verify restore defaults", async () =>
+        {
+            legacyMacro.Trigger = null;
+            transport.Unreadable = null;
+            await VerifyMappingRestoreDefaultsAsync(mapping, transport, productId, !naga,
+                ReadLayer, value => failSave = value);
+            status.Text = "PASS native defaults; current layer; save rollback; unreadable input blocks writes";
         });
         Add("QaMappingUnreadable", "Unreadable input", async () =>
         {
@@ -300,13 +310,14 @@ public partial class App
             throw new InvalidOperationException("Supported firmware, host remap or shortcut save regressed: " + mapping.ErrorText);
     }
 
-    private sealed class MappingReviewQaTransport(IReadOnlyList<byte> reportedIds) : IRazerMappingTransport
+    private sealed class MappingReviewQaTransport(IReadOnlyList<byte> reportedIds, bool supportsHyperShift = true) : IRazerMappingTransport
     {
         private readonly Dictionary<(byte, byte), RazerMappingAssignment> _assignments = [];
         public List<(byte ButtonId, byte Mode)> WrittenButtons { get; } = [];
         public int Writes => WrittenButtons.Count;
         public byte? Unreadable { get; set; }
         public Func<byte, CancellationToken, Task>? BeforeWrite { get; set; }
+        public bool SupportsHyperShift => supportsHyperShift;
         public Task<IReadOnlyList<byte>> GetButtonIdsAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(reportedIds);
         public Task<RazerMappingAssignment> GetAssignmentAsync(byte buttonId, byte mode,

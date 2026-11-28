@@ -96,9 +96,10 @@ public sealed partial class RazerBleDeviceViewModel
             LightingStatusText = string.Empty;
             LightingVisibility = Visibility.Visible;
         }
+        catch (OperationCanceledException) { }
         catch (Exception exception) when (IsExpectedException(exception))
         {
-            LightingVisibility = Visibility.Collapsed;
+            if (exception is NotSupportedException) LightingVisibility = Visibility.Collapsed;
             LightingStatusText = exception.Message;
         }
         finally
@@ -170,9 +171,11 @@ public sealed partial class RazerBleDeviceViewModel
                 ? Visibility.Visible
                 : Visibility.Collapsed;
         }
+        catch (OperationCanceledException) { }
         catch (Exception exception) when (IsExpectedException(exception))
         {
-            MappingVisibility = Visibility.Collapsed;
+            if (exception is NotSupportedException) MappingVisibility = Visibility.Collapsed;
+            ErrorText = exception.Message;
         }
         finally
         {
@@ -225,11 +228,15 @@ public sealed partial class RazerBleDeviceViewModel
             DpiStagesStatusText = string.Empty;
             DpiStagesVisibility = Visibility.Visible;
         }
+        catch (OperationCanceledException) { }
         catch (Exception exception) when (IsExpectedException(exception))
         {
-            DpiStages.Clear();
-            ActiveDpiStage = 1;
-            DpiStagesVisibility = Visibility.Collapsed;
+            if (exception is NotSupportedException)
+            {
+                DpiStages.Clear();
+                ActiveDpiStage = 1;
+                DpiStagesVisibility = Visibility.Collapsed;
+            }
             DpiStagesStatusText = exception.Message;
         }
         finally
@@ -268,9 +275,10 @@ public sealed partial class RazerBleDeviceViewModel
             ApplyScroll(await _service.ReadScrollAsync(cancellationToken));
             ScrollStatusText = string.Empty;
         }
+        catch (OperationCanceledException) { }
         catch (Exception exception) when (IsExpectedException(exception))
         {
-            ScrollVisibility = Visibility.Collapsed;
+            if (exception is NotSupportedException) ScrollVisibility = Visibility.Collapsed;
             ScrollStatusText = exception.Message;
         }
         finally
@@ -324,9 +332,10 @@ public sealed partial class RazerBleDeviceViewModel
             ApplyPower(await _service.ReadPowerAsync(cancellationToken));
             PowerStatusText = string.Empty;
         }
+        catch (OperationCanceledException) { }
         catch (Exception exception) when (IsExpectedException(exception))
         {
-            PowerVisibility = Visibility.Collapsed;
+            if (exception is NotSupportedException) PowerVisibility = Visibility.Collapsed;
             PowerStatusText = exception.Message;
         }
         finally
@@ -382,10 +391,14 @@ public sealed partial class RazerBleDeviceViewModel
             OnPropertyChanged(nameof(ProfileOptions));
             OnPropertyChanged(nameof(SelectedProfileIndex));
         }
+        catch (OperationCanceledException) { }
         catch (Exception exception) when (IsExpectedException(exception))
         {
-            _profileIds = [];
-            ProfilesVisibility = Visibility.Collapsed;
+            if (exception is NotSupportedException)
+            {
+                _profileIds = [];
+                ProfilesVisibility = Visibility.Collapsed;
+            }
             ProfileStatusText = exception.Message;
             OnPropertyChanged(nameof(ProfileOptions));
             OnPropertyChanged(nameof(SelectedProfileIndex));

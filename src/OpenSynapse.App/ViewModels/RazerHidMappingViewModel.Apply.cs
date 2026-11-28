@@ -23,7 +23,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         if (!CanApply) return;
         try
         {
-            await _transport.RunInMappingModeAsync(ApplyCoreAsync, cancellationToken, forWrite: true)
+            await _transport.RunInMappingModeAsync(token => ApplyCoreAsync(token), cancellationToken, forWrite: true)
                 .ConfigureAwait(true);
         }
         catch (Exception exception) when (IsExpected(exception))
@@ -38,9 +38,10 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         }
     }
 
-    private async Task ApplyCoreAsync(CancellationToken cancellationToken = default)
+    private async Task ApplyCoreAsync(CancellationToken cancellationToken = default,
+        IReadOnlyDictionary<byte, RazerMappingAssignment>? defaults = null)
     {
-        if (!CanApply) return;
+        if (defaults is null && !CanApply) return;
         var applied = 0;
         ClearedSoftwareTrigger[] clears = [];
         var backups = new List<AssignmentBackup>();
@@ -50,42 +51,43 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         {
             IsBusy = true;
             ErrorText = string.Empty;
+            StatusText = string.Empty;
             // The macro library can change while the mapping page stays open;
             // resolve rows against the list that exists right now.
             await RefreshMacroContextAsync(cancellationToken).ConfigureAwait(true);
             // Firmware 101 cycles apps instead of opening Task View, so a Win+Tab
             // chord is saved as the software shortcut that actually sends Win+Tab.
-            foreach (var row in Rows.Where(row => row.IsWindowsTabChord))
+            foreach (var row in Rows.Where(row => defaults is null && row.IsWindowsTabChord))
             {
                 row.UseSoftwareShortcut("cycle-apps");
             }
 
-            var invalidMacro = Rows.FirstOrDefault(row =>
+            var invalidMacro = Rows.FirstOrDefault(row => defaults is null &&
                 row.Group == RazerHidMappingGroup.Macro && row.HasMacroError);
             if (invalidMacro is not null)
             {
                 throw new InvalidOperationException(invalidMacro.MacroErrorText);
             }
 
-            var pending = Rows.Where(row =>
+            var pending = defaults is not null ? Rows.ToArray() : Rows.Where(row =>
                 row.CanApply &&
                 (_canWrite ||
                  row.Group == RazerHidMappingGroup.Macro &&
                  row.MacroTarget == MacroExecutionTarget.Software ||
                  row.Group == RazerHidMappingGroup.WindowsShortcut)).ToArray();
             var onboardRows = pending
-                .Where(row => row.Group == RazerHidMappingGroup.Macro &&
+                .Where(row => defaults is null && row.Group == RazerHidMappingGroup.Macro &&
                               row.MacroTarget == MacroExecutionTarget.Onboard)
                 .ToArray();
             var softwareRows = pending
-                .Where(row => row.Group == RazerHidMappingGroup.Macro &&
+                .Where(row => defaults is null && row.Group == RazerHidMappingGroup.Macro &&
                               row.MacroTarget == MacroExecutionTarget.Software)
                 .ToArray();
             var softwareModeRows = SoftwareModeRows(softwareRows);
             var shortcutRows = pending
-                .Where(row => row.Group == RazerHidMappingGroup.WindowsShortcut)
+                .Where(row => defaults is null && row.Group == RazerHidMappingGroup.WindowsShortcut)
                 .ToArray();
-            var assignmentRows = pending
+            var assignmentRows = defaults is not null ? pending : pending
                 .Where(row => !row.IsHostOnly &&
                               (row.Group != RazerHidMappingGroup.Macro ||
                                row.MacroTarget == MacroExecutionTarget.Onboard) &&
@@ -93,9 +95,9 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 .ToArray();
             // A target key that already runs a host trigger must keep that trigger;
             // the source key is rewritten to call the target's native function once.
-            var hostRemapPlans = BuildHostRemapPlans(assignmentRows);
+            var hostRemapPlans = defaults is null ? BuildHostRemapPlans(assignmentRows) : [];
             var hostOnlyOffRows = pending
-                .Where(row => row.IsHostOnly && row.Group == RazerHidMappingGroup.Off)
+                .Where(row => defaults is null && row.IsHostOnly && row.Group == RazerHidMappingGroup.Off)
                 .ToArray();
             // A row the user configured but cannot write must say so; otherwise the
             // saved count silently comes up short and looks like a partial save.
@@ -172,7 +174,10 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 }
             }
 
-            clears = SoftwareTriggersToClear(pending);
+            clears = defaults is null ? SoftwareTriggersToClear(pending) : DefaultSoftwareTriggersToClear(pending);
+            if (defaults is not null && clears.Length > 0 && _keypadMacroTransactionFactory is null &&
+                (_softwareTriggerClearer is null || _softwareTriggerBinder is null))
+                throw new InvalidOperationException(AppStrings.Text("RazerMappingMacroSoftwareUnavailable"));
 
             foreach (var row in shortcutRows)
             {
@@ -275,7 +280,10 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                     continue;
                 }
 
-                var action = row.CreateAction();
+                var action = defaults is not null
+                    ? new RazerHidMappingAction(string.Empty, defaults[row.ButtonId].FunctionId,
+                        defaults[row.ButtonId].Data.ToArray())
+                    : row.CreateAction();
                 if (action is null)
                 {
                     _log?.Invoke(
@@ -401,7 +409,10 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                     continue;
                 }
 
-                var action = row.CreateAction();
+                var action = defaults is not null
+                    ? new RazerHidMappingAction(string.Empty, defaults[row.ButtonId].FunctionId,
+                        defaults[row.ButtonId].Data.ToArray())
+                    : row.CreateAction();
                 if (action is null) continue;
                 row.CurrentActionText = DescribeAssignment(action.FunctionId, action.Data);
                 row.SoftwareMacroId = null;
@@ -414,7 +425,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 try
                 {
                     _keypadMacroTransaction?.PrepareSave();
-                    await PersistMappingProfileAsync(cancellationToken).ConfigureAwait(true);
+                    await PersistMappingProfileAsync(cancellationToken, requireComplete: defaults is not null).ConfigureAwait(true);
                     keypadSaved = true;
                     _keypadMacroTransaction?.Commit();
                 }
@@ -427,7 +438,16 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
 
             if (applied > 0 && _afterApplyAsync is not null)
             {
-                await _afterApplyAsync(cancellationToken).ConfigureAwait(true);
+                try
+                {
+                    await _afterApplyAsync(cancellationToken).ConfigureAwait(true);
+                }
+                catch when (_mappingProfileSaver is null)
+                {
+                    // Viper persists through this callback, so its save failure needs the same rollback.
+                    await RestoreAsync(clears, backups).ConfigureAwait(true);
+                    throw;
+                }
             }
 
             StatusText = applied == 0
@@ -463,13 +483,15 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 await transaction.DisposeAsync().ConfigureAwait(true);
             }
             IsBusy = false;
-            if (keypadMutationStarted && !keypadSaved)
+            if (defaults is not null || keypadMutationStarted && !keypadSaved)
             {
                 var error = ErrorText;
+                var status = StatusText;
                 await ReadCoreAsync(CancellationToken.None).ConfigureAwait(true);
-                StatusText = string.Empty;
+                StatusText = defaults is not null ? status : string.Empty;
                 if (!string.IsNullOrWhiteSpace(error)) ErrorText = error;
             }
+            if (defaults is not null) IsBusy = true;
             OnPropertyChanged(nameof(CanApply));
         }
     }
@@ -506,5 +528,6 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         ReadErrorText = ErrorText;
         OnPropertyChanged(nameof(IsLoaded));
         OnPropertyChanged(nameof(CanApply));
+        OnPropertyChanged(nameof(CanRestoreDefaults));
     }
 }

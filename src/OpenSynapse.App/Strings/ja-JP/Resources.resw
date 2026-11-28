@@ -5048,4 +5048,16 @@
   <data name="HapticCurveInvalid" xml:space="preserve"><value>Enter finite whole numbers within the displayed range.</value></data>
   <data name="HapticCurveReadFirst" xml:space="preserve"><value>Read the device before editing its Hapticore settings.</value></data>
   <data name="HapticBleDescription.Text" xml:space="preserve"><value>Select a position in this onboard profile’s enabled wheel modes. Custom curves and mode names are configured over USB or the receiver. Changes apply and save automatically.</value></data>
+  <data name="RazerMappingRestoreDefaults" xml:space="preserve"><value>既定に戻す</value></data>
+  <data name="RazerMappingRestoreDefaultsHint" xml:space="preserve"><value>このページの現在のレイヤーをデバイス本来の既定の割り当てに戻して保存します。対象のキーのソフトウェアマクロの割り当ては解除されます。</value></data>
+  <data name="RazerMappingDefaultsUnavailable" xml:space="preserve"><value>既定に戻せませんでした。ページを再読み込みしてください。次のキーは読み取れないか、確認済みの既定の割り当てがありません：{0}。</value></data>
+  <data name="TaskbarAppearanceTitle.Header" xml:space="preserve"><value>外観</value></data>
+  <data name="TaskbarAppearanceFont.Header" xml:space="preserve"><value>フォント</value></data>
+  <data name="TaskbarAppearanceSize.Text" xml:space="preserve"><value>表示サイズ</value></data>
+  <data name="TaskbarAppearanceTextColor.Text" xml:space="preserve"><value>文字の色</value></data>
+  <data name="TaskbarAppearanceAccentColor.Text" xml:space="preserve"><value>アイコンと充電表示の色</value></data>
+  <data name="TaskbarAppearanceAutomatic" xml:space="preserve"><value>自動</value></data>
+  <data name="TaskbarAppearanceUseAutomatic.Content" xml:space="preserve"><value>自動の色を使用</value></data>
+  <data name="TaskbarAppearancePreview.Text" xml:space="preserve"><value>プレビュー</value></data>
+  <data name="TaskbarAppearanceReset.Content" xml:space="preserve"><value>外観を初期設定に戻す</value></data>
 </root>

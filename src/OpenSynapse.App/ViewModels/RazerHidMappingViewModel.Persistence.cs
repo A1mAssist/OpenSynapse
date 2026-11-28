@@ -34,7 +34,7 @@ public sealed partial class RazerHidMappingViewModel
         }
     }
 
-    private async Task PersistMappingProfileAsync(CancellationToken cancellationToken)
+    private async Task PersistMappingProfileAsync(CancellationToken cancellationToken, bool requireComplete = false)
     {
         var mappings = new List<ButtonMappingProfile>(Rows.Count);
         foreach (var row in Rows)
@@ -67,7 +67,7 @@ public sealed partial class RazerHidMappingViewModel
             {
                 _log?.Invoke(
                     $"mapping button {row.ButtonId} profile snapshot failed: {exception.Message}");
-                if (RazerKeypadInputCatalog.UsesHostMapping(_productId))
+                if (requireComplete || RazerKeypadInputCatalog.UsesHostMapping(_productId))
                 {
                     throw;
                 }
