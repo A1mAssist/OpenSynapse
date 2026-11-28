@@ -1,0 +1,32 @@
+<UserControl x:Class="OpenSynapse.App.Views.ProfileShortcutsPanel" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:OpenSynapse.App">
+<Border Style="{StaticResource CardStyle}" Padding="16">
+                  <StackPanel Spacing="14">
+                    <StackPanel Spacing="4">
+                      <TextBlock local:Localized.Uid="ActiveProfileShortcutsTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
+                      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="4">
+                        <TextBlock local:Localized.Uid="ActiveProfileShortcutsScope" Foreground="{StaticResource MutedBrush}" />
+                        <TextBlock Grid.Column="1" Text="{Binding Profiles.ActiveProfileName}" Foreground="{StaticResource AccentBrush}" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                      </Grid>
+                      <TextBlock local:Localized.Uid="ActiveProfileDeviceSettingsDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Border Height="1" Background="{StaticResource LineBrush}" />
+                    <StackPanel Spacing="8">
+                      <TextBlock local:Localized.Uid="PerformanceCycleTitle" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
+                      <TextBlock local:Localized.Uid="PerformanceCycleDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                      <Grid x:Name="PerformanceCycleModesPanel" ColumnDefinitions="*,*,*,*,*" ColumnSpacing="12">
+                        <CheckBox local:Localized.Uid="PerformanceCycleBalanced" Tag="Balanced" Checked="PerformanceCycleModeChanged" Unchecked="PerformanceCycleModeChanged" />
+                        <CheckBox x:Name="PerformanceCyclePerformanceCheckBox" local:Localized.Uid="PerformanceCyclePerformance" Grid.Column="1" Tag="Performance" Checked="PerformanceCycleModeChanged" Unchecked="PerformanceCycleModeChanged" />
+                        <CheckBox local:Localized.Uid="PerformanceCycleCustom" Grid.Column="2" Tag="Custom" Checked="PerformanceCycleModeChanged" Unchecked="PerformanceCycleModeChanged" />
+                        <CheckBox local:Localized.Uid="PerformanceCycleSilent" Grid.Column="3" Tag="Silent" Checked="PerformanceCycleModeChanged" Unchecked="PerformanceCycleModeChanged" />
+                        <CheckBox Grid.Column="4" Tag="Hyperboost" Content="HyperBoost" Visibility="{Binding Blade.HyperboostOptionVisibility}" Checked="PerformanceCycleModeChanged" Unchecked="PerformanceCycleModeChanged" />
+                      </Grid>
+                    </StackPanel>
+                    <Border Height="1" Background="{StaticResource LineBrush}" />
+                    <StackPanel x:Name="RefreshRateCycleSection" Spacing="8" Visibility="Collapsed">
+                      <TextBlock local:Localized.Uid="RefreshRateCycleTitle" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
+                      <TextBlock local:Localized.Uid="RefreshRateCycleDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                      <Grid x:Name="RefreshRateCycleModesPanel" ColumnSpacing="12" />
+                    </StackPanel>
+                  </StackPanel>
+                </Border>
+</UserControl>

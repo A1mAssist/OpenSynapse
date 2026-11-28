@@ -57,13 +57,53 @@ public sealed partial class StudioEffectInspector : UserControl
             Rows.Children.Add(BuildAmbientMappingRow());
         }
         var descriptor = StudioEffectCatalog.Get(parameters.Effect);
-        foreach (var field in descriptor.Fields)
+        foreach (var field in descriptor.Fields.OrderBy(field => field == StudioParameterField.ScreenRect))
         {
             if (BuildRow(field, descriptor) is { } row)
             {
+                row.Tag = field switch
+                {
+                    StudioParameterField.Color or StudioParameterField.Color2 or
+                        StudioParameterField.ColorStops or StudioParameterField.CenterPoint => 2,
+                    StudioParameterField.ScreenRect or StudioParameterField.GenerateConfig or
+                        StudioParameterField.Preset or StudioParameterField.MediaSrc => int.MaxValue,
+                    _ => 1,
+                };
                 Rows.Children.Add(row);
             }
         }
+        ArrangeRows();
+    }
+
+    private void RowsSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (Math.Abs(e.NewSize.Width - e.PreviousSize.Width) > 0.5) ArrangeRows();
+    }
+
+    private void ArrangeRows()
+    {
+        var columns = Math.Clamp((int)((Rows.ActualWidth + 12) / 150), 1, 6);
+        if (Rows.ColumnDefinitions.Count != columns)
+        {
+            Rows.ColumnDefinitions.Clear();
+            for (var index = 0; index < columns; index++)
+                Rows.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        }
+        var row = 0;
+        var column = 0;
+        foreach (var child in Rows.Children.OfType<FrameworkElement>())
+        {
+            var span = Math.Min(child.Tag is int requested ? requested : 1, columns);
+            if (column + span > columns) { row++; column = 0; }
+            Grid.SetRow(child, row);
+            Grid.SetColumn(child, column);
+            Grid.SetColumnSpan(child, span);
+            child.VerticalAlignment = VerticalAlignment.Top;
+            column += span;
+        }
+        var count = Rows.Children.Count == 0 ? 0 : row + 1;
+        while (Rows.RowDefinitions.Count > count) Rows.RowDefinitions.RemoveAt(Rows.RowDefinitions.Count - 1);
+        while (Rows.RowDefinitions.Count < count) Rows.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
     }
 
     private FrameworkElement? BuildRow(StudioParameterField field, StudioEffectDescriptor descriptor) => field switch
@@ -110,10 +150,12 @@ public sealed partial class StudioEffectInspector : UserControl
         {
             var swatch = new Button
             {
-                Width = 28,
-                Height = 28,
+                Width = 24,
+                Height = 24,
+                MinWidth = 24,
+                MinHeight = 24,
                 Padding = new Thickness(0),
-                CornerRadius = new CornerRadius(6),
+                CornerRadius = new CornerRadius(4),
                 BorderThickness = new Thickness(0),
                 Background = ToBrush(hex),
             };
@@ -129,20 +171,29 @@ public sealed partial class StudioEffectInspector : UserControl
             return Rowed(labelKey, swatches);
         }
 
-        var initial = secondary ? parameters.Secondary : parameters.Primary;
         var custom = new Button
         {
-            Content = AppStrings.Text("LightingStudioCustomColor"),
-            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Content = new FontIcon { Glyph = "\uE790", FontSize = 14 },
+            Width = 28,
+            Height = 28,
+            MinWidth = 28,
+            MinHeight = 28,
+            Padding = new Thickness(0),
         };
-        custom.Flyout = new Flyout
+        var flyout = new Flyout { Placement = FlyoutPlacementMode.Top };
+        custom.Click += (_, _) =>
         {
-            Placement = FlyoutPlacementMode.Left,
-            Content = BuildColorEditor(initial, color => SetColor(color.ToHex(), secondary)),
+            flyout.Content = BuildColorEditor(secondary ? parameters.Secondary : parameters.Primary,
+                color => SetColor(color.ToHex(), secondary));
+            flyout.ShowAt(custom);
         };
         AutomationProperties.SetAutomationId(custom,
             secondary ? "StudioSecondaryCustomColor" : "StudioPrimaryCustomColor");
-        var content = new StackPanel { Spacing = 6 };
+        var customLabel = AppStrings.Text("LightingStudioCustomColor");
+        AutomationProperties.SetName(custom, customLabel);
+        ToolTipService.SetToolTip(custom, customLabel);
+        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        swatches.VerticalAlignment = VerticalAlignment.Center;
         content.Children.Add(swatches);
         content.Children.Add(custom);
         return Rowed(labelKey, content);
@@ -150,21 +201,22 @@ public sealed partial class StudioEffectInspector : UserControl
 
     private FrameworkElement BuildPaletteRow()
     {
-        var row = new StackPanel { Spacing = 6 };
-        row.Children.Add(CreateLabel(AppStrings.Text("LightingStudioParamColorStops")));
+        var row = new StackPanel { Spacing = 3 };
         if (_parameters is null) return row;
 
-        var strip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        var strip = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, ItemWidth = 28, ItemHeight = 28 };
         var stops = _parameters.ColorStops;
         for (var index = 0; index < stops.Count; index++)
         {
             var stopIndex = index;
             var swatch = new Button
             {
-                Width = 28,
-                Height = 28,
+                Width = 24,
+                Height = 24,
+                MinWidth = 24,
+                MinHeight = 24,
                 Padding = new Thickness(0),
-                CornerRadius = new CornerRadius(6),
+                CornerRadius = new CornerRadius(4),
                 BorderThickness = new Thickness(0),
                 Background = ToBrush(stops[index].Color),
             };
@@ -186,7 +238,7 @@ public sealed partial class StudioEffectInspector : UserControl
 
         if (stops.Count < 10)
         {
-            var add = new Button { Content = "+", Width = 28, Height = 28, Padding = new Thickness(0) };
+            var add = new Button { Content = "+", Width = 24, Height = 24, MinWidth = 24, MinHeight = 24, Padding = new Thickness(0) };
             add.Click += (_, _) =>
             {
                 var color = _parameters.ColorStops.Count == 0
@@ -202,7 +254,7 @@ public sealed partial class StudioEffectInspector : UserControl
 
         if (stops.Count > 1)
         {
-            var remove = new Button { Content = "-", Width = 28, Height = 28, Padding = new Thickness(0) };
+            var remove = new Button { Content = "-", Width = 24, Height = 24, MinWidth = 24, MinHeight = 24, Padding = new Thickness(0) };
             remove.Click += (_, _) =>
             {
                 _parameters.ColorStops.RemoveAt(_parameters.ColorStops.Count - 1);
@@ -213,12 +265,18 @@ public sealed partial class StudioEffectInspector : UserControl
             strip.Children.Add(remove);
         }
 
-        row.Children.Add(strip);
         var reset = new Button
         {
-            Content = AppStrings.Text("LightingStudioResetPalette"),
-            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Content = new FontIcon { Glyph = "\uE72C", FontSize = 12 },
+            Width = 24,
+            Height = 24,
+            MinWidth = 24,
+            MinHeight = 24,
+            Padding = new Thickness(0),
+            HorizontalAlignment = HorizontalAlignment.Right,
         };
+        AutomationProperties.SetName(reset, AppStrings.Text("LightingStudioResetPalette"));
+        ToolTipService.SetToolTip(reset, AppStrings.Text("LightingStudioResetPalette"));
         reset.Click += (_, _) =>
         {
             var defaults = StudioEffectCatalog.CreateDefault(_parameters.Effect);
@@ -228,16 +286,20 @@ public sealed partial class StudioEffectInspector : UserControl
             RaiseChanged();
             Refresh();
         };
-        row.Children.Add(reset);
+        var header = new Grid();
+        header.Children.Add(CreateLabel(AppStrings.Text("LightingStudioParamColorStops")));
+        header.Children.Add(reset);
+        row.Children.Add(header);
+        row.Children.Add(strip);
         return row;
     }
 
     private FrameworkElement BuildToggle(string labelKey, string path, IValueConverter? converter = null)
     {
-        var toggle = new ToggleSwitch { HorizontalAlignment = HorizontalAlignment.Stretch };
-        Bind(toggle, ToggleSwitch.IsOnProperty, path, converter);
-        toggle.Toggled += (_, _) => RaiseChanged();
-        return Rowed(labelKey, toggle);
+        var toggle = new CheckBox { Content = AppStrings.Text(labelKey), VerticalAlignment = VerticalAlignment.Bottom };
+        Bind(toggle, ToggleButton.IsCheckedProperty, path, converter);
+        toggle.Click += (_, _) => RaiseChanged();
+        return toggle;
     }
 
     private FrameworkElement BuildDurationRow(StudioEffectDescriptor descriptor)
@@ -369,7 +431,7 @@ public sealed partial class StudioEffectInspector : UserControl
 
     private FrameworkElement BuildCenterPointRow()
     {
-        var row = new StackPanel { Spacing = 6 };
+        var row = new StackPanel { Spacing = 3 };
         row.Children.Add(CreateLabel(AppStrings.Text("LightingStudioParamCenterPoint")));
         if (_parameters is null) return row;
 
@@ -414,34 +476,46 @@ public sealed partial class StudioEffectInspector : UserControl
         grid.Children.Add(first);
         Grid.SetColumn(second, 1);
         grid.Children.Add(second);
-        row.Children.Add(grid);
-
         var reset = new Button
         {
-            Content = AppStrings.Text("LightingStudioParamCenterPointReset"),
-            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Content = new FontIcon { Glyph = "\uE72C", FontSize = 12 },
+            Width = 28,
+            Height = 32,
+            MinWidth = 28,
+            Padding = new Thickness(0),
+            VerticalAlignment = VerticalAlignment.Bottom,
         };
+        AutomationProperties.SetName(reset, AppStrings.Text("LightingStudioParamCenterPointReset"));
+        ToolTipService.SetToolTip(reset, AppStrings.Text("LightingStudioParamCenterPointReset"));
         reset.Click += (_, _) =>
         {
             first.Value = wheel ? center : 5_000;
             second.Value = wheel ? center : 5_000;
         };
-        row.Children.Add(reset);
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(reset, 2);
+        grid.Children.Add(reset);
+        row.Children.Add(grid);
         return row;
     }
 
     private static double Effective(int value, int fallback) => value < 0 ? fallback : value;
 
-    private static NumberBox CenterBox(string header, double value, double maximum, double step) => new()
+    private static NumberBox CenterBox(string header, double value, double maximum, double step)
     {
-        Header = header,
-        Minimum = 0,
-        Maximum = maximum,
-        SmallChange = step,
-        SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Hidden,
-        Value = value,
-        HorizontalAlignment = HorizontalAlignment.Stretch,
-    };
+        var box = new NumberBox
+        {
+            Header = CreateLabel(header),
+            Minimum = 0,
+            Maximum = maximum,
+            SmallChange = step,
+            SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Hidden,
+            Value = value,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        AutomationProperties.SetName(box, header);
+        return box;
+    }
 
     private FrameworkElement BuildRangeSlider(
         string labelKey,
@@ -510,7 +584,7 @@ public sealed partial class StudioEffectInspector : UserControl
     private static StackPanel Rowed(string labelKey, FrameworkElement control)
     {
         var label = AppStrings.Text(labelKey);
-        var row = new StackPanel { Spacing = 6 };
+        var row = new StackPanel { Spacing = 3 };
         row.Children.Add(CreateLabel(label));
         AutomationProperties.SetName(control, label);
         row.Children.Add(control);

@@ -243,6 +243,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
 
     internal void RequestProfileApply()
     {
+        _profiles.ApplicationQueued();
         Interlocked.Exchange(ref _displayProfileApplyRequested, 1);
         RequestDeviceRefresh();
     }
@@ -466,15 +467,18 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
                     await selectedRazerHid.ApplyConfiguredLightingAsync(cancellationToken);
                 }
             }
+            _profiles.ApplicationStarted();
+            var profileOutputErrors = new List<string>();
             var profileApply = await ApplyLoadedProfileAsync(
                 telemetry,
                 powerState,
                 cancellationToken);
-            await ApplyDeviceApplicationRulesCoreAsync(_activeApplicationProvider.ExecutablePath, cancellationToken);
+            await ApplyDeviceApplicationRulesCoreAsync(_activeApplicationProvider.ExecutablePath, cancellationToken, profileOutputErrors);
+            await _razerHid.RefreshSelectedStateAsync(cancellationToken);
             if (applyDisplayProfile)
             {
-                await ApplyBleProfileAsync(powerState, cancellationToken);
-                await ApplyAccessoryProfilesAsync(powerState, cancellationToken);
+                await ApplyBleProfileAsync(powerState, cancellationToken, profileOutputErrors);
+                await ApplyAccessoryProfilesAsync(powerState, cancellationToken, profileOutputErrors);
             }
             if (!_liteMode)
             {
@@ -532,6 +536,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
                 .Where(error => viperPresent ||
                     !error.StartsWith("Mouse", StringComparison.OrdinalIgnoreCase))
                 .ToList();
+            errors.AddRange(profileOutputErrors);
             if (profileApply is { Errors.Count: > 0 })
             {
                 errors.AddRange(profileApply.Errors
@@ -568,6 +573,9 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
                 _rebuildDiagnostics(snapshot, telemetry, errors);
             }
             var totalErrorCount = errors.Count + razerHidErrorCount + _accessoryErrorCount();
+            if (razerHidErrorCount + _accessoryErrorCount() > 0)
+                errors.Add(AppStrings.FormatText("ProfileApplyDeviceIssues", razerHidErrorCount, _accessoryErrorCount()));
+            _profiles.ApplicationFinished(errors, ActiveDescriptors.Count > 0 || _razerHid.CurrentConnections.Count > 0);
             _setDeviceQueryError(totalErrorCount == 0
                 ? string.Empty
                 : AppStrings.FormatText("HardwareQueryFailureCount",
@@ -579,10 +587,12 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+            _profiles.ApplicationInterrupted();
         }
         catch (Exception exception) when (IsExpectedRuntimeException(exception))
         {
             var hadBlade = ActiveDescriptors.Any(device => DeviceProtocolFamilies.IsBlade(device.ProtocolFamily));
+            _profiles.ApplicationFinished([exception.Message], hasDevices: true);
             var hadViper = ActiveDescriptors.Any(device => device.ProtocolFamily == DeviceProtocolFamilies.Viper);
             // Keep last descriptors so a transient query failure cannot blank device pages.
             _resetBlackShark();

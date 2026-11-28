@@ -34,6 +34,8 @@ public sealed partial class LightingStudioViewModel
 
     public string PendingOutputSummary => FormatScopeSummary(
         "LightingStudioPendingOutputScope", GetOutputChoices().Where(choice => choice.IsSelected));
+    public string ApplyButtonText => AppStrings.FormatText("StudioApplyDeviceCount",
+        GetOutputChoices().Count(choice => choice.IsSelected && choice.IsOnline));
 
     public string AppliedOutputSummary => IsApplied
         ? FormatScopeSummary("LightingStudioAppliedOutputScope", _appliedNames.Select(pair =>
@@ -93,6 +95,7 @@ public sealed partial class LightingStudioViewModel
                          ScopeIncludes(_appliedScope, device)))
                 _appliedNames[device.EffectiveInstanceId!] = device.Name;
         OnPropertyChanged(nameof(CanApply));
+        OnPropertyChanged(nameof(ApplyButtonText));
         OnPropertyChanged(nameof(PendingOutputSummary));
         OnPropertyChanged(nameof(AppliedOutputSummary));
     }

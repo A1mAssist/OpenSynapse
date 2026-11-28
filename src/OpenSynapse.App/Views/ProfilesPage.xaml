@@ -1,84 +1,138 @@
-<UserControl
-    x:Class="OpenSynapse.App.Views.ProfilesPage"
-    Loaded="ProfilesPageLoaded"
+<UserControl x:Class="OpenSynapse.App.Views.ProfilesPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:OpenSynapse.App"
-    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    mc:Ignorable="d">
-  <ScrollViewer x:Name="PageScrollViewer"
-              HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
-              <StackPanel Padding="24,24,24,48" Spacing="16" MinWidth="640">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                  <StackPanel Spacing="5"><TextBlock local:Localized.Uid="Loc_14933D7587" Style="{StaticResource PageTitleStyle}" /><TextBlock local:Localized.Uid="Loc_3453A83F8E" Foreground="{StaticResource MutedBrush}" /></StackPanel>
-                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom"><Button local:Localized.Uid="Loc_E622287D8A" Click="ImportProfilesClick" IsEnabled="{Binding CanRefresh}" Style="{StaticResource SecondaryButtonStyle}" /><Button local:Localized.Uid="Loc_58DC9A24FF" Click="ExportProfilesClick" IsEnabled="{Binding CanRefresh}" Style="{StaticResource SecondaryButtonStyle}" /></StackPanel>
+    Loaded="ProfilesPageLoaded" Unloaded="ProfilesPageUnloaded" Background="{StaticResource CanvasBrush}">
+  <ScrollViewer x:Name="PageScrollViewer" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
+    <StackPanel Padding="24,24,24,48" Spacing="16" SizeChanged="PageSizeChanged">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+        <StackPanel Spacing="6">
+          <TextBlock local:Localized.Uid="Loc_14933D7587" Style="{StaticResource PageTitleStyle}" />
+          <TextBlock local:Localized.Uid="ProfileLibraryIntro" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+        </StackPanel>
+        <Button Grid.Column="1" x:Name="ProfileCreateButton" AutomationProperties.AutomationId="ProfileCreateButton"
+                local:Localized.Uid="ProfileNew" Click="CreateProfileClick" IsEnabled="{Binding CanRefresh}"
+                Style="{StaticResource PrimaryButtonStyle}" VerticalAlignment="Center" />
+      </Grid>
+      <Border Style="{StaticResource CardStyle}" Padding="16">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+          <TextBlock x:Name="ApplicationStatus" Text="{Binding Profiles.ApplicationStatus}" TextWrapping="Wrap"
+                     Foreground="{StaticResource MutedBrush}" MinHeight="24" VerticalAlignment="Center" />
+          <Button Grid.Column="1" local:Localized.Uid="ProfileRetry" Click="RetryApplicationClick"
+                  Visibility="{Binding Profiles.RetryVisibility}" IsEnabled="{Binding CanRefresh}"
+                  Style="{StaticResource SecondaryButtonStyle}" />
+        </Grid>
+      </Border>
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <ToggleButton x:Name="LibraryTab" local:Localized.Uid="ProfileLibraryTab" IsChecked="True" Click="LibraryTabClick" />
+          <ToggleButton x:Name="RulesTab" local:Localized.Uid="ProfileRulesTab" Click="RulesTabClick" />
+        </StackPanel>
+        <DropDownButton Grid.Column="1" local:Localized.Uid="ProfileTransferMenu" IsEnabled="{Binding CanRefresh}">
+          <DropDownButton.Flyout><MenuFlyout>
+            <MenuFlyoutItem local:Localized.Uid="ProfileImport" Click="ImportProfilesClick" />
+            <MenuFlyoutItem local:Localized.Uid="ProfileBackup" Click="BackupProfilesClick" />
+            <MenuFlyoutSeparator />
+            <MenuFlyoutItem local:Localized.Uid="ProfileRestore" Click="RestoreProfilesClick" />
+          </MenuFlyout></DropDownButton.Flyout>
+        </DropDownButton>
+      </Grid>
+      <Grid x:Name="LibraryLayout" ColumnDefinitions="240,*" RowDefinitions="Auto,Auto" ColumnSpacing="16" RowSpacing="16">
+        <Border x:Name="LibraryCard" Style="{StaticResource CardStyle}" Padding="6">
+          <ListView x:Name="ProfileList" AutomationProperties.AutomationId="ProfileList" SelectionMode="Single"
+                    SelectionChanged="ProfileSelectionChanged" MaxHeight="640" IsItemClickEnabled="False">
+            <ListView.ItemContainerStyle><Style TargetType="ListViewItem">
+              <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+              <Setter Property="Padding" Value="12,14" />
+              <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+            </Style></ListView.ItemContainerStyle>
+            <ListView.ItemTemplate><DataTemplate>
+              <StackPanel Spacing="6" AutomationProperties.Name="{Binding Name}">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                  <TextBlock Text="{Binding Name}" FontSize="16" FontFamily="{StaticResource AppFontSemiBoldFamily}" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="1" local:Localized.Uid="ProfileCurrentBadge" Visibility="{Binding CurrentVisibility}"
+                             Foreground="{StaticResource AccentBrush}" FontSize="12" VerticalAlignment="Center" />
                 </Grid>
-                <Border Style="{StaticResource CardStyle}" Padding="16">
-                  <StackPanel Spacing="14">
-                    <TextBlock local:Localized.Uid="Loc_CA6E17DD3A" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                      <ComboBox x:Name="ActiveProfilePicker" AutomationProperties.AutomationId="ActiveProfilePicker" DataContext="{Binding Profiles}" ItemsSource="{Binding ProfileNames}" Loaded="ProfilePickerLoaded" Unloaded="ProfilePickerUnloaded" DataContextChanged="ProfilePickerDataContextChanged" SelectionChanged="ProfileSelectionChanged" IsEnabled="{Binding DataContext.CanRefresh, ElementName=PageScrollViewer}" HorizontalAlignment="Stretch" />
-                      <Button local:Localized.Uid="Loc_311EB20F8C" Grid.Column="1" Click="DeleteProfileClick" IsEnabled="{Binding Profiles.CanDeleteProfile}" Style="{StaticResource IconButtonStyle}"><SymbolIcon Symbol="Delete" /></Button>
-                    </Grid>
-                    <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
-                      <TextBox x:Name="ProfileNameBox" AutomationProperties.AutomationId="ProfileNameBox" local:Localized.Uid="Loc_00DC0BB70D" Text="{Binding Profiles.ProfileNameInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" MaxLength="64" />
-                      <Button x:Name="ProfileCreateButton" AutomationProperties.AutomationId="ProfileCreateButton" local:Localized.Uid="Loc_9D032642E0" Grid.Column="1" Click="CreateProfileClick" IsEnabled="{Binding CanRefresh}" Style="{StaticResource PrimaryButtonStyle}" />
-                      <Button local:Localized.Uid="Loc_212999B9CD" Grid.Column="2" Click="CloneProfileClick" IsEnabled="{Binding CanRefresh}" Style="{StaticResource SecondaryButtonStyle}" />
-                      <Button local:Localized.Uid="Loc_12964C8CFC" Grid.Column="3" Click="RenameProfileClick" IsEnabled="{Binding CanRefresh}" Style="{StaticResource SecondaryButtonStyle}" />
-                    </Grid>
-                    <TextBlock Text="{Binding Profiles.ProfileStatusText}" Foreground="{StaticResource AccentBrush}" TextWrapping="Wrap" />
-                    <Border Height="1" Background="{StaticResource LineBrush}" />
-                  </StackPanel>
-                </Border>
-                <Border Style="{StaticResource CardStyle}" Padding="16">
-                  <StackPanel Spacing="12" DataContext="{Binding DeviceRules}">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12"><StackPanel Spacing="4"><TextBlock local:Localized.Uid="Loc_2A6762CB42" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /><TextBlock local:Localized.Uid="Loc_0EAF4E604F" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" /></StackPanel></Grid>
-                    <ItemsRepeater ItemsSource="{Binding Rules}">
-                      <ItemsRepeater.Layout><StackLayout Spacing="6" /></ItemsRepeater.Layout>
-                      <ItemsRepeater.ItemTemplate><DataTemplate><Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="10" MinHeight="34"><Button Tag="{Binding Device}" Click="OpenBoundDeviceClick" Style="{StaticResource QuickActionButtonStyle}"><StackPanel VerticalAlignment="Center"><TextBlock Text="{Binding ExecutableName}" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /><TextBlock Text="{Binding DeviceName}" FontFamily="Cascadia Mono,Consolas" FontSize="10" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" /></StackPanel></Button><TextBlock Grid.Column="1" Text="{Binding ProfileName}" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" /><Button local:Localized.Uid="Loc_5DAE9E5AB4" Grid.Column="2" Tag="{Binding Id}" Click="UnbindApplicationClick" Style="{StaticResource IconButtonStyle}"><SymbolIcon Symbol="Delete" /></Button></Grid></DataTemplate></ItemsRepeater.ItemTemplate>
-                    </ItemsRepeater>
-                    <Grid ColumnDefinitions="*,180,Auto" ColumnSpacing="8">
-                      <ComboBox x:Name="BindingDevicePicker" ItemsSource="{Binding BindableDevices}" DisplayMemberPath="DisplayName" PlaceholderText="设备" DropDownOpened="BindingDevicePickerDropDownOpened" HorizontalAlignment="Stretch" />
-                      <ComboBox x:Name="BindingProfilePicker" Grid.Column="1" PlaceholderText="配置" DropDownOpened="BindingProfilePickerDropDownOpened" HorizontalAlignment="Stretch" />
-                      <Button local:Localized.Uid="Loc_EB8ED8250D" Grid.Column="2" Click="BindApplicationClick" IsEnabled="{Binding HasBindableDevices}" Style="{StaticResource PrimaryButtonStyle}" />
-                    </Grid>
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                      <ComboBox x:Name="BindingApplicationPicker" local:Localized.Uid="DeviceRulesPickRunning" ItemsSource="{Binding RunningApplications}" DropDownOpened="BindingApplicationPickerDropDownOpened" HorizontalAlignment="Stretch" />
-                      <Button Grid.Column="1" Content="exe…" Click="BrowseApplicationBindingClick" IsEnabled="{Binding HasBindableDevices}" Style="{StaticResource SecondaryButtonStyle}" local:Localized.Uid="ProfileBrowseApplication" />
-                    </Grid>
-                  </StackPanel>
-                </Border>
-                <Border Style="{StaticResource CardStyle}" Padding="16">
-                  <StackPanel Spacing="14">
-                    <StackPanel Spacing="4">
-                      <TextBlock local:Localized.Uid="ActiveProfileShortcutsTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
-                      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="4">
-                        <TextBlock local:Localized.Uid="ActiveProfileShortcutsScope" Foreground="{StaticResource MutedBrush}" />
-                        <TextBlock Grid.Column="1" Text="{Binding Profiles.ActiveProfileName}" Foreground="{StaticResource AccentBrush}" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                      </Grid>
-                      <TextBlock local:Localized.Uid="ActiveProfileDeviceSettingsDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
-                    </StackPanel>
-                    <Border Height="1" Background="{StaticResource LineBrush}" />
-                    <StackPanel Spacing="8">
-                      <TextBlock local:Localized.Uid="PerformanceCycleTitle" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
-                      <TextBlock local:Localized.Uid="PerformanceCycleDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
-                      <Grid x:Name="PerformanceCycleModesPanel" ColumnDefinitions="*,*,*,*,*" ColumnSpacing="12">
-                        <CheckBox local:Localized.Uid="PerformanceCycleBalanced" Tag="Balanced" Checked="PerformanceCycleModeChanged" Unchecked="PerformanceCycleModeChanged" />
-                        <CheckBox x:Name="PerformanceCyclePerformanceCheckBox" local:Localized.Uid="PerformanceCyclePerformance" Grid.Column="1" Tag="Performance" Checked="PerformanceCycleModeChanged" Unchecked="PerformanceCycleModeChanged" />
-                        <CheckBox local:Localized.Uid="PerformanceCycleCustom" Grid.Column="2" Tag="Custom" Checked="PerformanceCycleModeChanged" Unchecked="PerformanceCycleModeChanged" />
-                        <CheckBox local:Localized.Uid="PerformanceCycleSilent" Grid.Column="3" Tag="Silent" Checked="PerformanceCycleModeChanged" Unchecked="PerformanceCycleModeChanged" />
-                        <CheckBox Grid.Column="4" Tag="Hyperboost" Content="HyperBoost" Visibility="{Binding Blade.HyperboostOptionVisibility}" Checked="PerformanceCycleModeChanged" Unchecked="PerformanceCycleModeChanged" />
-                      </Grid>
-                    </StackPanel>
-                    <Border Height="1" Background="{StaticResource LineBrush}" />
-                    <StackPanel x:Name="RefreshRateCycleSection" Spacing="8" Visibility="Collapsed">
-                      <TextBlock local:Localized.Uid="RefreshRateCycleTitle" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
-                      <TextBlock local:Localized.Uid="RefreshRateCycleDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
-                      <Grid x:Name="RefreshRateCycleModesPanel" ColumnSpacing="12" />
-                    </StackPanel>
-                  </StackPanel>
-                </Border>
+                <TextBlock Text="{Binding Summary}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Rules}" Visibility="{Binding RulesVisibility}" Foreground="{StaticResource MutedBrush}" FontSize="12" TextTrimming="CharacterEllipsis" />
               </StackPanel>
+            </DataTemplate></ListView.ItemTemplate>
+          </ListView>
+        </Border>
+        <Border x:Name="DetailCard" Grid.Column="1" Style="{StaticResource CardStyle}" Padding="20">
+          <StackPanel Spacing="16">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Spacing="4">
+                <TextBlock Text="{Binding Profiles.BrowsedProfileName}" FontSize="24" FontFamily="{StaticResource AppFontSemiBoldFamily}" TextWrapping="Wrap" />
+              </StackPanel>
+              <Button Grid.Column="1" Style="{StaticResource IconButtonStyle}" AutomationProperties.Name="More" Click="ProfileMoreClick">
+                <SymbolIcon Symbol="More" /><FlyoutBase.AttachedFlyout><MenuFlyout>
+                  <MenuFlyoutItem local:Localized.Uid="ProfileCopy" Click="CloneProfileClick" />
+                  <MenuFlyoutItem local:Localized.Uid="ProfileRename" Click="RenameProfileClick" />
+                  <MenuFlyoutItem local:Localized.Uid="ProfileExportOne" Click="ExportProfilesClick" />
+                  <MenuFlyoutSeparator />
+                  <MenuFlyoutItem local:Localized.Uid="ProfileDelete" Click="DeleteProfileClick" IsEnabled="{Binding Profiles.CanDeleteProfile}" />
+                </MenuFlyout></FlyoutBase.AttachedFlyout>
+              </Button>
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button AutomationProperties.AutomationId="ProfileActivate" local:Localized.Uid="ProfileActivate"
+                      Click="ActivateProfileClick" IsEnabled="{Binding Profiles.CanActivateBrowsed}" Style="{StaticResource PrimaryButtonStyle}" />
+              <Button AutomationProperties.AutomationId="ProfileEditDevices" local:Localized.Uid="ProfileEditDevices"
+                      Click="EditDevicesClick" IsEnabled="{Binding CanRefresh}" Style="{StaticResource SecondaryButtonStyle}" />
+            </StackPanel>
+            <TextBlock Text="{Binding Profiles.ProfileStatusText}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" MinHeight="20" MaxHeight="60" />
+            <Border Height="1" Background="{StaticResource LineBrush}" />
+            <TextBlock local:Localized.Uid="ProfileEmptyContents" Visibility="{Binding Profiles.EmptyDetailsVisibility}"
+                       Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+            <ItemsControl ItemsSource="{Binding Profiles.Details}">
+              <ItemsControl.ItemTemplate><DataTemplate>
+                <StackPanel Spacing="8" Margin="0,0,0,20">
+                  <TextBlock Text="{Binding Title}" FontSize="16" FontFamily="{StaticResource AppFontSemiBoldFamily}" />
+                  <ItemsControl ItemsSource="{Binding Items}"><ItemsControl.ItemTemplate><DataTemplate>
+                    <TextBlock Text="{Binding}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,5" />
+                  </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+                </StackPanel>
+              </DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+      </Grid>
+      <StackPanel x:Name="RulesPanel" Visibility="Collapsed" Spacing="16">
+        <Border Style="{StaticResource CardStyle}" Padding="20">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+            <StackPanel Spacing="6">
+              <TextBlock local:Localized.Uid="ProfileRulesTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" />
+              <TextBlock local:Localized.Uid="ProfileRulesHint" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+            </StackPanel>
+            <ToggleSwitch x:Name="RulesEnabled" Grid.Column="1" Toggled="RulesEnabledChanged"
+                          AutomationProperties.AutomationId="ProfileRulesEnabled" />
+          </Grid>
+        </Border>
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <Button local:Localized.Uid="ProfileAddRule" Click="AddRuleClick" IsEnabled="{Binding DeviceRules.HasBindableDevices}"
+                  Style="{StaticResource PrimaryButtonStyle}" />
+          <HyperlinkButton local:Localized.Uid="FeatureHelp" Click="RulesHelpClick" />
+        </StackPanel>
+        <TextBlock x:Name="RulesEmpty" local:Localized.Uid="ProfileRulesEmpty" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+        <ItemsControl ItemsSource="{Binding DeviceRules.Rules}">
+          <ItemsControl.ItemTemplate><DataTemplate>
+            <Border Style="{StaticResource CardStyle}" Padding="16" Margin="0,0,0,10">
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="{Binding ExecutableName}" FontSize="16" FontFamily="{StaticResource AppFontSemiBoldFamily}" />
+                  <TextBlock Text="{Binding DeviceName}" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" />
+                  <TextBlock Text="{Binding ProfileName}" Foreground="{StaticResource AccentBrush}" />
+                  <TextBlock Text="{Binding StatusText}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                </StackPanel>
+                <Button Grid.Column="1" Tag="{Binding}" local:Localized.Uid="ProfileEditRule" Click="EditRuleClick" Style="{StaticResource SecondaryButtonStyle}" />
+                <Button Grid.Column="2" Tag="{Binding Id}" Click="UnbindApplicationClick" Style="{StaticResource IconButtonStyle}" local:Localized.Uid="Loc_5DAE9E5AB4"><SymbolIcon Symbol="Delete" /></Button>
+              </Grid>
+            </Border>
+          </DataTemplate></ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Text="{Binding DeviceRules.StatusText}" Foreground="{StaticResource DangerBrush}" TextWrapping="Wrap" />
+      </StackPanel>
+    </StackPanel>
   </ScrollViewer>
 </UserControl>

@@ -119,6 +119,8 @@ public static class ProfileCatalog
         }
     }
 
+    public static string ValidateName(string name) => NormalizeName(name);
+
     private static string NormalizeName(string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);

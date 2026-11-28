@@ -19,13 +19,23 @@ public sealed class DeviceApplicationRuleRowViewModel : INotifyPropertyChanged
         _profileName = rule.ProfileName;
     }
     private string _profileName;
+    private string _deviceName = string.Empty;
+    private string _statusText = string.Empty;
     public DeviceApplicationRule Rule { get; }
     public string Id => Rule.Id;
     public string ExecutableName => Path.GetFileName(Rule.ExecutablePath);
     public string ExecutablePath => Rule.ExecutablePath;
     public DeviceBindingKey Device => Rule.Device;
-    public string DeviceName { get; internal set; } = string.Empty;
-    public string StatusText { get; internal set; } = string.Empty;
+    public string DeviceName
+    {
+        get => _deviceName;
+        internal set { if (_deviceName == value) return; _deviceName = value; PropertyChanged?.Invoke(this, new(nameof(DeviceName))); }
+    }
+    public string StatusText
+    {
+        get => _statusText;
+        internal set { if (_statusText == value) return; _statusText = value; PropertyChanged?.Invoke(this, new(nameof(StatusText))); }
+    }
     public bool Enabled { get; set; }
     public string ProfileName
     {
@@ -87,6 +97,18 @@ public sealed partial class DeviceApplicationRulesWorkspace : INotifyPropertyCha
     public bool Enabled { get => _document.Enabled; set => _ = SetEnabledAsync(value); }
     public bool CanAdd => _selected is not null;
     public bool HasBindableDevices => BindableDevices.Count > 0;
+    public string EffectiveProfileText
+    {
+        get
+        {
+            if (_selected is not { } key || !_coordinator().States.TryGetValue(
+                $"{key.VendorId:X4}:{key.ProductId:X4}:{key.InstanceId.Trim()}", out var state) ||
+                state.ActiveRuleId is null || state.AppliedProfileName is null) return string.Empty;
+            var rule = _document.Rules.FirstOrDefault(item => item.Id == state.ActiveRuleId);
+            return AppStrings.FormatText("ProfileEffectiveContext", state.AppliedProfileName,
+                rule is null ? string.Empty : Path.GetFileName(rule.ExecutablePath));
+        }
+    }
     public string DeviceIdentityUnavailable => CanAdd ? string.Empty : AppStrings.Text("DeviceIdentityUnavailable");
     internal DeviceApplicationRuleDocument Document => _document;
 
@@ -145,6 +167,12 @@ public sealed partial class DeviceApplicationRulesWorkspace : INotifyPropertyCha
 
     internal async Task RemoveAsync(string id, CancellationToken token) =>
         await SaveAsync(DeviceApplicationRuleCatalog.Remove(_document, id), token);
+
+    internal Task EditAsync(string? id, DeviceBindingKey device, string executablePath, string profile,
+        bool enabled, CancellationToken token) =>
+        SaveAsync(DeviceApplicationRuleCatalog.AddOrUpdate(
+            id is null ? _document : DeviceApplicationRuleCatalog.Remove(_document, id),
+            new DeviceApplicationRule(id ?? Guid.NewGuid().ToString("N"), device, profile, executablePath, enabled)), token);
 
     [NotProfileScoped]
     internal async Task SetEnabledAsync(bool enabled, CancellationToken token = default)
@@ -234,16 +262,22 @@ public sealed partial class DeviceApplicationRulesWorkspace : INotifyPropertyCha
         {
             var deviceName = _connections().FirstOrDefault(connection =>
                 connection.Definition.ProductId == row.Device.ProductId &&
-                connection.InstanceId.Equals(row.Device.InstanceId, StringComparison.OrdinalIgnoreCase))?.Definition.DisplayName ?? row.Device.InstanceId;
+                connection.InstanceId.Equals(row.Device.InstanceId, StringComparison.OrdinalIgnoreCase))?.Definition.DisplayName ??
+                RazerHidDeviceCatalog.BuiltIn.Find(row.Device.VendorId, row.Device.ProductId)?.DisplayName ?? row.Device.InstanceId;
             if (!StringComparer.Ordinal.Equals(row.DeviceName, deviceName))
             {
                 row.DeviceName = deviceName;
                 changed = true;
             }
 
-            if (states.TryGetValue($"{row.Device.VendorId:X4}:{row.Device.ProductId:X4}:{row.Device.InstanceId.Trim()}", out var state))
+            states.TryGetValue($"{row.Device.VendorId:X4}:{row.Device.ProductId:X4}:{row.Device.InstanceId.Trim()}", out var state);
             {
-                var statusText = state.Status.ToString();
+                var missing = !_profiles().Profiles.ContainsKey(row.Rule.ProfileName);
+                var status = missing ? DeviceApplicationSwitchStatus.ProfileMissing
+                    : state is null || state.Status == DeviceApplicationSwitchStatus.DeviceOffline ? DeviceApplicationSwitchStatus.DeviceOffline
+                    : state.ActiveRuleId == row.Id || state.Status == DeviceApplicationSwitchStatus.ApplyFailed
+                        ? state.Status : DeviceApplicationSwitchStatus.WaitingForApplication;
+                var statusText = AppStrings.Text(!row.Enabled || !_document.Enabled ? "ProfileValueOff" : "ProfileRuleState_" + status);
                 if (!StringComparer.Ordinal.Equals(row.StatusText, statusText))
                 {
                     row.StatusText = statusText;
@@ -251,7 +285,7 @@ public sealed partial class DeviceApplicationRulesWorkspace : INotifyPropertyCha
                 }
 
                 var missingProfileName = row.Rule.ProfileName + " · " + AppStrings.Text("DeviceRuleProfileMissing");
-                var displayedProfileName = state.Status == DeviceApplicationSwitchStatus.ProfileMissing
+                var displayedProfileName = missing
                     ? missingProfileName
                     : row.Rule.ProfileName;
                 if ((StringComparer.Ordinal.Equals(row.ProfileName, row.Rule.ProfileName) ||

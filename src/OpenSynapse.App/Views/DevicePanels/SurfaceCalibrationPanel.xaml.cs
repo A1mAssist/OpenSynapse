@@ -8,6 +8,8 @@ public sealed partial class SurfaceCalibrationPanel : UserControl
 {
     private SurfaceCalibrationViewModel? _model;
     public SurfaceCalibrationPanel() => InitializeComponent();
+    public event EventHandler? HelpRequested;
+    private void HelpClick(object sender, RoutedEventArgs args) => HelpRequested?.Invoke(this, EventArgs.Empty);
 
     private async void PanelDataContextChanged(FrameworkElement sender, DataContextChangedEventArgs args)
     {

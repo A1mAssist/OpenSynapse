@@ -15,7 +15,17 @@ public sealed partial class DiagnosticsPage : UserControl
     private MainViewModel ViewModel => (MainViewModel)DataContext;
     private CancellationToken Lifetime => Host.LifetimeToken;
 
-    public DiagnosticsPage() => InitializeComponent();
+    public DiagnosticsPage()
+    {
+        InitializeComponent();
+        Loaded += (_, _) => RefreshScanVisibility();
+        RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => RefreshScanVisibility());
+    }
+
+    internal void RefreshScanVisibility() => ScanHidCommandsButton.Visibility =
+        Host?.BehaviorSettings.AdvancedFeaturesEnabled == true &&
+        DataContext is MainViewModel model && model.RazerHid.CanScanHidCommands
+            ? Visibility.Visible : Visibility.Collapsed;
 
     // A cached page is removed from the tree, but its ItemsRepeater keeps listening
     // to the shared row collection; the next rebuild then calls into the dead peer.

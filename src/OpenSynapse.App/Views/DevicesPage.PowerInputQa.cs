@@ -30,12 +30,12 @@ public sealed partial class DevicesPage
             saveProfileAsync: _ => { saves++; return Task.FromResult(true); });
         await mouse.LoadBasicStateAsync();
         var page = new DevicesPage();
-        var card = page.RazerHidControlsGrid.Children.OfType<Border>()
+        var card = page.RazerHidDevicePanel.Children.OfType<Border>()
             .Single(border => border.Child is StackPanel panel && panel.Children.OfType<Grid>()
                 .Any(grid => grid.Children.Contains(page.HidIdleAutoApply)));
         var content = (StackPanel)card.Child;
         var grid = content.Children.OfType<Grid>().Single(grid => grid.Children.Contains(page.HidIdleAutoApply));
-        page.RazerHidControlsGrid.Children.Remove(card);
+        page.RazerHidDevicePanel.Children.Remove(card);
         card.DataContext = mouse;
         var queue = new SettingApplyQueue();
         Replace(page.HidIdleAutoApply, "QaPowerIdle", () => mouse.PrepareIdleAutoApply(default));

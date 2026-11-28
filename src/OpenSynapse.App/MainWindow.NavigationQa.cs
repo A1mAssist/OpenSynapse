@@ -13,7 +13,7 @@ public partial class App
 
     private bool TryLaunchNavigationPaneQa()
     {
-        if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_NAVIGATION_QA") != "1") return false;
+        if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_NAVIGATION_QA") is not ("1" or "startup" or "preexpanded")) return false;
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENSSYNAPSE_UI_TEST_INSTANCE")))
             throw new InvalidOperationException("Navigation QA requires an isolated data instance.");
         _navigationPaneQaWindow = new MainWindow(AppBehaviorSettings.Load());
@@ -27,6 +27,8 @@ public sealed partial class MainWindow
     // Load the production shell and resize handlers without discovery, hooks or hardware services.
     internal MainWindow(AppBehaviorSettings settings)
     {
+        var mode = Environment.GetEnvironmentVariable("OPENSSYNAPSE_NAVIGATION_QA");
+        var startup = mode is "startup" or "preexpanded";
         _viewModel = null!;
         _behaviorSettings = settings;
         _dispatcherQueue = DispatcherQueue.GetForCurrentThread()
@@ -40,14 +42,25 @@ public sealed partial class MainWindow
         LaunchVeil.Visibility = LaunchBackdrop.Visibility = LaunchContent.Visibility = Visibility.Collapsed;
         TitleBarLogo.Opacity = TitleBarTitleText.Opacity = TitleBarSubtitleText.Opacity = 1;
         RootNavigationView.IsPaneOpen = true;
-        foreach (var name in new[] { "Blade 16 2025", "Viper V3 HyperSpeed", "Basilisk V3 Pro 35K Phantom Green Edition", "USB Sound Card" })
-            DevicesNavigationItem.MenuItems.Add(new NavigationViewItem
-            {
-                Content = new TextBlock { Text = name, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 },
-                HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                Icon = new SymbolIcon(Symbol.AllApps),
-            });
-        RootNavigationView.SelectedItem = DevicesNavigationItem.MenuItems[1];
+        if (mode == "preexpanded") DevicesNavigationItem.IsExpanded = true;
+        void PopulateDevices()
+        {
+            var items = new List<NavigationViewItem>();
+            foreach (var name in new[] { "Blade 16 2025", "Viper V3 HyperSpeed", "Basilisk V3 Pro 35K Phantom Green Edition", "USB Sound Card" })
+                items.Add(new NavigationViewItem
+                {
+                    Content = new TextBlock { Text = name, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 },
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                    Icon = new SymbolIcon(Symbol.AllApps),
+                });
+            SetDeviceNavigationItems(items);
+        }
+        if (!startup)
+        {
+            PopulateDevices();
+            DevicesNavigationItem.IsExpanded = true;
+            RootNavigationView.SelectedItem = DevicesNavigationItem.MenuItems[1];
+        }
         var panel = new StackPanel { Padding = new Thickness(24), Spacing = 16 };
         var selectedLabel = new TextBlock { Text = "Viper V3 HyperSpeed", FontSize = 28 };
         panel.Children.Add(selectedLabel);
@@ -87,6 +100,11 @@ public sealed partial class MainWindow
         }
         bool LabelsFit() => DevicesNavigationItem.MenuItems.OfType<NavigationViewItem>()
             .Select(item => (TextBlock)item.Content).All(label => label.ActualWidth > 0 && !label.IsTextTrimmed);
+        if (startup)
+        {
+            Add("DisconnectDevices", () => SetDeviceNavigationItems([]), () => DevicesNavigationItem.MenuItems.Count == 0);
+            Add("ReconnectDevices", PopulateDevices, () => DevicesNavigationItem.MenuItems.Count == 4);
+        }
         Add("AutoFit", UpdateNavigationPaneWidth, () => !settings.NavigationPaneWidthCustomized && LabelsFit() &&
             ToolTipService.GetToolTip(NavigationPaneResizer) is null);
         Add("LongerName", () =>
@@ -115,7 +133,17 @@ public sealed partial class MainWindow
         }, () => RootNavigationView.OpenPaneLength == 360 && settings.NavigationPaneWidth == 360 && settings.NavigationPaneWidthCustomized);
         PageHost.Children.Add(panel);
         Localized.RefreshTree(RootLayout);
-        RootLayout.Loaded += (_, _) => Resize(1280);
+        RootLayout.Loaded += async (_, _) =>
+        {
+            Resize(1280);
+            if (!startup) return;
+            // Discovery fills the initially empty group after the shell has been laid out.
+            await Task.Delay(500);
+            PopulateDevices();
+            UpdateNavigationPaneWidth();
+            UpdateSelection();
+            status.Text = "DEVICES READY";
+        };
         Closed += (_, _) => _lifetime.Dispose();
     }
 }

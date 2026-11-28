@@ -7,10 +7,19 @@ namespace OpenSynapse.App.Views.DevicePanels;
 
 public sealed partial class HeadsetAudioPanel : UserControl
 {
+    private PageSections? _sections;
     public HeadsetAudioPanel()
     {
         InitializeComponent();
         InitializeAutoApply();
+        _sections = new PageSections((StackPanel)Content, "DeviceGroupAudio");
+        Loaded += (_, _) => RefreshSectionContext();
+        DataContextChanged += (_, _) => RefreshSectionContext();
+    }
+
+    private void RefreshSectionContext()
+    {
+        if (ViewModel is { } device) _sections?.SetContext(device.Connection.DevicePath);
     }
 
     internal CancellationToken Lifetime { get; private set; } = CancellationToken.None;

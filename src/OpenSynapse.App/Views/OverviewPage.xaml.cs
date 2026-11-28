@@ -11,11 +11,19 @@ public sealed partial class OverviewPage : UserControl
     internal event Action<object>? DeviceRequested;
     internal event Action? VisibilityChanged;
     private MainViewModel? _viewModel;
+    private bool _stackCards;
 
     public OverviewPage()
     {
         InitializeComponent();
         DataContextChanged += (_, _) => AttachViewModel();
+        SizeChanged += (_, _) =>
+        {
+            var stack = ActualWidth < 800;
+            if (_stackCards == stack) return;
+            _stackCards = stack;
+            ApplyLayout();
+        };
     }
 
     internal FrameworkElement TelemetrySection => SystemTelemetrySection;
@@ -123,7 +131,7 @@ public sealed partial class OverviewPage : UserControl
                 Grid.SetColumn(card, column);
                 // A card with no neighbour in its row takes the whole width instead
                 // of leaving half the page empty.
-                var alone = column == 0 &&
+                var alone = _stackCards || column == 0 &&
                     (index + 1 >= visibleCards.Length || (string)visibleCards[index + 1].Tag == "telemetry");
                 Grid.SetColumnSpan(card, alone ? 2 : 1);
                 if (alone)

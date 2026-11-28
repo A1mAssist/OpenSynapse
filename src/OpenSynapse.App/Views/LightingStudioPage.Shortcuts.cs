@@ -63,10 +63,14 @@ public sealed partial class LightingStudioPage
 
     private void ToggleInspectorClick(object sender, RoutedEventArgs e)
     {
-        if (InspectorPanel is null) return;
-        var visible = InspectorPanel.Visibility == Visibility.Visible;
-        InspectorPanel.Visibility = visible ? Visibility.Collapsed : Visibility.Visible;
-        InspectorChevron.Glyph = visible ? "\uE70D" : "\uE70E";
+        SetInspectorVisible(InspectorPanel.Visibility != Visibility.Visible);
+    }
+
+    private void SetInspectorVisible(bool visible)
+    {
+        InspectorPanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        InspectorRow.Height = visible ? GridLength.Auto : new GridLength(0);
+        InspectorChevron.Glyph = visible ? "\uE70E" : "\uE70D";
     }
 
     private bool IsTextInputFocused() =>

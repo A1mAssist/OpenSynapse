@@ -82,15 +82,19 @@ public sealed partial class MainWindow
 
     private DevicesPage CreateDevicesPage()
     {
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
         // An inherited DataContext goes null when the page cache detaches this page,
         // so a refresh that resumes after eviction would crash on ViewModel.
         var page = new DevicesPage { Host = this, DataContext = _viewModel };
+        var constructed = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         page.SetLiteMode(_viewModel.IsLiteMode);
         page.RefreshAdvancedFeaturesVisibility();
         page.RefreshLightingPresetOptions();
         AddPage(page);
+        var attached = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         page.SyncBladeComboSelections();
         page.SyncTouchpadToggle();
+        _diagnosticLog.TryWrite("navigation", $"Devices page created: constructor={constructed:0}ms attach={attached - constructed:0}ms total={System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:0}ms.");
         return page;
     }
 
@@ -160,7 +164,6 @@ public sealed partial class MainWindow
     private ProfilesPage CreateProfilesPage()
     {
         var page = new ProfilesPage { Host = this, DataContext = _viewModel };
-        page.InitializeBehaviorSettingsUi();
         return AddPage(page);
     }
 

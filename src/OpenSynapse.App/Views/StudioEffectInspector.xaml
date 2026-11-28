@@ -2,5 +2,5 @@
     x:Class="OpenSynapse.App.Views.StudioEffectInspector"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <StackPanel x:Name="Rows" Spacing="10" />
+  <Grid x:Name="Rows" ColumnSpacing="12" RowSpacing="8" SizeChanged="RowsSizeChanged" />
 </UserControl>

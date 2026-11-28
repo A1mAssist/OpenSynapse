@@ -14,9 +14,13 @@
           <TextBlock local:Localized.Uid="SurfaceCalibrationTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
           <TextBlock local:Localized.Uid="SurfaceCalibrationDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
         </StackPanel>
-        <Button Grid.Column="1" local:Localized.Uid="SurfaceCalibrationRead" Click="ReadClick"
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+        <Button local:Localized.Uid="FeatureHelp" Click="HelpClick" Style="{StaticResource SecondaryButtonStyle}"
+                AutomationProperties.AutomationId="SurfaceCalibrationHelp" />
+        <Button local:Localized.Uid="SurfaceCalibrationRead" Click="ReadClick"
                 IsEnabled="{Binding CanRead}" VerticalAlignment="Top" Style="{StaticResource SecondaryButtonStyle}"
                 AutomationProperties.AutomationId="SurfaceCalibrationRead" />
+        </StackPanel>
       </Grid>
       <TextBlock Text="{Binding ConnectionHint}" Visibility="{Binding ConnectionHintVisibility}" TextWrapping="Wrap" />
       <TextBlock local:Localized.Uid="SurfaceCalibrationAdjustmentUnconfirmed" Visibility="{Binding AdjustmentHintVisibility}"

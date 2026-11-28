@@ -14,7 +14,10 @@ public enum ProfileSummaryScope
 public sealed record ProfileSummaryItem(
     string LabelKey,
     ProfileSummaryScope Scope,
-    IReadOnlyList<object?> Arguments);
+    IReadOnlyList<object?> Arguments)
+{
+    public object? Value { get; init; }
+}
 
 public sealed record ProfileSummaryGroup(
     string TitleKey,
@@ -509,11 +512,11 @@ public static class ProfileSummaryBuilder
         {
             if (deviceKey is null)
             {
-                group.Add("ProfileSummary_Item_Lighting", scope);
+                group.AddValue("ProfileSummary_Item_Lighting", scope, lighting!);
             }
             else
             {
-                group.Add("ProfileSummary_Item_DeviceLighting", scope, deviceKey);
+                group.AddValue("ProfileSummary_Item_DeviceLighting", scope, lighting!, deviceKey);
             }
         }
         AddZones(group, zones, scope, deviceKey);
@@ -562,7 +565,7 @@ public static class ProfileSummaryBuilder
     {
         if (value is not null)
         {
-            group.Add(labelKey, scope);
+            group.AddValue(labelKey, scope, value);
         }
     }
 
@@ -572,6 +575,13 @@ public static class ProfileSummaryBuilder
 
         public string TitleKey { get; } = titleKey;
         public List<ProfileSummaryItem> Items { get; } = [];
+
+        public void AddValue(string labelKey, ProfileSummaryScope scope, object value, params object?[] arguments)
+        {
+            var signature = $"{labelKey}\u001F{scope}\u001F{value}\u001F{string.Join('\u001E', arguments)}";
+            if (_seen.Add(signature))
+                Items.Add(new ProfileSummaryItem(labelKey, scope, arguments) { Value = value });
+        }
 
         public void Add(string labelKey, ProfileSummaryScope scope, params object?[] arguments)
         {

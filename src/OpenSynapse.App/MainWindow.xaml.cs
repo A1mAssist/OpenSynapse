@@ -130,6 +130,7 @@ public sealed partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        _viewModel.Profiles.PropertyChanged += OnViewModelPropertyChanged;
         _viewModel.RazerHid.PropertyChanged += OnViewModelPropertyChanged;
         _viewModel.RazerHid.Devices.CollectionChanged += OnRazerHidDevicesChanged;
         _viewModel.RazerHid.Devices.CollectionChanged += OnDeviceBatterySourcesChanged;
@@ -173,7 +174,7 @@ public sealed partial class MainWindow : Window
         {
             _devicesPage?.RefreshDedicatedGpuMode();
         }
-        _aboutWindow?.RefreshLocalization();
+        _settingsPage?.RefreshAboutLocalization();
         _macroEditorWindow?.RefreshLocalization();
         _presetEditorWindow?.RefreshLocalization();
         ((App)Application.Current).RefreshTrayLocalization();
@@ -403,6 +404,11 @@ public sealed partial class MainWindow : Window
         {
             return;
         }
+        // Build the device controls behind the launch overlay, not during the first navigation click.
+        if (AppWindow.IsVisible && _viewModel.ConnectedDevices.Count > 0)
+        {
+            _ = DevicesPage;
+        }
         SetLaunchProgress(3, 100);
         if (HasSeenIntroduction)
         {
@@ -507,13 +513,11 @@ public sealed partial class MainWindow : Window
         SaveWindowSize();
         _settingsPage?.Shutdown();
         _lightingStudioPage?.Shutdown();
-        _aboutWindow?.Close();
-        _aboutWindow = null;
-        CloseThxAudioWindow();
         CloseBladeFanCurveWindow();
         ClosePerformanceOverlayWindow();
         CloseMacroEditorWindow();
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        _viewModel.Profiles.PropertyChanged -= OnViewModelPropertyChanged;
         _viewModel.RazerHid.PropertyChanged -= OnViewModelPropertyChanged;
         _viewModel.RazerHid.Devices.CollectionChanged -= OnRazerHidDevicesChanged;
         _viewModel.RazerHid.Devices.CollectionChanged -= OnDeviceBatterySourcesChanged;

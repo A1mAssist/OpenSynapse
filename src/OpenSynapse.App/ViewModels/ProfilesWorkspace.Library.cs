@@ -1,0 +1,195 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using OpenSynapse.Core.Profiles;
+
+namespace OpenSynapse.App.ViewModels;
+
+public sealed record ProfileLibraryRow(string Name, string Summary, string Rules, bool IsCurrent)
+{
+    public override string ToString() => Name;
+    public Visibility CurrentVisibility => IsCurrent ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility RulesVisibility => string.IsNullOrWhiteSpace(Rules) ? Visibility.Collapsed : Visibility.Visible;
+}
+public sealed record ProfileDetailGroup(string Title, IReadOnlyList<string> Items);
+
+public sealed partial class ProfilesWorkspace
+{
+    private string? _browsedProfileName;
+    private string _applicationStatus = string.Empty;
+    private InfoBarSeverity _applicationSeverity;
+    private bool _applicationPending;
+    internal Func<string, string> RuleSummary { get; set; } = _ => string.Empty;
+    public IReadOnlyList<ProfileLibraryRow> Library => _getProfile().Profiles.Select(pair =>
+        new ProfileLibraryRow(pair.Key,
+            pair.Value.Devices.Count == 0
+                ? AppStrings.FormatText("ProfileLibraryGeneral", pair.Value.Macros.Count(m => m.AllTriggers.Any()))
+                : AppStrings.FormatText("ProfileLibraryCounts", pair.Value.Devices.Count, pair.Value.Macros.Count(m => m.AllTriggers.Any())),
+            RuleSummary(pair.Key), StringComparer.OrdinalIgnoreCase.Equals(pair.Key, ActiveProfileName)))
+        .OrderByDescending(row => row.IsCurrent).ThenBy(row => row.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+    public string BrowsedProfileName => _browsedProfileName ?? ActiveProfileName;
+    public string SaveContext => AppStrings.FormatText("ProfileSaveContext", ActiveProfileName);
+    public bool BrowsedIsCurrent => StringComparer.OrdinalIgnoreCase.Equals(BrowsedProfileName, ActiveProfileName);
+    public bool CanActivateBrowsed => !BrowsedIsCurrent && !_applicationPending;
+    public string ApplicationStatus => string.IsNullOrEmpty(_applicationStatus)
+        ? AppStrings.FormatText("ProfileDefaultContext", ActiveProfileName) : _applicationStatus;
+    public InfoBarSeverity ApplicationSeverity => _applicationSeverity;
+    public bool CanRetryApplication => _applicationSeverity == InfoBarSeverity.Warning || _applicationSeverity == InfoBarSeverity.Error;
+    public Visibility RetryVisibility => CanRetryApplication ? Visibility.Visible : Visibility.Collapsed;
+    public IReadOnlyList<ProfileDetailGroup> Details
+    {
+        get
+        {
+            var document = _getProfile();
+            if (!document.Profiles.TryGetValue(BrowsedProfileName, out var profile)) return [];
+            var general = new ProfileDefinition { Global = profile.Global, PluggedIn = profile.PluggedIn,
+                LowPowerAdapter = profile.LowPowerAdapter, OnBattery = profile.OnBattery };
+            var groups = ProfileSummaryBuilder.Build(document, general).Select(group => new ProfileDetailGroup(
+                AppStrings.Text(group.TitleKey), group.Items.Select(DescribeSetting).ToArray())).ToList();
+            foreach (var (key, settings) in profile.Devices)
+            {
+                var device = new ProfileDefinition { Devices = new(StringComparer.OrdinalIgnoreCase) { [key] = settings } };
+                var name = key;
+                var parts = key.Split(':', 3);
+                if (parts.Length >= 2 && ushort.TryParse(parts[0], System.Globalization.NumberStyles.HexNumber, null, out var vid) &&
+                    ushort.TryParse(parts[1], System.Globalization.NumberStyles.HexNumber, null, out var pid))
+                    name = OpenSynapse.Windows.Devices.RazerHidDeviceCatalog.BuiltIn.Find(vid, pid)?.DisplayName ?? key;
+                groups.Add(new ProfileDetailGroup(name, ProfileSummaryBuilder.Build(document, device)
+                    .SelectMany(group => group.Items).Select(DescribeSetting).ToArray()));
+            }
+            var macros = profile.Macros.Where(macro => macro.AllTriggers.Any()).Select(macro => macro.Name).ToArray();
+            if (macros.Length > 0) groups.Add(new ProfileDetailGroup(AppStrings.Text("ProfileMacrosGroup"), macros));
+            return groups;
+        }
+    }
+    private static string DescribeSetting(ProfileSummaryItem item)
+    {
+        var label = AppStrings.FormatText(item.LabelKey, item.Arguments.ToArray());
+        if (item.Scope == ProfileSummaryScope.Device && item.LabelKey == "ProfileSummary_Item_DeviceLighting")
+            label = AppStrings.Text("ProfileSummary_Item_Lighting");
+        var value = item.Value switch
+        {
+            bool on => AppStrings.Text(on ? "ProfileValueOn" : "ProfileValueOff"),
+            ViperDpiStagesProfile stages => string.Join(" / ", stages.Stages.Select(stage =>
+                stage.X == stage.Y ? stage.X.ToString() : $"{stage.X} × {stage.Y}")),
+            LightingProfile lighting => Enum.TryParse<OpenSynapse.Windows.Protocols.RazerHidLightingEffect>(
+                lighting.Effect, true, out var effect) ? AppStrings.Text("RazerHidEffect" + effect) : lighting.Effect,
+            string text => text,
+            ValueType number => number.ToString(),
+            _ => null,
+        };
+        if (value is not null) value += item.LabelKey switch
+        {
+            "ProfileSummary_Item_PollingRate" or "ProfileSummary_Item_RefreshRate" => " Hz",
+            "ProfileSummary_Item_IdleTimeout" or "ProfileSummary_Item_AutoSleep" or "ProfileSummary_Item_TimeToDim" => " s",
+            "ProfileSummary_Item_ChargeLimit" or "ProfileSummary_Item_DisplayBrightness" => "%",
+            _ => "",
+        };
+        return AppStrings.FormatText("ProfileSummaryLine", AppStrings.Text("ProfileScope_" + item.Scope),
+            value is null ? label : $"{label}  {value}");
+    }
+    public Visibility EmptyDetailsVisibility => Details.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    internal ProfileDocument Snapshot() => _getProfile().Clone();
+
+    public void Browse(string name)
+    {
+        if (!_getProfile().Profiles.ContainsKey(name)) return;
+        _browsedProfileName = name;
+        RefreshSelection();
+    }
+
+    internal void RefreshLibrary()
+    {
+        OnPropertyChanged(nameof(Library));
+        RefreshSelection();
+    }
+
+    private void RefreshSelection()
+    {
+        if (_browsedProfileName is not null && !_getProfile().Profiles.ContainsKey(_browsedProfileName))
+            _browsedProfileName = null;
+        foreach (var property in new[] { nameof(BrowsedProfileName), nameof(BrowsedIsCurrent),
+            nameof(CanActivateBrowsed), nameof(Details), nameof(EmptyDetailsVisibility), nameof(ApplicationStatus), nameof(SaveContext) })
+            OnPropertyChanged(property);
+    }
+
+    internal void ApplicationQueued() => SetApplicationStatus("ProfileApplyQueued", InfoBarSeverity.Informational, true);
+    internal void ApplicationStarted()
+    {
+        if (_applicationPending) SetApplicationStatus("ProfileApplying", InfoBarSeverity.Informational, true);
+    }
+    internal void ApplicationFinished(IReadOnlyList<string> errors, bool hasDevices)
+    {
+        if (!_applicationPending) return;
+        _applicationPending = false;
+        _applicationSeverity = errors.Count > 0 ? InfoBarSeverity.Warning : InfoBarSeverity.Success;
+        _applicationStatus = errors.Count > 0
+            ? AppStrings.FormatText("ProfileApplyPartial", ActiveProfileName) + "\n" + string.Join("\n", errors.Distinct())
+            : AppStrings.FormatText(hasDevices ? "ProfileApplied" : "ProfileSavedOffline", ActiveProfileName);
+        NotifyApplicationStatus();
+    }
+    internal void ApplicationInterrupted()
+    {
+        if (_applicationPending) SetApplicationStatus("ProfileApplyInterrupted", InfoBarSeverity.Warning, false);
+    }
+    public void RetryApplication() => _requestProfileApply();
+    private void SetApplicationStatus(string key, InfoBarSeverity severity, bool pending)
+    {
+        _applicationStatus = AppStrings.FormatText(key, ActiveProfileName);
+        _applicationSeverity = severity;
+        _applicationPending = pending;
+        NotifyApplicationStatus();
+    }
+    private void NotifyApplicationStatus()
+    {
+        foreach (var property in new[] { nameof(ApplicationStatus), nameof(ApplicationSeverity),
+            nameof(RetryVisibility), nameof(CanActivateBrowsed) }) OnPropertyChanged(property);
+    }
+
+    internal async Task CreateLibraryProfileAsync(string name, string? source, CancellationToken token)
+    {
+        if (!await _macros.CommitMacroEditsBeforeProfileSwitchAsync(token)) return;
+        await RunProfileOperationAsync(AppStrings.FormatText("CreateProfile", name), () =>
+        {
+            if (source is null) ProfileCatalog.Create(_getProfile(), name);
+            else ProfileCatalog.Clone(_getProfile(), source, name);
+            _browsedProfileName = name;
+            RefreshProfileState();
+            return Task.CompletedTask;
+        }, token, apply: false);
+    }
+
+    internal async Task ImportSelectionAsync(ProfileDocument imported, IReadOnlyDictionary<string, string> names,
+        bool replace, CancellationToken token)
+    {
+        if (!await _macros.CommitMacroEditsBeforeProfileSwitchAsync(token)) return;
+        await RunProfileOperationAsync(AppStrings.Text("ProfileImportAction"), async () =>
+        {
+            var merged = ProfileTransfer.Merge(_getProfile(), imported, names, replace);
+            if (replace) await BackupBeforeRestoreAsync(token);
+            _setProfile(merged);
+            _browsedProfileName = names.Values.First();
+            RefreshProfileState();
+        }, token, apply: replace && names.Values.Contains(ActiveProfileName, StringComparer.OrdinalIgnoreCase));
+    }
+
+    private async Task BackupBeforeRestoreAsync(CancellationToken token)
+    {
+        var folder = Path.Combine(Path.GetDirectoryName(_profileStore.FilePath)!, "profile-backups");
+        Directory.CreateDirectory(folder);
+        await ProfileStore.ExportAsync(_getProfile().Clone(),
+            Path.Combine(folder, $"profiles-{DateTime.Now:yyyyMMdd-HHmmss-fff}.json"), token);
+    }
+
+    internal async Task RestoreLibraryAsync(ProfileDocument imported, CancellationToken token)
+    {
+        if (!await _macros.CommitMacroEditsBeforeProfileSwitchAsync(token)) return;
+        await RunProfileOperationAsync(AppStrings.Text("ProfileRestoreAction"), async () =>
+        {
+            await BackupBeforeRestoreAsync(token);
+            _setProfile(imported.Clone());
+            RefreshProfileState();
+        }, token);
+        var missing = _countMissingProfileReferences(_getProfile().Profiles.Keys);
+        if (missing > 0) ProfileStatusText += " · " + AppStrings.FormatText("ProfileImportMissingReferences", missing);
+    }
+}

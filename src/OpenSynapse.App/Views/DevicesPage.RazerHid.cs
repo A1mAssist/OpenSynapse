@@ -14,9 +14,6 @@ public sealed partial class DevicesPage : UserControl
     private void OpenBladeFanCurveWindowClick(object sender, RoutedEventArgs e) =>
         Host.OpenBladeFanCurveWindow();
 
-    private void OpenThxAudioWindowClick(object sender, RoutedEventArgs e) =>
-        Host.OpenThxAudioWindow();
-
     private void DeviceCardClick(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: DeviceRowViewModel row })

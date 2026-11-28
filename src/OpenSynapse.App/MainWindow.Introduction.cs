@@ -22,7 +22,6 @@ public sealed partial class MainWindow
     private int _introductionStep = -1;
     private FrameworkElement? _introductionTarget;
     private IReadOnlyList<IntroductionStep>? _introductionSteps;
-    private AboutWindow? _aboutWindow;
 
     private static bool HasSeenIntroduction =>
         File.Exists(IntroductionMarkerPath) || File.Exists(LegacyIntroductionMarkerPath);
@@ -33,16 +32,6 @@ public sealed partial class MainWindow
     {
         _introductionSteps = null;
         _ = ShowIntroductionStepAsync(0);
-    }
-
-    internal void ShowAboutWindow()
-    {
-        if (_aboutWindow is null)
-        {
-            _aboutWindow = new AboutWindow(AppWindow, RootLayout.XamlRoot?.RasterizationScale ?? 1d);
-            _aboutWindow.Closed += (_, _) => _aboutWindow = null;
-        }
-        _aboutWindow.Activate();
     }
 
     private void IntroductionPreviousClick(object sender, RoutedEventArgs e)
@@ -259,9 +248,11 @@ public sealed partial class MainWindow
                 }
 
                 DevicesPage.ScrollToTop();
-                return step.Device is { Category: DeviceCategory.Laptop }
+                var anchor = step.Device is { Category: DeviceCategory.Laptop }
                     ? DevicesPage.BladeIntroductionAnchor
                     : DevicesPage.IntroductionDeviceAnchor;
+                DevicesPage.RevealIntroductionAnchor(anchor);
+                return anchor;
             default:
                 RootNavigationView.SelectedItem = DevicesNavigationItem;
                 DevicesPage.ScrollToTop();

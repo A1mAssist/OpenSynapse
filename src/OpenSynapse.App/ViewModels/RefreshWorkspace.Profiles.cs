@@ -26,7 +26,7 @@ public sealed partial class RefreshWorkspace
     }
 
     [NotProfileScoped]
-    private async Task ApplyDeviceApplicationRulesCoreAsync(string? executablePath, CancellationToken token)
+    private async Task ApplyDeviceApplicationRulesCoreAsync(string? executablePath, CancellationToken token, List<string>? errors = null)
     {
         if (_razerHidProfileApplier is null || !IsDisplayAvailable) return;
         var connections = _razerHid.CurrentConnections
@@ -46,6 +46,7 @@ public sealed partial class RefreshWorkspace
             var selected = DeviceProfileSelection.For(Profile, change.ProfileName);
             var result = await _razerHidProfileApplier.ApplyAsync(
                 selected, [descriptor], _currentPowerSource(), token);
+            errors?.AddRange(result.Errors);
             _applicationSwitch.Complete(change.Device, change.ProfileName, change.RuleId, result.Succeeded);
         }
         _rulesChanged();
@@ -79,11 +80,6 @@ public sealed partial class RefreshWorkspace
                 .Where(device => !DeviceProtocolFamilies.IsBlade(device.ProtocolFamily))
                 .ToArray()
             : ActiveDescriptors;
-        if (devices.Count == 0)
-        {
-            return null;
-        }
-
         var powerEvidence = PowerSourceResolver.ResolveEvidence(
             _powerSourceProvider.IsPluggedIn,
             telemetry.BladeAdapterPower);
@@ -105,10 +101,10 @@ public sealed partial class RefreshWorkspace
             return result;
         }
 
-        var razerHidDevices = devices
-            .Where(device => device.Category is DeviceCategory.Mouse or DeviceCategory.Keyboard)
-            .Where(device => device.ProtocolFamily != DeviceProtocolFamilies.Viper)
-            .Where(device => _razerHid.ResolveConnection(device) is not null)
+        // Receiver children and saved instance keys come from resolved connections.
+        var razerHidDevices = _razerHid.CurrentConnections
+            .Where(connection => connection.Definition.Category is DeviceCategory.Mouse or DeviceCategory.Keyboard)
+            .Select(connection => connection.ToDescriptor())
             .ToArray();
         if (razerHidDevices.Length == 0)
         {
@@ -128,7 +124,7 @@ public sealed partial class RefreshWorkspace
     }
 
     [NotProfileScoped]
-    private async Task ApplyBleProfileAsync(PowerSourceKind powerState, CancellationToken cancellationToken)
+    private async Task ApplyBleProfileAsync(PowerSourceKind powerState, CancellationToken cancellationToken, List<string> errors)
     {
         if (_applyBleProfile is null)
         {
@@ -146,13 +142,14 @@ public sealed partial class RefreshWorkspace
         catch (Exception exception)
         {
             _diagnosticLog.TryWrite("ble", $"profile apply failed: {exception.Message}");
+            errors.Add(AppStrings.FormatText("ProfileApplyError", exception.Message));
         }
     }
 
     [NotProfileScoped]
     private async Task ApplyAccessoryProfilesAsync(
         PowerSourceKind powerState,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, List<string> errors)
     {
         if (_applyAccessoryProfiles is null)
         {
@@ -170,6 +167,7 @@ public sealed partial class RefreshWorkspace
         catch (Exception exception)
         {
             _diagnosticLog.TryWrite("profile", $"accessory profile apply failed: {exception.Message}");
+            errors.Add(AppStrings.FormatText("ProfileApplyError", exception.Message));
         }
     }
 }

@@ -25,6 +25,7 @@ public sealed partial class SettingsPage : UserControl
     private DateTimeOffset _lastChromaSample = DateTimeOffset.UtcNow;
     private bool _updateUiReady;
     private bool _updateBusy;
+    private PageSections? _sections;
     private UpdateInfo? _availableUpdate;
     private VelopackAsset? _downloadedUpdate;
 
@@ -47,6 +48,7 @@ public sealed partial class SettingsPage : UserControl
     public SettingsPage()
     {
         InitializeComponent();
+        Loading += (_, _) => _sections ??= new PageSections((StackPanel)PageScrollViewer.Content, "SettingsGroupGeneral");
         _updateManager = new UpdateManager(
             UpdateSourceFactory.Create(AppUpdateSettings.UpdateSource));
         _chromaRestStatusTimer = DispatcherQueue.CreateTimer();
@@ -237,7 +239,14 @@ public sealed partial class SettingsPage : UserControl
 
     private void ShowIntroductionClick(object sender, RoutedEventArgs e) => Host.ShowIntroduction();
 
-    private void OpenAboutClick(object sender, RoutedEventArgs e) => Host.ShowAboutWindow();
+    internal void ShowAbout()
+    {
+        _sections ??= new PageSections((StackPanel)PageScrollViewer.Content, "SettingsGroupGeneral");
+        _sections.Select("SettingsGroupAbout");
+        PageScrollViewer.ChangeView(null, 0, null);
+    }
+
+    internal void RefreshAboutLocalization() => AboutContent.RefreshLocalization();
 
     private List<(ComboBox ComboBox, int SelectedIndex)> CaptureComboBoxSelections()
     {

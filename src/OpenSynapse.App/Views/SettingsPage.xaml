@@ -14,7 +14,7 @@
                   <TextBlock local:Localized.Uid="SettingsPageTitle" Style="{StaticResource PageTitleStyle}" />
                   <TextBlock local:Localized.Uid="SettingsPageDescription" Foreground="{StaticResource MutedBrush}" />
                 </StackPanel>
-                <Border Style="{StaticResource CardStyle}" Padding="16">
+                <Border Style="{StaticResource CardStyle}" Padding="16" Tag="SettingsGroupGeneral">
                   <StackPanel Spacing="14">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                       <StackPanel Spacing="4"><TextBlock local:Localized.Uid="Loc_C6BFF9FFC0" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /><TextBlock local:Localized.Uid="Loc_6048E58A89" Foreground="{StaticResource MutedBrush}" /></StackPanel>
@@ -27,7 +27,7 @@
                     </Grid>
                   </StackPanel>
                 </Border>
-                <Border x:Name="HomeLayoutCard" Style="{StaticResource CardStyle}" Padding="16">
+                <Border x:Name="HomeLayoutCard" Style="{StaticResource CardStyle}" Padding="16" Tag="SettingsGroupDisplay">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                     <StackPanel Spacing="4">
                       <TextBlock local:Localized.Uid="HomeCustomizeTitle" Text="Customize home" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
@@ -36,7 +36,7 @@
                     <Button local:Localized.Uid="HomeCustomize" Content="Customize home" Grid.Column="1" Click="CustomizeHomeClick" Style="{StaticResource SecondaryButtonStyle}" VerticalAlignment="Center" AutomationProperties.AutomationId="SettingsCustomizeHomeButton" />
                   </Grid>
                 </Border>
-                <Border x:Name="LiteModeCard" Style="{StaticResource CardStyle}" Padding="16">
+                <Border x:Name="LiteModeCard" Style="{StaticResource CardStyle}" Padding="16" Tag="SettingsGroupGeneral">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                     <StackPanel Spacing="4">
                       <TextBlock local:Localized.Uid="LiteModeTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
@@ -45,7 +45,7 @@
                     <ToggleSwitch local:Localized.Uid="LiteModeToggle" x:Name="LiteModeToggle" Grid.Column="1" Toggled="LiteModeToggled" OnContent="" OffContent="" MinWidth="44" VerticalAlignment="Center" />
                   </Grid>
                 </Border>
-                <Border x:Name="AdvancedFeaturesCard" Style="{StaticResource CardStyle}" Padding="16">
+                <Border x:Name="AdvancedFeaturesCard" Style="{StaticResource CardStyle}" Padding="16" Tag="SettingsGroupAdvanced">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                     <StackPanel Spacing="4">
                       <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Localized.Uid="AdvancedFeaturesTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /></StackPanel>
@@ -55,7 +55,7 @@
                   </Grid>
                 </Border>
                 <Border x:Name="BladePerformanceCompatibilityCard" Style="{StaticResource CardStyle}" Padding="16"
-                        Visibility="{Binding Blade.PerformanceCompatibilityVisibility, FallbackValue=Collapsed}">
+                        Visibility="{Binding Blade.PerformanceCompatibilityVisibility, FallbackValue=Collapsed}" Tag="SettingsGroupAdvanced">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                     <StackPanel Spacing="4">
                       <TextBlock local:Localized.Uid="BladePerformanceCompatibilityTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
@@ -66,34 +66,34 @@
                                   MinWidth="44" VerticalAlignment="Center" AutomationProperties.AutomationId="BladePerformanceCompatibilityToggle" />
                   </Grid>
                 </Border>
-                <Border x:Name="ModeNotificationCard" Style="{StaticResource CardStyle}" Padding="16">
-                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                <Border Style="{StaticResource CardStyle}" Padding="16" Tag="SettingsGroupDisplay">
+                  <StackPanel Spacing="16">
+                  <Grid x:Name="ModeNotificationCard" ColumnDefinitions="*,Auto" ColumnSpacing="16">
                     <StackPanel Spacing="4">
-                      <TextBlock local:Localized.Uid="ModeNotificationTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
+                      <TextBlock local:Localized.Uid="ModeNotificationTitle" FontSize="16" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
                       <TextBlock local:Localized.Uid="ModeNotificationDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
                     </StackPanel>
                     <ToggleSwitch local:Localized.Uid="ModeNotificationToggle" x:Name="ModeNotificationToggle" Grid.Column="1" Toggled="ModeNotificationToggled" OnContent="" OffContent="" MinWidth="44" VerticalAlignment="Center" />
                   </Grid>
-                </Border>
-                <Border Style="{StaticResource CardStyle}" Padding="16">
+                  <Border Height="1" Background="{StaticResource LineBrush}" Visibility="{Binding Visibility, ElementName=ModeNotificationCard}" />
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                     <StackPanel Spacing="4">
-                      <TextBlock local:Localized.Uid="MacroPlaybackNotificationTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
+                      <TextBlock local:Localized.Uid="MacroPlaybackNotificationTitle" FontSize="16" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
                       <TextBlock local:Localized.Uid="MacroPlaybackNotificationDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
                     </StackPanel>
                     <ToggleSwitch local:Localized.Uid="MacroPlaybackNotificationToggle" x:Name="MacroPlaybackNotificationToggle" Grid.Column="1" Toggled="MacroPlaybackNotificationToggled" OnContent="" OffContent="" MinWidth="44" VerticalAlignment="Center" />
                   </Grid>
-                </Border>
-                <Border Style="{StaticResource CardStyle}" Padding="16">
+                  <Border Height="1" Background="{StaticResource LineBrush}" />
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                     <StackPanel Spacing="4">
-                      <TextBlock local:Localized.Uid="LowBatteryNotificationTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
+                      <TextBlock local:Localized.Uid="LowBatteryNotificationTitle" FontSize="16" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
                       <TextBlock local:Localized.Uid="LowBatteryNotificationDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
                     </StackPanel>
                     <ToggleSwitch local:Localized.Uid="LowBatteryNotificationToggle" x:Name="LowBatteryNotificationToggle" Grid.Column="1" Toggled="LowBatteryNotificationToggled" OnContent="" OffContent="" MinWidth="44" VerticalAlignment="Center" />
                   </Grid>
+                  </StackPanel>
                 </Border>
-                <Border Style="{StaticResource CardStyle}" Padding="16">
+                <Border Style="{StaticResource CardStyle}" Padding="16" Tag="SettingsGroupDisplay">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                     <StackPanel Spacing="4">
                       <TextBlock local:Localized.Uid="TrayBatteryTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
@@ -102,7 +102,7 @@
                     <ToggleSwitch local:Localized.Uid="TrayBatteryToggle" x:Name="TrayBatteryToggle" Grid.Column="1" Toggled="TrayBatteryToggled" OnContent="" OffContent="" MinWidth="44" VerticalAlignment="Center" />
                   </Grid>
                 </Border>
-                <Border x:Name="TaskbarStatusCard" Style="{StaticResource CardStyle}" Padding="16">
+                <Border x:Name="TaskbarStatusCard" Style="{StaticResource CardStyle}" Padding="16" Tag="SettingsGroupDisplay">
                   <StackPanel Spacing="12">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                       <StackPanel Spacing="4">
@@ -139,7 +139,8 @@
                     </StackPanel>
                   </StackPanel>
                 </Border>
-                <Border Style="{StaticResource CardStyle}" Padding="16">
+                <Border Style="{StaticResource CardStyle}" Padding="16" Tag="SettingsGroupLighting">
+                  <StackPanel Spacing="16">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                     <StackPanel Spacing="4">
                       <TextBlock local:Localized.Uid="ShutdownLightingTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
@@ -147,8 +148,7 @@
                     </StackPanel>
                     <ToggleSwitch local:Localized.Uid="ShutdownLightingToggle" x:Name="ShutdownLightingToggle" Grid.Column="1" Toggled="ShutdownLightingToggled" OnContent="" OffContent="" MinWidth="44" VerticalAlignment="Center" />
                   </Grid>
-                </Border>
-                <Border Style="{StaticResource CardStyle}" Padding="16">
+                  <Border Height="1" Background="{StaticResource LineBrush}" />
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                     <StackPanel Spacing="4">
                       <TextBlock local:Localized.Uid="DisplayOffLightingTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
@@ -156,8 +156,9 @@
                     </StackPanel>
                     <ToggleSwitch local:Localized.Uid="DisplayOffLightingToggle" x:Name="DisplayOffLightingToggle" Grid.Column="1" Toggled="DisplayOffLightingToggled" OnContent="" OffContent="" MinWidth="44" VerticalAlignment="Center" />
                   </Grid>
+                  </StackPanel>
                 </Border>
-                <Border x:Name="PerformanceOverlayCard" Style="{StaticResource CardStyle}" Padding="16">
+                <Border x:Name="PerformanceOverlayCard" Style="{StaticResource CardStyle}" Padding="16" Tag="SettingsGroupDisplay">
                   <StackPanel Spacing="12">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                       <StackPanel Spacing="4">
@@ -184,7 +185,7 @@
                     </Grid>
                   </StackPanel>
                 </Border>
-                <Border x:Name="ChromaRestCard" Style="{StaticResource CardStyle}" Padding="16">
+                <Border x:Name="ChromaRestCard" Style="{StaticResource CardStyle}" Padding="16" Tag="SettingsGroupLighting">
                   <StackPanel Spacing="12">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                       <StackPanel Spacing="4">
@@ -222,7 +223,7 @@
                     </StackPanel>
                   </StackPanel>
                 </Border>
-                <Border Style="{StaticResource CardStyle}" Padding="16">
+                <Border Style="{StaticResource CardStyle}" Padding="16" Tag="SettingsGroupLighting">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                     <StackPanel Spacing="4">
                       <TextBlock local:Localized.Uid="HueTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
@@ -231,7 +232,7 @@
                     <Button local:Localized.Uid="HueConfigureButton" Grid.Column="1" Click="HueSettingsClick" Style="{StaticResource SecondaryButtonStyle}" VerticalAlignment="Center" />
                   </Grid>
                 </Border>
-                <Border Style="{StaticResource CardStyle}" Padding="16">
+                <Border Style="{StaticResource CardStyle}" Padding="16" Tag="SettingsGroupGeneral">
                   <Grid ColumnDefinitions="*,220" ColumnSpacing="16">
                     <StackPanel Spacing="4">
                       <TextBlock local:Localized.Uid="Loc_69C8D0D8B7" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
@@ -250,7 +251,7 @@
                     </ComboBox>
                   </Grid>
                 </Border>
-                <Border Style="{StaticResource CardStyle}" Padding="16">
+                <Border Style="{StaticResource CardStyle}" Padding="16" Tag="SettingsGroupUpdates">
                   <StackPanel Spacing="14">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                       <StackPanel Spacing="4">
@@ -278,7 +279,7 @@
                     </Grid>
                   </StackPanel>
                 </Border>
-                <Button local:Localized.Uid="Loc_79D0601598" Click="ShowIntroductionClick" Style="{StaticResource QuickActionButtonStyle}" MinHeight="96" Padding="16" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                <Button local:Localized.Uid="Loc_79D0601598" Click="ShowIntroductionClick" Style="{StaticResource QuickActionButtonStyle}" MinHeight="96" Padding="16" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Tag="SettingsGroupGeneral">
                   <Grid>
                     <StackPanel Spacing="4">
                       <TextBlock local:Localized.Uid="SettingsGuideTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
@@ -286,14 +287,7 @@
                     </StackPanel>
                   </Grid>
                 </Button>
-                <Button local:Localized.Uid="SettingsAboutButton" Click="OpenAboutClick" Style="{StaticResource QuickActionButtonStyle}" MinHeight="96" Padding="16" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-                  <Grid>
-                    <StackPanel Spacing="4" VerticalAlignment="Center">
-                      <TextBlock local:Localized.Uid="SettingsAboutTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
-                      <TextBlock local:Localized.Uid="SettingsAboutDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
-                    </StackPanel>
-                  </Grid>
-                </Button>
+                <local:AboutView x:Name="AboutContent" Tag="SettingsGroupAbout" />
               </StackPanel>
   </ScrollViewer>
 </UserControl>

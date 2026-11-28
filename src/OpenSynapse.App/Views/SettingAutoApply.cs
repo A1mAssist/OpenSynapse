@@ -379,6 +379,7 @@ internal sealed class SettingAutoApply
     {
         _dismiss.Stop();
         _status.Text = text;
+        _status.Foreground = (Brush)Application.Current.Resources[retry ? "DangerBrush" : "MutedBrush"];
         _retry.Visibility = retry ? Visibility.Visible : Visibility.Collapsed;
     }
 }

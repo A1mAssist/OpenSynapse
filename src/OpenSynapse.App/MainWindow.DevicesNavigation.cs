@@ -82,12 +82,7 @@ public sealed partial class MainWindow
         _syncingDeviceNavigation = true;
         try
         {
-            // Keep existing containers when discovery only refreshes the row snapshots.
-            if (!DevicesNavigationItem.MenuItems.SequenceEqual(desired))
-            {
-                DevicesNavigationItem.MenuItems.Clear();
-                foreach (var item in desired) DevicesNavigationItem.MenuItems.Add(item);
-            }
+            SetDeviceNavigationItems(desired);
             if (_currentPage == "devices")
             {
                 _devicesPage?.SetDeviceHeader(_displayedDeviceSource is { } displayed
@@ -113,6 +108,18 @@ public sealed partial class MainWindow
             _selectedDeviceKey = null;
             _devicesPage?.SelectDevice("none");
         }
+    }
+
+    private void SetDeviceNavigationItems(IReadOnlyList<NavigationViewItem> items)
+    {
+        // Keep existing containers when discovery only refreshes the row snapshots.
+        if (DevicesNavigationItem.MenuItems.SequenceEqual(items)) return;
+        var expanded = DevicesNavigationItem.IsExpanded;
+        // WinUI needs a new expansion transition after an empty child list is populated.
+        DevicesNavigationItem.IsExpanded = false;
+        DevicesNavigationItem.MenuItems.Clear();
+        foreach (var item in items) DevicesNavigationItem.MenuItems.Add(item);
+        DevicesNavigationItem.IsExpanded = expanded;
     }
 
     private async Task SelectDeviceNavigationAsync(object source)

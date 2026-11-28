@@ -21,6 +21,14 @@ public sealed partial class HelpPage : UserControl
     }
 
     internal event Action<string>? PageNavigationRequested;
+    private Action? _returnToFeature;
+    internal void SetReturnToFeature(Action? action)
+    {
+        _returnToFeature = action;
+        ReturnToFeatureButton.Content = AppStrings.Text("HelpReturnToFeature");
+        ReturnToFeatureButton.Visibility = action is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+    private void ReturnToFeatureClick(object sender, RoutedEventArgs e) => _returnToFeature?.Invoke();
 
     private HelpViewModel ViewModel => (HelpViewModel)DataContext;
 
