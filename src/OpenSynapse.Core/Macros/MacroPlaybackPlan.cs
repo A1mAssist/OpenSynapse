@@ -93,8 +93,7 @@ public sealed class MacroPlaybackPlan
             normalized,
             depth: 0,
             speed: normalized.PlaybackSpeed,
-            stack: [],
-            insideLoop: false);
+            stack: []);
         return builder.Build(normalized.PlaybackMode);
     }
 
@@ -155,8 +154,7 @@ public sealed class MacroPlaybackPlan
             MacroDefinition macro,
             int depth,
             double speed,
-            HashSet<string> stack,
-            bool insideLoop)
+            HashSet<string> stack)
         {
             if (depth > MacroDefinition.MaxNestingDepth)
             {
@@ -176,7 +174,9 @@ public sealed class MacroPlaybackPlan
                     : 1;
                 for (var repetition = 0; repetition < repeatCount; repetition++)
                 {
-                    ExpandSteps(macro.Steps, depth, speed, stack, insideLoop);
+                    var start = _actions.Count;
+                    ExpandSteps(macro.Steps, depth, speed, stack);
+                    if (repeatCount > 1) CheckLoopHolds(start);
                 }
             }
             finally
@@ -189,8 +189,7 @@ public sealed class MacroPlaybackPlan
             IReadOnlyList<MacroStep> steps,
             int depth,
             double speed,
-            HashSet<string> stack,
-            bool insideLoop)
+            HashSet<string> stack)
         {
             if (depth > MacroDefinition.MaxNestingDepth)
             {
@@ -205,7 +204,7 @@ public sealed class MacroPlaybackPlan
                 switch (step.Kind)
                 {
                     case MacroStepKind.Input when step.Input is { } input:
-                        AddInput(step, input, delay, speed, insideLoop);
+                        AddInput(step, input, delay, speed);
                         break;
 
                     case MacroStepKind.Delay:
@@ -240,7 +239,9 @@ public sealed class MacroPlaybackPlan
                         for (var iteration = 0; iteration < step.LoopCount; iteration++)
                         {
                             AddDelay(delay);
-                            ExpandSteps(step.Children, depth + 1, speed, stack, insideLoop: true);
+                            var start = _actions.Count;
+                            ExpandSteps(step.Children, depth + 1, speed, stack);
+                            CheckLoopHolds(start);
                         }
                         break;
 
@@ -267,8 +268,7 @@ public sealed class MacroPlaybackPlan
                                 referenced.PlaybackSpeed,
                                 MacroDefinition.MinPlaybackSpeed,
                                 MacroDefinition.MaxPlaybackSpeed),
-                            stack,
-                            insideLoop);
+                            stack);
                         break;
 
                     case MacroStepKind.MouseMove when step.MousePath.Count > 0:
@@ -316,6 +316,14 @@ public sealed class MacroPlaybackPlan
             }
         }
 
+        private void CheckLoopHolds(int start)
+        {
+            // Explicit key-up events may balance a down later in the same iteration.
+            _hasHeldInputsInLoop |= _actions.Skip(start).Any(action =>
+                action.Kind is MacroPlaybackActionKind.KeyDown or MacroPlaybackActionKind.MouseButtonDown &&
+                _openDowns.Any(input => input.Matches(action.Input!)));
+        }
+
         private void AddMouseClick(int mouseButton, int holdMilliseconds, double speed)
         {
             var input = new MacroInput
@@ -345,8 +353,7 @@ public sealed class MacroPlaybackPlan
             MacroStep step,
             MacroInput input,
             int delay,
-            double speed,
-            bool insideLoop)
+            double speed)
         {
             var downKind = input.Kind == MacroInputKind.MouseButton
                 ? MacroPlaybackActionKind.MouseButtonDown
@@ -386,11 +393,6 @@ public sealed class MacroPlaybackPlan
 
             if (!step.AutoRelease)
             {
-                if (insideLoop)
-                {
-                    _hasHeldInputsInLoop = true;
-                }
-
                 return;
             }
 

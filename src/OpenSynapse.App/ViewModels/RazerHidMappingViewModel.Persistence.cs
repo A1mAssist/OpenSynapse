@@ -12,9 +12,10 @@ public sealed partial class RazerHidMappingViewModel
 
     private async Task RestoreAssignmentsAsync(IReadOnlyList<AssignmentBackup> backups)
     {
-        using var restore = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        foreach (var backup in backups)
+        foreach (var backup in backups.Reverse())
         {
+            // One slow key must not cancel restoration of every remaining key.
+            using var restore = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             try
             {
                 await _transport.SetAssignmentAsync(

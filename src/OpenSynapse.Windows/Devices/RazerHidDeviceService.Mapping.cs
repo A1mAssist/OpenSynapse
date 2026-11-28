@@ -14,6 +14,8 @@ public sealed partial class RazerHidDeviceService
     // parsed, but still switches modes through 00:04. Remember that so later rows skip it.
     private readonly ConcurrentDictionary<string, bool> _mappingModeBlind =
         new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, bool> _mappingProfileReadUnavailable =
+        new(StringComparer.OrdinalIgnoreCase);
     /// <summary>
     /// Mapping tables are keyed by the profile the device is actually on. Profile 1 is only a
     /// fallback: a user can delete it and keep working on a later profile.
@@ -25,7 +27,8 @@ public sealed partial class RazerHidDeviceService
         // The active profile is firmware state: keys, Synapse or another host can
         // change it between calls, so every read/write resolves it again.
         var profileId = RazerHidMappingProtocol.ProfileId;
-        if (connection.Capabilities.Contains(RazerHidBackendCapability.OnboardProfileRead))
+        if (connection.Capabilities.Contains(RazerHidBackendCapability.OnboardProfileRead) &&
+            !_mappingProfileReadUnavailable.ContainsKey(connection.InstanceId))
         {
             try
             {
@@ -35,6 +38,11 @@ public sealed partial class RazerHidDeviceService
             catch (Exception exception) when (exception is RazerDeviceTimeoutException or
                 RazerCommandRejectedException or NotSupportedException or InvalidOperationException)
             {
+                // A rejected optional query must not consume every row's rollback budget.
+                // Only suppress it for this session; a later mode/connection may answer it.
+                if (_mappingModeSessions.ContainsKey(connection.InstanceId) &&
+                    exception is RazerCommandRejectedException or NotSupportedException)
+                    _mappingProfileReadUnavailable.TryAdd(connection.InstanceId, true);
                 WriteDiagnostic(connection.Definition.ProductId,
                     $"mapping.activeProfile read failed: {exception.Message}");
             }

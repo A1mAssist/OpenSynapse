@@ -115,6 +115,9 @@ public sealed partial class RazerHidMappingViewModel
         row.ExecutionModeIndex = (int)playbackMode;
         row.ExecutionRepeatCount = Math.Clamp(repeatCount, 1, MacroDefinition.MaxRepeatCount);
 
+        if (ValidateSoftwareMacro(macro, row.ExecutionMode) is { } validationError)
+            return validationError;
+
         if (RazerKeypadInputCatalog.UsesHostMapping(_productId))
             return await BindKeypadSoftwareMacroAsync(row, macro, input, existingBinding, cancellationToken)
                 .ConfigureAwait(true);
@@ -205,7 +208,7 @@ public sealed partial class RazerHidMappingViewModel
                 .ConfigureAwait(true);
             if (error is not null)
             {
-                await RestoreBindingAssignmentAsync(row.ButtonId, assignment, cancellationToken)
+                await RestoreBindingAssignmentAsync(row.ButtonId, assignment, CancellationToken.None)
                     .ConfigureAwait(true);
                 await ReloadAfterBindFailureAsync().ConfigureAwait(true);
                 return error;

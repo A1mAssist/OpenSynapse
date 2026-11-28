@@ -50,9 +50,10 @@ public sealed partial class MacroWorkspace
         MarkMacroDirty(row);
         if (!await TrySaveMacroProfileAsync(cancellationToken).ConfigureAwait(true))
         {
+            var error = StatusText;
             row.SetTrigger(previous);
             RestoreMacroDirtyState(row.Id, wasDirty);
-            return AppStrings.Text("MacroSaveFailed");
+            return error;
         }
 
         RefreshMacroRuntime();
@@ -176,12 +177,13 @@ public sealed partial class MacroWorkspace
         if (deferSave) return null;
         if (!await TrySaveMacroProfileAsync(cancellationToken).ConfigureAwait(true))
         {
+            var error = StatusText;
             row.SetTrigger(previousTrigger);
             row.Definition.AdditionalTriggers = previousAdditional;
             row.Definition.SoftwareBinding = previousBinding;
             row.Refresh();
             RestoreMacroDirtyState(row.Id, wasDirty);
-            return AppStrings.Text("MacroSaveFailed");
+            return error;
         }
 
         RefreshMacroRuntime();
@@ -294,6 +296,7 @@ public sealed partial class MacroWorkspace
         if (!await TrySaveMacroProfileAsync(cancellationToken, prepareDirtyMacros: false)
                 .ConfigureAwait(true))
         {
+            var error = StatusText;
             stored.Trigger = previousTrigger;
             stored.AdditionalTriggers = previousAdditional;
             stored.SoftwareBinding = previousBinding;
@@ -302,7 +305,7 @@ public sealed partial class MacroWorkspace
                 profile.SystemMacros.Remove(stored);
             }
 
-            return AppStrings.Text("MacroSaveFailed");
+            return error;
         }
 
         RefreshMacroRuntime();
@@ -386,6 +389,7 @@ public sealed partial class MacroWorkspace
         if (!await TrySaveMacroProfileAsync(cancellationToken, prepareDirtyMacros: false)
                 .ConfigureAwait(true))
         {
+            var error = StatusText;
             if (dropping)
             {
                 profile.SystemMacros.Add(stored);
@@ -394,7 +398,7 @@ public sealed partial class MacroWorkspace
             stored.Trigger = previousTrigger;
             stored.AdditionalTriggers = previousAdditional;
             stored.SoftwareBinding = previousBinding;
-            return AppStrings.Text("MacroSaveFailed");
+            return error;
         }
 
         restoration?.Commit();
@@ -448,11 +452,12 @@ public sealed partial class MacroWorkspace
         if (deferSave) return null;
         if (!await TrySaveMacroProfileAsync(cancellationToken).ConfigureAwait(true))
         {
+            var error = StatusText;
             row.SetTrigger(previousTrigger);
             row.Definition.AdditionalTriggers = previousAdditional;
             row.Definition.SoftwareBinding = previousBinding;
             RestoreMacroDirtyState(row.Id, wasDirty);
-            return AppStrings.Text("MacroSaveFailed");
+            return error;
         }
 
         restoration?.Commit();

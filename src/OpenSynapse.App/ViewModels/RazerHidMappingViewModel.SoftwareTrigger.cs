@@ -174,6 +174,15 @@ public sealed partial class RazerHidMappingViewModel
         row.MarkSoftwareModeLoaded();
     }
 
+    private string? ValidateSoftwareMacro(MacroDefinition macro, MacroPlaybackMode playbackMode) =>
+        MacroValidator.Validate(macro, MacroDocumentService.IndexById(_localMacros), playbackMode) switch
+        {
+            MacroValidationFailure.StepIncomplete => AppStrings.Text("MacroStepIncomplete"),
+            MacroValidationFailure.ReferenceInvalid => AppStrings.Text("MacroReferenceInvalid"),
+            MacroValidationFailure.HoldRequiresSinglePlayback => AppStrings.Text("MacroHoldRequiresSinglePlayback"),
+            _ => null,
+        };
+
     /// <summary>
     /// A Windows shortcut is never written to the device. The button keeps
     /// reporting (or is turned off for private keys) and the runtime plays the

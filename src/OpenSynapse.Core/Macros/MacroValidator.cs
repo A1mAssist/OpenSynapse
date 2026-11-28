@@ -15,7 +15,8 @@ public static class MacroValidator
 {
     public static MacroValidationFailure Validate(
         MacroDefinition macro,
-        IReadOnlyDictionary<string, MacroDefinition> macros)
+        IReadOnlyDictionary<string, MacroDefinition> macros,
+        MacroPlaybackMode? playbackMode = null)
     {
         if (!ValidateTree(macro))
         {
@@ -27,9 +28,16 @@ public static class MacroValidator
             return MacroValidationFailure.ReferenceInvalid;
         }
 
-        return HasUnsupportedHoldPlayback(macro)
-            ? MacroValidationFailure.HoldRequiresSinglePlayback
-            : MacroValidationFailure.None;
+        try
+        {
+            return HasUnsupportedHoldPlayback(macro, macros, playbackMode)
+                ? MacroValidationFailure.HoldRequiresSinglePlayback
+                : MacroValidationFailure.None;
+        }
+        catch (InvalidOperationException)
+        {
+            return MacroValidationFailure.StepIncomplete;
+        }
     }
 
     public static bool ValidateTree(MacroDefinition macro)
@@ -49,25 +57,31 @@ public static class MacroValidator
     /// for a single playback: repeating would never release it, and a loop
     /// would press it again every iteration.
     /// </summary>
-    public static bool HasUnsupportedHoldPlayback(MacroDefinition macro) =>
-        HasHeldInputs(macro) &&
-        (macro.EffectivePlaybackMode(macro.Trigger) != MacroPlaybackMode.Once ||
-         HasHeldInputsInLoop(macro));
-
-    public static bool HasHeldInputs(MacroDefinition macro) =>
-        MacroStepTree.Enumerate(macro.Steps).Any(step => step.IsHeldInput);
-
-    private static bool HasHeldInputsInLoop(MacroDefinition macro) =>
-        macro.Steps.Any(step => ContainsHeldInput(step, insideLoop: false));
-
-    private static bool ContainsHeldInput(MacroStep step, bool insideLoop)
+    public static bool HasUnsupportedHoldPlayback(
+        MacroDefinition macro,
+        IReadOnlyDictionary<string, MacroDefinition>? macros = null,
+        MacroPlaybackMode? playbackMode = null)
     {
-        if (step.Kind != MacroStepKind.Loop)
-        {
-            return insideLoop && step.IsHeldInput;
-        }
+        var plan = MacroPlaybackPlan.Build(macro, macros, playbackMode: MacroPlaybackMode.Once);
+        return plan.HasHeldInputsInLoop || plan.ContainsHeldInputs &&
+            ((playbackMode ?? macro.EffectivePlaybackMode(macro.Trigger)) != MacroPlaybackMode.Once ||
+             playbackMode is null && macro.AdditionalTriggers.Any(trigger =>
+                 macro.EffectivePlaybackMode(trigger) != MacroPlaybackMode.Once));
+    }
 
-        return step.Children.Any(child => ContainsHeldInput(child, insideLoop: true));
+    public static bool HasHeldInputs(
+        MacroDefinition macro,
+        IReadOnlyDictionary<string, MacroDefinition>? macros = null)
+    {
+        try
+        {
+            return MacroPlaybackPlan.Build(macro, macros, playbackMode: MacroPlaybackMode.Once).ContainsHeldInputs;
+        }
+        catch (InvalidOperationException)
+        {
+            // The editor also asks for this hint while a step is incomplete.
+            return false;
+        }
     }
 
     public static bool ValidateReferences(

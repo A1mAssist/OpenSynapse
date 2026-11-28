@@ -98,21 +98,9 @@ public sealed partial class MacroWorkspace
             return;
         }
 
-        if (!ValidateMacroTree(selected.Definition))
+        if (MacroValidationError(selected.Definition) is { } error)
         {
-            StatusText = AppStrings.Text("MacroStepIncomplete");
-            return;
-        }
-
-        if (!ValidateMacroReferences(selected.Definition))
-        {
-            StatusText = AppStrings.Text("MacroReferenceInvalid");
-            return;
-        }
-
-        if (MacroValidator.HasUnsupportedHoldPlayback(selected.Definition))
-        {
-            StatusText = AppStrings.Text("MacroHoldRequiresSinglePlayback");
+            StatusText = error;
             return;
         }
 

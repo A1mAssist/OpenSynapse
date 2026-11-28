@@ -80,9 +80,10 @@ public sealed partial class RazerHidDeviceService
         finally
         {
             if (_mappingModeSessions.AddOrUpdate(
-                    connection.InstanceId, 0, static (_, value) => value - 1) <= 1)
+                    connection.InstanceId, 0, static (_, value) => value - 1) == 0)
             {
                 _mappingModeSessions.TryRemove(connection.InstanceId, out _);
+                _mappingProfileReadUnavailable.TryRemove(connection.InstanceId, out _);
             }
         }
     }

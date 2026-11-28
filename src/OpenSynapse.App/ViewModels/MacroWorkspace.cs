@@ -154,7 +154,7 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
 
     public Visibility MacroHoldHintVisibility =>
         SelectedMacro?.Definition is { } definition &&
-        MacroValidator.HasHeldInputs(definition)
+        MacroValidator.HasHeldInputs(definition, ActiveMacroMap())
             ? Visibility.Visible
             : Visibility.Collapsed;
 

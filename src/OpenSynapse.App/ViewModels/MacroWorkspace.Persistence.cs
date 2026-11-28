@@ -299,6 +299,7 @@ public sealed partial class MacroWorkspace
                 .ToList();
             if (!PrepareMacrosForSave(dirtyRows))
             {
+                _diagnosticLog.TryWrite("macro", $"Macro validation failed: {StatusText}");
                 return false;
             }
         }
@@ -317,6 +318,7 @@ public sealed partial class MacroWorkspace
                 if (!await _saveProfileAsync(cancellationToken))
                 {
                     StatusText = AppStrings.Text("MacroSaveFailed");
+                    _diagnosticLog.TryWrite("macro", "Profile persistence rejected the macro save.");
                     return false;
                 }
             }
@@ -330,11 +332,14 @@ public sealed partial class MacroWorkspace
         }
         catch (OperationCanceledException)
         {
+            StatusText = AppStrings.Text("MacroSaveFailed");
+            _diagnosticLog.TryWrite("macro", "Macro save was canceled.");
             return false;
         }
         catch (Exception exception)
         {
             StatusText = AppStrings.FormatText("MacroRuntimeError", exception.Message);
+            _diagnosticLog.TryWrite("macro", $"Macro save failed: {exception}");
             return false;
         }
     }
@@ -343,21 +348,9 @@ public sealed partial class MacroWorkspace
     {
         foreach (var row in rows)
         {
-            if (!ValidateMacroTree(row.Definition))
+            if (MacroValidationError(row.Definition) is { } error)
             {
-                StatusText = AppStrings.Text("MacroStepIncomplete");
-                return false;
-            }
-
-            if (!ValidateMacroReferences(row.Definition))
-            {
-                StatusText = AppStrings.Text("MacroReferenceInvalid");
-                return false;
-            }
-
-            if (MacroValidator.HasUnsupportedHoldPlayback(row.Definition))
-            {
-                StatusText = AppStrings.Text("MacroHoldRequiresSinglePlayback");
+                StatusText = error;
                 return false;
             }
 
@@ -373,6 +366,15 @@ public sealed partial class MacroWorkspace
 
         return true;
     }
+
+    private string? MacroValidationError(MacroDefinition macro) =>
+        MacroValidator.Validate(macro, ActiveMacroMap()) switch
+        {
+            MacroValidationFailure.StepIncomplete => AppStrings.Text("MacroStepIncomplete"),
+            MacroValidationFailure.ReferenceInvalid => AppStrings.Text("MacroReferenceInvalid"),
+            MacroValidationFailure.HoldRequiresSinglePlayback => AppStrings.Text("MacroHoldRequiresSinglePlayback"),
+            _ => null,
+        };
 
     private bool ValidateMacroTree(MacroDefinition macro) =>
         MacroValidator.ValidateTree(macro);

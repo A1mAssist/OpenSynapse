@@ -23,6 +23,23 @@ public partial class App
             System.Globalization.NumberStyles.HexNumber, null, out var productId)) return false;
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENSSYNAPSE_UI_TEST_INSTANCE")))
             throw new InvalidOperationException("Mapping QA requires an isolated instance.");
+        if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_MACRO_BINDING_QA_RESULT") is { Length: > 0 } resultPath)
+        {
+            Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().TryEnqueue(async () =>
+            {
+                try
+                {
+                    await VerifySoftwareMacroBindingRegressionAsync();
+                    await File.WriteAllTextAsync(resultPath, "PASS software macro preflight, detailed failure, rollback and balanced-repeat binding");
+                }
+                catch (Exception exception)
+                {
+                    await File.WriteAllTextAsync(resultPath, "FAIL " + exception);
+                }
+                finally { Exit(); }
+            });
+            return true;
+        }
 
         var naga = RazerNagaSideButtons.TryGetMappingButtonIds(productId, out var nagaIds);
         var ids = naga ? nagaIds : RazerKeyboardExtraKeyCatalog.ExtraButtonIds(productId);
@@ -289,18 +306,19 @@ public partial class App
         public List<(byte ButtonId, byte Mode)> WrittenButtons { get; } = [];
         public int Writes => WrittenButtons.Count;
         public byte? Unreadable { get; set; }
+        public Func<byte, CancellationToken, Task>? BeforeWrite { get; set; }
         public Task<IReadOnlyList<byte>> GetButtonIdsAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(reportedIds);
         public Task<RazerMappingAssignment> GetAssignmentAsync(byte buttonId, byte mode,
             CancellationToken cancellationToken = default) => buttonId == Unreadable
                 ? throw new NotSupportedException("Simulated unavailable key.")
                 : Task.FromResult(_assignments.GetValueOrDefault((buttonId, mode)) ?? new(RazerHidMappingFunctions.KeyCode, [0, 4]));
-        public Task SetAssignmentAsync(byte buttonId, byte mode, byte functionId, IReadOnlyList<byte> data,
+        public async Task SetAssignmentAsync(byte buttonId, byte mode, byte functionId, IReadOnlyList<byte> data,
             CancellationToken cancellationToken = default)
         {
+            if (BeforeWrite is not null) await BeforeWrite(buttonId, cancellationToken);
             WrittenButtons.Add((buttonId, mode));
             _assignments[(buttonId, mode)] = new(functionId, data.ToArray());
-            return Task.CompletedTask;
         }
     }
 }

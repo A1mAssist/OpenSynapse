@@ -102,7 +102,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             () => _deviceDescriptors);
         Macros = new MacroWorkspace(
             () => GetActiveProfile(),
-            SaveProfileAsync,
+            async token =>
+            {
+                await _profileStore.SaveAsync(_profile, token);
+                return true;
+            },
             _diagnosticLog,
             macroInputSink,
             () => _profile);

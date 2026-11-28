@@ -165,6 +165,11 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 {
                     row.OptionIndex = LocalMacroIndex(macro.Id);
                 }
+
+                if (ValidateSoftwareMacro(macro, row.ExecutionMode) is { } error)
+                {
+                    throw new InvalidOperationException(error);
+                }
             }
 
             clears = SoftwareTriggersToClear(pending);
