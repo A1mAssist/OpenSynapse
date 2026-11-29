@@ -52,7 +52,9 @@ public sealed partial class ProfilesWorkspace
                 var parts = key.Split(':', 3);
                 if (parts.Length >= 2 && ushort.TryParse(parts[0], System.Globalization.NumberStyles.HexNumber, null, out var vid) &&
                     ushort.TryParse(parts[1], System.Globalization.NumberStyles.HexNumber, null, out var pid))
-                    name = OpenSynapse.Windows.Devices.RazerHidDeviceCatalog.BuiltIn.Find(vid, pid)?.DisplayName ?? key;
+                    name = OpenSynapse.Windows.Devices.RazerHidDeviceCatalog.BuiltIn.Find(vid, pid)?.DisplayName
+                        ?? (vid == 0x1532 ? OpenSynapse.Windows.Devices.RazerHeadsetAudioService.Products.GetValueOrDefault(pid) : null)
+                        ?? key;
                 groups.Add(new ProfileDetailGroup(name, ProfileSummaryBuilder.Build(document, device)
                     .SelectMany(group => group.Items).Select(DescribeSetting).ToArray()));
             }

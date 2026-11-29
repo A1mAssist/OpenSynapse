@@ -26,6 +26,10 @@ public sealed partial class ProfilesPage
             profile.Global.Viper.IdleSeconds = 300;
             profile.Global.Keyboard.GamingModeEnabled = name == "竞技游戏";
             profile.Global.Lighting.Effect = name == "夜间工作" ? "Static" : "Spectrum";
+            profile.Devices["1532:0529"] = new DeviceProfileSettings
+            {
+                Headset = new HeadsetProfileSettings { ThxSpatialEnabled = false, ThxPreset = "Acoustic" },
+            };
         }
         await store.SaveAsync(document);
         var model = new MainViewModel(
@@ -53,6 +57,9 @@ public sealed partial class ProfilesPage
     {
         var profiles = model.Profiles;
         var original = profiles.Snapshot();
+        Require(profiles.Details.Any(group => group.Title == "Razer USB Sound Card") &&
+                profiles.Details.All(group => group.Title != "1532:0529"),
+            "The profile summary did not resolve the saved audio device name without connected hardware.");
         var store = new ProfileStore(AppDataPaths.Combine("profile-library-qa.json"));
         await profiles.CreateLibraryProfileAsync("副本验证", original.ActiveProfileName, default);
         Require(profiles.ActiveProfileName == original.ActiveProfileName, "Create activated the profile.");
