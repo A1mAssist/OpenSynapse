@@ -26,17 +26,26 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
 
     private void ReplaceDpiStages(RazerHidDpiStages state, bool confirm = true)
     {
-        if (confirm) _confirmedMouseDpiStages = state;
+        if (confirm)
+        {
+            _confirmedMouseDpiStages = state;
+            _rememberedMouseDpiStages = state.Stages.Count > 1 ? state : ReadRememberedDpiStages();
+        }
         DpiStages.Clear();
         foreach (var stage in state.Stages)
         {
             var row = new RazerHidDpiStageRowViewModel(stage.Number, stage.X, stage.Y, stage.Z, CanWriteDpiStages);
-            row.PropertyChanged += (_, _) => OnPropertyChanged(nameof(CanEditDpiStages));
+            row.PropertyChanged += (_, _) =>
+            {
+                OnPropertyChanged(nameof(CanEditDpiStages));
+                OnPropertyChanged(nameof(CanToggleDpiStages));
+            };
             DpiStages.Add(row);
         }
         ActiveDpiStage = state.ActiveStage;
         foreach (var row in DpiStages) row.SetActive(row.Number == ActiveDpiStage);
         OnPropertyChanged(nameof(CanEditDpiStages));
+        NotifyDpiStageModeChanged();
     }
 
     private RazerHidLightingZoneCapabilities? SelectedZoneCapabilities =>
@@ -331,6 +340,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(SelectedFullscreenPollingRateIndex));
         OnPropertyChanged(nameof(PollingRateText));
         OnPropertyChanged(nameof(DpiText));
+        OnPropertyChanged(nameof(CanToggleDpiStages));
         OnPropertyChanged(nameof(IdleTimeoutText));
         OnPropertyChanged(nameof(LowBatteryThresholdText));
         OnPropertyChanged(nameof(AutoSleepText));
@@ -469,6 +479,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(DpiStagesWriteVisibility));
         OnPropertyChanged(nameof(CanEditDpiStages));
         OnPropertyChanged(nameof(CanWriteDpiStages));
+        NotifyDpiStageModeChanged();
         OnPropertyChanged(nameof(PowerVisibility));
         OnPropertyChanged(nameof(IdleVisibility));
         OnPropertyChanged(nameof(IdleWriteVisibility));

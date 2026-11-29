@@ -74,9 +74,14 @@ public sealed partial class RazerHidDeviceViewModel
             DpiStages.Any(row => row.X < 100 || row.Y < 100 || row.X > MaximumDpi || row.Y > MaximumDpi)) return null;
         var draft = new RazerHidDpiStages(ActiveDpiStage,
             DpiStages.Select(row => new RazerHidDpiStage(row.Number, row.X, row.Y, row.Z)).ToArray());
+        var remembered = _rememberedMouseDpiStages;
         if (draft.ActiveStage == confirmed.ActiveStage && draft.Stages.SequenceEqual(confirmed.Stages)) return null;
         return CaptureMouseApply(() => CanWriteDpiStages,
-            () => ReplaceDpiStages(draft, confirm: false), ApplyDpiStagesAsync, token);
+            () =>
+            {
+                _rememberedMouseDpiStages = remembered;
+                ReplaceDpiStages(draft, confirm: false);
+            }, ApplyDpiStagesAsync, token);
     }
 
     private Func<Task<string?>>? PrepareMouseApply<T>(T draft, T? confirmed, bool valid,

@@ -1672,6 +1672,7 @@
   <data name="Text_8FF04F66" xml:space="preserve"><value>충전 중</value></data>
   <data name="Text_EC17E7E7" xml:space="preserve"><value>충전 중 아님</value></data>
   <data name="RazerHidDpiStagesTitle.Text" xml:space="preserve"><value>DPI 단계</value></data>
+  <data name="RazerHidDpiStagesEnabled.Header" xml:space="preserve"><value>DPI 단계 활성화</value></data>
   <data name="RazerHidGameModeTitle.Text" xml:space="preserve"><value>게임 모드</value></data>
   <data name="RazerHidGameModeDescription.Text" xml:space="preserve"><value>사용하면 키보드 펌웨어가 Windows 키를 차단하여 게임이 포커스를 잃지 않도록 합니다.</value></data>
   <data name="RazerHidGameModeEnabled.Header" xml:space="preserve"><value>사용</value></data>

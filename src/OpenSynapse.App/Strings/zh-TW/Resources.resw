@@ -2054,6 +2054,7 @@
   <data name="Text_8FF04F66" xml:space="preserve"><value>充電中</value></data>
   <data name="Text_EC17E7E7" xml:space="preserve"><value>未充電</value></data>
   <data name="RazerHidDpiStagesTitle.Text" xml:space="preserve"><value>DPI 檔位</value></data>
+  <data name="RazerHidDpiStagesEnabled.Header" xml:space="preserve"><value>啟用 DPI 檔位</value></data>
   <data name="RazerHidGameModeTitle.Text" xml:space="preserve"><value>遊戲模式</value></data>
   <data name="RazerHidGameModeDescription.Text" xml:space="preserve"><value>開啟後由鍵盤韌體遮蔽 Windows 鍵，避免遊戲中誤觸。</value></data>
   <data name="RazerHidGameModeEnabled.Header" xml:space="preserve"><value>啟用</value></data>

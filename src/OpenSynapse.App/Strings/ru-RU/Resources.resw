@@ -2477,6 +2477,7 @@
   <data name="RazerHidDpiStagesTitle.Text" xml:space="preserve">
     <value>Этапы DPI</value>
   </data>
+  <data name="RazerHidDpiStagesEnabled.Header" xml:space="preserve"><value>Включить этапы DPI</value></data>
   <data name="RazerHidGameModeTitle.Text" xml:space="preserve">
     <value>Игровой режим</value>
   </data>

@@ -1672,6 +1672,7 @@
   <data name="Text_8FF04F66" xml:space="preserve"><value>Wird geladen</value></data>
   <data name="Text_EC17E7E7" xml:space="preserve"><value>Wird nicht geladen</value></data>
   <data name="RazerHidDpiStagesTitle.Text" xml:space="preserve"><value>DPI-Stufen</value></data>
+  <data name="RazerHidDpiStagesEnabled.Header" xml:space="preserve"><value>DPI-Stufen aktivieren</value></data>
   <data name="RazerHidGameModeTitle.Text" xml:space="preserve"><value>Spielmodus</value></data>
   <data name="RazerHidGameModeDescription.Text" xml:space="preserve"><value>Wenn diese Option aktiviert ist, blockiert die Tastatur-Firmware die Windows-Taste, damit Spiele nicht den Fokus verlieren.</value></data>
   <data name="RazerHidGameModeEnabled.Header" xml:space="preserve"><value>Aktivieren</value></data>

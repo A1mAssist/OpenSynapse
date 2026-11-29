@@ -1672,6 +1672,7 @@
   <data name="Text_8FF04F66" xml:space="preserve"><value>En charge</value></data>
   <data name="Text_EC17E7E7" xml:space="preserve"><value>Pas en charge</value></data>
   <data name="RazerHidDpiStagesTitle.Text" xml:space="preserve"><value>Paliers de DPI</value></data>
+  <data name="RazerHidDpiStagesEnabled.Header" xml:space="preserve"><value>Activer les paliers de DPI</value></data>
   <data name="RazerHidGameModeTitle.Text" xml:space="preserve"><value>Mode jeu</value></data>
   <data name="RazerHidGameModeDescription.Text" xml:space="preserve"><value>Lorsque cette option est activée, le micrologiciel du clavier bloque la touche Windows pour que les jeux ne perdent pas le focus.</value></data>
   <data name="RazerHidGameModeEnabled.Header" xml:space="preserve"><value>Activer</value></data>

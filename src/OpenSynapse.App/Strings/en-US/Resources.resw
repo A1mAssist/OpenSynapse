@@ -1682,6 +1682,7 @@
   <data name="Text_8FF04F66" xml:space="preserve"><value>Charging</value></data>
   <data name="Text_EC17E7E7" xml:space="preserve"><value>Not charging</value></data>
   <data name="RazerHidDpiStagesTitle.Text" xml:space="preserve"><value>DPI stages</value></data>
+  <data name="RazerHidDpiStagesEnabled.Header" xml:space="preserve"><value>Enable DPI stages</value></data>
   <data name="RazerHidGameModeTitle.Text" xml:space="preserve"><value>Game mode</value></data>
   <data name="RazerHidGameModeDescription.Text" xml:space="preserve"><value>When enabled, the keyboard firmware blocks the Windows key so games do not lose focus.</value></data>
   <data name="RazerHidGameModeEnabled.Header" xml:space="preserve"><value>Enable</value></data>

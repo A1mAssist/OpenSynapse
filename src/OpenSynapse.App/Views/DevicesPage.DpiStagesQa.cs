@@ -1,0 +1,308 @@
+#if DEBUG
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using OpenSynapse.App.ViewModels;
+using OpenSynapse.Core.Profiles;
+using OpenSynapse.Core.Storage;
+using OpenSynapse.Windows.Devices;
+using OpenSynapse.Windows.Protocols;
+
+namespace OpenSynapse.App.Views;
+
+public sealed partial class DevicesPage
+{
+    internal static async Task<FrameworkElement> CreateDpiStagesQaAsync()
+    {
+        var fixture = new DpiStagesQaFixture(0x00A6);
+        await fixture.OpenAsync();
+        var page = new DevicesPage();
+        var card = page.RazerHidDevicePanel.Children.OfType<Border>()
+            .Single(border => ReferenceEquals(border.Child, page.HidDpiStagesAutoApply));
+        page.RazerHidDevicePanel.Children.Remove(card);
+        // The real inputs stay intact; the isolated helper has no MainWindow lifetime.
+        var group = new StackPanel { Name = page.HidDpiStagesAutoApply.Name, Spacing = page.HidDpiStagesAutoApply.Spacing };
+        foreach (var child in page.HidDpiStagesAutoApply.Children.ToArray()[..^1])
+        {
+            page.HidDpiStagesAutoApply.Children.Remove(child);
+            group.Children.Add(child);
+        }
+        card.Child = group;
+        card.DataContext = fixture.Vm;
+        SettingAutoApply.Attach(group, new SettingApplyQueue(), () => fixture.Vm.KeyboardAutoApplyContext,
+            () => fixture.Vm.PrepareDpiStagesAutoApply(default));
+        var root = new StackPanel { Padding = new Thickness(24), Spacing = 16 };
+        root.Children.Add(new TextBlock { Text = "Razer Viper V2 Pro · DPI", FontSize = 24 });
+        root.Children.Add(card);
+        var status = new TextBlock { Text = "READY", TextWrapping = TextWrapping.Wrap };
+        AutomationProperties.SetAutomationId(status, "QaDpiResult");
+        root.Children.Add(status);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        root.Children.Add(buttons);
+        Button("QaDpiRead", "检查当前状态", () =>
+        {
+            Check(fixture.Vm.DpiStages.Count == fixture.Transport.Stages.Stages.Count, "UI/device stage count");
+            if (fixture.Vm.DpiStagesEnabled)
+            {
+                var inputs = DpiQaDescendants(group).OfType<NumberBox>().ToArray();
+                Check(inputs.Length == fixture.Vm.DpiStages.Count * 2, "all DPI inputs must be rendered");
+                for (var index = 0; index < inputs.Length; index++)
+                {
+                    var row = fixture.Vm.DpiStages[index / 2];
+                    Check(ReferenceEquals(inputs[index].DataContext, row) &&
+                        inputs[index].Value == (index % 2 == 0 ? row.X : row.Y), "rendered DPI input must match its row");
+                }
+            }
+            status.Text = $"STATE stages={fixture.Vm.DpiStages.Count} dpi={fixture.Transport.X}x{fixture.Transport.Y} writes={fixture.Transport.Writes}";
+            return Task.CompletedTask;
+        });
+        Button("QaDpiReopen", "重新打开", async () =>
+        {
+            await fixture.ReloadAsync();
+            card.DataContext = fixture.Vm;
+            status.Text = "REOPENED";
+        });
+        Button("QaDpiRegression", "运行回归", async () =>
+        {
+            status.Text = "RUNNING";
+            foreach (var pid in new ushort[] { 0x00A5, 0x00A6, 0x00D7 }) await VerifyDpiStagesAsync(pid);
+            status.Text = "PASS 00A5 / 00A6 / 00D7: enable, disable, persistence, profile isolation, rollback, retry";
+        });
+        Localized.RefreshTree(root);
+        return root;
+
+        void Button(string id, string text, Func<Task> action)
+        {
+            var button = new Button { Content = text, Style = (Style)Application.Current.Resources["SecondaryButtonStyle"] };
+            AutomationProperties.SetAutomationId(button, id);
+            button.Click += async (_, _) =>
+            {
+                button.IsEnabled = false;
+                try { await action(); }
+                catch (Exception error) { status.Text = "FAIL " + error; }
+                finally { button.IsEnabled = true; }
+            };
+            buttons.Children.Add(button);
+        }
+    }
+
+    private static async Task VerifyDpiStagesAsync(ushort pid)
+    {
+        var fixture = new DpiStagesQaFixture(pid);
+        await fixture.OpenAsync();
+        Check(fixture.Transport.Writes == 0 && fixture.Vm.PrepareDpiStagesAutoApply(default) is null, "opening must not write");
+        fixture.Vm.DpiStagesEnabled = true;
+        await ApplyAsync();
+        Check(fixture.Transport.Stages.Stages.Count == 5 && fixture.Transport.X == 400, "enable preserves current DPI");
+        fixture.Vm.DpiStages[2].X = 1750;
+        fixture.Vm.DpiStages[2].Y = 1850;
+        fixture.Vm.ActiveDpiStage = 3;
+        await ApplyAsync();
+        fixture.Vm.DpiStagesEnabled = false;
+        await ApplyAsync();
+        Check(fixture.Transport.Stages.Stages.Count == 1 && fixture.Transport.X == 1750 && fixture.Transport.Y == 1850, "disable preserves active DPI");
+        await fixture.ReloadAsync();
+        Check(!fixture.Vm.DpiStagesEnabled, "disabled mode persists");
+        fixture.Vm.DpiStagesEnabled = true;
+        await ApplyAsync();
+        Check(fixture.Vm.ActiveDpiStage == 3 && fixture.Vm.DpiStages[2].X == 1750 && fixture.Vm.DpiStages[2].Y == 1850,
+            "reopening restores custom table and active stage");
+        fixture.Vm.DpiStagesEnabled = false;
+        await ApplyAsync();
+        fixture.Vm.DpiX = 2100;
+        fixture.Vm.DpiY = 2200;
+        Check(await fixture.Vm.PrepareDpiAutoApply(default)!() is null, "single-stage live DPI apply");
+        Check(fixture.Transport.Stages.Stages.Single().X == 2100 && fixture.Saved.Stages.Single().X == 2100, "single-stage replay keeps new DPI");
+        await fixture.ReloadAsync();
+        fixture.Vm.DpiStagesEnabled = true;
+        await ApplyAsync();
+        Check(fixture.Vm.ActiveDpiStage == 3 && fixture.Vm.DpiStages[2].X == 2100 && fixture.Vm.DpiStages[1].X == 800,
+            "enable keeps edited live DPI and other saved stages");
+
+        fixture.FailSave = true;
+        fixture.Vm.DpiStagesEnabled = false;
+        Check(await fixture.Vm.PrepareDpiStagesAutoApply(default)!() is not null, "save failure reported");
+        Check(fixture.Vm.DpiStagesEnabled && fixture.Transport.Stages.Stages.Count == 5 && fixture.Saved.Stages.Count == 5, "save failure rollback");
+        fixture.FailSave = false;
+        foreach (var failure in new[] { "stage-write", "stage-readback", "live-write", "live-readback" })
+        {
+            fixture.Transport.FailNext = failure;
+            fixture.Vm.DpiStagesEnabled = false;
+            var retry = fixture.Vm.PrepareDpiStagesAutoApply(default)!;
+            Check(await retry() is not null, failure + " reported");
+            Check(fixture.Vm.DpiStagesEnabled && fixture.Transport.Stages.Stages.Count == 5 &&
+                fixture.Transport.X == 2100 && fixture.Saved.Stages.Count == 5, failure + " rollback");
+            Check(await retry() is null && !fixture.Vm.DpiStagesEnabled, failure + " retry");
+            fixture.Vm.DpiStagesEnabled = true;
+            await ApplyAsync();
+        }
+
+        fixture.Vm.DpiStagesEnabled = false;
+        await ApplyAsync();
+        fixture.Vm.DpiStagesEnabled = true;
+        await ApplyAsync();
+        fixture.Vm.DpiStages[0].X = 2100;
+        fixture.Vm.DpiStages[0].Y = 2200;
+        await ApplyAsync();
+        fixture.Vm.DpiStagesEnabled = false;
+        await ApplyAsync();
+        await fixture.ReloadAsync();
+        fixture.Vm.DpiStagesEnabled = true;
+        Check(fixture.Vm.ActiveDpiStage == 3, "duplicate sensitivity must preserve the remembered active stage");
+        await ApplyAsync();
+        fixture.Vm.DpiStagesEnabled = false;
+        await ApplyAsync();
+        fixture.Vm.DpiStagesEnabled = true;
+        var pending = fixture.Vm.PrepareDpiStagesAutoApply(default)!;
+        var writes = fixture.Transport.Writes;
+        fixture.Document = ProfileDocument.CreateDefault();
+        Check(await pending() is not null && fixture.Transport.Writes == writes, "queued edit must not cross profiles");
+        await fixture.OpenAsync();
+        fixture.Vm.DpiStagesEnabled = true;
+        Check(fixture.Vm.DpiStages[2].X == 1600, "new profile must not inherit another profile's remembered stages");
+        fixture.FailSave = true;
+        fixture.FailRollback = true;
+        Check(await fixture.Vm.PrepareDpiStagesAutoApply(default)!() is not null &&
+            fixture.Vm.RequiresRescan && !fixture.Vm.CanToggleDpiStages && !fixture.Vm.CanWriteDpiStages,
+            "failed rollback must require a fresh device read");
+        await fixture.Vm.DisposeAsync();
+
+        async Task ApplyAsync() => Check(await fixture.Vm.PrepareDpiStagesAutoApply(default)!() is null, "stage apply");
+    }
+
+    private static void Check(bool condition, string message)
+    {
+        if (!condition) throw new InvalidOperationException(message);
+    }
+
+    private static IEnumerable<DependencyObject> DpiQaDescendants(DependencyObject root)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            yield return child;
+            foreach (var descendant in DpiQaDescendants(child)) yield return descendant;
+        }
+    }
+
+    private sealed class DpiStagesQaFixture(ushort pid)
+    {
+        internal readonly DpiStagesQaTransport Transport = new();
+        private readonly ProfileStore _store = new(AppDataPaths.Combine($"dpi-qa-{Guid.NewGuid():N}.json"));
+        internal ProfileDocument Document = ProfileDocument.CreateDefault();
+        internal RazerHidDeviceViewModel Vm = null!;
+        internal bool FailSave;
+        internal bool FailRollback;
+        internal ViperDpiStagesProfile Saved => Document.Profiles[Document.ActiveProfileName].Devices.Values.Single().Viper.DpiStages!;
+
+        internal async Task OpenAsync()
+        {
+            if (Vm is not null) await Vm.DisposeAsync();
+            var service = new RazerHidDeviceService(RazerHidDeviceCatalog.BuiltIn, Transport);
+            var connection = new RazerHidDeviceConnection(RazerHidDeviceCatalog.BuiltIn.Find(0x1532, pid)!,
+                "qa-only", "dpi-qa", RazerHidEndpointState.Resolved,
+                new HashSet<RazerHidBackendCapability> { RazerHidBackendCapability.DpiRead, RazerHidBackendCapability.DpiWrite,
+                    RazerHidBackendCapability.DpiStagesRead, RazerHidBackendCapability.DpiStagesWrite },
+                new Dictionary<RazerHidLedZone, RazerHidLightingZoneCapabilities>(), null);
+            Vm = new RazerHidDeviceViewModel(service, connection,
+                getActiveProfile: () => Document.Profiles[Document.ActiveProfileName], getProfileDocument: () => Document,
+                saveProfileAsync: async token =>
+                {
+                    if (FailSave)
+                    {
+                        if (FailRollback) Transport.FailNext = "stage-write";
+                        return false;
+                    }
+                    await _store.SaveAsync(Document, token);
+                    return true;
+                });
+            await Vm.LoadBasicStateAsync();
+            await Vm.LoadDpiStagesAsync();
+            Check(Vm.CanToggleDpiStages, "DPI toggle unavailable: " + Vm.ErrorText);
+        }
+
+        internal async Task ReloadAsync()
+        {
+            Document = await _store.LoadAsync();
+            await OpenAsync();
+        }
+    }
+
+    private sealed class DpiStagesQaTransport : IRazerFeatureTransport
+    {
+        internal RazerHidDpiStages Stages = new(1, [new(1, 400, 400)]);
+        internal int X = 400, Y = 400, Writes;
+        internal string? FailNext;
+        public Task<byte[]> QueryAsync(string devicePath, byte transactionId, byte dataSize, byte commandClass,
+            byte commandId, ReadOnlyMemory<byte> arguments, TimeSpan deviceWait, CancellationToken cancellationToken,
+            bool allowRemainingPacketsMismatch = false) => throw new InvalidOperationException("QA cannot access hardware.");
+
+        public Task<byte[]> QueryPreparedAsync(string devicePath, ReadOnlyMemory<byte> request, TimeSpan deviceWait,
+            CancellationToken cancellationToken, bool allowRemainingPacketsMismatch = false)
+        {
+            var response = request.ToArray();
+            var args = response.AsSpan(RazerFeatureReport.ArgumentsOffset);
+            if (response[7] == 0x05 && response[8] == 0x84) args[0] = 1;
+            else if (response[7] == 0x04)
+            {
+                switch (response[8])
+                {
+                    case 0x06:
+                        Writes++;
+                        if (Consume("stage-write")) throw new RazerDeviceTimeoutException("QA stage timeout", retryableBusy: false);
+                        if (!Consume("stage-readback"))
+                        {
+                            var rows = new RazerHidDpiStage[args[2]];
+                            for (var i = 0; i < rows.Length; i++)
+                            {
+                                var offset = 3 + i * 7;
+                                rows[i] = new(args[offset], (args[offset + 1] << 8) | args[offset + 2],
+                                    (args[offset + 3] << 8) | args[offset + 4], (args[offset + 5] << 8) | args[offset + 6]);
+                            }
+                            Stages = new(args[1], rows);
+                        }
+                        break;
+                    case 0x86:
+                        args[1] = Stages.ActiveStage;
+                        args[2] = (byte)Stages.Stages.Count;
+                        for (var i = 0; i < Stages.Stages.Count; i++)
+                        {
+                            var stage = Stages.Stages[i];
+                            var offset = 3 + i * 7;
+                            args[offset] = stage.Number;
+                            Put(args, offset + 1, stage.X); Put(args, offset + 3, stage.Y); Put(args, offset + 5, stage.Z);
+                        }
+                        break;
+                    case 0x05:
+                        Writes++;
+                        if (Consume("live-write")) throw new RazerDeviceTimeoutException("QA live DPI timeout", retryableBusy: false);
+                        X = (args[1] << 8) | args[2]; Y = (args[3] << 8) | args[4];
+                        if (Consume("live-readback")) X += 50;
+                        break;
+                    case 0x85:
+                        Put(args, 1, X); Put(args, 3, Y);
+                        break;
+                    default: throw new InvalidOperationException($"Unexpected QA DPI command {response[8]:X2}");
+                }
+            }
+            else throw new InvalidOperationException($"Unexpected QA command {response[7]:X2}:{response[8]:X2}");
+            response[1] = 0x02;
+            response[89] = RazerFeatureReport.CalculateCrc(response);
+            return Task.FromResult(response);
+        }
+
+        private bool Consume(string failure)
+        {
+            if (FailNext != failure) return false;
+            FailNext = null;
+            return true;
+        }
+
+        private static void Put(Span<byte> data, int offset, int value)
+        {
+            data[offset] = (byte)(value >> 8); data[offset + 1] = (byte)value;
+        }
+    }
+}
+#endif

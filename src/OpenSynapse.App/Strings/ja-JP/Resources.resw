@@ -1672,6 +1672,7 @@
   <data name="Text_8FF04F66" xml:space="preserve"><value>充電中</value></data>
   <data name="Text_EC17E7E7" xml:space="preserve"><value>充電していません</value></data>
   <data name="RazerHidDpiStagesTitle.Text" xml:space="preserve"><value>DPI ステージ</value></data>
+  <data name="RazerHidDpiStagesEnabled.Header" xml:space="preserve"><value>DPI ステージを有効にする</value></data>
   <data name="RazerHidGameModeTitle.Text" xml:space="preserve"><value>ゲーム モード</value></data>
   <data name="RazerHidGameModeDescription.Text" xml:space="preserve"><value>有効にすると、キーボードのファームウェアが Windows キーをブロックし、ゲームのフォーカスが失われないようにします。</value></data>
   <data name="RazerHidGameModeEnabled.Header" xml:space="preserve"><value>有効にする</value></data>

@@ -514,9 +514,14 @@ public sealed class ViperDpiStagesProfile
 {
     public byte ActiveStage { get; set; }
     public List<ViperDpiStageProfile> Stages { get; set; } = [];
+    public byte RememberedActiveStage { get; set; }
+    public List<ViperDpiStageProfile> RememberedStages { get; set; } = [];
 
-    internal void ApplySafeDefaults() =>
+    internal void ApplySafeDefaults()
+    {
         Stages = Stages?.Where(stage => stage is not null).ToList() ?? [];
+        RememberedStages = RememberedStages?.Where(stage => stage is not null).Take(5).ToList() ?? [];
+    }
 
     internal ViperDpiStagesProfile Clone()
     {
@@ -525,6 +530,8 @@ public sealed class ViperDpiStagesProfile
         {
             ActiveStage = ActiveStage,
             Stages = Stages.Select(stage => stage.Clone()).ToList(),
+            RememberedActiveStage = RememberedActiveStage,
+            RememberedStages = RememberedStages.Select(stage => stage.Clone()).ToList(),
         };
     }
 }
