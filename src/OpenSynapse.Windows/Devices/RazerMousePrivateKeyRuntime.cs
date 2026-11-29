@@ -28,7 +28,8 @@ internal sealed class RazerMousePrivateKeyRuntime
     // without turning every refresh into a query.
     private static readonly TimeSpan RecheckInterval = TimeSpan.FromSeconds(30);
 
-    private readonly RazerFeatureTransport _transport = new();
+    private readonly IRazerFeatureTransport _transport;
+    private readonly Func<CancellationToken, Task<IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor>>> _findInterfaces;
     private readonly Action<string>? _log;
     private readonly object _gate = new();
     private readonly CancellationTokenSource _lifetime = new();
@@ -43,13 +44,22 @@ internal sealed class RazerMousePrivateKeyRuntime
     private readonly Dictionary<ushort, DateTime> _verifiedAt = [];
     // The mode pair is not uniform across mice: legacy firmware answers 00:84/00:04,
     // every rzDevice30 mouse answers 01:82/01:02. Probe once, then keep the winner.
-    private readonly Dictionary<ushort, bool> _protocol25Modes = [];
+    private readonly Dictionary<ushort, (bool Protocol25, byte Transaction)> _modeFrames = [];
+    private readonly HashSet<ushort> _unreadableModes = [];
     // The last full set of pids that need driver mode, so a retry cannot drop the
     // devices a concurrent caller already armed.
     private HashSet<ushort> _wanted = [];
     private bool _retrying;
 
-    internal RazerMousePrivateKeyRuntime(Action<string>? log = null) => _log = log;
+    internal RazerMousePrivateKeyRuntime(
+        Action<string>? log = null,
+        IRazerFeatureTransport? transport = null,
+        Func<CancellationToken, Task<IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor>>>? findInterfaces = null)
+    {
+        _log = log;
+        _transport = transport ?? new RazerFeatureTransport();
+        _findInterfaces = findInterfaces ?? (token => WindowsHidDiscovery.FindVendorInterfacesAsync(RazerVendorId, token));
+    }
 
     internal enum DeviceModeAction
     {
@@ -79,11 +89,16 @@ internal sealed class RazerMousePrivateKeyRuntime
         await _syncGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            lock (_gate)
+            {
+                _wanted = [..wanted];
+            }
             await SyncCoreAsync(wanted, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
             _syncGate.Release();
+            EnsureRetry();
         }
     }
 
@@ -206,11 +221,6 @@ internal sealed class RazerMousePrivateKeyRuntime
             }
         }
 
-        lock (_gate)
-        {
-            _wanted = [..wanted];
-        }
-        EnsureRetry();
     }
 
     /// <summary>
@@ -222,7 +232,7 @@ internal sealed class RazerMousePrivateKeyRuntime
     {
         lock (_gate)
         {
-            if (_retrying || !NeedsRetry(_wanted, _applied))
+            if (_lifetime.IsCancellationRequested || _retrying || !NeedsRetry(_wanted, _applied))
             {
                 return;
             }
@@ -242,16 +252,26 @@ internal sealed class RazerMousePrivateKeyRuntime
                 // Slow down once an unattended dongle stays silent: the switch
                 // itself is cheap, a failed probe is not.
                 delay = TimeSpan.FromSeconds(Math.Min(delay.TotalSeconds * 2, 30));
-                HashSet<ushort> wanted;
-                lock (_gate)
+                await _syncGate.WaitAsync(_lifetime.Token).ConfigureAwait(false);
+                try
                 {
-                    if (!NeedsRetry(_wanted, _applied))
+                    HashSet<ushort> wanted;
+                    lock (_gate)
                     {
-                        return;
+                        if (!NeedsRetry(_wanted, _applied))
+                        {
+                            return;
+                        }
+                        wanted = [.._wanted];
                     }
-                    wanted = [.._wanted];
+                    // Read the desired set after acquiring the gate; a deleted binding
+                    // must not be rearmed by a retry queued before its removal.
+                    await SyncCoreAsync(wanted, _lifetime.Token).ConfigureAwait(false);
                 }
-                await SyncAsync(wanted, _lifetime.Token).ConfigureAwait(false);
+                finally
+                {
+                    _syncGate.Release();
+                }
             }
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
@@ -263,6 +283,7 @@ internal sealed class RazerMousePrivateKeyRuntime
             {
                 _retrying = false;
             }
+            EnsureRetry();
         }
     }
 
@@ -435,22 +456,24 @@ internal sealed class RazerMousePrivateKeyRuntime
     private async Task<byte?> ReadModeAsync(ushort productId, CancellationToken cancellationToken)
     {
         var definition = RazerHidDeviceCatalog.BuiltIn.Find(RazerVendorId, productId);
-        bool? cached = null;
+        (bool Protocol25, byte Transaction)? cached = null;
         lock (_gate)
         {
-            if (_protocol25Modes.TryGetValue(productId, out var known))
+            if (_modeFrames.TryGetValue(productId, out var known))
             {
                 cached = known;
             }
         }
 
-        foreach (var protocol25 in Dialects(cached))
+        var declared = definition is null ? DefaultModeTransaction
+            : RazerHidStandardProtocol.GetDeviceMode(definition).Report[2];
+        foreach (var frame in DeviceModeProbes(declared, cached))
         {
             byte[]? response;
             try
             {
                 response = await ReadModeCoreAsync(
-                        productId, definition, protocol25, cancellationToken)
+                        productId, frame, cancellationToken)
                     .ConfigureAwait(false);
             }
             catch (InvalidDataException)
@@ -464,11 +487,21 @@ internal sealed class RazerMousePrivateKeyRuntime
 
             lock (_gate)
             {
-                _protocol25Modes[productId] = protocol25;
+                _modeFrames[productId] = frame;
+                _unreadableModes.Remove(productId);
             }
             return mode;
         }
 
+        bool firstFailure;
+        lock (_gate)
+        {
+            firstFailure = _unreadableModes.Add(productId);
+        }
+        if (firstFailure)
+        {
+            _log?.Invoke($"1532:{productId:X4} device mode unreadable; private-key arming will retry");
+        }
         return null;
     }
 
@@ -487,13 +520,12 @@ internal sealed class RazerMousePrivateKeyRuntime
             return true;
         }
 
-        var definition = RazerHidDeviceCatalog.BuiltIn.Find(RazerVendorId, productId);
-        bool protocol25;
+        (bool Protocol25, byte Transaction) frame;
         lock (_gate)
         {
-            protocol25 = _protocol25Modes.GetValueOrDefault(productId);
+            frame = _modeFrames[productId];
         }
-        await SendModeAsync(productId, definition, protocol25, mode, cancellationToken)
+        await SendModeAsync(productId, frame, mode, cancellationToken)
             .ConfigureAwait(false);
 
         var readback = await ReadModeAsync(productId, cancellationToken).ConfigureAwait(false);
@@ -507,16 +539,16 @@ internal sealed class RazerMousePrivateKeyRuntime
         bool retry;
         lock (_gate)
         {
-            retry = _protocol25Modes.TryGetValue(productId, out var identified) &&
-                identified != protocol25;
+            retry = _modeFrames.TryGetValue(productId, out var identified) &&
+                identified != frame;
             if (retry)
             {
-                protocol25 = identified;
+                frame = identified;
             }
         }
         if (retry)
         {
-            await SendModeAsync(productId, definition, protocol25, mode, cancellationToken)
+            await SendModeAsync(productId, frame, mode, cancellationToken)
                 .ConfigureAwait(false);
             readback = await ReadModeAsync(productId, cancellationToken).ConfigureAwait(false);
             if (readback == mode)
@@ -533,13 +565,10 @@ internal sealed class RazerMousePrivateKeyRuntime
 
     private async Task<byte[]?> ReadModeCoreAsync(
         ushort productId,
-        RazerHidDeviceDefinition? definition,
-        bool protocol25,
+        (bool Protocol25, byte Transaction) frame,
         CancellationToken cancellationToken)
     {
-        var report = definition is null
-            ? RazerHidStandardProtocol.GetDeviceMode(DefaultModeTransaction, protocol25).Report
-            : RazerHidStandardProtocol.GetDeviceMode(definition, protocol25).Report;
+        var report = RazerHidStandardProtocol.GetDeviceMode(frame.Transaction, frame.Protocol25).Report;
         return await ExchangeAsync(
                 productId,
                 report[6],
@@ -553,14 +582,11 @@ internal sealed class RazerMousePrivateKeyRuntime
 
     private async Task SendModeAsync(
         ushort productId,
-        RazerHidDeviceDefinition? definition,
-        bool protocol25,
+        (bool Protocol25, byte Transaction) frame,
         byte mode,
         CancellationToken cancellationToken)
     {
-        var report = definition is null
-            ? RazerHidStandardProtocol.SetDeviceMode(DefaultModeTransaction, mode, protocol25).Report
-            : RazerHidStandardProtocol.SetDeviceMode(definition, mode, protocol25).Report;
+        var report = RazerHidStandardProtocol.SetDeviceMode(frame.Transaction, mode, frame.Protocol25).Report;
         // Synapse treats a driver-mode timeout as success; the caller's read-back decides.
         try
         {
@@ -579,17 +605,25 @@ internal sealed class RazerMousePrivateKeyRuntime
         }
     }
 
-    private static IEnumerable<bool> Dialects(bool? cached)
+    internal static IEnumerable<(bool Protocol25, byte Transaction)> DeviceModeProbes(
+        byte declared, (bool Protocol25, byte Transaction)? cached = null)
     {
         if (cached is { } known)
         {
             yield return known;
-            yield return !known;
-            yield break;
         }
 
-        yield return false;
-        yield return true;
+        foreach (var protocol25 in new[] { false, true })
+        {
+            // 009C declares FF but the vendor's protocol-25 path uses rolling
+            // transactions. A failed wildcard read must also try that path.
+            foreach (var transaction in declared == 0xFF
+                         ? new byte[] { declared, DefaultModeTransaction } : new[] { declared })
+            {
+                var frame = (protocol25, transaction);
+                if (frame != cached) yield return frame;
+            }
+        }
     }
 
     private static bool TryParseDeviceMode(byte[]? response, out byte mode)
@@ -690,8 +724,7 @@ internal sealed class RazerMousePrivateKeyRuntime
             }
         }
 
-        var interfaces = await WindowsHidDiscovery
-            .FindVendorInterfacesAsync(RazerVendorId, cancellationToken).ConfigureAwait(false);
+        var interfaces = await _findInterfaces(cancellationToken).ConfigureAwait(false);
         return interfaces
             .Where(item => item.ProductId == productId &&
                 item.FeatureReportByteLength == RazerFeatureReport.Length &&
