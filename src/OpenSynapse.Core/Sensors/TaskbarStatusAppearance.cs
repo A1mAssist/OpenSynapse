@@ -20,8 +20,8 @@ public sealed record TaskbarStatusAppearance
     };
 
     public uint ResolveTextColor(bool dark) => ParseColor(TextColor) ?? (dark ? 0xFFFFFFu : 0x010101u);
-    public uint ResolveAccentColor(bool dark) => ParseColor(AccentColor) ?? (dark ? 0x44D62Cu : 0x257F17u);
-    public uint ResolveChargingColor() => ParseColor(AccentColor) ?? 0x44D62Cu;
+    public uint ResolveAccentColor(bool dark) => ParseColor(AccentColor) ?? (dark ? 0x44D62Cu : 0x1B5E20u);
+    public uint ResolveChargingColor(bool dark = true) => ParseColor(AccentColor) ?? (dark ? 0x44D62Cu : 0x1B5E20u);
 
     public uint ResolveAccentBackground(bool dark)
     {

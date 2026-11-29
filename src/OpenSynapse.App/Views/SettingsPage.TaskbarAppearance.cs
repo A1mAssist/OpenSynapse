@@ -129,7 +129,7 @@ public sealed partial class SettingsPage
         TaskbarPreviewBolt.Width = 7 * scale;
         TaskbarPreviewBolt.Height = 12 * scale;
         TaskbarPreviewBolt.Margin = new Thickness(3 * scale, 0, 0, 0);
-        TaskbarPreviewBoltShape.Fill = Brush(appearance.ResolveChargingColor());
+        TaskbarPreviewBoltShape.Fill = Brush(appearance.ResolveChargingColor(dark));
     }
 
     private static Color ColorFromRgb(uint rgb) =>

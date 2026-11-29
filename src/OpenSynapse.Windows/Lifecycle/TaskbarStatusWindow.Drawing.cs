@@ -292,7 +292,7 @@ public sealed partial class TaskbarStatusWindow
                 // A vertical taskbar is too narrow for the inline bolt; use the
                 // same green as the bolt so charging still reads at a glance.
                 SetTextColor(dc, battery.IsCharging == true
-                    ? ToColorRef(_appearance.ResolveChargingColor())
+                    ? ToColorRef(_appearance.ResolveChargingColor(_themeDark))
                     : primary);
                 var textRect = new Rect
                 {
@@ -374,7 +374,7 @@ public sealed partial class TaskbarStatusWindow
             new Point { X = (int)(x + width * 0.95), Y = (int)(top + boltHeight * 0.40) },
             new Point { X = (int)(x + width * 0.60), Y = (int)(top + boltHeight * 0.40) },
         };
-        var brush = CreateSolidBrush(ToColorRef(_appearance.ResolveChargingColor()));
+        var brush = CreateSolidBrush(ToColorRef(_appearance.ResolveChargingColor(_themeDark)));
         var previousBrush = SelectObject(dc, brush);
         var previousPen = SelectObject(dc, GetStockObject(NullPen));
         try
