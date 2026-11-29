@@ -38,7 +38,7 @@ public sealed partial class MainViewModel
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
-                // The card stays batteryless until the next page visit or discovery change.
+                // A later discovery or taskbar retry can fill the missing value.
             }
             catch (Exception exception) when (IsExpectedRuntimeException(exception) || exception is TimeoutException)
             {

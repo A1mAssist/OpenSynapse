@@ -14,7 +14,8 @@ public sealed partial class MainWindow
         try
         {
             await _viewModel.Refresh.RefreshDevicesAsync(launchRefresh.Token);
-            return true;
+            // The workspace handles cancellation internally; a timed-out scan is still incomplete.
+            return !launchRefresh.IsCancellationRequested;
         }
         catch (OperationCanceledException) when (!_lifetime.IsCancellationRequested)
         {

@@ -4,6 +4,7 @@ using OpenSynapse.App.ViewModels;
 using OpenSynapse.Core.Diagnostics;
 using OpenSynapse.Core.Sensors;
 using OpenSynapse.Core.Storage;
+using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Lifecycle;
 
 namespace OpenSynapse.App;
@@ -13,6 +14,9 @@ internal sealed class TaskbarStatusPresenter : IDisposable
     private static readonly TimeSpan UiRefreshInterval = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan BatteryReadInterval = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan EmptyGrace = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan StartupDiscoveryRetryInterval = TimeSpan.FromSeconds(30);
+    private readonly DateTimeOffset _startupRecoveryUntil = DateTimeOffset.UtcNow.AddMinutes(2);
+    private DateTimeOffset _lastDiscoveryRetryAt = DateTimeOffset.UtcNow;
     private readonly MainViewModel _viewModel;
     private readonly AppBehaviorSettings _settings;
     private readonly LocalDiagnosticLog _diagnosticLog;
@@ -127,6 +131,7 @@ internal sealed class TaskbarStatusPresenter : IDisposable
             .ToArray();
         var selected = TaskbarStatusPolicy.SelectBatteries(
             available, _settings.TaskbarBatteryDisplay);
+        RetryStartupDiscoveryIfDue(selected.Count);
         RequestBatteryReadIfDue();
 
         if (selected.Count == 0)
@@ -228,6 +233,22 @@ internal sealed class TaskbarStatusPresenter : IDisposable
         _ = ReadBatteriesAsync(cancellation);
     }
 
+    private void RetryStartupDiscoveryIfDue(int selectedCount)
+    {
+        var expectedCount = _settings.TaskbarBatteryDisplay.Count == 0
+            ? 1 : Math.Min(_settings.TaskbarBatteryDisplay.Count, TaskbarStatusPolicy.MaximumBatteryCount);
+        var now = DateTimeOffset.UtcNow;
+        if (selectedCount >= expectedCount || now >= _startupRecoveryUntil ||
+            now - _lastDiscoveryRetryAt < StartupDiscoveryRetryInterval ||
+            !_viewModel.Refresh.IsDisplayAvailable) return;
+
+        // Login can precede USB/Bluetooth readiness without a later device notification.
+        _lastDiscoveryRetryAt = now;
+        WindowsHidDiscovery.InvalidateInterfaceCache();
+        _viewModel.RazerHid.InvalidateUnresolvedEndpointCache();
+        _viewModel.Refresh.RequestDeviceRefresh("taskbar-startup-battery");
+    }
+
     private void SetTimerInterval(TimeSpan interval)
     {
         if (_timer is not null && _timer.Interval != interval)
@@ -238,10 +259,14 @@ internal sealed class TaskbarStatusPresenter : IDisposable
 
     private async Task ReadBatteriesAsync(CancellationTokenSource cancellation)
     {
+        var token = cancellation.Token;
         try
         {
-            var readings = await _viewModel.Tray.ReadBatteriesAsync(cancellation.Token);
-            if (cancellation.IsCancellationRequested || _disposed) return;
+            // Also retry missing BLE values, using the existing selected-session/busy guards.
+            await _viewModel.PrimeDeviceBatteriesAsync(token);
+            token.ThrowIfCancellationRequested();
+            var readings = await _viewModel.Tray.ReadBatteriesAsync(token);
+            if (token.IsCancellationRequested || _disposed) return;
             // Keep the last good value per device. A failed or sleeping device
             // must not blank the strip until the device actually disappears.
             foreach (var reading in readings)
@@ -264,6 +289,7 @@ internal sealed class TaskbarStatusPresenter : IDisposable
             if (ReferenceEquals(_batteryReadCancellation, cancellation))
             {
                 _batteryReadCancellation = null;
+                _lastBatteryReadAt = DateTimeOffset.UtcNow;
                 cancellation.Dispose();
                 if (!_disposed && _enabled)
                 {

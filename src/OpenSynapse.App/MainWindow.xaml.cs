@@ -464,7 +464,9 @@ public sealed partial class MainWindow : Window
             SetLaunchProgress(3, scanned ? 85 : 70);
             if (!scanned)
             {
-                _viewModel.Refresh.RequestDeviceRefresh();
+                WindowsHidDiscovery.InvalidateInterfaceCache();
+                _viewModel.RazerHid.InvalidateUnresolvedEndpointCache();
+                _viewModel.Refresh.RequestDeviceRefresh("startup-incomplete");
             }
             // The devices page may stay unloaded for the whole tray session; prime the
             // battery fields here so cards already have values when the window opens.

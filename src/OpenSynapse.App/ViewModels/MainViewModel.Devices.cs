@@ -106,10 +106,8 @@ public sealed partial class MainViewModel
     private bool _batteryPrimeRequested;
 
     /// <summary>
-    /// The cards read every source that already has no percentage: RazerHid, BLE,
-    /// AudioAW BLE, headsets, BlackShark and standalone keyboards. The page calls this
-    /// again when it is shown or a device collection changes, so discovery races cannot
-    /// leave a card permanently batteryless. Failures keep the last value.
+    /// Fills missing battery values at startup, on discovery changes, and on taskbar
+    /// retries. Concurrent requests are merged and active detail sessions are skipped.
     /// </summary>
     internal async Task PrimeDeviceBatteriesAsync(CancellationToken cancellationToken)
     {

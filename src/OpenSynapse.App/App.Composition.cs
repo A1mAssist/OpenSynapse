@@ -25,6 +25,7 @@ public partial class App
     {
         AppStrings.Enable();
 #if DEBUG
+        if (TryLaunchTaskbarStartupQa()) return;
         if (TryLaunchProfileSwitchQa()) return;
         if (TryLaunchPresetPerformanceQa()) return;
         if (TryLaunchMappingReviewQa()) return;
