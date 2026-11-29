@@ -76,6 +76,7 @@ public sealed partial class RazerAwBleHeadsetViewModel
         if (chromaEffect is { } chromaState)
         {
             ApplyChromaState(chromaState);
+            any |= ChromaEffectVisibility == Visibility.Visible;
         }
         else
         {

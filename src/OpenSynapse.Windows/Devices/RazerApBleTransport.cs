@@ -1,4 +1,4 @@
-using System.Threading.Channels;
+using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Protocols;
 using Windows.Devices.Bluetooth;
 using Windows.Devices.Bluetooth.GenericAttributeProfile;
@@ -35,36 +35,36 @@ public static class RazerApBleDiscovery
 
                 var services = await bluetooth.GetGattServicesAsync(BluetoothCacheMode.Uncached)
                     .AsTask(cancellationToken).ConfigureAwait(false);
-                if (services.Status != GattCommunicationStatus.Success)
+                try
                 {
-                    continue;
+                    if (services.Status != GattCommunicationStatus.Success)
+                    {
+                        continue;
+                    }
+                    foreach (var service in services.Services)
+                    {
+                        var productId = ResolveProductId(service.DeviceId, item.Name);
+                        var candidate = new RazerBleDevice(bluetooth.DeviceId, item.Name, productId);
+                        if (!await HasKnownLayoutAsync(candidate, service, cancellationToken).ConfigureAwait(false))
+                        {
+                            continue;
+                        }
+
+                        var name = RazerHeadsetAudioService.Products.TryGetValue(productId, out var known)
+                            ? known
+                            : item.Name;
+                        devices.TryAdd(
+                            bluetooth.DeviceId,
+                            new RazerBleDevice(bluetooth.DeviceId, name, productId));
+                        break;
+                    }
                 }
-
-                var productId = (ushort)0;
-                foreach (var service in services.Services)
+                finally
                 {
-                    productId = RazerBleDevice.ParseProductId(service.DeviceId);
-                    if (productId == 0)
+                    foreach (var service in services.Services)
                     {
-                        productId = LookupProductId(item.Name);
+                        service.Dispose();
                     }
-                    if (RazerHeadsetChannelCatalog.IsKnown(productId) &&
-                        RazerHeadsetChannelCatalog.Resolve(productId) != RazerHeadsetChannel.ApBle)
-                    {
-                        continue;
-                    }
-                    if (!await HasKnownLayoutAsync(service, cancellationToken).ConfigureAwait(false))
-                    {
-                        continue;
-                    }
-
-                    var name = RazerHeadsetAudioService.Products.TryGetValue(productId, out var known)
-                        ? known
-                        : item.Name;
-                    devices.TryAdd(
-                        bluetooth.DeviceId,
-                        new RazerBleDevice(bluetooth.DeviceId, name, productId));
-                    break;
                 }
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
@@ -85,7 +85,7 @@ public static class RazerApBleDiscovery
     private static readonly string[] AudioKeywords =
     [
         "BlackShark", "Kraken", "Barracuda", "Hammerhead", "Leviathan", "Nommo",
-        "Nari", "Thresher", "Kaira", "Opus", "Electra", "Mako", "Seiren", "Headset",
+        "Nari", "Thresher", "Kaira", "Opus", "Anzu", "Electra", "Mako", "Seiren", "Headset",
         // CTKD names from the iOS BLEDeviceManifest (e.g. RZR HHV30A6200).
         "RZR", "HHV3", "BCV2P",
     ];
@@ -100,10 +100,17 @@ public static class RazerApBleDiscovery
             .DefaultIfEmpty((ushort)0)
             .First();
 
+    internal static ushort ResolveProductId(string id, string name)
+    {
+        var productId = RazerAwBleDiscovery.ResolveProductId(id, name);
+        return productId != 0 ? productId : LookupProductId(name);
+    }
+
     private static string WithoutVendor(string product) =>
         product.StartsWith("Razer ", StringComparison.OrdinalIgnoreCase) ? product[6..] : product;
 
     private static async Task<bool> HasKnownLayoutAsync(
+        RazerBleDevice device,
         GattDeviceService service,
         CancellationToken cancellationToken)
     {
@@ -114,10 +121,20 @@ public static class RazerApBleDiscovery
             return false;
         }
 
-        var uuids = result.Characteristics.Select(characteristic => characteristic.Uuid).ToHashSet();
-        return RazerApBleProtocol.GattLayouts.Any(layout =>
-            uuids.Contains(layout.Write) && uuids.Contains(layout.Notify));
+        return AcceptsLayout(device, result.Characteristics.Select(
+            characteristic => (characteristic.Uuid, characteristic.CharacteristicProperties)));
     }
+
+    internal static bool AcceptsLayout(
+        RazerBleDevice device,
+        IEnumerable<(Guid Uuid, GattCharacteristicProperties Properties)> characteristics) =>
+        LooksLikeRazerAudio(device.Name) &&
+        !WindowsBluetoothDiscovery.IsAwAudioDevice(device) &&
+        device.ProductId != RazerLaylaProtocol.ProductId &&
+        RazerHidDeviceCatalog.BuiltIn.Find(RazerHidDeviceDefinition.VendorId,
+            RazerProductAliases.Canonical(device.ProductId))?.Category != DeviceCategory.Mouse &&
+        // A model's default USB/HID channel does not rule out its BLE audio endpoint.
+        WindowsRazerApBleTransport.SelectLayout(characteristics) is not null;
 }
 
 internal interface IRazerApBleTransport : IDisposable
@@ -133,27 +150,21 @@ public sealed class WindowsRazerApBleTransport : IRazerApBleTransport
     private readonly GattDeviceService _service;
     private readonly GattCharacteristic _write;
     private readonly GattCharacteristic _notify;
-    private readonly GattCharacteristic? _externalNotify;
     private readonly SemaphoreSlim _exchange = new(1, 1);
-    private readonly Channel<byte[]> _incoming = Channel.CreateUnbounded<byte[]>();
+    private readonly ApBleNotificationInbox _incoming = new();
+    private int _disposed;
 
     private WindowsRazerApBleTransport(
         BluetoothLEDevice bluetooth,
         GattDeviceService service,
         GattCharacteristic write,
-        GattCharacteristic notify,
-        GattCharacteristic? externalNotify)
+        GattCharacteristic notify)
     {
         _bluetooth = bluetooth;
         _service = service;
         _write = write;
         _notify = notify;
-        _externalNotify = externalNotify;
         _notify.ValueChanged += OnValueChanged;
-        if (_externalNotify is not null)
-        {
-            _externalNotify.ValueChanged += OnValueChanged;
-        }
     }
 
     public static async Task<WindowsRazerApBleTransport> ConnectAsync(
@@ -164,10 +175,13 @@ public sealed class WindowsRazerApBleTransport : IRazerApBleTransport
             .ConfigureAwait(false)
             ?? throw new InvalidOperationException("The Bluetooth device could not be opened.");
 
+        IReadOnlyList<GattDeviceService> servicesToDispose = [];
+        WindowsRazerApBleTransport? transport = null;
         try
         {
             var services = await bluetooth.GetGattServicesAsync(BluetoothCacheMode.Uncached)
                 .AsTask(cancellationToken).ConfigureAwait(false);
+            servicesToDispose = services.Services;
             if (services.Status != GattCommunicationStatus.Success)
             {
                 throw new InvalidOperationException(
@@ -179,36 +193,21 @@ public sealed class WindowsRazerApBleTransport : IRazerApBleTransport
                 var layout = await FindLayoutAsync(service, cancellationToken).ConfigureAwait(false);
                 if (layout is not { } found)
                 {
-                    service.Dispose();
                     continue;
                 }
 
+                transport = new WindowsRazerApBleTransport(bluetooth, service, found.Write, found.Notify);
                 var status = await found.Notify.WriteClientCharacteristicConfigurationDescriptorAsync(
-                    GattClientCharacteristicConfigurationDescriptorValue.Notify)
+                    NotificationConfiguration(found.Notify.CharacteristicProperties))
                     .AsTask(cancellationToken).ConfigureAwait(false);
                 if (status != GattCommunicationStatus.Success)
                 {
-                    service.Dispose();
                     throw new InvalidOperationException(
                         $"Subscribing to the Razer AP-BLE notify characteristic failed: {status}.");
                 }
 
-                if (found.ExternalNotify is { } external)
-                {
-                    try
-                    {
-                        await external.WriteClientCharacteristicConfigurationDescriptorAsync(
-                            GattClientCharacteristicConfigurationDescriptorValue.Notify)
-                            .AsTask(cancellationToken).ConfigureAwait(false);
-                    }
-                    catch (Exception exception) when (exception is not OperationCanceledException)
-                    {
-                        // External notifications are optional; the command channel still works.
-                    }
-                }
-
-                return new WindowsRazerApBleTransport(
-                    bluetooth, service, found.Write, found.Notify, found.ExternalNotify);
+                // External-change characteristics carry a separate stream, not command fragments.
+                return transport;
             }
 
             throw new InvalidOperationException(
@@ -216,8 +215,16 @@ public sealed class WindowsRazerApBleTransport : IRazerApBleTransport
         }
         catch
         {
-            bluetooth.Dispose();
+            if (transport is not null) transport.Dispose();
+            else bluetooth.Dispose();
             throw;
+        }
+        finally
+        {
+            foreach (var service in servicesToDispose)
+            {
+                if (!ReferenceEquals(service, transport?._service)) service.Dispose();
+            }
         }
     }
 
@@ -226,13 +233,13 @@ public sealed class WindowsRazerApBleTransport : IRazerApBleTransport
         TimeSpan timeout,
         CancellationToken cancellationToken)
     {
+        if (frame.Length < RazerApBleProtocol.HeaderLength)
+            throw new ArgumentException("An AP-BLE request must contain a complete header.", nameof(frame));
         await _exchange.WaitAsync(cancellationToken).ConfigureAwait(false);
+        ApBleNotificationInbox.Response? incoming = null;
         try
         {
-            while (_incoming.Reader.TryRead(out _))
-            {
-                // Drop notifications left over from an earlier command.
-            }
+            incoming = _incoming.Begin();
 
             var option = _write.CharacteristicProperties.HasFlag(GattCharacteristicProperties.Write)
                 ? GattWriteOption.WriteWithResponse
@@ -245,8 +252,6 @@ public sealed class WindowsRazerApBleTransport : IRazerApBleTransport
                 return null;
             }
 
-            var expectedRouting = frame.Span[1];
-            var expectedCommand = (ushort)((frame.Span[6] << 8) | frame.Span[7]);
             using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeoutSource.CancelAfter(timeout);
             var buffer = new List<byte>(64);
@@ -254,18 +259,14 @@ public sealed class WindowsRazerApBleTransport : IRazerApBleTransport
             {
                 while (true)
                 {
-                    var fragment = await _incoming.Reader.ReadAsync(timeoutSource.Token)
+                    var fragment = await incoming.ReadAsync(timeoutSource.Token)
                         .ConfigureAwait(false);
                     buffer.AddRange(fragment);
                     while (RazerApBleProtocol.TryTakeResponse(buffer, out var reply))
                     {
-                        if (reply.Status == (byte)RazerApBleStatus.Broadcast)
+                        if (RazerApBleProtocol.IsReplyForRequest(reply, frame.Span))
                         {
-                            continue;
-                        }
-
-                        if (reply.Routing == expectedRouting && reply.Command == expectedCommand)
-                        {
+                            _incoming.Complete(incoming);
                             return reply;
                         }
                     }
@@ -283,28 +284,27 @@ public sealed class WindowsRazerApBleTransport : IRazerApBleTransport
         }
         finally
         {
+            if (incoming is not null) _incoming.End(incoming);
             _exchange.Release();
         }
     }
 
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         _notify.ValueChanged -= OnValueChanged;
-        if (_externalNotify is not null)
-        {
-            _externalNotify.ValueChanged -= OnValueChanged;
-        }
-
-        _incoming.Writer.TryComplete();
+        _incoming.Dispose();
         _service.Dispose();
         _bluetooth.Dispose();
-        _exchange.Dispose();
     }
 
     private void OnValueChanged(GattCharacteristic sender, GattValueChangedEventArgs args)
     {
-        CryptographicBuffer.CopyToByteArray(args.CharacteristicValue, out var value);
-        _incoming.Writer.TryWrite(value);
+        _incoming.Receive(() =>
+        {
+            CryptographicBuffer.CopyToByteArray(args.CharacteristicValue, out var value);
+            return value;
+        });
     }
 
     private static async Task<Layout?> FindLayoutAsync(
@@ -321,28 +321,41 @@ public sealed class WindowsRazerApBleTransport : IRazerApBleTransport
         var byUuid = result.Characteristics
             .GroupBy(characteristic => characteristic.Uuid)
             .ToDictionary(group => group.Key, group => group.First());
+        var selected = SelectLayout(result.Characteristics.Select(
+            characteristic => (characteristic.Uuid, characteristic.CharacteristicProperties)));
+        return selected is { } pair ? new Layout(byUuid[pair.Write], byUuid[pair.Notify]) : null;
+    }
+
+    internal static (Guid Write, Guid Notify)? SelectLayout(
+        IEnumerable<(Guid Uuid, GattCharacteristicProperties Properties)> characteristics)
+    {
+        var properties = characteristics.GroupBy(item => item.Uuid)
+            .ToDictionary(group => group.Key, group => group.First().Properties);
         foreach (var candidate in RazerApBleProtocol.GattLayouts)
         {
-            if (!byUuid.TryGetValue(candidate.Write, out var write) ||
-                !byUuid.TryGetValue(candidate.Notify, out var notify))
+            if (!properties.TryGetValue(candidate.Write, out var write) ||
+                (write & (GattCharacteristicProperties.Write | GattCharacteristicProperties.WriteWithoutResponse)) == 0 ||
+                !properties.TryGetValue(candidate.Notify, out var notify) ||
+                NotificationConfiguration(notify) == GattClientCharacteristicConfigurationDescriptorValue.None)
             {
                 continue;
             }
 
-            GattCharacteristic? external = null;
-            if (candidate.External is { } externalUuid)
-            {
-                byUuid.TryGetValue(externalUuid, out external);
-            }
-
-            return new Layout(write, notify, external);
+            return (candidate.Write, candidate.Notify);
         }
 
         return null;
     }
 
+    internal static GattClientCharacteristicConfigurationDescriptorValue NotificationConfiguration(
+        GattCharacteristicProperties properties) =>
+        properties.HasFlag(GattCharacteristicProperties.Notify)
+            ? GattClientCharacteristicConfigurationDescriptorValue.Notify
+            : properties.HasFlag(GattCharacteristicProperties.Indicate)
+                ? GattClientCharacteristicConfigurationDescriptorValue.Indicate
+                : GattClientCharacteristicConfigurationDescriptorValue.None;
+
     private readonly record struct Layout(
         GattCharacteristic Write,
-        GattCharacteristic Notify,
-        GattCharacteristic? ExternalNotify);
+        GattCharacteristic Notify);
 }

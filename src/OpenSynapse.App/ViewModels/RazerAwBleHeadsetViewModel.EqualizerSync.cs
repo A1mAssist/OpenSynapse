@@ -13,10 +13,12 @@ public sealed partial class RazerAwBleHeadsetViewModel
 
     internal async Task PollEqualizerAsync(Func<bool> isCurrent, CancellationToken cancellationToken)
     {
-        if (!isCurrent() || IsBusy || _service is not { } service || EqPresetVisibility != Visibility.Visible ||
+        if (_disposed || !isCurrent() || IsBusy || _service is not { } service || EqPresetVisibility != Visibility.Visible ||
             _eqReadback.Begin(EqDraftPreset, CustomEqBands.Select(band => band.Level)) is not { } revision) return;
+        await _sessionGate.WaitAsync(cancellationToken);
         try
         {
+            if (_disposed || IsBusy || !isCurrent() || !ReferenceEquals(service, _service)) return;
             var preset = await service.ReadEqPresetAsync(cancellationToken);
             var bands = CustomEqVisibility == Visibility.Visible
                 ? await service.ReadCustomEqBandsAsync(cancellationToken) : null;
@@ -32,5 +34,6 @@ public sealed partial class RazerAwBleHeadsetViewModel
         {
             // A transient poll failure keeps the last good state and any draft.
         }
+        finally { _sessionGate.Release(); }
     }
 }

@@ -1,4 +1,3 @@
-using System.Threading.Channels;
 using OpenSynapse.Windows.Protocols;
 using Windows.Devices.Bluetooth;
 using Windows.Devices.Bluetooth.GenericAttributeProfile;
@@ -16,9 +15,32 @@ public static class RazerAwBleDiscovery
         var selector = GattDeviceService.GetDeviceSelectorFromUuid(RazerAwBleProtocol.ServiceUuid);
         var found = await DeviceInformation.FindAllAsync(selector).AsTask(cancellationToken).ConfigureAwait(false);
         return found
-            .Select(item => new RazerBleDevice(item.Id, item.Name, RazerBleDevice.ParseProductId(item.Id)))
+            .Select(item => new RazerBleDevice(item.Id, item.Name, ResolveProductId(item.Id, item.Name)))
             .ToArray();
     }
+
+    internal static ushort ResolveProductId(string id, string name)
+    {
+        var productId = RazerBleDevice.ParseProductId(id);
+        if (productId != 0) return productId;
+
+        var matches = RazerHeadsetAudioService.Products
+            .Where(pair => RazerAwBleHeadsetService.IsSupported(pair.Key) &&
+                MatchesProductName(name, pair.Value))
+            .Select(pair => pair.Key).Take(2).ToArray();
+        return matches.Length == 1 ? matches[0] : (ushort)0;
+    }
+
+    internal static bool IsKnownProductName(string name) =>
+        MatchesProductName(name, "Razer Kraken BT") ||
+        MatchesProductName(name, "Razer Kraken Kitty V2 BT") ||
+        RazerHeadsetAudioService.Products.Any(pair =>
+            RazerAwBleHeadsetService.IsSupported(pair.Key) && MatchesProductName(name, pair.Value));
+
+    private static bool MatchesProductName(string name, string product) =>
+        string.Equals(name, product, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(name, product.StartsWith("Razer ", StringComparison.OrdinalIgnoreCase)
+            ? product[6..] : product, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>
@@ -32,7 +54,8 @@ public sealed class WindowsRazerAwBleTransport : IRazerBleTransport
     private readonly GattCharacteristic _write;
     private readonly GattCharacteristic _notify;
     private readonly SemaphoreSlim _exchange = new(1, 1);
-    private readonly Channel<byte[]> _incoming = Channel.CreateUnbounded<byte[]>();
+    private readonly ApBleNotificationInbox _incoming = new();
+    private int _disposed;
 
     private WindowsRazerAwBleTransport(
         GattDeviceService service,
@@ -58,9 +81,14 @@ public sealed class WindowsRazerAwBleTransport : IRazerBleTransport
                 service, RazerAwBleProtocol.WriteCharacteristicUuid, cancellationToken).ConfigureAwait(false);
             var notify = await FindCharacteristicAsync(
                 service, RazerAwBleProtocol.NotifyCharacteristicUuid, cancellationToken).ConfigureAwait(false);
+            if (!write.CharacteristicProperties.HasFlag(GattCharacteristicProperties.WriteWithoutResponse))
+                throw new InvalidOperationException("The Razer audio BLE command characteristic does not support writes without response.");
+            var notification = WindowsRazerApBleTransport.NotificationConfiguration(notify.CharacteristicProperties);
+            if (notification == GattClientCharacteristicConfigurationDescriptorValue.None)
+                throw new InvalidOperationException("The Razer audio BLE reply characteristic cannot notify or indicate.");
 
             var status = await notify.WriteClientCharacteristicConfigurationDescriptorAsync(
-                GattClientCharacteristicConfigurationDescriptorValue.Notify).AsTask(cancellationToken).ConfigureAwait(false);
+                notification).AsTask(cancellationToken).ConfigureAwait(false);
             if (status != GattCommunicationStatus.Success)
             {
                 throw new InvalidOperationException(
@@ -81,13 +109,13 @@ public sealed class WindowsRazerAwBleTransport : IRazerBleTransport
         TimeSpan timeout,
         CancellationToken cancellationToken)
     {
+        if (frame.Length < RazerAwBleProtocol.ResponseHeaderLength)
+            throw new ArgumentException("An AW-BLE request must contain a complete header.", nameof(frame));
         await _exchange.WaitAsync(cancellationToken).ConfigureAwait(false);
+        ApBleNotificationInbox.Response? incoming = null;
         try
         {
-            while (_incoming.Reader.TryRead(out _))
-            {
-                // Drop notifications left over from an earlier command.
-            }
+            incoming = _incoming.Begin();
 
             var result = await _write.WriteValueWithResultAsync(
                 CryptographicBuffer.CreateFromByteArray(frame.ToArray()),
@@ -105,12 +133,13 @@ public sealed class WindowsRazerAwBleTransport : IRazerBleTransport
             {
                 while (true)
                 {
-                    var fragment = await _incoming.Reader.ReadAsync(timeoutSource.Token).ConfigureAwait(false);
+                    var fragment = await incoming.ReadAsync(timeoutSource.Token).ConfigureAwait(false);
                     buffer.AddRange(fragment);
                     while (TryTakeFrame(buffer, out var reply))
                     {
                         if (reply.Length > 0 && reply[0] == expectedCommand)
                         {
+                            _incoming.Complete(incoming);
                             return reply;
                         }
                     }
@@ -128,16 +157,17 @@ public sealed class WindowsRazerAwBleTransport : IRazerBleTransport
         }
         finally
         {
+            if (incoming is not null) _incoming.End(incoming);
             _exchange.Release();
         }
     }
 
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         _notify.ValueChanged -= OnValueChanged;
-        _incoming.Writer.TryComplete();
+        _incoming.Dispose();
         _service.Dispose();
-        _exchange.Dispose();
     }
 
     internal static bool TryTakeFrame(List<byte> buffer, out byte[] reply)
@@ -172,8 +202,11 @@ public sealed class WindowsRazerAwBleTransport : IRazerBleTransport
 
     private void OnValueChanged(GattCharacteristic sender, GattValueChangedEventArgs args)
     {
-        CryptographicBuffer.CopyToByteArray(args.CharacteristicValue, out var value);
-        _incoming.Writer.TryWrite(value);
+        _incoming.Receive(() =>
+        {
+            CryptographicBuffer.CopyToByteArray(args.CharacteristicValue, out var value);
+            return value;
+        });
     }
 
     private static async Task<GattCharacteristic> FindCharacteristicAsync(

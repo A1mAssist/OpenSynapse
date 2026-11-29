@@ -44,7 +44,17 @@ public sealed partial class RazerAwBleHeadsetViewModel
         PowerSourceKind powerSource,
         CancellationToken cancellationToken = default)
     {
-        if (_service is null || _getProfile?.Invoke() is not { } document)
+        if (_disposed) return;
+        await _sessionGate.WaitAsync(cancellationToken);
+        try { await ApplyPersistedProfileCoreAsync(powerSource, cancellationToken); }
+        finally { _sessionGate.Release(); }
+    }
+
+    private async Task ApplyPersistedProfileCoreAsync(
+        PowerSourceKind powerSource,
+        CancellationToken cancellationToken)
+    {
+        if (_disposed || _service is null || _getProfile?.Invoke() is not { } document)
         {
             return;
         }
@@ -79,7 +89,7 @@ public sealed partial class RazerAwBleHeadsetViewModel
         Func<CancellationToken, Task<T>>? readPrevious = null,
         Func<T, CancellationToken, Task>? restorePrevious = null)
     {
-        if (_service is null || _isBusy)
+        if (_disposed || _service is null || _isBusy)
         {
             return;
         }
@@ -90,8 +100,12 @@ public sealed partial class RazerAwBleHeadsetViewModel
         T? previous = default;
         var hasPrevious = false;
         var appliedHardware = false;
+        var entered = false;
         try
         {
+            await _sessionGate.WaitAsync();
+            entered = true;
+            if (_disposed || _service is null) return;
             if (persist is not null && readPrevious is not null)
             {
                 try
@@ -131,6 +145,7 @@ public sealed partial class RazerAwBleHeadsetViewModel
         }
         finally
         {
+            if (entered) _sessionGate.Release();
             _isBusy = false;
             NotifyBusy();
         }

@@ -72,7 +72,10 @@ public sealed class RazerApBleHeadsetViewModel : INotifyPropertyChanged, IAsyncD
     private static readonly int[] AutoPowerOffMinutes = [0, 5, 15, 30, 45, 60];
 
     private readonly RazerBleDevice _device;
+    private readonly Action<string>? _diagnostic;
+    private readonly SemaphoreSlim _sessionGate = new(1, 1);
     private RazerApBleHeadsetService? _service;
+    private bool _disposed;
     private bool _isBusy;
     private string _errorText = string.Empty;
     private string _operationStatusText = string.Empty;
@@ -109,9 +112,10 @@ public sealed class RazerApBleHeadsetViewModel : INotifyPropertyChanged, IAsyncD
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public RazerApBleHeadsetViewModel(RazerBleDevice device)
+    public RazerApBleHeadsetViewModel(RazerBleDevice device, Action<string>? diagnostic = null)
     {
         _device = device;
+        _diagnostic = diagnostic;
     }
 
     public RazerBleDevice Device => _device;
@@ -129,8 +133,9 @@ public sealed class RazerApBleHeadsetViewModel : INotifyPropertyChanged, IAsyncD
     public string OperationStatusText => _operationStatusText;
     public bool HasError => !string.IsNullOrWhiteSpace(_errorText);
     public bool IsBusy => _isBusy;
-    public bool CanRefresh => !_isBusy;
-    public bool CanEdit => !_isBusy && _service is not null;
+    internal bool IsDisposed => _disposed;
+    public bool CanRefresh => !_disposed && !_isBusy;
+    public bool CanEdit => CanRefresh && _service is not null;
 
     public Visibility AncVisibility => Visible(_hasAnc);
     public Visibility VolumeVisibility => Visible(_hasVolume);
@@ -263,7 +268,7 @@ public sealed class RazerApBleHeadsetViewModel : INotifyPropertyChanged, IAsyncD
 
     public async Task LoadAsync(CancellationToken cancellationToken = default)
     {
-        if (_isBusy)
+        if (_disposed || _isBusy)
         {
             return;
         }
@@ -271,20 +276,50 @@ public sealed class RazerApBleHeadsetViewModel : INotifyPropertyChanged, IAsyncD
         _isBusy = true;
         _eqReadback.Invalidate();
         SetBusy();
+        SetOperation(string.Empty);
+        var entered = false;
         try
         {
-            _service ??= await RazerApBleHeadsetService.ConnectAsync(
-                _device.Id, message => { }, cancellationToken).ConfigureAwait(true);
+            await _sessionGate.WaitAsync(cancellationToken);
+            entered = true;
+            if (_disposed) return;
+            _service?.Dispose();
+            _service = null;
+            _service = await RazerApBleHeadsetService.ConnectAsync(
+                _device.Id, _diagnostic, cancellationToken).ConfigureAwait(true);
+            if (_disposed) return;
             var state = await _service.ReadStateAsync(cancellationToken).ConfigureAwait(true);
+            if (_disposed) return;
+            if (state is
+                {
+                    BatteryPercent: null, Charging: null, Firmware: null, Serial: null,
+                    ConnectionStatus: null, AncMode: null, AncLevel: null, Volume: null,
+                    Sidetone: null, EqPreset: null, GameMode: null, ThxSpatial: null,
+                    Multipoint: null, Dnd: null, ChromaBrightness: null, ChromaEffect: null,
+                    AutoPowerOffSeconds: null,
+                })
+                throw new InvalidOperationException("The Razer audio BLE device did not return any readable state.");
             Apply(state);
-            SetOperation(string.Empty);
+        }
+        catch (OperationCanceledException)
+        {
+            if (entered)
+            {
+                _service?.Dispose();
+                _service = null;
+            }
+            throw;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
+            _service?.Dispose();
+            _service = null;
+            _diagnostic?.Invoke($"ap-ble refresh failed: {exception.Message}");
             SetError(exception.Message);
         }
         finally
         {
+            if (entered) _sessionGate.Release();
             _isBusy = false;
             SetBusy();
         }
@@ -335,10 +370,12 @@ public sealed class RazerApBleHeadsetViewModel : INotifyPropertyChanged, IAsyncD
 
     internal async Task PollEqualizerAsync(Func<bool> isCurrent, CancellationToken cancellationToken)
     {
-        if (!isCurrent() || _isBusy || !_hasEq || _service is not { } service ||
+        if (_disposed || !isCurrent() || _isBusy || !_hasEq || _service is not { } service ||
             _eqReadback.Begin(SelectedEqPresetIndex.ToString(), []) is not { } revision) return;
+        await _sessionGate.WaitAsync(cancellationToken);
         try
         {
+            if (_disposed || _isBusy || !isCurrent() || !ReferenceEquals(service, _service)) return;
             var preset = await service.ReadSpeakerEqPresetAsync(cancellationToken);
             var index = Array.FindIndex(EqPresets, item => item.Value == preset);
             if (index < 0 || !isCurrent() || _isBusy || !ReferenceEquals(service, _service) ||
@@ -350,6 +387,7 @@ public sealed class RazerApBleHeadsetViewModel : INotifyPropertyChanged, IAsyncD
         {
             // Keep the last good preset when a wireless read fails.
         }
+        finally { _sessionGate.Release(); }
     }
 
     public Task ApplyChromaBrightnessAsync(CancellationToken cancellationToken = default) =>
@@ -382,7 +420,7 @@ public sealed class RazerApBleHeadsetViewModel : INotifyPropertyChanged, IAsyncD
         Func<RazerApBleHeadsetService, Task> write,
         CancellationToken cancellationToken)
     {
-        if (_service is null || _isBusy)
+        if (_disposed || _service is null || _isBusy)
         {
             return;
         }
@@ -390,17 +428,24 @@ public sealed class RazerApBleHeadsetViewModel : INotifyPropertyChanged, IAsyncD
         _isBusy = true;
         _eqReadback.Invalidate();
         SetBusy();
+        var entered = false;
         try
         {
+            await _sessionGate.WaitAsync(cancellationToken);
+            entered = true;
+            if (_disposed || _service is null) return;
             await write(_service).ConfigureAwait(true);
+            SetError(string.Empty);
             SetOperation("已应用");
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
+            SetOperation(string.Empty);
             SetError(exception.Message);
         }
         finally
         {
+            if (entered) _sessionGate.Release();
             _isBusy = false;
             SetBusy();
         }
@@ -514,8 +559,15 @@ public sealed class RazerApBleHeadsetViewModel : INotifyPropertyChanged, IAsyncD
 
     public async ValueTask DisposeAsync()
     {
-        await Task.CompletedTask;
-        _service?.Dispose();
-        _service = null;
+        _disposed = true;
+        _eqReadback.Invalidate();
+        await _sessionGate.WaitAsync();
+        try
+        {
+            _service?.Dispose();
+            _service = null;
+        }
+        finally { _sessionGate.Release(); }
+        SetBusy();
     }
 }

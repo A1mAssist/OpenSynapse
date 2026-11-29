@@ -88,7 +88,6 @@ public static class RazerApBleProtocol
         (GenericWriteUuid, GenericNotifyUuid, null),
         (LegacyWriteUuid, LegacyNotifyUuid, LegacyExternalNotifyUuid),
         (AirohaWriteUuid, AirohaNotifyUuid, AirohaExternalNotifyUuid),
-        (AirohaWriteUuid, AirohaNotify2Uuid, AirohaControlUuid),
         (AirohaWriteUuid, AirohaControlUuid, AirohaExternalNotifyUuid),
     ];
 
@@ -206,6 +205,15 @@ public static class RazerApBleProtocol
         response = default!;
         while (buffer.Count >= HeaderLength)
         {
+            // A trailer can arrive after its body was consumed; resync before reading length.
+            if (buffer[0] > (byte)RazerApBleStatus.Broadcast ||
+                (buffer[1] & 0xE0) != 0x60 || buffer[2] != 0 ||
+                buffer[3] > MaximumTransactionId)
+            {
+                buffer.RemoveAt(0);
+                continue;
+            }
+
             var length = (buffer[4] << 8) | buffer[5];
             var bodyEnd = HeaderLength + length;
             if (buffer.Count < bodyEnd)
@@ -236,6 +244,12 @@ public static class RazerApBleProtocol
 
         return false;
     }
+
+    internal static bool IsReplyForRequest(RazerApBleResponse response, ReadOnlySpan<byte> request) =>
+        request.Length >= HeaderLength &&
+        response.Status is >= (byte)RazerApBleStatus.Success and < (byte)RazerApBleStatus.Broadcast &&
+        response.Routing == request[1] && response.TransactionId == request[3] &&
+        response.Command == BinaryPrimitives.ReadUInt16BigEndian(request[6..]);
 
     private static byte Checksum(IReadOnlyList<byte> buffer, int start, int end)
     {

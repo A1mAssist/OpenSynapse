@@ -67,14 +67,16 @@ public sealed partial class RazerBleProfileApplier : IDeviceProfileApplier
             powerSettings?.Viper);
         var lighting = powerSettings?.Lighting ?? deviceSettings?.Lighting ?? context.Document.Global.Lighting;
         var results = new List<ProfileSettingApplyResult>();
-        await ApplyDpiAsync(service, settings, results, cancellationToken);
-        await ApplyPollingAsync(service, settings, results, cancellationToken);
-        await ApplyPowerAsync(service, settings, results, cancellationToken);
         await ApplyOnboardProfileAsync(service, settings, results, cancellationToken);
+        if (results.Any(item => item.Status == ProfileSettingApplyStatus.Failed))
+            return new(context.Device.Id, ProfileDeviceApplyStatus.Failed, results);
         if (settings.ActiveOnboardProfileId is { } mappingProfileId)
         {
             service.MappingProfileId = (byte)mappingProfileId;
         }
+        await ApplyDpiAsync(service, settings, results, cancellationToken);
+        await ApplyPollingAsync(service, settings, results, cancellationToken);
+        await ApplyPowerAsync(service, settings, results, cancellationToken);
         await ApplyScrollAsync(service, settings, results, cancellationToken);
         await ApplyPowerPlanAsync(service, settings, results, cancellationToken);
         await ApplyHapticAsync(service, settings, results, cancellationToken);

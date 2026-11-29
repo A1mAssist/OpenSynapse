@@ -12,7 +12,7 @@ public sealed partial class DevicesPage
             return;
         }
 
-        await ViewModel.SelectApBleHeadsetAsync(row, Lifetime);
+        await SelectDeviceSourceAsync(row);
     }
 
     private async void ApBleHeadsetRefreshClick(object sender, RoutedEventArgs e) =>

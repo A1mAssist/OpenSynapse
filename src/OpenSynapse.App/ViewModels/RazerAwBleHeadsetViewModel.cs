@@ -100,6 +100,8 @@ public sealed partial class RazerAwBleHeadsetViewModel : INotifyPropertyChanged,
     private readonly Func<CancellationToken, Task<RazerAwBleHeadsetService?>> _connect;
     private readonly RazerBleDevice _device;
     private RazerAwBleHeadsetService? _service;
+    private readonly SemaphoreSlim _sessionGate = new(1, 1);
+    private bool _disposed;
     private bool _isBusy;
     private string _batteryText = "--";
     private int? _batteryPercent;
@@ -160,8 +162,9 @@ public sealed partial class RazerAwBleHeadsetViewModel : INotifyPropertyChanged,
     public string ErrorText => _errorText;
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorText);
     public bool IsBusy => _isBusy;
-    public bool CanRefresh => !_isBusy;
-    public bool CanEdit => !_isBusy && _service is not null;
+    internal bool IsDisposed => _disposed;
+    public bool CanRefresh => !_disposed && !_isBusy;
+    public bool CanEdit => CanRefresh && _service is not null;
     public bool CanApply => CanEdit;
 
     public IReadOnlyList<string> EqPresetOptions =>
@@ -395,7 +398,7 @@ public sealed partial class RazerAwBleHeadsetViewModel : INotifyPropertyChanged,
 
     public async Task LoadAsync(CancellationToken cancellationToken = default)
     {
-        if (IsBusy)
+        if (_disposed || IsBusy)
         {
             return;
         }
@@ -404,9 +407,16 @@ public sealed partial class RazerAwBleHeadsetViewModel : INotifyPropertyChanged,
         _eqReadback.Invalidate();
         NotifyBusy();
         OperationStatusText = string.Empty;
+        var entered = false;
         try
         {
-            _service ??= await _connect(cancellationToken);
+            await _sessionGate.WaitAsync(cancellationToken);
+            entered = true;
+            if (_disposed) return;
+            _service?.Dispose();
+            _service = null;
+            _service = await _connect(cancellationToken);
+            if (_disposed) return;
             if (_service is null)
             {
                 SetError(AppStrings.FormatText("AwBleHeadsetErrorRead", "not connected"));
@@ -415,16 +425,29 @@ public sealed partial class RazerAwBleHeadsetViewModel : INotifyPropertyChanged,
             }
 
             var state = await _service.ReadBatteryAsync(cancellationToken);
+            if (_disposed) return;
             _batteryPercent = state.HeadsetPercent;
             _batteryText = FormatBattery(state);
             _statusText = AppStrings.FormatText("AwBleHeadsetStatusRead", _batteryText);
             OnPropertyChanged(nameof(BatteryText));
+            OnPropertyChanged(nameof(BatteryPercent));
             OnPropertyChanged(nameof(StatusText));
             SetError(string.Empty);
 
             await LoadInfoAsync(cancellationToken);
+            if (_disposed) return;
             await LoadControlsAsync(cancellationToken);
-            await ApplyPersistedProfileAsync(PowerSourceKind.Unknown, cancellationToken);
+            await ApplyPersistedProfileCoreAsync(PowerSourceKind.Unknown, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            if (entered)
+            {
+                _service?.Dispose();
+                _service = null;
+                HideControls();
+            }
+            throw;
         }
         catch (Exception exception) when (IsExpected(exception))
         {
@@ -435,6 +458,7 @@ public sealed partial class RazerAwBleHeadsetViewModel : INotifyPropertyChanged,
         }
         finally
         {
+            if (entered) _sessionGate.Release();
             _isBusy = false;
             NotifyBusy();
         }
@@ -530,10 +554,16 @@ public sealed partial class RazerAwBleHeadsetViewModel : INotifyPropertyChanged,
 
     public async ValueTask DisposeAsync()
     {
+        _disposed = true;
         _eqReadback.Invalidate();
-        _service?.Dispose();
-        _service = null;
-        await Task.CompletedTask;
+        await _sessionGate.WaitAsync();
+        try
+        {
+            _service?.Dispose();
+            _service = null;
+        }
+        finally { _sessionGate.Release(); }
+        NotifyBusy();
     }
 
     private static async Task<RazerAwBleHeadsetService?> ConnectAsync(
@@ -576,7 +606,8 @@ public sealed partial class RazerAwBleHeadsetViewModel : INotifyPropertyChanged,
 
     private static bool IsExpected(Exception exception) =>
         exception is IOException or InvalidDataException or InvalidOperationException or
-            NotSupportedException or UnauthorizedAccessException or ArgumentException;
+            NotSupportedException or UnauthorizedAccessException or ArgumentException or
+            TimeoutException or System.Runtime.InteropServices.COMException;
 
     private bool SetField<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
     {
