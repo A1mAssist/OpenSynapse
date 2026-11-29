@@ -46,6 +46,12 @@ public sealed partial class TaskbarStatusWindow : IDisposable
         public int TrayQueryDpi;
         public Rect? AutomationTrayBounds;
         public long NextTrayQuery;
+        public Task<Rect?>? TaskButtonsQuery;
+        public IntPtr TaskButtonsQueryWindow;
+        public Rect TaskButtonsQueryBounds;
+        public int TaskButtonsQueryDpi;
+        public Rect? AutomationTaskButtonBounds;
+        public long NextTaskButtonsQuery;
         public int AttachFailures;
         public long NextAttachAttempt;
         public bool IsChild;

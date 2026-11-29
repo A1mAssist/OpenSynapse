@@ -79,7 +79,8 @@ public sealed partial class TaskbarStatusWindow
             surface.LayoutUnsafe = true;
             return false;
         }
-        var region = GetFreeRegion(taskbar, client, vertical, trayRect);
+        var taskButtons = GetTaskButtonBounds(surface);
+        var region = GetFreeRegion(taskbar, client, vertical, trayRect, taskButtons);
 
         if (vertical)
         {
@@ -115,7 +116,8 @@ public sealed partial class TaskbarStatusWindow
                 taskbar,
                 vertical: true,
                 crossExtent: client.Width,
-                freeExtent: client.Height);
+                freeExtent: client.Height,
+                taskButtons);
             for (var count = batteryCount; count >= 1; count--)
             {
                 var candidate = rowHeight * count;
@@ -161,7 +163,8 @@ public sealed partial class TaskbarStatusWindow
             taskbar,
             vertical: false,
             crossExtent: client.Height,
-            freeExtent: client.Width);
+            freeExtent: client.Width,
+            taskButtons);
         for (var count = batteryCount; count >= 1; count--)
         {
             var candidate = Math.Max(MeasureWidth(surface, count), minimumWidth);
@@ -196,7 +199,8 @@ public sealed partial class TaskbarStatusWindow
         IntPtr taskbar,
         Rect client,
         bool vertical,
-        Rect trayRect)
+        Rect trayRect,
+        Rect? taskButtonBounds = null)
     {
         var topLeft = new Point { X = trayRect.Left, Y = trayRect.Top };
         var bottomRight = new Point { X = trayRect.Right, Y = trayRect.Bottom };
@@ -225,9 +229,10 @@ public sealed partial class TaskbarStatusWindow
             {
                 var taskListRight = 0;
                 var taskList = FindTaskList(taskbar);
-                if (taskList != IntPtr.Zero &&
+                var taskListRect = taskButtonBounds.GetValueOrDefault();
+                if (taskButtonBounds.HasValue || (taskList != IntPtr.Zero &&
                     IsWindowVisible(taskList) &&
-                    GetWindowRect(taskList, out var taskListRect))
+                    GetWindowRect(taskList, out taskListRect)))
                 {
                     var taskListRightPoint = new Point
                     {
@@ -254,10 +259,13 @@ public sealed partial class TaskbarStatusWindow
         IntPtr taskbar,
         bool vertical,
         int crossExtent,
-        int freeExtent)
+        int freeExtent,
+        Rect? taskButtonBounds = null)
     {
         // Explorer's clocks and app buttons occupy space even without TrayNotifyWnd.
         var obstacles = new List<TaskbarStatusObstacle>();
+        if (taskButtonBounds is { } buttons)
+            AddObstacle(taskbar, buttons, vertical, crossExtent, freeExtent, obstacles);
         var name = new StringBuilder(128);
         _ = GetWindowThreadProcessId(taskbar, out var shellProcessId);
         var ownProcessId = (uint)Environment.ProcessId;
@@ -274,6 +282,9 @@ public sealed partial class TaskbarStatusWindow
             if (processId == shellProcessId || processId == ownProcessId)
             {
                 GetClassNameW(child, name, name.Capacity);
+                // Classic task lists fill their container even when most of it is blank.
+                if (taskButtonBounds.HasValue && name.ToString() is "MSTaskSwWClass" or "MSTaskListWClass")
+                    return true;
                 if (name.ToString() is not ("TrayNotifyWnd" or "TrayClockWClass" or
                     "ClockButton" or "MSTaskSwWClass" or "MSTaskListWClass" or "Start"))
                 {
@@ -340,11 +351,48 @@ public sealed partial class TaskbarStatusWindow
             surface.AutomationTrayBounds = null;
         if (surface.AutomationTrayBounds is not { } physical) return false;
 
+        return TryConvertAutomationBounds(surface.Taskbar, physical, out bounds);
+    }
+
+    private static Rect? GetTaskButtonBounds(StatusSurface surface)
+    {
+        var taskList = FindTaskList(surface.Taskbar, buttonsOnly: true);
+        if (taskList == IntPtr.Zero || !GetWindowRect(taskList, out var taskListRect)) return null;
+
+        var sameBounds = surface.TaskButtonsQueryWindow == taskList &&
+            surface.TaskButtonsQueryBounds.Equals(taskListRect) && surface.TaskButtonsQueryDpi == surface.Dpi;
+        if (!sameBounds) surface.AutomationTaskButtonBounds = null;
+        if (surface.TaskButtonsQuery is { IsCompleted: true } query)
+        {
+            surface.AutomationTaskButtonBounds = sameBounds &&
+                Environment.TickCount64 < surface.NextTaskButtonsQuery + 1000 && query.IsCompletedSuccessfully
+                ? query.Result : null;
+            _ = query.Exception;
+            surface.TaskButtonsQuery = null;
+        }
+        if (surface.TaskButtonsQuery is null &&
+            (!sameBounds || Environment.TickCount64 >= surface.NextTaskButtonsQuery))
+        {
+            surface.TaskButtonsQueryWindow = taskList;
+            surface.TaskButtonsQueryBounds = taskListRect;
+            surface.TaskButtonsQueryDpi = surface.Dpi;
+            surface.NextTaskButtonsQuery = Environment.TickCount64 + 1000;
+            surface.TaskButtonsQuery = Task.Run(() => TaskbarStatusAutomation.ReadTaskButtonBounds(taskList));
+        }
+        if (Environment.TickCount64 >= surface.NextTaskButtonsQuery + 1000)
+            surface.AutomationTaskButtonBounds = null;
+        return surface.AutomationTaskButtonBounds is { } physical &&
+            TryConvertAutomationBounds(surface.Taskbar, physical, out var bounds) ? bounds : null;
+    }
+
+    private static bool TryConvertAutomationBounds(IntPtr taskbar, Rect physical, out Rect bounds)
+    {
+        bounds = default;
         // UIA reports physical screen pixels, including on mixed-DPI secondary monitors.
         var topLeft = new Point { X = physical.Left, Y = physical.Top };
         var bottomRight = new Point { X = physical.Right, Y = physical.Bottom };
-        if (!PhysicalToLogicalPointForPerMonitorDPI(surface.Taskbar, ref topLeft) ||
-            !PhysicalToLogicalPointForPerMonitorDPI(surface.Taskbar, ref bottomRight)) return false;
+        if (!PhysicalToLogicalPointForPerMonitorDPI(taskbar, ref topLeft) ||
+            !PhysicalToLogicalPointForPerMonitorDPI(taskbar, ref bottomRight)) return false;
         bounds = new Rect
         {
             Left = topLeft.X, Top = topLeft.Y, Right = bottomRight.X, Bottom = bottomRight.Y,
@@ -352,14 +400,15 @@ public sealed partial class TaskbarStatusWindow
         return true;
     }
 
-    private static IntPtr FindTaskList(IntPtr taskbar)
+    private static IntPtr FindTaskList(IntPtr taskbar, bool buttonsOnly = false)
     {
         var taskList = IntPtr.Zero;
         var name = new StringBuilder(128);
         EnumChildWindows(taskbar, (child, _) =>
         {
             GetClassNameW(child, name, name.Capacity);
-            if (name.ToString() is not ("MSTaskSwWClass" or "MSTaskListWClass") ||
+            var className = name.ToString();
+            if ((buttonsOnly ? className != "MSTaskListWClass" : className is not ("MSTaskSwWClass" or "MSTaskListWClass")) ||
                 !IsWindowVisible(child)) return true;
             taskList = child;
             return false;
