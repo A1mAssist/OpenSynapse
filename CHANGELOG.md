@@ -13,6 +13,7 @@ All notable user-visible changes to OpenSynapse are documented here.
 - **Profile library**: browse device-setting summaries before activating a profile, create from the current profile or a blank one, and manage application-switching rules in a dedicated tab. Export one profile or back up the whole library; ordinary imports append profiles, while whole-library restore creates a recovery backup first.
 - **Xbox headset controls**: per-model main and microphone EQ, microphone boost and noise reduction, volume normalization, monitoring, auto power-off and sleep, lighting timeouts, low-latency mode, incoming-call action, dongle indicator, mute prompt, auto pause and touch gestures. Settings save into profiles and restore on reconnect.
 - **Bluetooth headset controls (AP BLE)**: model-specific main and microphone EQ, ANC, Chroma and device controls, with saved settings restored after reconnecting.
+- **Per-application rule lighting**: a matching rule now applies its profile's lighting when the app is in front, suspends Studio and Chroma output while it owns the LEDs, and hands them back when the app leaves. Every rule has an "apply lighting" toggle, rules can target Blade laptops, and the rule editor lists recently seen apps first.
 
 ### Changed
 
@@ -23,6 +24,7 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ### Fixed
 
+- **Taskbar battery strip recovery**: rebuild the strip after a failed attach, such as a shell restart or an install over a running app, and keep rescanning with backoff while a device that already reported a level is missing, instead of waiting for an unrelated device event.
 - **Taskbar visibility**: each battery strip follows its own taskbar, including when the taskbar is revealed over a fullscreen game or after Alt+Tab. A game on one monitor no longer hides strips on other monitors. Battery display also initializes after a silent startup without requiring the main window to be opened.
 - **Ambient capture performance**: downscale captured frames on the GPU before CPU readback, reuse frame buffers, and limit capture updates to reduce screen-sampling overhead during games.
 - **Imported Studio palettes**: honor a single color stop in ripple, wave and other shared-palette effects, including recoloring during playback and transparent overlays, without switching effects to refresh the palette.
