@@ -37,11 +37,6 @@ internal sealed partial class ChromaDeviceRouter
     // a timeout, a target cooldown and a visible blink.
     private const int TargetTimeoutMilliseconds = 400;
     private const int DuplicateFrameWindowMilliseconds = 1_000;
-    private const int TargetFailureThreshold = 4;
-    // Writes are concurrent now, so a target that missed a frame no longer holds
-    // the others back. Keep its pause short enough that it rejoins the next few
-    // frames instead of sitting on a stale colour.
-    private const int TargetCooldownMilliseconds = 250;
 
     private readonly RazerHidDeviceService? _hid;
     private readonly RazerHidSpecialLightingService? _special;
@@ -51,6 +46,7 @@ internal sealed partial class ChromaDeviceRouter
     private readonly Func<IReadOnlyList<RazerHidSpecialLightingConnection>> _krakenConnections;
     private readonly Func<IReadOnlyList<RazerHeadsetAudioConnection>> _headsetConnections;
     private readonly Func<RazerHidDeviceConnection, bool> _isHidOverrideEnabled;
+    private readonly Func<RazerHidDeviceConnection, int?>? _frameRateLimit;
     private readonly Action<string>? _diagnostic;
     private readonly ConcurrentDictionary<string, RazerChromaStandardService> _standardServices = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, RazerChromaStandardState> _standardBaselines = new(StringComparer.OrdinalIgnoreCase);
@@ -58,7 +54,7 @@ internal sealed partial class ChromaDeviceRouter
     private readonly ConcurrentDictionary<string, RazerRgb> _lastColors = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, long> _lastFrameAt = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, long> _lastColorAt = new(StringComparer.OrdinalIgnoreCase);
-    private readonly ConcurrentDictionary<string, (int Failures, long CooldownUntil)> _targetFailures =
+    private readonly ConcurrentDictionary<string, string> _outputErrors =
         new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, byte> _touchedTargets = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, int> _baselineFailures = new(StringComparer.OrdinalIgnoreCase);
@@ -74,11 +70,9 @@ internal sealed partial class ChromaDeviceRouter
     private string? _makoPath;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly SemaphoreSlim _makoGate = new(1, 1);
-    private readonly object _frameState = new();
-    private readonly Dictionary<ChromaDeviceKind,
-        (IReadOnlyList<RazerRgb> Frame, int Rows, int Columns, CancellationToken Token)> _pendingFrames = [];
-    private bool _framePump;
-    private bool _restoring;
+    private readonly Dictionary<string, DeviceLightingFrameQueue> _frameQueues = new(StringComparer.OrdinalIgnoreCase);
+    private volatile bool _restoring;
+    private long _sessionVersion;
     private volatile bool _resetCache;
 
     internal ChromaDeviceRouter(
@@ -90,7 +84,8 @@ internal sealed partial class ChromaDeviceRouter
         Func<IReadOnlyList<RazerHidSpecialLightingConnection>> krakenConnections,
         Func<IReadOnlyList<RazerHeadsetAudioConnection>> headsetConnections,
         Action<string>? diagnostic = null,
-        Func<RazerHidDeviceConnection, bool>? isHidOverrideEnabled = null)
+        Func<RazerHidDeviceConnection, bool>? isHidOverrideEnabled = null,
+        Func<RazerHidDeviceConnection, int?>? frameRateLimit = null)
     {
         _hid = hid;
         _special = special;
@@ -101,7 +96,10 @@ internal sealed partial class ChromaDeviceRouter
         _headsetConnections = headsetConnections ?? throw new ArgumentNullException(nameof(headsetConnections));
         _diagnostic = diagnostic;
         _isHidOverrideEnabled = isHidOverrideEnabled ?? (static _ => true);
+        _frameRateLimit = frameRateLimit;
     }
+
+    internal event Action<string, string?>? OutputErrorChanged;
 
     internal IReadOnlySet<ChromaDeviceKind> SupportedKinds => BuildTargets()
         .Select(target => target.Kind)
@@ -118,7 +116,7 @@ internal sealed partial class ChromaDeviceRouter
     /// not wait for a wireless mouse's feature-report round trip; the pump coalesces
     /// frames so a slow target cannot build a backlog.
     /// </summary>
-    internal Task<bool> ApplyAsync(
+    internal async Task<bool> ApplyAsync(
         ChromaDeviceKind kind,
         IReadOnlyList<RazerRgb> frame,
         int rows,
@@ -132,61 +130,17 @@ internal sealed partial class ChromaDeviceRouter
         }
         cancellationToken.ThrowIfCancellationRequested();
 
-        lock (_frameState)
+        if (_restoring) return false;
+        if (!HasEnabledTargets(kind)) return false;
+        var version = Volatile.Read(ref _sessionVersion);
+        var snapshot = frame.ToArray();
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            if (_restoring) return Task.FromResult(false);
-            _pendingFrames[kind] = (frame.ToArray(), rows, columns, cancellationToken);
-            if (!_framePump)
-            {
-                _framePump = true;
-                _ = Task.Run(PumpFramesAsync);
-            }
+            if (_restoring || version != Volatile.Read(ref _sessionVersion)) return false;
+            return await ApplyCoreAsync(kind, snapshot, rows, columns, cancellationToken).ConfigureAwait(false);
         }
-        return Task.FromResult(true);
-    }
-
-    private async Task PumpFramesAsync()
-    {
-        while (true)
-        {
-            await _gate.WaitAsync().ConfigureAwait(false);
-            try
-            {
-                KeyValuePair<ChromaDeviceKind,
-                    (IReadOnlyList<RazerRgb> Frame, int Rows, int Columns, CancellationToken Token)>[] pending;
-                lock (_frameState)
-                {
-                    if (_pendingFrames.Count == 0)
-                    {
-                        _framePump = false;
-                        return;
-                    }
-                    pending = _pendingFrames.ToArray();
-                    _pendingFrames.Clear();
-                }
-
-                foreach (var (kind, frame) in pending)
-                {
-                    try
-                    {
-                        frame.Token.ThrowIfCancellationRequested();
-                        await ApplyCoreAsync(kind, frame.Frame, frame.Rows, frame.Columns, frame.Token)
-                            .ConfigureAwait(false);
-                    }
-                    catch (OperationCanceledException) when (frame.Token.IsCancellationRequested)
-                    {
-                    }
-                    catch (Exception)
-                    {
-                        // One bad frame must not stop the other device channels.
-                    }
-                }
-            }
-            finally
-            {
-                _gate.Release();
-            }
-        }
+        finally { _gate.Release(); }
     }
 
     private async Task<bool> ApplyCoreAsync(
@@ -204,11 +158,11 @@ internal sealed partial class ChromaDeviceRouter
 
         var liveTargets = BuildTargets();
         var targets = liveTargets.Where(target => target.Kind == kind && IsTargetEnabled(target)).ToArray();
-        if (targets.Length == 0) return false;
 
         if (_resetCache)
         {
             _resetCache = false;
+            await StopFrameQueuesAsync().ConfigureAwait(false);
             _lastFrames.Clear();
             _lastFrameAt.Clear();
             _lastColors.Clear();
@@ -218,6 +172,13 @@ internal sealed partial class ChromaDeviceRouter
         }
         var liveIds = liveTargets.Select(target => target.InstanceId)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var staleId in _frameQueues.Keys.Where(id => !liveIds.Contains(id)).ToArray())
+        {
+            await _frameQueues[staleId].StopAsync().ConfigureAwait(false);
+            _frameQueues.Remove(staleId);
+            SetOutputError(staleId, null);
+        }
+        if (targets.Length == 0) return false;
         TrimStale(_lastFrames, liveIds);
         TrimStale(_lastFrameAt, liveIds);
         TrimStale(_lastColors, liveIds);
@@ -233,27 +194,29 @@ internal sealed partial class ChromaDeviceRouter
             _makoPath = null;
         }
 
-        var now = Environment.TickCount64;
-        var tasks = new List<Task<bool>>(targets.Length);
         foreach (var target in targets)
         {
-            if (_targetFailures.TryGetValue(target.InstanceId, out var failure) &&
-                failure.CooldownUntil > now)
+            var interval = target.Transport == ChromaTargetTransport.HidMatrix && FindHid(target.InstanceId) is { } hid
+                ? DeviceLightingFrameQueue.IntervalFor(hid.Definition, _frameRateLimit?.Invoke(hid)) : TimeSpan.Zero;
+            if (!_frameQueues.TryGetValue(target.InstanceId, out var queue))
             {
-                continue;
+                _frameQueues[target.InstanceId] = queue = new DeviceLightingFrameQueue(interval,
+                    exception =>
+                    {
+                        SetOutputError(target.InstanceId, exception.Message);
+                        _diagnostic?.Invoke($"Chroma target {target.Name} failed; retrying latest frame: {exception.Message}");
+                    },
+                    () => SetOutputError(target.InstanceId, null),
+                    message => _diagnostic?.Invoke($"Chroma target {target.Name} ({target.InstanceId}): {message}"));
             }
-
-            _touchedTargets.TryAdd(target.InstanceId, 0);
-            // Write every target in the same frame window instead of stacking
-            // one device's latency on top of the next.
-            tasks.Add(ApplyTargetGuardedAsync(target, frame, rows, columns, cancellationToken));
+            _ = queue.Publish(async token =>
+            {
+                if (!IsTargetEnabled(target)) return false;
+                _touchedTargets.TryAdd(target.InstanceId, 0);
+                return await ApplyTargetGuardedAsync(target, frame, rows, columns, token).ConfigureAwait(false);
+            }, cancellationToken, interval);
         }
-        if (tasks.Count == 0)
-        {
-            return false;
-        }
-        var results = await Task.WhenAll(tasks).ConfigureAwait(false);
-        return results.Any(applied => applied);
+        return true;
     }
 
     private async Task<bool> ApplyTargetGuardedAsync(
@@ -271,23 +234,24 @@ internal sealed partial class ChromaDeviceRouter
                 .ConfigureAwait(false);
             if (!applied)
             {
-                ForgetFrameState(target.InstanceId);
                 return false;
             }
-            _targetFailures.TryRemove(target.InstanceId, out _);
             return true;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             ForgetFrameState(target.InstanceId);
-            RecordTargetFailure(target, "timed out");
-            return false;
+            throw;
         }
         catch (Exception exception) when (IsDeviceFailure(exception))
         {
             ForgetFrameState(target.InstanceId);
-            RecordTargetFailure(target, exception.Message);
-            return false;
+            throw;
+        }
+        catch (OperationCanceledException)
+        {
+            ForgetFrameState(target.InstanceId);
+            throw;
         }
     }
 
@@ -307,7 +271,7 @@ internal sealed partial class ChromaDeviceRouter
                 previous.AsSpan().SequenceEqual(resized) &&
                 now - _lastFrameAt.GetValueOrDefault(target.InstanceId) < DuplicateFrameWindowMilliseconds)
             {
-                return true;
+                return false;
             }
 
             var connection = _headsetConnections().FirstOrDefault(candidate =>
@@ -348,17 +312,19 @@ internal sealed partial class ChromaDeviceRouter
 
         if (target.Transport == ChromaTargetTransport.HidMatrix)
         {
+            var connection = FindHid(target.InstanceId);
+            if (connection is null || _hid is null) return false;
             var resized = Resize(frame, rows, columns, target.Rows, target.Columns);
             var now = Environment.TickCount64;
             if (_lastFrames.TryGetValue(target.InstanceId, out var previous) &&
+                _customEffectPrepared.TryGetValue(target.InstanceId, out var lastConnection) &&
+                lastConnection.IsSameEndpoint(connection) &&
                 previous.AsSpan().SequenceEqual(resized) &&
                 now - _lastFrameAt.GetValueOrDefault(target.InstanceId) < DuplicateFrameWindowMilliseconds)
             {
-                return true;
+                return false;
             }
 
-            var connection = FindHid(target.InstanceId);
-            if (connection is null || _hid is null) return false;
             var colors = resized.Select(color => new RazerHidColor(color.Red, color.Green, color.Blue)).ToArray();
             if (!_customEffectPrepared.TryGetValue(target.InstanceId, out var prepared) ||
                 !prepared.IsSameEndpoint(connection))
@@ -379,7 +345,7 @@ internal sealed partial class ChromaDeviceRouter
             last == representative &&
             colorNow - _lastColorAt.GetValueOrDefault(target.InstanceId) < DuplicateFrameWindowMilliseconds)
         {
-            return true;
+            return false;
         }
 
         switch (target.Transport)
@@ -473,25 +439,17 @@ internal sealed partial class ChromaDeviceRouter
         _joliePrepared.TryRemove(instanceId, out _);
     }
 
-    private void RecordTargetFailure(ChromaTarget target, string message)
+    private void SetOutputError(string instanceId, string? error)
     {
-        var failures = _targetFailures.TryGetValue(target.InstanceId, out var state)
-            ? state.Failures + 1
-            : 1;
-        if (failures >= TargetFailureThreshold)
+        if (error is null)
         {
-            _targetFailures[target.InstanceId] = (
-                0, Environment.TickCount64 + TargetCooldownMilliseconds);
-            _diagnostic?.Invoke(
-                $"Chroma target {target.Name} paused for {TargetCooldownMilliseconds} ms: {message}");
+            if (_outputErrors.TryRemove(instanceId, out _)) OutputErrorChanged?.Invoke(instanceId, null);
             return;
         }
-
-        _targetFailures[target.InstanceId] = (failures, 0);
-        // Log the first miss only; short cooldowns would otherwise flood the log.
-        if (failures == 1)
+        if (!_outputErrors.TryGetValue(instanceId, out var previous) || previous != error)
         {
-            _diagnostic?.Invoke($"Chroma target {target.Name} failed: {message}");
+            _outputErrors[instanceId] = error;
+            OutputErrorChanged?.Invoke(instanceId, error);
         }
     }
 

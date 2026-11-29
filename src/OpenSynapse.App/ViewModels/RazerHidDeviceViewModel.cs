@@ -167,6 +167,8 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         _profileOperationGate = profileOperationGate;
         _getMachineSettings = getMachineSettings;
         _saveMachineSettingsAsync = saveMachineSettingsAsync;
+        _chromaFrameRateLimit = _savedChromaFrameRateLimit =
+            getMachineSettings?.Invoke().RazerHidChromaFrameRateLimits.GetValueOrDefault(connection.InstanceId, 25) ?? 25;
         _log = log;
         _lightingEnabled = lightingEnabledResolver?.Invoke() ?? true;
         _chromaOverrideEnabled = chromaOverrideResolver?.Invoke() ?? true;
@@ -554,6 +556,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
                 OnPropertyChanged(nameof(CanEditLightingSettings));
                 OnPropertyChanged(nameof(CanApplyLighting));
                 OnPropertyChanged(nameof(CanApplyMatrix));
+                OnPropertyChanged(nameof(CanRetryChromaOutput));
             }
         }
     }
@@ -564,6 +567,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         {
             if (SetField(ref _chromaOverrideEnabled, value))
             {
+                OnPropertyChanged(nameof(CanRetryChromaOutput));
                 OnLightingSelectionChanged();
             }
         }

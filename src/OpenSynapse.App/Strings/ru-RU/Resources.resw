@@ -10576,6 +10576,11 @@
   <data name="TaskbarAppearanceUseAutomatic.Content" xml:space="preserve"><value>Использовать автоматический цвет</value></data>
   <data name="TaskbarAppearancePreview.Text" xml:space="preserve"><value>Предпросмотр</value></data>
   <data name="TaskbarAppearanceReset.Content" xml:space="preserve"><value>Сбросить внешний вид</value></data>
+  <data name="ChromaFrameRateLabel.Text" xml:space="preserve"><value>Предел частоты Chroma (FPS)</value></data>
+  <data name="ChromaFrameRateHelp.Text" xml:space="preserve"><value>Для игровой подсветки этого устройства. Низкий предел снижает нагрузку на USB.</value></data>
+  <data name="ChromaFrameRateSaveFailed" xml:space="preserve"><value>Не удалось сохранить предел частоты. Прежнее значение сохранено.</value></data>
+  <data name="ChromaOutputFailed" xml:space="preserve"><value>Ошибка вывода подсветки: {0}. Повторная попытка выполняется автоматически.</value></data>
+  <data name="ChromaOutputRetry.Content" xml:space="preserve"><value>Повторить вывод подсветки</value></data>
   <data name="SeirenMiniSetupTitle.Text" xml:space="preserve"><value>Компоненты микрофона</value></data>
   <data name="SeirenMiniSetupDescription.Text" xml:space="preserve"><value>Установите официальные компоненты Seiren V3 Mini, чтобы настроить громкость, отключение звука и частоту дискретизации.</value></data>
   <data name="SeirenMiniInstall.Content" xml:space="preserve"><value>Установить компоненты</value></data>

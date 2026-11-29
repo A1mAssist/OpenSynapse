@@ -102,7 +102,11 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
                 _deviceService,
                 () => CurrentConnections,
                 IsLightingEnabled,
-                IsChromaOverrideEnabled);
+                IsChromaOverrideEnabled,
+                GetChromaFrameRateLimit,
+                message => _diagnosticLog.TryWrite("chroma", message));
+            _chromaFrameSink.OutputErrorChanged += UpdateChromaOutputError;
+            ChromaOutputRetry = (instanceId, token) => _chromaFrameSink.RetryTargetAsync(instanceId, token);
         }
     }
 
@@ -175,7 +179,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
     internal Task<bool> ApplyChromaFrameAsync(
         IReadOnlyList<RazerRgb> sourceFrame,
         CancellationToken cancellationToken = default) =>
-        _chromaFrameSink?.ApplyAsync(sourceFrame, cancellationToken) ??
+        _chromaFrameSink?.ApplyAsync(sourceFrame, cancellationToken, waitForWrites: false) ??
         Task.FromResult(false);
 
     internal Task<bool> ApplyChromaFrameAsync(
@@ -184,7 +188,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         int sourceColumns,
         DeviceCategory category,
         CancellationToken cancellationToken = default) =>
-        _chromaFrameSink?.ApplyAsync(sourceFrame, sourceRows, sourceColumns, category, cancellationToken) ??
+        _chromaFrameSink?.ApplyAsync(sourceFrame, sourceRows, sourceColumns, category, cancellationToken, waitForWrites: false) ??
         Task.FromResult(false);
 
     internal void RefreshLocalization()

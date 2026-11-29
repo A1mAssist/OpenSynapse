@@ -8,6 +8,21 @@ internal static class RazerHidLightingProtocol
     private const string ExtendedPrefix = "razer_chroma_extended_matrix_effect_";
     private const string MousePrefix = "razer_chroma_mouse_extended_matrix_effect_";
 
+    internal static bool IsKeyboardMatrix(RazerHidDeviceDefinition device) =>
+        device.Category == OpenSynapse.Core.Devices.DeviceCategory.Keyboard &&
+        device.MatrixDimensions is not null && device.Transactions.Keys.Any(key =>
+            key is "razer_chroma_standard_matrix_set_custom_frame" or
+                "razer_chroma_extended_matrix_set_custom_frame" or
+                "razer_chroma_extended_matrix_set_custom_frame2");
+
+    internal static bool RequiresRowPacing(ushort productId)
+    {
+        productId = OpenSynapse.Core.Devices.RazerProductAliases.Canonical(productId);
+        var device = RazerHidDeviceCatalog.BuiltIn.Find(RazerHidDeviceDefinition.VendorId, productId);
+        return device is not null ? IsKeyboardMatrix(device) :
+            StudioKeyboardCatalog.TryGet(productId, out var studio) && IsKeyboardMatrix(studio);
+    }
+
     // rzDevice25LedMatrix commits each frame with a trailing custom-effect selector.
     internal static bool RequiresCustomFrameLatch(RazerHidDeviceDefinition device) =>
         device.Transactions.ContainsKey("razer_chroma_standard_matrix_set_custom_frame");

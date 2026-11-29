@@ -65,6 +65,8 @@ public partial class App
         _chromaDeviceRouter ??= CreateChromaDeviceRouter(viewModel);
         viewModel.RazerHid.ChromaLightingSettingsApplier = (instanceId, apply, token) =>
             _chromaDeviceRouter?.ApplyHidLightingSettingsAsync(instanceId, apply, token) ?? apply();
+        viewModel.RazerHid.ChromaOutputRetry = (instanceId, token) =>
+            _chromaDeviceRouter?.RetryTargetAsync(instanceId, token) ?? Task.CompletedTask;
         _chromaLightingSession ??= new ChromaLightingSession(
             viewModel.SuspendLightingForChromaAsync,
             () => RestoreChromaAsync(viewModel),
@@ -88,8 +90,9 @@ public partial class App
             device.Access == DeviceAccessState.Available &&
             device.ProtocolFamily is "blade-710" or "blade-710-chroma");
 
-    private ChromaDeviceRouter CreateChromaDeviceRouter(MainViewModel viewModel) =>
-        new(
+    private ChromaDeviceRouter CreateChromaDeviceRouter(MainViewModel viewModel)
+    {
+        var router = new ChromaDeviceRouter(
             viewModel.RazerHid.DeviceService,
             viewModel.RazerHid.SpecialLightingService,
             () => viewModel.RazerHid.CurrentConnections,
@@ -104,7 +107,11 @@ public partial class App
                 .Where(connection => connection.HasControlInterface).ToArray(),
             message => _diagnosticLog.TryWrite("chroma", message),
             connection => viewModel.RazerHid.IsLightingEnabled(connection) &&
-                viewModel.RazerHid.IsChromaOverrideEnabled(connection));
+                viewModel.RazerHid.IsChromaOverrideEnabled(connection),
+            viewModel.RazerHid.GetChromaFrameRateLimit);
+        router.OutputErrorChanged += viewModel.RazerHid.UpdateChromaOutputError;
+        return router;
+    }
 
     private async Task StopChromaOutputAsync(MainViewModel viewModel, bool restoreLighting = true)
     {

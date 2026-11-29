@@ -5970,6 +5970,11 @@
   <data name="MacroDraftDiscard" xml:space="preserve"><value>Discard changes</value></data>
   <data name="MacroDraftKeepEditing" xml:space="preserve"><value>Continue editing</value></data>
   <data name="MacroLibraryBusy" xml:space="preserve"><value>A macro operation is in progress. Try again when it finishes.</value></data>
+  <data name="ChromaFrameRateLabel.Text" xml:space="preserve"><value>Chroma frame rate limit (FPS)</value></data>
+  <data name="ChromaFrameRateHelp.Text" xml:space="preserve"><value>Applies to game lighting on this device. A lower limit reduces USB traffic.</value></data>
+  <data name="ChromaFrameRateSaveFailed" xml:space="preserve"><value>Could not save the frame rate limit. The previous setting is retained.</value></data>
+  <data name="ChromaOutputFailed" xml:space="preserve"><value>Lighting output failed: {0}. Retrying automatically.</value></data>
+  <data name="ChromaOutputRetry.Content" xml:space="preserve"><value>Retry lighting output</value></data>
   <data name="SeirenMiniSetupTitle.Text" xml:space="preserve"><value>Microphone components</value></data>
   <data name="SeirenMiniSetupDescription.Text" xml:space="preserve"><value>Install the official Seiren V3 Mini components to adjust volume, mute and sample rate.</value></data>
   <data name="SeirenMiniInstall.Content" xml:space="preserve"><value>Install components</value></data>

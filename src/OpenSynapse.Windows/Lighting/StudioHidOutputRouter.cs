@@ -181,11 +181,13 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
     /// Renders and writes one frame to every ready target. Returns false when no
     /// compatible device is connected or the router has been stopped.
     /// </summary>
-    public async Task<bool> ApplyAsync(TimeSpan elapsed, CancellationToken cancellationToken = default)
+    public async Task<bool> ApplyAsync(TimeSpan elapsed, CancellationToken cancellationToken = default,
+        bool waitForWrites = true)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         cancellationToken.ThrowIfCancellationRequested();
 
+        var writes = new List<Task<bool>>();
         await _applyGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -193,7 +195,6 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
             await RestoreOutputsAsync(false, true, cancellationToken).ConfigureAwait(false);
             var targets = _connections().Where(IsTarget).ToArray();
             if (targets.Length == 0) return false;
-            var now = Environment.TickCount64;
 
             Func<RazerHidDeviceConnection, IReadOnlyList<StudioLayerRender>>? layersForDevice;
             long layersVersion;
@@ -230,7 +231,7 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
 
                 // A reconnect is a new endpoint, and a manifest reload can replace the
                 // layout object; either invalidates this device's frame source and dedup state.
-                if (output is null ||
+                if (output is null || output.Queue is null ||
                     output.Connection is null ||
                     !output.Connection.IsSameEndpoint(target) ||
                     output.Rows != dimensions.Rows ||
@@ -238,6 +239,8 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
                     !ReferenceEquals(output.Layout, layout) ||
                     output.WorldGeneration != worldGeneration)
                 {
+                    if (previousOutput?.Queue is { } oldQueue)
+                        await oldQueue.StopAsync().ConfigureAwait(false);
                     var source = _world?.CreateSource(
                             target.InstanceId,
                             matrixRows,
@@ -260,6 +263,8 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
                     {
                         Connection = target,
                         WorldGeneration = worldGeneration,
+                        Queue = new DeviceLightingFrameQueue(DeviceLightingFrameQueue.IntervalFor(target.Definition),
+                            exception => WriteFailed?.Invoke(target.Definition.DisplayName, exception)),
                     };
                     if (previousOutput is not null)
                     {
@@ -306,62 +311,61 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
                     frame[index] = new RazerHidColor(color.Red, color.Green, color.Blue);
                 }
 
-                var unchanged = output.Frame is { } previous && previous.AsSpan().SequenceEqual(frame);
-                if (unchanged && now - output.LastWriteTimestamp < KeepAliveIntervalMilliseconds)
+                var currentOutput = output;
+                writes.Add(output.Queue!.Publish(async token =>
                 {
-                    continue;
-                }
-
-                if (!output.BaselineAttempted)
-                {
-                    output.Baseline = await RazerHidLightingBaseline
-                        .CaptureAsync(_service, target, cancellationToken).ConfigureAwait(false);
-                    output.BaselineAttempted = true;
-                }
-
-                try
-                {
-                    output.Touched = true;
-                    if (!output.TakeOverPrepared)
+                    if (Volatile.Read(ref _stopped) != 0 || !IsTarget(target)) return false;
+                    if (!_connections().Any(current => current.IsReady && current.IsSameEndpoint(target))) return false;
+                    var unchanged = currentOutput.Frame is { } previous && previous.AsSpan().SequenceEqual(frame);
+                    if (unchanged && Environment.TickCount64 - currentOutput.LastWriteTimestamp < KeepAliveIntervalMilliseconds)
+                        return false;
+                    if (!currentOutput.BaselineAttempted)
                     {
-                        if (BeforeTakeOverAsync is { } prepare) await prepare(target.InstanceId).ConfigureAwait(false);
-                        output.TakeOverPrepared = true;
+                        currentOutput.Baseline = await RazerHidLightingBaseline
+                            .CaptureAsync(_service, target, token).ConfigureAwait(false);
+                        currentOutput.BaselineAttempted = true;
                     }
-                    if (isMatrix)
+                    try
                     {
-                        if (!output.CustomEffectPrepared && !RazerHidLightingProtocol.RequiresCustomFrameLatch(target.Definition))
+                        currentOutput.Touched = true;
+                        if (!currentOutput.TakeOverPrepared)
                         {
-                            await _service.SetCustomFrameEffectAsync(target, cancellationToken).ConfigureAwait(false);
-                            output.CustomEffectPrepared = true;
+                            if (BeforeTakeOverAsync is { } prepare) await prepare(target.InstanceId).ConfigureAwait(false);
+                            currentOutput.TakeOverPrepared = true;
                         }
-                        await _service.SetCustomFrameAsync(target, frame, cancellationToken, prepareEffect: false)
-                            .ConfigureAwait(false);
+                        if (isMatrix)
+                        {
+                            if (!currentOutput.CustomEffectPrepared && !RazerHidLightingProtocol.RequiresCustomFrameLatch(target.Definition))
+                            {
+                                await _service.SetCustomFrameEffectAsync(target, token).ConfigureAwait(false);
+                                currentOutput.CustomEffectPrepared = true;
+                            }
+                            await _service.SetCustomFrameAsync(target, frame, token, prepareEffect: false)
+                                .ConfigureAwait(false);
+                        }
+                        else
+                        {
+                            await SetStaticZoneColorAsync(target, frame[0], token).ConfigureAwait(false);
+                        }
+                        currentOutput.Frame = frame;
+                        currentOutput.LastWriteTimestamp = Environment.TickCount64;
+                        return true;
                     }
-                    else
+                    catch
                     {
-                        await SetStaticZoneColorAsync(target, frame[0], cancellationToken)
-                            .ConfigureAwait(false);
+                        currentOutput.Frame = null;
+                        currentOutput.CustomEffectPrepared = false;
+                        throw;
                     }
-
-                    output.Frame = frame;
-                    output.LastWriteTimestamp = now;
-                }
-                catch (Exception exception) when (RazerHidLightingBaseline.IsDeviceFailure(exception))
-                {
-                    // One endpoint dropping out must not skip the remaining devices.
-                    // A failed write may have landed partially, so force a full rewrite next tick.
-                    output.Frame = null;
-                    output.CustomEffectPrepared = false;
-                    WriteFailed?.Invoke(target.Definition.DisplayName, exception);
-                }
+                }, cancellationToken));
             }
-
-            return true;
         }
         finally
         {
             _applyGate.Release();
         }
+        if (waitForWrites) await Task.WhenAll(writes).ConfigureAwait(false);
+        return true;
     }
 
     /// <summary>
@@ -396,6 +400,11 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
         foreach (var (key, output) in _outputs.ToArray())
         {
             if (!all && IsSelected(key)) continue;
+            if (output.Queue is { } queue)
+            {
+                await queue.StopAsync().ConfigureAwait(false);
+                output.Queue = null;
+            }
             output.Frame = null;
             output.TakeOverPrepared = false;
             output.CustomEffectPrepared = false;
@@ -568,6 +577,7 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
         internal bool TakeOverPrepared { get; set; }
         internal bool CustomEffectPrepared { get; set; }
         internal bool ClockStarted { get; set; }
+        internal DeviceLightingFrameQueue? Queue { get; set; }
     }
 
 }

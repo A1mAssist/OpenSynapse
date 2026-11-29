@@ -186,7 +186,7 @@ public sealed partial class RazerFeatureTransport
             async Task<bool> SendFrameAsync(CancellationToken frameToken)
             {
                 var pacedKeyboard = logicalProductId is { } productId &&
-                    StudioKeyboardCatalog.TryGet(RazerProductAliases.Canonical(productId), out _);
+                    RazerHidLightingProtocol.RequiresRowPacing(productId);
                 for (var index = 0; index < requests.Count - 1; index++)
                 {
                     var request = requests[index];

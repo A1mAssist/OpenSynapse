@@ -5502,6 +5502,11 @@
   <data name="TaskbarAppearanceUseAutomatic.Content" xml:space="preserve"><value>使用自動顏色</value></data>
   <data name="TaskbarAppearancePreview.Text" xml:space="preserve"><value>預覽</value></data>
   <data name="TaskbarAppearanceReset.Content" xml:space="preserve"><value>還原預設外觀</value></data>
+  <data name="ChromaFrameRateLabel.Text" xml:space="preserve"><value>Chroma 連動影格率上限（FPS）</value></data>
+  <data name="ChromaFrameRateHelp.Text" xml:space="preserve"><value>僅影響此裝置的遊戲連動；降低上限可減輕 USB 傳輸負擔。</value></data>
+  <data name="ChromaFrameRateSaveFailed" xml:space="preserve"><value>無法儲存影格率上限，已保留原設定。</value></data>
+  <data name="ChromaOutputFailed" xml:space="preserve"><value>燈效輸出失敗：{0}。正在自動重試。</value></data>
+  <data name="ChromaOutputRetry.Content" xml:space="preserve"><value>重試燈效輸出</value></data>
   <data name="SeirenMiniSetupTitle.Text" xml:space="preserve"><value>麥克風元件</value></data>
   <data name="SeirenMiniSetupDescription.Text" xml:space="preserve"><value>安裝 Seiren V3 Mini 官方元件後，即可調整音量、靜音與取樣率。</value></data>
   <data name="SeirenMiniInstall.Content" xml:space="preserve"><value>安裝元件</value></data>

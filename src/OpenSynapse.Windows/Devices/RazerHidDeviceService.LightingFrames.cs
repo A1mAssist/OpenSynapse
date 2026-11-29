@@ -64,6 +64,8 @@ public sealed partial class RazerHidDeviceService
                     0,
                     frame.Skip(row * dimensions.Columns).Take(dimensions.Columns).ToArray(),
                     cancellationToken).ConfigureAwait(false);
+                if (row + 1 < dimensions.Rows && RazerHidLightingProtocol.IsKeyboardMatrix(connection.Definition))
+                    await Task.Delay(TimeSpan.FromMilliseconds(1), cancellationToken).ConfigureAwait(false);
             }
             if (selector is not null && latchAfterRows)
                 await SetCustomFrameEffectAsync(connection, cancellationToken).ConfigureAwait(false);

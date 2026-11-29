@@ -29,6 +29,8 @@ public sealed class MachineSettings
     // PID ("02A7") -> the per-key setting last applied on that device.
     public Dictionary<string, int> RazerHidAnalogKeyLastModified { get; set; } =
         new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, int> RazerHidChromaFrameRateLimits { get; set; } =
+        new(StringComparer.OrdinalIgnoreCase);
 
     internal void ApplySafeDefaults()
     {
@@ -51,6 +53,17 @@ public sealed class MachineSettings
             }
         }
         RazerHidAnalogKeyLastModified = analogKeys;
+
+        var frameRates = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        if (RazerHidChromaFrameRateLimits is { } limits)
+        {
+            foreach (var (instanceId, framesPerSecond) in limits)
+            {
+                if (!string.IsNullOrWhiteSpace(instanceId) && framesPerSecond is >= 10 and <= 60)
+                    frameRates[instanceId] = framesPerSecond;
+            }
+        }
+        RazerHidChromaFrameRateLimits = frameRates;
     }
 }
 

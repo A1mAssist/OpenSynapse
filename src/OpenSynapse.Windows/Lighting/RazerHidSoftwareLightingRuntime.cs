@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Protocols;
 
@@ -44,7 +46,8 @@ internal sealed class RazerHidSoftwareLightingRuntime : IAsyncDisposable
     private readonly Func<RazerHidDeviceConnection, bool> _targetFilter;
     private readonly string? _instanceId;
     private readonly SemaphoreSlim _applyGate = new(1, 1);
-    private readonly Dictionary<string, AppliedFrame> _lastFrames = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, AppliedFrame> _lastFrames = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, DeviceLightingFrameQueue> _frameQueues = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _lifecycleGate = new();
     private CancellationTokenSource? _runCancellation;
     private Task? _runTask;
@@ -98,6 +101,7 @@ internal sealed class RazerHidSoftwareLightingRuntime : IAsyncDisposable
             try { await previous.ConfigureAwait(false); }
             catch (OperationCanceledException) { }
         }
+        await ClearStateAsync(cancellationToken).ConfigureAwait(false);
 
         lock (_lifecycleGate)
         {
@@ -176,7 +180,8 @@ internal sealed class RazerHidSoftwareLightingRuntime : IAsyncDisposable
     /// </summary>
     internal async Task<bool> ApplyFrameAsync(
         RazerHidSoftwareLightingFrame source,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool waitForWrites = true)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
 
@@ -190,49 +195,62 @@ internal sealed class RazerHidSoftwareLightingRuntime : IAsyncDisposable
                 (_instanceId is null || StringComparer.OrdinalIgnoreCase.Equals(connection.InstanceId, _instanceId)))
             .ToArray();
 
+        var writes = new List<Task<bool>>();
         await _applyGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             var targetIds = targets.Select(target => target.InstanceId)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
-            foreach (var staleId in _lastFrames.Keys.Where(id => !targetIds.Contains(id)).ToArray())
-                _lastFrames.Remove(staleId);
+            foreach (var staleId in _frameQueues.Keys.Where(id => !targetIds.Contains(id)).ToArray())
+            {
+                await _frameQueues[staleId].StopAsync().ConfigureAwait(false);
+                _frameQueues.Remove(staleId);
+                _lastFrames.TryRemove(staleId, out _);
+            }
 
             if (targets.Length == 0)
                 return false;
 
-            var wrote = false;
             foreach (var target in targets)
             {
                 var dimensions = target.Definition.MatrixDimensions!;
                 var frame = Resize(source, dimensions.Rows, dimensions.Columns);
-                if (_lastFrames.TryGetValue(target.InstanceId, out var previous) &&
-                    previous.Connection.IsSameEndpoint(target) &&
-                    previous.Frame.AsSpan().SequenceEqual(frame))
-                    continue;
-
-                try
+                if (!_frameQueues.TryGetValue(target.InstanceId, out var queue))
                 {
-                    if (!RazerHidLightingProtocol.RequiresCustomFrameLatch(target.Definition) &&
-                        (previous is null || !previous.Connection.IsSameEndpoint(target)))
-                        await _service.SetCustomFrameEffectAsync(target, cancellationToken).ConfigureAwait(false);
-                    await _service.SetCustomFrameAsync(target, frame, cancellationToken, prepareEffect: false).ConfigureAwait(false);
-                    _lastFrames[target.InstanceId] = new AppliedFrame(target, frame);
-                    wrote = true;
+                    _frameQueues[target.InstanceId] = queue = new DeviceLightingFrameQueue(
+                        DeviceLightingFrameQueue.IntervalFor(target.Definition),
+                        exception => Debug.WriteLine($"Software lighting {target.Definition.DisplayName}: {exception.Message}"));
                 }
-                catch
+                writes.Add(queue.Publish(async token =>
                 {
-                    _lastFrames.Remove(target.InstanceId);
-                    throw;
-                }
+                    if (!_isEnabled(target) || !_isOverrideEnabled(target)) return false;
+                    if (!_connections().Any(current => current.IsReady && current.IsSameEndpoint(target))) return false;
+                    if (_lastFrames.TryGetValue(target.InstanceId, out var previous) &&
+                        previous.Connection.IsSameEndpoint(target) &&
+                        previous.Frame.AsSpan().SequenceEqual(frame) &&
+                        Environment.TickCount64 - previous.Timestamp < 2000) return false;
+                    try
+                    {
+                        if (!RazerHidLightingProtocol.RequiresCustomFrameLatch(target.Definition) &&
+                            (previous is null || !previous.Connection.IsSameEndpoint(target)))
+                            await _service.SetCustomFrameEffectAsync(target, token).ConfigureAwait(false);
+                        await _service.SetCustomFrameAsync(target, frame, token, prepareEffect: false).ConfigureAwait(false);
+                        _lastFrames[target.InstanceId] = new AppliedFrame(target, frame, Environment.TickCount64);
+                        return true;
+                    }
+                    catch
+                    {
+                        _lastFrames.TryRemove(target.InstanceId, out _);
+                        throw;
+                    }
+                }, cancellationToken));
             }
-
-            return wrote || targets.Length > 0;
         }
         finally
         {
             _applyGate.Release();
         }
+        return !waitForWrites || (await Task.WhenAll(writes).ConfigureAwait(false)).Any(wrote => wrote);
     }
 
     public async ValueTask DisposeAsync()
@@ -253,15 +271,13 @@ internal sealed class RazerHidSoftwareLightingRuntime : IAsyncDisposable
     {
         try
         {
-            // RazerHid writes one row per HID transaction. Keep small matrices
-            // responsive, but avoid driving large/slow devices at Blade's cadence.
-            using var timer = new PeriodicTimer(GetEffectiveFrameInterval(frameInterval));
+            using var timer = new PeriodicTimer(frameInterval);
             do
             {
                 var pixels = await frameProvider(cancellationToken).ConfigureAwait(false);
                 await ApplyFrameAsync(
                     new RazerHidSoftwareLightingFrame(sourceRows, sourceColumns, pixels),
-                    cancellationToken).ConfigureAwait(false);
+                    cancellationToken, waitForWrites: false).ConfigureAwait(false);
             }
             while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false));
         }
@@ -277,11 +293,11 @@ internal sealed class RazerHidSoftwareLightingRuntime : IAsyncDisposable
     {
         try
         {
-            using var timer = new PeriodicTimer(GetEffectiveFrameInterval(frameInterval));
+            using var timer = new PeriodicTimer(frameInterval);
             do
             {
                 if (await frameProvider(cancellationToken).ConfigureAwait(false) is { } frame)
-                    await ApplyFrameAsync(frame, cancellationToken).ConfigureAwait(false);
+                    await ApplyFrameAsync(frame, cancellationToken, waitForWrites: false).ConfigureAwait(false);
             }
             while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false));
         }
@@ -290,33 +306,15 @@ internal sealed class RazerHidSoftwareLightingRuntime : IAsyncDisposable
         }
     }
 
-    private TimeSpan GetEffectiveFrameInterval(TimeSpan requested)
-    {
-        var targets = _connections()
-            .Where(connection => connection.IsReady &&
-                connection.Definition.MatrixDimensions is not null &&
-                connection.Capabilities.Contains(RazerHidBackendCapability.MatrixFrameWrite) &&
-                _isEnabled(connection) &&
-                _isOverrideEnabled(connection) &&
-                _targetFilter(connection) &&
-                (_instanceId is null || StringComparer.OrdinalIgnoreCase.Equals(connection.InstanceId, _instanceId)))
-            .ToArray();
-        if (targets.Length == 0)
-        {
-            return requested;
-        }
-
-        var slowestDeviceWait = targets.Max(connection => connection.Definition.DeviceWait);
-        var rows = targets.Max(connection => connection.Definition.MatrixDimensions!.Rows);
-        var transportFloor = slowestDeviceWait * Math.Max(1, (int)rows) + TimeSpan.FromMilliseconds(1);
-        // Keep the requested cadence unless the actual HID transfer time cannot sustain it.
-        return requested > transportFloor ? requested : transportFloor;
-    }
-
     private async Task ClearStateAsync(CancellationToken cancellationToken)
     {
         await _applyGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try { _lastFrames.Clear(); }
+        try
+        {
+            await Task.WhenAll(_frameQueues.Values.Select(queue => queue.StopAsync())).ConfigureAwait(false);
+            _frameQueues.Clear();
+            _lastFrames.Clear();
+        }
         finally { _applyGate.Release(); }
     }
 
@@ -357,5 +355,5 @@ internal sealed class RazerHidSoftwareLightingRuntime : IAsyncDisposable
             : (int)Math.Round(index * (sourceCount - 1d) / (targetCount - 1d));
     }
 
-    private sealed record AppliedFrame(RazerHidDeviceConnection Connection, RazerHidColor[] Frame);
+    private sealed record AppliedFrame(RazerHidDeviceConnection Connection, RazerHidColor[] Frame, long Timestamp);
 }

@@ -5061,6 +5061,11 @@
   <data name="TaskbarAppearanceUseAutomatic.Content" xml:space="preserve"><value>自動の色を使用</value></data>
   <data name="TaskbarAppearancePreview.Text" xml:space="preserve"><value>プレビュー</value></data>
   <data name="TaskbarAppearanceReset.Content" xml:space="preserve"><value>外観を初期設定に戻す</value></data>
+  <data name="ChromaFrameRateLabel.Text" xml:space="preserve"><value>Chroma フレームレート上限（FPS）</value></data>
+  <data name="ChromaFrameRateHelp.Text" xml:space="preserve"><value>このデバイスのゲーム連動に適用されます。上限を下げると USB 通信量が減ります。</value></data>
+  <data name="ChromaFrameRateSaveFailed" xml:space="preserve"><value>上限を保存できませんでした。以前の設定を保持しています。</value></data>
+  <data name="ChromaOutputFailed" xml:space="preserve"><value>ライティング出力に失敗しました：{0}。自動で再試行しています。</value></data>
+  <data name="ChromaOutputRetry.Content" xml:space="preserve"><value>ライティング出力を再試行</value></data>
   <data name="SeirenMiniSetupTitle.Text" xml:space="preserve"><value>マイクコンポーネント</value></data>
   <data name="SeirenMiniSetupDescription.Text" xml:space="preserve"><value>Seiren V3 Mini の公式コンポーネントをインストールすると、音量、ミュート、サンプルレートを調整できます。</value></data>
   <data name="SeirenMiniInstall.Content" xml:space="preserve"><value>コンポーネントをインストール</value></data>

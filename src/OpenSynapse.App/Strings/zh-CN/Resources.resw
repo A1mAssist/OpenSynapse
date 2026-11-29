@@ -6411,6 +6411,11 @@
   <data name="MacroDraftDiscard" xml:space="preserve"><value>放弃更改</value></data>
   <data name="MacroDraftKeepEditing" xml:space="preserve"><value>继续编辑</value></data>
   <data name="MacroLibraryBusy" xml:space="preserve"><value>宏操作正在进行，请完成后重试。</value></data>
+  <data name="ChromaFrameRateLabel.Text" xml:space="preserve"><value>Chroma 联动帧率上限（FPS）</value></data>
+  <data name="ChromaFrameRateHelp.Text" xml:space="preserve"><value>只影响此设备的游戏联动；降低上限可减轻 USB 传输负担。</value></data>
+  <data name="ChromaFrameRateSaveFailed" xml:space="preserve"><value>未能保存帧率上限，已保留原设置。</value></data>
+  <data name="ChromaOutputFailed" xml:space="preserve"><value>灯效输出失败：{0}。正在自动重试。</value></data>
+  <data name="ChromaOutputRetry.Content" xml:space="preserve"><value>重试灯效输出</value></data>
   <data name="SeirenMiniSetupTitle.Text" xml:space="preserve"><value>麦克风组件</value></data>
   <data name="SeirenMiniSetupDescription.Text" xml:space="preserve"><value>安装海妖 V3 Mini 的官方组件后，即可调节音量、静音和采样率。</value></data>
   <data name="SeirenMiniInstall.Content" xml:space="preserve"><value>安装组件</value></data>

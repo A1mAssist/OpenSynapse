@@ -1,5 +1,7 @@
+using System.Collections.Concurrent;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Devices;
+using OpenSynapse.Windows.Lighting;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.App.Runtime;
@@ -12,38 +14,81 @@ internal sealed class RazerHidChromaFrameSink
     private readonly Func<IReadOnlyList<RazerHidDeviceConnection>> _connections;
     private readonly Func<RazerHidDeviceConnection, bool> _lightingEnabled;
     private readonly Func<RazerHidDeviceConnection, bool> _chromaOverrideEnabled;
+    private readonly Func<RazerHidDeviceConnection, int?>? _frameRateLimit;
+    private readonly Action<string>? _diagnostic;
+    private readonly ConcurrentDictionary<string, string> _outputErrors = new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private readonly Dictionary<string, FrameState> _lastFrames = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, RazerHidDeviceConnection> _customEffectPrepared =
+    private readonly ConcurrentDictionary<string, FrameState> _lastFrames = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, RazerHidDeviceConnection> _customEffectPrepared =
         new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, RazerHidLightingBaseline?> _baselines =
+    private readonly ConcurrentDictionary<string, RazerHidLightingBaseline?> _baselines =
         new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> _baselineAttempted = new(StringComparer.OrdinalIgnoreCase);
-    private long _latestFrameVersion;
+    private readonly ConcurrentDictionary<string, byte> _baselineAttempted = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, DeviceLightingFrameQueue> _frameQueues = new(StringComparer.OrdinalIgnoreCase);
+    private long _sessionVersion;
+    private volatile bool _restoring;
 
     internal RazerHidChromaFrameSink(
         RazerHidDeviceService service,
         Func<IReadOnlyList<RazerHidDeviceConnection>> connections,
         Func<RazerHidDeviceConnection, bool> lightingEnabled,
-        Func<RazerHidDeviceConnection, bool> chromaOverrideEnabled)
+        Func<RazerHidDeviceConnection, bool> chromaOverrideEnabled,
+        Func<RazerHidDeviceConnection, int?>? frameRateLimit = null,
+        Action<string>? diagnostic = null)
     {
         _service = service ?? throw new ArgumentNullException(nameof(service));
         _connections = connections ?? throw new ArgumentNullException(nameof(connections));
         _lightingEnabled = lightingEnabled ?? throw new ArgumentNullException(nameof(lightingEnabled));
         _chromaOverrideEnabled = chromaOverrideEnabled ?? throw new ArgumentNullException(nameof(chromaOverrideEnabled));
+        _frameRateLimit = frameRateLimit;
+        _diagnostic = diagnostic;
+    }
+
+    internal event Action<string, string?>? OutputErrorChanged;
+
+    private void SetOutputError(string id, string? error)
+    {
+        if (error is null)
+        {
+            if (_outputErrors.TryRemove(id, out _)) OutputErrorChanged?.Invoke(id, null);
+        }
+        else if (!_outputErrors.TryGetValue(id, out var previous) || previous != error)
+        {
+            _outputErrors[id] = error;
+            OutputErrorChanged?.Invoke(id, error);
+        }
+    }
+
+    internal async Task RetryTargetAsync(string instanceId, CancellationToken token = default)
+    {
+        Task<bool>? retry = null;
+        await _gate.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            if (_frameQueues.TryGetValue(instanceId, out var queue))
+                retry = queue.RetryAsync(token, () =>
+                {
+                    _lastFrames.TryRemove(instanceId, out _);
+                    _customEffectPrepared.TryRemove(instanceId, out _);
+                });
+        }
+        finally { _gate.Release(); }
+        if (retry is not null) await retry.ConfigureAwait(false);
     }
 
     internal Task<bool> ApplyAsync(
         IReadOnlyList<RazerRgb> sourceFrame,
-        CancellationToken cancellationToken = default) =>
-        ApplyAsync(sourceFrame, SourceRows, SourceColumns, category: null, cancellationToken);
+        CancellationToken cancellationToken = default,
+        bool waitForWrites = true) =>
+        ApplyAsync(sourceFrame, SourceRows, SourceColumns, category: null, cancellationToken, waitForWrites);
 
     internal async Task<bool> ApplyAsync(
         IReadOnlyList<RazerRgb> sourceFrame,
         int sourceRows,
         int sourceColumns,
         DeviceCategory? category,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool waitForWrites = true)
     {
         ArgumentNullException.ThrowIfNull(sourceFrame);
         if (sourceRows <= 0 || sourceColumns <= 0 ||
@@ -52,110 +97,107 @@ internal sealed class RazerHidChromaFrameSink
             throw new ArgumentException("The Chroma source frame does not match its dimensions.", nameof(sourceFrame));
         }
 
-        // REST clients can post faster than a device can accept its row writes.
-        // Keep only the newest queued frame; an in-flight frame is allowed to finish.
-        var frameVersion = Interlocked.Increment(ref _latestFrameVersion);
+        if (_restoring) return false;
+        var version = Volatile.Read(ref _sessionVersion);
+        var writes = new List<Task<bool>>();
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (frameVersion != Volatile.Read(ref _latestFrameVersion))
+            if (_restoring || version != Volatile.Read(ref _sessionVersion))
             {
                 return false;
             }
             var targets = _connections()
                 .Where(connection => connection.IsReady &&
-                    (category is null || connection.Definition.Category == category) &&
                     connection.Definition.MatrixDimensions is not null &&
                     connection.Capabilities.Contains(RazerHidBackendCapability.MatrixFrameWrite) &&
                     _lightingEnabled(connection) &&
                     _chromaOverrideEnabled(connection))
                 .ToArray();
-            if (targets.Length == 0)
-            {
-                _lastFrames.Clear();
-                _customEffectPrepared.Clear();
-                return false;
-            }
-
             var targetIds = targets
                 .Select(target => target.InstanceId)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
-            foreach (var staleId in _lastFrames.Keys
+            foreach (var staleId in _frameQueues.Keys
                          .Where(id => !targetIds.Contains(id))
                          .ToArray())
             {
-                _lastFrames.Remove(staleId);
+                await _frameQueues[staleId].StopAsync().ConfigureAwait(false);
+                _frameQueues.Remove(staleId);
+                _lastFrames.TryRemove(staleId, out _);
+                _customEffectPrepared.TryRemove(staleId, out _);
+                SetOutputError(staleId, null);
             }
-            foreach (var staleId in _customEffectPrepared.Keys
-                         .Where(id => !targetIds.Contains(id))
-                         .ToArray())
-            {
-                _customEffectPrepared.Remove(staleId);
-            }
-
-            var writes = new List<(RazerHidDeviceConnection Target, RazerHidColor[] Frame)>();
-            foreach (var target in targets)
+            foreach (var target in targets.Where(connection => category is null || connection.Definition.Category == category))
             {
                 var dimensions = target.Definition.MatrixDimensions!;
                 var frame = Resize(sourceFrame, sourceRows, sourceColumns, dimensions.Rows, dimensions.Columns)
                     .Select(color => new RazerHidColor(color.Red, color.Green, color.Blue))
                     .ToArray();
 
-                if (_lastFrames.TryGetValue(target.InstanceId, out var previous) &&
-                    previous.Connection.IsSameEndpoint(target) &&
-                    previous.Frame.AsSpan().SequenceEqual(frame))
+                if (!_frameQueues.TryGetValue(target.InstanceId, out var queue))
                 {
-                    continue;
-                }
-
-                writes.Add((target, frame));
-            }
-
-            if (writes.Count == 0)
-            {
-                return true;
-            }
-
-            foreach (var (target, frame) in writes)
-            {
-                try
-                {
-                    if (!_customEffectPrepared.TryGetValue(target.InstanceId, out var prepared) ||
-                        !prepared.IsSameEndpoint(target))
-                    {
-                        if (_baselineAttempted.Add(target.InstanceId))
+                    _frameQueues[target.InstanceId] = queue = new DeviceLightingFrameQueue(
+                        DeviceLightingFrameQueue.IntervalFor(target.Definition),
+                        exception =>
                         {
-                            _baselines[target.InstanceId] = await RazerHidLightingBaseline
-                                .CaptureAsync(_service, target, cancellationToken).ConfigureAwait(false);
-                        }
-                        await _service.SetCustomFrameEffectAsync(target, cancellationToken).ConfigureAwait(false);
-                        _customEffectPrepared[target.InstanceId] = target;
-                    }
-                    await _service.SetCustomFrameAsync(target, frame, cancellationToken, prepareEffect: false).ConfigureAwait(false);
-                    _lastFrames[target.InstanceId] = new FrameState(target, frame);
+                            SetOutputError(target.InstanceId, exception.Message);
+                            _diagnostic?.Invoke($"Chroma {target.Definition.DisplayName}: {exception.Message}");
+                        },
+                        () => SetOutputError(target.InstanceId, null),
+                        message => _diagnostic?.Invoke($"Chroma {target.Definition.DisplayName}: {message}"));
                 }
-                catch
+                writes.Add(queue.Publish(async token =>
                 {
-                    _lastFrames.Remove(target.InstanceId);
-                    _customEffectPrepared.Remove(target.InstanceId);
-                    throw;
-                }
+                    if (!_lightingEnabled(target) || !_chromaOverrideEnabled(target)) return false;
+                    if (!_connections().Any(current => current.IsReady && current.IsSameEndpoint(target))) return false;
+                    if (_lastFrames.TryGetValue(target.InstanceId, out var previous) &&
+                        previous.Connection.IsSameEndpoint(target) &&
+                        previous.Frame.AsSpan().SequenceEqual(frame) &&
+                        Environment.TickCount64 - previous.Timestamp < 2000) return false;
+                    try
+                    {
+                        if (!_customEffectPrepared.TryGetValue(target.InstanceId, out var prepared) ||
+                            !prepared.IsSameEndpoint(target))
+                        {
+                            if (_baselineAttempted.TryAdd(target.InstanceId, 0))
+                            {
+                                _baselines[target.InstanceId] = null;
+                                _baselines[target.InstanceId] = await RazerHidLightingBaseline
+                                    .CaptureAsync(_service, target, token).ConfigureAwait(false);
+                            }
+                            await _service.SetCustomFrameEffectAsync(target, token).ConfigureAwait(false);
+                            _customEffectPrepared[target.InstanceId] = target;
+                        }
+                        await _service.SetCustomFrameAsync(target, frame, token, prepareEffect: false).ConfigureAwait(false);
+                        _lastFrames[target.InstanceId] = new FrameState(target, frame, Environment.TickCount64);
+                        return true;
+                    }
+                    catch
+                    {
+                        _lastFrames.TryRemove(target.InstanceId, out _);
+                        _customEffectPrepared.TryRemove(target.InstanceId, out _);
+                        throw;
+                    }
+                }, cancellationToken, DeviceLightingFrameQueue.IntervalFor(target.Definition, _frameRateLimit?.Invoke(target))));
             }
-            return true;
         }
         finally
         {
             _gate.Release();
         }
+        return writes.Count > 0 && (!waitForWrites || (await Task.WhenAll(writes).ConfigureAwait(false)).Any(wrote => wrote));
     }
 
     /// <summary>Hands every device that received a frame back to its own effect.</summary>
     internal async Task RestoreAsync(CancellationToken cancellationToken = default, bool restoreLighting = true)
     {
-        Interlocked.Increment(ref _latestFrameVersion);
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            _restoring = true;
+            Interlocked.Increment(ref _sessionVersion);
+            await Task.WhenAll(_frameQueues.Values.Select(queue => queue.StopAsync())).ConfigureAwait(false);
+            _frameQueues.Clear();
             if (!restoreLighting) return;
             foreach (var (instanceId, baseline) in _baselines.ToArray())
             {
@@ -184,17 +226,19 @@ internal sealed class RazerHidChromaFrameSink
         }
         finally
         {
+            foreach (var id in _outputErrors.Keys) SetOutputError(id, null);
             _lastFrames.Clear();
             _customEffectPrepared.Clear();
             _baselines.Clear();
             _baselineAttempted.Clear();
+            _restoring = false;
             _gate.Release();
         }
     }
 
     private sealed record FrameState(
         RazerHidDeviceConnection Connection,
-        RazerHidColor[] Frame);
+        RazerHidColor[] Frame, long Timestamp);
 
     private static IReadOnlyList<RazerRgb> Resize(
         IReadOnlyList<RazerRgb> source,

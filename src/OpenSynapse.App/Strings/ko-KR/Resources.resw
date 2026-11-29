@@ -5061,6 +5061,11 @@
   <data name="TaskbarAppearanceUseAutomatic.Content" xml:space="preserve"><value>자동 색상 사용</value></data>
   <data name="TaskbarAppearancePreview.Text" xml:space="preserve"><value>미리 보기</value></data>
   <data name="TaskbarAppearanceReset.Content" xml:space="preserve"><value>기본 모양 복원</value></data>
+  <data name="ChromaFrameRateLabel.Text" xml:space="preserve"><value>Chroma 프레임 속도 제한(FPS)</value></data>
+  <data name="ChromaFrameRateHelp.Text" xml:space="preserve"><value>이 장치의 게임 조명에 적용됩니다. 제한을 낮추면 USB 전송량이 줄어듭니다.</value></data>
+  <data name="ChromaFrameRateSaveFailed" xml:space="preserve"><value>프레임 속도 제한을 저장하지 못했습니다. 이전 설정이 유지됩니다.</value></data>
+  <data name="ChromaOutputFailed" xml:space="preserve"><value>조명 출력 실패: {0}. 자동으로 다시 시도합니다.</value></data>
+  <data name="ChromaOutputRetry.Content" xml:space="preserve"><value>조명 출력 다시 시도</value></data>
   <data name="SeirenMiniSetupTitle.Text" xml:space="preserve"><value>마이크 구성 요소</value></data>
   <data name="SeirenMiniSetupDescription.Text" xml:space="preserve"><value>Seiren V3 Mini 공식 구성 요소를 설치하면 볼륨, 음소거 및 샘플링 레이트를 조절할 수 있습니다.</value></data>
   <data name="SeirenMiniInstall.Content" xml:space="preserve"><value>구성 요소 설치</value></data>

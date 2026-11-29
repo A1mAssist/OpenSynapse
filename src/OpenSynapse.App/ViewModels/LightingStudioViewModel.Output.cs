@@ -334,7 +334,7 @@ public sealed partial class LightingStudioViewModel
             // dark until the user re-applies.
             (string Name, Func<TimeSpan, CancellationToken, Task>? Apply)[] routes =
             [
-                ("hid", _hidRouter is null ? null : (elapsed, ct) => _hidRouter.ApplyAsync(elapsed, ct)),
+                ("hid", _hidRouter is null ? null : (elapsed, ct) => _hidRouter.ApplyAsync(elapsed, ct, waitForWrites: false)),
                 ("argb", _argbRouter is null ? null : (elapsed, ct) => _argbRouter.ApplyAsync(elapsed, ct)),
                 ("headset", _headsetRouter is null
                     ? null

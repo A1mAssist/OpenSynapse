@@ -12,12 +12,14 @@ internal sealed partial class ChromaDeviceRouter
         await _gate.WaitAsync(cancellationToken);
         try
         {
+            if (_frameQueues.Remove(instanceId, out var queue))
+                await queue.StopAsync();
             await RestoreHidAsync(cancellationToken, instanceId);
             ForgetFrameState(instanceId);
             _hidBaselines.TryRemove(instanceId, out _);
             _hidBaselineAttempted.TryRemove(instanceId, out _);
             _touchedTargets.TryRemove(instanceId, out _);
-            _targetFailures.TryRemove(instanceId, out _);
+            SetOutputError(instanceId, null);
             await apply();
         }
         finally
@@ -32,11 +34,9 @@ internal sealed partial class ChromaDeviceRouter
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            lock (_frameState)
-            {
-                _restoring = true;
-                _pendingFrames.Clear();
-            }
+            _restoring = true;
+            Interlocked.Increment(ref _sessionVersion);
+            await StopFrameQueuesAsync().ConfigureAwait(false);
             _diagnostic?.Invoke($"Chroma restore starting: touched={_touchedTargets.Count}.");
             if (restoreLighting)
             {
@@ -54,7 +54,6 @@ internal sealed partial class ChromaDeviceRouter
             _standardBaselines.Clear();
             _baselineFailures.Clear();
             _touchedTargets.Clear();
-            _targetFailures.Clear();
             _hidBaselines.Clear();
             _hidBaselineAttempted.Clear();
             _customEffectPrepared.Clear();
@@ -72,10 +71,30 @@ internal sealed partial class ChromaDeviceRouter
             }
             finally
             {
-                lock (_frameState) _restoring = false;
+                _restoring = false;
                 _gate.Release();
             }
         }
+    }
+
+    private async Task StopFrameQueuesAsync()
+    {
+        await Task.WhenAll(_frameQueues.Values.Select(queue => queue.StopAsync())).ConfigureAwait(false);
+        foreach (var id in _frameQueues.Keys) SetOutputError(id, null);
+        _frameQueues.Clear();
+    }
+
+    internal async Task RetryTargetAsync(string instanceId, CancellationToken cancellationToken = default)
+    {
+        Task<bool>? retry = null;
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (!_restoring && _frameQueues.TryGetValue(instanceId, out var queue))
+                retry = queue.RetryAsync(cancellationToken, () => ForgetFrameState(instanceId));
+        }
+        finally { _gate.Release(); }
+        if (retry is not null) await retry.ConfigureAwait(false);
     }
 
     private async Task RestoreStandardAsync(CancellationToken cancellationToken)

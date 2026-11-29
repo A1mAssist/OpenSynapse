@@ -5061,6 +5061,11 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="TaskbarAppearanceUseAutomatic.Content" xml:space="preserve"><value>Automatische Farbe verwenden</value></data>
   <data name="TaskbarAppearancePreview.Text" xml:space="preserve"><value>Vorschau</value></data>
   <data name="TaskbarAppearanceReset.Content" xml:space="preserve"><value>Darstellung zurücksetzen</value></data>
+  <data name="ChromaFrameRateLabel.Text" xml:space="preserve"><value>Chroma-Bildratenlimit (FPS)</value></data>
+  <data name="ChromaFrameRateHelp.Text" xml:space="preserve"><value>Gilt für die Spielbeleuchtung dieses Geräts. Ein niedrigeres Limit reduziert den USB-Datenverkehr.</value></data>
+  <data name="ChromaFrameRateSaveFailed" xml:space="preserve"><value>Das Bildratenlimit konnte nicht gespeichert werden. Die bisherige Einstellung bleibt erhalten.</value></data>
+  <data name="ChromaOutputFailed" xml:space="preserve"><value>Lichtausgabe fehlgeschlagen: {0}. Automatischer neuer Versuch.</value></data>
+  <data name="ChromaOutputRetry.Content" xml:space="preserve"><value>Lichtausgabe erneut versuchen</value></data>
   <data name="SeirenMiniSetupTitle.Text" xml:space="preserve"><value>Mikrofonkomponenten</value></data>
   <data name="SeirenMiniSetupDescription.Text" xml:space="preserve"><value>Installiere die offiziellen Seiren V3 Mini-Komponenten, um Lautstärke, Stummschaltung und Abtastrate einzustellen.</value></data>
   <data name="SeirenMiniInstall.Content" xml:space="preserve"><value>Komponenten installieren</value></data>
