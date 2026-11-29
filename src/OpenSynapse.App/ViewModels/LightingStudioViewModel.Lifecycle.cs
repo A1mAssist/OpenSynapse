@@ -34,8 +34,7 @@ public sealed partial class LightingStudioViewModel
         _visualsCancellation?.Cancel();
         _visualsCancellation?.Dispose();
         _visualLoader.Dispose();
-        _outputCancellation?.Cancel();
-        _outputCancellation?.Dispose();
+        _ = ReleaseOutputWorldAsync();
         if (_inputSampler is { } sampler) _ = sampler.DisposeAsync().AsTask();
         if (_hidRouter is not null) _ = _hidRouter.DisposeAsync().AsTask();
         if (_argbRouter is not null) _ = _argbRouter.DisposeAsync().AsTask();
@@ -44,9 +43,26 @@ public sealed partial class LightingStudioViewModel
         _layerCache.Clear();
         _previewKeys.Clear();
         _previewClocks.Clear();
+        _world.Update(null);
         _loadedMedia.Clear();
         _loadedChroma.Clear();
         _source = null;
         _appliedBlade = null;
+    }
+
+    private async Task ReleaseOutputWorldAsync()
+    {
+        // Another stop can own the pump after taking its cancellation source; wait for that owner too.
+        await _outputLifecycleGate.WaitAsync().ConfigureAwait(false);
+        try { await StopOutputPumpAsync().ConfigureAwait(false); }
+        catch (Exception exception)
+        {
+            System.Diagnostics.Debug.WriteLine($"studio output shutdown failed: {exception}");
+        }
+        finally
+        {
+            _outputWorld.Update(null);
+            _outputLifecycleGate.Release();
+        }
     }
 }

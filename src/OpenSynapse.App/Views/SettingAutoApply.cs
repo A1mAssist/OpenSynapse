@@ -18,7 +18,7 @@ internal sealed class SettingAutoApply
     private readonly Func<object?> _getContext;
     private readonly Func<Func<Task<string?>>?> _prepareApply;
     private readonly HashSet<DependencyObject> _hooked = [];
-    private readonly List<Action> _unhook = [];
+    private readonly Dictionary<DependencyObject, Action> _unhook = [];
     private readonly DispatcherTimer _delay = new();
     private readonly DispatcherTimer _dismiss = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly TextBlock _status = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
@@ -30,6 +30,7 @@ internal sealed class SettingAutoApply
     private bool _pointerDown;
     private bool _applying;
     private bool _scheduledUserEdit;
+    private bool _refreshQueued;
     private UIElement? _pointerRoot;
     private long _revision;
     private long _scheduleRevision;
@@ -68,7 +69,7 @@ internal sealed class SettingAutoApply
             if (_retryApply is { } apply && Equals(_retryContext, _getContext()))
                 Submit(_retryContext, apply);
         };
-        group.Loaded += (_, _) => group.DispatcherQueue.TryEnqueue(() => Hook(group));
+        group.Loaded += (_, _) => QueueRefreshHooks();
         group.Unloaded += (_, _) =>
         {
             UnhookPointerRoot();
@@ -76,11 +77,15 @@ internal sealed class SettingAutoApply
             _dismiss.Stop();
             _scheduleRevision++;
             _pointerDown = false;
-            foreach (var unhook in _unhook) unhook();
+            _scheduledContext = null;
+            _retryContext = null;
+            _retryApply = null;
+            _submittedValues = null;
+            foreach (var unhook in _unhook.Values) unhook();
             _unhook.Clear();
             _hooked.Clear();
         };
-        group.DataContextChanged += (_, _) => Reset();
+        group.DataContextChanged += (_, _) => { Reset(); QueueRefreshHooks(); };
         group.GotFocus += (_, _) =>
         {
             UnhookPointerRoot();
@@ -132,6 +137,8 @@ internal sealed class SettingAutoApply
         _pointerDown = false;
         _applying = false;
         _status.Text = string.Empty;
+        _scheduledContext = null;
+        _retryContext = null;
         _retryApply = null;
         _submittedValues = null;
         _retry.Visibility = Visibility.Collapsed;
@@ -151,30 +158,60 @@ internal sealed class SettingAutoApply
         Schedule(TimeSpan.Zero, userEdit: true);
     }
 
-    private void Hook(DependencyObject element)
+    private void QueueRefreshHooks()
+    {
+        if (_refreshQueued) return;
+        _refreshQueued = _group.DispatcherQueue.TryEnqueue(() =>
+        {
+            _refreshQueued = false;
+            if (!_group.IsLoaded) return;
+            var live = new HashSet<DependencyObject>();
+            Hook(_group, live);
+            foreach (var element in _hooked.Where(element => !live.Contains(element)).ToArray())
+                Unhook(element);
+        });
+    }
+
+    private void Unhook(DependencyObject element)
+    {
+        _hooked.Remove(element);
+        if (_unhook.Remove(element, out var unhook)) unhook();
+        if (_submittedValues?.Any(value => ReferenceEquals(value.Input, element)) == true)
+            _submittedValues = null;
+    }
+
+    private void UnhookTree(DependencyObject element)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
+            UnhookTree(VisualTreeHelper.GetChild(element, i));
+        Unhook(element);
+    }
+
+    private void Hook(DependencyObject element, HashSet<DependencyObject>? live = null)
     {
         if (ReferenceEquals(element, _feedback)) return;
+        live?.Add(element);
         if (_hooked.Add(element))
         {
+            if (element is FrameworkElement framework)
+            {
+                RoutedEventHandler unloaded = (_, _) => QueueRefreshHooks();
+                framework.Unloaded += unloaded;
+                _unhook[element] = () => framework.Unloaded -= unloaded;
+            }
             switch (element)
             {
                 case EqualizerCurveEditor editor:
-                    EventHandler rebuilt = (_, _) => _group.DispatcherQueue.TryEnqueue(() =>
-                    {
-                        foreach (var unhook in _unhook) unhook();
-                        _unhook.Clear();
-                        _hooked.Clear();
-                        if (_group.IsLoaded) Hook(_group);
-                    });
+                    EventHandler rebuilt = (_, _) => QueueRefreshHooks();
                     editor.ControlsRebuilt += rebuilt;
-                    _unhook.Add(() => editor.ControlsRebuilt -= rebuilt);
+                    _unhook[element] += () => editor.ControlsRebuilt -= rebuilt;
                     break;
                 case ToggleSwitch toggle:
                     RoutedEventHandler toggled = (_, _) => Schedule(TimeSpan.Zero);
                     PointerEventHandler toggledByPointer = (_, _) => Schedule(TimeSpan.Zero, userEdit: true);
                     toggle.Toggled += toggled;
                     toggle.AddHandler(UIElement.PointerReleasedEvent, toggledByPointer, true);
-                    _unhook.Add(() => { toggle.Toggled -= toggled; toggle.RemoveHandler(UIElement.PointerReleasedEvent, toggledByPointer); });
+                    _unhook[element] += () => { toggle.Toggled -= toggled; toggle.RemoveHandler(UIElement.PointerReleasedEvent, toggledByPointer); };
                     return;
                 case CheckBox check:
                     RoutedEventHandler checkedChanged = (_, _) => { if (check.IsLoaded) Schedule(TimeSpan.Zero); };
@@ -182,12 +219,12 @@ internal sealed class SettingAutoApply
                     check.Checked += checkedChanged;
                     check.Unchecked += checkedChanged;
                     check.Click += checkedByUser;
-                    _unhook.Add(() =>
+                    _unhook[element] += () =>
                     {
                         check.Checked -= checkedChanged;
                         check.Unchecked -= checkedChanged;
                         check.Click -= checkedByUser;
-                    });
+                    };
                     return;
                 case ComboBox combo:
                     SelectionChangedEventHandler selected = (_, _) =>
@@ -197,7 +234,7 @@ internal sealed class SettingAutoApply
                     EventHandler<object> closed = (_, _) => Schedule(TimeSpan.Zero, userEdit: true);
                     combo.SelectionChanged += selected;
                     combo.DropDownClosed += closed;
-                    _unhook.Add(() => { combo.SelectionChanged -= selected; combo.DropDownClosed -= closed; });
+                    _unhook[element] += () => { combo.SelectionChanged -= selected; combo.DropDownClosed -= closed; };
                     return;
                 case Slider slider:
                     PointerEventHandler pressed = (_, _) => { _pointerDown = true; _delay.Stop(); };
@@ -215,21 +252,28 @@ internal sealed class SettingAutoApply
                     slider.AddHandler(UIElement.PointerReleasedEvent, released, true);
                     slider.AddHandler(UIElement.PointerCaptureLostEvent, released, true);
                     slider.ValueChanged += changed;
-                    _unhook.Add(() =>
+                    _unhook[element] += () =>
                     {
                         slider.RemoveHandler(UIElement.PointerPressedEvent, pressed);
                         slider.RemoveHandler(UIElement.PointerReleasedEvent, released);
                         slider.RemoveHandler(UIElement.PointerCaptureLostEvent, released);
                         slider.ValueChanged -= changed;
-                    });
+                    };
                     return;
                 case NumberBox:
                     return;
                 case ItemsRepeater repeater:
                     global::Windows.Foundation.TypedEventHandler<ItemsRepeater, ItemsRepeaterElementPreparedEventArgs> prepared =
-                        (_, args) => Hook(args.Element);
+                        (_, args) => { if (_group.IsLoaded) Hook(args.Element); };
+                    global::Windows.Foundation.TypedEventHandler<ItemsRepeater, ItemsRepeaterElementClearingEventArgs> clearing =
+                        (_, args) => UnhookTree(args.Element);
                     repeater.ElementPrepared += prepared;
-                    _unhook.Add(() => repeater.ElementPrepared -= prepared);
+                    repeater.ElementClearing += clearing;
+                    _unhook[element] += () =>
+                    {
+                        repeater.ElementPrepared -= prepared;
+                        repeater.ElementClearing -= clearing;
+                    };
                     break;
                 case ItemsControl items:
                     // Keyboard rows and Snap Tap pairs can appear after the group was loaded.
@@ -240,21 +284,27 @@ internal sealed class SettingAutoApply
                     {
                         if (!rowsChanged) return;
                         rowsChanged = false;
-                        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(items); i++)
-                            Hook(VisualTreeHelper.GetChild(items, i));
+                        QueueRefreshHooks();
                     };
                     items.Items.VectorChanged += collectionChanged;
                     items.LayoutUpdated += layout;
-                    _unhook.Add(() =>
+                    _unhook[element] += () =>
                     {
                         items.Items.VectorChanged -= collectionChanged;
                         items.LayoutUpdated -= layout;
-                    });
+                    };
                     break;
             }
         }
+        // Inputs own their templates; only collection containers contribute new inputs.
+        if (element is ToggleSwitch or CheckBox or ComboBox or Slider or NumberBox) return;
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
-            Hook(VisualTreeHelper.GetChild(element, i));
+        {
+            var child = VisualTreeHelper.GetChild(element, i);
+            // A repeater can keep recycled elements in its visual tree after ElementClearing.
+            if (element is ItemsRepeater owner && child is UIElement item && owner.GetElementIndex(item) < 0) continue;
+            Hook(child, live);
+        }
     }
 
     private bool ContainsFocus()
@@ -367,7 +417,9 @@ internal sealed class SettingAutoApply
             if (revision != _revision) return;
             if (!Equals(context, _getContext())) { Reset(); return; }
             _submittedValues = null;
-            _retryContext = context;
+            // Committed writes still finish off-page; their UI feedback must not restart a timer there.
+            if (!_group.IsLoaded) return;
+            _retryContext = string.IsNullOrEmpty(error) ? null : context;
             _retryApply = string.IsNullOrEmpty(error) ? null : apply;
             Show(string.IsNullOrEmpty(error) ? AppStrings.Text("SettingAutoApplyApplied") : error,
                 retry: !string.IsNullOrEmpty(error));

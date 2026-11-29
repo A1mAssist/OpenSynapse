@@ -30,6 +30,26 @@ public sealed partial class LightingStudioViewModel
         return clock;
     }
 
+    private void PrunePreviewClocks()
+    {
+        var devices = Devices.Select(device => device.EffectiveInstanceId ?? string.Empty)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var layers = new HashSet<Guid>();
+        // CurrentProfile also exposes scene timebase IDs, matching the scene renderer.
+        if (CurrentProfile is { } profile)
+        {
+            foreach (var layer in profile.EnumerateLayers().Where(layer => !layer.IsGroup))
+            {
+                layers.Add(layer.Id);
+                foreach (var region in layer.Regions) layers.Add(region.PlaybackId);
+            }
+        }
+
+        foreach (var key in _previewClocks.Keys
+            .Where(key => !devices.Contains(key.Device) || !layers.Contains(key.Layer)).ToArray())
+            _previewClocks.Remove(key);
+    }
+
     private void RestoreBladeHeldKeys(StudioDeviceOption blade, int rows, int columns) =>
         _source?.RestoreHeldKeys(PreviewKeysFor(blade, rows, columns).Snapshot().Presses
             .Where(press => press.Held).Select(press => (press.Row, press.Column)));

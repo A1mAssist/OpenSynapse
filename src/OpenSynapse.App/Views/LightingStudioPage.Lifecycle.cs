@@ -14,12 +14,18 @@ public sealed partial class LightingStudioPage
     {
         if (suspended)
         {
+            StopStudioTiming();
             if (!_timer.IsEnabled) return;
             _previewSuspended = true;
             _timer.Stop();
             return;
         }
 
+        if (IsLoaded && Visibility == Visibility.Visible && _viewModel is not null)
+        {
+            StartStudioTimingIfRequested();
+            StudioTimingAttachViewModel();
+        }
         if (!_previewSuspended) return;
         _previewSuspended = false;
         if (Visibility == Visibility.Visible) _timer.Start();
@@ -27,6 +33,7 @@ public sealed partial class LightingStudioPage
 
     internal void Shutdown()
     {
+        StopStudioTiming();
         _timer.Stop();
         _historyTimer.Stop();
         _captureSaveTimer.Stop();

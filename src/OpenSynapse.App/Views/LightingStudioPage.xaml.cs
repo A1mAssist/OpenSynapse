@@ -65,8 +65,15 @@ public sealed partial class LightingStudioPage : UserControl
             _viewModel?.CommitHistory();
         };
         _captureSaveTimer.Tick += (_, _) => SavePendingCaptureRegion();
+        Loaded += (_, _) =>
+        {
+            if (_viewModel is null || Visibility != Visibility.Visible || _previewSuspended) return;
+            StartStudioTimingIfRequested();
+            StudioTimingAttachViewModel();
+        };
         Unloaded += (_, _) =>
         {
+            StopStudioTiming();
             _timer.Stop();
             _historyTimer.Stop();
             _viewModel?.CommitHistory();
@@ -106,6 +113,7 @@ public sealed partial class LightingStudioPage : UserControl
         StudioChromaStandardOutputRouter? chromaRouter = null,
         Func<IReadOnlyCollection<string>, Task>? restoreAfterExternal = null)
     {
+        StopStudioTiming();
         _viewModel?.Dispose();
         _savedProjectLoaded = false;
         ResetCanvasFit();
@@ -209,6 +217,8 @@ public sealed partial class LightingStudioPage : UserControl
 
     internal void OnNavigatedTo()
     {
+        StartStudioTimingIfRequested();
+        StudioTimingAttachViewModel();
         StudioTimingMark("navigate-enter");
         // Entering the page always starts in browse mode; the editor is one click away.
         if (_viewModel?.IsEditing == true) _viewModel.ToggleEditing();
@@ -255,6 +265,7 @@ public sealed partial class LightingStudioPage : UserControl
 
     internal void OnNavigatedFrom()
     {
+        StopStudioTiming();
         _timer.Stop();
         _previewSuspended = false;
         _historyTimer.Stop();

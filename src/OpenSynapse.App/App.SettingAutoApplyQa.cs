@@ -257,6 +257,26 @@ public partial class App
             if (_settingAutoApplyQaWindow.Content is ScrollViewer scroll)
                 scroll.ChangeView(null, scroll.ScrollableHeight, null);
         });
+        Button("QaDynamicControlLifetime", "验证动态控件释放", async () =>
+        {
+            status.Text = "RUNNING dynamic control lifetime";
+            status.Text = await VerifyDynamicControlLifetimeAsync(root);
+        });
+        Button("QaStudioLifetime", "验证 Studio 缓存释放", async () =>
+        {
+            status.Text = "RUNNING studio lifetime";
+            status.Text = await VerifyStudioLifetimeAsync();
+        });
+        Button("QaStudioTimingLifetime", "验证 Studio timing 释放", async () =>
+        {
+            status.Text = "RUNNING studio timing lifetime";
+            status.Text = await VerifyStudioTimingLifetimeAsync(root);
+        });
+        Button("QaStudioDisposeRace", "验证 Studio 并发停止", async () =>
+        {
+            status.Text = "RUNNING studio dispose race";
+            status.Text = await VerifyStudioDisposeRaceAsync();
+        });
         Button("QaKeyboardRows", "验证新增键盘行", async () =>
         {
             var group = Group("QaKeyboardRowsGroup", "旋钮档位");

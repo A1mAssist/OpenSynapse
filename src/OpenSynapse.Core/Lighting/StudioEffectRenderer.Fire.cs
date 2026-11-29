@@ -31,9 +31,6 @@ public static partial class StudioEffectRenderer
         64, 32, 16, 32, 32, 16, 8, 8, 8, 16, 32, 32, 16, 32, 64, 32, 16, 8, 8, 16, 32, 64, 96,
     ];
 
-    [ThreadStatic]
-    private static Dictionary<ulong, FireRunner>? _fireRunners;
-
     /// <summary>
     /// Native CFireEffect (RzLightingEngineApi 4.0.55.0, RVA 0x625d0/0x633b0):
     /// 25 fps seed frames, a circular 7x23 heat field and a pre-expanded frame table.
@@ -44,18 +41,20 @@ public static partial class StudioEffectRenderer
         int columns,
         double time,
         int seed,
-        int rate)
+        int rate,
+        StudioEffectState state)
     {
         var fingerprint = FireFingerprint(parameters, seed, rate);
-        var runners = _fireRunners ??= new Dictionary<ulong, FireRunner>();
-        if (!runners.TryGetValue(fingerprint, out var runner))
+        lock (state)
         {
-            if (runners.Count >= 8) runners.Clear();
-            runner = new FireRunner(parameters, seed, rate);
-            runners[fingerprint] = runner;
-        }
+            if (state.Tag is not FireRunner runner || runner.Fingerprint != fingerprint)
+            {
+                state.Clear();
+                state.Tag = runner = new FireRunner(parameters, seed, rate, fingerprint);
+            }
 
-        return runner.Render(time, rows, columns);
+            return runner.Render(time, rows, columns);
+        }
     }
 
     private static ulong FireFingerprint(StudioEffectParams parameters, int seed, int rate)
@@ -94,8 +93,11 @@ public static partial class StudioEffectRenderer
         private readonly byte[] _heat;
         private readonly StudioRgb[] _palette;
 
-        public FireRunner(StudioEffectParams parameters, int seed, int rate)
+        public ulong Fingerprint { get; }
+
+        public FireRunner(StudioEffectParams parameters, int seed, int rate, ulong fingerprint)
         {
+            Fingerprint = fingerprint;
             // The native constructor maps Seed=0 to 50 and Rate<40 to 40.
             _seed = seed == 0 ? 50 : seed;
             _rate = Math.Max(40, rate);

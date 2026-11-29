@@ -220,8 +220,14 @@ public sealed class StudioBladeFrameSourceV2 : ISoftwareLightingFrameSource
         ArgumentNullException.ThrowIfNull(layers);
         if (UsesWorld) return;
         var snapshot = layers.ToArray();
-        _trigger.Update(snapshot, _rows, _columns);
-        Volatile.Write(ref _layers, snapshot);
+        lock (_gate)
+        {
+            var active = snapshot.Select(layer => layer.Id).ToHashSet();
+            foreach (var id in _clocks.Keys.Where(id => !active.Contains(id)).ToArray()) _clocks.Remove(id);
+            _states.Retain(active);
+            _trigger.Update(snapshot, _rows, _columns);
+            _layers = snapshot;
+        }
     }
 
     /// <summary>
@@ -289,12 +295,13 @@ public sealed class StudioBladeFrameSourceV2 : ISoftwareLightingFrameSource
             return ValueTask.FromResult(MapToDevice(sampled));
         }
 
-        var layers = Volatile.Read(ref _layers);
         var now = Math.Max(0, elapsed.TotalSeconds);
-        var timed = new (StudioLayerRender Layer, double Seconds)[layers.Length];
+        (StudioLayerRender Layer, double Seconds)[] timed;
         StudioKeyState keys;
         lock (_gate)
         {
+            var layers = _layers;
+            timed = new (StudioLayerRender, double)[layers.Length];
             // A render-clock reset rebases elapsed time; stale input must not do so.
             if (now < _lastRenderSeconds) _lastKeySeconds = now;
             _lastRenderSeconds = now;

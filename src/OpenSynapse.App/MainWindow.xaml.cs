@@ -529,6 +529,7 @@ public sealed partial class MainWindow : Window
     {
         _batteryPrimingEnabled = false;
         SaveWindowSize();
+        _devicesPage?.Shutdown();
         _settingsPage?.Shutdown();
         _lightingStudioPage?.Shutdown();
         CloseBladeFanCurveWindow();

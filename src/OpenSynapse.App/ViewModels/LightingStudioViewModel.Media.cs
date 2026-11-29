@@ -33,6 +33,10 @@ public sealed partial class LightingStudioViewModel
             .ToArray();
         var currentSet = new HashSet<StudioEffectParams>(current, ReferenceEqualityComparer.Instance);
 
+        // Completed decoders have left _mediaLoads, but their markers still own the params and frames.
+        foreach (var parameters in _loadedMedia.Keys.Where(key => !currentSet.Contains(key)).ToArray())
+            _loadedMedia.Remove(parameters);
+
         foreach (var pair in _mediaLoads.ToArray())
         {
             if (currentSet.Contains(pair.Key) &&

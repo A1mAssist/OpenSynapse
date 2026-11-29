@@ -6,9 +6,6 @@ public static partial class StudioEffectRenderer
     private const int StarlightRegen = 10;
     private const int StarlightCycles = 1;
 
-    [ThreadStatic]
-    private static Dictionary<ulong, StarlightRunner>? _starlightRunners;
-
     /// <summary>
     /// Native CStarlightEffect (RzLightingEngineApi 4.0.55.0, RVA 0x60790/0x60950):
     /// stars spawn on a cycle boundary, walk one gradient entry per 25 fps tick
@@ -19,23 +16,26 @@ public static partial class StudioEffectRenderer
         int rows,
         int columns,
         double time,
-        uint? seed)
+        uint? seed,
+        StudioEffectState state)
     {
         var stops = StarlightStops(parameters);
         var resolvedSeed = seed ?? StarlightSeed(parameters, stops);
-        var fingerprint = StarlightFingerprint(resolvedSeed, rows, columns, stops);
+        var fingerprint = StarlightFingerprint(resolvedSeed, rows, columns, parameters, stops);
         var ticks = (long)Math.Floor(Math.Max(0, time) * StarlightFramesPerSecond + 1e-6);
         // A bogus time value must not spin the per-tick simulation for minutes.
         ticks = Math.Min(ticks, 24L * 60 * 60 * StarlightFramesPerSecond);
-        var runners = _starlightRunners ??= new Dictionary<ulong, StarlightRunner>();
-        if (!runners.TryGetValue(fingerprint, out var runner) || runner.Tick > ticks)
+        lock (state)
         {
-            if (runners.Count >= 8) runners.Clear();
-            runner = new StarlightRunner(resolvedSeed, rows, columns, parameters, stops);
-            runners[fingerprint] = runner;
-        }
+            if (state.Tag is not StarlightRunner runner ||
+                runner.Fingerprint != fingerprint || runner.Tick > ticks)
+            {
+                state.Clear();
+                state.Tag = runner = new StarlightRunner(resolvedSeed, rows, columns, parameters, stops);
+            }
 
-        return runner.AdvanceTo(ticks);
+            return runner.AdvanceTo(ticks);
+        }
     }
 
     private static StudioColorStop[] StarlightStops(StudioEffectParams parameters)
@@ -85,6 +85,7 @@ public static partial class StudioEffectRenderer
         uint seed,
         int rows,
         int columns,
+        StudioEffectParams parameters,
         IReadOnlyList<StudioColorStop> stops)
     {
         unchecked
@@ -95,6 +96,9 @@ public static partial class StudioEffectRenderer
             Mix(seed);
             Mix((uint)rows);
             Mix((uint)columns);
+            Mix((uint)(Math.Clamp(parameters.Density, 0, 10) * 10));
+            Mix((uint)Math.Max(0, parameters.DurationMs));
+            Mix(parameters.RandomColor ? 1u : 0u);
             foreach (var stop in stops)
             {
                 Mix((uint)stop.Stop);
@@ -208,7 +212,7 @@ public static partial class StudioEffectRenderer
             _cycleFrames = Math.Max(1, Math.Max(_paletteRange >> 3, StarlightRegen / frameMs));
             _state = seed;
             _frame = new StudioRgb[_stars.Length];
-            Fingerprint = StarlightFingerprint(seed, rows, columns, stops);
+            Fingerprint = StarlightFingerprint(seed, rows, columns, parameters, stops);
 
             // Native tick 0 spawns before the first frame that reaches the
             // caller. Prime that tick silently so Render(t=0) matches the

@@ -28,27 +28,44 @@ public sealed partial class LightingStudioPage
 
     private void StartStudioTimingIfRequested()
     {
-        if (_studioTimingPath is not null) return;
-        var path = Environment.GetEnvironmentVariable("OPENSSYNAPSE_STUDIO_TIMING");
-        if (string.IsNullOrWhiteSpace(path)) return;
-        _studioTimingPath = Path.GetFullPath(path);
-        Directory.CreateDirectory(Path.GetDirectoryName(_studioTimingPath)!);
-        StudioTimingClock.Restart();
-        File.WriteAllText(_studioTimingPath, string.Empty);
-        StudioTimingMark("timing-start",
-            $"processStart={Process.GetCurrentProcess().StartTime:O};pid={Environment.ProcessId};exe={Environment.ProcessPath}");
-        var cache = AppDataPaths.Combine("lighting-studio", "manifests", "710_0.json");
-        StudioTimingMark("manifest-cache-file",
-            File.Exists(cache)
-                ? $"path={cache};bytes={new FileInfo(cache).Length};utc={File.GetLastWriteTimeUtc(cache):O}"
-                : $"path={cache};missing");
+        if (_studioHttpTiming is not null) return;
+        if (_studioTimingPath is null)
+        {
+            var path = Environment.GetEnvironmentVariable("OPENSSYNAPSE_STUDIO_TIMING");
+            if (string.IsNullOrWhiteSpace(path)) return;
+            _studioTimingPath = Path.GetFullPath(path);
+            Directory.CreateDirectory(Path.GetDirectoryName(_studioTimingPath)!);
+            StudioTimingClock.Restart();
+            File.WriteAllText(_studioTimingPath, string.Empty);
+            StudioTimingMark("timing-start",
+                $"processStart={Process.GetCurrentProcess().StartTime:O};pid={Environment.ProcessId};exe={Environment.ProcessPath}");
+            var cache = AppDataPaths.Combine("lighting-studio", "manifests", "710_0.json");
+            StudioTimingMark("manifest-cache-file",
+                File.Exists(cache)
+                    ? $"path={cache};bytes={new FileInfo(cache).Length};utc={File.GetLastWriteTimeUtc(cache):O}"
+                    : $"path={cache};missing");
+        }
         CompositionTarget.Rendering += StudioTimingOnRendering;
         _studioHttpTiming = new StudioHttpTimingListener(StudioTimingMark);
     }
 
+    private void StopStudioTiming()
+    {
+        CompositionTarget.Rendering -= StudioTimingOnRendering;
+        _studioHttpTiming?.Dispose();
+        _studioHttpTiming = null;
+        if (_studioTimingAttached && _viewModel is { } viewModel)
+        {
+            viewModel.Devices.CollectionChanged -= StudioTimingDevicesChanged;
+            viewModel.DeviceVisuals.CollectionChanged -= StudioTimingVisualsChanged;
+        }
+        _studioTimingAttached = false;
+        _studioTimingLastRender = 0;
+    }
+
     private void StudioTimingAttachViewModel()
     {
-        if (_studioTimingPath is null || _studioTimingAttached || _viewModel is null) return;
+        if (_studioHttpTiming is null || _studioTimingAttached || _viewModel is null) return;
         _studioTimingAttached = true;
         _viewModel.Devices.CollectionChanged += StudioTimingDevicesChanged;
         _viewModel.DeviceVisuals.CollectionChanged += StudioTimingVisualsChanged;

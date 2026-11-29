@@ -421,19 +421,19 @@ public sealed partial class LightingStudioViewModel
         _outputCancellation = null;
         if (cancellation is null) return;
         cancellation.Cancel();
-        if (_outputTask is not null)
+        try
         {
-            try
-            {
+            if (_outputTask is not null)
                 await _outputTask.ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-            }
         }
-
-        _outputTask = null;
-        cancellation.Dispose();
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            _outputTask = null;
+            cancellation.Dispose();
+        }
     }
 
     /// <summary>
@@ -539,7 +539,9 @@ public sealed partial class LightingStudioViewModel
             IsApplied = false;
             _appliedNames.Clear();
             _appliedScope = new StudioOutputScope { Mode = StudioOutputScopeMode.Selected };
+            _outputWorld.Update(null);
             _outputWorldDirty = true;
+            _layerCache.Clear();
             NotifyOutputScope();
             if (!preserveAppliedState)
             {

@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace OpenSynapse.Core.Lighting;
 
 /// <summary>Per-frame inputs; FireSeed/FireRate override the serialized Fire values.</summary>
@@ -29,11 +31,13 @@ public readonly record struct StudioEffectInput(
 
 /// <summary>
 /// Renders one studio effect into an arbitrary LED matrix. Every effect is a pure
-/// function of its parameters and time; Starlight keeps a per-thread tick cursor so
+/// function of its parameters and time; Starlight keeps a per-layer tick cursor so
 /// long playback advances its native random stream instead of replaying it.
 /// </summary>
 public static partial class StudioEffectRenderer
 {
+    // Callers without an explicit layer state retain scratch only while their parameters live.
+    private static readonly ConditionalWeakTable<StudioEffectParams, StudioEffectState> ImplicitStates = new();
     private const double DefaultBreathingSeconds = 7;
     private const double DefaultSpectrumSeconds = 10;
     private const double DefaultReactiveSeconds = 1;
@@ -58,8 +62,13 @@ public static partial class StudioEffectRenderer
         }
 
         var time = double.IsFinite(seconds) ? Math.Max(0, seconds) : 0;
-        // Stateful effects read this bag; existing ones are pure.
-        _ = state;
+        if (parameters.Effect is StudioEffectKind.Fire or StudioEffectKind.Starlight)
+            state ??= ImplicitStates.GetValue(parameters, static _ => new StudioEffectState());
+        else
+            ImplicitStates.Remove(parameters);
+        if ((state?.Tag is FireRunner && parameters.Effect != StudioEffectKind.Fire) ||
+            (state?.Tag is StarlightRunner && parameters.Effect != StudioEffectKind.Starlight))
+            state.Clear();
         return parameters.Effect switch
         {
             StudioEffectKind.Solid => RenderSolid(parameters, rows, columns),
@@ -73,10 +82,11 @@ public static partial class StudioEffectRenderer
                 columns,
                 time,
                 input.FireSeed ?? parameters.FireSeed,
-                input.FireRate ?? parameters.FireRate),
+                input.FireRate ?? parameters.FireRate,
+                state!),
             StudioEffectKind.Reactive => RenderReactive(parameters, rows, columns, time, input),
             StudioEffectKind.Ripple => RenderRippleInput(parameters, rows, columns, time, input),
-            StudioEffectKind.Starlight => RenderStarlight(parameters, rows, columns, time, input.StarlightSeed),
+            StudioEffectKind.Starlight => RenderStarlight(parameters, rows, columns, time, input.StarlightSeed, state!),
             StudioEffectKind.Ambient => RenderAmbient(parameters, rows, columns, input),
             StudioEffectKind.Audio => RenderAudio(parameters, rows, columns, time, input),
             StudioEffectKind.Wheel => RenderWheel(parameters, rows, columns, time),

@@ -234,7 +234,6 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
             OnPropertyChanged(nameof(SpeedMaximum));
             NotifyDocumentChanged();
             if (IsApplied) TriggerAppliedEffect();
-            _ = EnsureMediaSamplerAsync();
         }
     }
 
@@ -444,7 +443,6 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
         OnPropertyChanged(nameof(CanUndo));
         OnPropertyChanged(nameof(CanRedo));
         NotifyDocumentChanged();
-        _ = EnsureMediaSamplerAsync();
     }
 
     /// <summary>Commits the current edit as one undo step after the gesture settles.</summary>
@@ -677,6 +675,14 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
         DetachProfile(_project.SelectedProfile);
         _project = project;
         _previewKeys.Clear();
+        _layerCache.Clear();
+        InvalidateWorld();
+        if (resetHistory)
+        {
+            _previewClocks.Clear();
+            // A new document may reuse layer IDs. Drop the old world preview's clocks and effect state.
+            _world.Update(null);
+        }
         _selectedRegion = null;
         AttachProfile(_project.SelectedProfile);
         SyncLayersFromProfile();
@@ -696,7 +702,6 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
         OnPropertyChanged(nameof(Profiles));
         OnPropertyChanged(nameof(SelectedProfile));
         NotifyDocumentChanged();
-        _ = EnsureMediaSamplerAsync();
     }
 
     private void AttachProfile(StudioProfile? profile)
@@ -790,6 +795,8 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
         InvalidateWorld();
         EnsureWorld();
         _layerCache.Clear();
+        PrunePreviewClocks();
+        _ = EnsureMediaSamplerAsync();
         RefreshBladeWorldSource();
         if (IsApplied && _hidRouter is not null) RefreshHidSnapshots();
         if (IsApplied && _argbRouter is not null) RefreshArgbSnapshots(_argbRouter.GetTargets());

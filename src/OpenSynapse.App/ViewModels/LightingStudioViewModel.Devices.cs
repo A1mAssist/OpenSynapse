@@ -69,6 +69,8 @@ public sealed partial class LightingStudioViewModel
 
         foreach (var id in _previewKeys.Keys.Where(id => !live.ContainsKey(id)).ToArray())
             _previewKeys.Remove(id);
+        EnsureWorld();
+        PrunePreviewClocks();
 
         OnPropertyChanged(nameof(CanApply));
         NotifyOutputScope();

@@ -14,6 +14,10 @@ public sealed partial class LightingStudioPage
     {
     }
 
+    private void StopStudioTiming()
+    {
+    }
+
     private void RefreshDevicesWithTiming(string phase) => _viewModel?.RefreshDevices();
 
     private void StudioTimingOnPropertyChanged(string? propertyName)
