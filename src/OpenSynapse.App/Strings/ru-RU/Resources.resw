@@ -3714,6 +3714,8 @@
   <data name="FirmwareUpdateCancelled" xml:space="preserve">
     <value>Отменено.</value>
   </data>
+  <data name="ApBleWearingOn" xml:space="preserve"><value>Надето</value></data>
+  <data name="ApBleWearingOff" xml:space="preserve"><value>Не надето</value></data>
   <data name="BladeFnKeyLabel" xml:space="preserve">
     <value>Поведение строки Fn</value>
   </data>

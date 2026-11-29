@@ -2488,6 +2488,8 @@
   <data name="FirmwareUpdateSignatureFailed" xml:space="preserve"><value>更新包签名校验失败，已删除。</value></data>
   <data name="FirmwareUpdateLaunchFailed" xml:space="preserve"><value>启动失败：{0}</value></data>
   <data name="FirmwareUpdateCancelled" xml:space="preserve"><value>已取消。</value></data>
+  <data name="ApBleWearingOn" xml:space="preserve"><value>佩戴中</value></data>
+  <data name="ApBleWearingOff" xml:space="preserve"><value>未佩戴</value></data>
   <data name="BladeFnKeyLabel" xml:space="preserve"><value>Fn 行行为</value></data>
   <data name="BladeFnKeyMultimediaPrimaryText" xml:space="preserve"><value>多媒体键优先</value></data>
   <data name="BladeFnKeyFunctionPrimaryText" xml:space="preserve"><value>功能键优先</value></data>

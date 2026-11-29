@@ -3,8 +3,10 @@ namespace OpenSynapse.Core.Profiles;
 public sealed class HeadsetProfileSettings
 {
     public int? VolumePercent { get; set; }
+    public bool? SpeakerMute { get; set; }
     public int? SideTone { get; set; }
     public bool? GameModeEnabled { get; set; }
+    public bool? MultipointEnabled { get; set; }
     public int? GameChatBalance { get; set; }
     public bool? AncEnabled { get; set; }
     public int? AncModeIndex { get; set; }

@@ -186,8 +186,10 @@ public sealed partial class ProfileDefinition
     private static HeadsetProfileSettings CloneHeadset(HeadsetProfileSettings source) => new()
     {
         VolumePercent = source.VolumePercent,
+        SpeakerMute = source.SpeakerMute,
         SideTone = source.SideTone,
         GameModeEnabled = source.GameModeEnabled,
+        MultipointEnabled = source.MultipointEnabled,
         GameChatBalance = source.GameChatBalance,
         AncEnabled = source.AncEnabled,
         AncModeIndex = source.AncModeIndex,

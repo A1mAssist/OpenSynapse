@@ -42,23 +42,10 @@ public sealed class RazerApBleHeadsetRowViewModel(RazerBleDevice device)
     public void RefreshLocalization() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
 }
 
-public sealed class RazerApBleHeadsetViewModel : INotifyPropertyChanged, IAsyncDisposable
+public sealed partial class RazerApBleHeadsetViewModel : INotifyPropertyChanged, IAsyncDisposable
 {
     // AP-BLE speaker wire values; some families expose only a subset.
-    private static readonly (byte Value, string Label)[] EqPresets =
-    [
-        (0, "Default"),
-        (1, "Game"),
-        (2, "Music"),
-        (3, "Movie"),
-        (4, "Apex Legends"),
-        (5, "CS:GO"),
-        (6, "Valorant"),
-        (7, "Fortnite"),
-        (8, "Call of Duty"),
-        // APBLEPresetEq.custom_speaker case 9 has rawValue 0x1F (31).
-        (31, "Custom"),
-    ];
+    private (byte Value, string Label)[] EqPresets = [];
 
     private static readonly (RazerApBleChromaEffect Value, string Label)[] ChromaEffects =
     [
@@ -112,10 +99,17 @@ public sealed class RazerApBleHeadsetViewModel : INotifyPropertyChanged, IAsyncD
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public RazerApBleHeadsetViewModel(RazerBleDevice device, Action<string>? diagnostic = null)
+    public RazerApBleHeadsetViewModel(RazerBleDevice device, Action<string>? diagnostic = null,
+        Func<OpenSynapse.Core.Profiles.ProfileDocument>? getProfile = null,
+        Func<CancellationToken, Task<bool>>? saveProfile = null)
     {
         _device = device;
         _diagnostic = diagnostic;
+        _getProfile = getProfile;
+        _saveProfile = saveProfile;
+        _family = RazerApBleFamilyCatalog.Resolve(device.Name);
+        EqPresets = RazerApBleFamilyCatalog.SpeakerPresets(_family).Select(value => (value, RazerApBleFamilyCatalog.PresetName(value))).ToArray();
+        _micPresets = RazerApBleFamilyCatalog.MicrophonePresets(_family).ToArray();
     }
 
     public RazerBleDevice Device => _device;
@@ -165,7 +159,7 @@ public sealed class RazerApBleHeadsetViewModel : INotifyPropertyChanged, IAsyncD
         get => _ancLevel;
         set
         {
-            if (SetField(ref _ancLevel, Math.Clamp(value, 1, 10)))
+            if (SetField(ref _ancLevel, Math.Clamp(value, 0, 10)))
             {
                 OnPropertyChanged(nameof(AncLevelText));
             }
@@ -229,7 +223,7 @@ public sealed class RazerApBleHeadsetViewModel : INotifyPropertyChanged, IAsyncD
     public int SelectedEqPresetIndex
     {
         get => _selectedEqPresetIndex;
-        set => SetField(ref _selectedEqPresetIndex, Math.Clamp(value, 0, EqPresets.Length - 1));
+        set { if (value >= 0 && value < EqPresets.Length) SetField(ref _selectedEqPresetIndex, value); }
     }
 
     public double ChromaBrightness
@@ -286,7 +280,7 @@ public sealed class RazerApBleHeadsetViewModel : INotifyPropertyChanged, IAsyncD
             _service?.Dispose();
             _service = null;
             _service = await RazerApBleHeadsetService.ConnectAsync(
-                _device.Id, _diagnostic, cancellationToken).ConfigureAwait(true);
+                _device, _diagnostic, cancellationToken).ConfigureAwait(true);
             if (_disposed) return;
             var state = await _service.ReadStateAsync(cancellationToken).ConfigureAwait(true);
             if (_disposed) return;
@@ -300,6 +294,7 @@ public sealed class RazerApBleHeadsetViewModel : INotifyPropertyChanged, IAsyncD
                 })
                 throw new InvalidOperationException("The Razer audio BLE device did not return any readable state.");
             Apply(state);
+            await ApplyPersistedProfileCoreAsync(OpenSynapse.Core.Sensors.PowerSourceKind.Unknown, cancellationToken);
         }
         catch (OperationCanceledException)
         {
@@ -327,45 +322,30 @@ public sealed class RazerApBleHeadsetViewModel : INotifyPropertyChanged, IAsyncD
 
     public Task ApplyAncAsync(CancellationToken cancellationToken = default)
     {
-        var (mode, level) = AncModeIndex switch
-        {
-            0 => ((byte)0, (byte)0),
-            1 => ((byte)0x50, (byte)0),
-            _ => ((byte)1, (byte)Math.Clamp((int)Math.Round(AncLevel), 1, 10)),
-        };
-        return WriteAsync(service => service.SetAncAsync(mode, level, cancellationToken), cancellationToken);
+        return ApplyAncAndSaveAsync(cancellationToken);
     }
 
     public Task ApplyVolumeAsync(CancellationToken cancellationToken = default) =>
-        WriteAsync(
-            service => service.SetVolumeAsync((int)Math.Round(Volume), cancellationToken),
-            cancellationToken);
+        ApplyControlAsync(RazerApBleControl.Volume, (int)Math.Round(Volume), cancellationToken);
 
     public Task ApplySidetoneAsync(CancellationToken cancellationToken = default) =>
-        WriteAsync(
-            service => service.SetSidetoneAsync((int)Math.Round(Sidetone), cancellationToken),
-            cancellationToken);
+        ApplyControlAsync(RazerApBleControl.Sidetone, (int)Math.Round(Sidetone), cancellationToken);
 
     public Task ApplyGameModeAsync(CancellationToken cancellationToken = default) =>
-        WriteAsync(service => service.SetGameModeAsync(GameMode, cancellationToken), cancellationToken);
+        ApplyControlAsync(RazerApBleControl.GameMode, GameMode ? 1 : 0, cancellationToken);
 
     public Task ApplyThxAsync(CancellationToken cancellationToken = default) =>
-        WriteAsync(service => service.SetThxAsync(ThxSpatial, cancellationToken), cancellationToken);
+        ApplyControlAsync(RazerApBleControl.Thx, ThxSpatial ? 1 : 0, cancellationToken);
 
     public Task ApplyMultipointAsync(CancellationToken cancellationToken = default) =>
-        WriteAsync(service => service.SetMultipointAsync(Multipoint, cancellationToken), cancellationToken);
+        ApplyControlAsync(RazerApBleControl.Multipoint, Multipoint ? 1 : 0, cancellationToken);
 
     public Task ApplyDndAsync(CancellationToken cancellationToken = default) =>
-        WriteAsync(service => service.SetDndAsync(Dnd, cancellationToken), cancellationToken);
+        ApplyControlAsync(RazerApBleControl.Dnd, Dnd ? 1 : 0, cancellationToken);
 
     public Task ApplyEqPresetAsync(CancellationToken cancellationToken = default)
     {
-        var index = SelectedEqPresetIndex;
-        return WriteAsync(async service =>
-        {
-            await service.SetEqPresetAsync(EqPresets[index].Value, cancellationToken: cancellationToken);
-            _eqReadback.Accept(index.ToString(), []);
-        }, cancellationToken);
+        return ApplyEqualizerAsync(false, false, cancellationToken);
     }
 
     internal async Task PollEqualizerAsync(Func<bool> isCurrent, CancellationToken cancellationToken)
@@ -391,30 +371,13 @@ public sealed class RazerApBleHeadsetViewModel : INotifyPropertyChanged, IAsyncD
     }
 
     public Task ApplyChromaBrightnessAsync(CancellationToken cancellationToken = default) =>
-        WriteAsync(
-            service => service.SetChromaBrightnessAsync(
-                (int)Math.Round(ChromaBrightness), cancellationToken),
-            cancellationToken);
+        ApplyControlAsync(RazerApBleControl.ChromaBrightness, (int)Math.Round(ChromaBrightness), cancellationToken);
 
     public Task ApplyChromaEffectAsync(CancellationToken cancellationToken = default) =>
-        WriteAsync(
-            service => service.SetChromaEffectAsync(
-                new RazerApBleEffectRequest(
-                    ChromaEffects[SelectedChromaEffectIndex].Value,
-                    0,
-                    0,
-                    ChromaEffects[SelectedChromaEffectIndex].Value
-                        is RazerApBleChromaEffect.Static or RazerApBleChromaEffect.Breathing
-                        ? [ChromaPrimaryColor.R, ChromaPrimaryColor.G, ChromaPrimaryColor.B]
-                        : []),
-                cancellationToken),
-            cancellationToken);
+        ApplyChromaAndSaveAsync(cancellationToken);
 
     public Task ApplyAutoPowerOffAsync(CancellationToken cancellationToken = default) =>
-        WriteAsync(
-            service => service.SetAutoPowerOffAsync(
-                AutoPowerOffMinutes[SelectedAutoPowerOffIndex] * 60, cancellationToken),
-            cancellationToken);
+        ApplyControlAsync(RazerApBleControl.AutoPowerOff, AutoPowerOffMinutes[SelectedAutoPowerOffIndex] * 60, cancellationToken);
 
     private async Task WriteAsync(
         Func<RazerApBleHeadsetService, Task> write,
@@ -436,11 +399,17 @@ public sealed class RazerApBleHeadsetViewModel : INotifyPropertyChanged, IAsyncD
             if (_disposed || _service is null) return;
             await write(_service).ConfigureAwait(true);
             SetError(string.Empty);
-            SetOperation("已应用");
+            SetOperation(AppStrings.Text("RazerHidOperationApplied"));
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             SetOperation(string.Empty);
+            SetError(exception.Message);
+            try
+            {
+                if (_service is not null) Apply(await _service.ReadStateAsync(CancellationToken.None));
+            }
+            catch (Exception refreshFailure) { _diagnostic?.Invoke($"ap-ble recovery read failed: {refreshFailure.Message}"); }
             SetError(exception.Message);
         }
         finally
@@ -453,6 +422,8 @@ public sealed class RazerApBleHeadsetViewModel : INotifyPropertyChanged, IAsyncD
 
     private void Apply(RazerApBleState state)
     {
+        _applyingState = true;
+        _lastState = state;
         _hasAnc = state.AncMode is not null;
         _hasVolume = state.Volume is not null;
         _hasSidetone = state.Sidetone is not null;
@@ -485,7 +456,7 @@ public sealed class RazerApBleHeadsetViewModel : INotifyPropertyChanged, IAsyncD
                 _ => 2,
             };
         }
-        if (state.AncLevel is { } level) _ancLevel = (byte)Math.Max(1, (int)level);
+        if (state.AncLevel is { } level) _ancLevel = level;
         if (state.Volume is { } volume) _volume = volume;
         if (state.Sidetone is { } sidetone) _sidetone = sidetone;
         if (state.GameMode is { } gameMode) _gameMode = gameMode;
@@ -511,7 +482,9 @@ public sealed class RazerApBleHeadsetViewModel : INotifyPropertyChanged, IAsyncD
         }
 
         _errorText = state.Errors.Count == 0 ? string.Empty : string.Join(" · ", state.Errors);
+        ApplyAdditionalState(state);
         OnPropertyChanged(string.Empty);
+        _applyingState = false;
     }
 
     private void SetBusy()
@@ -547,6 +520,7 @@ public sealed class RazerApBleHeadsetViewModel : INotifyPropertyChanged, IAsyncD
 
         field = value;
         OnPropertyChanged(property);
+        QueueAutoApply(property);
         if (property == nameof(ErrorText)) OnPropertyChanged(nameof(HasError));
         return true;
     }
@@ -560,6 +534,7 @@ public sealed class RazerApBleHeadsetViewModel : INotifyPropertyChanged, IAsyncD
     public async ValueTask DisposeAsync()
     {
         _disposed = true;
+        _autoApplyCancellation?.Cancel();
         _eqReadback.Invalidate();
         await _sessionGate.WaitAsync();
         try

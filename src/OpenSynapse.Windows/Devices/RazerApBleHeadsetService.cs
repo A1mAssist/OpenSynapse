@@ -21,14 +21,25 @@ public sealed record RazerApBleState(
     byte? ChromaBrightness,
     RazerApBleChromaEffect? ChromaEffect,
     ushort? AutoPowerOffSeconds,
-    IReadOnlyList<string> Errors);
+    IReadOnlyList<string> Errors)
+{
+    public IReadOnlyDictionary<RazerApBleControl, int> Controls { get; init; } =
+        new Dictionary<RazerApBleControl, int>();
+    public byte? MicEqPreset { get; init; }
+    public byte[]? EqBands { get; init; }
+    public byte[]? MicEqBands { get; init; }
+    public byte EqGroup { get; init; }
+    public byte MicEqGroup { get; init; }
+    public byte[]? Wearing { get; init; }
+    public byte[]? ChromaPayload { get; init; }
+}
 
 /// <summary>
 /// AP-BLE client used by the Razer Audio 10.35 families (Valkyrie/Bastet/HTW/Noa/
 /// Mabel/Elaine/...). Commands and payloads follow the AP-BLE report; unsupported
 /// getters are reported as null so the page can hide that card.
 /// </summary>
-public sealed class RazerApBleHeadsetService : IDisposable
+public sealed partial class RazerApBleHeadsetService : IDisposable
 {
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromMilliseconds(400);
@@ -48,17 +59,20 @@ public sealed class RazerApBleHeadsetService : IDisposable
     private readonly Action<string>? _diagnostic;
     private byte _transaction;
     private byte _profile;
+    private readonly RazerApBleFamily _family;
 
     internal RazerApBleHeadsetService(
         IRazerApBleTransport transport,
         TimeSpan timeout,
         Action<string>? diagnostic = null,
-        byte profile = RazerApBleProtocol.DefaultProfile)
+        byte profile = RazerApBleProtocol.DefaultProfile,
+        RazerApBleFamily family = RazerApBleFamily.Unknown)
     {
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
         _timeout = timeout;
         _diagnostic = diagnostic;
         _profile = profile;
+        _family = family;
     }
 
     public static bool IsSupported(ushort productId) =>
@@ -76,6 +90,14 @@ public sealed class RazerApBleHeadsetService : IDisposable
         var transport = await WindowsRazerApBleTransport.ConnectAsync(deviceId, cancellationToken)
             .ConfigureAwait(false);
         return new RazerApBleHeadsetService(transport, DefaultTimeout, diagnostic);
+    }
+
+    public static async Task<RazerApBleHeadsetService> ConnectAsync(
+        RazerBleDevice device, Action<string>? diagnostic = null, CancellationToken cancellationToken = default)
+    {
+        var transport = await WindowsRazerApBleTransport.ConnectAsync(device.Id, cancellationToken).ConfigureAwait(false);
+        return new RazerApBleHeadsetService(transport, DefaultTimeout, diagnostic,
+            family: RazerApBleFamilyCatalog.Resolve(device.Name));
     }
 
     public async Task<RazerApBleState> ReadStateAsync(CancellationToken cancellationToken = default)
@@ -149,8 +171,7 @@ public sealed class RazerApBleHeadsetService : IDisposable
 
         var eq = await ProbeAsync(
             "EQ preset",
-            token => ReadEqPresetAsync(
-                RazerApBleAudioDeviceType.Speaker, token),
+            token => ReadEqualizerAsync(RazerApBleAudioDeviceType.Speaker, false, token),
             errors, cancellationToken).ConfigureAwait(false);
 
         var gameMode = await ProbeAsync(
@@ -188,12 +209,7 @@ public sealed class RazerApBleHeadsetService : IDisposable
             "Chroma effect",
             async token =>
             {
-                var payload = await ReadAsync(
-                    RazerApBleProtocol.ChromaModeGet, [], "Chroma effect",
-                    token, ProbeTimeout).ConfigureAwait(false);
-                return payload.Length >= 1 && Enum.IsDefined(typeof(RazerApBleChromaEffect), payload[0])
-                    ? (RazerApBleChromaEffect?)payload[0]
-                    : null;
+                return await ReadChromaPayloadAsync(token).ConfigureAwait(false);
             },
             errors, cancellationToken).ConfigureAwait(false);
 
@@ -208,6 +224,40 @@ public sealed class RazerApBleHeadsetService : IDisposable
             },
             errors, cancellationToken).ConfigureAwait(false);
 
+        var controls = new Dictionary<RazerApBleControl, int>();
+        AddControl(RazerApBleControl.Volume, volume.Ok, volume.Value);
+        AddControl(RazerApBleControl.Sidetone, sidetone.Ok, sidetone.Value);
+        AddControl(RazerApBleControl.GameMode, gameMode.Ok, gameMode.Value ? 1 : 0);
+        AddControl(RazerApBleControl.Thx, thx.Ok, thx.Value ? 1 : 0);
+        AddControl(RazerApBleControl.Multipoint, multipoint.Ok, multipoint.Value ? 1 : 0);
+        AddControl(RazerApBleControl.Dnd, dnd.Ok, dnd.Value ? 1 : 0);
+        if (brightness.Value is { } light) AddControl(RazerApBleControl.ChromaBrightness, brightness.Ok, light);
+        if (autoPowerOff.Value is { } seconds) AddControl(RazerApBleControl.AutoPowerOff, autoPowerOff.Ok, seconds);
+        foreach (var control in new[] { RazerApBleControl.SpeakerMute, RazerApBleControl.MicrophoneVolume,
+            RazerApBleControl.MicrophoneMute, RazerApBleControl.MicNoiseReduction, RazerApBleControl.VoicePrompt,
+            RazerApBleControl.Gesture, RazerApBleControl.AudioSource })
+        {
+            var result = await ProbeAsync(control.ToString(), async token =>
+            {
+                var (command, _, selector) = ControlCommand(control);
+                return DecodeControl(control, await ReadAsync(command, selector, control.ToString(), token, ProbeTimeout).ConfigureAwait(false));
+            }, errors, cancellationToken).ConfigureAwait(false);
+            AddControl(control, result.Ok, result.Value);
+        }
+
+        var speakerBands = await ProbeAsync("custom EQ", token => ReadEqBandsCoreAsync(RazerApBleAudioDeviceType.Speaker, token),
+            errors, cancellationToken).ConfigureAwait(false);
+        var mic = await ProbeAsync("microphone EQ", token => ReadEqualizerAsync(RazerApBleAudioDeviceType.Microphone, false, token),
+            errors, cancellationToken).ConfigureAwait(false);
+        var micBands = await ProbeAsync("microphone custom EQ", token => ReadEqBandsCoreAsync(RazerApBleAudioDeviceType.Microphone, token),
+            errors, cancellationToken).ConfigureAwait(false);
+        var wearing = await ProbeAsync("wearing", async token =>
+        {
+            var value = await ReadAsync(RazerApBleProtocol.WearingGet, [_profile], "wearing", token, ProbeTimeout).ConfigureAwait(false);
+            if (value.Length < 2) throw new InvalidDataException("AP-BLE wearing reply is too short.");
+            return value[..2];
+        }, errors, cancellationToken).ConfigureAwait(false);
+
         return new RazerApBleState(
             battery.Ok ? battery.Value.Percent : null,
             battery.Ok ? battery.Value.Charging : null,
@@ -218,15 +268,32 @@ public sealed class RazerApBleHeadsetService : IDisposable
             anc.Ok ? anc.Value.Level : null,
             volume.Ok ? volume.Value : null,
             sidetone.Ok ? sidetone.Value : null,
-            eq.Ok ? eq.Value : null,
+            eq.Ok ? eq.Value.Preset : null,
             gameMode.Ok ? gameMode.Value : null,
             thx.Ok ? thx.Value : null,
             multipoint.Ok ? multipoint.Value : null,
             dnd.Ok ? dnd.Value : null,
             brightness.Ok ? brightness.Value : null,
-            effect.Ok ? effect.Value : null,
+            effect.Ok ? (RazerApBleChromaEffect)effect.Value[0] : null,
             autoPowerOff.Ok ? autoPowerOff.Value : null,
-            errors);
+            errors)
+        {
+            Controls = controls,
+            EqGroup = eq.Ok ? eq.Value.Group : (byte)0,
+            EqBands = speakerBands.Ok ? speakerBands.Value : null,
+            MicEqPreset = mic.Ok ? mic.Value.Preset : null,
+            MicEqGroup = mic.Ok ? mic.Value.Group : (byte)0,
+            MicEqBands = micBands.Ok ? micBands.Value : null,
+            Wearing = wearing.Ok ? wearing.Value : null,
+            ChromaPayload = effect.Ok ? effect.Value : null,
+        };
+
+        void AddControl(RazerApBleControl control, bool ok, int value)
+        {
+            if (!ok) return;
+            try { ValidateControl(control, value); controls[control] = value; }
+            catch (ArgumentOutOfRangeException) { _diagnostic?.Invoke($"ap-ble {control}: unrecognized value {value}"); }
+        }
     }
 
     public async Task<(int Percent, bool? Charging)> ReadBatteryAsync(

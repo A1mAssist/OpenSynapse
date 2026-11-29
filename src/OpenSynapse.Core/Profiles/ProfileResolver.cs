@@ -227,11 +227,16 @@ public static partial class ProfileResolver
         HeadsetProfileSettings? power) => new()
     {
         VolumePercent = First(power?.VolumePercent, device?.VolumePercent, global?.VolumePercent),
+        SpeakerMute = First(power?.SpeakerMute, device?.SpeakerMute, global?.SpeakerMute),
         SideTone = First(power?.SideTone, device?.SideTone, global?.SideTone),
         GameModeEnabled = First(
             power?.GameModeEnabled,
             device?.GameModeEnabled,
             global?.GameModeEnabled),
+        MultipointEnabled = First(
+            power?.MultipointEnabled,
+            device?.MultipointEnabled,
+            global?.MultipointEnabled),
         GameChatBalance = First(power?.GameChatBalance, device?.GameChatBalance, global?.GameChatBalance),
         AncEnabled = First(power?.AncEnabled, device?.AncEnabled, global?.AncEnabled),
         AncModeIndex = First(power?.AncModeIndex, device?.AncModeIndex, global?.AncModeIndex),

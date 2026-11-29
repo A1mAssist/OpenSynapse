@@ -104,7 +104,7 @@ public sealed partial class MainViewModel
 
             _selectedApBleHeadsetRow = row;
             var viewModel = new RazerApBleHeadsetViewModel(
-                row.Device, message => _diagnosticLog.TryWrite("ap-ble", message));
+                row.Device, message => _diagnosticLog.TryWrite("ap-ble", message), () => _profile, SaveProfileAsync);
             SelectedApBleHeadset = viewModel;
             await viewModel.LoadAsync(cancellationToken);
         }

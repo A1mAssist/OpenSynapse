@@ -2087,6 +2087,8 @@
   <data name="FirmwareUpdateSignatureFailed" xml:space="preserve"><value>업데이트 패키지 서명 검증에 실패하여 파일을 삭제했습니다.</value></data>
   <data name="FirmwareUpdateLaunchFailed" xml:space="preserve"><value>업데이터를 시작하지 못했습니다: {0}</value></data>
   <data name="FirmwareUpdateCancelled" xml:space="preserve"><value>취소되었습니다.</value></data>
+  <data name="ApBleWearingOn" xml:space="preserve"><value>착용 중</value></data>
+  <data name="ApBleWearingOff" xml:space="preserve"><value>미착용</value></data>
   <data name="BladeFnKeyLabel" xml:space="preserve"><value>Fn 행 동작</value></data>
   <data name="BladeFnKeyMultimediaPrimaryText" xml:space="preserve"><value>멀티미디어 키 우선</value></data>
   <data name="BladeFnKeyFunctionPrimaryText" xml:space="preserve"><value>기능 키 우선</value></data>

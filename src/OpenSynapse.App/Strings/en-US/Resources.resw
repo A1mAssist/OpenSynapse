@@ -2101,6 +2101,8 @@
   <data name="FirmwareUpdateSignatureFailed" xml:space="preserve"><value>The update package failed signature verification and was deleted.</value></data>
   <data name="FirmwareUpdateLaunchFailed" xml:space="preserve"><value>Could not start the updater: {0}</value></data>
   <data name="FirmwareUpdateCancelled" xml:space="preserve"><value>Cancelled.</value></data>
+  <data name="ApBleWearingOn" xml:space="preserve"><value>Wearing</value></data>
+  <data name="ApBleWearingOff" xml:space="preserve"><value>Not worn</value></data>
   <data name="BladeFnKeyLabel" xml:space="preserve"><value>Fn row behavior</value></data>
   <data name="BladeFnKeyMultimediaPrimaryText" xml:space="preserve"><value>Multimedia keys first</value></data>
   <data name="BladeFnKeyFunctionPrimaryText" xml:space="preserve"><value>Function keys first</value></data>

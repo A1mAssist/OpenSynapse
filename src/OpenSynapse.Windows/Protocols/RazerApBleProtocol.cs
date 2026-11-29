@@ -94,8 +94,8 @@ public static class RazerApBleProtocol
     public const int HeaderLength = 8;
     public const byte MaximumTransactionId = 31;
     public const byte DefaultProfile = 0;
-    public const byte StereoState = 1;
-    public const byte ThxSpatialState = 2;
+    public const byte StereoState = 2;
+    public const byte ThxSpatialState = 1;
 
     public const ushort FirmwareGet = 0x0087;
     public const ushort SerialGet = 0x0082;
@@ -292,8 +292,53 @@ public static class RazerApBleProtocol
     /// <summary>Bool getters carry the value at data[1] (len &gt;= 2).</summary>
     public static bool ReadBoolean(ReadOnlySpan<byte> payload) =>
         payload.Length >= 2
-            ? payload[1] != 0
+            ? payload[1] == 1
             : throw new InvalidDataException("AP-BLE boolean reply is too short.");
+
+    public static bool ReadMute(ReadOnlySpan<byte> payload) =>
+        payload.Length >= 3 && payload[2] <= 1
+            ? payload[2] == 1
+            : throw new InvalidDataException("AP-BLE mute reply has no known state.");
+
+    public static bool ReadVoicePrompt(ReadOnlySpan<byte> payload)
+    {
+        if (payload.Length >= 3 && payload[2] <= 1) return payload[2] == 1;
+        if (payload.Length >= 2 && payload[1] <= 1) return payload[1] == 1;
+        throw new InvalidDataException("AP-BLE voice prompt reply has no known state.");
+    }
+
+    public static byte[] ReadCustomEq(ReadOnlySpan<byte> payload, RazerApBleAudioDeviceType type)
+    {
+        if (payload.Length < 11 || payload[0] != (byte)type)
+            throw new InvalidDataException("AP-BLE custom EQ reply has the wrong target or band count.");
+        return payload.Slice(1, 10).ToArray();
+    }
+
+    public static byte[] CreateCustomEqPayload(byte profile, RazerApBleAudioDeviceType type, ReadOnlySpan<byte> bands)
+    {
+        if (!Enum.IsDefined(type)) throw new ArgumentOutOfRangeException(nameof(type));
+        if (bands.Length != 10) throw new ArgumentException("AP-BLE custom EQ requires ten bands.", nameof(bands));
+        var payload = new byte[12];
+        payload[0] = profile;
+        payload[1] = (byte)type;
+        bands.CopyTo(payload.AsSpan(2));
+        return payload;
+    }
+
+    // RzMobileAudioBLE APBLECustomEqBandMapper, 0x75B9DC: UI 0..12, neutral 6.
+    public static byte EncodeEqLevel(int level) => level switch
+    {
+        >= 0 and < 6 => (byte)(0x86 - level),
+        >= 6 and <= 12 => (byte)(level - 6),
+        _ => throw new ArgumentOutOfRangeException(nameof(level)),
+    };
+
+    public static int DecodeEqLevel(byte value) => value switch
+    {
+        <= 6 => value + 6,
+        >= 0x81 and <= 0x86 => 0x86 - value,
+        _ => throw new InvalidDataException($"Unknown AP-BLE EQ level 0x{value:X2}."),
+    };
 
     public static bool ReadThx(ReadOnlySpan<byte> payload) =>
         payload.Length >= 3
@@ -362,7 +407,7 @@ public static class RazerApBleProtocol
             throw new ArgumentException("Chroma colors must be RGB triples.", nameof(colors));
         }
 
-        var payload = new byte[6 + colors.Length];
+        var payload = new byte[Math.Max(12, 6 + colors.Length)];
         payload[0] = profile;
         payload[1] = 0x00;
         payload[2] = (byte)effect;

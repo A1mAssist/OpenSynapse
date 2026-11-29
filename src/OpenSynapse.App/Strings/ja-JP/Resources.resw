@@ -2087,6 +2087,8 @@
   <data name="FirmwareUpdateSignatureFailed" xml:space="preserve"><value>更新パッケージの署名検証に失敗したため、削除しました。</value></data>
   <data name="FirmwareUpdateLaunchFailed" xml:space="preserve"><value>起動できませんでした：{0}</value></data>
   <data name="FirmwareUpdateCancelled" xml:space="preserve"><value>キャンセルしました。</value></data>
+  <data name="ApBleWearingOn" xml:space="preserve"><value>装着中</value></data>
+  <data name="ApBleWearingOff" xml:space="preserve"><value>未装着</value></data>
   <data name="BladeFnKeyLabel" xml:space="preserve"><value>Fn 行の動作</value></data>
   <data name="BladeFnKeyMultimediaPrimaryText" xml:space="preserve"><value>マルチメディア キーを優先</value></data>
   <data name="BladeFnKeyFunctionPrimaryText" xml:space="preserve"><value>ファンクション キーを優先</value></data>

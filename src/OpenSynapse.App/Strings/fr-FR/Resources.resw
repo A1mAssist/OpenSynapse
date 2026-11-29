@@ -2087,6 +2087,8 @@
   <data name="FirmwareUpdateSignatureFailed" xml:space="preserve"><value>La vérification de signature du package a échoué ; le fichier a été supprimé.</value></data>
   <data name="FirmwareUpdateLaunchFailed" xml:space="preserve"><value>Impossible de lancer le programme de mise à jour : {0}</value></data>
   <data name="FirmwareUpdateCancelled" xml:space="preserve"><value>Annulé.</value></data>
+  <data name="ApBleWearingOn" xml:space="preserve"><value>Porté</value></data>
+  <data name="ApBleWearingOff" xml:space="preserve"><value>Non porté</value></data>
   <data name="BladeFnKeyLabel" xml:space="preserve"><value>Comportement de la rangée Fn</value></data>
   <data name="BladeFnKeyMultimediaPrimaryText" xml:space="preserve"><value>Touches multimédia en premier</value></data>
   <data name="BladeFnKeyFunctionPrimaryText" xml:space="preserve"><value>Touches de fonction en premier</value></data>
