@@ -45,6 +45,7 @@ public sealed partial class MainWindow : Window
     private bool _trayLifecycleEnabled;
     private bool _performanceOverlayEnabled;
     private bool _exitRequested;
+    private bool _exitPreparing;
     private bool _enforcingMinimumSize;
     private int _workingSetTrimVersion;
 
@@ -204,18 +205,24 @@ public sealed partial class MainWindow : Window
 
     internal void RequestExit() => _dispatcherQueue.TryEnqueue(async () =>
     {
-        if (_exitRequested)
+        if (_exitRequested || _exitPreparing)
         {
             return;
         }
 
-        _exitRequested = true;
-        _introductionPendingAfterLaunch = false;
-        IntroductionOverlay.Visibility = Visibility.Collapsed;
-        SetIntroductionTarget(null);
-        await CloseIntroductionTipAsync();
-        _introductionStep = -1;
-        Close();
+        _exitPreparing = true;
+        try
+        {
+            if (_macroEditorWindow is { } editor && !await editor.PrepareCloseAsync()) return;
+            _exitRequested = true;
+            _introductionPendingAfterLaunch = false;
+            IntroductionOverlay.Visibility = Visibility.Collapsed;
+            SetIntroductionTarget(null);
+            await CloseIntroductionTipAsync();
+            _introductionStep = -1;
+            Close();
+        }
+        finally { _exitPreparing = false; }
     });
 
     private void RestoreAndActivate()
@@ -288,6 +295,17 @@ public sealed partial class MainWindow : Window
     private void OnAppWindowClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
         SaveWindowSize();
+        if (_exitPreparing && !_exitRequested)
+        {
+            args.Cancel = true;
+            return;
+        }
+        if (!_trayLifecycleEnabled && !_exitRequested && _macroEditorWindow is not null)
+        {
+            args.Cancel = true;
+            RequestExit();
+            return;
+        }
         if (!_trayLifecycleEnabled || _exitRequested)
         {
             _batteryPrimingEnabled = false;

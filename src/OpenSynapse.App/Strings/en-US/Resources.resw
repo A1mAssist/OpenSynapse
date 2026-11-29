@@ -5017,7 +5017,7 @@
     <value>Bindings are managed in device key assignment.</value>
   </data>
   <data name="MacroBindingReadOnlyHint" xml:space="preserve">
-    <value>Change the trigger key, trigger mode and playback in device key assignment.</value>
+    <value>Assign trigger keys in device key assignment. Set trigger and playback behavior on the Macros page.</value>
   </data>
   <data name="MacroManageBinding" xml:space="preserve">
     <value>Manage bindings</value>
@@ -5526,7 +5526,7 @@
   <data name="Help_devices_keyboard_mapping_Before" xml:space="preserve"><value>The device must be online with a mapping page available. Create, save, and test a macro once in the editor before assigning it. Start with a key that does not interrupt basic use.</value></data>
   <data name="Help_devices_keyboard_mapping_Step1" xml:space="preserve"><value>Open Devices → your device → Key mapping, select Read, then choose Normal or the required HyperShift layer.</value></data>
   <data name="Help_devices_keyboard_mapping_Step2" xml:space="preserve"><value>Select a key on the device image or its label. Check its current action, then choose a keyboard key, media action, DPI action, or another offered type.</value></data>
-  <data name="Help_devices_keyboard_mapping_Step3" xml:space="preserve"><value>For a macro, select the local macro and run location. Choose a software trigger mode, or an available onboard slot and supported playback behavior. Read any slot-overwrite warning.</value></data>
+  <data name="Help_devices_keyboard_mapping_Step3" xml:space="preserve"><value>For a macro, select the local macro and run location. Software bindings use the trigger and playback settings from the Macros page. For onboard macros, choose an available slot and supported playback behavior; check any overwrite warning.</value></data>
   <data name="Help_devices_keyboard_mapping_Step4" xml:space="preserve"><value>Select Save and wait for synchronization to finish. Test the key in the target app, then read the mapping again. To restore it, assign its original action and save.</value></data>
   <data name="Help_devices_keyboard_mapping_Check" xml:space="preserve"><value>Current action should show the new action or macro name. Software assignments also appear as triggers on the macro page; both entry points manage the same binding.</value></data>
   <data name="Help_devices_keyboard_mapping_Note1" xml:space="preserve"><value>Writing an occupied macro slot can replace its macro. Software assignments normally turn off the native action to avoid double triggering. If unbinding reports that it remains off, restore it in Key mapping.</value></data>
@@ -5721,9 +5721,9 @@
   <data name="Help_macros_playback_loops_Keywords" xml:space="preserve"><value>macro loop repeat count continuous hold toggle F10 stop speed delay</value></data>
   <data name="Help_macros_playback_loops_Intro" xml:space="preserve"><value>Playback mode repeats the whole macro, while a loop step repeats only its contents. Combining them multiplies actions. Verify a small repeat count before continuous execution.</value></data>
   <data name="Help_macros_playback_loops_Before" xml:space="preserve"><value>Complete a one-shot test and know the current playback-stop shortcut, F10 by default. Use a suitable test window and remove unintended clicks or text before continuous execution.</value></data>
-  <data name="Help_macros_playback_loops_Step1" xml:space="preserve"><value>Open the editor and test Once or a small repeat count at original speed. Check the entire sequence.</value></data>
+  <data name="Help_macros_playback_loops_Step1" xml:space="preserve"><value>Select the macro on the Macros page and set Once or a small repeat count. Then open the editor to test the entire sequence at original speed.</value></data>
   <data name="Help_macros_playback_loops_Step2" xml:space="preserve"><value>Add a loop step when only part should repeat, put the intended actions inside it, and set the count. Inspect indentation so later actions are not included accidentally.</value></data>
-  <data name="Help_macros_playback_loops_Step3" xml:space="preserve"><value>Choose the trigger mode. Press or Hold offers once/finite repetition; Toggle can run until stopped; Hold-repeat loops while held. Use the combinations offered by the editor.</value></data>
+  <data name="Help_macros_playback_loops_Step3" xml:space="preserve"><value>Set the trigger on the Macros page. Press or Hold offers once or finite repetition; Toggle can run until stopped; Hold-repeat loops while held. Changes save automatically and apply to all software bindings of this macro.</value></data>
   <data name="Help_macros_playback_loops_Step4" xml:space="preserve"><value>Save and test finite repetition before enabling a continuous mode. Adjust speed after the sequence is stable and keep waits needed by the target app.</value></data>
   <data name="Help_macros_playback_loops_Step5" xml:space="preserve"><value>Test the applicable stop action: releasing the key, pressing a toggle again, the stop shortcut, or Stop. Use the displayed shortcut if you changed it.</value></data>
   <data name="Help_macros_playback_loops_Check" xml:space="preserve"><value>Finite repetition should run the intended count, continuous modes should stop as expected, and no key should remain held. For unexpected counts, inspect both playback repetition and inner loops.</value></data>
@@ -5962,4 +5962,13 @@
   <data name="TaskbarAppearanceUseAutomatic.Content" xml:space="preserve"><value>Use automatic color</value></data>
   <data name="TaskbarAppearancePreview.Text" xml:space="preserve"><value>Preview</value></data>
   <data name="TaskbarAppearanceReset.Content" xml:space="preserve"><value>Reset appearance</value></data>
+  <data name="MacroDeleting" xml:space="preserve"><value>Deleting “{0}” and restoring its device keys…</value></data>
+  <data name="MacroOperationCanceled" xml:space="preserve"><value>Macro operation canceled.</value></data>
+  <data name="MacroDraftCloseTitle" xml:space="preserve"><value>Save macro changes?</value></data>
+  <data name="MacroDraftCloseMessage" xml:space="preserve"><value>Your edits have not been saved. Save them, discard them, or continue editing.</value></data>
+  <data name="MacroDraftDiscard" xml:space="preserve"><value>Discard changes</value></data>
+  <data name="MacroDraftKeepEditing" xml:space="preserve"><value>Continue editing</value></data>
+  <data name="MacroLibraryBusy" xml:space="preserve"><value>A macro operation is in progress. Try again when it finishes.</value></data>
+  <data name="MacroExecutionSharedHint.Text" xml:space="preserve"><value>Changes save automatically and apply to all software bindings of this macro.</value></data>
+  <data name="MacroExecutionManagedHint.Text" xml:space="preserve"><value>Set trigger and playback behavior on the Macros page.</value></data>
 </root>

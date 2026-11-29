@@ -4992,7 +4992,7 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
     <value>Les attributions se gèrent dans l'affectation des touches de l'appareil.</value>
   </data>
   <data name="MacroBindingReadOnlyHint" xml:space="preserve">
-    <value>Modifiez la touche de déclenchement, le mode de déclenchement et la lecture dans l'affectation des touches de l'appareil.</value>
+    <value>Attribuez les touches dans l’affectation des touches de l’appareil. Réglez le déclenchement et la lecture sur la page Macros.</value>
   </data>
   <data name="MacroManageBinding" xml:space="preserve">
     <value>Gérer les attributions</value>
@@ -5060,4 +5060,6 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="TaskbarAppearanceUseAutomatic.Content" xml:space="preserve"><value>Utiliser la couleur automatique</value></data>
   <data name="TaskbarAppearancePreview.Text" xml:space="preserve"><value>Aperçu</value></data>
   <data name="TaskbarAppearanceReset.Content" xml:space="preserve"><value>Réinitialiser l’apparence</value></data>
+  <data name="MacroExecutionSharedHint.Text" xml:space="preserve"><value>Les modifications sont enregistrées automatiquement et appliquées à toutes les affectations logicielles de cette macro.</value></data>
+  <data name="MacroExecutionManagedHint.Text" xml:space="preserve"><value>Réglez le déclenchement et la lecture sur la page Macros.</value></data>
 </root>

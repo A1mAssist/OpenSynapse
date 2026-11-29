@@ -32,11 +32,13 @@ public sealed partial class MacroWorkspace
 
     public async Task<KeypadMacroBindingTransaction> BeginKeypadMacroTransactionAsync(CancellationToken cancellationToken)
     {
+        if (!CanManageMacros) throw new InvalidOperationException(AppStrings.Text("MacroLibraryBusy"));
         if (IsMacroRecording || IsMacroCountdown)
             throw new InvalidOperationException(AppStrings.Text("MacroEditBusy"));
         await _macroSaveGate.WaitAsync(cancellationToken).ConfigureAwait(true);
         try
         {
+            if (!CanManageMacros) throw new InvalidOperationException(AppStrings.Text("MacroLibraryBusy"));
             var profile = _getActiveProfile();
             var snapshots = new Dictionary<string, (MacroDefinition? Macro, MacroBindingSnapshot? State, int SystemIndex, bool Dirty)>(StringComparer.Ordinal);
             IReadOnlyDictionary<string, long> savedVersions = new Dictionary<string, long>();

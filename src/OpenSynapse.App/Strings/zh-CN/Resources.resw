@@ -5458,7 +5458,7 @@
     <value>绑定由设备按键分配管理。</value>
   </data>
   <data name="MacroBindingReadOnlyHint" xml:space="preserve">
-    <value>触发键、触发方式、播放策略请在设备按键分配中修改。</value>
+    <value>触发键请在设备按键分配中绑定；触发和执行方式在宏页面设置。</value>
   </data>
   <data name="MacroManageBinding" xml:space="preserve">
     <value>管理绑定</value>
@@ -5967,7 +5967,7 @@
   <data name="Help_devices_keyboard_mapping_Before" xml:space="preserve"><value>设备必须在线并提供映射页。若要绑定宏，先在宏编辑器中创建、保存并单次测试；先选一个不影响基本操作的键进行试用。</value></data>
   <data name="Help_devices_keyboard_mapping_Step1" xml:space="preserve"><value>进入“设备 → 对应设备 → 按键映射”，先点“读取”，选择普通层或需要的 HyperShift 层。</value></data>
   <data name="Help_devices_keyboard_mapping_Step2" xml:space="preserve"><value>点击设备图上的键位或旁边的按键标签，核对当前动作，再选择键盘按键、媒体动作、DPI 或列表提供的其他动作。</value></data>
-  <data name="Help_devices_keyboard_mapping_Step3" xml:space="preserve"><value>绑定宏时选择本地宏和运行位置。软件方式按需选触发方式；板载方式选择空闲宏槽和设备支持的播放行为，留意覆盖槽位提示。</value></data>
+  <data name="Help_devices_keyboard_mapping_Step3" xml:space="preserve"><value>绑定宏时选择本地宏和运行位置。软件宏沿用宏页面设置的触发和执行方式；板载宏选择空闲宏槽和设备支持的播放行为，留意覆盖槽位提示。</value></data>
   <data name="Help_devices_keyboard_mapping_Step4" xml:space="preserve"><value>点击“保存”，等待同步和状态完成。回到目标应用按一次该键，再重新读取检查映射；若要恢复，重新选择原动作并保存。</value></data>
   <data name="Help_devices_keyboard_mapping_Check" xml:space="preserve"><value>保存后“当前动作”应显示新动作或“宏：名称”。软件宏绑定还会反映到宏页的触发键；两个入口管理的是同一绑定。</value></data>
   <data name="Help_devices_keyboard_mapping_Note1" xml:space="preserve"><value>保存到已占用的宏槽可能覆盖原宏。软件宏通常会关闭该键的设备原动作以避免双重触发；解绑后若提示原生功能仍关闭，请在映射页手动恢复。</value></data>
@@ -6162,9 +6162,9 @@
   <data name="Help_macros_playback_loops_Keywords" xml:space="preserve"><value>宏 循环 重复 次数 持续 按住 切换 F10 停止 速度 延迟</value></data>
   <data name="Help_macros_playback_loops_Intro" xml:space="preserve"><value>整宏播放方式决定整段执行几次，步骤中的循环只重复其中一部分。两者叠加会放大执行次数，应先用少量重复确认实际动作，再启用持续运行。</value></data>
   <data name="Help_macros_playback_loops_Before" xml:space="preserve"><value>先完成单次试播，并记住当前停止播放快捷键，默认 F10。确保目标窗口可以接受测试输入，连续运行前避免保留无意的点击或文本动作。</value></data>
-  <data name="Help_macros_playback_loops_Step1" xml:space="preserve"><value>打开宏编辑器，先选择执行一次或重复少量次数，在原速下核对整段结果。</value></data>
+  <data name="Help_macros_playback_loops_Step1" xml:space="preserve"><value>在宏页面选中宏，先把执行方式设为执行一次或重复少量次数，再打开编辑器测试，按原速核对整段结果。</value></data>
   <data name="Help_macros_playback_loops_Step2" xml:space="preserve"><value>需要仅重复部分动作时添加循环步骤，把目标动作放入该循环并设置次数。检查缩进结构，确认后续动作没有误放进循环。</value></data>
-  <data name="Help_macros_playback_loops_Step3" xml:space="preserve"><value>设置触发方式：按一下或按住提供单次／有限重复；切换方式可选择持续到停止；按住循环在持续按住期间重复。按界面给出的组合选择。</value></data>
+  <data name="Help_macros_playback_loops_Step3" xml:space="preserve"><value>在宏页面设置触发方式：按一下或按住提供单次／有限重复；切换方式可选择持续到停止；按住循环在持续按住期间重复。更改自动保存并应用到此宏的所有软件绑定。</value></data>
   <data name="Help_macros_playback_loops_Step4" xml:space="preserve"><value>先以有限次数保存并测试，再启用需要的持续模式。播放速度只在流程稳定后调整，等待目标窗口的步骤应保留足够延迟。</value></data>
   <data name="Help_macros_playback_loops_Step5" xml:space="preserve"><value>运行中测试释放按键、再次按触发键或停止快捷键是否按所选方式结束；也可用“停止”。若改过快捷键，以当前显示为准。</value></data>
   <data name="Help_macros_playback_loops_Check" xml:space="preserve"><value>有限循环执行次数正确，持续模式能用预期动作停止，并且停止后没有残留按住的键。次数异常时同时检查外层播放重复和内部循环。</value></data>
@@ -6403,4 +6403,13 @@
   <data name="TaskbarAppearanceUseAutomatic.Content" xml:space="preserve"><value>使用自动颜色</value></data>
   <data name="TaskbarAppearancePreview.Text" xml:space="preserve"><value>预览</value></data>
   <data name="TaskbarAppearanceReset.Content" xml:space="preserve"><value>恢复默认外观</value></data>
+  <data name="MacroDeleting" xml:space="preserve"><value>正在删除“{0}”并恢复设备按键…</value></data>
+  <data name="MacroOperationCanceled" xml:space="preserve"><value>宏操作已取消。</value></data>
+  <data name="MacroDraftCloseTitle" xml:space="preserve"><value>保存宏的更改？</value></data>
+  <data name="MacroDraftCloseMessage" xml:space="preserve"><value>编辑内容尚未保存。可以保存、放弃更改，或继续编辑。</value></data>
+  <data name="MacroDraftDiscard" xml:space="preserve"><value>放弃更改</value></data>
+  <data name="MacroDraftKeepEditing" xml:space="preserve"><value>继续编辑</value></data>
+  <data name="MacroLibraryBusy" xml:space="preserve"><value>宏操作正在进行，请完成后重试。</value></data>
+  <data name="MacroExecutionSharedHint.Text" xml:space="preserve"><value>更改后自动保存，并应用到此宏的所有软件绑定。</value></data>
+  <data name="MacroExecutionManagedHint.Text" xml:space="preserve"><value>触发和执行方式在宏页面设置。</value></data>
 </root>

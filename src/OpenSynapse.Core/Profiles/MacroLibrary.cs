@@ -233,13 +233,18 @@ public static class MacroLibrary
 
     private static void CopyPayload(MacroDefinition source, MacroDefinition target)
     {
+        // Editor rows retain the live step tree across unrelated profile saves.
+        if (!SamePayload(source, target))
+        {
+            target.Steps = source.Steps.Select(step => step.Clone()).ToList();
+        }
+
         target.Name = source.Name;
         target.DefaultTriggerMode = source.DefaultTriggerMode;
         target.PlaybackMode = source.PlaybackMode;
         target.RepeatCount = source.RepeatCount;
         target.PlaybackSpeed = source.PlaybackSpeed;
         target.MouseTrackingMode = source.MouseTrackingMode;
-        target.Steps = source.Steps.Select(step => step.Clone()).ToList();
     }
 
     private static bool SamePayload(MacroDefinition left, MacroDefinition right) =>

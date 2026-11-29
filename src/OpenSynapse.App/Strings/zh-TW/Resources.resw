@@ -5433,7 +5433,7 @@
     <value>綁定由裝置按鍵分配管理。</value>
   </data>
   <data name="MacroBindingReadOnlyHint" xml:space="preserve">
-    <value>觸發鍵、觸發方式、播放策略請在裝置按鍵分配中修改。</value>
+    <value>觸發鍵請在裝置按鍵分配中綁定；觸發與執行方式請在巨集頁面設定。</value>
   </data>
   <data name="MacroManageBinding" xml:space="preserve">
     <value>管理綁定</value>
@@ -5501,4 +5501,6 @@
   <data name="TaskbarAppearanceUseAutomatic.Content" xml:space="preserve"><value>使用自動顏色</value></data>
   <data name="TaskbarAppearancePreview.Text" xml:space="preserve"><value>預覽</value></data>
   <data name="TaskbarAppearanceReset.Content" xml:space="preserve"><value>還原預設外觀</value></data>
+  <data name="MacroExecutionSharedHint.Text" xml:space="preserve"><value>變更後自動儲存，並套用至此巨集的所有軟體綁定。</value></data>
+  <data name="MacroExecutionManagedHint.Text" xml:space="preserve"><value>觸發與執行方式請在巨集頁面設定。</value></data>
 </root>

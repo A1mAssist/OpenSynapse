@@ -34,11 +34,13 @@ public sealed partial class MacroEditorWindow : Window
     private MousePathEditorWindow? _mousePathEditorWindow;
     private bool _allowClose;
     private bool _closeSaveInProgress;
+    private Task<bool>? _draftResolutionTask;
 
     public MacroEditorWindow(MainViewModel viewModel, double scale)
     {
         InitializeComponent();
         _viewModel = viewModel;
+        _viewModel.Macros.ResolveMacroDraftChangesAsync = ResolveDraftChangesAsync;
         _scale = scale;
         RootLayout.DataContext = viewModel;
         if (!WindowAppearance.Apply(this))
@@ -55,6 +57,8 @@ public sealed partial class MacroEditorWindow : Window
         AppWindow.Closing += OnMacroEditorClosing;
         Closed += (_, _) =>
         {
+            _viewModel.Macros.ResolveMacroDraftChangesAsync = null;
+            _viewModel.Macros.DiscardMacroDrafts();
             _mousePathEditorWindow?.Close();
             _mousePathEditorWindow = null;
             _lifetime.Cancel();
@@ -416,7 +420,7 @@ public sealed partial class MacroEditorWindow : Window
         }
 
         var append = false;
-        if (_viewModel.Macros.SelectedMacro is { } selected &&
+        if (_viewModel.Macros.EditableMacro is { } selected &&
             selected.Definition.Steps.Count > 0)
         {
             var dialog = new ContentDialog
@@ -505,7 +509,7 @@ public sealed partial class MacroEditorWindow : Window
             return;
         }
 
-        var owner = _viewModel.Macros.SelectedMacro!.Definition;
+        var owner = _viewModel.Macros.EditableMacro!.Definition;
         var editor = new MousePathEditorViewModel(row.Step.MouseMoveMode, row.Step.MousePath);
         var window = new MousePathEditorWindow(
             AppWindow,
@@ -514,7 +518,7 @@ public sealed partial class MacroEditorWindow : Window
             points => _viewModel.Macros.TryApplyMousePath(owner, row, points));
         System.ComponentModel.PropertyChangedEventHandler invalidate = (_, _) =>
         {
-            if (!ReferenceEquals(_viewModel.Macros.SelectedMacro?.Definition, owner) ||
+            if (!ReferenceEquals(_viewModel.Macros.EditableMacro?.Definition, owner) ||
                 !_viewModel.Macros.CanEditMacro || !_viewModel.Macros.Steps.Contains(row)) window.Close();
         };
         _viewModel.Macros.PropertyChanged += invalidate;
@@ -810,6 +814,11 @@ public sealed partial class MacroEditorWindow : Window
         {
             return;
         }
+        if (!_viewModel.Macros.CanManageMacros)
+        {
+            args.Cancel = true;
+            return;
+        }
 
         if (_viewModel.Macros.IsMacroHolding)
         {
@@ -836,7 +845,7 @@ public sealed partial class MacroEditorWindow : Window
         _closeSaveInProgress = true;
         // Completing the close inside the closing callback re-enters WinUI's
         // window teardown and can surface a native 0xc0000005. Let the event
-        // return, then save and close from the dispatcher.
+        // return, then resolve pending edits and close from the dispatcher.
         DispatcherQueue.TryEnqueue(CompleteMacroEditorClose);
     }
 
@@ -844,12 +853,7 @@ public sealed partial class MacroEditorWindow : Window
     {
         try
         {
-            CancelPendingCapture();
-            if (_viewModel.Macros.HasUnsavedMacroChanges &&
-                !await _viewModel.Macros.SaveMacroChangesOnCloseAsync(CancellationToken.None))
-            {
-                return;
-            }
+            if (!await PrepareCloseAsync()) return;
 
             _allowClose = true;
             Close();
@@ -858,6 +862,45 @@ public sealed partial class MacroEditorWindow : Window
         {
             _closeSaveInProgress = false;
         }
+    }
+
+    internal async Task<bool> PrepareCloseAsync()
+    {
+        if (!_viewModel.Macros.CanManageMacros) return false;
+        CancelPendingCapture();
+        return await ResolveDraftChangesAsync();
+    }
+
+    private async Task<bool> ResolveDraftChangesAsync()
+    {
+        if (_draftResolutionTask is not null) return await _draftResolutionTask;
+        try
+        {
+            _draftResolutionTask = ResolveDraftChangesCoreAsync();
+            return await _draftResolutionTask;
+        }
+        finally { _draftResolutionTask = null; }
+    }
+
+    private async Task<bool> ResolveDraftChangesCoreAsync()
+    {
+        if (!_viewModel.Macros.HasMacroDraftChanges) return true;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = RootLayout.XamlRoot,
+            Title = AppStrings.Text("MacroDraftCloseTitle"),
+            Content = AppStrings.Text("MacroDraftCloseMessage"),
+            PrimaryButtonText = AppStrings.Text("MacroSaveButton/Content"),
+            SecondaryButtonText = AppStrings.Text("MacroDraftDiscard"),
+            CloseButtonText = AppStrings.Text("MacroDraftKeepEditing"),
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        var result = await dialog.ShowAsync();
+        if (result == ContentDialogResult.None) return false;
+        if (result == ContentDialogResult.Primary)
+            return await _viewModel.Macros.SaveMacroChangesOnCloseAsync(CancellationToken.None);
+        _viewModel.Macros.DiscardMacroDrafts();
+        return true;
     }
 
     [DllImport("user32.dll")]

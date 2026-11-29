@@ -28,7 +28,7 @@ public sealed partial class MacroWorkspace
         }
 
         var input = await CaptureMacroInputAsync(cancellationToken);
-        if (input is null || !ReferenceEquals(SelectedMacro, selected))
+        if (input is null || !ReferenceEquals(EditableMacro, selected))
         {
             StatusText = AppStrings.Text("MacroStepCaptureCanceled");
             return;
@@ -124,30 +124,28 @@ public sealed partial class MacroWorkspace
             cancellationToken);
     }
 
-    private async Task<bool> AddMacroStepsAsync(
+    private Task<bool> AddMacroStepsAsync(
         IReadOnlyList<MacroStep> newSteps,
         CancellationToken cancellationToken)
     {
         if (!TryGetEditableMacro(out var selected) || newSteps.Count == 0)
         {
-            return false;
+            return Task.FromResult(false);
         }
 
         if (MacroStepTree.CountSteps(selected.Definition.Steps) + newSteps.Count >
             MacroDefinition.MaxSteps)
         {
             StatusText = AppStrings.Text("MacroStepLimit");
-            return false;
+            return Task.FromResult(false);
         }
 
         if (!MacroValidator.ValidateSteps(newSteps))
         {
             StatusText = AppStrings.Text("MacroStepIncomplete");
-            return false;
+            return Task.FromResult(false);
         }
 
-        var previousStep = SelectedStep?.Step;
-        var wasDirty = _dirtyMacroIds.Contains(selected.Id);
         var target = GetMacroInsertTarget(selected);
         var insertIndex = target.Index;
         foreach (var step in newSteps)
@@ -156,36 +154,14 @@ public sealed partial class MacroWorkspace
         }
 
         MarkMacroDirty(selected);
-        if (ReferenceEquals(SelectedMacro, selected))
+        if (ReferenceEquals(EditableMacro, selected))
         {
             RefreshMacroSteps(selectStep: newSteps[0]);
         }
 
-        if (!await TrySaveMacroProfileAsync(cancellationToken))
-        {
-            for (var index = newSteps.Count - 1; index >= 0; index--)
-            {
-                var addedIndex = target.Owner.IndexOf(newSteps[index]);
-                if (addedIndex >= 0)
-                {
-                    target.Owner.RemoveAt(addedIndex);
-                }
-            }
-
-            RestoreMacroDirtyState(selected.Id, wasDirty);
-            selected.Refresh();
-            if (ReferenceEquals(SelectedMacro, selected))
-            {
-                RefreshMacroSteps(selectStep: previousStep);
-            }
-
-            return false;
-        }
-
         selected.Refresh();
-        RefreshMacroRuntime();
         StatusText = AppStrings.Text("MacroStepAdded");
-        return true;
+        return Task.FromResult(true);
     }
 
     private MacroInsertTarget GetMacroInsertTarget(MacroRowViewModel selected)
@@ -242,23 +218,10 @@ public sealed partial class MacroWorkspace
             return;
         }
 
-        var previousInput = selectedStep.Step.Input?.Clone();
-        var previousIsDown = selectedStep.Step.IsDown;
-        var wasDirty = _dirtyMacroIds.Contains(selected.Id);
         selectedStep.Step.Input = input.Clone();
         selectedStep.Step.IsDown = input.Kind != MacroInputKind.MouseWheel;
         selectedStep.Refresh();
         MarkMacroDirty(selected);
-        if (!await TrySaveMacroProfileAsync(cancellationToken))
-        {
-            selectedStep.Step.Input = previousInput;
-            selectedStep.Step.IsDown = previousIsDown;
-            selectedStep.Refresh();
-            RestoreMacroDirtyState(selected.Id, wasDirty);
-            return;
-        }
-
-        RefreshMacroRuntime();
         StatusText = AppStrings.FormatText(
             "MacroStepCaptured",
             MacroRowViewModel.DescribeInput(input));
@@ -266,7 +229,7 @@ public sealed partial class MacroWorkspace
 
     public int CountMacroStepDeleteTargets()
     {
-        if (SelectedMacro is not { } selected || SelectedStep is not { } row)
+        if (EditableMacro is not { } selected || SelectedStep is not { } row)
         {
             return 0;
         }
@@ -293,17 +256,16 @@ public sealed partial class MacroWorkspace
         return DeleteSelectedMacroStepAsync(cancellationToken);
     }
 
-    public async Task DeleteSelectedMacroStepAsync(CancellationToken cancellationToken = default)
+    public Task DeleteSelectedMacroStepAsync(CancellationToken cancellationToken = default)
     {
         if (!TryGetEditableMacro(out var selected) ||
             SelectedStep is not { } row)
         {
-            return;
+            return Task.CompletedTask;
         }
 
         var index = row.Index;
-        var wasDirty = _dirtyMacroIds.Contains(selected.Id);
-        var snapshot = MacroDocumentService.CloneSteps(selected.Definition.Steps);
+        if (!Steps.Contains(row) || !row.Owner.Contains(row.Step)) return Task.CompletedTask;
         if (row.HasGroup && row.Step.GroupId is { } groupId)
         {
             RemoveGroupSteps(selected.Definition.Steps, groupId);
@@ -315,21 +277,12 @@ public sealed partial class MacroWorkspace
 
         MarkMacroDirty(selected);
         RefreshMacroSteps(Math.Max(0, index - 1));
-        if (!await TrySaveMacroProfileAsync(cancellationToken))
-        {
-            selected.Definition.Steps = snapshot;
-            RestoreMacroDirtyState(selected.Id, wasDirty);
-            selected.Refresh();
-            RefreshMacroSteps(Math.Max(0, index - 1));
-            return;
-        }
-
         selected.Refresh();
-        RefreshMacroRuntime();
         StatusText = AppStrings.Text("MacroStepDeleted");
+        return Task.CompletedTask;
     }
 
-    public async Task MoveSelectedMacroStepAsync(
+    public Task MoveSelectedMacroStepAsync(
         int offset,
         CancellationToken cancellationToken = default)
     {
@@ -337,18 +290,15 @@ public sealed partial class MacroWorkspace
             !TryGetEditableMacro(out var selected) ||
             SelectedStep is not { } row)
         {
-            return;
+            return Task.CompletedTask;
         }
 
-        var index = row.Index;
-        var wasDirty = _dirtyMacroIds.Contains(selected.Id);
-        var snapshot = MacroDocumentService.CloneSteps(selected.Definition.Steps);
         var owner = row.Owner;
         if (row.HasGroup && row.Step.GroupId is { } groupId)
         {
             if (!MacroStepTree.MoveGroup(owner, groupId, offset))
             {
-                return;
+                return Task.CompletedTask;
             }
         }
         else
@@ -357,7 +307,7 @@ public sealed partial class MacroWorkspace
             var target = ownerIndex + offset;
             if (ownerIndex < 0 || target < 0 || target >= owner.Count)
             {
-                return;
+                return Task.CompletedTask;
             }
 
             owner.RemoveAt(ownerIndex);
@@ -366,18 +316,9 @@ public sealed partial class MacroWorkspace
 
         MarkMacroDirty(selected);
         RefreshMacroSteps(selectStep: row.Step);
-        if (!await TrySaveMacroProfileAsync(cancellationToken))
-        {
-            selected.Definition.Steps = snapshot;
-            RestoreMacroDirtyState(selected.Id, wasDirty);
-            selected.Refresh();
-            RefreshMacroSteps(Math.Max(0, index));
-            return;
-        }
-
         selected.Refresh();
-        RefreshMacroRuntime();
         StatusText = AppStrings.Text("MacroStepMoved");
+        return Task.CompletedTask;
     }
 
     private async Task<MacroInput?> CaptureMacroInputAsync(CancellationToken cancellationToken)
@@ -435,8 +376,8 @@ public sealed partial class MacroWorkspace
 
     private bool TryGetEditableMacro(out MacroRowViewModel selected)
     {
-        selected = SelectedMacro!;
-        if (SelectedMacro is null)
+        selected = EditableMacro!;
+        if (selected is null || !CanManageMacros)
         {
             return false;
         }

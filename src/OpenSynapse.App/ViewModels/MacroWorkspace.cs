@@ -95,7 +95,7 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
 
             if (IsMacroRecording)
             {
-                FinishRecordingTake(save: true);
+                FinishRecordingTake();
             }
 
             CancelMacroStepCapture();
@@ -103,6 +103,7 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
             CancelMacroCountdown();
             CancelMacroPlaybackCountdown();
             _selectedMacro = value;
+            OnPropertyChanged(nameof(EditableMacro));
             StatusText = string.Empty;
             _selectedMacroStep = null;
             RefreshMacroSteps(0);
@@ -117,7 +118,7 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
         SelectedMacro is null ? Visibility.Collapsed : Visibility.Visible;
 
     public bool CanEditMacro =>
-        SelectedMacro is not null && !IsMacroRecording && !IsMacroCountdown;
+        SelectedMacro is not null && CanManageMacros && !IsMacroRecording && !IsMacroCountdown;
 
     public MacroStepRowViewModel? SelectedStep
     {
@@ -148,12 +149,12 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
         Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
     public Visibility MacroEmptyStepsVisibility =>
-        SelectedMacro is null || SelectedMacro.Definition.Steps.Count > 0
+        EditableMacro is null || EditableMacro.Definition.Steps.Count > 0
             ? Visibility.Collapsed
             : Visibility.Visible;
 
     public Visibility MacroHoldHintVisibility =>
-        SelectedMacro?.Definition is { } definition &&
+        EditableMacro?.Definition is { } definition &&
         MacroValidator.HasHeldInputs(definition, ActiveMacroMap())
             ? Visibility.Visible
             : Visibility.Collapsed;
@@ -161,7 +162,7 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
     public Visibility MacroUnsavedVisibility =>
         HasUnsavedMacroChanges ? Visibility.Visible : Visibility.Collapsed;
 
-    public bool HasUnsavedMacroChanges => _dirtyMacroIds.Count > 0;
+    public bool HasUnsavedMacroChanges => _dirtyMacroIds.Count > 0 || HasMacroDraftChanges;
 
     /// <summary>
     /// Playback time of the whole macro, including nested loops, referenced
@@ -171,7 +172,7 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
     {
         get
         {
-            if (SelectedMacro is not { } selected)
+            if (EditableMacro is not { } selected)
             {
                 return string.Empty;
             }
@@ -397,7 +398,7 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
         _isMacroPaused ? "MacroResumeButton" : "MacroPauseButton");
 
     public bool CanStartMacroRecording =>
-        SelectedMacro is not null && !IsMacroRecording && !IsMacroCountdown &&
+        SelectedMacro is not null && CanManageMacros && !IsMacroRecording && !IsMacroCountdown &&
         !IsMacroPlaying && !IsMacroPlaybackCountdown;
 
     public bool CanStopMacroRecording => IsMacroRecording || IsMacroCountdown;
@@ -507,9 +508,9 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
     }
 
     public bool CanPlayMacro =>
-        SelectedMacro is not null && !IsMacroRecording && !IsMacroCountdown &&
+        EditableMacro is not null && CanManageMacros && !IsMacroRecording && !IsMacroCountdown &&
         !IsMacroPlaying && !IsMacroPlaybackCountdown &&
-        SelectedMacro.Definition.Steps.Count > 0;
+        EditableMacro.Definition.Steps.Count > 0;
 
     public bool CanStopMacro => IsMacroPlaying || IsMacroPlaybackCountdown;
 
@@ -560,7 +561,10 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
     internal void HandleDeviceMappingInput(MacroInput input, bool isDown, bool hyperShiftLayer) =>
         _macroRuntime.HandleDeviceInput(input, isDown, hyperShiftLayer);
 
-    public async Task CreateMacroAsync(CancellationToken cancellationToken = default)
+    public Task CreateMacroAsync(CancellationToken cancellationToken = default) =>
+        RunMacroOperationAsync(() => CreateMacroCoreAsync(cancellationToken));
+
+    private async Task CreateMacroCoreAsync(CancellationToken cancellationToken)
     {
         CancelMacroStepCapture();
         var profile = _getActiveProfile();
@@ -580,7 +584,7 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
         profile.Macros.Add(macro);
         if (!await TrySaveMacroProfileAsync(cancellationToken))
         {
-            profile.Macros.Remove(macro);
+            RemoveNewMacro(profile, macro.Id);
             return;
         }
 
@@ -593,7 +597,10 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
         StatusText = AppStrings.Text("MacroCreated");
     }
 
-    public async Task CopySelectedMacroAsync(CancellationToken cancellationToken = default)
+    public Task CopySelectedMacroAsync(CancellationToken cancellationToken = default) =>
+        RunMacroOperationAsync(() => CopySelectedMacroCoreAsync(cancellationToken));
+
+    private async Task CopySelectedMacroCoreAsync(CancellationToken cancellationToken)
     {
         if (SelectedMacro is not { } selected)
         {
@@ -639,7 +646,7 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
         profile.Macros.Add(copy);
         if (!await TrySaveMacroProfileAsync(cancellationToken))
         {
-            profile.Macros.Remove(copy);
+            RemoveNewMacro(profile, copy.Id);
             return;
         }
 
@@ -652,9 +659,15 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
         StatusText = AppStrings.Text("MacroCopied");
     }
 
-    public async Task DeleteSelectedMacroAsync(CancellationToken cancellationToken = default)
+    public Task DeleteSelectedMacroAsync(CancellationToken cancellationToken = default) =>
+        SelectedMacro is { } selected ? DeleteMacroAsync(selected.Id, cancellationToken) : Task.CompletedTask;
+
+    public Task DeleteMacroAsync(string macroId, CancellationToken cancellationToken = default) =>
+        RunMacroOperationAsync(() => DeleteMacroCoreAsync(macroId, cancellationToken));
+
+    private async Task DeleteMacroCoreAsync(string macroId, CancellationToken cancellationToken)
     {
-        if (SelectedMacro is not { } selected)
+        if (Items.FirstOrDefault(row => row.Id == macroId) is not { } selected)
         {
             return;
         }
@@ -691,6 +704,8 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
         }
 
         var wasDirty = _dirtyMacroIds.Contains(selected.Id);
+        StatusText = AppStrings.FormatText("MacroDeleting", selected.Name);
+        _diagnosticLog.TryWrite("macro", $"delete started id={selected.Id}");
         var keypadBindings = KeypadSoftwareBindings(selected.Definition, selected.Definition.AllTriggers.ToArray());
         await using var restoration = await BeginKeypadBindingRestoreAsync(keypadBindings, cancellationToken)
             .ConfigureAwait(true);
@@ -698,6 +713,12 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
             !await RestoreSoftwareBindingsAsync(selected.Definition, cancellationToken, includeKeypad: false))
         {
             StatusText = AppStrings.Text("MacroTriggerRestoreFailed");
+            return;
+        }
+
+        if (!ReferenceEquals(profile, _getActiveProfile()) || !Items.Contains(selected))
+        {
+            StatusText = AppStrings.Text("MacroSaveFailed");
             return;
         }
 
@@ -721,7 +742,8 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
         _dirtyMacroIds.Remove(selected.Id);
         OnPropertyChanged(nameof(MacroListEmptyVisibility));
         OnPropertyChanged(nameof(MacroReferenceCandidates));
-        SelectedMacro = Items.FirstOrDefault();
+        var wasSelected = ReferenceEquals(SelectedMacro, selected);
+        if (wasSelected) SelectedMacro = Items.FirstOrDefault();
         if (!await TrySaveMacroProfileAsync(cancellationToken))
         {
             foreach (var membership in memberships)
@@ -737,12 +759,16 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
             }
             Items.Insert(Math.Min(index, Items.Count), selected);
             RestoreMacroDirtyState(selected.Id, wasDirty);
-            SelectedMacro = selected;
+            if (wasSelected) SelectedMacro = selected;
             return;
         }
 
         restoration?.Commit();
+        _macroDrafts.Remove(selected.Id);
+        _dirtyMacroDraftIds.Remove(selected.Id);
+        NotifyMacroDirtyChanged();
         RefreshMacroRuntime();
+        _diagnosticLog.TryWrite("macro", $"delete completed id={selected.Id}");
         StatusText = AppStrings.Text("MacroDeleted");
     }
 
@@ -764,7 +790,7 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
     internal bool TryApplyMousePath(MacroDefinition owner, MacroStepRowViewModel row, IReadOnlyList<MacroMousePoint> points)
     {
         if (!CanEditMacro || !Steps.Contains(row) ||
-            !MacroStepTree.TryApplyMousePath(owner, SelectedMacro?.Definition, row.Step, points)) return false;
+            !MacroStepTree.TryApplyMousePath(owner, EditableMacro?.Definition, row.Step, points)) return false;
         row.Refresh();
         OnMacroStepChanged(owner, row.Step);
         return true;
@@ -772,8 +798,9 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
 
     private void OnMacroStepChanged(MacroDefinition owner, MacroStep step)
     {
-        if (!_getActiveProfile().Macros.Contains(owner) || !MacroStepTree.Enumerate(owner.Steps).Contains(step)) return;
-        MarkMacroDirtyId(owner.Id);
+        if (!_macroDrafts.TryGetValue(owner.Id, out var draft) || !ReferenceEquals(draft.Row.Definition, owner) ||
+            !MacroStepTree.Enumerate(owner.Steps).Contains(step)) return;
+        MarkMacroDirty(draft.Row);
         OnPropertyChanged(nameof(MacroTotalDurationText));
         OnPropertyChanged(nameof(MacroHoldHintVisibility));
     }
@@ -782,7 +809,7 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
     {
         MarkMacroDirty(row);
         OnPropertyChanged(nameof(MacroReferenceCandidates));
-        if (ReferenceEquals(row, SelectedMacro))
+        if (row.Id == SelectedMacro?.Id)
         {
             OnPropertyChanged(nameof(MacroTotalDurationText));
             OnPropertyChanged(nameof(CanPlayMacro));
@@ -831,7 +858,7 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
         var oldStep = selectStep ?? SelectedStep?.Step;
         var oldIndex = selectedIndex ?? SelectedStep?.Index ?? 0;
         Steps.Clear();
-        if (SelectedMacro is not { } selected)
+        if (EditableMacro is not { } selected)
         {
             SelectedStep = null;
             return;
@@ -861,7 +888,7 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
     {
         foreach (var step in steps)
         {
-            var owner = SelectedMacro!.Definition;
+            var owner = EditableMacro!.Definition;
             var row = new MacroStepRowViewModel(
                 step,
                 steps,

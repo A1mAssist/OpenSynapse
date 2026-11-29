@@ -15,6 +15,7 @@
                   <TextBlock local:Localized.Uid="MacroPageDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
                   <TextBlock local:Localized.Uid="MacroLibrarySharedHint" Foreground="{StaticResource MutedBrush}" FontSize="11" TextWrapping="Wrap" />
                 </StackPanel>
+                <ContentControl IsEnabled="{Binding Macros.CanManageMacros}" HorizontalContentAlignment="Stretch">
                 <Grid x:Name="MacroBodyLayout" ColumnDefinitions="300,*" ColumnSpacing="16">
                   <Border x:Name="MacroListCard" Style="{StaticResource CardStyle}" Padding="0">
                     <Grid RowDefinitions="Auto,*,Auto">
@@ -86,12 +87,30 @@
                           <TextBlock local:Localized.Uid="MacroBindingManagedHint" Foreground="{StaticResource MutedBrush}" FontSize="11" TextWrapping="Wrap" />
                           <Button local:Localized.Uid="MacroManageBinding" Click="ManageMacroBindingClick" Style="{StaticResource SecondaryButtonStyle}" HorizontalAlignment="Left" Padding="10,0" MinHeight="28" FontSize="12" />
                         </StackPanel>
-                        <TextBlock Text="{Binding Macros.MacroExecutionSummary}" Foreground="{StaticResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Visibility="{Binding Macros.MacroEditorVisibility}" />
+                        <StackPanel x:Name="MacroExecutionAutoApply" DataContext="{Binding Macros}" Spacing="8"
+                                    Visibility="{Binding MacroEditorVisibility}">
+                          <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                            <ComboBox x:Name="MacroTriggerChoice" local:Localized.Uid="MacroTriggerModeHeader"
+                                      AutomationProperties.AutomationId="MacroTriggerChoice" IsEnabled="{Binding CanEditMacro}"
+                                      ItemsSource="{Binding MacroTriggerModeOptions}" SelectedIndex="{Binding MacroTriggerModeIndex, Mode=TwoWay}"
+                                      HorizontalAlignment="Stretch" />
+                            <ComboBox Grid.Column="1" local:Localized.Uid="MacroExecutionModeHeader"
+                                      AutomationProperties.AutomationId="MacroPlaybackChoice" IsEnabled="{Binding CanEditMacro}"
+                                      ItemsSource="{Binding MacroExecutionOptions}" SelectedIndex="{Binding MacroExecutionModeIndex, Mode=TwoWay}"
+                                      Visibility="{Binding MacroExecutionModeVisibility}" HorizontalAlignment="Stretch" />
+                          </Grid>
+                          <NumberBox local:Localized.Uid="MacroExecutionRepeat" AutomationProperties.AutomationId="MacroRepeatCount" IsEnabled="{Binding CanEditMacro}"
+                                     Minimum="1" Maximum="999" SmallChange="1" SpinButtonPlacementMode="Compact"
+                                     Value="{Binding MacroExecutionRepeatCount, Mode=TwoWay}"
+                                     Visibility="{Binding MacroExecutionRepeatVisibility}" HorizontalAlignment="Stretch" />
+                          <TextBlock local:Localized.Uid="MacroExecutionSharedHint" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
+                        </StackPanel>
                         <Button x:Name="MacroOpenEditorButton" local:Localized.Uid="MacroOpenEditorButton" Click="OpenMacroEditorWindowClick" Style="{StaticResource PrimaryButtonStyle}" HorizontalAlignment="Left" IsEnabled="{Binding Macros.CanEditMacro}" />
                       </StackPanel>
                     </StackPanel>
                   </Border>
                 </Grid>
+                </ContentControl>
                 <TextBlock Text="{Binding Macros.StatusText}" Foreground="{StaticResource AccentBrush}" TextWrapping="Wrap" />
                 <TextBlock local:Localized.Uid="MacroHint" Foreground="{StaticResource MutedBrush}" FontSize="11" TextWrapping="Wrap" />
               </StackPanel>

@@ -141,15 +141,15 @@
               <StackPanel Spacing="8">
                 <StackPanel Spacing="4">
                   <TextBlock local:Localized.Uid="MacroNameLabel" Style="{StaticResource MetricLabelStyle}" />
-                  <TextBox local:Localized.Uid="MacroNamePlaceholder" Text="{Binding Macros.SelectedMacro.Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" MaxLength="64" />
+                  <TextBox local:Localized.Uid="MacroNamePlaceholder" Text="{Binding Macros.EditableMacro.Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" MaxLength="64" />
                 </StackPanel>
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                   <TextBlock x:Name="MacroEnabledLabel" local:Localized.Uid="MacroEnabledLabel" Style="{StaticResource MetricLabelStyle}" VerticalAlignment="Center" />
-                  <ToggleSwitch Grid.Column="1" IsOn="{Binding Macros.SelectedMacro.Enabled, Mode=TwoWay}" OnContent="" OffContent="" MinWidth="44" AutomationProperties.LabeledBy="{Binding ElementName=MacroEnabledLabel}" />
+                  <ToggleSwitch Grid.Column="1" IsOn="{Binding Macros.EditableMacro.Enabled, Mode=TwoWay}" OnContent="" OffContent="" MinWidth="44" AutomationProperties.LabeledBy="{Binding ElementName=MacroEnabledLabel}" />
                 </Grid>
                 <StackPanel Spacing="4">
                   <TextBlock local:Localized.Uid="MacroPlaybackSpeedLabel" Style="{StaticResource MetricLabelStyle}" />
-                  <NumberBox Value="{Binding Macros.SelectedMacro.PlaybackSpeed, Mode=TwoWay}" Minimum="0.1" Maximum="4" SmallChange="0.1" SpinButtonPlacementMode="Compact" />
+                  <NumberBox Value="{Binding Macros.EditableMacro.PlaybackSpeed, Mode=TwoWay}" Minimum="0.1" Maximum="4" SmallChange="0.1" SpinButtonPlacementMode="Compact" />
                 </StackPanel>
               </StackPanel>
             </ContentControl>

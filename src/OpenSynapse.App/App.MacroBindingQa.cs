@@ -28,6 +28,7 @@ public partial class App
         var macro = new MacroDefinition
         {
             Id = "qa-macro", Name = "QA macro",
+            DefaultTriggerMode = MacroTriggerMode.HoldRepeat, PlaybackMode = MacroPlaybackMode.RepeatUntilStopped,
             Steps = [new MacroStep { Kind = MacroStepKind.Input, Input = key, IsDown = true, AutoRelease = false }],
         };
         profile.Macros.Add(macro);
@@ -63,7 +64,6 @@ public partial class App
                 row.GroupIndex = (int)RazerHidMappingGroup.Macro;
                 row.MacroTargetIndex = (int)MacroExecutionTarget.Software;
                 row.OptionIndex = 0;
-                row.SoftwareTriggerModeIndex = 3;
             }
             SelectMacro(0x0C);
             await mapping.ApplyAsync();

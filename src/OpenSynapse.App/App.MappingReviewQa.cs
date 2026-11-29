@@ -30,7 +30,9 @@ public partial class App
                 try
                 {
                     await VerifySoftwareMacroBindingRegressionAsync();
-                    await File.WriteAllTextAsync(resultPath, "PASS software macro preflight, detailed failure, rollback and balanced-repeat binding");
+                    await VerifyMacroEditingRegressionAsync();
+                    await VerifyKeypadMacroTransactionsAsync(0x022B);
+                    await File.WriteAllTextAsync(resultPath, "PASS macro drafts, persistence, nested/group editing, save rollback, fixed deletion target, reimport, software binding and keypad transactions");
                 }
                 catch (Exception exception)
                 {

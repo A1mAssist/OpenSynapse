@@ -8,6 +8,7 @@ public sealed partial class MacroWorkspace
     internal async Task<bool> CommitMacroEditsBeforeProfileSwitchAsync(
         CancellationToken cancellationToken = default)
     {
+        if (!CanManageMacros) return false;
         if (IsMacroCountdown)
         {
             CancelMacroCountdown();
@@ -19,18 +20,27 @@ public sealed partial class MacroWorkspace
             return false;
         }
 
-        return !HasUnsavedMacroChanges ||
+        if (HasMacroDraftChanges &&
+            (ResolveMacroDraftChangesAsync is null || !await ResolveMacroDraftChangesAsync()))
+            return false;
+        return _dirtyMacroIds.Count == 0 ||
             await SaveMacroChangesCoreAsync(forceSelected: false, cancellationToken);
     }
 
     public async Task SaveSelectedMacroAsync(CancellationToken cancellationToken = default)
     {
-        if (SelectedMacro is null)
+        if (SelectedMacro is null || !CanManageMacros)
         {
             return;
         }
 
         CancelMacroStepCapture();
+        if (HasMacroDraftChanges && !await SaveMacroDraftsAsync(cancellationToken)) return;
+        if (_dirtyMacroIds.Count == 0)
+        {
+            StatusText = AppStrings.Text("MacroSaved");
+            return;
+        }
         if (!await SaveMacroChangesCoreAsync(forceSelected: true, cancellationToken))
         {
             return;
@@ -44,7 +54,7 @@ public sealed partial class MacroWorkspace
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(row);
-        if (_isSavingMacroEnabled)
+        if (_isSavingMacroEnabled || !CanManageMacros)
         {
             return;
         }
@@ -85,6 +95,7 @@ public sealed partial class MacroWorkspace
             return true;
         }
 
+        if (!await SaveMacroDraftsAsync(cancellationToken)) return false;
         return await SaveMacroChangesCoreAsync(forceSelected: false, cancellationToken);
     }
 
@@ -169,7 +180,10 @@ public sealed partial class MacroWorkspace
         }
     }
 
-    public async Task ImportMacroAsync(
+    public Task ImportMacroAsync(string filePath, CancellationToken cancellationToken = default) =>
+        RunMacroOperationAsync(() => ImportMacroCoreAsync(filePath, cancellationToken));
+
+    private async Task ImportMacroCoreAsync(
         string filePath,
         CancellationToken cancellationToken = default)
     {
@@ -255,6 +269,7 @@ public sealed partial class MacroWorkspace
             SelectedMacro = firstRow;
         }
         RefreshMacroRuntime();
+        _diagnosticLog.TryWrite("macro", $"import completed ids={string.Join(',', importedIds)}");
         StatusText = imported.Count == 1
             ? AppStrings.Text("MacroImported")
             : AppStrings.FormatText("MacroBundleImported", imported.Count);
@@ -266,7 +281,7 @@ public sealed partial class MacroWorkspace
         IReadOnlyList<MacroRowViewModel> rows)
     {
         var ids = macroIds.ToHashSet(StringComparer.Ordinal);
-        profile.Macros.RemoveAll(macro => ids.Contains(macro.Id));
+        foreach (var id in ids) RemoveNewMacro(profile, id);
         foreach (var row in rows)
         {
             Items.Remove(row);
@@ -286,6 +301,13 @@ public sealed partial class MacroWorkspace
         OnPropertyChanged(nameof(MacroUnsavedVisibility));
         OnPropertyChanged(nameof(MacroListEmptyVisibility));
         OnPropertyChanged(nameof(MacroReferenceCandidates));
+    }
+
+    private void RemoveNewMacro(ProfileDefinition profile, string macroId)
+    {
+        // Normalization can seed other profiles before persistence fails.
+        if (_getDocument?.Invoke() is { } document) MacroLibrary.Remove(document, macroId);
+        profile.Macros.RemoveAll(macro => macro.Id == macroId);
     }
 
     private async Task<bool> TrySaveMacroProfileAsync(
@@ -344,11 +366,12 @@ public sealed partial class MacroWorkspace
         }
     }
 
-    private bool PrepareMacrosForSave(IReadOnlyList<MacroRowViewModel> rows)
+    private bool PrepareMacrosForSave(IReadOnlyList<MacroRowViewModel> rows,
+        IReadOnlyDictionary<string, MacroDefinition>? macros = null)
     {
         foreach (var row in rows)
         {
-            if (MacroValidationError(row.Definition) is { } error)
+            if (MacroValidationError(row.Definition, macros) is { } error)
             {
                 StatusText = error;
                 return false;
@@ -367,8 +390,9 @@ public sealed partial class MacroWorkspace
         return true;
     }
 
-    private string? MacroValidationError(MacroDefinition macro) =>
-        MacroValidator.Validate(macro, ActiveMacroMap()) switch
+    private string? MacroValidationError(MacroDefinition macro,
+        IReadOnlyDictionary<string, MacroDefinition>? macros = null) =>
+        MacroValidator.Validate(macro, macros ?? ActiveMacroMap()) switch
         {
             MacroValidationFailure.StepIncomplete => AppStrings.Text("MacroStepIncomplete"),
             MacroValidationFailure.ReferenceInvalid => AppStrings.Text("MacroReferenceInvalid"),
@@ -404,6 +428,13 @@ public sealed partial class MacroWorkspace
     {
         if (row is not null)
         {
+            if (_macroDrafts.TryGetValue(row.Id, out var draft) && ReferenceEquals(draft.Row, row))
+            {
+                _macroEditVersions[row.Id] = unchecked(GetMacroEditVersion(row.Id) + 1);
+                _dirtyMacroDraftIds.Add(row.Id);
+                NotifyMacroDirtyChanged();
+                return;
+            }
             MarkMacroDirtyId(row.Id);
         }
     }

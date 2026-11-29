@@ -26,6 +26,7 @@ public sealed partial class MacroWorkspace
             return AppStrings.Text("MacroTriggerMacroMissing");
         }
 
+        if (!CanManageMacros) return AppStrings.Text("MacroLibraryBusy");
         if (IsMacroRecording || IsMacroCountdown)
         {
             return AppStrings.Text("MacroEditBusy");
@@ -109,6 +110,7 @@ public sealed partial class MacroWorkspace
                 : AppStrings.Text("MacroTriggerMacroMissing");
         }
 
+        if (!CanManageMacros) return AppStrings.Text("MacroLibraryBusy");
         if (IsMacroRecording || IsMacroCountdown)
         {
             return AppStrings.Text("MacroEditBusy");
@@ -258,6 +260,7 @@ public sealed partial class MacroWorkspace
         CancellationToken cancellationToken,
         bool deferSave = false)
     {
+        if (!CanManageMacros) return AppStrings.Text("MacroLibraryBusy");
         if (IsMacroRecording || IsMacroCountdown)
         {
             return AppStrings.Text("MacroEditBusy");

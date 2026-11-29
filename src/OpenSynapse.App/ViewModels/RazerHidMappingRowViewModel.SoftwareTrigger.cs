@@ -105,6 +105,12 @@ public sealed partial class RazerHidMappingRowViewModel
 
     public MacroPlaybackMode ExecutionMode => (MacroPlaybackMode)_executionModeIndex;
 
+    public string SoftwareMacroBehaviorText => TriggerModeOptions[SoftwareTriggerModeIndex] + " · " +
+        (ExecutionMode == MacroPlaybackMode.Repeat
+            ? AppStrings.FormatText("MacroExecutionRepeatValue", EffectiveExecutionRepeatCount)
+            : AppStrings.Text(ExecutionMode == MacroPlaybackMode.RepeatUntilStopped
+                ? "RazerMappingMacroPlaybackContinuous" : "RazerMappingMacroPlaybackOnce"));
+
     public double ExecutionRepeatCount
     {
         get => _executionRepeatCount;
@@ -145,5 +151,6 @@ public sealed partial class RazerHidMappingRowViewModel
         _loadedSoftwareTriggerModeIndex = _softwareTriggerModeIndex;
         _loadedExecutionModeIndex = _executionModeIndex;
         _loadedExecutionRepeatCount = _executionRepeatCount;
+        OnPropertyChanged(nameof(SoftwareMacroBehaviorText));
     }
 }

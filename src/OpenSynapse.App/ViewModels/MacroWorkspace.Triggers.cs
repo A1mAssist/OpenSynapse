@@ -13,7 +13,7 @@ public sealed partial class MacroWorkspace
         CancelMacroPlaybackCountdown();
         if (IsMacroRecording)
         {
-            FinishRecordingTake(save: true);
+            FinishRecordingTake();
         }
 
         var selectedId = SelectedMacro?.Id;
@@ -22,6 +22,12 @@ public sealed partial class MacroWorkspace
         {
             Items.Add(CreateMacroRow(macro));
         }
+        foreach (var id in _macroDrafts.Keys.Where(id => !Items.Any(row => row.Id == id) || !_dirtyMacroDraftIds.Contains(id)).ToArray())
+        {
+            _macroDrafts.Remove(id);
+            _dirtyMacroDraftIds.Remove(id);
+        }
+        NotifyMacroDirtyChanged();
 
         SelectedMacro = Items.FirstOrDefault(row =>
                 StringComparer.Ordinal.Equals(row.Id, selectedId))
@@ -160,6 +166,7 @@ public sealed partial class MacroWorkspace
         MacroTrigger trigger,
         MacroRowViewModel? current = null) =>
         Items.FirstOrDefault(other =>
+            !StringComparer.Ordinal.Equals(other.Id, macro.Id) &&
             !ReferenceEquals(other.Definition, macro) &&
             !ReferenceEquals(other, current) &&
             other.Definition.AllTriggers.Any(otherTrigger =>

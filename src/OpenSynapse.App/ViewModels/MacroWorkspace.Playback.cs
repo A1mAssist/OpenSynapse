@@ -80,13 +80,13 @@ public sealed partial class MacroWorkspace
             return;
         }
 
-        if (IsMacroRecording || IsMacroCountdown)
+        if (!CanManageMacros || IsMacroRecording || IsMacroCountdown)
         {
             StatusText = AppStrings.Text("MacroRecording");
             return;
         }
 
-        if (SelectedMacro is not { } selected || selected.Definition.Steps.Count == 0)
+        if (EditableMacro is not { } selected || selected.Definition.Steps.Count == 0)
         {
             StatusText = AppStrings.Text("MacroEmpty");
             return;

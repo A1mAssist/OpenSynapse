@@ -15,7 +15,13 @@ public sealed partial class MacrosPage : UserControl
     private MainViewModel ViewModel => (MainViewModel)DataContext;
     private CancellationToken Lifetime => Host?.LifetimeToken ?? default;
 
-    public MacrosPage() => InitializeComponent();
+    public MacrosPage()
+    {
+        InitializeComponent();
+        SettingAutoApply.Attach(MacroExecutionAutoApply, new SettingApplyQueue(),
+            () => (MacroExecutionAutoApply.DataContext as MacroWorkspace)?.SelectedMacro,
+            () => (MacroExecutionAutoApply.DataContext as MacroWorkspace)?.PrepareMacroExecutionAutoApply(Lifetime));
+    }
 
     private async void CreateMacroClick(object sender, RoutedEventArgs e) =>
         await ViewModel.Macros.CreateMacroAsync(Lifetime);
@@ -44,7 +50,7 @@ public sealed partial class MacrosPage : UserControl
 
     private async void RenameMacroRowClick(object sender, RoutedEventArgs e)
     {
-        if (MacroRowFromSender(sender) is not { } row)
+        if (!ViewModel.Macros.CanManageMacros || MacroRowFromSender(sender) is not { } row)
         {
             return;
         }
@@ -76,14 +82,12 @@ public sealed partial class MacrosPage : UserControl
             return;
         }
 
-        ViewModel.Macros.SelectedMacro = row;
-        row.Name = name;
-        await ViewModel.Macros.SaveSelectedMacroAsync(Lifetime);
+        await ViewModel.Macros.RenameMacroAsync(row.Id, name, Lifetime);
     }
 
     private async void DeleteMacroRowClick(object sender, RoutedEventArgs e)
     {
-        if (MacroRowFromSender(sender) is not { } row)
+        if (!ViewModel.Macros.CanManageMacros || MacroRowFromSender(sender) is not { } row)
         {
             return;
         }
@@ -110,7 +114,7 @@ public sealed partial class MacrosPage : UserControl
         };
         if (await dialog.ShowAsync() == ContentDialogResult.Primary)
         {
-            await ViewModel.Macros.DeleteSelectedMacroAsync(Lifetime);
+            await ViewModel.Macros.DeleteMacroAsync(row.Id, Lifetime);
         }
     }
 

@@ -57,7 +57,7 @@ public sealed record RazerMacroSlotOption(byte Id, string Name);
 
 public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
 {
-    private readonly IReadOnlyList<RazerHidMacroOption> _localMacros;
+    private IReadOnlyList<RazerHidMacroOption> _localMacros;
     private readonly bool _canUseSoftwareMacro;
     private readonly bool _macroUnsupported;
     private bool _canUseOnboardMacro;
@@ -232,6 +232,7 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(MacroNoSlotVisibility));
             OnPropertyChanged(nameof(MacroTargetVisibility));
             OnPropertyChanged(nameof(MacroSectionVisibility));
+            OnPropertyChanged(nameof(AdvancedSectionVisibility));
             OnPropertyChanged(nameof(SoftwareTriggerVisibility));
             OnPropertyChanged(nameof(OnboardBehaviorVisibility));
             OnPropertyChanged(nameof(MacroSoftwareHintVisibility));
@@ -339,6 +340,7 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
             SetMacroSlotWarning(string.Empty);
             OnPropertyChanged();
             OnPropertyChanged(nameof(MacroTarget));
+            OnPropertyChanged(nameof(MacroSectionVisibility));
             OnPropertyChanged(nameof(MacroPlaybackVisibility));
             OnPropertyChanged(nameof(MacroRepeatVisibility));
             OnPropertyChanged(nameof(MacroSlotVisibility));
@@ -422,6 +424,21 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
     /// <summary>The software macro this row showed on the last read.</summary>
     internal string? SoftwareMacroId { get; set; }
 
+    internal void RefreshMacroOptions(
+        IReadOnlyList<RazerHidMacroOption> macros, int selectedIndex, int loadedIndex)
+    {
+        _localMacros = macros;
+        if (Group == RazerHidMappingGroup.Macro)
+        {
+            OptionNames = _catalog.OptionNames(Group, macros);
+            // Deleted selections stay empty even when a new macro occupies the old index.
+            _optionIndex = selectedIndex;
+            LoadedOptionIndex = loadedIndex;
+            OnPropertyChanged(nameof(OptionIndex));
+        }
+        OnPropertyChanged(nameof(CanApply));
+    }
+
     public byte SelectedMacroSlotId => MacroSlots.Count == 0
         ? (byte)0
         : MacroSlots[Math.Clamp(_selectedMacroSlotIndex, 0, MacroSlots.Count - 1)].Id;
@@ -446,9 +463,12 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
             : Visibility.Collapsed;
     /// <summary>Whether the whole macro section applies to this row.</summary>
     public Visibility MacroSectionVisibility =>
-        _groupIndex == (int)RazerHidMappingGroup.Macro
+        _groupIndex == (int)RazerHidMappingGroup.Macro && _canUseOnboardMacro
             ? Visibility.Visible
             : Visibility.Collapsed;
+    public Visibility AdvancedSectionVisibility =>
+        TurboRateVisibility == Visibility.Visible || ProfileIdVisibility == Visibility.Visible ||
+        DpiClutchVisibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
     public Visibility SoftwareTriggerVisibility =>
         _groupIndex == (int)RazerHidMappingGroup.Macro && MacroTarget == MacroExecutionTarget.Software
             ? Visibility.Visible
@@ -497,7 +517,7 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
         (_catalog is not RazerNagaMappingActionCatalog ||
          Group != RazerHidMappingGroup.WindowsShortcut || _canUseSoftwareMacro) &&
         (Group != RazerHidMappingGroup.Macro ||
-         _localMacros.Count > 0 &&
+         _optionIndex >= 0 && _optionIndex < _localMacros.Count &&
          !HasMacroError &&
          (MacroTarget == MacroExecutionTarget.Software
              ? _canUseSoftwareMacro
@@ -547,6 +567,7 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
         }
 
         OnPropertyChanged(nameof(CanUseOnboardMacro));
+        OnPropertyChanged(nameof(MacroSectionVisibility));
         OnPropertyChanged(nameof(MacroTargetIndex));
         OnPropertyChanged(nameof(MacroTarget));
         OnPropertyChanged(nameof(MacroTargetVisibility));

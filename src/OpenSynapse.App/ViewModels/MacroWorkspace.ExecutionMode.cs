@@ -1,213 +1,189 @@
 using Microsoft.UI.Xaml;
 using OpenSynapse.Core.Macros;
+using OpenSynapse.Core.Profiles;
 
 namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class MacroWorkspace
 {
     private static readonly MacroTriggerMode[] EditableTriggerModes =
-    [
-        MacroTriggerMode.Press,
-        MacroTriggerMode.Hold,
-        MacroTriggerMode.Toggle,
-        MacroTriggerMode.HoldRepeat,
-    ];
-
-    private static readonly MacroPlaybackMode[] OnceOrRepeat =
-    [
-        MacroPlaybackMode.Once,
-        MacroPlaybackMode.Repeat,
-    ];
-
+        [MacroTriggerMode.Press, MacroTriggerMode.Hold, MacroTriggerMode.Toggle, MacroTriggerMode.HoldRepeat];
+    private static readonly MacroPlaybackMode[] OnceOrRepeat = [MacroPlaybackMode.Once, MacroPlaybackMode.Repeat];
     private static readonly MacroPlaybackMode[] OnceRepeatOrContinuous =
-    [
-        MacroPlaybackMode.Once,
-        MacroPlaybackMode.Repeat,
-        MacroPlaybackMode.RepeatUntilStopped,
-    ];
-
-    private static readonly MacroPlaybackMode[] ContinuousOnly =
-    [
-        MacroPlaybackMode.RepeatUntilStopped,
-    ];
-
-    private CancellationTokenSource? _executionModeSaveCancellation;
+        [MacroPlaybackMode.Once, MacroPlaybackMode.Repeat, MacroPlaybackMode.RepeatUntilStopped];
+    private static readonly MacroPlaybackMode[] ContinuousOnly = [MacroPlaybackMode.RepeatUntilStopped];
+    private MacroRowViewModel? _executionRow;
+    private bool _notifyingExecutionMode;
+    private (MacroTriggerMode Trigger, MacroPlaybackMode Playback, int Repeat) _executionDraft;
+    private (MacroTriggerMode Trigger, MacroPlaybackMode Playback, int Repeat) _executionConfirmed;
 
     public IReadOnlyList<string> MacroTriggerModeOptions => AppStrings.Texts(
-        "MacroTriggerModePress",
-        "RazerMappingMacroTriggerHold",
-        "RazerMappingMacroPlaybackToggle",
-        "RazerMappingMacroPlaybackHoldRepeat");
+        "MacroTriggerModePress", "RazerMappingMacroTriggerHold",
+        "RazerMappingMacroPlaybackToggle", "RazerMappingMacroPlaybackHoldRepeat");
 
-    public MacroTriggerMode MacroTriggerMode =>
-        SelectedMacro?.Definition.Trigger?.Mode ??
-        SelectedMacro?.Definition.DefaultTriggerMode ?? MacroTriggerMode.Press;
+    public MacroTriggerMode MacroTriggerMode => _executionDraft.Trigger;
 
     public int MacroTriggerModeIndex
     {
-        get
-        {
-            var index = Array.IndexOf(EditableTriggerModes, MacroTriggerMode);
-            return index < 0 ? 0 : index;
-        }
+        get => Math.Max(0, Array.IndexOf(EditableTriggerModes, MacroTriggerMode));
         set
         {
-            if (SelectedMacro is not { } selected ||
-                value < 0 || value >= EditableTriggerModes.Length)
-            {
-                return;
-            }
-
+            if (_notifyingExecutionMode || !CanEditMacro || value < 0 || value >= EditableTriggerModes.Length ||
+                MacroTriggerMode == EditableTriggerModes[value]) return;
             var mode = EditableTriggerModes[value];
-            if (MacroTriggerMode == mode)
-            {
-                return;
-            }
-
-            var previousMode = MacroTriggerMode;
-            selected.Definition.DefaultTriggerMode = mode;
-            if (selected.Definition.Trigger is { } trigger)
-            {
-                trigger.Mode = mode;
-            }
-
-            ApplyPlaybackChoice(selected, previousMode, mode);
-            MarkMacroDirty(selected);
-            RequestExecutionModeSave();
-
-            OnPropertyChanged(nameof(MacroTriggerMode));
-            OnPropertyChanged(nameof(MacroTriggerModeIndex));
-            NotifyExecutionModeChanged();
+            var playback = mode == MacroTriggerMode.HoldRepeat ? MacroPlaybackMode.RepeatUntilStopped
+                : MacroTriggerMode == MacroTriggerMode.HoldRepeat ? MacroPlaybackMode.Once
+                : MacroPlaybackChoices.Normalize(mode, _executionDraft.Playback);
+            _executionDraft = (mode, playback, playback == MacroPlaybackMode.Repeat ? _executionDraft.Repeat : 1);
+            NotifyExecutionModeChanged(optionsChanged: true);
         }
     }
 
     public IReadOnlyList<string> MacroExecutionOptions => MacroTriggerMode switch
     {
-        MacroTriggerMode.Toggle => AppStrings.Texts(
-            "RazerMappingMacroPlaybackOnce",
-            "RazerMappingMacroPlaybackRepeat",
-            "RazerMappingMacroPlaybackContinuous"),
-        MacroTriggerMode.HoldRepeat => AppStrings.Texts(
-            "RazerMappingMacroPlaybackContinuous"),
-        _ => AppStrings.Texts(
-            "RazerMappingMacroPlaybackOnce",
-            "RazerMappingMacroPlaybackRepeat"),
+        MacroTriggerMode.Toggle => AppStrings.Texts("RazerMappingMacroPlaybackOnce", "RazerMappingMacroPlaybackRepeat", "RazerMappingMacroPlaybackContinuous"),
+        MacroTriggerMode.HoldRepeat => AppStrings.Texts("RazerMappingMacroPlaybackContinuous"),
+        _ => AppStrings.Texts("RazerMappingMacroPlaybackOnce", "RazerMappingMacroPlaybackRepeat"),
     };
 
     public int MacroExecutionModeIndex
     {
-        get
-        {
-            var index = Array.IndexOf(PlaybackModes, DisplayPlaybackMode);
-            return index < 0 ? 0 : index;
-        }
+        get => Math.Max(0, Array.IndexOf(PlaybackModes, _executionDraft.Playback));
         set
         {
-            if (SelectedMacro is not { } selected ||
-                value < 0 ||
-                value >= PlaybackModes.Length)
-            {
-                return;
-            }
-
-            var mode = PlaybackModes[value];
-            if (DisplayPlaybackMode == mode)
-            {
-                return;
-            }
-
-            SetPlayback(selected.Definition, mode);
-
-            MarkMacroDirty(selected);
+            if (_notifyingExecutionMode || !CanEditMacro || value < 0 || value >= PlaybackModes.Length ||
+                _executionDraft.Playback == PlaybackModes[value]) return;
+            _executionDraft.Playback = PlaybackModes[value];
+            if (_executionDraft.Playback != MacroPlaybackMode.Repeat) _executionDraft.Repeat = 1;
             NotifyExecutionModeChanged();
-            RequestExecutionModeSave();
         }
     }
 
     public double MacroExecutionRepeatCount
     {
-        get => SelectedMacro is { } selected
-            ? selected.Definition.EffectiveRepeatCount(selected.Definition.Trigger)
-            : 1;
+        get => _executionDraft.Repeat;
         set
         {
-            if (SelectedMacro is not { } selected || !double.IsFinite(value))
-            {
-                return;
-            }
-
-            var count = Math.Clamp(
-                (int)Math.Round(value),
-                1,
-                MacroDefinition.MaxRepeatCount);
-            var trigger = selected.Definition.Trigger;
-            if (selected.Definition.RepeatCount == count &&
-                (trigger?.PlaybackMode != MacroPlaybackMode.Repeat ||
-                 trigger.RepeatCount == count))
-            {
-                return;
-            }
-
-            selected.Definition.RepeatCount = count;
-            if (trigger is { PlaybackMode: MacroPlaybackMode.Repeat })
-            {
-                trigger.RepeatCount = count;
-            }
-            MarkMacroDirty(selected);
-            RequestExecutionModeSave();
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(MacroExecutionSummary));
-            OnPropertyChanged(nameof(MacroTotalDurationText));
+            if (_notifyingExecutionMode || !CanEditMacro || !double.IsFinite(value)) return;
+            var count = (int)Math.Clamp(Math.Round(value), 1, MacroDefinition.MaxRepeatCount);
+            if (_executionDraft.Repeat == count) return;
+            _executionDraft.Repeat = count;
+            NotifyExecutionModeChanged();
         }
     }
 
-    public Visibility MacroExecutionModeVisibility =>
-        MacroTriggerMode == MacroTriggerMode.HoldRepeat
-            ? Visibility.Collapsed
-            : Visibility.Visible;
-
-    public Visibility MacroExecutionRepeatVisibility =>
-        DisplayPlaybackMode == MacroPlaybackMode.Repeat
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-
-    public string MacroExecutionSummary
-    {
-        get
+    public Visibility MacroExecutionModeVisibility => MacroTriggerMode == MacroTriggerMode.HoldRepeat
+        ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility MacroExecutionRepeatVisibility => _executionDraft.Playback == MacroPlaybackMode.Repeat
+        ? Visibility.Visible : Visibility.Collapsed;
+    public string MacroExecutionSummary => SelectedMacro is null ? string.Empty : AppStrings.FormatText(
+        "MacroExecutionSummary", _executionDraft.Playback switch
         {
-            if (SelectedMacro is null)
-            {
-                return string.Empty;
-            }
-
-            var execution = DisplayPlaybackMode switch
-            {
-                MacroPlaybackMode.Repeat => AppStrings.FormatText(
-                    "MacroExecutionRepeatValue",
-                    Math.Clamp(
-                        SelectedMacro.Definition.EffectiveRepeatCount(
-                            SelectedMacro.Definition.Trigger),
-                        1,
-                        MacroDefinition.MaxRepeatCount)),
-                MacroPlaybackMode.RepeatUntilStopped => AppStrings.Text(
-                    "RazerMappingMacroPlaybackContinuous"),
-                _ => AppStrings.Text("RazerMappingMacroPlaybackOnce"),
-            };
-            return AppStrings.FormatText("MacroExecutionSummary", execution);
-        }
-    }
+            MacroPlaybackMode.Repeat => AppStrings.FormatText("MacroExecutionRepeatValue", _executionDraft.Repeat),
+            MacroPlaybackMode.RepeatUntilStopped => AppStrings.Text("RazerMappingMacroPlaybackContinuous"),
+            _ => AppStrings.Text("RazerMappingMacroPlaybackOnce"),
+        });
 
     internal void SyncExecutionModeFromSelection()
     {
-        if (SelectedMacro is { } selected && selected.Definition.Trigger is { } trigger)
+        // Selection and binding refresh must never write defaults back into a macro.
+        if (!ReferenceEquals(_executionRow, SelectedMacro) || _executionDraft == _executionConfirmed)
         {
-            // Keep the current choice if the user subsequently clears the trigger.
-            selected.Definition.DefaultTriggerMode = trigger.Mode;
+            _executionRow = SelectedMacro;
+            var macro = SelectedMacro?.Definition;
+            var trigger = macro?.Trigger;
+            var mode = trigger?.Mode ?? macro?.DefaultTriggerMode ?? MacroTriggerMode.Press;
+            var playback = mode == MacroTriggerMode.HoldRepeat ? MacroPlaybackMode.RepeatUntilStopped
+                : MacroPlaybackChoices.Normalize(mode, macro?.EffectivePlaybackMode(trigger) ?? MacroPlaybackMode.Once);
+            _executionDraft = _executionConfirmed = (mode, playback, macro?.EffectiveRepeatCount(trigger) ?? 1);
         }
+        NotifyExecutionModeChanged(optionsChanged: true);
+    }
 
-        OnPropertyChanged(nameof(MacroTriggerMode));
-        OnPropertyChanged(nameof(MacroTriggerModeIndex));
-        NotifyExecutionModeChanged();
+    internal Func<Task<string?>>? PrepareMacroExecutionAutoApply(CancellationToken token)
+    {
+        if (!CanEditMacro || SelectedMacro is not { } row || _executionDraft == _executionConfirmed) return null;
+        var desired = _executionDraft;
+        var profile = _getActiveProfile();
+        var document = _getDocument?.Invoke();
+        return async () =>
+        {
+            if (!ReferenceEquals(profile, _getActiveProfile()) || !ReferenceEquals(document, _getDocument?.Invoke()) ||
+                !ReferenceEquals(row, SelectedMacro) || !CanEditMacro || !BeginMacroOperation())
+                return AppStrings.Text("SettingAutoApplyCancelled");
+            try
+            {
+                var candidate = MacroDocumentService.Clone(row.Definition);
+                SetExecution(candidate, desired);
+                if (MacroValidationError(candidate) is { } error)
+                {
+                    _executionDraft = _executionConfirmed;
+                    NotifyExecutionModeChanged(optionsChanged: true);
+                    return error;
+                }
+
+                var copies = (document?.Profiles.Values.SelectMany(item => item.Macros) ?? [])
+                    .Concat(document?.MacroLibrary ?? []).Concat(profile.Macros)
+                    .Where(macro => macro.Id == row.Id).Distinct().ToArray();
+                var backups = copies.Select(MacroDocumentService.Clone).ToArray();
+                var wasDirty = _dirtyMacroIds.Contains(row.Id);
+                // Stop using the mutable live definitions while their shared settings are being saved.
+                _macroRuntime.UpdateMacros(profile.Macros.Concat(SystemShortcuts)
+                    .Select(macro => OpenSynapse.Windows.Macros.RazerKeypadMacroMigration.ForRuntime(MacroDocumentService.Clone(macro))));
+                foreach (var macro in copies) SetExecution(macro, desired);
+                MarkMacroDirty(row);
+                if (!await TrySaveMacroProfileAsync(token, prepareDirtyMacros: false))
+                {
+                    for (var index = 0; index < copies.Length; index++)
+                    {
+                        var target = copies[index];
+                        var backup = backups[index];
+                        target.DefaultTriggerMode = backup.DefaultTriggerMode;
+                        target.PlaybackMode = backup.PlaybackMode;
+                        target.RepeatCount = backup.RepeatCount;
+                        target.Trigger = backup.Trigger;
+                        target.AdditionalTriggers = backup.AdditionalTriggers;
+                    }
+                    if (document is not null) MacroLibrary.NormalizeOnSave(document);
+                    RestoreMacroDirtyState(row.Id, wasDirty);
+                    _executionDraft = _executionConfirmed;
+                    row.Refresh();
+                    NotifyExecutionModeChanged(optionsChanged: true);
+                    RefreshMacroRuntime();
+                    var saveError = StatusText;
+                    StatusText = string.Empty;
+                    return saveError;
+                }
+
+                _executionDraft = _executionConfirmed = desired;
+                if (_macroDrafts.TryGetValue(row.Id, out var draft))
+                {
+                    SetExecution(draft.Row.Definition, desired);
+                    SetExecution(draft.Baseline, desired);
+                    draft.Row.Refresh();
+                }
+                row.Refresh();
+                NotifyExecutionModeChanged(optionsChanged: true);
+                RefreshMacroRuntime();
+                StatusText = string.Empty;
+                return null;
+            }
+            finally { EndMacroOperation(); }
+        };
+    }
+
+    private static void SetExecution(MacroDefinition macro,
+        (MacroTriggerMode Trigger, MacroPlaybackMode Playback, int Repeat) settings)
+    {
+        macro.DefaultTriggerMode = settings.Trigger;
+        macro.PlaybackMode = settings.Playback;
+        macro.RepeatCount = settings.Playback == MacroPlaybackMode.Repeat ? settings.Repeat : 1;
+        foreach (var trigger in macro.AllTriggers)
+        {
+            trigger.Mode = settings.Trigger;
+            trigger.PlaybackMode = null;
+            trigger.RepeatCount = null;
+        }
     }
 
     private MacroPlaybackMode[] PlaybackModes => MacroTriggerMode switch
@@ -217,155 +193,29 @@ public sealed partial class MacroWorkspace
         _ => OnceOrRepeat,
     };
 
-    private MacroPlaybackMode DisplayPlaybackMode =>
-        MacroTriggerMode == MacroTriggerMode.HoldRepeat
-            ? MacroPlaybackMode.RepeatUntilStopped
-            : MacroPlaybackChoices.Normalize(
-                MacroTriggerMode,
-                SelectedMacro?.Definition.EffectivePlaybackMode(
-                    SelectedMacro.Definition.Trigger) ?? MacroPlaybackMode.Once);
-
-    private static void SetPlayback(MacroDefinition definition, MacroPlaybackMode mode)
-    {
-        definition.PlaybackMode = mode;
-        if (mode != MacroPlaybackMode.Repeat)
-        {
-            definition.RepeatCount = 1;
-        }
-
-        // The editor edits the definition's first binding; other keys keep
-        // the playback each was bound with.
-        if (definition.Trigger is { } trigger)
-        {
-            trigger.PlaybackMode = mode;
-            trigger.RepeatCount = mode == MacroPlaybackMode.Repeat
-                ? Math.Clamp(definition.RepeatCount, 1, MacroDefinition.MaxRepeatCount)
-                : null;
-        }
-    }
-
     private static (MacroPlaybackPlan Plan, MacroPlaybackMode Playback) BuildDurationPlan(
-        MacroDefinition definition,
-        IReadOnlyDictionary<string, MacroDefinition> macros)
+        MacroDefinition definition, IReadOnlyDictionary<string, MacroDefinition> macros)
     {
         var playback = definition.EffectivePlaybackMode(definition.Trigger);
-        return (
-            MacroPlaybackPlan.Build(
-                definition,
-                macros,
-                playback,
-                definition.EffectiveRepeatCount(definition.Trigger)),
-            playback);
+        return (MacroPlaybackPlan.Build(definition, macros, playback,
+            definition.EffectiveRepeatCount(definition.Trigger)), playback);
     }
 
-    private static void ApplyPlaybackChoice(
-        MacroRowViewModel selected,
-        MacroTriggerMode previousMode,
-        MacroTriggerMode mode)
+    private void NotifyExecutionModeChanged(bool optionsChanged = false)
     {
-        var playback = selected.Definition.EffectivePlaybackMode(selected.Definition.Trigger);
-        if (previousMode == MacroTriggerMode.HoldRepeat &&
-            mode != MacroTriggerMode.HoldRepeat &&
-            playback == MacroPlaybackMode.RepeatUntilStopped)
-        {
-            playback = MacroPlaybackMode.Once;
-        }
-
-        playback = mode == MacroTriggerMode.HoldRepeat
-            ? MacroPlaybackMode.RepeatUntilStopped
-            : MacroPlaybackChoices.Normalize(mode, playback);
-        if (selected.Definition.PlaybackMode == playback &&
-            selected.Definition.EffectivePlaybackMode(selected.Definition.Trigger) == playback)
-        {
-            return;
-        }
-
-        SetPlayback(selected.Definition, playback);
-    }
-
-    private void NotifyExecutionModeChanged()
-    {
-        OnPropertyChanged(nameof(MacroExecutionOptions));
-        OnPropertyChanged(nameof(MacroExecutionModeIndex));
-        OnPropertyChanged(nameof(MacroExecutionModeVisibility));
-        OnPropertyChanged(nameof(MacroExecutionRepeatCount));
-        OnPropertyChanged(nameof(MacroExecutionRepeatVisibility));
-        OnPropertyChanged(nameof(MacroExecutionSummary));
-        OnPropertyChanged(nameof(MacroTotalDurationText));
-    }
-
-    private void RequestExecutionModeSave()
-    {
-        _executionModeSaveCancellation?.Cancel();
-        _executionModeSaveCancellation?.Dispose();
-        var cancellation = new CancellationTokenSource();
-        _executionModeSaveCancellation = cancellation;
-        _ = SaveExecutionModeAfterDelayAsync(cancellation);
-    }
-
-    private async Task SaveExecutionModeAfterDelayAsync(
-        CancellationTokenSource cancellation)
-    {
+        _notifyingExecutionMode = true;
         try
         {
-            await Task.Delay(250, cancellation.Token).ConfigureAwait(false);
-            if (_macroDispatcherQueue is not { } dispatcher)
-            {
-                return;
-            }
-
-            if (!dispatcher.HasThreadAccess)
-            {
-                dispatcher.TryEnqueue(() => _ = SaveExecutionModeNowAsync());
-                return;
-            }
-
-            await SaveExecutionModeNowAsync().ConfigureAwait(true);
+            OnPropertyChanged(nameof(MacroTriggerMode));
+            OnPropertyChanged(nameof(MacroTriggerModeIndex));
+            if (optionsChanged) OnPropertyChanged(nameof(MacroExecutionOptions));
+            OnPropertyChanged(nameof(MacroExecutionModeIndex));
+            OnPropertyChanged(nameof(MacroExecutionModeVisibility));
+            OnPropertyChanged(nameof(MacroExecutionRepeatCount));
+            OnPropertyChanged(nameof(MacroExecutionRepeatVisibility));
+            OnPropertyChanged(nameof(MacroExecutionSummary));
+            OnPropertyChanged(nameof(MacroTotalDurationText));
         }
-        catch (OperationCanceledException)
-        {
-        }
-        catch (Exception exception)
-        {
-            _diagnosticLog.TryWrite(
-                "macro",
-                $"execution mode auto-save failed: {exception.Message}");
-        }
-        finally
-        {
-            if (ReferenceEquals(_executionModeSaveCancellation, cancellation))
-            {
-                _executionModeSaveCancellation = null;
-            }
-
-            cancellation.Dispose();
-        }
-    }
-
-    private async Task SaveExecutionModeNowAsync()
-    {
-        if (IsMacroRecording || IsMacroCountdown)
-        {
-            return;
-        }
-
-        var dirtyRows = Items
-            .Where(row => _dirtyMacroIds.Contains(row.Id))
-            .ToArray();
-        if (dirtyRows.Length == 0 ||
-            dirtyRows.Any(row =>
-                !ValidateMacroTree(row.Definition) ||
-                !ValidateMacroReferences(row.Definition)))
-        {
-            // An incomplete step field stays dirty for the explicit Save.
-            return;
-        }
-
-        if (await SaveMacroChangesCoreAsync(
-                forceSelected: false,
-                CancellationToken.None).ConfigureAwait(true))
-        {
-            StatusText = AppStrings.Text("MacroSaved");
-        }
+        finally { _notifyingExecutionMode = false; }
     }
 }

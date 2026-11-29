@@ -34,6 +34,12 @@
                       SelectedIndex="{Binding ModifierIndex, Mode=TwoWay}"
                       Visibility="{Binding ModifierVisibility}"
                       HorizontalAlignment="Stretch" />
+            <TextBlock Text="{Binding SoftwareMacroBehaviorText}" Visibility="{Binding SoftwareTriggerVisibility}"
+                       Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
+            <TextBlock local:Localized.Uid="MacroExecutionManagedHint" Visibility="{Binding SoftwareTriggerVisibility}"
+                       Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding MacroErrorText}" Visibility="{Binding MacroErrorVisibility}"
+                       Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" />
           </StackPanel>
         </Expander>
 
@@ -57,27 +63,6 @@
                       SelectedIndex="{Binding SelectedMacroSlotIndex, Mode=TwoWay}"
                       Visibility="{Binding MacroSlotVisibility}"
                       HorizontalAlignment="Stretch" />
-            <Grid ColumnDefinitions="*,*" ColumnSpacing="6" Visibility="{Binding SoftwareTriggerVisibility}">
-              <ComboBox local:Localized.Uid="RazerMappingSoftwareTriggerHeader"
-                        ItemsSource="{Binding TriggerModeOptions}"
-                        SelectedIndex="{Binding SoftwareTriggerModeIndex, Mode=TwoWay}"
-                        SelectionChanged="SoftwareTriggerModeChanged"
-                        HorizontalAlignment="Stretch" />
-              <ComboBox Grid.Column="1"
-                        local:Localized.Uid="RazerMappingMacroExecutionHeader"
-                        ItemsSource="{Binding ExecutionOptions}"
-                        SelectedIndex="{Binding ExecutionModeIndex, Mode=TwoWay}"
-                        SelectionChanged="SoftwareExecutionModeChanged"
-                        HorizontalAlignment="Stretch" />
-            </Grid>
-            <NumberBox local:Localized.Uid="RazerMappingMacroExecutionRepeat"
-                       Minimum="1"
-                       Maximum="999"
-                       SmallChange="1"
-                       SpinButtonPlacementMode="Compact"
-                       Value="{Binding ExecutionRepeatCount, Mode=TwoWay}"
-                       Visibility="{Binding ExecutionRepeatVisibility}"
-                       HorizontalAlignment="Stretch" />
             <TextBlock local:Localized.Uid="RazerMappingMacroNoFreeSlot"
                        Visibility="{Binding MacroNoSlotVisibility}"
                        Foreground="{StaticResource WarningBrush}"
@@ -94,10 +79,6 @@
                        SpinButtonPlacementMode="Inline"
                        Value="{Binding MacroRepeatCount, Mode=TwoWay}"
                        Visibility="{Binding MacroRepeatVisibility}" />
-            <TextBlock Text="{Binding MacroErrorText}"
-                       Visibility="{Binding MacroErrorVisibility}"
-                       Foreground="{StaticResource WarningBrush}"
-                       TextWrapping="Wrap" />
             <TextBlock Text="{Binding MacroSlotWarningText}"
                        Visibility="{Binding MacroSlotWarningVisibility}"
                        Foreground="{StaticResource WarningBrush}"
@@ -115,7 +96,7 @@
           </StackPanel>
         </Expander>
 
-        <Expander IsExpanded="False" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+        <Expander IsExpanded="False" Visibility="{Binding AdvancedSectionVisibility}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                   AutomationProperties.AutomationId="RazerMappingAdvancedSection">
           <Expander.Header>
             <TextBlock local:Localized.Uid="RazerMappingAdvancedSection" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
@@ -443,11 +424,8 @@
                   <ComboBox local:Localized.Uid="A11yMacroExecutionTarget" ItemsSource="{Binding MacroTargetOptions}" SelectedIndex="{Binding MacroTargetIndex, Mode=TwoWay}" Visibility="{Binding MacroTargetVisibility}" HorizontalAlignment="Stretch" />
                   <ComboBox local:Localized.Uid="A11yMacroSlot" ItemsSource="{Binding MacroSlotNames}" SelectedIndex="{Binding SelectedMacroSlotIndex, Mode=TwoWay}" Visibility="{Binding MacroSlotVisibility}" HorizontalAlignment="Stretch" />
                   <TextBlock local:Localized.Uid="RazerMappingMacroNoFreeSlot" Visibility="{Binding MacroNoSlotVisibility}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" />
-                  <StackPanel Spacing="4" Visibility="{Binding SoftwareTriggerVisibility}">
-                    <ComboBox local:Localized.Uid="A11ySoftwareMacroTriggerMode" ItemsSource="{Binding TriggerModeOptions}" SelectedIndex="{Binding SoftwareTriggerModeIndex, Mode=TwoWay}" HorizontalAlignment="Stretch" />
-                    <ComboBox local:Localized.Uid="A11ySoftwareMacroExecutionMode" ItemsSource="{Binding ExecutionOptions}" SelectedIndex="{Binding ExecutionModeIndex, Mode=TwoWay}" HorizontalAlignment="Stretch" />
-                  </StackPanel>
-                  <NumberBox local:Localized.Uid="RazerMappingMacroExecutionRepeat" Minimum="1" Maximum="999" SmallChange="1" SpinButtonPlacementMode="Inline" Value="{Binding ExecutionRepeatCount, Mode=TwoWay}" Visibility="{Binding ExecutionRepeatVisibility}" />
+                  <TextBlock Text="{Binding SoftwareMacroBehaviorText}" Visibility="{Binding SoftwareTriggerVisibility}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                  <TextBlock local:Localized.Uid="MacroExecutionManagedHint" Visibility="{Binding SoftwareTriggerVisibility}" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
                   <ComboBox local:Localized.Uid="A11yOnboardButtonBehavior" ItemsSource="{Binding MacroPlaybackOptions}" SelectedIndex="{Binding MacroPlaybackIndex, Mode=TwoWay}" Visibility="{Binding MacroPlaybackVisibility}" HorizontalAlignment="Stretch" />
                   <NumberBox local:Localized.Uid="RazerMappingTurboHeader" Minimum="1" Maximum="{Binding TurboRateMaximum}" SmallChange="1" SpinButtonPlacementMode="Inline" Value="{Binding TurboRate, Mode=TwoWay}" Visibility="{Binding TurboRateVisibility}" />
                   <NumberBox local:Localized.Uid="RazerMappingProfileIdHeader" Minimum="1" Maximum="5" SmallChange="1" SpinButtonPlacementMode="Inline" Value="{Binding ProfileId, Mode=TwoWay}" Visibility="{Binding ProfileIdVisibility}" />

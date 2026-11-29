@@ -4992,7 +4992,7 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
     <value>Zuweisungen werden in der Gerätetastenbelegung verwaltet.</value>
   </data>
   <data name="MacroBindingReadOnlyHint" xml:space="preserve">
-    <value>Auslösetaste, Auslösemodus und Wiedergabe in der Gerätetastenbelegung ändern.</value>
+    <value>Auslösertasten in der Gerätetastenbelegung zuweisen. Auslöser und Wiedergabe auf der Makroseite einstellen.</value>
   </data>
   <data name="MacroManageBinding" xml:space="preserve">
     <value>Zuweisungen verwalten</value>
@@ -5060,4 +5060,6 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="TaskbarAppearanceUseAutomatic.Content" xml:space="preserve"><value>Automatische Farbe verwenden</value></data>
   <data name="TaskbarAppearancePreview.Text" xml:space="preserve"><value>Vorschau</value></data>
   <data name="TaskbarAppearanceReset.Content" xml:space="preserve"><value>Darstellung zurücksetzen</value></data>
+  <data name="MacroExecutionSharedHint.Text" xml:space="preserve"><value>Änderungen werden automatisch gespeichert und auf alle Software-Zuweisungen dieses Makros angewendet.</value></data>
+  <data name="MacroExecutionManagedHint.Text" xml:space="preserve"><value>Auslöser und Wiedergabe werden auf der Makroseite eingestellt.</value></data>
 </root>

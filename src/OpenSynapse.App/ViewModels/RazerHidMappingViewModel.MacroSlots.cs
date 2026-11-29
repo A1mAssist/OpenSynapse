@@ -22,13 +22,28 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
 
     private async Task RefreshMacroContextAsync(CancellationToken cancellationToken)
     {
-        _localMacros = _localMacroProvider?.Invoke() ?? [];
+        var previousMacros = _localMacros;
+        _localMacros = _localMacroProvider?.Invoke().ToArray() ?? [];
         _systemMacros = _systemMacroProvider?.Invoke() ?? [];
         _localMacroOptions = _localMacros
             .Select((macro, index) => new RazerHidMacroOption(
                 (byte)Math.Min(index + 1, byte.MaxValue),
                 string.IsNullOrWhiteSpace(macro.Name) ? macro.Id : macro.Name))
             .ToArray();
+        foreach (var row in Rows)
+        {
+            var selectedId = row.Group == RazerHidMappingGroup.Macro &&
+                row.OptionIndex >= 0 && row.OptionIndex < previousMacros.Count
+                    ? previousMacros[row.OptionIndex].Id
+                    : null;
+            row.RefreshMacroOptions(
+                _localMacroOptions,
+                selectedId is null ? -1 : LocalMacroIndex(selectedId),
+                row.SoftwareMacroId is { } loadedId ? LocalMacroIndex(loadedId) : -1);
+            SyncSoftwareMacroBehavior(row);
+            UpdateMacroValidation(row);
+            UpdateMacroSlotWarning(row);
+        }
         _slotChoices = [];
         _freeSlots = [];
         _macrosAvailable = false;
@@ -217,9 +232,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
 
     private bool UpdateMacroValidation(RazerHidMappingRowViewModel row)
     {
-        if (row.Group != RazerHidMappingGroup.Macro ||
-            row.MacroTarget != MacroExecutionTarget.Onboard ||
-            !_onboardWritable)
+        if (row.Group != RazerHidMappingGroup.Macro)
         {
             row.SetMacroValidation(string.Empty);
             return true;
@@ -229,6 +242,12 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         {
             row.SetMacroValidation(AppStrings.Text("RazerMappingMacroSelectionMissing"));
             return false;
+        }
+
+        if (row.MacroTarget != MacroExecutionTarget.Onboard || !_onboardWritable)
+        {
+            row.SetMacroValidation(string.Empty);
+            return true;
         }
 
         var macro = _localMacros[row.OptionIndex];
@@ -294,11 +313,26 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         {
             if (sender is RazerHidMappingRowViewModel row)
             {
+                SyncSoftwareMacroBehavior(row);
                 UpdateMacroValidation(row);
                 UpdateMacroSlotWarning(row);
             }
 
             OnPropertyChanged(nameof(CanApply));
         }
+    }
+
+    private void SyncSoftwareMacroBehavior(RazerHidMappingRowViewModel row)
+    {
+        if (row.Group != RazerHidMappingGroup.Macro || row.MacroTarget != MacroExecutionTarget.Software ||
+            row.OptionIndex < 0 || row.OptionIndex >= _localMacros.Count) return;
+        var macro = _localMacros[row.OptionIndex];
+        var input = ResolveSoftwareTrigger(row.ButtonId);
+        var trigger = (input is null ? null : macro.FindTrigger(input, LayerIndex == 1)) ?? macro.Trigger;
+        // Existing keys keep their behavior until the user changes it on the macro page.
+        row.SoftwareTriggerModeIndex = RazerHidMappingRowViewModel.IndexOf(trigger?.Mode ?? macro.DefaultTriggerMode);
+        row.ExecutionModeIndex = (int)macro.EffectivePlaybackMode(trigger);
+        row.ExecutionRepeatCount = macro.EffectiveRepeatCount(trigger);
+        row.MarkSoftwareModeLoaded();
     }
 }

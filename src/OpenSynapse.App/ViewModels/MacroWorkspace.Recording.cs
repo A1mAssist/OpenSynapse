@@ -35,7 +35,7 @@ public sealed partial class MacroWorkspace
             return;
         }
 
-        if (IsMacroRecording || SelectedMacro is null)
+        if (!CanManageMacros || IsMacroRecording || EditableMacro is null)
         {
             StatusText = AppStrings.Text("MacroRecording");
             return;
@@ -47,7 +47,7 @@ public sealed partial class MacroWorkspace
             return;
         }
 
-        var selected = SelectedMacro;
+        var selected = EditableMacro;
         if (append && !ValidateMacroTree(selected.Definition))
         {
             StatusText = AppStrings.Text("MacroStepIncomplete");
@@ -69,7 +69,7 @@ public sealed partial class MacroWorkspace
             }
 
             countdown.Token.ThrowIfCancellationRequested();
-            if (!ReferenceEquals(SelectedMacro, selected))
+            if (!ReferenceEquals(EditableMacro, selected))
             {
                 StatusText = AppStrings.Text("MacroCountdownCanceled");
                 return;
@@ -116,48 +116,42 @@ public sealed partial class MacroWorkspace
         await StartMacroRecordingAsync(cancellationToken);
     }
 
-    public async Task<bool> StopMacroRecordingAsync(CancellationToken cancellationToken = default)
+    public Task<bool> StopMacroRecordingAsync(CancellationToken cancellationToken = default)
     {
         if (IsMacroCountdown)
         {
             CancelMacroCountdown();
             StatusText = AppStrings.Text("MacroCountdownCanceled");
-            return true;
+            return Task.FromResult(true);
         }
 
         if (!IsMacroRecording)
         {
-            return false;
+            return Task.FromResult(false);
         }
 
-        var take = FinishRecordingTake(save: false);
+        var take = FinishRecordingTake();
         if (take is null)
         {
-            return false;
+            return Task.FromResult(false);
         }
 
         if (take.Value.Count < 0)
         {
-            return true;
+            return Task.FromResult(true);
         }
 
         if (take.Value.Count == 0)
         {
             StatusText = AppStrings.Text("MacroRecordingEmptyTake");
-            return true;
+            return Task.FromResult(true);
         }
 
-        if (!await TrySaveMacroProfileAsync(cancellationToken))
-        {
-            return false;
-        }
-
-        RefreshMacroRuntime();
         StatusText = AppStrings.FormatText("MacroRecorded", take.Value.Count);
-        return true;
+        return Task.FromResult(true);
     }
 
-    private (MacroRowViewModel Row, int Count)? FinishRecordingTake(bool save)
+    private (MacroRowViewModel Row, int Count)? FinishRecordingTake()
     {
         var macroId = _recordingMacroId;
         var append = _recordingAppend;
@@ -165,8 +159,7 @@ public sealed partial class MacroWorkspace
         IsMacroRecording = false;
         _recordingMacroId = null;
         _recordingAppend = false;
-        var row = Items.FirstOrDefault(item =>
-            StringComparer.Ordinal.Equals(item.Id, macroId));
+        var row = macroId is not null && _macroDrafts.TryGetValue(macroId, out var draft) ? draft.Row : null;
         if (row is null)
         {
             StatusText = AppStrings.Text("MacroRecordingMacroMissing");
@@ -178,7 +171,7 @@ public sealed partial class MacroWorkspace
             // An empty take is a no-op. Replacing a recorded macro with zero
             // actions is destructive and is almost always an accidental F9.
             StatusText = AppStrings.Text("MacroRecordingEmptyTake");
-            if (ReferenceEquals(SelectedMacro, row))
+            if (ReferenceEquals(EditableMacro, row))
             {
                 RefreshMacroSteps();
             }
@@ -198,36 +191,13 @@ public sealed partial class MacroWorkspace
             : steps;
         row.SetSteps(committedSteps);
         MarkMacroDirty(row);
-        if (ReferenceEquals(SelectedMacro, row))
+        if (ReferenceEquals(EditableMacro, row))
         {
             RefreshMacroSteps(selectStep: steps.FirstOrDefault());
         }
 
         NotifySelectedMacroChanged();
-        if (save)
-        {
-            _ = SaveCommittedRecordingAsync(row, steps.Count);
-        }
-
         return (row, steps.Count);
-    }
-
-    private async Task SaveCommittedRecordingAsync(MacroRowViewModel row, int count)
-    {
-        try
-        {
-            if (!await TrySaveMacroProfileAsync(CancellationToken.None))
-            {
-                return;
-            }
-
-            RefreshMacroRuntime();
-            StatusText = AppStrings.FormatText("MacroRecorded", count);
-        }
-        catch (Exception exception)
-        {
-            StatusText = AppStrings.FormatText("MacroRuntimeError", exception.Message);
-        }
     }
 
     public void DiscardMacroRecording()

@@ -52,31 +52,14 @@ public sealed partial class RazerHidMappingViewModel
         return binding?.Clone();
     }
 
+    // RefreshMacroContextAsync rebases the selection by ID before replacing its options.
     private MacroDefinition? ResolveSoftwareMacro(RazerHidMappingRowViewModel row)
     {
         if (row.OptionIndex < 0)
         {
-            return row.SoftwareMacroId is { } loadedId
-                ? _localMacros.FirstOrDefault(macro =>
-                    StringComparer.Ordinal.Equals(macro.Id, loadedId))
-                : null;
+            return null;
         }
-
-        if (row.OptionIndex != row.LoadedOptionIndex)
-        {
-            // The user picked from the dropdown after the page was read.
-            return row.OptionIndex >= 0 && row.OptionIndex < _localMacros.Count
-                ? _localMacros[row.OptionIndex]
-                : null;
-        }
-
-        if (row.SoftwareMacroId is { } boundId)
-        {
-            return _localMacros.FirstOrDefault(macro =>
-                StringComparer.Ordinal.Equals(macro.Id, boundId));
-        }
-
-        return row.OptionIndex >= 0 && row.OptionIndex < _localMacros.Count
+        return row.OptionIndex < _localMacros.Count
             ? _localMacros[row.OptionIndex]
             : null;
     }
@@ -251,61 +234,6 @@ public sealed partial class RazerHidMappingViewModel
         {
             await RestoreAsync(clears, backups).ConfigureAwait(true);
             throw;
-        }
-    }
-
-    /// <summary>
-    /// Applies a trigger/playback choice made on an already-bound row without
-    /// waiting for the mapping page's Save. The key assignment is untouched.
-    /// </summary>
-    internal async Task PersistSoftwareModeAsync(RazerHidMappingRowViewModel row)
-    {
-        if (!_loaded || IsBusy || _softwareTriggerBinder is null ||
-            _softwareTriggerResolver is null || !row.HasSoftwareModeChanges ||
-            row.Group != RazerHidMappingGroup.Macro ||
-            row.MacroTarget != MacroExecutionTarget.Software)
-        {
-            return;
-        }
-
-        if (row.SoftwareMacroId is not { } boundId)
-        {
-            return;
-        }
-
-        var macro = ResolveSoftwareMacro(row);
-        if (macro is null ||
-            !StringComparer.Ordinal.Equals(macro.Id, boundId) ||
-            ResolveSoftwareTrigger(row.ButtonId) is not { } input)
-        {
-            return;
-        }
-
-        try
-        {
-            var error = await BindSoftwareTriggerAsync(
-                    macro.Id,
-                    input,
-                    row.TriggerMode,
-                    row.ExecutionMode,
-                    row.EffectiveExecutionRepeatCount,
-                    LayerIndex == 1,
-                    SoftwareBindingFor(macro, input, LayerIndex == 1),
-                    CancellationToken.None)
-                .ConfigureAwait(true);
-            if (error is not null)
-            {
-                ErrorText = error;
-                return;
-            }
-
-            row.MarkSoftwareModeLoaded();
-            StatusText = AppStrings.Text("MacroSaved");
-        }
-        catch (Exception exception) when (IsExpected(exception))
-        {
-            ErrorText = exception.Message;
-            _log?.Invoke($"software mode apply failed: {exception}");
         }
     }
 
