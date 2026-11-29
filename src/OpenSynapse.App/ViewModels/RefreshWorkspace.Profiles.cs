@@ -34,22 +34,120 @@ public sealed partial class RefreshWorkspace
             .Select(connection => new DeviceApplicationSwitchDevice(
                 new DeviceBindingKey(RazerHidDeviceDefinition.VendorId, connection.Definition.ProductId, connection.InstanceId),
                 connection.ToDescriptor()))
+            .Concat(ActiveDescriptors
+                .Where(device => DeviceProtocolFamilies.IsBlade(device.ProtocolFamily) &&
+                    device.Access == DeviceAccessState.Available)
+                .Select(device => new DeviceApplicationSwitchDevice(
+                    new DeviceBindingKey(device.VendorId, device.ProductId, device.Id), device)))
             .ToArray();
         var foregroundChanged = !StringComparer.OrdinalIgnoreCase.Equals(_lastObservedForegroundExecutablePath, executablePath);
-        var changes = _applicationSwitch.Update(_rulesDocument(), connections, Profile, executablePath,
+        if (foregroundChanged) ResetRuleLightingOverride?.Invoke();
+        var rules = _rulesDocument();
+        var lightingRuleIds = rules.Rules
+            .Where(rule => rule.ApplyLighting)
+            .Select(rule => rule.Id)
+            .ToHashSet(StringComparer.Ordinal);
+        var changes = _applicationSwitch.Update(rules, connections, Profile, executablePath,
             foregroundChanged: foregroundChanged,
             manualChange: Interlocked.Exchange(ref _applicationSwitchRequested, 0) == 2);
         _lastObservedForegroundExecutablePath = executablePath;
+        var lightingTargets = changes
+            .Where(change => change.RuleId is not null && lightingRuleIds.Contains(change.RuleId))
+            .Select(change => change.Device.InstanceId)
+            .ToArray();
+        var enteringLighting = lightingTargets.Length > 0;
+        if (enteringLighting && SetRuleLighting is { } enter)
+        {
+            try { await enter(true, lightingTargets); }
+            catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
+            {
+                _diagnosticLog.TryWrite("lighting-rules", $"takeover failed: {exception.Message}");
+            }
+        }
+
+        var forceLighting = IsRuleLightingActive?.Invoke() == true;
         foreach (var change in changes)
         {
-            var descriptor = connections.Single(device => device.Binding.Equals(change.Device)).Descriptor;
+            var device = connections.Single(item => item.Binding.Equals(change.Device));
+            if (DeviceProtocolFamilies.IsBlade(device.Descriptor.ProtocolFamily))
+            {
+                var (succeeded, error) = await ApplyBladeRuleProfileAsync(
+                    device.Descriptor, change.ProfileName, forceLighting, token);
+                if (error is not null) errors?.Add(error);
+                _applicationSwitch.Complete(change.Device, change.ProfileName, change.RuleId, succeeded);
+                continue;
+            }
+
             var selected = DeviceProfileSelection.For(Profile, change.ProfileName);
             var result = await _razerHidProfileApplier.ApplyAsync(
-                selected, [descriptor], _currentPowerSource(), token);
+                selected, [device.Descriptor], _currentPowerSource(), token,
+                forceLighting: forceLighting);
             errors?.AddRange(result.Errors);
             _applicationSwitch.Complete(change.Device, change.ProfileName, change.RuleId, result.Succeeded);
         }
+
+        var stillLighting = _applicationSwitch.States.Values.Any(state =>
+            state.ActiveRuleId is { } id && lightingRuleIds.Contains(id));
+        if (!stillLighting && IsRuleLightingActive?.Invoke() == true && SetRuleLighting is { } exit)
+        {
+            try { await exit(false, null); }
+            catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
+            {
+                _diagnosticLog.TryWrite("lighting-rules", $"hand-back failed: {exception.Message}");
+            }
+        }
         _rulesChanged();
+    }
+
+    [NotProfileScoped]
+    private async Task<(bool Succeeded, string? Error)> ApplyBladeRuleProfileAsync(
+        DeviceDescriptor blade,
+        string profileName,
+        bool forceLighting,
+        CancellationToken token)
+    {
+        var powerState = _currentPowerSource();
+        RazerDeviceTelemetry telemetry;
+        try
+        {
+            telemetry = _lastTelemetry ??
+                await _deviceTelemetryReader.ReadAsync(PeripheralDescriptors, token);
+        }
+        catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
+        {
+            return (false, RuntimeErrors.Format(exception));
+        }
+
+        _lastTelemetry = telemetry;
+        var evidence = PowerSourceResolver.ResolveEvidence(
+            _powerSourceProvider.IsPluggedIn,
+            telemetry.BladeAdapterPower);
+        var selected = DeviceProfileSelection.For(Profile, profileName);
+        var result = await _profileApplier.ApplyAsync(
+            selected,
+            [blade],
+            telemetry,
+            _deviceTelemetryReader,
+            powerState,
+            token,
+            applyKeyboardBrightness: IsDisplayAvailable,
+            coolingPadConnected: _blade.CoolingPadConnected,
+            padlessHyperBoostAccepted: _blade.PadlessHyperBoostAccepted,
+            adapterPowerVerified: PowerSourceResolver.IsVerifiedFullPower(evidence),
+            displayController: _liteMode ? null : _display.Controller,
+            applyBladeTuningAsync: _liteMode ? null : _blade.ApplyProfileTuningAsync);
+        var lightingError = await _lighting.ApplyLoadedProfileAsync(
+            blade, powerState, token,
+            restoreFromStudio: forceLighting, document: selected, bladeOnly: true);
+        var fan = _liteMode
+            ? new BladeFanProfileApplyResult(null, Changed: false)
+            : await _fan.ApplyProfileAsync(
+                blade, powerState, token, writeStoredTarget: false, document: selected);
+        var text = string.Join("; ", result.Errors
+            .Concat(lightingError is null ? Array.Empty<string>() : new[] { lightingError })
+            .Concat(fan.Error is null ? Array.Empty<string>() : new[] { fan.Error }));
+        return (result.Succeeded && lightingError is null && fan.Error is null,
+            text.Length == 0 ? null : text);
     }
 
     [NotProfileScoped]

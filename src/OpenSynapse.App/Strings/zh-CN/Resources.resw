@@ -6322,6 +6322,7 @@
   <data name="ProfileRuleProfile" xml:space="preserve"><value>应用配置</value></data>
   <data name="ProfileRuleApplication" xml:space="preserve"><value>程序路径</value></data>
   <data name="ProfileRuleEnabled" xml:space="preserve"><value>启用这条规则</value></data>
+  <data name="ProfileRuleApplyLighting" xml:space="preserve"><value>应用这套配置的灯效</value></data>
   <data name="ProfileRuleIncomplete" xml:space="preserve"><value>请选择程序、设备和配置。</value></data>
   <data name="ProfileLibraryCounts" xml:space="preserve"><value>{0} 台设备 · {1} 个宏绑定</value></data>
   <data name="ProfileSummaryLine" xml:space="preserve"><value>{0} · {1}</value></data>

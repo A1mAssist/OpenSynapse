@@ -5098,4 +5098,5 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="ProfileSummary_Item_DynamicSensitivity" xml:space="preserve"><value>Sensibilité dynamique</value></data>
   <data name="MacroExecutionSharedHint.Text" xml:space="preserve"><value>Les modifications sont enregistrées automatiquement et appliquées à toutes les affectations logicielles de cette macro.</value></data>
   <data name="MacroExecutionManagedHint.Text" xml:space="preserve"><value>Réglez le déclenchement et la lecture sur la page Macros.</value></data>
+  <data name="ProfileRuleApplyLighting" xml:space="preserve"><value>Appliquer l'éclairage de ce profil</value></data>
 </root>

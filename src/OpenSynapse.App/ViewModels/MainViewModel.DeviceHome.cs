@@ -29,6 +29,8 @@ public sealed partial class MainViewModel
             new DeviceApplicationRuleStore(),
             () => _profile,
             () => RazerHid.CurrentConnections,
+            () => CurrentDeviceDescriptors,
+            () => _foregroundEvents.RecentExecutables,
             () => _applicationSwitch,
             () => Refresh.RequestApplicationSwitch());
         Profiles.ProfileDeleted += _ => OnPropertyChanged(nameof(DeviceRules));

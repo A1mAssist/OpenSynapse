@@ -8,7 +8,18 @@ public sealed class WindowsActiveApplicationProvider : IActiveApplicationProvide
 {
     public IReadOnlyList<string> RunningExecutablePaths()
     {
-        var paths = new List<string>();
+        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        NativeMethods.EnumWindows((window, _) =>
+        {
+            if (NativeMethods.IsWindowVisible(window) &&
+                NativeMethods.GetWindowTextLength(window) > 0 &&
+                ResolveWindowPath(window) is { } path)
+            {
+                paths.Add(path);
+            }
+            return true;
+        }, IntPtr.Zero);
+
         foreach (var process in Process.GetProcesses())
         {
             using (process)
@@ -24,7 +35,7 @@ public sealed class WindowsActiveApplicationProvider : IActiveApplicationProvide
                 }
             }
         }
-        return paths;
+        return paths.Order(StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
     public string? ExecutablePath
@@ -69,7 +80,20 @@ public sealed class WindowsActiveApplicationProvider : IActiveApplicationProvide
 
     private static class NativeMethods
     {
+        internal delegate bool EnumWindowsProc(IntPtr window, IntPtr parameter);
+
         internal const uint ProcessQueryLimitedInformation = 0x1000;
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool EnumWindows(EnumWindowsProc callback, IntPtr parameter);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool IsWindowVisible(IntPtr window);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        internal static extern int GetWindowTextLength(IntPtr window);
 
         [DllImport("user32.dll", ExactSpelling = true)]
         internal static extern IntPtr GetForegroundWindow();
@@ -88,5 +112,30 @@ public sealed class WindowsActiveApplicationProvider : IActiveApplicationProvide
         [DllImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool CloseHandle(IntPtr handle);
+    }
+
+    private static string? ResolveWindowPath(IntPtr window)
+    {
+        NativeMethods.GetWindowThreadProcessId(window, out var processId);
+        if (processId == 0) return null;
+
+        var handle = NativeMethods.OpenProcess(
+            NativeMethods.ProcessQueryLimitedInformation,
+            false,
+            processId);
+        if (handle == IntPtr.Zero) return null;
+
+        try
+        {
+            var buffer = new char[1024];
+            var length = (uint)buffer.Length;
+            return NativeMethods.QueryFullProcessImageName(handle, 0, buffer, ref length)
+                ? new string(buffer, 0, (int)length)
+                : null;
+        }
+        finally
+        {
+            NativeMethods.CloseHandle(handle);
+        }
     }
 }

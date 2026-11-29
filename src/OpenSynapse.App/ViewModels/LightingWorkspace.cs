@@ -131,7 +131,9 @@ public sealed partial class LightingWorkspace : INotifyPropertyChanged
         DeviceDescriptor? blade,
         PowerSourceKind powerState,
         CancellationToken cancellationToken,
-        bool restoreFromStudio = false)
+        bool restoreFromStudio = false,
+        ProfileDocument? document = null,
+        bool bladeOnly = false)
     {
         if (_bladeLightingController is null && !UsesFirmwareKeyboardLighting)
         {
@@ -168,7 +170,9 @@ public sealed partial class LightingWorkspace : INotifyPropertyChanged
             return null;
         }
 
-        IReadOnlyList<DeviceDescriptor> devices = restoreFromStudio ? [blade] : _deviceDescriptors();
+        IReadOnlyList<DeviceDescriptor> devices = restoreFromStudio || bladeOnly
+            ? [blade]
+            : _deviceDescriptors();
         if (!_isDisplayAvailable())
         {
             var offFingerprint = $"display-off\n{blade.Id}";
@@ -205,7 +209,7 @@ public sealed partial class LightingWorkspace : INotifyPropertyChanged
             }
         }
 
-        var resolved = ProfileResolver.Resolve(_getProfile(), blade, powerState);
+        var resolved = ProfileResolver.Resolve(document ?? _getProfile(), blade, powerState);
         var profile = resolved.Lighting;
         var lightingEnabled = resolved.Blade.LightingEnabled ?? true;
         var chromaOverrideEnabled = resolved.Blade.ChromaOverrideEnabled ?? true;

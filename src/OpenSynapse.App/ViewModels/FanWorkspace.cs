@@ -421,7 +421,8 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
         DeviceDescriptor? blade,
         PowerSourceKind powerState,
         CancellationToken cancellationToken,
-        bool writeStoredTarget = true)
+        bool writeStoredTarget = true,
+        ProfileDocument? document = null)
     {
         if (blade is null || blade.Access != DeviceAccessState.Available)
         {
@@ -435,7 +436,7 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
             return new(await StopAsync("read-only-device"), Changed: controlled);
         }
 
-        var document = _getProfile();
+        document ??= _getProfile();
         var profile = ProfileResolver.Resolve(document, blade, powerState).Blade;
         var fingerprint = BladeFanProfileFingerprint.Create(profile, blade.Id, powerState, document.ActiveProfileName);
         var changedOwner = false;

@@ -115,6 +115,8 @@ public sealed partial class MainWindow
             CreateStudioHeadsetRouter(sampler),
             CreateStudioChromaRouter(sampler),
             _viewModel.RestoreStudioLightingAsync);
+        if (page.ViewModel is { } studio)
+            studio.BeforeApply = () => _viewModel.CancelRuleLightingTakeoverAsync();
         _studioDevicesDirty = true;
         return AddPage(page);
     }

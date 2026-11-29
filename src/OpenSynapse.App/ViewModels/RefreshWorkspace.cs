@@ -57,6 +57,9 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
     private readonly bool _liteMode;
     private readonly VerifiedProfileApplier _profileApplier = new();
     private readonly SemaphoreSlim _deviceWatchSignal = new(0, 1);
+    internal Func<bool, IReadOnlyCollection<string>?, Task>? SetRuleLighting { get; set; }
+    internal Func<bool>? IsRuleLightingActive { get; set; }
+    internal Action? ResetRuleLightingOverride { get; set; }
 
     /// <summary>Set while the Lighting Studio output pump owns the devices.</summary>
     internal Func<bool>? StudioLightingActive { get; set; }
@@ -65,6 +68,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
     private Func<DeviceApplicationRuleDocument> _rulesDocument;
     private Action _rulesChanged;
     private PowerSourceKind? _lastPowerState;
+    private RazerDeviceTelemetry? _lastTelemetry;
     private string _deviceFingerprint = string.Empty;
     private string _lastRefreshText = AppStrings.Text("Text_E19E170A");
     private string? _lastObservedForegroundExecutablePath;
@@ -438,6 +442,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
                 FormatDeviceStatus(viper));
 
             var telemetry = await _deviceTelemetryReader.ReadAsync(PeripheralDescriptors, cancellationToken);
+            _lastTelemetry = telemetry;
             _applyDeviceTelemetry(telemetry);
             await _viper.RefreshCalibrationAsync(cancellationToken);
             // The pre-read only has the previous snapshot; this reading came with the
@@ -509,6 +514,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
             if (profileApply is { AppliedCount: > 0 } || fanApply.Changed)
             {
                 telemetry = await _deviceTelemetryReader.ReadAsync(PeripheralDescriptors, cancellationToken);
+                _lastTelemetry = telemetry;
                 _applyDeviceTelemetry(telemetry);
             }
             var profileOperationErrors = profileApply?.Errors

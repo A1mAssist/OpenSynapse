@@ -329,9 +329,15 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             ApplyAllBleProfilesAsync,
             (power, token) => AccessoryProfileReplay.ApplyAsync(this, _diagnosticLog, power, token),
             liteMode: liteMode);
-        Refresh.StudioLightingActive = () => StudioLightingActive?.Invoke() == true || ChromaLightingActive?.Invoke() == true;
-        Lighting.StudioLightingActive = () => StudioLightingActive?.Invoke() == true || ChromaLightingActive?.Invoke() == true;
-        RazerHid.StudioLightingActive = () => StudioLightingActive?.Invoke() == true || ChromaLightingActive?.Invoke() == true;
+        Refresh.StudioLightingActive = () => StudioLightingActive?.Invoke() == true ||
+            ChromaLightingActive?.Invoke() == true || _ruleLightingActive;
+        Refresh.SetRuleLighting = SetRuleLightingAsync;
+        Refresh.IsRuleLightingActive = () => _ruleLightingActive;
+        Refresh.ResetRuleLightingOverride = ResetRuleLightingOverride;
+        Lighting.StudioLightingActive = () => StudioLightingActive?.Invoke() == true ||
+            ChromaLightingActive?.Invoke() == true || _ruleLightingActive;
+        RazerHid.StudioLightingActive = () => StudioLightingActive?.Invoke() == true ||
+            ChromaLightingActive?.Invoke() == true || _ruleLightingActive;
         FullscreenPolling = new FullscreenPollingRateService(
             () => _profile, () => CurrentPowerSource, RazerHid, Accessories, Refresh, _diagnosticLog);
         InitializeDeviceHome(activeApplicationProvider);
@@ -481,6 +487,100 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
 
     /// <summary>True while the Lighting Studio effect is the active lighting surface.</summary>
     internal Func<bool>? StudioLightingActive { get; set; }
+
+    private readonly SemaphoreSlim _ruleLightingGate = new(1, 1);
+    private volatile bool _ruleLightingActive;
+    private volatile bool _ruleLightingManualOverride;
+
+    /// <summary>True while a per-application profile owns the lighting output.</summary>
+    internal bool RuleLightingActive => _ruleLightingActive;
+
+    /// <summary>Blocks or replays Chroma frames while a profile owns lighting.</summary>
+    internal Func<bool, Task>? SetChromaRuleBlocked { get; set; }
+
+    internal Func<bool>? ChromaSessionActive { get; set; }
+
+    internal void ResetRuleLightingOverride() => _ruleLightingManualOverride = false;
+
+    /// <summary>
+    /// A profile rule took the lighting from Studio/Chroma. The first rule to enter
+    /// suspends the current owner; the last to leave hands output back.
+    /// </summary>
+    internal async Task SetRuleLightingAsync(
+        bool active,
+        IReadOnlyCollection<string>? instanceIds = null)
+    {
+        if (!active && !_ruleLightingActive) return;
+        await _ruleLightingGate.WaitAsync().ConfigureAwait(true);
+        try
+        {
+            if (active == _ruleLightingActive)
+            {
+                if (active && instanceIds is { Count: > 0 })
+                    await RazerHid.SuspendLightingForRulesAsync(instanceIds).ConfigureAwait(true);
+                return;
+            }
+            if (active && _ruleLightingManualOverride) return;
+            if (active)
+            {
+                _ruleLightingActive = true;
+                try
+                {
+                    if (SetChromaRuleBlocked is { } block) await block(true).ConfigureAwait(true);
+                    await SuspendRuleLightingOutputsAsync(instanceIds).ConfigureAwait(true);
+                }
+                catch
+                {
+                    _ruleLightingActive = false;
+                    await HandBackLightingAsync().ConfigureAwait(true);
+                    throw;
+                }
+            }
+            else
+            {
+                _ruleLightingActive = false;
+                await HandBackLightingAsync().ConfigureAwait(true);
+            }
+        }
+        finally { _ruleLightingGate.Release(); }
+    }
+
+    /// <summary>Manual Studio output always wins over a rule.</summary>
+    internal async Task CancelRuleLightingTakeoverAsync()
+    {
+        _ruleLightingManualOverride = true;
+        await SetRuleLightingAsync(false).ConfigureAwait(true);
+    }
+
+    private Task SuspendRuleLightingOutputsAsync(IReadOnlyCollection<string>? instanceIds) =>
+        RunLightingOnDispatcherAsync(async () =>
+        {
+            if (SuspendStudioForChroma is { } suspend) await suspend();
+            if (instanceIds is { Count: > 0 })
+                await RazerHid.SuspendLightingForRulesAsync(instanceIds);
+        });
+
+    // Failure here must still lift the Chroma block and the Studio suspension, or the
+    // lights stay dead until restart.
+    private async Task HandBackLightingAsync()
+    {
+        var chromaActive = ChromaSessionActive?.Invoke() == true;
+        try { await RestoreLightingAfterExternalAsync().ConfigureAwait(true); }
+        catch (Exception exception)
+        {
+            _diagnosticLog.TryWrite("lighting-rules", $"restore failed: {exception.Message}");
+        }
+        try
+        {
+            if (SetChromaRuleBlocked is { } unblock) await unblock(false).ConfigureAwait(true);
+        }
+        catch (Exception exception)
+        {
+            _diagnosticLog.TryWrite("lighting-rules", $"chroma unblock failed: {exception.Message}");
+        }
+        // A still-connected game wins over Studio; otherwise the previous effect resumes.
+        if (!chromaActive) await ResumeStudioAfterChromaAsync().ConfigureAwait(true);
+    }
 
     // Shared hand-back path for Chroma hosts and Lighting Studio.
     internal Task RestoreLightingAfterExternalAsync() => RunLightingOnDispatcherAsync(async () =>

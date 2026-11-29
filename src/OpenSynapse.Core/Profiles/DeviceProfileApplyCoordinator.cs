@@ -25,6 +25,9 @@ public sealed record DeviceProfileApplyContext(
     ResolvedProfile Profile)
 {
     public bool PreserveOnboardSelection { get; init; }
+
+    /// <summary>A per-application rule owns lighting and must write despite a suspended effect.</summary>
+    public bool ForceLighting { get; init; }
 }
 
 public enum ProfileSettingApplyStatus
@@ -96,7 +99,8 @@ public sealed class DeviceProfileApplyCoordinator
         IReadOnlyList<DeviceDescriptor> devices,
         PowerSourceKind powerSource,
         CancellationToken cancellationToken = default,
-        bool preserveOnboardSelection = false)
+        bool preserveOnboardSelection = false,
+        bool forceLighting = false)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(devices);
@@ -114,7 +118,7 @@ public sealed class DeviceProfileApplyCoordinator
             try
             {
                 results[index] = await ApplyDeviceAsync(document, device, powerSource,
-                    cancellationToken, preserveOnboardSelection);
+                    cancellationToken, preserveOnboardSelection, forceLighting);
             }
             finally
             {
@@ -136,7 +140,8 @@ public sealed class DeviceProfileApplyCoordinator
         DeviceDescriptor device,
         PowerSourceKind powerSource,
         CancellationToken cancellationToken,
-        bool preserveOnboardSelection)
+        bool preserveOnboardSelection,
+        bool forceLighting)
     {
         var applier = _appliers.FirstOrDefault(candidate =>
             candidate.Categories.Contains(device.Category) && candidate.Accepts(device));
@@ -152,6 +157,7 @@ public sealed class DeviceProfileApplyCoordinator
                 new DeviceProfileApplyContext(document, device, powerSource, profile)
                 {
                     PreserveOnboardSelection = preserveOnboardSelection,
+                    ForceLighting = forceLighting,
                 },
                 cancellationToken);
             return result with { DeviceId = device.Id };

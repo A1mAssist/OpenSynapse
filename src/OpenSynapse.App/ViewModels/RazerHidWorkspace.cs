@@ -488,6 +488,18 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         await _softwareLightingOwner.StopAllAsync(CancellationToken.None, restore: false);
     }
 
+    /// <summary>Application-rule takeover stops only the devices that rule targets.</summary>
+    internal Task SuspendLightingForRulesAsync(IReadOnlyCollection<string> instanceIds) =>
+        RunOnDispatcherAsync(async () =>
+        {
+            var ids = new HashSet<string>(instanceIds, StringComparer.OrdinalIgnoreCase);
+            if (ids.Count == 0) return;
+            if (SelectedDevice is { } selected && ids.Contains(selected.InstanceId))
+                await selected.StopLightingRuntimeAsync(CancellationToken.None, restore: false);
+            await _softwareLightingOwner.StopAllAsync(
+                CancellationToken.None, restore: false, instanceIds: ids);
+        });
+
     internal async Task RestoreLightingAfterExternalAsync(
         CancellationToken cancellationToken = default,
         IReadOnlyCollection<string>? instanceIds = null)

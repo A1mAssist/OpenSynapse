@@ -50,10 +50,15 @@ public sealed partial class ProfilesPage
             device.ItemsSource = rules.BindableDevices.Concat([new DeviceRuleDeviceOption(row.Device, row.DeviceName)]).ToArray();
             device.SelectedItem = ((DeviceRuleDeviceOption[])device.ItemsSource).Last();
         }
+        var lighting = new CheckBox
+        {
+            Content = AppStrings.Text("ProfileRuleApplyLighting"),
+            IsChecked = row?.Rule.ApplyLighting ?? true,
+        };
         var enabled = new CheckBox { Content = AppStrings.Text("ProfileRuleEnabled"), IsChecked = row?.Enabled ?? true };
         var error = new TextBlock { Foreground = (Brush)Application.Current.Resources["DangerBrush"], TextWrapping = TextWrapping.Wrap };
         var content = new StackPanel { Spacing = 14, MinWidth = 340 };
-        foreach (var item in new UIElement[] { app, browse, device, profile, enabled, error }) content.Children.Add(item);
+        foreach (var item in new UIElement[] { app, browse, device, profile, lighting, enabled, error }) content.Children.Add(item);
         var dialog = new ContentDialog { Title = AppStrings.Text(row is null ? "ProfileAddRule/Content" : "ProfileEditRule/Content"),
             Content = content, PrimaryButtonText = AppStrings.Text("ProfileConfirm"),
             CloseButtonText = AppStrings.Text("Text_949856B3"), XamlRoot = XamlRoot };
@@ -65,7 +70,8 @@ public sealed partial class ProfilesPage
                 if (device.SelectedItem is not DeviceRuleDeviceOption option || profile.SelectedItem is not string name ||
                     string.IsNullOrWhiteSpace(app.Text))
                     throw new ArgumentException(AppStrings.Text("ProfileRuleIncomplete"));
-                await rules.EditAsync(row?.Id, option.Device, app.Text.Trim(), name, enabled.IsChecked == true, Lifetime);
+                await rules.EditAsync(row?.Id, option.Device, app.Text.Trim(), name,
+                    enabled.IsChecked == true, lighting.IsChecked == true, Lifetime);
             }
             catch (OperationCanceledException) when (Lifetime.IsCancellationRequested) { args.Cancel = true; }
             catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException)

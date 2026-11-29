@@ -16,6 +16,7 @@ public sealed class DeviceApplicationRuleRowViewModel : INotifyPropertyChanged
     {
         Rule = rule;
         Enabled = rule.Enabled;
+        ApplyLighting = rule.ApplyLighting;
         _profileName = rule.ProfileName;
     }
     private string _profileName;
@@ -37,6 +38,7 @@ public sealed class DeviceApplicationRuleRowViewModel : INotifyPropertyChanged
         internal set { if (_statusText == value) return; _statusText = value; PropertyChanged?.Invoke(this, new(nameof(StatusText))); }
     }
     public bool Enabled { get; set; }
+    public bool ApplyLighting { get; set; }
     public string ProfileName
     {
         get => _profileName;
@@ -57,6 +59,8 @@ public sealed partial class DeviceApplicationRulesWorkspace : INotifyPropertyCha
     private readonly DeviceApplicationRuleStore _store;
     private readonly Func<ProfileDocument> _profiles;
     private readonly Func<IReadOnlyList<RazerHidDeviceConnection>> _connections;
+    private readonly Func<IReadOnlyList<DeviceDescriptor>> _descriptors;
+    private readonly Func<IReadOnlyList<string>> _recentApplications;
     private readonly Func<DeviceApplicationSwitchCoordinator> _coordinator;
     private readonly Action _changed;
     private readonly DispatcherQueue? _dispatcher;
@@ -73,12 +77,16 @@ public sealed partial class DeviceApplicationRulesWorkspace : INotifyPropertyCha
         DeviceApplicationRuleStore store,
         Func<ProfileDocument> profiles,
         Func<IReadOnlyList<RazerHidDeviceConnection>> connections,
+        Func<IReadOnlyList<DeviceDescriptor>> descriptors,
+        Func<IReadOnlyList<string>> recentApplications,
         Func<DeviceApplicationSwitchCoordinator> coordinator,
         Action changed)
     {
         _store = store;
         _profiles = profiles;
         _connections = connections;
+        _descriptors = descriptors;
+        _recentApplications = recentApplications;
         _coordinator = coordinator;
         _changed = changed;
         // A null dispatcher means there is no UI thread to marshal to; refresh synchronously.
@@ -156,23 +164,32 @@ public sealed partial class DeviceApplicationRulesWorkspace : INotifyPropertyCha
     {
         var profileName = (row.ProfileName ?? string.Empty).Split(" · ")[0].Trim();
         if (row.Enabled == row.Rule.Enabled &&
+            row.ApplyLighting == row.Rule.ApplyLighting &&
             StringComparer.Ordinal.Equals(profileName, row.Rule.ProfileName))
         {
             return;
         }
 
         await SaveAsync(DeviceApplicationRuleCatalog.AddOrUpdate(_document,
-            row.Rule with { ProfileName = profileName, Enabled = row.Enabled }), token);
+            row.Rule with
+            {
+                ProfileName = profileName,
+                Enabled = row.Enabled,
+                ApplyLighting = row.ApplyLighting,
+            }), token);
     }
 
     internal async Task RemoveAsync(string id, CancellationToken token) =>
         await SaveAsync(DeviceApplicationRuleCatalog.Remove(_document, id), token);
 
     internal Task EditAsync(string? id, DeviceBindingKey device, string executablePath, string profile,
-        bool enabled, CancellationToken token) =>
+        bool enabled, bool applyLighting, CancellationToken token) =>
         SaveAsync(DeviceApplicationRuleCatalog.AddOrUpdate(
             id is null ? _document : DeviceApplicationRuleCatalog.Remove(_document, id),
-            new DeviceApplicationRule(id ?? Guid.NewGuid().ToString("N"), device, profile, executablePath, enabled)), token);
+            new DeviceApplicationRule(id ?? Guid.NewGuid().ToString("N"), device, profile, executablePath, enabled)
+            {
+                ApplyLighting = applyLighting,
+            }), token);
 
     [NotProfileScoped]
     internal async Task SetEnabledAsync(bool enabled, CancellationToken token = default)
@@ -191,7 +208,12 @@ public sealed partial class DeviceApplicationRulesWorkspace : INotifyPropertyCha
 
     internal void RefreshRunningApplications(IEnumerable<string> paths)
     {
-        var ordered = paths.Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToArray();
+        // Most recent foreground first: the dialog is itself foreground when opened,
+        // so the game the user just left would otherwise be buried in the process list.
+        var ordered = _recentApplications()
+            .Concat(paths.Order(StringComparer.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
         var signature = string.Join('\n', ordered);
         if (StringComparer.Ordinal.Equals(signature, _runningApplicationsSignature)) return;
         _runningApplicationsSignature = signature;
@@ -263,6 +285,9 @@ public sealed partial class DeviceApplicationRulesWorkspace : INotifyPropertyCha
             var deviceName = _connections().FirstOrDefault(connection =>
                 connection.Definition.ProductId == row.Device.ProductId &&
                 connection.InstanceId.Equals(row.Device.InstanceId, StringComparison.OrdinalIgnoreCase))?.Definition.DisplayName ??
+                _descriptors().FirstOrDefault(device =>
+                    device.ProductId == row.Device.ProductId &&
+                    StringComparer.OrdinalIgnoreCase.Equals(device.Id, row.Device.InstanceId))?.Name ??
                 RazerHidDeviceCatalog.BuiltIn.Find(row.Device.VendorId, row.Device.ProductId)?.DisplayName ?? row.Device.InstanceId;
             if (!StringComparer.Ordinal.Equals(row.DeviceName, deviceName))
             {
@@ -322,28 +347,43 @@ public sealed partial class DeviceApplicationRulesWorkspace : INotifyPropertyCha
 
     private bool RefreshBindableDevices()
     {
-        var connections = _connections()
+        var options = _connections()
             .Where(connection => connection.Definition.Category is DeviceCategory.Mouse or DeviceCategory.Keyboard)
             .GroupBy(connection => connection.InstanceId, StringComparer.OrdinalIgnoreCase)
             .Select(group => group.First())
             .OrderBy(connection => connection.Definition.DisplayName, StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-        var duplicateNames = connections
+            .ToList();
+        var duplicateNames = options
             .GroupBy(connection => connection.Definition.DisplayName, StringComparer.OrdinalIgnoreCase)
             .Where(group => group.Count() > 1)
             .Select(group => group.Key)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var options = connections.Select(connection => new DeviceRuleDeviceOption(
+        var result = options.Select(connection => new DeviceRuleDeviceOption(
             new DeviceBindingKey(RazerHidDeviceDefinition.VendorId, connection.Definition.ProductId, connection.InstanceId),
             duplicateNames.Contains(connection.Definition.DisplayName)
                 ? $"{connection.Definition.DisplayName} · {ShortId(connection.InstanceId)}"
-                : connection.Definition.DisplayName)).ToArray();
-        var signature = string.Join('\n', options.Select(option =>
+                : connection.Definition.DisplayName)).ToList();
+        // Blade settings live on a separate HID path, so rules bind to that path
+        // the same way mouse/keyboard rules bind to their instance id.
+        foreach (var device in _descriptors()
+            .Where(device => DeviceProtocolFamilies.IsBlade(device.ProtocolFamily) &&
+                device.Access == DeviceAccessState.Available)
+            .GroupBy(device => device.Id, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First()))
+        {
+            result.Add(new DeviceRuleDeviceOption(
+                new DeviceBindingKey(device.VendorId, device.ProductId, device.Id),
+                device.Name));
+        }
+        var rendered = result
+            .OrderBy(option => option.DisplayName, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        var signature = string.Join('\n', rendered.Select(option =>
             $"{option.Device.ProductId:X4}:{option.Device.InstanceId}:{option.DisplayName}"));
         if (StringComparer.Ordinal.Equals(signature, _bindableDevicesSignature)) return false;
         _bindableDevicesSignature = signature;
         BindableDevices.Clear();
-        foreach (var option in options) BindableDevices.Add(option);
+        foreach (var option in rendered) BindableDevices.Add(option);
         return true;
     }
 

@@ -5881,6 +5881,7 @@
   <data name="ProfileRuleProfile" xml:space="preserve"><value>Apply profile</value></data>
   <data name="ProfileRuleApplication" xml:space="preserve"><value>Application path</value></data>
   <data name="ProfileRuleEnabled" xml:space="preserve"><value>Enable this rule</value></data>
+  <data name="ProfileRuleApplyLighting" xml:space="preserve"><value>Apply this profile's lighting</value></data>
   <data name="ProfileRuleIncomplete" xml:space="preserve"><value>Choose an application, a device and a profile.</value></data>
   <data name="ProfileLibraryCounts" xml:space="preserve"><value>{0} devices · {1} bound macros</value></data>
   <data name="ProfileSummaryLine" xml:space="preserve"><value>{0} · {1}</value></data>

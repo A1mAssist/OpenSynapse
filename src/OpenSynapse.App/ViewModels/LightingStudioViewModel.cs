@@ -453,8 +453,10 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
         OnPropertyChanged(nameof(CanRedo));
     }
 
-    public async Task ApplyAsync()
+    public async Task ApplyAsync(bool userInitiated = false)
     {
+        // May suspend/resume Studio output, so it must run before this gate is held.
+        if (userInitiated && BeforeApply is { } before) await before();
         await _outputLifecycleGate.WaitAsync();
         try
         {
@@ -463,6 +465,9 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
         }
         finally { _outputLifecycleGate.Release(); }
     }
+
+    /// <summary>Lets the shell cancel a rule takeover before the user's apply wins.</summary>
+    internal Func<Task>? BeforeApply { get; set; }
 
     private async Task ApplyOutputCoreAsync(StudioOutputScope? resumeScope)
     {

@@ -18,7 +18,11 @@ public sealed record DeviceApplicationRule(
     DeviceBindingKey Device,
     string ProfileName,
     string ExecutablePath,
-    bool Enabled);
+    bool Enabled)
+{
+    /// <summary>Rules that only change performance/DPI must not suspend the live lighting.</summary>
+    public bool ApplyLighting { get; init; } = true;
+}
 
 public sealed record DeviceApplicationRuleDocument(
     int Version,

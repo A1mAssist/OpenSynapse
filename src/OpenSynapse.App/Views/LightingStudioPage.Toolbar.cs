@@ -149,7 +149,7 @@ public sealed partial class LightingStudioPage
         if (_viewModel is null) return;
         _historyTimer.Stop();
         _viewModel.CommitHistory();
-        await _viewModel.ApplyAsync();
+        await _viewModel.ApplyAsync(userInitiated: true);
     }
 
     private async void StopClick(object sender, RoutedEventArgs e)

@@ -74,6 +74,11 @@ public partial class App
             () => viewModel.StudioLightingActive?.Invoke() == true ||
                 viewModel.RazerHid.SelectedDevice?.HasRunningSoftwareLighting == true,
             channel => HasChromaTargets(viewModel, (ChromaDeviceKind)channel));
+        viewModel.SetChromaRuleBlocked = blocked => _chromaLightingSession is { } session
+            ? session.SetRuleBlockedAsync(blocked,
+                () => StopChromaOutputAsync(viewModel, restoreLighting: false))
+            : Task.CompletedTask;
+        viewModel.ChromaSessionActive = () => _chromaLightingSession?.IsActive == true;
         viewModel.Lighting.ChromaTargetsChanged = () =>
             _chromaLightingSession?.RefreshTargetsAsync() ?? Task.CompletedTask;
         viewModel.ChromaLightingActive = () => _chromaLightingSession.IsActive || _chromaLightingSession.HasPendingRestore;
