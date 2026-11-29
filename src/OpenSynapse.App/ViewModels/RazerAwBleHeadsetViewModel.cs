@@ -48,8 +48,8 @@ public sealed class RazerAwBleHeadsetRowViewModel(RazerBleDevice device)
 }
 
 /// <summary>
-/// Battery and audio controls for the AudioAWKittyBLE headsets. Each control is
-/// probed by its bundle getter and hidden when the headset does not answer.
+/// Battery and audio controls for the AudioAWKittyBLE headsets. Known Kitty
+/// controls remain available for retry when a read fails.
 /// </summary>
 public sealed partial class RazerAwBleHeadsetViewModel : INotifyPropertyChanged, IAsyncDisposable
 {
@@ -60,16 +60,6 @@ public sealed partial class RazerAwBleHeadsetViewModel : INotifyPropertyChanged,
         (2, "AwBleHeadsetEqVocal"),
         (3, "AwBleHeadsetEqBass"),
         (4, "AwBleHeadsetEqClarity"),
-        (5, "AwBleHeadsetEqTreble"),
-        (6, "AwBleHeadsetEqFps"),
-        (7, "AwBleHeadsetEqGame"),
-        (8, "AwBleHeadsetEqMusic"),
-        (9, "AwBleHeadsetEqMovie"),
-        (10, "AwBleHeadsetEqApex"),
-        (11, "AwBleHeadsetEqCsgo"),
-        (12, "AwBleHeadsetEqValorant"),
-        (13, "AwBleHeadsetEqFortnite"),
-        (254, "AwBleHeadsetEqCustom2"),
         (255, "AwBleHeadsetEqCustom1"),
     ];
 
@@ -83,10 +73,10 @@ public sealed partial class RazerAwBleHeadsetViewModel : INotifyPropertyChanged,
     ];
 
     private static readonly int[] CustomEqFrequencies =
-        [31, 63, 125, 250, 500, 1_000, 2_000, 4_000, 8_000, 16_000];
+        RazerAwBleProtocol.CustomEqFrequencies;
 
     private static readonly int[] MicCustomEqFrequencies =
-        [250, 750, 1_000, 1_200, 1_500, 2_300, 3_000, 4_000, 5_000, 7_000];
+        RazerAwBleProtocol.MicCustomEqFrequencies;
 
     private static readonly (RazerAwChromaEffect Value, string Key)[] ChromaEffects =
     [
@@ -111,11 +101,11 @@ public sealed partial class RazerAwBleHeadsetViewModel : INotifyPropertyChanged,
     private double _volume;
     private double _sidetone;
     private bool _gameMode;
-    private int _selectedEqPresetIndex;
+    private int _selectedEqPresetIndex = -1;
     private bool _customEqEnabled;
     private int _selectedAutoPowerOffIndex;
     private double _chromaBrightness;
-    private int _selectedChromaEffectIndex;
+    private int _selectedChromaEffectIndex = -1;
     private Color _chromaPrimaryColor = Color.FromArgb(255, 0, 255, 0);
     private Color _chromaSecondaryColor = Color.FromArgb(255, 0, 0, 255);
     private double _bassLevel;
@@ -166,6 +156,8 @@ public sealed partial class RazerAwBleHeadsetViewModel : INotifyPropertyChanged,
     public bool CanRefresh => !_disposed && !_isBusy;
     public bool CanEdit => CanRefresh && _service is not null;
     public bool CanApply => CanEdit;
+    public bool CanApplyEqPreset => CanApply && SelectedEqPresetIndex >= 0;
+    public bool CanApplyCustomEq => CanApply && CustomEqBands.Count == RazerAwBleProtocol.CustomEqBandCount;
 
     public IReadOnlyList<string> EqPresetOptions =>
         EqPresets.Select(preset => AppStrings.Text(preset.Key)).ToArray();
@@ -207,7 +199,11 @@ public sealed partial class RazerAwBleHeadsetViewModel : INotifyPropertyChanged,
     public int SelectedEqPresetIndex
     {
         get => _selectedEqPresetIndex;
-        set => SetField(ref _selectedEqPresetIndex, Math.Clamp(value, 0, EqPresets.Length - 1));
+        set
+        {
+            if (SetField(ref _selectedEqPresetIndex, Math.Clamp(value, -1, EqPresets.Length - 1)))
+                OnPropertyChanged(nameof(CanApplyEqPreset));
+        }
     }
 
     public IReadOnlyList<string> AutoPowerOffOptions =>
@@ -424,20 +420,27 @@ public sealed partial class RazerAwBleHeadsetViewModel : INotifyPropertyChanged,
                 return;
             }
 
-            var state = await _service.ReadBatteryAsync(cancellationToken);
-            if (_disposed) return;
-            _batteryPercent = state.HeadsetPercent;
-            _batteryText = FormatBattery(state);
-            _statusText = AppStrings.FormatText("AwBleHeadsetStatusRead", _batteryText);
-            OnPropertyChanged(nameof(BatteryText));
-            OnPropertyChanged(nameof(BatteryPercent));
-            OnPropertyChanged(nameof(StatusText));
             SetError(string.Empty);
+            try
+            {
+                var state = await _service.ReadBatteryAsync(cancellationToken);
+                if (_disposed) return;
+                _batteryPercent = state.HeadsetPercent;
+                _batteryText = FormatBattery(state);
+                _statusText = AppStrings.FormatText("AwBleHeadsetStatusRead", _batteryText);
+                OnPropertyChanged(nameof(BatteryText));
+                OnPropertyChanged(nameof(BatteryPercent));
+                OnPropertyChanged(nameof(StatusText));
+            }
+            catch (Exception exception) when (IsExpected(exception))
+            {
+                SetError(AppStrings.FormatText("RazerHeadsetReadFailedDetail", exception.Message));
+            }
 
             await LoadInfoAsync(cancellationToken);
             if (_disposed) return;
-            await LoadControlsAsync(cancellationToken);
             await ApplyPersistedProfileCoreAsync(PowerSourceKind.Unknown, cancellationToken);
+            await LoadControlsAsync(cancellationToken);
         }
         catch (OperationCanceledException)
         {
@@ -494,6 +497,7 @@ public sealed partial class RazerAwBleHeadsetViewModel : INotifyPropertyChanged,
     [ProfileSetting("headset.eq-preset", DeviceCategory.Headset, powerScoped: true)]
     public Task ApplyEqPresetAsync(CancellationToken cancellationToken = default)
     {
+        if (SelectedEqPresetIndex < 0) return Task.CompletedTask;
         var preset = EqPresets[Math.Clamp(SelectedEqPresetIndex, 0, EqPresets.Length - 1)].Value;
         return RunWriteAsync(
             service => service.SetEqPresetAsync(preset, cancellationToken),
@@ -546,7 +550,11 @@ public sealed partial class RazerAwBleHeadsetViewModel : INotifyPropertyChanged,
             Math.Clamp(SelectedMicEqPresetIndex, 0, MicEqPresets.Length - 1)].Value;
         return RunWriteAsync(
             service => service.SetMicEqPresetAsync(preset, cancellationToken),
-            applied => SelectedMicEqPresetIndex = IndexOfMicPreset(applied),
+            applied =>
+            {
+                SelectedMicEqPresetIndex = IndexOfMicPreset(applied);
+                MicCustomEqEnabled = applied == RazerAwBleProtocol.CustomEqPreset;
+            },
             PersistMicEqPresetAsync,
             ct => _service!.ReadMicEqPresetAsync(ct),
             (value, ct) => _service!.SetMicEqPresetAsync(value, ct));
@@ -602,6 +610,9 @@ public sealed partial class RazerAwBleHeadsetViewModel : INotifyPropertyChanged,
         OnPropertyChanged(nameof(CanRefresh));
         OnPropertyChanged(nameof(CanEdit));
         OnPropertyChanged(nameof(CanApply));
+        OnPropertyChanged(nameof(CanApplyEqPreset));
+        OnPropertyChanged(nameof(CanApplyCustomEq));
+        OnPropertyChanged(nameof(CanApplyChromaEffect));
     }
 
     private static bool IsExpected(Exception exception) =>

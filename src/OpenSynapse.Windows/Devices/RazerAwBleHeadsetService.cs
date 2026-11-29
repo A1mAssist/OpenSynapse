@@ -5,8 +5,7 @@ namespace OpenSynapse.Windows.Devices;
 
 /// <summary>
 /// Client for the AudioAWKittyBLE headsets. Battery and the controls below are
-/// implemented from the commands in the Razer bundle; unsupported commands are expected
-/// to time out or reject and are hidden by the page.
+/// implemented from the Kitty product bundles; optional controls require a valid read.
 /// </summary>
 public sealed partial class RazerAwBleHeadsetService : IDisposable
 {
@@ -237,14 +236,18 @@ public sealed partial class RazerAwBleHeadsetService : IDisposable
             RazerAwBleProtocol.MicEqPresetSetCommand,
             preset,
             "mic EQ preset",
-            verifyStatus: false,
+            verifyStatus: true,
             cancellationToken);
     }
 
-    public async Task<bool> ReadGameModeAsync(CancellationToken cancellationToken = default) =>
-        await ReadControlAsync(
+    public async Task<bool> ReadGameModeAsync(CancellationToken cancellationToken = default)
+    {
+        var value = await ReadControlAsync(
             RazerAwBleProtocol.GameModeGetCommand, "game mode", cancellationToken, ProbeTimeout)
-            .ConfigureAwait(false) != 0;
+            .ConfigureAwait(false);
+        return value <= 1 ? value == 1
+            : throw new InvalidDataException($"The headset returned an invalid game mode {value}.");
+    }
 
     public async Task<bool> SetGameModeAsync(bool enabled, CancellationToken cancellationToken = default)
     {
@@ -258,9 +261,14 @@ public sealed partial class RazerAwBleHeadsetService : IDisposable
         return applied != 0;
     }
 
-    public Task<byte> ReadEqPresetAsync(CancellationToken cancellationToken = default) =>
-        ReadControlAsync(
-            RazerAwBleProtocol.EqPresetGetCommand, "EQ preset", cancellationToken, ProbeTimeout);
+    public async Task<byte> ReadEqPresetAsync(CancellationToken cancellationToken = default)
+    {
+        var preset = await ReadControlAsync(
+            RazerAwBleProtocol.EqPresetGetCommand, "EQ preset", cancellationToken, ProbeTimeout)
+            .ConfigureAwait(false);
+        return RazerAwBleProtocol.IsKnownEqPreset(preset) ? preset
+            : throw new InvalidDataException($"The headset returned an unknown Kitty EQ preset {preset}.");
+    }
 
     public Task<byte> SetEqPresetAsync(byte preset, CancellationToken cancellationToken = default)
     {
@@ -287,13 +295,7 @@ public sealed partial class RazerAwBleHeadsetService : IDisposable
         IReadOnlyList<sbyte> levels,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(levels);
-        if (levels.Count != RazerAwBleProtocol.CustomEqBandCount)
-        {
-            throw new ArgumentException(
-                $"Exactly {RazerAwBleProtocol.CustomEqBandCount} EQ bands are required.",
-                nameof(levels));
-        }
+        var request = RazerAwBleProtocol.CreateEqBandsRequest(levels);
 
         var previous = await ReadCustomEqBandsCoreAsync(_timeout, cancellationToken)
             .ConfigureAwait(false);
@@ -305,7 +307,7 @@ public sealed partial class RazerAwBleHeadsetService : IDisposable
         try
         {
             var acknowledgement = await _transport.ExchangeAsync(
-                RazerAwBleProtocol.CreateEqBandsRequest(levels),
+                request,
                 _timeout,
                 cancellationToken).ConfigureAwait(false);
             if (acknowledgement is null)
@@ -314,12 +316,11 @@ public sealed partial class RazerAwBleHeadsetService : IDisposable
                     "The headset did not acknowledge the custom EQ write.");
             }
 
-            if (!RazerAwBleProtocol.IsReplyForCommand(
-                    acknowledgement,
-                    RazerAwBleProtocol.CustomEqBandsSetCommand))
+            if (!RazerAwBleProtocol.TryParseWriteAck(
+                    acknowledgement, RazerAwBleProtocol.CustomEqBandsSetCommand, out var status) || status != 0)
             {
                 throw new InvalidDataException(
-                    "The headset returned an invalid custom EQ acknowledgement.");
+                    "The headset rejected the custom EQ write or returned an invalid acknowledgement.");
             }
 
             var actual = await ReadCustomEqBandsCoreAsync(_timeout, cancellationToken)
@@ -360,7 +361,8 @@ public sealed partial class RazerAwBleHeadsetService : IDisposable
         int minutes,
         CancellationToken cancellationToken = default)
     {
-        if (minutes is < 0 or > byte.MaxValue)
+        var index = Array.IndexOf(RazerAwBleProtocol.AutoPowerOffMinuteOptions, minutes);
+        if (index < 0)
         {
             throw new ArgumentOutOfRangeException(nameof(minutes));
         }
@@ -368,11 +370,11 @@ public sealed partial class RazerAwBleHeadsetService : IDisposable
         var applied = await WriteControlAsync(
             RazerAwBleProtocol.AutoPowerOffGetCommand,
             RazerAwBleProtocol.AutoPowerOffSetCommand,
-            (byte)minutes,
+            (byte)index,
             "auto power-off",
             verifyStatus: true,
             cancellationToken).ConfigureAwait(false);
-        return applied;
+        return RazerAwBleProtocol.AutoPowerOffMinuteOptions[applied];
     }
 
     public async Task<byte> ReadChromaBrightnessAsync(CancellationToken cancellationToken = default)
@@ -586,5 +588,6 @@ public sealed partial class RazerAwBleHeadsetService : IDisposable
 
     private static bool IsExpected(Exception exception) =>
         exception is IOException or InvalidDataException or InvalidOperationException or
-            NotSupportedException or UnauthorizedAccessException or ArgumentException;
+            NotSupportedException or UnauthorizedAccessException or ArgumentException or
+            TimeoutException or System.Runtime.InteropServices.COMException;
 }

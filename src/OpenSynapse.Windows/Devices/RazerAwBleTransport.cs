@@ -9,6 +9,17 @@ namespace OpenSynapse.Windows.Devices;
 /// <summary>Finds paired headsets that expose the AudioAWKittyBLE GATT service.</summary>
 public static class RazerAwBleDiscovery
 {
+    // Exact bundle names also cover editions missing from the USB product dictionary.
+    private static readonly (ushort ProductId, string Name)[] KittyNames =
+    [
+        (0x0309, "Kraken BT Sanrio Limited Edition"),
+        (0x0530, "Kraken BT"),
+        (0x0534, "Kraken BT - Hello Kitty and Friends Edition"),
+        (0x0562, "Kraken Kitty V2 BT"),
+        (0x057E, "Kraken V2 BT Hello Kitty and Friends Edition"),
+        (0x057F, "Razer | Sanrio Characters Limited Edition Wireless Headset"),
+    ];
+
     public static async Task<IReadOnlyList<RazerBleDevice>> FindAsync(
         CancellationToken cancellationToken = default)
     {
@@ -24,6 +35,9 @@ public static class RazerAwBleDiscovery
         var productId = RazerBleDevice.ParseProductId(id);
         if (productId != 0) return productId;
 
+        foreach (var candidate in KittyNames)
+            if (MatchesProductName(name, candidate.Name)) return candidate.ProductId;
+
         var matches = RazerHeadsetAudioService.Products
             .Where(pair => RazerAwBleHeadsetService.IsSupported(pair.Key) &&
                 MatchesProductName(name, pair.Value))
@@ -32,15 +46,15 @@ public static class RazerAwBleDiscovery
     }
 
     internal static bool IsKnownProductName(string name) =>
-        MatchesProductName(name, "Razer Kraken BT") ||
-        MatchesProductName(name, "Razer Kraken Kitty V2 BT") ||
+        KittyNames.Any(candidate => MatchesProductName(name, candidate.Name)) ||
         RazerHeadsetAudioService.Products.Any(pair =>
             RazerAwBleHeadsetService.IsSupported(pair.Key) && MatchesProductName(name, pair.Value));
 
     private static bool MatchesProductName(string name, string product) =>
-        string.Equals(name, product, StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(name, product.StartsWith("Razer ", StringComparison.OrdinalIgnoreCase)
-            ? product[6..] : product, StringComparison.OrdinalIgnoreCase);
+        string.Equals(RemoveBrand(name), RemoveBrand(product), StringComparison.OrdinalIgnoreCase);
+
+    private static string RemoveBrand(string value) => value.StartsWith("Razer ", StringComparison.OrdinalIgnoreCase)
+        ? value[6..] : value;
 }
 
 /// <summary>

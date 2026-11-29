@@ -58,6 +58,41 @@ public sealed partial class RazerAwBleHeadsetService
     {
         ArgumentNullException.ThrowIfNull(primaryColor);
         ArgumentNullException.ThrowIfNull(secondaryColor);
+        if (effect is not (RazerAwChromaEffect.Off or RazerAwChromaEffect.Spectrum or
+            RazerAwChromaEffect.Static or RazerAwChromaEffect.Breathing or RazerAwChromaEffect.AudioMeter))
+            throw new ArgumentOutOfRangeException(nameof(effect));
+        if ((effect is RazerAwChromaEffect.Static or RazerAwChromaEffect.AudioMeter or RazerAwChromaEffect.Breathing) && primaryColor.Length != 3 ||
+            effect == RazerAwChromaEffect.Breathing && secondaryColor.Length != 3)
+            throw new ArgumentException("The Chroma effect needs complete RGB colors.");
+        var previous = await ReadChromaEffectAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await WriteChromaEffectAsync(effect, primaryColor, secondaryColor, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch
+        {
+            try
+            {
+                await WriteChromaEffectAsync(previous.Effect, previous.PrimaryColor, previous.SecondaryColor,
+                    CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (IsExpected(exception))
+            {
+                _diagnostic?.Invoke($"aw ble restore Chroma effect failed: {exception.Message}");
+            }
+            throw;
+        }
+    }
+
+    private async Task<RazerAwChromaState> WriteChromaEffectAsync(
+        RazerAwChromaEffect effect,
+        byte[] primaryColor,
+        byte[] secondaryColor,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(primaryColor);
+        ArgumentNullException.ThrowIfNull(secondaryColor);
 
         byte[] request;
         byte setCommand;

@@ -106,7 +106,11 @@ public sealed class HeadsetPeripheralProfileApplier : IDeviceProfileApplier
                 gameMode, (left, right) => left == right, cancellationToken);
         }
 
-        if (TryParseByte(settings.EqPreset, out var eqPreset))
+        if (settings.EqBands is not null)
+        {
+            await ApplyBandsAsync(service, settings.EqBands, settings.EqPreset, "headset.custom-eq", false, results, cancellationToken);
+        }
+        else if (TryParseByte(settings.EqPreset, out var eqPreset))
         {
             await ApplySettingAsync(
                 results, "headset.eq-preset",
@@ -119,11 +123,11 @@ public sealed class HeadsetPeripheralProfileApplier : IDeviceProfileApplier
             results.Add(Failed("headset.eq-preset", "The EQ preset is not a byte value."));
         }
 
-        await ApplyBandsAsync(
-            service, settings.EqBands, "headset.custom-eq", microphone: false,
-            results, cancellationToken);
-
-        if (TryParseByte(settings.MicEqPreset, out var micPreset))
+        if (settings.MicEqBands is not null)
+        {
+            await ApplyBandsAsync(service, settings.MicEqBands, settings.MicEqPreset, "headset.mic-custom-eq", true, results, cancellationToken);
+        }
+        else if (TryParseByte(settings.MicEqPreset, out var micPreset))
         {
             await ApplySettingAsync(
                 results, "headset.mic-eq-preset",
@@ -135,10 +139,6 @@ public sealed class HeadsetPeripheralProfileApplier : IDeviceProfileApplier
         {
             results.Add(Failed("headset.mic-eq-preset", "The microphone EQ preset is not a byte value."));
         }
-
-        await ApplyBandsAsync(
-            service, settings.MicEqBands, "headset.mic-custom-eq", microphone: true,
-            results, cancellationToken);
 
         if (settings.AutoShutdownMinutes is { } autoPowerOff)
         {
@@ -315,6 +315,7 @@ public sealed class HeadsetPeripheralProfileApplier : IDeviceProfileApplier
     private static async Task ApplyBandsAsync(
         RazerAwBleHeadsetService service,
         IReadOnlyDictionary<string, int>? bands,
+        string? presetText,
         string key,
         bool microphone,
         List<ProfileSettingApplyResult> results,
@@ -338,32 +339,28 @@ public sealed class HeadsetPeripheralProfileApplier : IDeviceProfileApplier
             parsed.Add((frequency, (sbyte)level));
         }
 
-        if (parsed.Count != RazerAwBleProtocol.CustomEqBandCount)
+        var frequencies = microphone ? RazerAwBleProtocol.MicCustomEqFrequencies : RazerAwBleProtocol.CustomEqFrequencies;
+        if (parsed.Count != frequencies.Length || !parsed.Select(item => item.Frequency).ToHashSet().SetEquals(frequencies))
         {
             results.Add(Failed(key, $"Exactly {RazerAwBleProtocol.CustomEqBandCount} EQ bands are required."));
             return;
         }
 
-        var desired = parsed.OrderBy(item => item.Frequency).Select(item => item.Level).ToArray();
-        await ApplySettingAsync(
-            results, key,
-            token => microphone
-                ? ReadMicBandsAsync(service, token)
-                : service.ReadCustomEqBandsAsync(token),
-            async (value, token) =>
-            {
-                if (microphone)
-                {
-                    _ = await service.SetMicCustomEqBandsAsync(value, token);
-                }
-                else
-                {
-                    _ = await service.SetCustomEqBandsAsync(value, token);
-                }
-            },
-            desired,
-            (left, right) => left.SequenceEqual(right),
-            cancellationToken);
+        var desired = frequencies.Select(frequency => parsed.Single(item => item.Frequency == frequency).Level).ToArray();
+        if (!string.IsNullOrWhiteSpace(presetText) && !TryParseByte(presetText, out _))
+        {
+            results.Add(Failed(key, "The EQ preset is not a byte value."));
+            return;
+        }
+        try
+        {
+            var preset = TryParseByte(presetText, out var savedPreset) ? savedPreset : microphone
+                ? await service.ReadMicEqPresetAsync(cancellationToken) : await service.ReadEqPresetAsync(cancellationToken);
+            await service.SetEqualizerAsync(preset, desired, microphone, cancellationToken);
+            results.Add(Applied(key));
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception exception) { results.Add(Failed(key, exception)); }
     }
 
     private static async Task<IReadOnlyList<sbyte>> ReadMicBandsAsync(

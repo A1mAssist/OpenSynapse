@@ -25,15 +25,17 @@ public sealed partial class RazerAwBleHeadsetViewModel
 
     public IReadOnlyList<string> ChromaEffectOptions =>
         ChromaEffects.Select(effect => AppStrings.Text(effect.Key)).ToArray();
+    public bool CanApplyChromaEffect => CanApply && SelectedChromaEffectIndex >= 0;
 
     public int SelectedChromaEffectIndex
     {
         get => _selectedChromaEffectIndex;
         set
         {
-            if (SetField(ref _selectedChromaEffectIndex, Math.Clamp(value, 0, ChromaEffects.Length - 1)))
+            if (SetField(ref _selectedChromaEffectIndex, Math.Clamp(value, -1, ChromaEffects.Length - 1)))
             {
                 NotifyChromaColorVisibility();
+                OnPropertyChanged(nameof(CanApplyChromaEffect));
             }
         }
     }
@@ -91,6 +93,7 @@ public sealed partial class RazerAwBleHeadsetViewModel
     [ProfileSetting("headset.chroma-effect", DeviceCategory.Headset, powerScoped: true)]
     public Task ApplyChromaEffectAsync(CancellationToken cancellationToken = default)
     {
+        if (SelectedChromaEffectIndex < 0) return Task.CompletedTask;
         var effect = ChromaEffects[
             Math.Clamp(SelectedChromaEffectIndex, 0, ChromaEffects.Length - 1)].Value;
         return RunWriteAsync(
@@ -115,12 +118,9 @@ public sealed partial class RazerAwBleHeadsetViewModel
     private void ApplyChromaState(RazerAwChromaState state)
     {
         var index = Array.FindIndex(ChromaEffects, effect => effect.Value == state.Effect);
-        if (index >= 0)
-        {
-            SelectedChromaEffectIndex = index;
-        }
+        SelectedChromaEffectIndex = index;
 
-        ChromaEffectVisibility = index >= 0 ? Visibility.Visible : Visibility.Collapsed;
+        ChromaEffectVisibility = Visibility.Visible;
         if (state.PrimaryColor.Length == 3)
         {
             ChromaPrimaryColor = ToColor(state.PrimaryColor);

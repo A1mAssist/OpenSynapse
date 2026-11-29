@@ -41,6 +41,7 @@ public sealed partial class RazerAwBleHeadsetViewModel
             {
                 ApplyMicCustomEqBands(applied.Levels);
                 SelectedMicEqPresetIndex = IndexOfMicPreset(applied.Preset);
+                MicCustomEqEnabled = applied.Preset == RazerAwBleProtocol.CustomEqPreset;
             },
             PersistMicCustomEqAsync,
             ct => ReadMicCustomEqSnapshotAsync(ct),
@@ -98,13 +99,11 @@ public sealed partial class RazerAwBleHeadsetViewModel
     {
         if (custom)
         {
-            await _service!.SetCustomEqBandsAsync(previous.Levels, cancellationToken);
-            await _service!.SetEqPresetAsync(previous.Preset, cancellationToken);
+            await _service!.SetEqualizerAsync(previous.Preset, previous.Levels, false, cancellationToken);
         }
         else
         {
-            await _service!.SetMicCustomEqBandsAsync(previous.Levels, cancellationToken);
-            await _service!.SetMicEqPresetAsync(previous.Preset, cancellationToken);
+            await _service!.SetEqualizerAsync(previous.Preset, previous.Levels, true, cancellationToken);
         }
     }
 }

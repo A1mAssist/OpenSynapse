@@ -5,6 +5,8 @@ namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class RazerAwBleHeadsetViewModel
 {
+    private readonly List<string> _controlReadErrors = [];
+
     private async Task LoadControlsAsync(CancellationToken cancellationToken)
     {
         if (_service is null)
@@ -13,10 +15,11 @@ public sealed partial class RazerAwBleHeadsetViewModel
         }
 
         var any = false;
+        _controlReadErrors.Clear();
 
         var volume = await TryReadAsync(() => _service.ReadVolumeAsync(cancellationToken))
             ;
-        VolumeVisibility = SetVisibility(volume is not null, ref any);
+        VolumeVisibility = ReadVisibility(volume is not null, VolumeVisibility, false, "AwBleHeadsetVolumeLabel", ref any);
         if (volume is { } volumeValue)
         {
             Volume = volumeValue;
@@ -24,7 +27,7 @@ public sealed partial class RazerAwBleHeadsetViewModel
 
         var sidetone = await TryReadAsync(() => _service.ReadSidetoneAsync(cancellationToken))
             ;
-        SidetoneVisibility = SetVisibility(sidetone is not null, ref any);
+        SidetoneVisibility = ReadVisibility(sidetone is not null, SidetoneVisibility, false, "AwBleHeadsetSidetoneLabel", ref any);
         if (sidetone is { } sidetoneValue)
         {
             Sidetone = sidetoneValue;
@@ -32,7 +35,7 @@ public sealed partial class RazerAwBleHeadsetViewModel
 
         var gameMode = await TryReadAsync(() => _service.ReadGameModeAsync(cancellationToken))
             ;
-        GameModeVisibility = SetVisibility(gameMode is not null, ref any);
+        GameModeVisibility = ReadVisibility(gameMode is not null, GameModeVisibility, true, "AwBleHeadsetGameModeLabel", ref any);
         if (gameMode is { } gameModeValue)
         {
             GameMode = gameModeValue;
@@ -41,7 +44,7 @@ public sealed partial class RazerAwBleHeadsetViewModel
         var eqPreset = await TryReadAsync(() => _service.ReadEqPresetAsync(cancellationToken))
             ;
         var eqIndex = eqPreset is { } preset ? IndexOfPreset(preset) : -1;
-        EqPresetVisibility = SetVisibility(eqIndex >= 0, ref any);
+        EqPresetVisibility = ReadVisibility(eqIndex >= 0, EqPresetVisibility, true, "AwBleHeadsetEqPresetLabel/Header", ref any);
         if (eqIndex >= 0)
         {
             SelectedEqPresetIndex = eqIndex;
@@ -57,7 +60,7 @@ public sealed partial class RazerAwBleHeadsetViewModel
         var autoPowerOffIndex = autoPowerOff is { } minutes
             ? Array.IndexOf(RazerAwBleProtocol.AutoPowerOffMinuteOptions, minutes)
             : -1;
-        AutoPowerOffVisibility = SetVisibility(autoPowerOffIndex >= 0, ref any);
+        AutoPowerOffVisibility = ReadVisibility(autoPowerOffIndex >= 0, AutoPowerOffVisibility, true, "AwBleHeadsetAutoPowerOffLabel/Header", ref any);
         if (autoPowerOffIndex >= 0)
         {
             SelectedAutoPowerOffIndex = autoPowerOffIndex;
@@ -65,7 +68,7 @@ public sealed partial class RazerAwBleHeadsetViewModel
 
         var chromaBrightness = await TryReadAsync(
             () => _service.ReadChromaBrightnessAsync(cancellationToken));
-        ChromaBrightnessVisibility = SetVisibility(chromaBrightness is not null, ref any);
+        ChromaBrightnessVisibility = ReadVisibility(chromaBrightness is not null, ChromaBrightnessVisibility, true, "AwBleHeadsetChromaBrightnessLabel", ref any);
         if (chromaBrightness is { } chromaValue)
         {
             ChromaBrightness = chromaValue;
@@ -80,12 +83,12 @@ public sealed partial class RazerAwBleHeadsetViewModel
         }
         else
         {
-            ChromaEffectVisibility = Visibility.Collapsed;
+            ChromaEffectVisibility = ReadVisibility(false, ChromaEffectVisibility, true, "AwBleHeadsetChromaEffectLabel/Header", ref any);
         }
 
         var bass = await TryReadAsync(() => _service.ReadBassAsync(cancellationToken))
             ;
-        BassVisibility = SetVisibility(bass is not null, ref any);
+        BassVisibility = ReadVisibility(bass is not null, BassVisibility, false, "AwBleHeadsetBassLabel", ref any);
         if (bass is { } bassValue)
         {
             BassLevel = bassValue;
@@ -93,7 +96,7 @@ public sealed partial class RazerAwBleHeadsetViewModel
 
         var haptics = await TryReadAsync(() => _service.ReadHapticsAsync(cancellationToken))
             ;
-        HapticsVisibility = SetVisibility(haptics is not null, ref any);
+        HapticsVisibility = ReadVisibility(haptics is not null, HapticsVisibility, false, "AwBleHeadsetHapticsLabel", ref any);
         if (haptics is { } hapticsValue)
         {
             HapticsLevel = hapticsValue;
@@ -102,7 +105,7 @@ public sealed partial class RazerAwBleHeadsetViewModel
         var micEq = await TryReadAsync(
             () => _service.ReadMicEqPresetAsync(cancellationToken));
         var micIndex = micEq is { } micPreset ? IndexOfMicPreset(micPreset) : -1;
-        MicEqVisibility = SetVisibility(micIndex >= 0, ref any);
+        MicEqVisibility = ReadVisibility(micIndex >= 0, MicEqVisibility, false, "AwBleHeadsetMicEqLabel/Header", ref any);
         if (micIndex >= 0)
         {
             SelectedMicEqPresetIndex = micIndex;
@@ -115,7 +118,7 @@ public sealed partial class RazerAwBleHeadsetViewModel
 
         var micCustomEq = await TryReadReferenceAsync(
             () => _service.ReadMicCustomEqBandsAsync(cancellationToken));
-        MicCustomEqVisibility = SetVisibility(micCustomEq is { Count: 10 }, ref any);
+        MicCustomEqVisibility = ReadVisibility(micCustomEq is { Count: 10 }, MicCustomEqVisibility, false, "AwBleHeadsetMicEqLabel/Header", ref any);
         if (micCustomEq is { Count: 10 } micCustomLevels)
         {
             ApplyMicCustomEqBands(micCustomLevels);
@@ -123,14 +126,19 @@ public sealed partial class RazerAwBleHeadsetViewModel
 
         var customEq = await TryReadReferenceAsync(
             () => _service.ReadCustomEqBandsAsync(cancellationToken));
-        CustomEqVisibility = SetVisibility(customEq is { Count: 10 }, ref any);
+        CustomEqVisibility = ReadVisibility(customEq is { Count: 10 }, CustomEqVisibility, true, "AwBleHeadsetEqPresetLabel/Header", ref any);
         if (customEq is { Count: 10 } customLevels)
         {
             ApplyCustomEqBands(customLevels);
         }
 
         ControlsVisibility = any ? Visibility.Visible : Visibility.Collapsed;
+        if (_controlReadErrors.Count > 0)
+            SetError(string.Join("\n", new[] { ErrorText, AppStrings.FormatText(
+                "RazerHeadsetReadFailedDetail", string.Join(", ", _controlReadErrors.Distinct())) }
+                .Where(text => !string.IsNullOrEmpty(text))));
         AcceptEqReadback();
+        NotifyBusy();
     }
 
     private void HideControls()
@@ -154,6 +162,18 @@ public sealed partial class RazerAwBleHeadsetViewModel
         SerialVisibility = Visibility.Collapsed;
         ConnectionVisibility = Visibility.Collapsed;
         ChargingVisibility = Visibility.Collapsed;
+        ShowKnownControls();
+    }
+
+    private void ShowKnownControls()
+    {
+        ControlsVisibility = Visibility.Visible;
+        GameModeVisibility = Visibility.Visible;
+        EqPresetVisibility = Visibility.Visible;
+        CustomEqVisibility = Visibility.Visible;
+        AutoPowerOffVisibility = Visibility.Visible;
+        ChromaBrightnessVisibility = Visibility.Visible;
+        ChromaEffectVisibility = Visibility.Visible;
     }
 
     private static int IndexOfPreset(byte preset)
@@ -198,6 +218,7 @@ public sealed partial class RazerAwBleHeadsetViewModel
                     CustomEqFrequencies[index], levels[index]));
             }
 
+            OnPropertyChanged(nameof(CanApplyCustomEq));
             return;
         }
 
@@ -242,6 +263,13 @@ public sealed partial class RazerAwBleHeadsetViewModel
         any = true;
         ControlsVisibility = Visibility.Visible;
         return Visibility.Visible;
+    }
+
+    private Visibility ReadVisibility(bool success, Visibility previous, bool known, string label, ref bool any)
+    {
+        var visible = known || previous == Visibility.Visible;
+        if (!success && visible) _controlReadErrors.Add(AppStrings.Text(label.Contains('/') ? label : label + "/Text"));
+        return SetVisibility(success || visible, ref any);
     }
 
     private static async Task<T?> TryReadAsync<T>(Func<Task<T>> read) where T : struct

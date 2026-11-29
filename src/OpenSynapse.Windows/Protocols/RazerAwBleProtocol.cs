@@ -72,6 +72,10 @@ public readonly record struct RazerAwFirmwareVersion(
 public static class RazerAwBleProtocol
 {
     public const int CustomEqBandCount = 10;
+    public static readonly int[] CustomEqFrequencies =
+        [31, 63, 125, 250, 500, 1_000, 2_000, 4_000, 8_000, 16_000];
+    public static readonly int[] MicCustomEqFrequencies =
+        [250, 750, 1_000, 1_200, 1_500, 2_300, 3_000, 4_000, 5_000, 7_000];
     public const int HapticsMinLevel = 0;
     public const int HapticsMaxLevel = 6;
 
@@ -89,8 +93,9 @@ public static class RazerAwBleProtocol
     public const byte GameModeSetCommand = 0x94;
     public const byte EqPresetGetCommand = 0x13;
     public const byte EqPresetSetCommand = 0x93;
-    public const byte AutoPowerOffGetCommand = 0x2C;
-    public const byte AutoPowerOffSetCommand = 0xAC;
+    // AudioAWKittyBLE overrides protocolAW's raw-minute 0x2C/0xAC commands.
+    public const byte AutoPowerOffGetCommand = 0x27;
+    public const byte AutoPowerOffSetCommand = 0xA7;
     public const byte ChromaEffectGetCommand = 0x40;
     public const byte ChromaEffectSetCommand = 0xC0;
     public const byte ChromaBrightnessGetCommand = 0x41;
@@ -189,10 +194,10 @@ public static class RazerAwBleProtocol
 
         switch (payload.Length)
         {
-            case 1:
+            case 1 when payload[0] <= 100:
                 state = new RazerAwBatteryState(payload[0], null, null);
                 return true;
-            case 2:
+            case 2 when payload[0] <= 100 && payload[1] <= 100:
                 state = new RazerAwBatteryState(null, payload[0], payload[1]);
                 return true;
             default:
@@ -221,18 +226,19 @@ public static class RazerAwBleProtocol
 
     public static readonly int[] AutoPowerOffMinuteOptions = [0, 5, 15, 30, 45, 60];
 
-    /// <summary>The Kitty BLE bundle stores auto power-off as a raw minute byte.</summary>
+    /// <summary>The Kitty BLE override stores an index into the minute options.</summary>
     public static bool TryParseAutoPowerOff(
         ReadOnlySpan<byte> notification,
         out int minutes)
     {
         minutes = 0;
-        if (!TryParseByteReply(notification, AutoPowerOffGetCommand, out var value))
+        if (!TryParseByteReply(notification, AutoPowerOffGetCommand, out var value) ||
+            value >= AutoPowerOffMinuteOptions.Length)
         {
             return false;
         }
 
-        minutes = value;
+        minutes = AutoPowerOffMinuteOptions[value];
         return true;
     }
 
@@ -389,8 +395,12 @@ public static class RazerAwBleProtocol
         return true;
     }
 
-    public static byte SidetonePercentToRaw(int percent) =>
-        (byte)(Math.Clamp(percent, 0, 100) * 15 / 100);
+    public static byte SidetonePercentToRaw(int percent)
+    {
+        var raw = (byte)(Math.Clamp(percent, 0, 100) * 15 / 100);
+        // Preserve rounded getter values on profile replay (raw 8 -> 53% -> raw 8).
+        return raw < 15 && SidetoneRawToPercent((byte)(raw + 1)) == percent ? (byte)(raw + 1) : raw;
+    }
 
     public static byte SidetoneRawToPercent(byte raw) =>
         (byte)Math.Round(raw * 100d / 15d);
@@ -480,10 +490,11 @@ public static class RazerAwBleProtocol
         return true;
     }
 
-    public static bool IsCustomEqPreset(byte preset) => preset is 254 or 255;
+    public static bool IsCustomEqPreset(byte preset) => preset == CustomEqPreset;
 
+    // Kitty product bundles expose default/amplified/vocal/bass/clarity/custom only.
     public static bool IsKnownEqPreset(byte preset) =>
-        preset <= 13 || preset is 254 or 255;
+        preset <= 4 || preset == CustomEqPreset;
 
     public static bool IsKnownMicEqPreset(byte preset) =>
         preset is 0 or 1 or 2 or 3 or 255;

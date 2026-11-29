@@ -13,38 +13,24 @@ public sealed partial class RazerAwBleHeadsetService
         bool enabled,
         CancellationToken cancellationToken = default)
     {
-        var previousPreset = await ReadMicEqPresetAsync(cancellationToken).ConfigureAwait(false);
+        _ = RazerAwBleProtocol.CreateMicEqBandsRequest(levels);
         if (!enabled)
         {
+            var current = await ReadMicCustomEqBandsAsync(cancellationToken).ConfigureAwait(false);
             await SetMicEqPresetAsync(RazerAwBleProtocol.DefaultEqPreset, cancellationToken)
                 .ConfigureAwait(false);
-            return levels;
+            return current;
         }
 
-        await SetMicEqPresetAsync(RazerAwBleProtocol.CustomEqPreset, cancellationToken)
+        return await SetEqualizerAsync(RazerAwBleProtocol.CustomEqPreset, levels, true, cancellationToken)
             .ConfigureAwait(false);
-        try
-        {
-            return await SetMicCustomEqBandsAsync(levels, cancellationToken).ConfigureAwait(false);
-        }
-        catch
-        {
-            await TryRestoreMicEqPresetAsync(previousPreset).ConfigureAwait(false);
-            throw;
-        }
     }
 
     public async Task<IReadOnlyList<sbyte>> SetMicCustomEqBandsAsync(
         IReadOnlyList<sbyte> levels,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(levels);
-        if (levels.Count != RazerAwBleProtocol.CustomEqBandCount)
-        {
-            throw new ArgumentException(
-                $"Exactly {RazerAwBleProtocol.CustomEqBandCount} EQ bands are required.",
-                nameof(levels));
-        }
+        var request = RazerAwBleProtocol.CreateMicEqBandsRequest(levels);
 
         var previous = await ReadMicCustomEqBandsCoreAsync(_timeout, cancellationToken)
             .ConfigureAwait(false);
@@ -56,7 +42,7 @@ public sealed partial class RazerAwBleHeadsetService
         try
         {
             var acknowledgement = await _transport.ExchangeAsync(
-                RazerAwBleProtocol.CreateMicEqBandsRequest(levels),
+                request,
                 _timeout,
                 cancellationToken).ConfigureAwait(false);
             if (acknowledgement is null)
@@ -65,12 +51,11 @@ public sealed partial class RazerAwBleHeadsetService
                     "The headset did not acknowledge the custom mic EQ write.");
             }
 
-            if (!RazerAwBleProtocol.IsReplyForCommand(
-                    acknowledgement,
-                    RazerAwBleProtocol.MicCustomEqBandsSetCommand))
+            if (!RazerAwBleProtocol.TryParseWriteAck(
+                    acknowledgement, RazerAwBleProtocol.MicCustomEqBandsSetCommand, out var status) || status != 0)
             {
                 throw new InvalidDataException(
-                    "The headset returned an invalid custom mic EQ acknowledgement.");
+                    "The headset rejected the custom mic EQ write or returned an invalid acknowledgement.");
             }
 
             var actual = await ReadMicCustomEqBandsCoreAsync(_timeout, cancellationToken)
@@ -99,25 +84,65 @@ public sealed partial class RazerAwBleHeadsetService
         bool enabled,
         CancellationToken cancellationToken = default)
     {
-        var previousPreset = await ReadEqPresetAsync(cancellationToken).ConfigureAwait(false);
+        _ = RazerAwBleProtocol.CreateEqBandsRequest(levels);
         if (!enabled)
         {
+            var current = await ReadCustomEqBandsAsync(cancellationToken).ConfigureAwait(false);
             await SetEqPresetAsync(RazerAwBleProtocol.DefaultEqPreset, cancellationToken)
                 .ConfigureAwait(false);
-            return levels;
+            return current;
         }
 
-        await SetEqPresetAsync(RazerAwBleProtocol.CustomEqPreset, cancellationToken)
+        return await SetEqualizerAsync(RazerAwBleProtocol.CustomEqPreset, levels, false, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>Applies a preset and its saved custom bank together, restoring both on failure.</summary>
+    public async Task<IReadOnlyList<sbyte>> SetEqualizerAsync(
+        byte preset,
+        IReadOnlyList<sbyte> levels,
+        bool microphone,
+        CancellationToken cancellationToken = default)
+    {
+        if (!(microphone ? RazerAwBleProtocol.IsKnownMicEqPreset(preset) : RazerAwBleProtocol.IsKnownEqPreset(preset)))
+            throw new ArgumentOutOfRangeException(nameof(preset));
+        _ = microphone ? RazerAwBleProtocol.CreateMicEqBandsRequest(levels) : RazerAwBleProtocol.CreateEqBandsRequest(levels);
+        var desired = levels.ToArray();
+        var previousPreset = await ReadPreset(cancellationToken).ConfigureAwait(false);
+        var previousBands = await (microphone ? ReadMicCustomEqBandsAsync(cancellationToken) : ReadCustomEqBandsAsync(cancellationToken))
             .ConfigureAwait(false);
         try
         {
-            return await SetCustomEqBandsAsync(levels, cancellationToken).ConfigureAwait(false);
+            if (!previousBands.SequenceEqual(desired))
+            {
+                await SetPreset(RazerAwBleProtocol.CustomEqPreset, cancellationToken).ConfigureAwait(false);
+                await SetBands(desired, cancellationToken).ConfigureAwait(false);
+            }
+            await SetPreset(preset, cancellationToken).ConfigureAwait(false);
+            return desired;
         }
         catch
         {
-            await TryRestoreEqPresetAsync(previousPreset).ConfigureAwait(false);
+            try
+            {
+                try
+                {
+                    await SetPreset(RazerAwBleProtocol.CustomEqPreset, CancellationToken.None).ConfigureAwait(false);
+                    await SetBands(previousBands, CancellationToken.None).ConfigureAwait(false);
+                }
+                finally { await SetPreset(previousPreset, CancellationToken.None).ConfigureAwait(false); }
+            }
+            catch (Exception exception) when (IsExpected(exception))
+            {
+                _diagnostic?.Invoke($"aw ble restore {(microphone ? "mic " : "")}EQ failed: {exception.Message}");
+            }
             throw;
         }
+
+        Task<byte> ReadPreset(CancellationToken token) => microphone ? ReadMicEqPresetAsync(token) : ReadEqPresetAsync(token);
+        Task<byte> SetPreset(byte value, CancellationToken token) => microphone ? SetMicEqPresetAsync(value, token) : SetEqPresetAsync(value, token);
+        Task<IReadOnlyList<sbyte>> SetBands(IReadOnlyList<sbyte> value, CancellationToken token) =>
+            microphone ? SetMicCustomEqBandsAsync(value, token) : SetCustomEqBandsAsync(value, token);
     }
 
     private async Task<IReadOnlyList<sbyte>> ReadMicCustomEqBandsCoreAsync(
@@ -163,27 +188,4 @@ public sealed partial class RazerAwBleHeadsetService
         }
     }
 
-    private async Task TryRestoreEqPresetAsync(byte preset)
-    {
-        try
-        {
-            await SetEqPresetAsync(preset, CancellationToken.None).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (IsExpected(exception))
-        {
-            _diagnostic?.Invoke($"aw ble restore EQ preset failed: {exception.Message}");
-        }
-    }
-
-    private async Task TryRestoreMicEqPresetAsync(byte preset)
-    {
-        try
-        {
-            await SetMicEqPresetAsync(preset, CancellationToken.None).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (IsExpected(exception))
-        {
-            _diagnostic?.Invoke($"aw ble restore mic EQ preset failed: {exception.Message}");
-        }
-    }
 }

@@ -35,6 +35,7 @@ public sealed partial class RazerAwBleHeadsetViewModel
         _connect = connect ?? throw new ArgumentNullException(nameof(connect));
         _getProfile = getProfile;
         _saveProfile = saveProfile;
+        ShowKnownControls();
     }
 
     private string ProfileDeviceKey => "ble:" + _device.Id;
@@ -46,8 +47,23 @@ public sealed partial class RazerAwBleHeadsetViewModel
     {
         if (_disposed) return;
         await _sessionGate.WaitAsync(cancellationToken);
-        try { await ApplyPersistedProfileCoreAsync(powerSource, cancellationToken); }
-        finally { _sessionGate.Release(); }
+        try
+        {
+            if (_disposed || _service is null) return;
+            _isBusy = true;
+            _eqReadback.Invalidate();
+            NotifyBusy();
+            SetError(string.Empty);
+            OperationStatusText = string.Empty;
+            await ApplyPersistedProfileCoreAsync(powerSource, cancellationToken);
+            await LoadControlsAsync(cancellationToken);
+        }
+        finally
+        {
+            _isBusy = false;
+            NotifyBusy();
+            _sessionGate.Release();
+        }
     }
 
     private async Task ApplyPersistedProfileCoreAsync(
@@ -73,13 +89,17 @@ public sealed partial class RazerAwBleHeadsetViewModel
             DeviceCategory.Headset);
         var applier = new HeadsetPeripheralProfileApplier(
             (_, _) => Task.FromResult<RazerAwBleHeadsetService?>(_service));
-        await applier.ApplyAsync(
+        var result = await applier.ApplyAsync(
             new DeviceProfileApplyContext(
                 document,
                 descriptor,
                 powerSource,
                 ProfileResolver.Resolve(document, descriptor, powerSource)),
             cancellationToken);
+        if (result.Status == ProfileDeviceApplyStatus.Failed)
+            SetError(AppStrings.FormatText("AwBleHeadsetErrorWrite", string.Join("; ",
+                result.Items.Where(item => item.Status == ProfileSettingApplyStatus.Failed)
+                    .Select(item => $"{item.Key}: {item.Error}"))));
     }
 
     private async Task RunWriteAsync<T>(
@@ -99,8 +119,11 @@ public sealed partial class RazerAwBleHeadsetViewModel
         NotifyBusy();
         T? previous = default;
         var hasPrevious = false;
-        var appliedHardware = false;
+        var writeAttempted = false;
         var entered = false;
+        var document = _getProfile?.Invoke();
+        var profileName = document?.ActiveProfileName;
+        string? recoveryError = null;
         try
         {
             await _sessionGate.WaitAsync();
@@ -108,25 +131,20 @@ public sealed partial class RazerAwBleHeadsetViewModel
             if (_disposed || _service is null) return;
             if (persist is not null && readPrevious is not null)
             {
-                try
-                {
-                    previous = await readPrevious(CancellationToken.None);
-                    hasPrevious = true;
-                }
-                catch (Exception exception) when (IsExpected(exception))
-                {
-                    // The write can still succeed; only the rollback value is lost.
-                }
+                previous = await readPrevious(CancellationToken.None);
+                hasPrevious = true;
             }
 
+            writeAttempted = true;
             var result = await write(_service);
             apply(result);
-            appliedHardware = true;
-            if (persist is not null && !await persist(result, CancellationToken.None))
+            if (persist is not null &&
+                (!ReferenceEquals(document, _getProfile?.Invoke()) || document?.ActiveProfileName != profileName ||
+                 !await persist(result, CancellationToken.None)))
             {
                 await RollbackAsync();
                 OperationStatusText = string.Empty;
-                SetError(AppStrings.Text("RazerHidSettingProfileSaveFailed"));
+                ShowWriteError(AppStrings.Text("RazerHidSettingProfileSaveFailed"));
                 return;
             }
 
@@ -135,13 +153,20 @@ public sealed partial class RazerAwBleHeadsetViewModel
         }
         catch (Exception exception) when (IsExpected(exception))
         {
-            if (appliedHardware)
+            if (writeAttempted)
             {
                 await RollbackAsync();
             }
 
             OperationStatusText = string.Empty;
-            SetError(AppStrings.FormatText("AwBleHeadsetErrorWrite", exception.Message));
+            ShowWriteError(AppStrings.FormatText("AwBleHeadsetErrorWrite", exception.Message));
+        }
+        catch (OperationCanceledException)
+        {
+            if (writeAttempted) await RollbackAsync();
+            OperationStatusText = string.Empty;
+            if (recoveryError is not null) ShowWriteError(string.Empty);
+            throw;
         }
         finally
         {
@@ -164,9 +189,18 @@ public sealed partial class RazerAwBleHeadsetViewModel
             }
             catch (Exception exception) when (IsExpected(exception))
             {
-                // The original write or save error is the one the user must see.
+                recoveryError = exception.Message;
+                if (readPrevious is null) return;
+                try { apply(await readPrevious(CancellationToken.None)); }
+                catch (Exception readException) when (IsExpected(readException))
+                {
+                    recoveryError += "; " + readException.Message;
+                }
             }
         }
+
+        void ShowWriteError(string message) => SetError(recoveryError is null ? message :
+            message + "\n" + AppStrings.FormatText("AwBleHeadsetErrorWrite", recoveryError));
     }
 
     private Task<bool> PersistHeadsetAsync(
