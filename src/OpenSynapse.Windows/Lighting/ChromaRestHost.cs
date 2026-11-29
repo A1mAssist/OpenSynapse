@@ -250,7 +250,7 @@ internal sealed partial class ChromaRestHost : IAsyncDisposable
                     if (request is not null)
                     {
                         deadline.Token.ThrowIfCancellationRequested();
-                        await DispatchAsync(writer, request.Method, request.Path, request.Body).ConfigureAwait(false);
+                        await DispatchAsync(writer, request.Method, request.Path, request.Body, deadline.Token).ConfigureAwait(false);
                     }
                 }
                 catch (ChromaRestRequest.InvalidRequest exception)
@@ -267,8 +267,10 @@ internal sealed partial class ChromaRestHost : IAsyncDisposable
         }
     }
 
-    private async Task DispatchAsync(StreamWriter writer, string method, string rawPath, string body)
+    private async Task DispatchAsync(StreamWriter writer, string method, string rawPath, string body,
+        CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var path = rawPath.Split('?', 2)[0].TrimEnd('/');
         if (method.Equals("OPTIONS", StringComparison.OrdinalIgnoreCase))
         {
@@ -284,7 +286,7 @@ internal sealed partial class ChromaRestHost : IAsyncDisposable
         if (method.Equals("POST", StringComparison.OrdinalIgnoreCase) &&
             path.Equals("/razer/chromasdk", StringComparison.OrdinalIgnoreCase))
         {
-            await InitializeAsync(writer, body).ConfigureAwait(false);
+            await InitializeAsync(writer, body, cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -327,7 +329,7 @@ internal sealed partial class ChromaRestHost : IAsyncDisposable
              method.Equals("POST", StringComparison.OrdinalIgnoreCase)))
         {
             var createEffect = method.Equals("POST", StringComparison.OrdinalIgnoreCase);
-            var result = await ApplyEffectAsync(session, body, createEffect, target.Kind).ConfigureAwait(false);
+            var result = await ApplyEffectAsync(session, body, createEffect, target.Kind, cancellationToken).ConfigureAwait(false);
             await WriteResponseAsync(writer, 200, createEffect
                 ? new { result = result.Code, id = result.Id }
                 : new { result = result.Code }).ConfigureAwait(false);
@@ -342,7 +344,7 @@ internal sealed partial class ChromaRestHost : IAsyncDisposable
              method.Equals("POST", StringComparison.OrdinalIgnoreCase)))
         {
             var result = await ApplyEffectAsync(
-                session, body, createEffect: false, ChromaDeviceKind.Keyboard).ConfigureAwait(false);
+                session, body, createEffect: false, ChromaDeviceKind.Keyboard, cancellationToken).ConfigureAwait(false);
             await WriteResponseAsync(writer, 200, new { result = result.Code }).ConfigureAwait(false);
             return;
         }
@@ -351,7 +353,7 @@ internal sealed partial class ChromaRestHost : IAsyncDisposable
             var effectId = suffix.Length > deleteTarget.Name.Length + 1
                 ? suffix[(deleteTarget.Name.Length + 1)..]
                 : null;
-            var result = await ClearEffectAsync(session, effectId, deleteTarget.Kind).ConfigureAwait(false);
+            var result = await ClearEffectAsync(session, effectId, deleteTarget.Kind, cancellationToken).ConfigureAwait(false);
             await WriteResponseAsync(writer, 200, new { result }).ConfigureAwait(false);
             return;
         }
@@ -367,20 +369,20 @@ internal sealed partial class ChromaRestHost : IAsyncDisposable
                 await WriteResponseAsync(writer, 200, new { result = InvalidParameter }).ConfigureAwait(false);
                 return;
             }
-            var result = await ClearEffectAsync(session, effectId).ConfigureAwait(false);
+            var result = await ClearEffectAsync(session, effectId, cancellationToken: cancellationToken).ConfigureAwait(false);
             await WriteResponseAsync(writer, 200, new { result }).ConfigureAwait(false);
             return;
         }
         if (method.Equals("DELETE", StringComparison.OrdinalIgnoreCase) && string.IsNullOrEmpty(suffix))
         {
-            await RemoveSessionAsync(session).ConfigureAwait(false);
+            await RemoveSessionAsync(session, cancellationToken: cancellationToken).ConfigureAwait(false);
             await WriteResponseAsync(writer, 200, new { result = Success }).ConfigureAwait(false);
             return;
         }
         await WriteResponseAsync(writer, 404, new { result = InvalidParameter }).ConfigureAwait(false);
     }
 
-    private async Task InitializeAsync(StreamWriter writer, string body)
+    private async Task InitializeAsync(StreamWriter writer, string body, CancellationToken cancellationToken)
     {
         try
         {
@@ -406,6 +408,7 @@ internal sealed partial class ChromaRestHost : IAsyncDisposable
             var signalSweep = false;
             lock (_gate)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 stopping = _stop.IsCancellationRequested;
                 sourceLimit = !_knownSources.Contains(session.Title) && _knownSources.Count >= 128;
                 if (!stopping && !sourceLimit)
@@ -445,12 +448,14 @@ internal sealed partial class ChromaRestHost : IAsyncDisposable
         Session session,
         string body,
         bool createEffect,
-        ChromaDeviceKind kind)
+        ChromaDeviceKind kind,
+        CancellationToken cancellationToken)
     {
-        await _effectGate.WaitAsync(_stop.Token).ConfigureAwait(false);
+        await _effectGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return await ApplyEffectCoreAsync(session, body, createEffect, kind).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            return await ApplyEffectCoreAsync(session, body, createEffect, kind, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -462,13 +467,17 @@ internal sealed partial class ChromaRestHost : IAsyncDisposable
         Session session,
         string body,
         bool createEffect,
-        ChromaDeviceKind kind)
+        ChromaDeviceKind kind,
+        CancellationToken cancellationToken)
     {
         var claimedSession = false;
+        var cancelled = false;
+        var sharedApplyReturned = false;
+        var wasActive = false;
+        string? previousEffectId = null;
         string? effectId = null;
         try
         {
-            bool wasActive;
             lock (_gate)
             {
                 if (!_sessions.TryGetValue(session.Id, out var current) || !ReferenceEquals(current, session))
@@ -535,7 +544,9 @@ internal sealed partial class ChromaRestHost : IAsyncDisposable
                     return (ClientLimit, null);
                 }
 
+                cancellationToken.ThrowIfCancellationRequested();
                 wasActive = session.Active;
+                previousEffectId = session.ActiveEffectId;
                 session.Active = true;
                 session.LastHeartbeat = DateTimeOffset.UtcNow;
                 session.ApplyInProgress = true;
@@ -545,6 +556,7 @@ internal sealed partial class ChromaRestHost : IAsyncDisposable
             {
                 await _suspendLighting().ConfigureAwait(false);
             }
+            cancellationToken.ThrowIfCancellationRequested();
             if (createEffect)
             {
                 session.Effects[effectId!] = frame;
@@ -552,6 +564,7 @@ internal sealed partial class ChromaRestHost : IAsyncDisposable
 
             async Task<bool> ApplyFrameAsync(CancellationToken token)
             {
+                token.ThrowIfCancellationRequested();
                 var changed = frame.BladeFrame is null || _frameSource.Publish(frame.BladeFrame);
                 if (!changed) Interlocked.Increment(ref _framesSkipped);
                 var applied = false;
@@ -574,6 +587,7 @@ internal sealed partial class ChromaRestHost : IAsyncDisposable
                 }
                 if (_applyEffect is not null)
                 {
+                    token.ThrowIfCancellationRequested();
                     applied |= await _applyEffect(
                         frame.Kind, frame.ChromaFrame, frame.Rows, frame.Columns, token)
                         .ConfigureAwait(false);
@@ -582,9 +596,11 @@ internal sealed partial class ChromaRestHost : IAsyncDisposable
                 return applied;
             }
             var applied = _lightingSession is null
-                ? await ApplyFrameAsync(_stop.Token).ConfigureAwait(false)
+                ? await ApplyFrameAsync(cancellationToken).ConfigureAwait(false)
                 : await _lightingSession.ApplyAsync(
-                    ChromaLightingSource.Rest, ApplyFrameAsync, _stop.Token, (int)frame.Kind).ConfigureAwait(false);
+                    ChromaLightingSource.Rest, ApplyFrameAsync, cancellationToken, (int)frame.Kind).ConfigureAwait(false);
+            sharedApplyReturned = _lightingSession is not null;
+            cancellationToken.ThrowIfCancellationRequested();
             if (!applied)
             {
                 if (createEffect && effectId is not null)
@@ -604,42 +620,22 @@ internal sealed partial class ChromaRestHost : IAsyncDisposable
             session.ActiveEffectId = effectId;
             return (Success, effectId);
         }
-        catch (InvalidOperationException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            return (InvalidParameter, null);
+            cancelled = true;
+            // Cancellation before acquiring shared ownership leaves the previous frame intact.
+            RollbackEffect(preservePrevious: !sharedApplyReturned &&
+                _lightingSession?.IsOwnedBy(ChromaLightingSource.Rest) == true);
+            throw;
         }
-        catch (JsonException)
+        catch (Exception exception) when (exception is InvalidOperationException or JsonException or FormatException or OverflowException)
         {
-            return (InvalidParameter, null);
-        }
-        catch (FormatException)
-        {
-            return (InvalidParameter, null);
-        }
-        catch (OverflowException)
-        {
+            RollbackEffect();
             return (InvalidParameter, null);
         }
         catch (Exception) when (!_stop.IsCancellationRequested)
         {
-            if (createEffect && effectId is not null)
-            {
-                session.Effects.Remove(effectId);
-            }
-            if (claimedSession)
-            {
-                lock (_gate)
-                {
-                    if (_sessions.TryGetValue(session.Id, out var current) && ReferenceEquals(current, session))
-                    {
-                        session.Active = false;
-                        if (string.Equals(session.ActiveEffectId, effectId, StringComparison.OrdinalIgnoreCase))
-                        {
-                            session.ActiveEffectId = null;
-                        }
-                    }
-                }
-            }
+            RollbackEffect();
             return (DeviceNotConnected, null);
         }
         finally
@@ -654,9 +650,26 @@ internal sealed partial class ChromaRestHost : IAsyncDisposable
                         session.LastHeartbeat = DateTimeOffset.UtcNow;
                     }
                 }
-                if (_lightingSession is not null && !session.Active)
-                    await _lightingSession.ReleaseAsync(ChromaLightingSource.Rest).ConfigureAwait(false);
+                // Shared ownership cleans up cancellation under its own gate; a request
+                // cancelled while queued there must not queue again just to release nothing.
+                if (!session.Active && (!cancelled || _lightingSession is null || sharedApplyReturned))
+                    await ReleaseLightingAsync().ConfigureAwait(false);
                 SignalSessionSweep();
+            }
+        }
+
+        void RollbackEffect(bool preservePrevious = false)
+        {
+            if (createEffect && effectId is not null) session.Effects.Remove(effectId);
+            if (!claimedSession) return;
+            lock (_gate)
+            {
+                if (_sessions.TryGetValue(session.Id, out var current) && ReferenceEquals(current, session))
+                {
+                    session.Active = preservePrevious && wasActive;
+                    session.ActiveEffectId = session.Active ? previousEffectId : null;
+                    if (!session.Active) _frameSource.Clear();
+                }
             }
         }
     }
@@ -769,7 +782,7 @@ internal sealed partial class ChromaRestHost : IAsyncDisposable
                 {
                     try
                     {
-                        await RemoveSessionAsync(session, requireExpired: true).ConfigureAwait(false);
+                        await RemoveSessionAsync(session, requireExpired: true, _stop.Token).ConfigureAwait(false);
                     }
                     catch when (!_stop.IsCancellationRequested)
                     {
@@ -795,11 +808,13 @@ internal sealed partial class ChromaRestHost : IAsyncDisposable
         }
     }
 
-    private async Task RemoveSessionAsync(Session session, bool requireExpired = false)
+    private async Task RemoveSessionAsync(Session session, bool requireExpired = false,
+        CancellationToken cancellationToken = default)
     {
-        await _effectGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+        await _effectGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
             bool removed;
             bool wasActive;
             lock (_gate)
@@ -832,11 +847,13 @@ internal sealed partial class ChromaRestHost : IAsyncDisposable
     private async Task<int> ClearEffectAsync(
         Session session,
         string? effectId,
-        ChromaDeviceKind? endpointKind = null)
+        ChromaDeviceKind? endpointKind = null,
+        CancellationToken cancellationToken = default)
     {
-        await _effectGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+        await _effectGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
             bool removed;
             bool wasActive;
             var clearedKind = endpointKind ?? ChromaDeviceKind.Keyboard;
@@ -868,18 +885,17 @@ internal sealed partial class ChromaRestHost : IAsyncDisposable
                 session.ActiveEffectId = null;
                 _frameSource.Clear();
             }
-            if (_lightingSession is null && wasActive && clearedKind != ChromaDeviceKind.Keyboard && _applyEffect is not null)
+            try
             {
-                await _applyEffect(
-                    clearedKind,
-                    [default],
-                    1,
-                    1,
-                    CancellationToken.None).ConfigureAwait(false);
+                if (_lightingSession is null && wasActive && clearedKind != ChromaDeviceKind.Keyboard && _applyEffect is not null)
+                {
+                    await _applyEffect(clearedKind, [default], 1, 1, cancellationToken).ConfigureAwait(false);
+                }
             }
-            if (removed && wasActive && !HasActiveSession())
+            finally
             {
-                await ReleaseLightingAsync().ConfigureAwait(false);
+                if (removed && wasActive && !HasActiveSession())
+                    await ReleaseLightingAsync().ConfigureAwait(false);
             }
         }
         finally

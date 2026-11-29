@@ -32,6 +32,8 @@ internal static class RawInputRouter
 {
     internal readonly record struct HidUsage(ushort Page, ushort Usage);
     private const uint WmInput = 0x00FF;
+    private const uint WmInputDeviceChange = 0x00FE;
+    private const int GidcRemoval = 2;
     private const uint WmQuit = 0x0012;
     private const uint RidInput = 0x10000003;
     private const uint RidiDeviceName = 0x20000007;
@@ -41,6 +43,7 @@ internal static class RawInputRouter
     private const uint RidevInputSink = 0x00000100;
     private const uint RidevRemove = 0x00000001;
     private const uint RidevPageOnly = 0x00000020;
+    private const uint RidevDevNotify = 0x00002000;
     private const ushort RiMouseMoveAbsolute = 0x0001;
     private const int StartTimeoutMilliseconds = 10_000;
     private static readonly nint MessageOnlyWindow = new(-3);
@@ -55,8 +58,8 @@ internal static class RawInputRouter
 
     internal static RawInputDevice[] CreateRegistration(nint target, bool removing) =>
     [
-        new() { UsagePage = 0x01, Flags = removing ? RidevRemove | RidevPageOnly : RidevInputSink | RidevPageOnly, Target = removing ? 0 : target },
-        new() { UsagePage = 0x0C, Flags = removing ? RidevRemove | RidevPageOnly : RidevInputSink | RidevPageOnly, Target = removing ? 0 : target },
+        new() { UsagePage = 0x01, Flags = removing ? RidevRemove | RidevPageOnly : RidevInputSink | RidevPageOnly | RidevDevNotify, Target = removing ? 0 : target },
+        new() { UsagePage = 0x0C, Flags = removing ? RidevRemove | RidevPageOnly : RidevInputSink | RidevPageOnly | RidevDevNotify, Target = removing ? 0 : target },
     ];
 
     [StructLayout(LayoutKind.Sequential)]
@@ -286,6 +289,7 @@ internal static class RawInputRouter
                 }
 
                 _hid.ReleaseAll();
+                _devicePaths.Clear();
             }
         }
 
@@ -310,7 +314,7 @@ internal static class RawInputRouter
                 {
                     UsagePage = usage.Page,
                     Usage = usage.Usage,
-                    Flags = removing ? RidevRemove : RidevInputSink,
+                    Flags = removing ? RidevRemove : RidevInputSink | RidevDevNotify,
                     Target = removing ? 0 : _window,
                 }).ToArray();
                 if (!RegisterRawInputDevices(devices, checked((uint)devices.Length), checked((uint)Marshal.SizeOf<RawInputDevice>())))
@@ -322,6 +326,12 @@ internal static class RawInputRouter
 
         private nint WindowProcedure(nint window, uint message, nint wParam, nint lParam)
         {
+            if (message == WmInputDeviceChange && wParam == GidcRemoval)
+            {
+                _devicePaths.Remove(lParam);
+                _hid.ReleaseDevice(lParam);
+                return 0;
+            }
             if (message == WmInput)
             {
                 try

@@ -280,9 +280,11 @@ public static class ChromaFileAnimationParser
 
 internal static class ChromaFileAnimationStore
 {
+    internal const int CacheLimit = 8;
     private static readonly object Gate = new();
     private static readonly Dictionary<string, CacheEntry> Cache =
         new(StringComparer.OrdinalIgnoreCase);
+    private static long _access;
     private static string _rootDirectory = AppDataPaths.Combine("lighting");
 
     internal static string RootDirectory
@@ -316,7 +318,7 @@ internal static class ChromaFileAnimationStore
         var animation = ChromaFileAnimationParser.Parse(content, fileName, info.LastWriteTimeUtc);
         lock (Gate)
         {
-            Cache[fileName] = new CacheEntry(info.Length, info.LastWriteTimeUtc, animation);
+            CacheAnimation(info, animation);
         }
         return animation;
     }
@@ -336,6 +338,7 @@ internal static class ChromaFileAnimationStore
             var info = new FileInfo(path);
             if (!info.Exists || info.Length > ChromaFileAnimationParser.MaximumFileSizeBytes)
             {
+                lock (Gate) Cache.Remove(fileName);
                 return false;
             }
 
@@ -345,6 +348,7 @@ internal static class ChromaFileAnimationStore
                     entry.Length == info.Length &&
                     entry.LastWriteTimeUtc == info.LastWriteTimeUtc)
                 {
+                    Cache[fileName] = entry with { LastAccess = ++_access };
                     animation = entry.Animation;
                     return true;
                 }
@@ -353,7 +357,7 @@ internal static class ChromaFileAnimationStore
             var parsed = ChromaFileAnimationParser.ParseFile(path, fileName);
             lock (Gate)
             {
-                Cache[fileName] = new CacheEntry(info.Length, info.LastWriteTimeUtc, parsed);
+                CacheAnimation(info, parsed);
             }
             animation = parsed;
             return true;
@@ -361,12 +365,20 @@ internal static class ChromaFileAnimationStore
         catch (Exception exception) when (
             exception is IOException or InvalidDataException or UnauthorizedAccessException)
         {
+            lock (Gate) Cache.Remove(fileName);
             return false;
         }
+    }
+
+    private static void CacheAnimation(FileInfo info, ChromaFileAnimation animation)
+    {
+        Cache[animation.FileName] = new CacheEntry(info.Length, info.LastWriteTimeUtc, animation, ++_access);
+        if (Cache.Count > CacheLimit) Cache.Remove(Cache.MinBy(pair => pair.Value.LastAccess).Key);
     }
 
     private sealed record CacheEntry(
         long Length,
         DateTime LastWriteTimeUtc,
-        ChromaFileAnimation Animation);
+        ChromaFileAnimation Animation,
+        long LastAccess);
 }

@@ -18,6 +18,7 @@ internal sealed class ChromaLightingSession(
     private readonly Dictionary<int, Func<CancellationToken, Task<bool>>> _latestFrames = [];
 
     internal bool IsActive => Volatile.Read(ref _owner) != 0;
+    internal bool IsOwnedBy(ChromaLightingSource source) => Volatile.Read(ref _owner) == (int)source;
     internal bool HasPendingRestore => _restorePending;
 
     internal async Task<bool> ApplyAsync(
@@ -29,6 +30,7 @@ internal sealed class ChromaLightingSession(
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (!enabled()) return true;
             if (!HasTargets(channel))
             {
@@ -61,8 +63,16 @@ internal sealed class ChromaLightingSession(
                 }
                 _needsTakeover = false;
             }
+            cancellationToken.ThrowIfCancellationRequested();
             _latestFrames[channel] = apply;
-            return await apply(cancellationToken).ConfigureAwait(false);
+            var applied = await apply(cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            return applied;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            if (_owner == (int)source) await ReleaseCoreAsync().ConfigureAwait(false);
+            throw;
         }
         finally { _gate.Release(); }
     }

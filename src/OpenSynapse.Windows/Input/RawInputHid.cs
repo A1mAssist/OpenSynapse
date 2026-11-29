@@ -27,14 +27,7 @@ internal sealed class RawInputHid
             return cached;
         }
 
-        if (cached != default)
-        {
-            if (cached.Preparsed.IsAllocated)
-            {
-                cached.Preparsed.Free();
-            }
-            _devices.Remove(device);
-        }
+        ReleaseDevice(device);
 
         var info = new RidDeviceInfo
         {
@@ -129,6 +122,12 @@ internal sealed class RawInputHid
             }
         }
         return buttons.Count == 0 ? [] : buttons.ToArray();
+    }
+
+    internal void ReleaseDevice(nint device)
+    {
+        if (_devices.Remove(device, out var info) && info.Preparsed.IsAllocated)
+            info.Preparsed.Free();
     }
 
     internal void ReleaseAll()
