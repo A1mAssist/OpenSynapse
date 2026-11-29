@@ -14,6 +14,7 @@ public sealed partial class RazerHidDeviceViewModel
     private string? _mappingMacroSignature;
 
     private RazerHidMappingViewModel? _mapping;
+    private readonly Func<RazerHidMappingViewModel?>? _mappingFactory;
 
     public Func<string, MacroInput, MacroTriggerMode, MacroPlaybackMode, int, bool,
         MacroSoftwareBinding?, CancellationToken, Task<string?>>? SoftwareMacroBinder { get; set; }
@@ -39,6 +40,21 @@ public sealed partial class RazerHidDeviceViewModel
     public RazerHidMappingViewModel Mapping => _mapping ??= CreateMapping();
 
     private RazerHidMappingViewModel CreateMapping()
+    {
+        var mapping = _mappingFactory?.Invoke() ?? CreateDefaultMapping();
+        mapping.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(RazerHidMappingViewModel.ReadErrorText))
+            {
+                OnPropertyChanged(nameof(StatusText));
+                OnPropertyChanged(nameof(ProtocolAvailableCount));
+                OnPropertyChanged(nameof(ProtocolDetails));
+            }
+        };
+        return mapping;
+    }
+
+    private RazerHidMappingViewModel CreateDefaultMapping()
     {
         var mapping = new RazerHidMappingViewModel(
             new RazerHidMappingTransport(_service, Connection),
@@ -75,15 +91,6 @@ public sealed partial class RazerHidDeviceViewModel
                 ? []
                 : SystemMacroCatalog.Bindings(_getActiveProfile().SystemMacros))
         { DeviceInstanceId = Connection.InstanceId };
-        mapping.PropertyChanged += (_, args) =>
-        {
-            if (args.PropertyName == nameof(RazerHidMappingViewModel.ReadErrorText))
-            {
-                OnPropertyChanged(nameof(StatusText));
-                OnPropertyChanged(nameof(ProtocolAvailableCount));
-                OnPropertyChanged(nameof(ProtocolDetails));
-            }
-        };
         return mapping;
     }
 

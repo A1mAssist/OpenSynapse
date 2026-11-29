@@ -9,7 +9,6 @@ public sealed partial class DevicesPage : UserControl
 
     private void InitializeMouseAutoApply()
     {
-        InitializeViperAutoApply();
         AttachHid(HidChromaFrameRateAutoApply, device => device.PrepareChromaFrameRateAutoApply(Host?.LifetimeToken ?? default));
         AttachHid(HidPollingAutoApply, device => device.PreparePollingAutoApply(Lifetime));
         AttachHid(HidDpiAutoApply, device => device.PrepareDpiAutoApply(Lifetime));

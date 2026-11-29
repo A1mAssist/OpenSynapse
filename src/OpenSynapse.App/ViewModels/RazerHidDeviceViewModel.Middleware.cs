@@ -139,7 +139,9 @@ public sealed partial class RazerHidDeviceViewModel
     public bool CanWriteIndicatorLedV2 => CanUse(RazerHidBackendCapability.IndicatorLedConfigurationV2Write) && !IsIndicatorLedV2Busy;
 
     public Visibility BatteryCurveVisibility =>
-        VisibleWhen(Has(RazerHidBackendCapability.BatteryDischargeCurveRead));
+        VisibleWhen(HasAny(
+            RazerHidBackendCapability.BatteryDischargeCurveRead,
+            RazerHidBackendCapability.BatteryDischargeCurveWrite));
     public Visibility BatteryCurveWriteVisibility => VisibleWhen(Has(RazerHidBackendCapability.BatteryDischargeCurveWrite));
     public IReadOnlyList<string> BatteryCurveOptions => [
         AppStrings.Text("Text_RazerHidBatteryAlkaline"),

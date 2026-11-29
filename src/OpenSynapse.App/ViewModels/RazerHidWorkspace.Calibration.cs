@@ -1,5 +1,6 @@
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Devices;
+using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.App.ViewModels;
 
@@ -23,6 +24,12 @@ public sealed partial class RazerHidWorkspace
         foreach (var connection in ready)
         {
             var key = ConnectionKey(connection);
+            if (connection.Definition.ProductId == ViperProduct184Protocol.ProductId)
+            {
+                // The Viper page saved its calibration under "viper:"; adopt it once.
+                RazerSurfaceCalibrationStore.Shared.MigrateLegacyIdentity(
+                    RazerHidDeviceViewModel.CalibrationIdentity(connection), "viper:");
+            }
             if (RazerSurfaceCalibrationSession.IsActive(connection.InstanceId) ||
                 RazerSurfaceCalibrationOperations.IsBusy(RazerHidDeviceViewModel.CalibrationIdentity(connection))) continue;
             if (!verifySavedWireless && (_calibrationConnections.Contains(key) || _deviceService.IsCalibrationLinkDown(connection))) continue;

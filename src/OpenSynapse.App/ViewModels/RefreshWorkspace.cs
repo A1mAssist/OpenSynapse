@@ -37,7 +37,6 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
     private readonly FanWorkspace _fan;
     private readonly LightingWorkspace _lighting;
     private readonly RazerHidWorkspace _razerHid;
-    private readonly ViperWorkspace _viper;
     private readonly TelemetryWorkspace _telemetry;
     private readonly ProfilesWorkspace _profiles;
     private readonly FirmwareWorkspace _firmware;
@@ -60,6 +59,8 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
     internal Func<bool, IReadOnlyCollection<string>?, Task>? SetRuleLighting { get; set; }
     internal Func<bool>? IsRuleLightingActive { get; set; }
     internal Action? ResetRuleLightingOverride { get; set; }
+    /// <summary>Applies the profile's Product 184 button table before the shared RazerHid pass.</summary>
+    internal Func<DeviceDescriptor?, PowerSourceKind, CancellationToken, Task<string?>>? ApplyViperMapping { get; set; }
 
     /// <summary>Set while the Lighting Studio output pump owns the devices.</summary>
     internal Func<bool>? StudioLightingActive { get; set; }
@@ -104,7 +105,6 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         FanWorkspace fan,
         LightingWorkspace lighting,
         RazerHidWorkspace razerHid,
-        ViperWorkspace viper,
         TelemetryWorkspace telemetry,
         ProfilesWorkspace profiles,
         FirmwareWorkspace firmware,
@@ -148,7 +148,6 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         _fan = fan;
         _lighting = lighting;
         _razerHid = razerHid;
-        _viper = viper;
         _telemetry = telemetry;
         _profiles = profiles;
         _firmware = firmware;
@@ -353,8 +352,6 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
             }
             var live = await _deviceTelemetryReader.ReadLiveAsync(PeripheralDescriptors, cancellationToken);
             _blade.ApplyLiveTelemetry(live);
-            _viper.ApplyLiveTelemetry(live);
-            await _viper.RefreshCalibrationAsync(cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -429,22 +426,16 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
                 ? null
                 : snapshot.Devices.FirstOrDefault(device =>
                     DeviceProtocolFamilies.IsBlade(device.ProtocolFamily));
-            var viper = snapshot.Devices.FirstOrDefault(device => device.ProtocolFamily == DeviceProtocolFamilies.Viper);
             if (!_liteMode)
             {
                 await _blade.RefreshCoolingPadPresenceAsync(cancellationToken);
                 _blade.UpdateDevice(blade, FormatDeviceStatus(blade));
                 _blade.SetSerial(await _readSerialAsync(blade, cancellationToken));
             }
-            _viper.SetDevice(
-                viper,
-                await _readSerialAsync(viper, cancellationToken),
-                FormatDeviceStatus(viper));
 
             var telemetry = await _deviceTelemetryReader.ReadAsync(PeripheralDescriptors, cancellationToken);
             _lastTelemetry = telemetry;
             _applyDeviceTelemetry(telemetry);
-            await _viper.RefreshCalibrationAsync(cancellationToken);
             // The pre-read only has the previous snapshot; this reading came with the
             // devices just queried, so a transient mismatch must not survive the pass.
             powerState = PowerSourceResolver.Resolve(
@@ -493,10 +484,8 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
                 _blade.RefreshPerformanceEditor();
                 _blade.RefreshLogoEditor();
             }
-            var viperPresent = viper is not null;
-            // The Viper mapping channel can answer while battery/DPI telemetry is asleep.
-            // Presence decides whether its page and mapping editor stay reachable.
-            var viperAvailable = viperPresent;
+            var viper = snapshot.Devices.FirstOrDefault(device =>
+                device.ProtocolFamily == DeviceProtocolFamilies.Viper);
             var bladeProfileBlocked = profileApply?.Errors.Any(error =>
                 error.StartsWith("Blade", StringComparison.OrdinalIgnoreCase)) == true;
             var fanApply = _liteMode
@@ -506,8 +495,9 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
                         await _fan.StopAsync("profile-error"),
                         Changed: true)
                     : await _fan.ApplyProfileAsync(blade, powerState, cancellationToken, writeStoredTarget: false);
-            var viperMappingError = await _viper.ApplyProfileMappingAsync(
-                viperAvailable ? viper : null, powerState, cancellationToken);
+            var viperMappingError = ApplyViperMapping is { } applyViperMapping
+                ? await applyViperMapping(viper, powerState, cancellationToken)
+                : null;
             var lightingError = _liteMode
                 ? null
                 : await _lighting.ApplyLoadedProfileAsync(blade, powerState, cancellationToken);
@@ -517,10 +507,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
                 _lastTelemetry = telemetry;
                 _applyDeviceTelemetry(telemetry);
             }
-            var profileOperationErrors = profileApply?.Errors
-                .Where(error => viperPresent ||
-                    !error.StartsWith("Viper", StringComparison.OrdinalIgnoreCase))
-                .ToArray() ?? [];
+            var profileOperationErrors = profileApply?.Errors.ToArray() ?? [];
             var profileOperationError = profileOperationErrors.Length == 0
                 ? string.Empty
                 : AppStrings.FormatText("ProfileApplyError",
@@ -530,25 +517,16 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
                 new[]
                 {
                     profileOperationError,
-                    viperAvailable ? viperMappingError : null,
+                    viperMappingError,
                 }.Where(error => !string.IsNullOrWhiteSpace(error))));
-            _viper.SetVisibility(viperAvailable);
-            if (!viperAvailable)
-            {
-                _viper.ResetTelemetry();
-            }
             _refreshDeviceSelector();
             PopulateDeviceRows(snapshot.Devices, telemetry);
 
-            var errors = telemetry.Errors
-                .Where(error => viperPresent ||
-                    !error.StartsWith("Mouse", StringComparison.OrdinalIgnoreCase))
-                .ToList();
+            var errors = telemetry.Errors.ToList();
             errors.AddRange(profileOutputErrors);
             if (profileApply is { Errors.Count: > 0 })
             {
                 errors.AddRange(profileApply.Errors
-                    .Where(error => viperPresent || !error.StartsWith("Viper", StringComparison.OrdinalIgnoreCase))
                     .Select(error => AppStrings.FormatText("ProfileApplyError", error)));
             }
             if (!string.IsNullOrWhiteSpace(lightingError))
@@ -559,7 +537,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
             {
                 errors.Add(AppStrings.FormatText("FanControlError", fanApply.Error));
             }
-            if (!string.IsNullOrWhiteSpace(viperMappingError) && viperAvailable)
+            if (!string.IsNullOrWhiteSpace(viperMappingError))
             {
                 errors.Add(viperMappingError);
             }
@@ -601,10 +579,8 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         {
             var hadBlade = ActiveDescriptors.Any(device => DeviceProtocolFamilies.IsBlade(device.ProtocolFamily));
             _profiles.ApplicationFinished([exception.Message], hasDevices: true);
-            var hadViper = ActiveDescriptors.Any(device => device.ProtocolFamily == DeviceProtocolFamilies.Viper);
             // Keep last descriptors so a transient query failure cannot blank device pages.
             _resetBlackShark();
-            _viper.SetUnavailable(hadViper);
             _refreshDeviceSelector();
             if (!_liteMode)
             {

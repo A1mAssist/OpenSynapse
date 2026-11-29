@@ -123,6 +123,9 @@ internal static partial class RazerHidMouseProtocol
         var effectiveStorage = storage
             ?? device.GetFixedArgumentOrNull("razer_chroma_misc_set_dpi_stages", 0)
             ?? RazerHidStandardProtocol.VariableStore;
+        // 00B8 numbers stage records from zero and leaves the two trailing bytes at
+        // zero; its own builder does the same.
+        var viper = device.ProductId == ViperProduct184Protocol.ProductId;
         var arguments = new byte[3 + (state.Stages.Count * 7)];
         arguments[0] = effectiveStorage;
         arguments[1] = state.ActiveStage;
@@ -133,13 +136,13 @@ internal static partial class RazerHidMouseProtocol
             ValidateDpi(device, stage.X, nameof(state));
             ValidateDpi(device, stage.Y, nameof(state));
             var offset = 3 + (index * 7);
-            arguments[offset] = stage.Number;
+            arguments[offset] = viper ? checked((byte)(stage.Number - 1)) : stage.Number;
             arguments[offset + 1] = High(stage.X);
             arguments[offset + 2] = Low(stage.X);
             arguments[offset + 3] = High(stage.Y);
             arguments[offset + 4] = Low(stage.Y);
-            arguments[offset + 5] = High(stage.Z);
-            arguments[offset + 6] = Low(stage.Z);
+            arguments[offset + 5] = viper ? (byte)0 : High(stage.Z);
+            arguments[offset + 6] = viper ? (byte)0 : Low(stage.Z);
         }
         return RazerHidStandardProtocol.Create(device,
             "razer_chroma_misc_set_dpi_stages",

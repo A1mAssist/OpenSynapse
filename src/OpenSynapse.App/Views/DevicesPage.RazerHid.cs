@@ -14,7 +14,7 @@ public sealed partial class DevicesPage : UserControl
     private void OpenBladeFanCurveWindowClick(object sender, RoutedEventArgs e) =>
         Host.OpenBladeFanCurveWindow();
 
-    private void DeviceCardClick(object sender, RoutedEventArgs e)
+    private async void DeviceCardClick(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: DeviceRowViewModel row })
         {
@@ -27,8 +27,19 @@ public sealed partial class DevicesPage : UserControl
         }
         else if (StringComparer.Ordinal.Equals(row.ProtocolFamily, DeviceProtocolFamilies.Viper))
         {
-            SelectDevice("viper");
+            await OpenViperAsRazerHidAsync(row.ProductId);
         }
+    }
+
+    private async Task OpenViperAsRazerHidAsync(ushort productId)
+    {
+        var row = ViewModel.RazerHid.Devices.FirstOrDefault(candidate =>
+            candidate.Connection.Definition.ProductId == productId);
+        if (row is null) return;
+        SelectDevice("razer-hid");
+        await ViewModel.RazerHid.SelectDeviceAsync(row, Lifetime);
+        await SyncChromaLightingAsync();
+        UpdateDeviceSelector("razer-hid");
     }
 
     private async void RazerHidDeviceSelectorClick(object sender, RoutedEventArgs e)
@@ -161,7 +172,7 @@ public sealed partial class DevicesPage : UserControl
                 break;
             case DeviceRowViewModel row
                 when StringComparer.Ordinal.Equals(row.ProtocolFamily, DeviceProtocolFamilies.Viper):
-                SelectDevice("viper");
+                await OpenViperAsRazerHidAsync(row.ProductId);
                 break;
             case PhilipsHueViewModel:
                 SelectDevice("hue");

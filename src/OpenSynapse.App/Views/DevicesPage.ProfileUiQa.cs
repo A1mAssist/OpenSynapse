@@ -14,15 +14,13 @@ public sealed partial class DevicesPage
     {
         var page = new DevicesPage { DataContext = model };
         var original = model.Profiles.Snapshot();
-        page.ViperDevicePanel.Visibility = Visibility.Visible;
         void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs args) =>
             page.OnViewModelPropertyChanged(args.PropertyName);
         model.Profiles.PropertyChanged += Changed;
         try
         {
             foreach (var (panel, control) in new[] { (page.RazerHidDevicePanel, page.HidDpiAutoApply),
-                (page.RazerHidDevicePanel, page.HidDpiStagesAutoApply), (page.ViperDevicePanel, page.ViperDpiAutoApply),
-                (page.ViperDevicePanel, page.ViperDpiStagesAutoApply), (page.BlePanel, page.BleDpiAutoApply),
+                (page.RazerHidDevicePanel, page.HidDpiStagesAutoApply), (page.BlePanel, page.BleDpiAutoApply),
                 (page.BlePanel, page.BleDpiStagesAutoApply) })
             {
                 if (!panel.Children.OfType<FrameworkElement>().Any(card =>

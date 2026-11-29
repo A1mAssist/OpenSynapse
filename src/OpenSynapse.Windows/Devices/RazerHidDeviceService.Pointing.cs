@@ -241,9 +241,13 @@ public sealed partial class RazerHidDeviceService
     /// The live DPI belongs to the active onboard profile. The manifest's 00 is the
     /// middleware buffer default, not a fixed argument: Synapse overwrites the first
     /// byte with the profile id, so the shared profile resolver is the right source.
+    /// The Viper firmware is the exception: its live-DPI command is pinned to profile 0
+    /// while its stage table lives in the single onboard profile.
     /// </summary>
     private Task<byte> ResolveDpiStorageAsync(
         RazerHidDeviceConnection connection,
         CancellationToken cancellationToken) =>
-        ResolveActiveProfileIdAsync(connection, cancellationToken);
+        connection.Definition.ProductId == ViperProduct184Protocol.ProductId
+            ? Task.FromResult<byte>(0)
+            : ResolveActiveProfileIdAsync(connection, cancellationToken);
 }

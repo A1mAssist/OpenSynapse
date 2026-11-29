@@ -240,7 +240,6 @@ public partial class App
             status.Text = writes == before + 1 && confirmedNormalization.On == desired
                 ? "PASS queued edit after unload" : "FAIL queued edit after unload";
         });
-        Button("QaViperVerify", "验证鼠标写入", async () => status.Text = await ViperAutoApplyQa.VerifyAsync());
         Button("QaKeyboardVerify", "验证键盘写入", async () => status.Text = await RazerKeyboardViewModel.VerifyAutoApplyAsync());
         Button("QaAnalogKeyboardVerify", "验证模拟轴选区", async () =>
         {
@@ -336,12 +335,6 @@ public partial class App
             SettingAutoApply.Attach(game, queue, () => vm.KeyboardAutoApplyContext, () => vm.PrepareGameModeAutoApply(CancellationToken.None));
             SettingAutoApply.Attach(polling, queue, () => vm.KeyboardAutoApplyContext, () => vm.PreparePollingAutoApply(CancellationToken.None));
             SettingAutoApply.Attach(brightness, queue, () => vm.KeyboardAutoApplyContext, () => vm.PrepareBrightnessAutoApply(CancellationToken.None));
-            return Task.CompletedTask;
-        });
-        Button("QaViperPreview", "鼠标面板预览", () =>
-        {
-            root.Children.Clear();
-            root.Children.Add(new ViperAutoApplyQa().CreatePreview());
             return Task.CompletedTask;
         });
         Button("QaChromaOverridePreview", "联动开关预览", () =>

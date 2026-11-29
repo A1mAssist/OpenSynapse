@@ -17,7 +17,6 @@ public sealed partial class DevicesPage : UserControl
     internal bool IsBladePanelVisible => BladeDevicePanel.Visibility == Visibility.Visible;
     internal void ProfileShortcutsChanged(string? property) => ProfileShortcuts.OnViewModelPropertyChanged(property);
     private void ManageProfilesClick(object sender, RoutedEventArgs e) => Host.RequestNavigation("profiles");
-    internal FrameworkElement ViperAnchor => ViperPollingRateCombo;
     internal FrameworkElement IntroductionDeviceAnchor =>
         CurrentDeviceRoute() switch
         {
@@ -27,7 +26,6 @@ public sealed partial class DevicesPage : UserControl
             "razer-hid" => RazerHidControlsGrid.Visibility == Visibility.Visible
                 ? RazerHidControlsGrid
                 : RazerHidDevicePanel,
-            "viper" => ViperPollingRateCard,
             "blade" => BladeIntroductionAnchor,
             _ => DeviceEmptyStateText,
         };
@@ -56,10 +54,10 @@ public sealed partial class DevicesPage : UserControl
     private void InitializeDeviceSections()
     {
         if (_deviceSections.Count > 0) return;
-        foreach (var panel in new[] { RazerHidDevicePanel, KeyboardPanel, BladeDevicePanel, ViperDevicePanel, BlePanel, GamepadPanel })
+        foreach (var panel in new[] { RazerHidDevicePanel, KeyboardPanel, BladeDevicePanel, BlePanel, GamepadPanel })
         {
             var sections = new PageSections(panel,
-                panel == RazerHidDevicePanel || panel == ViperDevicePanel || panel == BlePanel
+                panel == RazerHidDevicePanel || panel == BlePanel
                     ? "DeviceGroupDpi" : "DeviceGroupPerformance");
             _deviceSections[panel] = sections;
             if (panel == BladeDevicePanel)
@@ -139,7 +137,6 @@ public sealed partial class DevicesPage : UserControl
         if (Visibility != Visibility.Visible && DataContext is MainViewModel hiddenModel)
         {
             _ = hiddenModel.RazerHid.SelectedDevice?.CancelSurfaceCalibrationAsync();
-            _ = hiddenModel.Viper.CancelCalibrationAsync();
         }
         if (Visibility != Visibility.Visible) _restoreHeadsetPanel = false;
         if (Visibility != Visibility.Visible || Host is null ||
@@ -211,12 +208,6 @@ public sealed partial class DevicesPage : UserControl
             // Without a Blade descriptor, stay on the overview instead of jumping to another device.
             device = "none";
         }
-        if (device == "viper" &&
-            !ViewModel.CurrentDeviceDescriptors.Any(item =>
-                StringComparer.Ordinal.Equals(item.ProtocolFamily, DeviceProtocolFamilies.Viper)))
-        {
-            device = "none";
-        }
         if (device == "coolingpad" && !ViewModel.CoolingPad.IsConnected)
         {
             device = "none";
@@ -235,8 +226,6 @@ public sealed partial class DevicesPage : UserControl
         {
             ArrangeBladeAuxCards();
         }
-        ViperDevicePanel.Visibility = device == "viper" ? Visibility.Visible : Visibility.Collapsed;
-        if (device != "viper") _ = ViewModel.Viper.CancelCalibrationAsync();
         if (device != "razer-hid") _ = ViewModel.RazerHid.SelectedDevice?.CancelSurfaceCalibrationAsync();
         RazerHidDevicePanel.Visibility = device == "razer-hid" ? Visibility.Visible : Visibility.Collapsed;
         RazerHidKrakenPanel.Visibility = device == "kraken" ? Visibility.Visible : Visibility.Collapsed;
@@ -255,11 +244,6 @@ public sealed partial class DevicesPage : UserControl
         KiyoPanel.Visibility = device == "kiyo" ? Visibility.Visible : Visibility.Collapsed;
         HuePanel.Visibility = device == "hue" ? Visibility.Visible : Visibility.Collapsed;
         UpdateDeviceSelector(device);
-        if (device == "viper")
-        {
-            _ = ViewModel.Viper.Mapping.EnsureLoadedAsync(Lifetime);
-            _ = ViewModel.Viper.Calibration?.EnsureLoadedAsync(Lifetime);
-        }
         if (device == "blade")
         {
             RefreshDedicatedGpuMode();
@@ -275,7 +259,6 @@ public sealed partial class DevicesPage : UserControl
             var isSelected = item.Kind switch
             {
                 DeviceSelectorItemKind.Blade => device == "blade",
-                DeviceSelectorItemKind.Viper => device == "viper",
                 DeviceSelectorItemKind.RazerHid => device == "razer-hid" &&
                     item.Source is RazerHidDeviceRowViewModel row &&
                     StringComparer.OrdinalIgnoreCase.Equals(row.Connection.InstanceId, ViewModel.RazerHid.SelectedDevice?.InstanceId),
@@ -338,7 +321,6 @@ public sealed partial class DevicesPage : UserControl
         AwBleHeadsetPanel.Visibility == Visibility.Visible ? "awbleheadset" :
         ApBleHeadsetPanel.Visibility == Visibility.Visible ? "apbleheadset" :
         HuePanel.Visibility == Visibility.Visible ? "hue" :
-        ViperDevicePanel.Visibility == Visibility.Visible ? "viper" :
         BladeDevicePanel.Visibility == Visibility.Visible ? "blade" :
         string.Empty;
 
@@ -377,12 +359,6 @@ public sealed partial class DevicesPage : UserControl
             ViewModel.Blade.GpuModeState is { } gpuModeState)
         {
             DispatcherQueue.TryEnqueue(() => ApplyGpuModeState(gpuModeState));
-        }
-        if (propertyName == nameof(ViperWorkspace.DeviceVisibility) &&
-            ViewModel.Viper.DeviceVisibility != Visibility.Visible &&
-            ViperDevicePanel.Visibility == Visibility.Visible)
-        {
-            DispatcherQueue.TryEnqueue(() => SelectDevice("blade"));
         }
         if (propertyName == nameof(MainViewModel.DeviceSelectorItems))
         {
@@ -535,7 +511,6 @@ public sealed partial class DevicesPage : UserControl
         var statusPath = CurrentDeviceRoute() switch
         {
             "blade" => "Blade.ProtocolText",
-            "viper" => "Viper.ProtocolText",
             "hue" => "Hue.DeviceStatusText",
             "razer-hid" => "RazerHid.SelectedDevice.StatusText",
             "kraken" => "RazerHid.SelectedKraken.StatusText",

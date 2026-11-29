@@ -145,7 +145,6 @@ public sealed partial class MainWindow : Window
         _viewModel.Accessories.PropertyChanged += OnViewModelPropertyChanged;
         _viewModel.Display.PropertyChanged += OnViewModelPropertyChanged;
         _viewModel.Blade.PropertyChanged += OnViewModelPropertyChanged;
-        _viewModel.Viper.PropertyChanged += OnViewModelPropertyChanged;
         WindowAppearance.Apply(this);
         ApplyDarkTheme();
         ApplyTitleBarColors();
@@ -552,7 +551,6 @@ public sealed partial class MainWindow : Window
         _viewModel.Accessories.PropertyChanged -= OnViewModelPropertyChanged;
         _viewModel.Display.PropertyChanged -= OnViewModelPropertyChanged;
         _viewModel.Blade.PropertyChanged -= OnViewModelPropertyChanged;
-        _viewModel.Viper.PropertyChanged -= OnViewModelPropertyChanged;
         AppWindow.Closing -= OnAppWindowClosing;
         AppWindow.Changed -= OnAppWindowChanged;
         _displayPowerNotification?.Dispose();

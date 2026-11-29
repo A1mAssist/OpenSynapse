@@ -161,7 +161,7 @@ public sealed partial class RazerHidDeviceCatalog
 {
     internal const string SourceCommit = "477f4d6d3ab7e9deb6310d5bd3742560c5cbe80d";
     private const int ExpectedDeviceCount = 264;
-    private static readonly ushort[] ReservedProductIds = [0x00B8, 0x02C6];
+    private static readonly ushort[] ReservedProductIds = [0x02C6];
     private static readonly HashSet<ushort> MappingProductIds = [];
     private static readonly string[] ResourceSuffixes =
     [
@@ -229,7 +229,7 @@ public sealed partial class RazerHidDeviceCatalog
         }
         if (ReservedProductIds.Any(devices.ContainsKey))
         {
-            throw new InvalidOperationException("RazerHid catalog claims an existing Blade or Viper product ID.");
+            throw new InvalidOperationException("RazerHid catalog claims an existing Blade product ID.");
         }
 
         AddLocallyAdmittedDevices(devices);
@@ -464,6 +464,11 @@ public sealed partial class RazerHidDeviceCatalog
         AddViperV3ProSeAlias(0x00C1, 0x00DF, "Razer Viper V3 Pro SE (Wireless)",
             legacyPolling: true);
 
+        // 00B8 is the Viper V3 HyperSpeed. It ships a single onboard profile and the
+        // legacy polling pair, so the Viper V3 Pro alias above cannot describe it.
+        // The command bytes match ViperProduct184Protocol and the viper-184 manifest.
+        AddViperV3HyperSpeed();
+
         AddMiddlewareMice();
         AddDongleHighRatePolling(devices);
 
@@ -697,6 +702,60 @@ public sealed partial class RazerHidDeviceCatalog
                 sibling.UsesLegacyInfo,
                 sibling.UsesDynamicTransactions,
                 sibling.WaveAxis));
+        }
+
+        void AddViperV3HyperSpeed()
+        {
+            const ushort productId = 0x00B8;
+            if (devices.ContainsKey(productId))
+            {
+                return;
+            }
+
+            string[] sourceCapabilities =
+            [
+                "get_battery", "get_poll_rate", "set_poll_rate", "get_dpi_xy", "set_dpi_xy",
+                "get_dpi_stages", "set_dpi_stages", "get_idle_time", "set_idle_time",
+                "get_low_battery_threshold", "set_low_battery_threshold",
+                "set_battery_discharge_curve",
+            ];
+            string[] builders =
+            [
+                "razer_chroma_misc_get_battery_level",
+                "razer_chroma_misc_get_polling_rate",
+                "razer_chroma_misc_set_polling_rate",
+                "razer_chroma_misc_get_dpi_xy",
+                "razer_chroma_misc_set_dpi_xy",
+                "razer_chroma_misc_get_dpi_stages",
+                "razer_chroma_misc_set_dpi_stages",
+                "razer_chroma_misc_get_idle_time",
+                "razer_chroma_misc_set_idle_time",
+                "razer_chroma_misc_get_low_battery_threshold",
+                "razer_chroma_misc_set_low_battery_threshold",
+                "razer_chroma_misc_set_battery_discharge_curve",
+            ];
+            var transactions = builders.ToFrozenDictionary(
+                builder => builder, _ => (byte)0x1F, StringComparer.Ordinal);
+            var prefixes = new Dictionary<string, IReadOnlyList<ReadOnlyMemory<byte>>>(StringComparer.Ordinal)
+            {
+                // The DPI stage table lives in the single onboard profile.
+                ["razer_chroma_misc_get_dpi_stages"] = [new byte[] { 0x01 }],
+                ["razer_chroma_misc_set_dpi_stages"] = [new byte[] { 0x01 }],
+            };
+            devices.Add(productId, new RazerHidDeviceDefinition(
+                productId,
+                "Razer Viper V3 HyperSpeed",
+                DeviceCategory.Mouse,
+                sourceCapabilities.ToFrozenSet(StringComparer.Ordinal),
+                30_000,
+                Array.AsReadOnly(new[] { 125, 500, 1000 }),
+                null,
+                TimeSpan.FromMilliseconds(60),
+                transactions,
+                prefixes,
+                RazerHidStorage.Temporary,
+                RazerHidLedZone.All,
+                FrozenDictionary<string, IReadOnlyList<RazerHidCommandStep>>.Empty));
         }
     }
 

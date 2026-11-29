@@ -110,19 +110,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             _diagnosticLog,
             macroInputSink,
             () => _profile);
-        Viper = new ViperWorkspace(
-            deviceTelemetryReader,
-            () => _profile,
-            document => _profile = document,
-            SaveProfileAsync,
-            () => _deviceDescriptors,
-            () => CurrentPowerSource,
-            () => Devices.FirstOrDefault(device => device.ProtocolFamily == DeviceProtocolFamilies.Viper),
-            RunDeviceOperationAsync,
-            reading => Telemetry.NotifyBatteryObserved(reading),
-            () => Macros.Items.Select(macro => macro.Definition).ToArray(),
-            Macros.TryApplyMacroBindingAsync,
-            Macros.TryClearMacroTriggerAsync);
         Blade = new BladeWorkspace(
             deviceTelemetryReader,
             bladeLightingController,
@@ -245,6 +232,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             SetDeviceOperationError,
             DispatcherQueue.GetForCurrentThread(),
             _deviceOperationGate);
+        RazerHid.MappingFactory = connection =>
+            connection.Definition.ProductId == ViperProduct184Protocol.ProductId
+                ? CreateViperMappingViewModel(connection)
+                : null;
         Macros.SoftwareBindingRestorer = RazerHid.RestoreSoftwareMacroBindingAsync;
         Macros.SoftwareBindingRestoreTransactionFactory = RazerHid.BeginSoftwareBindingRestoreAsync;
         RazerHid.KeypadMacroTransactionFactory = Macros.BeginKeypadMacroTransactionAsync;
@@ -306,7 +297,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             Fan,
             Lighting,
             RazerHid,
-            Viper,
             Telemetry,
             Profiles,
             Firmware,
@@ -334,6 +324,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         Refresh.SetRuleLighting = SetRuleLightingAsync;
         Refresh.IsRuleLightingActive = () => _ruleLightingActive;
         Refresh.ResetRuleLightingOverride = ResetRuleLightingOverride;
+        Refresh.ApplyViperMapping = ApplyViperMappingAsync;
         Lighting.StudioLightingActive = () => StudioLightingActive?.Invoke() == true ||
             ChromaLightingActive?.Invoke() == true || _ruleLightingActive;
         RazerHid.StudioLightingActive = () => StudioLightingActive?.Invoke() == true ||
@@ -384,7 +375,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     public RazerCoolingPadViewModel CoolingPad { get; }
     public RazerKiyoViewModel Kiyo { get; }
     public FirmwareWorkspace Firmware { get; }
-    public ViperWorkspace Viper { get; }
     public RefreshWorkspace Refresh { get; }
     public BladeWorkspace Blade { get; }
     public CpuCurveWorkspace CpuCurve { get; }

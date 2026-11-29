@@ -12,7 +12,6 @@ public sealed partial class MainViewModel
             Diagnostics.UpdateDeviceTelemetry(_deviceDescriptors, telemetry);
         }
         Blade.ApplyTelemetry(telemetry);
-        Viper.ApplyTelemetry(telemetry);
 
         DeviceTelemetryTimeText = AppStrings.FormatText("HardwareQueryTime",
             telemetry.CapturedAt.ToLocalTime());
@@ -22,7 +21,6 @@ public sealed partial class MainViewModel
     {
         Blade.ResetTelemetry();
         Firmware.ResetMcu();
-        Viper.ResetTelemetry();
         DeviceTelemetryTimeText = AppStrings.Text("Text_4E7B2B0B");
     }
 

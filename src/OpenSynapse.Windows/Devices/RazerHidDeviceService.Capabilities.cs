@@ -102,7 +102,9 @@ public sealed partial class RazerHidDeviceService
         Add(RazerHidBackendCapability.MacroStorageInfoRead, "get_macro_storage_info", "razer_chroma_misc_get_macro_storage_info");
         // Host keypads check their per-device input session before exposing assignments;
         // 02EB uses its own firmware table.
-        if (device.ProductId is 0x0111 or 0x0113 or 0x0201 or 0x0207 or 0x0208 or
+        // 00B8 routes through the Viper mapping transport, but the capability still
+        // gates the shared mapping card.
+        if (device.ProductId is 0x00B8 or 0x0111 or 0x0113 or 0x0201 or 0x0207 or 0x0208 or
             0x022B or 0x0244 or 0x02EB)
         {
             result.Add(RazerHidBackendCapability.MappingRead);

@@ -124,23 +124,55 @@ public sealed class RazerSurfaceCalibrationStore
             ValidateSelection(record);
             records.RemoveAll(item => SameDevice(item.Identity, record.Identity));
             records.Add(record);
-            var directory = Path.GetDirectoryName(_path)!;
-            Directory.CreateDirectory(directory);
-            var temporaryPath = Path.Combine(directory, $".{Path.GetFileName(_path)}.{Guid.NewGuid():N}.tmp");
-            try
+            Write(records);
+        }
+    }
+
+    /// <summary>
+    /// Re-keys a record saved before the Viper joined the shared RazerHid page. The
+    /// product and instance are the same; only the physical identity string changed.
+    /// </summary>
+    public bool MigrateLegacyIdentity(RazerSurfaceCalibrationIdentity target, string legacyPrefix)
+    {
+        ValidateIdentity(target);
+        lock (Gate)
+        {
+            var records = Read();
+            if (records.Any(record => SameDevice(record.Identity, target)))
             {
-                using (var stream = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                {
-                    JsonSerializer.Serialize(stream, records, JsonOptions);
-                    stream.Flush(flushToDisk: true);
-                }
-                if (File.Exists(_path)) File.Replace(temporaryPath, _path, null);
-                else File.Move(temporaryPath, _path);
+                return false;
             }
-            finally
+            var index = records.FindIndex(record =>
+                record.Identity.ProductId == target.ProductId &&
+                record.Identity.PhysicalDeviceId.StartsWith(legacyPrefix, StringComparison.OrdinalIgnoreCase));
+            if (index < 0)
             {
-                if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
+                return false;
             }
+            records[index] = records[index] with { Identity = target };
+            Write(records);
+            return true;
+        }
+    }
+
+    private void Write(List<RazerSurfaceCalibrationRecord> records)
+    {
+        var directory = Path.GetDirectoryName(_path)!;
+        Directory.CreateDirectory(directory);
+        var temporaryPath = Path.Combine(directory, $".{Path.GetFileName(_path)}.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            using (var stream = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                JsonSerializer.Serialize(stream, records, JsonOptions);
+                stream.Flush(flushToDisk: true);
+            }
+            if (File.Exists(_path)) File.Replace(temporaryPath, _path, null);
+            else File.Move(temporaryPath, _path);
+        }
+        finally
+        {
+            if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
         }
     }
 

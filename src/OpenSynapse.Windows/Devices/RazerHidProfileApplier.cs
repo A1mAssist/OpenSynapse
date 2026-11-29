@@ -188,6 +188,17 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                 lowBattery, (left, right) => left == right, cancellationToken);
         }
 
+        if (profile.BatteryChemistry is byte chemistry)
+        {
+            await ApplySettingAsync(
+                results, "mouse.battery-chemistry", connection,
+                RazerHidBackendCapability.BatteryDischargeCurveRead,
+                RazerHidBackendCapability.BatteryDischargeCurveWrite,
+                token => _service.GetBatteryDischargeCurveAsync(connection, token),
+                (value, token) => _service.SetBatteryDischargeCurveAsync(connection, value, token),
+                chemistry, (left, right) => left == right, cancellationToken);
+        }
+
         if (profile.AutoSleepSeconds is { } autoSleep)
         {
             await ApplySettingAsync(

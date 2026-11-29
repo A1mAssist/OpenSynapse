@@ -11,6 +11,5 @@ public sealed partial class RefreshWorkspace
         _lastCalibrationCheck = now;
         // Check saved results even if an off/on cycle happened entirely between two ticks.
         await _razerHid.RestoreCalibrationsAsync(_razerHid.CurrentConnections, token, verifySavedWireless: true);
-        await _viper.VerifySavedCalibrationAsync(token);
     }
 }

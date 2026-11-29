@@ -18,10 +18,23 @@ internal static partial class RazerHidMouseProtocol
         }
 
         var stages = new RazerHidDpiStage[count];
+        // 00B8 returns a device-supplied number base (0 or 1) and numbers the records
+        // from it; the shared model is always 1..n.
+        var viper = device.ProductId == ViperProduct184Protocol.ProductId;
+        var numberBase = viper ? arguments[3] : (byte)1;
+        if (viper && numberBase is not (0 or 1))
+        {
+            throw new InvalidDataException("Viper returned an unknown DPI stage number base.");
+        }
         for (var index = 0; index < count; index++)
         {
             var offset = 3 + (index * 7);
-            var number = arguments[offset];
+            var rawNumber = arguments[offset];
+            if (viper && rawNumber != (byte)(numberBase + index))
+            {
+                throw new InvalidDataException("Viper DPI stage numbers are not contiguous.");
+            }
+            var number = viper ? (byte)(index + 1) : rawNumber;
             var x = (arguments[offset + 1] << 8) | arguments[offset + 2];
             var y = (arguments[offset + 3] << 8) | arguments[offset + 4];
             var z = (arguments[offset + 5] << 8) | arguments[offset + 6];

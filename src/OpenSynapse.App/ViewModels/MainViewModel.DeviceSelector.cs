@@ -15,14 +15,6 @@ public sealed partial class MainViewModel
                 Blade.DeviceName,
                 "\uE7F8"));
         }
-        if (Viper.DeviceVisibility == Microsoft.UI.Xaml.Visibility.Visible)
-        {
-            DeviceSelectorItems.Add(new DeviceSelectorItemViewModel(
-                DeviceSelectorItemKind.Viper,
-                Viper.DeviceName,
-                "\uE962"));
-        }
-
         foreach (var row in RazerHid.Devices.Where(row =>
                      row.Connection.IsReady && row.Connection.Capabilities.Count > 0))
         {

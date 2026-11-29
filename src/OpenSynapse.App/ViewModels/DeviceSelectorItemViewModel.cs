@@ -7,7 +7,6 @@ namespace OpenSynapse.App.ViewModels;
 public enum DeviceSelectorItemKind
 {
     Blade,
-    Viper,
     RazerHid,
     Kraken,
     BlackShark,

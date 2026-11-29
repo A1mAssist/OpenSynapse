@@ -37,7 +37,6 @@ public sealed partial class MainViewModel
         {
             row.RefreshLocalization();
         }
-        Viper.RefreshLocalization();
 
         Telemetry.RefreshLocalization();
 
@@ -77,7 +76,6 @@ public sealed partial class MainViewModel
         {
             hidService.KeypadInput -= Macros.HandleDeviceMappingInput;
         }
-        await Viper.DisposeCalibrationAsync().ConfigureAwait(true);
         Macros.Dispose();
         _hue?.Dispose();
         CoolingPad.Dispose();

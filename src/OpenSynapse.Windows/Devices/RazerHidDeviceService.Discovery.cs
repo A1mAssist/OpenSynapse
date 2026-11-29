@@ -24,7 +24,9 @@ public sealed partial class RazerHidDeviceService
         foreach (var group in interfaces
             // A locally admitted Blade manifest owns the laptop controls and matrix path;
             // discovering it twice would show one physical device as two cards.
-            .Where(item => RazerDeviceRegistry.BuiltIn.Find(item.VendorId, item.ProductId) is null)
+            // The Viper manifest stays on this path: it has no separate device page.
+            .Where(item => RazerDeviceRegistry.BuiltIn.Find(item.VendorId, item.ProductId) is not { } manifest ||
+                !DeviceProtocolFamilies.IsBlade(manifest.ProtocolFamily))
             // Discovery normally carries a container id. Keep the path-derived key for the
             // empty case so two same-model devices are not merged before instance ids exist.
             .GroupBy(item => (

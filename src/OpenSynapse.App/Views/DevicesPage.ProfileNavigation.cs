@@ -15,7 +15,7 @@ public sealed partial class DevicesPage
             "keyboard" => "devices.keyboard-mapping",
             "razer-hid" when _deviceSections.TryGetValue(RazerHidDevicePanel, out var section) &&
                 section.Selected == "DeviceGroupKeys" => "macros.trigger-binding",
-            "razer-hid" or "viper" or "ble" => "devices.mouse-performance",
+            "razer-hid" or "ble" => "devices.mouse-performance",
             "headsetaudio" or "kraken" or "blackshark" => "devices.headset-thx",
             _ => "getting-started.connect-device",
         });
@@ -24,7 +24,6 @@ public sealed partial class DevicesPage
         InitializeDeviceSections();
         var panel = CurrentDeviceRoute() switch
         {
-            "viper" => ViperDevicePanel,
             "keyboard" => KeyboardPanel,
             "ble" => BlePanel,
             _ => RazerHidDevicePanel,
@@ -32,7 +31,6 @@ public sealed partial class DevicesPage
         if (_deviceSections.TryGetValue(panel, out var sections)) sections.Select("DeviceGroupKeys");
         var mapping = CurrentDeviceRoute() switch
         {
-            "viper" => ViewModel.Viper.Mapping,
             "keyboard" => ViewModel.Accessories.SelectedKeyboard?.Mapping,
             "ble" => ViewModel.SelectedBle?.Mapping,
             _ => ViewModel.RazerHid.SelectedDevice?.Mapping,

@@ -113,6 +113,11 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
     public event PropertyChangedEventHandler? PropertyChanged;
 
     internal Func<string, Func<Task>, CancellationToken, Task>? ChromaLightingSettingsApplier { get; set; }
+    /// <summary>
+    /// The Viper keeps its Product 184 mapping transport; every other device uses the
+    /// shared RazerHid transport. A null result falls back to the shared transport.
+    /// </summary>
+    internal Func<RazerHidDeviceConnection, RazerHidMappingViewModel?>? MappingFactory { get; set; }
     internal Func<CancellationToken, Task<KeypadMacroBindingTransaction>>? KeypadMacroTransactionFactory { get; set; }
     internal Func<IReadOnlyList<(ushort ProductId, string InstanceId)>, CancellationToken, Task<bool>>? MigrateKeypadMacroTriggersAsync { get; set; }
 

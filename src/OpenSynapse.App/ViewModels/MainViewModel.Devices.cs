@@ -23,7 +23,12 @@ public sealed partial class MainViewModel
         _connectedDevicesCache ??= BuildConnectedDevices();
 
     private IReadOnlyList<ConnectedDeviceRowViewModel> BuildConnectedDevices() =>
-        Devices.Select(device => new ConnectedDeviceRowViewModel(device))
+        // The Viper is listed once, through the shared RazerHid row. Keep the registry
+        // card when that endpoint did not resolve, so the device never disappears.
+        Devices
+            .Where(device => device.ProtocolFamily != DeviceProtocolFamilies.Viper ||
+                !RazerHid.Devices.Any(hid => hid.Connection.Definition.ProductId == device.ProductId))
+            .Select(device => new ConnectedDeviceRowViewModel(device))
             .Concat(RazerHid.Devices.Select(device => new ConnectedDeviceRowViewModel(device)))
             .Concat(RazerHid.KrakenDevices
                 .Where(kraken => !IsKrakenCoveredByAudioPage(kraken))
@@ -38,10 +43,10 @@ public sealed partial class MainViewModel
             .Concat(Kiyo.IsConnected
                 ? [new ConnectedDeviceRowViewModel(Kiyo)]
                 : [])
-            // The Viper owns a native page and still answers Chroma discovery; its lighting page
-            // opens from there, so list the device once.
+            // A device that already has a native row answers Chroma discovery too; its
+            // lighting page opens from there, so list the device once.
             .Concat(Accessories.ChromaDevices
-                // The Viper and the Basilisk V4 family own a native card; the class-0x10
+                // The Viper and the Basilisk V4 family own a RazerHid card; the class-0x10
                 // lighting card is embedded in that page, not listed beside it.
                 .Where(chroma =>
                     !Devices.Any(native => native.ProductId == chroma.Connection.ProductId) &&
@@ -86,7 +91,6 @@ public sealed partial class MainViewModel
     private object? HomeDeviceSource(DeviceSelectorItemViewModel item) => item.Source ?? item.Kind switch
     {
         DeviceSelectorItemKind.Blade => Devices.FirstOrDefault(row => DeviceProtocolFamilies.IsBlade(row.ProtocolFamily)),
-        DeviceSelectorItemKind.Viper => Devices.FirstOrDefault(row => row.ProtocolFamily == DeviceProtocolFamilies.Viper),
         DeviceSelectorItemKind.CoolingPad => CoolingPad,
         DeviceSelectorItemKind.Kiyo => Kiyo,
         _ => null,
@@ -178,7 +182,6 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(EmptyStateText));
         OnPropertyChanged(nameof(EmptyStateVisibility));
         Blade.RefreshDeviceOverview();
-        Viper.RefreshDeviceRow();
         OnPropertyChanged(nameof(CanPairNewDevice));
         // Card art comes from the same product-image cache the lighting studio fills.
         ApplyDeviceImages();

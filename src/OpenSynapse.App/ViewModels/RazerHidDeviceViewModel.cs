@@ -133,7 +133,8 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         Func<ProfileDocument>? getProfileDocument = null,
         Action<string>? log = null,
         Func<Func<Task>, CancellationToken, Task>? lightingSettingsApplier = null,
-        SemaphoreSlim? profileOperationGate = null)
+        SemaphoreSlim? profileOperationGate = null,
+        Func<RazerHidMappingViewModel?>? mappingFactory = null)
     {
         _service = service ?? throw new ArgumentNullException(nameof(service));
         Connection = connection ?? throw new ArgumentNullException(nameof(connection));
@@ -170,6 +171,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         _chromaFrameRateLimit = _savedChromaFrameRateLimit =
             getMachineSettings?.Invoke().RazerHidChromaFrameRateLimits.GetValueOrDefault(connection.InstanceId, 25) ?? 25;
         _log = log;
+        _mappingFactory = mappingFactory;
         _lightingEnabled = lightingEnabledResolver?.Invoke() ?? true;
         _chromaOverrideEnabled = chromaOverrideResolver?.Invoke() ?? true;
         _chromaIntegrationEnabled = chromaIntegrationEnabled;
