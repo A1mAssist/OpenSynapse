@@ -253,6 +253,7 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
         var previousWidth = 0;
         var previousHeight = 0;
         var lastRead = 0L;
+        var lastSlowLog = 0L;
         var hasSessionFrame = false;
         var lastFrameActivity = _readCaptureActivity();
         try
@@ -269,8 +270,17 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
                         if (remaining > TimeSpan.Zero) await Task.Delay(remaining, cancellationToken).ConfigureAwait(false);
                     }
                     lastRead = Stopwatch.GetTimestamp();
+                    var readStarted = lastRead;
                     raw = await ReadSessionFrameAsync(
                         session, hasSessionFrame, lastFrameActivity, cancellationToken).ConfigureAwait(false);
+                    var readMilliseconds = Stopwatch.GetElapsedTime(readStarted).TotalMilliseconds;
+                    if (readMilliseconds > 150 &&
+                        (lastSlowLog == 0 || Stopwatch.GetElapsedTime(lastSlowLog).TotalSeconds >= 5))
+                    {
+                        _log?.TryWrite("ambient-capture",
+                            $"Slow capture read: {readMilliseconds:0} ms at {raw.Width}x{raw.Height}.");
+                        lastSlowLog = Stopwatch.GetTimestamp();
+                    }
                     hasSessionFrame = true;
                     lastFrameActivity = _readCaptureActivity();
                 }
