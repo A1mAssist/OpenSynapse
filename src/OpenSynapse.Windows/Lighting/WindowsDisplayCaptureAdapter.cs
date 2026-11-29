@@ -82,9 +82,17 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
 
     internal WindowsDisplayCaptureAdapter(
         Func<IDisplayCaptureSession> openSession,
-        double edgeBandFraction = DefaultEdgeBandFraction)
+        double edgeBandFraction = DefaultEdgeBandFraction,
+        TimeSpan? frameWaitTimeout = null,
+        Func<(nint Window, uint InputTime)>? readCaptureActivity = null)
         : this(_ => ValueTask.FromResult(openSession()), edgeBandFraction)
     {
+        if (frameWaitTimeout is { } timeout)
+        {
+            if (timeout <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(frameWaitTimeout));
+            _frameWaitTimeout = timeout;
+        }
+        _readCaptureActivity = readCaptureActivity ?? (() => default);
     }
 
     private WindowsDisplayCaptureAdapter(
@@ -244,6 +252,8 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
         var previousWidth = 0;
         var previousHeight = 0;
         var lastRead = 0L;
+        var hasSessionFrame = false;
+        var lastFrameActivity = _readCaptureActivity();
         try
         {
             while (!cancellationToken.IsCancellationRequested)
@@ -258,7 +268,10 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
                         if (remaining > TimeSpan.Zero) await Task.Delay(remaining, cancellationToken).ConfigureAwait(false);
                     }
                     lastRead = Stopwatch.GetTimestamp();
-                    raw = await session.ReadFrameAsync(cancellationToken).ConfigureAwait(false);
+                    raw = await ReadSessionFrameAsync(
+                        session, hasSessionFrame, lastFrameActivity, cancellationToken).ConfigureAwait(false);
+                    hasSessionFrame = true;
+                    lastFrameActivity = _readCaptureActivity();
                 }
                 catch (Exception exception) when (
                     !cancellationToken.IsCancellationRequested && IsTransientCaptureFailure(exception))
@@ -271,6 +284,7 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
                         session = null;
                         await interrupted.DisposeAsync().ConfigureAwait(false);
                     }
+                    hasSessionFrame = false;
                     retries = Math.Min(retries + 1, 4);
                     await Task.Delay(500 * retries, cancellationToken).ConfigureAwait(false);
                     continue;
