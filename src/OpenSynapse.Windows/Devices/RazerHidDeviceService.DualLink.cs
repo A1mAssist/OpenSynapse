@@ -161,12 +161,20 @@ public sealed partial class RazerHidDeviceService
             WriteDiagnostic(productId,
                 $"hyperpolling child polling ladder={string.Join(",", linkedDefinition.PollingRates)}");
         }
+        // Mapping is discovered at runtime, including on a mouse behind this bridge.
+        var supportsMapping = await ProbeMappingAsync(
+            linkedDefinition, parentPath, cancellationToken).ConfigureAwait(false);
+        var extraCapabilities = supportsMapping
+            ? MappingCapabilities.Where(capability => capability != RazerHidBackendCapability.MappingWrite ||
+                !RazerHidDeviceCatalog.IsMiddlewareMouseReadOnly(productId)).ToHashSet()
+            : new HashSet<RazerHidBackendCapability>();
         return CreateConnection(
             linkedDefinition,
             parentPath,
             $"{parentDeviceKey}#linked-{productId:X4}",
             RazerHidEndpointState.Resolved,
-            null);
+            null,
+            extraCapabilities);
     }
 
     internal async Task<RazerHidDeviceConnection?> TryCreateLinkedConnectionAsync(

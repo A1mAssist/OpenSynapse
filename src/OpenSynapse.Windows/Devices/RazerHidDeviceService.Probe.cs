@@ -99,41 +99,9 @@ public sealed partial class RazerHidDeviceService
         var result = new HashSet<RazerHidBackendCapability>();
         var isProbeDefinition =
             definition.SourceCapabilities.Count == 0 && definition.Transactions.Count == 0;
-        var buttonList = RazerHidMappingProtocol.GetButtonList();
-        if (RazerKeypadInputCatalog.UsesHostMapping(definition.ProductId))
-        {
-            // The 022B/0244 bundles enable host mapping, with no isObm branch.
-            // Readiness is checked by the per-instance input session, not a HID probe.
-        }
-        else if (await ProbeMiddlewareAsync(definition.ProductId, devicePath, definition.DeviceWait,
-                "mapping", buttonList.Report,
-                response => RazerHidMappingProtocol.ParseButtonList(response).Any(id => id != 0),
-                cancellationToken).ConfigureAwait(false))
+        if (await ProbeMappingAsync(definition, devicePath, cancellationToken).ConfigureAwait(false))
         {
             result.UnionWith(MappingCapabilities);
-        }
-        else if (definition.Category == DeviceCategory.Keyboard &&
-                 await ProbeKeyAssignmentAsync(definition, devicePath, cancellationToken).ConfigureAwait(false))
-        {
-            // Some keyboards answer the key-assignment table, not the button-list GET.
-            result.UnionWith(MappingCapabilities);
-        }
-        else
-        {
-            // 0083 and other OBM mice answer the assignment table even when the button
-            // list GET is silent, so read one known assignment as the capability probe.
-            var assignment = RazerHidMappingProtocol.GetAssignment(
-                RazerHidMappingProtocol.ProfileId, 0x01, RazerHidMappingProtocol.NormalMode);
-            if (await ProbeMiddlewareAsync(definition.ProductId, devicePath, definition.DeviceWait,
-                    "mapping.assignment", assignment.Report,
-                    response =>
-                    {
-                        _ = RazerHidMappingProtocol.ParseAssignment(response);
-                        return true;
-                    }, cancellationToken).ConfigureAwait(false))
-            {
-                result.UnionWith(MappingCapabilities);
-            }
         }
 
         if (isProbeDefinition)
@@ -197,6 +165,42 @@ public sealed partial class RazerHidDeviceService
         if (RazerHidDeviceCatalog.IsMiddlewareMouseReadOnly(definition.ProductId))
             result.RemoveWhere(capability => capability.ToString().EndsWith("Write", StringComparison.Ordinal));
         return result.ToFrozenSet();
+    }
+
+    private async Task<bool> ProbeMappingAsync(
+        RazerHidDeviceDefinition definition, string devicePath, CancellationToken cancellationToken)
+    {
+        if (RazerKeypadInputCatalog.UsesHostMapping(definition.ProductId))
+        {
+            // The 022B/0244 bundles enable host mapping, with no isObm branch.
+            // Readiness is checked by the per-instance input session, not a HID probe.
+            return false;
+        }
+
+        var buttonList = RazerHidMappingProtocol.GetButtonList();
+        if (await ProbeMiddlewareAsync(definition.ProductId, devicePath, definition.DeviceWait,
+                "mapping", buttonList.Report,
+                response => RazerHidMappingProtocol.ParseButtonList(response).Any(id => id != 0),
+                cancellationToken).ConfigureAwait(false))
+        {
+            return true;
+        }
+        else if (definition.Category == DeviceCategory.Keyboard &&
+                 await ProbeKeyAssignmentAsync(definition, devicePath, cancellationToken).ConfigureAwait(false))
+        {
+            // Some keyboards answer the key-assignment table, not the button-list GET.
+            return true;
+        }
+
+        // OBM mice can answer assignments even when the button-list GET is silent.
+        var assignment = RazerHidMappingProtocol.GetAssignment(
+            RazerHidMappingProtocol.ProfileId, 0x01, RazerHidMappingProtocol.NormalMode);
+        return await ProbeMiddlewareAsync(definition.ProductId, devicePath, definition.DeviceWait,
+            "mapping.assignment", assignment.Report, response =>
+            {
+                _ = RazerHidMappingProtocol.ParseAssignment(response);
+                return true;
+            }, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

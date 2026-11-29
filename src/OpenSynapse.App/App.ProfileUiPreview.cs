@@ -29,6 +29,14 @@ public partial class App
     {
         try
         {
+            if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_PROFILE_UI_PREVIEW") == "mapping")
+            {
+                var mappingPreview = await DevicesPage.CreateMappingPagePreviewAsync();
+                mappingPreview.RequestedTheme = ElementTheme.Dark;
+                Localized.RefreshTree(mappingPreview);
+                _profileUiPreview!.Content = new Border { Background = (Brush)Resources["CanvasBrush"], Child = mappingPreview };
+                return;
+            }
             var page = await ProfilesPage.CreateProfileQaAsync();
             var model = (MainViewModel)page.DataContext;
             FrameworkElement preview = page;

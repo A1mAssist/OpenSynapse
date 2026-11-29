@@ -100,6 +100,7 @@ internal sealed class PageSections
         element.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => QueueRefresh(root));
         if (element is Panel panel)
             foreach (var child in panel.Children.OfType<FrameworkElement>()) ObserveVisibility(child, root);
+        else if (ContentRoot(element) is { } content) ObserveVisibility(content, root);
     }
 
     private void Refresh()
@@ -118,6 +119,14 @@ internal sealed class PageSections
         else foreach (var section in _sections.Values) section.Content.Visibility = Visibility.Collapsed;
     }
 
+    private static FrameworkElement? ContentRoot(FrameworkElement element) => element switch
+    {
+        Border border => border.Child as FrameworkElement,
+        UserControl control => control.Content as FrameworkElement,
+        _ => null,
+    };
+
     private static bool HasVisibleContent(FrameworkElement element) => element.Visibility == Visibility.Visible &&
-        (element is not Panel panel || panel.Children.OfType<FrameworkElement>().Any(HasVisibleContent));
+        (element is Panel panel ? panel.Children.OfType<FrameworkElement>().Any(HasVisibleContent) :
+            ContentRoot(element) is not { } content || HasVisibleContent(content));
 }
