@@ -21,6 +21,7 @@ public partial class App
 
     private bool TryLaunchSettingAutoApplyQa()
     {
+        if (TryLaunchNumberCommitQa()) return true;
         if (TryLaunchMacroExecutionQa()) return true;
         if (TryLaunchDynamicSensitivityQa()) return true;
         if (TryLaunchDpiStagesQa()) return true;

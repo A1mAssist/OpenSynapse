@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.System;
@@ -25,6 +26,7 @@ internal sealed class SettingAutoApply
     private readonly Button _retry = new() { Visibility = Visibility.Collapsed };
     private readonly Grid _feedback = new() { ColumnSpacing = 8, MinHeight = 18 };
     private object? _scheduledContext;
+    private DependencyObject[] _scheduledInputs = [];
     private object? _retryContext;
     private Func<Task<string?>>? _retryApply;
     private bool _pointerDown;
@@ -62,7 +64,13 @@ internal sealed class SettingAutoApply
         AutomationProperties.SetAutomationId(_status, group.Name + "ApplyStatus");
         AutomationProperties.SetAutomationId(_retry, group.Name + "ApplyRetry");
         AutomationProperties.SetLiveSetting(_status, AutomationLiveSetting.Polite);
-        _delay.Tick += (_, _) => { _delay.Stop(); Commit(_scheduledContext, _scheduledUserEdit); };
+        _delay.Tick += (_, _) =>
+        {
+            _delay.Stop();
+            var inputs = _scheduledInputs;
+            _scheduledInputs = [];
+            Commit(_scheduledContext, inputs, _scheduledUserEdit);
+        };
         _dismiss.Tick += (_, _) => { _dismiss.Stop(); _status.Text = string.Empty; };
         _retry.Click += (_, _) =>
         {
@@ -72,12 +80,15 @@ internal sealed class SettingAutoApply
         group.Loaded += (_, _) => QueueRefreshHooks();
         group.Unloaded += (_, _) =>
         {
+            if (_scheduledUserEdit && _scheduledInputs.Length > 0)
+                Commit(_scheduledContext, _scheduledInputs, userEdit: true);
             UnhookPointerRoot();
             _delay.Stop();
             _dismiss.Stop();
             _scheduleRevision++;
             _pointerDown = false;
             _scheduledContext = null;
+            _scheduledInputs = [];
             _retryContext = null;
             _retryApply = null;
             _submittedValues = null;
@@ -122,6 +133,9 @@ internal sealed class SettingAutoApply
             {
                 if (FindInput(e.OriginalSource as DependencyObject) is Slider or ToggleSwitch or ComboBox or CheckBox)
                     Schedule(TimeSpan.FromMilliseconds(300), userEdit: true);
+                else if (FindInput(e.OriginalSource as DependencyObject) is NumberBox &&
+                    e.Key is VirtualKey.Up or VirtualKey.Down or VirtualKey.PageUp or VirtualKey.PageDown)
+                    Schedule(TimeSpan.FromMilliseconds(300), userEdit: true);
             }
         }), true);
         if (group.IsLoaded) Hook(group);
@@ -138,6 +152,7 @@ internal sealed class SettingAutoApply
         _applying = false;
         _status.Text = string.Empty;
         _scheduledContext = null;
+        _scheduledInputs = [];
         _retryContext = null;
         _retryApply = null;
         _submittedValues = null;
@@ -260,7 +275,14 @@ internal sealed class SettingAutoApply
                         slider.ValueChanged -= changed;
                     };
                     return;
-                case NumberBox:
+                case NumberBox number:
+                    number.ApplyTemplate();
+                    foreach (var button in NumberSpinButtons(number))
+                    {
+                        RoutedEventHandler spun = (_, _) => Schedule(TimeSpan.FromMilliseconds(300), userEdit: true);
+                        button.Click += spun;
+                        _unhook[element] += () => button.Click -= spun;
+                    }
                     return;
                 case ItemsRepeater repeater:
                     global::Windows.Foundation.TypedEventHandler<ItemsRepeater, ItemsRepeaterElementPreparedEventArgs> prepared =
@@ -330,19 +352,39 @@ internal sealed class SettingAutoApply
         return null;
     }
 
+    private static IEnumerable<RepeatButton> NumberSpinButtons(DependencyObject element)
+    {
+        if (element is RepeatButton button)
+        {
+            yield return button;
+            yield break;
+        }
+        if (element is Popup { Child: { } child })
+        {
+            foreach (var spin in NumberSpinButtons(child)) yield return spin;
+            yield break;
+        }
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
+            foreach (var spin in NumberSpinButtons(VisualTreeHelper.GetChild(element, i))) yield return spin;
+    }
+
     private void Schedule(TimeSpan delay, bool userEdit = false)
     {
         if (!_group.IsLoaded || !IsVisible(_group) || (_applying && !userEdit) || _pointerDown) return;
         _scheduledContext = _getContext();
         _scheduledUserEdit = userEdit;
+        var inputs = _hooked.Where(input => input is FrameworkElement { IsLoaded: true } && IsVisible(input)).ToArray();
         var scheduleRevision = ++_scheduleRevision;
         _delay.Stop();
+        _scheduledInputs = inputs;
         if (delay == TimeSpan.Zero)
         {
             var context = _scheduledContext;
             _group.DispatcherQueue.TryEnqueue(() =>
             {
-                if (scheduleRevision == _scheduleRevision) Commit(context, userEdit);
+                if (scheduleRevision != _scheduleRevision) return;
+                _scheduledInputs = [];
+                Commit(context, inputs, userEdit);
             });
         }
         else
@@ -352,11 +394,12 @@ internal sealed class SettingAutoApply
         }
     }
 
-    private void Commit(object? context, bool userEdit = false)
+    private void Commit(object? context, DependencyObject[] inputs, bool userEdit = false)
     {
-        if (!_group.IsLoaded || !IsVisible(_group) || (_applying && !userEdit) || context is null || !Equals(context, _getContext())) return;
-        if (_hooked.OfType<ComboBox>().Any(combo => combo.IsDropDownOpen)) return;
-        foreach (var number in _hooked.OfType<NumberBox>().Where(number => number.IsLoaded && number.IsEnabled && IsVisible(number)))
+        // Inputs were loaded and visible at the edit boundary; leaving the page must not discard that edit.
+        if ((_applying && !userEdit) || context is null || !Equals(context, _getContext())) return;
+        if (inputs.OfType<ComboBox>().Any(combo => combo.IsDropDownOpen)) return;
+        foreach (var number in inputs.OfType<NumberBox>().Where(number => number.IsEnabled))
         {
             var text = NumberText(number) ?? number.Text;
             if (!double.TryParse(text, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out var value) ||
@@ -368,9 +411,9 @@ internal sealed class SettingAutoApply
             // A click on non-focusable space does not make NumberBox commit its TextBox.
             if (userEdit) number.Value = value;
         }
-        var values = CaptureValues();
+        var values = CaptureValues(inputs);
         if (_submittedValues is not null && _submittedValues.SequenceEqual(values)) return;
-        if (_prepareApply() is { } apply) Submit(context, apply);
+        if (_prepareApply() is { } apply) Submit(context, apply, values);
     }
 
     private static string? NumberText(DependencyObject element)
@@ -381,8 +424,8 @@ internal sealed class SettingAutoApply
         return null;
     }
 
-    private (DependencyObject Input, object Value)[] CaptureValues() => _hooked
-        .Where(input => input is FrameworkElement { IsLoaded: true } && IsVisible(input))
+    private (DependencyObject Input, object Value)[] CaptureValues(IEnumerable<DependencyObject>? inputs = null) =>
+        (inputs ?? _hooked.Where(input => input is FrameworkElement { IsLoaded: true } && IsVisible(input)))
         .Select(input => (Input: input, Value: input switch
         {
             NumberBox number => (object)number.Value,
@@ -395,10 +438,10 @@ internal sealed class SettingAutoApply
         .Where(item => item.Value is not null)
         .Select(item => (item.Input, item.Value!)).ToArray();
 
-    private void Submit(object? context, Func<Task<string?>> apply)
+    private void Submit(object? context, Func<Task<string?>> apply, (DependencyObject Input, object Value)[]? values = null)
     {
         var revision = ++_revision;
-        _submittedValues = CaptureValues();
+        _submittedValues = values ?? CaptureValues();
         Show(AppStrings.Text("SettingAutoApplyApplying"), retry: false);
         _queue.Enqueue(this, async () =>
         {
