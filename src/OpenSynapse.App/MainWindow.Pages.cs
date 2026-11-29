@@ -289,12 +289,15 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
+    /// Keep the expensive device tree warm across navigation. Other inactive pages
+    /// still use the bounded cache.
     /// Releasing the studio page stops its output pump and restores every device's
     /// baseline, so evicting it while an effect is applied silently ends that effect.
     /// </summary>
     private bool IsPinned(string page) =>
-        StringComparer.Ordinal.Equals(page, "studio") &&
-        _lightingStudioPage?.ViewModel is { } studio && (studio.IsApplied || studio.HasSuspendedOutput);
+        StringComparer.Ordinal.Equals(page, "devices") ||
+        (StringComparer.Ordinal.Equals(page, "studio") &&
+         _lightingStudioPage?.ViewModel is { } studio && (studio.IsApplied || studio.HasSuspendedOutput));
 
     private void ReleasePage(string page)
     {
