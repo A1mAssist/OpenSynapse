@@ -17,6 +17,8 @@ internal sealed class TaskbarStatusPresenter : IDisposable
     private static readonly TimeSpan StartupDiscoveryRetryInterval = TimeSpan.FromSeconds(30);
     private readonly DateTimeOffset _startupRecoveryUntil = DateTimeOffset.UtcNow.AddMinutes(2);
     private DateTimeOffset _lastDiscoveryRetryAt = DateTimeOffset.UtcNow;
+    private TimeSpan _discoveryRetryDelay = StartupDiscoveryRetryInterval;
+    private bool _sawBatteryData;
     private readonly MainViewModel _viewModel;
     private readonly AppBehaviorSettings _settings;
     private readonly LocalDiagnosticLog _diagnosticLog;
@@ -131,7 +133,7 @@ internal sealed class TaskbarStatusPresenter : IDisposable
             .ToArray();
         var selected = TaskbarStatusPolicy.SelectBatteries(
             available, _settings.TaskbarBatteryDisplay);
-        RetryStartupDiscoveryIfDue(selected.Count);
+        RetryMissingBatteryDiscoveryIfDue(selected.Count);
         RequestBatteryReadIfDue();
 
         if (selected.Count == 0)
@@ -157,6 +159,8 @@ internal sealed class TaskbarStatusPresenter : IDisposable
         }
 
         _emptySince = null;
+        _sawBatteryData = true;
+        _discoveryRetryDelay = StartupDiscoveryRetryInterval;
         var summary = string.Join(
             ", ", selected.Select(item =>
                 $"{item.Name} {item.Percent}%{(item.IsCharging == true ? " charging" : string.Empty)}"));
@@ -168,11 +172,6 @@ internal sealed class TaskbarStatusPresenter : IDisposable
         }
 
         SetTimerInterval(UiRefreshInterval);
-        if (!summaryChanged && _statusWindow is not null && _lastSnapshot is not null)
-        {
-            return;
-        }
-
         var snapshot = new TaskbarStatusSnapshot(selected);
         if (!TaskbarStatusPolicy.ShouldShow(snapshot, enabled: true))
         {
@@ -233,20 +232,24 @@ internal sealed class TaskbarStatusPresenter : IDisposable
         _ = ReadBatteriesAsync(cancellation);
     }
 
-    private void RetryStartupDiscoveryIfDue(int selectedCount)
+    private void RetryMissingBatteryDiscoveryIfDue(int selectedCount)
     {
         var expectedCount = _settings.TaskbarBatteryDisplay.Count == 0
             ? 1 : Math.Min(_settings.TaskbarBatteryDisplay.Count, TaskbarStatusPolicy.MaximumBatteryCount);
         var now = DateTimeOffset.UtcNow;
-        if (selectedCount >= expectedCount || now >= _startupRecoveryUntil ||
-            now - _lastDiscoveryRetryAt < StartupDiscoveryRetryInterval ||
+        // Startup logins and sleeping wireless devices both drop the last battery row
+        // without a notification, so keep rescanning (with backoff) while data is missing.
+        if (selectedCount >= expectedCount ||
+            now - _lastDiscoveryRetryAt < _discoveryRetryDelay ||
+            (!_sawBatteryData && now >= _startupRecoveryUntil) ||
             !_viewModel.Refresh.IsDisplayAvailable) return;
 
-        // Login can precede USB/Bluetooth readiness without a later device notification.
         _lastDiscoveryRetryAt = now;
+        _discoveryRetryDelay = TimeSpan.FromTicks(Math.Min(
+            _discoveryRetryDelay.Ticks * 2, TimeSpan.FromMinutes(10).Ticks));
         WindowsHidDiscovery.InvalidateInterfaceCache();
         _viewModel.RazerHid.InvalidateUnresolvedEndpointCache();
-        _viewModel.Refresh.RequestDeviceRefresh("taskbar-startup-battery");
+        _viewModel.Refresh.RequestDeviceRefresh("taskbar-battery-missing");
     }
 
     private void SetTimerInterval(TimeSpan interval)

@@ -66,7 +66,7 @@ public partial class App
                     line.Contains("72%", StringComparison.Ordinal)))
                 throw new InvalidOperationException("The taskbar did not receive the recovered battery.");
             VerifyTaskbarStartupRetryGuards(presenter, model);
-            log.TryWrite("taskbar-startup-qa", "PASS: cancelled startup scan retried; native battery strip visible with main window never activated; recovery stops when ready, disabled, or expired and does not spin");
+            log.TryWrite("taskbar-startup-qa", "PASS: cancelled startup scan retried; native battery strip visible with main window never activated; recovery stops when ready or disabled, expires only before any reading, and backs off after a lost reading");
             exitCode = 0;
         }
         catch (Exception error)
@@ -103,7 +103,12 @@ public partial class App
         static FieldInfo Field(object target, string name) =>
             target.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!;
         void ClearRequest() => Field(model.Refresh, "_deviceRefreshRequested").SetValue(model.Refresh, 0);
-        void MakeDue() => Field(presenter, "_lastDiscoveryRetryAt").SetValue(presenter, DateTimeOffset.UtcNow.AddSeconds(-31));
+        void MakeDue()
+        {
+            Field(presenter, "_lastDiscoveryRetryAt").SetValue(presenter, DateTimeOffset.UtcNow.AddSeconds(-31));
+            Field(presenter, "_discoveryRetryDelay").SetValue(presenter, TimeSpan.FromSeconds(30));
+        }
+        void SawBatteryData(bool value) => Field(presenter, "_sawBatteryData").SetValue(presenter, value);
         void CheckRequest(bool expected, string scenario)
         {
             var requested = (int)Field(model.Refresh, "_deviceRefreshRequested").GetValue(model.Refresh)! != 0;
@@ -124,8 +129,13 @@ public partial class App
         presenter.RefreshNow(false);
         CheckRequest(false, "disabled taskbar");
         Field(presenter, "_startupRecoveryUntil").SetValue(presenter, DateTimeOffset.UtcNow.AddSeconds(-1));
+        SawBatteryData(false);
         presenter.SetEnabled(true);
-        CheckRequest(false, "startup recovery expired");
+        CheckRequest(false, "startup recovery expired before any battery was seen");
+        SawBatteryData(true);
+        MakeDue();
+        presenter.RefreshNow(false);
+        CheckRequest(true, "missing data after a good reading keeps retrying");
     }
 
     private sealed class TaskbarStartupDiscovery : IDeviceDiscovery
