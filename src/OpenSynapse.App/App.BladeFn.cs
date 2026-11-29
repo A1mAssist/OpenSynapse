@@ -90,7 +90,10 @@ public partial class App
                 CommandKind: BladeMappingOutputKind.BladeTrackpad,
                 Command: BladeMappingCommand.Toggle,
             }:
-                await viewModel.Blade.ToggleTouchpadAsync(cancellationToken).ConfigureAwait(true);
+                var fnRuntime = _bladeFnRuntime
+                    ?? throw new OperationCanceledException("Blade Fn input is no longer current.");
+                await viewModel.Blade.ToggleTouchpadAsync(fnRuntime.SendTouchpadKey, cancellationToken)
+                    .ConfigureAwait(true);
                 break;
             case BladeCommandMappingAction
             {

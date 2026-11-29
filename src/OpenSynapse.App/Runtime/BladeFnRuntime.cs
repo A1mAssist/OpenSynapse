@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using System.Threading.Channels;
 using OpenSynapse.Core.Storage;
 using OpenSynapse.Windows.Devices;
+using OpenSynapse.Windows.Input;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.App.Runtime;
@@ -55,6 +56,7 @@ internal sealed class BladeFnRuntime : IAsyncDisposable
     private BladeMappingInputRuntime? _mapping;
     private BladeMappingActionExecutor? _executor;
     private RazerFilterInputHost? _filter;
+    private BladeFnKeySender? _keySender;
     private Task? _inputConsumer;
     private Task? _consumer;
     private int _started;
@@ -96,6 +98,10 @@ internal sealed class BladeFnRuntime : IAsyncDisposable
     internal static bool HasMapping(ushort productId) => File.Exists(MappingPathFor(productId));
 
     internal void SetGameModeEnabled(bool enabled) => _mapping?.SetGameModeEnabled(enabled);
+
+    internal void SendTouchpadKey(ushort virtualKey, uint flags) =>
+        (_keySender ?? throw new InvalidOperationException("Blade Fn input is not running."))
+            .SendVirtualKey(virtualKey, flags);
 
     internal async Task ReassertFunctionRowAsync()
     {
@@ -216,21 +222,24 @@ internal sealed class BladeFnRuntime : IAsyncDisposable
                     RecoveryReadyTimeout,
                     cancellationToken)
                 .ConfigureAwait(false);
-            _executor = new BladeMappingActionExecutor(
-                new WindowsKeyboardInputSink(),
-                _leafExecutor,
-                UpdateRecoveryKeys);
-            _executor.SendRuntimeOutputs(_mapping.SetSnapTapEnabled(_initialSnapTapEnabled));
             _filter = new RazerFilterInputHost(
                 filterDevicePath,
                 hooks,
                 input =>
                 {
-                    if (!_queue.Writer.TryWrite(input))
+                    if (!_queue.Writer.TryWrite(input) && !_stop.IsCancellationRequested)
                     {
                         throw new InvalidOperationException("Blade Fn input queue is closed.");
                     }
-                });
+                },
+                keyboardStateChanged: UpdateRecoveryKeys);
+            // Mapped Fn keys need the same driver path as pass-through keys in exclusive games.
+            _keySender = new BladeFnKeySender(_filter, WriteDiagnostic);
+            _executor = new BladeMappingActionExecutor(
+                _keySender.Send,
+                _leafExecutor,
+                static (milliseconds, token) => new ValueTask(Task.Delay(milliseconds, token)));
+            _executor.SendRuntimeOutputs(_mapping.SetSnapTapEnabled(_initialSnapTapEnabled));
 
             var inputConsumer = ConsumeAsync(_mapping, _executor, _filter, _stop.Token);
             _inputConsumer = inputConsumer;
@@ -290,11 +299,11 @@ internal sealed class BladeFnRuntime : IAsyncDisposable
         var errors = new List<Exception>();
         _stop.Cancel();
         _hyperShiftChanged?.Invoke(false);
+        var executorStop = _executor?.StopAsync();
         var filter = Interlocked.Exchange(ref _filter, null);
-        var filterStop = filter?.DisposeAsync().AsTask();
-        if (filterStop is not null)
+        if (filter is not null)
         {
-            await TryAsync(() => new ValueTask(filterStop), errors).ConfigureAwait(false);
+            await TryAsync(filter.DisposeAsync, errors).ConfigureAwait(false);
         }
         _queue.Writer.TryComplete();
         var consumer = Interlocked.Exchange(ref _consumer, null);
@@ -307,6 +316,10 @@ internal sealed class BladeFnRuntime : IAsyncDisposable
         {
             await TryAsync(() => new ValueTask(inputConsumer), errors).ConfigureAwait(false);
         }
+        if (executorStop is not null)
+        {
+            await TryAsync(() => new ValueTask(executorStop), errors).ConfigureAwait(false);
+        }
 
         var mapping = Interlocked.Exchange(ref _mapping, null);
         var executor = Interlocked.Exchange(ref _executor, null);
@@ -315,6 +328,7 @@ internal sealed class BladeFnRuntime : IAsyncDisposable
             await TryAsync(executor.DisposeAsync, errors).ConfigureAwait(false);
         }
         mapping?.Dispose();
+        _keySender = null;
 
         var session = Interlocked.Exchange(ref _session, null);
         var lease = Interlocked.Exchange(ref _lease, null);
@@ -397,7 +411,6 @@ internal sealed class BladeFnRuntime : IAsyncDisposable
                         $"{(input.IsDown ? "down" : "up")}{detail}");
                 }
                 if (input.Kind == BladeMappingInputKind.Keyboard &&
-                    input.IsDown &&
                     _diagnostic is not null)
                 {
                     var detail = action switch
@@ -406,12 +419,13 @@ internal sealed class BladeFnRuntime : IAsyncDisposable
                             $" -> {command.CommandKind}:{command.Command}",
                         BladeBacklightMappingAction backlight =>
                             $" -> backlight:{backlight.Command}",
+                        _ when action is not null => $" -> {action.Kind}",
                         _ when passThrough => " -> pass-through",
                         _ when outputs.Count > 0 => $" -> keys:{outputs.Count}",
                         _ => string.Empty,
                     };
                     WriteDiagnostic(
-                        $"keyboard {input.Code} (0x{input.Code:X2}) down " +
+                        $"keyboard {input.Code} (0x{input.Code:X2}) {(input.IsDown ? "down" : "up")} " +
                         $"hypershift={mapping.HyperShiftEnabled}{detail}");
                 }
                 if (passThrough)
@@ -442,11 +456,9 @@ internal sealed class BladeFnRuntime : IAsyncDisposable
                                     $"Unsupported display command: {display.Command}."),
                             });
                         }
-                        catch (System.ComponentModel.Win32Exception)
+                        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or IOException)
                         {
-                        }
-                        catch (IOException)
-                        {
+                            WriteDiagnostic($"display {display.Command} submission failed: {exception.Message}");
                         }
                     }
                     else if (action is BladeCommandMappingAction or
@@ -539,11 +551,12 @@ internal sealed class BladeFnRuntime : IAsyncDisposable
         _stop.Cancel();
         _hyperShiftChanged?.Invoke(false);
         _queue.Writer.TryComplete(failure);
+        var executorStop = executor.StopAsync();
         await TryAsync(filter.DisposeAsync, errors).ConfigureAwait(false);
         await TryAsync(() => new ValueTask(inputConsumer), errors).ConfigureAwait(false);
-        Try(() => executor.SendRuntimeOutputs(mapping.Stop()), errors);
+        Try(() => mapping.Stop(), errors);
         await TryAsync(
-            () => new ValueTask(executor.StopAsync()),
+            () => new ValueTask(executorStop),
             errors).ConfigureAwait(false);
         throw new AggregateException("Blade Fn input failed closed.", errors);
     }

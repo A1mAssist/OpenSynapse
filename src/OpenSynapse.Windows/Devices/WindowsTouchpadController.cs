@@ -58,15 +58,18 @@ public sealed class WindowsTouchpadController
         }
     }
 
-    public bool ToggleVerified()
+    public bool ToggleVerified() => ToggleVerified(_keybdEvent);
+
+    internal bool ToggleVerified(Action<ushort, uint> sendKey)
     {
+        ArgumentNullException.ThrowIfNull(sendKey);
         var before = GetEnabled();
         if (before is null)
         {
             throw new InvalidOperationException("Could not read the Windows precision touchpad state; no toggle input was sent.");
         }
 
-        SendToggleKeys();
+        SendToggleKeys(sendKey);
 
         for (var attempt = 0; attempt < _readbackAttempts; attempt++)
         {
@@ -84,11 +87,10 @@ public sealed class WindowsTouchpadController
 
         throw new InvalidOperationException(
             "Touchpad readback was unchanged or unavailable after toggling; " +
-            "keybd_event does not return status, so success can only be determined by readback. " +
             $"Previous state was {(before.Value ? "enabled" : "disabled")}.");
     }
 
-    private void SendToggleKeys()
+    private static void SendToggleKeys(Action<ushort, uint> sendKey)
     {
         const ushort virtualKeyF24 = 0x87;
         const ushort virtualKeyControl = 0x11;
@@ -96,17 +98,28 @@ public sealed class WindowsTouchpadController
         const uint extended = 0x0001;
         const uint keyUp = 0x0002;
 
-        // Mirrors the official SysUtilsNative.dll sequence of one keybd_event
-        // call per event. The inter-key interval has not been measured, so no
-        // delay is inserted between calls.
-        _keybdEvent(virtualKeyF24, extended);
-        _keybdEvent(virtualKeyControl, extended);
-        _keybdEvent(virtualKeyLeftWindows, extended);
-        _keybdEvent(virtualKeyF24, extended);
-        _keybdEvent(virtualKeyF24, extended | keyUp);
-        _keybdEvent(virtualKeyControl, extended | keyUp);
-        _keybdEvent(virtualKeyLeftWindows, extended | keyUp);
-        _keybdEvent(virtualKeyF24, extended | keyUp);
+        // Preserve the SysUtilsNative.dll key order through either sender.
+        List<Exception> errors = [];
+        try
+        {
+            sendKey(virtualKeyF24, extended);
+            sendKey(virtualKeyControl, extended);
+            sendKey(virtualKeyLeftWindows, extended);
+            sendKey(virtualKeyF24, extended);
+        }
+        catch (Exception exception)
+        {
+            errors.Add(exception);
+        }
+        foreach (var virtualKey in new[] { virtualKeyF24, virtualKeyControl, virtualKeyLeftWindows, virtualKeyF24 })
+        {
+            try { sendKey(virtualKey, extended | keyUp); }
+            catch (Exception exception) { errors.Add(exception); }
+        }
+        if (errors.Count > 0)
+        {
+            throw new AggregateException("Touchpad toggle input was incomplete.", errors);
+        }
     }
 
     private static object? ReadEnabledValue()

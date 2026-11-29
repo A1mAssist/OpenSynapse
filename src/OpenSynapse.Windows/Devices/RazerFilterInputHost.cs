@@ -18,6 +18,7 @@ public sealed class RazerFilterInputHost : IAsyncDisposable
 
     private readonly IRazerFilterDriverChannel _driver;
     private readonly Action<BladeMappingInputEvent> _eventHandler;
+    private readonly Action<IReadOnlyList<BladeMappingOutputEvent>>? _keyboardStateChanged;
     private readonly (ushort ScanCode, ushort Flag)[] _hooks;
     private readonly uint[] _mouseHooks;
     private readonly CancellationTokenSource _stop = new();
@@ -49,8 +50,9 @@ public sealed class RazerFilterInputHost : IAsyncDisposable
         string devicePath,
         IReadOnlyList<(ushort ScanCode, ushort Flag)> hooks,
         Action<BladeMappingInputEvent> eventHandler,
-        IReadOnlyList<uint>? mouseHooks = null)
-        : this(new WindowsRazerFilterDriverChannel(devicePath), hooks, eventHandler, mouseHooks)
+        IReadOnlyList<uint>? mouseHooks = null,
+        Action<IReadOnlyList<BladeMappingOutputEvent>>? keyboardStateChanged = null)
+        : this(new WindowsRazerFilterDriverChannel(devicePath), hooks, eventHandler, mouseHooks, keyboardStateChanged)
     {
     }
 
@@ -58,7 +60,8 @@ public sealed class RazerFilterInputHost : IAsyncDisposable
         IRazerFilterDriverChannel driver,
         IReadOnlyList<(ushort ScanCode, ushort Flag)> hooks,
         Action<BladeMappingInputEvent> eventHandler,
-        IReadOnlyList<uint>? mouseHooks = null)
+        IReadOnlyList<uint>? mouseHooks = null,
+        Action<IReadOnlyList<BladeMappingOutputEvent>>? keyboardStateChanged = null)
     {
         _driver = driver ?? throw new ArgumentNullException(nameof(driver));
         ArgumentNullException.ThrowIfNull(hooks);
@@ -66,6 +69,7 @@ public sealed class RazerFilterInputHost : IAsyncDisposable
             ? [.. hooks]
             : throw new ArgumentException("At least one input hook is required.", nameof(hooks));
         _eventHandler = eventHandler ?? throw new ArgumentNullException(nameof(eventHandler));
+        _keyboardStateChanged = keyboardStateChanged;
         _mouseHooks = mouseHooks is null ? [] : [.. mouseHooks.Distinct()];
         foreach (var buttons in _mouseHooks)
         {
@@ -118,26 +122,32 @@ public sealed class RazerFilterInputHost : IAsyncDisposable
 
         lock (_lifecycleGate)
         {
+            var key = (checked((ushort)input.Code), input.Extended);
+            // StopDriver already released these keys; executor cleanup may finish later.
+            if (!input.IsDown && _stopped && !_submittedKeyboardKeys.Contains(key))
+            {
+                return;
+            }
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (!_started || _stopped)
             {
                 throw new InvalidOperationException("Razer filter input host is not running.");
             }
 
-            var key = (checked((ushort)input.Code), input.Extended);
+            if (input.IsDown && _submittedKeyboardKeys.Add(key))
+            {
+                // A failed IOCTL can still have submitted the key; recovery must release it.
+                NotifyKeyboardStateChanged();
+            }
             _driver.WriteControl(
                 RazerFilterInputProtocol.SubmitInput,
                 RazerFilterInputProtocol.CreateKeyboardInput(
                     key.Item1,
                     input.IsDown,
                     key.Extended));
-            if (input.IsDown)
+            if (!input.IsDown && _submittedKeyboardKeys.Remove(key))
             {
-                _submittedKeyboardKeys.Add(key);
-            }
-            else
-            {
-                _submittedKeyboardKeys.Remove(key);
+                NotifyKeyboardStateChanged();
             }
         }
     }
@@ -350,18 +360,19 @@ public sealed class RazerFilterInputHost : IAsyncDisposable
             _accepting = false;
             _stop.Cancel();
             var errors = new List<Exception>();
-            foreach (var key in _submittedKeyboardKeys)
+            foreach (var key in _submittedKeyboardKeys.ToArray())
             {
                 TryControl(
-                    () => _driver.WriteControl(
-                        RazerFilterInputProtocol.SubmitInput,
-                        RazerFilterInputProtocol.CreateKeyboardInput(
-                            key.Item1,
-                            isDown: false,
-                            key.Item2)),
+                    () =>
+                    {
+                        _driver.WriteControl(
+                            RazerFilterInputProtocol.SubmitInput,
+                            RazerFilterInputProtocol.CreateKeyboardInput(key.Item1, isDown: false, key.Item2));
+                        _submittedKeyboardKeys.Remove(key);
+                    },
                     errors);
             }
-            _submittedKeyboardKeys.Clear();
+            TryControl(NotifyKeyboardStateChanged, errors);
             if (_activeConsumerUsage != 0)
             {
                 TryControl(
@@ -421,6 +432,11 @@ public sealed class RazerFilterInputHost : IAsyncDisposable
 
     private void WriteEnabled(uint controlCode, bool enabled) =>
         _driver.WriteControl(controlCode, BitConverter.GetBytes(enabled ? 1 : 0));
+
+    private void NotifyKeyboardStateChanged() =>
+        _keyboardStateChanged?.Invoke(_submittedKeyboardKeys
+            .Select(static key => new BladeMappingOutputEvent(key.ScanCode, true, key.Extended))
+            .ToArray());
 
     private static void TryControl(Action action, List<Exception> errors)
     {

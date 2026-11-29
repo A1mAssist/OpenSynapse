@@ -17,7 +17,7 @@ public static class BladeRecoveryCoordinator
             },
             path => BladeRecoveryDeviceRestorer.RestoreNormalModeAsync(new RazerFeatureTransport(), path),
             values => BladeRecoveryDeviceRestorer.ReleaseSyntheticKeys(values,
-                marker.RestoreDeviceMode || marker.LegacyKeypadIdentity != 0 ? null : marker.FilterDevicePath)).ConfigureAwait(false);
+                marker.LegacyKeypadIdentity != 0 ? null : marker.FilterDevicePath)).ConfigureAwait(false);
 
     internal static async Task RecoverAsync(
         BladeRecoveryMarker marker,

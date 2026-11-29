@@ -66,7 +66,12 @@ public sealed partial class BladeWorkspace
         }, cancellationToken, () => LogoIndex = _blade._confirmedBladeLogoIndex);
     }
 
-    public async Task ToggleTouchpadAsync(CancellationToken cancellationToken = default)
+    public Task ToggleTouchpadAsync(CancellationToken cancellationToken = default) =>
+        ToggleTouchpadAsync(null, cancellationToken);
+
+    internal async Task ToggleTouchpadAsync(
+        Action<ushort, uint>? sendKey,
+        CancellationToken cancellationToken)
     {
         await RunDeviceOperationAsync(
             AppStrings.Text("Text_19D052FF"),
@@ -78,7 +83,9 @@ public sealed partial class BladeWorkspace
                 }
 
                 var actual = await Task.Run(
-                    _touchpadController.ToggleVerified,
+                    () => sendKey is null
+                        ? _touchpadController.ToggleVerified()
+                        : _touchpadController.ToggleVerified(sendKey),
                     cancellationToken);
                 TouchpadEnabled = actual;
                 _blade._confirmedBladeTouchpadEnabled = actual;

@@ -45,7 +45,7 @@ public static class BladeRecoveryDeviceRestorer
         var snapshot = keys.ToArray();
         if (keypadFilterPath is not null)
         {
-            ReleaseKeypadKeysAsync(snapshot, keypadFilterPath).GetAwaiter().GetResult();
+            ReleaseFilterKeysAsync(snapshot, keypadFilterPath).GetAwaiter().GetResult();
             return;
         }
         var errors = new List<Exception>();
@@ -60,7 +60,7 @@ public static class BladeRecoveryDeviceRestorer
         if (errors.Count > 0) throw new AggregateException("Synthetic input recovery was incomplete.", errors);
     }
 
-    private static async Task ReleaseKeypadKeysAsync(BladeRecoverySyntheticKey[] keys, string filterPath)
+    private static async Task ReleaseFilterKeysAsync(BladeRecoverySyntheticKey[] keys, string filterPath)
     {
         await using var sink = RazerFilterMacroInputSink.CreateForKeypad(filterPath);
         var steps = CreateReleaseEvents(keys).Select(key => new MacroStep
@@ -75,6 +75,6 @@ public static class BladeRecoveryDeviceRestorer
             try { await sink.SendAsync(step).ConfigureAwait(false); }
             catch (Exception exception) { errors.Add(exception); }
         }
-        if (errors.Count > 0) throw new AggregateException("Keypad input recovery was incomplete.", errors);
+        if (errors.Count > 0) throw new AggregateException("Filter input recovery was incomplete.", errors);
     }
 }
