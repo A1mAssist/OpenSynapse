@@ -25,7 +25,7 @@ public static partial class StudioEffectRenderer
         int count)
     {
         count = Math.Clamp(count, 1, 1_000_000);
-        var source = colorStops.Count >= 2
+        var source = colorStops.Count > 0
             ? colorStops.OrderBy(stop => stop.Stop).ToArray()
             : new[] { new StudioColorStop(0, primary), new StudioColorStop(100, secondary) };
         if (source[0].Stop != 0)
