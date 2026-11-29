@@ -5,8 +5,13 @@ namespace OpenSynapse.Windows.Lifecycle;
 
 internal static class TaskbarStatusAutomation
 {
-    internal static Rect? ReadTrayBounds(IntPtr taskbar)
+    internal static Rect? ReadTrayBounds(IntPtr taskbar) => ReadBounds(taskbar, taskButtons: false);
+
+    internal static Rect? ReadTaskButtonBounds(IntPtr taskList) => ReadBounds(taskList, taskButtons: true);
+
+    private static Rect? ReadBounds(IntPtr window, bool taskButtons)
     {
+        var previousDpi = SetThreadDpiAwarenessContext(new IntPtr(-4));
         IUIAutomation? automation = null;
         IUIAutomationElement? root = null;
         IUIAutomationCondition? condition = null;
@@ -15,9 +20,10 @@ internal static class TaskbarStatusAutomation
         {
             automation = (IUIAutomation)Activator.CreateInstance(Type.GetTypeFromCLSID(
                 new Guid("ff48dba4-60ef-4201-aa87-54103eef594e"), throwOnError: true)!)!;
-            automation.ElementFromHandle(taskbar, out root);
+            automation.ElementFromHandle(window, out root);
             // Win11's secondary tray is XAML and can have no clock HWND at all.
-            automation.CreatePropertyCondition(30011, "SystemTrayIcon", out condition);
+            if (taskButtons) automation.CreateTrueCondition(out condition);
+            else automation.CreatePropertyCondition(30011, "SystemTrayIcon", out condition);
             root.FindAll(4, condition, out elements);
             elements.GetLength(out var count);
             Rect? bounds = null;
@@ -27,11 +33,20 @@ internal static class TaskbarStatusAutomation
                 try
                 {
                     elements.GetElement(index, out element);
+                    if (taskButtons)
+                    {
+                        element.GetCurrentPropertyValue(30003, out var controlType);
+                        if (controlType is not (50000 or 50007)) continue; // Button or ListItem.
+                    }
                     element.GetCurrentPropertyValue(30022, out var offscreen);
                     if (offscreen is true) continue;
                     element.GetCurrentPropertyValue(30001, out var value);
-                    if (value is not double[] { Length: 4 } r || r[2] <= 0 || r[3] <= 0)
+                    if (value is not double[] { Length: 4 } r ||
+                        !r.All(double.IsFinite) || r[2] <= 0 || r[3] <= 0)
+                    {
+                        if (taskButtons) return null;
                         continue;
+                    }
                     var rect = new Rect
                     {
                         Left = (int)Math.Floor(r[0]), Top = (int)Math.Floor(r[1]),
@@ -60,6 +75,7 @@ internal static class TaskbarStatusAutomation
             Release(condition);
             Release(root);
             Release(automation);
+            if (previousDpi != IntPtr.Zero) SetThreadDpiAwarenessContext(previousDpi);
         }
     }
 
@@ -90,7 +106,7 @@ internal static class TaskbarStatusAutomation
         void GetControlViewCondition();
         void GetContentViewCondition();
         void CreateCacheRequest();
-        void CreateTrueCondition();
+        void CreateTrueCondition(out IUIAutomationCondition condition);
         void CreateFalseCondition();
         void CreatePropertyCondition(int propertyId, [MarshalAs(UnmanagedType.Struct)] object value,
             out IUIAutomationCondition condition);
