@@ -68,7 +68,7 @@ public sealed partial class RazerHeadsetAudioViewModel
             SelectEqReadback(preset);
             if (IsCarol) _carolPreset = preset;
         }
-        if (state.Bands is { Count: 8 or 10 } bands &&
+        if (state.Bands is { Count: 5 or 8 or 10 } bands &&
             !EqBands.Select(band => ToFirmwareBand(band.Level)).SequenceEqual(bands))
         {
             ApplyEqBands(bands);

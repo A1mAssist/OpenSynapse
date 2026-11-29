@@ -12,8 +12,14 @@ public sealed class RazerHeadsetEqBandViewModel : IEqualizerBand
         double maximum,
         double step,
         bool decibels)
+        : this(frequency >= 1_000 ? $"{frequency / 1_000d:0.#} kHz" : $"{frequency} Hz",
+            minimum, maximum, step, decibels)
     {
-        Label = frequency >= 1_000 ? $"{frequency / 1_000d:0.#} kHz" : $"{frequency} Hz";
+    }
+
+    public RazerHeadsetEqBandViewModel(string label, double minimum, double maximum, double step, bool decibels)
+    {
+        Label = label;
         Minimum = minimum;
         Maximum = maximum;
         Step = step;

@@ -6443,4 +6443,38 @@
   <data name="ProfileSummary_Item_DynamicSensitivity" xml:space="preserve"><value>动态灵敏度</value></data>
   <data name="MacroExecutionSharedHint.Text" xml:space="preserve"><value>更改后自动保存，并应用到此宏的所有软件绑定。</value></data>
   <data name="MacroExecutionManagedHint.Text" xml:space="preserve"><value>触发和执行方式在宏页面设置。</value></data>
+  <data name="AudioEqLow" xml:space="preserve"><value>低频</value></data>
+  <data name="AudioEqLowMid" xml:space="preserve"><value>中低频</value></data>
+  <data name="AudioEqMid" xml:space="preserve"><value>中频</value></data>
+  <data name="AudioEqMidHigh" xml:space="preserve"><value>中高频</value></data>
+  <data name="AudioEqHigh" xml:space="preserve"><value>高频</value></data>
+  <data name="XboxMicBoost" xml:space="preserve"><value>麦克风增强</value></data>
+  <data name="XboxMicNoiseReduction" xml:space="preserve"><value>麦克风降噪</value></data>
+  <data name="XboxMicNormalizationEnabled" xml:space="preserve"><value>音量归一化</value></data>
+  <data name="XboxMicNormalizationLevel" xml:space="preserve"><value>归一化等级</value></data>
+  <data name="XboxSidetoneLevel" xml:space="preserve"><value>麦克风监听</value></data>
+  <data name="XboxAutoShutdownMinutes" xml:space="preserve"><value>自动关机（分钟）</value></data>
+  <data name="XboxAutoSleepEnabled" xml:space="preserve"><value>自动休眠</value></data>
+  <data name="XboxSleepSeconds" xml:space="preserve"><value>休眠时间（分钟）</value></data>
+  <data name="XboxDimLightingSeconds" xml:space="preserve"><value>灯光变暗（分钟）</value></data>
+  <data name="XboxOffLightingSeconds" xml:space="preserve"><value>灯光关闭（分钟）</value></data>
+  <data name="XboxLowLatency" xml:space="preserve"><value>低延迟模式</value></data>
+  <data name="XboxIncomingCallAction" xml:space="preserve"><value>来电操作</value></data>
+  <data name="XboxDongleIndicator" xml:space="preserve"><value>接收器指示灯</value></data>
+  <data name="XboxMicMutePrompt" xml:space="preserve"><value>麦克风静音提示音</value></data>
+  <data name="XboxAutoPause" xml:space="preserve"><value>自动暂停</value></data>
+  <data name="XboxGestureControl" xml:space="preserve"><value>触控手势</value></data>
+  <data name="XboxTapSpeed" xml:space="preserve"><value>点击速度</value></data>
+  <data name="XboxIncomingCall0" xml:space="preserve"><value>不操作</value></data>
+  <data name="XboxIncomingCall1" xml:space="preserve"><value>接听</value></data>
+  <data name="XboxIncomingCall2" xml:space="preserve"><value>拒接</value></data>
+  <data name="XboxTapSpeed1" xml:space="preserve"><value>慢</value></data>
+  <data name="XboxTapSpeed2" xml:space="preserve"><value>中</value></data>
+  <data name="XboxTapSpeed3" xml:space="preserve"><value>快</value></data>
+  <data name="XboxTapSpeed4" xml:space="preserve"><value>最快</value></data>
+  <data name="XboxMicPresetNormal" xml:space="preserve"><value>标准</value></data>
+  <data name="XboxMicPresetBroadcast" xml:space="preserve"><value>广播</value></data>
+  <data name="XboxMicPresetConference" xml:space="preserve"><value>会议</value></data>
+  <data name="XboxMicPresetEsports" xml:space="preserve"><value>电竞</value></data>
+  <data name="XboxMicPresetFlat" xml:space="preserve"><value>平直</value></data>
 </root>

@@ -220,6 +220,8 @@ public sealed partial class ProfileDefinition
         EqBandsByPreset = CloneBandsByPreset(source.EqBandsByPreset),
         MicEqPreset = source.MicEqPreset,
         MicEqBands = CloneIntMap(source.MicEqBands),
+        MicEqBandsTenths = CloneIntMap(source.MicEqBandsTenths),
+        XboxControls = CloneIntMap(source.XboxControls),
         Bass = source.Bass,
         MicrophoneVolumePercent = source.MicrophoneVolumePercent,
         MicrophoneMute = source.MicrophoneMute,

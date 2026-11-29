@@ -35,7 +35,7 @@ internal interface IRazerHeadsetControlService : IAsyncDisposable
 /// layouts come from Razer.Audio.Simone.Control.dll; the service owns the DLL's
 /// ten-attempt retry loop and maps replies onto the shared headset state.
 /// </summary>
-public sealed class RazerGipHeadsetService : IRazerHeadsetControlService
+public sealed partial class RazerGipHeadsetService : IRazerHeadsetControlService
 {
     private const int Attempts = 10;
     private static readonly TimeSpan AttemptTimeout = TimeSpan.FromMilliseconds(500);
@@ -97,7 +97,8 @@ public sealed class RazerGipHeadsetService : IRazerHeadsetControlService
     public async Task<RazerHeadsetEqualizerState> ReadEqualizerAsync(
         int bandCount, CancellationToken cancellationToken = default)
     {
-        if (bandCount is not (0 or 10)) throw new ArgumentOutOfRangeException(nameof(bandCount));
+        if (bandCount != 0 && bandCount != RazerGipHeadsetProtocol.EqBandCount(_productId))
+            throw new ArgumentOutOfRangeException(nameof(bandCount));
         await _eqGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -182,7 +183,7 @@ public sealed class RazerGipHeadsetService : IRazerHeadsetControlService
         }
 
         RazerAncState? ancState = null;
-        if (_commands.AncRead != 0)
+        if (RazerGipHeadsetProtocol.SupportsAnc(_productId))
         {
             var anc = await ProbeAsync(
                 "ANC", _commands.AncRead, ReadByte, errors, cancellationToken).ConfigureAwait(false);
@@ -197,6 +198,14 @@ public sealed class RazerGipHeadsetService : IRazerHeadsetControlService
             : await ProbeAsync(
                 "DND", _commands.DndRead, payload => ReadScalar(_commands.DndRead, payload) != 0,
                 errors, cancellationToken).ConfigureAwait(false);
+
+        RazerHeadsetEqualizerState? micEq = null;
+        if (RazerGipHeadsetProtocol.SupportsMicEq(_productId))
+        {
+            try { micEq = await ReadMicEqualizerAsync(cancellationToken).ConfigureAwait(false); }
+            catch (Exception exception) when (IsExpected(exception)) { errors.Add($"Microphone EQ: {exception.Message}"); }
+        }
+        var controls = await ReadControlsAsync(errors, firmware.Ok ? firmware.Value : null, cancellationToken).ConfigureAwait(false);
 
         return new RazerHeadsetAudioState(
             firmware.Ok ? firmware.Value : null,
@@ -214,6 +223,9 @@ public sealed class RazerGipHeadsetService : IRazerHeadsetControlService
             Errors: errors)
         {
             Dnd = dnd.Ok ? dnd.Value : null,
+            MicBands = micEq?.Bands,
+            GipMicPreset = micEq?.Preset,
+            GipControls = controls,
             SidetonePercent = sidetone,
             MicReturnSwitch = sidetone is null ? null : sidetone > 0,
             LinkStatus = link.Ok ? link.Value ? (byte)1 : (byte)0 : null,

@@ -38,7 +38,7 @@ public readonly record struct RazerGipHeadsetCommands(
 /// 16-bit values on the wire; Protocol40 packs its class in the high byte and id in
 /// the low byte.
 /// </summary>
-public static class RazerGipHeadsetProtocol
+public static partial class RazerGipHeadsetProtocol
 {
     public const byte ReportId = 0x0F;
     public const byte ResponseMessageId = 0x10;
@@ -152,15 +152,14 @@ public static class RazerGipHeadsetProtocol
         ResolveDialect(productId) is not (
             RazerGipHeadsetDialect.ValkyrieT1T2 or RazerGipHeadsetDialect.ValkyrieT3);
 
-    // Simone exposes a five-band custom curve; the shared equalizer card is ten-band.
     public static bool SupportsEqBands(ushort productId) =>
-        ResolveDialect(productId) != RazerGipHeadsetDialect.Simone;
+        IsSupported(productId);
 
     public static bool SupportsSidetone(ushort productId) =>
         Commands(productId).SidetoneLevelWrite != 0;
 
     public static bool SupportsAnc(ushort productId) =>
-        Commands(productId).AncWrite != 0;
+        productId is 0x0A32 or 0x0A4D;
 
     public static bool SupportsDnd(ushort productId) =>
         Commands(productId).DndWrite != 0;
@@ -170,23 +169,37 @@ public static class RazerGipHeadsetProtocol
             ? FiveBandCount
             : TenBandCount;
 
-    /// <summary>Odessa and SimoneX take raw two's-complement int8; the others use sign-magnitude.</summary>
+    /// <summary>Valkyrie and Protocol40 use sign-magnitude; older models use offset steps.</summary>
     public static bool UsesSignMagnitudeEq(ushort productId) =>
         ResolveDialect(productId) is RazerGipHeadsetDialect.ValkyrieT1T2 or
             RazerGipHeadsetDialect.ValkyrieT3 or RazerGipHeadsetDialect.Protocol40;
 
     public static byte EncodeEqBand(ushort productId, double decibels)
     {
-        var rounded = Math.Clamp((int)Math.Round(decibels), -127, 127);
-        return UsesSignMagnitudeEq(productId)
-            ? (byte)(rounded < 0 ? 0x80 | -rounded : rounded)
-            : unchecked((byte)(sbyte)rounded);
+        if (!double.IsFinite(decibels)) throw new ArgumentOutOfRangeException(nameof(decibels));
+        // SimoneAudioObject converts dB to 16 firmware steps before calling the protocol.
+        if (ResolveDialect(productId) is RazerGipHeadsetDialect.Simone or RazerGipHeadsetDialect.SimoneX)
+            return (byte)Math.Clamp((int)Math.Round((decibels + 10.5) / 1.5), 0, 15);
+        if (ResolveDialect(productId) == RazerGipHeadsetDialect.OdessaT1R)
+            return (byte)Math.Clamp((int)Math.Round(decibels + 5), 0, 10);
+        var rounded = Math.Clamp((int)Math.Round(decibels), -6, 6);
+        return (byte)(rounded < 0 ? 0x80 | -rounded : rounded);
     }
 
     public static double DecodeEqBand(ushort productId, byte value) =>
-        UsesSignMagnitudeEq(productId)
-            ? (value & 0x80) != 0 ? -(value & 0x7F) : value
-            : unchecked((sbyte)value);
+        ResolveDialect(productId) is RazerGipHeadsetDialect.Simone or RazerGipHeadsetDialect.SimoneX
+            ? value <= 15 ? value * 1.5 - 10.5
+                : throw new InvalidDataException("Simone EQ step is outside 0..15.")
+        : ResolveDialect(productId) == RazerGipHeadsetDialect.OdessaT1R ? value - 5
+        : (value & 0x80) != 0 ? -(value & 0x7F) : value;
+
+    public static (double Minimum, double Maximum, double Step) EqRange(ushort productId) =>
+        ResolveDialect(productId) switch
+        {
+            RazerGipHeadsetDialect.Simone or RazerGipHeadsetDialect.SimoneX => (-10.5, 12, 1.5),
+            RazerGipHeadsetDialect.OdessaT1R => (-5, 5, 1),
+            _ => (-6, 6, 1),
+        };
 
     public static byte[] CreateRead(ushort productId, ushort command)
     {

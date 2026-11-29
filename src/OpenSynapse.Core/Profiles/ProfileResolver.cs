@@ -319,7 +319,9 @@ public static partial class ProfileResolver
         EqBandsByPreset = ProfileDefinition.CloneBandsByPreset(
             FirstEqBandSource(power, device, global)?.EqBandsByPreset),
         MicEqPreset = power?.MicEqPreset ?? device?.MicEqPreset ?? global?.MicEqPreset,
-        MicEqBands = CloneMap(power?.MicEqBands ?? device?.MicEqBands ?? global?.MicEqBands),
+        MicEqBands = CloneMap(FirstMicEqBandSource(power, device, global)?.MicEqBands),
+        MicEqBandsTenths = CloneMap(FirstMicEqBandSource(power, device, global)?.MicEqBandsTenths),
+        XboxControls = CloneMap(power?.XboxControls ?? device?.XboxControls ?? global?.XboxControls),
         Bass = First(power?.Bass, device?.Bass, global?.Bass),
         MicrophoneVolumePercent = First(
             power?.MicrophoneVolumePercent,
@@ -416,6 +418,11 @@ public static partial class ProfileResolver
         HeadsetProfileSettings? power, HeadsetProfileSettings? device, HeadsetProfileSettings? global) =>
         power?.EqBandsTenths is not null || power?.EqBands is not null || power?.EqBandsByPreset is not null ? power :
         device?.EqBandsTenths is not null || device?.EqBands is not null || device?.EqBandsByPreset is not null ? device : global;
+
+    private static HeadsetProfileSettings? FirstMicEqBandSource(
+        HeadsetProfileSettings? power, HeadsetProfileSettings? device, HeadsetProfileSettings? global) =>
+        power?.MicEqBandsTenths is not null || power?.MicEqBands is not null ? power :
+        device?.MicEqBandsTenths is not null || device?.MicEqBands is not null ? device : global;
 
     private static CoolingPadProfileSettings ResolveCoolingPad(
         CoolingPadProfileSettings? global,

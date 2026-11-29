@@ -6,6 +6,18 @@
     xmlns:controls="using:OpenSynapse.App.Controls"
     xmlns:panels="using:OpenSynapse.App.Views.DevicePanels"
     xmlns:views="using:OpenSynapse.App.Views">
+  <UserControl.Resources>
+    <DataTemplate x:Key="GipControlTemplate">
+      <StackPanel Spacing="6" Margin="0,0,0,12" Loaded="GipControlLoaded">
+        <TextBlock Text="{Binding Label}" Style="{StaticResource MetricLabelStyle}" />
+        <ToggleSwitch IsOn="{Binding Enabled, Mode=TwoWay}" Visibility="{Binding ToggleVisibility}" AutomationProperties.Name="{Binding Label}" />
+        <StackPanel Visibility="{Binding SliderVisibility}" Spacing="4">
+          <Slider Minimum="{Binding Minimum}" Maximum="{Binding Maximum}" StepFrequency="1" Value="{Binding Value, Mode=TwoWay}" AutomationProperties.Name="{Binding Label}" />
+          <TextBlock Text="{Binding ValueText}" Foreground="{StaticResource MutedBrush}" />
+        </StackPanel>
+      </StackPanel>
+    </DataTemplate>
+  </UserControl.Resources>
   <StackPanel Spacing="16">
                   <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
                     <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
@@ -15,6 +27,11 @@
                     <Button Grid.Column="2" local:Localized.Uid="RazerHeadsetRefreshButton" Click="HeadsetAudioRefreshClick" IsEnabled="{Binding CanRefresh}" Style="{StaticResource SecondaryButtonStyle}" VerticalAlignment="Center" />
                   </Grid>
                   <InfoBar IsOpen="{Binding HasError}" IsClosable="False" Severity="Warning" Message="{Binding ErrorText}" />
+                  <Border Tag="DeviceGroupAudio" Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding GipAudioVisibility}"><ItemsControl ItemsSource="{Binding GipAudioControls}" ItemTemplate="{StaticResource GipControlTemplate}" IsEnabled="{Binding CanEdit}" /></Border>
+                  <Border Tag="DeviceGroupMicrophone" Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding GipMicVisibility}"><ItemsControl ItemsSource="{Binding GipMicControls}" ItemTemplate="{StaticResource GipControlTemplate}" IsEnabled="{Binding CanEdit}" /></Border>
+                  <Border Tag="DeviceGroupPower" Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding GipPowerVisibility}"><ItemsControl ItemsSource="{Binding GipPowerControls}" ItemTemplate="{StaticResource GipControlTemplate}" IsEnabled="{Binding CanEdit}" /></Border>
+                  <Border Tag="DeviceGroupLighting" Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding GipLightingVisibility}"><ItemsControl ItemsSource="{Binding GipLightingControls}" ItemTemplate="{StaticResource GipControlTemplate}" IsEnabled="{Binding CanEdit}" /></Border>
+                  <Border Tag="DeviceGroupOther" Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding GipOtherVisibility}"><ItemsControl ItemsSource="{Binding GipOtherControls}" ItemTemplate="{StaticResource GipControlTemplate}" IsEnabled="{Binding CanEdit}" /></Border>
                   <StackPanel Visibility="{Binding RipsawVisibility}" Tag="DeviceGroupAudio">
                     <panels:RazerRipsawPanel DataContext="{Binding Ripsaw}" />
                   </StackPanel>
@@ -106,7 +123,7 @@
                     </StackPanel>
                   </Border>
                   <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding EqBandsVisibility}" Tag="DeviceGroupAudio"><StackPanel x:Name="EqBandsGroup" Spacing="8"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Localized.Uid="RazerHeadsetEqBandsTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /></StackPanel><controls:EqualizerCurveEditor Bands="{Binding EqBands}" IsEnabled="{Binding CanEdit}" /></StackPanel></Border>
-                  <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding MicEqBandsVisibility}" Tag="DeviceGroupMicrophone"><StackPanel x:Name="MicEqBandsGroup" Spacing="8"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Localized.Uid="RazerHeadsetMicEqBandsTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /></StackPanel><controls:EqualizerCurveEditor Bands="{Binding MicEqBands}" IsEnabled="{Binding CanEdit}" /></StackPanel></Border>
+                  <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding MicEqBandsVisibility}" Tag="DeviceGroupMicrophone"><StackPanel Spacing="8"><TextBlock local:Localized.Uid="RazerHeadsetMicEqBandsTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /><StackPanel x:Name="GipMicPresetGroup" Visibility="{Binding GipMicPresetVisibility}"><ComboBox ItemsSource="{Binding GipMicPresetOptions}" SelectedIndex="{Binding SelectedGipMicPresetIndex, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" HorizontalAlignment="Stretch" /></StackPanel><StackPanel x:Name="MicEqBandsGroup"><controls:EqualizerCurveEditor Bands="{Binding MicEqBands}" IsEnabled="{Binding CanEdit}" /></StackPanel></StackPanel></Border>
                   <Border Tag="DeviceGroupAudio" Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding SpatialModeVisibility}">
                     <StackPanel x:Name="SpatialModeGroup" Spacing="8">
                       <TextBlock local:Localized.Uid="LeviathanSpatialTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />

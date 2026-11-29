@@ -110,7 +110,7 @@ public sealed partial class RazerHeadsetAudioViewModel
             case 10 when IsT3:
                 applied = await RunMxicWriteAsync((service, token) => service.SetEqBandsAsync(bands, token), cancellationToken);
                 break;
-            case 10 when IsMxic:
+            case 5 or 10 when IsMxic:
                 // The firmware only makes the edited curve audible when the selected preset
                 // is Custom; write that selection before the ten values, as Razer's UI does.
                 applied = await RunMxicWriteAsync((service, token) => service.SetCustomEqAsync(customPreset, bands, token), cancellationToken);
@@ -139,6 +139,7 @@ public sealed partial class RazerHeadsetAudioViewModel
             settings =>
             {
                 settings.EqBands = ToBandMap(EqBands.Select(band => band.Level));
+                if (IsGip) settings.EqBandsTenths = ToBandMap(EqBands.Select(band => band.Level * 10));
                 if (customIndex >= 0)
                 {
                     settings.EqPreset = customPreset.ToString("X2");
@@ -147,6 +148,7 @@ public sealed partial class RazerHeadsetAudioViewModel
             settings =>
             {
                 settings.EqBands = ToBandMap(previousBands);
+                if (IsGip) settings.EqBandsTenths = ToBandMap(previousBands.Select(level => level * 10));
                 settings.EqPreset = previousPreset.ToString("X2");
             },
             () =>

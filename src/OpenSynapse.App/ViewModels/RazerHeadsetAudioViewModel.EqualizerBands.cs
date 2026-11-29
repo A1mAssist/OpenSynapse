@@ -12,7 +12,8 @@ public sealed partial class RazerHeadsetAudioViewModel
         var frequencies = bands.Count == 10
             ? RazerHeadsetAudioProtocol.TenBandFrequencies
             : RazerHeadsetAudioProtocol.EightBandFrequencies;
-        var (minimum, maximum, step) = IsProtocol40 || RazerHeadsetEqCatalog.UsesSignedBands(_connection.ProductId)
+        var (minimum, maximum, step) = IsGip ? RazerGipHeadsetProtocol.EqRange(_connection.ProductId)
+            : IsProtocol40 || RazerHeadsetEqCatalog.UsesSignedBands(_connection.ProductId)
             ? (-12d, 12d, 1d)
             : _connection.Transport switch
         {
@@ -30,8 +31,10 @@ public sealed partial class RazerHeadsetAudioViewModel
         EqBands.Clear();
         for (var index = 0; index < bands.Count; index++)
         {
+            var label = bands.Count == 5 ? AppStrings.Text(FiveBandLabelKeys[index])
+                : frequencies[index] >= 1000 ? $"{frequencies[index] / 1000d:0.#} kHz" : $"{frequencies[index]} Hz";
             EqBands.Add(new RazerHeadsetEqBandViewModel(
-                frequencies[index],
+                label,
                 minimum,
                 maximum,
                 step,
@@ -60,7 +63,7 @@ public sealed partial class RazerHeadsetAudioViewModel
                     await ReadValkyrieStateAsync(cancellationToken),
                 _ => await OpenService().ReadStateAsync(cancellationToken),
             };
-            if (state.EqBands is { Count: 8 or 10 } bands)
+            if (state.EqBands is { Count: 5 or 8 or 10 } bands)
             {
                 ApplyEqBands(bands);
             }
@@ -70,4 +73,7 @@ public sealed partial class RazerHeadsetAudioViewModel
             _diagnostic?.Invoke($"refresh EQ bands: {exception.Message}");
         }
     }
+
+    private static readonly string[] FiveBandLabelKeys =
+        ["AudioEqLow", "AudioEqLowMid", "AudioEqMid", "AudioEqMidHigh", "AudioEqHigh"];
 }

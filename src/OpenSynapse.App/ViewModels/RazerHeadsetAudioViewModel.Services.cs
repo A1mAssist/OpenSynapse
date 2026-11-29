@@ -58,7 +58,7 @@ public sealed partial class RazerHeadsetAudioViewModel
         // Cancel the read itself at the deadline; WaitAsync only abandoned the task and
         // disposed the transport while the native calls were still running.
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(MxicReadTimeout);
+        timeout.CancelAfter(IsGip ? TimeSpan.FromSeconds(25) : MxicReadTimeout);
         var service = OpenMxicService();
         try
         {

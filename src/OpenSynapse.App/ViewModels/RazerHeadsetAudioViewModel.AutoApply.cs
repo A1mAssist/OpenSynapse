@@ -11,6 +11,7 @@ internal enum HeadsetAudioSetting
     EqPreset,
     EqBands,
     MicEqBands,
+    GipMicPreset,
     Bass,
     SpatialMode,
     Microphone,
@@ -82,6 +83,8 @@ public sealed partial class RazerHeadsetAudioViewModel
         HeadsetAudioSetting.EqPreset => PrepareAudioSetting(setting,
             SelectedEqPresetIndex, value => SelectedEqPresetIndex = value, ApplyEqPresetAsync),
         HeadsetAudioSetting.EqBands => PrepareEqBandsAutoApply(),
+        HeadsetAudioSetting.GipMicPreset => PrepareAudioSetting(setting,
+            SelectedGipMicPresetIndex, value => SelectedGipMicPresetIndex = value, ApplyGipMicPresetAsync),
         HeadsetAudioSetting.MicEqBands => PrepareAudioSetting(setting,
             MicEqBands.Select(band => band.Level).ToArray(), value => RestoreAudioBands(MicEqBands, value), ApplyMicEqBandsAsync,
             static (left, right) => left.SequenceEqual(right)),
@@ -144,8 +147,9 @@ public sealed partial class RazerHeadsetAudioViewModel
         HeadsetAudioSetting.SpatialMode => _connection.ProductId == 0x0548 && _spatialMode is not null,
         HeadsetAudioSetting.EqPreset => !IsKrakenBase &&
             (!IsGip || RazerGipHeadsetProtocol.SupportsEqPreset(_connection.ProductId)) && EqPresetVisibility == Visibility.Visible,
-        HeadsetAudioSetting.EqBands => !IsNommoV2Audio && EqBands.Count is 8 or 10 && EqBandsVisibility == Visibility.Visible,
-        HeadsetAudioSetting.MicEqBands => IsValkyrie && MicEqBands.Count == 10 && MicEqBandsVisibility == Visibility.Visible,
+        HeadsetAudioSetting.EqBands => !IsNommoV2Audio && EqBands.Count is 5 or 8 or 10 && EqBandsVisibility == Visibility.Visible,
+        HeadsetAudioSetting.MicEqBands => (IsValkyrie || IsGip) && MicEqBands.Count is 5 or 10 && MicEqBandsVisibility == Visibility.Visible,
+        HeadsetAudioSetting.GipMicPreset => GipMicPresetVisibility == Visibility.Visible,
         HeadsetAudioSetting.Bass => (IsFeature91 || IsProtocol25 || IsJolie) && BassVisibility == Visibility.Visible,
         HeadsetAudioSetting.Microphone => !IsJolie && !IsGip && !IsNxp && MicCardVisibility == Visibility.Visible,
         HeadsetAudioSetting.MicrophoneSampleRate => IsSeirenMini && _seirenMiniState is not null,
@@ -184,7 +188,8 @@ public sealed partial class RazerHeadsetAudioViewModel
             return null;
 
         var profile = _getActiveProfile?.Invoke();
-        bool IsCurrentProfile() => ReferenceEquals(profile, _getActiveProfile?.Invoke());
+        var profileName = profile?.ActiveProfileName;
+        bool IsCurrentProfile() => ReferenceEquals(profile, _getActiveProfile?.Invoke()) && profileName == profile?.ActiveProfileName;
         var attempted = false;
         return async token =>
         {

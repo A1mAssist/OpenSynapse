@@ -495,12 +495,13 @@ public sealed partial class RazerHeadsetAudioViewModel : INotifyPropertyChanged,
         {
             ApplyJolietEqState(state.EqPreset, state.EqBands);
         }
-        else if (state.EqBands is { Count: 8 or 10 } bands)
+        else if (state.EqBands is { Count: 5 or 8 or 10 } bands)
         {
             ApplyEqBands(bands);
         }
         if (state.EqPreset is not null || state.EqBands is not null) AcceptEqReadback();
         ApplyMicEqBands(state);
+        ApplyGipControls(state);
         if (state.SpatialMode is { } spatialMode) ApplySpatialMode(spatialMode);
 
         if (state.Bass is byte bass)

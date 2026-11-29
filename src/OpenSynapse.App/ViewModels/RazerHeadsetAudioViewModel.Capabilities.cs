@@ -209,6 +209,7 @@ public sealed partial class RazerHeadsetAudioViewModel
             {
                 capabilities.Add(HeadsetCapability.MicMonitoring);
             }
+            if (RazerGipHeadsetProtocol.SupportsMicEq(productId)) capabilities.Add(HeadsetCapability.MicEqBands);
             if (RazerGipHeadsetProtocol.SupportsAnc(productId))
             {
                 capabilities.Add(HeadsetCapability.Anc);

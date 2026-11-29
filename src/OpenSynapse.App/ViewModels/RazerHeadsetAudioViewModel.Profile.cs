@@ -102,6 +102,7 @@ public sealed partial class RazerHeadsetAudioViewModel
     {
         // NXP replay is owned by HeadsetAudioProfileApplier; never send generic HID EQ/mute here.
         if (IsNxp || IsCarol) return;
+        if (IsGip) { await ApplyPersistedGipProfileAsync(profile, cancellationToken); return; }
 
         async Task AttemptAsync(string key, Func<CancellationToken, Task> write)
         {
@@ -134,10 +135,12 @@ public sealed partial class RazerHeadsetAudioViewModel
         {
             await AttemptAsync("headset.eq.banks", token => ApplyPersistedOnboardEqAsync(profile, token));
         }
-        else if (ReadBandLevels(profile.EqBands) is { } levels)
+        else if ((IsGip && profile.EqBandsTenths is { } tenths
+                     ? ReadBandLevels(tenths)?.Select(value => value / 10d).ToArray()
+                     : ReadBandLevels(profile.EqBands)) is { } levels)
         {
             var bands = levels.Select(level => ToFirmwareBand(level)).ToArray();
-            if (IsT3)
+            if (IsT3 || IsGip && !RazerGipHeadsetProtocol.SupportsCustomEqPreset(_connection.ProductId))
             {
                 await AttemptAsync("headset.eq.bands", async token =>
                 {
@@ -160,7 +163,8 @@ public sealed partial class RazerHeadsetAudioViewModel
 
         // A custom-band write also selects the Custom preset, so the stored preset has
         // to go last to reproduce whichever selection the user made last.
-        if (!IsKrakenBase && TryParseHexByte(profile.EqPreset) is { } preset)
+        if (!IsKrakenBase && (!IsGip || RazerGipHeadsetProtocol.SupportsEqPreset(_connection.ProductId)) &&
+            TryParseHexByte(profile.EqPreset) is { } preset)
         {
             await AttemptAsync("headset.eq.preset", token => WriteEqPresetHardwareAsync(preset, token));
         }
@@ -266,7 +270,7 @@ public sealed partial class RazerHeadsetAudioViewModel
 
     private static double[]? ReadBandLevels(IReadOnlyDictionary<string, int>? source)
     {
-        if (source is not { Count: 10 })
+        if (source is not { Count: 5 or 8 or 10 })
         {
             return null;
         }

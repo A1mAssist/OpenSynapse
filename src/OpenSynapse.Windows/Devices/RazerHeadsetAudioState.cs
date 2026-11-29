@@ -32,6 +32,8 @@ public sealed record RazerHeadsetAudioState(
     public RazerHapticsControlState? Haptics { get; init; }
     public bool? MicReturnSwitch { get; init; }
     public IReadOnlyList<byte>? MicBands { get; init; }
+    public byte? GipMicPreset { get; init; }
+    public IReadOnlyDictionary<RazerGipSetting, int>? GipControls { get; init; }
     public byte? SidetonePercent { get; init; }
     public ushort? SilenceDetectionPeriod { get; init; }
     public string? SerialNumber { get; init; }

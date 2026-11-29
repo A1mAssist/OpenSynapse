@@ -6002,4 +6002,38 @@
   <data name="ProfileSummary_Item_DynamicSensitivity" xml:space="preserve"><value>Dynamic sensitivity</value></data>
   <data name="MacroExecutionSharedHint.Text" xml:space="preserve"><value>Changes save automatically and apply to all software bindings of this macro.</value></data>
   <data name="MacroExecutionManagedHint.Text" xml:space="preserve"><value>Set trigger and playback behavior on the Macros page.</value></data>
+  <data name="AudioEqLow" xml:space="preserve"><value>Low</value></data>
+  <data name="AudioEqLowMid" xml:space="preserve"><value>Low mid</value></data>
+  <data name="AudioEqMid" xml:space="preserve"><value>Mid</value></data>
+  <data name="AudioEqMidHigh" xml:space="preserve"><value>High mid</value></data>
+  <data name="AudioEqHigh" xml:space="preserve"><value>High</value></data>
+  <data name="XboxMicBoost" xml:space="preserve"><value>Microphone boost</value></data>
+  <data name="XboxMicNoiseReduction" xml:space="preserve"><value>Microphone noise reduction</value></data>
+  <data name="XboxMicNormalizationEnabled" xml:space="preserve"><value>Volume normalization</value></data>
+  <data name="XboxMicNormalizationLevel" xml:space="preserve"><value>Normalization level</value></data>
+  <data name="XboxSidetoneLevel" xml:space="preserve"><value>Microphone monitoring</value></data>
+  <data name="XboxAutoShutdownMinutes" xml:space="preserve"><value>Auto power off (min)</value></data>
+  <data name="XboxAutoSleepEnabled" xml:space="preserve"><value>Auto sleep</value></data>
+  <data name="XboxSleepSeconds" xml:space="preserve"><value>Sleep timer (min)</value></data>
+  <data name="XboxDimLightingSeconds" xml:space="preserve"><value>Dim lighting after (min)</value></data>
+  <data name="XboxOffLightingSeconds" xml:space="preserve"><value>Turn lighting off after (min)</value></data>
+  <data name="XboxLowLatency" xml:space="preserve"><value>Low latency mode</value></data>
+  <data name="XboxIncomingCallAction" xml:space="preserve"><value>Incoming call action</value></data>
+  <data name="XboxDongleIndicator" xml:space="preserve"><value>Dongle indicator</value></data>
+  <data name="XboxMicMutePrompt" xml:space="preserve"><value>Microphone mute prompt</value></data>
+  <data name="XboxAutoPause" xml:space="preserve"><value>Auto pause</value></data>
+  <data name="XboxGestureControl" xml:space="preserve"><value>Touch gestures</value></data>
+  <data name="XboxTapSpeed" xml:space="preserve"><value>Tap speed</value></data>
+  <data name="XboxIncomingCall0" xml:space="preserve"><value>Do nothing</value></data>
+  <data name="XboxIncomingCall1" xml:space="preserve"><value>Answer call</value></data>
+  <data name="XboxIncomingCall2" xml:space="preserve"><value>Reject call</value></data>
+  <data name="XboxTapSpeed1" xml:space="preserve"><value>Slow</value></data>
+  <data name="XboxTapSpeed2" xml:space="preserve"><value>Medium</value></data>
+  <data name="XboxTapSpeed3" xml:space="preserve"><value>Fast</value></data>
+  <data name="XboxTapSpeed4" xml:space="preserve"><value>Fastest</value></data>
+  <data name="XboxMicPresetNormal" xml:space="preserve"><value>Normal</value></data>
+  <data name="XboxMicPresetBroadcast" xml:space="preserve"><value>Broadcast</value></data>
+  <data name="XboxMicPresetConference" xml:space="preserve"><value>Conference</value></data>
+  <data name="XboxMicPresetEsports" xml:space="preserve"><value>Esports</value></data>
+  <data name="XboxMicPresetFlat" xml:space="preserve"><value>Flat</value></data>
 </root>

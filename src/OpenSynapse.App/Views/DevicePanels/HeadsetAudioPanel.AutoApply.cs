@@ -8,6 +8,27 @@ public sealed partial class HeadsetAudioPanel
 {
     private readonly SettingApplyQueue _audioApplyQueue = new();
 
+    private void GipControlLoaded(object sender, RoutedEventArgs args)
+    {
+        if (sender is not StackPanel group || group.Tag is not null) return;
+        group.Tag = true;
+        SettingAutoApply.Attach(group, _audioApplyQueue, () => ViewModel, () =>
+        {
+            if (ViewModel is not { } target || group.DataContext is not GipControlRow row ||
+                !HasOperationRunner || target.PrepareGipControlApply(row) is not { } apply) return null;
+            return async () =>
+            {
+                string? error = null;
+                await RunOperationAsync(target, async (vm, token) =>
+                {
+                    if (!ReferenceEquals(ViewModel, target)) throw new OperationCanceledException();
+                    error = await apply(token);
+                }, Lifetime);
+                return error;
+            };
+        });
+    }
+
     private void InitializeAutoApply()
     {
         AttachAudioSetting(ThxSpatialGroup, HeadsetAudioSetting.ThxSpatial);
@@ -24,6 +45,7 @@ public sealed partial class HeadsetAudioPanel
         AttachAudioSetting(EqPresetGroup, HeadsetAudioSetting.EqPreset);
         AttachAudioSetting(EqBandsGroup, HeadsetAudioSetting.EqBands);
         AttachAudioSetting(MicEqBandsGroup, HeadsetAudioSetting.MicEqBands);
+        AttachAudioSetting(GipMicPresetGroup, HeadsetAudioSetting.GipMicPreset);
         AttachAudioSetting(BassGroup, HeadsetAudioSetting.Bass);
         AttachAudioSetting(SpatialModeGroup, HeadsetAudioSetting.SpatialMode);
         AttachAudioSetting(MicrophoneGroup, HeadsetAudioSetting.Microphone);

@@ -37,6 +37,8 @@ public sealed class HeadsetProfileSettings
     public Dictionary<string, Dictionary<string, double>>? EqBandsByPreset { get; set; }
     public string? MicEqPreset { get; set; }
     public Dictionary<string, int>? MicEqBands { get; set; }
+    public Dictionary<string, int>? MicEqBandsTenths { get; set; }
+    public Dictionary<string, int>? XboxControls { get; set; }
     public int? Bass { get; set; }
     public int? MicrophoneVolumePercent { get; set; }
     public bool? MicrophoneMute { get; set; }
@@ -142,6 +144,20 @@ public sealed class HeadsetProfileSettings
         ThxBands = NormalizeThxBands(ThxBands);
         ThxBandsByPreset = NormalizeBandsByPreset(ThxBandsByPreset);
         MicEqBands = NormalizeBands(MicEqBands, nameof(MicEqBands));
+        if (MicEqBandsTenths is not null)
+        {
+            foreach (var value in MicEqBandsTenths.Values)
+                MouseProfileSettings.ValidateRange(value, -128, 127, nameof(MicEqBandsTenths));
+            MicEqBandsTenths = new(MicEqBandsTenths, StringComparer.OrdinalIgnoreCase);
+        }
+        if (XboxControls is not null)
+        {
+            if (XboxControls.Count > 32 || XboxControls.Keys.Any(key => string.IsNullOrWhiteSpace(key) || key.Length > 64))
+                throw new InvalidDataException("Invalid Xbox control settings.");
+            foreach (var value in XboxControls.Values)
+                MouseProfileSettings.ValidateRange(value, 0, 65535, nameof(XboxControls));
+            XboxControls = new(XboxControls, StringComparer.Ordinal);
+        }
         ChromaParameters = ChromaParameters is null
             ? null
             : ProfileDictionary.Normalize(ChromaParameters);
