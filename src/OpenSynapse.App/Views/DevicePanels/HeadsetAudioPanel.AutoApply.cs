@@ -27,6 +27,7 @@ public sealed partial class HeadsetAudioPanel
         AttachAudioSetting(BassGroup, HeadsetAudioSetting.Bass);
         AttachAudioSetting(SpatialModeGroup, HeadsetAudioSetting.SpatialMode);
         AttachAudioSetting(MicrophoneGroup, HeadsetAudioSetting.Microphone);
+        AttachAudioSetting(SeirenSampleRateGroup, HeadsetAudioSetting.MicrophoneSampleRate);
         AttachAudioSetting(SourceGroup, HeadsetAudioSetting.Source);
         AttachAudioSetting(NoiseGroup, HeadsetAudioSetting.Noise);
         AttachAudioSetting(AncGroup, HeadsetAudioSetting.Anc);
@@ -43,7 +44,7 @@ public sealed partial class HeadsetAudioPanel
     private void AttachAudioSetting(StackPanel group, HeadsetAudioSetting setting) =>
         SettingAutoApply.Attach(group, _audioApplyQueue, () => ViewModel, () =>
         {
-            if (ViewModel is not { } target || Accessories is not { } accessories ||
+            if (ViewModel is not { } target || !HasOperationRunner ||
                 Lifetime.IsCancellationRequested || target.PrepareAutoApply(setting) is not { } apply)
                 return null;
 
@@ -51,7 +52,7 @@ public sealed partial class HeadsetAudioPanel
             return async () =>
             {
                 string? error = AppStrings.Text("RazerHeadsetTransportUnavailable");
-                await accessories.RunHeadsetOperationAsync(target, async (vm, token) =>
+                await RunOperationAsync(target, async (vm, token) =>
                 {
                     token.ThrowIfCancellationRequested();
                     if (!ReferenceEquals(ViewModel, target) || !ReferenceEquals(vm, target))

@@ -326,6 +326,7 @@ public static partial class ProfileResolver
             device?.MicrophoneVolumePercent,
             global?.MicrophoneVolumePercent),
         MicrophoneMute = First(power?.MicrophoneMute, device?.MicrophoneMute, global?.MicrophoneMute),
+        MicrophoneSampleRate = First(power?.MicrophoneSampleRate, device?.MicrophoneSampleRate, global?.MicrophoneSampleRate),
         NoiseSuppression = First(power?.NoiseSuppression, device?.NoiseSuppression, global?.NoiseSuppression),
         AudioSourceIndex = First(power?.AudioSourceIndex, device?.AudioSourceIndex, global?.AudioSourceIndex),
         SpatialMode = First(power?.SpatialMode, device?.SpatialMode, global?.SpatialMode),

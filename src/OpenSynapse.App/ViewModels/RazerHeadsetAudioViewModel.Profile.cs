@@ -59,6 +59,11 @@ public sealed partial class RazerHeadsetAudioViewModel
             "headset-audio",
             DeviceCategory.Headset);
         var resolved = ProfileResolver.Resolve(document, descriptor, powerSource);
+        if (IsSeirenMini)
+        {
+            await ApplySeirenMiniProfileAsync(resolved.Headset, cancellationToken);
+            return;
+        }
         if (!IsFeature91)
         {
             // THX is a Windows-side component, so it replays through the applier even

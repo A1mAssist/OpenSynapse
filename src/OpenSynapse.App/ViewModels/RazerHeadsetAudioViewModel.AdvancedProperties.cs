@@ -249,6 +249,7 @@ public sealed partial class RazerHeadsetAudioViewModel
             OnPropertyChanged(nameof(CanRefresh));
             OnPropertyChanged(nameof(CanApplyLighting));
             OnPropertyChanged(nameof(CanInstallThx));
+            OnPropertyChanged(nameof(CanInstallSeirenMini));
             OnPropertyChanged(nameof(CanApplyThx));
             NotifyThxEnhancementAvailability();
         }

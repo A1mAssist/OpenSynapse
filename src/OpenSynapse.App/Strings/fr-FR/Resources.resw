@@ -976,7 +976,7 @@
     <value>Composant audio Razer requis</value>
   </data>
   <data name="RazerHeadsetControlInterfaceMissing" xml:space="preserve">
-    <value>Le casque est présent, mais son interface de contrôle est indisponible. Reconnectez le casque ou le récepteur ; redémarrez uniquement si le problème persiste.</value>
+    <value>L’appareil a été détecté, mais aucune interface de contrôle utilisable n’a été trouvée. Reconnectez l’appareil et actualisez. Si le problème persiste, exportez les journaux pour le diagnostic.</value>
   </data>
   <data name="BlackSharkStatusPartial" xml:space="preserve">
     <value>Partiellement disponible</value>
@@ -5061,6 +5061,16 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="TaskbarAppearanceUseAutomatic.Content" xml:space="preserve"><value>Utiliser la couleur automatique</value></data>
   <data name="TaskbarAppearancePreview.Text" xml:space="preserve"><value>Aperçu</value></data>
   <data name="TaskbarAppearanceReset.Content" xml:space="preserve"><value>Réinitialiser l’apparence</value></data>
+  <data name="SeirenMiniSetupTitle.Text" xml:space="preserve"><value>Composants du microphone</value></data>
+  <data name="SeirenMiniSetupDescription.Text" xml:space="preserve"><value>Installez les composants officiels du Seiren V3 Mini pour régler le volume, la sourdine et la fréquence d’échantillonnage.</value></data>
+  <data name="SeirenMiniInstall.Content" xml:space="preserve"><value>Installer les composants</value></data>
+  <data name="SeirenMiniSampleRate.Header" xml:space="preserve"><value>Fréquence d’échantillonnage</value></data>
+  <data name="SeirenMiniUnavailable" xml:space="preserve"><value>Impossible de lire le microphone. Reconnectez-le et actualisez. Si le problème persiste, exportez les journaux.</value></data>
+  <data name="SeirenMiniAmbiguousDevice" xml:space="preserve"><value>Le composant officiel ne peut pas identifier ce microphone avec certitude. Connectez un seul Seiren V3 Mini, puis actualisez.</value></data>
+  <data name="SeirenMiniWriteFailed" xml:space="preserve"><value>La modification a été refusée. Les valeurs précédentes de l’appareil ont été rétablies.</value></data>
+  <data name="SeirenMiniRollbackFailed" xml:space="preserve"><value>Impossible de rétablir les valeurs de l’appareil. Reconnectez le microphone et actualisez avant de modifier les réglages.</value></data>
+  <data name="SeirenMiniReconnectRequired" xml:space="preserve"><value>Un redémarrage est nécessaire pour terminer l’installation. Redémarrez Windows, reconnectez le microphone et actualisez.</value></data>
+  <data name="SeirenMiniInstallFailed" xml:space="preserve"><value>L’installation des composants a échoué. Réessayez ou exportez les journaux si le problème persiste.</value></data>
   <data name="DynamicSensitivityTitle.Text" xml:space="preserve"><value>Sensibilité dynamique</value></data>
   <data name="DynamicSensitivityEnabled.Header" xml:space="preserve"><value>Activer la sensibilité dynamique</value></data>
   <data name="DynamicSensitivityMode.Header" xml:space="preserve"><value>Courbe d’accélération</value></data>

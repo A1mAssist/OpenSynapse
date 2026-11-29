@@ -1277,7 +1277,7 @@
     <value>需要安装雷蛇音频组件</value>
   </data>
   <data name="RazerHeadsetControlInterfaceMissing" xml:space="preserve">
-    <value>已检测到耳机，但控制接口没有出现。请重新插拔耳机或接收器；仍无效时再重启。</value>
+    <value>已检测到设备，但未找到可用的控制接口。请重新连接设备并刷新；仍不可用时，请导出日志以便诊断。</value>
   </data>
   <data name="BlackSharkStatusPartial" xml:space="preserve">
     <value>部分可用</value>
@@ -6411,6 +6411,16 @@
   <data name="MacroDraftDiscard" xml:space="preserve"><value>放弃更改</value></data>
   <data name="MacroDraftKeepEditing" xml:space="preserve"><value>继续编辑</value></data>
   <data name="MacroLibraryBusy" xml:space="preserve"><value>宏操作正在进行，请完成后重试。</value></data>
+  <data name="SeirenMiniSetupTitle.Text" xml:space="preserve"><value>麦克风组件</value></data>
+  <data name="SeirenMiniSetupDescription.Text" xml:space="preserve"><value>安装海妖 V3 Mini 的官方组件后，即可调节音量、静音和采样率。</value></data>
+  <data name="SeirenMiniInstall.Content" xml:space="preserve"><value>安装组件</value></data>
+  <data name="SeirenMiniSampleRate.Header" xml:space="preserve"><value>采样率</value></data>
+  <data name="SeirenMiniUnavailable" xml:space="preserve"><value>无法读取麦克风。请重新连接并刷新；问题持续时请导出日志。</value></data>
+  <data name="SeirenMiniAmbiguousDevice" xml:space="preserve"><value>官方组件无法准确识别这台麦克风。请只连接一台海妖 V3 Mini 后刷新。</value></data>
+  <data name="SeirenMiniWriteFailed" xml:space="preserve"><value>设备未接受更改，已恢复原来的参数。</value></data>
+  <data name="SeirenMiniRollbackFailed" xml:space="preserve"><value>未能恢复设备参数。请重新连接麦克风并刷新后再调整。</value></data>
+  <data name="SeirenMiniReconnectRequired" xml:space="preserve"><value>组件需要重启才能完成安装。请重启 Windows，重新连接麦克风并刷新。</value></data>
+  <data name="SeirenMiniInstallFailed" xml:space="preserve"><value>组件安装失败。请重试；问题持续时请导出日志。</value></data>
   <data name="DynamicSensitivityTitle.Text" xml:space="preserve"><value>动态灵敏度</value></data>
   <data name="DynamicSensitivityEnabled.Header" xml:space="preserve"><value>启用动态灵敏度</value></data>
   <data name="DynamicSensitivityMode.Header" xml:space="preserve"><value>加速曲线</value></data>

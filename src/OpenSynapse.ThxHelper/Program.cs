@@ -4,6 +4,7 @@ using OpenSynapse.Windows.Audio;
 
 ThxAudioHelperSession? laptopSession = null;
 ThxHeadsetHelperSession? headsetSession = null;
+using var microphoneSession = new SeirenMiniHelperSession();
 using var input = new StreamReader(
     Console.OpenStandardInput(),
     new UTF8Encoding(false, true),
@@ -26,7 +27,11 @@ while (await input.ReadLineAsync() is { } line)
     {
         var request = JsonSerializer.Deserialize<ThxAudioHelperRequest>(line)
             ?? throw new InvalidDataException("THX helper request is empty.");
-        if (request.NativeVersion is null)
+        if (request.NativeVersion == "seiren-mini")
+        {
+            response = microphoneSession.Execute(request);
+        }
+        else if (request.NativeVersion is null)
         {
             laptopSession ??= new ThxAudioHelperSession();
             response = laptopSession.Execute(request);

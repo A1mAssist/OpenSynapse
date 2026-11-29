@@ -976,7 +976,7 @@
     <value>Razer オーディオ コンポーネントが必要です</value>
   </data>
   <data name="RazerHeadsetControlInterfaceMissing" xml:space="preserve">
-    <value>ヘッドセットは検出されていますが、そのコントロール インターフェイスを利用できません。ヘッドセットまたはレシーバーを再接続してください。状態が改善しない場合のみ再起動してください。</value>
+    <value>デバイスは検出されましたが、利用可能な制御インターフェイスが見つかりません。デバイスを再接続して更新してください。引き続き利用できない場合は、診断用のログをエクスポートしてください。</value>
   </data>
   <data name="BlackSharkStatusPartial" xml:space="preserve">
     <value>一部利用可能</value>
@@ -5061,6 +5061,16 @@
   <data name="TaskbarAppearanceUseAutomatic.Content" xml:space="preserve"><value>自動の色を使用</value></data>
   <data name="TaskbarAppearancePreview.Text" xml:space="preserve"><value>プレビュー</value></data>
   <data name="TaskbarAppearanceReset.Content" xml:space="preserve"><value>外観を初期設定に戻す</value></data>
+  <data name="SeirenMiniSetupTitle.Text" xml:space="preserve"><value>マイクコンポーネント</value></data>
+  <data name="SeirenMiniSetupDescription.Text" xml:space="preserve"><value>Seiren V3 Mini の公式コンポーネントをインストールすると、音量、ミュート、サンプルレートを調整できます。</value></data>
+  <data name="SeirenMiniInstall.Content" xml:space="preserve"><value>コンポーネントをインストール</value></data>
+  <data name="SeirenMiniSampleRate.Header" xml:space="preserve"><value>サンプルレート</value></data>
+  <data name="SeirenMiniUnavailable" xml:space="preserve"><value>マイクを読み取れませんでした。接続し直して更新してください。問題が続く場合はログをエクスポートしてください。</value></data>
+  <data name="SeirenMiniAmbiguousDevice" xml:space="preserve"><value>公式コンポーネントがこのマイクを正確に識別できません。Seiren V3 Mini を1台だけ接続して更新してください。</value></data>
+  <data name="SeirenMiniWriteFailed" xml:space="preserve"><value>変更が受け付けられませんでした。以前のデバイス設定を復元しました。</value></data>
+  <data name="SeirenMiniRollbackFailed" xml:space="preserve"><value>デバイス設定を復元できませんでした。マイクを接続し直して更新してから、再度調整してください。</value></data>
+  <data name="SeirenMiniReconnectRequired" xml:space="preserve"><value>インストールを完了するには再起動が必要です。Windows を再起動し、マイクを接続し直して更新してください。</value></data>
+  <data name="SeirenMiniInstallFailed" xml:space="preserve"><value>コンポーネントのインストールに失敗しました。再試行してください。問題が続く場合はログをエクスポートしてください。</value></data>
   <data name="DynamicSensitivityTitle.Text" xml:space="preserve"><value>ダイナミック感度</value></data>
   <data name="DynamicSensitivityEnabled.Header" xml:space="preserve"><value>ダイナミック感度を有効にする</value></data>
   <data name="DynamicSensitivityMode.Header" xml:space="preserve"><value>加速カーブ</value></data>

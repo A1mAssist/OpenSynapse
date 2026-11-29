@@ -214,13 +214,16 @@ public sealed partial class RazerHeadsetAudioViewModel : INotifyPropertyChanged,
         Action<string>? diagnostic = null,
         RazerHidKrakenViewModel? lighting = null,
         Func<ProfileDocument>? getActiveProfile = null,
-        Func<CancellationToken, Task<bool>>? saveProfileAsync = null)
+        Func<CancellationToken, Task<bool>>? saveProfileAsync = null,
+        ISeirenMiniAudioController? seirenMiniController = null)
     {
         _connection = connection;
         _diagnostic = diagnostic;
         Lighting = lighting;
         _getActiveProfile = getActiveProfile;
         _saveProfileAsync = saveProfileAsync;
+        if (IsSeirenMini)
+            _seirenMini = seirenMiniController ?? new WindowsSeirenMiniController(connection.ContainerId, diagnostic);
         if (IsRipsaw && connection.HasControlInterface)
         {
             Ripsaw = new RazerRipsawViewModel(new RazerRipsawService(connection.DevicePath),
@@ -261,6 +264,11 @@ public sealed partial class RazerHeadsetAudioViewModel : INotifyPropertyChanged,
 
     public async Task LoadAsync(CancellationToken cancellationToken = default)
     {
+        if (IsSeirenMini)
+        {
+            await LoadSeirenMiniAsync(cancellationToken);
+            return;
+        }
         if (!_connection.HasControlInterface)
         {
             ErrorText = AppStrings.Text("RazerHeadsetControlInterfaceMissing");

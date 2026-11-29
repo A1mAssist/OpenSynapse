@@ -20,10 +20,12 @@ internal sealed record ThxAudioHelperRequest(
     int? LevelPercent = null,
     string? NativeVersion = null,
     string? ProductId = null,
-    string? ContainerId = null);
+    string? ContainerId = null,
+    SeirenMiniAudioChange? MicrophoneChange = null);
 
 internal sealed record ThxAudioHelperResponse(
     int Version,
     bool Ok,
     ThxAudioStatus? Status,
-    string? Error);
+    string? Error,
+    SeirenMiniAudioStatus? Microphone = null);

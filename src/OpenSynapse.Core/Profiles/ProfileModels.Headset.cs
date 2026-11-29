@@ -40,6 +40,7 @@ public sealed class HeadsetProfileSettings
     public int? Bass { get; set; }
     public int? MicrophoneVolumePercent { get; set; }
     public bool? MicrophoneMute { get; set; }
+    public int? MicrophoneSampleRate { get; set; }
     public bool? NoiseSuppression { get; set; }
     public int? AudioSourceIndex { get; set; }
     public int? SpatialMode { get; set; }
@@ -80,6 +81,8 @@ public sealed class HeadsetProfileSettings
     {
         MouseProfileSettings.ValidatePercent(VolumePercent, nameof(VolumePercent));
         MouseProfileSettings.ValidatePercent(MicrophoneVolumePercent, nameof(MicrophoneVolumePercent));
+        if (MicrophoneSampleRate is { } rate && !Audio.SeirenMiniAudioChange.IsSupportedSampleRate(rate))
+            throw new InvalidDataException("MicrophoneSampleRate must be 44100, 48000 or 96000 Hz.");
         MouseProfileSettings.ValidatePercent(GameChatBalance, nameof(GameChatBalance));
         MouseProfileSettings.ValidatePercent(SideTone, nameof(SideTone));
         MouseProfileSettings.ValidatePercent(Bass, nameof(Bass));

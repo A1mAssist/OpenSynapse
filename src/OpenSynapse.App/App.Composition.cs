@@ -30,6 +30,7 @@ public partial class App
         if (TryLaunchMappingReviewQa()) return;
         if (TryLaunchKeypadMappingQa()) return;
         if (TryLaunchProfileUiPreview()) return;
+        if (TryLaunchSeirenMiniQa()) return;
         if (TryLaunchSettingAutoApplyQa()) return;
         if (TryLaunchNavigationPaneQa()) return;
         if (TryLaunchStudioScopeQa()) return;

@@ -976,7 +976,7 @@
     <value>Razer-Audiokomponente erforderlich</value>
   </data>
   <data name="RazerHeadsetControlInterfaceMissing" xml:space="preserve">
-    <value>Das Headset ist vorhanden, aber seine Steuerungsschnittstelle ist nicht verfügbar. Schließen Sie das Headset oder den Empfänger erneut an; starten Sie nur neu, wenn die Schnittstelle weiterhin fehlt.</value>
+    <value>Das Gerät wurde erkannt, aber keine nutzbare Steuerungsschnittstelle gefunden. Verbinden Sie das Gerät erneut und aktualisieren Sie die Ansicht. Exportieren Sie die Protokolle zur Diagnose, falls das Problem weiterhin besteht.</value>
   </data>
   <data name="BlackSharkStatusPartial" xml:space="preserve">
     <value>Teilweise verfügbar</value>
@@ -5061,6 +5061,16 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="TaskbarAppearanceUseAutomatic.Content" xml:space="preserve"><value>Automatische Farbe verwenden</value></data>
   <data name="TaskbarAppearancePreview.Text" xml:space="preserve"><value>Vorschau</value></data>
   <data name="TaskbarAppearanceReset.Content" xml:space="preserve"><value>Darstellung zurücksetzen</value></data>
+  <data name="SeirenMiniSetupTitle.Text" xml:space="preserve"><value>Mikrofonkomponenten</value></data>
+  <data name="SeirenMiniSetupDescription.Text" xml:space="preserve"><value>Installiere die offiziellen Seiren V3 Mini-Komponenten, um Lautstärke, Stummschaltung und Abtastrate einzustellen.</value></data>
+  <data name="SeirenMiniInstall.Content" xml:space="preserve"><value>Komponenten installieren</value></data>
+  <data name="SeirenMiniSampleRate.Header" xml:space="preserve"><value>Abtastrate</value></data>
+  <data name="SeirenMiniUnavailable" xml:space="preserve"><value>Das Mikrofon konnte nicht gelesen werden. Verbinde es erneut und aktualisiere die Ansicht. Exportiere bei anhaltenden Problemen die Protokolle.</value></data>
+  <data name="SeirenMiniAmbiguousDevice" xml:space="preserve"><value>Die offizielle Komponente konnte dieses Mikrofon nicht sicher identifizieren. Verbinde nur ein Seiren V3 Mini und aktualisiere die Ansicht.</value></data>
+  <data name="SeirenMiniWriteFailed" xml:space="preserve"><value>Die Änderung wurde nicht angenommen. Die vorherigen Gerätewerte wurden wiederhergestellt.</value></data>
+  <data name="SeirenMiniRollbackFailed" xml:space="preserve"><value>Die Gerätewerte konnten nicht wiederhergestellt werden. Verbinde das Mikrofon erneut und aktualisiere die Ansicht, bevor du weitere Änderungen vornimmst.</value></data>
+  <data name="SeirenMiniReconnectRequired" xml:space="preserve"><value>Zum Abschließen der Installation ist ein Neustart erforderlich. Starte Windows neu, verbinde das Mikrofon erneut und aktualisiere die Ansicht.</value></data>
+  <data name="SeirenMiniInstallFailed" xml:space="preserve"><value>Die Komponenten konnten nicht installiert werden. Versuche es erneut oder exportiere bei anhaltenden Problemen die Protokolle.</value></data>
   <data name="DynamicSensitivityTitle.Text" xml:space="preserve"><value>Dynamische Empfindlichkeit</value></data>
   <data name="DynamicSensitivityEnabled.Header" xml:space="preserve"><value>Dynamische Empfindlichkeit aktivieren</value></data>
   <data name="DynamicSensitivityMode.Header" xml:space="preserve"><value>Beschleunigungskurve</value></data>

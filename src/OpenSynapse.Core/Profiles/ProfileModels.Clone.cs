@@ -223,6 +223,7 @@ public sealed partial class ProfileDefinition
         Bass = source.Bass,
         MicrophoneVolumePercent = source.MicrophoneVolumePercent,
         MicrophoneMute = source.MicrophoneMute,
+        MicrophoneSampleRate = source.MicrophoneSampleRate,
         NoiseSuppression = source.NoiseSuppression,
         AudioSourceIndex = source.AudioSourceIndex,
         SpatialMode = source.SpatialMode,

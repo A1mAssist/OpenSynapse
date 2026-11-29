@@ -317,8 +317,8 @@ public sealed partial class RazerHeadsetAudioViewModel
 
     public RazerHeadsetProbeState ProbeState => _probeState;
     public bool HasCapabilityProbe => _probeState is RazerHeadsetProbeState.Ready or RazerHeadsetProbeState.Partial;
-    public int ProtocolTotalCount => IsRipsaw ? 8 : SupportedCapabilities.Length;
-    public int ProtocolAvailableCount => IsRipsaw
+    public int ProtocolTotalCount => IsSeirenMini ? 3 : IsRipsaw ? 8 : SupportedCapabilities.Length;
+    public int ProtocolAvailableCount => IsSeirenMini ? _seirenMiniState is not null ? 3 : _hasMicMuted ? 1 : 0 : IsRipsaw
         ? Ripsaw?.HasState == true ? 8 : 0
         : SupportedCapabilities.Count(IsCapabilityAvailable);
 

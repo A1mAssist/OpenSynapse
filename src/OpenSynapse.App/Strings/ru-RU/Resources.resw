@@ -1024,7 +1024,7 @@
     <value>Требуется аудиокомпонент Razer</value>
   </data>
   <data name="RazerHeadsetControlInterfaceMissing" xml:space="preserve">
-    <value>Гарнитура присутствует, но интерфейс ее управления недоступен. Переподключите гарнитуру или ресивер; перезапустите, только если он отсутствует.</value>
+    <value>Устройство обнаружено, но доступный интерфейс управления не найден. Подключите устройство заново и обновите данные. Если проблема сохраняется, экспортируйте журналы для диагностики.</value>
   </data>
   <data name="BlackSharkStatusPartial" xml:space="preserve">
     <value>Частично доступно</value>
@@ -10576,6 +10576,16 @@
   <data name="TaskbarAppearanceUseAutomatic.Content" xml:space="preserve"><value>Использовать автоматический цвет</value></data>
   <data name="TaskbarAppearancePreview.Text" xml:space="preserve"><value>Предпросмотр</value></data>
   <data name="TaskbarAppearanceReset.Content" xml:space="preserve"><value>Сбросить внешний вид</value></data>
+  <data name="SeirenMiniSetupTitle.Text" xml:space="preserve"><value>Компоненты микрофона</value></data>
+  <data name="SeirenMiniSetupDescription.Text" xml:space="preserve"><value>Установите официальные компоненты Seiren V3 Mini, чтобы настроить громкость, отключение звука и частоту дискретизации.</value></data>
+  <data name="SeirenMiniInstall.Content" xml:space="preserve"><value>Установить компоненты</value></data>
+  <data name="SeirenMiniSampleRate.Header" xml:space="preserve"><value>Частота дискретизации</value></data>
+  <data name="SeirenMiniUnavailable" xml:space="preserve"><value>Не удалось прочитать состояние микрофона. Подключите его заново и обновите данные. Если проблема сохраняется, экспортируйте журналы.</value></data>
+  <data name="SeirenMiniAmbiguousDevice" xml:space="preserve"><value>Официальный компонент не смог однозначно определить этот микрофон. Подключите только один Seiren V3 Mini и обновите данные.</value></data>
+  <data name="SeirenMiniWriteFailed" xml:space="preserve"><value>Изменение отклонено. Предыдущие значения устройства восстановлены.</value></data>
+  <data name="SeirenMiniRollbackFailed" xml:space="preserve"><value>Не удалось восстановить значения устройства. Подключите микрофон заново и обновите данные перед дальнейшей настройкой.</value></data>
+  <data name="SeirenMiniReconnectRequired" xml:space="preserve"><value>Для завершения установки нужна перезагрузка. Перезагрузите Windows, подключите микрофон заново и обновите данные.</value></data>
+  <data name="SeirenMiniInstallFailed" xml:space="preserve"><value>Не удалось установить компоненты. Повторите попытку или экспортируйте журналы, если проблема сохраняется.</value></data>
   <data name="DynamicSensitivityTitle.Text" xml:space="preserve"><value>Динамическая чувствительность</value></data>
   <data name="DynamicSensitivityEnabled.Header" xml:space="preserve"><value>Включить динамическую чувствительность</value></data>
   <data name="DynamicSensitivityMode.Header" xml:space="preserve"><value>Кривая ускорения</value></data>

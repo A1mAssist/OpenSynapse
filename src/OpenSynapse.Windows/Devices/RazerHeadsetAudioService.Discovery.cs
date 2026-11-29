@@ -20,24 +20,28 @@ public sealed partial class RazerHeadsetAudioService
             var channel = RazerHeadsetChannelCatalog.Resolve(group.Key.ProductId);
             var chosen = group
                 .OrderByDescending(item => MatchesChannel(channel, item))
-                .ThenByDescending(item => RazerAudioFeatureProtocol.InterfaceEvidenceRank(item.ProductId, item.FeatureReportIds))
+                .ThenByDescending(FeatureInterfaceEvidenceRank)
                 .ThenByDescending(item => item.Access == DeviceAccessState.Available)
                 .ThenByDescending(item => item.UsagePage == 0xFF14)
                 .First();
             var hasControl = MatchesChannel(channel, chosen);
-            if (hasControl && RazerAudioFeatureProtocol.HasProductCapabilities(chosen.ProductId) &&
-                RazerAudioFeatureProtocol.InterfaceEvidenceRank(chosen.ProductId, chosen.FeatureReportIds) < 2 &&
+            if (hasControl && RequiredFeatureReportId(chosen.ProductId) is not null &&
+                FeatureInterfaceEvidenceRank(chosen) < 2 &&
                 group.Where(item => MatchesChannel(channel, item))
                     .Select(item => item.DevicePath).Distinct(StringComparer.OrdinalIgnoreCase).Skip(1).Any())
             {
                 // FindAllAsync resolves ambiguous collections with a bounded firmware read.
                 hasControl = false;
             }
-            if (!hasControl && RazerAudioFeatureProtocol.HasProductCapabilities(chosen.ProductId))
+            if (!hasControl && RequiredFeatureReportId(chosen.ProductId) is { } requiredId)
             {
-                var requiredId = RazerAudioFeatureProtocol.IsNommoV2(chosen.ProductId) ? 7 : 16;
                 diagnostic?.Invoke($"headset-audio unresolved pid={chosen.ProductId:X4}: " +
-                    $"could not confirm a matching feature collection for report-id {requiredId}");
+                    $"could not confirm a matching feature collection for report-id {requiredId}; " +
+                    string.Join("; ", group.Select(item =>
+                        $"path={RazerFeatureTransport.DescribeDevicePath(item.DevicePath)} " +
+                        $"feature={item.FeatureReportByteLength} " +
+                        $"ids={(item.FeatureReportIds is { } ids ? string.Join(",", ids.Order()) : "unknown")} " +
+                        $"access={item.Access}")));
             }
             diagnostic?.Invoke(
                 $"headset-audio selected {(hasControl ? "" : "unresolved ")}{channel} " +
@@ -74,6 +78,35 @@ public sealed partial class RazerHeadsetAudioService
         (string.IsNullOrWhiteSpace(item.PhysicalDeviceKey)
             ? WindowsHidDiscovery.GetPhysicalDeviceKey(item.DevicePath) : item.PhysicalDeviceKey).ToUpperInvariant();
 
+    private static byte? RequiredFeatureReportId(ushort productId) =>
+        RazerHeadsetChannelCatalog.Resolve(productId) is
+            RazerHeadsetChannel.Protocol25Feature65 or RazerHeadsetChannel.Protocol25Feature64
+            ? RazerProtocol25FeatureProtocol.ReportIdFor(productId)
+            : RazerAudioFeatureProtocol.HasProductCapabilities(productId)
+                ? RazerAudioFeatureProtocol.IsNommoV2(productId) ? (byte)7 : (byte)16
+                : null;
+
+    private static int FeatureInterfaceEvidenceRank(WindowsHidDiscovery.HidInterfaceDescriptor item) =>
+        RequiredFeatureReportId(item.ProductId) is not { } reportId ? 0 :
+        item.FeatureReportIds?.Contains(reportId) == true ? 2 :
+        item.FeatureReportIds is null ? 1 : 0;
+
+    internal async Task<bool> ProbeAudioFirmwareAsync(CancellationToken cancellationToken)
+    {
+        if (_protocol25Transport is null)
+            return await ProbeFeatureAudioFirmwareAsync(cancellationToken).ConfigureAwait(false);
+
+        var response = await QueryProtocol25Async(RazerHeadsetAudioProtocol.GetFirmware, cancellationToken)
+            .ConfigureAwait(false);
+        if (response.Length != RazerProtocol25FeatureProtocol.ReportLengthFor(_productId) ||
+            response[0] != RazerProtocol25FeatureProtocol.ReportIdFor(_productId) ||
+            response[1] != 2 || response[6] < 2 || response[6] > response.Length - 11 ||
+            response[7] != 0 || response[8] != 0x81)
+            return false;
+        _ = RazerHeadsetAudioProtocol.ReadFirmware(response);
+        return true;
+    }
+
     internal static async Task<IReadOnlyList<RazerHeadsetAudioConnection>> SelectConnectionsAsync(
         IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor> interfaces,
         IReadOnlyList<WindowsUsbDevice> usbDevices,
@@ -87,17 +120,19 @@ public sealed partial class RazerHeadsetAudioService
         var result = SelectConnections(interfaces, usbDevices, diagnostic).ToArray();
         firmwareProbe ??= (item, token) => new RazerHeadsetAudioService(
             new RazerFeatureTransport(), item.DevicePath, TimeSpan.FromMilliseconds(20), diagnostic,
-            productId: item.ProductId).ProbeFeatureAudioFirmwareAsync(token);
+            transportKind: ToTransport(RazerHeadsetChannelCatalog.Resolve(item.ProductId)),
+            productId: item.ProductId).ProbeAudioFirmwareAsync(token);
         for (var index = 0; index < result.Length; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var connection = result[index];
-            if (connection.HasControlInterface || !RazerAudioFeatureProtocol.HasProductCapabilities(connection.ProductId)) continue;
+            if (connection.HasControlInterface || RequiredFeatureReportId(connection.ProductId) is null) continue;
+            var channel = RazerHeadsetChannelCatalog.Resolve(connection.ProductId);
             var candidates = interfaces.Where(item => item.ProductId == connection.ProductId &&
                     AudioPhysicalKey(item) == connection.PhysicalDeviceKey &&
-                    MatchesChannel(RazerHeadsetChannel.Feature91, item))
+                    MatchesChannel(channel, item))
                 .DistinctBy(item => item.DevicePath, StringComparer.OrdinalIgnoreCase)
-                .OrderByDescending(item => RazerAudioFeatureProtocol.InterfaceEvidenceRank(item.ProductId, item.FeatureReportIds))
+                .OrderByDescending(FeatureInterfaceEvidenceRank)
                 .ThenByDescending(item => item.Access == DeviceAccessState.Available).ToArray();
             if (candidates.Length < 2) continue;
 

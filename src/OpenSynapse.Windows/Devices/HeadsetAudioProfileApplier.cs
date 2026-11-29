@@ -16,7 +16,7 @@ namespace OpenSynapse.Windows.Devices;
 /// </summary>
 public sealed partial class HeadsetAudioProfileApplier : IDeviceProfileApplier
 {
-    private static readonly DeviceCategory[] SupportedCategories = [DeviceCategory.Headset, DeviceCategory.Speaker];
+    private static readonly DeviceCategory[] SupportedCategories = [DeviceCategory.Headset, DeviceCategory.Speaker, DeviceCategory.Microphone];
     private static readonly RazerAudioSource[] Sources =
         [RazerAudioSource.None, RazerAudioSource.Spdif, RazerAudioSource.Aux, RazerAudioSource.Bluetooth, RazerAudioSource.Usb];
     private static readonly RazerAncState[] AncStates =
@@ -25,6 +25,7 @@ public sealed partial class HeadsetAudioProfileApplier : IDeviceProfileApplier
     private readonly Func<DeviceDescriptor, RazerHeadsetAudioConnection?> _resolveConnection;
     private readonly IRazerFeatureTransport _transport;
     private readonly TimeSpan _deviceWait;
+    private readonly Func<RazerHeadsetAudioConnection, ISeirenMiniAudioController> _seirenMini;
 
     public HeadsetAudioProfileApplier(
         Func<DeviceDescriptor, RazerHeadsetAudioConnection?> resolveConnection)
@@ -35,23 +36,26 @@ public sealed partial class HeadsetAudioProfileApplier : IDeviceProfileApplier
     internal HeadsetAudioProfileApplier(
         Func<DeviceDescriptor, RazerHeadsetAudioConnection?> resolveConnection,
         IRazerFeatureTransport transport,
-        TimeSpan deviceWait)
+        TimeSpan deviceWait,
+        Func<RazerHeadsetAudioConnection, ISeirenMiniAudioController>? seirenMini = null)
     {
         _resolveConnection = resolveConnection ?? throw new ArgumentNullException(nameof(resolveConnection));
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
         _deviceWait = deviceWait;
+        _seirenMini = seirenMini ?? (connection => new WindowsSeirenMiniController(connection.ContainerId));
     }
 
     public IReadOnlyCollection<DeviceCategory> Categories => SupportedCategories;
 
     public bool Accepts(DeviceDescriptor device) =>
         (device.Category == DeviceCategory.Headset ||
+            device.Category == DeviceCategory.Microphone && device.ProductId == 0x056A ||
             device.Category == DeviceCategory.Speaker &&
             (RazerCarolAudioProtocol.IsSupported(device.ProductId) ||
              RazerAudioFeatureProtocol.HasProductCapabilities(device.ProductId))) &&
         !device.Id.StartsWith("ble:", StringComparison.OrdinalIgnoreCase) &&
         !device.Name.Contains("BlackShark", StringComparison.OrdinalIgnoreCase) &&
-        (RazerHeadsetAudioService.UsesFeatureReportTransport(device.ProductId) ||
+        (device.ProductId == 0x056A || RazerHeadsetAudioService.UsesFeatureReportTransport(device.ProductId) ||
             RazerNxpHeadsetProtocol.IsSupported(device.ProductId) || RazerCarolAudioProtocol.IsSupported(device.ProductId));
 
     public async Task<ProfileDeviceApplyResult> ApplyAsync(
@@ -69,6 +73,28 @@ public sealed partial class HeadsetAudioProfileApplier : IDeviceProfileApplier
                     "device",
                     ProfileSettingApplyStatus.Failed,
                     "The headset audio connection is not available.")]);
+        }
+
+        if (connection.ProductId == 0x056A)
+        {
+            var settings = context.Profile.Headset;
+            var entries = new List<ProfileSettingApplyResult>();
+            if (settings.MicrophoneVolumePercent is not null || settings.MicrophoneMute is not null || settings.MicrophoneSampleRate is not null)
+            {
+                try
+                {
+                    await using var microphone = _seirenMini(connection);
+                    var status = await microphone.ApplyAsync(new(settings.MicrophoneVolumePercent,
+                        settings.MicrophoneMute, settings.MicrophoneSampleRate), cancellationToken);
+                    entries.Add(new("headset.microphone", status.Success
+                        ? ProfileSettingApplyStatus.Applied : ProfileSettingApplyStatus.Failed, status.Error));
+                }
+                catch (Exception exception) when (IsExpected(exception))
+                {
+                    entries.Add(new("headset.microphone", ProfileSettingApplyStatus.Failed, exception.Message));
+                }
+            }
+            return CreateResult(context.Device.Id, entries);
         }
 
         if (!connection.HasControlInterface)

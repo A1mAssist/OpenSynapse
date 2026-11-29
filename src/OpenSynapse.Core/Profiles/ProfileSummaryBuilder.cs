@@ -384,7 +384,7 @@ public static class ProfileSummaryBuilder
         AddIf(group, FirstPresent(settings.EqPreset, settings.EqBands, settings.EqBandsTenths, settings.EqBandsByPreset), "ProfileSummary_Item_EqPreset", scope);
         AddIf(group, FirstPresent(settings.MicEqPreset, settings.MicEqBands), "ProfileSummary_Item_MicEq", scope);
         AddIf(group, settings.Bass, "ProfileSummary_Item_Bass", scope);
-        AddIf(group, FirstPresent(settings.MicrophoneVolumePercent, settings.MicrophoneMute),
+        AddIf(group, FirstPresent(settings.MicrophoneVolumePercent, settings.MicrophoneMute, settings.MicrophoneSampleRate),
             "ProfileSummary_Item_Microphone", scope);
         AddIf(group, settings.NoiseSuppression, "ProfileSummary_Item_NoiseSuppression", scope);
         AddIf(group, settings.AudioSourceIndex, "ProfileSummary_Item_AudioSource", scope);

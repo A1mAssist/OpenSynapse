@@ -1276,7 +1276,7 @@
     <value>需要安裝雷蛇音訊元件</value>
   </data>
   <data name="RazerHeadsetControlInterfaceMissing" xml:space="preserve">
-    <value>已檢測到耳機，但控制介面沒有出現。請重新插拔耳機或接收器；仍無效時再重啟。</value>
+    <value>已偵測到裝置，但未找到可用的控制介面。請重新連接裝置並重新整理；仍無法使用時，請匯出記錄以便診斷。</value>
   </data>
   <data name="BlackSharkStatusPartial" xml:space="preserve">
     <value>部分可用</value>
@@ -5502,6 +5502,16 @@
   <data name="TaskbarAppearanceUseAutomatic.Content" xml:space="preserve"><value>使用自動顏色</value></data>
   <data name="TaskbarAppearancePreview.Text" xml:space="preserve"><value>預覽</value></data>
   <data name="TaskbarAppearanceReset.Content" xml:space="preserve"><value>還原預設外觀</value></data>
+  <data name="SeirenMiniSetupTitle.Text" xml:space="preserve"><value>麥克風元件</value></data>
+  <data name="SeirenMiniSetupDescription.Text" xml:space="preserve"><value>安裝 Seiren V3 Mini 官方元件後，即可調整音量、靜音與取樣率。</value></data>
+  <data name="SeirenMiniInstall.Content" xml:space="preserve"><value>安裝元件</value></data>
+  <data name="SeirenMiniSampleRate.Header" xml:space="preserve"><value>取樣率</value></data>
+  <data name="SeirenMiniUnavailable" xml:space="preserve"><value>無法讀取麥克風。請重新連接並重新整理；問題持續時請匯出記錄。</value></data>
+  <data name="SeirenMiniAmbiguousDevice" xml:space="preserve"><value>官方元件無法準確識別這台麥克風。請只連接一台 Seiren V3 Mini 後重新整理。</value></data>
+  <data name="SeirenMiniWriteFailed" xml:space="preserve"><value>裝置未接受變更，已還原原來的參數。</value></data>
+  <data name="SeirenMiniRollbackFailed" xml:space="preserve"><value>無法還原裝置參數。請重新連接麥克風並重新整理後再調整。</value></data>
+  <data name="SeirenMiniReconnectRequired" xml:space="preserve"><value>元件需要重新啟動才能完成安裝。請重新啟動 Windows、連接麥克風並重新整理。</value></data>
+  <data name="SeirenMiniInstallFailed" xml:space="preserve"><value>元件安裝失敗。請重試；問題持續時請匯出記錄。</value></data>
   <data name="DynamicSensitivityTitle.Text" xml:space="preserve"><value>動態靈敏度</value></data>
   <data name="DynamicSensitivityEnabled.Header" xml:space="preserve"><value>啟用動態靈敏度</value></data>
   <data name="DynamicSensitivityMode.Header" xml:space="preserve"><value>加速曲線</value></data>

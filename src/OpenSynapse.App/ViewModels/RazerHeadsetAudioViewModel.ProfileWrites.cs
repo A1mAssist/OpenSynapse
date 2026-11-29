@@ -181,6 +181,12 @@ public sealed partial class RazerHeadsetAudioViewModel
     [ProfileSetting("headset.microphone", DeviceCategory.Headset, powerScoped: true)]
     public async Task ApplyMicrophoneAsync(CancellationToken cancellationToken = default)
     {
+        if (IsSeirenMini && _seirenMiniState is { } confirmed)
+        {
+            if (SeirenMiniProfileEdit.MicrophoneChange(confirmed, (int)Math.Round(MicVolume), MicMuted) is { } change)
+                await ApplySeirenMiniAsync(change, cancellationToken);
+            return;
+        }
         if (IsJolie) return;
         var (previousMuted, previousVolume) = ConfirmedAudioValue(
             HeadsetAudioSetting.Microphone, (MicMuted, MicVolume));

@@ -30,6 +30,25 @@ public sealed partial class HeadsetAudioPanel : UserControl
 
     private RazerHeadsetAudioViewModel? ViewModel => DataContext as RazerHeadsetAudioViewModel;
 
+#if DEBUG
+    internal HeadsetAudioSession? QaSession { get; set; }
+#endif
+    private bool HasOperationRunner => Accessories is not null
+#if DEBUG
+        || QaSession is not null
+#endif
+        ;
+
+    private Task RunOperationAsync(RazerHeadsetAudioViewModel target,
+        Func<RazerHeadsetAudioViewModel, CancellationToken, Task> action, CancellationToken token)
+    {
+#if DEBUG
+        if (QaSession is { } session && ReferenceEquals(session.ViewModel, target))
+            return session.RunAsync(action, token);
+#endif
+        return Accessories?.RunHeadsetOperationAsync(target, action, token) ?? Task.CompletedTask;
+    }
+
     internal async Task PollEqualizerAsync(Func<bool> isVisible, CancellationToken cancellationToken)
     {
         if (ViewModel is not { } viewModel || Accessories is null) return;
@@ -41,8 +60,8 @@ public sealed partial class HeadsetAudioPanel : UserControl
     private async Task RunAsync(Func<RazerHeadsetAudioViewModel, CancellationToken, Task> action)
     {
         var target = ViewModel;
-        if (target is null || Accessories is null) return;
-        try { await Accessories.RunHeadsetOperationAsync(target, action, Lifetime); }
+        if (target is null || !HasOperationRunner) return;
+        try { await RunOperationAsync(target, action, Lifetime); }
         catch (OperationCanceledException) when (Lifetime.IsCancellationRequested) { }
     }
 
@@ -52,11 +71,19 @@ public sealed partial class HeadsetAudioPanel : UserControl
         Lifetime = lifetime;
     }
 
-    private async void HeadsetAudioRefreshClick(object sender, RoutedEventArgs e) =>
+    private async void HeadsetAudioRefreshClick(object sender, RoutedEventArgs e)
+    {
+#if DEBUG
+        if (QaSession is not null) { await RunAsync((vm, token) => vm.LoadAsync(token)); return; }
+#endif
         await (Accessories?.RefreshSelectedHeadsetAudioAsync(Lifetime) ?? Task.CompletedTask);
+    }
 
     private async void HeadsetAudioInstallThxClick(object sender, RoutedEventArgs e) =>
         await RunAsync((vm, token) => vm.InstallThxComponentsAsync(token));
+
+    private async void SeirenMiniInstallClick(object sender, RoutedEventArgs e) =>
+        await RunAsync((vm, token) => vm.InstallSeirenMiniAsync(token));
 
     private async void HeadsetAudioLoadParametricEqClick(object sender, RoutedEventArgs e) =>
         await RunAsync((vm, token) => vm.LoadParametricEqAsync(token));

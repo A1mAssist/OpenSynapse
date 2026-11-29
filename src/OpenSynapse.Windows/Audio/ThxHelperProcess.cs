@@ -26,6 +26,24 @@ internal sealed class ThxHelperProcess : IAsyncDisposable
         ThxAudioHelperRequest request,
         CancellationToken cancellationToken)
     {
+        var response = await SendResponseAsync(request, cancellationToken).ConfigureAwait(false);
+        return response.Status ?? new ThxAudioStatus(
+            ThxAudioAvailability.ComponentsUnavailable, response.Error ?? "ThxHelperInvalidResponse", null);
+    }
+
+    internal async Task<SeirenMiniAudioStatus> SendMicrophoneAsync(
+        ThxAudioHelperRequest request, CancellationToken cancellationToken)
+    {
+        var response = await SendResponseAsync(request, cancellationToken).ConfigureAwait(false);
+        return response.Microphone ?? new SeirenMiniAudioStatus(null, response.Error ?? "SeirenMiniUnavailable");
+    }
+
+    private static ThxAudioHelperResponse Failure(string error) => new(
+        ThxAudioHelperProtocol.Version, false, null, error);
+
+    private async Task<ThxAudioHelperResponse> SendResponseAsync(
+        ThxAudioHelperRequest request, CancellationToken cancellationToken)
+    {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         CancelIdleStop();
         try
@@ -33,7 +51,7 @@ internal sealed class ThxHelperProcess : IAsyncDisposable
             var error = await EnsureHelperAsync(cancellationToken).ConfigureAwait(false);
             if (error is not null)
             {
-                return new ThxAudioStatus(ThxAudioAvailability.ComponentsUnavailable, error, null);
+                return Failure(error);
             }
 
             try
@@ -44,27 +62,22 @@ internal sealed class ThxHelperProcess : IAsyncDisposable
                 if (line is null)
                 {
                     await StopHelperAsync().ConfigureAwait(false);
-                    return new ThxAudioStatus(
-                        ThxAudioAvailability.ComponentsUnavailable,
-                        "ThxHelperExited",
-                        null);
+                    return Failure("ThxHelperExited");
                 }
 
                 var response = JsonSerializer.Deserialize<ThxAudioHelperResponse>(line);
-                if (response?.Status is { } status)
+                if (response?.Version == ThxAudioHelperProtocol.Version &&
+                    (response.Status is not null || response.Microphone is not null))
                 {
                     if (!response.Ok)
                     {
                         await StopHelperAsync().ConfigureAwait(false);
                     }
-                    return status;
+                    return response;
                 }
 
                 await StopHelperAsync().ConfigureAwait(false);
-                return new ThxAudioStatus(
-                    ThxAudioAvailability.ComponentsUnavailable,
-                    response?.Error ?? "ThxHelperInvalidResponse",
-                    null);
+                return Failure(response?.Error ?? "ThxHelperInvalidResponse");
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -75,10 +88,7 @@ internal sealed class ThxHelperProcess : IAsyncDisposable
                 exception is IOException or InvalidOperationException or JsonException or TimeoutException)
             {
                 await StopHelperAsync().ConfigureAwait(false);
-                return new ThxAudioStatus(
-                    ThxAudioAvailability.ComponentsUnavailable,
-                    $"ThxHelperFailed:{exception.Message}",
-                    null);
+                return Failure($"ThxHelperFailed:{exception.Message}");
             }
         }
         finally
