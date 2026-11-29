@@ -21,7 +21,11 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ### Fixed
 
-- **Taskbar visibility**: each battery strip follows its own taskbar, including when the taskbar is revealed over a fullscreen game or after Alt+Tab. A game on one monitor no longer hides strips on other monitors.
+- **Taskbar visibility**: each battery strip follows its own taskbar, including when the taskbar is revealed over a fullscreen game or after Alt+Tab. A game on one monitor no longer hides strips on other monitors. Battery display also initializes after a silent startup without requiring the main window to be opened.
+- **Ambient capture performance**: downscale captured frames on the GPU before CPU readback, reuse frame buffers, and limit capture updates to reduce screen-sampling overhead during games.
+- **Imported Studio palettes**: honor a single color stop in ripple, wave and other shared-palette effects, including recoloring during playback and transparent overlays, without switching effects to refresh the palette.
+- **Numeric setting saves**: apply edits made with number-box increment/decrement buttons or keyboard shortcuts. Coalesce repeated clicks and preserve completed edits when switching tabs or leaving a page, while cancelling edits that belong to a different device or profile.
+- **Xbox headset discovery**: implement the native controller aggregation contract required by Windows and resolve controller add/remove callbacks correctly, addressing devices such as Kaira for Xbox whose USB identity was found but whose control interface remained unavailable.
 - **Wireless battery after sleep**: retain the last reading and verified read endpoint while a mouse sleeps; a successful wake read refreshes discovery so device and tray state can recover.
 - **Profile switching**: re-read the selected device after saved settings are applied, including receiver-connected devices, so switching A → B → A does not leave controls showing the previous profile's values. The profile page reports hardware-application failures separately from file saves.
 - **Headset EQ presets**: preserve editable onboard curves by preset, restore their saved selection, and roll back unsuccessful writes or profile saves.
