@@ -22,11 +22,12 @@ internal static class WindowsGipHeadsetDiscovery
     }
 
     internal static async Task<IReadOnlyList<WindowsGipHeadsetEndpoint>> FindAsync(
-        IReadOnlyList<ushort> productIds, CancellationToken cancellationToken)
+        IReadOnlyList<ushort> productIds, CancellationToken cancellationToken, Action<string>? diagnostic = null)
     {
         await RegistrationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            Controllers.Diagnostic = diagnostic;
             var changed = Controllers.Changed;
             var registered = false;
             // A wireless Xbox receiver need not expose a Razer USB/HID node.
@@ -59,6 +60,7 @@ internal static class WindowsGipHeadsetDiscovery
 
         internal Task Changed { get { lock (_gate) return _changed.Task; } }
         internal event Action? DevicesChanged;
+        internal Action<string>? Diagnostic { get; set; }
 
         internal WindowsGipHeadsetEndpoint[] Snapshot()
         {
@@ -69,29 +71,44 @@ internal static class WindowsGipHeadsetDiscovery
 
         public object CreateGameController(IGameControllerProvider provider)
         {
-            if (provider is not GipGameControllerProvider gip || provider.HardwareVendorId != 0x1532 ||
-                !RazerGipHeadsetProtocol.IsSupported(provider.HardwareProductId)) return null!;
-            // SimoneDevice sends class 0 / message 0x0F; the 60-byte payload has no HID report-id prefix.
-            return new Controller(new(provider.HardwareProductId,
-                frame => gip.SendMessage(GipMessageClass.Command, RazerGipHeadsetProtocol.ReportId, frame),
-                () => provider.IsConnected));
+            try
+            {
+                Diagnostic?.Invoke($"headset-audio native GIP provider vid={provider.HardwareVendorId:X4} pid={provider.HardwareProductId:X4} type={provider.GetType().FullName}");
+                if (provider is not GipGameControllerProvider gip || provider.HardwareVendorId != 0x1532 ||
+                    !RazerGipHeadsetProtocol.IsSupported(provider.HardwareProductId))
+                    throw new NotSupportedException("The controller provider is not a supported Razer GIP headset.");
+                // SimoneDevice sends class 0 / message 0x0F; the payload has no HID report-id prefix.
+                return WindowsGipHeadsetController.Create(new Controller(new(provider.HardwareProductId,
+                    frame => gip.SendMessage(GipMessageClass.Command, RazerGipHeadsetProtocol.ReportId, frame),
+                    () => provider.IsConnected)), Diagnostic);
+            }
+            catch (Exception exception)
+            {
+                Diagnostic?.Invoke($"headset-audio native GIP controller creation failed: {exception}");
+                throw;
+            }
         }
 
         public void OnGameControllerAdded(IGameController value)
         {
-            if (value is not Controller controller) return;
+            if (WindowsGipHeadsetController.Resolve(value) is not { } controller)
+            {
+                Diagnostic?.Invoke("headset-audio native GIP added callback could not resolve its controller");
+                return;
+            }
             lock (_gate)
             {
                 if (!_controllers.Add(controller)) return;
                 _changed.TrySetResult();
                 _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
             }
+            Diagnostic?.Invoke($"headset-audio native GIP added pid={controller.Endpoint.ProductId:X4}");
             DevicesChanged?.Invoke();
         }
 
         public void OnGameControllerRemoved(IGameController value)
         {
-            if (value is not Controller controller) return;
+            if (WindowsGipHeadsetController.Resolve(value) is not { } controller) return;
             lock (_gate)
             {
                 if (!_controllers.Remove(controller)) return;
@@ -99,6 +116,7 @@ internal static class WindowsGipHeadsetDiscovery
                 _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
             }
             controller.Endpoint.Disconnect();
+            Diagnostic?.Invoke($"headset-audio native GIP removed pid={controller.Endpoint.ProductId:X4}");
             DevicesChanged?.Invoke();
         }
     }

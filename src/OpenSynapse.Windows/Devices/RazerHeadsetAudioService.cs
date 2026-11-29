@@ -276,7 +276,7 @@ public sealed partial class RazerHeadsetAudioService
             .Select(item => item.ProductId).Distinct().ToArray();
         try
         {
-            var gipControllers = await WindowsGipHeadsetDiscovery.FindAsync(gipProducts, cancellationToken)
+            var gipControllers = await WindowsGipHeadsetDiscovery.FindAsync(gipProducts, cancellationToken, diagnostic)
                 .ConfigureAwait(false);
             connections = MergeGipConnections(connections, gipControllers, diagnostic);
         }
