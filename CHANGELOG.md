@@ -11,6 +11,8 @@ All notable user-visible changes to OpenSynapse are documented here.
 - **Taskbar battery appearance**: customize the font, display size, text color and icon/charging color in Settings, with a live preview, automatic saving and a reset to defaults.
 - **Peripheral mapping defaults**: restore native button assignments for the current page, layer and device profile. Corresponding software triggers are removed while macro definitions and other layers remain intact; failures restore the previous assignments.
 - **Profile library**: browse device-setting summaries before activating a profile, create from the current profile or a blank one, and manage application-switching rules in a dedicated tab. Export one profile or back up the whole library; ordinary imports append profiles, while whole-library restore creates a recovery backup first.
+- **Xbox headset controls**: per-model main and microphone EQ, microphone boost and noise reduction, volume normalization, monitoring, auto power-off and sleep, lighting timeouts, low-latency mode, incoming-call action, dongle indicator, mute prompt, auto pause and touch gestures. Settings save into profiles and restore on reconnect.
+- **Bluetooth headset controls (AP BLE)**: model-specific main and microphone EQ, ANC, Chroma and device controls, with saved settings restored after reconnecting.
 
 ### Changed
 
@@ -33,6 +35,8 @@ All notable user-visible changes to OpenSynapse are documented here.
 - **Startup navigation**: load the first device page on the initial click and complete startup-overlay cleanup when its exit animation cannot run.
 - **Huntsman V3 Pro Snap Tap**: keep the editor visible after a failed read, retry independently of per-key actuation and Rapid Trigger, and add a refresh button. Switching onboard profiles reloads the settings; failed or mismatched write readbacks no longer report success.
 - **Peripheral settings**: retain existing HID/Bluetooth controls, DPI stages and profile selection after transient read failures; lighting-zone reads can retry too. Explicitly unsupported settings remain hidden.
+- **AW speaker EQ**: write the preset and its bands as one transaction, so a failed write cannot leave the preset applied without its curve.
+- **Taskbar charging color**: use a darker green in the light theme so the charging state stays readable.
 
 ## [1.7.4] - 2026-11-28
 
