@@ -35,7 +35,13 @@ public sealed partial class DevicesPage : UserControl
     {
         var row = ViewModel.RazerHid.Devices.FirstOrDefault(candidate =>
             candidate.Connection.Definition.ProductId == productId);
-        if (row is null) return;
+        if (row is null)
+        {
+            // The registry row can outlive a failed HID endpoint; never leave the
+            // previous device's panel under a Viper header.
+            SelectDevice("none");
+            return;
+        }
         SelectDevice("razer-hid");
         await ViewModel.RazerHid.SelectDeviceAsync(row, Lifetime);
         await SyncChromaLightingAsync();
