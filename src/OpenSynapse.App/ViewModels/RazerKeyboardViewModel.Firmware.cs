@@ -1,3 +1,4 @@
+using System.Net;
 using Microsoft.UI.Xaml;
 using OpenSynapse.Windows.Devices;
 
@@ -7,6 +8,7 @@ public sealed partial class RazerKeyboardViewModel
 {
     private string _firmwareUpdateStatus = string.Empty;
     private string _firmwareUpdateUrl = string.Empty;
+    private string _firmwareUpdateGuideUrl = string.Empty;
     private bool _isFirmwareUpdateBusy;
 
     public string FirmwareUpdateStatusText
@@ -30,6 +32,21 @@ public sealed partial class RazerKeyboardViewModel
     public Visibility FirmwareUpdateDownloadVisibility =>
         string.IsNullOrWhiteSpace(FirmwareUpdateUrl) ? Visibility.Collapsed : Visibility.Visible;
 
+    public string FirmwareUpdateGuideUrl
+    {
+        get => _firmwareUpdateGuideUrl;
+        private set
+        {
+            if (SetField(ref _firmwareUpdateGuideUrl, value))
+            {
+                OnPropertyChanged(nameof(FirmwareUpdateGuideVisibility));
+            }
+        }
+    }
+
+    public Visibility FirmwareUpdateGuideVisibility =>
+        string.IsNullOrWhiteSpace(FirmwareUpdateGuideUrl) ? Visibility.Collapsed : Visibility.Visible;
+
     public bool CanCheckFirmwareUpdate =>
         !_isFirmwareUpdateBusy && FirmwareText is not (null or "" or "--");
 
@@ -42,6 +59,7 @@ public sealed partial class RazerKeyboardViewModel
 
         _isFirmwareUpdateBusy = true;
         FirmwareUpdateUrl = string.Empty;
+        FirmwareUpdateGuideUrl = string.Empty;
         OnPropertyChanged(nameof(CanCheckFirmwareUpdate));
         FirmwareUpdateStatusText = AppStrings.Text("FirmwareUpdateChecking");
         try
@@ -50,6 +68,7 @@ public sealed partial class RazerKeyboardViewModel
                 _connection.ProductId, FirmwareText, Name, cancellationToken);
             if (check is null)
             {
+                FirmwareUpdateGuideUrl = RazerPeripheralFirmwareClient.SupportSearchUrl(Name);
                 FirmwareUpdateStatusText = AppStrings.Text("FirmwareUpdateSupportPageUnavailable");
             }
             else if (check.HasUpdate)
@@ -67,10 +86,17 @@ public sealed partial class RazerKeyboardViewModel
         {
             throw;
         }
+        catch (HttpRequestException exception) when (
+            exception.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
+        {
+            FirmwareUpdateGuideUrl = RazerPeripheralFirmwareClient.SupportSearchUrl(Name);
+            FirmwareUpdateStatusText = AppStrings.Text("FirmwareUpdateSupportPageUnavailable");
+        }
         catch (Exception exception) when (
             exception is HttpRequestException or IOException or InvalidOperationException or
             TaskCanceledException or UriFormatException)
         {
+            FirmwareUpdateGuideUrl = RazerPeripheralFirmwareClient.SupportSearchUrl(Name);
             FirmwareUpdateStatusText = AppStrings.FormatText("FirmwareUpdateFailed", exception.Message);
         }
         finally
@@ -95,7 +121,7 @@ public sealed partial class RazerKeyboardViewModel
             var progress = new Progress<int>(percent =>
                 FirmwareUpdateStatusText =
                     $"{AppStrings.Text("FirmwareUpdateDownloading")} {percent}%");
-            var result = await RazerPeripheralFirmwareClient.DownloadAndLaunchAsync(
+            var result = await RazerPeripheralFirmwareClient.DownloadAndLaunchConfirmedAsync(
                 FirmwareUpdateUrl, progress, cancellationToken);
             FirmwareUpdateStatusText = result.Failure switch
             {

@@ -3714,6 +3714,9 @@
   <data name="FirmwareUpdateCancelled" xml:space="preserve">
     <value>Отменено.</value>
   </data>
+  <data name="FirmwareSupportPageButton" xml:space="preserve"><value>Открыть официальную страницу поддержки</value></data>
+  <data name="FirmwareInstallConfirmTitle" xml:space="preserve"><value>Установить обновление прошивки?</value></data>
+  <data name="FirmwareInstallConfirmBody" xml:space="preserve"><value>Будет загружено и запущено официальное средство обновления Razer. Не отключайте устройство; во время обновления связь может кратковременно прерываться.</value></data>
   <data name="ApBleWearingOn" xml:space="preserve"><value>Надето</value></data>
   <data name="ApBleWearingOff" xml:space="preserve"><value>Не надето</value></data>
   <data name="BladeFnKeyLabel" xml:space="preserve">

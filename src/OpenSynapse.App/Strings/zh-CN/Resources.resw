@@ -2488,6 +2488,9 @@
   <data name="FirmwareUpdateSignatureFailed" xml:space="preserve"><value>更新包签名校验失败，已删除。</value></data>
   <data name="FirmwareUpdateLaunchFailed" xml:space="preserve"><value>启动失败：{0}</value></data>
   <data name="FirmwareUpdateCancelled" xml:space="preserve"><value>已取消。</value></data>
+  <data name="FirmwareSupportPageButton" xml:space="preserve"><value>打开官方支持页</value></data>
+  <data name="FirmwareInstallConfirmTitle" xml:space="preserve"><value>安装固件更新？</value></data>
+  <data name="FirmwareInstallConfirmBody" xml:space="preserve"><value>将下载并运行 Razer 官方更新程序。更新期间请保持设备连接，设备可能会短暂断开。</value></data>
   <data name="ApBleWearingOn" xml:space="preserve"><value>佩戴中</value></data>
   <data name="ApBleWearingOff" xml:space="preserve"><value>未佩戴</value></data>
   <data name="BladeFnKeyLabel" xml:space="preserve"><value>Fn 行行为</value></data>

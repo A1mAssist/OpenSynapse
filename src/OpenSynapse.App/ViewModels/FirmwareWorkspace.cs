@@ -64,6 +64,7 @@ public sealed partial class FirmwareWorkspace : INotifyPropertyChanged
         !string.IsNullOrWhiteSpace(DownloadUrl)
             ? Visibility.Visible
             : Visibility.Collapsed;
+    public string SupportPageUrl => RazerFirmwareUpdateClient.SupportSearchUrl();
     public bool IsCheckingUpdate
     {
         get => _isCheckingUpdate;
@@ -119,8 +120,11 @@ public sealed partial class FirmwareWorkspace : INotifyPropertyChanged
         try
         {
             var result = await _firmwareUpdateClient.CheckAsync(_firmwareVersions, _deviceDescriptors(), cancellationToken);
-            DownloadUrl = result.DownloadUrl ?? string.Empty;
             HasUpdate = result.HasUpdate;
+            // A partial comparison has no trustworthy download target; point at the
+            // official support search instead of pretending the version is settled.
+            DownloadUrl = result.DownloadUrl ??
+                (result.IsComplete ? string.Empty : SupportPageUrl);
             UpdateStatusText = FormatUpdateStatus(result);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -131,6 +135,7 @@ public sealed partial class FirmwareWorkspace : INotifyPropertyChanged
             exception is HttpRequestException or IOException or InvalidOperationException or
             UriFormatException or TaskCanceledException)
         {
+            DownloadUrl = SupportPageUrl;
             UpdateStatusText = exception is RazerSupportPageNotFoundException
                 ? AppStrings.Text("FirmwareUpdateSupportPageUnavailable")
                 : AppStrings.FormatText("FirmwareUpdateFailed", exception.Message);

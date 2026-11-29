@@ -51,8 +51,10 @@ public static class RazerPeripheralFirmwareClient
 {
     private const string ManifestRoot = "https://fwsdk.razersynapse.com/FW-releases/";
 
+    internal const long MaxUpdaterBytes = 512L * 1024 * 1024;
+
     // Public search widget credentials published by mysupport.razer.com.
-    private const string SupportSearchUrl =
+    private const string SupportSearchEndpoint =
         "https://W236KITOIH-dsn.algolia.net/1/indexes/razerCSAlgoliaSupportIndex/query" +
         "?x-algolia-application-id=W236KITOIH&x-algolia-api-key=d85b74c0a72a5ff70854bf5cc6ea5caf";
 
@@ -75,6 +77,18 @@ public static class RazerPeripheralFirmwareClient
     };
 
     internal static string FirmwareCacheDirectory => AppDataPaths.Combine("FirmwareCache");
+
+    /// <summary>
+    /// Razer's support search is the honest fallback when no automatic
+    /// version metadata can be read: it never claims a version by itself.
+    /// </summary>
+    public static string SupportSearchUrl(string? deviceName)
+    {
+        var name = string.IsNullOrWhiteSpace(deviceName) ? null : SearchName(deviceName).Trim();
+        return name is null
+            ? "https://mysupport.razer.com/app/answers/list"
+            : $"https://mysupport.razer.com/app/answers/list/kw/{Uri.EscapeDataString(name)}";
+    }
 
     public static async Task<RazerPeripheralFirmwareCheck?> CheckAsync(
         ushort productId,
@@ -116,9 +130,11 @@ public static class RazerPeripheralFirmwareClient
 
     /// <summary>
     /// Resolves the Razer short link, downloads the official updater, verifies
-    /// its Authenticode signature and starts it elevated for the user.
+    /// its Authenticode signature and starts it elevated. Callers must have
+    /// obtained explicit user confirmation and must warn that the device may
+    /// disconnect while the updater runs.
     /// </summary>
-    public static async Task<RazerFirmwareInstallResult> DownloadAndLaunchAsync(
+    public static async Task<RazerFirmwareInstallResult> DownloadAndLaunchConfirmedAsync(
         string downloadUrl,
         IProgress<int>? progress = null,
         CancellationToken cancellationToken = default)
@@ -144,6 +160,12 @@ public static class RazerPeripheralFirmwareClient
                     "Razer returned an unexpected updater location.");
             }
 
+            if (!IsUpdaterSizeAllowed(response.Content.Headers.ContentLength))
+            {
+                return new(false, RazerFirmwareInstallFailure.DownloadFailed,
+                    $"The updater is larger than the {MaxUpdaterBytes / (1024 * 1024)} MB limit.");
+            }
+
             Directory.CreateDirectory(FirmwareCacheDirectory);
             PruneCache();
             var path = Path.Combine(
@@ -155,16 +177,6 @@ public static class RazerPeripheralFirmwareClient
                     return new(false, RazerFirmwareInstallFailure.DownloadFailed,
                         "The updater download did not complete.");
                 }
-            }
-
-            try
-            {
-                RazerDriverInstaller.VerifyPackage(path);
-            }
-            catch (InvalidDataException exception)
-            {
-                TryDelete(path);
-                return new(false, RazerFirmwareInstallFailure.InvalidPackage, exception.Message);
             }
 
             progress?.Report(100);
@@ -217,6 +229,12 @@ public static class RazerPeripheralFirmwareClient
             {
                 await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
                 total += read;
+                if (total > MaxUpdaterBytes)
+                {
+                    throw new IOException(
+                        $"The updater is larger than the {MaxUpdaterBytes / (1024 * 1024)} MB limit.");
+                }
+
                 if (length > 0)
                 {
                     var percent = (int)(total * 100 / length.Value);
@@ -243,6 +261,17 @@ public static class RazerPeripheralFirmwareClient
 
     private static RazerFirmwareInstallResult Launch(string path)
     {
+        try
+        {
+            // Re-verify at the elevation boundary: the cache directory is user-writable.
+            RazerDriverInstaller.VerifyPackage(path);
+        }
+        catch (InvalidDataException exception)
+        {
+            TryDelete(path);
+            return new(false, RazerFirmwareInstallFailure.InvalidPackage, exception.Message);
+        }
+
         var startInfo = new ProcessStartInfo
         {
             FileName = path,
@@ -274,6 +303,9 @@ public static class RazerPeripheralFirmwareClient
     internal static bool IsAllowedInstallerHost(string host) =>
         host.Equals("dl.razerzone.com", StringComparison.OrdinalIgnoreCase) ||
         host.Equals("cdn.razersynapse.com", StringComparison.OrdinalIgnoreCase);
+
+    internal static bool IsUpdaterSizeAllowed(long? contentLength) =>
+        contentLength is not > MaxUpdaterBytes;
 
     private static bool IsVerified(string path)
     {
@@ -333,7 +365,7 @@ public static class RazerPeripheralFirmwareClient
             ["query"] = $"{SearchName(deviceName)} Firmware Updater",
             ["hitsPerPage"] = 10,
         }.ToJsonString();
-        using var request = new HttpRequestMessage(HttpMethod.Post, SupportSearchUrl)
+        using var request = new HttpRequestMessage(HttpMethod.Post, SupportSearchEndpoint)
         {
             Content = new StringContent(query, Encoding.UTF8, "application/json"),
         };

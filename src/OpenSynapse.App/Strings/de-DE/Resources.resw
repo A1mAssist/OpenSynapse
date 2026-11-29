@@ -2087,6 +2087,9 @@
   <data name="FirmwareUpdateSignatureFailed" xml:space="preserve"><value>Die Signaturprüfung des Update-Pakets ist fehlgeschlagen; die Datei wurde gelöscht.</value></data>
   <data name="FirmwareUpdateLaunchFailed" xml:space="preserve"><value>Updater konnte nicht gestartet werden: {0}</value></data>
   <data name="FirmwareUpdateCancelled" xml:space="preserve"><value>Abgebrochen.</value></data>
+  <data name="FirmwareSupportPageButton" xml:space="preserve"><value>Offizielle Supportseite öffnen</value></data>
+  <data name="FirmwareInstallConfirmTitle" xml:space="preserve"><value>Firmware-Update installieren?</value></data>
+  <data name="FirmwareInstallConfirmBody" xml:space="preserve"><value>Das offizielle Razer-Updaterprogramm wird heruntergeladen und gestartet. Lassen Sie das Gerät angeschlossen; es kann sich während des Updates kurz trennen.</value></data>
   <data name="ApBleWearingOn" xml:space="preserve"><value>Getragen</value></data>
   <data name="ApBleWearingOff" xml:space="preserve"><value>Nicht getragen</value></data>
   <data name="BladeFnKeyLabel" xml:space="preserve"><value>Verhalten der Fn-Reihe</value></data>

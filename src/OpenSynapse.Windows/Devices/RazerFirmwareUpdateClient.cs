@@ -149,6 +149,20 @@ public sealed partial class RazerFirmwareUpdateClient
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
+    /// <summary>
+    /// Official support search for this machine. Used as the honest fallback
+    /// when Razer's anti-bot page prevents reading versions or an updater link.
+    /// </summary>
+    public static string SupportSearchUrl() =>
+        BuildSupportSearchUrl(
+            BuildSearchQueries(RazerHostModel.ReadModelCode(), null, RazerHostModel.Read())
+                .FirstOrDefault());
+
+    internal static string BuildSupportSearchUrl(string? query) =>
+        string.IsNullOrWhiteSpace(query)
+            ? $"{SupportHost}/app/answers/list"
+            : $"{SupportHost}/app/answers/list/kw/{Uri.EscapeDataString(query.Trim())}";
+
     internal static FirmwareUpdateCheckResult Parse(string html, FirmwareVersions installed)
     {
         var rows = ExtractRows(html);
