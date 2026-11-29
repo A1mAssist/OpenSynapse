@@ -66,9 +66,15 @@ internal sealed class BladeGpuModeController
         _pollInterval = pollInterval ?? DefaultPollInterval;
     }
 
-    internal async ValueTask<BladeGpuModeState> ReadStateAsync(
+    internal ValueTask<BladeGpuModeState> ReadStateAsync(
         ushort productId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        // Adapter/topology enumeration and a completed MUX read can all run synchronously.
+        new(Task.Run(() => ReadStateCoreAsync(productId, cancellationToken), cancellationToken));
+
+    private async Task<BladeGpuModeState> ReadStateCoreAsync(
+        ushort productId,
+        CancellationToken cancellationToken)
     {
         var dedicated = _getDedicatedStatus();
         BladeDisplayMuxStatus mux;

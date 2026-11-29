@@ -15,8 +15,13 @@ public sealed partial class DevicesPage
     private bool _gpuModeBusy;
     private int _gpuModeRefreshVersion;
     private bool _legacyIntegratedRecoveryApplied;
+    private Task? _gpuModeRefreshTask;
 
-    internal void RefreshDedicatedGpuMode() => _ = RefreshGpuModeAsync();
+    internal void RefreshDedicatedGpuMode()
+    {
+        if (_gpuModeRefreshTask is { IsCompleted: false }) return;
+        _gpuModeRefreshTask = RefreshGpuModeAsync();
+    }
 
     /// <summary>
     /// The four modes are one selector over two executors. The controller is the
@@ -369,7 +374,7 @@ public sealed partial class DevicesPage
             _gpuModeBusy = false;
         }
 
-        RefreshDedicatedGpuMode();
+        await RefreshGpuModeAsync();
         SetGpuModeDetail(result.Outcome == BladeGpuModeApplyOutcome.Success
             ? AppStrings.Text("DedicatedGpuModeStatusRestarted")
             : GpuModeResultMessage(result));
