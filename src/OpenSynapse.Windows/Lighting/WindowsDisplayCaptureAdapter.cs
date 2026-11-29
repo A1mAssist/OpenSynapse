@@ -62,6 +62,7 @@ internal interface IDisplayCaptureSession : IAsyncDisposable
 internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapter
 {
     private const double DefaultEdgeBandFraction = 0.08;
+    internal static readonly TimeSpan CaptureInterval = TimeSpan.FromMilliseconds(40);
     /// <summary>Coarse full-screen grid; screen effects average within this image.</summary>
     internal const int ScreenSampleColumns = 32;
     internal const int ScreenSampleRows = 18;
@@ -264,7 +265,7 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
                     session ??= await _openSession(cancellationToken).ConfigureAwait(false);
                     if (lastRead != 0)
                     {
-                        var remaining = TimeSpan.FromMilliseconds(40) - Stopwatch.GetElapsedTime(lastRead);
+                        var remaining = CaptureInterval - Stopwatch.GetElapsedTime(lastRead);
                         if (remaining > TimeSpan.Zero) await Task.Delay(remaining, cancellationToken).ConfigureAwait(false);
                     }
                     lastRead = Stopwatch.GetTimestamp();
@@ -442,6 +443,7 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
         private readonly GraphicsCaptureItem _item;
         private readonly Direct3D11CaptureFramePool _framePool;
         private readonly GraphicsCaptureSession _session;
+        private readonly DisplayFrameReadback _readback;
         private readonly Channel<byte> _arrivals = Channel.CreateBounded<byte>(
             new BoundedChannelOptions(1)
             {
@@ -462,6 +464,7 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
             _item = item;
             _framePool = framePool;
             _session = session;
+            _readback = new DisplayFrameReadback(device);
             _size = item.Size;
             _framePool.FrameArrived += OnFrameArrived;
             _item.Closed += OnItemClosed;
@@ -587,6 +590,12 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
                     item.Size);
                 session = framePool.CreateCaptureSession(item);
                 session.IsCursorCaptureEnabled = false;
+                if (ApiInformation.IsPropertyPresent(
+                    "Windows.Graphics.Capture.GraphicsCaptureSession", "MinUpdateInterval"))
+                {
+                    // Throttle the producer too: delaying reads alone still captures at the display refresh rate.
+                    session.MinUpdateInterval = CaptureInterval;
+                }
                 if (borderless)
                 {
                     try
@@ -638,8 +647,6 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
             }
         }
 
-        private byte[]? _pixelBuffer;
-
         public async ValueTask<RawDisplayFrame> ReadFrameAsync(CancellationToken cancellationToken)
         {
             ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
@@ -682,12 +689,9 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
                     {
                         if (contentSize.Width == _size.Width && contentSize.Height == _size.Height)
                         {
-                            using var bitmap = await SoftwareBitmap.CreateCopyFromSurfaceAsync(
-                                latest.Surface,
-                                BitmapAlphaMode.Ignore).AsTask(cancellationToken).ConfigureAwait(false);
-                            var raw = CopyPixels(bitmap, contentSize.Width, contentSize.Height, _pixelBuffer);
-                            _pixelBuffer = raw.Bgra;
-                            return raw;
+                            return await _readback.ReadAsync(
+                                latest.Surface, contentSize.Width, contentSize.Height, cancellationToken)
+                                .ConfigureAwait(false);
                         }
                     }
                     catch (COMException exception)
@@ -715,6 +719,7 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
                 _arrivals.Writer.TryComplete();
                 _session.Dispose();
                 _framePool.Dispose();
+                _readback.Dispose();
                 ReleaseWinRtObject(_item);
                 (_device as IDisposable)?.Dispose();
             }

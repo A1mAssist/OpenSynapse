@@ -10,8 +10,6 @@ namespace OpenSynapse.Windows.Lighting;
 /// </summary>
 internal sealed class GdiDesktopCaptureSession : IDisplayCaptureSession
 {
-    private const int FrameDelayMilliseconds = 40;
-    private const int MaxSampleWidth = 640;
     private const uint Srccopy = 0x00CC0020;
     // CAPTUREBLT must stay off: it pulls layered windows into the copy and makes
     // the screen cursor flicker on every captured frame.
@@ -41,9 +39,7 @@ internal sealed class GdiDesktopCaptureSession : IDisplayCaptureSession
                 "Windows did not report a primary display size to capture.");
         }
 
-        var scale = Math.Min(1d, MaxSampleWidth / (double)_sourceWidth);
-        _width = Math.Max(32, (int)Math.Round(_sourceWidth * scale));
-        _height = Math.Max(18, (int)Math.Round(_sourceHeight * scale));
+        (_width, _height) = DisplayFrameReadback.SampleSize(_sourceWidth, _sourceHeight);
         _stride = checked(_width * 4);
         _pixels = new byte[_stride * _height];
 
@@ -111,7 +107,7 @@ internal sealed class GdiDesktopCaptureSession : IDisplayCaptureSession
         }
 
         Marshal.Copy(_bits, _pixels, 0, _pixels.Length);
-        await Task.Delay(FrameDelayMilliseconds, cancellationToken).ConfigureAwait(false);
+        await Task.Delay(WindowsDisplayCaptureAdapter.CaptureInterval, cancellationToken).ConfigureAwait(false);
         return new RawDisplayFrame(_pixels, _width, _height, _stride);
     }
 
