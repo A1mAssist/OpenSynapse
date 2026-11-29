@@ -60,6 +60,15 @@ public sealed class RazerGipHeadsetService : IRazerHeadsetControlService
     }
 
     internal RazerGipHeadsetService(
+        RazerHeadsetAudioConnection connection, Action<string>? diagnostic = null)
+        : this(connection.ProductId,
+            connection.NativeGipEndpoint?.OpenTransport() ??
+                OpenTransport(connection.ProductId, connection.DevicePath, connection.OutputReportByteLength),
+            diagnostic)
+    {
+    }
+
+    internal RazerGipHeadsetService(
         ushort productId, IRazerGipHeadsetTransport transport, Action<string>? diagnostic = null)
     {
         if (!RazerGipHeadsetProtocol.IsSupported(productId))
@@ -114,7 +123,8 @@ public sealed class RazerGipHeadsetService : IRazerHeadsetControlService
             payload => RazerGipHeadsetProtocol.ReadBatteryPercent(_productId, payload),
             errors, cancellationToken).ConfigureAwait(false);
         var charging = await ProbeAsync(
-            "charging", _commands.Charging, ReadBoolean, errors, cancellationToken).ConfigureAwait(false);
+            "charging", _commands.Charging, payload => ReadScalar(_commands.Charging, payload) != 0,
+            errors, cancellationToken).ConfigureAwait(false);
         var link = await ProbeAsync(
             "link", _commands.Link, ReadBoolean, errors, cancellationToken).ConfigureAwait(false);
 
@@ -135,7 +145,8 @@ public sealed class RazerGipHeadsetService : IRazerHeadsetControlService
         if (_commands.SidetoneSwitchRead != 0)
         {
             var enabled = await ProbeAsync(
-                "sidetone switch", _commands.SidetoneSwitchRead, ReadBoolean,
+                "sidetone switch", _commands.SidetoneSwitchRead,
+                payload => ReadScalar(_commands.SidetoneSwitchRead, payload) != 0,
                 errors, cancellationToken).ConfigureAwait(false);
             if (enabled.Ok)
             {
@@ -146,7 +157,8 @@ public sealed class RazerGipHeadsetService : IRazerHeadsetControlService
                 else
                 {
                     var level = await ProbeAsync(
-                        "sidetone level", _commands.SidetoneLevelRead, ReadByte,
+                        "sidetone level", _commands.SidetoneLevelRead,
+                        payload => ReadScalar(_commands.SidetoneLevelRead, payload),
                         errors, cancellationToken).ConfigureAwait(false);
                     if (level.Ok)
                     {
@@ -158,7 +170,8 @@ public sealed class RazerGipHeadsetService : IRazerHeadsetControlService
         else if (_commands.SidetoneLevelRead != 0)
         {
             var level = await ProbeAsync(
-                "sidetone", _commands.SidetoneLevelRead, ReadByte,
+                "sidetone", _commands.SidetoneLevelRead,
+                payload => ReadScalar(_commands.SidetoneLevelRead, payload),
                 errors, cancellationToken).ConfigureAwait(false);
             if (level.Ok)
             {
@@ -182,7 +195,8 @@ public sealed class RazerGipHeadsetService : IRazerHeadsetControlService
         var dnd = _commands.DndRead == 0
             ? default
             : await ProbeAsync(
-                "DND", _commands.DndRead, ReadBoolean, errors, cancellationToken).ConfigureAwait(false);
+                "DND", _commands.DndRead, payload => ReadScalar(_commands.DndRead, payload) != 0,
+                errors, cancellationToken).ConfigureAwait(false);
 
         return new RazerHeadsetAudioState(
             firmware.Ok ? firmware.Value : null,
@@ -408,10 +422,10 @@ public sealed class RazerGipHeadsetService : IRazerHeadsetControlService
         if (_commands.SidetoneSwitchWrite != 0)
         {
             await WriteAsync(
-                _commands.SidetoneLevelWrite, [enabled ? (byte)255 : (byte)0], cancellationToken)
+                _commands.SidetoneLevelWrite, SidetonePayload(enabled ? (byte)255 : (byte)0), cancellationToken)
                 .ConfigureAwait(false);
             await WriteAsync(
-                _commands.SidetoneSwitchWrite, [enabled ? (byte)1 : (byte)0], cancellationToken)
+                _commands.SidetoneSwitchWrite, SidetonePayload(enabled ? (byte)1 : (byte)0), cancellationToken)
                 .ConfigureAwait(false);
             return;
         }
@@ -420,9 +434,16 @@ public sealed class RazerGipHeadsetService : IRazerHeadsetControlService
         var value = _dialect == RazerGipHeadsetDialect.Simone
             ? enabled ? (byte)1 : (byte)0
             : enabled ? (byte)255 : (byte)0;
-        await WriteAsync(_commands.SidetoneLevelWrite, [value], cancellationToken)
+        await WriteAsync(_commands.SidetoneLevelWrite, SidetonePayload(value), cancellationToken)
             .ConfigureAwait(false);
     }
+
+    private byte[] SidetonePayload(byte value) => _dialect switch
+    {
+        RazerGipHeadsetDialect.Simone => [0, value],
+        RazerGipHeadsetDialect.ValkyrieT3 => [1, 3, value],
+        _ => [value],
+    };
 
     public async Task SetAncAsync(
         RazerAncState state,
@@ -451,8 +472,8 @@ public sealed class RazerGipHeadsetService : IRazerHeadsetControlService
             throw new NotSupportedException($"GIP product {_productId:X4} has no DND command.");
         }
 
-        byte[] payload = _dialect == RazerGipHeadsetDialect.ValkyrieT3
-            ? [enabled ? (byte)1 : (byte)0, 0x00]
+        byte[] payload = _dialect is RazerGipHeadsetDialect.ValkyrieT3 or RazerGipHeadsetDialect.Protocol40
+            ? [1, enabled ? (byte)1 : (byte)0]
             : [enabled ? (byte)1 : (byte)0];
         await WriteAsync(_commands.DndWrite, payload, cancellationToken).ConfigureAwait(false);
     }
@@ -465,7 +486,8 @@ public sealed class RazerGipHeadsetService : IRazerHeadsetControlService
         {
             throw new NotSupportedException($"GIP product {_productId:X4} has no such read command.");
         }
-        return await ExchangeAsync(command, [], cancellationToken).ConfigureAwait(false);
+        return await ExchangeAsync(command, RazerGipHeadsetProtocol.CreateRead(_productId, command),
+            cancellationToken).ConfigureAwait(false);
     }
 
     private async Task WriteAsync(
@@ -477,15 +499,15 @@ public sealed class RazerGipHeadsetService : IRazerHeadsetControlService
         {
             throw new NotSupportedException($"GIP product {_productId:X4} has no such write command.");
         }
-        await ExchangeAsync(command, payload, cancellationToken).ConfigureAwait(false);
+        await ExchangeAsync(command, RazerGipHeadsetProtocol.CreateWrite(_productId, command, payload),
+            cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<byte[]> ExchangeAsync(
         ushort command,
-        byte[] payload,
+        byte[] request,
         CancellationToken cancellationToken)
     {
-        var request = RazerGipHeadsetProtocol.CreateWrite(_productId, command, payload);
         for (var attempt = 0; attempt < Attempts; attempt++)
         {
             try
@@ -548,6 +570,9 @@ public sealed class RazerGipHeadsetService : IRazerHeadsetControlService
         }
         return payload[0] != 0;
     }
+
+    private byte ReadScalar(ushort command, ReadOnlySpan<byte> payload) =>
+        RazerGipHeadsetProtocol.ReadScalar(_productId, command, payload);
 
     private static byte ReadByte(ReadOnlySpan<byte> payload)
     {

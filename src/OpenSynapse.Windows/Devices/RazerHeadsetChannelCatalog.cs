@@ -88,10 +88,8 @@ public static class RazerHeadsetChannelCatalog
             [0x101F] = new("AudioValkyrie", RazerHeadsetChannel.Valkyrie64),
             [0x1020] = new("AudioValkyrieBle", RazerHeadsetChannel.ApBle),
 
-            // Native GIP identities from the Xbox UWP bundle. That bundle controls
-            // them through Windows.Gaming.Input custom controllers; OpenSynapse's
-            // Native GIP identities: 60-byte report-0x0F frames from the Xbox UWP
-            // bundle, decoded by RazerGipHeadsetProtocol's six dialects.
+            // Native Xbox identities use Windows.Gaming.Input custom controllers
+            // with 60-byte GIP messages, decoded by the six protocol dialects.
             [0x0A25] = new("AudioSimone", RazerHeadsetChannel.Gip60),
             [0x0A27] = new("AudioSimone", RazerHeadsetChannel.Gip60),
             [0x0A30] = new("AudioSimoneX", RazerHeadsetChannel.Gip60),

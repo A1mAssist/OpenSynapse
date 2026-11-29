@@ -197,6 +197,41 @@ public sealed partial class RazerHeadsetAudioService
             .ThenBy(item => item.ProductId).ToArray();
     }
 
+    internal static IReadOnlyList<RazerHeadsetAudioConnection> MergeGipConnections(
+        IReadOnlyList<RazerHeadsetAudioConnection> connections,
+        IReadOnlyList<WindowsGipHeadsetEndpoint> controllers,
+        Action<string>? diagnostic = null)
+    {
+        var result = connections.ToList();
+        var connected = controllers.Where(item => RazerGipHeadsetProtocol.IsSupported(item.ProductId) && item.IsConnected).ToArray();
+        var productIds = connections.Where(item => item.Transport == RazerHeadsetAudioTransport.Gip60)
+            .Select(item => item.ProductId).Concat(connected.Select(item => item.ProductId)).Distinct();
+        foreach (var productId in productIds)
+        {
+            var group = connections.Where(item => item.Transport == RazerHeadsetAudioTransport.Gip60 &&
+                item.ProductId == productId).ToArray();
+            var native = connected.Where(item => item.ProductId == productId).ToArray();
+            // The public provider API has no PnP identity; never pair two same-model units by enumeration order.
+            if (group.Length > 1 || native.Length != 1)
+            {
+                if (group.Any(item => !item.HasControlInterface) || native.Length > 1)
+                    diagnostic?.Invoke($"headset-audio native GIP unresolved pid={productId:X4}: " +
+                        $"deviceNodes={group.Length} controllers={native.Length}");
+                continue;
+            }
+            // shortcut: singleton GIP-only devices use model identity until the provider offers a stable unit ID.
+            var connection = group.FirstOrDefault() ?? new RazerHeadsetAudioConnection(
+                $"gip:1532:{productId:X4}", productId, Products[productId], 0,
+                Transport: RazerHeadsetAudioTransport.Gip60, PhysicalDeviceKey: $"gip:1532:{productId:X4}");
+            var index = result.IndexOf(connection);
+            var resolved = connection with { NativeGipEndpoint = native[0], HasControlInterface = true };
+            if (index < 0) result.Add(resolved);
+            else result[index] = resolved;
+            diagnostic?.Invoke($"headset-audio selected Windows Gaming Input GIP pid={productId:X4} path={connection.DevicePath}");
+        }
+        return result.OrderByDescending(item => item.HasControlInterface).ThenBy(item => item.ProductId).ToArray();
+    }
+
     private static bool IsSamePhysicalDevice(RazerHeadsetAudioConnection left, RazerHeadsetAudioConnection right)
     {
         if (left.ProductId != right.ProductId) return false;

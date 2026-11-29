@@ -27,6 +27,8 @@ public sealed record RazerHeadsetAudioConnection(
     string? PhysicalDeviceKey = null,
     string? UsbParentDeviceId = null)
 {
+    internal WindowsGipHeadsetEndpoint? NativeGipEndpoint { get; init; }
+
     /// <summary>
     /// True when the identity keeps its HID endpoint enumerated while the headset is
     /// powered off and answers a radio-link command, so the link state is the only
@@ -270,6 +272,19 @@ public sealed partial class RazerHeadsetAudioService
             .FindPresentAsync(0x1532, cancellationToken).ConfigureAwait(false);
         var connections = await SelectConnectionsAsync(interfaces, usbDevices, diagnostic, cancellationToken)
             .ConfigureAwait(false);
+        var gipProducts = connections.Where(item => item.Transport == RazerHeadsetAudioTransport.Gip60)
+            .Select(item => item.ProductId).Distinct().ToArray();
+        try
+        {
+            var gipControllers = await WindowsGipHeadsetDiscovery.FindAsync(gipProducts, cancellationToken)
+                .ConfigureAwait(false);
+            connections = MergeGipConnections(connections, gipControllers, diagnostic);
+        }
+        catch (Exception exception) when (IsExpected(exception) ||
+            exception is System.Runtime.InteropServices.COMException)
+        {
+            diagnostic?.Invoke($"headset-audio native GIP discovery failed: {exception}");
+        }
         IReadOnlyList<RazerNxpSerialDevice> serialDevices = [];
         try
         {
@@ -283,7 +298,7 @@ public sealed partial class RazerHeadsetAudioService
         }
         connections = MergeSerialConnections(connections, serialDevices, diagnostic);
         if (serialDevices.Count == 0 &&
-            usbDevices.FirstOrDefault(item => item.ProductId is 0x052C or 0x052D) is { } present)
+            usbDevices.FirstOrDefault(item => item.ProductId is 0x052C or 0x052D) is { ProductId: 0x052C or 0x052D } present)
         {
             // The NXP headsets answer only over their USB serial interface, which the
             // Razer driver provides. Without it the device enumerates and is silent.
@@ -336,7 +351,7 @@ public sealed partial class RazerHeadsetAudioService
                 item.OutputReportByteLength == RazerCamyT1Protocol.ReportLength,
             RazerHeadsetChannel.RipsawFeature17 =>
                 item.FeatureReportByteLength == RazerRipsawProtocol.ReportLength,
-            // Native Xbox GIP: 60-byte payload plus the 0x0F report id.
+            // Legacy HID bridge only; prefer the native Windows GIP provider when available.
             RazerHeadsetChannel.Gip60 =>
                 item.OutputReportByteLength is
                     RazerGipHeadsetProtocol.FrameLength or RazerGipHeadsetProtocol.FrameLength + 1 &&

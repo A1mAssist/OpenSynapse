@@ -31,9 +31,7 @@ public sealed partial class RazerHeadsetAudioViewModel
 
     private IRazerHeadsetControlService OpenMxicService() =>
         IsGip
-            ? new RazerGipHeadsetService(
-                _connection.ProductId, _connection.DevicePath,
-                _connection.OutputReportByteLength, _diagnostic)
+            ? new RazerGipHeadsetService(_connection, _diagnostic)
             : new RazerMxicHeadsetService(
                 _connection.ProductId, _connection.DevicePath, _diagnostic);
 

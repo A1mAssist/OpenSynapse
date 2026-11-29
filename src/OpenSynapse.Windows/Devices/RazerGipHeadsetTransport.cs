@@ -13,7 +13,8 @@ internal interface IRazerGipHeadsetTransport : IAsyncDisposable
 }
 
 /// <summary>
-/// Native GIP headset channel: a fixed 60-byte payload sent as HID report id 0x0F.
+/// HID adapter for collections that expose the GIP payload as report id 0x0F.
+/// Native Xbox controllers use WindowsGipHeadsetEndpoint instead.
 /// The transport only moves frames; retry and status handling live in the protocol service.
 /// </summary>
 internal sealed class RazerGipHeadsetTransport : IRazerGipHeadsetTransport

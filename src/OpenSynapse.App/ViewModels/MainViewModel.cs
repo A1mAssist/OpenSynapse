@@ -364,6 +364,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             }
         };
         ThxAudio = new ThxAudioViewModel(thxAudioController, thxAudioSupported);
+        WindowsGipHeadsetDiscovery.DevicesChanged += OnGipHeadsetsChanged;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

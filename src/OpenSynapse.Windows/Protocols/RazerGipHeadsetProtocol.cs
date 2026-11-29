@@ -2,7 +2,7 @@ namespace OpenSynapse.Windows.Protocols;
 
 /// <summary>
 /// Xbox GIP headset channels exposed by Razer.Audio.Simone.Control.dll.
-/// Every command is a fixed 60-byte payload sent as HID report id 0x0F.
+/// Native commands use GIP message id 0x0F and replies use 0x10, with 60-byte payloads.
 /// The six dialects are distinct frame/response layouts; do not share a codec.
 /// </summary>
 public enum RazerGipHeadsetDialect
@@ -41,6 +41,7 @@ public readonly record struct RazerGipHeadsetCommands(
 public static class RazerGipHeadsetProtocol
 {
     public const byte ReportId = 0x0F;
+    public const byte ResponseMessageId = 0x10;
     public const int FrameLength = 60;
     public const int TenBandCount = 10;
     public const int FiveBandCount = 5;
@@ -187,8 +188,26 @@ public static class RazerGipHeadsetProtocol
             ? (value & 0x80) != 0 ? -(value & 0x7F) : value
             : unchecked((sbyte)value);
 
-    public static byte[] CreateRead(ushort productId, ushort command) =>
-        CreateWrite(productId, command, []);
+    public static byte[] CreateRead(ushort productId, ushort command)
+    {
+        // Simone descriptors send the expected payload length; newer dialects send selectors only.
+        byte[] payload = (ResolveDialect(productId), command) switch
+        {
+            (RazerGipHeadsetDialect.Simone or RazerGipHeadsetDialect.ValkyrieT3, 0x0087) => new byte[4],
+            (RazerGipHeadsetDialect.Simone or RazerGipHeadsetDialect.ValkyrieT3, 0x0780 or 0x0784) => new byte[2],
+            (RazerGipHeadsetDialect.Simone, 0x0882 or 0x0890) => new byte[2],
+            (RazerGipHeadsetDialect.Simone, 0x0884) => new byte[6],
+            (RazerGipHeadsetDialect.ValkyrieT3, 0x00B8) => [0],
+            (RazerGipHeadsetDialect.ValkyrieT3, 0x1880) => [1, 1, 0, 0, 0],
+            (RazerGipHeadsetDialect.ValkyrieT3, 0x1881) => [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            (RazerGipHeadsetDialect.ValkyrieT3, 0x1883 or 0x1884) => [1, 3, 0],
+            (RazerGipHeadsetDialect.ValkyrieT3, 0x1885) => [1, 0],
+            (RazerGipHeadsetDialect.Protocol40, 0x1880 or 0x1881) => [1, 1],
+            (RazerGipHeadsetDialect.Protocol40, 0x1885) => [1],
+            _ => [],
+        };
+        return CreateWrite(productId, command, payload);
+    }
 
     /// <summary>
     /// Builds the 60-byte payload. Command numbers already carry their read bit;
@@ -398,18 +417,40 @@ public static class RazerGipHeadsetProtocol
 
     /// <summary>
     /// Only the Hammerhead HyperSpeed (0A32) reports two earbud percentages.
-    /// The other two-byte replies carry the level first, so byte one wins.
+    /// Simone/T3 carry a selector before the level; Protocol40 returns a little-endian uint16.
     /// </summary>
     public static byte ReadBatteryPercent(ushort productId, ReadOnlySpan<byte> payload)
     {
-        if (payload.IsEmpty || payload[0] > 100)
+        var dialect = ResolveDialect(productId);
+        var value = ReadScalar(productId, Commands(productId).Battery, payload);
+        if (dialect == RazerGipHeadsetDialect.Protocol40)
+        {
+            if (payload.Length < 2 || payload[1] != 0)
+                throw new InvalidDataException("Protocol40 battery response is not a percentage uint16.");
+        }
+        if (value > 100)
         {
             throw new InvalidDataException("GIP battery response is outside 0..100.");
         }
 
-        return productId == 0x0A32 && payload.Length >= 2 && payload[1] <= 100
-            ? Math.Min(payload[0], payload[1])
-            : payload[0];
+        if (productId != 0x0A32) return value;
+        if (payload.Length < 2 || payload[1] > 100)
+            throw new InvalidDataException("GIP earbud battery response needs two percentages.");
+        return Math.Min(value, payload[1]);
+    }
+
+    internal static byte ReadScalar(ushort productId, ushort command, ReadOnlySpan<byte> payload)
+    {
+        var offset = (ResolveDialect(productId), command) switch
+        {
+            (RazerGipHeadsetDialect.Simone, 0x0780 or 0x0784 or 0x0890) => 1,
+            (RazerGipHeadsetDialect.ValkyrieT3, 0x0780 or 0x0784 or 0x1885) => 1,
+            (RazerGipHeadsetDialect.ValkyrieT3, 0x1883 or 0x1884) => 2,
+            (RazerGipHeadsetDialect.Protocol40, 0x1885) => 1,
+            _ => 0,
+        };
+        return payload.Length > offset ? payload[offset]
+            : throw new InvalidDataException($"GIP {command:X4} response needs at least {offset + 1} bytes.");
     }
 
     public static byte ReadEqPreset(ushort productId, ReadOnlySpan<byte> payload) =>
@@ -437,6 +478,7 @@ public static class RazerGipHeadsetProtocol
         var count = EqBandCount(productId);
         var offset = dialect switch
         {
+            RazerGipHeadsetDialect.Simone => 1,
             RazerGipHeadsetDialect.ValkyrieT1T2 => 1,
             RazerGipHeadsetDialect.ValkyrieT3 or RazerGipHeadsetDialect.Protocol40 => 2,
             _ => 0,
@@ -462,6 +504,7 @@ public static class RazerGipHeadsetProtocol
 
         var payload = new byte[dialect switch
         {
+            RazerGipHeadsetDialect.Simone => 1 + FiveBandCount,
             RazerGipHeadsetDialect.ValkyrieT1T2 => 1 + TenBandCount,
             RazerGipHeadsetDialect.ValkyrieT3 or RazerGipHeadsetDialect.Protocol40 => 2 + TenBandCount,
             _ => count,
@@ -473,7 +516,7 @@ public static class RazerGipHeadsetProtocol
         }
 
         // The fixed prefixes select the live profile and the primary device.
-        if (offset > 0)
+        if (offset > 0 && dialect != RazerGipHeadsetDialect.Simone)
         {
             payload[0] = 1;
         }

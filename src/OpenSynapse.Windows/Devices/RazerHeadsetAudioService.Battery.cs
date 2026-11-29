@@ -124,9 +124,7 @@ public sealed partial class RazerHeadsetAudioService
                 }
                 case RazerHeadsetAudioTransport.Gip60:
                 {
-                    await using var service = new RazerGipHeadsetService(
-                        connection.ProductId, connection.DevicePath,
-                        connection.OutputReportByteLength, diagnostic);
+                    await using var service = new RazerGipHeadsetService(connection, diagnostic);
                     return await service.TryReadBatteryPercentAsync(cancellationToken).ConfigureAwait(false);
                 }
                 default:

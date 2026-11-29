@@ -1,7 +1,14 @@
+using OpenSynapse.Windows.Devices;
+
 namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class MainViewModel
 {
+    private void OnGipHeadsetsChanged()
+    {
+        if (Volatile.Read(ref _disposed) == 0) Refresh.RequestDeviceRefresh("gip-headset-change");
+    }
+
     private void RefreshLocalizationCore()
     {
         Profiles.ProfileStatusText = AppStrings.FormatText("ProfileLoaded",
@@ -57,6 +64,7 @@ public sealed partial class MainViewModel
             return;
         }
 
+        WindowsGipHeadsetDiscovery.DevicesChanged -= OnGipHeadsetsChanged;
         BeginStopLayla();
         Macros.MacrosChanged -= OnLaylaMacrosChanged;
         await FullscreenPolling.StopAndRestoreAsync().ConfigureAwait(true);
