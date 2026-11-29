@@ -20,7 +20,7 @@ public sealed partial class RazerHidDeviceService
     private static readonly IReadOnlySet<ushort> SingleOnboardProfileProducts = new HashSet<ushort>
     {
         0x0065, 0x0076, 0x0077, 0x0078, 0x0080, 0x0082, 0x0083, 0x008A,
-        0x0094, 0x0095, 0x0098, 0x009A, 0x009B, 0x009E, 0x009F, 0x00A3,
+        0x0094, 0x0095, 0x0096, 0x0098, 0x009A, 0x009B, 0x009E, 0x009F, 0x00A3,
         0x00A5, 0x00A6, 0x00B4, 0x00B5, 0x00B6, 0x00B7, 0x00B8, 0x00B9,
         0x00BA, 0x00BE, 0x00BF, 0x00C0, 0x00C1, 0x00C2, 0x00C3, 0x00C4,
         0x00C5, 0x00D3, 0x00D4, 0x00D5, 0x00DD, 0x00DE, 0x00DF, 0x00E0,
@@ -120,6 +120,14 @@ public sealed partial class RazerHidDeviceService
         RazerHidDeviceConnection connection,
         CancellationToken cancellationToken = default)
     {
+        var active = await ReadActiveOnboardProfileIdAsync(connection, cancellationToken).ConfigureAwait(false);
+        ObserveOnboardProfile(connection.InstanceId, active);
+        return active;
+    }
+
+    private async Task<byte> ReadActiveOnboardProfileIdAsync(
+        RazerHidDeviceConnection connection, CancellationToken cancellationToken)
+    {
         RequireReady(connection);
         var request = UsesAltProfileClass(connection)
             ? RazerOnboardProfileProtocol.CreateAltGetActiveProfileIdRequest(MiddlewareTransactionId)
@@ -175,6 +183,13 @@ public sealed partial class RazerHidDeviceService
         byte profileId,
         CancellationToken cancellationToken = default)
     {
+        await SetActiveOnboardProfileCoreAsync(connection, profileId, cancellationToken).ConfigureAwait(false);
+        _observedOnboardProfiles[connection.InstanceId] = profileId;
+    }
+
+    private async Task SetActiveOnboardProfileCoreAsync(
+        RazerHidDeviceConnection connection, byte profileId, CancellationToken cancellationToken)
+    {
         RequireReady(connection);
         var request = new RazerHidRequest("razer_onboard_set_active_profile",
             UsesAltProfileClass(connection)
@@ -206,7 +221,7 @@ public sealed partial class RazerHidDeviceService
             await Task.Delay(ProfileSwitchConfirmDelay, cancellationToken).ConfigureAwait(false);
             try
             {
-                var active = await GetActiveOnboardProfileIdAsync(connection, cancellationToken)
+                var active = await ReadActiveOnboardProfileIdAsync(connection, cancellationToken)
                     .ConfigureAwait(false);
                 if (active == profileId)
                 {

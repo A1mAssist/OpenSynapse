@@ -21,6 +21,7 @@ internal static class HeadsetProfilePersistence
             return true;
         }
 
+        var profileName = document.ActiveProfileName;
         var created = !document.Devices.TryGetValue(deviceKey, out var device);
         device ??= new DeviceProfileSettings();
         device.Headset ??= new HeadsetProfileSettings();
@@ -49,13 +50,16 @@ internal static class HeadsetProfilePersistence
 
         void Restore()
         {
+            // A save may normalize the catalog, or the user may switch profiles while it awaits I/O.
+            var devices = document.Profiles.TryGetValue(profileName, out var profile)
+                ? profile.Devices : document.Devices;
             if (created)
             {
-                document.Devices.Remove(deviceKey);
+                devices.Remove(deviceKey);
                 return;
             }
 
-            document.Devices[deviceKey] =
+            devices[deviceKey] =
                 previous?.Deserialize<DeviceProfileSettings>() ?? new DeviceProfileSettings();
         }
     }

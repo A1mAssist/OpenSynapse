@@ -44,6 +44,7 @@ internal sealed partial class MacroRuntime
             suppressed.HoldCancellation?.Cancel();
         }
         _suppressedInputs.Clear();
+        _pendingProfileKeys.Clear();
         _playbackStartHotkeyHeld = false;
         _playbackStopHotkeyHeld = false;
         return hook;
@@ -74,6 +75,7 @@ internal sealed partial class MacroRuntime
     private static void DisposeHook(MacroInputHook? hook) => hook?.Dispose();
 
     private bool CanDetachHookLocked() =>
+        _unhandledRazerKeyHandler is null &&
         _recording is null &&
         _triggerCapture is null &&
         _stepCapture is null &&

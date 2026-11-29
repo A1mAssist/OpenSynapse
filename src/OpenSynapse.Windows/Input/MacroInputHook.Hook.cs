@@ -209,7 +209,8 @@ public sealed partial class MacroInputHook : IDisposable
                 razerDeviceButtons.Dispose();
             }
 
-            var razerPrivateKeys = new RazerPrivateKeyInput(HandleRazerDeviceButton, _log);
+            var razerPrivateKeys = new RazerPrivateKeyInput(HandleRazerDeviceButton, _log,
+                input => _ = _handler(CreateEvent(input, isDown: false) with { IsCancellation = true }));
             try
             {
                 razerPrivateKeys.Start();

@@ -58,6 +58,10 @@ internal sealed partial class MacroRuntime
 
     private bool HandleInput(MacroInputEvent value)
     {
+        if (value.IsCancellation)
+        {
+            lock (_gate) _pendingProfileKeys.Remove(KeyOf(value.Input));
+        }
         TrackPhysicalModifier(value);
         if (value.IsMouseMove)
         {
@@ -132,6 +136,7 @@ internal sealed partial class MacroRuntime
         CancellationTokenSource? holdCancellation = null;
         MacroInput? holdInput = null;
         MacroInput? unhandledRazerKey = null;
+        var unhandledHyperShift = value.HyperShiftLayer ?? _hyperShiftHeld;
 
         // Playback shortcuts take priority over macro triggers, but never while
         // recording or capturing a key.
@@ -204,6 +209,10 @@ internal sealed partial class MacroRuntime
             {
                 return false;
             }
+
+            if (_recording is not null || _stepCapture is not null ||
+                _triggerCapture is not null || _recordingPending)
+                _pendingProfileKeys.Clear();
 
             if (_recordingStopInput is { } heldStop &&
                 heldStop.Matches(value.Input))
@@ -337,6 +346,7 @@ internal sealed partial class MacroRuntime
                 if (!value.IsDown)
                 {
                     _suppressedInputs.Remove(key);
+                    _pendingProfileKeys.Remove(key);
                     suppressed.HoldCancellation?.Cancel();
                     if (suppressed.Mode is MacroTriggerMode.Hold or MacroTriggerMode.HoldRepeat &&
                         StringComparer.Ordinal.Equals(
@@ -377,6 +387,12 @@ internal sealed partial class MacroRuntime
 
             if (!value.IsDown)
             {
+                if (_pendingProfileKeys.Remove(key, out var layer))
+                {
+                    unhandledRazerKey = value.Input.Clone();
+                    unhandledHyperShift = layer;
+                    goto InputHandled;
+                }
                 return false;
             }
 
@@ -406,6 +422,7 @@ internal sealed partial class MacroRuntime
                         $"trigger matched macro={macro.Name} id={macro.Id} mode={trigger.Mode}");
                 }
                 suppress = true;
+                _pendingProfileKeys.Remove(key);
                 playModifiers = trigger.Modifiers;
                 _suppressedInputs[key] = new SuppressedInput(
                     trigger.Mode, macro.Id, DownTick: Environment.TickCount64);
@@ -480,7 +497,16 @@ internal sealed partial class MacroRuntime
                 _triggerCapture is null &&
                 !_recordingPending)
             {
-                unhandledRazerKey = value.Input.Clone();
+                if (value.Input.DeviceId is > 0 and <= ushort.MaxValue &&
+                    RazerPrivateKeyCatalog.IsProfileSwitch((ushort)value.Input.DeviceId, value.Input.RazerKeyCode))
+                {
+                    // Synapse navigates profiles on release; held/repeated reports count as one press.
+                    _pendingProfileKeys.TryAdd(key, unhandledHyperShift);
+                }
+                else
+                {
+                    unhandledRazerKey = value.Input.Clone();
+                }
             }
         }
 
@@ -519,7 +545,7 @@ internal sealed partial class MacroRuntime
         if (unhandledRazerKey is not null)
         {
             // The fallback reads and writes the device, never the hook thread.
-            _ = Task.Run(() => UnhandledRazerKeyHandler?.Invoke(unhandledRazerKey));
+            _ = Task.Run(() => UnhandledRazerKeyHandler?.Invoke(unhandledRazerKey, unhandledHyperShift));
         }
         return suppress;
     }

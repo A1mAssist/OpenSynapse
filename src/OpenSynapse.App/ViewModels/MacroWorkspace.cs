@@ -538,7 +538,7 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
     internal void SetMacroDispatcher(DispatcherQueue dispatcherQueue) =>
         _macroDispatcherQueue = dispatcherQueue;
 
-    internal void SetUnhandledRazerKeyHandler(Action<MacroInput>? handler) =>
+    internal void SetUnhandledRazerKeyHandler(Action<MacroInput, bool>? handler) =>
         _macroRuntime.UnhandledRazerKeyHandler = handler;
 
     /// <summary>

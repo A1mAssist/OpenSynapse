@@ -5,6 +5,7 @@ namespace OpenSynapse.App.ViewModels;
 public sealed partial class RazerHidDeviceViewModel
 {
     private RazerHidDpiStages? _confirmedMouseDpiStages;
+    private readonly SemaphoreSlim? _profileOperationGate;
 
     internal Func<Task<string?>>? PreparePollingAutoApply(CancellationToken token) =>
         PrepareMouseApply(SelectedPollingRate, _basicState?.PollingRate,
@@ -93,7 +94,15 @@ public sealed partial class RazerHidDeviceViewModel
         var profileName = _getAutoApplyProfileDocument?.Invoke().ActiveProfileName;
         var powerSource = _powerStateProvider?.Invoke();
         var onboardProfile = ActiveOnboardProfileId;
-        return () => _service.RunExclusiveAsync<string?>(connection, async cancellationToken =>
+        return async () =>
+        {
+            // Match profile replay's lock order and keep the save in the profile where editing began.
+            if (_profileOperationGate is not null) await _profileOperationGate.WaitAsync(token);
+            try { return await ApplyCapturedAsync(); }
+            finally { _profileOperationGate?.Release(); }
+        };
+
+        Task<string?> ApplyCapturedAsync() => _service.RunExclusiveAsync<string?>(connection, async cancellationToken =>
         {
             if (_disposed != 0 || !ReferenceEquals(connection, Connection) ||
                 !canApply() || !ReferenceEquals(profile, _getActiveProfile?.Invoke()))
@@ -101,6 +110,8 @@ public sealed partial class RazerHidDeviceViewModel
             if (onboardProfile != ActiveOnboardProfileId || powerSource != _powerStateProvider?.Invoke() ||
                 profileName != _getAutoApplyProfileDocument?.Invoke().ActiveProfileName ||
                 !ReferenceEquals(document, _getAutoApplyProfileDocument?.Invoke()))
+                return AppStrings.Text("SettingAutoApplyCancelled");
+            if (!await IsOnboardEditCurrentAsync(onboardProfile, cancellationToken))
                 return AppStrings.Text("SettingAutoApplyCancelled");
             restoreDraft();
             _operationSucceeded = false;

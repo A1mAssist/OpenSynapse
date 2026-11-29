@@ -63,6 +63,39 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         CancellationToken cancellationToken)
     {
         var results = new List<ProfileSettingApplyResult>();
+        if (context.PreserveOnboardSelection)
+        {
+            if (Has(connection, RazerHidBackendCapability.OnboardProfileRead) &&
+                !_service.HasManualOnboardSelection(connection.InstanceId))
+            {
+                try
+                {
+                    await _service.GetActiveOnboardProfileIdAsync(connection, cancellationToken);
+                }
+                catch (Exception exception) when (exception is RazerDeviceTimeoutException or
+                    RazerCommandRejectedException or RazerReportMismatchException or
+                    NotSupportedException or InvalidOperationException or IOException)
+                {
+                    // An optional status read must not block devices without this command.
+                }
+            }
+            if (_service.HasManualOnboardSelection(connection.InstanceId))
+                return new(context.Device.Id, ProfileDeviceApplyStatus.Skipped,
+                    [new("mouse.onboard-profile", ProfileSettingApplyStatus.Skipped,
+                        "The device's manually selected onboard profile is kept until a software profile is applied.")]);
+        }
+        else
+        {
+            _service.ClearManualOnboardSelection(connection.InstanceId);
+        }
+
+        // Select the destination before any DPI, mapping or lighting writes reach its active slot.
+        if (context.Device.Category == DeviceCategory.Mouse &&
+            !await ApplyOnboardProfileAsync(context.Profile.Viper, connection, results, cancellationToken))
+            return new(context.Device.Id,
+                results.Any(item => item.Status == ProfileSettingApplyStatus.Failed)
+                    ? ProfileDeviceApplyStatus.Failed : ProfileDeviceApplyStatus.Skipped, results);
+
         if (context.Device.Category == DeviceCategory.Mouse)
         {
             await ApplyMouseAsync(context.Profile.Viper, connection, results, cancellationToken);
@@ -74,6 +107,8 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         }
 
         await ApplyLightingAsync(context, connection, results, cancellationToken);
+        if (!context.PreserveOnboardSelection)
+            _service.ClearManualOnboardSelection(connection.InstanceId);
 
         var status = results.Any(item => item.Status == ProfileSettingApplyStatus.Failed)
             ? ProfileDeviceApplyStatus.Failed
@@ -283,28 +318,6 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                 (byte)smartReelThreshold, (left, right) => left == right, cancellationToken);
         }
 
-        if (profile.ActiveOnboardProfileId is { } onboardProfile)
-        {
-            var ids = await TryReadOnboardProfileIdsAsync(connection, cancellationToken);
-            if (ids is { Count: > 0 } && !ids.Contains((byte)onboardProfile))
-            {
-                results.Add(new("mouse.onboard-profile", ProfileSettingApplyStatus.Skipped,
-                    $"Onboard profile {onboardProfile} is not present on this device."));
-            }
-            else
-            {
-                await ApplySettingAsync(
-                    results, "mouse.onboard-profile", connection,
-                    RazerHidBackendCapability.OnboardProfileRead,
-                    RazerHidBackendCapability.OnboardProfileWrite,
-                    token => _service.GetActiveOnboardProfileIdAsync(connection, token),
-                    (value, token) => _service.SetActiveOnboardProfileIdAsync(connection, value, token),
-                    (byte)onboardProfile, (left, right) => left == right, cancellationToken,
-                    writeConfirms: RazerHidDeviceService.ConfirmsProfileSwitch(
-                        connection.Definition.ProductId));
-            }
-        }
-
         if (profile.HapticScroll is not null || profile.HapticScrollLevel is not null)
         {
             await ApplyHapticScrollAsync(connection, profile, results, cancellationToken);
@@ -314,6 +327,29 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         {
             await ApplyButtonMappingsAsync(connection, mappings, results, cancellationToken);
         }
+    }
+
+    private async Task<bool> ApplyOnboardProfileAsync(
+        MouseProfileSettings profile, RazerHidDeviceConnection connection,
+        List<ProfileSettingApplyResult> results, CancellationToken cancellationToken)
+    {
+        if (profile.ActiveOnboardProfileId is not { } onboardProfile) return true;
+        var ids = await TryReadOnboardProfileIdsAsync(connection, cancellationToken);
+        if (ids is { Count: > 0 } && !ids.Contains((byte)onboardProfile))
+        {
+            results.Add(new("mouse.onboard-profile", ProfileSettingApplyStatus.Skipped,
+                $"Onboard profile {onboardProfile} is not present on this device."));
+            return false;
+        }
+        await ApplySettingAsync(
+            results, "mouse.onboard-profile", connection,
+            RazerHidBackendCapability.OnboardProfileRead,
+            RazerHidBackendCapability.OnboardProfileWrite,
+            token => _service.GetActiveOnboardProfileIdAsync(connection, token),
+            (value, token) => _service.SetActiveOnboardProfileIdAsync(connection, value, token),
+            (byte)onboardProfile, (left, right) => left == right, cancellationToken,
+            writeConfirms: RazerHidDeviceService.ConfirmsProfileSwitch(connection.Definition.ProductId));
+        return results[^1].Status is ProfileSettingApplyStatus.Applied or ProfileSettingApplyStatus.AppliedUnverified;
     }
 
     /// <summary>

@@ -9,6 +9,7 @@ using OpenSynapse.Core.Macros;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Core.Sensors;
 using OpenSynapse.Windows.Devices;
+using OpenSynapse.Windows.Input;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.App.ViewModels;
@@ -25,6 +26,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
     private readonly Func<ProfileDocument> _getProfile;
     private readonly Func<ProfileDefinition> _getActiveProfile;
     private readonly Func<CancellationToken, Task<bool>> _saveProfileAsync;
+    private readonly SemaphoreSlim? _profileOperationGate;
     private readonly LocalDiagnosticLog _diagnosticLog;
     private readonly Func<bool> _chromaIntegrationEnabled;
     private readonly Func<IReadOnlyList<MacroDefinition>> _localMacros;
@@ -68,7 +70,8 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         Func<CancellationToken, Task> refreshDevicesAsync,
         Action refreshDeviceOverview,
         Action<string> setDeviceOperationError,
-        DispatcherQueue? dispatcherQueue)
+        DispatcherQueue? dispatcherQueue,
+        SemaphoreSlim? profileOperationGate = null)
     {
         _deviceService = deviceService;
         _specialLightingService = specialLightingService;
@@ -76,6 +79,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         _getProfile = getProfile;
         _getActiveProfile = getActiveProfile;
         _saveProfileAsync = saveProfileAsync;
+        _profileOperationGate = profileOperationGate;
         _diagnosticLog = diagnosticLog;
         _chromaIntegrationEnabled = chromaIntegrationEnabled;
         _localMacros = localMacros;
@@ -688,31 +692,56 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
     }
 
     /// <summary>
-    /// Replays the firmware default for a private key that no macro claimed. Only
-    /// the DPI keys need it: in driver mode the device stops stepping the stages.
+    /// Replays an unclaimed private key while the host owns its native action.
     /// </summary>
-    internal async Task HandleUnhandledRazerKeyAsync(MacroInput input)
+    internal async Task HandleUnhandledRazerKeyAsync(MacroInput input, bool hyperShift)
     {
         if (input.Kind != MacroInputKind.RazerKey ||
-            input.DeviceId is not (> 0 and <= 0xFFFF) ||
-            input.RazerKeyCode is not (32 or 33 or 82))
+            input.DeviceId is not (> 0 and <= 0xFFFF))
         {
             return;
         }
 
         try
         {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            if (RazerPrivateKeyCatalog.IsProfileSwitch((ushort)input.DeviceId, input.RazerKeyCode))
+            {
+                if (_deviceService is null) return;
+                var connection = RazerHidDeviceService.ResolveProfileButtonConnection(CurrentConnections, input);
+                if (connection is null)
+                {
+                    _diagnosticLog.TryWrite("mouse-private-key",
+                        $"profile-button device={input.DeviceId:X4} instance={input.InstanceId}: no unique connected mouse");
+                    return;
+                }
+                if (await _deviceService.HandleProfileButtonAsync(connection, (byte)input.RazerKeyCode,
+                        hyperShift, timeout.Token).ConfigureAwait(false) is not null)
+                {
+                    await RunOnDispatcherAsync(async () =>
+                    {
+                        var detail = Devices.FirstOrDefault(row =>
+                            StringComparer.OrdinalIgnoreCase.Equals(row.Connection.InstanceId, connection.InstanceId))?.Detail;
+                        if (detail is not null)
+                            await detail.RefreshActiveOnboardProfileAsync(force: true);
+                    }).ConfigureAwait(false);
+                }
+                return;
+            }
+            if (input.RazerKeyCode is not (32 or 33 or 82)) return;
             await _privateKeyRuntime
                 .HandleAsync((ushort)input.DeviceId, (byte)input.RazerKeyCode, timeout.Token)
                 .ConfigureAwait(false);
         }
         catch (Exception exception) when (
-            exception is OperationCanceledException or Win32Exception or IOException)
+            exception is OperationCanceledException or Win32Exception or IOException or
+                InvalidOperationException or NotSupportedException)
         {
             _diagnosticLog.TryWrite(
                 "mouse-private-key",
                 $"default action for key 0x{input.RazerKeyCode:X2} failed: {exception.Message}");
+            if (RazerPrivateKeyCatalog.IsProfileSwitch((ushort)input.DeviceId, input.RazerKeyCode))
+                ReportOperationError(AppStrings.Text("RazerHidOnboardProfileFailed"));
         }
     }
 

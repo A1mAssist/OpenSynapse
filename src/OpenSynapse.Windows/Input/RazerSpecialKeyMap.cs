@@ -15,8 +15,17 @@ internal static class RazerSpecialKeyMap
     {
         PropertyNameCaseInsensitive = true,
     };
-    private static readonly FrozenDictionary<ushort, IReadOnlyDictionary<byte, byte>> Maps = Load();
-    private static readonly FrozenDictionary<ushort, string> Sources = LoadSources();
+    private static readonly FrozenDictionary<ushort, Entry> Entries = Load();
+    private static readonly FrozenDictionary<ushort, IReadOnlyDictionary<byte, byte>> Maps =
+        Entries.ToFrozenDictionary(pair => pair.Key,
+            pair => (IReadOnlyDictionary<byte, byte>)pair.Value.Keys.ToFrozenDictionary(
+                key => Convert.ToByte(key.Key, 16), key => checked((byte)key.Value.Code)));
+    private static readonly FrozenDictionary<ushort, IReadOnlyDictionary<int, string>> Labels =
+        Entries.ToFrozenDictionary(pair => pair.Key,
+            pair => (IReadOnlyDictionary<int, string>)pair.Value.Keys.Values
+                .Where(key => !string.IsNullOrWhiteSpace(key.Label))
+                .GroupBy(key => key.Code)
+                .ToFrozenDictionary(group => group.Key, group => group.First().Label!));
 
     // Bundle anchors carry the private-key code (32 = DPI+) while the profile
     // reports the mapping button id (0x0B). The JSON proves the pair.
@@ -52,10 +61,21 @@ internal static class RazerSpecialKeyMap
     }
 
     /// <summary>The bundle anchor this map was generated from, for staleness checks only.</summary>
-    internal static bool TryGetEmbeddedSource(ushort productId, out string source) =>
-        Sources.TryGetValue(RazerProductAliases.Canonical(productId), out source!);
+    internal static bool TryGetEmbeddedSource(ushort productId, out string source)
+    {
+        source = Entries.GetValueOrDefault(RazerProductAliases.Canonical(productId))?.Source ?? "";
+        return source.Length > 0;
+    }
 
-    private static FrozenDictionary<ushort, IReadOnlyDictionary<byte, byte>> Load()
+    internal static bool TryGetLabels(ushort productId, out IReadOnlyDictionary<int, string> labels) =>
+        Labels.TryGetValue(RazerProductAliases.Canonical(productId), out labels!);
+
+    internal static ushort CatalogProductId(ushort productId) =>
+        Entries.TryGetValue(productId, out var entry) && entry.CatalogPid is { } catalog
+            ? Convert.ToUInt16(catalog, 16)
+            : RazerProductAliases.Canonical(productId);
+
+    private static FrozenDictionary<ushort, Entry> Load()
     {
         var assembly = typeof(RazerSpecialKeyMap).Assembly;
         var resourceName = assembly.GetManifestResourceNames()
@@ -67,37 +87,9 @@ internal static class RazerSpecialKeyMap
         var entries = JsonSerializer.Deserialize<Dictionary<string, Entry>>(stream, JsonOptions)
             ?? throw new InvalidOperationException("mapping-private-keys.json is empty.");
 
-        var result = new Dictionary<ushort, IReadOnlyDictionary<byte, byte>>();
-        foreach (var (productText, entry) in entries)
-        {
-            var keys = entry.Keys.ToDictionary(
-                item => Convert.ToByte(item.Key, 16),
-                item => checked((byte)item.Value.Code));
-            result[Convert.ToUInt16(productText, 16)] = keys.ToFrozenDictionary();
-        }
-
-        return result.ToFrozenDictionary();
+        return entries.ToFrozenDictionary(pair => Convert.ToUInt16(pair.Key, 16), pair => pair.Value);
     }
 
-    private static FrozenDictionary<ushort, string> LoadSources()
-    {
-        var assembly = typeof(RazerSpecialKeyMap).Assembly;
-        var resourceName = assembly.GetManifestResourceNames()
-            .SingleOrDefault(name => name.EndsWith(".Devices.RazerHid.mapping-private-keys.json",
-                StringComparison.Ordinal))
-            ?? throw new InvalidOperationException("Missing embedded mapping-private-keys.json.");
-        using var stream = assembly.GetManifestResourceStream(resourceName)
-            ?? throw new InvalidOperationException($"Cannot open {resourceName}.");
-        var entries = JsonSerializer.Deserialize<Dictionary<string, Entry>>(stream, JsonOptions)
-            ?? throw new InvalidOperationException("mapping-private-keys.json is empty.");
-
-        return entries
-            .Where(pair => !string.IsNullOrWhiteSpace(pair.Value.Source))
-            .ToFrozenDictionary(
-                pair => Convert.ToUInt16(pair.Key, 16),
-                pair => pair.Value.Source!);
-    }
-
-    private sealed record Entry(string? Source, Dictionary<string, KeyEntry> Keys);
-    private sealed record KeyEntry(int Code);
+    private sealed record Entry(string? Source, Dictionary<string, KeyEntry> Keys, string? CatalogPid);
+    private sealed record KeyEntry(int Code, string? Label);
 }

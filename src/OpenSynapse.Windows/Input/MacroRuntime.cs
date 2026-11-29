@@ -70,7 +70,24 @@ internal sealed partial class MacroRuntime : IDisposable
     /// Raised for a private key no macro claimed. The app uses it to keep the
     /// firmware's default action alive after the device enters driver mode.
     /// </summary>
-    internal Action<MacroInput>? UnhandledRazerKeyHandler { get; set; }
+    private Action<MacroInput, bool>? _unhandledRazerKeyHandler;
+    internal Action<MacroInput, bool>? UnhandledRazerKeyHandler
+    {
+        get => _unhandledRazerKeyHandler;
+        set
+        {
+            MacroInputHook? detached = null;
+            lock (_gate)
+            {
+                if (_disposed) return;
+                _unhandledRazerKeyHandler = value;
+                if (CanDetachHookLocked()) detached = DetachHookLocked();
+                else EnsureHookLocked();
+            }
+            DisposeHook(detached);
+        }
+    }
+    private readonly Dictionary<InputKey, bool> _pendingProfileKeys = [];
 
     public event Action<MacroDefinition, MacroTriggerMode?, MacroPlaybackMode>? PlaybackStarted;
 
@@ -213,6 +230,7 @@ internal sealed partial class MacroRuntime : IDisposable
             _stepCapture?.TrySetResult(null);
             _stepCapture = null;
             _suppressedInputs.Clear();
+            _pendingProfileKeys.Clear();
             _suppressedCapture = null;
             if (!EnsureHookLocked())
             {
@@ -282,6 +300,7 @@ internal sealed partial class MacroRuntime : IDisposable
             completion = new TaskCompletionSource<MacroTrigger?>(
                 TaskCreationOptions.RunContinuationsAsynchronously);
             _triggerCapture = completion;
+            _pendingProfileKeys.Clear();
             _suppressedCapture = null;
             if (!EnsureHookLocked())
             {
@@ -327,6 +346,7 @@ internal sealed partial class MacroRuntime : IDisposable
             completion = new TaskCompletionSource<MacroInput?>(
                 TaskCreationOptions.RunContinuationsAsynchronously);
             _stepCapture = completion;
+            _pendingProfileKeys.Clear();
             _suppressedCapture = null;
             if (!EnsureHookLocked())
             {

@@ -243,7 +243,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             ct => Refresh!.RefreshDevicesAsync(ct),
             RefreshDeviceOverviewVisibility,
             SetDeviceOperationError,
-            DispatcherQueue.GetForCurrentThread());
+            DispatcherQueue.GetForCurrentThread(),
+            _deviceOperationGate);
         Macros.SoftwareBindingRestorer = RazerHid.RestoreSoftwareMacroBindingAsync;
         Macros.SoftwareBindingRestoreTransactionFactory = RazerHid.BeginSoftwareBindingRestoreAsync;
         RazerHid.KeypadMacroTransactionFactory = Macros.BeginKeypadMacroTransactionAsync;
@@ -255,7 +256,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         Macros.SoftwareTriggerBinder = RazerHid.BindSoftwareMacroTriggerAsync;
         Macros.TriggerChanged += (_, _) => RazerHid.InvalidateMappings();
         Macros.SetUnhandledRazerKeyHandler(
-            input => _ = RazerHid.HandleUnhandledRazerKeyAsync(input));
+            (input, hyperShift) => _ = RazerHid.HandleUnhandledRazerKeyAsync(input, hyperShift));
         Macros.SetTurboResolver(RazerHid.ResolveTurboBinding);
         Macros.MacrosChanged += () =>
         {

@@ -31,7 +31,7 @@ public sealed partial class DevicesPage : UserControl
     }
 
     private void AttachHid(StackPanel group, Func<RazerHidDeviceViewModel, Func<Task<string?>>?> prepare) =>
-        SettingAutoApply.Attach(group, _mouseApplyQueue, () => group.DataContext as RazerHidDeviceViewModel,
+        SettingAutoApply.Attach(group, _mouseApplyQueue, () => (group.DataContext as RazerHidDeviceViewModel)?.KeyboardAutoApplyContext,
             () => group.DataContext is RazerHidDeviceViewModel device ? prepare(device) : null);
 
     private void AttachBle(StackPanel group, Func<RazerBleDeviceViewModel, Func<Task<string?>>?> prepare) =>

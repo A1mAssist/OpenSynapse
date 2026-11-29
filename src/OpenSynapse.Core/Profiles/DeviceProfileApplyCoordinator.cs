@@ -22,7 +22,10 @@ public sealed record DeviceProfileApplyContext(
     ProfileDocument Document,
     DeviceDescriptor Device,
     PowerSourceKind PowerSource,
-    ResolvedProfile Profile);
+    ResolvedProfile Profile)
+{
+    public bool PreserveOnboardSelection { get; init; }
+}
 
 public enum ProfileSettingApplyStatus
 {
@@ -92,7 +95,8 @@ public sealed class DeviceProfileApplyCoordinator
         ProfileDocument document,
         IReadOnlyList<DeviceDescriptor> devices,
         PowerSourceKind powerSource,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool preserveOnboardSelection = false)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(devices);
@@ -109,7 +113,8 @@ public sealed class DeviceProfileApplyCoordinator
             await gate.WaitAsync(cancellationToken);
             try
             {
-                results[index] = await ApplyDeviceAsync(document, device, powerSource, cancellationToken);
+                results[index] = await ApplyDeviceAsync(document, device, powerSource,
+                    cancellationToken, preserveOnboardSelection);
             }
             finally
             {
@@ -130,7 +135,8 @@ public sealed class DeviceProfileApplyCoordinator
         ProfileDocument document,
         DeviceDescriptor device,
         PowerSourceKind powerSource,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool preserveOnboardSelection)
     {
         var applier = _appliers.FirstOrDefault(candidate =>
             candidate.Categories.Contains(device.Category) && candidate.Accepts(device));
@@ -143,7 +149,10 @@ public sealed class DeviceProfileApplyCoordinator
         try
         {
             var result = await applier.ApplyAsync(
-                new DeviceProfileApplyContext(document, device, powerSource, profile),
+                new DeviceProfileApplyContext(document, device, powerSource, profile)
+                {
+                    PreserveOnboardSelection = preserveOnboardSelection,
+                },
                 cancellationToken);
             return result with { DeviceId = device.Id };
         }

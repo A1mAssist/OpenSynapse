@@ -389,6 +389,7 @@ public sealed partial class RazerHidDeviceViewModel
                     },
                     token => _service.SetActiveOnboardProfileIdAsync(Connection, previous, token),
                     cancellationToken);
+                _service.KeepOnboardSelection(Connection.InstanceId, requested);
                 // The readouts above the card still hold the previous slot's DPI,
                 // lighting and mapping until they are re-read from the device.
                 var readoutsUnverified = false;

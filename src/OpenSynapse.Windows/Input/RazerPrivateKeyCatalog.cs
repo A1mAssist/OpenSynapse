@@ -72,6 +72,10 @@ internal static class RazerPrivateKeyCatalog
     internal static bool IsPrivate(ushort productId, int keyCode) =>
         TryGetMapping(productId, out var mapping) && mapping.ContainsKey(keyCode);
 
+    internal static bool IsProfileSwitch(ushort productId, int keyCode) =>
+        TryGetMapping(productId, out var mapping) &&
+        mapping.TryGetValue(keyCode, out var label) && label == "CycleUpProfile";
+
     internal static bool SupportsThirdSideButton(ushort productId) =>
         TryGetMapping(productId, out var mapping) &&
         mapping.Values.Any(label => label == "MultiFunctionTrigger");
@@ -92,7 +96,8 @@ internal static class RazerPrivateKeyCatalog
 
     // Wireless receivers report their own PID; the wired identity owns the layout.
     private static bool TryGetMapping(ushort productId, out IReadOnlyDictionary<int, string> mapping) =>
-        Mappings.TryGetValue(RazerProductAliases.Canonical(productId), out mapping!);
+        Mappings.TryGetValue(RazerProductAliases.Canonical(productId), out mapping!) ||
+        RazerSpecialKeyMap.TryGetLabels(productId, out mapping!);
 
     private static string Friendly(string label) => label switch
     {

@@ -23,7 +23,7 @@ public partial class App
         var root = new StackPanel { Padding = new Thickness(24), Spacing = 12 };
         var result = new TextBlock { Text = "READY", TextWrapping = TextWrapping.Wrap };
         AutomationProperties.SetAutomationId(result, "ProfileSwitchQaResult");
-        foreach (var mode in new[] { "receiver", "empty", "direct" })
+        foreach (var mode in new[] { "receiver", "empty", "direct", "edit-switch" })
         {
             var button = new Button { Content = mode };
             AutomationProperties.SetAutomationId(button, "ProfileSwitchQa_" + mode);
@@ -89,6 +89,58 @@ public partial class App
                 },
             };
 
+        Set(main, "_profile", document);
+        if (mode == "edit-switch")
+        {
+            var editingMouse = (RazerHidDeviceViewModel)typeof(RazerHidWorkspace)
+                .GetMethod("CreateDeviceViewModel", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(main.RazerHid, [connection])!;
+            await using var editingLifetime = editingMouse;
+            await editingMouse.LoadBasicStateAsync();
+            main.Profiles.RefreshProfileState();
+            editingMouse.IdleTimeoutSeconds = 360;
+            var edit = editingMouse.PrepareIdleAutoApply(default)!;
+            transport.HoldIdleWrite = true;
+            var editing = edit();
+            await transport.IdleWriteStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var switching = main.Profiles.SelectProfileAsync("B");
+            transport.ReleaseIdleWrite.SetResult();
+            Require(await editing is null, "Edit failed: " + editingMouse.ErrorText);
+            await switching;
+            Require(document.Profiles["A"].Devices[key].Viper.IdleSeconds == 360,
+                "The edit was not saved to its original profile A.");
+            Require(document.Profiles["B"].Devices[key].Viper.IdleSeconds == 240,
+                "The pending edit overwrote profile B.");
+            Require(document.ActiveProfileName == "B", "Profile switch did not finish.");
+            var persisted = await new ProfileStore().LoadAsync();
+            Require(persisted.Profiles["A"].Devices[key].Viper.IdleSeconds == 360 &&
+                persisted.Profiles["B"].Devices[key].Viper.IdleSeconds == 240,
+                "The durable profiles do not match the completed edit.");
+            var writes = transport.Writes;
+            Require(await edit() is not null && transport.Writes == writes,
+                "A stale queued edit wrote after the profile changed.");
+
+            var gate = (SemaphoreSlim)typeof(MainViewModel)
+                .GetField("_deviceOperationGate", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(main)!;
+            using var cancellation = new CancellationTokenSource();
+            editingMouse.IdleTimeoutSeconds = 480;
+            var cancelledEdit = editingMouse.PrepareIdleAutoApply(cancellation.Token)!;
+            await gate.WaitAsync();
+            try
+            {
+                var pending = cancelledEdit();
+                cancellation.Cancel();
+                try { await pending; throw new InvalidOperationException("A cancelled queued edit ran."); }
+                catch (OperationCanceledException) { }
+                Require(gate.CurrentCount == 0 && transport.Writes == writes,
+                    "Cancellation released another operation's gate or wrote the device.");
+            }
+            finally { gate.Release(); }
+            await main.Profiles.SelectProfileAsync("A");
+            Require(document.ActiveProfileName == "A", "An edit left profile switching blocked.");
+            return;
+        }
+
         var saves = 0;
         var mouse = new RazerHidDeviceViewModel(service, connection,
             getActiveProfile: () => document.Profiles[document.ActiveProfileName],
@@ -147,16 +199,24 @@ public partial class App
         private int _idle = 60;
         private byte _threshold = 13;
         internal int Writes;
+        internal bool HoldIdleWrite;
+        internal TaskCompletionSource IdleWriteStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource ReleaseIdleWrite { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public Task<byte[]> QueryAsync(string devicePath, byte transactionId, byte dataSize,
             byte commandClass, byte commandId, ReadOnlyMemory<byte> arguments, TimeSpan deviceWait,
             CancellationToken cancellationToken, bool allowRemainingPacketsMismatch = false) =>
             throw new InvalidOperationException("QA must use prepared requests.");
 
-        public Task<byte[]> QueryPreparedAsync(string devicePath, ReadOnlyMemory<byte> request,
+        public async Task<byte[]> QueryPreparedAsync(string devicePath, ReadOnlyMemory<byte> request,
             TimeSpan deviceWait, CancellationToken cancellationToken, bool allowRemainingPacketsMismatch = false)
         {
             if (!devicePath.StartsWith("qa-", StringComparison.Ordinal)) throw new InvalidOperationException("Non-QA endpoint");
             var response = request.ToArray();
+            if (HoldIdleWrite && response[7] == 0x07 && response[8] == 0x03)
+            {
+                IdleWriteStarted.TrySetResult();
+                await ReleaseIdleWrite.Task.WaitAsync(cancellationToken);
+            }
             switch (response[7], response[8])
             {
                 case (0x00, 0xC0): response[10] = _rate; break;
@@ -169,7 +229,7 @@ public partial class App
             }
             response[1] = 0x02;
             response[89] = RazerFeatureReport.CalculateCrc(response);
-            return Task.FromResult(response);
+            return response;
         }
     }
 }

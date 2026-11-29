@@ -1,0 +1,96 @@
+using OpenSynapse.Windows.Devices;
+
+namespace OpenSynapse.App.ViewModels;
+
+public sealed partial class RazerHidDeviceViewModel
+{
+    private DateTimeOffset _nextActiveProfileRead;
+    private bool _activeProfileRefreshing;
+    private bool _profileReadoutsPending;
+
+    internal async Task RefreshActiveOnboardProfileAsync(
+        CancellationToken cancellationToken = default, bool force = false)
+    {
+        if (_disposed != 0 || !IsReady || RequiresRescan || _activeProfileRefreshing || IsOnboardProfileBusy ||
+            IsBasicBusy || IsDpiBusy || IsDpiStagesBusy || _mapping?.IsBusy == true ||
+            !CanUse(RazerHidBackendCapability.OnboardProfileRead) ||
+            (!force && (OnboardMaxProfiles == 1 || DateTimeOffset.UtcNow < _nextActiveProfileRead)))
+            return;
+
+        _activeProfileRefreshing = true;
+        _nextActiveProfileRead = DateTimeOffset.UtcNow.AddSeconds(2);
+        try
+        {
+            await _service.RunExclusiveAsync(Connection, async token =>
+            {
+                var active = await _service.GetActiveOnboardProfileIdAsync(Connection, token);
+                if (active == 0 || (!_profileReadoutsPending &&
+                    _activeOnboardProfileKnown && active == ActiveOnboardProfileId)) return;
+
+                // Update the edit context first so queued edits for the previous slot are cancelled.
+                ActiveOnboardProfileId = active;
+                _activeOnboardProfileKnown = true;
+                _profileReadoutsPending = true;
+                _mappingMacroSignature = null;
+                IsOnboardProfileBusy = true;
+                try
+                {
+                    var index = IndexOfOnboardProfile(active);
+                    if (index >= 0)
+                    {
+                        SelectedOnboardProfileIndex = index;
+                        OnPropertyChanged(nameof(ActiveOnboardProfileText));
+                    }
+                    else
+                    {
+                        await ReadOnboardProfilesAsync(token);
+                    }
+                    await LoadBasicStateAsync(token);
+                    await LoadDpiStagesAsync(token);
+                    if (IsKeyboard)
+                    {
+                        await LoadGameModeAsync(token);
+                        await LoadAnalogKeyAsync(token);
+                    }
+                    token.ThrowIfCancellationRequested();
+                    _profileReadoutsPending = !_activeOnboardProfileKnown ||
+                        !string.IsNullOrEmpty(ErrorText) || _mapping?.HasError == true;
+                    if (_profileReadoutsPending) _nextActiveProfileRead = DateTimeOffset.UtcNow.AddSeconds(30);
+                }
+                finally
+                {
+                    IsOnboardProfileBusy = false;
+                }
+            }, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception) when (IsExpectedOnboardProfileReadFailure(exception))
+        {
+            // A sleeping device or an unsupported optional read must not occupy every heartbeat.
+            _nextActiveProfileRead = DateTimeOffset.UtcNow.AddSeconds(30);
+            _log?.Invoke($"onboard-profile refresh pid={Connection.Definition.ProductId:X4}: {exception.Message}");
+        }
+        finally
+        {
+            _activeProfileRefreshing = false;
+        }
+    }
+
+    private async Task<bool> IsOnboardEditCurrentAsync(byte expected, CancellationToken token)
+    {
+        if (expected == 0 || OnboardMaxProfiles == 1 ||
+            !CanUse(RazerHidBackendCapability.OnboardProfileRead)) return true;
+        var actual = await _service.GetActiveOnboardProfileIdAsync(Connection, token);
+        if (actual == expected) return true;
+        if (actual != 0)
+        {
+            ActiveOnboardProfileId = actual;
+            _activeOnboardProfileKnown = true;
+            _profileReadoutsPending = true;
+        }
+        return false;
+    }
+}

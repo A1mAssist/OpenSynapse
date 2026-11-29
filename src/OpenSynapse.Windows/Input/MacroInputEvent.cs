@@ -16,4 +16,5 @@ public readonly record struct MacroInputEvent(
     public int WindowHeight { get; init; }
     public MacroModifierKeys Modifiers { get; init; }
     public bool? HyperShiftLayer { get; init; }
+    public bool IsCancellation { get; init; }
 }

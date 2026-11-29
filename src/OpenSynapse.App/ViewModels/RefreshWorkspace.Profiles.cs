@@ -115,7 +115,8 @@ public sealed partial class RefreshWorkspace
             Profile,
             razerHidDevices,
             powerState,
-            cancellationToken);
+            cancellationToken,
+            preserveOnboardSelection: true);
         var applied = razerHid.Devices.Sum(device => device.Items.Count(item =>
             item.Status is ProfileSettingApplyStatus.Applied or ProfileSettingApplyStatus.AppliedUnverified));
         return new ProfileApplyResult(

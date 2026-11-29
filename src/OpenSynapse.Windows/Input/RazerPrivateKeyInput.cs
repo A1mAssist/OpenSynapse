@@ -29,6 +29,7 @@ internal sealed class RazerPrivateKeyInput : IDisposable
     private const long FailureLogIntervalMilliseconds = 5 * 60 * 1000;
 
     private readonly Action<MacroInput, bool> _handler;
+    private readonly Action<MacroInput>? _cancelled;
     private readonly Action<string>? _log;
     private readonly CancellationTokenSource _stop = new();
     private readonly Dictionary<string, HashSet<int>> _pressed =
@@ -45,10 +46,12 @@ internal sealed class RazerPrivateKeyInput : IDisposable
     private bool _started;
     private bool _disposed;
 
-    internal RazerPrivateKeyInput(Action<MacroInput, bool> handler, Action<string>? log = null)
+    internal RazerPrivateKeyInput(Action<MacroInput, bool> handler, Action<string>? log = null,
+        Action<MacroInput>? cancelled = null)
     {
         _handler = handler ?? throw new ArgumentNullException(nameof(handler));
         _log = log;
+        _cancelled = cancelled;
     }
 
     public void Start()
@@ -212,9 +215,9 @@ internal sealed class RazerPrivateKeyInput : IDisposable
         stream.Dispose();
     }
 
-    private async Task ReadLoopAsync(
+    internal async Task ReadLoopAsync(
         WindowsHidDiscovery.HidInterfaceDescriptor device,
-        FileStream stream,
+        Stream stream,
         CancellationToken cancellationToken)
     {
         var buffer = new byte[Math.Max(16, (int)device.InputReportByteLength)];
@@ -226,7 +229,7 @@ internal sealed class RazerPrivateKeyInput : IDisposable
                 var length = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
                 if (length == 0)
                 {
-                    break;
+                    throw new EndOfStreamException("The private HID collection was disconnected.");
                 }
 
                 if (length < 2)
@@ -274,17 +277,21 @@ internal sealed class RazerPrivateKeyInput : IDisposable
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
         }
-        catch
+        catch (Exception exception)
         {
             // HID collections can disappear on wireless reconnects. Keep the
             // other readers alive; the hook is detached and reattached later.
+            if (!cancellationToken.IsCancellationRequested && ShouldLogFailure(device.DevicePath))
+            {
+                _log?.Invoke($"Razer private key input: {device.DevicePath} read failed: {exception.Message}; will reopen");
+            }
         }
         finally
         {
             // A vanished stream never sends the release report.
             foreach (var key in keys.Order())
             {
-                Publish(device, key, isDown: false);
+                Publish(device, key, isDown: false, cancelled: true);
             }
         }
     }
@@ -292,7 +299,8 @@ internal sealed class RazerPrivateKeyInput : IDisposable
     private void Publish(
         WindowsHidDiscovery.HidInterfaceDescriptor device,
         byte key,
-        bool isDown)
+        bool isDown,
+        bool cancelled = false)
     {
         // These are dock/undock notifications, not physical buttons.
         if (key is DevicePickUpKey or DevicePutDownKey)
@@ -314,7 +322,7 @@ internal sealed class RazerPrivateKeyInput : IDisposable
             }
         }
 
-        _handler(new MacroInput
+        var input = new MacroInput
         {
             Kind = MacroInputKind.RazerKey,
             DeviceId = device.ProductId,
@@ -323,7 +331,9 @@ internal sealed class RazerPrivateKeyInput : IDisposable
                 ? $"Razer {device.ProductId:X4}"
                 : device.ProductName,
             RazerKeyCode = key,
-        }, isDown);
+        };
+        if (cancelled && _cancelled is not null) _cancelled(input);
+        else _handler(input, isDown);
     }
 
     internal static bool IsPrivateCollection(WindowsHidDiscovery.HidInterfaceDescriptor device) =>
@@ -365,15 +375,18 @@ internal sealed class RazerPrivateKeyInput : IDisposable
 
     private bool ShouldLogFailure(string devicePath)
     {
-        var now = Environment.TickCount64;
-        if (_openFailureLoggedAt.TryGetValue(devicePath, out var last) &&
-            now - last < FailureLogIntervalMilliseconds)
+        lock (_gate)
         {
-            return false;
-        }
+            var now = Environment.TickCount64;
+            if (_openFailureLoggedAt.TryGetValue(devicePath, out var last) &&
+                now - last < FailureLogIntervalMilliseconds)
+            {
+                return false;
+            }
 
-        _openFailureLoggedAt[devicePath] = now;
-        return true;
+            _openFailureLoggedAt[devicePath] = now;
+            return true;
+        }
     }
 
     private void DisposeStreams()
@@ -407,7 +420,8 @@ internal sealed class RazerPrivateKeyInput : IDisposable
         {
             var error = Marshal.GetLastWin32Error();
             handle.Dispose();
-            throw new Win32Exception(error, "Could not open a Razer private HID collection.");
+            throw new Win32Exception(error,
+                $"Could not open a Razer private HID collection: win32={error} ({new Win32Exception(error).Message}).");
         }
 
         return new FileStream(

@@ -132,7 +132,8 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         Func<CancellationToken, Task<bool>>? saveMachineSettingsAsync = null,
         Func<ProfileDocument>? getProfileDocument = null,
         Action<string>? log = null,
-        Func<Func<Task>, CancellationToken, Task>? lightingSettingsApplier = null)
+        Func<Func<Task>, CancellationToken, Task>? lightingSettingsApplier = null,
+        SemaphoreSlim? profileOperationGate = null)
     {
         _service = service ?? throw new ArgumentNullException(nameof(service));
         Connection = connection ?? throw new ArgumentNullException(nameof(connection));
@@ -163,6 +164,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         _getActiveProfile = getActiveProfile;
         _getAutoApplyProfileDocument = getProfileDocument;
         _saveProfileAsync = saveProfileAsync;
+        _profileOperationGate = profileOperationGate;
         _getMachineSettings = getMachineSettings;
         _saveMachineSettingsAsync = saveMachineSettingsAsync;
         _log = log;

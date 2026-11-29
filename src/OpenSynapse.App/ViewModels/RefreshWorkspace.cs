@@ -243,6 +243,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
 
     internal void RequestProfileApply()
     {
+        _razerHid.DeviceService?.ClearManualOnboardSelections();
         _profiles.ApplicationQueued();
         Interlocked.Exchange(ref _displayProfileApplyRequested, 1);
         RequestDeviceRefresh();
@@ -338,6 +339,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         {
             if (_razerHid.SelectedDevice is { } razerHidDevice)
             {
+                await razerHidDevice.RefreshActiveOnboardProfileAsync(cancellationToken);
                 await razerHidDevice.RefreshDpiStageAsync(cancellationToken);
             }
             await _razerHid.RestoreCalibrationsAsync(_razerHid.CurrentConnections, cancellationToken);
