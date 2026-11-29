@@ -33,7 +33,8 @@ public sealed partial class MainViewModel
                 row));
         }
 
-        foreach (var row in RazerHid.KrakenDevices.Where(row => row.Connection.IsReady))
+        foreach (var row in RazerHid.KrakenDevices.Where(row =>
+                     row.Connection.IsReady && !IsKrakenCoveredByAudioPage(row)))
         {
             DeviceSelectorItems.Add(new DeviceSelectorItemViewModel(
                 DeviceSelectorItemKind.Kraken,

@@ -29,12 +29,10 @@ public sealed partial class RazerHeadsetAudioViewModel
     public Visibility GenericStatusVisibility =>
         _hasFirmware || _hasBattery || _hasCharging ? Visibility.Visible : Visibility.Collapsed;
 
+    // Lighting is only attached when a matching lighting connection exists, so the card
+    // follows the connection instead of a hard-coded model list.
     public Microsoft.UI.Xaml.Visibility LightingVisibility =>
-        // 0574 carries its six-LED Chroma on the audio channel, so it is merged into this card.
-        Lighting is not null &&
-        (IsFeature91 || IsKrakenBase || IsProtocol25 || IsProtocol40 || _connection.ProductId == 0x0574)
-            ? Microsoft.UI.Xaml.Visibility.Visible
-            : Microsoft.UI.Xaml.Visibility.Collapsed;
+        Lighting is not null ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
 
     /// <summary>
     /// THX is an APO plus service on this headset, so the card only appears for the

@@ -25,7 +25,9 @@ public sealed partial class MainViewModel
     private IReadOnlyList<ConnectedDeviceRowViewModel> BuildConnectedDevices() =>
         Devices.Select(device => new ConnectedDeviceRowViewModel(device))
             .Concat(RazerHid.Devices.Select(device => new ConnectedDeviceRowViewModel(device)))
-            .Concat(RazerHid.KrakenDevices.Select(device => new ConnectedDeviceRowViewModel(device)))
+            .Concat(RazerHid.KrakenDevices
+                .Where(kraken => !IsKrakenCoveredByAudioPage(kraken))
+                .Select(device => new ConnectedDeviceRowViewModel(device)))
             .Concat(BlackSharkDevices.Select(device => new ConnectedDeviceRowViewModel(device)))
             .Concat(Accessories.HeadsetAudioDevices.Select(device => new ConnectedDeviceRowViewModel(device)))
             .Concat(Accessories.KeyboardDevices.Select(device => new ConnectedDeviceRowViewModel(device)))
@@ -57,6 +59,16 @@ public sealed partial class MainViewModel
             .ThenBy(device => device.SortOrder)
             .ThenBy(device => device.Name, StringComparer.OrdinalIgnoreCase)
             .ToArray();
+
+    /// <summary>
+    /// A headset whose lighting connection matches an audio page shows that lighting on
+    /// the audio page, so a lighting-only row would be the same device twice.
+    /// </summary>
+    private bool IsKrakenCoveredByAudioPage(RazerHidKrakenDeviceRowViewModel kraken) =>
+        Accessories.HeadsetAudioDevices.Any(audio =>
+            StringComparer.OrdinalIgnoreCase.Equals(
+                RazerHid.FindKrakenConnection(audio.Connection)?.InstanceId,
+                kraken.Connection.InstanceId));
 
     public IReadOnlyList<HomeDeviceOption> HomeDevices => DeviceSelectorItems
         .Select(item => new HomeDeviceOption(item.Name, HomeDeviceIdentity(item), HomeDeviceSource(item), item.IconGlyph))
