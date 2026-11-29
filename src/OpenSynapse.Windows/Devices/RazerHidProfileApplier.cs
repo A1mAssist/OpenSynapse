@@ -150,6 +150,11 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                 (X: x, Y: y), (left, right) => left == right, cancellationToken);
         }
 
+        if (profile.DynamicSensitivity is { } dynamicSensitivity)
+        {
+            await ApplyDynamicSensitivityAsync(dynamicSensitivity, connection, results, cancellationToken);
+        }
+
         if (profile.PollingRateHertz is { } polling)
         {
             await ApplySettingAsync(

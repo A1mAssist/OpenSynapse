@@ -6411,6 +6411,21 @@
   <data name="MacroDraftDiscard" xml:space="preserve"><value>放弃更改</value></data>
   <data name="MacroDraftKeepEditing" xml:space="preserve"><value>继续编辑</value></data>
   <data name="MacroLibraryBusy" xml:space="preserve"><value>宏操作正在进行，请完成后重试。</value></data>
+  <data name="DynamicSensitivityTitle.Text" xml:space="preserve"><value>动态灵敏度</value></data>
+  <data name="DynamicSensitivityEnabled.Header" xml:space="preserve"><value>启用动态灵敏度</value></data>
+  <data name="DynamicSensitivityMode.Header" xml:space="preserve"><value>加速曲线</value></data>
+  <data name="DynamicSensitivityReload.Content" xml:space="preserve"><value>重新读取</value></data>
+  <data name="DynamicSensitivityUnavailable.Text" xml:space="preserve"><value>尚未读取动态灵敏度状态。请重新读取。</value></data>
+  <data name="DynamicSensitivityDescription" xml:space="preserve"><value>根据鼠标移动速度调整灵敏度。关闭后使用固定灵敏度。</value></data>
+  <data name="DynamicSensitivityClassic" xml:space="preserve"><value>经典</value></data>
+  <data name="DynamicSensitivityNatural" xml:space="preserve"><value>自然</value></data>
+  <data name="DynamicSensitivityJump" xml:space="preserve"><value>跳跃</value></data>
+  <data name="DynamicSensitivityCustom" xml:space="preserve"><value>自定义</value></data>
+  <data name="DynamicSensitivityCustomRetained" xml:space="preserve"><value>使用从设备读取并保存的自定义曲线。</value></data>
+  <data name="DynamicSensitivityCustomUnavailable" xml:space="preserve"><value>自定义曲线尚未读取，仍可关闭此功能；重新启用前请重新读取或选择内置曲线。</value></data>
+  <data name="RazerHidCapabilityDynamicSensitivityRead" xml:space="preserve"><value>动态灵敏度读取</value></data>
+  <data name="RazerHidCapabilityDynamicSensitivityWrite" xml:space="preserve"><value>动态灵敏度写入</value></data>
+  <data name="ProfileSummary_Item_DynamicSensitivity" xml:space="preserve"><value>动态灵敏度</value></data>
   <data name="MacroExecutionSharedHint.Text" xml:space="preserve"><value>更改后自动保存，并应用到此宏的所有软件绑定。</value></data>
   <data name="MacroExecutionManagedHint.Text" xml:space="preserve"><value>触发和执行方式在宏页面设置。</value></data>
 </root>

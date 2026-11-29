@@ -103,6 +103,7 @@ public sealed partial class RazerHidDeviceService
         int? dpiX = null;
         int? dpiY = null;
         RazerHidSensorRotation? sensorRotation = null;
+        RazerHidDynamicSensitivity? dynamicSensitivity = null;
         int? idle = null;
         int? threshold = null;
         bool? autoSleep = null;
@@ -139,7 +140,8 @@ public sealed partial class RazerHidDeviceService
                 assign(await read().ConfigureAwait(false));
             }
             catch (Exception exception) when (exception is Win32Exception or IOException or COMException or
-                InvalidOperationException or NotSupportedException or InvalidDataException or ArgumentException)
+                InvalidOperationException or NotSupportedException or InvalidDataException or ArgumentException ||
+                (capability == RazerHidBackendCapability.DynamicSensitivityRead && exception is TimeoutException))
             {
                 if (IsWirelessLinkDownFailure(exception))
                 {
@@ -147,6 +149,15 @@ public sealed partial class RazerHidDeviceService
                     errors[capability.ToString()] = exception.Message;
                     WriteDiagnostic(connection.Definition.ProductId,
                         $"state read '{key}' stopped: the wireless link is down");
+                    return;
+                }
+
+                if (capability == RazerHidBackendCapability.DynamicSensitivityRead)
+                {
+                    // Keep a failed read unknown and retryable; it must not remove the off control.
+                    errors[capability.ToString()] = exception.Message;
+                    WriteDiagnostic(connection.Definition.ProductId,
+                        $"state read '{key}' failed and will retry: {exception.GetType().Name}: {exception.Message}");
                     return;
                 }
 
@@ -231,6 +242,8 @@ public sealed partial class RazerHidDeviceService
             // The write only makes sense once the same profile answered a read.
             unsupported.Add(RazerHidBackendCapability.SensorRotationWrite);
         }
+        await ReadAsync(RazerHidBackendCapability.DynamicSensitivityRead, "dynamicSensitivity",
+            () => GetDynamicSensitivityAsync(connection, cancellationToken), value => dynamicSensitivity = value);
         await ReadAsync(RazerHidBackendCapability.IdleTimeoutRead, "idleTimeout",
             () => GetIdleTimeoutAsync(connection, cancellationToken), value => idle = value);
         await ReadAsync(RazerHidBackendCapability.LowBatteryThresholdRead, "lowBatteryThreshold",
@@ -283,7 +296,7 @@ public sealed partial class RazerHidDeviceService
             profileDebounce, chromaTap, batteryDischargeCurve, macroStorageInfo,
             lkScrollWheelModeMask,
             brightness, errors,
-            unsupported.ToFrozenSet(), indicatorLedConfigurationV2, sensorRotation);
+            unsupported.ToFrozenSet(), indicatorLedConfigurationV2, sensorRotation, dynamicSensitivity);
     }
 
     public async Task<Version> GetFirmwareAsync(RazerHidDeviceConnection connection, CancellationToken cancellationToken = default)

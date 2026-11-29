@@ -71,6 +71,9 @@ public sealed partial class ProfilesWorkspace
         var value = item.Value switch
         {
             bool on => AppStrings.Text(on ? "ProfileValueOn" : "ProfileValueOff"),
+            MouseDynamicSensitivityProfile sensitivity => AppStrings.Text(!sensitivity.Enabled ? "ProfileValueOff"
+                : sensitivity.Mode switch { 0 => "DynamicSensitivityClassic", 1 => "DynamicSensitivityNatural",
+                    2 => "DynamicSensitivityJump", _ => "DynamicSensitivityCustom" }),
             ViperDpiStagesProfile stages => string.Join(" / ", stages.Stages.Select(stage =>
                 stage.X == stage.Y ? stage.X.ToString() : $"{stage.X} × {stage.Y}")),
             LightingProfile lighting => Enum.TryParse<OpenSynapse.Windows.Protocols.RazerHidLightingEffect>(

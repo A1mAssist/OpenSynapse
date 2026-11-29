@@ -5061,6 +5061,21 @@
   <data name="TaskbarAppearanceUseAutomatic.Content" xml:space="preserve"><value>自動の色を使用</value></data>
   <data name="TaskbarAppearancePreview.Text" xml:space="preserve"><value>プレビュー</value></data>
   <data name="TaskbarAppearanceReset.Content" xml:space="preserve"><value>外観を初期設定に戻す</value></data>
+  <data name="DynamicSensitivityTitle.Text" xml:space="preserve"><value>ダイナミック感度</value></data>
+  <data name="DynamicSensitivityEnabled.Header" xml:space="preserve"><value>ダイナミック感度を有効にする</value></data>
+  <data name="DynamicSensitivityMode.Header" xml:space="preserve"><value>加速カーブ</value></data>
+  <data name="DynamicSensitivityReload.Content" xml:space="preserve"><value>再読み取り</value></data>
+  <data name="DynamicSensitivityUnavailable.Text" xml:space="preserve"><value>ダイナミック感度の状態を読み取れていません。再読み取りしてください。</value></data>
+  <data name="DynamicSensitivityDescription" xml:space="preserve"><value>マウスの移動速度に応じて感度を調整します。オフにすると感度が固定されます。</value></data>
+  <data name="DynamicSensitivityClassic" xml:space="preserve"><value>クラシック</value></data>
+  <data name="DynamicSensitivityNatural" xml:space="preserve"><value>ナチュラル</value></data>
+  <data name="DynamicSensitivityJump" xml:space="preserve"><value>ジャンプ</value></data>
+  <data name="DynamicSensitivityCustom" xml:space="preserve"><value>カスタム</value></data>
+  <data name="DynamicSensitivityCustomRetained" xml:space="preserve"><value>デバイスから読み取り、このプロファイルに保存したカスタムカーブを使用します。</value></data>
+  <data name="DynamicSensitivityCustomUnavailable" xml:space="preserve"><value>カスタムカーブを読み取れていません。オフにはできます。オンにする前に再読み取りするか、内蔵カーブを選んでください。</value></data>
+  <data name="RazerHidCapabilityDynamicSensitivityRead" xml:space="preserve"><value>ダイナミック感度の読み取り</value></data>
+  <data name="RazerHidCapabilityDynamicSensitivityWrite" xml:space="preserve"><value>ダイナミック感度の書き込み</value></data>
+  <data name="ProfileSummary_Item_DynamicSensitivity" xml:space="preserve"><value>ダイナミック感度</value></data>
   <data name="MacroExecutionSharedHint.Text" xml:space="preserve"><value>変更は自動保存され、このマクロのすべてのソフトウェア割り当てに適用されます。</value></data>
   <data name="MacroExecutionManagedHint.Text" xml:space="preserve"><value>トリガーと再生方法はマクロページで設定します。</value></data>
 </root>

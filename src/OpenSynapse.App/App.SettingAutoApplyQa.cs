@@ -22,6 +22,7 @@ public partial class App
     private bool TryLaunchSettingAutoApplyQa()
     {
         if (TryLaunchMacroExecutionQa()) return true;
+        if (TryLaunchDynamicSensitivityQa()) return true;
         if (TryLaunchDpiStagesQa()) return true;
         if (TryLaunchHeadsetEqQa()) return true;
         if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_SETTING_AUTO_APPLY_QA") != "1") return false;

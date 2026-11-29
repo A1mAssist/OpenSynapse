@@ -5502,6 +5502,21 @@
   <data name="TaskbarAppearanceUseAutomatic.Content" xml:space="preserve"><value>使用自動顏色</value></data>
   <data name="TaskbarAppearancePreview.Text" xml:space="preserve"><value>預覽</value></data>
   <data name="TaskbarAppearanceReset.Content" xml:space="preserve"><value>還原預設外觀</value></data>
+  <data name="DynamicSensitivityTitle.Text" xml:space="preserve"><value>動態靈敏度</value></data>
+  <data name="DynamicSensitivityEnabled.Header" xml:space="preserve"><value>啟用動態靈敏度</value></data>
+  <data name="DynamicSensitivityMode.Header" xml:space="preserve"><value>加速曲線</value></data>
+  <data name="DynamicSensitivityReload.Content" xml:space="preserve"><value>重新讀取</value></data>
+  <data name="DynamicSensitivityUnavailable.Text" xml:space="preserve"><value>尚未讀取動態靈敏度狀態。請重新讀取。</value></data>
+  <data name="DynamicSensitivityDescription" xml:space="preserve"><value>依滑鼠移動速度調整靈敏度。關閉後使用固定靈敏度。</value></data>
+  <data name="DynamicSensitivityClassic" xml:space="preserve"><value>經典</value></data>
+  <data name="DynamicSensitivityNatural" xml:space="preserve"><value>自然</value></data>
+  <data name="DynamicSensitivityJump" xml:space="preserve"><value>跳躍</value></data>
+  <data name="DynamicSensitivityCustom" xml:space="preserve"><value>自訂</value></data>
+  <data name="DynamicSensitivityCustomRetained" xml:space="preserve"><value>使用從裝置讀取並儲存的自訂曲線。</value></data>
+  <data name="DynamicSensitivityCustomUnavailable" xml:space="preserve"><value>尚未讀取自訂曲線，仍可關閉此功能；重新啟用前請重新讀取或選擇內建曲線。</value></data>
+  <data name="RazerHidCapabilityDynamicSensitivityRead" xml:space="preserve"><value>讀取動態靈敏度</value></data>
+  <data name="RazerHidCapabilityDynamicSensitivityWrite" xml:space="preserve"><value>寫入動態靈敏度</value></data>
+  <data name="ProfileSummary_Item_DynamicSensitivity" xml:space="preserve"><value>動態靈敏度</value></data>
   <data name="MacroExecutionSharedHint.Text" xml:space="preserve"><value>變更後自動儲存，並套用至此巨集的所有軟體綁定。</value></data>
   <data name="MacroExecutionManagedHint.Text" xml:space="preserve"><value>觸發與執行方式請在巨集頁面設定。</value></data>
 </root>

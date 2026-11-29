@@ -5061,6 +5061,21 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="TaskbarAppearanceUseAutomatic.Content" xml:space="preserve"><value>Automatische Farbe verwenden</value></data>
   <data name="TaskbarAppearancePreview.Text" xml:space="preserve"><value>Vorschau</value></data>
   <data name="TaskbarAppearanceReset.Content" xml:space="preserve"><value>Darstellung zurücksetzen</value></data>
+  <data name="DynamicSensitivityTitle.Text" xml:space="preserve"><value>Dynamische Empfindlichkeit</value></data>
+  <data name="DynamicSensitivityEnabled.Header" xml:space="preserve"><value>Dynamische Empfindlichkeit aktivieren</value></data>
+  <data name="DynamicSensitivityMode.Header" xml:space="preserve"><value>Beschleunigungskurve</value></data>
+  <data name="DynamicSensitivityReload.Content" xml:space="preserve"><value>Erneut lesen</value></data>
+  <data name="DynamicSensitivityUnavailable.Text" xml:space="preserve"><value>Die dynamische Empfindlichkeit wurde noch nicht gelesen. Lesen Sie das Gerät erneut aus.</value></data>
+  <data name="DynamicSensitivityDescription" xml:space="preserve"><value>Passt die Empfindlichkeit an die Bewegungsgeschwindigkeit der Maus an. Ausschalten für eine feste Empfindlichkeit.</value></data>
+  <data name="DynamicSensitivityClassic" xml:space="preserve"><value>Klassisch</value></data>
+  <data name="DynamicSensitivityNatural" xml:space="preserve"><value>Natürlich</value></data>
+  <data name="DynamicSensitivityJump" xml:space="preserve"><value>Sprung</value></data>
+  <data name="DynamicSensitivityCustom" xml:space="preserve"><value>Benutzerdefiniert</value></data>
+  <data name="DynamicSensitivityCustomRetained" xml:space="preserve"><value>Verwendet die vom Gerät gelesene und im Profil gespeicherte Kurve.</value></data>
+  <data name="DynamicSensitivityCustomUnavailable" xml:space="preserve"><value>Die benutzerdefinierte Kurve wurde nicht gelesen. Ausschalten ist möglich. Vor dem Einschalten erneut lesen oder eine integrierte Kurve wählen.</value></data>
+  <data name="RazerHidCapabilityDynamicSensitivityRead" xml:space="preserve"><value>Dynamische Empfindlichkeit lesen</value></data>
+  <data name="RazerHidCapabilityDynamicSensitivityWrite" xml:space="preserve"><value>Dynamische Empfindlichkeit schreiben</value></data>
+  <data name="ProfileSummary_Item_DynamicSensitivity" xml:space="preserve"><value>Dynamische Empfindlichkeit</value></data>
   <data name="MacroExecutionSharedHint.Text" xml:space="preserve"><value>Änderungen werden automatisch gespeichert und auf alle Software-Zuweisungen dieses Makros angewendet.</value></data>
   <data name="MacroExecutionManagedHint.Text" xml:space="preserve"><value>Auslöser und Wiedergabe werden auf der Makroseite eingestellt.</value></data>
 </root>

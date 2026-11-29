@@ -149,6 +149,11 @@ public sealed partial class RazerHidDeviceService
                     extraCapabilities.Add(RazerHidBackendCapability.SensorRotationRead);
                     extraCapabilities.Add(RazerHidBackendCapability.SensorRotationWrite);
                 }
+                if (optionalCapabilities.Contains(RazerHidBackendCapability.DynamicSensitivityRead))
+                {
+                    extraCapabilities.Add(RazerHidBackendCapability.DynamicSensitivityRead);
+                    extraCapabilities.Add(RazerHidBackendCapability.DynamicSensitivityWrite);
+                }
                 results.Add(CreateConnection(resolvedDefinition, resolvedPath, group.Key.PhysicalDeviceKey,
                     RazerHidEndpointState.Resolved, null,
                     extraCapabilities.Count > 0 ? extraCapabilities.ToFrozenSet() : null,

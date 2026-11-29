@@ -10576,6 +10576,21 @@
   <data name="TaskbarAppearanceUseAutomatic.Content" xml:space="preserve"><value>Использовать автоматический цвет</value></data>
   <data name="TaskbarAppearancePreview.Text" xml:space="preserve"><value>Предпросмотр</value></data>
   <data name="TaskbarAppearanceReset.Content" xml:space="preserve"><value>Сбросить внешний вид</value></data>
+  <data name="DynamicSensitivityTitle.Text" xml:space="preserve"><value>Динамическая чувствительность</value></data>
+  <data name="DynamicSensitivityEnabled.Header" xml:space="preserve"><value>Включить динамическую чувствительность</value></data>
+  <data name="DynamicSensitivityMode.Header" xml:space="preserve"><value>Кривая ускорения</value></data>
+  <data name="DynamicSensitivityReload.Content" xml:space="preserve"><value>Прочитать снова</value></data>
+  <data name="DynamicSensitivityUnavailable.Text" xml:space="preserve"><value>Состояние динамической чувствительности ещё не прочитано. Повторите чтение.</value></data>
+  <data name="DynamicSensitivityDescription" xml:space="preserve"><value>Изменяет чувствительность в зависимости от скорости движения мыши. Отключите для постоянной чувствительности.</value></data>
+  <data name="DynamicSensitivityClassic" xml:space="preserve"><value>Классическая</value></data>
+  <data name="DynamicSensitivityNatural" xml:space="preserve"><value>Естественная</value></data>
+  <data name="DynamicSensitivityJump" xml:space="preserve"><value>Скачок</value></data>
+  <data name="DynamicSensitivityCustom" xml:space="preserve"><value>Пользовательская</value></data>
+  <data name="DynamicSensitivityCustomRetained" xml:space="preserve"><value>Использует пользовательскую кривую, прочитанную с устройства и сохранённую в этом профиле.</value></data>
+  <data name="DynamicSensitivityCustomUnavailable" xml:space="preserve"><value>Пользовательская кривая не прочитана. Функцию можно отключить. Перед включением повторите чтение или выберите встроенную кривую.</value></data>
+  <data name="RazerHidCapabilityDynamicSensitivityRead" xml:space="preserve"><value>Чтение динамической чувствительности</value></data>
+  <data name="RazerHidCapabilityDynamicSensitivityWrite" xml:space="preserve"><value>Запись динамической чувствительности</value></data>
+  <data name="ProfileSummary_Item_DynamicSensitivity" xml:space="preserve"><value>Динамическая чувствительность</value></data>
   <data name="MacroExecutionSharedHint.Text" xml:space="preserve"><value>Изменения сохраняются автоматически и применяются ко всем программным привязкам этого макроса.</value></data>
   <data name="MacroExecutionManagedHint.Text" xml:space="preserve"><value>Настройте запуск и воспроизведение на странице макросов.</value></data>
 </root>

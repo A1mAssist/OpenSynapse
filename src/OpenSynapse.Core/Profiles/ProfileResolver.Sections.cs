@@ -91,6 +91,7 @@ public static partial class ProfileResolver
         {
             DpiX = First(power?.DpiX, device?.DpiX, global?.DpiX),
             DpiY = First(power?.DpiY, device?.DpiY, global?.DpiY),
+            DynamicSensitivity = (power?.DynamicSensitivity ?? device?.DynamicSensitivity ?? global?.DynamicSensitivity)?.Clone(),
             PollingRateHertz = First(power?.PollingRateHertz, device?.PollingRateHertz, global?.PollingRateHertz),
             FullscreenPollingRateHertz = First(
                 power?.FullscreenPollingRateHertz,

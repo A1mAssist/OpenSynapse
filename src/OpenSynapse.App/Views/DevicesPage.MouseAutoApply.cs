@@ -13,6 +13,7 @@ public sealed partial class DevicesPage : UserControl
         AttachHid(HidPollingAutoApply, device => device.PreparePollingAutoApply(Lifetime));
         AttachHid(HidDpiAutoApply, device => device.PrepareDpiAutoApply(Lifetime));
         AttachHid(HidDpiStagesAutoApply, device => device.PrepareDpiStagesAutoApply(Lifetime));
+        AttachHid(HidDynamicSensitivityAutoApply, device => device.PrepareDynamicSensitivityAutoApply(Lifetime));
         AttachHid(HidIdleAutoApply, device => device.PrepareIdleAutoApply(Lifetime));
         AttachHid(HidLowBatteryAutoApply, device => device.PrepareLowBatteryAutoApply(Lifetime));
         AttachHid(HidAutoSleepAutoApply, device => device.PrepareAutoSleepAutoApply(Lifetime));
@@ -37,4 +38,10 @@ public sealed partial class DevicesPage : UserControl
     private void AttachBle(StackPanel group, Func<RazerBleDeviceViewModel, Func<Task<string?>>?> prepare) =>
         SettingAutoApply.Attach(group, _mouseApplyQueue, () => group.DataContext as RazerBleDeviceViewModel,
             () => group.DataContext is RazerBleDeviceViewModel device ? prepare(device) : null);
+
+    private async void DynamicSensitivityReloadClick(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
+    {
+        if ((sender as Microsoft.UI.Xaml.FrameworkElement)?.DataContext is RazerHidDeviceViewModel device)
+            await device.ReloadDynamicSensitivityAsync(Host?.LifetimeToken ?? default);
+    }
 }

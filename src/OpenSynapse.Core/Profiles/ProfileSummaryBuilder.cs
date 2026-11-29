@@ -291,6 +291,7 @@ public static class ProfileSummaryBuilder
 
         AddIf(group, settings.DpiX ?? settings.DpiY, "ProfileSummary_Item_Dpi", scope);
         AddIf(group, settings.DpiStages, "ProfileSummary_Item_DpiStages", scope);
+        AddIf(group, settings.DynamicSensitivity, "ProfileSummary_Item_DynamicSensitivity", scope);
         AddIf(group, settings.PollingRateHertz, "ProfileSummary_Item_PollingRate", scope);
         AddIf(group, settings.IdleSeconds, "ProfileSummary_Item_IdleTimeout", scope);
         AddIf(group, settings.LowBatteryThresholdPercent, "ProfileSummary_Item_LowBattery", scope);

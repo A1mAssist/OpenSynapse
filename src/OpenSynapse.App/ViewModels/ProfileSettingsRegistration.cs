@@ -32,6 +32,7 @@ internal static partial class ProfileSettingsRegistration
         ProfileSettingCatalog.Register(new("input.fullscreen-polling", DeviceCategory.Unknown, true));
         ProfileSettingCatalog.Register(new("mouse.dpi", DeviceCategory.Mouse, true));
         ProfileSettingCatalog.Register(new("mouse.dpi-stages", DeviceCategory.Mouse, true));
+        ProfileSettingCatalog.Register(new("mouse.dynamic-sensitivity", DeviceCategory.Mouse, true));
         ProfileSettingCatalog.Register(new("mouse.idle-timeout", DeviceCategory.Mouse, true));
         ProfileSettingCatalog.Register(new("mouse.low-battery", DeviceCategory.Mouse, true));
         ProfileSettingCatalog.Register(new("mouse.auto-sleep", DeviceCategory.Mouse, true));

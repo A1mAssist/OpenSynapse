@@ -28,6 +28,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
             return;
         }
         IsBasicBusy = true;
+        NotifyDynamicSensitivityChanged();
         try
         {
             var state = await _service.ReadBasicStateAsync(Connection, cancellationToken, _unsupported);
@@ -78,6 +79,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         finally
         {
             IsBasicBusy = false;
+            NotifyDynamicSensitivityChanged();
         }
     }
 

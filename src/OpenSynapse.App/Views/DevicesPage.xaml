@@ -920,6 +920,20 @@
                       </StackPanel>
                     </StackPanel>
                   </Border>
+                  <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding DynamicSensitivityVisibility}" Tag="DeviceGroupDpi">
+                    <StackPanel x:Name="HidDynamicSensitivityAutoApply" Spacing="12">
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                        <TextBlock local:Localized.Uid="DynamicSensitivityTitle" FontSize="19" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" local:Localized.Uid="DynamicSensitivityReload" Click="DynamicSensitivityReloadClick" IsEnabled="{Binding CanReadDynamicSensitivity}" Style="{StaticResource SecondaryButtonStyle}" />
+                      </Grid>
+                      <TextBlock local:Localized.Uid="DynamicSensitivityUnavailable" Visibility="{Binding DynamicSensitivityUnavailableVisibility}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                      <StackPanel Spacing="12" Visibility="{Binding DynamicSensitivityControlsVisibility}">
+                        <ToggleSwitch local:Localized.Uid="DynamicSensitivityEnabled" AutomationProperties.AutomationId="HidDynamicSensitivityEnabled" IsOn="{Binding DynamicSensitivityEnabled, Mode=TwoWay}" IsEnabled="{Binding CanToggleDynamicSensitivity}" OnContent="" OffContent="" />
+                        <ComboBox local:Localized.Uid="DynamicSensitivityMode" AutomationProperties.AutomationId="HidDynamicSensitivityMode" ItemsSource="{Binding DynamicSensitivityModeOptions}" SelectedIndex="{Binding SelectedDynamicSensitivityModeIndex, Mode=TwoWay}" IsEnabled="{Binding CanEditDynamicSensitivity}" HorizontalAlignment="Left" Width="360" />
+                        <TextBlock Text="{Binding DynamicSensitivityHint}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </StackPanel>
+                  </Border>
                   <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding PowerVisibility}" Tag="DeviceGroupPower">
                     <StackPanel Spacing="14"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Localized.Uid="RazerHidPowerTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /></StackPanel>
                       <Grid ColumnDefinitions="*,*" ColumnSpacing="20">

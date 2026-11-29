@@ -19,6 +19,8 @@ public sealed partial class RazerHidDeviceService
             RazerHidBackendCapability.ProximitySensorWrite,
             RazerHidBackendCapability.SensorRotationRead,
             RazerHidBackendCapability.SensorRotationWrite,
+            RazerHidBackendCapability.DynamicSensitivityRead,
+            RazerHidBackendCapability.DynamicSensitivityWrite,
         }.ToFrozenSet();
 
     internal static bool ShouldExposeProximity(ushort productId, bool probeSucceeded) =>
@@ -62,6 +64,12 @@ public sealed partial class RazerHidDeviceService
             {
                 result.Add(RazerHidBackendCapability.SensorRotationRead);
                 result.Add(RazerHidBackendCapability.SensorRotationWrite);
+            }
+
+            if (await ProbeDynamicSensitivityAsync(definition, devicePath, cancellationToken).ConfigureAwait(false))
+            {
+                result.Add(RazerHidBackendCapability.DynamicSensitivityRead);
+                result.Add(RazerHidBackendCapability.DynamicSensitivityWrite);
             }
         }
 

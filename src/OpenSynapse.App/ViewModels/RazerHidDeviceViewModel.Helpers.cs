@@ -15,6 +15,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
 {
     public void RefreshLocalization()
     {
+        _dynamicSensitivityModeOptions = null;
         foreach (var row in DpiStages) row.RefreshLocalization();
         foreach (var cell in MatrixCells) cell.RefreshLocalization();
         foreach (var row in KnobStages) row.RefreshLocalization();

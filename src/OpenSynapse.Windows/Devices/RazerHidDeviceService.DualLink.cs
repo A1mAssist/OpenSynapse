@@ -168,6 +168,11 @@ public sealed partial class RazerHidDeviceService
             ? MappingCapabilities.Where(capability => capability != RazerHidBackendCapability.MappingWrite ||
                 !RazerHidDeviceCatalog.IsMiddlewareMouseReadOnly(productId)).ToHashSet()
             : new HashSet<RazerHidBackendCapability>();
+        if (await ProbeDynamicSensitivityAsync(linkedDefinition, parentPath, cancellationToken).ConfigureAwait(false))
+        {
+            extraCapabilities.Add(RazerHidBackendCapability.DynamicSensitivityRead);
+            extraCapabilities.Add(RazerHidBackendCapability.DynamicSensitivityWrite);
+        }
         return CreateConnection(
             linkedDefinition,
             parentPath,
@@ -277,9 +282,14 @@ public sealed partial class RazerHidDeviceService
             $"linked child resolved pid={productId:X4} path={RazerFeatureTransport.DescribeDevicePath(linkedPath)} viaDockLinker={viaDockLinker}");
 
         var extraCapabilities = viaDockLinker
-            ? await ProbeMiddlewareCapabilitiesAsync(
-                linkedDefinition, linkedPath, cancellationToken).ConfigureAwait(false)
-            : null;
+            ? (await ProbeMiddlewareCapabilitiesAsync(
+                linkedDefinition, linkedPath, cancellationToken).ConfigureAwait(false)).ToHashSet()
+            : new HashSet<RazerHidBackendCapability>();
+        if (await ProbeDynamicSensitivityAsync(linkedDefinition, linkedPath, cancellationToken).ConfigureAwait(false))
+        {
+            extraCapabilities.Add(RazerHidBackendCapability.DynamicSensitivityRead);
+            extraCapabilities.Add(RazerHidBackendCapability.DynamicSensitivityWrite);
+        }
         // The child definition's command set is sent over the same dock container
         // with the child transaction bank; publish the declared controls.
         return CreateConnection(

@@ -149,6 +149,8 @@ public enum RazerHidBackendCapability
     AnalogJoystickWrite,
     ScrollTactileModeRead,
     ScrollTactileModeWrite,
+    DynamicSensitivityRead,
+    DynamicSensitivityWrite,
 }
 
 public sealed record RazerHidLightingZoneCapabilities(
@@ -336,4 +338,5 @@ public sealed record RazerHidBasicState(
     IReadOnlyDictionary<string, string> Errors,
     IReadOnlySet<RazerHidBackendCapability> UnsupportedCapabilities,
     RazerHidIndicatorLedConfigurationV2? IndicatorLedConfigurationV2 = null,
-    RazerHidSensorRotation? SensorRotation = null);
+    RazerHidSensorRotation? SensorRotation = null,
+    RazerHidDynamicSensitivity? DynamicSensitivity = null);

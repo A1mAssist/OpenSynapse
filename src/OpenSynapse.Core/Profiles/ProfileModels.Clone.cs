@@ -134,6 +134,7 @@ public sealed partial class ProfileDefinition
     {
         DpiX = source.DpiX,
         DpiY = source.DpiY,
+        DynamicSensitivity = source.DynamicSensitivity?.Clone(),
         PollingRateHertz = source.PollingRateHertz,
         FullscreenPollingRateHertz = source.FullscreenPollingRateHertz,
         IdleSeconds = source.IdleSeconds,

@@ -5970,6 +5970,21 @@
   <data name="MacroDraftDiscard" xml:space="preserve"><value>Discard changes</value></data>
   <data name="MacroDraftKeepEditing" xml:space="preserve"><value>Continue editing</value></data>
   <data name="MacroLibraryBusy" xml:space="preserve"><value>A macro operation is in progress. Try again when it finishes.</value></data>
+  <data name="DynamicSensitivityTitle.Text" xml:space="preserve"><value>Dynamic sensitivity</value></data>
+  <data name="DynamicSensitivityEnabled.Header" xml:space="preserve"><value>Enable dynamic sensitivity</value></data>
+  <data name="DynamicSensitivityMode.Header" xml:space="preserve"><value>Acceleration curve</value></data>
+  <data name="DynamicSensitivityReload.Content" xml:space="preserve"><value>Read again</value></data>
+  <data name="DynamicSensitivityUnavailable.Text" xml:space="preserve"><value>Dynamic sensitivity has not been read. Read the device again.</value></data>
+  <data name="DynamicSensitivityDescription" xml:space="preserve"><value>Adjusts sensitivity based on mouse movement speed. Turn off to use fixed sensitivity.</value></data>
+  <data name="DynamicSensitivityClassic" xml:space="preserve"><value>Classic</value></data>
+  <data name="DynamicSensitivityNatural" xml:space="preserve"><value>Natural</value></data>
+  <data name="DynamicSensitivityJump" xml:space="preserve"><value>Jump</value></data>
+  <data name="DynamicSensitivityCustom" xml:space="preserve"><value>Custom</value></data>
+  <data name="DynamicSensitivityCustomRetained" xml:space="preserve"><value>Uses the custom curve read from the device and saved with this profile.</value></data>
+  <data name="DynamicSensitivityCustomUnavailable" xml:space="preserve"><value>The custom curve has not been read. You can still turn this off; read again or choose a built-in curve before enabling it.</value></data>
+  <data name="RazerHidCapabilityDynamicSensitivityRead" xml:space="preserve"><value>Read dynamic sensitivity</value></data>
+  <data name="RazerHidCapabilityDynamicSensitivityWrite" xml:space="preserve"><value>Write dynamic sensitivity</value></data>
+  <data name="ProfileSummary_Item_DynamicSensitivity" xml:space="preserve"><value>Dynamic sensitivity</value></data>
   <data name="MacroExecutionSharedHint.Text" xml:space="preserve"><value>Changes save automatically and apply to all software bindings of this macro.</value></data>
   <data name="MacroExecutionManagedHint.Text" xml:space="preserve"><value>Set trigger and playback behavior on the Macros page.</value></data>
 </root>

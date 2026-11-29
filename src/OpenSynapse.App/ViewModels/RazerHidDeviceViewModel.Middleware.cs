@@ -452,6 +452,7 @@ public sealed partial class RazerHidDeviceViewModel
             SelectedChromaTapFunctionIndex = Math.Clamp(tap.FunctionId - 1, 0, 3);
         }
         if (state.SensorRotation is { } rotation) ApplySensorRotation(rotation);
+        ApplyDynamicSensitivityState(state.DynamicSensitivity);
         if (state.LkScrollWheelModeMask is { } mask) SetLkScrollMask(mask);
         RefreshScrollWheelModeSelection();
     }
@@ -500,6 +501,7 @@ public sealed partial class RazerHidDeviceViewModel
         OnPropertyChanged(nameof(CanWriteLkScroll));
         OnPropertyChanged(nameof(CanEditLkScroll));
         NotifySensorRotationChanged();
+        NotifyDynamicSensitivityChanged();
     }
 
     private byte LkScrollMask =>
