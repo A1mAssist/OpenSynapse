@@ -223,15 +223,17 @@
           Visibility="{Binding StageVisibility}"
           IsHitTestVisible="{Binding CanRead}"
           Opacity="{Binding ContentOpacity}"
-          ColumnDefinitions="220,360,220"
+          ColumnDefinitions="*,360,*"
           ColumnSpacing="18"
           MinHeight="500"
-          HorizontalAlignment="Center">
+          HorizontalAlignment="Stretch">
       <ItemsControl x:Name="LeftCalloutControl"
                     Grid.Column="0"
                     ItemsSource="{Binding LeftRows}"
                     ItemTemplate="{StaticResource LeftCalloutTemplate}"
-                    VerticalAlignment="Top">
+                    VerticalAlignment="Top"
+                    HorizontalAlignment="Right"
+                    MaxWidth="260">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate>
             <StackPanel Spacing="10" />
@@ -260,7 +262,9 @@
                     Grid.Column="2"
                     ItemsSource="{Binding RightRows}"
                     ItemTemplate="{StaticResource RightCalloutTemplate}"
-                    VerticalAlignment="Top">
+                    VerticalAlignment="Top"
+                    HorizontalAlignment="Left"
+                    MaxWidth="260">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate>
             <StackPanel Spacing="10" />
