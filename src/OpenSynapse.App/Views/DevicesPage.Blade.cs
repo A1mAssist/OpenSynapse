@@ -193,9 +193,6 @@ public sealed partial class DevicesPage : UserControl
         return true;
     }
 
-    private async void CpuPowerLimitDownloadAmdClick(object sender, RoutedEventArgs e) =>
-        await Launcher.LaunchUriAsync(new Uri(CpuPowerLimitWorkspace.AmdOverClockDownloadUri));
-
     private async void CpuPowerLimitInstallPawnIoClick(object sender, RoutedEventArgs e) =>
         await Launcher.LaunchUriAsync(new Uri(CpuPowerLimitWorkspace.PawnIoDownloadUri));
 
@@ -226,13 +223,6 @@ public sealed partial class DevicesPage : UserControl
             case "cpuBoost":
                 ViewModel.Blade.CpuBoostIndex = combo.SelectedIndex;
                 await ViewModel.Blade.ApplyCpuBoostAsync(Lifetime);
-                break;
-            case "cpuPowerLimit":
-                if (ViewModel.CpuPower.IsRefreshingCpuPowerLimit)
-                {
-                    return;
-                }
-                await ViewModel.CpuPower.ApplyCpuPowerLimitAsync(Lifetime);
                 break;
             case "gpuBoost":
                 ViewModel.Blade.GpuBoostIndex = combo.SelectedIndex;

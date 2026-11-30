@@ -3508,10 +3508,10 @@
     <value>Запись не удалась; см. сообщение выше.</value>
   </data>
   <data name="CpuPowerLimitDescription" xml:space="preserve">
-    <value>Ограничение мощности процессора (PL1/PL2). Настраивается в пользовательском режиме производительности или HyperBoost.</value>
+    <value>Ограничение мощности процессора (PL1/PL2). Доступно во всех режимах производительности; «Автоматически» восстанавливает прошивочный предел текущего режима.</value>
   </data>
   <data name="CpuPowerLimitValue" xml:space="preserve">
-    <value>PL1 {0:0} Ж · PL2 {1:0} Ж</value>
+    <value>PL1 {0:0.###} Ж · PL2 {1:0.###} Ж</value>
   </data>
   <data name="CpuPowerLimitAuto" xml:space="preserve">
     <value>Автоматический (прошивка)</value>
@@ -3535,7 +3535,7 @@
     <value>Читая стену власти…</value>
   </data>
   <data name="CpuPowerLimitCeiling" xml:space="preserve">
-    <value>Потолок {0:0} Ш</value>
+    <value>Потолок {0:0.###} Ш</value>
   </data>
   <data name="CpuPowerLimitDirectSmu" xml:space="preserve">
     <value>Некоторые прошивки могут игнорировать прямую запись SMU; установите компонент Razer AMD OverClock для надежного управления.</value>
@@ -3548,6 +3548,36 @@
   </data>
   <data name="CpuPowerLimitLocked" xml:space="preserve">
     <value>Прошивка заблокировала стену питания.</value>
+  </data>
+  <data name="CpuPowerLimitPl1" xml:space="preserve">
+    <value>PL1 длительная мощность</value>
+  </data>
+  <data name="CpuPowerLimitPl2" xml:space="preserve">
+    <value>PL2 кратковременная мощность</value>
+  </data>
+  <data name="CpuPowerLimitApply" xml:space="preserve">
+    <value>Применить</value>
+  </data>
+  <data name="CpuPowerLimitSinglePpt" xml:space="preserve">
+    <value>Этот AMD-бэкенд предоставляет одно значение PPT; PL2 следует за PL1.</value>
+  </data>
+  <data name="CpuPowerLimitInvalid" xml:space="preserve">
+    <value>PL2 должен быть не ниже PL1, и оба значения должны находиться в диапазоне {0:0.###}–{1:0.###} Вт.</value>
+  </data>
+  <data name="CpuPowerLimitAutoBaselineMissing" xml:space="preserve">
+    <value>Для этого режима производительности нет надежного базового значения прошивки. Переключите режим один раз и повторите «Автоматически».</value>
+  </data>
+  <data name="CpuPowerLimitProfileInactive" xml:space="preserve">
+    <value>Сохранено в этом профиле; применится после его активации.</value>
+  </data>
+  <data name="CpuPowerLimitProfileActive" xml:space="preserve">
+    <value>Редактируется активный профиль. «Применить» сразу записывает предел процессора.</value>
+  </data>
+  <data name="CpuPowerLimitProfileSaved" xml:space="preserve">
+    <value>Сохранено и применено.</value>
+  </data>
+  <data name="CpuPowerLimitProfileOverridePriority" xml:space="preserve">
+    <value>Переопределение для источника питания или устройства имеет более высокий приоритет; это значение профиля сохраняется, но не применяется, пока переопределение существует.</value>
   </data>
   <data name="BladeFilterDriverTitle.Text" xml:space="preserve">
     <value>Для замены клавиши Fn нужен драйвер Razer</value>

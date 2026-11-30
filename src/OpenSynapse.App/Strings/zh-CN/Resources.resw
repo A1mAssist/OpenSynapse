@@ -2419,8 +2419,8 @@
   <data name="CpuCurvePawnIoMissing" xml:space="preserve"><value>需要安装 PawnIO，可在 CPU 功耗墙卡片打开下载页。</value></data>
   <data name="CpuCurveModuleMissing" xml:space="preserve"><value>缺少 RyzenSMU.bin，请重新安装应用。</value></data>
   <data name="CpuCurveApplyFailed" xml:space="preserve"><value>写入失败，详情见上方提示。</value></data>
-  <data name="CpuPowerLimitDescription" xml:space="preserve"><value>限制 CPU 封装功耗上限（PL1/PL2）。可在自定义或 HyperBoost 性能模式下调整。</value></data>
-  <data name="CpuPowerLimitValue" xml:space="preserve"><value>PL1 {0:0} W · PL2 {1:0} W</value></data>
+  <data name="CpuPowerLimitDescription" xml:space="preserve"><value>限制 CPU 封装功耗（PL1/PL2）。所有性能模式都可编辑；自动会恢复该模式自己的固件功耗墙。</value></data>
+  <data name="CpuPowerLimitValue" xml:space="preserve"><value>PL1 {0:0.###} W · PL2 {1:0.###} W</value></data>
   <data name="CpuPowerLimitAuto" xml:space="preserve"><value>自动（固件）</value></data>
   <data name="CpuPowerLimitPawnIoMissing" xml:space="preserve"><value>未安装 PawnIO。点“下载 PawnIO”安装后重启 OpenSynapse。</value></data>
   <data name="CpuPowerLimitModuleMissing" xml:space="preserve"><value>缺少 PawnIO 模块文件（IntelMSR.bin / RyzenSMU.bin），请重新部署 OpenSynapse。</value></data>
@@ -2428,11 +2428,21 @@
   <data name="CpuPowerLimitAmdDriverMissing" xml:space="preserve"><value>需要先安装 Razer AMD OverClock 组件（含 AMD Ryzen Master 驱动）。</value></data>
   <data name="CpuPowerLimitUnavailable" xml:space="preserve"><value>无法读取 CPU 功耗墙。</value></data>
   <data name="CpuPowerLimitChecking" xml:space="preserve"><value>正在读取功耗墙…</value></data>
-  <data name="CpuPowerLimitCeiling" xml:space="preserve"><value>上限 {0:0} W</value></data>
+  <data name="CpuPowerLimitCeiling" xml:space="preserve"><value>上限 {0:0.###} W</value></data>
   <data name="CpuPowerLimitDirectSmu" xml:space="preserve"><value>直写 SMU，部分固件会忽略写入；安装 Razer AMD OverClock 组件后可获得可靠控制。</value></data>
   <data name="CpuPowerLimitAmdDownload" xml:space="preserve"><value>下载 AMD 组件</value></data>
   <data name="CpuPowerLimitPawnIoInstall" xml:space="preserve"><value>下载 PawnIO</value></data>
   <data name="CpuPowerLimitLocked" xml:space="preserve"><value>固件已锁定功耗墙，当前不可写。</value></data>
+  <data name="CpuPowerLimitPl1" xml:space="preserve"><value>PL1 持续功耗</value></data>
+  <data name="CpuPowerLimitPl2" xml:space="preserve"><value>PL2 短时功耗</value></data>
+  <data name="CpuPowerLimitApply" xml:space="preserve"><value>应用</value></data>
+  <data name="CpuPowerLimitSinglePpt" xml:space="preserve"><value>当前 AMD 后端只提供一个 PPT 值，PL2 跟随 PL1。</value></data>
+  <data name="CpuPowerLimitInvalid" xml:space="preserve"><value>PL2 不能低于 PL1，且两者都必须在 {0:0.###}–{1:0.###} W 之间。</value></data>
+  <data name="CpuPowerLimitAutoBaselineMissing" xml:space="preserve"><value>当前性能模式还没有可信的固件基线。请先切换一次性能模式，再试自动。</value></data>
+  <data name="CpuPowerLimitProfileInactive" xml:space="preserve"><value>已保存到此配置，激活该配置后生效。</value></data>
+  <data name="CpuPowerLimitProfileActive" xml:space="preserve"><value>正在编辑当前配置，应用后会立即写入 CPU 功耗墙。</value></data>
+  <data name="CpuPowerLimitProfileSaved" xml:space="preserve"><value>已保存并应用。</value></data>
+  <data name="CpuPowerLimitProfileOverridePriority" xml:space="preserve"><value>电源模式或设备层已有更高优先级覆盖；这里只保存配置值，覆盖存在时不会写入硬件。</value></data>
   <data name="BladeFilterDriverTitle.Text" xml:space="preserve"><value>Fn 按键接管需要 Razer 驱动</value></data>
   <data name="BladeFilterDriverDescription.Text" xml:space="preserve"><value>Fn 快捷键接管依赖 Razer 的键盘过滤驱动。下载对应机型的驱动包，以管理员身份安装后重启 OpenSynapse。</value></data>
   <data name="BladeSensorPromptTitle.Text" xml:space="preserve"><value>CPU 温度需要 PawnIO</value></data>

@@ -23,6 +23,7 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
     private readonly MacroWorkspace _macros;
     private readonly Action<HashSet<BladePerformanceMode>, IReadOnlyList<int>?> _applyProfileShortcuts;
     private readonly Func<IReadOnlyList<BladePerformanceMode>> _bladePerformanceModes;
+    private readonly Func<BladePerformanceMode?> _bladePerformanceMode;
     private readonly Func<IReadOnlyList<int>> _displayRefreshRates;
     private readonly Func<IReadOnlyList<BladePerformanceMode>?> _legacyPerformanceCycleModes;
     private readonly Func<IReadOnlyList<int>?> _legacyRefreshRateCycleHertz;
@@ -52,6 +53,7 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
         MacroWorkspace macros,
         Action<HashSet<BladePerformanceMode>, IReadOnlyList<int>?> applyProfileShortcuts,
         Func<IReadOnlyList<BladePerformanceMode>> bladePerformanceModes,
+        Func<BladePerformanceMode?> bladePerformanceMode,
         Func<IReadOnlyList<int>> displayRefreshRates,
         Func<IReadOnlyList<BladePerformanceMode>?> legacyPerformanceCycleModes,
         Func<IReadOnlyList<int>?> legacyRefreshRateCycleHertz,
@@ -75,6 +77,7 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
         _macros = macros;
         _applyProfileShortcuts = applyProfileShortcuts;
         _bladePerformanceModes = bladePerformanceModes;
+        _bladePerformanceMode = bladePerformanceMode;
         _displayRefreshRates = displayRefreshRates;
         _legacyPerformanceCycleModes = legacyPerformanceCycleModes;
         _legacyRefreshRateCycleHertz = legacyRefreshRateCycleHertz;
@@ -89,6 +92,15 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
         _countProfileReferences = countProfileReferences ?? (_ => 0);
         _countMissingProfileReferences = countMissingProfileReferences ?? (_ => 0);
         _persistStartup = persistStartup;
+        CpuPowerEditor = new CpuPowerLimitProfileEditor(
+            () => _getProfile().Profiles.TryGetValue(BrowsedProfileName, out var profile)
+                ? profile.Global.Blade
+                : null,
+            () => BrowsedIsCurrent,
+            BrowsedHasCpuPowerOverrideAboveGlobal,
+            _bladePerformanceMode,
+            _saveProfileAsync,
+            RefreshLibrary);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -96,6 +108,13 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
 
     public ObservableCollection<string> ProfileNames { get; } = new();
     public ObservableCollection<ApplicationBindingRowViewModel> ApplicationBindings { get; } = new();
+    public CpuPowerLimitProfileEditor CpuPowerEditor { get; }
+
+    internal void AttachCpuPower(CpuPowerLimitWorkspace cpuPower)
+    {
+        CpuPowerEditor.AttachReportSource(() => cpuPower.CurrentReport);
+        cpuPower.PropertyChanged += (_, _) => CpuPowerEditor.ReportChanged();
+    }
 
     public string ProfileStatusText
     {

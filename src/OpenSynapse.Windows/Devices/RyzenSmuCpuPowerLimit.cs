@@ -106,10 +106,9 @@ public sealed class RyzenSmuCpuPowerLimit : ICpuPowerLimitController
     public CpuPowerLimitReport Read()
     {
         ThrowIfDisposed();
-        return _readTable(out var table, out var error) &&
-            TryDecode(table, out var limit, out error)
-                ? BuildReport(limit)
-                : CpuPowerLimitReport.Unavailable(CpuPowerLimitAvailability.Failed, error);
+        return TryReadLimits(out var limits, out var error)
+            ? BuildReport(limits)
+            : Failed(error);
     }
 
     public CpuPowerLimitReport Apply(CpuPowerLimit limit)
@@ -138,6 +137,31 @@ public sealed class RyzenSmuCpuPowerLimit : ICpuPowerLimitController
         }
 
         return Write(limits);
+    }
+
+    public CpuPowerLimitReport RestoreBaseline(CpuPowerLimitBaseline baseline)
+    {
+        ThrowIfDisposed();
+        if (baseline is not
+            {
+                StapmWatts: { } stapm,
+                SlowWatts: { } slow,
+                FastWatts: { } fast,
+            })
+        {
+            return RestoreTo(baseline.Pl1Watts, baseline.Pl2Watts);
+        }
+
+        if (!IsRestorable(stapm) || !IsRestorable(slow) || !IsRestorable(fast))
+        {
+            return Failed(
+                "The saved SMU baseline is outside the verified restore range; nothing was written.");
+        }
+
+        return Write(new PowerLimits(
+            ToMilliwatts(stapm),
+            ToMilliwatts(slow),
+            ToMilliwatts(fast)));
     }
 
     public void Dispose()
@@ -216,7 +240,7 @@ public sealed class RyzenSmuCpuPowerLimit : ICpuPowerLimitController
             {
                 if (actual == requested)
                 {
-                    return BuildReport(actual.ToLimit());
+                    return BuildReport(actual);
                 }
 
                 error = $"SMU readback mismatch: requested {requested}, read {actual}.";
@@ -238,7 +262,7 @@ public sealed class RyzenSmuCpuPowerLimit : ICpuPowerLimitController
         errors.Add(restored == previous
             ? "Previous STAPM, Slow and Fast limits restored and verified."
             : $"Rollback failed: expected {previous}, read {restored}.");
-        return BuildReport(restored.ToLimit()) with
+        return BuildReport(restored) with
         {
             Availability = CpuPowerLimitAvailability.Failed,
             Detail = string.Join(" ", errors),
@@ -302,15 +326,21 @@ public sealed class RyzenSmuCpuPowerLimit : ICpuPowerLimitController
         exception is InvalidOperationException or IOException or UnauthorizedAccessException;
 
     private static CpuPowerLimitReport Failed(string? error) =>
-        CpuPowerLimitReport.Unavailable(CpuPowerLimitAvailability.Failed, error) with { UsesDirectSmu = true };
+        CpuPowerLimitReport.Unavailable(CpuPowerLimitAvailability.Failed, error) with
+        {
+            UsesDirectSmu = true,
+            SupportsSeparateLimits = true,
+            StepWatts = 0.001,
+            Backend = CpuPowerLimitBackend.AmdSmu,
+        };
+
+    private static bool IsRestorable(double watts) =>
+        double.IsFinite(watts) &&
+        watts >= CpuPowerLimit.MinimumWatts &&
+        watts <= CpuPowerLimit.MaximumRestoreWatts;
 
     private readonly record struct PowerLimits(uint Stapm, uint Slow, uint Fast)
     {
-        internal CpuPowerLimit ToLimit() => new(
-            Math.Min(Slow, Fast) / MilliwattsPerWatt,
-            Math.Max(Slow, Fast) / MilliwattsPerWatt,
-            CpuPowerLimit.MinimumTimeSeconds, CpuPowerLimit.MaximumTimeSeconds);
-
         public override string ToString() =>
             $"STAPM {Stapm / MilliwattsPerWatt:0.###} W, " +
             $"Slow {Slow / MilliwattsPerWatt:0.###} W, Fast {Fast / MilliwattsPerWatt:0.###} W";
@@ -319,16 +349,23 @@ public sealed class RyzenSmuCpuPowerLimit : ICpuPowerLimitController
     internal delegate bool TryReadTable(out ulong[] table, out string? error);
     internal delegate bool TrySendCommand(uint command, uint value, out string? error);
 
-    private CpuPowerLimitReport BuildReport(CpuPowerLimit current) => new(
+    private CpuPowerLimitReport BuildReport(PowerLimits current) => new(
         CpuPowerLimitAvailability.Available,
         null,
-        current.Pl1Watts,
-        current.Pl2Watts,
+        Math.Min(current.Slow, current.Fast) / MilliwattsPerWatt,
+        Math.Max(current.Slow, current.Fast) / MilliwattsPerWatt,
         _firmware.Pl1Watts,
         _firmware.Pl2Watts,
         CpuPowerLimit.MaximumWatts,
         false,
-        UsesDirectSmu: true);
+        UsesDirectSmu: true,
+        SupportsSeparateLimits: true,
+        MinimumWatts: CpuPowerLimit.MinimumWatts,
+        StepWatts: 0.001,
+        Backend: CpuPowerLimitBackend.AmdSmu,
+        StapmWatts: current.Stapm / MilliwattsPerWatt,
+        SlowWatts: current.Slow / MilliwattsPerWatt,
+        FastWatts: current.Fast / MilliwattsPerWatt);
 
     private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
 

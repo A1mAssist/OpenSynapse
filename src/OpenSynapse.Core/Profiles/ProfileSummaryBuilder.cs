@@ -276,7 +276,20 @@ public static class ProfileSummaryBuilder
         AddIf(group, settings.GpuMemoryClockOffsetMhz, "ProfileSummary_Item_GpuClockOffset", scope);
         AddIf(group, settings.GpuCoreClockLimitMhz, "ProfileSummary_Item_GpuClockOffset", scope);
         AddIf(group, settings.CpuCurveOffset, "ProfileSummary_Item_CpuCurve", scope);
-        AddIf(group, settings.CpuPowerLimitWatts, "ProfileSummary_Item_CpuPowerLimit", scope);
+        if (CpuPowerLimitProfile.Read(settings) is { } cpuPower)
+        {
+            if (cpuPower.IsAuto)
+            {
+                group.Add("ProfileSummary_Item_CpuPowerLimit", scope);
+            }
+            else
+            {
+                group.AddValue(
+                    "ProfileSummary_Item_CpuPowerLimit",
+                    scope,
+                    $"{cpuPower.Pl1Watts:0.###} / {cpuPower.Pl2Watts:0.###} W");
+            }
+        }
     }
 
     private static void AddMouse(

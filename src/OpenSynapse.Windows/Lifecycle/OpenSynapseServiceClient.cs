@@ -311,20 +311,22 @@ public static partial class OpenSynapseServiceClient
     }
 
     /// <summary>
-    /// Restores an explicit pair of walls, or the service's open-time firmware snapshot
-    /// when both values are null.
+    /// Restores an explicit baseline, or the service's open-time firmware snapshot
+    /// when it is null.
     /// </summary>
     public static async Task<CpuPowerLimitReport?> TryRestoreCpuPowerLimitAsync(
-        double? pl1Watts,
-        double? pl2Watts,
+        CpuPowerLimitBaseline? baseline,
         CancellationToken cancellationToken = default)
     {
         var request = new OpenSynapseServiceRequest(
             OpenSynapseServiceProtocol.Version,
             OpenSynapseServiceProtocol.RestoreCpuPowerLimitOperation,
             Enabled: null,
-            Pl1Watts: pl1Watts,
-            Pl2Watts: pl2Watts);
+            Pl1Watts: baseline?.Pl1Watts,
+            Pl2Watts: baseline?.Pl2Watts,
+            StapmWatts: baseline?.StapmWatts,
+            SlowWatts: baseline?.SlowWatts,
+            FastWatts: baseline?.FastWatts);
 
         var response = await SendForResponseAsync(request, cancellationToken).ConfigureAwait(false);
         return response?.PowerLimit;

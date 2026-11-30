@@ -160,6 +160,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             Macros,
             ApplyProfileShortcuts,
             () => Blade.PerformanceModes,
+            () => Blade.ConfirmedPerformanceMode,
             () => Display.InternalDisplayRefreshRates,
             () => _legacyPerformanceCycleModes,
             () => _legacyRefreshRateCycleHertz,
@@ -346,6 +347,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             RunDeviceOperation,
             () => Blade.EditablePlatformProfile,
             SaveProfileAsync);
+        Profiles.AttachCpuPower(CpuPower);
         Blade.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName is null or nameof(BladeWorkspace.PerformanceModeIndex))
@@ -353,12 +355,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         };
         Blade.PerformanceModeChangedByUser += mode =>
         {
-            if (CpuPowerLimit.SupportsPerformanceMode(mode))
-            {
-                // The EC re-applies its own wall on the mode write; restore the
-                // watt preset the profile names once the switch is confirmed.
-                _ = CpuPower.ReplayCpuPowerLimitAsync(CancellationToken.None);
-            }
+            // The EC re-applies its own wall on the mode write; restore the
+            // profile intent once the switch is confirmed.
+            _ = CpuPower.ReplayCpuPowerLimitAsync(CancellationToken.None);
         };
         ThxAudio = new ThxAudioViewModel(thxAudioController, thxAudioSupported);
         WindowsGipHeadsetDiscovery.DevicesChanged += OnGipHeadsetsChanged;

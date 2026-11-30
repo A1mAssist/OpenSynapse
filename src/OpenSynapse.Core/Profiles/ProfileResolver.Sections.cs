@@ -7,6 +7,9 @@ public static partial class ProfileResolver
         BladeProfileSettings? device,
         BladeProfileSettings? power)
     {
+        var cpuPower = CpuPowerLimitProfile.Read(power)
+            ?? CpuPowerLimitProfile.Read(device)
+            ?? CpuPowerLimitProfile.Read(global);
         return new BladeProfileSettings
         {
             KeyboardBrightness = First(power?.KeyboardBrightness, device?.KeyboardBrightness, global?.KeyboardBrightness),
@@ -75,10 +78,10 @@ public static partial class ProfileResolver
                 device?.GpuCoreClockLimitMhz,
                 global?.GpuCoreClockLimitMhz),
             CpuCurveOffset = First(power?.CpuCurveOffset, device?.CpuCurveOffset, global?.CpuCurveOffset),
-            CpuPowerLimitWatts = First(
-                power?.CpuPowerLimitWatts,
-                device?.CpuPowerLimitWatts,
-                global?.CpuPowerLimitWatts),
+            CpuPowerLimitPl1Watts = cpuPower is { IsAuto: false } pl ? pl.Pl1Watts
+                : cpuPower is { IsAuto: true } ? 0 : null,
+            CpuPowerLimitPl2Watts = cpuPower is { IsAuto: false } pl2 ? pl2.Pl2Watts
+                : cpuPower is { IsAuto: true } ? 0 : null,
         };
     }
 

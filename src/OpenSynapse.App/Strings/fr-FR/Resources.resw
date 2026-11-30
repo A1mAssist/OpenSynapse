@@ -2018,8 +2018,8 @@
   <data name="CpuCurvePawnIoMissing" xml:space="preserve"><value>PawnIO est requis pour le chemin Ryzen SMU. Ouvrez sa page de téléchargement depuis la carte de limite de puissance du CPU.</value></data>
   <data name="CpuCurveModuleMissing" xml:space="preserve"><value>RyzenSMU.bin est manquant ; réinstallez l’application.</value></data>
   <data name="CpuCurveApplyFailed" xml:space="preserve"><value>L’écriture a échoué ; consultez le message ci-dessus.</value></data>
-  <data name="CpuPowerLimitDescription" xml:space="preserve"><value>Limite la puissance du CPU (PL1/PL2). Réglable en mode de performances Personnalisé ou HyperBoost.</value></data>
-  <data name="CpuPowerLimitValue" xml:space="preserve"><value>PL1 {0:0} W · PL2 {1:0} W</value></data>
+  <data name="CpuPowerLimitDescription" xml:space="preserve"><value>Limite la puissance du CPU (PL1/PL2). Modifiable dans tous les modes de performances ; Automatique restaure la limite micrologicielle du mode actif.</value></data>
+  <data name="CpuPowerLimitValue" xml:space="preserve"><value>PL1 {0:0.###} W · PL2 {1:0.###} W</value></data>
   <data name="CpuPowerLimitAuto" xml:space="preserve"><value>Automatique (micrologiciel)</value></data>
   <data name="CpuPowerLimitPawnIoMissing" xml:space="preserve"><value>PawnIO n’est pas installé. Choisissez Télécharger PawnIO, installez-le, puis redémarrez OpenSynapse.</value></data>
   <data name="CpuPowerLimitModuleMissing" xml:space="preserve"><value>Un module PawnIO est manquant (IntelMSR.bin / RyzenSMU.bin) ; redéployez OpenSynapse.</value></data>
@@ -2027,11 +2027,21 @@
   <data name="CpuPowerLimitAmdDriverMissing" xml:space="preserve"><value>Installez d’abord le composant Razer AMD OverClock (y compris le pilote AMD Ryzen Master).</value></data>
   <data name="CpuPowerLimitUnavailable" xml:space="preserve"><value>La limite de puissance du CPU n’a pas pu être lue.</value></data>
   <data name="CpuPowerLimitChecking" xml:space="preserve"><value>Lecture de la limite de puissance…</value></data>
-  <data name="CpuPowerLimitCeiling" xml:space="preserve"><value>Plafond {0:0} W</value></data>
+  <data name="CpuPowerLimitCeiling" xml:space="preserve"><value>Plafond {0:0.###} W</value></data>
   <data name="CpuPowerLimitDirectSmu" xml:space="preserve"><value>Certains micrologiciels peuvent ignorer les écritures SMU directes ; installez le composant Razer AMD OverClock pour un contrôle fiable.</value></data>
   <data name="CpuPowerLimitAmdDownload" xml:space="preserve"><value>Télécharger le composant AMD</value></data>
   <data name="CpuPowerLimitPawnIoInstall" xml:space="preserve"><value>Télécharger PawnIO</value></data>
   <data name="CpuPowerLimitLocked" xml:space="preserve"><value>Le micrologiciel a verrouillé la limite de puissance.</value></data>
+  <data name="CpuPowerLimitPl1" xml:space="preserve"><value>PL1 puissance continue</value></data>
+  <data name="CpuPowerLimitPl2" xml:space="preserve"><value>PL2 puissance temporaire</value></data>
+  <data name="CpuPowerLimitApply" xml:space="preserve"><value>Appliquer</value></data>
+  <data name="CpuPowerLimitSinglePpt" xml:space="preserve"><value>Ce backend AMD n’expose qu’une valeur PPT ; PL2 suit PL1.</value></data>
+  <data name="CpuPowerLimitInvalid" xml:space="preserve"><value>PL2 doit être supérieur ou égal à PL1, et les deux doivent rester entre {0:0.###} et {1:0.###} W.</value></data>
+  <data name="CpuPowerLimitAutoBaselineMissing" xml:space="preserve"><value>Aucune référence micrologicielle fiable n’existe pour ce mode de performances. Changez une fois de mode, puis réessayez Automatique.</value></data>
+  <data name="CpuPowerLimitProfileInactive" xml:space="preserve"><value>Enregistré dans ce profil ; appliqué lorsqu’il devient actif.</value></data>
+  <data name="CpuPowerLimitProfileActive" xml:space="preserve"><value>Modification du profil actif. Appliquer écrit immédiatement la limite du CPU.</value></data>
+  <data name="CpuPowerLimitProfileSaved" xml:space="preserve"><value>Enregistré et appliqué.</value></data>
+  <data name="CpuPowerLimitProfileOverridePriority" xml:space="preserve"><value>Une priorité supérieure existe au niveau de l’alimentation ou du périphérique ; cette valeur du profil est enregistrée mais n’est pas appliquée tant que cette priorité existe.</value></data>
   <data name="BladeFilterDriverTitle.Text" xml:space="preserve"><value>La prise en charge des touches Fn nécessite le pilote Razer</value></data>
   <data name="BladeFilterDriverDescription.Text" xml:space="preserve"><value>La prise en charge des raccourcis Fn dépend du pilote de filtre clavier de Razer. Téléchargez le paquet pour ce modèle, installez-le en tant qu’administrateur, puis redémarrez OpenSynapse.</value></data>
   <data name="BladeSensorPromptTitle.Text" xml:space="preserve"><value>La température du CPU nécessite PawnIO</value></data>

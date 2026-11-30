@@ -35,6 +35,7 @@ internal sealed class RazerAmdPowerLimitController : ICpuPowerLimitController
         SetPptLimitDelegate setPptLimit,
         CpuPowerLimit firmware,
         double minimumWatts,
+        double stepWatts,
         double readCeilingWatts)
     {
         _deviceLibrary = deviceLibrary;
@@ -43,7 +44,7 @@ internal sealed class RazerAmdPowerLimitController : ICpuPowerLimitController
         _capability = capability;
         _getCpuParameters = getCpuParameters;
         _setPptLimit = setPptLimit;
-        _control = new(firmware, minimumWatts, readCeilingWatts,
+        _control = new(firmware, minimumWatts, stepWatts, readCeilingWatts,
             () => TryReadParameters(_getCpuParameters, _parameters, readCeilingWatts, out var watts, out var error)
                 ? (watts, null) : (null, error),
             (watts, enabled) => _setPptLimit(watts, enabled));
@@ -110,6 +111,7 @@ internal sealed class RazerAmdPowerLimitController : ICpuPowerLimitController
                 throw new InvalidOperationException("The CPU PPT range is empty.");
             }
             var readCeiling = Math.Max(info.Maximum, maximumWatts);
+            var stepWatts = double.IsFinite(info.Step) && info.Step > 0 ? info.Step : 1;
             if (!TryReadParameters(getCpuParameters, parameters, readCeiling, out var current, out var readError))
             {
                 throw new InvalidOperationException(readError);
@@ -129,6 +131,7 @@ internal sealed class RazerAmdPowerLimitController : ICpuPowerLimitController
                 setPptLimit,
                 firmware,
                 minimumWatts,
+                stepWatts,
                 readCeiling);
             detail = null;
             return CpuPowerLimitAvailability.Available;

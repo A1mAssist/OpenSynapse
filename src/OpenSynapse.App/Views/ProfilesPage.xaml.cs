@@ -28,6 +28,7 @@ public sealed partial class ProfilesPage : UserControl
             .Select(rule => System.IO.Path.GetFileNameWithoutExtension(rule.ExecutablePath)).Distinct());
         _profiles.PropertyChanged += ProfilesChanged;
         _rules.PropertyChanged += RulesChanged;
+        CpuPowerEditor.Lifetime = Lifetime;
         DispatcherQueue.TryEnqueue(() => { if (IsLoaded) { _rules?.RefreshView(); RefreshLibrary(); RefreshRules(); } });
     }
 

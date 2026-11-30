@@ -12,4 +12,7 @@ public interface ICpuPowerLimitController : IDisposable
     CpuPowerLimitReport RestoreTo(double pl1Watts, double pl2Watts);
 
     CpuPowerLimitReport RestoreFirmware();
+
+    CpuPowerLimitReport RestoreBaseline(CpuPowerLimitBaseline baseline) =>
+        RestoreTo(baseline.Pl1Watts, baseline.Pl2Watts);
 }

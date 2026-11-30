@@ -1591,23 +1591,7 @@
                                FontSize="12"
                                TextWrapping="Wrap" />
                     <views:BladeGpuOverclockCard />
-                    <Border Style="{StaticResource CardStyle}" Padding="16">
-                      <StackPanel Spacing="8">
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-                          <StackPanel Spacing="4">
-                            <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock x:Name="CpuPowerLimitLabel" local:Localized.Uid="CpuPowerLimitTitle" FontSize="19" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /></StackPanel>
-                            <TextBlock local:Localized.Uid="CpuPowerLimitDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
-                          </StackPanel>
-                          <TextBlock Grid.Column="1" Text="{Binding CpuPower.CpuPowerLimitText}" FontSize="12" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" TextWrapping="Wrap" TextAlignment="Right" MaxWidth="280" />
-                        </Grid>
-                        <ComboBox Tag="cpuPowerLimit" ItemsSource="{Binding CpuPower.CpuPowerLimitOptions}" SelectedIndex="{Binding CpuPower.CpuPowerLimitIndex, Mode=TwoWay}" SelectionChanged="AutoApplyComboSelectionChanged" IsEnabled="{Binding CpuPower.CanSetCpuPowerLimit}" HorizontalAlignment="Stretch" AutomationProperties.LabeledBy="{Binding ElementName=CpuPowerLimitLabel}" />
-                        <TextBlock Text="{Binding CpuPower.CpuPowerLimitDetailText}" Visibility="{Binding CpuPower.CpuPowerLimitDetailVisibility}" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                          <Button local:Localized.Uid="CpuPowerLimitAmdDownload" Click="CpuPowerLimitDownloadAmdClick" Visibility="{Binding CpuPower.CpuPowerLimitAmdDownloadVisibility}" Style="{StaticResource RazerHidSaveButtonStyle}" />
-                          <Button local:Localized.Uid="CpuPowerLimitPawnIoInstall" Click="CpuPowerLimitInstallPawnIoClick" Visibility="{Binding CpuPower.CpuPowerLimitPawnIoInstallVisibility}" IsEnabled="{Binding CpuPower.CanInstallCpuPowerLimitPawnIo}" Style="{StaticResource RazerHidSaveButtonStyle}" />
-                        </StackPanel>
-                      </StackPanel>
-                    </Border>
+                    <views:CpuPowerLimitEditor x:Name="CpuPowerEditor" Editor="{Binding CpuPower}" />
                     <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding CpuCurve.Visibility}">
                       <StackPanel Spacing="8">
                         <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock x:Name="CpuCurveLabel" local:Localized.Uid="CpuCurveTitle" Text="Curve Optimizer" FontSize="19" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /></StackPanel>

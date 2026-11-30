@@ -1,103 +1,146 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Storage;
-using OpenSynapse.Windows.Devices;
 
 namespace OpenSynapse.App;
 
 /// <summary>
-/// The only trusted factory wall. A report's Firmware* fields are whatever the register held
-/// when the process opened, so they cannot undo a limit this process already applied.
+/// The only trusted firmware wall for one performance mode. A report's Firmware*
+/// fields are whatever the register held when the process opened, so they cannot
+/// undo a limit this process already applied.
 /// </summary>
 internal sealed class CpuPowerBaselineStore
 {
+    private const string FileVersion = "v3";
+    private static readonly CpuPowerBaselineStore Default =
+        new(AppDataPaths.Combine("cpu-power-baseline.txt"));
+    private static readonly ConcurrentDictionary<BladePerformanceMode, CpuPowerBaselineStore> Stores = new();
     private readonly string _filePath;
-    private const string FileVersion = "v2";
+    private readonly string? _fallbackPath;
+    private readonly object _gate = new();
 
-    public static CpuPowerBaselineStore Instance { get; } = new(AppDataPaths.Combine("cpu-power-baseline.txt"));
-    private static CpuPowerBaselineStore HyperBoost { get; } = new(AppDataPaths.Combine("cpu-power-baseline-hyperboost.txt"));
+    internal static CpuPowerBaselineStore Instance => Default;
 
     public static CpuPowerBaselineStore ForMode(BladePerformanceMode? mode) =>
-        mode == BladePerformanceMode.Hyperboost ? HyperBoost : Instance;
+        mode is { } value
+            ? Stores.GetOrAdd(value, Create)
+            : Default;
 
-    public CpuPowerLimit? Current { get; private set; }
+    public CpuPowerLimitBaseline? Current { get; private set; }
 
-    internal CpuPowerBaselineStore(string filePath)
+    internal CpuPowerBaselineStore(string filePath, string? fallbackPath = null)
     {
         _filePath = filePath;
+        _fallbackPath = fallbackPath;
         Current = Read();
     }
 
-    // Capture HyperBoost's own wall before its first override, never restore another mode's wall.
-    internal static async Task CaptureHyperBoostAsync(BladePerformanceMode? mode, CancellationToken cancellationToken)
+    /// <summary>Records the first trusted wall for this mode and never overwrites it (INV-07).</summary>
+    public void Capture(CpuPowerLimitReport report, bool allowCapture = true)
     {
-        if (mode != BladePerformanceMode.Hyperboost || HyperBoost.Current is not null) return;
-        var report = await CpuPowerLimitBroker.ReadAsync(cancellationToken);
-        HyperBoost.Capture(report, allowCapture: true);
-        if (HyperBoost.Current is null)
-            throw new InvalidOperationException(report.Detail ?? "The HyperBoost CPU power baseline could not be read.");
-    }
-
-    /// <summary>Records the first trusted wall for this store and never overwrites it (INV-07).</summary>
-    public void Capture(CpuPowerLimitReport report, bool allowCapture)
-    {
-        if (!allowCapture ||
-            Current is not null ||
-            report.Availability != CpuPowerLimitAvailability.Available ||
-            !IsPlausible(report.Pl1Watts, report.Pl2Watts))
+        lock (_gate)
         {
-            return;
-        }
+            if (!allowCapture ||
+                Current is not null ||
+                report.Availability != CpuPowerLimitAvailability.Available ||
+                !IsPlausible(report))
+            {
+                return;
+            }
 
-        var baseline = new CpuPowerLimit(
-            report.Pl1Watts,
-            report.Pl2Watts,
-            CpuPowerLimit.MinimumTimeSeconds,
-            CpuPowerLimit.MaximumTimeSeconds);
-        Current = baseline;
+            var baseline = CpuPowerLimitBaseline.FromReport(report);
+            Current = baseline;
 
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(_filePath)!);
-            File.WriteAllText(
-                _filePath,
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"{FileVersion} {baseline.Pl1Watts} {baseline.Pl2Watts}"));
-        }
-        catch (Exception exception) when (
-            exception is IOException or UnauthorizedAccessException or
-                System.Security.SecurityException or NotSupportedException)
-        {
-            // The in-memory baseline still restores this session; a later launch retries.
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(_filePath)!);
+                File.WriteAllText(_filePath, Format(baseline));
+            }
+            catch (Exception exception) when (
+                exception is IOException or UnauthorizedAccessException or
+                    System.Security.SecurityException or NotSupportedException)
+            {
+                // The in-memory baseline still restores this session; a later launch retries.
+            }
         }
     }
 
-    private CpuPowerLimit? Read()
+    private static CpuPowerBaselineStore Create(BladePerformanceMode mode) =>
+        new(
+            AppDataPaths.Combine($"cpu-power-baseline-{Slug(mode)}.txt"),
+            mode switch
+            {
+                BladePerformanceMode.Hyperboost =>
+                    AppDataPaths.Combine("cpu-power-baseline-hyperboost.txt"),
+                BladePerformanceMode.Balanced =>
+                    AppDataPaths.Combine("cpu-power-baseline.txt"),
+                _ => null,
+            });
+
+    private static string Slug(BladePerformanceMode mode) => mode switch
+    {
+        BladePerformanceMode.Balanced => "balanced",
+        BladePerformanceMode.Gaming => "gaming",
+        BladePerformanceMode.Performance => "performance",
+        BladePerformanceMode.BatterySaver => "battery-saver",
+        BladePerformanceMode.Custom => "custom",
+        BladePerformanceMode.Silent => "silent",
+        BladePerformanceMode.BalancedDc => "balanced-dc",
+        BladePerformanceMode.Hyperboost => "hyperboost",
+        _ => "default",
+    };
+
+    private static string Format(CpuPowerLimitBaseline baseline) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"{FileVersion} {baseline.Pl1Watts} {baseline.Pl2Watts} " +
+        $"{Nullable(baseline.StapmWatts)} {Nullable(baseline.SlowWatts)} {Nullable(baseline.FastWatts)}");
+
+    private static string Nullable(double? value) =>
+        value is { } watts ? watts.ToString("R", CultureInfo.InvariantCulture) : "-";
+
+    private CpuPowerLimitBaseline? Read()
+    {
+        var own = Read(_filePath);
+        if (own is not null || _fallbackPath is null)
+        {
+            return own;
+        }
+
+        return Read(_fallbackPath);
+    }
+
+    private static CpuPowerLimitBaseline? Read(string path)
     {
         try
         {
-            if (!File.Exists(_filePath))
+            if (!File.Exists(path))
             {
                 return null;
             }
 
-            var parts = File.ReadAllText(_filePath)
+            var parts = File.ReadAllText(path)
                 .Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length != 3 ||
-                !StringComparer.Ordinal.Equals(parts[0], FileVersion) ||
-                !double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var pl1) ||
-                !double.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out var pl2) ||
-                !IsPlausible(pl1, pl2))
+            var version = parts.Length > 0 ? parts[0] : null;
+            if (version == FileVersion && parts.Length == 6)
             {
-                return null;
+                return TryParse(parts, 1, out var pl1, out var pl2) &&
+                    TryParseOptional(parts[3], out var stapm) &&
+                    TryParseOptional(parts[4], out var slow) &&
+                    TryParseOptional(parts[5], out var fast) &&
+                    IsPlausible(pl1, pl2, stapm, slow, fast)
+                        ? new CpuPowerLimitBaseline(pl1, pl2, stapm, slow, fast)
+                        : null;
             }
 
-            return new CpuPowerLimit(
-                pl1,
-                pl2,
-                CpuPowerLimit.MinimumTimeSeconds,
-                CpuPowerLimit.MaximumTimeSeconds);
+            if (version == "v2" && parts.Length == 3 &&
+                TryParse(parts, 1, out var oldPl1, out var oldPl2) &&
+                IsPlausible(oldPl1, oldPl2, null, null, null))
+            {
+                return new CpuPowerLimitBaseline(oldPl1, oldPl2);
+            }
+
+            return null;
         }
         catch (Exception exception) when (
             exception is IOException or UnauthorizedAccessException or
@@ -107,12 +150,55 @@ internal sealed class CpuPowerBaselineStore
         }
     }
 
+    private static bool TryParse(string[] parts, int offset, out double pl1, out double pl2)
+    {
+        pl1 = 0;
+        pl2 = 0;
+        return double.TryParse(parts[offset], NumberStyles.Float, CultureInfo.InvariantCulture, out pl1) &&
+            double.TryParse(parts[offset + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out pl2);
+    }
+
+    private static bool TryParseOptional(string text, out double? value)
+    {
+        value = null;
+        if (StringComparer.Ordinal.Equals(text, "-"))
+        {
+            return true;
+        }
+
+        if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed))
+        {
+            return false;
+        }
+
+        value = parsed;
+        return true;
+    }
+
+    private static bool IsPlausible(CpuPowerLimitReport report) =>
+        IsPlausible(report.Pl1Watts, report.Pl2Watts,
+            report.StapmWatts, report.SlowWatts, report.FastWatts);
+
     // 0.06 W was the old Ryzen decode bug; it must not become an 8 W Auto restore.
-    private static bool IsPlausible(double pl1, double pl2) =>
+    private static bool IsPlausible(
+        double pl1,
+        double pl2,
+        double? stapm,
+        double? slow,
+        double? fast) =>
         double.IsFinite(pl1) &&
         double.IsFinite(pl2) &&
         pl1 >= CpuPowerLimit.MinimumWatts &&
         pl2 >= CpuPowerLimit.MinimumWatts &&
         pl1 <= CpuPowerLimit.MaximumRestoreWatts &&
-        pl2 <= CpuPowerLimit.MaximumRestoreWatts;
+        pl2 <= CpuPowerLimit.MaximumRestoreWatts &&
+        IsPlausibleOptional(stapm) &&
+        IsPlausibleOptional(slow) &&
+        IsPlausibleOptional(fast);
+
+    private static bool IsPlausibleOptional(double? watts) =>
+        watts is null ||
+        double.IsFinite(watts.Value) &&
+        watts.Value >= CpuPowerLimit.MinimumWatts &&
+        watts.Value <= CpuPowerLimit.MaximumRestoreWatts;
 }

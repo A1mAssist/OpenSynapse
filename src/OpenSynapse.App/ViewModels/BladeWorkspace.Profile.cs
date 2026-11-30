@@ -133,49 +133,20 @@ public sealed partial class BladeWorkspace
             applied++;
         }
 
-        // Use the verified mode, including HyperBoost, rather than the requested profile value.
-        if (profile.CpuPowerLimitWatts is int watts &&
-            CpuPowerLimit.SupportsPerformanceMode(effectivePerformanceMode))
+        // Use the verified mode rather than the requested profile value.
+        if (CpuPowerLimitProfile.Read(profile) is { } cpuPower)
         {
-            await CpuPowerBaselineStore.CaptureHyperBoostAsync(effectivePerformanceMode, cancellationToken);
-            CpuPowerLimitReport? report = null;
-            if (watts <= 0)
-            {
-                if (CpuPowerBaselineStore.ForMode(effectivePerformanceMode).Current is not { } baseline)
-                {
-                    _diagnosticLog.TryWrite(
-                        "cpu-power",
-                        "Auto restore skipped: no trusted baseline is available for the current performance mode.");
-                }
-                else
-                {
-                    report = await CpuPowerLimitBroker.RestoreAsync(
-                        baseline,
-                        cancellationToken);
-                }
-            }
-            else
-            {
-                report = await CpuPowerLimitBroker.ApplyAsync(
-                    new CpuPowerLimit(
-                        watts,
-                        Math.Min(watts + 15, CpuPowerLimit.MaximumWatts),
-                        CpuPowerLimit.MinimumTimeSeconds,
-                        CpuPowerLimit.MaximumTimeSeconds),
-                    cancellationToken);
-            }
-
-            if (report is not null &&
-                report.Availability != CpuPowerLimitAvailability.Available)
+            if (!CpuPowerLimit.SupportsPerformanceMode(effectivePerformanceMode))
             {
                 throw new InvalidOperationException(
-                    report.Detail ?? AppStrings.Text("CpuPowerLimitUnavailable"));
+                    AppStrings.Text("CpuPowerLimitUnavailable"));
             }
 
-            if (report is not null)
-            {
-                applied++;
-            }
+            await CpuPowerLimitApplication.ApplyAsync(
+                effectivePerformanceMode,
+                cpuPower,
+                cancellationToken);
+            applied++;
         }
 
         return applied;

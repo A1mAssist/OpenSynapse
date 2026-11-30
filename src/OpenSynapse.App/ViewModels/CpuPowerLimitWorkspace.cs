@@ -3,29 +3,26 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Profiles;
-using OpenSynapse.Windows.Devices;
 
 namespace OpenSynapse.App.ViewModels;
 
 /// <summary>
-/// Intel RAPL package wall. The index is user intent; the register is only written from
-/// <see cref="ApplyCpuPowerLimitAsync"/>, never while a report refreshes the picker.
+/// CPU package wall editor. Numeric input is only intent; the hardware is
+/// written from <see cref="ApplyCpuPowerLimitAsync"/> after an explicit Apply.
 /// </summary>
-public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged
+public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLimitEditorTarget
 {
-    private static readonly double[] CpuPowerLimitPresets =
-        [0, 15, 25, 35, 45, 55, 65, 75, 85, 95];
-
     /// <summary>The component Razer ships with Synapse for AMD PPT control.</summary>
     internal const string AmdOverClockDownloadUri =
         "https://app-assets.razer.com/files/synapse/devices/common/blades/RazerAMDOverClockSetup-v1.0.4.0.exe";
 
     internal const string PawnIoDownloadUri =
-        "https://github.com/namazso/PawnIO.Setup/releases/latest";
+        "https://github.com/namazso/PawnIo.Setup/releases/latest";
 
     private CpuPowerLimitReport? _cpuPowerLimitReport;
-    private int _cpuPowerLimitIndex = -1;
-    private bool _isRefreshingCpuPowerLimit;
+    private double _pl1Watts;
+    private double _pl2Watts;
+    private bool _isAuto = true;
     private readonly Func<bool> _isBusy;
     private readonly Func<BladePerformanceMode?> _getPerformanceMode;
     private readonly Func<string, Func<Task>, CancellationToken, Action?, Task> _runOperation;
@@ -47,19 +44,45 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public IReadOnlyList<string> CpuPowerLimitOptions =>
-    [
-        AppStrings.Text("CpuPowerLimitAuto"),
-        .. CpuPowerLimitPresets.Skip(1).Select(watts => $"{watts:0} W"),
-    ];
-
-    public int CpuPowerLimitIndex
+    public double Pl1Watts
     {
-        get => _cpuPowerLimitIndex;
-        set => SetField(ref _cpuPowerLimitIndex, value);
+        get => _pl1Watts;
+        set
+        {
+            if (!SetField(ref _pl1Watts, value))
+            {
+                return;
+            }
+
+            if (_cpuPowerLimitReport?.SupportsSeparateLimits == false)
+            {
+                Pl2Watts = value;
+            }
+        }
     }
 
-    public string CpuPowerLimitText => _cpuPowerLimitReport switch
+    public double Pl2Watts
+    {
+        get => _pl2Watts;
+        set => SetField(ref _pl2Watts, value);
+    }
+
+    public bool IsAuto
+    {
+        get => _isAuto;
+        set
+        {
+            if (!SetField(ref _isAuto, value))
+            {
+                return;
+            }
+
+            OnPropertyChanged(nameof(CanEditNumbers));
+            OnPropertyChanged(nameof(CanEditPl2));
+        }
+    }
+
+    public string ReadbackText => _cpuPowerLimitReport switch
     {
         null => "--",
         { Availability: CpuPowerLimitAvailability.Available } report =>
@@ -83,33 +106,56 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged
             ? $" · {(value >= 0 ? "+" : "-")}{Math.Abs(value)} mV"
             : string.Empty;
 
-    public string CpuPowerLimitDetailText => _cpuPowerLimitReport switch
+    public string DetailText
     {
-        null => AppStrings.Text("CpuPowerLimitChecking"),
-        { IsLocked: true } => AppStrings.Text("CpuPowerLimitLocked"),
-        { Availability: CpuPowerLimitAvailability.Available, UsesDirectSmu: true } report =>
-            $"{AppStrings.FormatText("CpuPowerLimitCeiling", report.MaximumWatts)} · " +
-            AppStrings.Text("CpuPowerLimitDirectSmu"),
-        { Availability: CpuPowerLimitAvailability.Available } report =>
-            AppStrings.FormatText("CpuPowerLimitCeiling", report.MaximumWatts),
-        { Detail: { Length: > 0 } detail } => detail,
-        _ => string.Empty,
-    };
+        get
+        {
+            if (_cpuPowerLimitReport is not { } report)
+            {
+                return AppStrings.Text("CpuPowerLimitChecking");
+            }
 
-    public Visibility CpuPowerLimitDetailVisibility =>
-        CpuPowerLimitDetailText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (report.IsLocked)
+            {
+                return AppStrings.Text("CpuPowerLimitLocked");
+            }
 
-    public Visibility CpuPowerLimitAmdDownloadVisibility =>
+            if (report.Availability != CpuPowerLimitAvailability.Available)
+            {
+                return report.Detail ?? string.Empty;
+            }
+
+            var parts = new List<string>
+            {
+                AppStrings.FormatText("CpuPowerLimitCeiling", report.MaximumWatts),
+            };
+            if (!report.SupportsSeparateLimits)
+            {
+                parts.Add(AppStrings.Text("CpuPowerLimitSinglePpt"));
+            }
+
+            if (report.UsesDirectSmu)
+            {
+                parts.Add(AppStrings.Text("CpuPowerLimitDirectSmu"));
+            }
+
+            return string.Join(" · ", parts);
+        }
+    }
+
+    public string StatusText => string.Empty;
+
+    public Visibility AmdDownloadVisibility =>
         _cpuPowerLimitReport?.Availability == CpuPowerLimitAvailability.AmdDriverMissing
             ? Visibility.Visible
             : Visibility.Collapsed;
 
-    public Visibility CpuPowerLimitPawnIoInstallVisibility =>
+    public Visibility PawnIoInstallVisibility =>
         _cpuPowerLimitReport?.Availability == CpuPowerLimitAvailability.PawnIoMissing
             ? Visibility.Visible
             : Visibility.Collapsed;
 
-    public bool CanInstallCpuPowerLimitPawnIo =>
+    public bool CanInstallPawnIo =>
         !_isBusy() && _cpuPowerLimitReport?.Availability == CpuPowerLimitAvailability.PawnIoMissing;
 
     public bool CanSetCpuPowerLimit =>
@@ -121,19 +167,35 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged
             IsLocked: false,
         };
 
-    internal bool IsRefreshingCpuPowerLimit
-    {
-        get => _isRefreshingCpuPowerLimit;
-        private set => _isRefreshingCpuPowerLimit = value;
-    }
+    public bool CanEditNumbers => CanSetCpuPowerLimit && !IsAuto;
+
+    public bool CanEditPl2 =>
+        CanEditNumbers && _cpuPowerLimitReport?.SupportsSeparateLimits == true;
+
+    public bool CanApply => CanSetCpuPowerLimit;
+
+    public double MinimumWatts =>
+        _cpuPowerLimitReport?.MinimumWatts ?? CpuPowerLimit.MinimumWatts;
+
+    public double MaximumWatts =>
+        _cpuPowerLimitReport?.MaximumWatts ?? CpuPowerLimit.MaximumWatts;
+
+    public double StepWatts =>
+        _cpuPowerLimitReport?.StepWatts is > 0 and var step ? step : 0.1;
+
+    public CpuPowerLimitReport? CurrentReport => _cpuPowerLimitReport;
 
     private async Task RefreshCpuPowerLimitAsync(CancellationToken cancellationToken = default)
     {
         var mode = _getPerformanceMode();
+        var configured = CpuPowerLimitProfile.Read(_getProfileSettings());
         CpuPowerLimitReport report;
         try
         {
-            report = await CpuPowerLimitBroker.ReadAsync(cancellationToken);
+            report = await CpuPowerLimitApplication.ReadAsync(
+                mode,
+                captureBaseline: configured is null or { IsAuto: true },
+                cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -146,14 +208,10 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged
                 exception.Message);
         }
 
-        if (report.Availability == CpuPowerLimitAvailability.Available && mode == _getPerformanceMode())
+        if (mode == _getPerformanceMode())
         {
-            CpuPowerBaselineStore.ForMode(mode).Capture(
-                report,
-                allowCapture: mode is not null and not (BladePerformanceMode.Custom or BladePerformanceMode.Hyperboost));
+            PublishCpuPowerLimit(report);
         }
-
-        PublishCpuPowerLimit(report);
     }
 
     /// <summary>Startup path: a failed read must explain itself, not fault the window.</summary>
@@ -174,40 +232,38 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged
     [ProfileSetting("blade.cpu-power-limit", DeviceCategory.Laptop, powerScoped: true)]
     public async Task ApplyCpuPowerLimitAsync(CancellationToken cancellationToken = default)
     {
-        var requestedIndex = _cpuPowerLimitIndex;
         var mode = _getPerformanceMode();
-        if (requestedIndex < 0 || requestedIndex >= CpuPowerLimitPresets.Length ||
-            !CpuPowerLimit.SupportsPerformanceMode(mode) ||
-            _cpuPowerLimitReport is not { Availability: CpuPowerLimitAvailability.Available, IsLocked: false })
+        if (!CpuPowerLimit.SupportsPerformanceMode(mode) ||
+            _cpuPowerLimitReport is not
+            {
+                Availability: CpuPowerLimitAvailability.Available,
+                IsLocked: false,
+            })
         {
             return;
         }
 
         var target = _getProfileSettings();
-        var previousProfile = target.CpuPowerLimitWatts;
+        var previousIntent = CpuPowerLimitProfile.Read(target);
         var previousReport = _cpuPowerLimitReport;
+        var requested = IsAuto
+            ? new CpuPowerLimitProfileIntent(true, 0, 0)
+            : new CpuPowerLimitProfileIntent(false, Pl1Watts, Pl2Watts);
         await _runOperation(
             AppStrings.Text("CpuPowerLimitTitle"),
             async () =>
             {
-                await CpuPowerBaselineStore.CaptureHyperBoostAsync(mode, cancellationToken);
                 if (mode != _getPerformanceMode())
-                    throw new InvalidOperationException(AppStrings.Text("CpuPowerLimitUnavailable"));
-                var report = requestedIndex == 0
-                    ? await RestoreAutoCpuPowerLimitAsync(mode, cancellationToken)
-                    : await ApplyCpuPowerLimitPresetAsync(requestedIndex, cancellationToken);
-                if (report.Availability != CpuPowerLimitAvailability.Available)
                 {
-                    PublishCpuPowerLimit(report);
                     throw new InvalidOperationException(
-                        CpuPowerLimitDetailText is { Length: > 0 } reason
-                            ? reason
-                            : AppStrings.Text("CpuPowerLimitUnavailable"));
+                        AppStrings.Text("CpuPowerLimitUnavailable"));
                 }
 
-                target.CpuPowerLimitWatts = requestedIndex == 0
-                    ? 0
-                    : (int)CpuPowerLimitPresets[requestedIndex];
+                var result = await CpuPowerLimitApplication.ApplyAsync(
+                    mode,
+                    requested,
+                    cancellationToken);
+                CpuPowerLimitProfile.Write(target, requested);
                 try
                 {
                     if (!await _saveProfileAsync(cancellationToken))
@@ -218,160 +274,107 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged
                 }
                 catch
                 {
-                    target.CpuPowerLimitWatts = previousProfile;
-                    await RestorePowerReportAsync(previousReport);
+                    CpuPowerLimitProfile.Restore(target, previousIntent);
+                    await CpuPowerLimitApplication.RestoreReportBestEffortAsync(
+                        result.Previous,
+                        cancellationToken);
                     throw;
                 }
 
-                PublishCpuPowerLimit(report);
+                PublishCpuPowerLimit(result.Applied);
             },
             cancellationToken,
-            () => SetCpuPowerLimitIndex(previousProfile is int watts
-                ? Array.IndexOf(CpuPowerLimitPresets, (double)watts) : 0));
+            () => PublishEditorState(previousIntent, previousReport));
 
         // The report is published while RunDeviceOperationAsync still holds IsBusy, so the
-        // picker would stay disabled. Re-raise CanSet now that the operation has cleared it.
-        OnPropertyChanged(nameof(CanSetCpuPowerLimit));
-        OnPropertyChanged(nameof(CanInstallCpuPowerLimitPawnIo));
+        // editor would stay disabled. Re-raise the derived flags now that it has cleared.
+        NotifyBusyChanged();
     }
 
     /// <summary>
-    /// Firmware resets the wall during sleep and when the performance preset changes,
-    /// so write the chosen preset again. Auto (0) must not overwrite the firmware
-    /// default, and a failure here is background noise rather than a user-visible error.
+    /// Firmware resets the wall when the performance preset changes or the machine
+    /// resumes. Reapply the profile intent, or restore that mode's saved wall for Auto.
     /// </summary>
     internal async Task ReplayCpuPowerLimitAsync(
         CancellationToken cancellationToken = default)
     {
-        var configured = _getProfileSettings().CpuPowerLimitWatts;
-        var requestedIndex = configured is int watts && watts > 0
-            ? Array.IndexOf(CpuPowerLimitPresets, (double)watts)
-            : 0;
-        if (requestedIndex <= 0 || requestedIndex >= CpuPowerLimitPresets.Length)
-        {
-            return;
-        }
-
+        var intent = CpuPowerLimitProfile.Read(_getProfileSettings());
         var mode = _getPerformanceMode();
-        if (!CpuPowerLimit.SupportsPerformanceMode(mode))
+        if (intent is null || !CpuPowerLimit.SupportsPerformanceMode(mode))
         {
             return;
         }
 
         try
         {
-            await CpuPowerBaselineStore.CaptureHyperBoostAsync(mode, cancellationToken);
-            if (mode != _getPerformanceMode()) return;
-            var report = await ApplyCpuPowerLimitPresetAsync(requestedIndex, cancellationToken);
-            if (report.Availability == CpuPowerLimitAvailability.Available)
+            var result = await CpuPowerLimitApplication.ApplyAsync(
+                mode,
+                intent.Value,
+                cancellationToken);
+            if (mode == _getPerformanceMode())
             {
-                PublishCpuPowerLimit(report);
+                PublishCpuPowerLimit(result.Applied);
             }
         }
         catch (Exception)
         {
-        }
-    }
-
-    private static Task<CpuPowerLimitReport> ApplyCpuPowerLimitPresetAsync(
-        int index,
-        CancellationToken cancellationToken)
-    {
-        var pl1 = CpuPowerLimitPresets[index];
-        return CpuPowerLimitBroker.ApplyAsync(
-            new CpuPowerLimit(
-                pl1,
-                Math.Min(pl1 + 15, CpuPowerLimit.MaximumWatts),
-                CpuPowerLimit.MinimumTimeSeconds,
-                CpuPowerLimit.MaximumTimeSeconds),
-            cancellationToken);
-    }
-
-    private static Task<CpuPowerLimitReport> RestoreAutoCpuPowerLimitAsync(
-        BladePerformanceMode? mode,
-        CancellationToken cancellationToken) =>
-        CpuPowerBaselineStore.ForMode(mode).Current is { } baseline
-            ? CpuPowerLimitBroker.RestoreAsync(baseline, cancellationToken)
-            : Task.FromResult(CpuPowerLimitReport.Unavailable(
-                CpuPowerLimitAvailability.Failed,
-                "No trusted CPU power baseline is available for the current performance mode."));
-
-    private static async Task RestorePowerReportAsync(CpuPowerLimitReport? report)
-    {
-        if (report is not { Availability: CpuPowerLimitAvailability.Available })
-        {
-            return;
-        }
-
-        try
-        {
-            await CpuPowerLimitBroker.RestoreAsync(new CpuPowerLimit(
-                report.Pl1Watts, report.Pl2Watts,
-                CpuPowerLimit.MinimumTimeSeconds, CpuPowerLimit.MaximumTimeSeconds), CancellationToken.None);
-        }
-        catch
-        {
-            // The save failure is the error the caller must see.
+            // A mode switch or resume must not fault the window; the detail row still explains
+            // the last successful read and the next explicit Apply retries.
         }
     }
 
     private void PublishCpuPowerLimit(CpuPowerLimitReport report)
     {
         _cpuPowerLimitReport = report;
-        // The picker shows the profile's intent, not the live register: an EC preset
-        // such as Silent also reads 25 W but is not a user-selected 25 W override.
-        var index = -1;
-        if (report.Availability == CpuPowerLimitAvailability.Available)
+        var intent = CpuPowerLimitProfile.Read(_getProfileSettings());
+        PublishEditorState(intent, report);
+    }
+
+    private void PublishEditorState(
+        CpuPowerLimitProfileIntent? intent,
+        CpuPowerLimitReport? report)
+    {
+        if (report?.Availability == CpuPowerLimitAvailability.Available)
         {
-            var configured = _getProfileSettings().CpuPowerLimitWatts;
-            index = configured is int watts
-                ? Array.IndexOf(CpuPowerLimitPresets, (double)watts)
-                : 0;
+            IsAuto = intent?.IsAuto ?? true;
+            var pl1 = intent is { IsAuto: false } configured
+                ? configured.Pl1Watts
+                : report.Pl1Watts;
+            var pl2 = intent is { IsAuto: false } configured2
+                ? configured2.Pl2Watts
+                : report.Pl2Watts;
+            Pl1Watts = pl1;
+            Pl2Watts = report.SupportsSeparateLimits ? pl2 : pl1;
         }
-        SetCpuPowerLimitIndex(index);
+
         NotifyStateChanged();
     }
 
     internal void NotifyBusyChanged()
     {
         OnPropertyChanged(nameof(CanSetCpuPowerLimit));
-        OnPropertyChanged(nameof(CanInstallCpuPowerLimitPawnIo));
+        OnPropertyChanged(nameof(CanInstallPawnIo));
+        OnPropertyChanged(nameof(CanEditNumbers));
+        OnPropertyChanged(nameof(CanEditPl2));
+        OnPropertyChanged(nameof(CanApply));
     }
 
     internal void NotifyModeChanged()
     {
-        OnPropertyChanged(nameof(CanSetCpuPowerLimit));
-        if (_getPerformanceMode() is not null and not BladePerformanceMode.Custom)
+        NotifyBusyChanged();
+        if (_getPerformanceMode() is not null)
         {
             // The startup read can happen before the performance mode is known.
-            // HyperBoost captures into its own store; Custom keeps the legacy baseline.
             _ = RefreshCpuPowerLimitSafelyAsync();
         }
     }
 
-    /// <summary>
-    /// The notification must stay inside the flag: the binding pushes the new index into the
-    /// ComboBox, whose SelectionChanged would otherwise write the same value back (INV-06).
-    /// </summary>
-    private void SetCpuPowerLimitIndex(int index)
+    private bool SetField<T>(ref T field, T value, [CallerMemberName] string? name = null)
     {
-        IsRefreshingCpuPowerLimit = true;
-        try
-        {
-            _cpuPowerLimitIndex = index;
-            OnPropertyChanged(nameof(CpuPowerLimitIndex));
-        }
-        finally
-        {
-            IsRefreshingCpuPowerLimit = false;
-        }
-    }
-
-    private void SetField<T>(ref T field, T value, [CallerMemberName] string? name = null)
-    {
-        if (EqualityComparer<T>.Default.Equals(field, value)) return;
+        if (EqualityComparer<T>.Default.Equals(field, value)) return false;
         field = value;
         OnPropertyChanged(name);
+        return true;
     }
 
     private void OnPropertyChanged([CallerMemberName] string? name = null) =>

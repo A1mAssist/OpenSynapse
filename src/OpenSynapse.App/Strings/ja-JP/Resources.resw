@@ -2018,8 +2018,8 @@
   <data name="CpuCurvePawnIoMissing" xml:space="preserve"><value>Ryzen SMU パスには PawnIO が必要です。CPU 電力上限カードからダウンロード ページを開いてください。</value></data>
   <data name="CpuCurveModuleMissing" xml:space="preserve"><value>RyzenSMU.bin が見つかりません。アプリを再インストールしてください。</value></data>
   <data name="CpuCurveApplyFailed" xml:space="preserve"><value>書き込みに失敗しました。上のメッセージを参照してください。</value></data>
-  <data name="CpuPowerLimitDescription" xml:space="preserve"><value>CPU パッケージの電力上限（PL1/PL2）を制限します。カスタムまたは HyperBoost パフォーマンス モードで調整できます。</value></data>
-  <data name="CpuPowerLimitValue" xml:space="preserve"><value>PL1 {0:0} W · PL2 {1:0} W</value></data>
+  <data name="CpuPowerLimitDescription" xml:space="preserve"><value>CPU パッケージの電力上限（PL1/PL2）を制限します。すべてのパフォーマンス モードで編集でき、自動はそのモードのファームウェア上限に戻します。</value></data>
+  <data name="CpuPowerLimitValue" xml:space="preserve"><value>PL1 {0:0.###} W · PL2 {1:0.###} W</value></data>
   <data name="CpuPowerLimitAuto" xml:space="preserve"><value>自動（ファームウェア）</value></data>
   <data name="CpuPowerLimitPawnIoMissing" xml:space="preserve"><value>PawnIO がインストールされていません。PawnIO のダウンロードを選択してインストールし、OpenSynapse を再起動してください。</value></data>
   <data name="CpuPowerLimitModuleMissing" xml:space="preserve"><value>PawnIO モジュール ファイル（IntelMSR.bin / RyzenSMU.bin）が見つかりません。OpenSynapse を再インストールしてください。</value></data>
@@ -2027,11 +2027,21 @@
   <data name="CpuPowerLimitAmdDriverMissing" xml:space="preserve"><value>先に Razer AMD OverClock コンポーネント（AMD Ryzen Master ドライバーを含む）をインストールしてください。</value></data>
   <data name="CpuPowerLimitUnavailable" xml:space="preserve"><value>CPU 電力上限を読み取れませんでした。</value></data>
   <data name="CpuPowerLimitChecking" xml:space="preserve"><value>電力上限を読み取っています...</value></data>
-  <data name="CpuPowerLimitCeiling" xml:space="preserve"><value>上限 {0:0} W</value></data>
+  <data name="CpuPowerLimitCeiling" xml:space="preserve"><value>上限 {0:0.###} W</value></data>
   <data name="CpuPowerLimitDirectSmu" xml:space="preserve"><value>直接 SMU 書き込みは一部のファームウェアで無視される場合があります。確実に制御するには、Razer AMD OverClock コンポーネントをインストールしてください。</value></data>
   <data name="CpuPowerLimitAmdDownload" xml:space="preserve"><value>AMD コンポーネントをダウンロード</value></data>
   <data name="CpuPowerLimitPawnIoInstall" xml:space="preserve"><value>PawnIO をダウンロード</value></data>
   <data name="CpuPowerLimitLocked" xml:space="preserve"><value>ファームウェアが電力上限をロックしています。</value></data>
+  <data name="CpuPowerLimitPl1" xml:space="preserve"><value>PL1 持続電力</value></data>
+  <data name="CpuPowerLimitPl2" xml:space="preserve"><value>PL2 短時間電力</value></data>
+  <data name="CpuPowerLimitApply" xml:space="preserve"><value>適用</value></data>
+  <data name="CpuPowerLimitSinglePpt" xml:space="preserve"><value>この AMD バックエンドは単一の PPT 値のみを公開します。PL2 は PL1 に追従します。</value></data>
+  <data name="CpuPowerLimitInvalid" xml:space="preserve"><value>PL2 は PL1 以上で、両方とも {0:0.###}～{1:0.###} W の範囲内である必要があります。</value></data>
+  <data name="CpuPowerLimitAutoBaselineMissing" xml:space="preserve"><value>このパフォーマンス モードには信頼できるファームウェア基準値がありません。一度モードを切り替えてから、もう一度自動を試してください。</value></data>
+  <data name="CpuPowerLimitProfileInactive" xml:space="preserve"><value>このプロファイルに保存済みです。プロファイルを有効にすると適用されます。</value></data>
+  <data name="CpuPowerLimitProfileActive" xml:space="preserve"><value>現在のプロファイルを編集中です。適用すると CPU 電力上限がすぐに書き込まれます。</value></data>
+  <data name="CpuPowerLimitProfileSaved" xml:space="preserve"><value>保存して適用しました。</value></data>
+  <data name="CpuPowerLimitProfileOverridePriority" xml:space="preserve"><value>電源モードまたはデバイス層の上書きが優先されます。このプロファイル全体の値は保存されますが、上書きが存在する間は適用されません。</value></data>
   <data name="BladeFilterDriverTitle.Text" xml:space="preserve"><value>Fn キーの引き継ぎには Razer ドライバーが必要です</value></data>
   <data name="BladeFilterDriverDescription.Text" xml:space="preserve"><value>Fn ショートカットの引き継ぎには、Razer のキーボード フィルター ドライバーが必要です。このモデル用のパッケージをダウンロードし、管理者としてインストールしてから OpenSynapse を再起動してください。</value></data>
   <data name="BladeSensorPromptTitle.Text" xml:space="preserve"><value>CPU 温度には PawnIO が必要です</value></data>

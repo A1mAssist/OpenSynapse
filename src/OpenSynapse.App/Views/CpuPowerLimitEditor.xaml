@@ -1,0 +1,46 @@
+<UserControl
+    x:Class="OpenSynapse.App.Views.CpuPowerLimitEditor"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:OpenSynapse.App">
+  <Border Style="{StaticResource CardStyle}" Padding="16">
+    <StackPanel x:Name="EditorRoot" Spacing="10">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+        <StackPanel Spacing="4">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBlock local:Localized.Uid="CpuPowerLimitTitle" FontSize="19" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
+          </StackPanel>
+          <TextBlock local:Localized.Uid="CpuPowerLimitDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+        </StackPanel>
+        <TextBlock Grid.Column="1" Text="{Binding ReadbackText}" Foreground="{StaticResource MutedBrush}"
+                   TextWrapping="Wrap" TextAlignment="Right" MaxWidth="280" VerticalAlignment="Center" />
+      </Grid>
+      <ToggleSwitch local:Localized.Uid="CpuPowerLimitAuto" IsOn="{Binding IsAuto, Mode=TwoWay}"
+                    IsEnabled="{Binding CanApply}" OnContent="" OffContent="" MinWidth="44" />
+      <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
+        <NumberBox local:Localized.Uid="CpuPowerLimitPl1" Value="{Binding Pl1Watts, Mode=TwoWay}"
+                   Minimum="{Binding MinimumWatts}" Maximum="{Binding MaximumWatts}"
+                   SmallChange="{Binding StepWatts}" SpinButtonPlacementMode="Compact"
+                   IsEnabled="{Binding CanEditNumbers}" HorizontalAlignment="Stretch" />
+        <NumberBox Grid.Column="1" local:Localized.Uid="CpuPowerLimitPl2" Value="{Binding Pl2Watts, Mode=TwoWay}"
+                   Minimum="{Binding MinimumWatts}" Maximum="{Binding MaximumWatts}"
+                   SmallChange="{Binding StepWatts}" SpinButtonPlacementMode="Compact"
+                   IsEnabled="{Binding CanEditPl2}" HorizontalAlignment="Stretch" />
+      </Grid>
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <TextBlock Text="{Binding StatusText}" Foreground="{StaticResource MutedBrush}" FontSize="12"
+                   TextWrapping="Wrap" VerticalAlignment="Center" />
+        <Button Grid.Column="1" local:Localized.Uid="CpuPowerLimitApply" Click="ApplyClick"
+                IsEnabled="{Binding CanApply}" Style="{StaticResource RazerHidSaveButtonStyle}" />
+      </Grid>
+      <TextBlock Text="{Binding DetailText}" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button local:Localized.Uid="CpuPowerLimitAmdDownload" Click="DownloadAmdClick"
+                Visibility="{Binding AmdDownloadVisibility}" Style="{StaticResource RazerHidSaveButtonStyle}" />
+        <Button local:Localized.Uid="CpuPowerLimitPawnIoInstall" Click="InstallPawnIoClick"
+                Visibility="{Binding PawnIoInstallVisibility}" IsEnabled="{Binding CanInstallPawnIo}"
+                Style="{StaticResource RazerHidSaveButtonStyle}" />
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</UserControl>

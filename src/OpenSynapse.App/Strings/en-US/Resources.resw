@@ -2032,8 +2032,8 @@
   <data name="CpuCurvePawnIoMissing" xml:space="preserve"><value>PawnIO is required for the Ryzen SMU path. Open its download page from the CPU power wall card.</value></data>
   <data name="CpuCurveModuleMissing" xml:space="preserve"><value>RyzenSMU.bin is missing; reinstall the app.</value></data>
   <data name="CpuCurveApplyFailed" xml:space="preserve"><value>The write failed; see the message above.</value></data>
-  <data name="CpuPowerLimitDescription" xml:space="preserve"><value>Cap CPU package power (PL1/PL2). Adjustable in Custom or HyperBoost performance mode.</value></data>
-  <data name="CpuPowerLimitValue" xml:space="preserve"><value>PL1 {0:0} W · PL2 {1:0} W</value></data>
+  <data name="CpuPowerLimitDescription" xml:space="preserve"><value>Cap CPU package power (PL1/PL2). Editable in any performance mode; Auto restores that mode's firmware wall.</value></data>
+  <data name="CpuPowerLimitValue" xml:space="preserve"><value>PL1 {0:0.###} W · PL2 {1:0.###} W</value></data>
   <data name="CpuPowerLimitAuto" xml:space="preserve"><value>Automatic (firmware)</value></data>
   <data name="CpuPowerLimitPawnIoMissing" xml:space="preserve"><value>PawnIO is not installed. Choose Download PawnIO, install it, then restart OpenSynapse.</value></data>
   <data name="CpuPowerLimitModuleMissing" xml:space="preserve"><value>A PawnIO module file is missing (IntelMSR.bin / RyzenSMU.bin); redeploy OpenSynapse.</value></data>
@@ -2041,11 +2041,21 @@
   <data name="CpuPowerLimitAmdDriverMissing" xml:space="preserve"><value>Install the Razer AMD OverClock component (including the AMD Ryzen Master driver) first.</value></data>
   <data name="CpuPowerLimitUnavailable" xml:space="preserve"><value>The CPU power wall could not be read.</value></data>
   <data name="CpuPowerLimitChecking" xml:space="preserve"><value>Reading the power wall…</value></data>
-  <data name="CpuPowerLimitCeiling" xml:space="preserve"><value>Ceiling {0:0} W</value></data>
+  <data name="CpuPowerLimitCeiling" xml:space="preserve"><value>Ceiling {0:0.###} W</value></data>
   <data name="CpuPowerLimitDirectSmu" xml:space="preserve"><value>Direct SMU writes may be ignored by some firmware; install the Razer AMD OverClock component for reliable control.</value></data>
   <data name="CpuPowerLimitAmdDownload" xml:space="preserve"><value>Download AMD component</value></data>
   <data name="CpuPowerLimitPawnIoInstall" xml:space="preserve"><value>Download PawnIO</value></data>
   <data name="CpuPowerLimitLocked" xml:space="preserve"><value>The firmware has locked the power wall.</value></data>
+  <data name="CpuPowerLimitPl1" xml:space="preserve"><value>PL1 sustained power</value></data>
+  <data name="CpuPowerLimitPl2" xml:space="preserve"><value>PL2 short-term power</value></data>
+  <data name="CpuPowerLimitApply" xml:space="preserve"><value>Apply</value></data>
+  <data name="CpuPowerLimitSinglePpt" xml:space="preserve"><value>This AMD backend exposes one PPT value; PL2 follows PL1.</value></data>
+  <data name="CpuPowerLimitInvalid" xml:space="preserve"><value>PL2 must be at least PL1, and both must be between {0:0.###} and {1:0.###} W.</value></data>
+  <data name="CpuPowerLimitAutoBaselineMissing" xml:space="preserve"><value>No trusted firmware baseline exists for this performance mode. Switch performance modes once, then try Auto again.</value></data>
+  <data name="CpuPowerLimitProfileInactive" xml:space="preserve"><value>Saved to this profile; it applies when the profile becomes active.</value></data>
+  <data name="CpuPowerLimitProfileActive" xml:space="preserve"><value>Editing the active profile. Apply changes the CPU wall now.</value></data>
+  <data name="CpuPowerLimitProfileSaved" xml:space="preserve"><value>Saved and applied.</value></data>
+  <data name="CpuPowerLimitProfileOverridePriority" xml:space="preserve"><value>A power-source or device override has higher priority; this profile-wide value is saved but not applied while the override exists.</value></data>
   <data name="BladeFilterDriverTitle.Text" xml:space="preserve"><value>Fn key takeover needs the Razer driver</value></data>
   <data name="BladeFilterDriverDescription.Text" xml:space="preserve"><value>Fn shortcut takeover depends on Razer's keyboard filter driver. Download the package for this model, install it as administrator, then restart OpenSynapse.</value></data>
   <data name="BladeSensorPromptTitle.Text" xml:space="preserve"><value>CPU temperature needs PawnIO</value></data>

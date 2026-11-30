@@ -372,7 +372,12 @@ internal static partial class OpenSynapseServiceHost
                 case OpenSynapseServiceAction.RestoreCpuPowerLimit:
                     return WithPowerLimit(controller =>
                         request.Pl1Watts is { } pl1 && request.Pl2Watts is { } pl2
-                            ? controller.RestoreTo(pl1, pl2)
+                            ? controller.RestoreBaseline(new CpuPowerLimitBaseline(
+                                pl1,
+                                pl2,
+                                request.StapmWatts,
+                                request.SlowWatts,
+                                request.FastWatts))
                             : controller.RestoreFirmware());
 
                 case OpenSynapseServiceAction.CurveOptimizerStatus:

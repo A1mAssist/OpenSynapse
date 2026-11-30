@@ -127,6 +127,8 @@ public sealed partial class ProfileDefinition
         GpuCoreClockLimitMhz = source.GpuCoreClockLimitMhz,
         CpuCurveOffset = source.CpuCurveOffset,
         CpuPowerLimitWatts = source.CpuPowerLimitWatts,
+        CpuPowerLimitPl1Watts = source.CpuPowerLimitPl1Watts,
+        CpuPowerLimitPl2Watts = source.CpuPowerLimitPl2Watts,
         GpuMode = source.GpuMode,
     };
 

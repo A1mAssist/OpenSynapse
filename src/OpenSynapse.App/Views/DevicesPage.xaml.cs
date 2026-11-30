@@ -93,6 +93,7 @@ public sealed partial class DevicesPage : UserControl
 
     private async void DevicesPageLoaded(object sender, RoutedEventArgs e)
     {
+        CpuPowerEditor.Lifetime = Lifetime;
         if (DataContext is not MainViewModel viewModel)
         {
             return;

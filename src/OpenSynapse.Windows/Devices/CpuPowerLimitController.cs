@@ -334,7 +334,11 @@ public sealed class CpuPowerLimitController : ICpuPowerLimitController
             firmware.Pl1Watts,
             firmware.Pl2Watts,
             CpuPowerLimit.MaximumWatts,
-            CpuPowerLimit.IsLocked(register));
+            CpuPowerLimit.IsLocked(register),
+            SupportsSeparateLimits: true,
+            MinimumWatts: CpuPowerLimit.MinimumWatts,
+            StepWatts: _powerUnit,
+            Backend: CpuPowerLimitBackend.IntelRapl);
     }
 
     private static ulong ReadMsr(PawnIoExecute execute, IntPtr handle, uint msr)

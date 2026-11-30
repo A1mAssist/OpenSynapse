@@ -92,6 +92,22 @@ public sealed partial class ProfilesWorkspace
         return AppStrings.FormatText("ProfileSummaryLine", AppStrings.Text("ProfileScope_" + item.Scope),
             value is null ? label : $"{label}  {value}");
     }
+
+    private bool BrowsedHasCpuPowerOverrideAboveGlobal()
+    {
+        if (!_getProfile().Profiles.TryGetValue(BrowsedProfileName, out var profile))
+        {
+            return false;
+        }
+
+        return HasCpuPower(profile.PluggedIn.Blade) ||
+            HasCpuPower(profile.LowPowerAdapter.Blade) ||
+            HasCpuPower(profile.OnBattery.Blade) ||
+            profile.Devices.Values.Any(settings => HasCpuPower(settings.Blade));
+
+        static bool HasCpuPower(BladeProfileSettings? settings) =>
+            settings is not null && CpuPowerLimitProfile.Read(settings) is not null;
+    }
     public Visibility EmptyDetailsVisibility => Details.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     internal ProfileDocument Snapshot() => _getProfile().Clone();
 
@@ -115,6 +131,7 @@ public sealed partial class ProfilesWorkspace
         foreach (var property in new[] { nameof(BrowsedProfileName), nameof(BrowsedIsCurrent),
             nameof(CanActivateBrowsed), nameof(Details), nameof(EmptyDetailsVisibility), nameof(ApplicationStatus), nameof(SaveContext) })
             OnPropertyChanged(property);
+        CpuPowerEditor.Refresh();
     }
 
     internal void ApplicationQueued() => SetApplicationStatus("ProfileApplyQueued", InfoBarSeverity.Informational, true);

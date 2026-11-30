@@ -309,7 +309,7 @@ public sealed class VerifiedProfileApplier
                  profile.Blade.GpuMemoryClockOffsetMhz is not null ||
                  profile.Blade.GpuCoreClockLimitMhz is not null ||
                  profile.Blade.CpuCurveOffset is not null ||
-                 profile.Blade.CpuPowerLimitWatts is not null))
+                 CpuPowerLimitProfile.Read(profile.Blade) is not null))
             {
                 try
                 {

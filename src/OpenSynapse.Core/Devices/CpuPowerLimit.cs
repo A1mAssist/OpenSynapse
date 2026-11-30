@@ -15,6 +15,39 @@ public enum CpuPowerLimitAvailability
 }
 
 /// <summary>
+/// Identifies the transport behind a report. Intel and Razer both leave
+/// <see cref="CpuPowerLimitReport.UsesDirectSmu"/> false, so the UI needs this
+/// to explain which wall it is actually editing.
+/// </summary>
+public enum CpuPowerLimitBackend
+{
+    Unknown,
+    IntelRapl,
+    AmdSmu,
+    RazerAmdPpt,
+}
+
+/// <summary>
+/// The values needed to put one performance mode back where it was. The three
+/// optional fields carry the independent AMD SMU limits; other backends restore
+/// from the two package walls alone.
+/// </summary>
+public readonly record struct CpuPowerLimitBaseline(
+    double Pl1Watts,
+    double Pl2Watts,
+    double? StapmWatts = null,
+    double? SlowWatts = null,
+    double? FastWatts = null)
+{
+    public static CpuPowerLimitBaseline FromReport(CpuPowerLimitReport report) => new(
+        report.Pl1Watts,
+        report.Pl2Watts,
+        report.StapmWatts,
+        report.SlowWatts,
+        report.FastWatts);
+}
+
+/// <summary>
 /// The two RAPL walls and their time windows. Watt values are clamped by <see cref="Clamp"/>
 /// before encoding; time windows are carried for the explicit encoder and future UI.
 /// </summary>
@@ -31,7 +64,7 @@ public readonly record struct CpuPowerLimit(
     public const double MaximumTimeSeconds = 0.25;
 
     public static bool SupportsPerformanceMode(BladePerformanceMode? mode) =>
-        mode is BladePerformanceMode.Custom or BladePerformanceMode.Hyperboost;
+        mode is { } value && Enum.IsDefined(value);
 
     private const ulong WattsMask = 0x7FFFUL;
     private const ulong TimeMask = 0xFFUL;
@@ -153,7 +186,14 @@ public sealed record CpuPowerLimitReport(
     double MaximumWatts,
     bool IsLocked,
     bool UsesDirectSmu = false,
-    int? VoltageOffsetMillivolts = null)
+    int? VoltageOffsetMillivolts = null,
+    bool SupportsSeparateLimits = false,
+    double MinimumWatts = CpuPowerLimit.MinimumWatts,
+    double StepWatts = 0.001,
+    CpuPowerLimitBackend Backend = CpuPowerLimitBackend.Unknown,
+    double? StapmWatts = null,
+    double? SlowWatts = null,
+    double? FastWatts = null)
 {
     public static CpuPowerLimitReport Unavailable(
         CpuPowerLimitAvailability availability,
@@ -165,5 +205,7 @@ public sealed record CpuPowerLimitReport(
             0,
             0,
             CpuPowerLimit.MaximumWatts,
-            false);
+            false,
+            SupportsSeparateLimits: false,
+            Backend: CpuPowerLimitBackend.Unknown);
 }

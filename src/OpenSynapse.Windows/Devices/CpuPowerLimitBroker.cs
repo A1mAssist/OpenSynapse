@@ -54,12 +54,12 @@ public static class CpuPowerLimitBroker
     }
 
     public static async Task<CpuPowerLimitReport> RestoreAsync(
-        CpuPowerLimit? baseline = null,
+        CpuPowerLimitBaseline? baseline = null,
         CancellationToken cancellationToken = default)
     {
         var local = await RunLocalAsync(
                 controller => baseline is { } value
-                    ? controller.RestoreTo(value.Pl1Watts, value.Pl2Watts)
+                    ? controller.RestoreBaseline(value)
                     : controller.RestoreFirmware(),
                 cancellationToken)
             .ConfigureAwait(false);
@@ -75,8 +75,7 @@ public static class CpuPowerLimitBroker
 
         var served = await OpenSynapseServiceClient
             .TryRestoreCpuPowerLimitAsync(
-                baseline?.Pl1Watts,
-                baseline?.Pl2Watts,
+                baseline,
                 cancellationToken)
             .ConfigureAwait(false);
         return served ?? NoPrivilegedPath(local.Detail);

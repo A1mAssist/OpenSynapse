@@ -41,7 +41,10 @@ public sealed class BladeProfileSettings
     public int? GpuMemoryClockOffsetMhz { get; set; }
     public int? GpuCoreClockLimitMhz { get; set; }
     public int? CpuCurveOffset { get; set; }
+    // Legacy migration input. New writes use the two separate walls below.
     public int? CpuPowerLimitWatts { get; set; }
+    public double? CpuPowerLimitPl1Watts { get; set; }
+    public double? CpuPowerLimitPl2Watts { get; set; }
     // Legacy v3 migration input; machine-settings.json owns the live GPU mode.
     public BladeGpuMode? GpuMode { get; set; }
 
@@ -100,6 +103,20 @@ public sealed class BladeProfileSettings
         if (CpuPowerLimitWatts is not (null or 0 or (>= 8 and <= 100)))
         {
             throw new InvalidDataException("CpuPowerLimitWatts must be 0 or between 8 and 100.");
+        }
+        ValidateCpuPowerLimit(CpuPowerLimitPl1Watts, nameof(CpuPowerLimitPl1Watts));
+        ValidateCpuPowerLimit(CpuPowerLimitPl2Watts, nameof(CpuPowerLimitPl2Watts));
+    }
+
+    private static void ValidateCpuPowerLimit(double? watts, string name)
+    {
+        if (watts is not null &&
+            (!double.IsFinite(watts.Value) || watts.Value != 0 &&
+                (watts.Value < CpuPowerLimit.MinimumWatts ||
+                 watts.Value > CpuPowerLimit.MaximumWatts)))
+        {
+            throw new InvalidDataException(
+                $"{name} must be 0 or between {CpuPowerLimit.MinimumWatts} and {CpuPowerLimit.MaximumWatts}.");
         }
     }
 }
