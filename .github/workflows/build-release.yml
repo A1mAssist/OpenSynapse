@@ -44,6 +44,12 @@ jobs:
           "version=$version" >> $env:GITHUB_OUTPUT
           Write-Host "Building $version"
 
+      - name: Restore payload projects
+        shell: pwsh
+        run: |
+          dotnet restore src/OpenSynapse.App/OpenSynapse.App.csproj -p:Platform=x64 -r win-x64
+          dotnet restore src/OpenSynapse.ChromaBroker/OpenSynapse.ChromaBroker.csproj -p:Platform=x64 -r win-x64
+
       - name: Publish self-contained payload
         shell: pwsh
         run: |
@@ -51,6 +57,7 @@ jobs:
             -c Release `
             -r win-x64 `
             --self-contained true `
+            --no-restore `
             -p:Platform=x64 `
             -o artifacts/payload
 
@@ -126,7 +133,7 @@ jobs:
               if (-not $signature.SignerCertificate) {
                   throw "$file is not Authenticode-signed (status $($signature.Status))."
               }
-              if ($signature.SignerCertificate.Subject -notmatch 'SignPath Foundation') {
+              if ($signature.SignerCertificate.Subject -notmatch '(OpenSynapse \[OSS\]|SignPath Foundation)') {
                   throw "$file was signed by an unexpected certificate: $($signature.SignerCertificate.Subject)"
               }
           }
@@ -228,7 +235,7 @@ jobs:
               if (-not $signature.SignerCertificate) {
                   throw "$name is not Authenticode-signed (status $($signature.Status))."
               }
-              if ($signature.SignerCertificate.Subject -notmatch 'SignPath Foundation') {
+              if ($signature.SignerCertificate.Subject -notmatch '(OpenSynapse \[OSS\]|SignPath Foundation)') {
                   throw "$name was signed by an unexpected certificate: $($signature.SignerCertificate.Subject)"
               }
               Copy-Item -LiteralPath $path -Destination (Join-Path $final $name) -Force
@@ -259,7 +266,7 @@ jobs:
           }
           $nupkgSignature = Get-AuthenticodeSignature -LiteralPath $signedApp.FullName
           if (-not $nupkgSignature.SignerCertificate -or
-              $nupkgSignature.SignerCertificate.Subject -notmatch 'SignPath Foundation') {
+              $nupkgSignature.SignerCertificate.Subject -notmatch '(OpenSynapse \[OSS\]|SignPath Foundation)') {
               throw 'The nupkg contains an unsigned OpenSynapse.App.exe.'
           }
           Write-Host 'Verified the signed app inside the nupkg.'
