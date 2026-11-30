@@ -14,19 +14,23 @@ public sealed partial class FanWorkspace
         var profileName = document.ActiveProfileName;
         var previousOwner = _bladeFanControlFingerprint;
         var hadRunningControl = _bladeFanControlCompletion is { IsCompleted: false };
+        var saved = false;
         try
         {
+            // Save the user's curve before touching the EC; a transient hardware
+            // failure must not erase the curve from the next launch.
+            await edit.SaveAsync(_saveProfileAsync, cancellationToken,
+                active ? activeFailureMessage : AppStrings.Text("Text_CC12A6F5"));
+            saved = true;
             if (active)
             {
                 var applied = await ApplyProfileAsync(blade, power, cancellationToken);
                 if (applied.Error is not null) throw new InvalidOperationException(applied.Error);
             }
-            await edit.SaveAsync(_saveProfileAsync, cancellationToken,
-                active ? activeFailureMessage : AppStrings.Text("Text_CC12A6F5"));
         }
         catch (Exception failure)
         {
-            edit.Restore();
+            if (!saved) edit.Restore();
             _refreshBladePerformanceEditor();
             if (active)
             {

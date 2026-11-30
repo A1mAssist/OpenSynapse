@@ -647,8 +647,8 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
             _bladePerformanceCycleModes = [.. performanceModes];
         }
         _lighting().RaiseChromaVisibilityChanged();
+        _fan().RefreshBladeFanCurveEditor();
         NotifyStateChanged();
-        _fan().RaiseCurveStateChanged();
     }
 
     /// <summary>True when the exact model exposes the given performance mode.</summary>

@@ -266,11 +266,6 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
     /// <summary>Loads the resolved curve into the editor so the UI shows the configured tiers.</summary>
     public void RefreshBladeFanCurveEditor()
     {
-        if (_blade._bladeProductId == 0)
-        {
-            return;
-        }
-
         var blade = _deviceDescriptors().FirstOrDefault(device =>
             DeviceProtocolFamilies.IsBlade(device.ProtocolFamily));
         var resolved = blade is null
