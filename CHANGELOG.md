@@ -17,7 +17,7 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ### Changed
 
-- **About and updates**: add a Star link and move automatic-update controls into the About tab, so Settings no longer has a separate Updates tab.
+- **About and updates**: add Star and Gitee links and move automatic-update controls into the About tab, so Settings no longer has a separate Updates tab.
 - **Device settings**: group controls into capability-based tabs, with mouse DPI in its own tab, profile shortcuts under buttons, and Blade power controls under Power. Profile context stays visible when multiple profiles exist; a single-profile setup does not show the extra card.
 - **Audio and settings**: keep device audio and microphone controls separate from THX. Blade THX controls and About now open inside the main window. Settings are grouped into tabs, and Diagnostics prioritizes log export.
 - **Lighting Studio**: bring device scope next to Apply, distinguish preview playback from device output, and give the editing canvas more room with compact property and color controls.
@@ -26,6 +26,7 @@ All notable user-visible changes to OpenSynapse are documented here.
 ### Fixed
 
 - **Pairing action placement**: "Pair new device" now appears only when the wireless receiver itself is selected, instead of on the Blade and every other device page.
+- **Fan curve persistence**: save the curve before the hardware write, so a transient EC failure cannot discard it; load the stored curve as soon as the Blade model is detected instead of waiting for telemetry.
 - **Rule editor crash**: opening Add Rule or selecting a device no longer crashes on systems where `user32.dll` has no unsuffixed `GetWindowTextLength` export.
 - **Refresh-rate notice**: an unsupported saved rate now appears as a one-time warning and clears on the next readout instead of staying on the overview until a manual re-detect.
 - **Profile recovery**: a single out-of-range value now resets only its own section instead of quarantining every profile. Unreadable files are still preserved, and save or import validation errors are reported instead of crashing.
