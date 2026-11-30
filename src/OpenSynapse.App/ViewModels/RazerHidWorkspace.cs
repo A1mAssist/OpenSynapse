@@ -683,6 +683,15 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         _selectionCancellation?.Dispose();
         if (SelectedDevice is { } calibrationDevice)
             await calibrationDevice.CancelSurfaceCalibrationAsync().ConfigureAwait(false);
+        foreach (var session in _mouseHostSessions.Values)
+        {
+            try { await session.DisposeAsync().ConfigureAwait(false); }
+            catch (Exception exception)
+            {
+                _diagnosticLog.TryWrite("mouse-host-mapping", $"shutdown failed: {exception.Message}");
+            }
+        }
+        _mouseHostSessions.Clear();
         await _privateKeyRuntime.ResetAsync().ConfigureAwait(false);
         if (_deviceService is not null)
         {

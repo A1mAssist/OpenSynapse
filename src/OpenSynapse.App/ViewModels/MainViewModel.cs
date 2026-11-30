@@ -243,7 +243,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         RazerHid.MigrateKeypadMacroTriggersAsync = Macros.MigrateKeypadMacroTriggersAsync;
         if (razerHidDeviceService is not null)
         {
-            razerHidDeviceService.KeypadInput += Macros.HandleDeviceMappingInput;
+            razerHidDeviceService.HostMappingInput += Macros.HandleDeviceMappingInput;
         }
         Macros.SoftwareTriggerBinder = RazerHid.BindSoftwareMacroTriggerAsync;
         Macros.TriggerChanged += (_, _) => RazerHid.InvalidateMappings();

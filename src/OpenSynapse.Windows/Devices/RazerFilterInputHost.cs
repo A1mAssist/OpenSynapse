@@ -65,9 +65,10 @@ public sealed class RazerFilterInputHost : IAsyncDisposable
     {
         _driver = driver ?? throw new ArgumentNullException(nameof(driver));
         ArgumentNullException.ThrowIfNull(hooks);
-        _hooks = hooks.Count > 0
-            ? [.. hooks]
-            : throw new ArgumentException("At least one input hook is required.", nameof(hooks));
+        // A mouse endpoint has no keyboard hooks at all; only require one of the two sets.
+        _hooks = [.. hooks];
+        if (_hooks.Length == 0 && (mouseHooks is null || mouseHooks.Count == 0))
+            throw new ArgumentException("At least one input hook is required.", nameof(hooks));
         _eventHandler = eventHandler ?? throw new ArgumentNullException(nameof(eventHandler));
         _keyboardStateChanged = keyboardStateChanged;
         _mouseHooks = mouseHooks is null ? [] : [.. mouseHooks.Distinct()];

@@ -74,7 +74,7 @@ public sealed partial class MainViewModel
         await RazerHid.DisposeAsync().ConfigureAwait(true);
         if (RazerHid.DeviceService is { } hidService)
         {
-            hidService.KeypadInput -= Macros.HandleDeviceMappingInput;
+            hidService.HostMappingInput -= Macros.HandleDeviceMappingInput;
         }
         Macros.Dispose();
         _hue?.Dispose();

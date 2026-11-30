@@ -10,6 +10,7 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
     private readonly string _instanceId;
     public ushort ProductId { get; }
     private readonly IMacroInputSink _sink;
+    private readonly HostMappingRuntimeOptions _options;
     private readonly Action<MacroInput, bool, bool>? _inputCallback;
     private readonly Action<IReadOnlyCollection<MacroInput>>? _heldOutputsChanged;
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -27,25 +28,38 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
         Action<MacroInput, bool, bool>? inputCallback = null,
         Action<IReadOnlyCollection<MacroInput>>? heldOutputsChanged = null,
         ushort productId = RazerKeypadInputCatalog.ProductId)
+        : this(instanceId, sink, KeypadOptions(productId, instanceId), inputCallback, heldOutputsChanged, productId)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(instanceId);
         if (!RazerKeypadInputCatalog.UsesHostMapping(productId))
             throw new ArgumentOutOfRangeException(nameof(productId), productId, "This keypad uses a different mapping protocol.");
+    }
+
+    internal RazerKeypadMappingRuntime(
+        string instanceId,
+        IMacroInputSink sink,
+        HostMappingRuntimeOptions options,
+        Action<MacroInput, bool, bool>? inputCallback = null,
+        Action<IReadOnlyCollection<MacroInput>>? heldOutputsChanged = null,
+        ushort productId = 0)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(instanceId);
         ProductId = productId;
         _instanceId = instanceId;
         _sink = sink ?? throw new ArgumentNullException(nameof(sink));
+        _options = options ?? throw new ArgumentNullException(nameof(options));
         _inputCallback = inputCallback;
         _heldOutputsChanged = heldOutputsChanged;
+        if (options.Seed is { Count: > 0 } seed) _assignments = new(seed);
     }
 
     public bool IsHyperShiftHeld => _hyperShiftHeld;
 
     public RazerHidButtonAssignment GetAssignment(byte buttonId, byte mode = 0)
     {
-        RazerKeypadInputCatalog.ValidateInput(buttonId, mode, ProductId);
+        _options.ValidateButton(buttonId, mode);
         return _assignments.TryGetValue((buttonId, mode), out var assignment)
             ? Clone(assignment)
-            : RazerKeypadInputCatalog.GetDefaultAssignment(buttonId, mode, ProductId);
+            : _options.DefaultAssignment(buttonId, mode);
     }
 
     public async Task SetAssignmentAsync(
@@ -118,7 +132,7 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
         bool isDown,
         CancellationToken cancellationToken = default)
     {
-        RazerKeypadInputCatalog.ValidateInput(buttonId, 0, ProductId);
+        _options.ValidateButton(buttonId, 0);
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -132,7 +146,7 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
                 if (isDown)
                 {
                     await PressAsync(buttonId, cancellationToken).ConfigureAwait(false);
-                    if (RazerKeypadInputCatalog.IsWheelInput(buttonId, ProductId))
+                    if (_options.IsWheel(buttonId))
                     {
                         await ReleaseAsync(buttonId).ConfigureAwait(false);
                     }
@@ -206,13 +220,10 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
 
         var layer = _hyperShiftHeld;
         var assignment = GetAssignment(buttonId, layer ? (byte)1 : (byte)0);
-        var press = new Press(new MacroInput
-        {
-            Kind = MacroInputKind.RazerKey,
-            DeviceId = ProductId,
-            InstanceId = _instanceId,
-            RazerKeyCode = buttonId,
-        }, layer, assignment.FunctionId == RazerHidMappingFunctions.ModeButtonkey);
+        var press = new Press(
+            _options.Trigger(buttonId),
+            layer,
+            assignment.FunctionId == RazerHidMappingFunctions.ModeButtonkey);
         _pressed.Add(buttonId, press);
         if (press.HyperShift)
         {
@@ -386,7 +397,7 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(assignment);
         ArgumentNullException.ThrowIfNull(assignment.Data);
         var copy = Clone(assignment);
-        RazerKeypadInputCatalog.ValidateAssignment(copy, ProductId);
+        _options.ValidateAssignment(copy);
         return copy;
     }
 

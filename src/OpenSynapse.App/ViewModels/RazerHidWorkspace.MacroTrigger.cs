@@ -44,6 +44,7 @@ public sealed partial class RazerHidWorkspace
             await _privateKeyRuntime
                 .SyncAsync(wanted, cancellationToken)
                 .ConfigureAwait(true);
+            await SyncMouseHostMappingAsync(cancellationToken).ConfigureAwait(true);
         }
         catch (Exception exception) when (
             !cancellationToken.IsCancellationRequested &&

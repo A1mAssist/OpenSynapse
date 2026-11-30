@@ -11,7 +11,10 @@ public sealed partial class RazerHidDeviceService
     private readonly Dictionary<string, RazerKeypadMappingSession> _keypadSessions = new(StringComparer.OrdinalIgnoreCase);
     private bool _keypadStopped;
 
-    public event Action<MacroInput, bool, bool>? KeypadInput;
+    public event Action<MacroInput, bool, bool>? HostMappingInput;
+
+    internal void RaiseHostMappingInput(MacroInput input, bool isDown, bool layer) =>
+        HostMappingInput?.Invoke(input, isDown, layer);
     internal Func<RazerHidDeviceConnection, IReadOnlyList<ButtonMappingProfile>>? KeypadMappingProfileResolver { get; set; }
     internal Func<RazerHidDeviceConnection, IReadOnlyList<RazerHidButtonAssignment>, CancellationToken,
         Task<RazerKeypadMappingSession>>? KeypadSessionFactory { get; set; }
@@ -73,7 +76,7 @@ public sealed partial class RazerHidDeviceService
                 session = KeypadSessionFactory is { } factory
                     ? await factory(connection, assignments, cancellationToken).ConfigureAwait(false)
                     : await RazerKeypadMappingSession.StartAsync(connection, assignments,
-                        (input, down, layer) => KeypadInput?.Invoke(input, down, layer),
+                        (input, down, layer) => HostMappingInput?.Invoke(input, down, layer),
                         message => WriteDiagnostic(connection.Definition.ProductId, message), cancellationToken).ConfigureAwait(false);
                 _keypadSessions.Add(connection.InstanceId, session);
                 WriteDiagnostic(connection.Definition.ProductId, "device-scoped host mapping ready; hardware OBM is not used");
