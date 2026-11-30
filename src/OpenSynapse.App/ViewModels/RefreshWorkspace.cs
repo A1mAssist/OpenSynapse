@@ -22,7 +22,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
     private readonly IActiveApplicationProvider _activeApplicationProvider;
     private readonly LocalDiagnosticLog _diagnosticLog;
     private readonly IBladeLightingController? _bladeLightingController;
-    private readonly SemaphoreSlim _deviceOperationGate;
+    private readonly DeviceOperationGate _deviceOperationGate;
     private readonly Func<ProfileDocument> _getProfile;
     private readonly Action<ProfileDocument> _setProfile;
     private readonly Func<IReadOnlyList<DeviceDescriptor>> _deviceDescriptors;
@@ -91,7 +91,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         IActiveApplicationProvider activeApplicationProvider,
         LocalDiagnosticLog diagnosticLog,
         IBladeLightingController? bladeLightingController,
-        SemaphoreSlim deviceOperationGate,
+        DeviceOperationGate deviceOperationGate,
         Func<ProfileDocument> getProfile,
         Action<ProfileDocument> setProfile,
         Func<IReadOnlyList<DeviceDescriptor>> deviceDescriptors,

@@ -120,7 +120,7 @@ public partial class App
             Require(await edit() is not null && transport.Writes == writes,
                 "A stale queued edit wrote after the profile changed.");
 
-            var gate = (SemaphoreSlim)typeof(MainViewModel)
+            var gate = (DeviceOperationGate)typeof(MainViewModel)
                 .GetField("_deviceOperationGate", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(main)!;
             using var cancellation = new CancellationTokenSource();
             editingMouse.IdleTimeoutSeconds = 480;

@@ -115,7 +115,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
     private string? _operationStatusOverride;
     private int _disposed;
 
-    public RazerHidDeviceViewModel(
+    internal RazerHidDeviceViewModel(
         RazerHidDeviceService service,
         RazerHidDeviceConnection connection,
         Func<PowerSourceKind>? powerStateProvider = null,
@@ -133,7 +133,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         Func<ProfileDocument>? getProfileDocument = null,
         Action<string>? log = null,
         Func<Func<Task>, CancellationToken, Task>? lightingSettingsApplier = null,
-        SemaphoreSlim? profileOperationGate = null,
+        DeviceOperationGate? profileOperationGate = null,
         Func<RazerHidMappingViewModel?>? mappingFactory = null)
     {
         _service = service ?? throw new ArgumentNullException(nameof(service));

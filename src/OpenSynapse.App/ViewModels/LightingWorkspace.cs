@@ -25,7 +25,7 @@ public sealed partial class LightingWorkspace : INotifyPropertyChanged
     private readonly Func<BladeLightingDialect> _lightingDialect;
     private readonly Action<bool> _setDisplayAvailable;
     private readonly Func<bool> _isDisplayAvailable;
-    private readonly SemaphoreSlim _deviceOperationGate;
+    private readonly DeviceOperationGate _deviceOperationGate;
     private readonly Action _requestDeviceRefresh;
     private readonly Action<string> _setDeviceOperationError;
     private readonly Func<Task<string?>> _stopFanForSuspend;
@@ -50,7 +50,7 @@ public sealed partial class LightingWorkspace : INotifyPropertyChanged
         Func<BladeLightingDialect> lightingDialect,
         Action<bool> setDisplayAvailable,
         Func<bool> isDisplayAvailable,
-        SemaphoreSlim deviceOperationGate,
+        DeviceOperationGate deviceOperationGate,
         Action requestDeviceRefresh,
         Action<string> setDeviceOperationError,
         Func<Task<string?>> stopFanForSuspend,

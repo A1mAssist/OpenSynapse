@@ -5,7 +5,7 @@ namespace OpenSynapse.App.ViewModels;
 public sealed partial class RazerHidDeviceViewModel
 {
     private RazerHidDpiStages? _confirmedMouseDpiStages;
-    private readonly SemaphoreSlim? _profileOperationGate;
+    private readonly DeviceOperationGate? _profileOperationGate;
 
     internal Func<Task<string?>>? PreparePollingAutoApply(CancellationToken token) =>
         PrepareMouseApply(SelectedPollingRate, _basicState?.PollingRate,

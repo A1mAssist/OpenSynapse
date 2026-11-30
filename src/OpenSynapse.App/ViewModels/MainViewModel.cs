@@ -30,7 +30,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     private HashSet<int>? _internalDisplayRefreshRateCycleHertz;
     private IReadOnlyList<BladePerformanceMode>? _legacyPerformanceCycleModes;
     private IReadOnlyList<int>? _legacyRefreshRateCycleHertz;
-    private readonly SemaphoreSlim _deviceOperationGate = new(1, 1);
+    private readonly DeviceOperationGate _deviceOperationGate = new();
     private ProfileDocument _profile = ProfileDocument.CreateDefault();
     private MachineSettings _machineSettings = new();
     private string _deviceTelemetryTimeText = AppStrings.Text("Text_CF8B06AA");

@@ -26,7 +26,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
     private readonly Func<ProfileDocument> _getProfile;
     private readonly Func<ProfileDefinition> _getActiveProfile;
     private readonly Func<CancellationToken, Task<bool>> _saveProfileAsync;
-    private readonly SemaphoreSlim? _profileOperationGate;
+    private readonly DeviceOperationGate? _profileOperationGate;
     private readonly LocalDiagnosticLog _diagnosticLog;
     private readonly Func<bool> _chromaIntegrationEnabled;
     private readonly Func<IReadOnlyList<MacroDefinition>> _localMacros;
@@ -52,7 +52,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
     private RazerHidDeviceViewModel? _selectedDevice;
     private RazerHidKrakenViewModel? _selectedKraken;
 
-    public RazerHidWorkspace(
+    internal RazerHidWorkspace(
         RazerHidDeviceService? deviceService,
         RazerHidSpecialLightingService? specialLightingService,
         Func<PowerSourceKind> currentPowerSource,
@@ -71,7 +71,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         Action refreshDeviceOverview,
         Action<string> setDeviceOperationError,
         DispatcherQueue? dispatcherQueue,
-        SemaphoreSlim? profileOperationGate = null)
+        DeviceOperationGate? profileOperationGate = null)
     {
         _deviceService = deviceService;
         _specialLightingService = specialLightingService;

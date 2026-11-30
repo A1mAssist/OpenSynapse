@@ -28,7 +28,7 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
     private readonly Func<IReadOnlyList<int>?> _legacyRefreshRateCycleHertz;
     private readonly WindowsStartupManager? _startupManager;
     private readonly string? _executablePath;
-    private readonly SemaphoreSlim _deviceOperationGate;
+    private readonly DeviceOperationGate _deviceOperationGate;
     private readonly Action<bool> _setBusy;
     private readonly Action<string> _setDeviceOperationError;
     private readonly Action<string> _reportApplicationError;
@@ -43,7 +43,7 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
     private bool _isStartupEnabled;
     private bool _isSilentStartupEnabled;
 
-    public ProfilesWorkspace(
+    internal ProfilesWorkspace(
         ProfileStore profileStore,
         Func<ProfileDocument> getProfile,
         Action<ProfileDocument> setProfile,
@@ -57,7 +57,7 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
         Func<IReadOnlyList<int>?> legacyRefreshRateCycleHertz,
         WindowsStartupManager? startupManager,
         string? executablePath,
-        SemaphoreSlim deviceOperationGate,
+        DeviceOperationGate deviceOperationGate,
         Action<bool> setBusy,
         Action<string> setDeviceOperationError,
         Action<string> reportApplicationError,
