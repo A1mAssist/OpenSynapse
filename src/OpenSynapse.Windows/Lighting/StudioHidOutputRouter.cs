@@ -304,12 +304,27 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
                     output.ClockStarted = true;
                 }
                 var colors = await output.Source.RenderAsync(elapsed, cancellationToken).ConfigureAwait(false);
-                var frame = new RazerHidColor[colors.Count];
-                for (var index = 0; index < frame.Length; index++)
+                var frameBuffer = output.FrameBuffer;
+                if (frameBuffer is null || frameBuffer.Length != colors.Count)
+                {
+                    output.FrameBuffer = frameBuffer = new RazerHidColor[colors.Count];
+                }
+                for (var index = 0; index < frameBuffer.Length; index++)
                 {
                     var color = colors[index];
-                    frame[index] = new RazerHidColor(color.Red, color.Green, color.Blue);
+                    frameBuffer[index] = new RazerHidColor(color.Red, color.Green, color.Blue);
                 }
+                // The queue already keeps one in-flight and one latest frame. Skip identical
+                // work before it is queued; the keepalive still re-sends a static frame.
+                if (output.Frame is { } previous &&
+                    previous.AsSpan().SequenceEqual(frameBuffer) &&
+                    Environment.TickCount64 - output.LastWriteTimestamp < KeepAliveIntervalMilliseconds)
+                {
+                    continue;
+                }
+                // The queue worker can run after this loop iterates again, so hand it an
+                // owned frame while the render buffer is reused for the next tick.
+                var frame = frameBuffer.ToArray();
 
                 var currentOutput = output;
                 writes.Add(output.Queue!.Publish(async token =>
@@ -568,6 +583,7 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
         internal StudioLedLayout? Layout { get; }
         internal RazerHidDeviceConnection? Connection { get; set; }
         internal RazerHidColor[]? Frame { get; set; }
+        internal RazerHidColor[]? FrameBuffer { get; set; }
         internal long LastWriteTimestamp { get; set; }
         internal long LayersVersion { get; set; } = -1;
         internal long WorldGeneration { get; set; } = -1;

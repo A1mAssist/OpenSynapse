@@ -327,71 +327,83 @@ public sealed partial class LightingStudioViewModel
         {
             // Razer's Studio engine and its native effects tick at 25 fps. The
             // matrix HID endpoints cannot sustain the old 60 fps pump.
-            using var timer = new PeriodicTimer(
-                TimeSpan.FromSeconds(1d / StudioEffectRenderer.NativeFramesPerSecond));
-            // A fullscreen game can hold a HID endpoint long enough to fail a write. One
-            // failed route must skip that frame only: ending the pump leaves every device
-            // dark until the user re-applies.
-            (string Name, Func<TimeSpan, CancellationToken, Task>? Apply)[] routes =
+            var frameInterval = TimeSpan.FromSeconds(1d / StudioEffectRenderer.NativeFramesPerSecond);
+            // A Chroma Static write reads and writes back, and the router already spaces
+            // writes 200 ms apart. Pumping it at 25 fps only queues work that is dropped
+            // while it holds the shared feature endpoint.
+            var chromaInterval = TimeSpan.FromMilliseconds(250);
+            // Each route owns its own cadence; a slow endpoint can no longer delay HID.
+            (string Name, TimeSpan Interval, Func<TimeSpan, CancellationToken, Task>? Apply)[] routes =
             [
-                ("hid", _hidRouter is null ? null : (elapsed, ct) => _hidRouter.ApplyAsync(elapsed, ct, waitForWrites: false)),
-                ("argb", _argbRouter is null ? null : (elapsed, ct) => _argbRouter.ApplyAsync(elapsed, ct)),
-                ("headset", _headsetRouter is null
+                ("hid", frameInterval,
+                    _hidRouter is null ? null : (elapsed, ct) => _hidRouter.ApplyAsync(elapsed, ct, waitForWrites: false)),
+                ("argb", frameInterval,
+                    _argbRouter is null ? null : (elapsed, ct) => _argbRouter.ApplyAsync(elapsed, ct)),
+                ("headset", frameInterval, _headsetRouter is null
                     ? null
                     : (elapsed, ct) => _headsetRouter.ApplyAsync(elapsed, ct)),
-                ("chroma", _chromaRouter is null
+                ("chroma", chromaInterval, _chromaRouter is null
                     ? null
                     : (elapsed, ct) => _chromaRouter.ApplyAsync(elapsed, ct)),
             ];
-            static void LogFrame(long frameStart, long[] routeTicks)
+            var loops = new List<Task>(routes.Length);
+            foreach (var route in routes)
             {
-                var total = System.Diagnostics.Stopwatch.GetElapsedTime(frameStart).TotalMilliseconds;
-                if (total <= 80) return;
-                var spread = routeTicks.Length == 0
-                    ? 0
-                    : (routeTicks.Max() - routeTicks.Min()) * 1000d /
-                        System.Diagnostics.Stopwatch.Frequency;
-                System.Diagnostics.Debug.WriteLine(
-                    $"studio output frame {total:F0} ms, route spread {spread:F0} ms");
+                if (route.Apply is not null) loops.Add(RunOutputRouteAsync(route, token));
             }
-
-            try
-            {
-                // Every route starts at the same logical instant; otherwise each
-                // clock's first _startedAt differs by the time the earlier writes took.
-                foreach (var route in routes)
-                {
-                    await _outputUpdateGate.WaitAsync(token).ConfigureAwait(false);
-                    try { await ApplyRouteAsync(route, TimeSpan.Zero, token).ConfigureAwait(false); }
-                    finally { _outputUpdateGate.Release(); }
-                }
-
-                while (await timer.WaitForNextTickAsync(token).ConfigureAwait(false))
-                {
-                    await _outputUpdateGate.WaitAsync(token).ConfigureAwait(false);
-                    try
-                    {
-                        var elapsed = _outputClock.Elapsed;
-                        var frameStart = System.Diagnostics.Stopwatch.GetTimestamp();
-                        var routeTicks = new long[routes.Length];
-                        for (var index = 0; index < routes.Length; index++)
-                        {
-                            if (await ApplyRouteAsync(routes[index], elapsed, token).ConfigureAwait(false))
-                            {
-                                routeTicks[index] = System.Diagnostics.Stopwatch.GetTimestamp();
-                            }
-                        }
-                        LogFrame(frameStart, routeTicks.Where(tick => tick != 0).ToArray());
-                    }
-                    finally { _outputUpdateGate.Release(); }
-                }
-            }
-            catch (OperationCanceledException)
-            {
-            }
+            await Task.WhenAll(loops).ConfigureAwait(false);
         }, token);
     }
 
+    private async Task RunOutputRouteAsync(
+        (string Name, TimeSpan Interval, Func<TimeSpan, CancellationToken, Task>? Apply) route,
+        CancellationToken cancellationToken)
+    {
+        System.Diagnostics.Debug.Assert(route.Interval > TimeSpan.Zero);
+        using var timer = new PeriodicTimer(route.Interval);
+        var failures = 0;
+        try
+        {
+            do
+            {
+                var elapsed = _outputClock.Elapsed;
+                var started = System.Diagnostics.Stopwatch.GetTimestamp();
+                try
+                {
+                    await ApplyRouteAsync(
+                        (route.Name, route.Apply), elapsed, cancellationToken).ConfigureAwait(false);
+                    failures = 0;
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception exception)
+                {
+                    // A defect in one route must not stop the other devices. Expected
+                    // device failures are already handled inside ApplyRouteAsync.
+                    if (failures++ == 0)
+                    {
+                        System.Diagnostics.Debug.WriteLine(
+                            $"studio {route.Name} route failed: {exception.GetType().Name}: {exception.Message}");
+                    }
+                }
+
+                var total = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+                if (total > route.Interval.TotalMilliseconds * 2 && failures == 0)
+                {
+                    System.Diagnostics.Debug.WriteLine(
+                        $"studio {route.Name} route took {total:F0} ms; newer frames will be dropped");
+                }
+            }
+            while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false));
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+    }
+
+    [NotProfileScoped]
     private static async Task<bool> ApplyRouteAsync(
         (string Name, Func<TimeSpan, CancellationToken, Task>? Apply) route,
         TimeSpan elapsed,

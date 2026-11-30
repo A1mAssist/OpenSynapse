@@ -4,6 +4,82 @@ namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class MainViewModel
 {
+    private const int MaxBatteryPrimeFailures = 5;
+    private static readonly TimeSpan BatteryPrimeBaseDelay = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan BatteryPrimeMaxDelay = TimeSpan.FromMinutes(10);
+    private readonly Dictionary<string, BatteryPrimeState> _batteryPrimeStates =
+        new(StringComparer.OrdinalIgnoreCase);
+    private string? _lastBatteryPrimeSuccess;
+
+    private sealed class BatteryPrimeState
+    {
+        internal int Failures { get; set; }
+        internal long NextAttemptTicks { get; set; }
+        internal bool Stopped { get; set; }
+    }
+
+    /// <summary>Set by the shell so battery retries can differ while the window is hidden.</summary>
+    internal volatile bool MainWindowVisible;
+
+    private bool ShouldAttemptBatteryPrime(string key, bool hidden)
+    {
+        lock (_batteryPrimeStates)
+        {
+            // Hidden: keep the strip fresh by retrying only the device that last
+            // answered. A cold start has no such device, so let the first pass run.
+            if (hidden && _lastBatteryPrimeSuccess is { } last &&
+                !StringComparer.OrdinalIgnoreCase.Equals(last, key))
+            {
+                return false;
+            }
+            return !_batteryPrimeStates.TryGetValue(key, out var state) ||
+                (!state.Stopped && Environment.TickCount64 >= state.NextAttemptTicks);
+        }
+    }
+
+    private void RecordBatteryPrime(string key, bool success)
+    {
+        lock (_batteryPrimeStates)
+        {
+            if (success)
+            {
+                _batteryPrimeStates.Remove(key);
+                _lastBatteryPrimeSuccess = key;
+                return;
+            }
+
+            if (!_batteryPrimeStates.TryGetValue(key, out var state))
+                _batteryPrimeStates[key] = state = new BatteryPrimeState();
+            if (StringComparer.OrdinalIgnoreCase.Equals(_lastBatteryPrimeSuccess, key))
+                _lastBatteryPrimeSuccess = null;
+            state.Failures++;
+            if (state.Failures >= MaxBatteryPrimeFailures)
+            {
+                state.Stopped = true;
+                state.NextAttemptTicks = long.MaxValue;
+                return;
+            }
+
+            var delay = Math.Min(
+                BatteryPrimeMaxDelay.TotalMilliseconds,
+                BatteryPrimeBaseDelay.TotalMilliseconds * Math.Pow(2, state.Failures - 1));
+            System.Diagnostics.Debug.Assert(
+                delay >= BatteryPrimeBaseDelay.TotalMilliseconds &&
+                delay <= BatteryPrimeMaxDelay.TotalMilliseconds);
+            state.NextAttemptTicks = Environment.TickCount64 + (long)delay;
+        }
+    }
+
+    /// <summary>A newly enumerated device is a new retry opportunity.</summary>
+    internal void ResetBatteryPrimeBackoff()
+    {
+        lock (_batteryPrimeStates)
+        {
+            _batteryPrimeStates.Clear();
+            _lastBatteryPrimeSuccess = null;
+        }
+    }
+
     private async Task PrimeBleBatteriesAsync(CancellationToken cancellationToken)
     {
         if (SelectedBle?.IsBusy == true)
@@ -29,12 +105,17 @@ public sealed partial class MainViewModel
                 return;
             }
 
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(TimeSpan.FromSeconds(3));
+            var key = $"ble:{row.Device.Id}";
+            if (!ShouldAttemptBatteryPrime(key, !MainWindowVisible)) continue;
+            var success = false;
             try
             {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeout.CancelAfter(TimeSpan.FromSeconds(3));
                 using var service = await RazerBleDeviceService.OpenAsync(row.Device, null, timeout.Token);
-                row.SetBatteryPercent(await service.TryReadBatteryPercentAsync(timeout.Token));
+                var percent = await service.TryReadBatteryPercentAsync(timeout.Token);
+                row.SetBatteryPercent(percent);
+                success = percent is not null;
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
@@ -43,6 +124,10 @@ public sealed partial class MainViewModel
             catch (Exception exception) when (IsExpectedRuntimeException(exception) || exception is TimeoutException)
             {
                 _diagnosticLog.TryWrite("ble", $"battery prime failed for {row.Device.Id}: {exception.Message}");
+            }
+            finally
+            {
+                if (!cancellationToken.IsCancellationRequested) RecordBatteryPrime(key, success);
             }
         }
     }
@@ -67,13 +152,18 @@ public sealed partial class MainViewModel
                 return;
             }
 
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(TimeSpan.FromSeconds(3));
+            var key = $"awble:{row.Device.Id}";
+            if (!ShouldAttemptBatteryPrime(key, !MainWindowVisible)) continue;
+            var success = false;
             try
             {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeout.CancelAfter(TimeSpan.FromSeconds(3));
                 using var service = await RazerAwBleHeadsetService.ConnectAsync(
                     row.Device.Id, null, timeout.Token);
-                row.SetBatteryPercent((await service.ReadBatteryAsync(timeout.Token)).HeadsetPercent);
+                var percent = (await service.ReadBatteryAsync(timeout.Token)).HeadsetPercent;
+                row.SetBatteryPercent(percent);
+                success = percent is not null;
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
@@ -81,6 +171,10 @@ public sealed partial class MainViewModel
             catch (Exception exception) when (IsExpectedRuntimeException(exception) || exception is TimeoutException)
             {
                 _diagnosticLog.TryWrite("aw-ble", $"battery prime failed for {row.Device.Id}: {exception.Message}");
+            }
+            finally
+            {
+                if (!cancellationToken.IsCancellationRequested) RecordBatteryPrime(key, success);
             }
         }
     }
@@ -107,13 +201,18 @@ public sealed partial class MainViewModel
                 return;
             }
 
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(TimeSpan.FromSeconds(5));
+            var key = $"apble:{row.Device.Id}";
+            if (!ShouldAttemptBatteryPrime(key, !MainWindowVisible)) continue;
+            var success = false;
             try
             {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeout.CancelAfter(TimeSpan.FromSeconds(5));
                 using var service = await RazerApBleHeadsetService.ConnectAsync(
                     row.Device.Id, null, timeout.Token);
-                row.SetBatteryPercent((await service.ReadBatteryAsync(timeout.Token)).Percent);
+                var percent = (await service.ReadBatteryAsync(timeout.Token)).Percent;
+                row.SetBatteryPercent(percent);
+                success = true;
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
@@ -121,6 +220,10 @@ public sealed partial class MainViewModel
             catch (Exception exception) when (IsExpectedRuntimeException(exception) || exception is TimeoutException)
             {
                 _diagnosticLog.TryWrite("ap-ble", $"battery prime failed for {row.Device.Id}: {exception.Message}");
+            }
+            finally
+            {
+                if (!cancellationToken.IsCancellationRequested) RecordBatteryPrime(key, success);
             }
         }
     }

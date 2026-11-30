@@ -25,6 +25,9 @@ internal sealed class RazerHidChromaFrameSink
         new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, byte> _baselineAttempted = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, DeviceLightingFrameQueue> _frameQueues = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, RazerHidColor[]> _frameBuffers = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<RazerHidDeviceConnection> _targets = [];
+    private readonly HashSet<string> _targetIds = new(StringComparer.OrdinalIgnoreCase);
     private long _sessionVersion;
     private volatile bool _restoring;
 
@@ -107,32 +110,52 @@ internal sealed class RazerHidChromaFrameSink
             {
                 return false;
             }
-            var targets = _connections()
-                .Where(connection => connection.IsReady &&
+            _targets.Clear();
+            foreach (var connection in _connections())
+            {
+                if (connection.IsReady &&
                     connection.Definition.MatrixDimensions is not null &&
                     connection.Capabilities.Contains(RazerHidBackendCapability.MatrixFrameWrite) &&
                     _lightingEnabled(connection) &&
                     _chromaOverrideEnabled(connection))
-                .ToArray();
-            var targetIds = targets
-                .Select(target => target.InstanceId)
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                {
+                    _targets.Add(connection);
+                }
+            }
+            _targetIds.Clear();
+            foreach (var target in _targets) _targetIds.Add(target.InstanceId);
             foreach (var staleId in _frameQueues.Keys
-                         .Where(id => !targetIds.Contains(id))
+                         .Where(id => !_targetIds.Contains(id))
                          .ToArray())
             {
                 await _frameQueues[staleId].StopAsync().ConfigureAwait(false);
                 _frameQueues.Remove(staleId);
+                _frameBuffers.Remove(staleId);
                 _lastFrames.TryRemove(staleId, out _);
                 _customEffectPrepared.TryRemove(staleId, out _);
                 SetOutputError(staleId, null);
             }
-            foreach (var target in targets.Where(connection => category is null || connection.Definition.Category == category))
+            foreach (var target in _targets.Where(connection => category is null || connection.Definition.Category == category))
             {
                 var dimensions = target.Definition.MatrixDimensions!;
-                var frame = Resize(sourceFrame, sourceRows, sourceColumns, dimensions.Rows, dimensions.Columns)
-                    .Select(color => new RazerHidColor(color.Red, color.Green, color.Blue))
-                    .ToArray();
+                var frameLength = dimensions.Rows * dimensions.Columns;
+                if (!_frameBuffers.TryGetValue(target.InstanceId, out var buffer) || buffer is null ||
+                    buffer.Length != frameLength)
+                {
+                    _frameBuffers[target.InstanceId] = buffer = new RazerHidColor[frameLength];
+                }
+                ResizeInto(sourceFrame, sourceRows, sourceColumns,
+                    dimensions.Rows, dimensions.Columns, buffer);
+                if (_lastFrames.TryGetValue(target.InstanceId, out var previous) &&
+                    previous.Connection.IsSameEndpoint(target) &&
+                    previous.Frame.AsSpan().SequenceEqual(buffer) &&
+                    Environment.TickCount64 - previous.Timestamp < 1500)
+                {
+                    continue;
+                }
+                // The queue worker can run after the next tick replaces the render
+                // buffer, so the queued frame stays an owned snapshot.
+                var frame = buffer.ToArray();
 
                 if (!_frameQueues.TryGetValue(target.InstanceId, out var queue))
                 {
@@ -229,6 +252,7 @@ internal sealed class RazerHidChromaFrameSink
             foreach (var id in _outputErrors.Keys) SetOutputError(id, null);
             _lastFrames.Clear();
             _customEffectPrepared.Clear();
+            _frameBuffers.Clear();
             _baselines.Clear();
             _baselineAttempted.Clear();
             _restoring = false;
@@ -240,14 +264,14 @@ internal sealed class RazerHidChromaFrameSink
         RazerHidDeviceConnection Connection,
         RazerHidColor[] Frame, long Timestamp);
 
-    private static IReadOnlyList<RazerRgb> Resize(
+    private static void ResizeInto(
         IReadOnlyList<RazerRgb> source,
         int sourceRows,
         int sourceColumns,
         int rows,
-        int columns)
+        int columns,
+        RazerHidColor[] destination)
     {
-        var result = new RazerRgb[rows * columns];
         for (var row = 0; row < rows; row++)
         {
             var sourceRow = rows > sourceRows
@@ -260,9 +284,9 @@ internal sealed class RazerHidChromaFrameSink
                     ? (column < sourceColumns ? column : -1)
                     : (columns == 1 ? 0 : (int)Math.Round(column * (sourceColumns - 1d) / (columns - 1d)));
                 if (sourceColumn < 0) continue;
-                result[row * columns + column] = source[sourceRow * sourceColumns + sourceColumn];
+                var color = source[sourceRow * sourceColumns + sourceColumn];
+                destination[row * columns + column] = new RazerHidColor(color.Red, color.Green, color.Blue);
             }
         }
-        return result;
     }
 }

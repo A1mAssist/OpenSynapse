@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.Specialized;
 using Microsoft.UI.Dispatching;
 using OpenSynapse.App.ViewModels;
@@ -11,21 +12,23 @@ namespace OpenSynapse.App;
 
 internal sealed class TaskbarStatusPresenter : IDisposable
 {
-    private static readonly TimeSpan UiRefreshInterval = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan BatteryReadInterval = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan EmptyGrace = TimeSpan.FromSeconds(30);
-    private static readonly TimeSpan StartupDiscoveryRetryInterval = TimeSpan.FromSeconds(30);
-    private readonly DateTimeOffset _startupRecoveryUntil = DateTimeOffset.UtcNow.AddMinutes(2);
-    private DateTimeOffset _lastDiscoveryRetryAt = DateTimeOffset.UtcNow;
-    private TimeSpan _discoveryRetryDelay = StartupDiscoveryRetryInterval;
-    private bool _sawBatteryData;
+    private static readonly TimeSpan MissingBatteryBaseDelay = TimeSpan.FromSeconds(30);
+    private const int MaxMissingBatteryRetries = 5;
     private readonly MainViewModel _viewModel;
     private readonly AppBehaviorSettings _settings;
     private readonly LocalDiagnosticLog _diagnosticLog;
     private readonly Action _showMainWindow;
     private readonly DispatcherQueue? _dispatcherQueue;
     private readonly DispatcherQueueTimer? _timer;
-    private readonly Dictionary<string, int?> _batteryReadings = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, int?> _batteryReadings =
+        new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, MissingBatteryRetry> _missingBatteryRetries =
+        new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, byte> _missingBatteryProbes =
+        new(StringComparer.OrdinalIgnoreCase);
+    private readonly CancellationTokenSource _lifetime = new();
     private TaskbarStatusHost? _statusWindow;
     private CancellationTokenSource? _batteryReadCancellation;
     private string _lastBatterySummary = string.Empty;
@@ -59,10 +62,17 @@ internal sealed class TaskbarStatusPresenter : IDisposable
         _timer = _dispatcherQueue?.CreateTimer();
         if (_timer is not null)
         {
-            _timer.Interval = UiRefreshInterval;
-            _timer.Tick += (_, _) => Refresh();
+            _timer.Interval = BatteryReadInterval;
+            _timer.Tick += (_, _) => RequestBatteryReadIfDue();
         }
         SetEnabled(settings.TaskbarStatusEnabled);
+    }
+
+    private sealed class MissingBatteryRetry
+    {
+        internal int Attempts { get; set; }
+        internal DateTimeOffset NextAttempt { get; set; }
+        internal bool Stopped { get; set; }
     }
 
     public void SetEnabled(bool enabled)
@@ -74,6 +84,7 @@ internal sealed class TaskbarStatusPresenter : IDisposable
             _timer?.Stop();
             CancelBatteryRead();
             _batteryReadings.Clear();
+            _missingBatteryRetries.Clear();
             _lastSnapshot = null;
             _lastAutomationText = string.Empty;
             _emptySince = null;
@@ -99,6 +110,7 @@ internal sealed class TaskbarStatusPresenter : IDisposable
         _disposed = true;
         _timer?.Stop();
         CancelBatteryRead();
+        _lifetime.Cancel();
         _statusWindow?.Dispose();
         _statusWindow = null;
         _viewModel.Devices.CollectionChanged -= OnDevicesChanged;
@@ -114,6 +126,10 @@ internal sealed class TaskbarStatusPresenter : IDisposable
 
     private void OnDevicesChanged(object? sender, NotifyCollectionChangedEventArgs args)
     {
+        // A reconnect is a fresh retry opportunity for the BLE backoff and the
+        // targeted missing-battery probes.
+        _viewModel.ResetBatteryPrimeBackoff();
+        _missingBatteryRetries.Clear();
         _batteryReadRequested = true;
         Refresh();
     }
@@ -122,7 +138,8 @@ internal sealed class TaskbarStatusPresenter : IDisposable
     {
         if (!_enabled || _disposed) return;
         _statusWindow?.SetPreferences(_settings.TaskbarStatusClickOpensApp, _settings.TaskbarAppearance);
-        var available = CurrentBatteries()
+        var batteries = CurrentBatteries();
+        var available = batteries
             .Where(item => item.Percent is not null)
             .Select(item => new TaskbarBatteryStatus(
                 item.Key,
@@ -133,8 +150,8 @@ internal sealed class TaskbarStatusPresenter : IDisposable
             .ToArray();
         var selected = TaskbarStatusPolicy.SelectBatteries(
             available, _settings.TaskbarBatteryDisplay);
-        RetryMissingBatteryDiscoveryIfDue(selected.Count);
         RequestBatteryReadIfDue();
+        RetryMissingBatteriesIfDue(batteries);
 
         if (selected.Count == 0)
         {
@@ -143,7 +160,6 @@ internal sealed class TaskbarStatusPresenter : IDisposable
             if (_lastSnapshot is { } previous &&
                 DateTimeOffset.UtcNow - _emptySince < EmptyGrace)
             {
-                SetTimerInterval(BatteryReadInterval);
                 _statusWindow?.Update(previous, _lastAutomationText);
                 return;
             }
@@ -153,14 +169,11 @@ internal sealed class TaskbarStatusPresenter : IDisposable
             _lastAutomationText = string.Empty;
             // Nothing to draw: keep the battery retry, no faster UI tick for a
             // window that is not there.
-            SetTimerInterval(BatteryReadInterval);
             _statusWindow?.Clear();
             return;
         }
 
         _emptySince = null;
-        _sawBatteryData = true;
-        _discoveryRetryDelay = StartupDiscoveryRetryInterval;
         var summary = string.Join(
             ", ", selected.Select(item =>
                 $"{item.Name} {item.Percent}%{(item.IsCharging == true ? " charging" : string.Empty)}"));
@@ -171,7 +184,6 @@ internal sealed class TaskbarStatusPresenter : IDisposable
             _diagnosticLog.TryWrite("taskbar-status", $"strip shows {summary}");
         }
 
-        SetTimerInterval(UiRefreshInterval);
         var snapshot = new TaskbarStatusSnapshot(selected);
         if (!TaskbarStatusPolicy.ShouldShow(snapshot, enabled: true))
         {
@@ -181,6 +193,12 @@ internal sealed class TaskbarStatusPresenter : IDisposable
         }
 
         var automationText = TaskbarStatusPolicy.FormatDescription(snapshot, string.Empty);
+        if (_statusWindow is not null && _lastSnapshot is { } unchanged &&
+            TaskbarStatusPolicy.SameContent(unchanged, snapshot) &&
+            StringComparer.Ordinal.Equals(_lastAutomationText, automationText))
+        {
+            return;
+        }
         try
         {
             if (_statusWindow is null)
@@ -204,7 +222,6 @@ internal sealed class TaskbarStatusPresenter : IDisposable
             _diagnosticLog.TryWrite("taskbar-status", $"window unavailable: {exception.Message}");
             _statusWindow?.Dispose();
             _statusWindow = null;
-            SetTimerInterval(BatteryReadInterval);
         }
     }
 
@@ -232,31 +249,78 @@ internal sealed class TaskbarStatusPresenter : IDisposable
         _ = ReadBatteriesAsync(cancellation);
     }
 
-    private void RetryMissingBatteryDiscoveryIfDue(int selectedCount)
+    private void RetryMissingBatteriesIfDue(IReadOnlyList<PeripheralBattery> batteries)
     {
-        var expectedCount = _settings.TaskbarBatteryDisplay.Count == 0
-            ? 1 : Math.Min(_settings.TaskbarBatteryDisplay.Count, TaskbarStatusPolicy.MaximumBatteryCount);
+        if (_disposed || _batteryReadCancellation is not null || !_viewModel.Refresh.IsDisplayAvailable)
+            return;
+        var withValue = batteries
+            .Where(battery => battery.Percent is not null)
+            .Select(battery => battery.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        IEnumerable<string?> candidates = _settings.TaskbarBatteryDisplay.Count > 0
+            ? _settings.TaskbarBatteryDisplay.Select(preference => preference.Key)
+            : batteries.Where(battery => battery.Percent is null).Select(battery => battery.Key);
         var now = DateTimeOffset.UtcNow;
-        // Startup logins and sleeping wireless devices both drop the last battery row
-        // without a notification, so keep rescanning (with backoff) while data is missing.
-        if (selectedCount >= expectedCount ||
-            now - _lastDiscoveryRetryAt < _discoveryRetryDelay ||
-            (!_sawBatteryData && now >= _startupRecoveryUntil) ||
-            !_viewModel.Refresh.IsDisplayAvailable) return;
+        foreach (var candidate in candidates)
+        {
+            var key = candidate?.Trim();
+            if (string.IsNullOrEmpty(key)) continue;
+            if (withValue.Contains(key))
+            {
+                _missingBatteryRetries.TryRemove(key, out _);
+                continue;
+            }
 
-        _lastDiscoveryRetryAt = now;
-        _discoveryRetryDelay = TimeSpan.FromTicks(Math.Min(
-            _discoveryRetryDelay.Ticks * 2, TimeSpan.FromMinutes(10).Ticks));
-        WindowsHidDiscovery.InvalidateInterfaceCache();
-        _viewModel.RazerHid.InvalidateUnresolvedEndpointCache();
-        _viewModel.Refresh.RequestDeviceRefresh("taskbar-battery-missing");
+            if (!_missingBatteryRetries.TryGetValue(key, out var retry))
+            {
+                // Do not start a 3-5 s BLE session on the same tick that the row
+                // disappeared; the first targeted retry is 30 s later.
+                _missingBatteryRetries[key] = new MissingBatteryRetry
+                {
+                    NextAttempt = now + MissingBatteryBaseDelay,
+                };
+                continue;
+            }
+
+            if (retry.Stopped || retry.Attempts >= MaxMissingBatteryRetries || now < retry.NextAttempt)
+                continue;
+
+            retry.Attempts++;
+            var delay = TimeSpan.FromSeconds(Math.Min(
+                TimeSpan.FromMinutes(10).TotalSeconds,
+                MissingBatteryBaseDelay.TotalSeconds * Math.Pow(2, retry.Attempts - 1)));
+            System.Diagnostics.Debug.Assert(delay <= TimeSpan.FromMinutes(10));
+            retry.NextAttempt = now + delay;
+            if (retry.Attempts >= MaxMissingBatteryRetries) retry.Stopped = true;
+            _ = ProbeMissingBatteryAsync(key);
+        }
     }
 
-    private void SetTimerInterval(TimeSpan interval)
+    private async Task ProbeMissingBatteryAsync(string key)
     {
-        if (_timer is not null && _timer.Interval != interval)
+        if (_batteryReadCancellation is not null) return;
+        if (!_missingBatteryProbes.TryAdd(key, 0)) return;
+        try
         {
-            _timer.Interval = interval;
+            var reading = await _viewModel.Tray
+                .ReadBatteryAsync(key, _lifetime.Token).ConfigureAwait(false);
+            if (reading?.Percent is not { } percent || _disposed) return;
+            _batteryReadings[key] = percent;
+            _missingBatteryRetries.TryRemove(key, out _);
+            _dispatcherQueue?.TryEnqueue(Refresh);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception exception)
+        {
+            _diagnosticLog.TryWrite(
+                "taskbar-battery",
+                $"targeted battery retry {key} failed: {exception.Message}");
+        }
+        finally
+        {
+            _missingBatteryProbes.TryRemove(key, out _);
         }
     }
 

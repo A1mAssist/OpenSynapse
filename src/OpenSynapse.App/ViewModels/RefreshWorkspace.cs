@@ -82,6 +82,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
     private int _deviceWatchActive = 1;
     private int _displayAvailable = 1;
     private int _displayBrightnessRestorePending;
+    private long _lastReadoutLogTimestamp;
     internal RefreshWorkspace(
         IDeviceDiscovery discovery,
         IRazerDeviceTelemetryReader deviceTelemetryReader,
@@ -299,6 +300,17 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         RefreshDevicesCoreAsync(null, cancellationToken);
 
     /// <summary>
+    /// Rebuilds the device rows from the last snapshot without touching hardware.
+    /// Window restore uses this so the shell paints before discovery starts.
+    /// </summary>
+    internal void RehydrateCachedDevices()
+    {
+        if (_devices.Count > 0 || ActiveDescriptors.Count == 0 || _lastTelemetry is null) return;
+        _refreshDeviceSelector();
+        PopulateDeviceRows(ActiveDescriptors, _lastTelemetry);
+    }
+
+    /// <summary>
     /// Runs a device write under the same gate as profile application, without
     /// touching the page-level busy state.
     /// </summary>
@@ -359,7 +371,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         }
         catch (Exception exception) when (IsExpectedRuntimeException(exception))
         {
-            _diagnosticLog.TryWrite("device-readout", $"readout refresh failed: {exception.Message}");
+            LogReadoutFailure(exception);
         }
         finally
         {
@@ -457,10 +469,12 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
                 await _display.RefreshInternalDisplayAsync(
                     powerState, applyDisplayProfile || applyEcoDisplay, cancellationToken);
             }
+            var ruleTargets = ResolveRuleTargetInstanceIds();
             if (applyDisplayProfile && StudioLightingActive?.Invoke() != true)
             {
                 await _razerHid.RestoreLightingAfterExternalAsync(cancellationToken);
-                if (_razerHid.SelectedDevice is { } selectedRazerHid)
+                if (_razerHid.SelectedDevice is { } selectedRazerHid &&
+                    !ruleTargets.Contains(selectedRazerHid.Connection.InstanceId))
                 {
                     await selectedRazerHid.ApplyConfiguredLightingAsync(cancellationToken);
                 }
@@ -470,7 +484,8 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
             var profileApply = await ApplyLoadedProfileAsync(
                 telemetry,
                 powerState,
-                cancellationToken);
+                cancellationToken,
+                ruleTargets);
             await ApplyDeviceApplicationRulesCoreAsync(_activeApplicationProvider.ExecutablePath, cancellationToken, profileOutputErrors);
             await _razerHid.RefreshSelectedStateAsync(cancellationToken);
             if (applyDisplayProfile)
@@ -486,9 +501,13 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
             }
             var viper = snapshot.Devices.FirstOrDefault(device =>
                 device.ProtocolFamily == DeviceProtocolFamilies.Viper);
+            var bladeRuleTargeted = blade is not null && ruleTargets.Contains(blade.Id);
+            var viperRuleTargeted = viper is not null && _razerHid.CurrentConnections.Any(connection =>
+                connection.Definition.ProductId == viper.ProductId &&
+                ruleTargets.Contains(connection.InstanceId));
             var bladeProfileBlocked = profileApply?.Errors.Any(error =>
                 error.StartsWith("Blade", StringComparison.OrdinalIgnoreCase)) == true;
-            var fanApply = _liteMode
+            var fanApply = _liteMode || bladeRuleTargeted
                 ? new BladeFanProfileApplyResult(null, Changed: false)
                 : bladeProfileBlocked
                     ? new BladeFanProfileApplyResult(
@@ -496,9 +515,10 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
                         Changed: true)
                     : await _fan.ApplyProfileAsync(blade, powerState, cancellationToken, writeStoredTarget: false);
             var viperMappingError = ApplyViperMapping is { } applyViperMapping
+                && !viperRuleTargeted
                 ? await applyViperMapping(viper, powerState, cancellationToken)
                 : null;
-            var lightingError = _liteMode
+            var lightingError = _liteMode || bladeRuleTargeted
                 ? null
                 : await _lighting.ApplyLoadedProfileAsync(blade, powerState, cancellationToken);
             if (profileApply is { AppliedCount: > 0 } || fanApply.Changed)
@@ -700,6 +720,22 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
     private static bool IsExpectedRuntimeException(Exception exception) =>
         exception is Win32Exception or IOException or UnauthorizedAccessException or
         InvalidOperationException or NotSupportedException or System.Runtime.InteropServices.COMException;
+
+    private void LogReadoutFailure(Exception exception)
+    {
+        // The readout loop wakes every second. One line per 30 s keeps a sleeping
+        // endpoint from turning into a synchronous file append on every tick.
+        var now = Environment.TickCount64;
+        var last = Interlocked.Read(ref _lastReadoutLogTimestamp);
+        if (now - last < 30_000 ||
+            Interlocked.CompareExchange(ref _lastReadoutLogTimestamp, now, last) != last)
+        {
+            return;
+        }
+
+        var message = $"readout refresh failed: {exception.Message}";
+        _ = Task.Run(() => _diagnosticLog.TryWrite("device-readout", message));
+    }
 
     private ProfileDocument Profile => _getProfile();
 

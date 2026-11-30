@@ -16,7 +16,7 @@ public sealed record PeripheralBattery(
     string Key,
     bool? IsCharging = null);
 
-public sealed class TrayWorkspace
+public sealed partial class TrayWorkspace
 {
     private static readonly TimeSpan ReadTimeout = TimeSpan.FromSeconds(1);
 
