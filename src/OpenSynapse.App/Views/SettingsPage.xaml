@@ -326,15 +326,6 @@
                       </StackPanel>
                       <ToggleSwitch local:Localized.Uid="AutomaticUpdatesToggle" x:Name="AutomaticUpdatesToggle" Grid.Column="1" Toggled="AutomaticUpdatesToggled" OnContent="" OffContent="" MinWidth="44" VerticalAlignment="Center" />
                     </Grid>
-                    <StackPanel Spacing="6">
-                      <ComboBox x:Name="UpdateSourceComboBox" local:Localized.Uid="UpdateSourceLabel" SelectionChanged="UpdateSourceChanged">
-                        <ComboBoxItem local:Localized.Uid="UpdateSourceAutomatic" />
-                        <ComboBoxItem local:Localized.Uid="UpdateSourceGitee" />
-                        <ComboBoxItem local:Localized.Uid="UpdateSourceGitHub" />
-                      </ComboBox>
-                      <TextBlock local:Localized.Uid="UpdateSourceDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
-                    </StackPanel>
-                    <Border Height="1" Background="{StaticResource LineBrush}" />
                     <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                       <StackPanel Spacing="5" VerticalAlignment="Center">
                         <TextBlock x:Name="UpdateStatusText" local:Localized.Uid="UpdateStatusLoading" TextWrapping="Wrap" />
@@ -343,6 +334,15 @@
                       <Button local:Localized.Uid="CheckUpdateButton" x:Name="CheckUpdateButton" Grid.Column="1" Click="CheckForUpdatesClick" Style="{StaticResource SecondaryButtonStyle}" VerticalAlignment="Center" />
                       <Button x:Name="UpdateActionButton" local:Localized.Uid="UpdateDownloadButton" Grid.Column="2" Click="UpdateActionClick" Style="{StaticResource PrimaryButtonStyle}" VerticalAlignment="Center" Visibility="Collapsed" />
                     </Grid>
+                    <Border Height="1" Background="{StaticResource LineBrush}" />
+                    <StackPanel Spacing="6">
+                      <ComboBox x:Name="UpdateSourceComboBox" local:Localized.Uid="UpdateSourceLabel" SelectionChanged="UpdateSourceChanged">
+                        <ComboBoxItem local:Localized.Uid="UpdateSourceAutomatic" />
+                        <ComboBoxItem local:Localized.Uid="UpdateSourceGitee" />
+                        <ComboBoxItem local:Localized.Uid="UpdateSourceGitHub" />
+                      </ComboBox>
+                      <TextBlock local:Localized.Uid="UpdateSourceDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                    </StackPanel>
                   </StackPanel>
                 </Border>
                 <Button local:Localized.Uid="Loc_79D0601598" Click="ShowIntroductionClick" Style="{StaticResource QuickActionButtonStyle}" MinHeight="96" Padding="16" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Tag="SettingsGroupGeneral">
