@@ -30,6 +30,7 @@ public sealed partial class DisplayWorkspace : INotifyPropertyChanged
     private int _internalDisplayRefreshRateHertz;
     private int _confirmedInternalDisplayRefreshRateHertz;
     private bool _canSetInternalDisplayRefreshRate;
+    private bool _displayErrorTransient;
     private readonly object _internalDisplayBrightnessGate = new();
     private Task _internalDisplayBrightnessWriter = Task.CompletedTask;
     private double? _desiredInternalDisplayBrightness;
@@ -246,10 +247,19 @@ public sealed partial class DisplayWorkspace : INotifyPropertyChanged
                 {
                     if (!snapshot.SupportedRefreshRates.Contains(hertz))
                     {
-                        throw new InvalidOperationException(AppStrings.FormatText("UnsupportedDisplayRefreshRate",
-                            hertz,
-                            snapshot.Width,
-                            snapshot.Height));
+                        // The saved profile can name a rate the current resolution does not
+                        // expose. Show it once, keep the controls usable, and let the next
+                        // readout clear the warning instead of pinning it to the overview.
+                        ApplyInternalDisplaySnapshot(snapshot);
+                        _displayErrorTransient = true;
+                        _setDisplayError(AppStrings.FormatText(
+                            "DisplayRefreshRateError",
+                            AppStrings.FormatText(
+                                "UnsupportedDisplayRefreshRate",
+                                hertz,
+                                snapshot.Width,
+                                snapshot.Height)));
+                        return;
                     }
 
                     snapshot = await Task.Run(
@@ -259,19 +269,29 @@ public sealed partial class DisplayWorkspace : INotifyPropertyChanged
             }
 
             ApplyInternalDisplaySnapshot(snapshot);
+            _displayErrorTransient = false;
             _setDisplayError(string.Empty);
         }
         catch (NoActiveInternalDisplayException)
         {
             // External-display-only: nothing to drive, and nothing is wrong.
             SetInternalDisplayUnavailable();
+            _displayErrorTransient = false;
             _setDisplayError(string.Empty);
         }
         catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or ArgumentOutOfRangeException)
         {
             SetInternalDisplayUnavailable();
+            _displayErrorTransient = false;
             _setDisplayError(AppStrings.FormatText("DisplayRefreshRateError", exception.Message));
         }
+    }
+
+    internal void ClearTransientDisplayError()
+    {
+        if (!_displayErrorTransient) return;
+        _displayErrorTransient = false;
+        _setDisplayError(string.Empty);
     }
 
     internal void ApplyInternalDisplaySnapshot(InternalDisplaySnapshot snapshot)

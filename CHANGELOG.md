@@ -24,6 +24,8 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ### Fixed
 
+- **Rule editor crash**: opening Add Rule or selecting a device no longer crashes on systems where `user32.dll` has no unsuffixed `GetWindowTextLength` export.
+- **Refresh-rate notice**: an unsupported saved rate now appears as a one-time warning and clears on the next readout instead of staying on the overview until a manual re-detect.
 - **Profile recovery**: a single out-of-range value now resets only its own section instead of quarantining every profile. Unreadable files are still preserved, and save or import validation errors are reported instead of crashing.
 - **Macro playback safety**: playback stops when the foreground window changes, imported command macros start disabled, and the elevated input agent verifies both pipe ends before accepting input.
 - **Lighting performance**: HID, ARGB, headset and Chroma output now run on independent cadences with cached HID sessions and identical-frame keepalive, so a slow endpoint no longer drags every effect down with it.

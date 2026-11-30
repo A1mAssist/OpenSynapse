@@ -352,6 +352,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
 
         try
         {
+            _display.ClearTransientDisplayError();
             if (_razerHid.SelectedDevice is { } razerHidDevice)
             {
                 await razerHidDevice.RefreshActiveOnboardProfileAsync(cancellationToken);

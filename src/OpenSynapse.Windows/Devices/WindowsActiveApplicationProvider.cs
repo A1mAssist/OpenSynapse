@@ -92,7 +92,8 @@ public sealed class WindowsActiveApplicationProvider : IActiveApplicationProvide
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool IsWindowVisible(IntPtr window);
 
-        [DllImport("user32.dll", ExactSpelling = true)]
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true,
+            EntryPoint = "GetWindowTextLengthW")]
         internal static extern int GetWindowTextLength(IntPtr window);
 
         [DllImport("user32.dll", ExactSpelling = true)]
