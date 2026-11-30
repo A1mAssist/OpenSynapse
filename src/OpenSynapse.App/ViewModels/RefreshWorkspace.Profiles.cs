@@ -77,9 +77,10 @@ public sealed partial class RefreshWorkspace
             }
         }
 
-        var forceLighting = IsRuleLightingActive?.Invoke() == true;
         foreach (var change in changes)
         {
+            var forceLighting = IsRuleLightingActive?.Invoke() == true &&
+                (change.RuleId is null || lightingRuleIds.Contains(change.RuleId));
             var device = connections.Single(item => item.Binding.Equals(change.Device));
             if (DeviceProtocolFamilies.IsBlade(device.Descriptor.ProtocolFamily))
             {
