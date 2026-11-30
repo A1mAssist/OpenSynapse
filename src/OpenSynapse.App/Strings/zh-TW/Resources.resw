@@ -896,7 +896,7 @@
   <data name="DiagnosticDeviceTimedOut" xml:space="preserve"><value>裝置查詢超時（0x04）；請喚醒裝置、關閉雷蛇 Synapse 後重試。</value></data>
   <data name="DiagnosticDeviceWirelessIdle" xml:space="preserve"><value>裝置已休眠或已關機（接收器線上）；動一下滑鼠或開機後重試。</value></data>
   <data name="DiagnosticMouseLink" xml:space="preserve"><value>滑鼠連線</value></data>
-  <data name="DiagnosticProtocolDetailsTitle" xml:space="preserve"><value>未透過的檢查</value></data>
+  <data name="DiagnosticProtocolDetailsTitle" xml:space="preserve"><value>能力檢查</value></data>
   <data name="DiagnosticProtocolAvailable" xml:space="preserve"><value>已讀取</value></data>
   <data name="DiagnosticProtocolUnavailable" xml:space="preserve"><value>未讀取</value></data>
   <data name="DiagnosticProtocolFailedStatus" xml:space="preserve"><value>讀取失敗</value></data>

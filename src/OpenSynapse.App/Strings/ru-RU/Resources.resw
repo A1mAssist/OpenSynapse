@@ -707,7 +707,7 @@
     <value>Ссылка мыши</value>
   </data>
   <data name="DiagnosticProtocolDetailsTitle" xml:space="preserve">
-    <value>Неудачные проверки</value>
+    <value>Проверки возможностей</value>
   </data>
   <data name="DiagnosticProtocolAvailable" xml:space="preserve">
     <value>Читать</value>

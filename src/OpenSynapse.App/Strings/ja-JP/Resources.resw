@@ -682,7 +682,7 @@
   <data name="DiagnosticDeviceTimedOut" xml:space="preserve"><value>デバイスがタイムアウトしました（0x04）。デバイスをスリープ解除し、Synapse を閉じて再試行してください。</value></data>
   <data name="DiagnosticDeviceWirelessIdle" xml:space="preserve"><value>デバイスはスリープ中または電源オフです（レシーバーはオンライン）。マウスを動かすか電源を入れ、再試行してください。</value></data>
   <data name="DiagnosticMouseLink" xml:space="preserve"><value>マウス接続</value></data>
-  <data name="DiagnosticProtocolDetailsTitle" xml:space="preserve"><value>失敗したチェック</value></data>
+  <data name="DiagnosticProtocolDetailsTitle" xml:space="preserve"><value>機能チェック</value></data>
   <data name="DiagnosticProtocolAvailable" xml:space="preserve"><value>読み取り</value></data>
   <data name="DiagnosticProtocolUnavailable" xml:space="preserve"><value>未読み取り</value></data>
   <data name="DiagnosticProtocolFailedStatus" xml:space="preserve"><value>読み取りに失敗</value></data>

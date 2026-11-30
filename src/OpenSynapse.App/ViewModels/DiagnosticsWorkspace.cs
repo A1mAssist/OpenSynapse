@@ -16,6 +16,9 @@ public sealed partial class DiagnosticsWorkspace
     private readonly Func<string> _lastRefreshText;
     private readonly Func<string> _telemetryTimeText;
     private readonly Func<IReadOnlyList<DeviceRowViewModel>> _currentDevices;
+    private DeviceSnapshot? _lastSnapshot;
+    private RazerDeviceTelemetry? _lastTelemetry;
+    private IReadOnlyList<string> _lastErrors = [];
 
     internal DiagnosticsWorkspace(
         RazerHidWorkspace razerHid,
@@ -71,6 +74,8 @@ public sealed partial class DiagnosticsWorkspace
         IReadOnlyList<DeviceDescriptor> descriptors,
         RazerDeviceTelemetry telemetry)
     {
+        _lastSnapshot = new DeviceSnapshot(descriptors, telemetry.CapturedAt);
+        _lastTelemetry = telemetry;
         if (Rows.Count == 0) return;
         var updates = descriptors
             .Select(descriptor => new DeviceRowViewModel(descriptor, telemetry))
@@ -92,21 +97,37 @@ public sealed partial class DiagnosticsWorkspace
     {
         Rows.Clear();
         _razerHidRows.Clear();
+        _lastSnapshot = snapshot;
+        _lastTelemetry = telemetry;
+        _lastErrors = errors;
         var groups = new Dictionary<string, DiagnosticRowViewModel>(StringComparer.OrdinalIgnoreCase);
         var errorBrush = new SolidColorBrush(Color.FromArgb(255, 255, 107, 107));
         var bladeName = snapshot.Devices.FirstOrDefault(device => DeviceProtocolFamilies.IsBlade(device.ProtocolFamily))?.Name
             ?? "Razer Blade";
         var viperName = snapshot.Devices.FirstOrDefault(device => device.ProtocolFamily == DeviceProtocolFamilies.Viper)?.Name
             ?? "Razer Viper";
-        foreach (var device in snapshot.Devices)
+        var deviceRows = snapshot.Devices
+            .Select(device => new DeviceRowViewModel(device, telemetry))
+            .ToArray();
+        var detailProductIds = deviceRows
+            .Where(row => row.ProtocolDetails.Any(detail => detail.IsAvailable))
+            .Select(row => row.ProductId)
+            .ToHashSet();
+        var razerHidProductIds = _razerHid.Devices
+            .Select(row => row.Connection.Definition.ProductId)
+            .ToHashSet();
+        foreach (var row in deviceRows)
         {
-            var row = new DeviceRowViewModel(device, telemetry);
+            if (!detailProductIds.Contains(row.ProductId) && razerHidProductIds.Contains(row.ProductId))
+            {
+                continue;
+            }
             var group = CreateDeviceRow(row);
             Rows.Add(group);
             groups.TryAdd(row.Name, group);
         }
 
-        AddRazerHidRows(groups, errorBrush);
+        AddRazerHidRows(groups, errorBrush, detailProductIds);
 
         foreach (var error in errors)
         {
@@ -132,6 +153,13 @@ public sealed partial class DiagnosticsWorkspace
                 capability = string.IsNullOrEmpty(rawCapability)
                     ? AppStrings.Text("Text_23A7CCBC")
                     : rawCapability;
+            }
+            else if (ProfileKeyDeviceName(profileDetail, snapshot.Devices) is { } keyName)
+            {
+                // A per-device profile key names the device by product id, so the
+                // failure lands on its own card instead of whatever card is first.
+                deviceName = keyName;
+                capability = AppStrings.Text("Text_23A7CCBC");
             }
             var detail = LocalizeDiagnosticDetail(separator > 0 ? error[(separator + 1)..] : error);
             if (!groups.TryGetValue(deviceName, out var group))
@@ -223,6 +251,21 @@ public sealed partial class DiagnosticsWorkspace
             : AppStrings.FormatText("RazerHidFailedReadsDetail",
                 string.Join("; ", failures.Select(read =>
                     $"{AppStrings.Text("RazerHidCapability" + read.Key)}: {read.Value}")));
+    }
+
+    /// <summary>Reads opensynapse:/1532/00B8/... and returns that product's device name.</summary>
+    private static string? ProfileKeyDeviceName(string text, IReadOnlyList<DeviceDescriptor> devices)
+    {
+        const string prefix = "opensynapse:/";
+        if (!text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return null;
+        var parts = text[prefix.Length..].Split('/');
+        if (parts.Length < 3 ||
+            !ushort.TryParse(parts[1], System.Globalization.NumberStyles.HexNumber,
+                System.Globalization.CultureInfo.InvariantCulture, out var productId))
+        {
+            return null;
+        }
+        return devices.FirstOrDefault(device => device.ProductId == productId)?.Name;
     }
 
     private static (string Capability, string Device) LocalizeTelemetryError(

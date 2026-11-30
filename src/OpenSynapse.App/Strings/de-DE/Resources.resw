@@ -682,7 +682,7 @@
   <data name="DiagnosticDeviceTimedOut" xml:space="preserve"><value>Das Gerät hat das Zeitlimit überschritten (0x04). Wecken Sie es, schließen Sie Synapse und versuchen Sie es erneut.</value></data>
   <data name="DiagnosticDeviceWirelessIdle" xml:space="preserve"><value>Das Gerät ist im Standby oder ausgeschaltet (Empfänger online). Bewegen Sie die Maus oder schalten Sie sie ein und versuchen Sie es erneut.</value></data>
   <data name="DiagnosticMouseLink" xml:space="preserve"><value>Mausverbindung</value></data>
-  <data name="DiagnosticProtocolDetailsTitle" xml:space="preserve"><value>Fehlgeschlagene Prüfungen</value></data>
+  <data name="DiagnosticProtocolDetailsTitle" xml:space="preserve"><value>Fähigkeitsprüfungen</value></data>
   <data name="DiagnosticProtocolAvailable" xml:space="preserve"><value>Gelesen</value></data>
   <data name="DiagnosticProtocolUnavailable" xml:space="preserve"><value>Nicht gelesen</value></data>
   <data name="DiagnosticProtocolFailedStatus" xml:space="preserve"><value>Lesen fehlgeschlagen</value></data>
