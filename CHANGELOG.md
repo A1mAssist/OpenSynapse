@@ -24,6 +24,10 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ### Fixed
 
+- **Profile recovery**: a single out-of-range value now resets only its own section instead of quarantining every profile. Unreadable files are still preserved, and save or import validation errors are reported instead of crashing.
+- **Macro playback safety**: playback stops when the foreground window changes, imported command macros start disabled, and the elevated input agent verifies both pipe ends before accepting input.
+- **Lighting performance**: HID, ARGB, headset and Chroma output now run on independent cadences with cached HID sessions and identical-frame keepalive, so a slow endpoint no longer drags every effect down with it.
+- **Accessibility and recovery**: Bluetooth headset controls have visible labels, keyboard focus returns after switching devices, tray battery retries back off and stop after five attempts, and the window paints from cached rows before discovery.
 - **Taskbar battery strip recovery**: rebuild the strip after a failed attach, such as a shell restart or an install over a running app, and keep rescanning with backoff while a device that already reported a level is missing, instead of waiting for an unrelated device event.
 - **Taskbar visibility**: each battery strip follows its own taskbar, including when the taskbar is revealed over a fullscreen game or after Alt+Tab. A game on one monitor no longer hides strips on other monitors. Battery display also initializes after a silent startup without requiring the main window to be opened.
 - **Ambient capture performance**: downscale captured frames on the GPU before CPU readback, reuse frame buffers, and limit capture updates to reduce screen-sampling overhead during games.
