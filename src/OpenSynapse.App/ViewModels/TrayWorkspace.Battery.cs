@@ -14,14 +14,16 @@ public sealed partial class TrayWorkspace
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(key)) return null;
-        if (key.StartsWith("razer-hid:", StringComparison.OrdinalIgnoreCase))
+        if (key.StartsWith("razer-hid:", StringComparison.OrdinalIgnoreCase) ||
+            key.StartsWith("manifest:", StringComparison.OrdinalIgnoreCase))
         {
+            var telemetryPaths = TelemetryBatteryDevicePaths();
             var row = _razerHid.Devices.FirstOrDefault(item =>
-                StringComparer.OrdinalIgnoreCase.Equals(HidKey(item), key));
+                StringComparer.OrdinalIgnoreCase.Equals(HidKey(item, telemetryPaths), key));
             if (row is null) return null;
             var percent = await _razerHid.ReadBatteryPercentAsync(row, cancellationToken).ConfigureAwait(false);
             return new PeripheralBattery(
-                row.Name, percent ?? row.BatteryPercent, row.IconGlyph, row, HidKey(row), row.IsCharging);
+                row.Name, percent ?? row.BatteryPercent, row.IconGlyph, row, HidKey(row, telemetryPaths), row.IsCharging);
         }
 
         if (key.StartsWith("headset-audio:", StringComparison.OrdinalIgnoreCase))

@@ -56,10 +56,11 @@ public sealed partial class TrayWorkspace
         get
         {
             var claimed = ClaimedDevicePaths();
-            return TelemetryBatteries()
+            var telemetryPaths = TelemetryBatteryDevicePaths();
+            var batteries = TelemetryBatteries()
                 .Concat(BatteryDevices().Select(row =>
                     new PeripheralBattery(
-                        row.Name, row.BatteryPercent, row.IconGlyph, row, HidKey(row), row.IsCharging)))
+                        row.Name, row.BatteryPercent, row.IconGlyph, row, HidKey(row, telemetryPaths), row.IsCharging)))
                 .Concat(HeadsetRows(claimed).Select(row =>
                     new PeripheralBattery(row.Name, row.BatteryPercent, row.IconGlyph, row, HeadsetKey(row))))
                 .Concat(BlackSharkRows(claimed).Select(row =>
@@ -75,6 +76,7 @@ public sealed partial class TrayWorkspace
                     .Select(row =>
                     new PeripheralBattery(row.Name, row.BatteryPercent, row.IconGlyph, row, $"apble:{row.Device.Id}")))
                 .ToArray();
+            return CollapseDuplicates(batteries);
         }
     }
 
@@ -88,6 +90,7 @@ public sealed partial class TrayWorkspace
         // Snapshot every source before the first await: these are UI-thread
         // ObservableCollections and the continuation can resume on a pool thread.
         var claimed = ClaimedDevicePaths();
+        var telemetryPaths = TelemetryBatteryDevicePaths();
         var telemetry = TelemetryBatteries();
         var hidRows = BatteryDevices().ToArray();
         var headsetRows = HeadsetRows(claimed).ToArray();
@@ -106,7 +109,7 @@ public sealed partial class TrayWorkspace
                 row.Name,
                 await _razerHid.ReadBatteryPercentAsync(row, cancellationToken).ConfigureAwait(false),
                 row.IconGlyph,
-                row, HidKey(row), row.IsCharging));
+                row, HidKey(row, telemetryPaths), row.IsCharging));
         }
         foreach (var row in headsetRows)
         {
@@ -162,7 +165,7 @@ public sealed partial class TrayWorkspace
             new PeripheralBattery(row.Name, row.BatteryPercent, row.IconGlyph, row, $"awble:{row.Device.Id}")));
         results.AddRange(apBleRows.Select(row =>
             new PeripheralBattery(row.Name, row.BatteryPercent, row.IconGlyph, row, $"apble:{row.Device.Id}")));
-        return results;
+        return CollapseDuplicates(results);
     }
 
     private static async Task<int?> ReadBlackSharkBatteryAsync(
@@ -207,6 +210,19 @@ public sealed partial class TrayWorkspace
             .Select(row => new PeripheralBattery(row.Name, row.BatteryPercent, row.IconGlyph, row, $"manifest:{row.Id}"))
             .ToArray();
 
+    private HashSet<string> TelemetryBatteryDevicePaths() =>
+        _devices()
+            .Where(row => row.ProtocolFamily == DeviceProtocolFamilies.Viper)
+            .Select(row => row.Id)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    private static IReadOnlyList<PeripheralBattery> CollapseDuplicates(
+        IEnumerable<PeripheralBattery> batteries) =>
+        batteries
+            .GroupBy(battery => battery.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First())
+            .ToArray();
+
     private IEnumerable<RazerHidDeviceRowViewModel> BatteryDevices() =>
         _razerHid.Devices.Where(row => row.CanReadBattery &&
             row.HardwareCategory != DeviceCategory.Laptop);
@@ -232,8 +248,13 @@ public sealed partial class TrayWorkspace
             !claimed.Contains(row.Connection.DevicePath) &&
             RazerKeyboardService.SupportsBattery(row.Connection));
 
-    private static string HidKey(RazerHidDeviceRowViewModel row) =>
-        $"razer-hid:{row.Connection.InstanceId}";
+    private static string HidKey(RazerHidDeviceRowViewModel row, HashSet<string> telemetryPaths)
+    {
+        var path = row.BatteryReadConnection.DevicePath;
+        return path is not null && telemetryPaths.Contains(path)
+            ? $"manifest:{path}"
+            : $"razer-hid:{row.Connection.InstanceId}";
+    }
 
     private static string HeadsetKey(RazerHeadsetAudioDeviceRowViewModel row) =>
         $"headset-audio:{row.Connection.DevicePath}";
