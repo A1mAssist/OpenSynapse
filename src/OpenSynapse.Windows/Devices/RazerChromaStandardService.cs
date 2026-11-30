@@ -475,9 +475,19 @@ public sealed partial class RazerChromaStandardService : IRazerHeadsetLightingSe
         }
 
         var previous = await TryReadLegacyEffectAsync(cancellationToken).ConfigureAwait(false);
+        // A device left on an effect this protocol cannot express (Synapse may set one)
+        // only means the old state cannot be restored; it must not block the new write.
+        var canRestore = true;
         if (previous is { } snapshot)
         {
-            EnsureLegacyEffectRestorable(snapshot);
+            try
+            {
+                EnsureLegacyEffectRestorable(snapshot);
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                canRestore = false;
+            }
         }
         byte expectedFlags = effect switch
         {
@@ -523,7 +533,7 @@ public sealed partial class RazerChromaStandardService : IRazerHeadsetLightingSe
         }
         catch (Exception updateException)
         {
-            if (previous is not { } oldState)
+            if (previous is not { } oldState || !canRestore)
             {
                 throw;
             }
