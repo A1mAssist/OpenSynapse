@@ -1,12 +1,10 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
 using OpenSynapse.App.ViewModels;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Windows.Devices;
-using Windows.UI;
 
 namespace OpenSynapse.App.Views;
 
@@ -243,69 +241,16 @@ public sealed partial class DevicesPage : UserControl
         ApBleHeadsetPanel.Visibility = device == "apbleheadset" ? Visibility.Visible : Visibility.Collapsed;
         KiyoPanel.Visibility = device == "kiyo" ? Visibility.Visible : Visibility.Collapsed;
         HuePanel.Visibility = device == "hue" ? Visibility.Visible : Visibility.Collapsed;
-        UpdateDeviceSelector(device);
         if (device == "blade")
         {
             RefreshDedicatedGpuMode();
         }
     }
 
-    internal void UpdateDeviceSelector(string device)
-    {
-        var selected = (Brush)Application.Current.Resources["SurfaceRaisedBrush"];
-        var transparent = new SolidColorBrush(Color.FromArgb(0, 0, 0, 0));
-        foreach (var item in ViewModel.DeviceSelectorItems)
-        {
-            var isSelected = item.Kind switch
-            {
-                DeviceSelectorItemKind.Blade => device == "blade",
-                DeviceSelectorItemKind.RazerHid => device == "razer-hid" &&
-                    item.Source is RazerHidDeviceRowViewModel row &&
-                    StringComparer.OrdinalIgnoreCase.Equals(row.Connection.InstanceId, ViewModel.RazerHid.SelectedDevice?.InstanceId),
-                DeviceSelectorItemKind.Kraken => device == "kraken" &&
-                    item.Source is RazerHidKrakenDeviceRowViewModel row &&
-                    StringComparer.OrdinalIgnoreCase.Equals(row.Connection.InstanceId, ViewModel.RazerHid.SelectedKraken?.InstanceId),
-                DeviceSelectorItemKind.BlackShark => device == "blackshark" &&
-                    item.Source is BlackSharkDeviceRowViewModel blackSharkRow &&
-                    StringComparer.OrdinalIgnoreCase.Equals(
-                        blackSharkRow.Connection.DevicePath, ViewModel.SelectedBlackShark?.DevicePath),
-                DeviceSelectorItemKind.HeadsetAudio => device == "headsetaudio" &&
-                    item.Source is RazerHeadsetAudioDeviceRowViewModel headsetAudioRow &&
-                    StringComparer.OrdinalIgnoreCase.Equals(
-                        headsetAudioRow.Connection.DevicePath, ViewModel.Accessories.SelectedHeadsetAudio?.DevicePath),
-                DeviceSelectorItemKind.Keyboard => device == "keyboard" &&
-                    item.Source is RazerKeyboardDeviceRowViewModel keyboardRow &&
-                    StringComparer.OrdinalIgnoreCase.Equals(
-                        keyboardRow.Connection.DevicePath, ViewModel.Accessories.SelectedKeyboard?.DevicePath),
-                DeviceSelectorItemKind.Gamepad => device == "gamepad" &&
-                    item.Source is RazerGamepadDeviceRowViewModel gamepadRow &&
-                    StringComparer.OrdinalIgnoreCase.Equals(
-                        gamepadRow.Connection.DevicePath, ViewModel.Accessories.SelectedGamepad?.DevicePath),
-                DeviceSelectorItemKind.CoolingPad => device == "coolingpad",
-                DeviceSelectorItemKind.Kiyo => device == "kiyo",
-                DeviceSelectorItemKind.Ble => device == "ble" &&
-                    item.Source is RazerBleDeviceRowViewModel bleRow &&
-                    StringComparer.OrdinalIgnoreCase.Equals(
-                        bleRow.Device.Id, ViewModel.SelectedBle?.DeviceId),
-                DeviceSelectorItemKind.AwBleHeadset => device == "awbleheadset" &&
-                    item.Source is RazerAwBleHeadsetRowViewModel awRow &&
-                    StringComparer.OrdinalIgnoreCase.Equals(
-                        awRow.Device.Id, ViewModel.SelectedAwBleHeadset?.Device.Id),
-                DeviceSelectorItemKind.ApBleHeadset => device == "apbleheadset" &&
-                    item.Source is RazerApBleHeadsetRowViewModel apRow &&
-                    StringComparer.OrdinalIgnoreCase.Equals(
-                        apRow.Device.Id, ViewModel.SelectedApBleHeadset?.Device.Id),
-                DeviceSelectorItemKind.Chroma => device == "chroma" &&
-                    item.Source is RazerChromaDeviceRowViewModel chromaRow &&
-                    StringComparer.OrdinalIgnoreCase.Equals(
-                        chromaRow.Connection.DevicePath, ViewModel.Accessories.SelectedChroma?.DevicePath),
-                _ => false,
-            };
-            item.SetSelectorBackground(isSelected ? selected : transparent);
-        }
-    }
+    // shortcut: DevicesPage partials outside this change still call these; remove the callers with the methods.
+    internal void UpdateDeviceSelector(string device) { }
 
-    internal void RefreshSelectorHighlight() => UpdateDeviceSelector(CurrentDeviceRoute());
+    internal void RefreshSelectorHighlight() { }
 
     internal string CurrentDeviceRoute() =>
         RazerHidKrakenPanel.Visibility == Visibility.Visible ? "kraken" :
@@ -360,11 +305,6 @@ public sealed partial class DevicesPage : UserControl
         {
             DispatcherQueue.TryEnqueue(() => ApplyGpuModeState(gpuModeState));
         }
-        if (propertyName == nameof(MainViewModel.DeviceSelectorItems))
-        {
-            // Rebuilding the list only refreshes the highlight; never change the active page here.
-            DispatcherQueue.TryEnqueue(RefreshSelectorHighlight);
-        }
         if (propertyName == nameof(MainViewModel.ConnectedDevices) &&
             !ViewModel.CoolingPad.IsConnected &&
             CoolingPadPanel.Visibility == Visibility.Visible)
@@ -399,7 +339,6 @@ public sealed partial class DevicesPage : UserControl
         else if (propertyName == nameof(RazerHidWorkspace.SelectedDevice) &&
             RazerHidDevicePanel.Visibility == Visibility.Visible)
         {
-            DispatcherQueue.TryEnqueue(() => UpdateDeviceSelector("razer-hid"));
             SyncApplicationRules(ViewModel);
         }
         if (propertyName == nameof(UsbAccessoriesWorkspace.SelectedHeadsetAudio))
@@ -417,7 +356,6 @@ public sealed partial class DevicesPage : UserControl
                 else if (ViewModel.Accessories.SelectedHeadsetAudio is not null)
                 {
                     if (_restoreHeadsetPanel && Visibility == Visibility.Visible) SelectDevice("headsetaudio");
-                    RefreshSelectorHighlight();
                 }
             });
         }
@@ -463,21 +401,11 @@ public sealed partial class DevicesPage : UserControl
         {
             DispatcherQueue.TryEnqueue(() => SelectDevice("blade"));
         }
-        else if (propertyName == nameof(RazerHidWorkspace.SelectedKraken) &&
-            RazerHidKrakenPanel.Visibility == Visibility.Visible)
-        {
-            DispatcherQueue.TryEnqueue(() => UpdateDeviceSelector("kraken"));
-        }
         if (propertyName == nameof(MainViewModel.SelectedBlackShark) &&
             ViewModel.SelectedBlackShark is null &&
             BlackSharkPanel.Visibility == Visibility.Visible)
         {
             DispatcherQueue.TryEnqueue(() => SelectDevice("blade"));
-        }
-        else if (propertyName == nameof(MainViewModel.SelectedBlackShark) &&
-            BlackSharkPanel.Visibility == Visibility.Visible)
-        {
-            DispatcherQueue.TryEnqueue(() => UpdateDeviceSelector("blackshark"));
         }
         if (propertyName is nameof(BladeWorkspace.GamingModeVisibility)
             or nameof(BladeWorkspace.CanSetStartupAnimation)

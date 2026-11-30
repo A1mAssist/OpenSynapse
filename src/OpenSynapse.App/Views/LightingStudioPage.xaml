@@ -394,12 +394,14 @@
           <Button x:Name="UndoButton" Grid.Column="1" Click="UndoClick"
                   IsEnabled="{Binding CanUndo}" Width="34" Height="34" MinWidth="34" MinHeight="34"
                   Padding="0" Style="{StaticResource IconButtonStyle}"
+                  local:Localized.Uid="LightingStudioUndoButton"
                   AutomationProperties.AutomationId="StudioUndo">
             <FontIcon Glyph="&#xE10E;" FontFamily="{StaticResource IconFontFamily}" FontSize="13" />
           </Button>
           <Button x:Name="RedoButton" Grid.Column="2" Click="RedoClick"
                   IsEnabled="{Binding CanRedo}" Width="34" Height="34" MinWidth="34" MinHeight="34"
                   Padding="0" Style="{StaticResource IconButtonStyle}"
+                  local:Localized.Uid="LightingStudioRedoButton"
                   AutomationProperties.AutomationId="StudioRedo">
             <FontIcon Glyph="&#xE10D;" FontFamily="{StaticResource IconFontFamily}" FontSize="13" />
           </Button>
@@ -457,6 +459,7 @@
                   <Button x:Name="ZoomOutButton" Click="ZoomOutClick"
                           Width="32" Height="32" MinWidth="32" MinHeight="32" Padding="0"
                           Style="{StaticResource IconButtonStyle}"
+                          local:Localized.Uid="LightingStudioZoomOutButton"
                           AutomationProperties.AutomationId="StudioZoomOut">
                     <FontIcon Glyph="&#xE1A4;" FontFamily="{StaticResource IconFontFamily}" FontSize="14" />
                   </Button>
@@ -476,6 +479,7 @@
                   <Button x:Name="ZoomInButton" Click="ZoomInClick"
                           Width="32" Height="32" MinWidth="32" MinHeight="32" Padding="0"
                           Style="{StaticResource IconButtonStyle}"
+                          local:Localized.Uid="LightingStudioZoomInButton"
                           AutomationProperties.AutomationId="StudioZoomIn">
                     <FontIcon Glyph="&#xE12E;" FontFamily="{StaticResource IconFontFamily}" FontSize="14" />
                   </Button>
@@ -483,6 +487,7 @@
                   <Button x:Name="RotateDeviceButton" Click="RotateDeviceClick"
                           Width="32" Height="32" MinWidth="32" MinHeight="32" Padding="0"
                           Style="{StaticResource IconButtonStyle}"
+                          local:Localized.Uid="LightingStudioRotateDeviceButton"
                           AutomationProperties.AutomationId="RotateDeviceButton">
                     <FontIcon Glyph="&#xE14A;" FontFamily="{StaticResource IconFontFamily}" FontSize="14" />
                   </Button>

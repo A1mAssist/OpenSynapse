@@ -103,13 +103,16 @@ public sealed partial class OverviewPage : UserControl
         HomeCardsPanel.Visibility = home.BrowseVisibility;
         foreach (var card in cards)
         {
-            card.Visibility = home.IsCardVisible((string)card.Tag) ? Visibility.Visible : Visibility.Collapsed;
-            HomeCardsPanel.Children.Remove(card);
+            var visibility = home.IsCardVisible((string)card.Tag) ? Visibility.Visible : Visibility.Collapsed;
+            if (card.Visibility != visibility) card.Visibility = visibility;
+            if (!HomeCardsPanel.Children.Contains(card)) HomeCardsPanel.Children.Add(card);
         }
-        HomeCardsPanel.RowDefinitions.Clear();
+
         var visibleCards = home.CardOrder.Select(id => cards.Single(card => (string)card.Tag == id))
             .Where(card => card.Visibility == Visibility.Visible)
             .ToArray();
+
+        var placements = new List<(FrameworkElement Card, int Row, int Column, int Span)>();
         var row = 0;
         var column = 0;
         for (var index = 0; index < visibleCards.Length; index++)
@@ -117,23 +120,17 @@ public sealed partial class OverviewPage : UserControl
             var card = visibleCards[index];
             if ((string)card.Tag == "telemetry")
             {
-                HomeCardsPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                Grid.SetRow(card, row);
-                Grid.SetColumn(card, 0);
-                Grid.SetColumnSpan(card, 2);
+                placements.Add((card, row, 0, 2));
                 row++;
                 column = 0;
             }
             else
             {
-                if (column == 0) HomeCardsPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                Grid.SetRow(card, row);
-                Grid.SetColumn(card, column);
                 // A card with no neighbour in its row takes the whole width instead
                 // of leaving half the page empty.
                 var alone = _stackCards || column == 0 &&
                     (index + 1 >= visibleCards.Length || (string)visibleCards[index + 1].Tag == "telemetry");
-                Grid.SetColumnSpan(card, alone ? 2 : 1);
+                placements.Add((card, row, column, alone ? 2 : 1));
                 if (alone)
                 {
                     row++;
@@ -149,7 +146,19 @@ public sealed partial class OverviewPage : UserControl
                     }
                 }
             }
-            HomeCardsPanel.Children.Add(card);
+        }
+
+        var rowCount = placements.Count == 0 ? 0 : placements.Max(item => item.Row) + 1;
+        while (HomeCardsPanel.RowDefinitions.Count < rowCount)
+            HomeCardsPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        while (HomeCardsPanel.RowDefinitions.Count > rowCount)
+            HomeCardsPanel.RowDefinitions.RemoveAt(HomeCardsPanel.RowDefinitions.Count - 1);
+
+        foreach (var (card, cardRow, cardColumn, cardSpan) in placements)
+        {
+            if (Grid.GetRow(card) != cardRow) Grid.SetRow(card, cardRow);
+            if (Grid.GetColumn(card) != cardColumn) Grid.SetColumn(card, cardColumn);
+            if (Grid.GetColumnSpan(card) != cardSpan) Grid.SetColumnSpan(card, cardSpan);
         }
         VisibilityChanged?.Invoke();
     }

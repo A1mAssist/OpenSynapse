@@ -6483,4 +6483,25 @@
   <data name="XboxMicPresetConference" xml:space="preserve"><value>会议</value></data>
   <data name="XboxMicPresetEsports" xml:space="preserve"><value>电竞</value></data>
   <data name="XboxMicPresetFlat" xml:space="preserve"><value>平直</value></data>
+  <data name="ApBleHeadsetCustomEq/Text" xml:space="preserve"><value>自定义 EQ</value></data>
+  <data name="ApBleHeadsetMicCustomEq/Text" xml:space="preserve"><value>自定义麦克风 EQ</value></data>
+  <data name="ApBleHeadsetSpeakerMute/Header" xml:space="preserve"><value>扬声器静音</value></data>
+  <data name="ApBleHeadsetMicVolume/Text" xml:space="preserve"><value>麦克风音量</value></data>
+  <data name="ApBleHeadsetMicMute/Header" xml:space="preserve"><value>麦克风静音</value></data>
+  <data name="ApBleHeadsetMicNoiseReduction/Header" xml:space="preserve"><value>降噪</value></data>
+  <data name="ApBleHeadsetVoicePrompt/Header" xml:space="preserve"><value>语音提示</value></data>
+  <data name="ApBleHeadsetGesture/Header" xml:space="preserve"><value>手势控制</value></data>
+  <data name="ApBleHeadsetAudioSource/Header" xml:space="preserve"><value>音频源</value></data>
+  <data name="ApBleHeadsetAudioControls/Text" xml:space="preserve"><value>音频控制</value></data>
+  <data name="ApBleHeadsetAncMode/Header" xml:space="preserve"><value>ANC 模式</value></data>
+  <data name="ApBleHeadsetAncLevel/Text" xml:space="preserve"><value>ANC 等级</value></data>
+  <data name="ApBleHeadsetChromaColor/Text" xml:space="preserve"><value>Chroma 颜色</value></data>
+  <data name="ApBleHeadsetMultipoint/Text" xml:space="preserve"><value>多点连接</value></data>
+  <data name="ApBleHeadsetDnd/Text" xml:space="preserve"><value>勿扰模式</value></data>
+  <data name="CopyTextButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>复制</value></data>
+  <data name="LightingStudioUndoButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>撤销</value></data>
+  <data name="LightingStudioRedoButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>重做</value></data>
+  <data name="LightingStudioZoomOutButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>缩小</value></data>
+  <data name="LightingStudioZoomInButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>放大</value></data>
+  <data name="LightingStudioRotateDeviceButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>旋转 90°</value></data>
 </root>

@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Media;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Devices;
 using Windows.UI;
+using Windows.UI.ViewManagement;
 
 namespace OpenSynapse.App.ViewModels;
 
@@ -250,24 +251,32 @@ public sealed class ConnectedDeviceRowViewModel : INotifyPropertyChanged
         _ => string.Empty,
     };
     public bool HasError => !string.IsNullOrWhiteSpace(Error);
-    public Brush StatusBrush => Source switch
+    public Brush StatusBrush
     {
-        DeviceRowViewModel row => row.StatusBrush,
-        RazerHidDeviceRowViewModel row => row.StatusBrush,
-        RazerHidKrakenDeviceRowViewModel row => row.StatusBrush,
-        RazerBleDeviceRowViewModel row => row.StatusBrush,
-        RazerApBleHeadsetRowViewModel => ConnectedBrush,
-        RazerAwBleHeadsetRowViewModel => ConnectedBrush,
-        BlackSharkDeviceRowViewModel row => row.StatusBrush,
-        RazerKeyboardDeviceRowViewModel row => row.StatusBrush,
-        RazerGamepadDeviceRowViewModel row => row.StatusBrush,
-        RazerHeadsetAudioDeviceRowViewModel row => row.StatusBrush,
-        RazerKiyoViewModel => ConnectedBrush,
-        RazerChromaDeviceRowViewModel row => row.StatusBrush,
-        RazerCoolingPadViewModel row => row.StatusBrush,
-        PhilipsHueViewModel row => row.StatusBrush,
-        _ => NeutralBrush,
-    };
+        get
+        {
+            if (new AccessibilitySettings().HighContrast)
+                return new SolidColorBrush(new UISettings().GetColorValue(UIColorType.Foreground));
+            return Source switch
+            {
+                DeviceRowViewModel row => row.StatusBrush,
+                RazerHidDeviceRowViewModel row => row.StatusBrush,
+                RazerHidKrakenDeviceRowViewModel row => row.StatusBrush,
+                RazerBleDeviceRowViewModel row => row.StatusBrush,
+                RazerApBleHeadsetRowViewModel => ConnectedBrush,
+                RazerAwBleHeadsetRowViewModel => ConnectedBrush,
+                BlackSharkDeviceRowViewModel row => row.StatusBrush,
+                RazerKeyboardDeviceRowViewModel row => row.StatusBrush,
+                RazerGamepadDeviceRowViewModel row => row.StatusBrush,
+                RazerHeadsetAudioDeviceRowViewModel row => row.StatusBrush,
+                RazerKiyoViewModel => ConnectedBrush,
+                RazerChromaDeviceRowViewModel row => row.StatusBrush,
+                RazerCoolingPadViewModel row => row.StatusBrush,
+                PhilipsHueViewModel row => row.StatusBrush,
+                _ => NeutralBrush,
+            };
+        }
+    }
     public int SortOrder => Category switch
     {
         DeviceCategory.Laptop => 0,

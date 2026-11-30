@@ -5099,4 +5099,25 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="MacroExecutionSharedHint.Text" xml:space="preserve"><value>Änderungen werden automatisch gespeichert und auf alle Software-Zuweisungen dieses Makros angewendet.</value></data>
   <data name="MacroExecutionManagedHint.Text" xml:space="preserve"><value>Auslöser und Wiedergabe werden auf der Makroseite eingestellt.</value></data>
   <data name="ProfileRuleApplyLighting" xml:space="preserve"><value>Beleuchtung dieses Profils anwenden</value></data>
+  <data name="ApBleHeadsetCustomEq/Text" xml:space="preserve"><value>Benutzerdefinierter EQ</value></data>
+  <data name="ApBleHeadsetMicCustomEq/Text" xml:space="preserve"><value>Benutzerdefinierter Mikrofon-EQ</value></data>
+  <data name="ApBleHeadsetSpeakerMute/Header" xml:space="preserve"><value>Lautsprecher stummschalten</value></data>
+  <data name="ApBleHeadsetMicVolume/Text" xml:space="preserve"><value>Mikrofonlautstärke</value></data>
+  <data name="ApBleHeadsetMicMute/Header" xml:space="preserve"><value>Mikrofon stummschalten</value></data>
+  <data name="ApBleHeadsetMicNoiseReduction/Header" xml:space="preserve"><value>Rauschunterdrückung</value></data>
+  <data name="ApBleHeadsetVoicePrompt/Header" xml:space="preserve"><value>Sprachansagen</value></data>
+  <data name="ApBleHeadsetGesture/Header" xml:space="preserve"><value>Gestensteuerung</value></data>
+  <data name="ApBleHeadsetAudioSource/Header" xml:space="preserve"><value>Audioquelle</value></data>
+  <data name="ApBleHeadsetAudioControls/Text" xml:space="preserve"><value>Audiosteuerung</value></data>
+  <data name="ApBleHeadsetAncMode/Header" xml:space="preserve"><value>ANC-Modus</value></data>
+  <data name="ApBleHeadsetAncLevel/Text" xml:space="preserve"><value>ANC-Stufe</value></data>
+  <data name="ApBleHeadsetChromaColor/Text" xml:space="preserve"><value>Chroma-Farbe</value></data>
+  <data name="ApBleHeadsetMultipoint/Text" xml:space="preserve"><value>Multipoint</value></data>
+  <data name="ApBleHeadsetDnd/Text" xml:space="preserve"><value>Nicht stören</value></data>
+  <data name="CopyTextButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Kopieren</value></data>
+  <data name="LightingStudioUndoButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Rückgängig</value></data>
+  <data name="LightingStudioRedoButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Wiederholen</value></data>
+  <data name="LightingStudioZoomOutButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Verkleinern</value></data>
+  <data name="LightingStudioZoomInButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Vergrößern</value></data>
+  <data name="LightingStudioRotateDeviceButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Um 90° drehen</value></data>
 </root>

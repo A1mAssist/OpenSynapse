@@ -5099,4 +5099,25 @@
   <data name="MacroExecutionSharedHint.Text" xml:space="preserve"><value>変更は自動保存され、このマクロのすべてのソフトウェア割り当てに適用されます。</value></data>
   <data name="MacroExecutionManagedHint.Text" xml:space="preserve"><value>トリガーと再生方法はマクロページで設定します。</value></data>
   <data name="ProfileRuleApplyLighting" xml:space="preserve"><value>このプロファイルのライティングを適用</value></data>
+  <data name="ApBleHeadsetCustomEq/Text" xml:space="preserve"><value>カスタム EQ</value></data>
+  <data name="ApBleHeadsetMicCustomEq/Text" xml:space="preserve"><value>カスタム マイク EQ</value></data>
+  <data name="ApBleHeadsetSpeakerMute/Header" xml:space="preserve"><value>スピーカー ミュート</value></data>
+  <data name="ApBleHeadsetMicVolume/Text" xml:space="preserve"><value>マイクの音量</value></data>
+  <data name="ApBleHeadsetMicMute/Header" xml:space="preserve"><value>マイク ミュート</value></data>
+  <data name="ApBleHeadsetMicNoiseReduction/Header" xml:space="preserve"><value>ノイズ低減</value></data>
+  <data name="ApBleHeadsetVoicePrompt/Header" xml:space="preserve"><value>音声ガイダンス</value></data>
+  <data name="ApBleHeadsetGesture/Header" xml:space="preserve"><value>ジェスチャー コントロール</value></data>
+  <data name="ApBleHeadsetAudioSource/Header" xml:space="preserve"><value>オーディオ ソース</value></data>
+  <data name="ApBleHeadsetAudioControls/Text" xml:space="preserve"><value>オーディオ コントロール</value></data>
+  <data name="ApBleHeadsetAncMode/Header" xml:space="preserve"><value>ANC モード</value></data>
+  <data name="ApBleHeadsetAncLevel/Text" xml:space="preserve"><value>ANC レベル</value></data>
+  <data name="ApBleHeadsetChromaColor/Text" xml:space="preserve"><value>Chroma カラー</value></data>
+  <data name="ApBleHeadsetMultipoint/Text" xml:space="preserve"><value>マルチポイント</value></data>
+  <data name="ApBleHeadsetDnd/Text" xml:space="preserve"><value>応答不可</value></data>
+  <data name="CopyTextButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>コピー</value></data>
+  <data name="LightingStudioUndoButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>元に戻す</value></data>
+  <data name="LightingStudioRedoButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>やり直し</value></data>
+  <data name="LightingStudioZoomOutButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>ズームアウト</value></data>
+  <data name="LightingStudioZoomInButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>ズームイン</value></data>
+  <data name="LightingStudioRotateDeviceButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>90° 回転</value></data>
 </root>

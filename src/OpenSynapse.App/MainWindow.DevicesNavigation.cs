@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using OpenSynapse.App.ViewModels;
 using OpenSynapse.Core.Devices;
@@ -138,6 +139,9 @@ public sealed partial class MainWindow
                 {
                     if (_displayedDeviceSource is not null && _selectedDeviceKey is { } previous)
                         _deviceScrollOffsets[previous] = page.ScrollOffset;
+                    var focused = page.XamlRoot is { } root
+                        ? FocusManager.GetFocusedElement(root) as FrameworkElement
+                        : null;
                     page.IsEnabled = false;
                     try
                     {
@@ -148,7 +152,14 @@ public sealed partial class MainWindow
                         _selectedDeviceKey = key;
                         page.RestoreScrollOffset(_deviceScrollOffsets.GetValueOrDefault(key));
                     }
-                    finally { page.IsEnabled = true; }
+                    finally
+                    {
+                        page.IsEnabled = true;
+                        // The page disable is what loses focus; put it back, or at least
+                        // land on the device's navigation item when the old control is gone.
+                        if (focused?.Focus(FocusState.Programmatic) != true)
+                            (FindDeviceNavigationItem(source) ?? DevicesNavigationItem).Focus(FocusState.Programmatic);
+                    }
                 }
                 if (revision != _deviceNavigationRevision || _currentPage != "devices") return;
                 _syncingDeviceNavigation = true;

@@ -317,7 +317,6 @@ public sealed partial class MainWindow
     {
         RootNavigationView.RequestedTheme = ElementTheme.Dark;
         ApplyTitleBarColors();
-        _devicesPage?.RefreshSelectorHighlight();
     }
 
     private void ApplyTitleBarColors()

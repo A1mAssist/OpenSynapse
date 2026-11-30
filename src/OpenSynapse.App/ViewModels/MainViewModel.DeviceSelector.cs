@@ -4,6 +4,7 @@ namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class MainViewModel
 {
+    // Data source for HomeDevices; DevicesPage no longer renders an inline selector.
     private void RefreshDeviceSelectorItemsCore()
     {
         DeviceSelectorItems.Clear();

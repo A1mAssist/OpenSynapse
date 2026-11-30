@@ -6042,4 +6042,25 @@
   <data name="XboxMicPresetConference" xml:space="preserve"><value>Conference</value></data>
   <data name="XboxMicPresetEsports" xml:space="preserve"><value>Esports</value></data>
   <data name="XboxMicPresetFlat" xml:space="preserve"><value>Flat</value></data>
+  <data name="ApBleHeadsetCustomEq/Text" xml:space="preserve"><value>Custom EQ</value></data>
+  <data name="ApBleHeadsetMicCustomEq/Text" xml:space="preserve"><value>Custom mic EQ</value></data>
+  <data name="ApBleHeadsetSpeakerMute/Header" xml:space="preserve"><value>Speaker mute</value></data>
+  <data name="ApBleHeadsetMicVolume/Text" xml:space="preserve"><value>Microphone volume</value></data>
+  <data name="ApBleHeadsetMicMute/Header" xml:space="preserve"><value>Microphone mute</value></data>
+  <data name="ApBleHeadsetMicNoiseReduction/Header" xml:space="preserve"><value>Noise reduction</value></data>
+  <data name="ApBleHeadsetVoicePrompt/Header" xml:space="preserve"><value>Voice prompts</value></data>
+  <data name="ApBleHeadsetGesture/Header" xml:space="preserve"><value>Gesture control</value></data>
+  <data name="ApBleHeadsetAudioSource/Header" xml:space="preserve"><value>Audio source</value></data>
+  <data name="ApBleHeadsetAudioControls/Text" xml:space="preserve"><value>Audio controls</value></data>
+  <data name="ApBleHeadsetAncMode/Header" xml:space="preserve"><value>ANC mode</value></data>
+  <data name="ApBleHeadsetAncLevel/Text" xml:space="preserve"><value>ANC level</value></data>
+  <data name="ApBleHeadsetChromaColor/Text" xml:space="preserve"><value>Chroma color</value></data>
+  <data name="ApBleHeadsetMultipoint/Text" xml:space="preserve"><value>Multipoint</value></data>
+  <data name="ApBleHeadsetDnd/Text" xml:space="preserve"><value>Do not disturb</value></data>
+  <data name="CopyTextButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Copy</value></data>
+  <data name="LightingStudioUndoButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Undo</value></data>
+  <data name="LightingStudioRedoButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Redo</value></data>
+  <data name="LightingStudioZoomOutButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Zoom out</value></data>
+  <data name="LightingStudioZoomInButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Zoom in</value></data>
+  <data name="LightingStudioRotateDeviceButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Rotate 90°</value></data>
 </root>
