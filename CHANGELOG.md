@@ -17,6 +17,7 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ### Changed
 
+- **About and updates**: add a Star link and move automatic-update controls into the About tab, so Settings no longer has a separate Updates tab.
 - **Device settings**: group controls into capability-based tabs, with mouse DPI in its own tab, profile shortcuts under buttons, and Blade power controls under Power. Profile context stays visible when multiple profiles exist; a single-profile setup does not show the extra card.
 - **Audio and settings**: keep device audio and microphone controls separate from THX. Blade THX controls and About now open inside the main window. Settings are grouped into tabs, and Diagnostics prioritizes log export.
 - **Lighting Studio**: bring device scope next to Apply, distinguish preview playback from device output, and give the editing canvas more room with compact property and color controls.
