@@ -44,11 +44,14 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         var connection = _resolveConnection(context.Device);
         if (connection is null || !connection.IsReady)
         {
+            // A wireless mouse that is asleep keeps its receiver enumerated. That is
+            // an idle device, not a failed profile: telemetry already treats it the
+            // same way, and the diagnostics card owns the unresolved-channel warning.
             return new ProfileDeviceApplyResult(
                 context.Device.Id,
-                ProfileDeviceApplyStatus.Failed,
-                [new ProfileSettingApplyResult("device", ProfileSettingApplyStatus.Failed,
-                    "The RazerHid connection is not available.")]);
+                ProfileDeviceApplyStatus.Skipped,
+                [new ProfileSettingApplyResult("device", ProfileSettingApplyStatus.Skipped,
+                    "The RazerHid connection is not ready; the saved profile will apply when it reconnects.")]);
         }
 
         return await _service.RunExclusiveAsync(

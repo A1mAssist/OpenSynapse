@@ -82,7 +82,7 @@ public sealed partial class BladeWorkspace
     /// The 2023 generation writes brightness and effects through the telemetry reader, so it
     /// needs no lighting controller. Every other generation still requires one.
     /// </summary>
-    public bool CanSetLightingSettings => _blade._canSetBladeBrightness &&
+    public bool CanSetLightingSettings =>
         BladeModelCapabilities.AllowsControlWrites(_blade._bladeProductId) &&
         CanApplyLightingDialect;
     public int LightingPowerProfileIndex
@@ -281,7 +281,7 @@ public sealed partial class BladeWorkspace
     /// Gate for the effect selector. The 2023 generation selects firmware effects through the
     /// telemetry reader, so the matrix-based lighting controller is not required there.
     /// </summary>
-    public bool CanSetLighting => _blade._canSetBladeBrightness &&
+    public bool CanSetLighting =>
         BladeModelCapabilities.AllowsControlWrites(_blade._bladeProductId) &&
         CanApplyLightingDialect;
 

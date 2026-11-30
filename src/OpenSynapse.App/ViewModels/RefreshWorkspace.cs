@@ -406,6 +406,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         _setDeviceQueryError(string.Empty);
         _setDeviceOperationError(string.Empty);
         var powerState = _lastPowerState ?? _currentPowerSource();
+        var telemetryApplied = false;
         try
         {
             // A queued refresh may acquire the gate after the display-off writes have finished.
@@ -446,7 +447,6 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
             // responsive Blade must not look missing while another endpoint times out.
             _refreshDeviceSelector();
             PopulateDeviceRows(snapshot.Devices);
-            await _razerHid.RefreshAsync(cancellationToken);
             await _refreshAccessoriesAsync(cancellationToken);
 
             var blade = _liteMode
@@ -465,6 +465,10 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
                 _lastTelemetry);
             _lastTelemetry = telemetry;
             _applyDeviceTelemetry(telemetry);
+            telemetryApplied = true;
+            // A sleeping wireless mouse can hold endpoint probing for seconds. Read the
+            // Blade first so its lighting and brightness never wait on another device.
+            await _razerHid.RefreshAsync(cancellationToken);
             // The pre-read only has the previous snapshot; this reading came with the
             // devices just queried, so a transient mismatch must not survive the pass.
             powerState = PowerSourceResolver.Resolve(
@@ -477,9 +481,23 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
                 await _telemetry.RefreshBatteryHealthAsync(cancellationToken);
             }
             _lastPowerState = powerState;
-            var applyEcoDisplay = _liteMode
-                ? false
-                : await _blade.RefreshGpuDisplayPolicyAsync(powerState, cancellationToken);
+            var applyEcoDisplay = false;
+            if (!_liteMode)
+            {
+                try
+                {
+                    applyEcoDisplay = await _blade.RefreshGpuDisplayPolicyAsync(
+                        powerState, cancellationToken);
+                }
+                catch (Exception exception) when (IsExpectedRuntimeException(exception))
+                {
+                    // GPU routing is optional; a failed read must not abort the
+                    // telemetry and profile work that follows it.
+                    _diagnosticLog.TryWrite(
+                        "gpu-mode",
+                        $"refresh failed; keeping the last GPU state: {exception.GetType().Name}: {exception.Message}");
+                }
+            }
             _notifyPropertyChanged(nameof(MainViewModel.ActivePowerSourceText));
             if (!_liteMode)
             {
@@ -615,45 +633,52 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         catch (Exception exception) when (IsExpectedRuntimeException(exception))
         {
             var hadBlade = ActiveDescriptors.Any(device => DeviceProtocolFamilies.IsBlade(device.ProtocolFamily));
-            _profiles.ApplicationFinished([exception.Message], hasDevices: true);
-            // Keep last descriptors so a transient query failure cannot blank device pages.
-            _resetBlackShark();
+            var error = RuntimeErrors.Format(exception) is { Length: > 0 } formatted
+                ? formatted
+                : exception.GetType().Name;
+            _profiles.ApplicationFinished([error], hasDevices: true);
             _refreshDeviceSelector();
-            if (!_liteMode)
+            // A pass that already read the Blade answered for it. Keep that live state
+            // instead of blanking brightness and lighting until the next successful pass.
+            if (!telemetryApplied)
             {
-                _blade.SetSerial(null);
-                if (_bladeLightingController is not null && _lighting.LightingDevicePath.Length > 0)
+                _resetBlackShark();
+                if (!_liteMode)
                 {
-                    try
+                    _blade.SetSerial(null);
+                    if (_bladeLightingController is not null && _lighting.LightingDevicePath.Length > 0)
                     {
-                        await _bladeLightingController.StopAsync();
+                        try
+                        {
+                            await _bladeLightingController.StopAsync();
+                        }
+                        catch (Exception restoreException) when (IsExpectedRuntimeException(restoreException))
+                        {
+                            _diagnosticLog.TryWrite(
+                                "keyboard-lighting",
+                                $"refresh-failure restore failed: {restoreException}");
+                        }
                     }
-                    catch (Exception restoreException) when (IsExpectedRuntimeException(restoreException))
-                    {
-                        _diagnosticLog.TryWrite(
-                            "keyboard-lighting",
-                            $"refresh-failure restore failed: {restoreException}");
-                    }
+                    _ = await _fan.StopAsync("refresh-failure");
+                    // A failed pass is not evidence that the Blade left. Nulling the control
+                    // device here tore down the Fn runtime and left the touchpad and
+                    // game-mode keys dead until the next enumeration. The next successful
+                    // pass decides whether the interface is really gone.
+                    _lighting.ShadowFingerprint = string.Empty;
+                    _lighting.LightingDevicePath = string.Empty;
+                    await _display.RefreshInternalDisplayAsync(powerState, applyDisplayProfile, cancellationToken);
+                    _blade.SetStatus(hadBlade ? AppStrings.Text("Text_A70924BE") : AppStrings.Text("Text_DB0974DC"));
                 }
-                _ = await _fan.StopAsync("refresh-failure");
-                // A failed pass is not evidence that the Blade left. Nulling the control
-                // device here tore down the Fn runtime and left the touchpad and
-                // game-mode keys dead until the next enumeration. The next successful
-                // pass decides whether the interface is really gone.
-                if (hadBlade)
-                {
-                    _diagnosticLog.TryWrite(
-                        "blade-fn",
-                        $"refresh failed; keeping the last control device: {exception.Message}");
-                }
-                _lighting.ShadowFingerprint = string.Empty;
-                _lighting.LightingDevicePath = string.Empty;
-                await _display.RefreshInternalDisplayAsync(powerState, applyDisplayProfile, cancellationToken);
-                _blade.SetStatus(hadBlade ? AppStrings.Text("Text_A70924BE") : AppStrings.Text("Text_DB0974DC"));
+            }
+            if (hadBlade)
+            {
+                _diagnosticLog.TryWrite(
+                    "blade-fn",
+                    $"refresh failed; keeping the last control device: {exception.GetType().Name}: {exception.Message}");
             }
             _lastPowerState = powerState;
             _notifyPropertyChanged(nameof(MainViewModel.ActivePowerSourceText));
-            _setDeviceQueryError(exception.Message);
+            _setDeviceQueryError(error);
             LastRefreshText = AppStrings.Text("Text_F9E7EDEF");
             _notifyPropertyChanged(nameof(MainViewModel.EmptyStateText));
             _notifyPropertyChanged(nameof(MainViewModel.EmptyStateVisibility));

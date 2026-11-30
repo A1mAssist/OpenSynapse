@@ -350,6 +350,11 @@ public sealed class VerifiedProfileApplier
                 {
                     throw;
                 }
+                catch (NoActiveInternalDisplayException)
+                {
+                    // Startup can race the panel path; the display workspace already
+                    // reports this as unavailable, and the next pass retries it.
+                }
                 catch (Exception exception) when (IsExpectedHardwareException(exception))
                 {
                     bladeErrors.Add($"Blade display brightness: {exception.Message}");

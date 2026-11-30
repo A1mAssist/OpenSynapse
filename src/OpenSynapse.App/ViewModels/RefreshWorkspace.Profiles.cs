@@ -99,7 +99,13 @@ public sealed partial class RefreshWorkspace
                 forceLighting: forceLighting);
             errors?.AddRange(result.Errors);
             if (!result.Succeeded) hadFailure = true;
-            _applicationSwitch.Complete(change.Device, change.ProfileName, change.RuleId, result.Succeeded);
+            // A skipped device with a reason (an asleep wireless mouse) did not
+            // receive the profile; keep the rule waiting so a wake-up retries it.
+            var applied = result.Devices.Count == 0 || result.Devices.All(deviceResult =>
+                deviceResult.Status == ProfileDeviceApplyStatus.Applied ||
+                (deviceResult.Status == ProfileDeviceApplyStatus.Skipped &&
+                 deviceResult.Items.Count == 0));
+            _applicationSwitch.Complete(change.Device, change.ProfileName, change.RuleId, applied);
         }
 
         // A failed restore still means the rule is over. Waiting for it to succeed
