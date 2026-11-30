@@ -56,11 +56,8 @@ public sealed partial class RefreshWorkspace
             var profileChanged = deviceReturned || razerHidReturned;
             _lastAvailableDeviceIds = availableDevices;
             _lastReadyRazerHidIds = readyRazerHidIds;
-            if (active || Profile.ApplicationBindings.Count > 0 || profileChanged)
-            {
-                var executablePath = _activeApplicationProvider.ExecutablePath;
-                await SwitchDeviceProfilesAsync(executablePath, cancellationToken);
-            }
+            var executablePath = _activeApplicationProvider.ExecutablePath;
+            await SwitchDeviceProfilesAsync(executablePath, cancellationToken);
 
             // Discovery is event-driven: startup, device notifications, resume,
             // and explicit refresh requests set this flag. A request arriving

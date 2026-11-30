@@ -28,7 +28,7 @@ public sealed partial class DevicesPage
         var coordinator = new DeviceApplicationSwitchCoordinator();
         var rules = new DeviceApplicationRulesWorkspace(
             new DeviceApplicationRuleStore(AppDataPaths.Combine("application-rules-card-qa.json")),
-            () => document, () => [mouse.Connection], () => [], () => [], () => coordinator, () => { });
+            () => document, () => [], () => coordinator, () => { });
         rules.Select(new DeviceBindingKey(0x1532, definition.ProductId, "qa-rules"));
         rules.RefreshRunningApplications([@"C:\Games\Counter-Strike 2\game\bin\win64\cs2.exe"]);
         await rules.AddAsync(@"C:\Games\Counter-Strike 2\game\bin\win64\cs2.exe", "游戏", default);

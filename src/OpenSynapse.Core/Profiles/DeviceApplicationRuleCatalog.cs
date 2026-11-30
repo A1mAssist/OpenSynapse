@@ -15,13 +15,12 @@ public static class DeviceApplicationRuleCatalog
             ExecutablePath = Path.GetFullPath(rule.ExecutablePath.Trim()),
         };
         var rules = document.Rules.ToList();
-        var index = rules.FindIndex(existing => SameBinding(existing, normalized));
+        var index = rules.FindIndex(existing => PathsEqual(existing.ExecutablePath, normalized.ExecutablePath));
         if (index >= 0)
         {
             normalized = normalized with
             {
                 Id = rules[index].Id,
-                Device = rules[index].Device,
                 ExecutablePath = rules[index].ExecutablePath,
             };
             rules[index] = normalized;
@@ -128,7 +127,6 @@ public static class DeviceApplicationRuleCatalog
 
     public static DeviceApplicationRule? FindForExecutable(
         DeviceApplicationRuleDocument document,
-        DeviceBindingKey device,
         string? executablePath)
     {
         ArgumentNullException.ThrowIfNull(document);
@@ -139,7 +137,42 @@ public static class DeviceApplicationRuleCatalog
 
         var path = NormalizePath(executablePath);
         return document.Rules.FirstOrDefault(rule =>
-            rule.Enabled && rule.Device.Equals(device) && PathsEqual(rule.ExecutablePath, path));
+            rule.Enabled && PathsEqual(rule.ExecutablePath, path));
+    }
+
+    /// <summary>
+    /// Legacy documents held one rule per device. Collapse them to one rule per
+    /// executable, keeping the profile most devices used.
+    /// </summary>
+    public static DeviceApplicationRuleDocument Normalize(DeviceApplicationRuleDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        if (document.Rules is null) return document;
+        var collapsed = document.Rules
+            .Where(rule => rule is not null && !string.IsNullOrWhiteSpace(rule.ExecutablePath))
+            .GroupBy(rule => NormalizePath(rule.ExecutablePath), StringComparer.OrdinalIgnoreCase)
+            .Select(group =>
+            {
+                var rules = group.ToArray();
+                var winner = rules
+                    .GroupBy(rule => rule.ProfileName, StringComparer.OrdinalIgnoreCase)
+                    .OrderByDescending(profiles => profiles.Count())
+                    .ThenBy(profiles => StringComparer.OrdinalIgnoreCase.Equals(
+                        profiles.Key, ProfileCatalog.DefaultProfileName))
+                    .ThenBy(profiles => profiles.Key, StringComparer.OrdinalIgnoreCase)
+                    .First()
+                    .First();
+                return winner with
+                {
+                    ExecutablePath = group.Key,
+                    Enabled = rules.Any(rule => rule.Enabled),
+                    ApplyLighting = rules.Any(rule => rule.ApplyLighting),
+                };
+            })
+            .ToArray();
+        return collapsed.Length == document.Rules.Count && collapsed.SequenceEqual(document.Rules)
+            ? document
+            : document with { Rules = collapsed };
     }
 
     public static void Validate(DeviceApplicationRuleDocument document)
@@ -160,13 +193,13 @@ public static class DeviceApplicationRuleCatalog
         {
             if (rule is null || string.IsNullOrWhiteSpace(rule.Id) ||
                 string.IsNullOrWhiteSpace(rule.ProfileName) ||
-                string.IsNullOrWhiteSpace(rule.Device.InstanceId))
+                string.IsNullOrWhiteSpace(rule.ExecutablePath))
             {
-                throw new InvalidDataException("Every rule needs an ID, device instance ID and profile.");
+                throw new InvalidDataException("Every rule needs an ID, executable path and profile.");
             }
-            if (!ids.Add(rule.Id) || !bindings.Add(BindingKey(rule.Device, NormalizePath(rule.ExecutablePath))))
+            if (!ids.Add(rule.Id) || !bindings.Add(NormalizePath(rule.ExecutablePath)))
             {
-                throw new InvalidDataException("Rule IDs and per-device executable bindings must be unique.");
+                throw new InvalidDataException("Rule IDs and executable bindings must be unique.");
             }
             if (!string.Equals(rule.ExecutablePath, Path.GetFullPath(rule.ExecutablePath.Trim()), StringComparison.Ordinal))
             {
@@ -195,9 +228,4 @@ public static class DeviceApplicationRuleCatalog
         return Path.GetFullPath(executablePath.Trim());
     }
 
-    private static bool SameBinding(DeviceApplicationRule left, DeviceApplicationRule right) =>
-        left.Device.Equals(right.Device) && PathsEqual(left.ExecutablePath, right.ExecutablePath);
-
-    private static string BindingKey(DeviceBindingKey device, string path) =>
-        $"{device.VendorId:X4}:{device.ProductId:X4}:{device.InstanceId.Trim()}\0{path}";
 }

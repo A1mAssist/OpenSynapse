@@ -15,7 +15,6 @@ public readonly record struct DeviceBindingKey(ushort VendorId, ushort ProductId
 
 public sealed record DeviceApplicationRule(
     string Id,
-    DeviceBindingKey Device,
     string ProfileName,
     string ExecutablePath,
     bool Enabled)

@@ -110,7 +110,7 @@
           </Grid>
         </Border>
         <StackPanel Orientation="Horizontal" Spacing="12">
-          <Button local:Localized.Uid="ProfileAddRule" Click="AddRuleClick" IsEnabled="{Binding DeviceRules.HasBindableDevices}"
+          <Button local:Localized.Uid="ProfileAddRule" Click="AddRuleClick"
                   Style="{StaticResource PrimaryButtonStyle}" />
           <HyperlinkButton local:Localized.Uid="FeatureHelp" Click="RulesHelpClick" />
         </StackPanel>
@@ -121,7 +121,6 @@
               <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
                 <StackPanel Spacing="4">
                   <TextBlock Text="{Binding ExecutableName}" FontSize="16" FontFamily="{StaticResource AppFontSemiBoldFamily}" />
-                  <TextBlock Text="{Binding DeviceName}" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" />
                   <TextBlock Text="{Binding ProfileName}" Foreground="{StaticResource AccentBrush}" />
                   <TextBlock Text="{Binding StatusText}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
                 </StackPanel>

@@ -41,7 +41,7 @@ public sealed partial class ProfilesPage
                 DispatchProxy.Create<OpenSynapse.Windows.Protocols.IRazerFeatureTransport, ProfileUiNoIo>()),
             liteMode: true);
         await model.Profiles.LoadAsync(default);
-        await model.DeviceRules.AddAsync(new DeviceBindingKey(0x1532, 0x00C5, "preview-mouse"),
+        await model.DeviceRules.AddAsync(
             @"C:\Games\Counter-Strike 2\game\bin\win64\cs2.exe", "竞技游戏", default);
         var page = new ProfilesPage { DataContext = model };
         page.Unloaded += async (_, _) => await model.DisposeAsync();

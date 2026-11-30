@@ -25,10 +25,6 @@ public sealed partial class ProfilesPage
         var rules = ViewModel.DeviceRules;
         rules.RefreshView();
         rules.RefreshRunningApplications();
-        var device = new ComboBox { Header = AppStrings.Text("ProfileRuleDevice"), ItemsSource = rules.BindableDevices,
-            DisplayMemberPath = nameof(DeviceRuleDeviceOption.DisplayName), HorizontalAlignment = HorizontalAlignment.Stretch };
-        device.SelectedItem = rules.BindableDevices.FirstOrDefault(option => option.Device.Equals(row?.Device)) ??
-            rules.BindableDevices.FirstOrDefault();
         var profile = new ComboBox { Header = AppStrings.Text("ProfileRuleProfile"), ItemsSource = rules.ProfileNames,
             SelectedItem = row?.Rule.ProfileName ?? ViewModel.Profiles.BrowsedProfileName,
             HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -44,12 +40,12 @@ public sealed partial class ProfilesPage
             Host.InitializePicker(picker);
             if (await picker.PickSingleFileAsync() is { } file) app.Text = file.Path;
         };
-        // Keep an offline device editable without redirecting its rule to another device.
-        if (row is not null && !rules.BindableDevices.Any(option => option.Device.Equals(row.Device)))
+        var hint = new TextBlock
         {
-            device.ItemsSource = rules.BindableDevices.Concat([new DeviceRuleDeviceOption(row.Device, row.DeviceName)]).ToArray();
-            device.SelectedItem = ((DeviceRuleDeviceOption[])device.ItemsSource).Last();
-        }
+            Text = AppStrings.Text("ProfileRulesHint"),
+            Foreground = (Brush)Application.Current.Resources["MutedBrush"],
+            TextWrapping = TextWrapping.Wrap,
+        };
         var lighting = new CheckBox
         {
             Content = AppStrings.Text("ProfileRuleApplyLighting"),
@@ -58,7 +54,7 @@ public sealed partial class ProfilesPage
         var enabled = new CheckBox { Content = AppStrings.Text("ProfileRuleEnabled"), IsChecked = row?.Enabled ?? true };
         var error = new TextBlock { Foreground = (Brush)Application.Current.Resources["DangerBrush"], TextWrapping = TextWrapping.Wrap };
         var content = new StackPanel { Spacing = 14, MinWidth = 340 };
-        foreach (var item in new UIElement[] { app, browse, device, profile, lighting, enabled, error }) content.Children.Add(item);
+        foreach (var item in new UIElement[] { app, browse, profile, hint, lighting, enabled, error }) content.Children.Add(item);
         var dialog = new ContentDialog { Title = AppStrings.Text(row is null ? "ProfileAddRule/Content" : "ProfileEditRule/Content"),
             Content = content, PrimaryButtonText = AppStrings.Text("ProfileConfirm"),
             CloseButtonText = AppStrings.Text("Text_949856B3"), XamlRoot = XamlRoot };
@@ -67,10 +63,10 @@ public sealed partial class ProfilesPage
             var deferral = args.GetDeferral();
             try
             {
-                if (device.SelectedItem is not DeviceRuleDeviceOption option || profile.SelectedItem is not string name ||
+                if (profile.SelectedItem is not string name ||
                     string.IsNullOrWhiteSpace(app.Text))
                     throw new ArgumentException(AppStrings.Text("ProfileRuleIncomplete"));
-                await rules.EditAsync(row?.Id, option.Device, app.Text.Trim(), name,
+                await rules.EditAsync(row?.Id, app.Text.Trim(), name,
                     enabled.IsChecked == true, lighting.IsChecked == true, Lifetime);
             }
             catch (OperationCanceledException) when (Lifetime.IsCancellationRequested) { args.Cancel = true; }

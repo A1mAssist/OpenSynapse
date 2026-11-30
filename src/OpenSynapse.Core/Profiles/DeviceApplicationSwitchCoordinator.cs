@@ -60,20 +60,10 @@ public sealed class DeviceApplicationSwitchCoordinator
             return changes;
         }
 
-        if (string.IsNullOrWhiteSpace(executablePath))
-        {
-            foreach (var device in connected)
-            {
-                var state = State(device.Binding);
-                state.Status = DeviceApplicationSwitchStatus.PathUnavailable;
-            }
-            return changes;
-        }
-
         foreach (var device in connected)
         {
             var state = State(device.Binding);
-            var rule = DeviceApplicationRuleCatalog.FindForExecutable(rules, device.Binding, executablePath);
+            var rule = DeviceApplicationRuleCatalog.FindForExecutable(rules, executablePath);
             if (manualChange && state.ActiveRuleId is not null)
             {
                 state.HasManualOverride = true;
@@ -150,6 +140,9 @@ public sealed class DeviceApplicationSwitchCoordinator
         if (!succeeded)
         {
             state.Status = DeviceApplicationSwitchStatus.ApplyFailed;
+            // A failed rule apply is still owned by that rule; otherwise the next
+            // pass would hand lighting back while the game is still foreground.
+            if (ruleId is not null) state.ActiveRuleId = ruleId;
             return;
         }
 

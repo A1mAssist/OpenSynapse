@@ -6300,10 +6300,10 @@
   <data name="ProfileRetry.Content" xml:space="preserve"><value>重试应用</value></data>
   <data name="ProfileEmptyContents.Text" xml:space="preserve"><value>尚未保存设备设置。启用此配置后，到设备页调整参数。</value></data>
   <data name="ProfileRulesTitle.Text" xml:space="preserve"><value>程序自动切换 · 全部设备</value></data>
-  <data name="ProfileRulesHint.Text" xml:space="preserve"><value>指定程序在前台运行时，为对应设备应用配置；离开后恢复默认配置。</value></data>
+  <data name="ProfileRulesHint.Text" xml:space="preserve"><value>程序在前台运行时应用整套配置（包含所有设备）；离开后恢复当前配置。</value></data>
   <data name="ProfileAddRule.Content" xml:space="preserve"><value>添加规则</value></data>
   <data name="ProfileEditRule.Content" xml:space="preserve"><value>编辑</value></data>
-  <data name="ProfileRulesEmpty.Text" xml:space="preserve"><value>还没有自动切换规则。添加程序、设备和配置之间的关联。</value></data>
+  <data name="ProfileRulesEmpty.Text" xml:space="preserve"><value>还没有自动切换规则。添加程序与配置的关联。</value></data>
   <data name="ProfileBasedOnCurrent" xml:space="preserve"><value>基于当前配置创建（保留现有设置）</value></data>
   <data name="ProfileCopyName" xml:space="preserve"><value>{0} 副本</value></data>
   <data name="ProfileName" xml:space="preserve"><value>配置名称</value></data>
@@ -6343,7 +6343,7 @@
   <data name="ProfileOperationSaved" xml:space="preserve"><value>{0} · 已保存</value></data>
   <data name="ProfileManageRules.Content" xml:space="preserve"><value>管理自动切换</value></data>
   <data name="ProfileManage.Content" xml:space="preserve"><value>管理配置</value></data>
-  <data name="ProfileRulesReadOnly.Text" xml:space="preserve"><value>此设备的程序规则</value></data>
+  <data name="ProfileRulesReadOnly.Text" xml:space="preserve"><value>程序自动切换</value></data>
   <data name="ProfileCurrentSettings.Text" xml:space="preserve"><value>配置与自动保存</value></data>
   <data name="ProfileCurrentSettingsHint.Text" xml:space="preserve"><value>开关和下拉立即应用；数字输入完成或点击别处后保存。</value></data>
   <data name="ProfileMacrosGroup" xml:space="preserve"><value>宏绑定</value></data>

@@ -28,8 +28,6 @@ public sealed partial class MainViewModel
         DeviceRules = new DeviceApplicationRulesWorkspace(
             new DeviceApplicationRuleStore(),
             () => _profile,
-            () => RazerHid.CurrentConnections,
-            () => CurrentDeviceDescriptors,
             () => _foregroundEvents.RecentExecutables,
             () => _applicationSwitch,
             () => Refresh.RequestApplicationSwitch());

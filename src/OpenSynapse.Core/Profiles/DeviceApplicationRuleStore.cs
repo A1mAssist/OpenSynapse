@@ -43,6 +43,7 @@ public sealed class DeviceApplicationRuleStore
                 return QuarantineUnreadable();
             }
 
+            document = DeviceApplicationRuleCatalog.Normalize(document);
             DeviceApplicationRuleCatalog.Validate(document);
             return document;
         }

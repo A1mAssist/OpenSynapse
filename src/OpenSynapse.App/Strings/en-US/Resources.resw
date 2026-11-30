@@ -5859,10 +5859,10 @@
   <data name="ProfileRetry.Content" xml:space="preserve"><value>Retry apply</value></data>
   <data name="ProfileEmptyContents.Text" xml:space="preserve"><value>No saved device settings yet. Activate this profile and edit a device to get started.</value></data>
   <data name="ProfileRulesTitle.Text" xml:space="preserve"><value>App switching · all devices</value></data>
-  <data name="ProfileRulesHint.Text" xml:space="preserve"><value>Apply a profile to a device while its app is in the foreground; restore the default when you leave.</value></data>
+  <data name="ProfileRulesHint.Text" xml:space="preserve"><value>Apply the whole profile to every device while its app is in the foreground; restore the current profile when you leave.</value></data>
   <data name="ProfileAddRule.Content" xml:space="preserve"><value>Add rule</value></data>
   <data name="ProfileEditRule.Content" xml:space="preserve"><value>Edit</value></data>
-  <data name="ProfileRulesEmpty.Text" xml:space="preserve"><value>No app rules yet. Link an app, a device and a profile.</value></data>
+  <data name="ProfileRulesEmpty.Text" xml:space="preserve"><value>No app rules yet. Link an app and a profile.</value></data>
   <data name="ProfileBasedOnCurrent" xml:space="preserve"><value>Start from the current profile (keep its settings)</value></data>
   <data name="ProfileCopyName" xml:space="preserve"><value>{0} copy</value></data>
   <data name="ProfileName" xml:space="preserve"><value>Profile name</value></data>
@@ -5902,7 +5902,7 @@
   <data name="ProfileOperationSaved" xml:space="preserve"><value>{0} · saved</value></data>
   <data name="ProfileManageRules.Content" xml:space="preserve"><value>Manage app switching</value></data>
   <data name="ProfileManage.Content" xml:space="preserve"><value>Manage profiles</value></data>
-  <data name="ProfileRulesReadOnly.Text" xml:space="preserve"><value>App rules for this device</value></data>
+  <data name="ProfileRulesReadOnly.Text" xml:space="preserve"><value>App switching</value></data>
   <data name="ProfileCurrentSettings.Text" xml:space="preserve"><value>Profile &amp; autosave</value></data>
   <data name="ProfileCurrentSettingsHint.Text" xml:space="preserve"><value>Switches and choices apply immediately. Finish editing a number or click outside to save.</value></data>
   <data name="ProfileMacrosGroup" xml:space="preserve"><value>Macro bindings</value></data>
