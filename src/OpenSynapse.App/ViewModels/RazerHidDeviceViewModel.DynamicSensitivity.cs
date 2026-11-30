@@ -175,10 +175,11 @@ public sealed partial class RazerHidDeviceViewModel
             {
                 if (_confirmedDynamicSensitivity is not { } previous)
                     throw new RazerReportMismatchException("Dynamic sensitivity state must be read before applying changes.");
-                var requested = new RazerHidDynamicSensitivity(DynamicSensitivityEnabled,
-                    checked((byte)SelectedDynamicSensitivityModeIndex), _dynamicSensitivityCurve?.ToArray());
-                if (requested.CustomCurve is { Length: RazerDynamicSensitivityProtocol.CustomCurvePointCount } requestedCurve)
+                var requestedCurve = _dynamicSensitivityCurve?.ToArray();
+                if (requestedCurve is not null)
                     requestedCurve[0] = RazerDynamicSensitivityProtocol.CurveMinimumRatio;
+                var requested = new RazerHidDynamicSensitivity(DynamicSensitivityEnabled,
+                    checked((byte)SelectedDynamicSensitivityModeIndex), requestedCurve);
                 var previousProfile = ReadProfile(settings => settings.Viper.DynamicSensitivity);
                 try
                 {
