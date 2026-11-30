@@ -449,15 +449,12 @@ public sealed partial class LightingStudioViewModel
     }
 
     /// <summary>
-    /// Hands the devices to another lighting surface by fully stopping the studio
-    /// session. StopAsync restores the captured baseline (or the documented exit
-    /// effect), so a keyboard leaves custom-frame mode before the device page writes.
+    /// Hands the devices to another lighting surface without ending the session.
+    /// A full stop restores the captured baseline (a plain colour) and deletes the
+    /// applied project, so touching any device-page lighting control would wipe the
+    /// effect and never replay it on the next launch. Suspend keeps both.
     /// </summary>
-    internal async Task SuspendOutputAsync()
-    {
-        if (!IsApplied && !HasSuspendedOutput) return;
-        await StopAsync();
-    }
+    internal Task SuspendOutputAsync() => SuspendForExternalAsync();
 
     private StudioOutputScope? _suspendedOutputScope;
     private bool _suspendedWasPlaying;
