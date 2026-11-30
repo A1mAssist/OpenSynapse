@@ -6063,4 +6063,5 @@
   <data name="LightingStudioZoomOutButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Zoom out</value></data>
   <data name="LightingStudioZoomInButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Zoom in</value></data>
   <data name="LightingStudioRotateDeviceButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Rotate 90°</value></data>
+  <data name="AboutStarOnGitHub.Text" xml:space="preserve"><value>Star us on GitHub</value></data>
 </root>

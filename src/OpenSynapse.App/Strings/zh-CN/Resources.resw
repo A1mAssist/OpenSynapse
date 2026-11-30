@@ -6504,4 +6504,5 @@
   <data name="LightingStudioZoomOutButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>缩小</value></data>
   <data name="LightingStudioZoomInButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>放大</value></data>
   <data name="LightingStudioRotateDeviceButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>旋转 90°</value></data>
+  <data name="AboutStarOnGitHub.Text" xml:space="preserve"><value>为我们点亮 Star</value></data>
 </root>

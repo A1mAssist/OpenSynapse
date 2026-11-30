@@ -316,7 +316,8 @@
                     </ComboBox>
                   </Grid>
                 </Border>
-                <Border Style="{StaticResource CardStyle}" Padding="16" Tag="SettingsGroupUpdates">
+                <local:AboutView x:Name="AboutContent" Tag="SettingsGroupAbout" />
+                <Border Style="{StaticResource CardStyle}" Padding="16" Tag="SettingsGroupAbout">
                   <StackPanel Spacing="14">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                       <StackPanel Spacing="4">
@@ -352,7 +353,6 @@
                     </StackPanel>
                   </Grid>
                 </Button>
-                <local:AboutView x:Name="AboutContent" Tag="SettingsGroupAbout" />
               </StackPanel>
   </ScrollViewer>
 </UserControl>

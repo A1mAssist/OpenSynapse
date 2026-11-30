@@ -5120,4 +5120,5 @@
   <data name="LightingStudioZoomOutButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>ズームアウト</value></data>
   <data name="LightingStudioZoomInButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>ズームイン</value></data>
   <data name="LightingStudioRotateDeviceButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>90° 回転</value></data>
+  <data name="AboutStarOnGitHub.Text" xml:space="preserve"><value>GitHub で Star をお願いします</value></data>
 </root>

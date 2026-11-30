@@ -5120,4 +5120,5 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="LightingStudioZoomOutButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Verkleinern</value></data>
   <data name="LightingStudioZoomInButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Vergrößern</value></data>
   <data name="LightingStudioRotateDeviceButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Um 90° drehen</value></data>
+  <data name="AboutStarOnGitHub.Text" xml:space="preserve"><value>Gib uns einen Star auf GitHub</value></data>
 </root>

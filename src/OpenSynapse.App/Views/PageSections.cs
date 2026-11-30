@@ -26,7 +26,7 @@ internal sealed class PageSections
         var first = root.Children.IndexOf(cards[0]);
         string[] order = ["DeviceGroupKeys", "DeviceGroupDpi", "DeviceGroupPerformance", "DeviceGroupAudio", "DeviceGroupThx", "DeviceGroupMicrophone",
             "DeviceGroupLighting", "DeviceGroupPower", "DeviceGroupOther", "SettingsGroupGeneral",
-            "SettingsGroupDisplay", "SettingsGroupLighting", "SettingsGroupUpdates", "SettingsGroupAdvanced", "SettingsGroupAbout"];
+            "SettingsGroupDisplay", "SettingsGroupLighting", "SettingsGroupAdvanced", "SettingsGroupAbout"];
         foreach (var card in cards.OrderBy(card => Array.IndexOf(order, (string)card.Tag)))
         {
             var key = (string)card.Tag;

@@ -10614,4 +10614,5 @@
   <data name="MacroExecutionSharedHint.Text" xml:space="preserve"><value>Изменения сохраняются автоматически и применяются ко всем программным привязкам этого макроса.</value></data>
   <data name="MacroExecutionManagedHint.Text" xml:space="preserve"><value>Настройте запуск и воспроизведение на странице макросов.</value></data>
   <data name="ProfileRuleApplyLighting" xml:space="preserve"><value>Применять подсветку этого профиля</value></data>
+  <data name="AboutStarOnGitHub.Text" xml:space="preserve"><value>Поставьте нам Star на GitHub</value></data>
 </root>
