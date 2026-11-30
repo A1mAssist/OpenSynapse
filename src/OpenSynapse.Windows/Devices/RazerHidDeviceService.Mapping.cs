@@ -145,7 +145,9 @@ public sealed partial class RazerHidDeviceService
     private static bool RequiresMappingDriverMode(RazerHidDeviceConnection connection) =>
         // The Basilisk V3 Pro pair accepts an OBM write in normal mode but keeps
         // applying the old assignment until the host switches to driver mode.
-        connection.Definition.ProductId is 0x00AA or 0x00AB or
+        // 00B9 (Basilisk V3 X HyperSpeed) does the same: the 02/0C write and its
+        // 02/8C read-back agree, yet the button still emits the old report.
+        connection.Definition.ProductId is 0x00AA or 0x00AB or 0x00B9 or
             0x02A6 or 0x02A7 or 0x02B0 or 0x02CF or 0x02EB;
 
     // 02A6/02A7/02B0/02CF/02EB reject the 00:84 mode read but still need
