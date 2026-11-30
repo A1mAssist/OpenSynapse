@@ -380,10 +380,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                         RazerHidLightingEffect.SoftwareSpectrum =>
                             QuickLightingEngine.RenderSpectrum(_softwareLightingElapsed, matrix.Rows, matrix.Columns, palette),
                         RazerHidLightingEffect.SoftwareWave =>
-                            QuickLightingEngine.RenderWave(
-                                _softwareLightingElapsed,
-                                LightingDirection == 1 ? BladeWaveDirection.Right : BladeWaveDirection.Left,
-                                matrix.Rows, matrix.Columns, palette),
+                            RenderStudioSoftwareFrame(StudioEffectKind.Wave, palette, matrix.Rows, matrix.Columns),
                         RazerHidLightingEffect.SoftwareFire =>
                             QuickLightingEngine.RenderFire(_softwareLightingElapsed, 710, matrix.Rows, matrix.Columns, palette),
                         RazerHidLightingEffect.SoftwareWheel =>
@@ -507,6 +504,11 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         if (TryGetByte(profile, "brightness", out var brightness)) Brightness = brightness;
         if (TryGetByte(profile, "speed", out var speed)) LightingSpeed = speed;
         if (TryGetByte(profile, "direction", out var direction)) LightingDirection = direction;
+        if (profile.Parameters.TryGetValue("width", out var rawWidth) &&
+            double.TryParse(rawWidth, NumberStyles.Float, CultureInfo.InvariantCulture, out var width))
+        {
+            LightingWidth = width;
+        }
         if (TryGetColor(profile, "color", out var primary)) PrimaryColor = ToColor(primary);
         if (TryGetColor(profile, "color2", out var secondary)) SecondaryColor = ToColor(secondary);
         if (TryGetColor(profile, "color3", out var tertiary)) TertiaryColor = ToColor(tertiary);
@@ -619,6 +621,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
             ["brightness"] = Brightness.ToString(CultureInfo.InvariantCulture),
             ["speed"] = LightingSpeed.ToString(CultureInfo.InvariantCulture),
             ["direction"] = LightingDirection.ToString(CultureInfo.InvariantCulture),
+            ["width"] = LightingWidth.ToString(CultureInfo.InvariantCulture),
             ["color"] = FormatColor(ToRazerHidColor(PrimaryColor)),
             ["color2"] = FormatColor(ToRazerHidColor(SecondaryColor)),
             ["color3"] = FormatColor(ToRazerHidColor(TertiaryColor)),

@@ -45,7 +45,20 @@ public sealed partial class RazerHidDeviceViewModel
         var last = palette.Colors[^1];
         parameters.Primary = new StudioRgb(first.Red, first.Green, first.Blue);
         parameters.Secondary = new StudioRgb(last.Red, last.Green, last.Blue);
-        parameters.Speed = LightingSpeed * 5d;
+        parameters.Width = LightingWidth;
+        // The card has three speed steps; the native rate is 0..50, so the old
+        // x5 mapping topped out at 30% of the fastest the renderer can go.
+        parameters.Speed = LightingSpeed switch { 1 => 10, 2 => 30, _ => 50 };
+        if (effect == StudioEffectKind.Wave)
+        {
+            parameters.Angle = LightingDirection == 1 ? 90 : 270;
+        }
+        else if (effect == StudioEffectKind.Ripple)
+        {
+            // The card has no key input, so the native press-started ripple
+            // would render an empty frame forever.
+            parameters.PlaybackStart = StudioPlaybackStart.Random;
+        }
 
         // Ripple renders one finite ring. Wrap its own cycle so the card keeps
         // animating instead of turning black after the first pass.

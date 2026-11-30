@@ -1035,6 +1035,10 @@
                          </StackPanel>
                          <StackPanel Grid.Column="1" Spacing="8" VerticalAlignment="Top">
                            <ComboBox local:Localized.Uid="RazerHidLightingSpeed" Visibility="{Binding LightingSpeedVisibility}" ItemsSource="{Binding LightingSpeedOptions}" SelectedIndex="{Binding LightingSpeedIndex, Mode=TwoWay}" HorizontalAlignment="Stretch" />
+                           <StackPanel Spacing="4" Visibility="{Binding LightingWidthVisibility}">
+                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8"><TextBlock local:Localized.Uid="LightingStudioParamWidth" Style="{StaticResource MetricLabelStyle}" /><TextBlock Grid.Column="1" Text="{Binding LightingWidth}" FontFamily="Cascadia Mono,Consolas" Foreground="{StaticResource MutedBrush}" /></Grid>
+                             <Slider Minimum="100" Maximum="400" StepFrequency="100" Value="{Binding LightingWidth, Mode=TwoWay}" IsThumbToolTipEnabled="False" />
+                           </StackPanel>
                            <ComboBox local:Localized.Uid="RazerHidLightingDirection" Visibility="{Binding LightingDirectionVisibility}" ItemsSource="{Binding LightingDirectionOptions}" SelectedIndex="{Binding LightingDirectionIndex, Mode=TwoWay}" HorizontalAlignment="Stretch" />
                          </StackPanel>
                        </Grid>

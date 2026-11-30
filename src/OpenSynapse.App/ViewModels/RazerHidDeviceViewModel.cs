@@ -74,6 +74,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
     private Color _tertiaryColor = DefaultTertiaryColor;
     private byte _lightingSpeed = 2;
     private byte _lightingDirection = 1;
+    private double _lightingWidth = 300;
     private byte _scrollMode;
     private bool _scrollAccelerationEnabled;
     private bool _smartReelEnabled;
@@ -705,6 +706,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
                 OnPropertyChanged(nameof(SecondaryColorVisibility));
                 OnPropertyChanged(nameof(TertiaryColorVisibility));
                 OnPropertyChanged(nameof(LightingSpeedVisibility));
+                OnPropertyChanged(nameof(LightingWidthVisibility));
                 OnPropertyChanged(nameof(MaximumLightingSpeed));
                 OnPropertyChanged(nameof(LightingSpeedOptions));
                 OnPropertyChanged(nameof(LightingDirectionVisibility));
@@ -744,6 +746,12 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         {
             if (SetField(ref _lightingDirection, value)) OnPropertyChanged(nameof(LightingDirectionIndex));
         }
+    }
+    /// <summary>Native Chroma width (100..400) for the software wave, ripple and tidal effects.</summary>
+    public double LightingWidth
+    {
+        get => _lightingWidth;
+        set => SetField(ref _lightingWidth, Math.Clamp(value, 100, 400));
     }
     public int LightingDirectionIndex
     {
@@ -799,6 +807,11 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         RazerHidLightingEffect.Reactive or
         RazerHidLightingEffect.StarlightRandom or RazerHidLightingEffect.StarlightSingle or
         RazerHidLightingEffect.StarlightDual or RazerHidLightingEffect.SoftwareWheel or
+        RazerHidLightingEffect.SoftwareWave or
+        RazerHidLightingEffect.SoftwareRipple or RazerHidLightingEffect.SoftwareTidal);
+    public Visibility LightingWidthVisibility => VisibleWhen(LightingEffects.Contains(SelectedLightingEffect) &&
+        SelectedLightingEffect is
+        RazerHidLightingEffect.SoftwareWave or
         RazerHidLightingEffect.SoftwareRipple or RazerHidLightingEffect.SoftwareTidal);
     public byte MaximumLightingSpeed => SelectedLightingEffect == RazerHidLightingEffect.Reactive ? (byte)4 : (byte)3;
     public Visibility LightingDirectionVisibility => VisibleWhen(LightingEffects.Contains(SelectedLightingEffect) &&

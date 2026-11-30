@@ -396,6 +396,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(SecondaryColorVisibility));
         OnPropertyChanged(nameof(TertiaryColorVisibility));
         OnPropertyChanged(nameof(LightingSpeedVisibility));
+        OnPropertyChanged(nameof(LightingWidthVisibility));
         OnPropertyChanged(nameof(MaximumLightingSpeed));
         OnPropertyChanged(nameof(LightingDirectionVisibility));
         OnPropertyChanged(nameof(LightingDirectionOptions));
