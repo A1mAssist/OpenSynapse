@@ -75,10 +75,13 @@ public sealed partial class ProfilesPage : UserControl
         _refreshing = false;
     }
 
-    private void ProfileSelectionChanged(object sender, SelectionChangedEventArgs e)
+    private async void ProfileSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!_refreshing && ProfileList.SelectedItem is ProfileLibraryRow row)
+        {
             ViewModel.Profiles.Browse(row.Name);
+            await ViewModel.Profiles.SelectProfileAsync(row.Name, Lifetime);
+        }
     }
 
     private void PageSizeChanged(object sender, SizeChangedEventArgs e)

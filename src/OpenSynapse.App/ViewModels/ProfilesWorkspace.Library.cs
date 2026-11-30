@@ -29,7 +29,7 @@ public sealed partial class ProfilesWorkspace
     public string BrowsedProfileName => _browsedProfileName ?? ActiveProfileName;
     public string SaveContext => AppStrings.FormatText("ProfileSaveContext", ActiveProfileName);
     public bool BrowsedIsCurrent => StringComparer.OrdinalIgnoreCase.Equals(BrowsedProfileName, ActiveProfileName);
-    public bool CanActivateBrowsed => !BrowsedIsCurrent && !_applicationPending;
+    public bool CanActivateBrowsed => !BrowsedIsCurrent;
     public string ApplicationStatus => string.IsNullOrEmpty(_applicationStatus)
         ? AppStrings.FormatText("ProfileDefaultContext", ActiveProfileName) : _applicationStatus;
     public InfoBarSeverity ApplicationSeverity => _applicationSeverity;
