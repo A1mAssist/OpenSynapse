@@ -1045,7 +1045,7 @@
     <value>Die Firmware hat dieses Mal nicht auf „{0}“ geantwortet. Versuchen Sie es gleich noch einmal.</value>
   </data>
   <data name="RazerHidDeviceNotReady" xml:space="preserve">
-    <value>Das Gerät {0} ist möglicherweise ausgeschaltet oder im Standby. Prüfen Sie die Stromversorgung.</value>
+    <value>Das Gerät {0} ist möglicherweise ausgeschaltet, im Standby oder der Steuerkanal des Docks ist nicht verfügbar. Prüfen Sie die Stromversorgung; steckt das Gerät in einem Dock, schließen Sie das USB-Kabel des Docks erneut an.</value>
   </data>
   <data name="RazerHidDeviceWirelessIdle" xml:space="preserve">
     <value>Das Gerät ist im Standby oder ausgeschaltet (Empfänger online). Bewegen Sie es oder drücken Sie eine Taste, um es zu wecken, und versuchen Sie es dann erneut.</value>
@@ -5107,7 +5107,8 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="DynamicSensitivityNatural" xml:space="preserve"><value>Natürlich</value></data>
   <data name="DynamicSensitivityJump" xml:space="preserve"><value>Sprung</value></data>
   <data name="DynamicSensitivityCustom" xml:space="preserve"><value>Benutzerdefiniert</value></data>
-  <data name="DynamicSensitivityCustomRetained" xml:space="preserve"><value>Verwendet die vom Gerät gelesene und im Profil gespeicherte Kurve.</value></data>
+  <data name="DynamicSensitivityCustomRetained" xml:space="preserve"><value>Verwendet die benutzerdefinierte Kurve; ziehen Sie im Diagramm unten, um sie anzupassen.</value></data>
+  <data name="DynamicSensitivityCurveHint" xml:space="preserve"><value>Ziehen Sie im Diagramm, um die Kurve zu formen; beim Loslassen wird sie auf das Gerät geschrieben. X ist die Eingabegeschwindigkeit (Counts/ms), Y das Ausgabe-/Eingabeverhältnis.</value></data>
   <data name="DynamicSensitivityCustomUnavailable" xml:space="preserve"><value>Die benutzerdefinierte Kurve wurde nicht gelesen. Ausschalten ist möglich. Vor dem Einschalten erneut lesen oder eine integrierte Kurve wählen.</value></data>
   <data name="RazerHidCapabilityDynamicSensitivityRead" xml:space="preserve"><value>Dynamische Empfindlichkeit lesen</value></data>
   <data name="RazerHidCapabilityDynamicSensitivityWrite" xml:space="preserve"><value>Dynamische Empfindlichkeit schreiben</value></data>

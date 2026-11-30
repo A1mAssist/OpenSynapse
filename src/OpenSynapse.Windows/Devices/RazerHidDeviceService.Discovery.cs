@@ -21,6 +21,7 @@ public sealed partial class RazerHidDeviceService
             cancellationToken,
             LogObservedInterface).ConfigureAwait(false);
         var results = new List<RazerHidDeviceConnection>();
+        var presentParentKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var group in interfaces
             // A locally admitted Blade manifest owns the laptop controls and matrix path;
             // discovering it twice would show one physical device as two cards.
@@ -38,6 +39,7 @@ public sealed partial class RazerHidDeviceService
             .ThenBy(group => group.Key.PhysicalDeviceKey, StringComparer.OrdinalIgnoreCase))
         {
             var candidates = group.ToArray();
+            presentParentKeys.Add(group.Key.PhysicalDeviceKey);
             var controlCollections = candidates
                 .Where(candidate => candidate.FeatureReportByteLength == RazerFeatureReport.Length)
                 .ToArray();
@@ -58,6 +60,7 @@ public sealed partial class RazerHidDeviceService
                 results.Add(CreateConnection(definition, null, group.Key.PhysicalDeviceKey,
                     RazerHidEndpointState.RecognizedButUnresolved,
                     $"No 91-byte HID control collection ({DescribeRejected(candidates)})."));
+                AddRememberedLinkedConnections(results, definition, group.Key.PhysicalDeviceKey);
                 continue;
             }
 
@@ -119,6 +122,7 @@ public sealed partial class RazerHidDeviceService
                 WriteDiagnostic(definition.ProductId, $"control channel unresolved: {lastError ?? "no side-effect-free GET answered"}");
                 results.Add(CreateConnection(definition, null, group.Key.PhysicalDeviceKey,
                     RazerHidEndpointState.RecognizedButUnresolved, lastError));
+                AddRememberedLinkedConnections(results, definition, group.Key.PhysicalDeviceKey);
             }
             else
             {
@@ -165,6 +169,7 @@ public sealed partial class RazerHidDeviceService
                     group.Key.PhysicalDeviceKey, cancellationToken).ConfigureAwait(false);
             }
         }
+        ForgetLinkedChildrenNotPresent(presentParentKeys);
         RemoveDuplicateLinkedConnections(results);
         return results;
     }

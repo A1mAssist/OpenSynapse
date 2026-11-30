@@ -1045,7 +1045,7 @@
     <value>펌웨어가 이번에 “{0}”에 응답하지 않았습니다. 잠시 후 다시 시도하세요.</value>
   </data>
   <data name="RazerHidDeviceNotReady" xml:space="preserve">
-    <value>{0}이(가) 꺼져 있거나 절전 상태일 수 있습니다. 장치 전원을 확인하세요.</value>
+    <value>{0}이(가) 꺼져 있거나 절전 상태이거나, 도크의 제어 채널을 사용할 수 없을 수 있습니다. 장치 전원을 확인하고, 도크에 연결된 경우 도크의 USB 케이블을 다시 연결하세요.</value>
   </data>
   <data name="RazerHidDeviceWirelessIdle" xml:space="preserve">
     <value>장치가 절전 상태이거나 꺼져 있습니다(수신기 온라인). 장치를 움직이거나 키를 눌러 깨운 후 다시 시도하세요.</value>
@@ -5107,7 +5107,8 @@
   <data name="DynamicSensitivityNatural" xml:space="preserve"><value>내추럴</value></data>
   <data name="DynamicSensitivityJump" xml:space="preserve"><value>점프</value></data>
   <data name="DynamicSensitivityCustom" xml:space="preserve"><value>사용자 지정</value></data>
-  <data name="DynamicSensitivityCustomRetained" xml:space="preserve"><value>장치에서 읽어 이 프로필에 저장한 사용자 지정 곡선을 사용합니다.</value></data>
+  <data name="DynamicSensitivityCustomRetained" xml:space="preserve"><value>사용자 지정 곡선을 사용합니다. 아래 그래프에서 드래그해 조정하세요.</value></data>
+  <data name="DynamicSensitivityCurveHint" xml:space="preserve"><value>그래프에서 드래그해 곡선을 조정하고 놓으면 장치에 기록합니다. X축은 입력 속도(카운트/ms), Y축은 출력/입력 비율입니다.</value></data>
   <data name="DynamicSensitivityCustomUnavailable" xml:space="preserve"><value>사용자 지정 곡선을 읽지 못했습니다. 기능을 끌 수는 있습니다. 켜기 전에 다시 읽거나 기본 곡선을 선택하세요.</value></data>
   <data name="RazerHidCapabilityDynamicSensitivityRead" xml:space="preserve"><value>동적 감도 읽기</value></data>
   <data name="RazerHidCapabilityDynamicSensitivityWrite" xml:space="preserve"><value>동적 감도 쓰기</value></data>

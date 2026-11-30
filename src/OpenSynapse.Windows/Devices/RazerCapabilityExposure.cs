@@ -12,8 +12,15 @@ public static class RazerCapabilityExposure
         bool probeSucceeded)
     {
         if (probeSucceeded) return true;
-        return capability is RazerHidBackendCapability.ProximitySensorRead
-                or RazerHidBackendCapability.ProximitySensorWrite
-            && RazerProximitySensorProfiles.TryGet(productId, out _);
+        return capability switch
+        {
+            RazerHidBackendCapability.ProximitySensorRead or
+                RazerHidBackendCapability.ProximitySensorWrite =>
+                RazerProximitySensorProfiles.TryGet(productId, out _),
+            RazerHidBackendCapability.DynamicSensitivityRead or
+                RazerHidBackendCapability.DynamicSensitivityWrite =>
+                RazerHidDeviceService.SupportsDynamicSensitivity(productId),
+            _ => false,
+        };
     }
 }

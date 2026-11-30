@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Collections.Frozen;
 using System.ComponentModel;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Protocols;
@@ -19,6 +20,12 @@ public sealed partial class RazerHidDeviceService
     // A host that rejects 0xBF stays rejected until its HID path changes; rescanning
     // all 42 hosts every 10 s must not cost one timeout each.
     private readonly ConcurrentDictionary<string, bool> _linkedStatusUnsupported =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    // A dock that comes back with only its input collections (no 91-byte control
+    // collection) still has a paired mouse. Remember the last pairings so the mouse
+    // row stays visible with a rescan prompt instead of disappearing from the page.
+    private readonly ConcurrentDictionary<string, FrozenSet<ushort>> _linkedChildProducts =
         new(StringComparer.OrdinalIgnoreCase);
 
     internal async Task<IReadOnlyList<RazerWirelessDeviceConnectionStatus>> ReadLinkedStatusesAsync(
@@ -168,7 +175,13 @@ public sealed partial class RazerHidDeviceService
             ? MappingCapabilities.Where(capability => capability != RazerHidBackendCapability.MappingWrite ||
                 !RazerHidDeviceCatalog.IsMiddlewareMouseReadOnly(productId)).ToHashSet()
             : new HashSet<RazerHidBackendCapability>();
-        if (await ProbeDynamicSensitivityAsync(linkedDefinition, parentPath, cancellationToken).ConfigureAwait(false))
+        var dynamicSensitivityProbeSucceeded = await ProbeDynamicSensitivityAsync(
+                linkedDefinition, parentPath, cancellationToken)
+            .ConfigureAwait(false);
+        if (RazerCapabilityExposure.ShouldExpose(
+                linkedDefinition.ProductId,
+                RazerHidBackendCapability.DynamicSensitivityRead,
+                dynamicSensitivityProbeSucceeded))
         {
             extraCapabilities.Add(RazerHidBackendCapability.DynamicSensitivityRead);
             extraCapabilities.Add(RazerHidBackendCapability.DynamicSensitivityWrite);
@@ -285,7 +298,13 @@ public sealed partial class RazerHidDeviceService
             ? (await ProbeMiddlewareCapabilitiesAsync(
                 linkedDefinition, linkedPath, cancellationToken).ConfigureAwait(false)).ToHashSet()
             : new HashSet<RazerHidBackendCapability>();
-        if (await ProbeDynamicSensitivityAsync(linkedDefinition, linkedPath, cancellationToken).ConfigureAwait(false))
+        var dynamicSensitivityProbeSucceeded = await ProbeDynamicSensitivityAsync(
+                linkedDefinition, linkedPath, cancellationToken)
+            .ConfigureAwait(false);
+        if (RazerCapabilityExposure.ShouldExpose(
+                linkedDefinition.ProductId,
+                RazerHidBackendCapability.DynamicSensitivityRead,
+                dynamicSensitivityProbeSucceeded))
         {
             extraCapabilities.Add(RazerHidBackendCapability.DynamicSensitivityRead);
             extraCapabilities.Add(RazerHidBackendCapability.DynamicSensitivityWrite);
@@ -349,6 +368,10 @@ public sealed partial class RazerHidDeviceService
             return;
         }
 
+        _linkedChildProducts[parentDeviceKey] = linkedStatuses
+            .Select(status => status.ProductId)
+            .ToFrozenSet();
+
         var linkedPaths = new[] { resolvedPath }
             .Concat(candidates.Select(candidate => candidate.DevicePath))
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -366,6 +389,53 @@ public sealed partial class RazerHidDeviceService
             if (linked is not null)
             {
                 results.Add(linked);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Keeps a previously paired mouse on the page while its dock exposes no control
+    /// collection. The row is not usable, but it says why and survives a rescan.
+    /// </summary>
+    internal void AddRememberedLinkedConnections(
+        List<RazerHidDeviceConnection> results,
+        RazerHidDeviceDefinition dockDefinition,
+        string parentDeviceKey)
+    {
+        if (!_linkedChildProducts.TryGetValue(parentDeviceKey, out var productIds))
+        {
+            return;
+        }
+
+        foreach (var productId in productIds.Where(id => id != dockDefinition.ProductId))
+        {
+            var definition = _catalog.Find(RazerHidDeviceDefinition.VendorId, productId)
+                ?? CreateProbeDefinition(
+                    productId,
+                    RazerDualDongleCatalog.DisplayName(productId),
+                    RazerDualDongleCatalog.CategoryOf(productId));
+            if (definition.Category is not (DeviceCategory.Mouse or DeviceCategory.Keyboard))
+            {
+                continue;
+            }
+
+            results.Add(CreateConnection(
+                definition.WithDisplayName(LinkedDisplayName(definition.DisplayName)),
+                null,
+                $"{parentDeviceKey}#linked-{productId:X4}",
+                RazerHidEndpointState.RecognizedButUnresolved,
+                "The dock's control interface is missing; reconnect the dock and rescan.",
+                placeholder: true));
+        }
+    }
+
+    internal void ForgetLinkedChildrenNotPresent(IReadOnlySet<string> presentParentKeys)
+    {
+        foreach (var key in _linkedChildProducts.Keys)
+        {
+            if (!presentParentKeys.Contains(key))
+            {
+                _linkedChildProducts.TryRemove(key, out _);
             }
         }
     }

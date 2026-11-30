@@ -7,12 +7,15 @@ namespace OpenSynapse.Windows.Devices;
 
 public sealed partial class RazerHidDeviceService
 {
-    // Each main declares dynamicSensitivity in getDefaultProfile and loads rzDevice25/6120:
-    // 00C0/main.33313feaf2ec220de5be.js (dongle 00C1), 00E5/main.e1de570a7adf6656f32f.js (00E6),
-    // 00DE/main.134623557a51cf61698d.js (00DF), B005/main.327797c5d68f67a13f95.js (same HID PID).
-    // latestFirmwareInfo is an update recommendation, not a minimum; firmware must answer both GETs.
+    // Audited mains declare dynamicSensitivity in getDefaultProfile; 00BE/00C4/00C7/00CB/
+    // 00D0/B007 also declare customSensorAccelerations. 00D6/00D7 are the Basilisk V3 Pro
+    // 35K pair: its main declares dynamicSensitivity without the curve list, and Razer's
+    // Gen-2 Focus Pro 35K sensor spec covers it. latestFirmwareInfo is only a recommendation.
     public static bool SupportsDynamicSensitivity(ushort productId) =>
-        productId is 0x00C0 or 0x00C1 or 0x00E5 or 0x00E6 or 0x00DE or 0x00DF or 0xB005;
+        productId is 0x00BE or 0x00BF or
+            0x00C0 or 0x00C1 or 0x00C4 or 0x00C5 or 0x00C7 or 0x00C8 or 0x00CB or
+            0x00D0 or 0x00D1 or 0x00D6 or 0x00D7 or 0x00DE or 0x00DF or
+            0x00E5 or 0x00E6 or 0xB005 or 0xB007;
 
     public Task<RazerHidDynamicSensitivity> GetDynamicSensitivityAsync(
         RazerHidDeviceConnection connection,
@@ -79,8 +82,18 @@ public sealed partial class RazerHidDeviceService
             await WriteDynamicSensitivityEnabledCoreAsync(connection, desired.Enabled, token).ConfigureAwait(false);
             if (!desired.Enabled)
             {
-                if (await ReadDynamicSensitivityEnabledCoreAsync(connection, token).ConfigureAwait(false))
-                    throw new RazerReportMismatchException("Dynamic sensitivity is still enabled after disabling it.");
+                try
+                {
+                    if (await ReadDynamicSensitivityEnabledCoreAsync(connection, token).ConfigureAwait(false))
+                        throw new RazerReportMismatchException("Dynamic sensitivity is still enabled after disabling it.");
+                }
+                catch (Exception error) when (IsTransientReadbackError(error))
+                {
+                    // Synapse does not read back after the off write; a device that is
+                    // slow to answer must not turn a successful write into a failure.
+                    WriteDiagnostic(connection.Definition.ProductId,
+                        $"dynamic sensitivity off readback unavailable; write acknowledged: {error.GetType().Name}: {error.Message}");
+                }
                 return;
             }
 
@@ -99,7 +112,19 @@ public sealed partial class RazerHidDeviceService
                 }
             }
 
-            var actual = await ReadDynamicSensitivityCoreAsync(connection, allowPartialCurve: false, token).ConfigureAwait(false);
+            RazerHidDynamicSensitivity actual;
+            try
+            {
+                actual = await ReadDynamicSensitivityCoreAsync(connection, allowPartialCurve: false, token).ConfigureAwait(false);
+            }
+            catch (Exception error) when (IsTransientReadbackError(error))
+            {
+                // Same rule as Synapse: the writes above were acknowledged, so a slow
+                // readback is logged instead of rolling back a completed setting.
+                WriteDiagnostic(connection.Definition.ProductId,
+                    $"dynamic sensitivity readback unavailable after write; assuming applied: {error.GetType().Name}: {error.Message}");
+                return;
+            }
             if (!RazerDynamicSensitivityProtocol.SameDynamicSensitivity(desired, actual))
                 throw new RazerReportMismatchException("Dynamic sensitivity readback did not match the requested settings.");
         }, cancellationToken);
@@ -111,6 +136,11 @@ public sealed partial class RazerHidDeviceService
         if (!SupportsDynamicSensitivity(connection.Definition.ProductId))
             throw new NotSupportedException("This device has no verified dynamic sensitivity protocol.");
     }
+
+    private static bool IsTransientReadbackError(Exception error) =>
+        error is not RazerReportMismatchException &&
+        (error is Win32Exception or IOException or COMException or InvalidOperationException or
+            NotSupportedException or InvalidDataException or TimeoutException);
 
     private async Task<bool> ReadDynamicSensitivityEnabledCoreAsync(RazerHidDeviceConnection connection, CancellationToken token)
     {

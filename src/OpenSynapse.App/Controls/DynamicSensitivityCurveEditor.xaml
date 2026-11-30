@@ -1,0 +1,35 @@
+<UserControl
+    x:Class="OpenSynapse.App.Controls.DynamicSensitivityCurveEditor"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    IsTabStop="False">
+  <Grid ColumnSpacing="8" RowSpacing="4">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="44" />
+      <ColumnDefinition Width="*" />
+    </Grid.ColumnDefinitions>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="200" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+    <TextBlock x:Name="HintText" Grid.ColumnSpan="2" FontSize="12"
+               Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
+    <TextBlock x:Name="YAxisMax" Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Top"
+               FontSize="11" Foreground="{ThemeResource MutedBrush}" Text="1.6" />
+    <TextBlock x:Name="YAxisMin" Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+               FontSize="11" Foreground="{ThemeResource MutedBrush}" Text="1.0" />
+    <Canvas x:Name="PlotCanvas" Grid.Row="1" Grid.Column="1" Height="200"
+            Background="Transparent"
+            SizeChanged="PlotCanvasSizeChanged"
+            PointerPressed="PlotCanvasPointerPressed"
+            PointerMoved="PlotCanvasPointerMoved"
+            PointerReleased="PlotCanvasPointerReleased"
+            PointerCaptureLost="PlotCanvasPointerCaptureLost"
+            PointerCanceled="PlotCanvasPointerCaptureLost" />
+    <TextBlock x:Name="XAxisMin" Grid.Row="2" Grid.Column="1" HorizontalAlignment="Left"
+               FontSize="11" Foreground="{ThemeResource MutedBrush}" Text="0" />
+    <TextBlock x:Name="XAxisMax" Grid.Row="2" Grid.Column="1" HorizontalAlignment="Right"
+               FontSize="11" Foreground="{ThemeResource MutedBrush}" Text="70" />
+  </Grid>
+</UserControl>

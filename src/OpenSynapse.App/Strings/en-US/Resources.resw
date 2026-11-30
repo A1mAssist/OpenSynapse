@@ -1046,7 +1046,7 @@
     <value>The firmware did not answer "{0}" this time. Try again shortly.</value>
   </data>
   <data name="RazerHidDeviceNotReady" xml:space="preserve">
-    <value>The {0} may be powered off or asleep. Check the device power.</value>
+    <value>The {0} may be powered off, asleep, or its dock's control channel is unavailable. Check the device power; if it sits in a dock, replug the dock's USB cable.</value>
   </data>
   <data name="RazerHidDeviceWirelessIdle" xml:space="preserve">
     <value>The device is asleep or powered off (receiver online). Move it or press a key to wake it, then retry.</value>
@@ -6017,7 +6017,8 @@
   <data name="DynamicSensitivityNatural" xml:space="preserve"><value>Natural</value></data>
   <data name="DynamicSensitivityJump" xml:space="preserve"><value>Jump</value></data>
   <data name="DynamicSensitivityCustom" xml:space="preserve"><value>Custom</value></data>
-  <data name="DynamicSensitivityCustomRetained" xml:space="preserve"><value>Uses the custom curve read from the device and saved with this profile.</value></data>
+  <data name="DynamicSensitivityCustomRetained" xml:space="preserve"><value>Uses the custom curve; drag on the plot below to adjust it.</value></data>
+  <data name="DynamicSensitivityCurveHint" xml:space="preserve"><value>Drag on the plot to shape the curve; release to write it to the device. X is input speed (counts/ms), Y is the output/input ratio.</value></data>
   <data name="DynamicSensitivityCustomUnavailable" xml:space="preserve"><value>The custom curve has not been read. You can still turn this off; read again or choose a built-in curve before enabling it.</value></data>
   <data name="RazerHidCapabilityDynamicSensitivityRead" xml:space="preserve"><value>Read dynamic sensitivity</value></data>
   <data name="RazerHidCapabilityDynamicSensitivityWrite" xml:space="preserve"><value>Write dynamic sensitivity</value></data>

@@ -46,10 +46,11 @@ public sealed class ConnectedDeviceRowViewModel : INotifyPropertyChanged
         Category = source.HardwareCategory;
         // A keyboard is wired and still present when its control channel fails, so keep
         // the card and its error. A mouse may only be asleep behind its receiver, which
-        // is the case the protocol-response gate is meant to hide.
+        // is the case the protocol-response gate is meant to hide. A placeholder row is
+        // the opposite case: the mouse is in use but its dock stopped answering.
         IsVisible = source.Connection.IsReady
             ? source.Connection.Capabilities.Count > 0
-            : source.HardwareCategory == DeviceCategory.Keyboard;
+            : source.HardwareCategory == DeviceCategory.Keyboard || source.Connection.IsPlaceholder;
     }
 
     public ConnectedDeviceRowViewModel(RazerHidKrakenDeviceRowViewModel source)

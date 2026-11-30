@@ -17,6 +17,28 @@ public static class RazerDynamicSensitivityProtocol
     public const int CustomCurvePointCount = 250;
     public const int PointsPerPacket = 8;
     public const byte CurveDataSize = 37;
+    // The firmware stores float32 verbatim, but a mismatch smaller than this is
+    // below anything the editor can express and must not fail an otherwise good write.
+    public const float CurveComparisonTolerance = 1e-4f;
+    public const float CurveMinimumRatio = 1.0f;
+    public const float CurveMaximumRatio = 1.6f;
+
+    /// <summary>
+    /// A visual approximation of Synapse's natural curve, measured from its editor
+    /// screenshot (rises from 1.0 to about 1.5 over the first 20 counts/ms, then
+    /// flat). The exact template values are not exposed by the audited bundles;
+    /// this is only a starting point, never written as a built-in mode.
+    /// </summary>
+    public static float[] CreateDefaultCurve()
+    {
+        var curve = new float[CustomCurvePointCount];
+        for (var index = 0; index < curve.Length; index++)
+        {
+            var speed = 70.0 * index / (curve.Length - 1);
+            curve[index] = (float)(CurveMinimumRatio + 0.5 * (1 - Math.Exp(-speed / 5.0)));
+        }
+        return curve;
+    }
 
     public static byte[] CreateGetStateRequest(byte transactionId) =>
         RazerFeatureReport.CreateRequest(transactionId, 2, CommandClass, 0x90, [ProfileId, 0]);
@@ -115,7 +137,9 @@ public static class RazerDynamicSensitivityProtocol
         return expected.Mode != CustomMode ||
             (expected.CustomCurve is { Count: CustomCurvePointCount } expectedCurve &&
              actual.CustomCurve is { Count: CustomCurvePointCount } actualCurve &&
-             expectedCurve.All(float.IsFinite) && expectedCurve.SequenceEqual(actualCurve));
+             expectedCurve.All(float.IsFinite) &&
+             expectedCurve.Zip(actualCurve).All(pair =>
+                 Math.Abs(pair.First - pair.Second) <= CurveComparisonTolerance));
     }
 
     private static void ValidateChunk(int pointOffset, int pointCount)

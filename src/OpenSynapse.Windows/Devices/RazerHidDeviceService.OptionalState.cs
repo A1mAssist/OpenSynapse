@@ -66,7 +66,13 @@ public sealed partial class RazerHidDeviceService
                 result.Add(RazerHidBackendCapability.SensorRotationWrite);
             }
 
-            if (await ProbeDynamicSensitivityAsync(definition, devicePath, cancellationToken).ConfigureAwait(false))
+            var dynamicSensitivityProbeSucceeded = await ProbeDynamicSensitivityAsync(
+                    definition, devicePath, cancellationToken)
+                .ConfigureAwait(false);
+            if (RazerCapabilityExposure.ShouldExpose(
+                    definition.ProductId,
+                    RazerHidBackendCapability.DynamicSensitivityRead,
+                    dynamicSensitivityProbeSucceeded))
             {
                 result.Add(RazerHidBackendCapability.DynamicSensitivityRead);
                 result.Add(RazerHidBackendCapability.DynamicSensitivityWrite);

@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml.Controls;
+using OpenSynapse.App.Controls;
 using OpenSynapse.App.ViewModels;
 
 namespace OpenSynapse.App.Views;
@@ -43,5 +44,15 @@ public sealed partial class DevicesPage : UserControl
     {
         if ((sender as Microsoft.UI.Xaml.FrameworkElement)?.DataContext is RazerHidDeviceViewModel device)
             await device.ReloadDynamicSensitivityAsync(Host?.LifetimeToken ?? default);
+    }
+
+    private async void DynamicSensitivityCurveCommitted(object? sender, EventArgs e)
+    {
+        if (sender is not DynamicSensitivityCurveEditor editor ||
+            editor.DataContext is not RazerHidDeviceViewModel device ||
+            editor.WorkingCurve is not { } curve)
+            return;
+        device.UpdateDynamicSensitivityCurve(curve);
+        await device.ApplyDynamicSensitivityCurveAsync(Host?.LifetimeToken ?? default);
     }
 }

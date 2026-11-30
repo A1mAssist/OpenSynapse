@@ -1093,7 +1093,7 @@
     <value>Прошивка в этот раз не ответила на "{0}". Повторите попытку через некоторое время.</value>
   </data>
   <data name="RazerHidDeviceNotReady" xml:space="preserve">
-    <value>Возможно, {0} выключен или находится в спящем режиме. Проверьте питание устройства.</value>
+    <value>Возможно, {0} выключен, находится в спящем режиме или канал управления его док-станции недоступен. Проверьте питание устройства; если оно подключено через док-станцию, переподключите её USB-кабель.</value>
   </data>
   <data name="RazerHidDeviceWirelessIdle" xml:space="preserve">
     <value>Устройство находится в спящем режиме или выключено (приемник онлайн). Переместите его или нажмите клавишу, чтобы разбудить его, затем повторите попытку.</value>
@@ -10642,7 +10642,8 @@
   <data name="DynamicSensitivityNatural" xml:space="preserve"><value>Естественная</value></data>
   <data name="DynamicSensitivityJump" xml:space="preserve"><value>Скачок</value></data>
   <data name="DynamicSensitivityCustom" xml:space="preserve"><value>Пользовательская</value></data>
-  <data name="DynamicSensitivityCustomRetained" xml:space="preserve"><value>Использует пользовательскую кривую, прочитанную с устройства и сохранённую в этом профиле.</value></data>
+  <data name="DynamicSensitivityCustomRetained" xml:space="preserve"><value>Использует пользовательскую кривую; перетаскивайте по графику ниже, чтобы настроить её.</value></data>
+  <data name="DynamicSensitivityCurveHint" xml:space="preserve"><value>Перетаскивайте по графику, чтобы задать кривую; при отпускании она записывается на устройство. X — скорость ввода (отсчёты/мс), Y — отношение выход/вход.</value></data>
   <data name="DynamicSensitivityCustomUnavailable" xml:space="preserve"><value>Пользовательская кривая не прочитана. Функцию можно отключить. Перед включением повторите чтение или выберите встроенную кривую.</value></data>
   <data name="RazerHidCapabilityDynamicSensitivityRead" xml:space="preserve"><value>Чтение динамической чувствительности</value></data>
   <data name="RazerHidCapabilityDynamicSensitivityWrite" xml:space="preserve"><value>Запись динамической чувствительности</value></data>

@@ -18,9 +18,13 @@ public sealed partial class RazerHidDeviceViewModel
     public Visibility DynamicSensitivityVisibility => VisibleWhen(Has(RazerHidBackendCapability.DynamicSensitivityRead));
     public Visibility DynamicSensitivityControlsVisibility => VisibleWhen(_confirmedDynamicSensitivity is not null);
     public Visibility DynamicSensitivityUnavailableVisibility => VisibleWhen(_confirmedDynamicSensitivity is null);
+    public Visibility DynamicSensitivityCurveVisibility =>
+        VisibleWhen(SelectedDynamicSensitivityModeIndex == 3 && _dynamicSensitivityCurve is { Length: 250 });
     public bool CanReadDynamicSensitivity => IsReady && !RequiresRescan && !IsDynamicSensitivityBusy && !IsBasicBusy;
     public bool CanEditDynamicSensitivity => CanUse(RazerHidBackendCapability.DynamicSensitivityWrite) &&
         _confirmedDynamicSensitivity is not null && !IsDynamicSensitivityBusy && !IsBasicBusy;
+    public bool CanEditDynamicSensitivityCurve => CanEditDynamicSensitivity && DynamicSensitivityEnabled &&
+        SelectedDynamicSensitivityModeIndex == 3 && _dynamicSensitivityCurve is { Length: 250 };
     public bool CanToggleDynamicSensitivity => CanEditDynamicSensitivity &&
         (DynamicSensitivityEnabled || SelectedDynamicSensitivityModeIndex != 3 || _dynamicSensitivityCurve is { Length: 250 });
 
@@ -48,19 +52,29 @@ public sealed partial class RazerHidDeviceViewModel
         set
         {
             if (value < 0 || value >= DynamicSensitivityModeOptions.Count) return;
-            if (SetField(ref _dynamicSensitivityMode, value)) NotifyDynamicSensitivityChanged();
+            // Custom now always exists; seed the editor so it can be drawn and
+            // dragged before the device has ever been read.
+            var seeded = false;
+            if (value == RazerDynamicSensitivityProtocol.CustomMode &&
+                _dynamicSensitivityCurve is not { Length: RazerDynamicSensitivityProtocol.CustomCurvePointCount })
+            {
+                _dynamicSensitivityCurve = RazerDynamicSensitivityProtocol.CreateDefaultCurve();
+                seeded = true;
+            }
+            if (SetField(ref _dynamicSensitivityMode, value) || seeded) NotifyDynamicSensitivityChanged();
         }
     }
+
+    public IReadOnlyList<float>? DynamicSensitivityCurvePoints => _dynamicSensitivityCurve;
 
     public IReadOnlyList<string> DynamicSensitivityModeOptions
     {
         get
         {
-            var custom = _dynamicSensitivityCurve is not null || _dynamicSensitivityMode == 3;
-            if (_dynamicSensitivityModeOptions?.Count != (custom ? 4 : 3))
-                _dynamicSensitivityModeOptions = custom
-                    ? AppStrings.Texts("DynamicSensitivityClassic", "DynamicSensitivityNatural", "DynamicSensitivityJump", "DynamicSensitivityCustom")
-                    : AppStrings.Texts("DynamicSensitivityClassic", "DynamicSensitivityNatural", "DynamicSensitivityJump");
+            if (_dynamicSensitivityModeOptions?.Count != 4)
+                _dynamicSensitivityModeOptions = AppStrings.Texts(
+                    "DynamicSensitivityClassic", "DynamicSensitivityNatural",
+                    "DynamicSensitivityJump", "DynamicSensitivityCustom");
             return _dynamicSensitivityModeOptions;
         }
     }
@@ -68,6 +82,34 @@ public sealed partial class RazerHidDeviceViewModel
     public string DynamicSensitivityHint => AppStrings.Text(SelectedDynamicSensitivityModeIndex == 3
         ? _dynamicSensitivityCurve is null ? "DynamicSensitivityCustomUnavailable" : "DynamicSensitivityCustomRetained"
         : "DynamicSensitivityDescription");
+
+    public void UpdateDynamicSensitivityCurve(IReadOnlyList<float> curve)
+    {
+        if (curve.Count != RazerDynamicSensitivityProtocol.CustomCurvePointCount)
+            throw new ArgumentException("A dynamic sensitivity curve must contain 250 points.", nameof(curve));
+        var copy = curve.ToArray();
+        foreach (var point in copy)
+        {
+            if (!float.IsFinite(point) || point < RazerDynamicSensitivityProtocol.CurveMinimumRatio ||
+                point > RazerDynamicSensitivityProtocol.CurveMaximumRatio)
+                throw new ArgumentOutOfRangeException(nameof(curve),
+                    "Dynamic sensitivity curve points must stay between 1.0 and 1.6.");
+        }
+        _dynamicSensitivityCurve = copy;
+        NotifyDynamicSensitivityChanged();
+    }
+
+    public async Task ApplyDynamicSensitivityCurveAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await ApplyDynamicSensitivityAsync(cancellationToken);
+        }
+        catch (Exception error)
+        {
+            ErrorText = error.Message;
+        }
+    }
 
     private void ApplyDynamicSensitivityState(RazerHidDynamicSensitivity? state)
     {
@@ -185,12 +227,15 @@ public sealed partial class RazerHidDeviceViewModel
         OnPropertyChanged(nameof(DynamicSensitivityVisibility));
         OnPropertyChanged(nameof(DynamicSensitivityControlsVisibility));
         OnPropertyChanged(nameof(DynamicSensitivityUnavailableVisibility));
+        OnPropertyChanged(nameof(DynamicSensitivityCurveVisibility));
         OnPropertyChanged(nameof(CanReadDynamicSensitivity));
         OnPropertyChanged(nameof(CanEditDynamicSensitivity));
+        OnPropertyChanged(nameof(CanEditDynamicSensitivityCurve));
         OnPropertyChanged(nameof(CanToggleDynamicSensitivity));
         OnPropertyChanged(nameof(DynamicSensitivityModeOptions));
         OnPropertyChanged(nameof(SelectedDynamicSensitivityModeIndex));
         OnPropertyChanged(nameof(DynamicSensitivityEnabled));
         OnPropertyChanged(nameof(DynamicSensitivityHint));
+        OnPropertyChanged(nameof(DynamicSensitivityCurvePoints));
     }
 }

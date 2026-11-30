@@ -1365,7 +1365,7 @@
     <comment>固件暂时未回应某个能力，保持可重试。</comment>
   </data>
   <data name="RazerHidDeviceNotReady" xml:space="preserve">
-    <value>{0}可能未開啟或尚未喚醒，請檢查裝置電源。</value>
+    <value>{0}可能未開啟、尚未喚醒，或擴充基座控制介面未就緒；請檢查裝置電源，擴充基座使用者請重新插拔擴充基座的 USB 線。</value>
   </data>
   <data name="RazerHidDeviceWirelessIdle" xml:space="preserve">
     <value>裝置已休眠或已關機（接收器線上）；動一下滑鼠或按一下鍵喚醒後重試。</value>
@@ -5548,7 +5548,8 @@
   <data name="DynamicSensitivityNatural" xml:space="preserve"><value>自然</value></data>
   <data name="DynamicSensitivityJump" xml:space="preserve"><value>跳躍</value></data>
   <data name="DynamicSensitivityCustom" xml:space="preserve"><value>自訂</value></data>
-  <data name="DynamicSensitivityCustomRetained" xml:space="preserve"><value>使用從裝置讀取並儲存的自訂曲線。</value></data>
+  <data name="DynamicSensitivityCustomRetained" xml:space="preserve"><value>使用自訂曲線；在下方圖上拖曳可調整。</value></data>
+  <data name="DynamicSensitivityCurveHint" xml:space="preserve"><value>在圖上按住拖曳可調整曲線，放開後寫入裝置。X 軸為輸入速度（計數/毫秒），Y 軸為輸出/輸入比率。</value></data>
   <data name="DynamicSensitivityCustomUnavailable" xml:space="preserve"><value>尚未讀取自訂曲線，仍可關閉此功能；重新啟用前請重新讀取或選擇內建曲線。</value></data>
   <data name="RazerHidCapabilityDynamicSensitivityRead" xml:space="preserve"><value>讀取動態靈敏度</value></data>
   <data name="RazerHidCapabilityDynamicSensitivityWrite" xml:space="preserve"><value>寫入動態靈敏度</value></data>

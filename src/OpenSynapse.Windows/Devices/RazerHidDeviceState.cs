@@ -252,6 +252,13 @@ public sealed class RazerHidDeviceConnection
     public RazerHidCapabilitySnapshot CapabilitySnapshot { get; }
     public string? Error { get; }
     public bool IsReady => EndpointState == RazerHidEndpointState.Resolved;
+
+    /// <summary>
+    /// A row kept only so a device whose link is gone stays visible and recoverable.
+    /// It is not usable, but hiding it would leave the user with no explanation.
+    /// </summary>
+    public bool IsPlaceholder { get; init; }
+
     public string InstanceId { get; }
     internal string? DevicePath { get; }
 

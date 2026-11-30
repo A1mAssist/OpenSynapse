@@ -948,6 +948,7 @@
                       <StackPanel Spacing="12" Visibility="{Binding DynamicSensitivityControlsVisibility}">
                         <ToggleSwitch local:Localized.Uid="DynamicSensitivityEnabled" AutomationProperties.AutomationId="HidDynamicSensitivityEnabled" IsOn="{Binding DynamicSensitivityEnabled, Mode=TwoWay}" IsEnabled="{Binding CanToggleDynamicSensitivity}" OnContent="" OffContent="" />
                         <ComboBox local:Localized.Uid="DynamicSensitivityMode" AutomationProperties.AutomationId="HidDynamicSensitivityMode" ItemsSource="{Binding DynamicSensitivityModeOptions}" SelectedIndex="{Binding SelectedDynamicSensitivityModeIndex, Mode=TwoWay}" IsEnabled="{Binding CanEditDynamicSensitivity}" HorizontalAlignment="Left" Width="360" />
+                        <controls:DynamicSensitivityCurveEditor x:Name="HidDynamicSensitivityCurve" Visibility="{Binding DynamicSensitivityCurveVisibility}" IsEnabled="{Binding CanEditDynamicSensitivityCurve}" Curve="{Binding DynamicSensitivityCurvePoints}" CurveCommitted="DynamicSensitivityCurveCommitted" />
                         <TextBlock Text="{Binding DynamicSensitivityHint}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
                       </StackPanel>
                     </StackPanel>
