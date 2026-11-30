@@ -9,6 +9,8 @@ namespace OpenSynapse.App.ViewModels;
 public sealed partial class RefreshWorkspace
 {
     private readonly DeviceProfileApplyCoordinator? _razerHidProfileApplier;
+    private DeviceApplicationRuleDocument? _lastRuleDocument;
+    private HashSet<DeviceBindingKey>? _lastRuleDevices;
 
     [NotProfileScoped]
     private async Task ApplyDeviceApplicationRulesAsync(string? executablePath, CancellationToken token)
@@ -51,6 +53,7 @@ public sealed partial class RefreshWorkspace
             foregroundChanged: foregroundChanged,
             manualChange: Interlocked.Exchange(ref _applicationSwitchRequested, 0) == 2);
         _lastObservedForegroundExecutablePath = executablePath;
+        var hadFailure = false;
         var lightingTargets = changes
             .Where(change => change.RuleId is not null && lightingRuleIds.Contains(change.RuleId))
             .Select(change => change.Device.InstanceId)
@@ -62,6 +65,7 @@ public sealed partial class RefreshWorkspace
             catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
             {
                 _diagnosticLog.TryWrite("lighting-rules", $"takeover failed: {exception.Message}");
+                hadFailure = true;
             }
         }
 
@@ -74,6 +78,7 @@ public sealed partial class RefreshWorkspace
                 var (succeeded, error) = await ApplyBladeRuleProfileAsync(
                     device.Descriptor, change.ProfileName, forceLighting, token);
                 if (error is not null) errors?.Add(error);
+                if (!succeeded) hadFailure = true;
                 _applicationSwitch.Complete(change.Device, change.ProfileName, change.RuleId, succeeded);
                 continue;
             }
@@ -83,6 +88,7 @@ public sealed partial class RefreshWorkspace
                 selected, [device.Descriptor], _currentPowerSource(), token,
                 forceLighting: forceLighting);
             errors?.AddRange(result.Errors);
+            if (!result.Succeeded) hadFailure = true;
             _applicationSwitch.Complete(change.Device, change.ProfileName, change.RuleId, result.Succeeded);
         }
 
@@ -94,9 +100,21 @@ public sealed partial class RefreshWorkspace
             catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
             {
                 _diagnosticLog.TryWrite("lighting-rules", $"hand-back failed: {exception.Message}");
+                hadFailure = true;
             }
         }
-        _rulesChanged();
+
+        // The watch loop calls this every second. Rebuilding the rules page for an
+        // unchanged document/device set was the per-second UI cost.
+        var documentChanged = !ReferenceEquals(_lastRuleDocument, rules);
+        _lastRuleDocument = rules;
+        var deviceSet = connections.Select(connection => connection.Binding).ToHashSet();
+        var devicesChanged = _lastRuleDevices is null || !_lastRuleDevices.SetEquals(deviceSet);
+        _lastRuleDevices = deviceSet;
+        if (changes.Count > 0 || documentChanged || devicesChanged || hadFailure)
+        {
+            _rulesChanged();
+        }
     }
 
     [NotProfileScoped]
@@ -150,6 +168,60 @@ public sealed partial class RefreshWorkspace
             text.Length == 0 ? null : text);
     }
 
+    /// <summary>
+    /// Instance ids whose lighting/mapping is owned by an active foreground rule.
+    /// The ordinary profile pass must not write the base profile over them first.
+    /// </summary>
+    [NotProfileScoped]
+    private HashSet<string> ResolveRuleTargetInstanceIds()
+    {
+        var rules = _rulesDocument();
+        if (!rules.Enabled) return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var executablePath = _activeApplicationProvider.ExecutablePath;
+        if (string.IsNullOrWhiteSpace(executablePath))
+            return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        static string Key(DeviceBindingKey binding) =>
+            $"{binding.VendorId:X4}:{binding.ProductId:X4}:{binding.InstanceId.Trim()}";
+
+        var profileNames = Profile.Profiles;
+        var activeRuleKeys = _applicationSwitch.States
+            .Where(pair => pair.Value.ActiveRuleId is not null &&
+                pair.Value.AppliedProfileName is { } applied &&
+                profileNames.ContainsKey(applied))
+            .Select(pair => pair.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var targets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var connection in _razerHid.CurrentConnections
+                     .Where(connection => connection.Definition.Category is
+                         DeviceCategory.Mouse or DeviceCategory.Keyboard))
+        {
+            var binding = new DeviceBindingKey(
+                RazerHidDeviceDefinition.VendorId, connection.Definition.ProductId, connection.InstanceId);
+            var rule = DeviceApplicationRuleCatalog.FindForExecutable(rules, binding, executablePath);
+            if (activeRuleKeys.Contains(Key(binding)) ||
+                (rule is not null && profileNames.ContainsKey(rule.ProfileName)))
+            {
+                targets.Add(connection.InstanceId);
+            }
+        }
+
+        foreach (var descriptor in ActiveDescriptors.Where(device =>
+                     DeviceProtocolFamilies.IsBlade(device.ProtocolFamily) &&
+                     device.Access == DeviceAccessState.Available))
+        {
+            var binding = new DeviceBindingKey(descriptor.VendorId, descriptor.ProductId, descriptor.Id);
+            var rule = DeviceApplicationRuleCatalog.FindForExecutable(rules, binding, executablePath);
+            if (activeRuleKeys.Contains(Key(binding)) ||
+                (rule is not null && profileNames.ContainsKey(rule.ProfileName)))
+            {
+                targets.Add(descriptor.Id);
+            }
+        }
+
+        return targets;
+    }
+
     [NotProfileScoped]
     internal async Task<bool> ApplyProfileToDeviceAsync(object source, string profileName, CancellationToken token)
     {
@@ -171,13 +243,17 @@ public sealed partial class RefreshWorkspace
     private async Task<ProfileApplyResult?> ApplyLoadedProfileAsync(
         RazerDeviceTelemetry telemetry,
         PowerSourceKind powerState,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlySet<string>? excludedInstanceIds = null)
     {
         var devices = _liteMode
             ? ActiveDescriptors
                 .Where(device => !DeviceProtocolFamilies.IsBlade(device.ProtocolFamily))
+                .Where(device => excludedInstanceIds?.Contains(device.Id) != true)
                 .ToArray()
-            : ActiveDescriptors;
+            : ActiveDescriptors
+                .Where(device => excludedInstanceIds?.Contains(device.Id) != true)
+                .ToArray();
         var powerEvidence = PowerSourceResolver.ResolveEvidence(
             _powerSourceProvider.IsPluggedIn,
             telemetry.BladeAdapterPower);
@@ -202,6 +278,7 @@ public sealed partial class RefreshWorkspace
         // USB enumeration omits receiver children and the instance keys used when saving settings.
         var razerHidDevices = _razerHid.CurrentConnections
             .Where(connection => connection.Definition.Category is DeviceCategory.Mouse or DeviceCategory.Keyboard)
+            .Where(connection => excludedInstanceIds?.Contains(connection.InstanceId) != true)
             .Select(connection => connection.ToDescriptor())
             .ToArray();
         if (razerHidDevices.Length == 0)

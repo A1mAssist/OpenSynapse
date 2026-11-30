@@ -45,7 +45,7 @@ public sealed partial class MainViewModel
                     FormatOperationException(exception)));
             }
         }
-        catch (Exception exception) when (exception is Win32Exception or IOException or InvalidOperationException or NotSupportedException or ArgumentOutOfRangeException or OverflowException or AggregateException or ObjectDisposedException or COMException)
+        catch (Exception exception) when (exception is Win32Exception or IOException or InvalidDataException or InvalidOperationException or NotSupportedException or ArgumentOutOfRangeException or OverflowException or AggregateException or ObjectDisposedException or COMException)
         {
             restoreSelection?.Invoke();
             SetDeviceOperationError(AppStrings.FormatText("DeviceOperationFailed",

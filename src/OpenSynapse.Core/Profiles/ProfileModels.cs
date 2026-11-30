@@ -54,24 +54,72 @@ public sealed class ProfileDocument
 
     internal ProfileDocument CloneWithActiveProfile(string profileName)
     {
-        EnsureProfileCatalog();
-        if (!Profiles.TryGetValue(profileName, out var selected))
+        var match = Profiles
+            .FirstOrDefault(pair => StringComparer.OrdinalIgnoreCase.Equals(pair.Key, profileName));
+        if (match.Value is null)
         {
             throw new KeyNotFoundException($"Profile '{profileName}' does not exist.");
         }
+
+        // This document is handed to a possibly background resolver. It must not
+        // rewrite the shared profile dictionary while the UI is enumerating it.
         return new ProfileDocument
         {
             Version = Version,
-            ActiveProfileName = profileName,
-            Profiles = Profiles,
-            Global = selected.Global,
-            Devices = selected.Devices,
-            PluggedIn = selected.PluggedIn,
-            LowPowerAdapter = selected.LowPowerAdapter,
-            OnBattery = selected.OnBattery,
+            ActiveProfileName = match.Key,
+            Profiles = new Dictionary<string, ProfileDefinition>(StringComparer.OrdinalIgnoreCase)
+            {
+                [match.Key] = match.Value,
+            },
+            Global = match.Value.Global,
+            Devices = match.Value.Devices,
+            PluggedIn = match.Value.PluggedIn,
+            LowPowerAdapter = match.Value.LowPowerAdapter,
+            OnBattery = match.Value.OnBattery,
             ApplicationBindings = ApplicationBindings,
             MacroLibrary = MacroLibrary ?? [],
         };
+    }
+
+    internal void ApplyLoadDefaults()
+    {
+        Profiles = ProfileDictionary.Normalize(Profiles);
+        ApplicationBindings = ProfileDictionary.Normalize(ApplicationBindings);
+        MacroLibrary = ProfileLoadSanitizer.Macros(MacroLibrary);
+        Global = ProfileLoadSanitizer.Section(
+            Global, settings => settings.ApplyLoadDefaults());
+        Devices = ProfileDictionary.Normalize(Devices);
+        ProfileLoadSanitizer.DropInvalid(
+            Devices, settings => settings.ApplyLoadDefaults());
+        PluggedIn = ProfileLoadSanitizer.Section(
+            PluggedIn, settings => settings.ApplyLoadDefaults());
+        LowPowerAdapter = ProfileLoadSanitizer.Section(
+            LowPowerAdapter, settings => settings.ApplyLoadDefaults());
+        OnBattery = ProfileLoadSanitizer.Section(
+            OnBattery, settings => settings.ApplyLoadDefaults());
+        ProfileLoadSanitizer.DropInvalid(
+            Profiles, profile => profile.ApplyLoadDefaults());
+
+        if (Profiles.Count == 0)
+        {
+            Profiles[ProfileCatalog.DefaultProfileName] = new ProfileDefinition
+            {
+                Global = Global,
+                Devices = Devices,
+                PluggedIn = PluggedIn,
+                LowPowerAdapter = LowPowerAdapter,
+                OnBattery = OnBattery,
+            };
+        }
+
+        EnsureProfileCatalog();
+        foreach (var path in ApplicationBindings
+                     .Where(binding => !Profiles.ContainsKey(binding.Value))
+                     .Select(binding => binding.Key)
+                     .ToArray())
+        {
+            ApplicationBindings.Remove(path);
+        }
     }
 
     internal void ApplySafeDefaults()
@@ -105,6 +153,11 @@ public sealed class ProfileDocument
 
     internal ProfileDefinition GetActiveProfileDefinition()
     {
+        if (Profiles.TryGetValue(ActiveProfileName, out var profile) && profile is not null)
+        {
+            return profile;
+        }
+
         EnsureProfileCatalog();
         return Profiles[ActiveProfileName];
     }
@@ -199,6 +252,25 @@ public sealed partial class ProfileDefinition
         LowPowerAdapter.ApplySafeDefaults();
         OnBattery.ApplySafeDefaults();
         Shortcuts.ApplySafeDefaults();
+    }
+
+    internal void ApplyLoadDefaults()
+    {
+        Global = ProfileLoadSanitizer.Section(Global, settings => settings.ApplyLoadDefaults());
+        Devices = ProfileDictionary.Normalize(Devices);
+        ProfileLoadSanitizer.DropInvalid(
+            Devices, settings => settings.ApplyLoadDefaults());
+
+        PluggedIn = ProfileLoadSanitizer.Section(PluggedIn, settings => settings.ApplyLoadDefaults());
+        LowPowerAdapter = ProfileLoadSanitizer.Section(
+            LowPowerAdapter, settings => settings.ApplyLoadDefaults());
+        OnBattery = ProfileLoadSanitizer.Section(OnBattery, settings => settings.ApplyLoadDefaults());
+        Shortcuts = ProfileLoadSanitizer.Section(Shortcuts, settings => settings.ApplySafeDefaults());
+        LightingColorPresets = (LightingColorPresets ?? [])
+            .Where(preset => preset is not null)
+            .ToList();
+        Macros = ProfileLoadSanitizer.Macros(Macros);
+        SystemMacros = ProfileLoadSanitizer.Macros(SystemMacros);
     }
 
 }
@@ -316,6 +388,31 @@ public sealed class ProfileSettings
             zone.ApplySafeDefaults();
         }
     }
+
+    internal void ApplyLoadDefaults()
+    {
+        Ripsaw = ProfileLoadSanitizer.Section(
+            Ripsaw, settings => settings.ApplySafeDefaults());
+        Blade = ProfileLoadSanitizer.Section(Blade, settings => settings.ApplySafeDefaults());
+        Viper = ProfileLoadSanitizer.Section(Viper, settings => settings.ApplySafeDefaults());
+        Keyboard = ProfileLoadSanitizer.Section(
+            Keyboard, settings => settings.ApplySafeDefaults());
+        Headset = ProfileLoadSanitizer.Section(Headset, settings => settings.ApplySafeDefaults());
+        CoolingPad = ProfileLoadSanitizer.Section(
+            CoolingPad, settings => settings.ApplySafeDefaults());
+        Gamepad = ProfileLoadSanitizer.Section(Gamepad, settings => settings.ApplySafeDefaults());
+        Chroma = ProfileLoadSanitizer.Section(Chroma, settings => settings.ApplySafeDefaults());
+        Mixer = ProfileLoadSanitizer.Section(Mixer, settings => settings.ApplySafeDefaults());
+        Kiyo = ProfileLoadSanitizer.Section(Kiyo, settings => settings.ApplySafeDefaults());
+        Display = ProfileLoadSanitizer.Section(Display, settings => settings.ApplySafeDefaults());
+        Lighting = ProfileLoadSanitizer.Section(
+            Lighting, settings => settings.ApplySafeDefaults());
+        LightingZones = ProfileDictionary.Normalize(LightingZones);
+        foreach (var zone in LightingZones.Values)
+        {
+            zone.ApplySafeDefaults();
+        }
+    }
 }
 
 public sealed class DeviceProfileSettings
@@ -370,6 +467,36 @@ public sealed class DeviceProfileSettings
         Kiyo.ApplySafeDefaults();
         Display.ApplySafeDefaults();
         Lighting.ApplySafeDefaults();
+        foreach (var zone in LightingZones.Values)
+        {
+            zone.ApplySafeDefaults();
+        }
+        foreach (var value in Extras.Values)
+        {
+            value.ApplySafeDefaults();
+        }
+    }
+
+    internal void ApplyLoadDefaults()
+    {
+        Ripsaw = ProfileLoadSanitizer.Section(
+            Ripsaw, settings => settings.ApplySafeDefaults());
+        Blade = ProfileLoadSanitizer.Section(Blade, settings => settings.ApplySafeDefaults());
+        Viper = ProfileLoadSanitizer.Section(Viper, settings => settings.ApplySafeDefaults());
+        Keyboard = ProfileLoadSanitizer.Section(
+            Keyboard, settings => settings.ApplySafeDefaults());
+        Headset = ProfileLoadSanitizer.Section(Headset, settings => settings.ApplySafeDefaults());
+        CoolingPad = ProfileLoadSanitizer.Section(
+            CoolingPad, settings => settings.ApplySafeDefaults());
+        Gamepad = ProfileLoadSanitizer.Section(Gamepad, settings => settings.ApplySafeDefaults());
+        Chroma = ProfileLoadSanitizer.Section(Chroma, settings => settings.ApplySafeDefaults());
+        Mixer = ProfileLoadSanitizer.Section(Mixer, settings => settings.ApplySafeDefaults());
+        Kiyo = ProfileLoadSanitizer.Section(Kiyo, settings => settings.ApplySafeDefaults());
+        Display = ProfileLoadSanitizer.Section(Display, settings => settings.ApplySafeDefaults());
+        Lighting = ProfileLoadSanitizer.Section(
+            Lighting, settings => settings.ApplySafeDefaults());
+        LightingZones = ProfileDictionary.Normalize(LightingZones);
+        Extras = ProfileDictionary.Normalize(Extras);
         foreach (var zone in LightingZones.Values)
         {
             zone.ApplySafeDefaults();
@@ -455,6 +582,45 @@ public sealed class PowerProfileOverrides
         }
     }
 
+    internal void ApplyLoadDefaults()
+    {
+        Ripsaw = ProfileLoadSanitizer.Section(
+            Ripsaw, settings => settings.ApplySafeDefaults());
+        Blade = ProfileLoadSanitizer.Section(Blade, settings => settings.ApplySafeDefaults());
+        Viper = ProfileLoadSanitizer.Section(Viper, settings => settings.ApplySafeDefaults());
+        Keyboard = ProfileLoadSanitizer.Section(
+            Keyboard, settings => settings.ApplySafeDefaults());
+        Headset = ProfileLoadSanitizer.Section(Headset, settings => settings.ApplySafeDefaults());
+        CoolingPad = ProfileLoadSanitizer.Section(
+            CoolingPad, settings => settings.ApplySafeDefaults());
+        Gamepad = ProfileLoadSanitizer.Section(Gamepad, settings => settings.ApplySafeDefaults());
+        Chroma = ProfileLoadSanitizer.Section(Chroma, settings => settings.ApplySafeDefaults());
+        Mixer = ProfileLoadSanitizer.Section(Mixer, settings => settings.ApplySafeDefaults());
+        Kiyo = ProfileLoadSanitizer.Section(Kiyo, settings => settings.ApplySafeDefaults());
+        Display = ProfileLoadSanitizer.Section(Display, settings => settings.ApplySafeDefaults());
+        Lighting = ProfileLoadSanitizer.Section(
+            Lighting, settings => settings.ApplySafeDefaults());
+        LightingZones = ProfileDictionary.Normalize(LightingZones);
+        RazerHidLightingZones = NormalizeRazerHidLightingZones(RazerHidLightingZones);
+        RazerHidLighting = ProfileDictionary.Normalize(RazerHidLighting);
+        foreach (var (key, value) in ProfileDictionary.Normalize(LegacyRazerHidLighting))
+        {
+            RazerHidLighting.TryAdd(key, value);
+        }
+        LegacyRazerHidLighting = null;
+        foreach (var zone in LightingZones.Values)
+        {
+            zone.ApplySafeDefaults();
+        }
+        foreach (var zones in RazerHidLightingZones.Values)
+        {
+            foreach (var zone in zones.Values)
+            {
+                zone.ApplySafeDefaults();
+            }
+        }
+    }
+
     private static Dictionary<string, Dictionary<string, LightingProfile>> NormalizeRazerHidLightingZones(
         IReadOnlyDictionary<string, Dictionary<string, LightingProfile>>? source)
     {
@@ -474,6 +640,83 @@ public sealed class PowerProfileOverrides
         }
 
         return result;
+    }
+}
+
+internal static class ProfileLoadSanitizer
+{
+    public static T Section<T>(T? current, Action<T> apply)
+        where T : class, new()
+    {
+        current ??= new T();
+        try
+        {
+            apply(current);
+            return current;
+        }
+        catch (InvalidDataException)
+        {
+            // One bad value only resets that section; the rest of the document loads.
+            return new T();
+        }
+    }
+
+    public static List<MacroDefinition> Macros(IEnumerable<MacroDefinition>? source)
+    {
+        var result = new List<MacroDefinition>();
+        if (source is null)
+        {
+            return result;
+        }
+
+        foreach (var macro in source)
+        {
+            if (macro is null)
+            {
+                continue;
+            }
+
+            try
+            {
+                macro.ApplySafeDefaults();
+                result.Add(macro);
+            }
+            catch (InvalidDataException)
+            {
+                // Drop only the unreadable macro.
+            }
+
+            if (result.Count >= 64)
+            {
+                break;
+            }
+        }
+
+        return result;
+    }
+
+    public static void DropInvalid<T>(
+        IDictionary<string, T> values,
+        Action<T> apply)
+        where T : class
+    {
+        foreach (var key in values.Keys.ToArray())
+        {
+            if (values.TryGetValue(key, out var value) && value is not null)
+            {
+                try
+                {
+                    apply(value);
+                    continue;
+                }
+                catch (InvalidDataException)
+                {
+                    // Drop only the unreadable profile/device entry.
+                }
+            }
+
+            values.Remove(key);
+        }
     }
 }
 

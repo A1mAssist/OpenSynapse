@@ -65,6 +65,18 @@ public sealed class MachineSettings
         }
         RazerHidChromaFrameRateLimits = frameRates;
     }
+
+    internal void ApplyLoadDefaults()
+    {
+        // Loading is forgiving: one unsupported enum value must not wipe every
+        // other machine setting. Saving still uses ApplySafeDefaults and rejects it.
+        if (GpuMode is BladeGpuMode mode && !Enum.IsDefined(mode))
+        {
+            GpuMode = null;
+        }
+
+        ApplySafeDefaults();
+    }
 }
 
 public sealed class MachineSettingsStore
@@ -85,9 +97,11 @@ public sealed class MachineSettingsStore
     }
 
     public string FilePath { get; }
+    public string? LastQuarantinedPath { get; private set; }
 
     public async Task<MachineSettings> LoadAsync(CancellationToken cancellationToken = default)
     {
+        LastQuarantinedPath = null;
         if (!File.Exists(FilePath))
         {
             return new MachineSettings();
@@ -95,25 +109,61 @@ public sealed class MachineSettingsStore
 
         try
         {
-            await using var stream = new FileStream(
+            MachineSettings? settings;
+            await using (var stream = new FileStream(
                 FilePath,
                 FileMode.Open,
                 FileAccess.Read,
                 FileShare.Read,
                 bufferSize: 4096,
-                options: FileOptions.SequentialScan | FileOptions.Asynchronous);
-            var settings = await JsonSerializer.DeserializeAsync<MachineSettings>(
-                stream,
-                SerializerOptions,
-                cancellationToken);
-            settings ??= new MachineSettings();
-            settings.ApplySafeDefaults();
+                options: FileOptions.SequentialScan | FileOptions.Asynchronous))
+            {
+                settings = await JsonSerializer.DeserializeAsync<MachineSettings>(
+                    stream,
+                    SerializerOptions,
+                    cancellationToken);
+            }
+            if (settings is null)
+            {
+                return QuarantineUnreadable();
+            }
+            try
+            {
+                settings.ApplyLoadDefaults();
+            }
+            catch (InvalidDataException)
+            {
+                // One unsupported value only resets this document's defaults.
+                settings = new MachineSettings();
+            }
             return settings;
         }
-        catch (Exception exception) when (exception is JsonException or InvalidDataException)
+        catch (Exception exception) when (
+            exception is IOException or UnauthorizedAccessException)
         {
             return new MachineSettings();
         }
+        catch (Exception exception) when (
+            exception is JsonException or NotSupportedException)
+        {
+            return QuarantineUnreadable();
+        }
+    }
+
+    private MachineSettings QuarantineUnreadable()
+    {
+        try
+        {
+            var path = $"{FilePath}.corrupt-{DateTime.Now:yyyyMMddHHmmss}";
+            File.Move(FilePath, path);
+            LastQuarantinedPath = path;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // A locked file stays in place; the app keeps running on defaults.
+        }
+
+        return new MachineSettings();
     }
 
     public async Task SaveAsync(MachineSettings settings, CancellationToken cancellationToken = default)
@@ -130,17 +180,45 @@ public sealed class MachineSettingsStore
         var temporaryPath = $"{FilePath}.tmp-{Guid.NewGuid():N}";
         try
         {
-            await File.WriteAllTextAsync(
+            await using (var stream = new FileStream(
                 temporaryPath,
-                JsonSerializer.Serialize(settings, SerializerOptions),
-                cancellationToken);
-            File.Move(temporaryPath, FilePath, overwrite: true);
+                FileMode.CreateNew,
+                FileAccess.Write,
+                FileShare.None,
+                bufferSize: 4096,
+                options: FileOptions.WriteThrough | FileOptions.Asynchronous))
+            {
+                await JsonSerializer.SerializeAsync(
+                    stream, settings, SerializerOptions, cancellationToken);
+                await stream.FlushAsync(cancellationToken);
+                stream.Flush(flushToDisk: true);
+            }
+
+            if (File.Exists(FilePath))
+            {
+                File.Replace(
+                    temporaryPath,
+                    FilePath,
+                    destinationBackupFileName: null,
+                    ignoreMetadataErrors: true);
+            }
+            else
+            {
+                File.Move(temporaryPath, FilePath);
+            }
         }
         finally
         {
-            if (File.Exists(temporaryPath))
+            try
             {
-                File.Delete(temporaryPath);
+                if (File.Exists(temporaryPath))
+                {
+                    File.Delete(temporaryPath);
+                }
+            }
+            catch (IOException)
+            {
+                // The durable target has already been committed.
             }
         }
     }

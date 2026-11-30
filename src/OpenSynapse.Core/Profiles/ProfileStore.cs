@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using OpenSynapse.Core.Displays;
+using OpenSynapse.Core.Macros;
 using OpenSynapse.Core.Storage;
 
 namespace OpenSynapse.Core.Profiles;
@@ -100,9 +101,10 @@ public sealed class ProfileStore
             return ProfileDocument.CreateDefault();
         }
 
+        ProfileDocument document;
         try
         {
-            ProfileDocument? document;
+            ProfileDocument? parsed = null;
             await using (var stream = new FileStream(
                 FilePath,
                 FileMode.Open,
@@ -111,29 +113,26 @@ public sealed class ProfileStore
                 bufferSize: 4096,
                 options: FileOptions.SequentialScan | FileOptions.Asynchronous))
             {
-                document = await JsonSerializer.DeserializeAsync<ProfileDocument>(
+                using var json = await JsonDocument.ParseAsync(
                     stream,
-                    SerializerOptions,
-                    cancellationToken);
+                    cancellationToken: cancellationToken);
+                if (json.RootElement.ValueKind is JsonValueKind.Object)
+                {
+                    // The returned document may retain extension-data elements;
+                    // clone the root so they stay valid after this document closes.
+                    parsed = ReadDocument(json.RootElement.Clone());
+                }
             }
 
-            if (document is null)
+            if (parsed is null)
             {
                 return QuarantineUnreadable();
             }
-            var sourceVersion = document.Version;
-            if (!TryUpgrade(document, moveLegacyMachineSettings: true, out var legacyGpuMode))
+            document = parsed;
+            if (document.Version is not (1 or 2 or 3 or CurrentVersion))
             {
                 return QuarantineUnreadable();
             }
-
-            document.ApplySafeDefaults();
-            if (sourceVersion == 3)
-            {
-                await CompleteV3MigrationAsync(document, legacyGpuMode, cancellationToken);
-            }
-            MacroLibrary.NormalizeOnLoad(document);
-            return document;
         }
         catch (JsonException)
         {
@@ -143,9 +142,185 @@ public sealed class ProfileStore
         {
             return QuarantineUnreadable();
         }
-        catch (InvalidDataException)
+
+        var sourceVersion = document.Version;
+        document.ApplyLoadDefaults();
+        if (!TryUpgrade(document, moveLegacyMachineSettings: true, out var legacyGpuMode))
         {
             return QuarantineUnreadable();
+        }
+
+        document.ApplyLoadDefaults();
+        if (sourceVersion == 3)
+        {
+            await CompleteV3MigrationAsync(document, legacyGpuMode, cancellationToken);
+        }
+
+        MacroLibrary.NormalizeOnLoad(document);
+        return document;
+    }
+
+    private static ProfileDocument ReadDocument(JsonElement root)
+    {
+        var document = new ProfileDocument
+        {
+            Version = ReadVersion(root),
+            ActiveProfileName = ReadString(root, "activeProfileName") ??
+                ProfileCatalog.DefaultProfileName,
+        };
+
+        if (TryGetProperty(root, "profiles", out var profiles) &&
+            profiles.ValueKind is JsonValueKind.Object)
+        {
+            foreach (var property in profiles.EnumerateObject())
+            {
+                if (string.IsNullOrWhiteSpace(property.Name))
+                {
+                    continue;
+                }
+
+                // A malformed profile is dropped on its own; the readable
+                // profiles in the same file are still returned.
+                if (TryRead<ProfileDefinition>(property.Value) is { } profile)
+                {
+                    document.Profiles[property.Name] = profile;
+                }
+            }
+        }
+
+        if (TryRead<ProfileSettings>(FindProperty(root, "global")) is { } global)
+        {
+            document.Global = global;
+        }
+        if (TryGetProperty(root, "devices", out var devices) &&
+            devices.ValueKind is JsonValueKind.Object)
+        {
+            foreach (var property in devices.EnumerateObject())
+            {
+                if (string.IsNullOrWhiteSpace(property.Name))
+                {
+                    continue;
+                }
+
+                // Drop only the malformed device; the readable entries remain.
+                if (TryRead<DeviceProfileSettings>(property.Value) is { } settings)
+                {
+                    document.Devices[property.Name] = settings;
+                }
+            }
+        }
+        if (TryRead<PowerProfileOverrides>(FindProperty(root, "pluggedIn")) is { } pluggedIn)
+        {
+            document.PluggedIn = pluggedIn;
+        }
+        if (TryRead<PowerProfileOverrides>(FindProperty(root, "lowPowerAdapter")) is { } lowPower)
+        {
+            document.LowPowerAdapter = lowPower;
+        }
+        if (TryRead<PowerProfileOverrides>(FindProperty(root, "onBattery")) is { } onBattery)
+        {
+            document.OnBattery = onBattery;
+        }
+        if (TryGetProperty(root, "applicationBindings", out var bindings) &&
+            bindings.ValueKind is JsonValueKind.Object)
+        {
+            foreach (var property in bindings.EnumerateObject())
+            {
+                if (string.IsNullOrWhiteSpace(property.Name) ||
+                    property.Value.ValueKind is not JsonValueKind.String ||
+                    property.Value.GetString() is not { } profileName ||
+                    string.IsNullOrWhiteSpace(profileName))
+                {
+                    continue;
+                }
+
+                document.ApplicationBindings[property.Name] = profileName;
+            }
+        }
+
+        if (FindProperty(root, "macroLibrary") is { } macroLibrary &&
+            macroLibrary.ValueKind is JsonValueKind.Array)
+        {
+            foreach (var element in macroLibrary.EnumerateArray())
+            {
+                if (TryRead<MacroDefinition>(element) is { } macro)
+                {
+                    document.MacroLibrary.Add(macro);
+                }
+            }
+        }
+
+        return document;
+    }
+
+    private static int ReadVersion(JsonElement root)
+    {
+        if (FindProperty(root, "version") is not { } version)
+        {
+            // Files written before the version field existed are still readable.
+            return CurrentVersion;
+        }
+
+        if (version.ValueKind is JsonValueKind.Number &&
+            version.TryGetInt32(out var value))
+        {
+            return value;
+        }
+
+        // A present but unreadable version is a version-upgrade failure, not a
+        // reason to reinterpret the document as the current schema.
+        return -1;
+    }
+
+    private static string? ReadString(JsonElement root, string name) =>
+        FindProperty(root, name) is { } value &&
+        value.ValueKind is JsonValueKind.String
+            ? value.GetString()
+            : null;
+
+    private static JsonElement? FindProperty(JsonElement root, string name)
+    {
+        foreach (var property in root.EnumerateObject())
+        {
+            if (StringComparer.OrdinalIgnoreCase.Equals(property.Name, name))
+            {
+                return property.Value;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool TryGetProperty(JsonElement root, string name, out JsonElement value)
+    {
+        if (FindProperty(root, name) is { } found)
+        {
+            value = found;
+            return true;
+        }
+
+        value = default;
+        return false;
+    }
+
+    private static T? TryRead<T>(JsonElement? element)
+    {
+        if (element is not { } value || value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+        {
+            return default;
+        }
+
+        try
+        {
+            return value.Deserialize<T>(SerializerOptions);
+        }
+        catch (JsonException)
+        {
+            return default;
+        }
+        catch (NotSupportedException)
+        {
+            return default;
         }
     }
 
@@ -253,7 +428,8 @@ public sealed class ProfileStore
 
             await SaveAsync(document, cancellationToken);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (
+            exception is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             // The v3 file is still intact and the migrated document is usable in memory.
         }
@@ -278,16 +454,27 @@ public sealed class ProfileStore
 
         if (document.Version == 3)
         {
-            document.EnsureProfileCatalog();
-            foreach (var profile in document.Profiles.Values)
+            foreach (var profile in document.Profiles?.Values ?? Enumerable.Empty<ProfileDefinition>())
             {
+                if (profile is null)
+                {
+                    continue;
+                }
                 MigrateLegacyLightingZones(profile);
             }
             if (moveLegacyMachineSettings)
             {
-                foreach (var profile in document.Profiles.Values)
+                foreach (var profile in document.Profiles?.Values ?? Enumerable.Empty<ProfileDefinition>())
                 {
-                    var blade = profile.Global.Blade;
+                    if (profile is null)
+                    {
+                        continue;
+                    }
+                    var blade = profile.Global?.Blade;
+                    if (blade is null)
+                    {
+                        continue;
+                    }
                     if (blade.GpuMode is not BladeGpuMode mode)
                     {
                         continue;
@@ -305,6 +492,9 @@ public sealed class ProfileStore
 
     private static void MigrateLegacyLightingZones(ProfileDefinition profile)
     {
+        MergeLegacyRazerHidLighting(profile.PluggedIn);
+        MergeLegacyRazerHidLighting(profile.LowPowerAdapter);
+        MergeLegacyRazerHidLighting(profile.OnBattery);
         MigratePower(profile.PluggedIn);
         MigratePower(profile.LowPowerAdapter);
         MigratePower(profile.OnBattery);
@@ -359,5 +549,24 @@ public sealed class ProfileStore
                 power.RazerHidLighting.Remove(key);
             }
         }
+    }
+
+    private static void MergeLegacyRazerHidLighting(PowerProfileOverrides? power)
+    {
+        if (power?.LegacyRazerHidLighting is null)
+        {
+            return;
+        }
+
+        power.RazerHidLighting ??= new Dictionary<string, LightingProfile>(
+            StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, value) in power.LegacyRazerHidLighting)
+        {
+            if (!string.IsNullOrWhiteSpace(key) && value is not null)
+            {
+                power.RazerHidLighting.TryAdd(key, value);
+            }
+        }
+        power.LegacyRazerHidLighting = null;
     }
 }

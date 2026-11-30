@@ -59,7 +59,9 @@ public sealed record DeviceProfileApplySummary(
     IReadOnlyList<ProfileDeviceApplyResult> Devices,
     IReadOnlyList<string> Errors)
 {
-    public bool Succeeded => Errors.Count == 0;
+    public bool Succeeded =>
+        Errors.Count == 0 &&
+        Devices.All(device => device.Status != ProfileDeviceApplyStatus.Failed);
 }
 
 /// <summary>

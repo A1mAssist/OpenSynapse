@@ -11,11 +11,13 @@ public sealed partial class DisplayWorkspace
 
     private async Task WriteDesiredInternalDisplayBrightnessAsync()
     {
+        double? baselinePercent = null;
         try
         {
             while (!_isDisposed())
             {
                 double requested;
+                double lastConfirmedPercent;
                 lock (_internalDisplayBrightnessGate)
                 {
                     if (_desiredInternalDisplayBrightness is not double desired)
@@ -25,16 +27,16 @@ public sealed partial class DisplayWorkspace
                     requested = desired;
                     _desiredInternalDisplayBrightness = null;
                     _internalDisplayBrightnessInFlight = requested;
+                    lastConfirmedPercent = _confirmedInternalDisplayBrightnessPercent;
                 }
 
+                var savingProfile = false;
                 try
                 {
-                    var previousPercent = _confirmedInternalDisplayBrightnessPercent;
+                    baselinePercent ??= lastConfirmedPercent;
                     var applied = await _internalDisplayController!.SetBrightnessAsync(
                         requested, CancellationToken.None);
                     var appliedPercent = Math.Clamp(applied * 100, 0, 100);
-                    await SaveBrightnessProfileAsync(
-                        appliedPercent, previousPercent, CancellationToken.None);
                     lock (_internalDisplayBrightnessGate)
                     {
                         _internalDisplayBrightnessInFlight = null;
@@ -46,20 +48,47 @@ public sealed partial class DisplayWorkspace
                         }
                     }
                     _setDisplayError(string.Empty);
+
+                    bool drained;
+                    lock (_internalDisplayBrightnessGate)
+                    {
+                        drained = _desiredInternalDisplayBrightness is null;
+                    }
+                    if (!drained)
+                    {
+                        continue;
+                    }
+
+                    // Persist once after the slider settles, not on every tick.
+                    savingProfile = true;
+                    await SaveBrightnessProfileAsync(
+                        appliedPercent, baselinePercent.Value, CancellationToken.None);
+                    break;
                 }
                 catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
                 {
                     _diagnosticLog.TryWrite("display-brightness", exception.ToString());
                     _setDisplayError(AppStrings.FormatText("ScreenBrightnessError", exception.Message));
+                    var restorePercent = savingProfile && baselinePercent is double baseline
+                        ? baseline
+                        : lastConfirmedPercent;
+                    bool hasPending;
                     lock (_internalDisplayBrightnessGate)
                     {
                         _internalDisplayBrightnessInFlight = null;
-                        if (_desiredInternalDisplayBrightness is not null)
-                        {
-                            continue;
-                        }
-                        InternalDisplayBrightnessPercent = _confirmedInternalDisplayBrightnessPercent;
+                        hasPending = _desiredInternalDisplayBrightness is not null;
                     }
+
+                    if (hasPending) continue;
+                    lock (_internalDisplayBrightnessGate)
+                    {
+                        _confirmedInternalDisplayBrightnessPercent = restorePercent;
+                    }
+                    if (!savingProfile)
+                    {
+                        await RestoreBrightnessAsync(restorePercent);
+                    }
+                    InternalDisplayBrightnessPercent = _confirmedInternalDisplayBrightnessPercent;
                     break;
                 }
             }
@@ -100,6 +129,13 @@ public sealed partial class DisplayWorkspace
             {
                 return;
             }
+        }
+        catch (InvalidDataException exception)
+        {
+            target.DisplayBrightnessPercent = previous;
+            await RestoreBrightnessAsync(previousPercent);
+            throw new InvalidOperationException(
+                AppStrings.FormatText("ProfileSaveError", exception.Message), exception);
         }
         catch
         {

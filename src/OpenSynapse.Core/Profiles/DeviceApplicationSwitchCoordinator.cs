@@ -105,13 +105,12 @@ public sealed class DeviceApplicationSwitchCoordinator
             }
             else if (state.ActiveRuleId is not null)
             {
-                target = state.FallbackProfileName;
+                target = ResolveFallback(profiles, state.FallbackProfileName);
                 ruleId = null;
                 state.Status = DeviceApplicationSwitchStatus.Restored;
-                if (target is null || !profiles.Profiles.ContainsKey(target))
+                if (target is null)
                 {
                     state.Status = DeviceApplicationSwitchStatus.ProfileMissing;
-                    target = null;
                 }
             }
             else
@@ -120,7 +119,18 @@ public sealed class DeviceApplicationSwitchCoordinator
                 continue;
             }
 
-            if (target is null || StringComparer.OrdinalIgnoreCase.Equals(state.AppliedProfileName, target))
+            if (target is not null &&
+                StringComparer.OrdinalIgnoreCase.Equals(state.AppliedProfileName, target))
+            {
+                if (state.ActiveRuleId is not null && ruleId is null)
+                {
+                    state.ActiveRuleId = null;
+                    state.FallbackProfileName = null;
+                    state.Status = DeviceApplicationSwitchStatus.Restored;
+                }
+                continue;
+            }
+            if (target is null)
             {
                 continue;
             }
@@ -177,4 +187,19 @@ public sealed class DeviceApplicationSwitchCoordinator
 
     private static string Key(DeviceBindingKey device) =>
         $"{device.VendorId:X4}:{device.ProductId:X4}:{device.InstanceId.Trim()}";
+
+    private static string? ResolveFallback(ProfileDocument profiles, string? fallback)
+    {
+        if (fallback is not null && profiles.Profiles.ContainsKey(fallback))
+        {
+            return fallback;
+        }
+
+        if (profiles.Profiles.ContainsKey(profiles.ActiveProfileName))
+        {
+            return profiles.ActiveProfileName;
+        }
+
+        return profiles.Profiles.Keys.FirstOrDefault();
+    }
 }

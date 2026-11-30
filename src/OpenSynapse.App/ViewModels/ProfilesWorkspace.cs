@@ -213,7 +213,7 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
             _setProfile(previous);
             RefreshProfileState();
         }
-        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or KeyNotFoundException or IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or KeyNotFoundException or IOException or UnauthorizedAccessException or InvalidDataException)
         {
             _setDeviceOperationError(AppStrings.FormatText("LabeledError", label, exception.Message));
             ProfileStatusText = AppStrings.FormatText("ProfileOperationFailed", label, exception.Message);
@@ -293,7 +293,7 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
                 }
                 return;
             }
-            catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException)
+            catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException or InvalidDataException)
             {
                 if (await RestoreProfileAsync(previous) is { } rollbackError)
                 {
@@ -319,7 +319,7 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
             _setProfile(previous);
             RefreshProfileState();
         }
-        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or KeyNotFoundException or IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or KeyNotFoundException or IOException or UnauthorizedAccessException or InvalidDataException)
         {
             _setDeviceOperationError(AppStrings.FormatText("LabeledError", label, exception.Message));
             ProfileStatusText = AppStrings.FormatText("ProfileOperationFailed", label, exception.Message);
@@ -360,7 +360,7 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
         {
             return;
         }
-        catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException or InvalidDataException)
         {
             _setDeviceOperationError(AppStrings.FormatText("ProfileImportError", exception.Message));
             ProfileStatusText = AppStrings.FormatText("ProfileImportFailed", exception.Message);
@@ -402,7 +402,7 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
         }
-        catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException or InvalidDataException)
         {
             _setDeviceOperationError(AppStrings.FormatText("ProfileExportError", exception.Message));
             ProfileStatusText = AppStrings.FormatText("ProfileExportFailed", exception.Message);
@@ -543,7 +543,7 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
             await _profileStore.SaveAsync(_getProfile(), CancellationToken.None);
             return null;
         }
-        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException or InvalidDataException)
         {
             return exception.Message;
         }
@@ -573,7 +573,7 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
             _setProfile(previous);
             RefreshProfileState();
         }
-        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or KeyNotFoundException or IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or KeyNotFoundException or IOException or UnauthorizedAccessException or InvalidDataException)
         {
             _setDeviceOperationError(AppStrings.FormatText("LabeledError", label, exception.Message));
             ProfileStatusText = AppStrings.FormatText("ProfileOperationFailed", label, exception.Message);

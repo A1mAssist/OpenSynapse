@@ -699,6 +699,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         {
             throw;
         }
+        catch (InvalidDataException exception)
+        {
+            SetDeviceOperationError(AppStrings.FormatText("ProfileSaveError", exception.Message));
+            return false;
+        }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             SetDeviceOperationError(AppStrings.FormatText("ProfileSaveError", exception.Message));
@@ -716,6 +721,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
+        }
+        catch (InvalidDataException exception)
+        {
+            SetDeviceOperationError(AppStrings.FormatText("ProfileSaveError", exception.Message));
+            return false;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

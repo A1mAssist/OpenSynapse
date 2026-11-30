@@ -213,6 +213,13 @@ public sealed partial class LightingWorkspace : INotifyPropertyChanged
         var profile = resolved.Lighting;
         var lightingEnabled = resolved.Blade.LightingEnabled ?? true;
         var chromaOverrideEnabled = resolved.Blade.ChromaOverrideEnabled ?? true;
+        // An empty effect means "inherit": leave the firmware lighting alone instead
+        // of turning it off. An explicit off still parses and writes Off below.
+        if (lightingEnabled && string.IsNullOrWhiteSpace(profile.Effect))
+        {
+            _lightingShadowFingerprint = string.Empty;
+            return null;
+        }
         string fingerprint;
         BladeLightingEffect effect;
         try

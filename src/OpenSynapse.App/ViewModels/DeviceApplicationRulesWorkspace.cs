@@ -71,7 +71,11 @@ public sealed partial class DeviceApplicationRulesWorkspace : INotifyPropertyCha
     private string[] _renderedProfileNames = [];
     private string _bindableDevicesSignature = string.Empty;
     private string _runningApplicationsSignature = string.Empty;
+    private bool _loaded;
     private bool _migrated;
+    private bool _migrating;
+    private string _migrationNotice = string.Empty;
+    private string _lastMigrationConnections = string.Empty;
 
     internal DeviceApplicationRulesWorkspace(
         DeviceApplicationRuleStore store,
@@ -120,20 +124,37 @@ public sealed partial class DeviceApplicationRulesWorkspace : INotifyPropertyCha
     public string DeviceIdentityUnavailable => CanAdd ? string.Empty : AppStrings.Text("DeviceIdentityUnavailable");
     internal DeviceApplicationRuleDocument Document => _document;
 
-    internal async Task LoadAsync(CancellationToken token) =>
+    internal async Task LoadAsync(CancellationToken token)
+    {
         await UpdateAsync(await _store.LoadAsync(token));
+        _loaded = true;
+    }
 
     internal async Task MigrateAsync(CancellationToken token)
     {
-        if (_migrated) return;
-        _migrated = true;
-        var result = await DeviceApplicationRuleMigration.MigrateAsync(_store, _profiles(), _connections()
-            .Where(connection => connection.Definition.Category is DeviceCategory.Mouse or DeviceCategory.Keyboard)
-            .Select(connection => new DeviceBindingKey(RazerHidDeviceDefinition.VendorId,
-                connection.Definition.ProductId, connection.InstanceId)).ToArray(), token);
-        await UpdateAsync(result.Document);
-        if (result.Completed && result.Added > 0)
-            AppStrings.Get("Legacy application bindings were migrated to keyboards and mice. Adjust them on each device or in the profile library.");
+        if (_migrated || _migrating) return;
+        _migrating = true;
+        try
+        {
+            var result = await DeviceApplicationRuleMigration.MigrateAsync(_store, _profiles(), _connections()
+                .Where(connection => connection.Definition.Category is DeviceCategory.Mouse or DeviceCategory.Keyboard)
+                .Select(connection => new DeviceBindingKey(RazerHidDeviceDefinition.VendorId,
+                    connection.Definition.ProductId, connection.InstanceId)).ToArray(), token);
+            await UpdateAsync(result.Document);
+            if (!result.Completed) return;
+
+            _migrated = true;
+            if (result.Added > 0)
+            {
+                _migrationNotice = AppStrings.Get(
+                    "Legacy application bindings were migrated to keyboards and mice. Adjust them on each device or in the profile library.");
+                Refresh();
+            }
+        }
+        finally
+        {
+            _migrating = false;
+        }
     }
 
     internal void Select(DeviceBindingKey? key)
@@ -252,6 +273,8 @@ public sealed partial class DeviceApplicationRulesWorkspace : INotifyPropertyCha
             return;
         }
 
+        TryMigrateConnectedDevices();
+
         static bool Fill(ObservableCollection<DeviceApplicationRuleRowViewModel> target, IEnumerable<DeviceApplicationRule> source)
         {
             var rules = source as IReadOnlyList<DeviceApplicationRule> ?? source.ToArray();
@@ -332,6 +355,12 @@ public sealed partial class DeviceApplicationRulesWorkspace : INotifyPropertyCha
                 _ => string.Empty,
             }
             : string.Empty;
+        if (!string.IsNullOrEmpty(_migrationNotice))
+        {
+            selectedStatusText = string.IsNullOrEmpty(selectedStatusText)
+                ? _migrationNotice
+                : $"{selectedStatusText} · {_migrationNotice}";
+        }
         if (!StringComparer.Ordinal.Equals(StatusText, selectedStatusText))
         {
             StatusText = selectedStatusText;
@@ -389,6 +418,40 @@ public sealed partial class DeviceApplicationRulesWorkspace : INotifyPropertyCha
 
     private static string ShortId(string instanceId) =>
         instanceId.Length <= 8 ? instanceId : instanceId[^8..];
+
+    private void TryMigrateConnectedDevices()
+    {
+        if (!_loaded || _migrated || _migrating) return;
+        var connections = _connections();
+        var signature = string.Join(
+            '|',
+            connections
+                .Select(connection => connection.InstanceId)
+                .Order(StringComparer.OrdinalIgnoreCase));
+        if (signature.Length == 0 ||
+            StringComparer.Ordinal.Equals(signature, _lastMigrationConnections))
+        {
+            return;
+        }
+
+        _lastMigrationConnections = signature;
+        _ = RetryMigrationAsync();
+    }
+
+    private async Task RetryMigrationAsync()
+    {
+        try
+        {
+            await MigrateAsync(CancellationToken.None);
+        }
+        catch (Exception exception) when (
+            exception is IOException or UnauthorizedAccessException or InvalidDataException or
+                InvalidOperationException)
+        {
+            _migrationNotice = exception.Message;
+            Refresh();
+        }
+    }
 
     private void OnPropertyChanged([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new(name));
 }

@@ -496,8 +496,12 @@ public static partial class ProfileResolver
     private static LightingProfile ResolveLighting(
         LightingProfile? global,
         LightingProfile? device,
-        LightingProfile? power) =>
-        MergeLighting(global, device, power, defaultEffect: "off");
+        LightingProfile? power)
+    {
+        // An empty layer means "inherit". Do not turn the absence of a lighting
+        // setting into an explicit off command; only a stored "off" should do that.
+        return MergeLighting(global, device, power);
+    }
 
     private static bool HasLightingOverride(LightingProfile? lighting) =>
         lighting is not null &&

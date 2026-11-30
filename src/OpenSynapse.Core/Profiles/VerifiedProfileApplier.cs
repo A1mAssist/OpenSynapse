@@ -151,7 +151,7 @@ public sealed class VerifiedProfileApplier
             {
                 bladeErrors.Add("Blade performance mode was not read back successfully; CPU/GPU Boost and Max Fan profile settings were skipped.");
             }
-            else if (bladeErrors.Count == 0 && effectivePerformanceMode == BladePerformanceMode.Custom)
+            else if (effectivePerformanceMode == BladePerformanceMode.Custom)
             {
                 if (profile.Blade.CpuBoostMode is byte rawCpuBoost)
                 {
@@ -170,7 +170,7 @@ public sealed class VerifiedProfileApplier
                     }
                 }
 
-                if (bladeErrors.Count == 0 && profile.Blade.GpuBoostMode is byte rawGpuBoost)
+                if (profile.Blade.GpuBoostMode is byte rawGpuBoost)
                 {
                     if (rawGpuBoost > (byte)BladeGpuBoostMode.High)
                     {
@@ -187,8 +187,7 @@ public sealed class VerifiedProfileApplier
                     }
                 }
 
-                if (bladeErrors.Count == 0 &&
-                    profile.Blade.ResolvedFanControlMode is (
+                if (profile.Blade.ResolvedFanControlMode is (
                         BladeFanControlMode.Curve or BladeFanControlMode.Fixed) &&
                     telemetry.BladeMaxFanMode == BladeMaxFanMode.Enabled)
                 {
@@ -200,7 +199,7 @@ public sealed class VerifiedProfileApplier
                         (value, token) => reader.SetBladeMaxFanModeAsync(devices, value, token));
                 }
 
-                if (bladeErrors.Count == 0 && profile.Blade.MaxFanMode is byte rawMaxFan &&
+                if (profile.Blade.MaxFanMode is byte rawMaxFan &&
                     BladeModelCapabilities.SupportsMaxFan(blade.ProductId) &&
                     profile.Blade.ResolvedFanControlMode is not (
                         BladeFanControlMode.Curve or BladeFanControlMode.Fixed))
@@ -221,7 +220,7 @@ public sealed class VerifiedProfileApplier
                 }
             }
 
-            if (bladeErrors.Count == 0 && profile.Blade.StartupAnimationEnabled is bool startupAnimation)
+            if (profile.Blade.StartupAnimationEnabled is bool startupAnimation)
             {
                 await ApplyValueAsync(
                     bladeErrors,
@@ -230,7 +229,7 @@ public sealed class VerifiedProfileApplier
                     telemetry.BladeStartupAnimationEnabled,
                     (value, token) => reader.SetBladeStartupAnimationAsync(devices, value, token));
             }
-            if (bladeErrors.Count == 0 && profile.Blade.AutoSleepSeconds is int autoSleepSeconds)
+            if (profile.Blade.AutoSleepSeconds is int autoSleepSeconds)
             {
                 await ApplyValueAsync(
                     bladeErrors,
@@ -239,7 +238,7 @@ public sealed class VerifiedProfileApplier
                     telemetry.BladeAutoSleepEnabled,
                     (value, token) => reader.SetBladeAutoSleepAsync(devices, value, token));
             }
-            if (bladeErrors.Count == 0 && profile.Blade.TimeToDimSeconds is int timeToDimSeconds)
+            if (profile.Blade.TimeToDimSeconds is int timeToDimSeconds)
             {
                 await ApplyValueAsync(
                     bladeErrors,
@@ -248,7 +247,7 @@ public sealed class VerifiedProfileApplier
                     telemetry.BladeTimeToDim?.Seconds,
                     SetTimeToDimAsync);
             }
-            if (bladeErrors.Count == 0 && profile.Blade.IndicatorLedEnabled is bool indicatorLed)
+            if (profile.Blade.IndicatorLedEnabled is bool indicatorLed)
             {
                 await ApplyValueAsync(
                     bladeErrors,
@@ -257,7 +256,7 @@ public sealed class VerifiedProfileApplier
                     telemetry.BladeIndicatorLedEnabled,
                     (value, token) => reader.SetBladeIndicatorLedAsync(devices, value, token));
             }
-            if (bladeErrors.Count == 0 && profile.Blade.GpuCardDetectionEnabled is bool gpuCardDetection)
+            if (profile.Blade.GpuCardDetectionEnabled is bool gpuCardDetection)
             {
                 await ApplyValueAsync(
                     bladeErrors,
@@ -266,7 +265,7 @@ public sealed class VerifiedProfileApplier
                     telemetry.BladeGpuCardDetection?.Enabled,
                     SetGpuCardDetectionAsync);
             }
-            if (bladeErrors.Count == 0 && profile.Blade.NativeDisplayModeEnabled is bool nativeFullHd)
+            if (profile.Blade.NativeDisplayModeEnabled is bool nativeFullHd)
             {
                 await ApplyValueAsync(
                     bladeErrors,
@@ -278,8 +277,7 @@ public sealed class VerifiedProfileApplier
             // 029F/02A0/02B6/02C7 carry the dual-resolution panel but the firmware
             // rejects the dimming switch; a profile made elsewhere must not block the
             // rest of the Blade settings on those models.
-            if (bladeErrors.Count == 0 &&
-                profile.Blade.LocalDimmingEnabled is bool localDimming &&
+            if (profile.Blade.LocalDimmingEnabled is bool localDimming &&
                 BladeModelCapabilities.SupportsLocalDimming(blade.ProductId))
             {
                 await ApplyValueAsync(
@@ -289,7 +287,7 @@ public sealed class VerifiedProfileApplier
                     telemetry.BladeLocalDimmingEnabled,
                     (value, token) => reader.SetBladeLocalDimmingAsync(devices, value, token));
             }
-            if (bladeErrors.Count == 0 && profile.Blade.CpuPowerBoostMode is byte rawCpuPowerBoost)
+            if (profile.Blade.CpuPowerBoostMode is byte rawCpuPowerBoost)
             {
                 if (rawCpuPowerBoost > 1)
                 {
@@ -306,7 +304,7 @@ public sealed class VerifiedProfileApplier
                 }
             }
 
-            if (bladeErrors.Count == 0 && applyBladeTuningAsync is not null &&
+            if (applyBladeTuningAsync is not null &&
                 (profile.Blade.GpuCoreClockOffsetMhz is not null ||
                  profile.Blade.GpuMemoryClockOffsetMhz is not null ||
                  profile.Blade.GpuCoreClockLimitMhz is not null ||
@@ -330,7 +328,7 @@ public sealed class VerifiedProfileApplier
                 }
             }
 
-            if (bladeErrors.Count == 0 && displayController is not null &&
+            if (displayController is not null &&
                 profile.Blade.DisplayBrightnessPercent is int displayBrightness)
             {
                 try
@@ -358,7 +356,7 @@ public sealed class VerifiedProfileApplier
                 }
             }
 
-            if (applyKeyboardBrightness && bladeErrors.Count == 0 && profile.Blade.KeyboardBrightness is byte brightness)
+            if (applyKeyboardBrightness && profile.Blade.KeyboardBrightness is byte brightness)
             {
                 await ApplyValueAsync(
                     bladeErrors,
@@ -367,7 +365,7 @@ public sealed class VerifiedProfileApplier
                     telemetry.BladeKeyboardBrightness,
                     (value, token) => reader.SetBladeKeyboardBrightnessAsync(devices, value, token));
             }
-            if (bladeErrors.Count == 0 && profile.Blade.ChargeLimitPercent is int chargeLimit)
+            if (profile.Blade.ChargeLimitPercent is int chargeLimit)
             {
                 await ApplyValueAsync(
                     bladeErrors,
@@ -376,7 +374,7 @@ public sealed class VerifiedProfileApplier
                     telemetry.BladeChargeLimitPercent,
                     (value, token) => reader.SetBladeChargeLimitAsync(devices, value, token));
             }
-            if (bladeErrors.Count == 0 && profile.Blade.LogoMode is byte rawLogoMode)
+            if (profile.Blade.LogoMode is byte rawLogoMode)
             {
                 var requested = (BladeLogoMode)rawLogoMode;
                 if (!Enum.IsDefined(typeof(BladeLogoMode), requested))
