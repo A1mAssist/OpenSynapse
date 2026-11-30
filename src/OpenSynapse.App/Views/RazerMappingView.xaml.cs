@@ -53,6 +53,9 @@ public sealed partial class RazerMappingView : UserControl
     private async void RestoreDefaultsClick(object sender, RoutedEventArgs e) =>
         await (Mapping?.RestoreDefaultsAsync() ?? Task.CompletedTask);
 
+    private async void RestoreNormalModeClick(object sender, RoutedEventArgs e) =>
+        await (Mapping?.RestoreNormalModeAsync() ?? Task.CompletedTask);
+
     private void CollapseClick(object sender, RoutedEventArgs e)
     {
         var collapse = MappingBody.Visibility == Visibility.Visible;

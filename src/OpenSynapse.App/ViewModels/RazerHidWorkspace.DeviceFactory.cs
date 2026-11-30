@@ -43,7 +43,9 @@ public sealed partial class RazerHidWorkspace
             message => _diagnosticLog.TryWrite("mapping", message),
             (apply, token) => ChromaLightingSettingsApplier?.Invoke(connection.InstanceId, apply, token) ?? apply(),
             profileOperationGate: _profileOperationGate,
-            mappingFactory: MappingFactory is { } factory ? () => factory(connection) : null);
+            mappingFactory: MappingFactory is { } factory ? () => factory(connection) : null,
+            driverModeResolver: productId => _privateKeyRuntime.IsDriverMode(productId),
+            driverModeRestore: (productId, token) => _privateKeyRuntime.RestoreNormalModeAsync(productId, token));
         device.AttachMatrixLayout(_matrixLayoutLoader.LoadLayoutAsync, _dispatcherQueue);
         device.Onboard.LocalMacroProvider = _localMacros;
         device.SoftwareMacroBinder = _softwareMacroBinder;

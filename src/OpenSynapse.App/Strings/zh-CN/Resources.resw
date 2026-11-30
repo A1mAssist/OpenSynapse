@@ -4275,6 +4275,12 @@
   <data name="RazerMappingMacroSoftwareUnavailable" xml:space="preserve"><value>此按键不能用作软件宏触发键。</value></data>
   <data name="RazerMappingCalloutHint" xml:space="preserve"><value>点击设备旁的按键标签编辑映射</value></data>
   <data name="RazerMappingTitle" xml:space="preserve"><value>按键映射</value></data>
+  <data name="RazerMappingOwnerFirmware" xml:space="preserve"><value>板载映射生效中</value></data>
+  <data name="RazerMappingOwnerHost" xml:space="preserve"><value>主机映射生效中，板载表暂不生效</value></data>
+  <data name="RazerMappingOwnerHostHint.Text" xml:space="preserve"><value>私有键宏（例如 Boss 键）需要驱动模式，因此这只鼠标暂时不再采用板载映射。点「恢复板载映射」可交还固件。</value></data>
+  <data name="RazerMappingRestoreNormalMode" xml:space="preserve"><value>恢复板载映射</value></data>
+  <data name="RazerMappingRestoreNormalModeSucceeded" xml:space="preserve"><value>已恢复板载映射。</value></data>
+  <data name="RazerMappingRestoreNormalModeFailed" xml:space="preserve"><value>恢复失败，设备可能已断开。</value></data>
   <data name="RazerMappingBusy" xml:space="preserve"><value>正在同步…</value></data>
   <data name="RazerMappingRead" xml:space="preserve"><value>读取</value></data>
   <data name="RazerMappingSave" xml:space="preserve"><value>保存</value></data>

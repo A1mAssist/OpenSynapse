@@ -3834,6 +3834,12 @@
   <data name="RazerMappingMacroSoftwareUnavailable" xml:space="preserve"><value>This button cannot be used as a software macro trigger.</value></data>
   <data name="RazerMappingCalloutHint" xml:space="preserve"><value>Select a button label beside the device to edit its mapping.</value></data>
   <data name="RazerMappingTitle" xml:space="preserve"><value>Button mapping</value></data>
+  <data name="RazerMappingOwnerFirmware" xml:space="preserve"><value>Onboard mapping active</value></data>
+  <data name="RazerMappingOwnerHost" xml:space="preserve"><value>Host mapping active; the onboard table is ignored</value></data>
+  <data name="RazerMappingOwnerHostHint.Text" xml:space="preserve"><value>A private-key macro such as the Boss Key needs driver mode, so this mouse stops applying its onboard mapping. Restore onboard mapping to hand it back to the firmware.</value></data>
+  <data name="RazerMappingRestoreNormalMode" xml:space="preserve"><value>Restore onboard mapping</value></data>
+  <data name="RazerMappingRestoreNormalModeSucceeded" xml:space="preserve"><value>Onboard mapping restored.</value></data>
+  <data name="RazerMappingRestoreNormalModeFailed" xml:space="preserve"><value>Could not restore onboard mapping. The mouse may be offline.</value></data>
   <data name="RazerMappingBusy" xml:space="preserve"><value>Syncing…</value></data>
   <data name="RazerMappingRead" xml:space="preserve"><value>Read</value></data>
   <data name="RazerMappingSave" xml:space="preserve"><value>Save</value></data>

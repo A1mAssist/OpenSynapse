@@ -8336,6 +8336,12 @@
   <data name="RazerMappingTitle" xml:space="preserve">
     <value>Назначение кнопок</value>
   </data>
+  <data name="RazerMappingOwnerFirmware" xml:space="preserve"><value>Встроенное назначение активно</value></data>
+  <data name="RazerMappingOwnerHost" xml:space="preserve"><value>Назначение на стороне хоста активно; встроенная таблица игнорируется</value></data>
+  <data name="RazerMappingOwnerHostHint.Text" xml:space="preserve"><value>Макрос на приватной клавише (например, клавише Boss) требует режима драйвера, поэтому мышь больше не применяет встроенные назначения. Нажмите «Восстановить встроенное назначение», чтобы вернуть управление прошивке.</value></data>
+  <data name="RazerMappingRestoreNormalMode" xml:space="preserve"><value>Восстановить встроенное назначение</value></data>
+  <data name="RazerMappingRestoreNormalModeSucceeded" xml:space="preserve"><value>Встроенное назначение восстановлено.</value></data>
+  <data name="RazerMappingRestoreNormalModeFailed" xml:space="preserve"><value>Не удалось восстановить встроенное назначение. Возможно, мышь отключена.</value></data>
   <data name="RazerMappingBusy" xml:space="preserve">
     <value>Синхронизация…</value>
   </data>

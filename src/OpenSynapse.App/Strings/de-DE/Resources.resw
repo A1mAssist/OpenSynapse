@@ -3819,6 +3819,12 @@
   <data name="RazerMappingMacroSoftwareUnavailable" xml:space="preserve"><value>Diese Schaltfläche kann nicht als Auslöser für ein Softwaremakro verwendet werden.</value></data>
   <data name="RazerMappingCalloutHint" xml:space="preserve"><value>Wählen Sie eine Schaltflächenbeschriftung neben dem Gerät aus, um ihre Zuordnung zu bearbeiten.</value></data>
   <data name="RazerMappingTitle" xml:space="preserve"><value>Tastenzuordnung</value></data>
+  <data name="RazerMappingOwnerFirmware" xml:space="preserve"><value>Onboard-Zuordnung aktiv</value></data>
+  <data name="RazerMappingOwnerHost" xml:space="preserve"><value>Host-Zuordnung aktiv; die Onboard-Tabelle wird ignoriert</value></data>
+  <data name="RazerMappingOwnerHostHint.Text" xml:space="preserve"><value>Ein Makro auf einer privaten Taste (z. B. der Boss-Taste) benötigt den Treibermodus. Daher wendet diese Maus ihre Onboard-Zuordnung nicht mehr an. Mit „Onboard-Zuordnung wiederherstellen“ geht sie zurück an die Firmware.</value></data>
+  <data name="RazerMappingRestoreNormalMode" xml:space="preserve"><value>Onboard-Zuordnung wiederherstellen</value></data>
+  <data name="RazerMappingRestoreNormalModeSucceeded" xml:space="preserve"><value>Onboard-Zuordnung wiederhergestellt.</value></data>
+  <data name="RazerMappingRestoreNormalModeFailed" xml:space="preserve"><value>Die Onboard-Zuordnung konnte nicht wiederhergestellt werden. Die Maus ist möglicherweise offline.</value></data>
   <data name="RazerMappingBusy" xml:space="preserve"><value>Wird synchronisiert…</value></data>
   <data name="RazerMappingRead" xml:space="preserve"><value>Lesen</value></data>
   <data name="RazerMappingSave" xml:space="preserve"><value>Speichern</value></data>

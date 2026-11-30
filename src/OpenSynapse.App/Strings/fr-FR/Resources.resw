@@ -3819,6 +3819,12 @@
   <data name="RazerMappingMacroSoftwareUnavailable" xml:space="preserve"><value>Ce bouton ne peut pas servir de déclencheur de macro logicielle.</value></data>
   <data name="RazerMappingCalloutHint" xml:space="preserve"><value>Sélectionnez le libellé d’un bouton à côté de l’appareil pour modifier son mappage.</value></data>
   <data name="RazerMappingTitle" xml:space="preserve"><value>Attribution des boutons</value></data>
+  <data name="RazerMappingOwnerFirmware" xml:space="preserve"><value>Attribution intégrée active</value></data>
+  <data name="RazerMappingOwnerHost" xml:space="preserve"><value>Attribution par l’hôte active ; la table intégrée est ignorée</value></data>
+  <data name="RazerMappingOwnerHostHint.Text" xml:space="preserve"><value>Une macro sur une touche privée (par exemple la touche Boss) nécessite le mode pilote ; cette souris n’applique donc plus son attribution intégrée. Utilisez « Rétablir l’attribution intégrée » pour la rendre au firmware.</value></data>
+  <data name="RazerMappingRestoreNormalMode" xml:space="preserve"><value>Rétablir l’attribution intégrée</value></data>
+  <data name="RazerMappingRestoreNormalModeSucceeded" xml:space="preserve"><value>Attribution intégrée rétablie.</value></data>
+  <data name="RazerMappingRestoreNormalModeFailed" xml:space="preserve"><value>Impossible de rétablir l’attribution intégrée. La souris est peut-être hors ligne.</value></data>
   <data name="RazerMappingBusy" xml:space="preserve"><value>Synchronisation…</value></data>
   <data name="RazerMappingRead" xml:space="preserve"><value>Lire</value></data>
   <data name="RazerMappingSave" xml:space="preserve"><value>Enregistrer</value></data>

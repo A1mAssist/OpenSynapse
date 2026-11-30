@@ -206,6 +206,33 @@
       <Button x:Name="CollapseButton" Grid.Column="4" local:Localized.Uid="RazerMappingCollapse" Click="CollapseClick" Style="{StaticResource SecondaryButtonStyle}" VerticalAlignment="Bottom" />
     </Grid>
 
+    <Border Visibility="{Binding MappingOwnerVisibility}"
+            Tag="MappingOwner"
+            Padding="12,10"
+            CornerRadius="6"
+            Background="{StaticResource SurfaceBrush}"
+            BorderBrush="{StaticResource LineBrush}"
+            BorderThickness="1">
+      <StackPanel Spacing="6">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+          <TextBlock Text="{Binding MappingOwnerText}" VerticalAlignment="Center" TextWrapping="Wrap"
+                     AutomationProperties.AutomationId="RazerMappingOwnerText" />
+          <Button Grid.Column="1"
+                  local:Localized.Uid="RazerMappingRestoreNormalMode"
+                  Click="RestoreNormalModeClick"
+                  IsEnabled="{Binding CanRestoreNormalMode}"
+                  Visibility="{Binding OnboardIgnoredVisibility}"
+                  AutomationProperties.AutomationId="RazerMappingRestoreNormalMode"
+                  Style="{StaticResource SecondaryButtonStyle}" />
+        </Grid>
+        <TextBlock local:Localized.Uid="RazerMappingOwnerHostHint"
+                   Visibility="{Binding OnboardIgnoredVisibility}"
+                   Foreground="{StaticResource MutedBrush}"
+                   FontSize="12"
+                   TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+
     <StackPanel x:Name="MappingBody" Spacing="14">
     <TextBlock local:Localized.Uid="RazerMappingHostHint"
                Visibility="{Binding HostMappingHintVisibility}"

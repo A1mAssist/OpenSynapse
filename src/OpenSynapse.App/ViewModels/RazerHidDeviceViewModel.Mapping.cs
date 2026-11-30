@@ -89,7 +89,13 @@ public sealed partial class RazerHidDeviceViewModel
             log: _log,
             systemMacros: () => _getActiveProfile is null
                 ? []
-                : SystemMacroCatalog.Bindings(_getActiveProfile().SystemMacros))
+                : SystemMacroCatalog.Bindings(_getActiveProfile().SystemMacros),
+            isHostMapped: Connection.Definition.Category == DeviceCategory.Mouse && _driverModeResolver is not null
+                ? () => _driverModeResolver(Connection.Definition.ProductId)
+                : null,
+            restoreNormalMode: Connection.Definition.Category == DeviceCategory.Mouse && _driverModeRestore is not null
+                ? token => _driverModeRestore(Connection.Definition.ProductId, token)
+                : null)
         { DeviceInstanceId = Connection.InstanceId };
         return mapping;
     }

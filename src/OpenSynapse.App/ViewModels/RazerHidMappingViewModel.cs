@@ -36,6 +36,8 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
     private readonly ushort _productId;
     private readonly RazerMappingDeviceKind _deviceKind;
     private readonly bool _canObserveHyperShiftLayer;
+    private readonly Func<bool>? _isHostMapped;
+    private readonly Func<CancellationToken, Task<bool>>? _restoreNormalMode;
     private readonly RazerMappingAssetService _assetService;
     private ImageSource? _layoutImage;
     private RazerMappingImageLayout? _layout;
@@ -54,6 +56,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
     private IReadOnlyList<byte> _freeSlots = [];
     private bool _macrosAvailable;
     private bool _onboardWritable;
+    private bool _hostMapped;
     private Dictionary<byte, string> _slotLocalMacroIds = [];
 
     public RazerHidMappingViewModel(
@@ -75,7 +78,9 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         Func<string, MacroInput, bool, CancellationToken, Task<string?>>? softwareTriggerClearer = null,
         Func<IReadOnlyList<MacroDefinition>>? systemMacros = null,
         Func<CancellationToken, Task<KeypadMacroBindingTransaction>>? keypadMacroTransactionFactory = null,
-        bool canObserveHyperShiftLayer = true)
+        bool canObserveHyperShiftLayer = true,
+        Func<bool>? isHostMapped = null,
+        Func<CancellationToken, Task<bool>>? restoreNormalMode = null)
     {
         _transport = transport;
         _catalog = actionCatalog ?? RazerHidMappingActionCatalog.Instance;
@@ -97,6 +102,9 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             (RazerKeypadInputCatalog.UsesHostMapping(productId) ||
              RazerPrivateKeyCatalog.CanObserveHyperShift(productId));
         _assetService = assetService ?? RazerMappingAssetService.Shared;
+        _isHostMapped = isHostMapped;
+        _restoreNormalMode = restoreNormalMode;
+        _hostMapped = isHostMapped?.Invoke() == true;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -120,6 +128,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(CanRestoreDefaults));
             OnPropertyChanged(nameof(BusyVisibility));
             OnPropertyChanged(nameof(ContentOpacity));
+            OnPropertyChanged(nameof(CanRestoreNormalMode));
         }
     }
     public Visibility BusyVisibility => IsBusy ? Visibility.Visible : Visibility.Collapsed;

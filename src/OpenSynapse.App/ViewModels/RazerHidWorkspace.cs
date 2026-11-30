@@ -93,7 +93,8 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         _dispatcherQueue = dispatcherQueue;
         _softwareLightingOwner = new RazerHidSoftwareLightingOwner(CreateDeviceViewModel);
         _privateKeyRuntime = new RazerMousePrivateKeyRuntime(
-            message => diagnosticLog.TryWrite("mouse-private-key", message));
+            message => diagnosticLog.TryWrite("mouse-private-key", message),
+            modeStore: new FileDriverModeOwnershipStore());
         if (_deviceService is not null)
         {
             _deviceService.KeypadMappingProfileResolver = connection => ProfileResolver.Resolve(

@@ -4260,6 +4260,12 @@
   <data name="RazerMappingMacroSoftwareUnavailable" xml:space="preserve"><value>此按鍵不能用作軟體宏觸發鍵。</value></data>
   <data name="RazerMappingCalloutHint" xml:space="preserve"><value>點選裝置旁的按鍵標籤編輯對映</value></data>
   <data name="RazerMappingTitle" xml:space="preserve"><value>按鍵對映</value></data>
+  <data name="RazerMappingOwnerFirmware" xml:space="preserve"><value>板載對映生效中</value></data>
+  <data name="RazerMappingOwnerHost" xml:space="preserve"><value>主機對映生效中，板載表暫不生效</value></data>
+  <data name="RazerMappingOwnerHostHint.Text" xml:space="preserve"><value>私有鍵巨集（例如 Boss 鍵）需要驅動程式模式，因此這隻滑鼠暫時不再採用板載對映。點「恢復板載對映」可交還韌體。</value></data>
+  <data name="RazerMappingRestoreNormalMode" xml:space="preserve"><value>恢復板載對映</value></data>
+  <data name="RazerMappingRestoreNormalModeSucceeded" xml:space="preserve"><value>已恢復板載對映。</value></data>
+  <data name="RazerMappingRestoreNormalModeFailed" xml:space="preserve"><value>恢復失敗，裝置可能已中斷連線。</value></data>
   <data name="RazerMappingBusy" xml:space="preserve"><value>正在同步…</value></data>
   <data name="RazerMappingRead" xml:space="preserve"><value>讀取</value></data>
   <data name="RazerMappingSave" xml:space="preserve"><value>儲存</value></data>

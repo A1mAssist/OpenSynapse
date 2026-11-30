@@ -100,6 +100,8 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
     private readonly Func<CancellationToken, Task<bool>>? _saveProfileAsync;
     private readonly Func<MachineSettings>? _getMachineSettings;
     private readonly Func<CancellationToken, Task<bool>>? _saveMachineSettingsAsync;
+    private readonly Func<ushort, bool>? _driverModeResolver;
+    private readonly Func<ushort, CancellationToken, Task<bool>>? _driverModeRestore;
     private readonly RazerHidSoftwareLightingRuntime? _softwareLightingRuntime;
     private WasapiAudioMeterAdapter? _softwareAudioInput;
     private TimeSpan _softwareLightingElapsed;
@@ -135,7 +137,9 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         Action<string>? log = null,
         Func<Func<Task>, CancellationToken, Task>? lightingSettingsApplier = null,
         DeviceOperationGate? profileOperationGate = null,
-        Func<RazerHidMappingViewModel?>? mappingFactory = null)
+        Func<RazerHidMappingViewModel?>? mappingFactory = null,
+        Func<ushort, bool>? driverModeResolver = null,
+        Func<ushort, CancellationToken, Task<bool>>? driverModeRestore = null)
     {
         _service = service ?? throw new ArgumentNullException(nameof(service));
         Connection = connection ?? throw new ArgumentNullException(nameof(connection));
@@ -173,6 +177,8 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
             getMachineSettings?.Invoke().RazerHidChromaFrameRateLimits.GetValueOrDefault(connection.InstanceId, 25) ?? 25;
         _log = log;
         _mappingFactory = mappingFactory;
+        _driverModeResolver = driverModeResolver;
+        _driverModeRestore = driverModeRestore;
         _lightingEnabled = lightingEnabledResolver?.Invoke() ?? true;
         _chromaOverrideEnabled = chromaOverrideResolver?.Invoke() ?? true;
         _chromaIntegrationEnabled = chromaIntegrationEnabled;

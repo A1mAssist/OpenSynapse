@@ -29,6 +29,7 @@ internal sealed class RazerMousePrivateKeyRuntime
     private static readonly TimeSpan RecheckInterval = TimeSpan.FromSeconds(30);
 
     private readonly IRazerFeatureTransport _transport;
+    private readonly IDriverModeOwnershipStore? _modeStore;
     private readonly Func<CancellationToken, Task<IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor>>> _findInterfaces;
     private readonly Action<string>? _log;
     private readonly object _gate = new();
@@ -46,19 +47,25 @@ internal sealed class RazerMousePrivateKeyRuntime
     // every rzDevice30 mouse answers 01:82/01:02. Probe once, then keep the winner.
     private readonly Dictionary<ushort, (bool Protocol25, byte Transaction)> _modeFrames = [];
     private readonly HashSet<ushort> _unreadableModes = [];
+    // A manual "restore normal mode" must survive the 30-second re-check, or the
+    // button would undo itself while the private-key binding is still enabled.
+    private readonly HashSet<ushort> _restoreRequested = [];
     // The last full set of pids that need driver mode, so a retry cannot drop the
     // devices a concurrent caller already armed.
     private HashSet<ushort> _wanted = [];
     private bool _retrying;
+    private bool _recovered;
 
     internal RazerMousePrivateKeyRuntime(
         Action<string>? log = null,
         IRazerFeatureTransport? transport = null,
-        Func<CancellationToken, Task<IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor>>>? findInterfaces = null)
+        Func<CancellationToken, Task<IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor>>>? findInterfaces = null,
+        IDriverModeOwnershipStore? modeStore = null)
     {
         _log = log;
         _transport = transport ?? new RazerFeatureTransport();
         _findInterfaces = findInterfaces ?? (token => WindowsHidDiscovery.FindVendorInterfacesAsync(RazerVendorId, token));
+        _modeStore = modeStore;
     }
 
     internal enum DeviceModeAction
@@ -93,6 +100,11 @@ internal sealed class RazerMousePrivateKeyRuntime
             {
                 _wanted = [..wanted];
             }
+            if (!_recovered && _modeStore is not null)
+            {
+                _recovered = true;
+                await RecoverPersistedAsync(cancellationToken).ConfigureAwait(false);
+            }
             await SyncCoreAsync(wanted, cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -117,6 +129,20 @@ internal sealed class RazerMousePrivateKeyRuntime
         foreach (var productId in targets)
         {
             var enable = wanted.Contains(productId);
+            if (!enable)
+            {
+                lock (_gate)
+                {
+                    _restoreRequested.Remove(productId);
+                }
+            }
+            else
+            {
+                lock (_gate)
+                {
+                    enable = !_restoreRequested.Contains(productId);
+                }
+            }
             lock (_gate)
             {
                 if (_applied.TryGetValue(productId, out var applied) && applied == enable &&
@@ -195,10 +221,12 @@ internal sealed class RazerMousePrivateKeyRuntime
                     if (enable)
                     {
                         RazerDeviceModeOwnership.Acquire(productId);
+                        _modeStore?.Save(productId, mode!.Value);
                     }
                     else
                     {
                         RazerDeviceModeOwnership.Release(productId);
+                        _modeStore?.Remove(productId);
                     }
                     _log?.Invoke(
                         $"1532:{productId:X4} device mode 0x{mode!.Value:X2} -> 0x{target:X2}" +
@@ -343,6 +371,7 @@ internal sealed class RazerMousePrivateKeyRuntime
                     _activeStage.Remove(productId);
                 }
                 RazerDeviceModeOwnership.Release(productId);
+                _modeStore?.Remove(productId);
             }
             catch (Exception exception) when (
                 exception is Win32Exception or IOException or OperationCanceledException)
@@ -351,6 +380,80 @@ internal sealed class RazerMousePrivateKeyRuntime
                     $"1532:{productId:X4} could not restore device mode 0x{original:X2}: {exception.Message}");
             }
         }
+    }
+
+    /// <summary>
+    /// Repairs a mouse a previous run left in driver mode. A device that has
+    /// gone away keeps its record so the next launch can try again.
+    /// </summary>
+    private async Task RecoverPersistedAsync(CancellationToken cancellationToken)
+    {
+        foreach (var (productId, original) in _modeStore!.Load())
+        {
+            if (!IsMouseProduct(productId) || OwnsItsOwnMode(productId))
+            {
+                _modeStore.Remove(productId);
+                continue;
+            }
+
+            var current = await ReadModeAsync(productId, cancellationToken).ConfigureAwait(false);
+            if (current is null)
+            {
+                continue;
+            }
+
+            if (current == DriverDeviceMode &&
+                !await WriteModeAsync(productId, original, cancellationToken).ConfigureAwait(false))
+            {
+                continue;
+            }
+
+            _modeStore.Remove(productId);
+            if (current == DriverDeviceMode)
+            {
+                _log?.Invoke(
+                    $"1532:{productId:X4} recovered device mode 0x03 -> 0x{original:X2} after an unclean exit");
+            }
+        }
+    }
+
+    /// <summary>
+    /// User-requested return to normal mode. The firmware takes the onboard
+    /// mapping back, so the host stops translating this mouse's buttons.
+    /// </summary>
+    internal async Task<bool> RestoreNormalModeAsync(
+        ushort productId,
+        CancellationToken cancellationToken)
+    {
+        if (!IsMouseProduct(productId))
+        {
+            return false;
+        }
+
+        var current = await ReadModeAsync(productId, cancellationToken).ConfigureAwait(false);
+        if (current is null)
+        {
+            return false;
+        }
+
+        if (current != NormalDeviceMode &&
+            !await WriteModeAsync(productId, NormalDeviceMode, cancellationToken).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        lock (_gate)
+        {
+            _applied[productId] = false;
+            _originalModes.Remove(productId);
+            _activeStage.Remove(productId);
+            _wanted.Remove(productId);
+            _restoreRequested.Add(productId);
+        }
+        _modeStore?.Remove(productId);
+        RazerDeviceModeOwnership.Release(productId);
+        _log?.Invoke($"1532:{productId:X4} device mode 0x{current:X2} -> 0x00 on request");
+        return true;
     }
 
     /// <summary>
