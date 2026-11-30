@@ -149,6 +149,46 @@ public sealed class BladeAudioMuteRuntime : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Re-enters software mode on the live session after a display wake. The
+    /// keyboard can silently fall back to normal mode while the coordinator
+    /// still holds its lease, so a wake must replay the startup sequence.
+    /// Returns the failure instead of throwing: indicator recovery must not be blocked.
+    /// </summary>
+    public async Task<Exception?> ReassertSessionModeAsync(
+        CancellationToken cancellationToken = default)
+    {
+        await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+            if (Volatile.Read(ref _started) == 0 || _session is not { } session)
+            {
+                return null;
+            }
+
+            try
+            {
+                await InitializeSessionAsync(session, cancellationToken).ConfigureAwait(false);
+                await SetDeviceModeAsync(session, softwareMode: true, cancellationToken)
+                    .ConfigureAwait(false);
+                return null;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                return exception;
+            }
+        }
+        finally
+        {
+            _lifecycleGate.Release();
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
         await _lifecycleGate.WaitAsync().ConfigureAwait(false);

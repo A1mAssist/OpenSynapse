@@ -502,12 +502,27 @@ public partial class App
         await _audioMuteRuntimeGate.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (_audioMuteRuntime is not null)
+            if (available)
             {
-                await _audioMuteRuntime.SetDisplayAvailableAsync(available).ConfigureAwait(false);
+                if (_audioMuteRuntime is not null)
+                {
+                    var error = await _audioMuteRuntime
+                        .ReassertSessionModeAsync()
+                        .ConfigureAwait(false);
+                    if (error is not null)
+                    {
+                        _diagnosticLog.TryWrite(
+                            "audio-mute-sync",
+                            $"display wake software-mode reassert failed: {error}");
+                    }
+                }
+
+                if (_bladeFnRuntime is not null)
+                    await _bladeFnRuntime.ReassertFunctionRowAsync().ConfigureAwait(false);
             }
-            if (available && _bladeFnRuntime is not null)
-                await _bladeFnRuntime.ReassertFunctionRowAsync().ConfigureAwait(false);
+
+            if (_audioMuteRuntime is not null)
+                await _audioMuteRuntime.SetDisplayAvailableAsync(available).ConfigureAwait(false);
         }
         catch (Exception exception)
         {
