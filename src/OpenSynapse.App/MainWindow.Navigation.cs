@@ -272,6 +272,25 @@ public sealed partial class MainWindow
             // discovery here made every visit to diagnostics stall on a device rescan.
             _viewModel.Diagnostics.EnsureRazerHidRows();
             _viewModel.Refresh.RequestDeviceReadout();
+            _ = RetryColdDiagnosticsAsync();
+        }
+    }
+
+    // A scan that loses a device to the operation gate leaves that card at zero
+    // capabilities and never retries it; one delayed rescan recovers it.
+    private async Task RetryColdDiagnosticsAsync()
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(1), _lifetime.Token);
+            if (!IsPageCurrent("diagnostics")) return;
+            var cold = _viewModel.Diagnostics.Rows.Any(row =>
+                row.ProtocolDetails.Count > 0 &&
+                row.ProtocolDetails.All(detail => !detail.IsAvailable));
+            if (cold) _viewModel.Refresh.RequestDeviceRefresh("diagnostics-cold");
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
+        {
         }
     }
 

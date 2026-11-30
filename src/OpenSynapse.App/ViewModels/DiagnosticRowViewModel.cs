@@ -10,15 +10,18 @@ public sealed class DiagnosticRowViewModel(
     string capability,
     string status,
     string detail,
-    Brush statusBrush) : INotifyPropertyChanged
+    Brush statusBrush,
+    string? reportDetail = null) : INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public string Device => device;
-    public string Capability => capability;
+    public string Capability { get; private set; } = capability;
     public string Status => status;
     public string Detail => detail;
-    public Brush StatusBrush { get; } = statusBrush;
+    /// <summary>Full text for the exported report; the card may show a shorter form.</summary>
+    internal string ReportDetail => reportDetail ?? detail;
+    public Brush StatusBrush { get; private set; } = statusBrush;
     public ObservableCollection<DiagnosticRowViewModel> Issues { get; } = new();
     public ObservableCollection<DeviceProtocolDetailViewModel> ProtocolDetails { get; } = new();
     public Visibility IssueCountVisibility => Issues.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -46,6 +49,22 @@ public sealed class DiagnosticRowViewModel(
                 string.Equals(item.CapabilityKey, detail.CapabilityKey, StringComparison.Ordinal));
             existing?.UpdateFrom(detail);
         }
+    }
+
+    /// <summary>
+    /// A card created before its telemetry arrived reads "已发现 · Feature 接口可打开"
+    /// with nineteen unread rows; when the live tick fills them in the header and the
+    /// accent colour have to follow.
+    /// </summary>
+    internal void UpdateSummary(string newCapability, Brush newStatusBrush)
+    {
+        // The capability text encodes the state, so an unchanged text needs no repaint.
+        if (string.Equals(Capability, newCapability, StringComparison.Ordinal)) return;
+
+        Capability = newCapability;
+        StatusBrush = newStatusBrush;
+        PropertyChanged?.Invoke(this, new(nameof(Capability)));
+        PropertyChanged?.Invoke(this, new(nameof(StatusBrush)));
     }
 
     public void RefreshLocalization()

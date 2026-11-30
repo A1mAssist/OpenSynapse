@@ -363,8 +363,22 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
             {
                 return;
             }
-            var live = await _deviceTelemetryReader.ReadLiveAsync(PeripheralDescriptors, cancellationToken);
-            _blade.ApplyLiveTelemetry(live);
+            if (DiagnosticsRebuildEnabled)
+            {
+                // The diagnostics page lists every capability, and this tick is the only
+                // thing that refreshes it: a scan that came back empty used to freeze the
+                // card until the user pressed 重新检查.
+                var telemetry = RazerDeviceTelemetryMerge.KeepLastViperValues(
+                    await _deviceTelemetryReader.ReadAsync(PeripheralDescriptors, cancellationToken),
+                    _lastTelemetry);
+                _lastTelemetry = telemetry;
+                _applyDeviceTelemetry(telemetry);
+            }
+            else
+            {
+                var live = await _deviceTelemetryReader.ReadLiveAsync(PeripheralDescriptors, cancellationToken);
+                _blade.ApplyLiveTelemetry(live);
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

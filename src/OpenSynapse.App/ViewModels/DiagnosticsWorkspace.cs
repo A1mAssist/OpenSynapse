@@ -80,13 +80,12 @@ public sealed partial class DiagnosticsWorkspace
         var updates = descriptors
             .Select(descriptor => new DeviceRowViewModel(descriptor, telemetry))
             .GroupBy(row => row.Name, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(group => group.Key, group => group.First().ProtocolDetails, StringComparer.OrdinalIgnoreCase);
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
         foreach (var row in Rows.Where(row => row.ProtocolDetails.Count > 0))
         {
-            if (updates.TryGetValue(row.Device, out var details))
-            {
-                row.UpdateProtocolDetails(details);
-            }
+            if (!updates.TryGetValue(row.Device, out var fresh)) continue;
+            row.UpdateProtocolDetails(fresh.ProtocolDetails);
+            row.UpdateSummary(fresh.Capability, fresh.StatusBrush);
         }
     }
 
@@ -223,7 +222,7 @@ public sealed partial class DiagnosticsWorkspace
             .Append(" | ")
             .Append(row.Status)
             .Append(" | ")
-            .AppendLine(row.Detail);
+            .AppendLine(row.ReportDetail);
         foreach (var protocol in row.ProtocolDetails)
         {
             report.Append(' ', (depth + 1) * 2)

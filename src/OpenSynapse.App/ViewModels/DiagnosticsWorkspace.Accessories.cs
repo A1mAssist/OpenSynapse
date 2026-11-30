@@ -55,8 +55,11 @@ public sealed partial class DiagnosticsWorkspace
         {
             var failed = !string.IsNullOrWhiteSpace(snapshot.Error);
             var brush = new SolidColorBrush(failed ? Color.FromArgb(255, 255, 107, 107) : Color.FromArgb(255, 68, 214, 44));
+            // The card shows the short identity; the raw HID path stays in the report.
+            var separator = snapshot.Identity.IndexOf(" | ", StringComparison.Ordinal);
+            var shortIdentity = separator > 0 ? snapshot.Identity[..separator] : snapshot.Identity;
             var group = new DiagnosticRowViewModel(snapshot.Name, snapshot.Backend,
-                snapshot.Status, snapshot.Identity, brush);
+                snapshot.Status, shortIdentity, brush, snapshot.Identity);
             if (failed) group.AddIssue(new DiagnosticRowViewModel(snapshot.Name, snapshot.Backend,
                 AppStrings.Text("Text_6027BEB0"), snapshot.Error!, brush));
             Rows.Add(group);
