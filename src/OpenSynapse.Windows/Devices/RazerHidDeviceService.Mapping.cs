@@ -151,9 +151,11 @@ public sealed partial class RazerHidDeviceService
             0x02A6 or 0x02A7 or 0x02B0 or 0x02CF or 0x02EB;
 
     // 02A6/02A7/02B0/02CF/02EB reject the 00:84 mode read but still need
-    // driver mode for their OBM and analog-key writes.
+    // driver mode for their OBM and analog-key writes. 00B9 takes the same
+    // blind path: its write is acknowledged and read back, yet the button
+    // keeps the old assignment until the firmware is moved into driver mode.
     private static bool UsesBlindMappingDriverMode(RazerHidDeviceConnection connection) =>
-        connection.Definition.ProductId is 0x02A6 or 0x02A7 or
+        connection.Definition.ProductId is 0x00B9 or 0x02A6 or 0x02A7 or
             0x02B0 or 0x02CF or 0x02EB;
 
     // Huntsman V3 Pro runs the OBM engine with analogKeyboard=false: it reads the
