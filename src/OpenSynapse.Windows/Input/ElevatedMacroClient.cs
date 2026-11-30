@@ -54,11 +54,14 @@ public sealed class ElevatedMacroClient : IDisposable
     /// call does, so the app checks the reported level before it routes
     /// macro output there.
     /// </summary>
-    public async Task<bool> IsElevatedAsync(CancellationToken cancellationToken = default)
+    public async Task<bool> IsElevatedAsync(
+        CancellationToken cancellationToken = default,
+        TimeSpan? timeout = null)
     {
         var response = await SendAsync(
             new ElevatedMacroRequest { Kind = ElevatedMacroCommandKind.Ping },
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            timeout).ConfigureAwait(false);
         return response?.Ok == true &&
             ProcessIntegrityLevel.IsElevated(response.IntegrityLevel);
     }
@@ -111,10 +114,12 @@ public sealed class ElevatedMacroClient : IDisposable
     }
 
     public Task<ElevatedMacroResponse?> ReleaseAllAsync(
-        CancellationToken cancellationToken = default) =>
+        CancellationToken cancellationToken = default,
+        TimeSpan? timeout = null) =>
         SendAsync(
             new ElevatedMacroRequest { Kind = ElevatedMacroCommandKind.ReleaseAll },
-            cancellationToken);
+            cancellationToken,
+            timeout);
 
     public Task<ElevatedMacroResponse?> StopAsync(
         CancellationToken cancellationToken = default) =>
@@ -124,7 +129,8 @@ public sealed class ElevatedMacroClient : IDisposable
 
     private async Task<ElevatedMacroResponse?> SendAsync(
         ElevatedMacroRequest request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        TimeSpan? timeout = null)
     {
         if (_disposed)
         {
@@ -134,10 +140,10 @@ public sealed class ElevatedMacroClient : IDisposable
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(RequestTimeout);
+            using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeoutSource.CancelAfter(timeout ?? RequestTimeout);
 
-            await using var pipe = await _connect(timeout.Token).ConfigureAwait(false);
+            await using var pipe = await _connect(timeoutSource.Token).ConfigureAwait(false);
 
             using var writer = new StreamWriter(
                 pipe,
@@ -156,9 +162,9 @@ public sealed class ElevatedMacroClient : IDisposable
 
             await writer.WriteLineAsync(
                 JsonSerializer.Serialize(request, SerializerOptions).AsMemory(),
-                timeout.Token).ConfigureAwait(false);
+                timeoutSource.Token).ConfigureAwait(false);
 
-            var line = await reader.ReadLineAsync(timeout.Token).ConfigureAwait(false);
+            var line = await reader.ReadLineAsync(timeoutSource.Token).ConfigureAwait(false);
             if (string.IsNullOrWhiteSpace(line) ||
                 line.Length > ElevatedMacroProtocol.MaximumMessageLength)
             {
@@ -197,6 +203,12 @@ public sealed class ElevatedMacroClient : IDisposable
         try
         {
             await pipe.ConnectAsync(cancellationToken).ConfigureAwait(false);
+            if (!ElevatedMacroPeer.IsTrustedServer(pipe))
+            {
+                throw new IOException(
+                    "The macro agent pipe failed server identity validation.");
+            }
+
             return pipe;
         }
         catch

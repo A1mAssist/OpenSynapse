@@ -7,6 +7,7 @@ public sealed partial class MacroWorkspace
 {
     internal void RefreshMacroState()
     {
+        StopMacroPlaybackForProfileSwitch();
         CancelMacroStepCapture();
         CancelMacroPlaybackShortcutCapture();
         CancelMacroCountdown();
@@ -131,6 +132,23 @@ public sealed partial class MacroWorkspace
         MacroInput? input,
         CancellationToken cancellationToken)
     {
+        if (input is not null &&
+            (input.IsModifierKey ||
+             input.Kind == MacroInputKind.MouseWheel ||
+             !input.IsValid(allowPrimaryMouseButton: false, allowWheel: false)))
+        {
+            // Wheel and modifier inputs are valid macro triggers but cannot be
+            // a playback shortcut; do not save a value the runtime drops.
+            StatusText = AppStrings.Text("MacroPlaybackShortcutCapturePrompt");
+            return false;
+        }
+
+        if (input is not null && FindShortcutConflict(input) is { } conflict)
+        {
+            StatusText = AppStrings.FormatText("MacroTriggerConflict", conflict.Name);
+            return false;
+        }
+
         var shortcuts = _getActiveProfile().Shortcuts;
         if (isStart)
         {
@@ -156,23 +174,42 @@ public sealed partial class MacroWorkspace
         _macroPlaybackShortcutCaptureCancellation = null;
     }
 
-    private MacroRowViewModel? FindTriggerConflict(MacroRowViewModel current) =>
-        current.Definition.Trigger is { } trigger
-            ? FindTriggerConflict(current.Definition, trigger, current)
-            : null;
+    private MacroDefinition? FindTriggerConflict(MacroRowViewModel current) =>
+        current.Definition.AllTriggers
+            .Select(trigger => FindTriggerConflict(current.Definition, trigger))
+            .FirstOrDefault(conflict => conflict is not null);
 
-    private MacroRowViewModel? FindTriggerConflict(
+    private MacroDefinition? FindTriggerConflict(
         MacroDefinition macro,
-        MacroTrigger trigger,
-        MacroRowViewModel? current = null) =>
-        Items.FirstOrDefault(other =>
-            !StringComparer.Ordinal.Equals(other.Id, macro.Id) &&
-            !ReferenceEquals(other.Definition, macro) &&
-            !ReferenceEquals(other, current) &&
-            other.Definition.AllTriggers.Any(otherTrigger =>
-                otherTrigger.Input.Matches(trigger.Input) &&
-                otherTrigger.Modifiers == trigger.Modifiers &&
-                otherTrigger.HyperShiftLayer == trigger.HyperShiftLayer &&
-                StringComparer.Ordinal.Equals(otherTrigger.DeviceId, trigger.DeviceId) &&
-                StringComparer.Ordinal.Equals(otherTrigger.ControlId, trigger.ControlId)));
+        MacroTrigger trigger)
+    {
+        foreach (var other in TriggerConflictMacros())
+        {
+            if (StringComparer.Ordinal.Equals(other.Id, macro.Id))
+            {
+                continue;
+            }
+
+            if (other.AllTriggers.Any(otherTrigger => SameTriggerBinding(otherTrigger, trigger)))
+            {
+                return other;
+            }
+        }
+
+        return null;
+    }
+
+    private MacroDefinition? FindShortcutConflict(MacroInput input) =>
+        TriggerConflictMacros().FirstOrDefault(macro =>
+            macro.AllTriggers.Any(trigger => trigger.Input.Matches(input)));
+
+    private IEnumerable<MacroDefinition> TriggerConflictMacros() =>
+        Items.Select(row => row.Definition).Concat(SystemShortcuts);
+
+    private static bool SameTriggerBinding(MacroTrigger left, MacroTrigger right) =>
+        left.Input.Matches(right.Input) &&
+        left.Modifiers == right.Modifiers &&
+        left.HyperShiftLayer == right.HyperShiftLayer &&
+        StringComparer.Ordinal.Equals(left.DeviceId, right.DeviceId) &&
+        StringComparer.Ordinal.Equals(left.ControlId, right.ControlId);
 }

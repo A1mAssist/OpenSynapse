@@ -7,6 +7,12 @@ public sealed partial class MacroWorkspace
     /// <summary>Rebuilds the input hook and its private-key readers after a suspend.</summary>
     internal void RestartInputHook() => _macroRuntime.RestartInputHook();
 
+    internal void StopMacroPlaybackForProfileSwitch()
+    {
+        CancelMacroPlaybackCountdown();
+        _macroRuntime.StopPlayback();
+    }
+
     private void OnMacroPlaybackStartRequested()
     {
         if (_macroDispatcherQueue is not { } dispatcher)
@@ -16,12 +22,12 @@ public sealed partial class MacroWorkspace
 
         if (dispatcher.HasThreadAccess)
         {
-            _ = PlaySelectedMacroAsync(useCountdown: false, CancellationToken.None);
+            _ = PlaySelectedMacroAsync(useCountdown: true, CancellationToken.None);
             return;
         }
 
         dispatcher.TryEnqueue(() =>
-            _ = PlaySelectedMacroAsync(useCountdown: false, CancellationToken.None));
+            _ = PlaySelectedMacroAsync(useCountdown: true, CancellationToken.None));
     }
 
     private void OnMacroPlaybackStarted(

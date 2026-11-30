@@ -77,6 +77,7 @@ internal sealed partial class MacroRuntime
     private bool CanDetachHookLocked() =>
         _unhandledRazerKeyHandler is null &&
         _recording is null &&
+        !_recordingPending &&
         _triggerCapture is null &&
         _stepCapture is null &&
         !_isPlaying &&

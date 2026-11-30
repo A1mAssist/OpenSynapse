@@ -34,6 +34,7 @@ internal sealed partial class MacroRuntime : IDisposable
     private readonly SemaphoreSlim _outputGate = new(1, 1);
     private readonly Dictionary<InputKey, HashSet<object>> _outputOwners = [];
     private readonly Dictionary<InputKey, MacroInput> _pendingOutputReleases = [];
+    private volatile bool _hasPendingOutputReleases;
     private TaskCompletionSource? _resumePlayback;
     private bool _isPlaying;
     private bool _isPaused;
@@ -212,7 +213,6 @@ internal sealed partial class MacroRuntime : IDisposable
     public void StartRecording(MacroRecordingOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        StopPlayback();
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
@@ -221,25 +221,52 @@ internal sealed partial class MacroRuntime : IDisposable
                 throw new InvalidOperationException("A macro recording is already running.");
             }
 
-            _recordingOptions = options.Clone();
-            _recording = new MacroRecordingSession(_recordingOptions);
-            _recordingPending = false;
-            _recordingStopInput = null;
-            _triggerCapture?.TrySetResult(null);
-            _triggerCapture = null;
-            _stepCapture?.TrySetResult(null);
-            _stepCapture = null;
-            _suppressedInputs.Clear();
-            _pendingProfileKeys.Clear();
-            _suppressedCapture = null;
-            if (!EnsureHookLocked())
+            // Claim the recording state before stopping playback. Playback
+            // checks this flag under the same gate, so a trigger cannot slip
+            // a new playback into the window between StopPlayback and setup.
+            _recordingPending = true;
+        }
+
+        try
+        {
+            StopPlayback();
+            lock (_gate)
             {
-                _recording = null;
-                throw new InvalidOperationException("The macro input hook could not be started.");
+                ObjectDisposedException.ThrowIf(_disposed, this);
+                if (_recording is not null)
+                {
+                    throw new InvalidOperationException("A macro recording is already running.");
+                }
+
+                _recordingOptions = options.Clone();
+                _recording = new MacroRecordingSession(_recordingOptions);
+                _recordingPending = false;
+                _recordingStopInput = null;
+                _triggerCapture?.TrySetResult(null);
+                _triggerCapture = null;
+                _stepCapture?.TrySetResult(null);
+                _stepCapture = null;
+                _suppressedInputs.Clear();
+                _pendingProfileKeys.Clear();
+                _suppressedCapture = null;
+                if (!EnsureHookLocked())
+                {
+                    _recording = null;
+                    throw new InvalidOperationException("The macro input hook could not be started.");
+                }
+
+                if (_hook is not null) _hook.CaptureMouseMoves =
+                    _recordingOptions.MouseTrackingMode != MacroMouseTrackingMode.None;
+            }
+        }
+        catch
+        {
+            lock (_gate)
+            {
+                _recordingPending = false;
             }
 
-            if (_hook is not null) _hook.CaptureMouseMoves =
-                _recordingOptions.MouseTrackingMode != MacroMouseTrackingMode.None;
+            throw;
         }
     }
 
@@ -383,6 +410,7 @@ internal sealed partial class MacroRuntime : IDisposable
         CancellationTokenSource? playback;
         MacroInputHook? hookToDispose;
         var heldInputs = 0;
+        var pendingReleases = false;
         lock (_gate)
         {
             if (_disposed)
@@ -401,6 +429,8 @@ internal sealed partial class MacroRuntime : IDisposable
             _isHolding = false;
             heldInputs = _heldInputs?.Count ?? 0;
             _heldInputs = null;
+            _playbackTarget = null;
+            pendingReleases = _hasPendingOutputReleases;
             _resumePlayback?.TrySetResult();
             _resumePlayback = null;
             playback = _playbackCancellation;
@@ -410,12 +440,28 @@ internal sealed partial class MacroRuntime : IDisposable
         StopAllTurbo();
         try { playback?.Cancel(); } catch (ObjectDisposedException) { }
         DisposeHook(hookToDispose);
-        if (heldInputs > 0)
+        if (heldInputs > 0 || pendingReleases)
         {
             // Shutdown is the one path where the playback task may never run
-            // its own cleanup, so the sink drops whatever it still holds.
-            _log?.Invoke($"hold released on dispose keys={heldInputs}");
-            _ = _sink.ReleaseAllAsync();
+            // its own cleanup. Retry failed key-ups first, then drop whatever
+            // the sink still holds.
+            _log?.Invoke(
+                $"release on dispose keys={heldInputs} pending={pendingReleases}");
+            _ = Task.Run(async () =>
+            {
+                await FlushPendingOutputReleasesAsync().ConfigureAwait(false);
+                if (heldInputs > 0)
+                {
+                    try
+                    {
+                        await _sink.ReleaseAllAsync().ConfigureAwait(false);
+                    }
+                    catch
+                    {
+                        // The process is exiting; nothing else can be done.
+                    }
+                }
+            });
         }
     }
 

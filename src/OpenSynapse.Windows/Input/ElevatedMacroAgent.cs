@@ -69,6 +69,14 @@ public static class ElevatedMacroAgent
                     try
                     {
                         await pipe.WaitForConnectionAsync(lifetime.Token).ConfigureAwait(false);
+                        if (!ElevatedMacroPeer.IsTrustedClient(pipe))
+                        {
+                            // Do not read a request or release keys for a peer
+                            // that is not this same executable above medium.
+                            pipe.Disconnect();
+                            continue;
+                        }
+
                         using var requestTimeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
                         requestTimeout.CancelAfter(TimeSpan.FromSeconds(10));
                         var response = await HandleAsync(pipe, sink, pressed, requestTimeout.Token).ConfigureAwait(false);
@@ -391,14 +399,6 @@ public static class ElevatedMacroAgent
     {
         var security = new PipeSecurity();
         security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
-        security.AddAccessRule(new PipeAccessRule(
-            new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
-            PipeAccessRights.FullControl,
-            AccessControlType.Allow));
-        security.AddAccessRule(new PipeAccessRule(
-            new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
-            PipeAccessRights.FullControl,
-            AccessControlType.Allow));
 
         // The agent belongs to one logged-in user, so only that account may
         // drive it. The owner is resolved at run time because the task runs as
@@ -411,6 +411,19 @@ public static class ElevatedMacroAgent
                 PipeAccessRights.ReadWrite,
                 AccessControlType.Allow));
         }
+
+        // A low-integrity token still carries its own user SID, so the user
+        // allow rule alone would let a sandboxed process drive injection. Deny
+        // the low and untrusted integrity SIDs as a second barrier; the peer
+        // validation above is the primary check.
+        security.AddAccessRule(new PipeAccessRule(
+            new SecurityIdentifier("S-1-16-4096"),
+            PipeAccessRights.ReadWrite,
+            AccessControlType.Deny));
+        security.AddAccessRule(new PipeAccessRule(
+            new SecurityIdentifier("S-1-16-0"),
+            PipeAccessRights.ReadWrite,
+            AccessControlType.Deny));
 
         security.AddAccessRule(new PipeAccessRule(
             new SecurityIdentifier(WellKnownSidType.NetworkSid, null),

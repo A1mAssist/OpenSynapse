@@ -1,10 +1,30 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using OpenSynapse.Core.Macros;
 
 namespace OpenSynapse.Windows.Input;
 
+internal readonly record struct MacroPlaybackTarget(nint Window, uint ProcessId);
+
+/// <summary>
+/// Advances once per playback so a sink wrapped by a driver-specific sink can
+/// still tell that a new playback started and re-probe a route it downgraded.
+/// </summary>
+internal static class MacroPlaybackEpoch
+{
+    private static long _current;
+
+    internal static long Current => Volatile.Read(ref _current);
+
+    internal static void Advance() => Interlocked.Increment(ref _current);
+}
+
 internal sealed partial class MacroRuntime
 {
+    private MacroPlaybackTarget? _playbackTarget;
+
+    internal Func<MacroPlaybackTarget>? PlaybackTargetProvider { get; set; }
+
     public void SetPlaybackShortcuts(MacroInput? start, MacroInput? stop)
     {
         MacroInputHook? hookToDispose = null;
@@ -78,6 +98,12 @@ internal sealed partial class MacroRuntime
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_recording is not null || _recordingPending)
+            {
+                throw new InvalidOperationException(
+                    "A macro recording is in progress; playback cannot start.");
+            }
+
             _playbackCancellation?.Cancel();
             previous = _playbackCompletion;
             playback = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -103,12 +129,24 @@ internal sealed partial class MacroRuntime
             // Even a cancelled replacement waits for the earlier owner's key-up.
             await previous.ConfigureAwait(false);
             playback.Token.ThrowIfCancellationRequested();
+            MacroPlaybackEpoch.Advance();
             await RetryPendingOutputReleasesAsync(playback.Token).ConfigureAwait(false);
+            lock (_gate)
+            {
+                if (ReferenceEquals(_playbackCancellation, playback))
+                {
+                    // Capture the target after probing and recovery so a slow
+                    // agent check cannot leave a stale window binding.
+                    _playbackTarget = ReadPlaybackTarget();
+                }
+            }
+
             PlaybackStateChanged?.Invoke();
             PlaybackStarted?.Invoke(macro, trigger?.Mode, playbackMode);
             releasedModifiers = await ReleaseTriggerModifiersAsync(triggerModifiers).ConfigureAwait(false);
             do
             {
+                EnsurePlaybackTarget();
                 heldInputs = await ExecutePlanAsync(plan, playback, playback.Token).ConfigureAwait(false);
                 if (heldInputs.Count > 0)
                 {
@@ -157,6 +195,14 @@ internal sealed partial class MacroRuntime
                     $"hold released macro={macro.Id} keys={heldInputs.Count}");
             }
 
+            if (playback.IsCancellationRequested)
+            {
+                // Stop/cancel must not leave a failed key-up for the next
+                // playback. An ordinary playback failure keeps the existing
+                // retry-before-next-playback behavior.
+                await FlushPendingOutputReleasesAsync().ConfigureAwait(false);
+            }
+
             MacroInputHook? hookToDispose = null;
             lock (_gate)
             {
@@ -167,6 +213,7 @@ internal sealed partial class MacroRuntime
                     _isPaused = false;
                     _isHolding = false;
                     _heldInputs = null;
+                    _playbackTarget = null;
                     _activePlaybackMacroId = null;
                     _activePlaybackUsesDeviceLayer = false;
                     _resumePlayback?.TrySetResult();
@@ -187,14 +234,20 @@ internal sealed partial class MacroRuntime
     public void StopPlayback()
     {
         CancellationTokenSource? playback;
+        var pendingReleases = false;
         lock (_gate)
         {
             playback = _playbackCancellation;
+            pendingReleases = _hasPendingOutputReleases;
             _isPaused = false;
             _resumePlayback?.TrySetResult();
             _resumePlayback = null;
         }
         try { playback?.Cancel(); } catch (ObjectDisposedException) { }
+        if (pendingReleases)
+        {
+            _ = Task.Run(FlushPendingOutputReleasesAsync);
+        }
         PlaybackStateChanged?.Invoke();
     }
 
@@ -335,6 +388,7 @@ internal sealed partial class MacroRuntime
             {
                 await WaitWhilePausedAsync(cancellationToken).ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
+                EnsurePlaybackTarget();
                 if (action.DelayMilliseconds > 0)
                 {
                     await DelayWithPauseAsync(action.DelayMilliseconds, cancellationToken)
@@ -343,6 +397,9 @@ internal sealed partial class MacroRuntime
 
                 await WaitWhilePausedAsync(cancellationToken).ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
+                // Re-check after an action delay: the user can change focus
+                // while the delay is in progress, before the input is sent.
+                EnsurePlaybackTarget();
                 switch (action.Kind)
                 {
                     case MacroPlaybackActionKind.KeyDown:
@@ -423,12 +480,16 @@ internal sealed partial class MacroRuntime
         {
             await WaitWhilePausedAsync(cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
+            EnsurePlaybackTarget();
             var delay = point.OffsetMilliseconds - previousOffset;
             if (delay > 0)
             {
                 await DelayWithPauseAsync(delay, cancellationToken).ConfigureAwait(false);
             }
             previousOffset = point.OffsetMilliseconds;
+            // The delay can outlive the foreground window; do not send the
+            // next mouse point into a different window.
+            EnsurePlaybackTarget();
             await _sink.SendMouseMoveAsync(action.MouseMoveMode, point.X, point.Y, cancellationToken)
                 .ConfigureAwait(false);
         }
@@ -479,6 +540,7 @@ internal sealed partial class MacroRuntime
                 catch
                 {
                     _pendingOutputReleases[key] = input.Clone();
+                    _hasPendingOutputReleases = true;
                     throw;
                 }
                 _outputOwners.Remove(key);
@@ -498,6 +560,66 @@ internal sealed partial class MacroRuntime
         finally { _outputGate.Release(); }
     }
 
+    private async Task FlushPendingOutputReleasesAsync()
+    {
+        await _outputGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+        try
+        {
+            if (_pendingOutputReleases.Count == 0)
+            {
+                return;
+            }
+
+            foreach (var key in _pendingOutputReleases.Keys.ToArray())
+            {
+                try
+                {
+                    await RetryPendingOutputReleaseAsync(key).ConfigureAwait(false);
+                }
+                catch
+                {
+                    // Keep the entry for the ReleaseAll fallback.
+                }
+            }
+
+            if (_pendingOutputReleases.Count == 0)
+            {
+                return;
+            }
+        }
+        finally
+        {
+            _outputGate.Release();
+        }
+
+        await _outputGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+        try
+        {
+            if (_pendingOutputReleases.Count == 0)
+            {
+                return;
+            }
+
+            _log?.Invoke(
+                $"pending release fallback keys={_pendingOutputReleases.Count}");
+            try
+            {
+                await _sink.ReleaseAllAsync(CancellationToken.None).ConfigureAwait(false);
+                _pendingOutputReleases.Clear();
+                _outputOwners.Clear();
+                _hasPendingOutputReleases = false;
+            }
+            catch (Exception exception)
+            {
+                _log?.Invoke($"release-all fallback failed: {exception.Message}");
+            }
+        }
+        finally
+        {
+            _outputGate.Release();
+        }
+    }
+
     // The output gate keeps a new owner from claiming the key until recovery succeeds.
     private async Task<bool> RetryPendingOutputReleaseAsync(InputKey key)
     {
@@ -505,6 +627,7 @@ internal sealed partial class MacroRuntime
         await SendInputAsync(input, isDown: false, CancellationToken.None).ConfigureAwait(false);
         _pendingOutputReleases.Remove(key);
         _outputOwners.Remove(key);
+        _hasPendingOutputReleases = _pendingOutputReleases.Count > 0;
         return true;
     }
 
@@ -648,4 +771,49 @@ internal sealed partial class MacroRuntime
         input.IsValid(allowPrimaryMouseButton: false, allowWheel: false)
             ? input.Clone()
             : null;
+
+    private MacroPlaybackTarget ReadPlaybackTarget()
+    {
+        if (PlaybackTargetProvider is { } provider)
+        {
+            return provider();
+        }
+
+        var window = GetForegroundWindow();
+        _ = GetWindowThreadProcessId(window, out var processId);
+        return new MacroPlaybackTarget(window, processId);
+    }
+
+    private void EnsurePlaybackTarget()
+    {
+        MacroPlaybackTarget target;
+        lock (_gate)
+        {
+            if (_playbackTarget is not { } captured || captured.Window == 0)
+            {
+                return;
+            }
+
+            target = captured;
+        }
+
+        var current = ReadPlaybackTarget();
+        if (current.Window != target.Window ||
+            current.ProcessId != target.ProcessId)
+        {
+            // Route this through the normal stop path so pending key releases
+            // are retried immediately and ReleaseAllAsync is used as fallback.
+            StopPlayback();
+            throw new InvalidOperationException(
+                "Playback stopped because the foreground window changed.");
+        }
+    }
+
+    [DllImport("user32.dll")]
+    private static extern nint GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(
+        nint window,
+        out uint processId);
 }

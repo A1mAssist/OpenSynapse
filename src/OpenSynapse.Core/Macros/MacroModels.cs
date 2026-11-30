@@ -123,8 +123,12 @@ public sealed class MacroInput
             MacroInputKind.RazerKey => DeviceId == other.DeviceId &&
                 RazerKeyCode == other.RazerKeyCode &&
                 MatchesInstance(other),
-            MacroInputKind.MouseWheel => WheelDelta == other.WheelDelta &&
-                WheelHorizontal == other.WheelHorizontal,
+            // A wheel trigger describes a direction, not one raw notch
+            // magnitude: high-resolution wheels and fast scrolling report
+            // different deltas for the same direction.
+            MacroInputKind.MouseWheel => WheelDelta != 0 && other.WheelDelta != 0 &&
+                WheelHorizontal == other.WheelHorizontal &&
+                Math.Sign(WheelDelta) == Math.Sign(other.WheelDelta),
             _ => false,
         };
     }

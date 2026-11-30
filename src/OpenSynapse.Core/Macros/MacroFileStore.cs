@@ -47,15 +47,65 @@ public static class MacroFileStore
             Directory.CreateDirectory(directory);
         }
 
-        await using var stream = new FileStream(
-            fullPath,
-            FileMode.Create,
-            FileAccess.Write,
-            FileShare.None,
-            bufferSize: 4096,
-            options: FileOptions.Asynchronous);
-        await JsonSerializer.SerializeAsync(stream, envelope, SerializerOptions, cancellationToken);
-        await stream.FlushAsync(cancellationToken);
+        // Write beside the destination, flush the bytes, then replace the
+        // destination in one step so a crash or full disk cannot truncate an
+        // existing export.
+        var temporaryPath = $"{fullPath}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            await using (var stream = new FileStream(
+                temporaryPath,
+                FileMode.CreateNew,
+                FileAccess.Write,
+                FileShare.None,
+                bufferSize: 4096,
+                options: FileOptions.Asynchronous))
+            {
+                await JsonSerializer.SerializeAsync(stream, envelope, SerializerOptions, cancellationToken);
+                await stream.FlushAsync(cancellationToken);
+                stream.Flush(flushToDisk: true);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            if (File.Exists(fullPath))
+            {
+                try
+                {
+                    File.Replace(
+                        temporaryPath,
+                        fullPath,
+                        destinationBackupFileName: null,
+                        ignoreMetadataErrors: true);
+                }
+                catch (Exception exception) when (
+                    exception is IOException or PlatformNotSupportedException)
+                {
+                    // Some network shares do not implement Replace; a
+                    // same-directory move is still a single rename.
+                    cancellationToken.ThrowIfCancellationRequested();
+                    File.Move(temporaryPath, fullPath, overwrite: true);
+                }
+            }
+            else
+            {
+                File.Move(temporaryPath, fullPath);
+            }
+        }
+        catch
+        {
+            try
+            {
+                File.Delete(temporaryPath);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+
+            throw;
+        }
     }
 
     public static async Task<MacroDefinition> ImportAsync(

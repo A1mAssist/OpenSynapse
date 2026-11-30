@@ -8,6 +8,7 @@ public sealed partial class MacroWorkspace
     internal async Task<bool> CommitMacroEditsBeforeProfileSwitchAsync(
         CancellationToken cancellationToken = default)
     {
+        StopMacroPlaybackForProfileSwitch();
         if (!CanManageMacros) return false;
         if (IsMacroCountdown)
         {
@@ -217,6 +218,20 @@ public sealed partial class MacroWorkspace
             () => Guid.NewGuid().ToString("N"),
             AppStrings.Text("MacroImportedName"));
 
+        // Imported commands run with the user's privileges. Keep the whole
+        // bundle trigger-disabled until the user reviews and enables it; an
+        // imported reference must not execute a command through a sibling.
+        var importedCommands = imported.Any(macro =>
+            MacroStepTree.Enumerate(macro.Steps)
+                .Any(step => step.Kind == MacroStepKind.RunCommand));
+        if (importedCommands)
+        {
+            foreach (var macro in imported)
+            {
+                macro.Enabled = false;
+            }
+        }
+
         var importedRows = new List<MacroRowViewModel>(imported.Count);
         foreach (var macro in imported)
         {
@@ -244,12 +259,14 @@ public sealed partial class MacroWorkspace
 
         foreach (var macro in imported)
         {
-            if (macro.Trigger is { } trigger &&
-                FindTriggerConflict(macro, trigger) is { } conflict)
+            foreach (var trigger in macro.AllTriggers)
             {
-                StatusText = AppStrings.FormatText("MacroTriggerConflict", conflict.Name);
-                RollbackImportedMacros(profile, importedIds, importedRows);
-                return;
+                if (FindTriggerConflict(macro, trigger) is { } conflict)
+                {
+                    StatusText = AppStrings.FormatText("MacroTriggerConflict", conflict.Name);
+                    RollbackImportedMacros(profile, importedIds, importedRows);
+                    return;
+                }
             }
         }
 
@@ -270,9 +287,11 @@ public sealed partial class MacroWorkspace
         }
         RefreshMacroRuntime();
         _diagnosticLog.TryWrite("macro", $"import completed ids={string.Join(',', importedIds)}");
-        StatusText = imported.Count == 1
-            ? AppStrings.Text("MacroImported")
-            : AppStrings.FormatText("MacroBundleImported", imported.Count);
+        StatusText = importedCommands
+            ? AppStrings.FormatText("LightingStudioImportIssuesTitle", imported.Count)
+            : imported.Count == 1
+                ? AppStrings.Text("MacroImported")
+                : AppStrings.FormatText("MacroBundleImported", imported.Count);
     }
 
     private void RollbackImportedMacros(

@@ -38,7 +38,7 @@ public sealed partial class MacroWorkspace
             Mode = mode,
             HyperShiftLayer = hyperShiftLayer,
         };
-        if (FindTriggerConflict(row.Definition, trigger, row) is { } conflict)
+        if (FindTriggerConflict(row.Definition, trigger) is { } conflict)
         {
             var message = AppStrings.FormatText("MacroTriggerConflict", conflict.Name);
             StatusText = message;
@@ -122,7 +122,7 @@ public sealed partial class MacroWorkspace
             Mode = triggerMode,
             HyperShiftLayer = hyperShiftLayer,
         };
-        if (FindTriggerConflict(row.Definition, trigger, row) is { } conflict)
+        if (FindTriggerConflict(row.Definition, trigger) is { } conflict)
         {
             var message = AppStrings.FormatText("MacroTriggerConflict", conflict.Name);
             StatusText = message;

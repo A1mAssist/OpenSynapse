@@ -58,6 +58,7 @@ internal sealed partial class MacroRuntime
 
     private bool HandleInput(MacroInputEvent value)
     {
+        var isWheelInput = value.Input.Kind == MacroInputKind.MouseWheel;
         if (value.IsCancellation)
         {
             lock (_gate) _pendingProfileKeys.Remove(KeyOf(value.Input));
@@ -385,7 +386,7 @@ internal sealed partial class MacroRuntime
                 suppressed.HoldCancellation?.Cancel();
             }
 
-            if (!value.IsDown)
+            if (!value.IsDown && !isWheelInput)
             {
                 if (_pendingProfileKeys.Remove(key, out var layer))
                 {
@@ -424,13 +425,22 @@ internal sealed partial class MacroRuntime
                 suppress = true;
                 _pendingProfileKeys.Remove(key);
                 playModifiers = trigger.Modifiers;
-                _suppressedInputs[key] = new SuppressedInput(
-                    trigger.Mode, macro.Id, DownTick: Environment.TickCount64);
+                if (!isWheelInput)
+                {
+                    _suppressedInputs[key] = new SuppressedInput(
+                        trigger.Mode, macro.Id, DownTick: Environment.TickCount64);
+                }
+
                 switch (trigger.Mode)
                 {
                     case MacroTriggerMode.Hold:
                     case MacroTriggerMode.HoldRepeat:
-                        if (!_isPlaying ||
+                        if (isWheelInput)
+                        {
+                            playMacro = macro;
+                            playTrigger = AsWheelPress(trigger);
+                        }
+                        else if (!_isPlaying ||
                             !StringComparer.Ordinal.Equals(_activePlaybackMacroId, macro.Id))
                         {
                             playMacro = macro;
@@ -476,6 +486,7 @@ internal sealed partial class MacroRuntime
                 }
 
                 if (playMacro is not null &&
+                    !isWheelInput &&
                     trigger.Mode is MacroTriggerMode.Hold or MacroTriggerMode.HoldRepeat)
                 {
                     holdCancellation = new CancellationTokenSource();
@@ -614,4 +625,11 @@ internal sealed partial class MacroRuntime
         string? MacroId,
         CancellationTokenSource? HoldCancellation = null,
         long DownTick = 0);
+
+    private static MacroTrigger AsWheelPress(MacroTrigger trigger)
+    {
+        var press = trigger.Clone();
+        press.Mode = MacroTriggerMode.Press;
+        return press;
+    }
 }
