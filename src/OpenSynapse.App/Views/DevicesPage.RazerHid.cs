@@ -100,6 +100,7 @@ public sealed partial class DevicesPage : UserControl
 
     private async Task SelectDeviceSourceAsync(object? source)
     {
+        ViewModel.SetPairingSource(source);
         if (source is RazerHidDeviceRowViewModel applicationRow)
         {
             ViewModel.DeviceRules.Select(new OpenSynapse.Core.Profiles.DeviceBindingKey(

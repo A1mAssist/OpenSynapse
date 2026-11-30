@@ -24,6 +24,7 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ### Fixed
 
+- **Pairing action placement**: "Pair new device" now appears only when the wireless receiver itself is selected, instead of on the Blade and every other device page.
 - **Rule editor crash**: opening Add Rule or selecting a device no longer crashes on systems where `user32.dll` has no unsuffixed `GetWindowTextLength` export.
 - **Refresh-rate notice**: an unsupported saved rate now appears as a one-time warning and clears on the next readout instead of staying on the overview until a manual re-detect.
 - **Profile recovery**: a single out-of-range value now resets only its own section instead of quarantining every profile. Unreadable files are still preserved, and save or import validation errors are reported instead of crashing.

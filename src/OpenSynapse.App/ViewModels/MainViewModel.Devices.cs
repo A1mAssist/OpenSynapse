@@ -115,8 +115,19 @@ public sealed partial class MainViewModel
         _ => fallback,
     };
 
+    private bool _pairingSourceSelected;
+
     public bool CanPairNewDevice =>
-        !IsLiteMode && RazerHid.Devices.Any(device => device.CanPairNewDevice);
+        !IsLiteMode && _pairingSourceSelected &&
+        RazerHid.Devices.Any(device => device.CanPairNewDevice);
+
+    internal void SetPairingSource(object? source)
+    {
+        var selected = source is RazerHidDeviceRowViewModel { CanPairNewDevice: true };
+        if (_pairingSourceSelected == selected) return;
+        _pairingSourceSelected = selected;
+        OnPropertyChanged(nameof(CanPairNewDevice));
+    }
 
     private bool _batteryPrimeRunning;
     private bool _batteryPrimeRequested;
