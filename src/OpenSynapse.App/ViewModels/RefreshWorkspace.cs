@@ -446,7 +446,9 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
                 _blade.SetSerial(await _readSerialAsync(blade, cancellationToken));
             }
 
-            var telemetry = await _deviceTelemetryReader.ReadAsync(PeripheralDescriptors, cancellationToken);
+            var telemetry = RazerDeviceTelemetryMerge.KeepLastViperValues(
+                await _deviceTelemetryReader.ReadAsync(PeripheralDescriptors, cancellationToken),
+                _lastTelemetry);
             _lastTelemetry = telemetry;
             _applyDeviceTelemetry(telemetry);
             // The pre-read only has the previous snapshot; this reading came with the
@@ -649,18 +651,8 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         }
     }
 
-    private async Task<bool> TryEnterOperationAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            await _deviceOperationGate.WaitAsync(cancellationToken);
-            return true;
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            return false;
-        }
-    }
+    private DeviceOperationGate.TryAwaiter TryEnterOperationAsync(CancellationToken cancellationToken) =>
+        _deviceOperationGate.TryEnterAsync(cancellationToken);
     private void RefreshDeviceRowsIfStale(RazerDeviceTelemetry telemetry)
     {
         var descriptors = PeripheralDescriptors;

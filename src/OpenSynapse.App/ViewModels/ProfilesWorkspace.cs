@@ -666,18 +666,8 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
         OnPropertyChanged(nameof(CanSetStartup));
     }
 
-    private async Task<bool> TryEnterOperationAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            await _deviceOperationGate.WaitAsync(cancellationToken);
-            return true;
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            return false;
-        }
-    }
+    private DeviceOperationGate.TryAwaiter TryEnterOperationAsync(CancellationToken cancellationToken) =>
+        _deviceOperationGate.TryEnterAsync(cancellationToken);
 
     private bool SetField<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
     {

@@ -25,13 +25,8 @@ internal sealed partial class RazerHidTelemetryReader
         CancellationToken cancellationToken = default)
     {
         ResetValidation();
-        // While the receiver reports no link, every device command would burn its full
-        // retry budget for nothing. One dongle read is enough to keep saying so.
-        if (_wirelessLinkDown && await IsWirelessLinkDownAsync(viper, cancellationToken).ConfigureAwait(false))
-        {
-            return EmptyResult();
-        }
-
+        // 0xBF also reports 0 for an idle mouse that still answers reads, so it must
+        // not gate the reads. Only a failed pass classifies the link as down below.
         int? batteryPercent = null;
         int? pollingRate = null;
         int? dpiX = null;
@@ -162,9 +157,6 @@ internal sealed partial class RazerHidTelemetryReader
             return false;
         }
     }
-
-    private static RazerHidTelemetryReadResult EmptyResult() =>
-        new(null, null, null, null, null, null, null, [], WirelessLinkDown: true);
 
     public async ValueTask<int> SetViperPollingRateAsync(
         IReadOnlyList<DeviceDescriptor> devices,

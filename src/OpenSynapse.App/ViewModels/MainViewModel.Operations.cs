@@ -67,18 +67,8 @@ public sealed partial class MainViewModel
         Action? restoreSelection) =>
         RunDeviceOperationAsync(label, operation, cancellationToken, restoreSelection);
 
-    private async Task<bool> TryEnterOperationAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            await _deviceOperationGate.WaitAsync(cancellationToken);
-            return true;
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            return false;
-        }
-    }
+    private DeviceOperationGate.TryAwaiter TryEnterOperationAsync(CancellationToken cancellationToken) =>
+        _deviceOperationGate.TryEnterAsync(cancellationToken);
 
 
 }
