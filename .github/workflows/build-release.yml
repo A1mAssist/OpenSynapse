@@ -44,6 +44,12 @@ jobs:
           "version=$version" >> $env:GITHUB_OUTPUT
           Write-Host "Building $version"
 
+      - name: Restore payload projects
+        shell: pwsh
+        run: |
+          dotnet restore src/OpenSynapse.App/OpenSynapse.App.csproj -p:Platform=x64 -r win-x64
+          dotnet restore src/OpenSynapse.ChromaBroker/OpenSynapse.ChromaBroker.csproj -p:Platform=x64 -r win-x64
+
       - name: Publish self-contained payload
         shell: pwsh
         run: |
@@ -51,6 +57,7 @@ jobs:
             -c Release `
             -r win-x64 `
             --self-contained true `
+            --no-restore `
             -p:Platform=x64 `
             -o artifacts/payload
 
