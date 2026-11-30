@@ -52,16 +52,10 @@ public sealed partial class RazerHidDeviceViewModel
         set
         {
             if (value < 0 || value >= DynamicSensitivityModeOptions.Count) return;
-            // Custom now always exists; seed the editor so it can be drawn and
-            // dragged before the device has ever been read.
-            var seeded = false;
             if (value == RazerDynamicSensitivityProtocol.CustomMode &&
                 _dynamicSensitivityCurve is not { Length: RazerDynamicSensitivityProtocol.CustomCurvePointCount })
-            {
-                _dynamicSensitivityCurve = RazerDynamicSensitivityProtocol.CreateDefaultCurve();
-                seeded = true;
-            }
-            if (SetField(ref _dynamicSensitivityMode, value) || seeded) NotifyDynamicSensitivityChanged();
+                return;
+            if (SetField(ref _dynamicSensitivityMode, value)) NotifyDynamicSensitivityChanged();
         }
     }
 
@@ -88,6 +82,8 @@ public sealed partial class RazerHidDeviceViewModel
         if (curve.Count != RazerDynamicSensitivityProtocol.CustomCurvePointCount)
             throw new ArgumentException("A dynamic sensitivity curve must contain 250 points.", nameof(curve));
         var copy = curve.ToArray();
+        // Zero input speed has no ratio; the firmware table stores output 0 there.
+        copy[0] = RazerDynamicSensitivityProtocol.CurveMinimumRatio;
         foreach (var point in copy)
         {
             if (!float.IsFinite(point) || point < RazerDynamicSensitivityProtocol.CurveMinimumRatio ||
@@ -124,6 +120,8 @@ public sealed partial class RazerHidDeviceViewModel
             // An unreadable active custom curve must not be replaced by a stale saved curve.
             _dynamicSensitivityCurve = (useSaved ? saved!.CustomCurve
                 : state.CustomCurve ?? (state.Mode == 3 ? null : saved?.CustomCurve))?.ToArray();
+            if (_dynamicSensitivityCurve is { Length: RazerDynamicSensitivityProtocol.CustomCurvePointCount } readCurve)
+                readCurve[0] = RazerDynamicSensitivityProtocol.CurveMinimumRatio;
         }
         else _dynamicSensitivityCurve = null;
         NotifyDynamicSensitivityChanged();
@@ -179,6 +177,8 @@ public sealed partial class RazerHidDeviceViewModel
                     throw new RazerReportMismatchException("Dynamic sensitivity state must be read before applying changes.");
                 var requested = new RazerHidDynamicSensitivity(DynamicSensitivityEnabled,
                     checked((byte)SelectedDynamicSensitivityModeIndex), _dynamicSensitivityCurve?.ToArray());
+                if (requested.CustomCurve is { Length: RazerDynamicSensitivityProtocol.CustomCurvePointCount } requestedCurve)
+                    requestedCurve[0] = RazerDynamicSensitivityProtocol.CurveMinimumRatio;
                 var previousProfile = ReadProfile(settings => settings.Viper.DynamicSensitivity);
                 try
                 {

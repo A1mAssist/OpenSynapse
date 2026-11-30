@@ -69,13 +69,16 @@ public sealed partial class RazerHidDeviceService
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(state);
-        var curve = state.Enabled && state.Mode == RazerDynamicSensitivityProtocol.CustomMode
+        var ratios = state.Enabled && state.Mode == RazerDynamicSensitivityProtocol.CustomMode
             ? state.CustomCurve?.ToArray()
             : null;
+        // Zero input speed has no ratio; the table stores output 0 there.
+        if (ratios is not null) ratios[0] = RazerDynamicSensitivityProtocol.CurveMinimumRatio;
         var desired = state.Enabled && state.Mode == RazerDynamicSensitivityProtocol.CustomMode
-            ? state with { CustomCurve = curve }
+            ? state with { CustomCurve = ratios }
             : state;
         RazerDynamicSensitivityProtocol.Validate(desired);
+        var table = ratios is null ? null : RazerDynamicSensitivityProtocol.ToSensorAccelerations(ratios);
         return RunExclusiveAsync(connection, async token =>
         {
             RequireDynamicSensitivity(connection);
@@ -100,13 +103,13 @@ public sealed partial class RazerHidDeviceService
             await WriteDynamicSensitivityModeCoreAsync(connection, desired.Mode, token).ConfigureAwait(false);
             if (desired.Mode == RazerDynamicSensitivityProtocol.CustomMode)
             {
-                for (var offset = 0; offset < curve!.Length; offset += RazerDynamicSensitivityProtocol.PointsPerPacket)
+                for (var offset = 0; offset < table!.Length; offset += RazerDynamicSensitivityProtocol.PointsPerPacket)
                 {
-                    var count = Math.Min(RazerDynamicSensitivityProtocol.PointsPerPacket, curve.Length - offset);
+                    var count = Math.Min(RazerDynamicSensitivityProtocol.PointsPerPacket, table.Length - offset);
                     await ExecuteWithoutResultAsync(connection,
                         new RazerHidRequest("razer_proximity_sensor_set_acceleration_curve_data",
                             RazerDynamicSensitivityProtocol.CreateSetCurveDataRequest(
-                                MiddlewareTransactionId, offset, curve.AsSpan(offset, count))), token).ConfigureAwait(false);
+                                MiddlewareTransactionId, offset, table.AsSpan(offset, count))), token).ConfigureAwait(false);
                     if (count == RazerDynamicSensitivityProtocol.PointsPerPacket)
                         await Task.Delay(15, token).ConfigureAwait(false);
                 }
@@ -160,16 +163,41 @@ public sealed partial class RazerHidDeviceService
 
         try
         {
-            var curve = new float[RazerDynamicSensitivityProtocol.CustomCurvePointCount];
-            for (var offset = 0; offset < curve.Length; offset += RazerDynamicSensitivityProtocol.PointsPerPacket)
+            var table = new float[RazerDynamicSensitivityProtocol.CustomCurvePointCount];
+            for (var offset = 0; offset < table.Length; offset += RazerDynamicSensitivityProtocol.PointsPerPacket)
             {
-                var count = Math.Min(RazerDynamicSensitivityProtocol.PointsPerPacket, curve.Length - offset);
+                var count = Math.Min(RazerDynamicSensitivityProtocol.PointsPerPacket, table.Length - offset);
                 var request = RazerDynamicSensitivityProtocol.CreateGetCurveDataRequest(MiddlewareTransactionId, offset, count);
                 var response = await ExecuteAsync(connection,
                     new RazerHidRequest("razer_proximity_sensor_get_acceleration_curve_data", request), token).ConfigureAwait(false);
-                RazerDynamicSensitivityProtocol.ParseCurveData(response, request).CopyTo(curve, offset);
+                RazerDynamicSensitivityProtocol.ParseCurveData(response, request).CopyTo(table, offset);
             }
-            return new(enabled, mode, curve);
+            var ratios = RazerDynamicSensitivityProtocol.FromSensorAccelerations(table);
+            if (ratios is null)
+            {
+                WriteDiagnostic(connection.Definition.ProductId,
+                    $"dynamic sensitivity returned an implausible output table; enabled={enabled}, mode={mode}");
+                if (allowPartialCurve && enabled)
+                {
+                    // beta19 and earlier wrote the editor ratio as the output-speed table,
+                    // leaving the pointer at roughly 1 count/ms. Turning the feature off
+                    // restores normal movement without touching the retained curve.
+                    try
+                    {
+                        await WriteDynamicSensitivityEnabledCoreAsync(connection, false, token).ConfigureAwait(false);
+                        enabled = false;
+                        WriteDiagnostic(connection.Definition.ProductId,
+                            "dynamic sensitivity disabled to recover from an implausible retained curve");
+                    }
+                    catch (Exception repairError) when (IsTransientReadbackError(repairError))
+                    {
+                        WriteDiagnostic(connection.Definition.ProductId,
+                            $"dynamic sensitivity recovery write failed: {repairError.GetType().Name}: {repairError.Message}");
+                    }
+                }
+                return new(enabled, mode);
+            }
+            return new(enabled, mode, ratios);
         }
         catch (Exception error) when (allowPartialCurve && (error is Win32Exception or IOException or COMException or
             InvalidOperationException or NotSupportedException or InvalidDataException or TimeoutException))

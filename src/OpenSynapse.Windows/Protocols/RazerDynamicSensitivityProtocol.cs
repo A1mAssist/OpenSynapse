@@ -22,22 +22,51 @@ public static class RazerDynamicSensitivityProtocol
     public const float CurveComparisonTolerance = 1e-4f;
     public const float CurveMinimumRatio = 1.0f;
     public const float CurveMaximumRatio = 1.6f;
+    // The device table is not the ratio drawn by the editor: it holds output speed
+    // in counts/ms for 250 input speeds from 0 to 70 counts/ms. Writing the ratio
+    // itself makes the firmware cap the pointer at roughly 1 count/ms.
+    public const float CurveInputSpeedMaximum = 70f;
+    // beta19 and earlier wrote the editor ratio into the output table; such a table
+    // never reaches a usable speed and can be recognized without guessing.
+    public const float SensorAccelerationMinimumPlausiblePeak = 10f;
+
+    public static float[] ToSensorAccelerations(ReadOnlySpan<float> ratios)
+    {
+        if (ratios.Length != CustomCurvePointCount)
+            throw new ArgumentException("A dynamic sensitivity curve must contain 250 ratios.", nameof(ratios));
+        _ = ValidatedRatio(ratios[0]);
+        var table = new float[CustomCurvePointCount];
+        for (var index = 1; index < table.Length; index++)
+        {
+            table[index] = CurveInputSpeedMaximum * index / (table.Length - 1) * ValidatedRatio(ratios[index]);
+        }
+        return table;
+    }
 
     /// <summary>
-    /// A visual approximation of Synapse's natural curve, measured from its editor
-    /// screenshot (rises from 1.0 to about 1.5 over the first 20 counts/ms, then
-    /// flat). The exact template values are not exposed by the audited bundles;
-    /// this is only a starting point, never written as a built-in mode.
+    /// Converts a stored output-speed table back to the editor's ratio curve.
+    /// Returns null when the table cannot be a real acceleration table (for
+    /// example the 1.0..1.6 ratio values written by beta19 and earlier).
     /// </summary>
-    public static float[] CreateDefaultCurve()
+    public static float[]? FromSensorAccelerations(ReadOnlySpan<float> table)
     {
-        var curve = new float[CustomCurvePointCount];
-        for (var index = 0; index < curve.Length; index++)
+        if (table.Length != CustomCurvePointCount) return null;
+        var peak = 0f;
+        foreach (var value in table)
         {
-            var speed = 70.0 * index / (curve.Length - 1);
-            curve[index] = (float)(CurveMinimumRatio + 0.5 * (1 - Math.Exp(-speed / 5.0)));
+            if (!float.IsFinite(value)) return null;
+            peak = Math.Max(peak, value);
         }
-        return curve;
+        if (peak < SensorAccelerationMinimumPlausiblePeak) return null;
+
+        var ratios = new float[CustomCurvePointCount];
+        ratios[0] = CurveMinimumRatio;
+        for (var index = 1; index < ratios.Length; index++)
+        {
+            var inputSpeed = CurveInputSpeedMaximum * index / (ratios.Length - 1);
+            ratios[index] = Math.Clamp(table[index] / inputSpeed, CurveMinimumRatio, CurveMaximumRatio);
+        }
+        return ratios;
     }
 
     public static byte[] CreateGetStateRequest(byte transactionId) =>
@@ -123,8 +152,9 @@ public static class RazerDynamicSensitivityProtocol
         if (!state.Enabled) return;
         ArgumentOutOfRangeException.ThrowIfGreaterThan(state.Mode, CustomMode);
         if (state.Mode != CustomMode) return;
-        if (state.CustomCurve is not { Count: CustomCurvePointCount } curve || curve.Any(point => !float.IsFinite(point)))
-            throw new ArgumentException("Custom dynamic sensitivity requires exactly 250 finite float32 points.", nameof(state));
+        if (state.CustomCurve is not { Count: CustomCurvePointCount } curve)
+            throw new ArgumentException("Custom dynamic sensitivity requires exactly 250 ratios.", nameof(state));
+        foreach (var ratio in curve) _ = ValidatedRatio(ratio);
     }
 
     public static bool SameDynamicSensitivity(RazerHidDynamicSensitivity expected, RazerHidDynamicSensitivity actual)
@@ -138,7 +168,8 @@ public static class RazerDynamicSensitivityProtocol
             (expected.CustomCurve is { Count: CustomCurvePointCount } expectedCurve &&
              actual.CustomCurve is { Count: CustomCurvePointCount } actualCurve &&
              expectedCurve.All(float.IsFinite) &&
-             expectedCurve.Zip(actualCurve).All(pair =>
+             // The firmware table has no separate ratio at zero input speed.
+             expectedCurve.Skip(1).Zip(actualCurve.Skip(1)).All(pair =>
                  Math.Abs(pair.First - pair.Second) <= CurveComparisonTolerance));
     }
 
@@ -147,6 +178,14 @@ public static class RazerDynamicSensitivityProtocol
         if (pointOffset < 0 || pointOffset >= CustomCurvePointCount ||
             pointCount is < 1 or > PointsPerPacket || pointOffset + pointCount > CustomCurvePointCount)
             throw new ArgumentOutOfRangeException(nameof(pointOffset), "A curve chunk must contain 1..8 points within the 250-point curve.");
+    }
+
+    private static float ValidatedRatio(float ratio)
+    {
+        if (!float.IsFinite(ratio) || ratio < CurveMinimumRatio || ratio > CurveMaximumRatio)
+            throw new ArgumentOutOfRangeException(nameof(ratio),
+                "Dynamic sensitivity ratios must stay between 1.0 and 1.6.");
+        return ratio;
     }
 
     private static ReadOnlySpan<byte> Payload(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request, byte size)

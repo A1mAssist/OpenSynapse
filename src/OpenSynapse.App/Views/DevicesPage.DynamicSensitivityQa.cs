@@ -137,7 +137,9 @@ public sealed partial class DevicesPage
         Check(fixture.Vm.DynamicSensitivityModeOptions.Count == 4, "existing custom curve can be selected");
         fixture.Vm.DynamicSensitivityEnabled = false;
         await ApplyAsync();
-        Check(fixture.Saved.CustomCurve!.SequenceEqual(fixture.Transport.Curve), "disable retains all 250 custom points");
+        Check(fixture.Saved.CustomCurve!.SequenceEqual(
+            RazerDynamicSensitivityProtocol.FromSensorAccelerations(fixture.Transport.Curve)!),
+            "disable retains all 250 custom points");
         fixture.Vm.SelectedDynamicSensitivityModeIndex = 0;
         await ApplyAsync();
         fixture.Vm.DynamicSensitivityEnabled = true;
@@ -146,8 +148,10 @@ public sealed partial class DevicesPage
         await ApplyAsync();
         await fixture.ReloadAsync();
         Check(fixture.Vm.SelectedDynamicSensitivityModeIndex == 3 && fixture.Transport.Enabled &&
-            fixture.Saved.CustomCurve!.SequenceEqual(fixture.Transport.Curve), "custom survives preset switch and reopening");
-        fixture.Saved.CustomCurve = Enumerable.Repeat(99f, 250).ToList();
+            fixture.Saved.CustomCurve!.SequenceEqual(
+                RazerDynamicSensitivityProtocol.FromSensorAccelerations(fixture.Transport.Curve)!),
+            "custom survives preset switch and reopening");
+        fixture.Saved.CustomCurve = Enumerable.Repeat(1.5f, 250).ToList();
         fixture.Transport.FailCurveReads = true;
         await fixture.Vm.ReloadDynamicSensitivityAsync();
         Check(fixture.Vm.CanToggleDynamicSensitivity && fixture.Vm.DynamicSensitivityHint ==
@@ -217,7 +221,7 @@ public sealed partial class DevicesPage
         internal bool Enabled = true, IgnoreNextWrite, FailReads, FailCurveReads;
         internal byte Mode = 2;
         internal int Writes, ModeWrites;
-        internal readonly float[] Curve = Enumerable.Range(0, 250).Select(index => 1f + index / 100f).ToArray();
+        internal readonly float[] Curve = Enumerable.Range(0, 250).Select(index => 70f * index / 249f).ToArray();
 
         public Task<byte[]> QueryAsync(string devicePath, byte transactionId, byte dataSize, byte commandClass,
             byte commandId, ReadOnlyMemory<byte> arguments, TimeSpan deviceWait, CancellationToken cancellationToken,
