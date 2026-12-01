@@ -409,7 +409,12 @@ public sealed partial class RazerApBleHeadsetViewModel : INotifyPropertyChanged,
             {
                 if (_service is not null) Apply(await _service.ReadStateAsync(CancellationToken.None));
             }
-            catch (Exception refreshFailure) { _diagnostic?.Invoke($"ap-ble recovery read failed: {refreshFailure.Message}"); }
+            catch (Exception refreshFailure)
+            {
+                _diagnostic?.Invoke($"ap-ble recovery read failed: {refreshFailure.Message}");
+                _service?.Dispose();
+                _service = null;
+            }
             SetError(exception.Message);
         }
         finally

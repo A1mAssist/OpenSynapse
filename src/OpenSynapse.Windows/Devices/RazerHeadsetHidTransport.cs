@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
@@ -15,28 +14,24 @@ internal interface IRazerHeadsetHidTransport : IAsyncDisposable
 /// 64-byte HID output/input channel for the AudioValkyrie / AudioBillie family.
 /// The caller owns response matching so each protocol can decide which report and
 /// header identify its reply. HID handles are not seekable: never use RandomAccess with
-/// an offset on them; use a write handle with WriteFile or an OVERLAPPED same-handle write.
+/// an offset on them; reads and writes use the same OVERLAPPED handle, as in node-rz-hid.
 /// </summary>
 internal sealed class RazerHeadsetHidTransport : IRazerHeadsetHidTransport
 {
     private const int ReportLength = 64;
     private static readonly TimeSpan ResponseTimeout = TimeSpan.FromSeconds(1);
-    private static readonly ConcurrentDictionary<string, SemaphoreSlim> QueryGates = new(StringComparer.OrdinalIgnoreCase);
     private readonly HeadsetHidReader _reader;
     private readonly SemaphoreSlim _gate;
-    private readonly string _devicePath;
-    private readonly RazerHidHidReportTransport _output = new();
     private readonly Action<string>? _diagnostic;
     private volatile bool _disposed;
 
     internal RazerHeadsetHidTransport(string devicePath, Action<string>? diagnostic = null, int inputReportLength = ReportLength)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(devicePath);
-        _devicePath = devicePath;
-        // Output writes acquire EndpointGate themselves; this gate covers the reply as well.
-        _gate = QueryGates.GetOrAdd(devicePath, static _ => new SemaphoreSlim(1, 1));
+        _gate = RazerFeatureTransport.EndpointGate(devicePath);
         _reader = new HeadsetHidReader(devicePath, Math.Max(inputReportLength, ReportLength));
         _diagnostic = diagnostic;
+        _diagnostic?.Invoke($"Headset HID opened: duplex=overlapped inputLength={Math.Max(inputReportLength, ReportLength)} path={devicePath}");
     }
 
     public async Task<byte[]?> QueryAsync(
@@ -57,10 +52,7 @@ internal sealed class RazerHeadsetHidTransport : IRazerHeadsetHidTransport
             {
             }
 
-            // AudioValkyrie/Billie bundles use hid.write, not HidD_SetOutputReport.
-            // HID handles are not seekable, so a separate write handle is used while the
-            // read loop keeps the original synchronous handle.
-            await _output.SendOutputAsync(_devicePath, report, cancellationToken).ConfigureAwait(false);
+            await _reader.WriteAsync(report, cancellationToken).ConfigureAwait(false);
 
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(ResponseTimeout);

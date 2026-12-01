@@ -156,5 +156,6 @@ public sealed partial class BlackSharkHeadsetViewModel
         OnPropertyChanged(nameof(ThxStatusText));
         OnPropertyChanged(nameof(ThxInstallerVisibility));
         OnPropertyChanged(nameof(CanInstallThx));
+        OnPropertyChanged(nameof(CanEditThx));
     }
 }

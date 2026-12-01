@@ -14,6 +14,8 @@ public partial class App
 {
     private bool TryLaunchHeadsetEqQa()
     {
+        if (TryLaunchBlackSharkReadbackQa()) return true;
+        if (TryLaunchDeviceReadbackQa()) return true;
         if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_HEADSET_EQ_QA") != "1") return false;
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENSSYNAPSE_UI_TEST_INSTANCE")))
             throw new InvalidOperationException("Headset EQ QA requires an isolated instance.");

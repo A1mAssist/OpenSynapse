@@ -61,6 +61,7 @@ public sealed class LeviathanV2XAudioViewModel : INotifyPropertyChanged
     private readonly Func<CancellationToken, Task<bool>>? _saveProfile;
     private bool _isBusy;
     private bool _hasState;
+    private bool _hasEqPreset, _hasEqBands, _hasBass;
     private string _errorText = string.Empty;
     private string _partialReadText = string.Empty;
     private string _operationStatusText = string.Empty;
@@ -125,6 +126,9 @@ public sealed class LeviathanV2XAudioViewModel : INotifyPropertyChanged
             }
 
             OnPropertyChanged(nameof(CanEdit));
+            OnPropertyChanged(nameof(CanEditEqPreset));
+            OnPropertyChanged(nameof(CanEditEqBands));
+            OnPropertyChanged(nameof(CanEditBass));
             OnPropertyChanged(nameof(CanRefresh));
         }
     }
@@ -145,6 +149,9 @@ public sealed class LeviathanV2XAudioViewModel : INotifyPropertyChanged
 
     public bool CanRefresh => !IsBusy;
     public bool CanEdit => !IsBusy && HasState;
+    public bool CanEditEqPreset => CanEdit && _hasEqPreset;
+    public bool CanEditEqBands => CanEdit && _hasEqBands;
+    public bool CanEditBass => CanEdit && _hasBass;
     public string ErrorText { get => _errorText; private set => SetField(ref _errorText, value); }
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorText);
     public string PartialReadText
@@ -174,6 +181,7 @@ public sealed class LeviathanV2XAudioViewModel : INotifyPropertyChanged
 
         try
         {
+            ApplyState(new(null, null, null, null, null, []));
             var state = await _service.ReadStateAsync(cancellationToken);
             ApplyReadResult(state);
             await ApplyPersistedProfileAsync(PowerSourceKind.Unknown, cancellationToken);
@@ -195,6 +203,7 @@ public sealed class LeviathanV2XAudioViewModel : INotifyPropertyChanged
 
     public async Task ApplyEqPresetAsync(CancellationToken cancellationToken = default)
     {
+        if (!CanEditEqPreset) return;
         if (!await RunWriteAsync(
                 () => _service.SetEqPresetAsync(Presets[SelectedEqPresetIndex].Preset, cancellationToken),
                 cancellationToken))
@@ -216,6 +225,7 @@ public sealed class LeviathanV2XAudioViewModel : INotifyPropertyChanged
 
     public async Task ApplyBassAsync(CancellationToken cancellationToken = default)
     {
+        if (!CanEditBass) return;
         var bass = (int)Math.Round(BassLevel);
         if (!await RunWriteAsync(
                 () => _service.SetBassAsync(bass, cancellationToken),
@@ -232,6 +242,7 @@ public sealed class LeviathanV2XAudioViewModel : INotifyPropertyChanged
 
     public async Task ApplyEqBandsAsync(CancellationToken cancellationToken = default)
     {
+        if (!CanEditEqBands) return;
         var bands = EqBands.Select(band => (byte)Math.Round(band.Level)).ToArray();
         if (await RunWriteAsync(() => _service.SetEqBandsAsync(bands, cancellationToken), cancellationToken))
         {
@@ -334,6 +345,9 @@ public sealed class LeviathanV2XAudioViewModel : INotifyPropertyChanged
 
     private void ApplyState(LeviathanV2XAudioState state)
     {
+        _hasEqPreset = state.EqPreset is { } readPreset && Array.Exists(Presets, item => item.Preset == readPreset);
+        _hasEqBands = state.EqBands is { Count: LeviathanV2XProtocol.EqBandCount };
+        _hasBass = state.BassLevel is not null;
         HasState = state.EqPreset is not null ||
             state.EqBands is not null ||
             state.BassLevel is not null ||
@@ -361,17 +375,13 @@ public sealed class LeviathanV2XAudioViewModel : INotifyPropertyChanged
             BassLevel = bass;
         }
 
-        if (state.InputSource is { } source)
-        {
-            _inputSource = source;
-            OnPropertyChanged(nameof(InputSourceText));
-        }
-
-        if (state.IoStatus is { } io)
-        {
-            _audioIo = io;
-            OnPropertyChanged(nameof(AudioIoText));
-        }
+        _inputSource = state.InputSource;
+        _audioIo = state.IoStatus;
+        OnPropertyChanged(nameof(InputSourceText));
+        OnPropertyChanged(nameof(AudioIoText));
+        OnPropertyChanged(nameof(CanEditEqPreset));
+        OnPropertyChanged(nameof(CanEditEqBands));
+        OnPropertyChanged(nameof(CanEditBass));
     }
 
     private async Task<bool> RunWriteAsync(

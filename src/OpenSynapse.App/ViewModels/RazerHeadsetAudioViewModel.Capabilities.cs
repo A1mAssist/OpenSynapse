@@ -464,9 +464,16 @@ public sealed partial class RazerHeadsetAudioViewModel
         _hasMicReverb = false;
         _hasDock = false;
         _hasMicEqBands = false;
+        _gipMicPreset = null;
         _hasCarolPower = false;
         ApplyCarolExternalPower(null);
-        OnPropertyChanged(nameof(MakoXPowerVisibility));
+        ApplyBatteryPercent(null);
+        FirmwareText = ChargingText = SerialText = EditionText = LinkStatusText = "--";
+        DockFirmwareText = DockSerialText = DockEditionText = "--";
+        foreach (var group in new[] { GipAudioControls, GipMicControls, GipPowerControls, GipLightingControls, GipOtherControls })
+            group.Clear();
+        // A failed item never visits ApplyState's success branches to hide its old control.
+        OnPropertyChanged(string.Empty);
     }
 
     private void SetProbeState(RazerHeadsetProbeState state)
@@ -500,5 +507,7 @@ public sealed partial class RazerHeadsetAudioViewModel
         state.Haptics is not null || state.MicReturnSwitch is not null || state.SidetonePercent is not null ||
         state.SerialNumber is not null || state.Edition is not null || state.LinkStatus is not null ||
         state.DockFirmware is not null || state.DockSerialNumber is not null || state.DockEdition is not null ||
-        state.ChromaEffect is not null || state.ChromaBrightness is not null;
+        state.ChromaEffect is not null || state.ChromaBrightness is not null ||
+        state.GipControls is { Count: > 0 } || state.GipMicPreset is not null ||
+        state.CarolPower is not null || state.ExternalPowerStatus is not null;
 }

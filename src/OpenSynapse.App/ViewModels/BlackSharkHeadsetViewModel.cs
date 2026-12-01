@@ -90,7 +90,7 @@ public sealed partial class BlackSharkHeadsetViewModel : INotifyPropertyChanged
         }
     }
 
-    public string SidetoneText => $"{Math.Round(SidetoneLevel)} / 15";
+    public string SidetoneText => _hasSidetone ? $"{Math.Round(SidetoneLevel)} / 15" : "--";
 
     public bool ThxEnabled
     {
@@ -135,7 +135,7 @@ public sealed partial class BlackSharkHeadsetViewModel : INotifyPropertyChanged
         }
     }
 
-    public string GameChatBalanceText => $"{Math.Round(GameChatBalance)} / 20";
+    public string GameChatBalanceText => _hasGameChat ? $"{Math.Round(GameChatBalance)} / 20" : "--";
 
     public bool IsBusy
     {
@@ -144,10 +144,15 @@ public sealed partial class BlackSharkHeadsetViewModel : INotifyPropertyChanged
         {
             if (!SetField(ref _isBusy, value)) return;
             OnPropertyChanged(nameof(CanEdit));
+            NotifyEditAvailability();
         }
     }
 
     public bool CanEdit => !IsBusy;
+    public bool CanEditSidetone => CanEdit && _hasSidetone;
+    public bool CanEditAnc => CanEdit && _hasAnc;
+    public bool CanEditGameChat => CanEdit && _hasGameChat;
+    public bool CanEditThx => CanEdit && _hasThx && !_thxBusy;
     public string ErrorText { get => _errorText; private set => SetField(ref _errorText, value); }
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorText);
     public string OperationStatusText
@@ -204,6 +209,7 @@ public sealed partial class BlackSharkHeadsetViewModel : INotifyPropertyChanged
         }
         catch (Exception exception) when (IsExpectedException(exception))
         {
+            ApplyState(new(null, null, null, null, null, null, null));
             NeedsHardwareRefresh = true;
             ErrorText = exception.Message;
         }
@@ -272,7 +278,7 @@ public sealed partial class BlackSharkHeadsetViewModel : INotifyPropertyChanged
 
     [ProfileSetting("headset.sidetone", DeviceCategory.Headset, powerScoped: true)]
     public Task SetSidetoneAsync(CancellationToken cancellationToken = default) =>
-        RunWriteAsync(async (service, token) =>
+        !CanEditSidetone ? Task.CompletedTask : RunWriteAsync(async (service, token) =>
         {
             var previous = await service.ReadStateAsync(token);
             var desired = (int)Math.Round(SidetoneLevel);
@@ -293,7 +299,7 @@ public sealed partial class BlackSharkHeadsetViewModel : INotifyPropertyChanged
     [ProfileSetting("headset.thx", DeviceCategory.Headset, powerScoped: true)]
     public async Task SetThxAsync(CancellationToken cancellationToken = default)
     {
-        if (!BeginOperation()) return;
+        if (!CanEditThx || !BeginOperation()) return;
         try
         {
             var desired = ThxEnabled;
@@ -328,7 +334,7 @@ public sealed partial class BlackSharkHeadsetViewModel : INotifyPropertyChanged
 
     [ProfileSetting("headset.anc", DeviceCategory.Headset, powerScoped: true)]
     public Task SetAncAsync(CancellationToken cancellationToken = default) =>
-        RunWriteAsync(async (service, token) =>
+        !CanEditAnc ? Task.CompletedTask : RunWriteAsync(async (service, token) =>
         {
             var previous = await service.ReadStateAsync(token);
             var mode = AncModes[SelectedAncModeIndex];
@@ -357,7 +363,7 @@ public sealed partial class BlackSharkHeadsetViewModel : INotifyPropertyChanged
 
     [ProfileSetting("headset.game-chat", DeviceCategory.Headset, powerScoped: true)]
     public Task SetGameChatAsync(CancellationToken cancellationToken = default) =>
-        RunWriteAsync(async (service, token) =>
+        !CanEditGameChat ? Task.CompletedTask : RunWriteAsync(async (service, token) =>
         {
             var previous = await service.ReadStateAsync(token);
             var desired = (int)Math.Round(GameChatBalance);
@@ -416,29 +422,36 @@ public sealed partial class BlackSharkHeadsetViewModel : INotifyPropertyChanged
 
     private void ApplyState(BlackSharkHeadsetState state)
     {
-        if (state.BatteryPercent is byte battery)
-        {
-            _batteryPercent = battery;
-            _hasBattery = true;
-            OnPropertyChanged(nameof(BatteryText));
-        }
+        _batteryPercent = state.BatteryPercent;
+        _charging = state.Charging;
+        _hasBattery = state.BatteryPercent is not null;
+        _hasCharging = state.Charging is not null;
+        _hasSidetone = state.Sidetone is not null;
+        _hasAnc = state.AncMode is not null && state.AncLevel is not null;
+        _hasGameChat = state.GameChatBalance is not null;
+        OnPropertyChanged(nameof(BatteryText));
+        OnPropertyChanged(nameof(BatteryPercent));
+        OnPropertyChanged(nameof(ChargingText));
 
-        if (state.Charging is bool charging)
-        {
-            _charging = charging;
-            _hasCharging = true;
-            OnPropertyChanged(nameof(ChargingText));
-        }
-
-        if (state.Sidetone is byte sidetone) { SidetoneLevel = sidetone; _hasSidetone = true; }
+        if (state.Sidetone is byte sidetone) SidetoneLevel = sidetone;
         if (state.Thx is bool thx) { ThxEnabled = thx; _hasThx = true; }
         if (state.AncMode is BlackSharkAncMode mode)
         {
             SelectedAncModeIndex = Array.IndexOf(AncModes, mode);
-            _hasAnc = true;
         }
         if (state.AncLevel is int ancLevel) AncLevel = ancLevel;
-        if (state.GameChatBalance is int balance) { GameChatBalance = balance; _hasGameChat = true; }
+        if (state.GameChatBalance is int balance) GameChatBalance = balance;
+        OnPropertyChanged(nameof(SidetoneText));
+        OnPropertyChanged(nameof(GameChatBalanceText));
+        NotifyEditAvailability();
+    }
+
+    private void NotifyEditAvailability()
+    {
+        OnPropertyChanged(nameof(CanEditSidetone));
+        OnPropertyChanged(nameof(CanEditAnc));
+        OnPropertyChanged(nameof(CanEditGameChat));
+        OnPropertyChanged(nameof(CanEditThx));
     }
 
     private bool BeginOperation()

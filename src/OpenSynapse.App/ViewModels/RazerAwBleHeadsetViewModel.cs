@@ -49,7 +49,7 @@ public sealed class RazerAwBleHeadsetRowViewModel(RazerBleDevice device)
 
 /// <summary>
 /// Battery and audio controls for the AudioAWKittyBLE headsets. Known Kitty
-/// controls remain available for retry when a read fails.
+/// controls stay visible when a read fails; refresh retries the read before editing.
 /// </summary>
 public sealed partial class RazerAwBleHeadsetViewModel : INotifyPropertyChanged, IAsyncDisposable
 {
@@ -156,8 +156,8 @@ public sealed partial class RazerAwBleHeadsetViewModel : INotifyPropertyChanged,
     public bool CanRefresh => !_disposed && !_isBusy;
     public bool CanEdit => CanRefresh && _service is not null;
     public bool CanApply => CanEdit;
-    public bool CanApplyEqPreset => CanApply && SelectedEqPresetIndex >= 0;
-    public bool CanApplyCustomEq => CanApply && CustomEqBands.Count == RazerAwBleProtocol.CustomEqBandCount;
+    public bool CanApplyEqPreset => CanApply && _hasEqPreset && SelectedEqPresetIndex >= 0;
+    public bool CanApplyCustomEq => CanApplyEqPreset && _hasCustomEq && CustomEqBands.Count == RazerAwBleProtocol.CustomEqBandCount;
 
     public IReadOnlyList<string> EqPresetOptions =>
         EqPresets.Select(preset => AppStrings.Text(preset.Key)).ToArray();
@@ -401,6 +401,12 @@ public sealed partial class RazerAwBleHeadsetViewModel : INotifyPropertyChanged,
 
         _isBusy = true;
         _eqReadback.Invalidate();
+        _batteryPercent = null;
+        _batteryText = "--";
+        _statusText = string.Empty;
+        OnPropertyChanged(nameof(BatteryText));
+        OnPropertyChanged(nameof(BatteryPercent));
+        OnPropertyChanged(nameof(StatusText));
         NotifyBusy();
         OperationStatusText = string.Empty;
         var entered = false;
@@ -470,6 +476,7 @@ public sealed partial class RazerAwBleHeadsetViewModel : INotifyPropertyChanged,
     [ProfileSetting("headset.volume", DeviceCategory.Headset, powerScoped: true)]
     public Task ApplyVolumeAsync(CancellationToken cancellationToken = default) =>
         RunWriteAsync(
+            CanEditVolume,
             service => service.SetVolumeAsync((int)Math.Round(Volume), cancellationToken),
             applied => Volume = applied,
             PersistVolumeAsync,
@@ -479,6 +486,7 @@ public sealed partial class RazerAwBleHeadsetViewModel : INotifyPropertyChanged,
     [ProfileSetting("headset.sidetone", DeviceCategory.Headset, powerScoped: true)]
     public Task ApplySidetoneAsync(CancellationToken cancellationToken = default) =>
         RunWriteAsync(
+            CanEditSidetone,
             service => service.SetSidetoneAsync((int)Math.Round(Sidetone), cancellationToken),
             applied => Sidetone = applied,
             PersistSidetoneAsync,
@@ -488,6 +496,7 @@ public sealed partial class RazerAwBleHeadsetViewModel : INotifyPropertyChanged,
     [ProfileSetting("headset.game-mode", DeviceCategory.Headset, powerScoped: true)]
     public Task ApplyGameModeAsync(CancellationToken cancellationToken = default) =>
         RunWriteAsync(
+            CanEditGameMode,
             service => service.SetGameModeAsync(GameMode, cancellationToken),
             applied => GameMode = applied,
             PersistGameModeAsync,
@@ -500,6 +509,7 @@ public sealed partial class RazerAwBleHeadsetViewModel : INotifyPropertyChanged,
         if (SelectedEqPresetIndex < 0) return Task.CompletedTask;
         var preset = EqPresets[Math.Clamp(SelectedEqPresetIndex, 0, EqPresets.Length - 1)].Value;
         return RunWriteAsync(
+            CanApplyEqPreset,
             service => service.SetEqPresetAsync(preset, cancellationToken),
             applied =>
             {
@@ -517,6 +527,7 @@ public sealed partial class RazerAwBleHeadsetViewModel : INotifyPropertyChanged,
     {
         var minutes = RazerAwBleProtocol.AutoPowerOffMinuteOptions[SelectedAutoPowerOffIndex];
         return RunWriteAsync(
+            CanEditAutoPowerOff,
             service => service.SetAutoPowerOffMinutesAsync(minutes, cancellationToken),
             applied => SelectedAutoPowerOffIndex = Array.IndexOf(
                 RazerAwBleProtocol.AutoPowerOffMinuteOptions, applied),
@@ -528,6 +539,7 @@ public sealed partial class RazerAwBleHeadsetViewModel : INotifyPropertyChanged,
     [ProfileSetting("headset.bass", DeviceCategory.Headset, powerScoped: true)]
     public Task ApplyBassAsync(CancellationToken cancellationToken = default) =>
         RunWriteAsync(
+            CanEditBass,
             service => service.SetBassAsync((int)Math.Round(BassLevel), cancellationToken),
             applied => BassLevel = applied,
             PersistBassAsync,
@@ -537,6 +549,7 @@ public sealed partial class RazerAwBleHeadsetViewModel : INotifyPropertyChanged,
     [ProfileSetting("headset.haptics", DeviceCategory.Headset, powerScoped: true)]
     public Task ApplyHapticsAsync(CancellationToken cancellationToken = default) =>
         RunWriteAsync(
+            CanEditHaptics,
             service => service.SetHapticsAsync((int)Math.Round(HapticsLevel), cancellationToken),
             applied => HapticsLevel = applied,
             PersistHapticsAsync,
@@ -549,6 +562,7 @@ public sealed partial class RazerAwBleHeadsetViewModel : INotifyPropertyChanged,
         var preset = MicEqPresets[
             Math.Clamp(SelectedMicEqPresetIndex, 0, MicEqPresets.Length - 1)].Value;
         return RunWriteAsync(
+            CanApplyMicEq,
             service => service.SetMicEqPresetAsync(preset, cancellationToken),
             applied =>
             {
@@ -613,6 +627,15 @@ public sealed partial class RazerAwBleHeadsetViewModel : INotifyPropertyChanged,
         OnPropertyChanged(nameof(CanApplyEqPreset));
         OnPropertyChanged(nameof(CanApplyCustomEq));
         OnPropertyChanged(nameof(CanApplyChromaEffect));
+        OnPropertyChanged(nameof(CanEditVolume));
+        OnPropertyChanged(nameof(CanEditSidetone));
+        OnPropertyChanged(nameof(CanEditGameMode));
+        OnPropertyChanged(nameof(CanEditAutoPowerOff));
+        OnPropertyChanged(nameof(CanEditChromaBrightness));
+        OnPropertyChanged(nameof(CanEditBass));
+        OnPropertyChanged(nameof(CanEditHaptics));
+        OnPropertyChanged(nameof(CanApplyMicEq));
+        OnPropertyChanged(nameof(CanApplyMicCustomEq));
     }
 
     private static bool IsExpected(Exception exception) =>

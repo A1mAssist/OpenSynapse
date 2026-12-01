@@ -301,6 +301,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
                 RazerKeyboardMacroTriggerResolver.Resolve(buttonId, _connection.ProductId),
             softwareTriggerBinder: SoftwareMacroBinder,
             softwareTriggerClearer: SoftwareMacroClearer,
+            softwareProfiles: () => _getProfile?.Invoke().Profiles.Keys.ToArray() ?? [],
             systemMacros: ActiveSystemMacros);
 
     private IReadOnlyList<OpenSynapse.Core.Macros.MacroDefinition> ActiveSystemMacros()
@@ -356,6 +357,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
     public async Task LoadAsync(CancellationToken cancellationToken = default)
     {
         if (!BeginOperation()) return;
+        ApplyState(new(null, null, null, null, null, null, []));
         try
         {
             var state = await OpenService().ReadStateAsync(cancellationToken);
@@ -405,6 +407,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
     [ProfileSetting("keyboard.game-mode", DeviceCategory.Keyboard)]
     public async Task ApplyGameModeAsync(CancellationToken cancellationToken = default)
     {
+        if (!_hasGameMode) return;
         var previous = _appliedGameMode;
         var desired = GameModeEnabled;
         if (!await RunWriteResultAsync(
@@ -430,6 +433,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
     [ProfileSetting("keyboard.polling-rate", DeviceCategory.Keyboard)]
     public async Task ApplyPollingAsync(CancellationToken cancellationToken = default)
     {
+        if (!_hasPolling) return;
         var previous = _appliedPollingIndex;
         var index = SelectedPollingIndex;
         var rate = PollingRates[index];
@@ -560,6 +564,10 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
 
     private void ApplyState(RazerKeyboardState state)
     {
+        _hasGameMode = state.GameModeEnabled is not null;
+        _hasPolling = state.PollingRate is { } rate && Array.IndexOf(PollingRates, rate) >= 0;
+        OnPropertyChanged(nameof(GameModeVisibility));
+        OnPropertyChanged(nameof(PollingVisibility));
         FirmwareText = state.Firmware?.ToString() ?? "--";
         OnPropertyChanged(nameof(CanCheckFirmwareUpdate));
         _hasFirmware = state.Firmware is not null;
@@ -579,8 +587,6 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
         {
             GameModeEnabled = gameMode;
             _appliedGameMode = gameMode;
-            _hasGameMode = true;
-            OnPropertyChanged(nameof(GameModeVisibility));
         }
 
         if (state.PollingRate is int polling)
@@ -593,8 +599,6 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
                 OnPropertyChanged(nameof(PollingRateText));
             }
 
-            _hasPolling = true;
-            OnPropertyChanged(nameof(PollingVisibility));
         }
     }
 

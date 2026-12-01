@@ -1,6 +1,4 @@
-using System.ComponentModel;
 using System.Runtime.InteropServices;
-using System.Threading.Channels;
 using Microsoft.Win32.SafeHandles;
 using OpenSynapse.Windows.Protocols;
 
@@ -20,23 +18,19 @@ internal interface IRazerMxicHeadsetTransport : IAsyncDisposable
 
 /// <summary>
 /// HID handles are not seekable. Never use RandomAccess with an offset on these handles;
-/// use a write handle with WriteFile or an OVERLAPPED same-handle write.
+/// use the shared OVERLAPPED channel for both interrupt reads and writes.
 /// </summary>
 internal sealed class RazerMxicHeadsetTransport : IRazerMxicHeadsetTransport
 {
     private static readonly TimeSpan ResponseTimeout = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan ControlReportTimeout = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan ControlReportDelay = TimeSpan.FromMilliseconds(5);
-    private readonly SafeFileHandle _handle;
-    private readonly SemaphoreSlim _gate = new(1, 1);
-    private readonly Channel<byte[]> _reports = Channel.CreateUnbounded<byte[]>();
-    private readonly Task _readLoop;
+    private readonly HeadsetHidReader _reader;
+    private readonly SemaphoreSlim _gate;
     private readonly int _inputReportLength;
     private readonly string _devicePath;
-    private readonly RazerHidHidReportTransport _output = new();
     private readonly bool _useControlStatusReport;
-    private uint _readThreadId;
-    private bool _disposed;
+    private volatile bool _disposed;
     private Task? _pendingStatus;
 
     internal RazerMxicHeadsetTransport(
@@ -48,27 +42,8 @@ internal sealed class RazerMxicHeadsetTransport : IRazerMxicHeadsetTransport
         _devicePath = devicePath;
         _inputReportLength = Math.Max(inputReportLength, RazerMxicHeadsetProtocol.ReportLength);
         _useControlStatusReport = useControlStatusReport;
-        var handle = NativeMethods.CreateFile(
-            devicePath,
-            NativeMethods.GenericRead | NativeMethods.GenericWrite,
-            NativeMethods.FileShareRead | NativeMethods.FileShareWrite,
-            IntPtr.Zero,
-            NativeMethods.OpenExisting,
-            0,
-            IntPtr.Zero);
-        if (handle.IsInvalid)
-        {
-            throw new Win32Exception(
-                Marshal.GetLastWin32Error(),
-                "Could not open the MXIC headset HID control channel.");
-        }
-
-        _handle = handle;
-        _readLoop = Task.Factory.StartNew(
-            ReadLoop,
-            CancellationToken.None,
-            TaskCreationOptions.LongRunning,
-            TaskScheduler.Default);
+        _gate = RazerFeatureTransport.EndpointGate(devicePath);
+        _reader = new HeadsetHidReader(devicePath, _inputReportLength);
     }
 
     public async Task SendAsync(byte[] report, CancellationToken cancellationToken)
@@ -90,12 +65,13 @@ internal sealed class RazerMxicHeadsetTransport : IRazerMxicHeadsetTransport
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             ThrowIfStatusPending();
-            while (_reports.Reader.TryRead(out _))
+            while (_reader.Reports.TryRead(out _))
             {
             }
 
-            await SendReportAsync(report, cancellationToken).ConfigureAwait(false);
+            await _reader.WriteAsync(report, cancellationToken).ConfigureAwait(false);
             await Task.Delay(ControlReportDelay, cancellationToken).ConfigureAwait(false);
             return await ReadControlStatusAsync(report[0], cancellationToken).ConfigureAwait(false);
         }
@@ -125,6 +101,7 @@ internal sealed class RazerMxicHeadsetTransport : IRazerMxicHeadsetTransport
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             ThrowIfStatusPending();
             // AudioMxicDevice sends the command again when getInputReport returns a
             // non-OK status. The first status after a wireless wake-up can be transient,
@@ -132,11 +109,11 @@ internal sealed class RazerMxicHeadsetTransport : IRazerMxicHeadsetTransport
             var attempts = expectedHeader is not null && _useControlStatusReport ? 3 : 1;
             for (var attempt = 0; attempt < attempts; attempt++)
             {
-                while (_reports.Reader.TryRead(out _))
+                while (_reader.Reports.TryRead(out _))
                 {
                 }
 
-                await SendReportAsync(report, cancellationToken).ConfigureAwait(false);
+                await _reader.WriteAsync(report, cancellationToken).ConfigureAwait(false);
 
                 if (expectedHeader is null && rawMatches is null)
                 {
@@ -164,9 +141,9 @@ internal sealed class RazerMxicHeadsetTransport : IRazerMxicHeadsetTransport
                 timeout.CancelAfter(ResponseTimeout);
                 try
                 {
-                    while (await _reports.Reader.WaitToReadAsync(timeout.Token).ConfigureAwait(false))
+                    while (await _reader.Reports.WaitToReadAsync(timeout.Token).ConfigureAwait(false))
                     {
-                        while (_reports.Reader.TryRead(out var data))
+                        while (_reader.Reports.TryRead(out var data))
                         {
                             if (rawMatches is not null)
                             {
@@ -200,6 +177,8 @@ internal sealed class RazerMxicHeadsetTransport : IRazerMxicHeadsetTransport
                             }
                         }
                     }
+
+                    throw new IOException("MXIC headset input stream closed.");
                 }
                 catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
                 {
@@ -213,14 +192,6 @@ internal sealed class RazerMxicHeadsetTransport : IRazerMxicHeadsetTransport
         {
             _gate.Release();
         }
-    }
-
-    private async Task SendReportAsync(byte[] report, CancellationToken cancellationToken)
-    {
-        // Synapse's AudioMxicDevice uses hid.write for this family. HID handles are not
-        // seekable, so RandomAccess cannot be used; a separate write handle reaches the
-        // vendor OUT endpoint without disturbing the read loop.
-        await _output.SendOutputAsync(_devicePath, report, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<byte?> ReadControlStatusAsync(
@@ -240,44 +211,35 @@ internal sealed class RazerMxicHeadsetTransport : IRazerMxicHeadsetTransport
         // gate forever and leave the card on its reading state. A separate handle and a
         // bounded wait keep a status read optional, just like AudioMxicDevice treats
         // an empty getInputReport result.
-        var endpointGate = RazerFeatureTransport.EndpointGate(_devicePath);
-        await endpointGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        // The caller holds the endpoint gate across the command, status and payload.
+        RazerFeatureTransport.ThrowIfNativeCallPending(_devicePath);
+        bool succeeded;
         try
         {
-            RazerFeatureTransport.ThrowIfNativeCallPending(_devicePath);
-            bool succeeded;
-            try
-            {
-                succeeded = await CancellableNativeCall.RunAsync(
-                    token =>
-                    {
-                        using var handle = NativeMethods.CreateFile(_devicePath, NativeMethods.GenericRead,
-                            NativeMethods.FileShareRead | NativeMethods.FileShareWrite, IntPtr.Zero,
-                            NativeMethods.OpenExisting, 0, IntPtr.Zero);
-                        token.ThrowIfCancellationRequested();
-                        return !handle.IsInvalid && NativeMethods.HidD_GetInputReport(handle, candidate, candidate.Length);
-                    },
-                    ControlReportTimeout,
-                    cancellationToken, pending =>
-                    {
-                        _pendingStatus = pending;
-                        RazerFeatureTransport.TrackPendingCall(_devicePath, pending);
-                    }).ConfigureAwait(false);
-            }
-            catch (TimeoutException)
-            {
-                ThrowIfStatusPending();
-                return null;
-            }
-
-            // HidD_GetInputReport returns the report id followed by the payload. Synapse
-            // strips the id and uses the next byte as the STATUS_OK/STATUS_FAIL flag.
-            return succeeded && candidate.Length > 1 ? candidate[1] : null;
+            succeeded = await CancellableNativeCall.RunAsync(
+                token =>
+                {
+                    using var handle = NativeMethods.CreateFile(_devicePath, NativeMethods.GenericRead,
+                        NativeMethods.FileShareRead | NativeMethods.FileShareWrite, IntPtr.Zero,
+                        NativeMethods.OpenExisting, 0, IntPtr.Zero);
+                    token.ThrowIfCancellationRequested();
+                    return !handle.IsInvalid && NativeMethods.HidD_GetInputReport(handle, candidate, candidate.Length);
+                },
+                ControlReportTimeout,
+                cancellationToken, pending =>
+                {
+                    _pendingStatus = pending;
+                    RazerFeatureTransport.TrackPendingCall(_devicePath, pending);
+                }).ConfigureAwait(false);
         }
-        finally
+        catch (TimeoutException)
         {
-            endpointGate.Release();
+            ThrowIfStatusPending();
+            return null;
         }
+
+        // HidD_GetInputReport includes the report id before the status byte.
+        return succeeded && candidate.Length > 1 ? candidate[1] : null;
     }
 
     private void ThrowIfStatusPending()
@@ -286,84 +248,15 @@ internal sealed class RazerMxicHeadsetTransport : IRazerMxicHeadsetTransport
             throw new IOException("MXIC session cannot be reused after an unfinished status call.");
     }
 
-    private void ReadLoop()
+    public ValueTask DisposeAsync()
     {
-        _readThreadId = CancellableNativeCall.CurrentThreadId;
-        var buffer = new byte[_inputReportLength];
-        Exception? failure = null;
-        try
-        {
-            while (!_disposed)
-            {
-                if (!NativeMethods.ReadFile(
-                        _handle,
-                        buffer,
-                        (uint)buffer.Length,
-                        out var read,
-                        IntPtr.Zero))
-                {
-                    if (_disposed)
-                    {
-                        break;
-                    }
-
-                    throw new Win32Exception(
-                        Marshal.GetLastWin32Error(),
-                        "MXIC headset input report read failed.");
-                }
-                if (read == 0)
-                {
-                    if (_disposed) break;
-                    throw new IOException("The MXIC headset input channel closed before a response arrived.");
-                }
-
-                // The next ReadFile overwrites this buffer, so hand the consumer a copy.
-                _reports.Writer.TryWrite(buffer[..(int)read].ToArray());
-            }
-        }
-        catch (Exception) when (_disposed)
-        {
-        }
-        catch (Win32Exception exception)
-        {
-            failure = new IOException(
-                $"MXIC headset input failed (Win32 {exception.NativeErrorCode}): {exception.Message}", exception);
-        }
-        catch (IOException exception) { failure = exception; }
-        finally
-        {
-            _readThreadId = 0;
-            _handle.Dispose();
-            _reports.Writer.TryComplete(failure);
-        }
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        if (_disposed)
-        {
-            return;
-        }
-
         _disposed = true;
-        _reports.Writer.TryComplete();
-        // A ReadFile parked on a silent device only returns when its handle closes, and
-        // closing it under a live call can leave the request in the driver. Cancel first.
-        CancellableNativeCall.CancelSynchronousIo(Interlocked.Exchange(ref _readThreadId, 0));
-
-        try
-        {
-            await _readLoop.WaitAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (exception is TimeoutException or OperationCanceledException)
-        {
-        }
+        return _reader.DisposeAsync();
     }
 
     private static class NativeMethods
     {
         internal const uint GenericRead = 0x80000000;
-        internal const uint GenericWrite = 0x40000000;
         internal const uint FileShareRead = 0x00000001;
         internal const uint FileShareWrite = 0x00000002;
         internal const uint OpenExisting = 3;
@@ -384,14 +277,5 @@ internal sealed class RazerMxicHeadsetTransport : IRazerMxicHeadsetTransport
             SafeFileHandle handle,
             byte[] reportBuffer,
             int reportBufferLength);
-
-        [DllImport("kernel32.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        internal static extern bool ReadFile(
-            SafeFileHandle handle,
-            byte[] buffer,
-            uint bytesToRead,
-            out uint bytesRead,
-            IntPtr overlapped);
     }
 }

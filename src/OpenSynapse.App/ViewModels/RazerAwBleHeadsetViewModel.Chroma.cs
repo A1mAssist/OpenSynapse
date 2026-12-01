@@ -25,7 +25,7 @@ public sealed partial class RazerAwBleHeadsetViewModel
 
     public IReadOnlyList<string> ChromaEffectOptions =>
         ChromaEffects.Select(effect => AppStrings.Text(effect.Key)).ToArray();
-    public bool CanApplyChromaEffect => CanApply && SelectedChromaEffectIndex >= 0;
+    public bool CanApplyChromaEffect => CanApply && _hasChromaEffect && SelectedChromaEffectIndex >= 0;
 
     public int SelectedChromaEffectIndex
     {
@@ -83,6 +83,7 @@ public sealed partial class RazerAwBleHeadsetViewModel
     [ProfileSetting("headset.chroma-brightness", DeviceCategory.Headset, powerScoped: true)]
     public Task ApplyChromaBrightnessAsync(CancellationToken cancellationToken = default) =>
         RunWriteAsync(
+            CanEditChromaBrightness,
             service => service.SetChromaBrightnessAsync(
                 (int)Math.Round(ChromaBrightness), cancellationToken),
             applied => ChromaBrightness = applied,
@@ -97,6 +98,7 @@ public sealed partial class RazerAwBleHeadsetViewModel
         var effect = ChromaEffects[
             Math.Clamp(SelectedChromaEffectIndex, 0, ChromaEffects.Length - 1)].Value;
         return RunWriteAsync(
+            CanApplyChromaEffect,
             service => service.SetChromaEffectAsync(
                 effect,
                 ToRgb(ChromaPrimaryColor),

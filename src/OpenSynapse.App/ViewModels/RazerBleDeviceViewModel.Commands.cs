@@ -153,6 +153,7 @@ public sealed partial class RazerBleDeviceViewModel
                         IsNaga ? new RazerNagaMappingActionCatalog(_device.ProductId) : null,
                     softwareTriggerBinder: _softwareMacroBinder,
                     softwareTriggerClearer: _softwareMacroClearer,
+                    softwareProfiles: () => _getProfile?.Invoke().Profiles.Keys.ToArray() ?? [],
                     systemMacros: _systemMacros,
                     softwareTriggerResolver: buttonId => _service.IsKeyboard
                         ? RazerKeyboardMacroTriggerResolver.Resolve(buttonId, RazerProductAliases.Canonical(_device.ProductId))

@@ -15,6 +15,7 @@ public sealed partial class RazerAwBleHeadsetViewModel
             .ToArray();
         var enabled = CustomEqEnabled;
         return RunWriteAsync(
+            CanApplyCustomEq,
             service => CreateCustomEqSnapshotAsync(service, levels, enabled, cancellationToken),
             applied =>
             {
@@ -36,6 +37,7 @@ public sealed partial class RazerAwBleHeadsetViewModel
             .ToArray();
         var enabled = MicCustomEqEnabled;
         return RunWriteAsync(
+            CanApplyMicCustomEq,
             service => CreateMicCustomEqSnapshotAsync(service, levels, enabled, cancellationToken),
             applied =>
             {

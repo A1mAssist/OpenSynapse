@@ -103,13 +103,14 @@ public sealed partial class RazerAwBleHeadsetViewModel
     }
 
     private async Task RunWriteAsync<T>(
+        bool canApply,
         Func<RazerAwBleHeadsetService, Task<T>> write,
         Action<T> apply,
         Func<T, CancellationToken, Task<bool>>? persist = null,
         Func<CancellationToken, Task<T>>? readPrevious = null,
         Func<T, CancellationToken, Task>? restorePrevious = null)
     {
-        if (_disposed || _service is null || _isBusy)
+        if (!canApply || _disposed || _service is null || _isBusy)
         {
             return;
         }
@@ -170,6 +171,12 @@ public sealed partial class RazerAwBleHeadsetViewModel
         }
         finally
         {
+            if (entered && ((!hasPrevious && !writeAttempted) || recoveryError is not null))
+            {
+                _service?.Dispose();
+                _service = null;
+                HideControls();
+            }
             if (entered) _sessionGate.Release();
             _isBusy = false;
             NotifyBusy();
