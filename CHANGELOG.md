@@ -8,6 +8,8 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ### Added
 
+- **Software profile shortcuts**: bind supported device buttons to a named software profile, including switching between macro and everyday profiles.
+- **Macro preview**: show compact, spaced input blocks with separate press, release and delay indicators.
 - **Taskbar battery appearance**: customize the font, display size, text color and icon/charging color in Settings, with a live preview, automatic saving and a reset to defaults.
 - **Peripheral mapping defaults**: restore native button assignments for the current page, layer and device profile. Corresponding software triggers are removed while macro definitions and other layers remain intact; failures restore the previous assignments.
 - **Profile library**: browse device-setting summaries before activating a profile, create from the current profile or a blank one, and manage application-switching rules in a dedicated tab. Export one profile or back up the whole library; ordinary imports append profiles, while whole-library restore creates a recovery backup first.
@@ -25,6 +27,10 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ### Fixed
 
+- **Tartarus Pro numbered-key mappings**: connect keys 1–20 through device-scoped analog report 6, with driver-mode readback, duplicate-input suppression and recovery. Hardware confirmation is pending.
+- **Surface calibration**: restore the required sampling input and device-mode lifecycle, including cancellation and cleanup.
+- **Headset readback**: preserve available settings through transient failures and repair shared HID transport cancellation and recovery.
+- **Device navigation**: avoid switching to the wrong device settings page and keep empty-device navigation responsive.
 - **Pairing action placement**: "Pair new device" now appears only when the wireless receiver itself is selected, instead of on the Blade and every other device page.
 - **Fan curve persistence**: save the curve before the hardware write, so a transient EC failure cannot discard it; load the stored curve as soon as the Blade model is detected instead of waiting for telemetry.
 - **Rule editor crash**: opening Add Rule or selecting a device no longer crashes on systems where `user32.dll` has no unsuffixed `GetWindowTextLength` export.
