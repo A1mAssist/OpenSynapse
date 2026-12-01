@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="6 6 52 52" fill="none">
+  <title>OpenSynapse</title>
+  <circle cx="32" cy="32" r="24" fill="#44D62C" />
+
+  <path
+    d="M32 32H46.5M32 32L24.75 44.56M32 32L24.75 19.44"
+    stroke="#111111"
+    stroke-width="3"
+    stroke-linecap="round" />
+
+  <circle cx="32" cy="32" r="7.9" stroke="#111111" stroke-width="3.6" />
+  <circle cx="46.5" cy="32" r="3.25" fill="#111111" />
+  <circle cx="24.75" cy="44.56" r="3.25" fill="#111111" />
+  <circle cx="24.75" cy="19.44" r="3.25" fill="#111111" />
+  <circle cx="32" cy="32" r="4.6" fill="#111111" />
+</svg>

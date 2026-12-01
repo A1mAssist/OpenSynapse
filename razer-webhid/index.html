@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta
+      name="description"
+      content="OpenSynapse 的纯 WebHID 雷蛇鼠标键盘控制台，浏览器直连，无本地进程。"
+    />
+    <title>OpenSynapse · Razer WebHID</title>
+    <link rel="icon" href="./OpenSynapseLogo.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">
+          <img class="brand-logo" src="./OpenSynapseLogo.svg" alt="" width="32" height="32" />
+          <div class="brand-copy">
+            <h1>OpenSynapse</h1>
+            <p>Razer WebHID · Local Device Control</p>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <span id="supportBadge" class="badge">检查中</span>
+          <button id="refreshBtn" class="btn ghost" type="button">刷新已授权</button>
+          <button id="connectBtn" class="btn primary" type="button">连接设备</button>
+        </div>
+      </header>
+
+      <div id="browserWarning" class="banner hidden"></div>
+
+      <main class="layout">
+        <aside class="sidebar">
+          <div class="sidebar-head">
+            <span>设备通道</span>
+            <span id="deviceCount" class="count">0</span>
+          </div>
+          <div id="deviceList" class="device-list">
+            <div class="device-empty">还没有设备。点击「连接设备」并在浏览器弹窗里选择雷蛇设备。</div>
+          </div>
+          <div class="sidebar-note">
+            <span class="note-label">接口提示</span>
+            <p>同一台设备可能有多个 HID 接口。控制接口打不开时，重新连接并选择另一个接口。</p>
+          </div>
+        </aside>
+
+        <section class="workspace">
+          <div id="emptyState" class="empty-state">
+            <div class="empty-art" aria-hidden="true">
+              <div class="logo-orbit">
+                <img src="./OpenSynapseLogo.svg" alt="" width="148" height="148" />
+              </div>
+              <p class="art-caption">WebHID / Mouse + Keyboard</p>
+            </div>
+            <div class="empty-copy">
+              <p class="kicker">WebHID / 待接入</p>
+              <h2>接上你的雷蛇设备</h2>
+              <p class="empty-lead">
+                鼠标和键盘直接在浏览器里读取、写入。无需安装软件，也没有本地服务在后台运行。
+              </p>
+              <div class="empty-actions">
+                <button id="emptyConnectBtn" class="btn primary" type="button">选择设备</button>
+                <span class="empty-hint">Chrome / Edge · HTTPS 或 localhost</span>
+              </div>
+              <dl class="empty-specs">
+                <div>
+                  <dt>传输</dt>
+                  <dd>USB HID</dd>
+                </div>
+                <div>
+                  <dt>权限</dt>
+                  <dd>逐台授权</dd>
+                </div>
+                <div>
+                  <dt>数据</dt>
+                  <dd>留在本页</dd>
+                </div>
+              </dl>
+            </div>
+          </div>
+
+          <div id="deviceView" class="device-view hidden">
+            <header class="device-head">
+              <div class="device-identity">
+                <div id="deviceThumb" class="device-thumb device-thumb-lg" aria-hidden="true">?</div>
+                <div class="device-id">
+                  <p class="kicker">已连接 / HID</p>
+                  <h2 id="deviceName">Razer device</h2>
+                  <p id="deviceMeta" class="device-meta"></p>
+                </div>
+              </div>
+              <div class="device-head-actions">
+                <span id="deviceCategory" class="tag">mouse</span>
+                <button id="diagnoseBtn" class="btn ghost small" type="button">诊断</button>
+              </div>
+            </header>
+
+            <div id="deviceError" class="banner hidden"></div>
+
+            <dl class="spec-strip">
+              <div class="spec">
+                <dt>固件</dt>
+                <dd id="infoFirmware">--</dd>
+              </div>
+              <div class="spec">
+                <dt>序列号</dt>
+                <dd id="infoSerial">--</dd>
+              </div>
+              <div class="spec">
+                <dt>电量</dt>
+                <dd id="infoBattery">--</dd>
+              </div>
+              <div class="spec">
+                <dt>Transaction</dt>
+                <dd id="infoTransaction">--</dd>
+              </div>
+              <div class="spec">
+                <dt>灯光区域</dt>
+                <dd id="infoZone">--</dd>
+              </div>
+              <div class="spec">
+                <dt>HID 接口</dt>
+                <dd id="infoInterface">--</dd>
+              </div>
+            </dl>
+
+            <div class="console">
+              <div class="console-main">
+                <section id="dpiCard" class="module dpi-module">
+                  <div class="module-head">
+                    <div class="module-title">
+                      <span class="module-index">01</span>
+                      <div>
+                        <h3>DPI</h3>
+                        <p>读取当前倍率，写入后自动读回。</p>
+                      </div>
+                    </div>
+                    <div class="preset-row">
+                      <button class="chip" data-dpi="400" type="button">400</button>
+                      <button class="chip" data-dpi="800" type="button">800</button>
+                      <button class="chip" data-dpi="1600" type="button">1600</button>
+                      <button class="chip" data-dpi="3200" type="button">3200</button>
+                    </div>
+                  </div>
+
+                  <div class="dpi-stage">
+                    <div class="dpi-stage-meta">
+                      <span>灵敏度</span>
+                      <span>X / Y</span>
+                    </div>
+                    <div class="dpi-readout" aria-hidden="true">
+                      <span id="dpiXReadout">800</span>
+                      <span class="dpi-cross">×</span>
+                      <span id="dpiYReadout">800</span>
+                    </div>
+                    <div class="dpi-scale" aria-hidden="true"></div>
+                  </div>
+
+                  <div class="field-row dpi-fields">
+                    <label>
+                      <span>X 轴</span>
+                      <input id="dpiX" type="number" min="100" max="45000" step="50" value="800" />
+                    </label>
+                    <label>
+                      <span>Y 轴</span>
+                      <input id="dpiY" type="number" min="100" max="45000" step="50" value="800" />
+                    </label>
+                  </div>
+                  <div class="button-row">
+                    <button id="dpiReadBtn" class="btn ghost" type="button">读取</button>
+                    <button id="dpiApplyBtn" class="btn primary" type="button">写入</button>
+                  </div>
+                </section>
+
+                <div class="module-row">
+                  <section id="pollingCard" class="module">
+                    <div class="module-head">
+                      <div class="module-title">
+                        <span class="module-index">02</span>
+                        <div>
+                          <h3>轮询率</h3>
+                          <p>标准与 HyperPolling 自动回退。</p>
+                        </div>
+                      </div>
+                    </div>
+                    <label class="field">
+                      <span>频率</span>
+                      <select id="pollingRate">
+                        <option value="125">125 Hz</option>
+                        <option value="250">250 Hz</option>
+                        <option value="500">500 Hz</option>
+                        <option value="1000" selected>1000 Hz</option>
+                        <option value="2000">2000 Hz</option>
+                        <option value="4000">4000 Hz</option>
+                        <option value="8000">8000 Hz</option>
+                      </select>
+                    </label>
+                    <div class="button-row">
+                      <button id="pollingReadBtn" class="btn ghost" type="button">读取</button>
+                      <button id="pollingApplyBtn" class="btn primary" type="button">写入</button>
+                    </div>
+                  </section>
+                </div>
+
+                <section id="lightingCard" class="module">
+                  <div class="module-head">
+                    <div class="module-title">
+                      <span class="module-index">03</span>
+                      <div>
+                        <h3>灯光</h3>
+                        <p>经典 03 类灯光。键盘矩阵灯效按型号扩展。</p>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="field-row">
+                    <label>
+                      <span>区域</span>
+                      <select id="lightingZone">
+                        <option value="5">Backlight (0x05)</option>
+                        <option value="4">Logo (0x04)</option>
+                        <option value="1">Scroll wheel (0x01)</option>
+                        <option value="0">All / default (0x00)</option>
+                      </select>
+                    </label>
+                    <label>
+                      <span>效果</span>
+                      <select id="lightingEffect">
+                        <option value="static">Static</option>
+                        <option value="spectrum">Spectrum</option>
+                        <option value="breathing">Breathing</option>
+                        <option value="off">Off</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div class="field-row light-fields">
+                    <label>
+                      <span>颜色</span>
+                      <input id="lightingColor" type="color" value="#44d62c" />
+                    </label>
+                    <label>
+                      <span>亮度 <output id="lightingBrightnessValue">204</output></span>
+                      <input id="lightingBrightness" type="range" min="0" max="255" value="204" />
+                    </label>
+                  </div>
+                  <div class="light-bar" aria-hidden="true">
+                    <span class="light-bar-label">颜色预览</span>
+                    <span id="lightPreview" class="light-preview"></span>
+                  </div>
+                  <div class="button-row">
+                    <button id="lightingReadBtn" class="btn ghost" type="button">读取</button>
+                    <button id="lightingApplyBtn" class="btn primary" type="button">写入</button>
+                  </div>
+                </section>
+
+                <section id="keyboardCard" class="module hidden">
+                  <div class="module-head">
+                    <div class="module-title">
+                      <span class="module-index">04</span>
+                      <div>
+                        <h3>键盘</h3>
+                        <p>固件、轮询率、亮度与静态灯色已开放。</p>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="notice">
+                    按键重映射需要按型号的键位表和板载配置布局，不能在未验证的情况下盲写。
+                    映射模块会按设备逐台加入。
+                  </div>
+                </section>
+              </div>
+
+              <aside class="console-side">
+                <section id="profileCard" class="module">
+                  <div class="module-head">
+                    <div class="module-title">
+                      <div>
+                        <h3>本地配置</h3>
+                        <p>保存在这个浏览器的 localStorage，不上传。</p>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="button-stack">
+                    <button id="saveProfileBtn" class="btn ghost" type="button">保存当前</button>
+                    <button id="applyProfileBtn" class="btn" type="button">应用已保存</button>
+                  </div>
+                </section>
+
+                <section id="driverCard" class="module">
+                  <div class="module-head">
+                    <div class="module-title">
+                      <div>
+                        <h3>驱动模式</h3>
+                        <p>部分设备需要进入驱动模式才会响应控制命令。</p>
+                      </div>
+                    </div>
+                  </div>
+                  <label class="switch-row">
+                    <input id="driverMode" type="checkbox" />
+                    <span>进入驱动模式</span>
+                  </label>
+                  <div class="notice warning">
+                    关闭页面前建议手动恢复普通模式；浏览器不保证页面关闭时还能完成 HID 写入。
+                  </div>
+                  <div class="button-row">
+                    <button id="driverRestoreBtn" class="btn ghost" type="button">恢复普通模式</button>
+                  </div>
+                </section>
+
+                <section class="module log-card">
+                  <div class="module-head">
+                    <div class="module-title">
+                      <div>
+                        <h3>HID 报文</h3>
+                        <p>只记录本页收发，不发送到服务器。</p>
+                      </div>
+                    </div>
+                    <button id="clearLogBtn" class="btn ghost small" type="button">清空</button>
+                  </div>
+                  <div id="logList" class="log-list">
+                    <div class="log-empty">连接设备后显示读写报文。</div>
+                  </div>
+                </section>
+              </aside>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

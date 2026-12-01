@@ -1,0 +1,170 @@
+{
+  "599": {
+    "name": "Razer Huntsman Mini",
+    "category": "keyboard",
+    "transactions": [31, 159, 255]
+  },
+  "617": {
+    "name": "Razer Huntsman Mini Japan",
+    "category": "keyboard",
+    "transactions": [31, 159, 255]
+  },
+  "688": {
+    "name": "Razer Huntsman V3 Pro Mini",
+    "category": "keyboard",
+    "transactions": [31, 159, 255]
+  },
+  "719": {
+    "name": "Razer Huntsman V3 Pro 8KHz",
+    "category": "keyboard",
+    "transactions": [31, 159, 255]
+  },
+  "720": {
+    "name": "Razer Huntsman V3 Pro TKL 8KHz",
+    "category": "keyboard",
+    "transactions": [31, 159, 255]
+  },
+  "721": {
+    "name": "Razer Huntsman V3 Pro Mini 8KHz",
+    "category": "keyboard",
+    "transactions": [31, 159, 255]
+  },
+  "728": {
+    "name": "Razer Huntsman Signature Edition",
+    "category": "keyboard",
+    "transactions": [31, 159, 255]
+  },
+  "740": {
+    "name": "Razer Huntsman V3 HE Magnetic Mini 65% 8KHz",
+    "category": "keyboard",
+    "transactions": [31, 159, 255]
+  },
+  "741": {
+    "name": "Razer Huntsman V3 Tenkeyless 8KHz",
+    "category": "keyboard",
+    "transactions": [31, 159, 255]
+  },
+  "742": {
+    "name": "Razer Huntsman V3 Pro Low-profile Tenkeyless 8KHz",
+    "category": "keyboard",
+    "transactions": [31, 159, 255]
+  },
+  "746": {
+    "name": "Razer Huntsman V3 HE Magnetic TKL 8KHz",
+    "category": "keyboard",
+    "transactions": [31, 159, 255]
+  },
+  "229": {
+    "name": "Razer Viper V4 Pro (Wired)",
+    "category": "mouse",
+    "transactions": [31, 255]
+  },
+  "230": {
+    "name": "Razer Viper V4 Pro (Wireless)",
+    "category": "mouse",
+    "transactions": [31, 255],
+    "coverId": 229
+  },
+  "239": {
+    "name": "Razer DeathAdder V4 Pro Carbon Fiber Edition (Wired)",
+    "category": "mouse",
+    "transactions": [31, 255]
+  },
+  "240": {
+    "name": "Razer DeathAdder V4 Pro Carbon Fiber Edition (Wireless)",
+    "category": "mouse",
+    "transactions": [31, 255],
+    "coverId": 239
+  },
+  "190": {
+    "name": "Razer DeathAdder V4 Pro (Wired)",
+    "category": "mouse",
+    "transactions": [31, 255]
+  },
+  "191": {
+    "name": "Razer DeathAdder V4 Pro (Wireless)",
+    "category": "mouse",
+    "transactions": [31, 255],
+    "coverId": 190
+  },
+  "45063": {
+    "name": "Razer DeathAdder V4 HyperSpeed",
+    "category": "mouse",
+    "transactions": [31, 255]
+  },
+  "45061": {
+    "name": "Razer Viper V4 HyperSpeed",
+    "category": "mouse",
+    "transactions": [31, 255]
+  },
+  "747": {
+    "name": "Razer Tartarus V2 Pro",
+    "category": "keyboard",
+    "transactions": [31, 159, 255]
+  },
+  "736": {
+    "name": "Razer Blade 16",
+    "category": "system",
+    "transactions": [31, 255],
+    "notes": "Blade system control is not implemented in the browser build."
+  },
+  "737": {
+    "name": "Razer Blade 18",
+    "category": "system",
+    "transactions": [31, 255],
+    "notes": "Blade system control is not implemented in the browser build."
+  },
+  "197": {
+    "name": "Razer DeathAdder V3 HyperSpeed (Wireless)",
+    "category": "mouse",
+    "transactions": [31, 255],
+    "coverId": 196
+  },
+  "183": {
+    "name": "Razer DeathAdder V3 Pro (Wireless)",
+    "category": "mouse",
+    "transactions": [31, 255],
+    "coverId": 182
+  },
+  "178": {
+    "name": "Razer DeathAdder V3",
+    "category": "mouse",
+    "transactions": [31, 255]
+  },
+  "153": {
+    "name": "Razer Basilisk V3",
+    "category": "mouse",
+    "transactions": [31, 255]
+  },
+  "170": {
+    "name": "Razer Basilisk V3 Pro (Wired)",
+    "category": "mouse",
+    "transactions": [31, 255]
+  },
+  "165": {
+    "name": "Razer Viper V2 Pro (Wired)",
+    "category": "mouse",
+    "transactions": [31, 255]
+  },
+  "132": {
+    "name": "Razer DeathAdder V2",
+    "category": "mouse",
+    "transactions": [255, 31]
+  },
+  "138": {
+    "name": "Razer Viper Mini",
+    "category": "mouse",
+    "transactions": [255, 31]
+  },
+  "192": {
+    "name": "Razer Viper V3 Pro (Wired)",
+    "category": "mouse",
+    "transactions": [31, 255]
+  },
+  "193": {
+    "name": "Razer Viper V3 Pro (Wireless)",
+    "category": "mouse",
+    "transactions": [31, 255],
+    "coverId": 192
+  }
+}
