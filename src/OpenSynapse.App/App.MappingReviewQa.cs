@@ -19,6 +19,7 @@ public partial class App
 
     private bool TryLaunchMappingReviewQa()
     {
+        if (TryLaunchMouseHostMappingQa()) return true;
         if (!ushort.TryParse(Environment.GetEnvironmentVariable("OPENSSYNAPSE_MAPPING_REVIEW_QA_PID"),
             System.Globalization.NumberStyles.HexNumber, null, out var productId)) return false;
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENSSYNAPSE_UI_TEST_INSTANCE")))

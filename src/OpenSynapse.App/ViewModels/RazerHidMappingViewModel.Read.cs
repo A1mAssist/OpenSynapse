@@ -198,32 +198,9 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             }
             if (ids.Length == 0)
             {
-                if (RazerNagaSideButtons.TryGetMappingButtonIds(_productId, out var nagaIds))
-                {
-                    ids = nagaIds.ToArray();
-                }
-            }
-            if (ids.Length == 0)
-            {
                 // Razer's UI keeps these ids in the product bundle when the firmware returns no button list.
-                var visual = await _assetService.GetAsync(
-                        _productId, _deviceKind, cancellationToken: cancellationToken)
+                ids = await _assetService.GetFallbackButtonIdsAsync(_productId, _deviceKind, cancellationToken)
                     .ConfigureAwait(true);
-                var analogIds = AnalogKeyboardLayouts.TryGet(_productId, out var analogLayout)
-                    ? analogLayout.Keys
-                        .Select(key => key.KeyId)
-                        .Distinct()
-                        .Order()
-                        .ToArray()
-                    : null;
-                var keyboardIds = visual.Keyboard is { } keyboard
-                    ? keyboard.ButtonIdsByKeyName.Values
-                        .Distinct()
-                        .Order()
-                        .ToArray()
-                    : analogIds;
-                var mouseIds = visual.Mouse?.ButtonNames?.Keys.Order().ToArray();
-                ids = _deviceKind == RazerMappingDeviceKind.Keyboard ? keyboardIds ?? mouseIds ?? [] : mouseIds ?? keyboardIds ?? [];
             }
 
             // Media keys must survive incomplete firmware lists and analog-layout fallbacks.

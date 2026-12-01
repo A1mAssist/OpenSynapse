@@ -259,6 +259,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         RazerHid.KeypadMacroTransactionFactory = Macros.BeginKeypadMacroTransactionAsync;
         RazerHid.MigrateKeypadMacroTriggersAsync = Macros.MigrateKeypadMacroTriggersAsync;
         RazerHid.MouseHostInputHandler = Macros.TryHandleDeviceMacroInput;
+        RazerHid.MousePrivateReaderCompletion = Macros.GetPrivateKeyReaderCompletionAsync;
         Macros.SetMousePrivateInputHandler(RazerHid.TryHandleMousePrivateInput);
         if (razerHidDeviceService is not null)
         {

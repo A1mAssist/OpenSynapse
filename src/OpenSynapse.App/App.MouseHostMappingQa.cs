@@ -1,0 +1,163 @@
+#if DEBUG
+using System.Collections.Concurrent;
+using System.Threading.Channels;
+using OpenSynapse.App.ViewModels;
+using OpenSynapse.Core.Devices;
+using OpenSynapse.Core.Macros;
+using OpenSynapse.Windows.Devices;
+using OpenSynapse.Windows.Input;
+
+namespace OpenSynapse.App;
+
+public partial class App
+{
+    private bool TryLaunchMouseHostMappingQa()
+    {
+        if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_MOUSE_HOST_QA_RESULT") is not { Length: > 0 } output)
+            return false;
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENSSYNAPSE_UI_TEST_INSTANCE")))
+            throw new InvalidOperationException("Mouse host mapping QA requires an isolated instance.");
+        Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().TryEnqueue(async () =>
+        {
+            try
+            {
+                await VerifyMouseHostMappingInputsAsync();
+                await File.WriteAllTextAsync(output, "PASS shared button fallback; Basilisk/Viper/Naga private-key identities; missing/denied/wrong-device input; concurrent reader reuse; request cancellation; report dispatch; disconnect/reconnect; stopped channel rejects takeover");
+            }
+            catch (Exception exception) { await File.WriteAllTextAsync(output, "FAIL " + exception); }
+            finally { Exit(); }
+        });
+        return true;
+    }
+
+    private static async Task VerifyMouseHostMappingInputsAsync()
+    {
+        static void Require(bool condition, string message)
+        {
+            if (!condition) throw new InvalidOperationException(message);
+        }
+
+        byte[] buttonIds = [1, 2, 3, 4, 5, 9, 10, 0x0F, 0x34, 0x35, 0x60, 0x6A];
+        var visual = new RazerMappingVisual(new(new Uri("file:///mouse-qa.png"), 900, 1024,
+            new Dictionary<byte, RazerMappingPoint>())
+        { ButtonNames = buttonIds.Reverse().ToDictionary(id => id, id => $"Button {id}") }, null, null);
+        foreach (var productId in new ushort[] { 0x0099, 0x00AA, 0x00CB, 0x00CC, 0x00CD, 0x00D6 })
+        {
+            Require(RazerMappingAssetService.GetFallbackButtonIds(productId, RazerMappingDeviceKind.Mouse, visual)
+                .SequenceEqual(buttonIds), $"Product {productId:X4} lost its official button fallback.");
+            foreach (var (button, code) in new (byte, byte)[] { (0x6A, 84), (0x60, 82) })
+            {
+                var input = RazerMouseMacroTriggerResolver.Resolve(productId, button, isNaga: false);
+                Require(input is { Kind: MacroInputKind.RazerKey } && input.RazerKeyCode == code &&
+                    RazerSpecialKeyMap.TryResolveButtonId(productId, code, out var canonical) && canonical == button,
+                    $"Product {productId:X4} private button {button:X2} did not round trip.");
+            }
+        }
+        foreach (var (pid, button, code) in new (ushort, byte, byte)[]
+            { (0x00B9, 0x39, 89), (0x0091, 0x60, 82), (0x0078, 0x60, 82), (0x008F, 0x0B, 32) })
+            Require(RazerSpecialKeyMap.TryResolve(pid, button, out var actual) && actual == code,
+                $"Related mouse {pid:X4} private key changed.");
+        Require(RazerMappingAssetService.GetFallbackButtonIds(0xFFFF, RazerMappingDeviceKind.Mouse,
+            RazerMappingVisual.Empty).Length == 0, "An unknown mouse invented a button table.");
+        Require((await RazerMappingAssetService.Shared.GetFallbackButtonIdsAsync(0x008F,
+            RazerMappingDeviceKind.Mouse, CancellationToken.None)).Length > 0, "Naga's offline fallback disappeared.");
+
+        var device = new WindowsHidDiscovery.HidInterfaceDescriptor("qa-private", "mouse-a", 0x1532,
+            0x00CC, 16, 0, 0, 1, 0, DeviceAccessState.Available, "Mouse QA");
+        var events = new ConcurrentQueue<(MacroInput Input, bool Down)>();
+        var cancelled = new TaskCompletionSource<MacroInput>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pressed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var present = false;
+        var readable = false;
+        var opens = 0;
+        var stream = new MouseHostQaStream();
+        using var reader = new RazerPrivateKeyInput((input, down) =>
+        {
+            events.Enqueue((input, down));
+            if (down && input.RazerKeyCode == 82) pressed.TrySetResult();
+        }, cancelled: input => cancelled.TrySetResult(input),
+            findInterfaces: async _ => { await Task.Yield(); return present ? [device] : []; },
+            openStream: _ =>
+            {
+                if (!readable) throw new UnauthorizedAccessException("Simulated unreadable private collection.");
+                Interlocked.Increment(ref opens);
+                return stream;
+            });
+        Require(await reader.GetReaderCompletionAsync(0x00CC, "mouse-a", CancellationToken.None) is null,
+            "A missing private collection was considered ready.");
+        present = true;
+        Require(await reader.GetReaderCompletionAsync(0x00CC, "mouse-a", CancellationToken.None) is null,
+            "A denied private collection was considered ready.");
+        readable = true;
+        using var save = new CancellationTokenSource();
+        var concurrent = await Task.WhenAll(Enumerable.Range(0, 8).Select(index =>
+            reader.GetReaderCompletionAsync(0x00CC, "mouse-a", index == 0 ? save.Token : CancellationToken.None)));
+        var lifetime = concurrent[0] ?? throw new InvalidOperationException("A readable matching mouse was rejected.");
+        Require(opens == 1 && concurrent.All(task => ReferenceEquals(task, lifetime)),
+            "Concurrent readiness checks reopened the active collection.");
+        Require(await reader.GetReaderCompletionAsync(0x00CC, "mouse-b", CancellationToken.None) is null,
+            "Another physical mouse's reader was accepted.");
+        Require(await reader.GetReaderCompletionAsync(0x00AA, "mouse-a", CancellationToken.None) is null,
+            "Another PID's reader was accepted.");
+        Require(ReferenceEquals(await reader.GetReaderCompletionAsync(0x00CC, "MOUSE-A", save.Token), lifetime),
+            "Physical device identity comparison became case sensitive.");
+        save.Cancel();
+        Require(!lifetime.IsCompleted, "Cancelling a save stopped the private input reader.");
+        stream.Send([4, 84]);
+        stream.Send([4, 0]);
+        stream.Send([8, 82]);
+        await pressed.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        stream.Send([]);
+        await lifetime.WaitAsync(TimeSpan.FromSeconds(3));
+        var held = await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        Require(held.RazerKeyCode == 82 && held.InstanceId == "mouse-a", "Disconnect failed to cancel a held key.");
+        Require(events.Select(item => (item.Input.RazerKeyCode, item.Down))
+                .SequenceEqual(new[] { (84, true), (84, false), (82, true) }) &&
+            events.All(item => item.Input.DeviceId == 0x00CC && item.Input.InstanceId == "mouse-a"),
+            "Private report 4/8 keys were lost, duplicated or attributed to another mouse.");
+        stream = new MouseHostQaStream();
+        var replacement = await reader.GetReaderCompletionAsync(0x00CC, "mouse-a", CancellationToken.None);
+        Require(replacement is { IsCompleted: false } && !ReferenceEquals(replacement, lifetime) && opens == 2,
+            "A disconnected reader was reused instead of reopened.");
+        reader.Dispose();
+        await replacement!.WaitAsync(TimeSpan.FromSeconds(3));
+        Require(await reader.GetReaderCompletionAsync(0x00CC, "mouse-a", CancellationToken.None) is null,
+            "A disposed reader was considered ready.");
+
+        try
+        {
+            await RazerMouseHostMappingSession.StartAsync("qa-no-hardware", 0x00CC, "mouse-a", [], [], lifetime,
+                (_, _, _) => false, (_, _, _) => Task.CompletedTask, null, CancellationToken.None);
+            throw new InvalidOperationException("Takeover accepted a stopped private input channel.");
+        }
+        catch (IOException exception) when (exception.Message == "The mouse private-key input reader has stopped.") { }
+    }
+
+    private sealed class MouseHostQaStream : Stream
+    {
+        private readonly Channel<byte[]> _reports = Channel.CreateUnbounded<byte[]>();
+        public void Send(byte[] report) => _reports.Writer.TryWrite(report);
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                var report = await _reports.Reader.ReadAsync(cancellationToken);
+                report.CopyTo(buffer);
+                return report.Length;
+            }
+            catch (ChannelClosedException) { return 0; }
+        }
+        protected override void Dispose(bool disposing) { _reports.Writer.TryComplete(); base.Dispose(disposing); }
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override void Flush() => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+}
+#endif

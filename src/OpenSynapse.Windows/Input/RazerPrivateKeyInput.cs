@@ -32,9 +32,13 @@ internal sealed class RazerPrivateKeyInput : IDisposable
     private readonly Action<MacroInput>? _cancelled;
     private readonly Action<string>? _log;
     private readonly CancellationTokenSource _stop = new();
+    private readonly CancellationToken _lifetimeToken;
+    private readonly SemaphoreSlim _scanGate = new(1, 1);
+    private readonly Func<CancellationToken, Task<IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor>>> _findInterfaces;
+    private readonly Func<WindowsHidDiscovery.HidInterfaceDescriptor, Stream> _openStream;
     private readonly Dictionary<string, HashSet<int>> _pressed =
         new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, FileStream> _readers =
+    private readonly Dictionary<string, (WindowsHidDiscovery.HidInterfaceDescriptor Device, Stream Stream, Task Completion)> _readers =
         new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, long> _openFailureLoggedAt =
         new(StringComparer.OrdinalIgnoreCase);
@@ -47,11 +51,35 @@ internal sealed class RazerPrivateKeyInput : IDisposable
     private bool _disposed;
 
     internal RazerPrivateKeyInput(Action<MacroInput, bool> handler, Action<string>? log = null,
-        Action<MacroInput>? cancelled = null)
+        Action<MacroInput>? cancelled = null,
+        Func<CancellationToken, Task<IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor>>>? findInterfaces = null,
+        Func<WindowsHidDiscovery.HidInterfaceDescriptor, Stream>? openStream = null)
     {
         _handler = handler ?? throw new ArgumentNullException(nameof(handler));
         _log = log;
         _cancelled = cancelled;
+        _lifetimeToken = _stop.Token;
+        _findInterfaces = findInterfaces ?? (token => WindowsHidDiscovery.FindVendorInterfacesAsync(RazerVendorId, token));
+        _openStream = openStream ?? OpenReadStream;
+    }
+
+    // The returned task is the selected reader's lifetime, not just the discovery attempt.
+    internal async Task<Task?> GetReaderCompletionAsync(
+        ushort productId, string instanceId, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Task? FindReader()
+        {
+            lock (_gate)
+                return _disposed ? null : _readers.Values.FirstOrDefault(reader =>
+                    reader.Device.ProductId == productId &&
+                    StringComparer.OrdinalIgnoreCase.Equals(reader.Device.PhysicalDeviceKey, instanceId) &&
+                    !reader.Completion.IsCompleted).Completion;
+        }
+
+        if (FindReader() is { } running) return running;
+        await ReadAvailableAsync(cancellationToken).ConfigureAwait(false);
+        return FindReader();
     }
 
     public void Start()
@@ -63,7 +91,7 @@ internal sealed class RazerPrivateKeyInput : IDisposable
         }
 
         _started = true;
-        _completion = Task.Run(() => RunAsync(_stop.Token));
+        _completion = Task.Run(() => RunAsync(_lifetimeToken));
     }
 
     public void Dispose()
@@ -120,9 +148,15 @@ internal sealed class RazerPrivateKeyInput : IDisposable
 
     private async Task ReadAvailableAsync(CancellationToken cancellationToken)
     {
-        var interfaces = await WindowsHidDiscovery.FindVendorInterfacesAsync(
-            RazerVendorId,
-            cancellationToken).ConfigureAwait(false);
+        await _scanGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try { await ReadAvailableCoreAsync(cancellationToken).ConfigureAwait(false); }
+        finally { _scanGate.Release(); }
+    }
+
+    private async Task ReadAvailableCoreAsync(CancellationToken cancellationToken)
+    {
+        if (_disposed) return;
+        var interfaces = await _findInterfaces(cancellationToken).ConfigureAwait(false);
         var candidates = interfaces
             .Where(IsPrivateCollection)
             .GroupBy(device => device.DevicePath, StringComparer.OrdinalIgnoreCase)
@@ -150,7 +184,7 @@ internal sealed class RazerPrivateKeyInput : IDisposable
             {
                 // A live reader already owns this collection. Reopening it on
                 // every scan would steal reports from the running reader.
-                if (_readers.ContainsKey(device.DevicePath))
+                if (_readers.TryGetValue(device.DevicePath, out var reader) && !reader.Completion.IsCompleted)
                 {
                     continue;
                 }
@@ -158,7 +192,9 @@ internal sealed class RazerPrivateKeyInput : IDisposable
 
             try
             {
-                var stream = OpenReadStream(device);
+                var stream = _openStream(device);
+                // A save cancellation must not stop the long-lived input reader.
+                var completion = ReadLoopAsync(device, stream, _lifetimeToken);
                 lock (_gate)
                 {
                     if (_disposed)
@@ -166,7 +202,7 @@ internal sealed class RazerPrivateKeyInput : IDisposable
                         stream.Dispose();
                         break;
                     }
-                    _readers[device.DevicePath] = stream;
+                    _readers[device.DevicePath] = (device, stream, completion);
                 }
 
                 if (_loggedReaders.Add(device.DevicePath))
@@ -177,8 +213,7 @@ internal sealed class RazerPrivateKeyInput : IDisposable
 
                 // Do not await: one long-lived device must not stop a device
                 // plugged in later from getting its own reader.
-                _ = ReadLoopAsync(device, stream, cancellationToken)
-                    .ContinueWith(
+                _ = completion.ContinueWith(
                         _ => RemoveReader(device.DevicePath, stream),
                         CancellationToken.None,
                         TaskContinuationOptions.ExecuteSynchronously,
@@ -198,11 +233,11 @@ internal sealed class RazerPrivateKeyInput : IDisposable
         }
     }
 
-    private void RemoveReader(string devicePath, FileStream stream)
+    private void RemoveReader(string devicePath, Stream stream)
     {
         lock (_gate)
         {
-            if (_readers.TryGetValue(devicePath, out var tracked) && !ReferenceEquals(tracked, stream))
+            if (_readers.TryGetValue(devicePath, out var tracked) && !ReferenceEquals(tracked.Stream, stream))
             {
                 // A newer reader replaced this one; leave it alone.
                 stream.Dispose();
@@ -393,10 +428,10 @@ internal sealed class RazerPrivateKeyInput : IDisposable
 
     private void DisposeStreams()
     {
-        List<FileStream> streams;
+        List<Stream> streams;
         lock (_gate)
         {
-            streams = _readers.Values.ToList();
+            streams = _readers.Values.Select(reader => reader.Stream).ToList();
             _readers.Clear();
         }
 
@@ -408,7 +443,7 @@ internal sealed class RazerPrivateKeyInput : IDisposable
         }
     }
 
-    private FileStream OpenReadStream(WindowsHidDiscovery.HidInterfaceDescriptor device)
+    private static FileStream OpenReadStream(WindowsHidDiscovery.HidInterfaceDescriptor device)
     {
         var handle = NativeMethods.CreateFile(
             device.DevicePath,

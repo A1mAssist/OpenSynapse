@@ -571,6 +571,10 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
     internal void SetMousePrivateInputHandler(Func<MacroInput, bool, bool> handler) =>
         _macroRuntime.MousePrivateInputHandler = handler;
 
+    internal Task<Task?> GetPrivateKeyReaderCompletionAsync(
+        ushort productId, string instanceId, CancellationToken cancellationToken) =>
+        _macroRuntime.GetPrivateKeyReaderCompletionAsync(productId, instanceId, cancellationToken);
+
     internal bool TryHandleDeviceMacroInput(MacroInput input, bool isDown, bool hyperShiftLayer) =>
         _macroRuntime.HandleDeviceInput(input, isDown, hyperShiftLayer);
 

@@ -110,6 +110,11 @@ public sealed partial class MacroInputHook : IDisposable
 
     private bool PlaybackActive() => IsPlaybackActive?.Invoke() == true;
 
+    internal Task<Task?> GetPrivateKeyReaderCompletionAsync(
+        ushort productId, string instanceId, CancellationToken cancellationToken) =>
+        _disposed || _razerPrivateKeys is not { } reader ? Task.FromResult<Task?>(null) :
+            reader.GetReaderCompletionAsync(productId, instanceId, cancellationToken);
+
     public void Start()
     {
         lock (_gate)

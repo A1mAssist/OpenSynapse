@@ -15,6 +15,7 @@ public sealed partial class RazerHidWorkspace
     private readonly ConcurrentDictionary<ushort, string> _mouseHostErrors = [];
     private readonly ConcurrentDictionary<string, string> _mouseHostProfileIds = new(StringComparer.OrdinalIgnoreCase);
     internal Func<MacroInput, bool, bool, bool>? MouseHostInputHandler { get; set; }
+    internal Func<ushort, string, CancellationToken, Task<Task?>>? MousePrivateReaderCompletion { get; set; }
 
     internal async Task EnsureMouseHostMappingAsync(ushort productId, CancellationToken cancellationToken)
     {
@@ -73,9 +74,13 @@ public sealed partial class RazerHidWorkspace
             if (matches.Length != 1) throw new InvalidOperationException("A unique connected mouse instance is required.");
             if (!RazerMouseHostMappingSession.IsEnabled(productId))
                 throw new NotSupportedException("Host mapping is not supported for this mouse; its onboard mappings remain active.");
-            if (_deviceService is null || MouseHostInputHandler is null)
+            if (_deviceService is null || MouseHostInputHandler is null || MousePrivateReaderCompletion is null)
                 throw new InvalidOperationException("The mouse input handler is unavailable.");
             var connection = matches[0];
+            var privateInputCompletion = await MousePrivateReaderCompletion(productId, connection.InstanceId, cancellationToken)
+                .ConfigureAwait(false);
+            if (privateInputCompletion is null || privateInputCompletion.IsCompleted)
+                throw new IOException("The private-key HID input channel for this mouse is unavailable.");
             List<ButtonMappingProfile> profileMappings = [];
             string profileId = "";
             await RunOnDispatcherAsync(() =>
@@ -91,11 +96,14 @@ public sealed partial class RazerHidWorkspace
             }).ConfigureAwait(false);
             if (_mouseHostSessions.TryGetValue(connection.InstanceId, out var existing) &&
                 _mouseHostProfileIds.GetValueOrDefault(connection.InstanceId) == profileId &&
-                existing.Matches(connection.DevicePath!, profileMappings)) return true;
+                existing.Matches(connection.DevicePath!, profileMappings, privateInputCompletion)) return true;
             await StopMouseHostMappingAsync(productId, cancellationToken).ConfigureAwait(false);
 
             // Read the actual onboard table before taking it away from firmware.
             var ids = await _deviceService.GetMappingButtonIdsAsync(connection, cancellationToken).ConfigureAwait(false);
+            if (ids.Count == 0 || ids.Distinct().Count() != ids.Count)
+                ids = await RazerMappingAssetService.Shared.GetFallbackButtonIdsAsync(
+                    productId, RazerMappingDeviceKind.Mouse, cancellationToken).ConfigureAwait(false);
             if (ids.Count == 0) throw new IOException("The mouse did not expose its button table.");
             var all = new Dictionary<(byte, byte), ButtonMappingProfile>();
             foreach (var button in ids.Distinct())
@@ -116,7 +124,7 @@ public sealed partial class RazerHidWorkspace
             // The OBM readback includes pending edits that have not been persisted yet.
             (int X, int Y)? clutchRestore = null;
             var session = await RazerMouseHostMappingSession.StartAsync(
-                connection.DevicePath!, productId, connection.InstanceId, all.Values.ToArray(), profileMappings,
+                connection.DevicePath!, productId, connection.InstanceId, all.Values.ToArray(), profileMappings, privateInputCompletion,
                 (input, down, layer) => MouseHostInputHandler(input, down, layer),
                 async (assignment, down, token) =>
                 {

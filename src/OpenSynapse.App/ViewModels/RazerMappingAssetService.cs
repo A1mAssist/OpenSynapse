@@ -57,6 +57,28 @@ public sealed partial class RazerMappingAssetService
 
     public static RazerMappingAssetService Shared { get; } = new();
 
+    internal async Task<byte[]> GetFallbackButtonIdsAsync(
+        ushort productId, RazerMappingDeviceKind kind, CancellationToken cancellationToken)
+    {
+        if (RazerNagaSideButtons.TryGetMappingButtonIds(productId, out var nagaIds))
+            return nagaIds.ToArray();
+
+        var visual = await GetAsync(productId, kind, cancellationToken: cancellationToken).ConfigureAwait(false);
+        return GetFallbackButtonIds(productId, kind, visual);
+    }
+
+    internal static byte[] GetFallbackButtonIds(
+        ushort productId, RazerMappingDeviceKind kind, RazerMappingVisual visual)
+    {
+        var analogIds = AnalogKeyboardLayouts.TryGet(productId, out var analogLayout)
+            ? analogLayout.Keys.Select(key => key.KeyId).Distinct().Order().ToArray() : null;
+        var keyboardIds = visual.Keyboard is { } keyboard
+            ? keyboard.ButtonIdsByKeyName.Values.Distinct().Order().ToArray() : analogIds;
+        var mouseIds = visual.Mouse?.ButtonNames?.Keys.Order().ToArray();
+        return kind == RazerMappingDeviceKind.Keyboard
+            ? keyboardIds ?? mouseIds ?? [] : mouseIds ?? keyboardIds ?? [];
+    }
+
     public async Task<RazerMappingVisual> GetAsync(
         ushort productId,
         RazerMappingDeviceKind kind,

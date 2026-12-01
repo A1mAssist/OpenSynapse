@@ -16,6 +16,7 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
     private readonly RazerKeypadMappingRuntime _runtime;
     private readonly RazerFilterMacroInputSink _sink;
     private readonly BladeRecoveryClient _recovery;
+    private readonly Task _privateInputCompletion;
     private readonly Action<string>? _log;
     private readonly object _disposeGate = new();
     private Task? _disposeTask;
@@ -26,7 +27,7 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
         IReadOnlyList<ButtonMappingProfile> mappings,
         IReadOnlyDictionary<(byte Button, byte Mode), RazerHidButtonAssignment> assignments,
         RazerFilterInputHost host, RazerKeypadMappingRuntime runtime,
-        RazerFilterMacroInputSink sink, BladeRecoveryClient recovery, Action<string>? log)
+        RazerFilterMacroInputSink sink, BladeRecoveryClient recovery, Task privateInputCompletion, Action<string>? log)
     {
         FeaturePath = featurePath;
         ProductId = productId;
@@ -40,19 +41,21 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
         _runtime = runtime;
         _sink = sink;
         _recovery = recovery;
+        _privateInputCompletion = privateInputCompletion;
         _log = log;
     }
 
     internal string FeaturePath { get; }
     internal ushort ProductId { get; }
     internal bool IsRunning => _disposeTask is null && !_host.Completion.IsCompleted &&
-        !_recovery.Completion.IsCompleted && !_runtime.Completion.IsCompleted;
+        !_recovery.Completion.IsCompleted && !_runtime.Completion.IsCompleted && !_privateInputCompletion.IsCompleted;
     internal static bool IsEnabled(ushort productId) =>
         RazerHidDeviceCatalog.BuiltIn.Find(0x1532, RazerProductAliases.Canonical(productId))?.Category == DeviceCategory.Mouse &&
         RazerSpecialKeyMap.TryGetEmbeddedSource(productId, out _);
 
-    internal bool Matches(string featurePath, IReadOnlyList<ButtonMappingProfile> mappings) =>
-        IsRunning && StringComparer.OrdinalIgnoreCase.Equals(FeaturePath, featurePath) &&
+    internal bool Matches(string featurePath, IReadOnlyList<ButtonMappingProfile> mappings, Task privateInputCompletion) =>
+        IsRunning && ReferenceEquals(_privateInputCompletion, privateInputCompletion) &&
+        StringComparer.OrdinalIgnoreCase.Equals(FeaturePath, featurePath) &&
         _mappings.Count == mappings.Count && _mappings.All(row => mappings.Any(other =>
             row.ButtonId == other.ButtonId && row.Mode == other.Mode && row.FunctionId == other.FunctionId &&
             (row.FunctionData ?? []).SequenceEqual(other.FunctionData ?? [])));
@@ -129,11 +132,13 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
         string featurePath, ushort productId, string instanceId,
         IReadOnlyList<ButtonMappingProfile> mappings,
         IReadOnlyList<ButtonMappingProfile> profileMappings,
+        Task privateInputCompletion,
         Func<MacroInput, bool, bool, bool> onInput,
         Func<RazerHidButtonAssignment, bool, CancellationToken, Task> nativeAction,
         Action<string>? log, CancellationToken cancellationToken)
     {
         if (!IsEnabled(productId)) throw new NotSupportedException("Host mapping is not enabled for this mouse.");
+        if (privateInputCompletion.IsCompleted) throw new IOException("The mouse private-key input reader has stopped.");
         var assignments = PrepareAssignments(productId, mappings);
         var endpoint = await RazerFilterEndpointDiscovery.DiscoverProduct710ForFeatureAsync(
             featurePath, productId, cancellationToken).ConfigureAwait(false)
@@ -158,7 +163,7 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
             host = new RazerFilterInputHost(endpoint, [], input => Dispatch(runtime, input), mouseHooks: MouseHooks);
             if (recovery.Completion.IsCompleted) throw new IOException("Mouse recovery host stopped before input hooks were enabled.");
             await host.StartAsync(cancellationToken).ConfigureAwait(false);
-            session = new RazerMouseHostMappingSession(featurePath, productId, profileMappings, assignments, host, runtime, sink, recovery, log);
+            session = new RazerMouseHostMappingSession(featurePath, productId, profileMappings, assignments, host, runtime, sink, recovery, privateInputCompletion, log);
             if (!session.IsRunning) throw new IOException("Mouse input channel stopped during startup.");
             _ = session.SuperviseAsync();
             log?.Invoke($"1532:{productId:X4} mouse host mapping ready for {instanceId}");
@@ -206,7 +211,7 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
 
     private async Task SuperviseAsync()
     {
-        var completed = await Task.WhenAny(_host.Completion, _recovery.Completion, _runtime.Completion).ConfigureAwait(false);
+        var completed = await Task.WhenAny(_host.Completion, _recovery.Completion, _runtime.Completion, _privateInputCompletion).ConfigureAwait(false);
         if (_disposeTask is not null) return;
         _log?.Invoke($"1532:{ProductId:X4} mouse mapping stopped; releasing held outputs: {completed.Exception?.GetBaseException().Message}");
         try { await DisposeAsync().ConfigureAwait(false); }

@@ -2,6 +2,15 @@ namespace OpenSynapse.Windows.Input;
 
 internal sealed partial class MacroRuntime
 {
+    internal Task<Task?> GetPrivateKeyReaderCompletionAsync(
+        ushort productId, string instanceId, CancellationToken cancellationToken)
+    {
+        MacroInputHook? hook;
+        lock (_gate) hook = _disposed ? null : _hook;
+        return hook?.GetPrivateKeyReaderCompletionAsync(productId, instanceId, cancellationToken)
+            ?? Task.FromResult<Task?>(null);
+    }
+
     private bool EnsureHookLocked()
     {
         if (!_installInputHooks) return !_disposed;
