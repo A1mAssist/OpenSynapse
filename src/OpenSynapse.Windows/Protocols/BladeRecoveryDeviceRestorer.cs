@@ -1,5 +1,6 @@
 using OpenSynapse.Windows.Devices;
 using OpenSynapse.Core.Macros;
+using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Input;
 
 namespace OpenSynapse.Windows.Protocols;
@@ -12,6 +13,13 @@ public static class BladeRecoveryDeviceRestorer
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(transport);
+        if (DeviceIdParser.TryParse(devicePath, out var vendor, out var product) &&
+            vendor == 0x1532 && product == RazerKeypadInputCatalog.ProductId)
+        {
+            await RazerKeypadAnalogInput.SetModeAsync(transport, devicePath,
+                RazerHidStandardProtocol.NormalDeviceMode, cancellationToken).ConfigureAwait(false);
+            return;
+        }
         await using var session = await transport.OpenSessionAsync(devicePath, cancellationToken).ConfigureAwait(false);
         await BladeAudioMuteRuntime.InitializeSessionAsync(session, cancellationToken).ConfigureAwait(false);
         await BladeAudioMuteRuntime.SetDeviceModeAsync(session, softwareMode: false, cancellationToken).ConfigureAwait(false);
@@ -62,7 +70,14 @@ public static class BladeRecoveryDeviceRestorer
 
     private static async Task ReleaseFilterKeysAsync(BladeRecoverySyntheticKey[] keys, string filterPath)
     {
-        await using var sink = RazerFilterMacroInputSink.CreateForKeypad(filterPath);
+        var index = filterPath.IndexOf("&PID_", StringComparison.OrdinalIgnoreCase);
+        var mouse = index >= 0 && filterPath.Length >= index + 9 &&
+            ushort.TryParse(filterPath.AsSpan(index + 5, 4), System.Globalization.NumberStyles.HexNumber,
+                System.Globalization.CultureInfo.InvariantCulture, out var productId) &&
+            (RazerHidDeviceCatalog.BuiltIn.Find(0x1532, productId)?.Category == DeviceCategory.Mouse ||
+             RazerDeviceRegistry.BuiltIn.Find(0x1532, productId)?.Category == DeviceCategory.Mouse);
+        await using var sink = mouse ? RazerFilterMacroInputSink.CreateForMouse(filterPath)
+            : RazerFilterMacroInputSink.CreateForKeypad(filterPath);
         var steps = CreateReleaseEvents(keys).Select(key => new MacroStep
         {
             Kind = MacroStepKind.Input,

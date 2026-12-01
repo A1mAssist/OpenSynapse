@@ -33,6 +33,7 @@ internal static class RazerMappingText
         "RazerMappingGroupTurboButton",
         "RazerMappingGroupDpiClutch",
         "RazerMappingGroupProfileSpecific",
+        "RazerMappingGroupSoftwareProfile",
     ];
 
     public static IReadOnlyList<RazerMappingGroupOption> GroupOptions(
@@ -48,6 +49,7 @@ internal static class RazerMappingText
                 option.Group is RazerHidMappingGroup.Keep or
                     RazerHidMappingGroup.Off or
                     RazerHidMappingGroup.WindowsShortcut or
+                    RazerHidMappingGroup.SoftwareProfile or
                     RazerHidMappingGroup.Macro)
             .ToArray();
 }
@@ -80,6 +82,9 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
     private int _selectedMacroSlotIndex;
     private string _currentActionText = "--";
     private string _buttonName = string.Empty;
+    private IReadOnlyList<string> _softwareProfiles;
+    private string? _softwareProfile;
+    private bool _refreshingProfileOptions;
 
     internal RazerHidMappingRowViewModel(
         byte buttonId,
@@ -87,9 +92,11 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
         bool canUseOnboardMacro,
         bool canUseSoftwareMacro,
         IRazerMappingActionCatalog catalog,
-        bool hostOnly = false)
+        bool hostOnly = false,
+        IReadOnlyList<string>? softwareProfiles = null)
     {
         _localMacros = localMacros;
+        _softwareProfiles = softwareProfiles ?? [];
         IsHostOnly = hostOnly;
         _canUseOnboardMacro = canUseOnboardMacro && localMacros.Count > 0 && !hostOnly;
         _macroUnsupported = !canUseSoftwareMacro && !canUseOnboardMacro;
@@ -100,7 +107,9 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
         _catalog = catalog;
         _groupOptions = RazerMappingText.GroupOptions(
             _canUseOnboardMacro || _canUseSoftwareMacro, hostOnly)
-            .Where(option => catalog.SupportsGroup(option.Group))
+            .Where(option => option.Group == RazerHidMappingGroup.SoftwareProfile
+                ? canUseSoftwareMacro && softwareProfiles is not null
+                : catalog.SupportsGroup(option.Group))
             .Where(option => catalog is not RazerNagaMappingActionCatalog || canUseSoftwareMacro ||
                 option.Group != RazerHidMappingGroup.WindowsShortcut).ToArray();
         ButtonId = buttonId;
@@ -212,10 +221,16 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
         {
             if (_groupIndex == value) return;
             _groupIndex = value;
-            OptionNames = _catalog.OptionNames(
-                (RazerHidMappingGroup)value,
-                _localMacros);
             _optionIndex = 0;
+            if (Group == RazerHidMappingGroup.SoftwareProfile)
+            {
+                _softwareProfile ??= _softwareProfiles.FirstOrDefault();
+                RefreshSoftwareProfiles(_softwareProfiles);
+            }
+            else
+            {
+                OptionNames = _catalog.OptionNames(Group, _localMacros);
+            }
             SetMacroValidation(string.Empty);
             SetMacroSlotWarning(string.Empty);
             OnPropertyChanged();
@@ -238,6 +253,8 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(MacroSoftwareHintVisibility));
             OnPropertyChanged(nameof(MacroOnboardHintVisibility));
             OnPropertyChanged(nameof(CanApply));
+            OnPropertyChanged(nameof(CanSelectAction));
+            OnPropertyChanged(nameof(SoftwareProfileHintVisibility));
             OnPropertyChanged(nameof(GroupOptionIndex));
         }
     }
@@ -249,15 +266,19 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
         {
             // ComboBox pushes -1 while its item list is being replaced. Do not
             // let that wipe the macro selection the row already loaded.
-            if (value < 0 || (_optionNames.Count > 0 && value >= _optionNames.Count))
+            if (_refreshingProfileOptions || value < 0 || (_optionNames.Count > 0 && value >= _optionNames.Count))
             {
                 return;
             }
 
             if (_optionIndex == value) return;
             _optionIndex = value;
+            if (Group == RazerHidMappingGroup.SoftwareProfile && value < _optionNames.Count)
+                _softwareProfile = _optionNames[value];
             OnPropertyChanged();
             OnPropertyChanged(nameof(CanApply));
+            OnPropertyChanged(nameof(CanSelectAction));
+            OnPropertyChanged(nameof(SoftwareProfileHint));
         }
     }
 
@@ -424,6 +445,47 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
     /// <summary>The software macro this row showed on the last read.</summary>
     internal string? SoftwareMacroId { get; set; }
 
+    internal string? SoftwareProfile => _softwareProfile;
+
+    internal void UseSoftwareProfile(string profileName)
+    {
+        _softwareProfile = profileName;
+        GroupIndex = (int)RazerHidMappingGroup.SoftwareProfile;
+        RefreshSoftwareProfiles(_softwareProfiles);
+    }
+
+    internal void RefreshSoftwareProfiles(IReadOnlyList<string> profiles)
+    {
+        _softwareProfiles = profiles;
+        if (Group != RazerHidMappingGroup.SoftwareProfile) return;
+        var names = profiles.ToList();
+        if (_softwareProfile is not null && !names.Contains(_softwareProfile, StringComparer.Ordinal))
+            names.Add(_softwareProfile);
+        _refreshingProfileOptions = true;
+        try
+        {
+            _optionIndex = names.FindIndex(name => StringComparer.Ordinal.Equals(name, _softwareProfile));
+            OptionNames = names;
+            OnPropertyChanged(nameof(OptionIndex));
+        }
+        finally { _refreshingProfileOptions = false; }
+        OnPropertyChanged(nameof(CanApply));
+        OnPropertyChanged(nameof(CanSelectAction));
+        OnPropertyChanged(nameof(SoftwareProfileHint));
+    }
+
+    public Visibility SoftwareProfileHintVisibility => Group == RazerHidMappingGroup.SoftwareProfile
+        ? Visibility.Visible : Visibility.Collapsed;
+
+    public string SoftwareProfileHint => HasSoftwareProfileTarget
+        ? AppStrings.Text("RazerMappingSoftwareProfileHint")
+        : AppStrings.FormatText("RazerMappingSoftwareProfileMissing", _softwareProfile ?? string.Empty);
+
+    internal bool HasSoftwareProfileTarget => _softwareProfile is not null &&
+        _softwareProfiles.Contains(_softwareProfile, StringComparer.Ordinal);
+
+    public bool CanSelectAction => IsAssignmentReadable;
+
     internal void RefreshMacroOptions(
         IReadOnlyList<RazerHidMacroOption> macros, int selectedIndex, int loadedIndex)
     {
@@ -512,8 +574,13 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
             : Visibility.Collapsed;
     public string ActionHeader => Group == RazerHidMappingGroup.Macro
         ? AppStrings.Text("RazerMappingMacroHeader")
+        : Group == RazerHidMappingGroup.SoftwareProfile
+        ? AppStrings.Text("RazerMappingSoftwareProfileTarget")
         : AppStrings.Text("RazerMappingActionColumn");
-    public bool CanApply => IsAssignmentReadable && _groupIndex > 0 && _catalog.SupportsGroup(Group) &&
+    public bool CanApply => IsAssignmentReadable && _groupIndex > 0 &&
+        (Group == RazerHidMappingGroup.SoftwareProfile
+            ? _canUseSoftwareMacro && HasSoftwareProfileTarget
+            : _catalog.SupportsGroup(Group)) &&
         (_catalog is not RazerNagaMappingActionCatalog ||
          Group != RazerHidMappingGroup.WindowsShortcut || _canUseSoftwareMacro) &&
         (Group != RazerHidMappingGroup.Macro ||
@@ -535,6 +602,7 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
         if (IsAssignmentReadable == readable) return;
         IsAssignmentReadable = readable;
         OnPropertyChanged(nameof(CanApply));
+        OnPropertyChanged(nameof(CanSelectAction));
     }
 
     public bool HasMacroError => _macroErrorText.Length > 0;
@@ -616,6 +684,7 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
                 (RazerHidMacroPlayback)_macroPlaybackIndex,
                 checked((int)MacroRepeatCount)),
             RazerHidMappingGroup.Macro => null,
+            RazerHidMappingGroup.SoftwareProfile => null,
             RazerHidMappingGroup.Keep => null,
             var group => _catalog.CreateAction(
                 group,

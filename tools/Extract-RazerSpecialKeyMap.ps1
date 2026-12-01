@@ -4,6 +4,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$Root = (Resolve-Path -LiteralPath $Root).Path
 
 # Only labels whose mapping-page id is known. Anything else is left out on purpose.
 $labelToMappingId = @{
@@ -33,6 +34,30 @@ Get-ChildItem (Join-Path $Root 'bundles') -Directory | ForEach-Object { $bundleD
 $bundleFiles = @{}
 Get-ChildItem (Join-Path $Root 'bundles') -File -Recurse -Filter 'main.*.js' |
     ForEach-Object { $bundleFiles[$_.Name] = $_.FullName }
+
+# Older bundles may lack the capability block used by device-definitions.json.
+# The download catalog still identifies their PID/category and the actual bundle.
+$catalogPath = Join-Path $Root 'catalog.json'
+if (Test-Path -LiteralPath $catalogPath) {
+    $known = @($definitions.productId)
+    $catalog = Get-Content -LiteralPath $catalogPath -Raw | ConvertFrom-Json
+    foreach ($device in $catalog.Results | Where-Object {
+        $_.Status -eq 200 -and $_.Categories -contains 'mice' -and $_.Pid -notin $known
+    }) {
+        if (-not $bundleDirs.ContainsKey($device.Pid)) { continue }
+        $bundles = @(Get-ChildItem -LiteralPath $bundleDirs[$device.Pid] -File -Filter 'main.*.js')
+        if ($bundles.Count -ne 1) {
+            throw "Expected one evidenced bundle for $($device.Pid), found $($bundles.Count)"
+        }
+        $definitions += [pscustomobject]@{
+            productId = $device.Pid
+            deviceName = $device.DeviceName
+            category = 'mouse'
+            bundle = $bundles[0].Name
+            usb = @{ productPid = [Convert]::ToInt32($device.Pid, 16); donglePid = 0; blePid = 0 }
+        }
+    }
+}
 
 function Resolve-Bundle([object]$definition) {
     $productHex = $definition.productId.ToUpperInvariant()
@@ -85,7 +110,7 @@ foreach ($definition in $definitions | Where-Object { $_.category -eq 'mouse' -a
 
     if ($keys.Count -eq 0) { continue }
 
-    $source = $bundlePath.Substring($Root.Length).TrimStart('\', '/') -replace '\\', '/'
+    $source = [IO.Path]::GetRelativePath((Join-Path $Root 'bundles'), $bundlePath) -replace '\\', '/'
     $aliases = @($definition.productId, ('{0:X4}' -f [int]$definition.usb.productPid))
     if ([int]$definition.usb.donglePid -ne 0) {
         $aliases += '{0:X4}' -f [int]$definition.usb.donglePid
@@ -131,6 +156,12 @@ Assert-Key '00C1' '60' 82
 Assert-Key '00BF' '60' 82
 Assert-Key '00AB' '60' 82
 Assert-Key '00AB' '6A' 84
+foreach ($basiliskPid in @('0099', '00CB', '00AA', '00AB', '00AC', '00CC', '00CD', '00CE', '00D6', '00D7', '00D8')) {
+    Assert-Key $basiliskPid '60' 82
+    Assert-Key $basiliskPid '52' 82
+    Assert-Key $basiliskPid '6A' 84
+    Assert-Key $basiliskPid '54' 84
+}
 Assert-Key 'B00A' '52' 82
 Assert-Key '00E2' 'D2' 210
 

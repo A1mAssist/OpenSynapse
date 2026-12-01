@@ -94,6 +94,8 @@ internal sealed partial class MacroRuntime : IDisposable
 
     public event Action? PlaybackStateChanged;
 
+    internal Func<MacroInput, bool, bool>? MousePrivateInputHandler { get; set; }
+
     /// <summary>
     /// Raised on the hook thread when the pointer moves after a pause. The app
     /// uses it to re-arm a mouse that slept through its driver-mode sync.
@@ -438,6 +440,8 @@ internal sealed partial class MacroRuntime : IDisposable
             hookToDispose = DetachHookLocked();
         }
         StopAllTurbo();
+        _profileSwitchCancellation.Cancel();
+        _profileSwitchCancellation.Dispose();
         try { playback?.Cancel(); } catch (ObjectDisposedException) { }
         DisposeHook(hookToDispose);
         if (heldInputs > 0 || pendingReleases)
@@ -465,10 +469,10 @@ internal sealed partial class MacroRuntime : IDisposable
         }
     }
 
-    private static bool HasTrigger(IReadOnlyList<MacroDefinition> macros) =>
+    private bool HasTrigger(IReadOnlyList<MacroDefinition> macros) =>
         macros.Any(macro =>
             macro.Enabled &&
-            macro.Steps.Count > 0 &&
+            CanRunMacro(macro) &&
             macro.AllTriggers.Any(trigger => trigger.Input is not null));
 
     private static MacroInput CreateDefaultStopShortcut() => new()

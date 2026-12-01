@@ -200,17 +200,8 @@ public sealed partial class RazerHidDeviceService
             return;
         }
 
-        // Synapse flips a wireless mouse back to driver mode before touching onboard
-        // mappings; in normal mode the firmware accepts the frame but keeps the old
-        // assignment, which looked like "this device refuses edits". The keypads
-        // take the scoped mapping-mode wrapper instead, which restores normal mode.
-        if (connection.Definition.Category == DeviceCategory.Mouse &&
-            !RequiresMappingDriverMode(connection) &&
-            connection.Capabilities.Contains(RazerHidBackendCapability.DeviceModeWrite))
-        {
-            await EnsureDriverModeAsync(connection, cancellationToken).ConfigureAwait(false);
-        }
-
+        // Persistent driver mode belongs to the prepared mouse host session.
+        // Devices needing it only for an OBM transaction use the scope below.
         // A bare modifier is [bit, 0] on NKRO products and [0, usage] elsewhere; the device
         // also decides what the read-back comparison must expect.
         data = RazerHidMappingActions.NormalizeKeyData(

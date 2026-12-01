@@ -178,9 +178,9 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         }
     }
 
-    private async Task ReadCoreAsync(CancellationToken cancellationToken)
+    private async Task ReadCoreAsync(CancellationToken cancellationToken, bool duringMappingOperation = false)
     {
-        if (IsBusy) return;
+        if (IsBusy && !duringMappingOperation) return;
         var mode = Mode;
         var selectedButtonId = _requestedButton ?? _selectedRow?.ButtonId;
         try
@@ -248,6 +248,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             var rows = new List<RazerHidMappingRowViewModel>(ids.Length);
             var defaults = _freeSlots.ToList();
             var unreadable = 0;
+            var softwareProfiles = _softwareProfileProvider?.Invoke();
             foreach (var id in ids.Where(id => id != 0))
             {
                 var softwareTrigger = ResolveSoftwareTrigger(id);
@@ -267,7 +268,8 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                      !RazerSoftwareMacroAssignmentPolicy.NeedsDeviceAssignment(softwareTrigger)) &&
                     (LayerIndex == 0 || _canObserveHyperShiftLayer),
                     _catalog,
-                    hostOnly: false);
+                    hostOnly: false,
+                    softwareProfiles: softwareProfiles);
                 row.PropertyChanged += OnRowPropertyChanged;
                 byte? assignedSlot = null;
                 bool? assignmentIsOff = null;
@@ -343,8 +345,20 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                     row.OptionIndex = localMacroIndex;
                 }
 
+                var profileSwitch = softwareTrigger is not null &&
+                    (LayerIndex == 0 || _canObserveHyperShiftLayer)
+                    ? FindProfileSwitchMacro(softwareTrigger, LayerIndex == 1, id) : null;
+                if (ProfileSwitchActionCatalog.TargetOf(profileSwitch?.Id) is { } target)
+                {
+                    if (row.CanUseSoftwareMacro) row.UseSoftwareProfile(target);
+                    else row.GroupIndex = (int)RazerHidMappingGroup.Keep;
+                    row.SoftwareMacroId = profileSwitch!.Id;
+                    row.LoadedOptionIndex = row.OptionIndex;
+                    row.CurrentActionText = AppStrings.FormatText("RazerMappingSoftwareProfileApplied", target);
+                }
+
                 var shortcutIndex = -1;
-                if (softwareTrigger is not null &&
+                if (profileSwitch is null && softwareTrigger is not null &&
                     (LayerIndex == 0 || _canObserveHyperShiftLayer) &&
                     FindShortcutMacro(softwareTrigger, LayerIndex == 1) is { } shortcutMacro &&
                     SoftwareShortcutCatalog.ActionOf(shortcutMacro.Id) is { } shortcut)
@@ -364,7 +378,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 // A host remap leaves the key self-mapped and binds a native button
                 // macro to it; show the target button rather than the raw self-map.
                 var nativeMouseIndex = -1;
-                if (shortcutIndex < 0 &&
+                if (profileSwitch is null && shortcutIndex < 0 &&
                     softwareTrigger is not null &&
                     (LayerIndex == 0 || _canObserveHyperShiftLayer) &&
                     IsHostRemapAssignment(assignment, id, softwareTrigger) &&
@@ -388,7 +402,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                         : $"{actionText} · {AppStrings.Text("RazerMappingMacroSoftwareUnavailable")}";
                 }
 
-                if (shortcutIndex < 0 &&
+                if (profileSwitch is null && shortcutIndex < 0 &&
                     nativeMouseIndex < 0 &&
                     softwareTrigger is not null &&
                     (LayerIndex == 0 || _canObserveHyperShiftLayer))
@@ -436,7 +450,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
 
                 UpdateMacroValidation(row);
                 UpdateMacroSlotWarning(row);
-                if ((softwareMacroIndex >= 0 || shortcutIndex >= 0) && assignmentIsOff == false &&
+                if ((softwareMacroIndex >= 0 || shortcutIndex >= 0 || profileSwitch is not null) && assignmentIsOff == false &&
                     RazerSoftwareMacroAssignmentPolicy.CanAssign(softwareTrigger!) &&
                     RazerSoftwareMacroAssignmentPolicy.NeedsOff(softwareTrigger!))
                 {
@@ -480,7 +494,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         }
         finally
         {
-            IsBusy = false;
+            IsBusy = IsMappingOperationActive;
             OnPropertyChanged(nameof(IsLoaded));
             OnPropertyChanged(nameof(CanApply));
         }

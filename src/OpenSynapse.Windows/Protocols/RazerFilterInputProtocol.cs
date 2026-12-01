@@ -57,7 +57,7 @@ internal static class RazerFilterInputProtocol
     {
         var flags = (ushort)buttons;
         if (buttons is not (0x0003 or 0x000C or 0x0030 or 0x00C0 or 0x0300) &&
-            !(flags == 0x0400 && (short)(buttons >> 16) != 0))
+            !(flags is 0x0400 or 0x0800 && (short)(buttons >> 16) != 0))
         {
             throw new ArgumentOutOfRangeException(nameof(buttons), "Mouse hook must pair button edges or specify a wheel delta.");
         }
@@ -66,7 +66,7 @@ internal static class RazerFilterInputProtocol
         BinaryPrimitives.WriteUInt32LittleEndian(payload[12..], buttons);
     }
 
-    internal static byte[] CreateKeyboardInput(ushort scanCode, bool isDown, bool extended)
+    internal static byte[] CreateKeyboardInput(ushort scanCode, bool isDown, bool extended, uint extraInfo = 0)
     {
         var payload = new byte[ConsumerInputLength];
         payload.AsSpan(20).Fill(0xAA);
@@ -75,6 +75,7 @@ internal static class RazerFilterInputProtocol
         BinaryPrimitives.WriteUInt16LittleEndian(
             payload.AsSpan(12),
             (ushort)((isDown ? 0 : 1) | (extended ? 2 : 0)));
+        BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(16), extraInfo);
         return payload;
     }
 
@@ -84,7 +85,8 @@ internal static class RazerFilterInputProtocol
         ushort buttonFlags,
         int x,
         int y,
-        int wheel = 0)
+        int wheel = 0,
+        uint extraInfo = 0)
     {
         if (maximumValue is not (0 or 65_536))
             throw new ArgumentOutOfRangeException(nameof(maximumValue));
@@ -97,6 +99,7 @@ internal static class RazerFilterInputProtocol
         BinaryPrimitives.WriteInt16LittleEndian(payload.AsSpan(14), (short)wheel);
         BinaryPrimitives.WriteInt32LittleEndian(payload.AsSpan(20), x);
         BinaryPrimitives.WriteInt32LittleEndian(payload.AsSpan(24), y);
+        BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(28), extraInfo);
         return payload;
     }
 
@@ -135,10 +138,10 @@ internal static class RazerFilterInputProtocol
         if ((eventType, kind) == (2, 2))
         {
             var mouseFlags = BinaryPrimitives.ReadUInt16LittleEndian(frame[24..]);
-            if (mouseFlags == 0x0400)
+            if (mouseFlags is 0x0400 or 0x0800)
             {
                 var delta = BinaryPrimitives.ReadInt16LittleEndian(frame[26..]);
-                input = new(BladeMappingInputKind.MouseWheel, delta, true);
+                input = new(BladeMappingInputKind.MouseWheel, delta, true, Extended: mouseFlags == 0x0800);
                 return delta != 0;
             }
 

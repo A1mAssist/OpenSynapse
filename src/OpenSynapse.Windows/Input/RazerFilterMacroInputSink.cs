@@ -17,6 +17,8 @@ public sealed class RazerFilterMacroInputSink : IMacroInputSink, IAsyncDisposabl
     private const uint MapVkToVscEx = 4;
     private const int MouseMaximumValue = 65_536;
     private const int MouseWheelStep = 120;
+    // MOUSE_INPUT_DATA carries only a 32-bit ExtraInformation value.
+    internal const uint MouseInjectionTag = 0x4F534D41;
     private const int SmXVirtualScreen = 76;
     private const int SmYVirtualScreen = 77;
     private const int SmCxVirtualScreen = 78;
@@ -51,6 +53,12 @@ public sealed class RazerFilterMacroInputSink : IMacroInputSink, IAsyncDisposabl
             token.ThrowIfCancellationRequested();
             return new ValueTask<IRazerFilterDriverChannel?>(new WindowsRazerFilterDriverChannel(filterPath));
         }, log);
+
+    // A mouse endpoint accepts keyboard IOCTLs but silently discards their payload.
+    internal static RazerFilterMacroInputSink CreateForMouse(string filterPath, Action<string>? log = null) =>
+        new(new WindowsMacroInputSink(), (mouse, token) => mouse
+            ? new ValueTask<IRazerFilterDriverChannel?>(new WindowsRazerFilterDriverChannel(filterPath))
+            : OpenDriverAsync(mouse: false, log, token), log);
 
     internal RazerFilterMacroInputSink(
         IMacroInputSink fallback,
@@ -167,7 +175,7 @@ public sealed class RazerFilterMacroInputSink : IMacroInputSink, IAsyncDisposabl
         try
         {
             if (!await TryWriteDriverLockedAsync(
-                    RazerFilterInputProtocol.CreateKeyboardInput(scanCode, isDown, extended),
+                    RazerFilterInputProtocol.CreateKeyboardInput(scanCode, isDown, extended, MouseInjectionTag),
                     mouse: false,
                     cancellationToken).ConfigureAwait(false))
             {
@@ -206,7 +214,7 @@ public sealed class RazerFilterMacroInputSink : IMacroInputSink, IAsyncDisposabl
         try
         {
             if (!await TryWriteDriverLockedAsync(
-                    RazerFilterInputProtocol.CreateMouseInput(0, flags, 0, 0),
+                    RazerFilterInputProtocol.CreateMouseInput(0, flags, 0, 0, extraInfo: MouseInjectionTag),
                     mouse: true,
                     cancellationToken).ConfigureAwait(false))
             {
@@ -235,8 +243,7 @@ public sealed class RazerFilterMacroInputSink : IMacroInputSink, IAsyncDisposabl
     {
         // Non-multiple deltas must reach the fallback unchanged; splitting them
         // would round ±60 up to ±120 and truncate ±180.
-        if (input.WheelHorizontal ||
-            input.WheelDelta == 0 ||
+        if (input.WheelDelta == 0 ||
             Math.Abs(input.WheelDelta) % MouseWheelStep != 0)
         {
             return false;
@@ -255,7 +262,8 @@ public sealed class RazerFilterMacroInputSink : IMacroInputSink, IAsyncDisposabl
             for (var index = 0; index < steps; index++)
             {
                 if (await TryWriteDriverLockedAsync(
-                        RazerFilterInputProtocol.CreateMouseInput(0, 0x0400, 0, 0, wheel),
+                        RazerFilterInputProtocol.CreateMouseInput(0, input.WheelHorizontal ? (ushort)0x0800 : (ushort)0x0400,
+                            0, 0, wheel, MouseInjectionTag),
                         mouse: true,
                         cancellationToken).ConfigureAwait(false))
                 {
@@ -277,6 +285,7 @@ public sealed class RazerFilterMacroInputSink : IMacroInputSink, IAsyncDisposabl
                         Input = new MacroInput
                         {
                             Kind = MacroInputKind.MouseWheel,
+                            WheelHorizontal = input.WheelHorizontal,
                             WheelDelta = (input.WheelDelta > 0 ? 1 : -1) *
                                 (steps - index) * MouseWheelStep,
                         },
@@ -503,7 +512,7 @@ public sealed class RazerFilterMacroInputSink : IMacroInputSink, IAsyncDisposabl
                         RazerFilterInputProtocol.CreateKeyboardInput(
                             key.ScanCode,
                             isDown: false,
-                            key.Extended));
+                            key.Extended, MouseInjectionTag));
                     _pressed.Remove(key);
                 }
                 catch (Exception exception) when (
@@ -528,7 +537,7 @@ public sealed class RazerFilterMacroInputSink : IMacroInputSink, IAsyncDisposabl
                             0,
                             MouseUpFlags[button],
                             0,
-                            0));
+                            0, extraInfo: MouseInjectionTag));
                     _pressedMouseButtons.Remove(button);
                 }
                 catch (Exception exception) when (

@@ -402,6 +402,7 @@ public sealed partial class MacroEditorWindow : Window
     internal void RefreshLocalization()
     {
         Localized.RefreshTree(RootLayout);
+        _viewModel.Macros.RefreshMacroPreview();
         Title = AppStrings.Text("MacroWindowTitle");
         _mousePathEditorWindow?.RefreshLocalization();
     }
@@ -550,11 +551,50 @@ public sealed partial class MacroEditorWindow : Window
     private async void DeleteMacroStepClick(object sender, RoutedEventArgs e) =>
         await _viewModel.Macros.DeleteSelectedMacroStepAsync(_lifetime.Token);
 
-    private async void DeleteMacroStepRowClick(object sender, RoutedEventArgs e)
+    private void MacroPreviewItemClick(object sender, ItemClickEventArgs e)
     {
-        if (sender is FrameworkElement { Tag: MacroStepRowViewModel row })
+        if (e.ClickedItem is not MacroPreviewItemViewModel item) return;
+        _viewModel.Macros.SelectedPreviewStep = item;
+        DispatcherQueue.TryEnqueue(() => RevealMacroPreviewField(item));
+    }
+
+    private void RevealMacroPreviewField(MacroPreviewItemViewModel item)
+    {
+        FrameworkElement field = item.Part switch
         {
-            await _viewModel.Macros.DeleteMacroStepAsync(row, _lifetime.Token);
+            MacroPreviewPart.Hold => MacroStepHoldInput,
+            MacroPreviewPart.Delay => item.Row.IsDelay ? MacroStepWaitInput : MacroStepDelayInput,
+            _ => MacroStepInspectorCard,
+        };
+        field.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.5 });
+    }
+
+    private void MacroPreviewSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (MacroStepList.SelectedItem is MacroPreviewItemViewModel selected)
+            {
+                MacroStepList.ScrollIntoView(selected);
+                RevealMacroPreviewField(selected);
+            }
+        });
+    }
+
+    private void MacroPreviewContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
+    {
+        if (args.InRecycleQueue)
+        {
+            args.ItemContainer.ClearValue(AutomationProperties.NameProperty);
+            args.ItemContainer.ClearValue(AutomationProperties.AutomationIdProperty);
+        }
+        else if (args.Item is MacroPreviewItemViewModel item)
+        {
+            args.ItemContainer.SetBinding(AutomationProperties.NameProperty, new Binding
+            {
+                Source = item, Path = new PropertyPath(nameof(item.AutomationName)), Mode = BindingMode.OneWay,
+            });
+            AutomationProperties.SetAutomationId(args.ItemContainer, item.AutomationId);
         }
     }
 

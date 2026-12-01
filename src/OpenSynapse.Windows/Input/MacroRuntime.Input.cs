@@ -43,11 +43,12 @@ internal sealed partial class MacroRuntime
     internal bool HandleDeviceInput(MacroInput input, bool isDown, bool hyperShiftLayer)
     {
         ArgumentNullException.ThrowIfNull(input);
-        if (input.Kind != MacroInputKind.RazerKey ||
+        if (input.Kind is not (MacroInputKind.RazerKey or MacroInputKind.MouseButton or MacroInputKind.MouseWheel) ||
+            input.Kind == MacroInputKind.MouseButton && input.MouseButton is not (>= 1 and <= 5) ||
             string.IsNullOrWhiteSpace(input.InstanceId) ||
-            !input.IsValid(allowPrimaryMouseButton: false, allowDeviceButton: true))
+            !input.IsValid(allowPrimaryMouseButton: true, allowDeviceButton: true))
         {
-            throw new ArgumentException("A device mapping input requires a valid private key and device instance.", nameof(input));
+            throw new ArgumentException("A device mapping input requires a valid button and device instance.", nameof(input));
         }
 
         return HandleInput(new MacroInputEvent(input, isDown, Environment.TickCount64)
@@ -88,6 +89,12 @@ internal sealed partial class MacroRuntime
             return false;
         }
 
+        if (value.HyperShiftLayer is null && value.Input.Kind == MacroInputKind.RazerKey &&
+            MousePrivateInputHandler?.Invoke(value.Input, value.IsDown) == true) return true;
+
+        // A profile reload may change shortcuts and triggers before this key comes back up.
+        if (TryHandleProfileSwitchInput(value)) return true;
+
         if (MacroInputTrace.Enabled)
         {
             _log?.Invoke(
@@ -127,6 +134,7 @@ internal sealed partial class MacroRuntime
         }
 
         MacroDefinition? playMacro = null;
+        Task? profileSwitch = null;
         var playModifiers = MacroModifierKeys.None;
         MacroTrigger? playTrigger = null;
         var suppress = false;
@@ -344,6 +352,8 @@ internal sealed partial class MacroRuntime
             var key = KeyOf(value.Input);
             if (_suppressedInputs.TryGetValue(key, out var suppressed))
             {
+                if (ProfileSwitchActionCatalog.TargetOf(suppressed.MacroId) is not null)
+                    return TryHandleProfileSwitchInput(value);
                 if (!value.IsDown)
                 {
                     _suppressedInputs.Remove(key);
@@ -404,9 +414,9 @@ internal sealed partial class MacroRuntime
                     TraceSkipped(macro, "disabled");
                     continue;
                 }
-                if (macro.Steps.Count == 0)
+                if (!CanRunMacro(macro))
                 {
-                    TraceSkipped(macro, "no steps");
+                    TraceSkipped(macro, "no steps or profile switch handler");
                     continue;
                 }
                 var trigger = macro.FindTrigger(
@@ -425,6 +435,13 @@ internal sealed partial class MacroRuntime
                 suppress = true;
                 _pendingProfileKeys.Remove(key);
                 playModifiers = trigger.Modifiers;
+                if (ProfileSwitchActionCatalog.TargetOf(macro.Id) is { } target)
+                {
+                    if (!isWheelInput)
+                        _suppressedInputs[key] = new SuppressedInput(MacroTriggerMode.Press, macro.Id);
+                    profileSwitch = QueueProfileSwitchLocked(target, CancellationToken.None);
+                    break;
+                }
                 if (!isWheelInput)
                 {
                     _suppressedInputs[key] = new SuppressedInput(
@@ -536,6 +553,8 @@ internal sealed partial class MacroRuntime
         }
 
     InputHandled:
+        if (profileSwitch is not null)
+            _ = Task.Run(() => ObserveProfileSwitchAsync(profileSwitch));
         if (stopRequested)
         {
             RecordingStopRequested?.Invoke();

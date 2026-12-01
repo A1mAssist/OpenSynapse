@@ -53,6 +53,9 @@ internal sealed class RazerMousePrivateKeyRuntime
     // The last full set of pids that need driver mode, so a retry cannot drop the
     // devices a concurrent caller already armed.
     private HashSet<ushort> _wanted = [];
+    private readonly Dictionary<ushort, byte> _pendingRecovery = [];
+    private Func<ushort, CancellationToken, Task<bool>>? _prepareHost;
+    private Func<ushort, CancellationToken, Task>? _stopHost;
     private bool _retrying;
     private bool _recovered;
 
@@ -80,7 +83,7 @@ internal sealed class RazerMousePrivateKeyRuntime
     {
         lock (_gate)
         {
-            return _originalModes.ContainsKey(productId);
+            return _originalModes.ContainsKey(productId) && _applied.GetValueOrDefault(productId);
         }
     }
 
@@ -91,19 +94,24 @@ internal sealed class RazerMousePrivateKeyRuntime
     /// </summary>
     internal async Task SyncAsync(
         IReadOnlyCollection<ushort> wanted,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<ushort, CancellationToken, Task<bool>>? prepareHost = null,
+        Func<ushort, CancellationToken, Task>? stopHost = null)
     {
         await _syncGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            if (_lifetime.IsCancellationRequested) return;
             lock (_gate)
             {
                 _wanted = [..wanted];
+                _prepareHost = prepareHost;
+                _stopHost = stopHost;
             }
             if (!_recovered && _modeStore is not null)
             {
                 _recovered = true;
-                await RecoverPersistedAsync(cancellationToken).ConfigureAwait(false);
+                foreach (var (productId, mode) in _modeStore.Load()) _pendingRecovery[productId] = mode;
             }
             await SyncCoreAsync(wanted, cancellationToken).ConfigureAwait(false);
         }
@@ -118,6 +126,8 @@ internal sealed class RazerMousePrivateKeyRuntime
         IReadOnlyCollection<ushort> wanted,
         CancellationToken cancellationToken)
     {
+        if (_pendingRecovery.Count > 0)
+            await RecoverPersistedAsync(cancellationToken).ConfigureAwait(false);
         var targets = new HashSet<ushort>(wanted.Where(productId =>
             IsMouseProduct(productId) && !OwnsItsOwnMode(productId)));
         lock (_gate)
@@ -128,6 +138,7 @@ internal sealed class RazerMousePrivateKeyRuntime
 
         foreach (var productId in targets)
         {
+            if (_pendingRecovery.ContainsKey(productId)) continue;
             var enable = wanted.Contains(productId);
             if (!enable)
             {
@@ -143,102 +154,87 @@ internal sealed class RazerMousePrivateKeyRuntime
                     enable = !_restoreRequested.Contains(productId);
                 }
             }
-            lock (_gate)
-            {
-                if (_applied.TryGetValue(productId, out var applied) && applied == enable &&
-                    (!enable ||
-                     DateTime.UtcNow - _verifiedAt.GetValueOrDefault(productId) < RecheckInterval))
-                {
-                    continue;
-                }
-            }
-
-            var mode = await ReadModeAsync(productId, cancellationToken).ConfigureAwait(false);
             bool owned;
+            bool verified;
             lock (_gate)
             {
                 owned = _originalModes.ContainsKey(productId);
+                verified = _applied.TryGetValue(productId, out var applied) && applied == enable &&
+                    DateTime.UtcNow - _verifiedAt.GetValueOrDefault(productId) < RecheckInterval;
             }
-
-            switch (Decide(mode, enable, owned))
+            // An external owner is left alone, including its input hooks.
+            if (verified && !owned) continue;
+            var mode = verified && enable ? DriverDeviceMode
+                : await ReadModeAsync(productId, cancellationToken).ConfigureAwait(false);
+            if (enable && mode == DriverDeviceMode && !owned)
             {
-                case DeviceModeAction.Unreadable:
-                    lock (_gate)
-                    {
-                        _applied[productId] = false;
-                    }
-                    continue;
-                case DeviceModeAction.None:
-                    lock (_gate)
-                    {
-                        _applied[productId] = enable;
-                        _verifiedAt[productId] = DateTime.UtcNow;
-                    }
-                    if (enable)
-                    {
-                        RazerDeviceModeOwnership.Acquire(productId);
-                    }
-                    break;
-                case DeviceModeAction.Release:
-                    lock (_gate)
-                    {
-                        _applied.Remove(productId);
-                    }
-                    RazerDeviceModeOwnership.Release(productId);
-                    _log?.Invoke(
-                        $"1532:{productId:X4} driver mode belongs to another owner; left alone");
-                    continue;
-                case DeviceModeAction.Write:
-                    var target = enable ? DriverDeviceMode : NormalDeviceMode;
-                    if (!await WriteModeAsync(productId, target, cancellationToken).ConfigureAwait(false))
-                    {
-                        // A failed arming must be retried; a failed restore keeps its
-                        // old entry so the next sync tries again too.
-                        if (enable)
-                        {
-                            lock (_gate)
-                            {
-                                _applied[productId] = false;
-                            }
-                        }
-                        continue;
-                    }
-
-                    lock (_gate)
-                    {
-                        if (enable && !_originalModes.ContainsKey(productId))
-                        {
-                            _originalModes[productId] = mode!.Value;
-                        }
-                        _applied[productId] = enable;
-                        _verifiedAt[productId] = DateTime.UtcNow;
-                        if (!enable)
-                        {
-                            _originalModes.Remove(productId);
-                            _activeStage.Remove(productId);
-                        }
-                    }
-                    if (enable)
-                    {
-                        RazerDeviceModeOwnership.Acquire(productId);
-                        _modeStore?.Save(productId, mode!.Value);
-                    }
-                    else
-                    {
-                        RazerDeviceModeOwnership.Release(productId);
-                        _modeStore?.Remove(productId);
-                    }
-                    _log?.Invoke(
-                        $"1532:{productId:X4} device mode 0x{mode!.Value:X2} -> 0x{target:X2}" +
-                        (enable ? " for a private-key macro" : string.Empty));
-                    break;
-            }
-
-            if (!enable)
-            {
+                lock (_gate)
+                {
+                    _applied[productId] = true;
+                    _verifiedAt[productId] = DateTime.UtcNow;
+                }
+                _log?.Invoke($"1532:{productId:X4} driver mode belongs to another owner; left alone");
                 continue;
             }
-
+            if (mode is null)
+            {
+                if (_stopHost is not null) await _stopHost(productId, cancellationToken).ConfigureAwait(false);
+                lock (_gate) _applied[productId] = false;
+                continue;
+            }
+            if (enable && _prepareHost is not null)
+                enable = await _prepareHost(productId, cancellationToken).ConfigureAwait(false);
+            if (!enable && _stopHost is not null)
+                await _stopHost(productId, cancellationToken).ConfigureAwait(false);
+            if (!enable && !owned)
+            {
+                lock (_gate)
+                {
+                    if (!wanted.Contains(productId)) _applied.Remove(productId);
+                    else _applied[productId] = false;
+                }
+                continue;
+            }
+            byte target;
+            lock (_gate) target = enable ? DriverDeviceMode : _originalModes[productId];
+            if (enable && !owned)
+            {
+                // Journal before the write: a timeout or crash may follow a successful device write.
+                try { _modeStore?.Save(productId, mode.Value); }
+                catch
+                {
+                    if (_stopHost is not null) await _stopHost(productId, CancellationToken.None).ConfigureAwait(false);
+                    throw;
+                }
+                lock (_gate) _originalModes[productId] = mode.Value;
+            }
+            if ((enable || mode == DriverDeviceMode) && mode != target &&
+                !await WriteModeAsync(productId, target, cancellationToken).ConfigureAwait(false))
+            {
+                lock (_gate) _applied[productId] = false;
+                if (_stopHost is not null) await _stopHost(productId, cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+            lock (_gate)
+            {
+                _applied[productId] = enable;
+                _verifiedAt[productId] = DateTime.UtcNow;
+                if (!enable)
+                {
+                    _originalModes.Remove(productId);
+                    _activeStage.Remove(productId);
+                }
+            }
+            if (enable) RazerDeviceModeOwnership.Acquire(productId);
+            else
+            {
+                RazerDeviceModeOwnership.Release(productId);
+                _modeStore?.Remove(productId);
+            }
+            if (mode != target)
+                _log?.Invoke($"1532:{productId:X4} device mode 0x{mode:X2} -> 0x{target:X2}" +
+                    (enable ? " for a private-key macro" : string.Empty));
+            if (!enable || verified) continue;
             var table = await ReadStagesAsync(productId, cancellationToken).ConfigureAwait(false);
             if (table is not null)
             {
@@ -260,7 +256,7 @@ internal sealed class RazerMousePrivateKeyRuntime
     {
         lock (_gate)
         {
-            if (_lifetime.IsCancellationRequested || _retrying || !NeedsRetry(_wanted, _applied))
+            if (_lifetime.IsCancellationRequested || _retrying || !NeedsRetryCore())
             {
                 return;
             }
@@ -286,7 +282,7 @@ internal sealed class RazerMousePrivateKeyRuntime
                     HashSet<ushort> wanted;
                     lock (_gate)
                     {
-                        if (!NeedsRetry(_wanted, _applied))
+                        if (!NeedsRetryCore())
                         {
                             return;
                         }
@@ -305,6 +301,10 @@ internal sealed class RazerMousePrivateKeyRuntime
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
         {
         }
+        catch (Exception exception) when (exception is IOException or Win32Exception or InvalidOperationException)
+        {
+            _log?.Invoke($"mouse driver-mode retry failed: {exception.Message}");
+        }
         finally
         {
             lock (_gate)
@@ -322,6 +322,11 @@ internal sealed class RazerMousePrivateKeyRuntime
             IsMouseProduct(productId) &&
             !OwnsItsOwnMode(productId) &&
             !applied.GetValueOrDefault(productId));
+
+    private bool NeedsRetryCore() => _pendingRecovery.Count > 0 ||
+        NeedsRetry(_wanted.Except(_restoreRequested).ToArray(), _applied) ||
+        _originalModes.Keys.Any(productId => !_wanted.Contains(productId) ||
+            !_applied.GetValueOrDefault(productId));
 
     // Decides what a sync does for one device. Equal modes never write: a driver
     // mode this run did not set belongs to whoever set it.
@@ -345,41 +350,47 @@ internal sealed class RazerMousePrivateKeyRuntime
     internal async Task ResetAsync()
     {
         _lifetime.Cancel();
-        KeyValuePair<ushort, byte>[] restore;
-        lock (_gate)
+        await _syncGate.WaitAsync().ConfigureAwait(false);
+        try
         {
-            restore = _originalModes.ToArray();
-        }
-        if (restore.Length == 0)
-        {
-            return;
-        }
+            KeyValuePair<ushort, byte>[] restore;
+            lock (_gate)
+            {
+                restore = _originalModes.ToArray();
+            }
+            if (restore.Length == 0)
+            {
+                return;
+            }
 
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-        foreach (var (productId, original) in restore)
-        {
-            try
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            foreach (var (productId, original) in restore)
             {
-                if (!await WriteModeAsync(productId, original, timeout.Token).ConfigureAwait(false))
+                try
                 {
-                    continue;
+                    if (_stopHost is not null) await _stopHost(productId, timeout.Token).ConfigureAwait(false);
+                    if (!await WriteModeAsync(productId, original, timeout.Token).ConfigureAwait(false))
+                    {
+                        continue;
+                    }
+                    lock (_gate)
+                    {
+                        _applied[productId] = original == DriverDeviceMode;
+                        _originalModes.Remove(productId);
+                        _activeStage.Remove(productId);
+                    }
+                    RazerDeviceModeOwnership.Release(productId);
+                    _modeStore?.Remove(productId);
                 }
-                lock (_gate)
+                catch (Exception exception) when (
+                    exception is Win32Exception or IOException or OperationCanceledException)
                 {
-                    _applied[productId] = original == DriverDeviceMode;
-                    _originalModes.Remove(productId);
-                    _activeStage.Remove(productId);
+                    _log?.Invoke(
+                        $"1532:{productId:X4} could not restore device mode 0x{original:X2}: {exception.Message}");
                 }
-                RazerDeviceModeOwnership.Release(productId);
-                _modeStore?.Remove(productId);
-            }
-            catch (Exception exception) when (
-                exception is Win32Exception or IOException or OperationCanceledException)
-            {
-                _log?.Invoke(
-                    $"1532:{productId:X4} could not restore device mode 0x{original:X2}: {exception.Message}");
             }
         }
+        finally { _syncGate.Release(); }
     }
 
     /// <summary>
@@ -388,11 +399,12 @@ internal sealed class RazerMousePrivateKeyRuntime
     /// </summary>
     private async Task RecoverPersistedAsync(CancellationToken cancellationToken)
     {
-        foreach (var (productId, original) in _modeStore!.Load())
+        foreach (var (productId, original) in _pendingRecovery.ToArray())
         {
-            if (!IsMouseProduct(productId) || OwnsItsOwnMode(productId))
+            if (!IsMouseProduct(productId) || OwnsItsOwnMode(productId) || original >= DriverDeviceMode)
             {
-                _modeStore.Remove(productId);
+                _modeStore!.Remove(productId);
+                _pendingRecovery.Remove(productId);
                 continue;
             }
 
@@ -408,7 +420,8 @@ internal sealed class RazerMousePrivateKeyRuntime
                 continue;
             }
 
-            _modeStore.Remove(productId);
+            _modeStore!.Remove(productId);
+            _pendingRecovery.Remove(productId);
             if (current == DriverDeviceMode)
             {
                 _log?.Invoke(
@@ -429,31 +442,50 @@ internal sealed class RazerMousePrivateKeyRuntime
         {
             return false;
         }
-
-        var current = await ReadModeAsync(productId, cancellationToken).ConfigureAwait(false);
-        if (current is null)
+        await _syncGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            return false;
-        }
+            if (_lifetime.IsCancellationRequested) return false;
+            bool owned;
+            lock (_gate)
+            {
+                owned = _originalModes.ContainsKey(productId);
+                if (owned)
+                {
+                    _wanted.Remove(productId);
+                    _restoreRequested.Add(productId);
+                }
+            }
+            if (owned && _stopHost is not null) await _stopHost(productId, cancellationToken).ConfigureAwait(false);
+            var current = await ReadModeAsync(productId, cancellationToken).ConfigureAwait(false);
+            if (current is null)
+            {
+                return false;
+            }
+            lock (_gate)
+            {
+                if (current == DriverDeviceMode && !_originalModes.ContainsKey(productId)) return false;
+            }
+            if (current != NormalDeviceMode &&
+                !await WriteModeAsync(productId, NormalDeviceMode, cancellationToken).ConfigureAwait(false))
+            {
+                return false;
+            }
 
-        if (current != NormalDeviceMode &&
-            !await WriteModeAsync(productId, NormalDeviceMode, cancellationToken).ConfigureAwait(false))
-        {
-            return false;
+            lock (_gate)
+            {
+                _applied[productId] = false;
+                _originalModes.Remove(productId);
+                _activeStage.Remove(productId);
+                _wanted.Remove(productId);
+                _restoreRequested.Add(productId);
+            }
+            _modeStore?.Remove(productId);
+            RazerDeviceModeOwnership.Release(productId);
+            _log?.Invoke($"1532:{productId:X4} device mode 0x{current:X2} -> 0x00 on request");
+            return true;
         }
-
-        lock (_gate)
-        {
-            _applied[productId] = false;
-            _originalModes.Remove(productId);
-            _activeStage.Remove(productId);
-            _wanted.Remove(productId);
-            _restoreRequested.Add(productId);
-        }
-        _modeStore?.Remove(productId);
-        RazerDeviceModeOwnership.Release(productId);
-        _log?.Invoke($"1532:{productId:X4} device mode 0x{current:X2} -> 0x00 on request");
-        return true;
+        finally { _syncGate.Release(); }
     }
 
     /// <summary>
@@ -828,10 +860,15 @@ internal sealed class RazerMousePrivateKeyRuntime
         }
 
         var interfaces = await _findInterfaces(cancellationToken).ConfigureAwait(false);
-        return interfaces
+        var candidates = interfaces
             .Where(item => item.ProductId == productId &&
                 item.FeatureReportByteLength == RazerFeatureReport.Length &&
                 item.Access == DeviceAccessState.Available)
+            .ToArray();
+        // The ownership journal is keyed by PID. Never guess between same-model mice.
+        if (candidates.Select(item => item.PhysicalDeviceKey)
+                .Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1) return [];
+        return candidates
             .OrderBy(item => item.UsagePage == 0x0001 && item.Usage == 0x0002 ? 0 : 1)
             .Select(item => item.DevicePath)
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -846,7 +883,7 @@ internal sealed class RazerMousePrivateKeyRuntime
 
     // These declare set_device_mode, and RazerHidWorkspace keeps them in driver mode
     // for their link. Writing normal mode here would drop the 2.4 GHz connection.
-    private static bool OwnsItsOwnMode(ushort productId) =>
+    internal static bool OwnsItsOwnMode(ushort productId) =>
         RazerHidDeviceCatalog.BuiltIn.Find(RazerVendorId, productId) is { } definition &&
         definition.Transactions.ContainsKey("razer_chroma_standard_set_device_mode");
 }

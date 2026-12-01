@@ -105,6 +105,7 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
     internal event Action<string>? ProfileDeleted;
+    internal Func<ProfileDocument, Func<Task>, Func<Task>, CancellationToken, Task>? ApplyMappingTransitionAsync { get; set; }
 
     public ObservableCollection<string> ProfileNames { get; } = new();
     public ObservableCollection<ApplicationBindingRowViewModel> ApplicationBindings { get; } = new();
@@ -160,7 +161,7 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
             ProfileCatalog.Select(_getProfile(), name);
             RefreshProfileState();
             return Task.CompletedTask;
-        }, cancellationToken);
+        }, cancellationToken, switchMappings: true);
     }
 
     public async Task CreateProfileAsync(CancellationToken cancellationToken = default)
@@ -183,7 +184,7 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
             ProfileNameInput = string.Empty;
             RefreshProfileState();
             return Task.CompletedTask;
-        }, cancellationToken);
+        }, cancellationToken, switchMappings: true);
     }
 
     public async Task DeleteActiveProfileAsync(CancellationToken cancellationToken = default)
@@ -221,9 +222,20 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
                 return;
             }
 
-            ProfileCatalog.Delete(_getProfile(), name);
-            RefreshProfileState();
-            await _profileStore.SaveAsync(_getProfile(), cancellationToken);
+            Task DeleteAsync()
+            {
+                ProfileCatalog.Delete(_getProfile(), name);
+                RefreshProfileState();
+                return Task.CompletedTask;
+            }
+            if (StringComparer.OrdinalIgnoreCase.Equals(previous.ActiveProfileName, name) && ApplyMappingTransitionAsync is { } transition)
+                await transition(previous, DeleteAsync,
+                    () => _profileStore.SaveAsync(_getProfile(), cancellationToken), cancellationToken);
+            else
+            {
+                await DeleteAsync();
+                await _profileStore.SaveAsync(_getProfile(), cancellationToken);
+            }
             if (StringComparer.OrdinalIgnoreCase.Equals(previous.ActiveProfileName, name)) _requestProfileApply();
             ProfileStatusText = AppStrings.FormatText("ProfileOperationSaved", label);
         }
@@ -263,7 +275,7 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
             ProfileNameInput = string.Empty;
             RefreshProfileState();
             return Task.CompletedTask;
-        }, cancellationToken);
+        }, cancellationToken, switchMappings: true);
     }
 
     public async Task RenameActiveProfileAsync(CancellationToken cancellationToken = default)
@@ -391,7 +403,7 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
             _setProfile(imported);
             RefreshProfileState();
             return Task.CompletedTask;
-        }, cancellationToken);
+        }, cancellationToken, switchMappings: true);
 
         if (!ReferenceEquals(_getProfile(), imported))
         {
@@ -572,7 +584,8 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
         string label,
         Func<Task> operation,
         CancellationToken cancellationToken,
-        bool apply = true)
+        bool apply = true,
+        bool switchMappings = false)
     {
         if (!await TryEnterOperationAsync(cancellationToken))
         {
@@ -582,8 +595,14 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
         _setBusy(true);
         try
         {
-            await operation();
-            await _profileStore.SaveAsync(_getProfile(), cancellationToken);
+            if (switchMappings && ApplyMappingTransitionAsync is { } transition)
+                await transition(previous, operation,
+                    () => _profileStore.SaveAsync(_getProfile(), cancellationToken), cancellationToken);
+            else
+            {
+                await operation();
+                await _profileStore.SaveAsync(_getProfile(), cancellationToken);
+            }
             if (apply) _requestProfileApply();
             ProfileStatusText = AppStrings.FormatText("ProfileOperationSaved", label);
         }

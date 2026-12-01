@@ -1,76 +1,196 @@
 using System.Collections.Concurrent;
-using System.ComponentModel;
 using OpenSynapse.Core.Devices;
+using OpenSynapse.Core.Macros;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Windows.Devices;
+using OpenSynapse.Windows.Input;
+using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class RazerHidWorkspace
 {
-    // A device whose mode was already repaired must not be rewritten on every device-tree
-    // change; three HID round trips at the 31 ms device wait is not free.
-    private readonly ConcurrentDictionary<string, byte> _driverModeChecked =
-        new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, byte> _driverModeChecked = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, RazerMouseHostMappingSession> _mouseHostSessions = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<ushort, string> _mouseHostErrors = [];
+    private readonly ConcurrentDictionary<string, string> _mouseHostProfileIds = new(StringComparer.OrdinalIgnoreCase);
+    internal Func<MacroInput, bool, bool, bool>? MouseHostInputHandler { get; set; }
 
-    /// <summary>
-    /// Re-asserts driver mode on the readout heartbeat. SyncAsync throttles the
-    /// actual device read to once per 30 seconds.
-    /// </summary>
+    internal async Task EnsureMouseHostMappingAsync(ushort productId, CancellationToken cancellationToken)
+    {
+        await _mouseModeSyncGate.WaitAsync(cancellationToken).ConfigureAwait(true);
+        try
+        {
+            foreach (var pair in _mouseHostSessions.Where(pair => pair.Value.ProductId == productId))
+                _mouseHostProfileIds.TryRemove(pair.Key, out _);
+            await SyncPrivateKeyDriverModeCoreAsync(cancellationToken).ConfigureAwait(true);
+            ValidateMouseHostMapping(productId);
+        }
+        finally { _mouseModeSyncGate.Release(); }
+    }
+
+    private void ValidateMouseHostMapping(ushort productId)
+    {
+        if (RazerMousePrivateKeyRuntime.OwnsItsOwnMode(productId)) return;
+        var required = _getActiveProfile().Macros.Concat(_getActiveProfile().SystemMacros).Any(macro => macro.Enabled &&
+            macro.AllTriggers.Any(trigger => trigger.Input.Kind == MacroInputKind.RazerKey && trigger.Input.DeviceId == productId));
+        if (!required || _privateKeyRuntime.IsDriverMode(productId)) return;
+        var name = CurrentConnections.FirstOrDefault(connection => connection.Definition.ProductId == productId)?.Definition.DisplayName
+            ?? $"Razer {productId:X4}";
+        throw new InvalidOperationException(AppStrings.FormatText("MouseHostMappingUnavailable", name,
+            _mouseHostErrors.GetValueOrDefault(productId) ?? "The mouse did not enter driver mode or is controlled by another application."));
+    }
+
     internal Task KeepAliveDriverModeAsync(CancellationToken cancellationToken) =>
         SyncPrivateKeyDriverModeAsync(cancellationToken);
 
-    private readonly Dictionary<string, RazerMouseHostMappingSession> _mouseHostSessions =
-        new(StringComparer.OrdinalIgnoreCase);
+    internal Task<bool> RestoreMouseNormalModeAsync(ushort productId, CancellationToken cancellationToken) =>
+        _privateKeyRuntime.RestoreNormalModeAsync(productId, cancellationToken);
 
-    /// <summary>
-    /// A mouse only needs host mapping while it is actually in driver mode. The
-    /// session is device-scoped, so a second mouse is never touched.
-    /// </summary>
-    private async Task SyncMouseHostMappingAsync(CancellationToken cancellationToken)
+    internal bool TryHandleMousePrivateInput(MacroInput input, bool isDown)
     {
-        var wanted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var connection in CurrentConnections)
+        if (input.Kind != MacroInputKind.RazerKey || string.IsNullOrWhiteSpace(input.InstanceId) ||
+            !_mouseHostSessions.TryGetValue(input.InstanceId, out var session)) return false;
+        try { return session.TryProcessPrivateInput(input, isDown); }
+        catch (Exception exception)
         {
-            if (!connection.IsReady ||
-                connection.Definition.Category != DeviceCategory.Mouse ||
-                !_privateKeyRuntime.IsDriverMode(connection.Definition.ProductId) ||
-                !RazerMouseHostMappingSession.IsEnabled(connection.Definition.ProductId) ||
-                string.IsNullOrWhiteSpace(connection.DevicePath))
-            {
-                continue;
-            }
-
-            wanted.Add(connection.InstanceId);
-            if (_mouseHostSessions.ContainsKey(connection.InstanceId))
-            {
-                continue;
-            }
-
-            var mappings = ProfileResolver
-                .Resolve(_getProfile(), connection.ToDescriptor(), _currentPowerSource())
-                .Viper.ButtonMappings ?? [];
-            var session = await RazerMouseHostMappingSession.StartAsync(
-                connection.DevicePath!,
-                connection.Definition.ProductId,
-                connection.InstanceId,
-                mappings,
-                (input, isDown, layer) => _deviceService?.RaiseHostMappingInput(input, isDown, layer),
-                message => _diagnosticLog.TryWrite("mouse-host-mapping", message),
-                cancellationToken).ConfigureAwait(true);
-            if (session is not null)
-            {
-                _mouseHostSessions[connection.InstanceId] = session;
-            }
+            _diagnosticLog.TryWrite("mouse-host-mapping", $"private input failed: {exception.Message}");
+            _ = SyncPrivateKeyDriverModeAsync();
+            return false;
         }
+    }
 
-        foreach (var instanceId in _mouseHostSessions.Keys.Where(id => !wanted.Contains(id)).ToArray())
+    // Invoked under the private-key runtime's gate, before it writes driver mode.
+    private async Task<bool> PrepareMouseHostMappingAsync(ushort productId, CancellationToken cancellationToken)
+    {
+        var matches = CurrentConnections.Where(connection =>
+            connection.Definition.Category == DeviceCategory.Mouse &&
+            connection.Definition.ProductId == productId && connection.IsReady &&
+            !string.IsNullOrWhiteSpace(connection.DevicePath)).ToArray();
+        var name = matches.FirstOrDefault()?.Definition.DisplayName ?? $"Razer {productId:X4}";
+        try
         {
-            if (!_mouseHostSessions.Remove(instanceId, out var session)) continue;
-            try
+            if (matches.Length != 1) throw new InvalidOperationException("A unique connected mouse instance is required.");
+            if (!RazerMouseHostMappingSession.IsEnabled(productId))
+                throw new NotSupportedException("Host mapping is not supported for this mouse; its onboard mappings remain active.");
+            if (_deviceService is null || MouseHostInputHandler is null)
+                throw new InvalidOperationException("The mouse input handler is unavailable.");
+            var connection = matches[0];
+            List<ButtonMappingProfile> profileMappings = [];
+            string profileId = "";
+            await RunOnDispatcherAsync(() =>
             {
-                await session.DisposeAsync().ConfigureAwait(true);
+                profileId = _getProfile().ActiveProfileName;
+                profileMappings = (ProfileResolver.Resolve(_getProfile(), connection.ToDescriptor(), _currentPowerSource())
+                    .Viper.ButtonMappings ?? []).Select(row => new ButtonMappingProfile
+                    {
+                        ButtonId = row.ButtonId, Mode = row.Mode, FunctionId = row.FunctionId,
+                        FunctionData = row.FunctionData?.ToList(),
+                    }).ToList();
+                return Task.CompletedTask;
+            }).ConfigureAwait(false);
+            if (_mouseHostSessions.TryGetValue(connection.InstanceId, out var existing) &&
+                _mouseHostProfileIds.GetValueOrDefault(connection.InstanceId) == profileId &&
+                existing.Matches(connection.DevicePath!, profileMappings)) return true;
+            await StopMouseHostMappingAsync(productId, cancellationToken).ConfigureAwait(false);
+
+            // Read the actual onboard table before taking it away from firmware.
+            var ids = await _deviceService.GetMappingButtonIdsAsync(connection, cancellationToken).ConfigureAwait(false);
+            if (ids.Count == 0) throw new IOException("The mouse did not expose its button table.");
+            var all = new Dictionary<(byte, byte), ButtonMappingProfile>();
+            foreach (var button in ids.Distinct())
+            {
+                foreach (var mode in new byte[] { 0, 1 })
+                {
+                    var assignment = await _deviceService.GetButtonAssignmentAsync(connection, button, mode, cancellationToken)
+                        .ConfigureAwait(false);
+                    if (assignment.ButtonId != button || assignment.Mode != mode)
+                        throw new IOException($"Unexpected assignment for mouse button 0x{button:X2}.");
+                    all[(button, mode)] = new ButtonMappingProfile
+                    {
+                        ButtonId = button, Mode = mode, FunctionId = assignment.FunctionId,
+                        FunctionData = assignment.Data.ToList(),
+                    };
+                }
             }
+            // The OBM readback includes pending edits that have not been persisted yet.
+            (int X, int Y)? clutchRestore = null;
+            var session = await RazerMouseHostMappingSession.StartAsync(
+                connection.DevicePath!, productId, connection.InstanceId, all.Values.ToArray(), profileMappings,
+                (input, down, layer) => MouseHostInputHandler(input, down, layer),
+                async (assignment, down, token) =>
+                {
+                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    timeout.CancelAfter(TimeSpan.FromSeconds(3));
+                    token = timeout.Token;
+                    var data = assignment.Data;
+                    if (assignment.FunctionId == RazerHidMappingFunctions.Dpi && data.Count == 5 && data[0] == 5)
+                    {
+                        if (down)
+                        {
+                            clutchRestore = await _deviceService.GetDpiAsync(connection, token).ConfigureAwait(false);
+                            await _deviceService.SetDpiAsync(connection, data[1] << 8 | data[2], data[3] << 8 | data[4], token).ConfigureAwait(false);
+                        }
+                        else if (clutchRestore is { } previous)
+                        {
+                            await _deviceService.SetDpiAsync(connection, previous.X, previous.Y, token).ConfigureAwait(false);
+                            clutchRestore = null;
+                        }
+                        return;
+                    }
+                    if (assignment.FunctionId == RazerHidMappingFunctions.Profile ||
+                        assignment.FunctionId == RazerHidMappingFunctions.RazerKey && data[0] == 80)
+                    {
+                        if (!down) await _deviceService.HandleProfileButtonAsync(connection, 80, assignment.Mode == 1, token).ConfigureAwait(false);
+                        return;
+                    }
+                    if (!down) return;
+                    if (assignment.FunctionId == RazerHidMappingFunctions.ScrollWheelMode ||
+                        assignment.FunctionId == RazerHidMappingFunctions.RazerKey && data[0] == 84)
+                    {
+                        var mode = await _deviceService.GetScrollModeAsync(connection, token).ConfigureAwait(false);
+                        if (mode > 1) throw new NotSupportedException("Unknown scroll wheel mode.");
+                        await _deviceService.SetScrollModeAsync(connection, (byte)(1 - mode), token).ConfigureAwait(false);
+                        return;
+                    }
+                    if (assignment.FunctionId == RazerHidMappingFunctions.Dpi)
+                    {
+                        var stages = await _deviceService.GetDpiStagesAsync(connection, token).ConfigureAwait(false);
+                        var index = stages.Stages.ToList().FindIndex(stage => stage.Number == stages.ActiveStage);
+                        if (index < 0 || stages.Stages.Count == 0) throw new IOException("The active DPI stage is unavailable.");
+                        var step = data[0] is 2 or 7 ? -1 : 1;
+                        var next = data[0] is 6 or 7 ? (index + step + stages.Stages.Count) % stages.Stages.Count
+                            : Math.Clamp(index + step, 0, stages.Stages.Count - 1);
+                        await _deviceService.SetDpiStagesAsync(connection, stages with { ActiveStage = stages.Stages[next].Number }, token)
+                            .ConfigureAwait(false);
+                    }
+                    else await _privateKeyRuntime.HandleAsync(productId, data[0], token).ConfigureAwait(false);
+                },
+                message => _diagnosticLog.TryWrite("mouse-host-mapping", message), cancellationToken).ConfigureAwait(false);
+            _mouseHostSessions[connection.InstanceId] = session;
+            _mouseHostProfileIds[connection.InstanceId] = profileId;
+            _mouseHostErrors.TryRemove(productId, out _);
+            return true;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            if (_mouseHostErrors.GetValueOrDefault(productId) != exception.Message)
+            {
+                _mouseHostErrors[productId] = exception.Message;
+                _diagnosticLog.TryWrite("mouse-host-mapping", $"1532:{productId:X4}: {exception.Message}");
+                ReportOperationError(AppStrings.FormatText("MouseHostMappingUnavailable", name, exception.Message));
+            }
+            return false;
+        }
+    }
+
+    private async Task StopMouseHostMappingAsync(ushort productId, CancellationToken cancellationToken)
+    {
+        foreach (var (instance, session) in _mouseHostSessions.Where(pair => pair.Value.ProductId == productId).ToArray())
+        {
+            if (!_mouseHostSessions.TryRemove(instance, out _)) continue;
+            _mouseHostProfileIds.TryRemove(instance, out _);
+            try { await session.DisposeAsync().ConfigureAwait(false); }
             catch (Exception exception)
             {
                 _diagnosticLog.TryWrite("mouse-host-mapping", $"stop failed: {exception.Message}");
@@ -80,15 +200,8 @@ public sealed partial class RazerHidWorkspace
 
     private void PruneDriverModeChecked(IReadOnlyList<RazerHidDeviceConnection> connections)
     {
-        var presentInstances = connections
-            .Select(static connection => connection.InstanceId)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var presentInstances = connections.Select(connection => connection.InstanceId).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var instanceId in _driverModeChecked.Keys)
-        {
-            if (!presentInstances.Contains(instanceId))
-            {
-                _driverModeChecked.TryRemove(instanceId, out _);
-            }
-        }
+            if (!presentInstances.Contains(instanceId)) _driverModeChecked.TryRemove(instanceId, out _);
     }
 }

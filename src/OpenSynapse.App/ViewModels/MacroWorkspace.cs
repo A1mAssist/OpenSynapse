@@ -44,6 +44,7 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
     private bool _isMacroHolding;
     private bool _isSavingMacroEnabled;
     private DispatcherQueue? _macroDispatcherQueue;
+    private bool _profileTransitionActive;
 
     public MacroWorkspace(
         Func<ProfileDefinition> getActiveProfile,
@@ -131,6 +132,7 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
             }
 
             _selectedMacroStep = value;
+            SyncPreviewSelection();
             OnPropertyChanged();
             OnPropertyChanged(nameof(MacroStepEditorVisibility));
             OnPropertyChanged(nameof(CanEditMacroStep));
@@ -538,8 +540,51 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
     internal void SetMacroDispatcher(DispatcherQueue dispatcherQueue) =>
         _macroDispatcherQueue = dispatcherQueue;
 
+    internal void SetProfileSwitchHandler(Func<string, CancellationToken, Task> handler) =>
+        _macroRuntime.ProfileSwitchHandler = (name, token) =>
+        {
+            async Task SwitchAsync()
+            {
+                token.ThrowIfCancellationRequested();
+                if (_getDocument?.Invoke()?.Profiles.ContainsKey(name) != true)
+                    throw new InvalidOperationException(AppStrings.FormatText("RazerMappingSoftwareProfileMissing", name));
+                await handler(name, token);
+            }
+
+            if (_macroDispatcherQueue is not { HasThreadAccess: false } dispatcher)
+                return SwitchAsync();
+            var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            if (!dispatcher.TryEnqueue(async () =>
+                {
+                    try { await SwitchAsync(); completion.TrySetResult(); }
+                    catch (OperationCanceledException) when (token.IsCancellationRequested)
+                    { completion.TrySetCanceled(token); }
+                    catch (Exception exception) { completion.TrySetException(exception); }
+                }))
+                completion.TrySetException(new InvalidOperationException(AppStrings.Text("MacroLibraryBusy")));
+            return completion.Task;
+        };
+
     internal void SetUnhandledRazerKeyHandler(Action<MacroInput, bool>? handler) =>
         _macroRuntime.UnhandledRazerKeyHandler = handler;
+
+    internal void SetMousePrivateInputHandler(Func<MacroInput, bool, bool> handler) =>
+        _macroRuntime.MousePrivateInputHandler = handler;
+
+    internal bool TryHandleDeviceMacroInput(MacroInput input, bool isDown, bool hyperShiftLayer) =>
+        _macroRuntime.HandleDeviceInput(input, isDown, hyperShiftLayer);
+
+    internal void SetProfileTransitionActive(bool active)
+    {
+        _profileTransitionActive = active;
+        if (active)
+        {
+            _macroRuntime.StopPlayback();
+            _macroRuntime.SetPlaybackShortcuts(null, null);
+            _macroRuntime.UpdateMacros([]);
+        }
+        else RefreshMacroRuntime();
+    }
 
     /// <summary>
     /// Raised whenever the macro list or a trigger changes. The device workspace
@@ -801,6 +846,7 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
         if (!_macroDrafts.TryGetValue(owner.Id, out var draft) || !ReferenceEquals(draft.Row.Definition, owner) ||
             !MacroStepTree.Enumerate(owner.Steps).Contains(step)) return;
         MarkMacroDirty(draft.Row);
+        RefreshMacroPreview(step);
         OnPropertyChanged(nameof(MacroTotalDurationText));
         OnPropertyChanged(nameof(MacroHoldHintVisibility));
     }
@@ -840,6 +886,7 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
 
     private void RefreshMacroRuntime()
     {
+        if (_profileTransitionActive) return;
         var profile = _getActiveProfile();
         _macroRuntime.SetPlaybackShortcuts(
             profile.Shortcuts.MacroPlaybackStart,
@@ -861,6 +908,7 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
         if (EditableMacro is not { } selected)
         {
             SelectedStep = null;
+            RefreshMacroPreview();
             return;
         }
 
@@ -874,6 +922,7 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
         target ??= Steps.ElementAtOrDefault(
             Math.Clamp(oldIndex, 0, Math.Max(0, Steps.Count - 1)));
         SelectedStep = target;
+        RefreshMacroPreview();
         OnPropertyChanged(nameof(MacroEmptyStepsVisibility));
         OnPropertyChanged(nameof(MacroHoldHintVisibility));
         OnPropertyChanged(nameof(MacroTotalDurationText));

@@ -11,6 +11,8 @@ namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class RazerHidDeviceViewModel
 {
+    internal Func<CancellationToken, Task>? MappingAppliedAsync { get; set; }
+    internal bool IsMappingOperationActive => _mapping?.IsMappingOperationActive == true;
     private string? _mappingMacroSignature;
 
     private RazerHidMappingViewModel? _mapping;
@@ -79,12 +81,14 @@ public sealed partial class RazerHidDeviceViewModel
                         ? new RazerKeyboardMappingActionCatalog(Connection.Definition.ProductId)
                         : null,
             mappingProfileSaver: PersistMappingProfileAsync,
+            mappingCompletedAsync: MappingAppliedAsync,
             canWriteOnboardMacros:
                 Has(RazerHidBackendCapability.MacroStorageDataWrite) &&
                 Has(RazerHidBackendCapability.MacroStorageNameWrite),
             softwareTriggerResolver: ResolveSoftwareMacroTrigger,
             softwareTriggerBinder: SoftwareMacroBinder,
             softwareTriggerClearer: SoftwareMacroClearer,
+            softwareProfiles: () => _getAutoApplyProfileDocument?.Invoke().Profiles.Keys.ToArray() ?? [],
             keypadMacroTransactionFactory: KeypadMacroTransactionFactory,
             log: _log,
             systemMacros: () => _getActiveProfile is null

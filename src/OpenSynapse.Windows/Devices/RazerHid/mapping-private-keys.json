@@ -923,13 +923,29 @@
         "code": 81,
         "label": "SensitivityClutch"
       },
+      "6A": {
+        "code": 84,
+        "label": "ScrollModeSwitch"
+      },
+      "54": {
+        "code": 84,
+        "label": "ScrollModeSwitch"
+      },
       "60": {
         "code": 82,
         "label": "CycleUpSensitivityStages"
       },
-      "6A": {
-        "code": 84,
-        "label": "ScrollModeSwitch"
+      "52": {
+        "code": 82,
+        "label": "CycleUpSensitivityStages"
+      },
+      "50": {
+        "code": 80,
+        "label": "CycleUpProfile"
+      },
+      "51": {
+        "code": 81,
+        "label": "SensitivityClutch"
       }
     }
   },
@@ -945,13 +961,29 @@
         "code": 81,
         "label": "SensitivityClutch"
       },
+      "6A": {
+        "code": 84,
+        "label": "ScrollModeSwitch"
+      },
+      "54": {
+        "code": 84,
+        "label": "ScrollModeSwitch"
+      },
       "60": {
         "code": 82,
         "label": "CycleUpSensitivityStages"
       },
-      "6A": {
-        "code": 84,
-        "label": "ScrollModeSwitch"
+      "52": {
+        "code": 82,
+        "label": "CycleUpSensitivityStages"
+      },
+      "50": {
+        "code": 80,
+        "label": "CycleUpProfile"
+      },
+      "51": {
+        "code": 81,
+        "label": "SensitivityClutch"
       }
     }
   },
@@ -967,13 +999,29 @@
         "code": 81,
         "label": "SensitivityClutch"
       },
+      "6A": {
+        "code": 84,
+        "label": "ScrollModeSwitch"
+      },
+      "54": {
+        "code": 84,
+        "label": "ScrollModeSwitch"
+      },
       "60": {
         "code": 82,
         "label": "CycleUpSensitivityStages"
       },
-      "6A": {
-        "code": 84,
-        "label": "ScrollModeSwitch"
+      "52": {
+        "code": 82,
+        "label": "CycleUpSensitivityStages"
+      },
+      "50": {
+        "code": 80,
+        "label": "CycleUpProfile"
+      },
+      "51": {
+        "code": 81,
+        "label": "SensitivityClutch"
       }
     }
   },
@@ -1262,6 +1310,30 @@
       "0F": {
         "code": 81,
         "label": "SensitivityClutch"
+      },
+      "6A": {
+        "code": 84,
+        "label": "ScrollModeSwitch"
+      },
+      "54": {
+        "code": 84,
+        "label": "ScrollModeSwitch"
+      },
+      "60": {
+        "code": 82,
+        "label": "CycleUpSensitivityStages"
+      },
+      "52": {
+        "code": 82,
+        "label": "CycleUpSensitivityStages"
+      },
+      "50": {
+        "code": 80,
+        "label": "CycleUpProfile"
+      },
+      "51": {
+        "code": 81,
+        "label": "SensitivityClutch"
       }
     }
   },
@@ -1276,6 +1348,30 @@
       "0F": {
         "code": 81,
         "label": "SensitivityClutch"
+      },
+      "6A": {
+        "code": 84,
+        "label": "ScrollModeSwitch"
+      },
+      "54": {
+        "code": 84,
+        "label": "ScrollModeSwitch"
+      },
+      "60": {
+        "code": 82,
+        "label": "CycleUpSensitivityStages"
+      },
+      "52": {
+        "code": 82,
+        "label": "CycleUpSensitivityStages"
+      },
+      "50": {
+        "code": 80,
+        "label": "CycleUpProfile"
+      },
+      "51": {
+        "code": 81,
+        "label": "SensitivityClutch"
       }
     }
   },
@@ -1288,6 +1384,30 @@
         "label": "CycleUpProfile"
       },
       "0F": {
+        "code": 81,
+        "label": "SensitivityClutch"
+      },
+      "6A": {
+        "code": 84,
+        "label": "ScrollModeSwitch"
+      },
+      "54": {
+        "code": 84,
+        "label": "ScrollModeSwitch"
+      },
+      "60": {
+        "code": 82,
+        "label": "CycleUpSensitivityStages"
+      },
+      "52": {
+        "code": 82,
+        "label": "CycleUpSensitivityStages"
+      },
+      "50": {
+        "code": 80,
+        "label": "CycleUpProfile"
+      },
+      "51": {
         "code": 81,
         "label": "SensitivityClutch"
       }
@@ -1334,6 +1454,30 @@
       "0F": {
         "code": 81,
         "label": "SensitivityClutch"
+      },
+      "6A": {
+        "code": 84,
+        "label": "ScrollModeSwitch"
+      },
+      "54": {
+        "code": 84,
+        "label": "ScrollModeSwitch"
+      },
+      "60": {
+        "code": 82,
+        "label": "CycleUpSensitivityStages"
+      },
+      "52": {
+        "code": 82,
+        "label": "CycleUpSensitivityStages"
+      },
+      "50": {
+        "code": 80,
+        "label": "CycleUpProfile"
+      },
+      "51": {
+        "code": 81,
+        "label": "SensitivityClutch"
       }
     }
   },
@@ -1348,6 +1492,30 @@
       "0F": {
         "code": 81,
         "label": "SensitivityClutch"
+      },
+      "6A": {
+        "code": 84,
+        "label": "ScrollModeSwitch"
+      },
+      "54": {
+        "code": 84,
+        "label": "ScrollModeSwitch"
+      },
+      "60": {
+        "code": 82,
+        "label": "CycleUpSensitivityStages"
+      },
+      "52": {
+        "code": 82,
+        "label": "CycleUpSensitivityStages"
+      },
+      "50": {
+        "code": 80,
+        "label": "CycleUpProfile"
+      },
+      "51": {
+        "code": 81,
+        "label": "SensitivityClutch"
       }
     }
   },
@@ -1360,6 +1528,30 @@
         "label": "CycleUpProfile"
       },
       "0F": {
+        "code": 81,
+        "label": "SensitivityClutch"
+      },
+      "6A": {
+        "code": 84,
+        "label": "ScrollModeSwitch"
+      },
+      "54": {
+        "code": 84,
+        "label": "ScrollModeSwitch"
+      },
+      "60": {
+        "code": 82,
+        "label": "CycleUpSensitivityStages"
+      },
+      "52": {
+        "code": 82,
+        "label": "CycleUpSensitivityStages"
+      },
+      "50": {
+        "code": 80,
+        "label": "CycleUpProfile"
+      },
+      "51": {
         "code": 81,
         "label": "SensitivityClutch"
       }
@@ -1982,6 +2174,82 @@
       "54": {
         "code": 84,
         "label": "ScrollModeSwitch"
+      }
+    }
+  },
+  "0099": {
+    "source": "0099/main.027a1a817180e4abfe3d.js",
+    "catalogPid": "0099",
+    "keys": {
+      "0E": {
+        "code": 80,
+        "label": "CycleUpProfile"
+      },
+      "0F": {
+        "code": 81,
+        "label": "SensitivityClutch"
+      },
+      "6A": {
+        "code": 84,
+        "label": "ScrollModeSwitch"
+      },
+      "54": {
+        "code": 84,
+        "label": "ScrollModeSwitch"
+      },
+      "60": {
+        "code": 82,
+        "label": "CycleUpSensitivityStages"
+      },
+      "52": {
+        "code": 82,
+        "label": "CycleUpSensitivityStages"
+      },
+      "50": {
+        "code": 80,
+        "label": "CycleUpProfile"
+      },
+      "51": {
+        "code": 81,
+        "label": "SensitivityClutch"
+      }
+    }
+  },
+  "00CB": {
+    "source": "00CB/main.37b98493316b161b6e7a.js",
+    "catalogPid": "00CB",
+    "keys": {
+      "0E": {
+        "code": 80,
+        "label": "CycleUpProfile"
+      },
+      "0F": {
+        "code": 81,
+        "label": "SensitivityClutch"
+      },
+      "6A": {
+        "code": 84,
+        "label": "ScrollModeSwitch"
+      },
+      "54": {
+        "code": 84,
+        "label": "ScrollModeSwitch"
+      },
+      "60": {
+        "code": 82,
+        "label": "CycleUpSensitivityStages"
+      },
+      "52": {
+        "code": 82,
+        "label": "CycleUpSensitivityStages"
+      },
+      "50": {
+        "code": 80,
+        "label": "CycleUpProfile"
+      },
+      "51": {
+        "code": 81,
+        "label": "SensitivityClutch"
       }
     }
   }

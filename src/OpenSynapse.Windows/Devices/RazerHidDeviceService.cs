@@ -346,7 +346,7 @@ public sealed partial class RazerHidDeviceService
     {
         var response = await ExecuteAsync(connection,
             RazerHidStandardProtocol.GetDeviceMode(connection.Definition), cancellationToken).ConfigureAwait(false);
-        return RazerHidStandardProtocol.Arguments(response, 2)[0] == 0x03;
+        return RazerHidStandardProtocol.ParseDeviceMode(response) == RazerHidStandardProtocol.DriverDeviceMode;
     }
 
     /// <summary>

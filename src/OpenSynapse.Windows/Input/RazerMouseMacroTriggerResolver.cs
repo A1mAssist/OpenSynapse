@@ -11,6 +11,7 @@ public static class RazerMouseMacroTriggerResolver
     private static readonly HashSet<ushort> HyperShiftSideButtonProducts =
     [
         0x00AA, 0x00AB, 0x00AC,
+        0x0099, 0x00CB, 0x00CC, 0x00CD, 0x00CE, 0x00D6, 0x00D7, 0x00D8,
         0x00E2, 0x00E3, 0x00E4,
         0xB00A, 0xB00B, 0xB00C,
     ];
@@ -65,6 +66,16 @@ public static class RazerMouseMacroTriggerResolver
             {
                 Kind = MacroInputKind.MouseWheel,
                 WheelDelta = buttonId == 0x09 ? 120 : -120,
+            };
+        }
+
+        if (buttonId is 0x34 or 0x35 or 0x68 or 0x69)
+        {
+            return new MacroInput
+            {
+                Kind = MacroInputKind.MouseWheel,
+                WheelHorizontal = true,
+                WheelDelta = buttonId is 0x35 or 0x69 ? 120 : -120,
             };
         }
 

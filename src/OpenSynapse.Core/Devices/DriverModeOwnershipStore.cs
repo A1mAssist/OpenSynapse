@@ -25,7 +25,7 @@ public sealed class FileDriverModeOwnershipStore : IDriverModeOwnershipStore
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
     };
 
-    private readonly object _gate = new();
+    private static readonly object Gate = new();
 
     public FileDriverModeOwnershipStore(string? filePath = null) =>
         FilePath = string.IsNullOrWhiteSpace(filePath)
@@ -36,7 +36,7 @@ public sealed class FileDriverModeOwnershipStore : IDriverModeOwnershipStore
 
     public IReadOnlyDictionary<ushort, byte> Load()
     {
-        lock (_gate)
+        lock (Gate)
         {
             return Read();
         }
@@ -44,7 +44,7 @@ public sealed class FileDriverModeOwnershipStore : IDriverModeOwnershipStore
 
     public void Save(ushort productId, byte originalMode)
     {
-        lock (_gate)
+        lock (Gate)
         {
             var entries = Read().ToDictionary(pair => pair.Key, pair => pair.Value);
             entries[productId] = originalMode;
@@ -54,7 +54,7 @@ public sealed class FileDriverModeOwnershipStore : IDriverModeOwnershipStore
 
     public void Remove(ushort productId)
     {
-        lock (_gate)
+        lock (Gate)
         {
             var entries = Read().ToDictionary(pair => pair.Key, pair => pair.Value);
             if (entries.Remove(productId))

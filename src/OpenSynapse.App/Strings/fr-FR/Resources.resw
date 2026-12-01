@@ -3933,7 +3933,7 @@
   <data name="RazerMappingGroupMouseButton" xml:space="preserve"><value>Bouton de la souris</value></data>
   <data name="RazerMappingGroupKeyboardKey" xml:space="preserve"><value>Touche de clavier</value></data>
   <data name="RazerMappingGroupDpi" xml:space="preserve"><value>DPI</value></data>
-  <data name="RazerMappingGroupProfile" xml:space="preserve"><value>Changement de profil</value></data>
+  <data name="RazerMappingGroupProfile" xml:space="preserve"><value>Changer de profil embarqué</value></data>
   <data name="RazerMappingGroupMediaKey" xml:space="preserve"><value>Touche multimédia</value></data>
   <data name="RazerMappingGroupPowerKey" xml:space="preserve"><value>Touche d’alimentation</value></data>
   <data name="RazerMappingGroupDoubleClick" xml:space="preserve"><value>Double-clic</value></data>
@@ -3945,7 +3945,7 @@
   <data name="RazerMappingGroupTurboKey" xml:space="preserve"><value>Touche Turbo</value></data>
   <data name="RazerMappingGroupTurboButton" xml:space="preserve"><value>Bouton Turbo</value></data>
   <data name="RazerMappingGroupDpiClutch" xml:space="preserve"><value>Embrayage DPI</value></data>
-  <data name="RazerMappingGroupProfileSpecific" xml:space="preserve"><value>Profil spécifique</value></data>
+  <data name="RazerMappingGroupProfileSpecific" xml:space="preserve"><value>Profil embarqué spécifique</value></data>
   <data name="RazerMappingMacroSlotInUse" xml:space="preserve"><value>L’emplacement de macro {0} est utilisé. Choisissez un emplacement libre.</value></data>
   <data name="RazerMappingTurboHeader" xml:space="preserve"><value>Turbo par seconde</value></data>
   <data name="RazerMappingProfileIdHeader" xml:space="preserve"><value>ID de profil</value></data>
@@ -5123,5 +5123,15 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="MacroExecutionManagedHint.Text" xml:space="preserve"><value>Réglez le déclenchement et la lecture sur la page Macros.</value></data>
   <data name="ProfileRuleApplyLighting" xml:space="preserve"><value>Appliquer l'éclairage de ce profil</value></data>
   <data name="AboutStarOnGitHub.Text" xml:space="preserve"><value>Laissez-nous une Star sur GitHub</value></data>
+  <data name="RazerMappingGroupSoftwareProfile" xml:space="preserve"><value>Changer de profil logiciel</value></data>
+  <data name="RazerMappingSoftwareProfileTarget" xml:space="preserve"><value>Profil cible</value></data>
+  <data name="RazerMappingSoftwareProfileHint" xml:space="preserve"><value>Change le profil complet tant qu’OpenSynapse est ouvert. Gardez une touche de retour ou de changement dans les deux profils.</value></data>
+  <data name="RazerMappingSoftwareProfileMissing" xml:space="preserve"><value>Le profil cible « {0} » est introuvable. Choisissez un autre profil.</value></data>
+  <data name="RazerMappingSoftwareProfileApplied" xml:space="preserve"><value>Passer au profil : {0}</value></data>
   <data name="MouseHostMappingUnavailable" xml:space="preserve"><value>Le mappage logiciel des boutons de {0} est indisponible ; le mappage embarqué reste actif. Motif : {1}</value></data>
+  <data name="MacroPreviewWait" xml:space="preserve"><value>Attente</value></data>
+  <data name="MacroPreviewHold" xml:space="preserve"><value>Maintien</value></data>
+  <data name="MacroPreviewLoopStart" xml:space="preserve"><value>Début de boucle</value></data>
+  <data name="MacroPreviewLoopEnd" xml:space="preserve"><value>Fin de boucle</value></data>
+  <data name="MacroPreviewCombo" xml:space="preserve"><value>Combinaison {0}</value></data>
 </root>

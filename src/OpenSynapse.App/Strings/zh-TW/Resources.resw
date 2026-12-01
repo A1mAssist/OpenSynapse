@@ -4374,7 +4374,7 @@
   <data name="RazerMappingGroupMouseButton" xml:space="preserve"><value>滑鼠按鍵</value></data>
   <data name="RazerMappingGroupKeyboardKey" xml:space="preserve"><value>鍵盤按鍵</value></data>
   <data name="RazerMappingGroupDpi" xml:space="preserve"><value>DPI</value></data>
-  <data name="RazerMappingGroupProfile" xml:space="preserve"><value>設定切換</value></data>
+  <data name="RazerMappingGroupProfile" xml:space="preserve"><value>切換內建設定檔</value></data>
   <data name="RazerMappingGroupMediaKey" xml:space="preserve"><value>媒體鍵</value></data>
   <data name="RazerMappingGroupPowerKey" xml:space="preserve"><value>電源鍵</value></data>
   <data name="RazerMappingGroupDoubleClick" xml:space="preserve"><value>按兩下</value></data>
@@ -4386,7 +4386,7 @@
   <data name="RazerMappingGroupTurboKey" xml:space="preserve"><value>Turbo 鍵</value></data>
   <data name="RazerMappingGroupTurboButton" xml:space="preserve"><value>Turbo 按鈕</value></data>
   <data name="RazerMappingGroupDpiClutch" xml:space="preserve"><value>DPI 離合</value></data>
-  <data name="RazerMappingGroupProfileSpecific" xml:space="preserve"><value>指定設定</value></data>
+  <data name="RazerMappingGroupProfileSpecific" xml:space="preserve"><value>指定內建設定檔</value></data>
   <data name="RazerMappingMacroSlotInUse" xml:space="preserve"><value>宏槽 {0} 已被佔用，請選擇空閒槽。</value></data>
   <data name="RazerMappingTurboHeader" xml:space="preserve"><value>Turbo 次/秒</value></data>
   <data name="RazerMappingProfileIdHeader" xml:space="preserve"><value>設定 ID</value></data>
@@ -5564,5 +5564,15 @@
   <data name="MacroExecutionManagedHint.Text" xml:space="preserve"><value>觸發與執行方式請在巨集頁面設定。</value></data>
   <data name="ProfileRuleApplyLighting" xml:space="preserve"><value>套用這套設定的燈效</value></data>
   <data name="AboutStarOnGitHub.Text" xml:space="preserve"><value>為我們點亮 Star</value></data>
+  <data name="RazerMappingGroupSoftwareProfile" xml:space="preserve"><value>切換軟體設定檔</value></data>
+  <data name="RazerMappingSoftwareProfileTarget" xml:space="preserve"><value>目標設定檔</value></data>
+  <data name="RazerMappingSoftwareProfileHint" xml:space="preserve"><value>在 OpenSynapse 執行時切換整套設定。請在兩個設定檔中都保留返回或切換按鍵。</value></data>
+  <data name="RazerMappingSoftwareProfileMissing" xml:space="preserve"><value>目標設定檔「{0}」不存在，請重新選擇。</value></data>
+  <data name="RazerMappingSoftwareProfileApplied" xml:space="preserve"><value>切換至設定檔：{0}</value></data>
   <data name="MouseHostMappingUnavailable" xml:space="preserve"><value>{0} 的主機按鍵映射未啟用，內建映射仍然生效。原因：{1}</value></data>
+  <data name="MacroPreviewWait" xml:space="preserve"><value>等待</value></data>
+  <data name="MacroPreviewHold" xml:space="preserve"><value>保持</value></data>
+  <data name="MacroPreviewLoopStart" xml:space="preserve"><value>循環開始</value></data>
+  <data name="MacroPreviewLoopEnd" xml:space="preserve"><value>循環結束</value></data>
+  <data name="MacroPreviewCombo" xml:space="preserve"><value>組合 {0}</value></data>
 </root>

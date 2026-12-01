@@ -27,8 +27,10 @@
                       ItemsSource="{Binding OptionNames}"
                       SelectedIndex="{Binding OptionIndex, Mode=TwoWay}"
                       Visibility="{Binding OptionVisibility}"
-                      IsEnabled="{Binding CanApply}"
+                      IsEnabled="{Binding CanSelectAction}"
                       HorizontalAlignment="Stretch" />
+            <TextBlock Text="{Binding SoftwareProfileHint}" Visibility="{Binding SoftwareProfileHintVisibility}"
+                       Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
             <ComboBox local:Localized.Uid="RazerMappingModifierHeader"
                       ItemsSource="{Binding ModifierNames}"
                       SelectedIndex="{Binding ModifierIndex, Mode=TwoWay}"
@@ -449,8 +451,9 @@
                 <TextBlock Text="{Binding ButtonName}" VerticalAlignment="Center" TextWrapping="Wrap" />
                 <TextBlock Grid.Column="1" Text="{Binding CurrentActionText}" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
                 <ComboBox local:Localized.Uid="A11yTargetMappingType" Grid.Column="2" ItemsSource="{Binding GroupNames}" SelectedIndex="{Binding GroupOptionIndex, Mode=TwoWay}" HorizontalAlignment="Stretch" />
-                <ComboBox local:Localized.Uid="A11yTargetMappingAction" Grid.Column="3" ItemsSource="{Binding OptionNames}" SelectedIndex="{Binding OptionIndex, Mode=TwoWay}" Visibility="{Binding OptionVisibility}" IsEnabled="{Binding CanApply}" HorizontalAlignment="Stretch" />
+                <ComboBox local:Localized.Uid="A11yTargetMappingAction" Grid.Column="3" ItemsSource="{Binding OptionNames}" SelectedIndex="{Binding OptionIndex, Mode=TwoWay}" Visibility="{Binding OptionVisibility}" IsEnabled="{Binding CanSelectAction}" HorizontalAlignment="Stretch" />
                 <StackPanel Grid.Column="4" Spacing="4" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding SoftwareProfileHint}" Visibility="{Binding SoftwareProfileHintVisibility}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
                   <ComboBox local:Localized.Uid="A11yKeyboardModifier" ItemsSource="{Binding ModifierNames}" SelectedIndex="{Binding ModifierIndex, Mode=TwoWay}" Visibility="{Binding ModifierVisibility}" HorizontalAlignment="Stretch" />
                   <ComboBox local:Localized.Uid="A11yMacroExecutionTarget" ItemsSource="{Binding MacroTargetOptions}" SelectedIndex="{Binding MacroTargetIndex, Mode=TwoWay}" Visibility="{Binding MacroTargetVisibility}" HorizontalAlignment="Stretch" />
                   <ComboBox local:Localized.Uid="A11yMacroSlot" ItemsSource="{Binding MacroSlotNames}" SelectedIndex="{Binding SelectedMacroSlotIndex, Mode=TwoWay}" Visibility="{Binding MacroSlotVisibility}" HorizontalAlignment="Stretch" />

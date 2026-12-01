@@ -82,5 +82,7 @@ internal sealed partial class MacroRuntime
         _stepCapture is null &&
         !_isPlaying &&
         _playbackStartShortcut is null &&
+        !_suppressedInputs.Values.Any(input =>
+            OpenSynapse.Core.Macros.ProfileSwitchActionCatalog.TargetOf(input.MacroId) is not null) &&
         !HasTrigger(_macros);
 }

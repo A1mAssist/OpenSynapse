@@ -1,6 +1,7 @@
 using OpenSynapse.Core.Macros;
 using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Input;
+using OpenSynapse.Windows.Macros;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.App.ViewModels;
@@ -9,6 +10,10 @@ public sealed partial class RazerHidMappingViewModel
 {
     private readonly Func<string, MacroInput, bool, CancellationToken, Task<string?>>?
         _softwareTriggerClearer;
+
+    private readonly List<(string Id, MacroInput Input, bool Layer,
+        ClearedSoftwareTrigger? Previous)> _softwareWrites = [];
+    private readonly Dictionary<string, MacroBindingSnapshot> _softwareSnapshots = new(StringComparer.Ordinal);
 
     private sealed record ClearedSoftwareTrigger(
         string MacroId,
@@ -27,6 +32,31 @@ public sealed partial class RazerHidMappingViewModel
                 trigger.HyperShiftLayer == hyperShiftLayer &&
                 trigger.Input.Matches(input)));
 
+    private MacroDefinition? FindProfileSwitchMacro(MacroInput input, bool hyperShiftLayer, byte buttonId) =>
+        _systemMacros.FirstOrDefault(macro =>
+            ProfileSwitchActionCatalog.TargetOf(macro.Id) is not null &&
+            macro.FindTrigger(input, hyperShiftLayer) is not null &&
+            (SoftwareBindingFor(macro, input, hyperShiftLayer) is not { ButtonId: > 0 } binding ||
+             binding.ButtonId == buttonId));
+
+    private static bool IsBuiltInAction(RazerHidMappingRowViewModel row) =>
+        row.Group is RazerHidMappingGroup.WindowsShortcut or RazerHidMappingGroup.SoftwareProfile;
+
+    private static MacroDefinition? BuiltInAction(RazerHidMappingRowViewModel row) => row.Group switch
+    {
+        RazerHidMappingGroup.SoftwareProfile when row.HasSoftwareProfileTarget =>
+            ProfileSwitchActionCatalog.CreateMacro(row.SoftwareProfile!),
+        RazerHidMappingGroup.WindowsShortcut when row.OptionIndex >= 0 &&
+            row.OptionIndex < SoftwareShortcutCatalog.Actions.Count =>
+            SoftwareShortcutCatalog.Actions[row.OptionIndex].CreateMacro(),
+        _ => null,
+    };
+
+    private static string BuiltInActionText(RazerHidMappingRowViewModel row) =>
+        row.Group == RazerHidMappingGroup.SoftwareProfile
+            ? AppStrings.FormatText("RazerMappingSoftwareProfileApplied", row.SoftwareProfile!)
+            : RazerMappingActionNames.Localize(SoftwareShortcutCatalog.Actions[row.OptionIndex].Name);
+
     private MacroDefinition? FindNativeMouseMacro(MacroInput input, bool hyperShiftLayer) =>
         _systemMacros.FirstOrDefault(macro =>
             NativeMouseButtonCatalog.ActionOf(macro.Id) is not null &&
@@ -42,7 +72,7 @@ public sealed partial class RazerHidMappingViewModel
         var rows = Rows.Where(row => ResolveSoftwareTrigger(row.ButtonId) is { } source &&
             source.Matches(input)).ToArray();
         var pending = rows.Where(row => row.CanApply &&
-            (_canWrite || row.Group == RazerHidMappingGroup.WindowsShortcut ||
+            (_canWrite || IsBuiltInAction(row) ||
              row.Group == RazerHidMappingGroup.Macro && row.MacroTarget == MacroExecutionTarget.Software))
             .ToArray();
 
@@ -52,9 +82,8 @@ public sealed partial class RazerHidMappingViewModel
             if (row.Group == RazerHidMappingGroup.Macro && row.MacroTarget == MacroExecutionTarget.Software &&
                 ResolveSoftwareMacro(row) is { Enabled: true } macro)
                 return owners.FirstOrDefault() ?? macro;
-            if (row.Group == RazerHidMappingGroup.WindowsShortcut &&
-                row.OptionIndex >= 0 && row.OptionIndex < SoftwareShortcutCatalog.Actions.Count)
-                return owners.FirstOrDefault() ?? SoftwareShortcutCatalog.Actions[row.OptionIndex].CreateMacro();
+            if (BuiltInAction(row) is { } action)
+                return owners.FirstOrDefault() ?? action;
         }
 
         return owners.FirstOrDefault(owner =>
@@ -195,7 +224,7 @@ public sealed partial class RazerHidMappingViewModel
         };
 
     /// <summary>
-    /// A Windows shortcut is never written to the device. The button keeps
+    /// A built-in software action is never written to the device. The button keeps
     /// reporting (or is turned off for private keys) and the runtime plays the
     /// sequence, exactly like a software macro.
     /// </summary>
@@ -205,7 +234,8 @@ public sealed partial class RazerHidMappingViewModel
         IReadOnlyList<ClearedSoftwareTrigger> clears,
         CancellationToken cancellationToken)
     {
-        var action = SoftwareShortcutCatalog.Actions[row.OptionIndex];
+        var action = BuiltInAction(row) ?? throw new InvalidOperationException(
+            AppStrings.Text("RazerMappingMacroSelectionMissing"));
         var input = _softwareTriggerResolver!(row.ButtonId)!;
         try
         {
@@ -244,7 +274,7 @@ public sealed partial class RazerHidMappingViewModel
             }
 
             var error = await BindSoftwareTriggerAsync(
-                    action.MacroId,
+                    action.Id,
                     input,
                     MacroTriggerMode.Press,
                     MacroPlaybackMode.Once,
@@ -322,15 +352,12 @@ public sealed partial class RazerHidMappingViewModel
                     macro.Id, input, LayerIndex == 1));
             }
         }
-        foreach (var row in pending.Where(row =>
-                     row.Group == RazerHidMappingGroup.WindowsShortcut &&
-                     row.OptionIndex >= 0 &&
-                     row.OptionIndex < SoftwareShortcutCatalog.Actions.Count))
+        foreach (var row in Rows.Where(IsBuiltInAction))
         {
-            if (ResolveSoftwareTrigger(row.ButtonId) is { } input)
+            if (BuiltInAction(row) is { } action && ResolveSoftwareTrigger(row.ButtonId) is { } input)
             {
                 claims.Add(new RazerSoftwareMacroTriggerMatcher.Claim(
-                    SoftwareShortcutCatalog.Actions[row.OptionIndex].MacroId,
+                    action.Id,
                     input,
                     LayerIndex == 1));
             }
@@ -473,22 +500,65 @@ public sealed partial class RazerHidMappingViewModel
     {
         // The keypad transaction owns one rollback after the complete save fails.
         if (RazerKeypadInputCatalog.UsesHostMapping(_productId)) return;
+        foreach (var write in _softwareWrites.AsEnumerable().Reverse())
+        {
+            try
+            {
+                if (write.Previous is { } previous)
+                    await RestoreSoftwareTriggersAsync([previous]).ConfigureAwait(true);
+                else if (_softwareTriggerClearer is not null)
+                {
+                    var error = await _softwareTriggerClearer(write.Id, write.Input, write.Layer,
+                        CancellationToken.None).ConfigureAwait(true);
+                    if (error is not null) _log?.Invoke($"software action rollback failed: {error}");
+                }
+            }
+            catch (Exception exception) when (IsExpected(exception))
+            {
+                _log?.Invoke($"software action rollback failed: {exception.Message}");
+            }
+        }
+        _softwareWrites.Clear();
         await RestoreSoftwareTriggersAsync(clears).ConfigureAwait(true);
+        foreach (var snapshot in _softwareSnapshots.Values) snapshot.Restore();
+        _softwareSnapshots.Clear();
         await RestoreAssignmentsAsync(backups).ConfigureAwait(true);
     }
 
-    private Task<string?> BindSoftwareTriggerAsync(
+    private async Task<string?> BindSoftwareTriggerAsync(
         string macroId, MacroInput input, MacroTriggerMode mode, MacroPlaybackMode playback,
-        int repeat, bool hyperShiftLayer, MacroSoftwareBinding? binding, CancellationToken cancellationToken) =>
-        !RazerSoftwareMacroAssignmentPolicy.CanAssign(input)
-            ? Task.FromResult<string?>(AppStrings.Text("RazerMappingMacroSoftwareUnavailable"))
-            : _keypadMacroTransaction is { } transaction
-            ? transaction.BindAsync(macroId, input, mode, playback, repeat, hyperShiftLayer, binding, cancellationToken)
-            : _softwareTriggerBinder!(macroId, input, mode, playback, repeat, hyperShiftLayer, binding, cancellationToken);
+        int repeat, bool hyperShiftLayer, MacroSoftwareBinding? binding, CancellationToken cancellationToken)
+    {
+        if (!RazerSoftwareMacroAssignmentPolicy.CanAssign(input))
+            return AppStrings.Text("RazerMappingMacroSoftwareUnavailable");
+        if (_keypadMacroTransaction is { } transaction)
+            return await transaction.BindAsync(macroId, input, mode, playback, repeat, hyperShiftLayer,
+                binding, cancellationToken).ConfigureAwait(true);
+
+        CaptureSoftwareSnapshot(macroId);
+        var stored = FindMacroById(macroId);
+        var previous = stored?.FindTrigger(input, hyperShiftLayer) is { } trigger
+            ? new ClearedSoftwareTrigger(macroId, trigger.Clone(), stored.EffectivePlaybackMode(trigger),
+                stored.EffectiveRepeatCount(trigger), SoftwareBindingFor(stored, input, hyperShiftLayer))
+            : null;
+        var error = await _softwareTriggerBinder!(macroId, input, mode, playback, repeat,
+            hyperShiftLayer, binding, cancellationToken).ConfigureAwait(true);
+        if (error is null) _softwareWrites.Add((macroId, input.Clone(), hyperShiftLayer, previous));
+        return error;
+    }
+
+    private void CaptureSoftwareSnapshot(string macroId)
+    {
+        if (!_softwareSnapshots.ContainsKey(macroId) && FindMacroById(macroId) is { } macro)
+            _softwareSnapshots.Add(macroId, new MacroBindingSnapshot(macro));
+    }
 
     private Task<string?> ClearSoftwareTriggerAsync(
-        string macroId, MacroInput input, bool hyperShiftLayer, CancellationToken cancellationToken) =>
-        _keypadMacroTransaction is { } transaction
-            ? transaction.ClearAsync(macroId, input, hyperShiftLayer, cancellationToken)
-            : _softwareTriggerClearer!(macroId, input, hyperShiftLayer, cancellationToken);
+        string macroId, MacroInput input, bool hyperShiftLayer, CancellationToken cancellationToken)
+    {
+        if (_keypadMacroTransaction is { } transaction)
+            return transaction.ClearAsync(macroId, input, hyperShiftLayer, cancellationToken);
+        CaptureSoftwareSnapshot(macroId);
+        return _softwareTriggerClearer!(macroId, input, hyperShiftLayer, cancellationToken);
+    }
 }

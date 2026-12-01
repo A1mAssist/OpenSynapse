@@ -1,205 +1,239 @@
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Macros;
 using OpenSynapse.Core.Profiles;
+using OpenSynapse.Core.Storage;
 using OpenSynapse.Windows.Input;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
 
-/// <summary>
-/// Host mapping for a mouse that a private-key macro put into driver mode. The
-/// firmware stops applying the onboard table there, so the profile's rows are
-/// reproduced on the device's own RZCONTROL endpoint: the filter reports the
-/// press and accepts the replacement. No global hook, so no device guessing and
-/// no UIPI hole.
-/// <para>
-/// Only buttons with a row the host can reproduce are hooked; every other
-/// button keeps its native behaviour, so the worst case for a row this build
-/// cannot express is that its button goes untouched rather than dead.
-/// </para>
-/// <para>
-/// shortcut: a hard kill while a mapped modifier is held leaves that modifier
-/// down until it is tapped. The keypad repairs this with
-/// OpenSynapse.RecoveryHost; wire the same host here once this path has been
-/// verified on 00B9.
-/// </para>
-/// </summary>
+/// <summary>Device-scoped mouse mappings installed before entering driver mode.</summary>
 internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
 {
-    // Paired button edges, per RazerFilterInputProtocol.WriteMouseHook.
-    private const uint BackPair = 0x0000_00C0;
-    private const uint ForwardPair = 0x0000_0300;
-    private const uint WheelUp = 0x0078_0400;
-    private const uint WheelDown = 0xFF88_0400;
-
-    // Grayscale: a product only enters host mapping after its side buttons have
-    // been verified on real hardware.
-    private static readonly HashSet<ushort> EnabledProducts = [0x00B9];
-
+    private static readonly HashSet<ushort> EnabledProducts =
+        [0x00B9, 0x0099, 0x00CB, 0x00AA, 0x00CC, 0x00D6];
+    private static readonly uint[] MouseHooks =
+        [0x0003, 0x000C, 0x0030, 0x00C0, 0x0300, 0x00780400, 0xFF880400, 0x00780800, 0xFF880800];
     private readonly RazerFilterInputHost _host;
     private readonly RazerKeypadMappingRuntime _runtime;
     private readonly RazerFilterMacroInputSink _sink;
+    private readonly BladeRecoveryClient _recovery;
     private readonly Action<string>? _log;
     private readonly object _disposeGate = new();
     private Task? _disposeTask;
+    private readonly IReadOnlyList<ButtonMappingProfile> _mappings;
+    private readonly IReadOnlyDictionary<(byte Button, byte Mode), RazerHidButtonAssignment> _assignments;
 
-    private RazerMouseHostMappingSession(
-        RazerFilterInputHost host,
-        RazerKeypadMappingRuntime runtime,
-        RazerFilterMacroInputSink sink,
-        Action<string>? log)
+    private RazerMouseHostMappingSession(string featurePath, ushort productId,
+        IReadOnlyList<ButtonMappingProfile> mappings,
+        IReadOnlyDictionary<(byte Button, byte Mode), RazerHidButtonAssignment> assignments,
+        RazerFilterInputHost host, RazerKeypadMappingRuntime runtime,
+        RazerFilterMacroInputSink sink, BladeRecoveryClient recovery, Action<string>? log)
     {
+        FeaturePath = featurePath;
+        ProductId = productId;
+        _mappings = mappings.Select(row => new ButtonMappingProfile
+        {
+            ButtonId = row.ButtonId, Mode = row.Mode, FunctionId = row.FunctionId,
+            FunctionData = row.FunctionData?.ToList(),
+        }).ToArray();
+        _assignments = assignments;
         _host = host;
         _runtime = runtime;
         _sink = sink;
+        _recovery = recovery;
         _log = log;
     }
 
+    internal string FeaturePath { get; }
+    internal ushort ProductId { get; }
+    internal bool IsRunning => _disposeTask is null && !_host.Completion.IsCompleted && !_recovery.Completion.IsCompleted;
     internal static bool IsEnabled(ushort productId) =>
         EnabledProducts.Contains(RazerProductAliases.Canonical(productId));
 
-    internal static async Task<RazerMouseHostMappingSession?> StartAsync(
-        string featurePath,
-        ushort productId,
-        string instanceId,
-        IReadOnlyList<ButtonMappingProfile> mappings,
-        Action<MacroInput, bool, bool>? onInput,
-        Action<string>? log,
-        CancellationToken cancellationToken)
+    internal bool Matches(string featurePath, IReadOnlyList<ButtonMappingProfile> mappings) =>
+        IsRunning && StringComparer.OrdinalIgnoreCase.Equals(FeaturePath, featurePath) &&
+        _mappings.Count == mappings.Count && _mappings.All(row => mappings.Any(other =>
+            row.ButtonId == other.ButtonId && row.Mode == other.Mode && row.FunctionId == other.FunctionId &&
+            (row.FunctionData ?? []).SequenceEqual(other.FunctionData ?? [])));
+
+    internal static IReadOnlyDictionary<(byte Button, byte Mode), RazerHidButtonAssignment> PrepareAssignments(
+        ushort productId, IReadOnlyList<ButtonMappingProfile> mappings)
     {
-        if (!IsEnabled(productId))
+        var hostRows = new List<ButtonMappingProfile>();
+        var nativeRows = new Dictionary<(byte Button, byte Mode), RazerHidButtonAssignment>();
+        foreach (var source in mappings)
         {
-            return null;
+            var row = source;
+            var input = RazerMouseMacroTriggerResolver.Resolve(productId, source.ButtonId, isNaga: false);
+            var button = input?.Kind == MacroInputKind.MouseButton ? (byte)input.MouseButton :
+                input?.Kind == MacroInputKind.MouseWheel && input.WheelHorizontal ? input.WheelDelta > 0 ? (byte)0x35 : (byte)0x34 :
+                input?.Kind == MacroInputKind.RazerKey && RazerSpecialKeyMap.TryResolveButtonId(productId, (byte)input.RazerKeyCode, out var canonical)
+                    ? canonical : source.ButtonId;
+            if (button != source.ButtonId) row = new ButtonMappingProfile
+            {
+                ButtonId = button, Mode = source.Mode, FunctionId = source.FunctionId, FunctionData = source.FunctionData,
+            };
+            if (row.FunctionId is null) continue;
+            if (row.Mode > 1) throw new NotSupportedException("Unknown mouse mapping layer.");
+            var isPrivate = RazerSpecialKeyMap.TryResolve(productId, row.ButtonId, out var code);
+            if (isPrivate && IsNativePrivateAssignment(code, row.FunctionId.Value, row.FunctionData ?? []))
+            {
+                nativeRows[(row.ButtonId, row.Mode ?? 0)] = new(row.ButtonId, row.Mode ?? 0,
+                    row.FunctionId.Value, row.FunctionData?.ToArray() ?? []);
+                continue;
+            }
+            if (!isPrivate && row.ButtonId is not (>= 1 and <= 5) && !RazerKeypadMappingRuntime.IsMouseWheelButton(row.ButtonId))
+                throw new NotSupportedException($"Mouse host mapping cannot identify button 0x{row.ButtonId:X2}.");
+            hostRows.Add(row);
         }
-
-        var assignments = RazerKeypadMappingRuntime.ToMouseAssignments(mappings, out var unsupported);
+        var assignments = RazerKeypadMappingRuntime.ToMouseAssignments(hostRows, out var unsupported);
         if (unsupported.Count > 0)
-        {
-            log?.Invoke(
-                $"1532:{productId:X4} host mapping leaves button(s) with the firmware: " +
-                string.Join(", ", unsupported));
-        }
+            throw new NotSupportedException("Mouse host mapping cannot reproduce button(s): " + string.Join(", ", unsupported));
+        var result = new Dictionary<(byte Button, byte Mode), RazerHidButtonAssignment>(nativeRows);
+        foreach (var pair in assignments) result[pair.Key] = pair.Value;
+        return result;
+    }
 
-        var hooks = BuildHooks(assignments.Keys);
-        if (hooks.Count == 0)
-        {
-            return null;
-        }
+    private static bool IsNativePrivateAssignment(byte code, byte function, IReadOnlyList<byte> data) =>
+        function == RazerHidMappingFunctions.RazerKey && data.Count == 1 && data[0] == code && code is 32 or 33 or 80 or 82 or 84 ||
+        code == 80 && function == RazerHidMappingFunctions.Profile && data.Count > 0 ||
+        code is 32 or 33 or 82 && function == RazerHidMappingFunctions.Dpi && data.Count == 1 && data[0] is 1 or 2 or 6 or 7 ||
+        code == 81 && function == RazerHidMappingFunctions.Dpi && data.Count == 5 && data[0] == 5 ||
+        code == 84 && function == RazerHidMappingFunctions.ScrollWheelMode && data.Count == 1 && data[0] == 1;
 
-        var endpoint = await RazerFilterEndpointDiscovery
-            .DiscoverProduct710ForFeatureAsync(featurePath, productId, cancellationToken)
-            .ConfigureAwait(false);
-        if (endpoint is null)
+    // Called before the ordinary macro input path; the callback below re-enters
+    // with an explicit layer and must not route through this method again.
+    internal bool TryProcessPrivateInput(MacroInput input, bool isDown)
+    {
+        if (!IsRunning || input.Kind != MacroInputKind.RazerKey || input.DeviceId != ProductId) return false;
+        var button = _assignments.Keys.Select(key => key.Button).Distinct()
+            .FirstOrDefault(id => RazerSpecialKeyMap.TryResolve(ProductId, id, out var code) && code == input.RazerKeyCode);
+        if (button == 0) return false;
+        try { _runtime.ProcessButtonAsync(button, isDown).GetAwaiter().GetResult(); }
+        catch
         {
-            log?.Invoke($"1532:{productId:X4} has no RZCONTROL endpoint; the onboard table stays in charge");
-            return null;
+            _ = StopAfterInputFailureAsync();
+            throw;
         }
+        return true;
+    }
 
+    private async Task StopAfterInputFailureAsync()
+    {
+        try { await DisposeAsync().ConfigureAwait(false); }
+        catch (Exception exception) { _log?.Invoke($"mouse private-input cleanup failed: {exception.Message}"); }
+    }
+
+    internal static async Task<RazerMouseHostMappingSession> StartAsync(
+        string featurePath, ushort productId, string instanceId,
+        IReadOnlyList<ButtonMappingProfile> mappings,
+        IReadOnlyList<ButtonMappingProfile> profileMappings,
+        Func<MacroInput, bool, bool, bool> onInput,
+        Func<RazerHidButtonAssignment, bool, CancellationToken, Task> nativeAction,
+        Action<string>? log, CancellationToken cancellationToken)
+    {
+        if (!IsEnabled(productId)) throw new NotSupportedException("Host mapping is not enabled for this mouse.");
+        var assignments = PrepareAssignments(productId, mappings);
+        var endpoint = await RazerFilterEndpointDiscovery.DiscoverProduct710ForFeatureAsync(
+            featurePath, productId, cancellationToken).ConfigureAwait(false)
+            ?? throw new IOException("No RZCONTROL endpoint matched this mouse instance. Install its Razer filter driver.");
+        var recoveryPath = Path.Combine(AppContext.BaseDirectory, "OpenSynapse.RecoveryHost.exe");
+        if (!File.Exists(recoveryPath)) throw new IOException("OpenSynapse.RecoveryHost.exe is missing. Repair the installation.");
+        var marker = "mouse-" + string.Concat(instanceId.Select(ch => char.IsAsciiLetterOrDigit(ch) ? ch : '_')) + ".json";
+        var recovery = await BladeRecoveryClient.StartAsync(recoveryPath, AppDataPaths.Combine(marker),
+            featurePath, endpoint, [], TimeSpan.FromSeconds(5), cancellationToken,
+            mouseHooks: MouseHooks, restoreDeviceMode: false).ConfigureAwait(false);
         RazerFilterMacroInputSink? sink = null;
         RazerKeypadMappingRuntime? runtime = null;
         RazerFilterInputHost? host = null;
+        RazerMouseHostMappingSession? session = null;
         try
         {
-            sink = RazerFilterMacroInputSink.CreateForKeypad(endpoint, log);
-            runtime = RazerKeypadMappingRuntime.CreateForMouse(
-                instanceId, productId, assignments, sink, onInput);
-            host = new RazerFilterInputHost(
-                endpoint,
-                [],
-                input => Dispatch(runtime, input, log),
-                mouseHooks: hooks);
+            sink = RazerFilterMacroInputSink.CreateForMouse(endpoint, log);
+            runtime = RazerKeypadMappingRuntime.CreateForMouse(instanceId, productId, assignments, sink,
+                tryHandleInput: onInput,
+                heldOutputsChanged: keys => recovery.UpdateSyntheticKeys(keys.Select(RazerKeypadMappingSession.ToRecoveryKey).ToArray()),
+                nativeAction: nativeAction);
+            host = new RazerFilterInputHost(endpoint, [], input => Dispatch(runtime, input), mouseHooks: MouseHooks);
+            if (recovery.Completion.IsCompleted) throw new IOException("Mouse recovery host stopped before input hooks were enabled.");
             await host.StartAsync(cancellationToken).ConfigureAwait(false);
-            log?.Invoke(
-                $"1532:{productId:X4} host mapping active on {hooks.Count} hook(s): " +
-                string.Join(", ", assignments.Keys.Select(key => $"0x{key.Button:X2}")));
-            return new RazerMouseHostMappingSession(host, runtime, sink, log);
+            session = new RazerMouseHostMappingSession(featurePath, productId, profileMappings, assignments, host, runtime, sink, recovery, log);
+            if (!session.IsRunning) throw new IOException("Mouse input channel stopped during startup.");
+            _ = session.SuperviseAsync();
+            log?.Invoke($"1532:{productId:X4} mouse host mapping ready for {instanceId}");
+            return session;
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch
         {
-            log?.Invoke($"1532:{productId:X4} host mapping did not start: {exception.Message}");
-            if (host is not null) await host.DisposeAsync().ConfigureAwait(false);
-            if (runtime is not null) await runtime.DisposeAsync().ConfigureAwait(false);
-            if (sink is not null) await sink.DisposeAsync().ConfigureAwait(false);
-            return null;
+            if (session is not null) await session.DisposeAsync().ConfigureAwait(false);
+            else
+            {
+                try { if (host is not null) await host.DisposeAsync().ConfigureAwait(false); }
+                finally
+                {
+                    try { if (runtime is not null) await runtime.DisposeAsync().ConfigureAwait(false); }
+                    finally
+                    {
+                        try { if (sink is not null) await sink.DisposeAsync().ConfigureAwait(false); }
+                        finally
+                        {
+                            try { await recovery.RecoverAndShutdownAsync().ConfigureAwait(false); }
+                            finally { await recovery.DisposeAsync().ConfigureAwait(false); }
+                        }
+                    }
+                }
+            }
+            throw;
         }
     }
 
-    /// <summary>Blocks the reader thread so a press and its release stay ordered.</summary>
-    private static void Dispatch(
-        RazerKeypadMappingRuntime runtime,
-        BladeMappingInputEvent input,
-        Action<string>? log)
+    private static void Dispatch(RazerKeypadMappingRuntime runtime, BladeMappingInputEvent input)
     {
         var button = input.Kind switch
         {
             BladeMappingInputKind.MouseButton when input.Code is >= 1 and <= 5 => (byte)input.Code,
+            BladeMappingInputKind.MouseWheel when input.Extended => input.Code > 0 ? (byte)0x35 : (byte)0x34,
             BladeMappingInputKind.MouseWheel when input.Code > 0 => (byte)0x09,
             BladeMappingInputKind.MouseWheel when input.Code < 0 => (byte)0x0A,
             _ => (byte)0,
         };
-        if (button == 0)
-        {
-            return;
-        }
-
-        try
-        {
+        if (button == 0) return;
+        var count = input.Kind == BladeMappingInputKind.MouseWheel ? Math.Max(1, Math.Abs((long)input.Code) / 120) : 1;
+        for (long tick = 0; tick < count; tick++)
             runtime.ProcessButtonAsync(button, input.IsDown).GetAwaiter().GetResult();
-        }
-        catch (Exception exception)
-        {
-            // The machine already released its held outputs; the press is lost
-            // once, which is visible to the user but never leaves a stuck key.
-            log?.Invoke($"1532 mouse host mapping failed for button 0x{button:X2}: {exception.Message}");
-        }
     }
 
-    private static List<uint> BuildHooks(IEnumerable<(byte Button, byte Mode)> assignments)
+    private async Task SuperviseAsync()
     {
-        var hooks = new List<uint>();
-        foreach (var (button, _) in assignments)
-        {
-            var hook = button switch
-            {
-                4 => BackPair,
-                5 => ForwardPair,
-                0x09 => WheelUp,
-                0x0A => WheelDown,
-                _ => 0u,
-            };
-            if (hook != 0 && !hooks.Contains(hook)) hooks.Add(hook);
-        }
-
-        return hooks;
+        await Task.WhenAny(_host.Completion, _recovery.Completion).ConfigureAwait(false);
+        if (_disposeTask is not null) return;
+        _log?.Invoke($"1532:{ProductId:X4} mouse input/recovery channel stopped; releasing held outputs");
+        try { await DisposeAsync().ConfigureAwait(false); }
+        catch (Exception exception) { _log?.Invoke($"mouse cleanup failed: {exception.Message}"); }
     }
 
     public ValueTask DisposeAsync()
     {
-        lock (_disposeGate)
-        {
-            return new ValueTask(_disposeTask ??= DisposeCoreAsync());
-        }
+        lock (_disposeGate) return new ValueTask(_disposeTask ??= DisposeCoreAsync());
     }
 
     private async Task DisposeCoreAsync()
     {
         var errors = new List<Exception>();
-        try
-        {
-            await _host.DisposeAsync().ConfigureAwait(false);
-        }
+        try { await _host.DisposeAsync().ConfigureAwait(false); }
+        catch (Exception exception) { errors.Add(exception); }
+        try { await _runtime.DisposeAsync().ConfigureAwait(false); }
+        catch (Exception exception) { errors.Add(exception); }
+        try { await _sink.DisposeAsync().ConfigureAwait(false); }
         catch (Exception exception) { errors.Add(exception); }
         try
         {
-            await _runtime.DisposeAsync().ConfigureAwait(false);
+            if (errors.Count == 0) await _recovery.CompleteNormalShutdownAsync().ConfigureAwait(false);
+            else await _recovery.RecoverAndShutdownAsync().ConfigureAwait(false);
         }
         catch (Exception exception) { errors.Add(exception); }
-        try
-        {
-            await _sink.DisposeAsync().ConfigureAwait(false);
-        }
-        catch (Exception exception) { errors.Add(exception); }
-        _log?.Invoke("1532 mouse host mapping stopped");
+        finally { await _recovery.DisposeAsync().ConfigureAwait(false); }
         if (errors.Count > 0) throw new AggregateException("Mouse host mapping cleanup failed.", errors);
     }
 }

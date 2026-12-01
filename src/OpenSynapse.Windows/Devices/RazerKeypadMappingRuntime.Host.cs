@@ -16,7 +16,9 @@ internal sealed record HostMappingRuntimeOptions(
     Func<byte, bool> IsWheel,
     Action<RazerHidButtonAssignment> ValidateAssignment,
     Func<byte, MacroInput> Trigger,
-    IReadOnlyDictionary<(byte Button, byte Mode), RazerHidButtonAssignment>? Seed = null);
+    IReadOnlyDictionary<(byte Button, byte Mode), RazerHidButtonAssignment>? Seed = null,
+    Func<MacroInput, bool, bool, bool>? TryHandleInput = null,
+    Func<RazerHidButtonAssignment, bool, CancellationToken, Task>? NativeAction = null);
 
 public sealed partial class RazerKeypadMappingRuntime
 {
@@ -37,7 +39,7 @@ public sealed partial class RazerKeypadMappingRuntime
     /// The mouse mapping page uses button ids 4/5 for back/forward and 9/10 for
     /// the wheel directions, which is exactly what the filter reports.
     /// </summary>
-    internal static bool IsMouseWheelButton(byte buttonId) => buttonId is 0x09 or 0x0A;
+    internal static bool IsMouseWheelButton(byte buttonId) => buttonId is 0x09 or 0x0A or 0x34 or 0x35 or 0x68 or 0x69;
 
     /// <summary>
     /// Function ids the host renderer can reproduce. A row with any other
@@ -49,6 +51,8 @@ public sealed partial class RazerKeypadMappingRuntime
         RazerHidMappingFunctions.ButtonCode or
         RazerHidMappingFunctions.KeyCode or
         RazerHidMappingFunctions.MediaKeys or
+        RazerHidMappingFunctions.DoubleClick or
+        RazerHidMappingFunctions.ModeButtonkey or
         RazerHidMappingFunctions.Win8ShortcutsKey;
 
     internal static IReadOnlyDictionary<(byte Button, byte Mode), RazerHidButtonAssignment> ToMouseAssignments(
@@ -61,7 +65,8 @@ public sealed partial class RazerKeypadMappingRuntime
         {
             if (mapping.FunctionId is not { } functionId) continue;
             var mode = mapping.Mode ?? 0;
-            if (!CanExpress(functionId))
+            if (mode > 1 || !CanExpress(functionId) ||
+                !RazerKeypadInputCatalog.IsSupportedAction(functionId, mapping.FunctionData))
             {
                 skipped.Add(mapping.ButtonId);
                 continue;
@@ -80,17 +85,29 @@ public sealed partial class RazerKeypadMappingRuntime
         ushort productId,
         IReadOnlyDictionary<(byte Button, byte Mode), RazerHidButtonAssignment> assignments,
         IMacroInputSink sink,
-        Action<MacroInput, bool, bool>? inputCallback = null)
+        Action<MacroInput, bool, bool>? inputCallback = null,
+        Func<MacroInput, bool, bool, bool>? tryHandleInput = null,
+        Action<IReadOnlyCollection<MacroInput>>? heldOutputsChanged = null,
+        Func<RazerHidButtonAssignment, bool, CancellationToken, Task>? nativeAction = null)
     {
         var options = new HostMappingRuntimeOptions(
             ValidateButton: static (_, _) => { },
-            DefaultAssignment: static (button, mode) =>
-                new RazerHidButtonAssignment(button, mode, RazerHidMappingFunctions.Off, []),
+            DefaultAssignment: (button, mode) => new RazerHidButtonAssignment(button, mode,
+                    button is >= 1 and <= 5 || IsMouseWheelButton(button) ? RazerHidMappingFunctions.ButtonCode : RazerHidMappingFunctions.Off,
+                    button is >= 1 and <= 5 || IsMouseWheelButton(button) ? [button] : []),
             IsWheel: IsMouseWheelButton,
             ValidateAssignment: static _ => { },
-            Trigger: button => RazerMouseMacroTriggerResolver.Resolve(productId, button, isNaga: false)
-                ?? new MacroInput { Kind = MacroInputKind.MouseButton, MouseButton = button },
-            Seed: assignments);
-        return new RazerKeypadMappingRuntime(instanceId, sink, options, inputCallback, null, productId);
+            Trigger: button =>
+            {
+                var input = RazerMouseMacroTriggerResolver.Resolve(productId, button, isNaga: false)
+                    ?? new MacroInput { Kind = MacroInputKind.MouseButton, MouseButton = button };
+                input.DeviceId = productId;
+                input.InstanceId = instanceId;
+                return input;
+            },
+            Seed: assignments,
+            TryHandleInput: tryHandleInput,
+            NativeAction: nativeAction);
+        return new RazerKeypadMappingRuntime(instanceId, sink, options, inputCallback, heldOutputsChanged, productId);
     }
 }

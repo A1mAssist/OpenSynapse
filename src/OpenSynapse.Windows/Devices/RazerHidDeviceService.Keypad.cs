@@ -75,7 +75,7 @@ public sealed partial class RazerHidDeviceService
                     KeypadMappingProfileResolver?.Invoke(connection) ?? [], connection.Definition.ProductId);
                 session = KeypadSessionFactory is { } factory
                     ? await factory(connection, assignments, cancellationToken).ConfigureAwait(false)
-                    : await RazerKeypadMappingSession.StartAsync(connection, assignments,
+                    : await RazerKeypadMappingSession.StartAsync(connection, _transport, assignments,
                         (input, down, layer) => HostMappingInput?.Invoke(input, down, layer),
                         message => WriteDiagnostic(connection.Definition.ProductId, message), cancellationToken).ConfigureAwait(false);
                 _keypadSessions.Add(connection.InstanceId, session);

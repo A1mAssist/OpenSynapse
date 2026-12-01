@@ -3955,7 +3955,7 @@
   <data name="RazerMappingGroupMouseButton" xml:space="preserve"><value>Mouse button</value></data>
   <data name="RazerMappingGroupKeyboardKey" xml:space="preserve"><value>Keyboard key</value></data>
   <data name="RazerMappingGroupDpi" xml:space="preserve"><value>DPI</value></data>
-  <data name="RazerMappingGroupProfile" xml:space="preserve"><value>Profile switch</value></data>
+  <data name="RazerMappingGroupProfile" xml:space="preserve"><value>Onboard profile switch</value></data>
   <data name="RazerMappingGroupMediaKey" xml:space="preserve"><value>Media key</value></data>
   <data name="RazerMappingGroupPowerKey" xml:space="preserve"><value>Power key</value></data>
   <data name="RazerMappingGroupDoubleClick" xml:space="preserve"><value>Double click</value></data>
@@ -3967,7 +3967,7 @@
   <data name="RazerMappingGroupTurboKey" xml:space="preserve"><value>Turbo key</value></data>
   <data name="RazerMappingGroupTurboButton" xml:space="preserve"><value>Turbo button</value></data>
   <data name="RazerMappingGroupDpiClutch" xml:space="preserve"><value>DPI clutch</value></data>
-  <data name="RazerMappingGroupProfileSpecific" xml:space="preserve"><value>Specific profile</value></data>
+  <data name="RazerMappingGroupProfileSpecific" xml:space="preserve"><value>Specific onboard profile</value></data>
   <data name="RazerMappingMacroSlotInUse" xml:space="preserve"><value>Macro slot {0} is in use. Choose a free slot.</value></data>
   <data name="RazerMappingTurboHeader" xml:space="preserve"><value>Turbo per second</value></data>
   <data name="RazerMappingProfileIdHeader" xml:space="preserve"><value>Profile ID</value></data>
@@ -6087,5 +6087,15 @@
   <data name="LightingStudioZoomInButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Zoom in</value></data>
   <data name="LightingStudioRotateDeviceButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Rotate 90°</value></data>
   <data name="AboutStarOnGitHub.Text" xml:space="preserve"><value>Star us on GitHub</value></data>
+  <data name="RazerMappingGroupSoftwareProfile" xml:space="preserve"><value>Switch software profile</value></data>
+  <data name="RazerMappingSoftwareProfileTarget" xml:space="preserve"><value>Target profile</value></data>
+  <data name="RazerMappingSoftwareProfileHint" xml:space="preserve"><value>Switch the full profile while OpenSynapse is running. Keep a return or switch key in both profiles.</value></data>
+  <data name="RazerMappingSoftwareProfileMissing" xml:space="preserve"><value>The target profile “{0}” is missing. Choose another profile.</value></data>
+  <data name="RazerMappingSoftwareProfileApplied" xml:space="preserve"><value>Switch to profile: {0}</value></data>
   <data name="MouseHostMappingUnavailable" xml:space="preserve"><value>Host button mapping is unavailable for {0}; onboard mappings remain active. Reason: {1}</value></data>
+  <data name="MacroPreviewWait" xml:space="preserve"><value>Wait</value></data>
+  <data name="MacroPreviewHold" xml:space="preserve"><value>Hold</value></data>
+  <data name="MacroPreviewLoopStart" xml:space="preserve"><value>Loop start</value></data>
+  <data name="MacroPreviewLoopEnd" xml:space="preserve"><value>Loop end</value></data>
+  <data name="MacroPreviewCombo" xml:space="preserve"><value>Combo {0}</value></data>
 </root>

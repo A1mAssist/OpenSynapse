@@ -7,6 +7,9 @@ namespace OpenSynapse.Windows.Devices;
 public static class RazerKeypadInputCatalog
 {
     public const ushort ProductId = 0x0244;
+    internal const byte AnalogReportId = 6;
+    internal const byte AnalogActuation = 16;
+    internal const int AnalogKeyCount = 20;
 
     public static bool IsLegacy(int productId) => productId is 0x0111 or 0x0113 or 0x0201 or 0x0207 or 0x0208;
     public static bool UsesHostMapping(int productId) => IsLegacy(productId) || productId is 0x022B or 0x0244;
@@ -27,6 +30,15 @@ public static class RazerKeypadInputCatalog
 
     private static readonly IReadOnlyDictionary<int, (byte Button, byte Usage, ushort ScanCode, ushort Flag)[]> LegacyKeys =
         new[] { 0x0111, 0x0113, 0x0201, 0x0207, 0x0208 }.ToDictionary(id => id, BuildLegacyKeys);
+
+    // The report's byte index is analogKeyID (1..20), not the mapping page's button id.
+    internal static byte AnalogButton(int index) => Keys[index].Button;
+    internal static bool IsAnalogButton(byte button)
+    {
+        for (var index = 0; index < AnalogKeyCount; index++)
+            if (Keys[index].Button == button) return true;
+        return false;
+    }
 
     private static (byte Button, byte Usage, ushort ScanCode, ushort Flag)[] BuildLegacyKeys(int productId)
     {

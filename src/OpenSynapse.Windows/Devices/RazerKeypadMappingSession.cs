@@ -10,6 +10,8 @@ internal sealed class RazerKeypadMappingSession : IAsyncDisposable
     private static readonly uint[] MouseHooks = [0x00000030, 0x00780400, 0xFF880400];
     private readonly RazerFilterInputHost? _filter;
     private readonly RazerLegacyKeypadInputHost? _legacy;
+    private readonly RazerKeypadAnalogInput? _analog;
+    private readonly IRazerFeatureTransport? _modeTransport;
     private readonly BladeRecoveryClient? _recovery;
     private readonly RazerFilterMacroInputSink? _sink;
     private readonly Action<string>? _log;
@@ -30,10 +32,14 @@ internal sealed class RazerKeypadMappingSession : IAsyncDisposable
         BladeRecoveryClient recovery,
         RazerFilterMacroInputSink? sink,
         Action<string>? log,
-        RazerLegacyKeypadInputHost? legacy = null) : this(devicePath, runtime)
+        RazerLegacyKeypadInputHost? legacy = null,
+        RazerKeypadAnalogInput? analog = null,
+        IRazerFeatureTransport? modeTransport = null) : this(devicePath, runtime)
     {
         _filter = filter;
         _legacy = legacy;
+        _analog = analog;
+        _modeTransport = modeTransport;
         _recovery = recovery;
         _sink = sink;
         _log = log;
@@ -54,12 +60,14 @@ internal sealed class RazerKeypadMappingSession : IAsyncDisposable
 
     internal static async Task<RazerKeypadMappingSession> StartAsync(
         RazerHidDeviceConnection connection,
+        IRazerFeatureTransport transport,
         IReadOnlyList<RazerHidButtonAssignment> assignments,
         Action<MacroInput, bool, bool> onInput,
         Action<string>? log,
         CancellationToken cancellationToken)
     {
         var featurePath = connection.DevicePath!;
+        var useAnalogInput = connection.Definition.ProductId == RazerKeypadInputCatalog.ProductId;
         var keyboardHooks = RazerKeypadInputCatalog.GetKeyboardHooks(connection.Definition.ProductId);
         var mouseHooks = RazerKeypadInputCatalog.HasWheel(connection.Definition.ProductId) ? MouseHooks : [];
         var legacyControl = RazerKeypadInputCatalog.IsLegacy(connection.Definition.ProductId)
@@ -82,19 +90,25 @@ internal sealed class RazerKeypadMappingSession : IAsyncDisposable
         var recovery = await BladeRecoveryClient.StartAsync(
             recoveryPath, AppDataPaths.Combine(markerName), featurePath, filterPath,
             keyboardHooks, TimeSpan.FromSeconds(5), cancellationToken,
-            mouseHooks: mouseHooks, restoreDeviceMode: false,
-            legacyKeypadIdentity: legacyControl?.Identity.Value ?? 0).ConfigureAwait(false);
+            mouseHooks: mouseHooks, restoreDeviceMode: useAnalogInput,
+            legacyKeypadIdentity: legacyControl?.Identity.Value ?? 0,
+            beforeArming: useAnalogInput
+                ? token => RazerKeypadAnalogInput.RequireNormalModeAsync(transport, featurePath, token)
+                : null).ConfigureAwait(false);
         RazerKeypadMappingRuntime? runtime = null;
         RazerFilterMacroInputSink? sink = null;
+        RazerKeypadAnalogInput? analog = null;
         RazerKeypadMappingSession? session = null;
         try
         {
+            if (useAnalogInput)
+                analog = await RazerKeypadAnalogInput.OpenAsync(connection, log, cancellationToken).ConfigureAwait(false);
             if (legacyControl is null) sink = RazerFilterMacroInputSink.CreateForKeypad(filterPath, log);
             IMacroInputSink output = sink is not null ? sink : new WindowsMacroInputSink();
             runtime = new RazerKeypadMappingRuntime(
                 connection.InstanceId, output, onInput,
                 inputs => recovery.UpdateSyntheticKeys(inputs.Select(ToRecoveryKey).ToArray()),
-                connection.Definition.ProductId);
+                connection.Definition.ProductId, useAnalogInput);
             var filter = legacyControl is null ? new RazerFilterInputHost(filterPath, keyboardHooks,
                 input => runtime.ProcessInputAsync(input).GetAwaiter().GetResult(), mouseHooks: mouseHooks) : null;
             var legacy = legacyControl is null ? null : new RazerLegacyKeypadInputHost(
@@ -104,12 +118,19 @@ internal sealed class RazerKeypadMappingSession : IAsyncDisposable
                     if (!await runtime.ProcessInputAsync(input).ConfigureAwait(false))
                         throw new InvalidDataException("Unexpected legacy keypad input. Mapping stopped to restore normal input.");
                 });
-            session = new RazerKeypadMappingSession(featurePath, runtime, filter, recovery, sink, log, legacy);
+            session = new RazerKeypadMappingSession(featurePath, runtime, filter, recovery, sink, log, legacy, analog,
+                useAnalogInput ? transport : null);
             await runtime.ReplaceAssignmentsAsync(assignments, cancellationToken).ConfigureAwait(false);
             if (recovery.Completion.IsCompleted)
                 throw new InvalidOperationException("Keypad recovery host stopped before input hooks were enabled.");
             if (legacy is not null) await legacy.StartAsync(cancellationToken).ConfigureAwait(false);
             else await filter!.StartAsync(cancellationToken).ConfigureAwait(false);
+            if (analog is not null)
+            {
+                await RazerKeypadAnalogInput.SetModeAsync(transport, featurePath,
+                    RazerHidStandardProtocol.DriverDeviceMode, cancellationToken).ConfigureAwait(false);
+                analog.Start(runtime, log);
+            }
             _ = session.SuperviseAsync();
             session.RequireRunning();
             return session;
@@ -123,6 +144,8 @@ internal sealed class RazerKeypadMappingSession : IAsyncDisposable
                 else
                 {
                     var cleanupErrors = new List<Exception>();
+                    try { if (analog is not null) await analog.DisposeAsync().ConfigureAwait(false); }
+                    catch (Exception exception) { cleanupErrors.Add(exception); }
                     try { if (runtime is not null) await runtime.DisposeAsync().ConfigureAwait(false); }
                     catch (Exception exception) { cleanupErrors.Add(exception); }
                     try { if (sink is not null) await sink.DisposeAsync().ConfigureAwait(false); }
@@ -147,13 +170,16 @@ internal sealed class RazerKeypadMappingSession : IAsyncDisposable
 
     private async Task SuperviseAsync()
     {
-        await Task.WhenAny(_legacy?.Completion ?? _filter!.Completion, _recovery!.Completion).ConfigureAwait(false);
+        var channels = new List<Task> { _legacy?.Completion ?? _filter!.Completion, _recovery!.Completion };
+        if (_analog is not null) channels.Add(_analog.Completion);
+        var completed = await Task.WhenAny(channels).ConfigureAwait(false);
         lock (_disposeGate)
         {
             if (_disposeTask is not null) return;
-            _failure = new IOException("The keypad input or recovery channel closed unexpectedly.");
+            _failure = new IOException("The keypad input or recovery channel closed unexpectedly.",
+                completed.Exception?.GetBaseException());
         }
-        _log?.Invoke(_failure.Message);
+        _log?.Invoke(_failure.ToString());
         try { await DisposeAsync().ConfigureAwait(false); }
         catch (Exception exception) { _log?.Invoke($"keypad cleanup failed: {exception.Message}"); }
     }
@@ -167,6 +193,11 @@ internal sealed class RazerKeypadMappingSession : IAsyncDisposable
     private async Task DisposeCoreAsync()
     {
         var errors = new List<Exception>();
+        if (_analog is not null)
+        {
+            try { await _analog.DisposeAsync().ConfigureAwait(false); }
+            catch (Exception exception) { errors.Add(exception); }
+        }
         if (_legacy is not null)
         {
             try { await _legacy.DisposeAsync().ConfigureAwait(false); }
@@ -179,6 +210,16 @@ internal sealed class RazerKeypadMappingSession : IAsyncDisposable
         }
         try { await Runtime.DisposeAsync().ConfigureAwait(false); }
         catch (Exception exception) { errors.Add(exception); }
+        if (_modeTransport is not null)
+        {
+            using var restoreTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            try
+            {
+                await RazerKeypadAnalogInput.SetModeAsync(_modeTransport, DevicePath,
+                    RazerHidStandardProtocol.NormalDeviceMode, restoreTimeout.Token).ConfigureAwait(false);
+            }
+            catch (Exception exception) { errors.Add(exception); }
+        }
         if (_sink is not null)
         {
             try { await _sink.DisposeAsync().ConfigureAwait(false); }

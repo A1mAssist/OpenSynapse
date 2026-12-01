@@ -339,6 +339,8 @@ internal sealed class RazerPrivateKeyInput : IDisposable
     internal static bool IsPrivateCollection(WindowsHidDiscovery.HidInterfaceDescriptor device) =>
         device.VendorId == RazerVendorId &&
         device.ProductId != 0 &&
+        // Tartarus Pro's report 6 is owned by its mapping session, including recovery.
+        device.ProductId != RazerKeypadInputCatalog.ProductId &&
         device.InputReportByteLength > 0 &&
         // The vendor key collection is Usage 0x0000/0x0080 under the
         // generic-desktop page (0x0001). Checking UsagePage skipped every

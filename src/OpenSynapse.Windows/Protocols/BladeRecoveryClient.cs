@@ -36,7 +36,8 @@ public sealed class BladeRecoveryClient : IAsyncDisposable
         CancellationToken cancellationToken = default,
         IReadOnlyList<uint>? mouseHooks = null,
         bool restoreDeviceMode = true,
-        ulong legacyKeypadIdentity = 0)
+        ulong legacyKeypadIdentity = 0,
+        Func<CancellationToken, Task>? beforeArming = null)
     {
         if (readyTimeout <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(readyTimeout));
         markerPath = Path.GetFullPath(markerPath);
@@ -57,9 +58,10 @@ public sealed class BladeRecoveryClient : IAsyncDisposable
                         filterDevicePath),
                     []),
                 cancellationToken).ConfigureAwait(false);
+            if (beforeArming is not null) await beforeArming(cancellationToken).ConfigureAwait(false);
             marker = new BladeRecoveryMarker(BladeRecoveryProtocol.CurrentMarkerVersion,
                 Environment.ProcessId, featureDevicePath, filterDevicePath, DateTimeOffset.UtcNow,
-                BladeRecoveryProtocol.FormatHooks(hooks),
+                hooks.Count == 0 ? "" : BladeRecoveryProtocol.FormatHooks(hooks),
                 BladeRecoveryProtocol.FormatMouseHooks(mouseHooks ?? []), restoreDeviceMode, legacyKeypadIdentity);
             if (legacyKeypadIdentity != 0)
                 new RazerLegacyKeypadControl(BladeRecoveryProtocol.GetLegacyKeypadIdentity(marker)).RequireAvailable();

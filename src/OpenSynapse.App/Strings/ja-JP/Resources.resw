@@ -3933,7 +3933,7 @@
   <data name="RazerMappingGroupMouseButton" xml:space="preserve"><value>マウス ボタン</value></data>
   <data name="RazerMappingGroupKeyboardKey" xml:space="preserve"><value>キーボード キー</value></data>
   <data name="RazerMappingGroupDpi" xml:space="preserve"><value>DPI</value></data>
-  <data name="RazerMappingGroupProfile" xml:space="preserve"><value>プロファイル切り替え</value></data>
+  <data name="RazerMappingGroupProfile" xml:space="preserve"><value>オンボードプロファイル切替</value></data>
   <data name="RazerMappingGroupMediaKey" xml:space="preserve"><value>メディア キー</value></data>
   <data name="RazerMappingGroupPowerKey" xml:space="preserve"><value>電源キー</value></data>
   <data name="RazerMappingGroupDoubleClick" xml:space="preserve"><value>ダブルクリック</value></data>
@@ -3945,7 +3945,7 @@
   <data name="RazerMappingGroupTurboKey" xml:space="preserve"><value>ターボ キー</value></data>
   <data name="RazerMappingGroupTurboButton" xml:space="preserve"><value>ターボ ボタン</value></data>
   <data name="RazerMappingGroupDpiClutch" xml:space="preserve"><value>DPI クラッチ</value></data>
-  <data name="RazerMappingGroupProfileSpecific" xml:space="preserve"><value>特定のプロファイル</value></data>
+  <data name="RazerMappingGroupProfileSpecific" xml:space="preserve"><value>オンボードプロファイル指定</value></data>
   <data name="RazerMappingMacroSlotInUse" xml:space="preserve"><value>マクロ スロット {0} は使用中です。空きスロットを選択してください。</value></data>
   <data name="RazerMappingTurboHeader" xml:space="preserve"><value>1 秒あたりのターボ回数</value></data>
   <data name="RazerMappingProfileIdHeader" xml:space="preserve"><value>プロファイル ID</value></data>
@@ -5144,5 +5144,15 @@
   <data name="LightingStudioZoomInButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>ズームイン</value></data>
   <data name="LightingStudioRotateDeviceButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>90° 回転</value></data>
   <data name="AboutStarOnGitHub.Text" xml:space="preserve"><value>GitHub で Star をお願いします</value></data>
+  <data name="RazerMappingGroupSoftwareProfile" xml:space="preserve"><value>ソフトウェアプロファイル切替</value></data>
+  <data name="RazerMappingSoftwareProfileTarget" xml:space="preserve"><value>切替先プロファイル</value></data>
+  <data name="RazerMappingSoftwareProfileHint" xml:space="preserve"><value>OpenSynapse の実行中にプロファイル全体を切り替えます。両方のプロファイルに戻るキーまたは切替キーを設定してください。</value></data>
+  <data name="RazerMappingSoftwareProfileMissing" xml:space="preserve"><value>切替先の「{0}」が見つかりません。別のプロファイルを選んでください。</value></data>
+  <data name="RazerMappingSoftwareProfileApplied" xml:space="preserve"><value>プロファイル切替：{0}</value></data>
   <data name="MouseHostMappingUnavailable" xml:space="preserve"><value>{0} のホスト側ボタン割り当てを有効にできません。オンボードの割り当ては有効です。理由：{1}</value></data>
+  <data name="MacroPreviewWait" xml:space="preserve"><value>待機</value></data>
+  <data name="MacroPreviewHold" xml:space="preserve"><value>保持</value></data>
+  <data name="MacroPreviewLoopStart" xml:space="preserve"><value>ループ開始</value></data>
+  <data name="MacroPreviewLoopEnd" xml:space="preserve"><value>ループ終了</value></data>
+  <data name="MacroPreviewCombo" xml:space="preserve"><value>組合せ {0}</value></data>
 </root>

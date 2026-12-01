@@ -28,7 +28,9 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
     private readonly Func<RazerOnboardMacroService>? _macroServiceFactory;
     private readonly Func<IReadOnlyList<MacroDefinition>>? _localMacroProvider;
     private readonly Func<IReadOnlyList<MacroDefinition>>? _systemMacroProvider;
+    private readonly Func<IReadOnlyList<string>>? _softwareProfileProvider;
     private readonly Func<CancellationToken, Task>? _afterApplyAsync;
+    private readonly Func<CancellationToken, Task>? _mappingCompletedAsync;
     private readonly Func<IReadOnlyList<ButtonMappingProfile>, CancellationToken, Task>? _mappingProfileSaver;
     private readonly Func<CancellationToken, Task<KeypadMacroBindingTransaction>>? _keypadMacroTransactionFactory;
     private KeypadMacroBindingTransaction? _keypadMacroTransaction;
@@ -44,6 +46,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
     private RazerMappingKeyboardLayout? _keyboardLayout;
     private bool _visualLoadStarted;
     private bool _isBusy;
+    internal bool IsMappingOperationActive { get; private set; }
     private string _statusText = string.Empty;
     private string _errorText = string.Empty;
     private string _readErrorText = string.Empty;
@@ -80,7 +83,9 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         Func<CancellationToken, Task<KeypadMacroBindingTransaction>>? keypadMacroTransactionFactory = null,
         bool canObserveHyperShiftLayer = true,
         Func<bool>? isHostMapped = null,
-        Func<CancellationToken, Task<bool>>? restoreNormalMode = null)
+        Func<CancellationToken, Task<bool>>? restoreNormalMode = null,
+        Func<IReadOnlyList<string>>? softwareProfiles = null,
+        Func<CancellationToken, Task>? mappingCompletedAsync = null)
     {
         _transport = transport;
         _catalog = actionCatalog ?? RazerHidMappingActionCatalog.Instance;
@@ -92,7 +97,9 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         _macroServiceFactory = macroServiceFactory;
         _localMacroProvider = localMacros;
         _systemMacroProvider = systemMacros;
+        _softwareProfileProvider = softwareProfiles;
         _afterApplyAsync = afterApplyAsync;
+        _mappingCompletedAsync = mappingCompletedAsync;
         _mappingProfileSaver = mappingProfileSaver;
         _keypadMacroTransactionFactory = keypadMacroTransactionFactory;
         _log = log;
@@ -135,11 +142,11 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
     public double ContentOpacity => IsBusy ? 0.55 : 1;
     public bool CanRead => !IsBusy;
     public bool CanRestoreDefaults => !IsBusy && _readStarting == 0 && _canWrite && _loaded && Rows.Count > 0;
-    public bool CanApply => !IsBusy && _loaded && Rows.Any(row =>
+    public bool CanApply => !IsBusy && _readStarting == 0 && _loaded && Rows.Any(row =>
         row.CanApply &&
         (_canWrite ||
          row.Group == RazerHidMappingGroup.Macro && row.MacroTarget == MacroExecutionTarget.Software ||
-         row.Group == RazerHidMappingGroup.WindowsShortcut && _softwareTriggerBinder is not null));
+         IsBuiltInAction(row) && _softwareTriggerBinder is not null));
     public string StatusText
     {
         get => _statusText;
@@ -174,7 +181,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         get => _layerIndex;
         set
         {
-            if (_layerIndex == value || _restoringDefaults || value < 0 || value >= LayerNames.Count) return;
+            if (_layerIndex == value || IsMappingOperationActive || _restoringDefaults || value < 0 || value >= LayerNames.Count) return;
             _layerIndex = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(HyperShiftSoftwareUnavailableVisibility));

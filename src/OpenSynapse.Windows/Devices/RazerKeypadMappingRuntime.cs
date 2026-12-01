@@ -21,17 +21,24 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
     private int _hyperShiftOwners;
     private bool _releasePending;
     private bool _disposed;
+    private readonly bool _useAnalogInput;
+    private readonly byte[] _analogLevels = new byte[RazerKeypadInputCatalog.AnalogKeyCount];
+    private uint _analogPressed;
 
     public RazerKeypadMappingRuntime(
         string instanceId,
         IMacroInputSink sink,
         Action<MacroInput, bool, bool>? inputCallback = null,
         Action<IReadOnlyCollection<MacroInput>>? heldOutputsChanged = null,
-        ushort productId = RazerKeypadInputCatalog.ProductId)
+        ushort productId = RazerKeypadInputCatalog.ProductId,
+        bool useAnalogInput = false)
         : this(instanceId, sink, KeypadOptions(productId, instanceId), inputCallback, heldOutputsChanged, productId)
     {
         if (!RazerKeypadInputCatalog.UsesHostMapping(productId))
             throw new ArgumentOutOfRangeException(nameof(productId), productId, "This keypad uses a different mapping protocol.");
+        if (useAnalogInput && productId != RazerKeypadInputCatalog.ProductId)
+            throw new ArgumentException("Only Tartarus Pro uses analog report 6.", nameof(useAnalogInput));
+        _useAnalogInput = useAnalogInput;
     }
 
     internal RazerKeypadMappingRuntime(
@@ -116,6 +123,10 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
         {
             return false;
         }
+
+        // Report 6 owns the Pro's main keys. Filter notifications only suppress their
+        // ordinary output; processing both paths would execute one press twice.
+        if (_useAnalogInput && RazerKeypadInputCatalog.IsAnalogButton(buttonId)) return true;
 
         var count = input.Kind == BladeMappingInputKind.MouseWheel
             ? Math.Max(1, Math.Abs((long)input.Code) / 120)
@@ -233,7 +244,15 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
 
         // Mark before invoking: a callback can perform its action and then throw.
         press.CallbackDown = true;
+        var consumed = _options.TryHandleInput?.Invoke(press.Trigger.Clone(), true, layer) == true;
         _inputCallback?.Invoke(press.Trigger.Clone(), true, layer);
+        if (consumed) return;
+        if (_options.NativeAction is not null && !CanExpress(assignment.FunctionId))
+        {
+            press.NativeAssignment = assignment;
+            await _options.NativeAction(assignment, true, cancellationToken).ConfigureAwait(false);
+            return;
+        }
         if (assignment.FunctionId == RazerHidMappingFunctions.DoubleClick)
         {
             for (var click = 0; click < 2; click++)
@@ -298,10 +317,16 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
         }
         if (press.CallbackDown)
         {
+            _options.TryHandleInput?.Invoke(press.Trigger.Clone(), false, press.Layer);
             _inputCallback?.Invoke(press.Trigger.Clone(), false, press.Layer);
             press.CallbackDown = false;
         }
         await ReleaseOutputsAsync(press).ConfigureAwait(false);
+        if (press.NativeAssignment is { } native)
+        {
+            await _options.NativeAction!(native, false, CancellationToken.None).ConfigureAwait(false);
+            press.NativeAssignment = null;
+        }
         _pressed.Remove(buttonId);
     }
 
@@ -339,8 +364,16 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
             {
                 if (press.CallbackDown)
                 {
+                    _options.TryHandleInput?.Invoke(press.Trigger.Clone(), false, press.Layer);
                     _inputCallback?.Invoke(press.Trigger.Clone(), false, press.Layer);
                     press.CallbackDown = false;
+                }
+                if (press.NativeAssignment is { } native)
+                {
+                    // A cancelled press releases its clutch without firing a profile-switch release action.
+                    if (native.FunctionId == RazerHidMappingFunctions.Dpi && native.Data.Count == 5 && native.Data[0] == 5)
+                        await _options.NativeAction!(native, false, CancellationToken.None).ConfigureAwait(false);
+                    press.NativeAssignment = null;
                 }
                 _pressed.Remove(buttonId);
             }
@@ -410,6 +443,7 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
         public bool Layer { get; } = layer;
         public bool HyperShift { get; set; } = hyperShift;
         public bool CallbackDown { get; set; }
+        public RazerHidButtonAssignment? NativeAssignment { get; set; }
         public List<OutputKey> Outputs { get; } = [];
     }
 

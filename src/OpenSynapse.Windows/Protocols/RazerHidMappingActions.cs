@@ -27,6 +27,7 @@ public enum RazerHidMappingGroup
     TurboButton,
     DpiClutch,
     ProfileSpecific,
+    SoftwareProfile,
 }
 
 public sealed record RazerHidMappingAction(string Name, byte FunctionId, byte[] Data);

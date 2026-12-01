@@ -129,7 +129,7 @@ public sealed partial class RazerHidMappingViewModel
         await _transport.SetAssignmentAsync(row.ButtonId, Mode, functionId, data, cancellationToken)
             .ConfigureAwait(true);
 
-        var error = await _softwareTriggerBinder(
+        var error = await BindSoftwareTriggerAsync(
                 NativeMouseButtonCatalog.MacroId(plan.TargetButtonId),
                 sourceInput,
                 MacroTriggerMode.Press,

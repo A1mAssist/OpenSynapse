@@ -53,8 +53,7 @@ public sealed partial class RazerHidMappingViewModel
         IsBusy = true;
         try
         {
-            await _transport.RunInMappingModeAsync(
-                token => ApplyCoreAsync(token, defaults), cancellationToken, forWrite: true).ConfigureAwait(true);
+            await ApplyCoreAsync(cancellationToken, defaults).ConfigureAwait(true);
         }
         catch (Exception exception) when (IsExpected(exception))
         {

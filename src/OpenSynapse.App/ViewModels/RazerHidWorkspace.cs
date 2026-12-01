@@ -683,6 +683,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         _selectionCancellation?.Dispose();
         if (SelectedDevice is { } calibrationDevice)
             await calibrationDevice.CancelSurfaceCalibrationAsync().ConfigureAwait(false);
+        await _privateKeyRuntime.ResetAsync().ConfigureAwait(false);
         foreach (var session in _mouseHostSessions.Values)
         {
             try { await session.DisposeAsync().ConfigureAwait(false); }
@@ -692,7 +693,6 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
             }
         }
         _mouseHostSessions.Clear();
-        await _privateKeyRuntime.ResetAsync().ConfigureAwait(false);
         if (_deviceService is not null)
         {
             await _deviceService.StopKeypadMappingsAsync().ConfigureAwait(false);
@@ -790,6 +790,8 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         foreach (var connection in connections)
         {
             if (!connection.IsReady ||
+                // The Pro session restores only its own mode lease; a rescan must not stop analog input.
+                connection.Definition.ProductId == RazerKeypadInputCatalog.ProductId ||
                 _driverModeChecked.ContainsKey(connection.InstanceId))
             {
                 continue;

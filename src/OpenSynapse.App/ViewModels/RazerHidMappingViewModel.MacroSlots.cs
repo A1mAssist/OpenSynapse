@@ -25,6 +25,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         var previousMacros = _localMacros;
         _localMacros = _localMacroProvider?.Invoke().ToArray() ?? [];
         _systemMacros = _systemMacroProvider?.Invoke() ?? [];
+        var softwareProfiles = _softwareProfileProvider?.Invoke() ?? [];
         _localMacroOptions = _localMacros
             .Select((macro, index) => new RazerHidMacroOption(
                 (byte)Math.Min(index + 1, byte.MaxValue),
@@ -32,6 +33,16 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             .ToArray();
         foreach (var row in Rows)
         {
+            row.RefreshSoftwareProfiles(softwareProfiles);
+            if (row.Group == RazerHidMappingGroup.SoftwareProfile &&
+                StringComparer.Ordinal.Equals(row.SoftwareProfile, ProfileSwitchActionCatalog.TargetOf(row.SoftwareMacroId)) &&
+                ResolveSoftwareTrigger(row.ButtonId) is { } input &&
+                FindProfileSwitchMacro(input, LayerIndex == 1, row.ButtonId) is { } profileSwitch &&
+                ProfileSwitchActionCatalog.TargetOf(profileSwitch.Id) is { } target)
+            {
+                row.UseSoftwareProfile(target);
+                row.SoftwareMacroId = profileSwitch.Id;
+            }
             var selectedId = row.Group == RazerHidMappingGroup.Macro &&
                 row.OptionIndex >= 0 && row.OptionIndex < previousMacros.Count
                     ? previousMacros[row.OptionIndex].Id

@@ -662,6 +662,26 @@ public sealed partial class WindowsHidDiscovery : IDeviceDiscovery
         string? FailureStage = null,
         bool RequiresRestart = false);
 
+    internal static bool SupportsInputReport(HidInterfaceDescriptor device, byte reportId)
+    {
+        var handle = NativeMethods.CreateFile(device.DevicePath, 0,
+            NativeMethods.FILE_SHARE_READ | NativeMethods.FILE_SHARE_WRITE,
+            IntPtr.Zero, NativeMethods.OPEN_EXISTING, 0, IntPtr.Zero);
+        if (handle == NativeMethods.INVALID_HANDLE_VALUE) return false;
+        try
+        {
+            if (!NativeMethods.HidD_GetPreparsedData(handle, out var preparsed)) return false;
+            try
+            {
+                var report = new byte[device.InputReportByteLength];
+                return NativeMethods.HidP_InitializeReportForID(0, reportId, preparsed,
+                    report, (uint)report.Length) == 0x00110000;
+            }
+            finally { NativeMethods.HidD_FreePreparsedData(preparsed); }
+        }
+        finally { NativeMethods.CloseHandle(handle); }
+    }
+
     private static Guid? TryGetContainerId(
         IntPtr deviceInfoSet,
         ref NativeMethods.SpDevinfoData deviceInfo)

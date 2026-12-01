@@ -59,6 +59,13 @@ internal sealed partial class MacroRuntime
     {
         ArgumentNullException.ThrowIfNull(macro);
         cancellationToken.ThrowIfCancellationRequested();
+        if (ProfileSwitchActionCatalog.TargetOf(macro.Id) is { } target)
+        {
+            Task request;
+            lock (_gate) request = QueueProfileSwitchLocked(target, cancellationToken);
+            await request.ConfigureAwait(false);
+            return;
+        }
         var playbackMode = macro.EffectivePlaybackMode(trigger);
         var repeatUntilStopped = playbackMode == MacroPlaybackMode.RepeatUntilStopped;
         IReadOnlyDictionary<string, MacroDefinition> macroMap;

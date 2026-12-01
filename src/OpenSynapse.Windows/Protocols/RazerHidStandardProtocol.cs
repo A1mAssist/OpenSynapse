@@ -150,7 +150,7 @@ internal static class RazerHidStandardProtocol
             ? "razer_chroma_standard_set_device_mode"
             : "razer_chroma_standard_get_device_mode";
 
-    internal static byte ParseDeviceMode(ReadOnlySpan<byte> response) => Arguments(response, 2)[0];
+    internal static byte ParseDeviceMode(ReadOnlySpan<byte> response) => Arguments(response, 1)[0];
 
     // Synapse 2 P1 encodes DPI as (value - 100) / 25 in a single byte; the
     // modern byte encoding uses a 0..6750 scale. Same frame, different scale.

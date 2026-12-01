@@ -34,12 +34,14 @@ public static class ProfileTransfer
         var result = current.Clone();
         var incoming = imported.Clone();
         var destinations = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var profileNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (source, destination) in names)
         {
             if (!incoming.Profiles.ContainsKey(source)) throw new KeyNotFoundException(source);
             var name = ProfileCatalog.ValidateName(destination);
             if (!destinations.Add(name) || (!replace && result.Profiles.ContainsKey(name)))
                 throw new InvalidOperationException($"Profile '{name}' already exists.");
+            profileNames.Add(source, name);
         }
 
         // Imported macro ids belong to another library; rewrite their references together.
@@ -58,7 +60,16 @@ public static class ProfileTransfer
                     if (step.MacroId is { } reference && ids.TryGetValue(reference, out var replacement))
                         step.MacroId = replacement;
             }
-            result.Profiles[ProfileCatalog.ValidateName(names[source])] = profile;
+            foreach (var macro in profile.SystemMacros)
+            {
+                if (ProfileSwitchActionCatalog.TargetOf(macro.Id) is { } target &&
+                    profileNames.TryGetValue(target, out var replacement))
+                {
+                    macro.Id = ProfileSwitchActionCatalog.MacroId(replacement);
+                    macro.Name = replacement;
+                }
+            }
+            result.Profiles[profileNames[source]] = profile;
         }
         // Preserve the user's current selection; importing does not activate a profile.
         result.EnsureProfileCatalog();

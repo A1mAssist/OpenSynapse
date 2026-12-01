@@ -18,33 +18,47 @@ public sealed partial class RazerHidWorkspace
     /// </summary>
     internal async Task SyncPrivateKeyDriverModeAsync(CancellationToken cancellationToken = default)
     {
-        var wanted = new HashSet<ushort>();
-        // Windows shortcuts are profile-scoped system macros; a shortcut bound to a
-        // private key needs the same driver mode as a user macro.
-        foreach (var macro in _localMacros().Concat(_getActiveProfile().SystemMacros))
+        if (_deviceService is null || _profileMappingTransition) return;
+        await _mouseModeSyncGate.WaitAsync(cancellationToken).ConfigureAwait(true);
+        try
         {
-            if (!macro.Enabled)
+            var editing = false;
+            await RunOnDispatcherAsync(() =>
             {
-                continue;
-            }
+                editing = Devices.Any(row => row.Detail?.IsMappingOperationActive == true);
+                return Task.CompletedTask;
+            });
+            if (!_profileMappingTransition && !editing)
+                await SyncPrivateKeyDriverModeCoreAsync(cancellationToken).ConfigureAwait(true);
+        }
+        finally { _mouseModeSyncGate.Release(); }
+    }
 
-            foreach (var trigger in macro.AllTriggers)
+    private async Task SyncPrivateKeyDriverModeCoreAsync(CancellationToken cancellationToken)
+    {
+        var wanted = new HashSet<ushort>();
+        await RunOnDispatcherAsync(() =>
+        {
+            // Built-in actions need the same mode ownership as user macros.
+            foreach (var macro in _getActiveProfile().Macros.Concat(_getActiveProfile().SystemMacros))
             {
-                if (trigger.Input.Kind == MacroInputKind.RazerKey &&
-                    trigger.Input.DeviceId is > 0 and <= 0xFFFF &&
-                    !RazerKeypadInputCatalog.UsesHostMapping(trigger.Input.DeviceId))
+                if (!macro.Enabled) continue;
+                foreach (var trigger in macro.AllTriggers)
                 {
-                    wanted.Add((ushort)trigger.Input.DeviceId);
+                    if (trigger.Input.Kind == MacroInputKind.RazerKey &&
+                        trigger.Input.DeviceId is > 0 and <= 0xFFFF &&
+                        !RazerKeypadInputCatalog.UsesHostMapping(trigger.Input.DeviceId))
+                        wanted.Add((ushort)trigger.Input.DeviceId);
                 }
             }
-        }
+            return Task.CompletedTask;
+        }).ConfigureAwait(true);
 
         try
         {
             await _privateKeyRuntime
-                .SyncAsync(wanted, cancellationToken)
+                .SyncAsync(wanted, cancellationToken, PrepareMouseHostMappingAsync, StopMouseHostMappingAsync)
                 .ConfigureAwait(true);
-            await SyncMouseHostMappingAsync(cancellationToken).ConfigureAwait(true);
         }
         catch (Exception exception) when (
             !cancellationToken.IsCancellationRequested &&

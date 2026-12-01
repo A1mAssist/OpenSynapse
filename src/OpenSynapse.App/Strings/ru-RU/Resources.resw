@@ -8665,7 +8665,7 @@
     <value>DPI</value>
   </data>
   <data name="RazerMappingGroupProfile" xml:space="preserve">
-    <value>Переключение профиля</value>
+    <value>Переключение встроенного профиля</value>
   </data>
   <data name="RazerMappingGroupMediaKey" xml:space="preserve">
     <value>Медиа-ключ</value>
@@ -8701,7 +8701,7 @@
     <value>сцепление DPI</value>
   </data>
   <data name="RazerMappingGroupProfileSpecific" xml:space="preserve">
-    <value>Конкретный профиль</value>
+    <value>Выбор встроенного профиля</value>
   </data>
   <data name="RazerMappingMacroSlotInUse" xml:space="preserve">
     <value>Слот макроса {0} используется. Выберите свободный слот.</value>
@@ -10660,5 +10660,15 @@
   <data name="MacroExecutionManagedHint.Text" xml:space="preserve"><value>Настройте запуск и воспроизведение на странице макросов.</value></data>
   <data name="ProfileRuleApplyLighting" xml:space="preserve"><value>Применять подсветку этого профиля</value></data>
   <data name="AboutStarOnGitHub.Text" xml:space="preserve"><value>Поставьте нам Star на GitHub</value></data>
+  <data name="RazerMappingGroupSoftwareProfile" xml:space="preserve"><value>Переключение программного профиля</value></data>
+  <data name="RazerMappingSoftwareProfileTarget" xml:space="preserve"><value>Целевой профиль</value></data>
+  <data name="RazerMappingSoftwareProfileHint" xml:space="preserve"><value>Переключает весь профиль, пока OpenSynapse работает. Оставьте клавишу возврата или переключения в обоих профилях.</value></data>
+  <data name="RazerMappingSoftwareProfileMissing" xml:space="preserve"><value>Целевой профиль «{0}» не найден. Выберите другой профиль.</value></data>
+  <data name="RazerMappingSoftwareProfileApplied" xml:space="preserve"><value>Переключить на профиль: {0}</value></data>
   <data name="MouseHostMappingUnavailable" xml:space="preserve"><value>Программное назначение кнопок для {0} недоступно; встроенные назначения остаются активными. Причина: {1}</value></data>
+  <data name="MacroPreviewWait" xml:space="preserve"><value>Пауза</value></data>
+  <data name="MacroPreviewHold" xml:space="preserve"><value>Удержание</value></data>
+  <data name="MacroPreviewLoopStart" xml:space="preserve"><value>Начало цикла</value></data>
+  <data name="MacroPreviewLoopEnd" xml:space="preserve"><value>Конец цикла</value></data>
+  <data name="MacroPreviewCombo" xml:space="preserve"><value>Комбинация {0}</value></data>
 </root>

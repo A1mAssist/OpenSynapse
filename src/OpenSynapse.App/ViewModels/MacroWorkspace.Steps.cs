@@ -221,6 +221,7 @@ public sealed partial class MacroWorkspace
         selectedStep.Step.Input = input.Clone();
         selectedStep.Step.IsDown = input.Kind != MacroInputKind.MouseWheel;
         selectedStep.Refresh();
+        RefreshMacroPreview();
         MarkMacroDirty(selected);
         StatusText = AppStrings.FormatText(
             "MacroStepCaptured",

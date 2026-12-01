@@ -46,34 +46,38 @@
         <Border Grid.Row="1" Style="{StaticResource CardStyle}" Padding="0" MinHeight="120" Margin="0,10,0,0">
           <Grid RowDefinitions="*,Auto">
             <Grid Grid.Row="0" MinHeight="320">
-              <ListView x:Name="MacroStepList" AutomationProperties.AutomationId="MacroStepList" ItemsSource="{Binding Macros.Steps}" SelectedItem="{Binding Macros.SelectedStep, Mode=TwoWay}" SelectionMode="Single" Background="Transparent" BorderThickness="0" MinHeight="320" Padding="0,4,0,8" KeyDown="MacroStepListKeyDown">
-                <ListView.ItemContainerStyle>
-                  <Style TargetType="ListViewItem">
-                    <Setter Property="MinHeight" Value="0" />
+              <GridView x:Name="MacroStepList" AutomationProperties.AutomationId="MacroStepList" ItemsSource="{Binding Macros.PreviewSteps}" SelectedItem="{Binding Macros.SelectedPreviewStep, Mode=TwoWay}" SelectionMode="Single" SelectionChanged="MacroPreviewSelectionChanged" ContainerContentChanging="MacroPreviewContainerContentChanging" IsItemClickEnabled="True" ItemClick="MacroPreviewItemClick" Background="Transparent" BorderThickness="0" MinHeight="320" Padding="10,10,10,24" KeyDown="MacroStepListKeyDown" ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <GridView.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <ItemsWrapGrid Orientation="Horizontal" ItemWidth="112" ItemHeight="108" />
+                  </ItemsPanelTemplate>
+                </GridView.ItemsPanel>
+                <GridView.ItemContainerStyle>
+                  <Style TargetType="GridViewItem">
                     <Setter Property="Padding" Value="0" />
+                    <Setter Property="Margin" Value="6" />
                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    <Setter Property="VerticalContentAlignment" Value="Stretch" />
                   </Style>
-                </ListView.ItemContainerStyle>
-                <ListView.ItemTemplate>
+                </GridView.ItemContainerStyle>
+                <GridView.ItemTemplate>
                   <DataTemplate>
-                    <Grid ColumnDefinitions="56,20,Auto,*,Auto,Auto" ColumnSpacing="8" Padding="12,2,12,2" Margin="{Binding IndentMargin}">
-                      <TextBlock Text="{Binding DelayText}" FontFamily="Cascadia Mono,Consolas" FontSize="11" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
-                      <FontIcon Grid.Column="1" Glyph="{Binding StepGlyph}" FontFamily="{StaticResource IconFontFamily}" FontSize="13" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" />
-                      <Border Grid.Column="2" Visibility="{Binding GroupVisibility}" Background="{StaticResource SurfaceRaisedBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="3" Padding="5,1" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding GroupText}" FontFamily="Cascadia Mono,Consolas" FontSize="9" Foreground="{StaticResource AccentBrush}" />
-                      </Border>
-                      <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                        <Border Visibility="{Binding HoldBadgeVisibility}" Background="{StaticResource SurfaceRaisedBrush}" BorderBrush="{StaticResource ThermalBrush}" BorderThickness="1" CornerRadius="3" Padding="5,1" VerticalAlignment="Center">
-                          <TextBlock local:Localized.Uid="MacroHoldStepBadge" FontFamily="Cascadia Mono,Consolas" FontSize="9" Foreground="{StaticResource ThermalBrush}" />
-                        </Border>
-                        <TextBlock Text="{Binding NameText}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                      </StackPanel>
-                      <TextBlock Grid.Column="4" Text="{Binding DirectionText}" Visibility="{Binding DirectionVisibility}" FontFamily="Cascadia Mono,Consolas" FontSize="9" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
-                      <Button Grid.Column="5" local:Localized.Uid="MacroStepDeleteButton" Width="28" Height="28" MinWidth="28" MinHeight="28" Padding="0" Style="{StaticResource IconButtonStyle}" Tag="{Binding}" Click="DeleteMacroStepRowClick" VerticalAlignment="Center"><FontIcon Glyph="&#xE74D;" FontFamily="{StaticResource IconFontFamily}" FontSize="12" /></Button>
-                    </Grid>
+                    <Border Background="{StaticResource SurfaceRaisedBrush}" BorderBrush="{Binding Outline}" BorderThickness="{Binding OutlineThickness}" CornerRadius="5" Padding="8,6" ToolTipService.ToolTip="{Binding AutomationName}">
+                      <Grid RowDefinitions="Auto,*,Auto" RowSpacing="2">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                          <TextBlock Text="{Binding StepNumber}" FontSize="11" Foreground="{StaticResource MutedBrush}" />
+                          <TextBlock Grid.Column="1" Text="{Binding ContextText}" Visibility="{Binding ContextVisibility}" FontSize="11" Foreground="{StaticResource InfoBrush}" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" />
+                        </Grid>
+                        <TextBlock Grid.Row="1" Text="{Binding Title}" FontSize="{Binding TitleFontSize}" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" Foreground="{Binding Accent}" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                        <Grid Grid.Row="2" ColumnDefinitions="Auto,*" ColumnSpacing="6" HorizontalAlignment="Center">
+                          <FontIcon Glyph="{Binding Glyph}" FontFamily="{StaticResource IconFontFamily}" FontSize="12" Foreground="{Binding Accent}" />
+                          <TextBlock Grid.Column="1" Text="{Binding Detail}" FontSize="12" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" MaxLines="2" />
+                        </Grid>
+                      </Grid>
+                    </Border>
                   </DataTemplate>
-                </ListView.ItemTemplate>
-              </ListView>
+                </GridView.ItemTemplate>
+              </GridView>
               <TextBlock local:Localized.Uid="MacroNoMacroSelected" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding Macros.MacroNoSelectionVisibility}" />
               <TextBlock local:Localized.Uid="MacroEmptyEditorHint" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="280" Visibility="{Binding Macros.MacroEmptyStepsVisibility}" />
 
@@ -129,7 +133,9 @@
 
       </Grid>
 
-      <Grid Grid.Column="0" RowDefinitions="Auto,10,Auto,10,*">
+      <ScrollViewer x:Name="MacroPropertiesScroll" Grid.Column="0" VerticalScrollBarVisibility="Auto" VerticalScrollMode="Auto"
+                    HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
+      <Grid RowDefinitions="Auto,10,Auto,10,Auto">
       <Grid Grid.Row="0" ColumnDefinitions="*,12,*">
       <Border Grid.Row="0" Style="{StaticResource CardStyle}" Padding="0">
         <StackPanel>
@@ -243,9 +249,7 @@
         </StackPanel>
       </Border>
 
-      <ScrollViewer x:Name="MacroPropertiesScroll" Grid.Row="4" VerticalScrollBarVisibility="Auto" VerticalScrollMode="Auto"
-                    HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
-      <Border x:Name="MacroStepInspectorCard" Style="{StaticResource CardStyle}" Padding="0" Visibility="{Binding Macros.MacroStepEditorVisibility}">
+      <Border x:Name="MacroStepInspectorCard" Grid.Row="4" Style="{StaticResource CardStyle}" Padding="0" Visibility="{Binding Macros.MacroStepEditorVisibility}">
         <StackPanel>
           <Grid Padding="12,8" ColumnDefinitions="*,Auto" ColumnSpacing="4">
             <TextBlock local:Localized.Uid="MacroStepProperties" FontSize="13" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" />
@@ -268,12 +272,12 @@
 
                 <StackPanel Spacing="4" Visibility="{Binding Macros.SelectedStep.DelayMillisecondsVisibility, FallbackValue=Collapsed}">
                   <TextBlock local:Localized.Uid="MacroStepDelayLabel" Style="{StaticResource MetricLabelStyle}" />
-                  <NumberBox Value="{Binding Macros.SelectedStep.DelayMilliseconds, Mode=TwoWay}" Minimum="0" Maximum="60000" SmallChange="50" SpinButtonPlacementMode="Compact" />
+                  <NumberBox x:Name="MacroStepDelayInput" AutomationProperties.AutomationId="MacroStepDelayInput" Value="{Binding Macros.SelectedStep.DelayMilliseconds, Mode=TwoWay}" Minimum="0" Maximum="60000" SmallChange="50" SpinButtonPlacementMode="Compact" />
                 </StackPanel>
 
                 <StackPanel Spacing="4" Visibility="{Binding Macros.SelectedStep.DelaySecondsVisibility, FallbackValue=Collapsed}">
                   <TextBlock local:Localized.Uid="MacroStepWaitSecondsLabel" Style="{StaticResource MetricLabelStyle}" />
-                  <NumberBox Value="{Binding Macros.SelectedStep.DelaySeconds, Mode=TwoWay}" Minimum="0" Maximum="60" SmallChange="0.5" SpinButtonPlacementMode="Compact" />
+                  <NumberBox x:Name="MacroStepWaitInput" AutomationProperties.AutomationId="MacroStepWaitInput" Value="{Binding Macros.SelectedStep.DelaySeconds, Mode=TwoWay}" Minimum="0" Maximum="60" SmallChange="0.5" SpinButtonPlacementMode="Compact" />
                 </StackPanel>
 
                 <StackPanel Spacing="2" Visibility="{Binding Macros.SelectedStep.AutoReleaseVisibility, FallbackValue=Collapsed}">
@@ -286,7 +290,7 @@
 
                 <StackPanel Spacing="4" Visibility="{Binding Macros.SelectedStep.HoldVisibility, FallbackValue=Collapsed}">
                   <TextBlock local:Localized.Uid="MacroStepHoldLabel" Style="{StaticResource MetricLabelStyle}" />
-                  <NumberBox Value="{Binding Macros.SelectedStep.HoldMilliseconds, Mode=TwoWay}" Minimum="0" Maximum="5000" SmallChange="10" SpinButtonPlacementMode="Compact" />
+                  <NumberBox x:Name="MacroStepHoldInput" AutomationProperties.AutomationId="MacroStepHoldInput" Value="{Binding Macros.SelectedStep.HoldMilliseconds, Mode=TwoWay}" Minimum="0" Maximum="5000" SmallChange="10" SpinButtonPlacementMode="Compact" />
                 </StackPanel>
 
                 <StackPanel Spacing="4" Visibility="{Binding Macros.SelectedStep.TextVisibility, FallbackValue=Collapsed}">
@@ -346,8 +350,8 @@
           </Border>
         </StackPanel>
       </Border>
-      </ScrollViewer>
       </Grid>
+      </ScrollViewer>
     </Grid>
     <Border Grid.Row="1" Style="{StaticResource CardStyle}" Padding="12" Margin="0,12,0,0">
       <Grid ColumnDefinitions="*,248" ColumnSpacing="20">

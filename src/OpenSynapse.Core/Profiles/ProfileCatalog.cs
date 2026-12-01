@@ -1,3 +1,5 @@
+using OpenSynapse.Core.Macros;
+
 namespace OpenSynapse.Core.Profiles;
 
 public static class ProfileCatalog
@@ -63,9 +65,10 @@ public static class ProfileCatalog
         {
             throw new KeyNotFoundException($"Profile '{current}' does not exist.");
         }
-        if (!StringComparer.OrdinalIgnoreCase.Equals(current, replacement))
+        if (!StringComparer.Ordinal.Equals(current, replacement))
         {
-            EnsureUnique(document, replacement);
+            if (!StringComparer.OrdinalIgnoreCase.Equals(current, replacement))
+                EnsureUnique(document, replacement);
             document.Profiles.Remove(current);
             document.Profiles[replacement] = profile;
             foreach (var path in document.ApplicationBindings
@@ -74,6 +77,16 @@ public static class ProfileCatalog
                          .ToArray())
             {
                 document.ApplicationBindings[path] = replacement;
+            }
+        }
+
+        foreach (var macro in document.Profiles.Values.SelectMany(item => item.SystemMacros))
+        {
+            if (ProfileSwitchActionCatalog.TargetOf(macro.Id) is { } target &&
+                StringComparer.OrdinalIgnoreCase.Equals(target, current))
+            {
+                macro.Id = ProfileSwitchActionCatalog.MacroId(replacement);
+                macro.Name = replacement;
             }
         }
 

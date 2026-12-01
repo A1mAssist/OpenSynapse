@@ -9,5 +9,6 @@ internal static class MacroMouseInputPolicy
     internal static bool AcceptsMouseButton(
         uint flags, nuint extraInfo, int button, bool playbackActive) =>
         extraInfo != WindowsMacroInputSink.InjectionTag &&
+        extraInfo != RazerFilterMacroInputSink.MouseInjectionTag &&
         (!playbackActive || (flags & 0x01) == 0 || button is 4 or 5);
 }

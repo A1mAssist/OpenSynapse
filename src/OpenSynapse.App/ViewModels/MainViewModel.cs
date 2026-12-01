@@ -178,6 +178,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
                 RequireDeviceRules().CountProfileReferences(profileName),
             countMissingProfileReferences: profileNames =>
                 RequireDeviceRules().CountMissingProfileReferences(profileNames));
+        Macros.SetProfileSwitchHandler(Profiles.SelectProfileAsync);
         Fan = new FanWorkspace(
             deviceTelemetryReader,
             performanceMonitor,
@@ -239,8 +240,26 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
                 : null;
         Macros.SoftwareBindingRestorer = RazerHid.RestoreSoftwareMacroBindingAsync;
         Macros.SoftwareBindingRestoreTransactionFactory = RazerHid.BeginSoftwareBindingRestoreAsync;
+        Profiles.ApplyMappingTransitionAsync = async (previous, change, save, token) =>
+        {
+            Macros.SetProfileTransitionActive(true);
+            try { await RazerHid.ApplyProfileMappingTransitionAsync(previous, change, save, token); }
+            catch
+            {
+                _profile = previous;
+                Profiles.RefreshProfileState();
+                throw;
+            }
+            finally
+            {
+                Macros.SetProfileTransitionActive(false);
+                await RazerHid.SyncPrivateKeyDriverModeAsync();
+            }
+        };
         RazerHid.KeypadMacroTransactionFactory = Macros.BeginKeypadMacroTransactionAsync;
         RazerHid.MigrateKeypadMacroTriggersAsync = Macros.MigrateKeypadMacroTriggersAsync;
+        RazerHid.MouseHostInputHandler = Macros.TryHandleDeviceMacroInput;
+        Macros.SetMousePrivateInputHandler(RazerHid.TryHandleMousePrivateInput);
         if (razerHidDeviceService is not null)
         {
             razerHidDeviceService.HostMappingInput += Macros.HandleDeviceMappingInput;

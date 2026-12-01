@@ -34,7 +34,8 @@ internal static class RazerSpecialKeyMap
             item => item.Key,
             item => (IReadOnlyDictionary<byte, byte>)item.Value
                 .GroupBy(pair => pair.Value)
-                .ToFrozenDictionary(group => group.Key, group => group.First().Key));
+                .ToFrozenDictionary(group => group.Key, group => group
+                    .OrderBy(pair => pair.Key == pair.Value ? 1 : 0).ThenBy(pair => pair.Key).First().Key));
 
     internal static bool TryResolve(ushort productId, byte mappingButtonId, out byte razerKeyCode)
     {

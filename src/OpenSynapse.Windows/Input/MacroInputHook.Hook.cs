@@ -305,7 +305,8 @@ public sealed partial class MacroInputHook : IDisposable
         {
             var data = Marshal.PtrToStructure<KbdLlHookStruct>(lParam);
             var injected = (data.Flags & LlkhfInjected) != 0;
-            var ours = data.ExtraInfo == WindowsMacroInputSink.InjectionTag;
+            var ours = data.ExtraInfo == WindowsMacroInputSink.InjectionTag ||
+                data.ExtraInfo == RazerFilterMacroInputSink.MouseInjectionTag;
             var playing = PlaybackActive();
             // The driver re-injects the keys it rewrites; dropping every injected
             // key hides those. Only a playback can be our own untagged output.
@@ -378,7 +379,8 @@ public sealed partial class MacroInputHook : IDisposable
 
             var data = Marshal.PtrToStructure<MsLlHookStruct>(lParam);
             var playing = PlaybackActive();
-            if (data.ExtraInfo == WindowsMacroInputSink.InjectionTag)
+            if (data.ExtraInfo == WindowsMacroInputSink.InjectionTag ||
+                data.ExtraInfo == RazerFilterMacroInputSink.MouseInjectionTag)
             {
                 if (MacroInputTrace.Enabled)
                 {

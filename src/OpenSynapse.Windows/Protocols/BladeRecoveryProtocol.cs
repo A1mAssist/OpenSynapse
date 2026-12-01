@@ -74,7 +74,7 @@ public static class BladeRecoveryProtocol
             var hooks = version >= HookMarkerVersion
                 ? root.GetProperty("hooks").GetString() is { Length: > 0 } value ? value : string.Empty
                 : string.Empty;
-            if (version >= HookMarkerVersion)
+            if (version >= HookMarkerVersion && hooks.Length != 0)
                 ParseHooks(hooks);
             var mouseHooks = version >= MouseMarkerVersion
                 ? root.GetProperty("mouseHooks").GetString() ?? string.Empty
@@ -321,11 +321,14 @@ public static class BladeRecoveryProtocol
         if (marker.Version is not (LegacyMarkerVersion or HookMarkerVersion or MouseMarkerVersion or CurrentMarkerVersion) ||
             marker.OwnerPid <= 0 || marker.StartedAtUtc.Offset != TimeSpan.Zero)
             throw new ArgumentException("Recovery marker values are invalid.", nameof(marker));
-        if (marker.Version >= HookMarkerVersion)
+        if (marker.Version >= HookMarkerVersion && marker.Hooks.Length != 0)
             ParseHooks(marker.Hooks);
         else if (marker.Hooks.Length != 0)
             throw new ArgumentException("Legacy recovery markers cannot carry hooks.", nameof(marker));
         ParseMouseHooks(marker.MouseHooks);
+        if (marker.Version >= HookMarkerVersion && marker.Hooks.Length == 0 &&
+            (marker.MouseHooks.Length == 0 || marker.RestoreDeviceMode))
+            throw new ArgumentException("Empty keyboard hooks require a mouse-only recovery session.", nameof(marker));
         if (marker.Version < MouseMarkerVersion &&
             (marker.MouseHooks.Length != 0 || !marker.RestoreDeviceMode))
             throw new ArgumentException("Legacy recovery markers cannot carry mouse or mode options.", nameof(marker));

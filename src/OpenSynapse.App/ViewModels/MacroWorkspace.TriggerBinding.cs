@@ -96,6 +96,14 @@ public sealed partial class MacroWorkspace
             StringComparer.Ordinal.Equals(item.Id, macroId));
         if (row is null)
         {
+            if (ProfileSwitchActionCatalog.TargetOf(macroId) is { } target)
+            {
+                if (_getDocument?.Invoke()?.Profiles.ContainsKey(target) != true)
+                    return AppStrings.FormatText("RazerMappingSoftwareProfileMissing", target);
+                return await TryApplyBuiltInBindingAsync(
+                    ProfileSwitchActionCatalog.CreateMacro(target), input, hyperShiftLayer,
+                    softwareBinding, cancellationToken, deferSave).ConfigureAwait(true);
+            }
             if (SoftwareShortcutCatalog.ActionOf(macroId) is { } shortcut)
             {
                 return await TryApplyBuiltInBindingAsync(
@@ -345,6 +353,7 @@ public sealed partial class MacroWorkspace
             StringComparer.Ordinal.Equals(item.Id, macroId));
 
     private static bool IsBuiltInMacro(string macroId) =>
+        ProfileSwitchActionCatalog.TargetOf(macroId) is not null ||
         SoftwareShortcutCatalog.ActionOf(macroId) is not null ||
         NativeMouseButtonCatalog.ActionOf(macroId) is not null;
 

@@ -143,6 +143,15 @@ internal static class RazerPrivateKeyCatalog
             }
         }
 
+        // Handwritten entries include keyboard and legacy keys absent from the
+        // bundles, but must not hide newly extracted mouse keys on the same PID.
+        foreach (var productId in result.Keys.ToArray())
+        {
+            if (!RazerSpecialKeyMap.TryGetLabels(productId, out var labels)) continue;
+            var combined = new Dictionary<int, string>(result[productId]);
+            foreach (var (code, label) in labels) combined.TryAdd(code, label);
+            result[productId] = combined;
+        }
         return result;
     }
 }
