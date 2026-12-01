@@ -1559,9 +1559,9 @@
   <data name="Text_RazerHidLkMicroTactile" xml:space="preserve"><value>마이크로 택타일</value></data>
   <data name="RazerHidLightingTitle.Text" xml:space="preserve"><value>조명</value></data>
   <data name="RazerHidLightingEnabled.Header" xml:space="preserve"><value>조명 사용</value></data>
-  <data name="RazerHidChromaOverride.Header" xml:space="preserve"><value>Chroma 재정의 허용</value></data>
+  <data name="RazerHidChromaOverride.Header" xml:space="preserve"><value>Chroma 연동의 조명 제어 허용</value></data>
   <data name="BladeLightingEnabled.Header" xml:space="preserve"><value>조명 사용</value></data>
-  <data name="BladeChromaOverride.Header" xml:space="preserve"><value>Chroma 재정의 허용</value></data>
+  <data name="BladeChromaOverride.Header" xml:space="preserve"><value>Chroma 연동의 조명 제어 허용</value></data>
   <data name="RazerHidLightingPowerLabel.Text" xml:space="preserve"><value>전원 프로필</value></data>
   <data name="RazerHidLightingZone.Header" xml:space="preserve"><value>영역</value></data>
   <data name="RazerHidLightingEffect.Header" xml:space="preserve"><value>효과</value></data>
@@ -4023,7 +4023,7 @@
   <data name="ProfileSummary_Item_SnapTap" xml:space="preserve"><value>Snap Tap</value></data>
   <data name="ProfileSummary_Item_MappingPreset" xml:space="preserve"><value>버튼 프리셋</value></data>
   <data name="ProfileSummary_Item_LightingSwitch" xml:space="preserve"><value>조명 전환</value></data>
-  <data name="ProfileSummary_Item_ChromaOverride" xml:space="preserve"><value>Chroma 재정의</value></data>
+  <data name="ProfileSummary_Item_ChromaOverride" xml:space="preserve"><value>Chroma 연동 조명 제어</value></data>
   <data name="ProfileSummary_Item_DisplayBrightness" xml:space="preserve"><value>디스플레이 밝기</value></data>
   <data name="ProfileSummary_Item_StartupAnimation" xml:space="preserve"><value>시작 애니메이션</value></data>
   <data name="ProfileSummary_Item_AutoSleep" xml:space="preserve"><value>자동 절전</value></data>

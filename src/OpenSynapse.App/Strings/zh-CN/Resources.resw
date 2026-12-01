@@ -1956,9 +1956,9 @@
   <data name="Text_RazerHidLkMicroTactile" xml:space="preserve"><value>MicroTactile</value></data>
   <data name="RazerHidLightingTitle.Text" xml:space="preserve"><value>灯光</value></data>
   <data name="RazerHidLightingEnabled.Header" xml:space="preserve"><value>启用灯光</value></data>
-  <data name="RazerHidChromaOverride.Header" xml:space="preserve"><value>允许 Chroma 接管</value></data>
+  <data name="RazerHidChromaOverride.Header" xml:space="preserve"><value>允许 Chroma 联动接管灯光</value></data>
   <data name="BladeLightingEnabled.Header" xml:space="preserve"><value>启用灯光</value></data>
-  <data name="BladeChromaOverride.Header" xml:space="preserve"><value>允许 Chroma 接管</value></data>
+  <data name="BladeChromaOverride.Header" xml:space="preserve"><value>允许 Chroma 联动接管灯光</value></data>
   <data name="RazerHidLightingPowerLabel.Text" xml:space="preserve"><value>供电配置</value></data>
   <data name="RazerHidLightingZone.Header" xml:space="preserve"><value>区域</value></data>
   <data name="RazerHidLightingEffect.Header" xml:space="preserve"><value>效果</value></data>
@@ -4486,7 +4486,7 @@
   <data name="ProfileSummary_Item_SnapTap" xml:space="preserve"><value>Snap Tap</value></data>
   <data name="ProfileSummary_Item_MappingPreset" xml:space="preserve"><value>按键预设</value></data>
   <data name="ProfileSummary_Item_LightingSwitch" xml:space="preserve"><value>灯效总开关</value></data>
-  <data name="ProfileSummary_Item_ChromaOverride" xml:space="preserve"><value>Chroma 接管</value></data>
+  <data name="ProfileSummary_Item_ChromaOverride" xml:space="preserve"><value>Chroma 联动接管灯光</value></data>
   <data name="ProfileSummary_Item_DisplayBrightness" xml:space="preserve"><value>屏幕亮度</value></data>
   <data name="ProfileSummary_Item_StartupAnimation" xml:space="preserve"><value>启动动画</value></data>
   <data name="ProfileSummary_Item_AutoSleep" xml:space="preserve"><value>自动睡眠</value></data>

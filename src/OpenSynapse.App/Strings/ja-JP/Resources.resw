@@ -1559,9 +1559,9 @@
   <data name="Text_RazerHidLkMicroTactile" xml:space="preserve"><value>MicroTactile</value></data>
   <data name="RazerHidLightingTitle.Text" xml:space="preserve"><value>ライティング</value></data>
   <data name="RazerHidLightingEnabled.Header" xml:space="preserve"><value>ライティングを有効にする</value></data>
-  <data name="RazerHidChromaOverride.Header" xml:space="preserve"><value>Chroma の上書きを許可</value></data>
+  <data name="RazerHidChromaOverride.Header" xml:space="preserve"><value>Chroma 連携によるライティング制御を許可</value></data>
   <data name="BladeLightingEnabled.Header" xml:space="preserve"><value>ライティングを有効にする</value></data>
-  <data name="BladeChromaOverride.Header" xml:space="preserve"><value>Chroma の上書きを許可</value></data>
+  <data name="BladeChromaOverride.Header" xml:space="preserve"><value>Chroma 連携によるライティング制御を許可</value></data>
   <data name="RazerHidLightingPowerLabel.Text" xml:space="preserve"><value>電源プロファイル</value></data>
   <data name="RazerHidLightingZone.Header" xml:space="preserve"><value>ゾーン</value></data>
   <data name="RazerHidLightingEffect.Header" xml:space="preserve"><value>エフェクト</value></data>
@@ -4023,7 +4023,7 @@
   <data name="ProfileSummary_Item_SnapTap" xml:space="preserve"><value>Snap Tap</value></data>
   <data name="ProfileSummary_Item_MappingPreset" xml:space="preserve"><value>ボタン プリセット</value></data>
   <data name="ProfileSummary_Item_LightingSwitch" xml:space="preserve"><value>ライティング スイッチ</value></data>
-  <data name="ProfileSummary_Item_ChromaOverride" xml:space="preserve"><value>Chroma の上書き</value></data>
+  <data name="ProfileSummary_Item_ChromaOverride" xml:space="preserve"><value>Chroma 連携のライティング制御</value></data>
   <data name="ProfileSummary_Item_DisplayBrightness" xml:space="preserve"><value>ディスプレイの明るさ</value></data>
   <data name="ProfileSummary_Item_StartupAnimation" xml:space="preserve"><value>スタートアップ アニメーション</value></data>
   <data name="ProfileSummary_Item_AutoSleep" xml:space="preserve"><value>自動スリープ</value></data>

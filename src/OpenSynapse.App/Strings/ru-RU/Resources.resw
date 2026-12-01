@@ -2139,13 +2139,13 @@
     <value>Освещение включено</value>
   </data>
   <data name="RazerHidChromaOverride.Header" xml:space="preserve">
-    <value>Разрешить переопределение цветности</value>
+    <value>Разрешить приложениям Chroma управлять подсветкой</value>
   </data>
   <data name="BladeLightingEnabled.Header" xml:space="preserve">
     <value>Освещение включено</value>
   </data>
   <data name="BladeChromaOverride.Header" xml:space="preserve">
-    <value>Разрешить переопределение цветности</value>
+    <value>Разрешить приложениям Chroma управлять подсветкой</value>
   </data>
   <data name="RazerHidLightingPowerLabel.Text" xml:space="preserve">
     <value>Профиль мощности</value>
@@ -8925,7 +8925,7 @@
     <value>Переключатель освещения</value>
   </data>
   <data name="ProfileSummary_Item_ChromaOverride" xml:space="preserve">
-    <value>Переопределение цветности</value>
+    <value>Управление подсветкой через Chroma</value>
   </data>
   <data name="ProfileSummary_Item_DisplayBrightness" xml:space="preserve">
     <value>Яркость дисплея</value>

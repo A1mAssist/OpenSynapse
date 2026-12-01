@@ -1559,9 +1559,9 @@
   <data name="Text_RazerHidLkMicroTactile" xml:space="preserve"><value>MicroTactile</value></data>
   <data name="RazerHidLightingTitle.Text" xml:space="preserve"><value>Éclairage</value></data>
   <data name="RazerHidLightingEnabled.Header" xml:space="preserve"><value>Éclairage activé</value></data>
-  <data name="RazerHidChromaOverride.Header" xml:space="preserve"><value>Autoriser la priorité Chroma</value></data>
+  <data name="RazerHidChromaOverride.Header" xml:space="preserve"><value>Autoriser les applis Chroma à contrôler l’éclairage</value></data>
   <data name="BladeLightingEnabled.Header" xml:space="preserve"><value>Éclairage activé</value></data>
-  <data name="BladeChromaOverride.Header" xml:space="preserve"><value>Autoriser la priorité Chroma</value></data>
+  <data name="BladeChromaOverride.Header" xml:space="preserve"><value>Autoriser les applis Chroma à contrôler l’éclairage</value></data>
   <data name="RazerHidLightingPowerLabel.Text" xml:space="preserve"><value>Profil d’alimentation</value></data>
   <data name="RazerHidLightingZone.Header" xml:space="preserve"><value>Zone</value></data>
   <data name="RazerHidLightingEffect.Header" xml:space="preserve"><value>Effet</value></data>
@@ -4023,7 +4023,7 @@
   <data name="ProfileSummary_Item_SnapTap" xml:space="preserve"><value>Snap Tap</value></data>
   <data name="ProfileSummary_Item_MappingPreset" xml:space="preserve"><value>Préréglage de boutons</value></data>
   <data name="ProfileSummary_Item_LightingSwitch" xml:space="preserve"><value>Commutation d’éclairage</value></data>
-  <data name="ProfileSummary_Item_ChromaOverride" xml:space="preserve"><value>Priorité Chroma</value></data>
+  <data name="ProfileSummary_Item_ChromaOverride" xml:space="preserve"><value>Contrôle de l’éclairage par Chroma</value></data>
   <data name="ProfileSummary_Item_DisplayBrightness" xml:space="preserve"><value>Luminosité de l’écran</value></data>
   <data name="ProfileSummary_Item_StartupAnimation" xml:space="preserve"><value>Animation de démarrage</value></data>
   <data name="ProfileSummary_Item_AutoSleep" xml:space="preserve"><value>Mise en veille automatique</value></data>

@@ -1559,9 +1559,9 @@
   <data name="Text_RazerHidLkMicroTactile" xml:space="preserve"><value>MicroTactile</value></data>
   <data name="RazerHidLightingTitle.Text" xml:space="preserve"><value>Beleuchtung</value></data>
   <data name="RazerHidLightingEnabled.Header" xml:space="preserve"><value>Beleuchtung aktiviert</value></data>
-  <data name="RazerHidChromaOverride.Header" xml:space="preserve"><value>Chroma-Überschreibung zulassen</value></data>
+  <data name="RazerHidChromaOverride.Header" xml:space="preserve"><value>Lichtsteuerung durch Chroma-Apps zulassen</value></data>
   <data name="BladeLightingEnabled.Header" xml:space="preserve"><value>Beleuchtung aktiviert</value></data>
-  <data name="BladeChromaOverride.Header" xml:space="preserve"><value>Chroma-Überschreibung zulassen</value></data>
+  <data name="BladeChromaOverride.Header" xml:space="preserve"><value>Lichtsteuerung durch Chroma-Apps zulassen</value></data>
   <data name="RazerHidLightingPowerLabel.Text" xml:space="preserve"><value>Energieprofil</value></data>
   <data name="RazerHidLightingZone.Header" xml:space="preserve"><value>Zone</value></data>
   <data name="RazerHidLightingEffect.Header" xml:space="preserve"><value>Effekt</value></data>
@@ -4023,7 +4023,7 @@
   <data name="ProfileSummary_Item_SnapTap" xml:space="preserve"><value>Snap Tap</value></data>
   <data name="ProfileSummary_Item_MappingPreset" xml:space="preserve"><value>Schaltflächen-Voreinstellung</value></data>
   <data name="ProfileSummary_Item_LightingSwitch" xml:space="preserve"><value>Beleuchtungsschalter</value></data>
-  <data name="ProfileSummary_Item_ChromaOverride" xml:space="preserve"><value>Chroma-Überschreibung</value></data>
+  <data name="ProfileSummary_Item_ChromaOverride" xml:space="preserve"><value>Lichtsteuerung durch Chroma</value></data>
   <data name="ProfileSummary_Item_DisplayBrightness" xml:space="preserve"><value>Displayhelligkeit</value></data>
   <data name="ProfileSummary_Item_StartupAnimation" xml:space="preserve"><value>Startanimation</value></data>
   <data name="ProfileSummary_Item_AutoSleep" xml:space="preserve"><value>Automatischer Standby</value></data>

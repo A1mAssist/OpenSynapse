@@ -1569,9 +1569,9 @@
   <data name="Text_RazerHidLkMicroTactile" xml:space="preserve"><value>MicroTactile</value></data>
   <data name="RazerHidLightingTitle.Text" xml:space="preserve"><value>Lighting</value></data>
   <data name="RazerHidLightingEnabled.Header" xml:space="preserve"><value>Lighting enabled</value></data>
-  <data name="RazerHidChromaOverride.Header" xml:space="preserve"><value>Allow Chroma override</value></data>
+  <data name="RazerHidChromaOverride.Header" xml:space="preserve"><value>Allow Chroma apps to control lighting</value></data>
   <data name="BladeLightingEnabled.Header" xml:space="preserve"><value>Lighting enabled</value></data>
-  <data name="BladeChromaOverride.Header" xml:space="preserve"><value>Allow Chroma override</value></data>
+  <data name="BladeChromaOverride.Header" xml:space="preserve"><value>Allow Chroma apps to control lighting</value></data>
   <data name="RazerHidLightingPowerLabel.Text" xml:space="preserve"><value>Power profile</value></data>
   <data name="RazerHidLightingZone.Header" xml:space="preserve"><value>Zone</value></data>
   <data name="RazerHidLightingEffect.Header" xml:space="preserve"><value>Effect</value></data>
@@ -4045,7 +4045,7 @@
   <data name="ProfileSummary_Item_SnapTap" xml:space="preserve"><value>Snap Tap</value></data>
   <data name="ProfileSummary_Item_MappingPreset" xml:space="preserve"><value>Button preset</value></data>
   <data name="ProfileSummary_Item_LightingSwitch" xml:space="preserve"><value>Lighting switch</value></data>
-  <data name="ProfileSummary_Item_ChromaOverride" xml:space="preserve"><value>Chroma override</value></data>
+  <data name="ProfileSummary_Item_ChromaOverride" xml:space="preserve"><value>Chroma lighting control</value></data>
   <data name="ProfileSummary_Item_DisplayBrightness" xml:space="preserve"><value>Display brightness</value></data>
   <data name="ProfileSummary_Item_StartupAnimation" xml:space="preserve"><value>Startup animation</value></data>
   <data name="ProfileSummary_Item_AutoSleep" xml:space="preserve"><value>Auto sleep</value></data>
