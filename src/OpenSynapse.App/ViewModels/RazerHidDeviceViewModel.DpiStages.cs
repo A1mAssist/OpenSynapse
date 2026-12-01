@@ -12,7 +12,9 @@ public sealed partial class RazerHidDeviceViewModel
     public bool CanToggleDpiStages => CanWriteDpiStages && CanWriteDpi && !IsDpiStagesLoading &&
         _confirmedMouseDpiStages is not null && _basicState is { DpiX: not null, DpiY: not null } && CanEditDpiStages && CanEditDpi;
     public Visibility DpiStageRowsVisibility => VisibleWhen(DpiStagesEnabled ||
-        !Has(RazerHidBackendCapability.DpiStagesWrite) || !Has(RazerHidBackendCapability.DpiWrite) || !Has(RazerHidBackendCapability.DpiRead));
+        !Connection.Capabilities.Contains(RazerHidBackendCapability.DpiStagesWrite) ||
+        !Connection.Capabilities.Contains(RazerHidBackendCapability.DpiWrite) ||
+        !Connection.Capabilities.Contains(RazerHidBackendCapability.DpiRead));
 
     public bool DpiStagesEnabled
     {

@@ -18,6 +18,17 @@ public sealed partial class DevicesPage
         var fixture = new DpiStagesQaFixture(0x00A6);
         await fixture.OpenAsync();
         var page = new DevicesPage();
+        var dpiCard = page.RazerHidDevicePanel.Children.OfType<Border>()
+            .Single(border => ReferenceEquals(border.Child, page.HidDpiAutoApply));
+        page.RazerHidDevicePanel.Children.Remove(dpiCard);
+        var dpiGroup = new StackPanel { Spacing = page.HidDpiAutoApply.Spacing };
+        foreach (var child in page.HidDpiAutoApply.Children.ToArray()[..^1])
+        {
+            page.HidDpiAutoApply.Children.Remove(child);
+            dpiGroup.Children.Add(child);
+        }
+        dpiCard.Child = dpiGroup;
+        dpiCard.DataContext = fixture.Vm;
         var card = page.RazerHidDevicePanel.Children.OfType<Border>()
             .Single(border => ReferenceEquals(border.Child, page.HidDpiStagesAutoApply));
         page.RazerHidDevicePanel.Children.Remove(card);
@@ -34,6 +45,7 @@ public sealed partial class DevicesPage
             () => fixture.Vm.PrepareDpiStagesAutoApply(default));
         var root = new StackPanel { Padding = new Thickness(24), Spacing = 16 };
         root.Children.Add(new TextBlock { Text = "Razer Viper V2 Pro · DPI", FontSize = 24 });
+        root.Children.Add(dpiCard);
         root.Children.Add(card);
         var status = new TextBlock { Text = "READY", TextWrapping = TextWrapping.Wrap };
         AutomationProperties.SetAutomationId(status, "QaDpiResult");
@@ -43,6 +55,14 @@ public sealed partial class DevicesPage
         Button("QaDpiRead", "检查当前状态", () =>
         {
             Check(fixture.Vm.DpiStages.Count == fixture.Transport.Stages.Stages.Count, "UI/device stage count");
+            var liveInputs = DpiQaDescendants(dpiGroup).OfType<NumberBox>().ToArray();
+            Check(dpiCard.Visibility == Visibility.Visible && liveInputs.Length == 2 &&
+                liveInputs.All(input => input.Visibility == Visibility.Visible && input.IsEnabled == fixture.Vm.CanWriteDpi),
+                "current X/Y inputs must remain visible and follow write availability");
+            Check(liveInputs[0].Value == fixture.Vm.DpiX && liveInputs[1].Value == fixture.Vm.DpiY,
+                "current X/Y values must survive capability changes");
+            Check(card.Visibility == Visibility.Visible && fixture.Vm.DpiStageRowsVisibility ==
+                (fixture.Vm.DpiStagesEnabled ? Visibility.Visible : Visibility.Collapsed), "stage mode visibility");
             if (fixture.Vm.DpiStagesEnabled)
             {
                 var inputs = DpiQaDescendants(group).OfType<NumberBox>().ToArray();
@@ -60,8 +80,26 @@ public sealed partial class DevicesPage
         Button("QaDpiReopen", "重新打开", async () =>
         {
             await fixture.ReloadAsync();
+            dpiCard.DataContext = fixture.Vm;
             card.DataContext = fixture.Vm;
             status.Text = "REOPENED";
+        });
+        Button("QaDpiUnavailable", "模拟写入不可用", async () =>
+        {
+            Check(fixture.Vm.DpiStagesEnabled, "enable stages before the live write failure");
+            fixture.Transport.FailNext = "live-write-unsupported";
+            await fixture.Vm.ApplyDpiAsync();
+            Check(!fixture.Vm.CanWriteDpi && !fixture.Vm.CanToggleDpiStages, "unavailable writes must be disabled");
+            status.Text = "WRITE UNAVAILABLE";
+        });
+        Button("QaDpiRescan", "模拟需要重新检测", async () =>
+        {
+            fixture.FailSave = fixture.FailRollback = true;
+            fixture.Vm.DpiStages[0].X += 100;
+            Check(await fixture.Vm.PrepareDpiStagesAutoApply(default)!() is not null && fixture.Vm.RequiresRescan &&
+                !fixture.Vm.CanWriteDpi && !fixture.Vm.CanWriteDpiStages, "rescan must disable DPI writes");
+            fixture.FailSave = fixture.FailRollback = false;
+            status.Text = "RESCAN REQUIRED";
         });
         Button("QaDpiRegression", "运行回归", async () =>
         {
@@ -166,6 +204,9 @@ public sealed partial class DevicesPage
         Check(await fixture.Vm.PrepareDpiStagesAutoApply(default)!() is not null &&
             fixture.Vm.RequiresRescan && !fixture.Vm.CanToggleDpiStages && !fixture.Vm.CanWriteDpiStages,
             "failed rollback must require a fresh device read");
+        Check(fixture.Vm.DpiVisibility == Visibility.Visible && fixture.Vm.DpiWriteVisibility == Visibility.Visible &&
+            fixture.Vm.DpiStagesVisibility == Visibility.Visible && fixture.Vm.DpiStagesWriteVisibility == Visibility.Visible,
+            "rescan must retain supported DPI controls");
         await fixture.Vm.DisposeAsync();
 
         async Task ApplyAsync() => Check(await fixture.Vm.PrepareDpiStagesAutoApply(default)!() is null, "stage apply");
@@ -276,6 +317,7 @@ public sealed partial class DevicesPage
                         break;
                     case 0x05:
                         Writes++;
+                        if (Consume("live-write-unsupported")) throw new NotSupportedException("QA DPI write unavailable");
                         if (Consume("live-write")) throw new RazerDeviceTimeoutException("QA live DPI timeout", retryableBusy: false);
                         X = (args[1] << 8) | args[2]; Y = (args[3] << 8) | args[4];
                         if (Consume("live-readback")) X += 50;

@@ -348,12 +348,13 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
     public bool CanEditPolling => CanUse(RazerHidBackendCapability.PollingRateWrite) &&
         PollingOptions.Contains(SelectedPollingRate);
 
-    public Visibility DpiVisibility => VisibleWhen(HasAny(
-        RazerHidBackendCapability.DpiRead,
-        RazerHidBackendCapability.DpiWrite,
-        RazerHidBackendCapability.DpiStagesRead));
-    public Visibility DpiReadVisibility => VisibleWhen(Has(RazerHidBackendCapability.DpiRead));
-    public Visibility DpiWriteVisibility => VisibleWhen(Has(RazerHidBackendCapability.DpiWrite));
+    // Communication failures disable supported DPI controls instead of removing them.
+    public Visibility DpiVisibility => VisibleWhen(
+        Connection.Capabilities.Contains(RazerHidBackendCapability.DpiRead) ||
+        Connection.Capabilities.Contains(RazerHidBackendCapability.DpiWrite) ||
+        Connection.Capabilities.Contains(RazerHidBackendCapability.DpiStagesRead));
+    public Visibility DpiReadVisibility => VisibleWhen(Connection.Capabilities.Contains(RazerHidBackendCapability.DpiRead));
+    public Visibility DpiWriteVisibility => VisibleWhen(Connection.Capabilities.Contains(RazerHidBackendCapability.DpiWrite));
     public int DpiX
     {
         get => _dpiX;
@@ -393,9 +394,9 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
     public bool CanEditDpi => CanUse(RazerHidBackendCapability.DpiWrite) &&
         DpiX is >= 100 && DpiY is >= 100 && DpiX <= MaximumDpi && DpiY <= MaximumDpi;
 
-    public Visibility DpiStagesVisibility => VisibleWhen(Has(RazerHidBackendCapability.DpiStagesRead));
-    public Visibility DpiStagesWriteVisibility => VisibleWhen(Has(RazerHidBackendCapability.DpiStagesRead) &&
-        Has(RazerHidBackendCapability.DpiStagesWrite));
+    public Visibility DpiStagesVisibility => VisibleWhen(Connection.Capabilities.Contains(RazerHidBackendCapability.DpiStagesRead));
+    public Visibility DpiStagesWriteVisibility => VisibleWhen(Connection.Capabilities.Contains(RazerHidBackendCapability.DpiStagesRead) &&
+        Connection.Capabilities.Contains(RazerHidBackendCapability.DpiStagesWrite));
     public ObservableCollection<RazerHidDpiStageRowViewModel> DpiStages { get; } = new();
     public byte ActiveDpiStage
     {
