@@ -682,6 +682,7 @@
   <data name="DiagnosticDeviceTimedOut" xml:space="preserve"><value>L’appareil a expiré (0x04) ; réveillez-le, fermez Synapse et réessayez.</value></data>
   <data name="DiagnosticDeviceWirelessIdle" xml:space="preserve"><value>L’appareil est en veille ou éteint (récepteur en ligne) ; déplacez la souris ou allumez-la, puis réessayez.</value></data>
   <data name="DiagnosticMouseLink" xml:space="preserve"><value>Liaison de la souris</value></data>
+  <data name="DiagnosticNoActiveInternalDisplay" xml:space="preserve"><value>Windows n'a signalé aucun écran interne actif. Fermez puis rouvrez le capot, ou relancez la détection.</value></data>
   <data name="DiagnosticProtocolDetailsTitle" xml:space="preserve"><value>Vérifications des capacités</value></data>
   <data name="DiagnosticProtocolAvailable" xml:space="preserve"><value>Lire</value></data>
   <data name="DiagnosticProtocolUnavailable" xml:space="preserve"><value>Non lu</value></data>

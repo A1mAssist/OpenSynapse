@@ -896,6 +896,7 @@
   <data name="DiagnosticDeviceTimedOut" xml:space="preserve"><value>设备查询超时（0x04）；请唤醒设备、关闭雷蛇 Synapse 后重试。</value></data>
   <data name="DiagnosticDeviceWirelessIdle" xml:space="preserve"><value>设备已休眠或已关机（接收器在线）；动一下鼠标或开机后重试。</value></data>
   <data name="DiagnosticMouseLink" xml:space="preserve"><value>鼠标连接</value></data>
+  <data name="DiagnosticNoActiveInternalDisplay" xml:space="preserve"><value>Windows 没有报告活动的内屏。合盖再打开，或重新检测设备。</value></data>
   <data name="DiagnosticProtocolDetailsTitle" xml:space="preserve"><value>能力检查</value></data>
   <data name="DiagnosticProtocolAvailable" xml:space="preserve"><value>已读取</value></data>
   <data name="DiagnosticProtocolUnavailable" xml:space="preserve"><value>未读取</value></data>

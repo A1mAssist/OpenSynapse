@@ -706,6 +706,9 @@
   <data name="DiagnosticMouseLink" xml:space="preserve">
     <value>Ссылка мыши</value>
   </data>
+  <data name="DiagnosticNoActiveInternalDisplay" xml:space="preserve">
+    <value>Windows не сообщил об активном встроенном дисплее. Закройте и снова откройте крышку либо повторите поиск устройства.</value>
+  </data>
   <data name="DiagnosticProtocolDetailsTitle" xml:space="preserve">
     <value>Проверки возможностей</value>
   </data>

@@ -137,7 +137,14 @@ public sealed partial class DiagnosticsWorkspace
             var profileDetail = error.StartsWith(profilePrefix, StringComparison.Ordinal)
                 ? error[profilePrefix.Length..].TrimStart()
                 : string.Empty;
-            if (profileDetail.StartsWith("Blade", StringComparison.OrdinalIgnoreCase) ||
+            if (rawCapability.StartsWith(ProfileDeviceKeyPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                // A device key is an internal id; never print it at the user.
+                deviceName = ProfileKeyDeviceName(rawCapability, snapshot.Devices)
+                    ?? AppStrings.Text("Text_CAF15352");
+                capability = AppStrings.Text("Text_23A7CCBC");
+            }
+            else if (profileDetail.StartsWith("Blade", StringComparison.OrdinalIgnoreCase) ||
                 error.StartsWith(AppStrings.FormatText("LightingError", string.Empty), StringComparison.Ordinal) ||
                 error.StartsWith(AppStrings.FormatText("FanControlError", string.Empty), StringComparison.Ordinal))
             {
@@ -255,10 +262,12 @@ public sealed partial class DiagnosticsWorkspace
     /// <summary>Reads opensynapse:/1532/00B8/... and returns that product's device name.</summary>
     private static string? ProfileKeyDeviceName(string text, IReadOnlyList<DeviceDescriptor> devices)
     {
-        const string prefix = "opensynapse:/";
-        if (!text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return null;
-        var parts = text[prefix.Length..].Split('/');
-        if (parts.Length < 3 ||
+        // opensynapse://<vendor>/<product>/<instance>/... — the product is the second
+        // segment. The vendor segment used to be counted as the product.
+        if (!text.StartsWith(ProfileDeviceKeyPrefix, StringComparison.OrdinalIgnoreCase)) return null;
+        var parts = text[ProfileDeviceKeyPrefix.Length..]
+            .Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 2 ||
             !ushort.TryParse(parts[1], System.Globalization.NumberStyles.HexNumber,
                 System.Globalization.CultureInfo.InvariantCulture, out var productId))
         {
@@ -291,6 +300,7 @@ public sealed partial class DiagnosticsWorkspace
             "Native display mode" => ("Text_24A8C247", bladeName),
             "SKU hardware configuration" => ("Text_9D1351CB", bladeName),
             "Blade Logo" => ("DiagnosticBladeLogo", bladeName),
+            "Blade display brightness" => ("ProfileSummary_Item_DisplayBrightness", bladeName),
             "Gaming mode" => ("ProfileSummary_Item_GamingMode", bladeName), "Adapter power" => ("DiagnosticAdapterPower", bladeName),
             "Auto sleep" => ("BladeAutoSleepTitle/Text", bladeName), "Time to dim" => ("BladeTimeToDimTitle/Text", bladeName),
             "Indicator LED" => ("BladeIndicatorLedTitle/Text", bladeName), "GPU card detection" => ("BladeGpuCardDetectionTitle/Text", bladeName),
@@ -312,12 +322,22 @@ public sealed partial class DiagnosticsWorkspace
             ? AppStrings.Text("DiagnosticDeviceTimedOut")
             : detail.StartsWith("The device is asleep or powered off", StringComparison.OrdinalIgnoreCase)
                 ? AppStrings.Text("DiagnosticDeviceWirelessIdle")
-                : detail.Contains("does not support this command", StringComparison.OrdinalIgnoreCase) ? AppStrings.Text("Text_43154C61") : detail;
+                : detail.StartsWith("The RazerHid connection is not available", StringComparison.OrdinalIgnoreCase)
+                    ? AppStrings.Text("RazerHidProtocolRescanRequired")
+                    : detail.StartsWith("Windows did not report one active internal display path", StringComparison.OrdinalIgnoreCase)
+                        ? AppStrings.Text("DiagnosticNoActiveInternalDisplay")
+                        : detail.Contains("does not support this command", StringComparison.OrdinalIgnoreCase) ? AppStrings.Text("Text_43154C61") : detail;
 
     private static int FindDiagnosticSeparator(string value)
     {
+        // A profile device key starts with "opensynapse://"; its scheme colon is not
+        // the capability/detail separator.
+        var spaced = value.IndexOf(": ", StringComparison.Ordinal);
+        if (spaced > 0) return spaced;
         var ascii = value.IndexOf(':');
         var fullWidth = value.IndexOf('\uFF1A');
         return ascii < 0 ? fullWidth : fullWidth < 0 ? ascii : Math.Min(ascii, fullWidth);
     }
+
+    private const string ProfileDeviceKeyPrefix = "opensynapse://";
 }
