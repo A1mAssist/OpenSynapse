@@ -53,7 +53,21 @@ public sealed partial class RazerKeypadMappingRuntime
         RazerHidMappingFunctions.MediaKeys or
         RazerHidMappingFunctions.DoubleClick or
         RazerHidMappingFunctions.ModeButtonkey or
+        RazerHidMappingFunctions.TurboModeKey or
+        RazerHidMappingFunctions.TurboModeButton or
         RazerHidMappingFunctions.Win8ShortcutsKey;
+
+    private static bool IsSupportedMouseAction(byte functionId, IReadOnlyList<byte>? data) =>
+        data is not null && functionId switch
+        {
+            RazerHidMappingFunctions.TurboModeKey => data.Count == 4 &&
+                (data[2] != 0 || data[3] != 0) &&
+                RazerKeypadInputCatalog.IsSupportedAction(RazerHidMappingFunctions.KeyCode, [data[0], data[1]]),
+            RazerHidMappingFunctions.TurboModeButton => data.Count == 3 &&
+                (data[1] != 0 || data[2] != 0) &&
+                RazerKeypadInputCatalog.IsSupportedAction(RazerHidMappingFunctions.ButtonCode, [data[0]]),
+            _ => RazerKeypadInputCatalog.IsSupportedAction(functionId, data),
+        };
 
     internal static IReadOnlyDictionary<(byte Button, byte Mode), RazerHidButtonAssignment> ToMouseAssignments(
         IEnumerable<ButtonMappingProfile> mappings,
@@ -66,7 +80,7 @@ public sealed partial class RazerKeypadMappingRuntime
             if (mapping.FunctionId is not { } functionId) continue;
             var mode = mapping.Mode ?? 0;
             if (mode > 1 || !CanExpress(functionId) ||
-                !RazerKeypadInputCatalog.IsSupportedAction(functionId, mapping.FunctionData))
+                !IsSupportedMouseAction(functionId, mapping.FunctionData))
             {
                 skipped.Add(mapping.ButtonId);
                 continue;

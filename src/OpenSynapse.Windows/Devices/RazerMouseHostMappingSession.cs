@@ -45,7 +45,8 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
 
     internal string FeaturePath { get; }
     internal ushort ProductId { get; }
-    internal bool IsRunning => _disposeTask is null && !_host.Completion.IsCompleted && !_recovery.Completion.IsCompleted;
+    internal bool IsRunning => _disposeTask is null && !_host.Completion.IsCompleted &&
+        !_recovery.Completion.IsCompleted && !_runtime.Completion.IsCompleted;
     internal static bool IsEnabled(ushort productId) =>
         RazerHidDeviceCatalog.BuiltIn.Find(0x1532, RazerProductAliases.Canonical(productId))?.Category == DeviceCategory.Mouse &&
         RazerSpecialKeyMap.TryGetEmbeddedSource(productId, out _);
@@ -205,9 +206,9 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
 
     private async Task SuperviseAsync()
     {
-        await Task.WhenAny(_host.Completion, _recovery.Completion).ConfigureAwait(false);
+        var completed = await Task.WhenAny(_host.Completion, _recovery.Completion, _runtime.Completion).ConfigureAwait(false);
         if (_disposeTask is not null) return;
-        _log?.Invoke($"1532:{ProductId:X4} mouse input/recovery channel stopped; releasing held outputs");
+        _log?.Invoke($"1532:{ProductId:X4} mouse mapping stopped; releasing held outputs: {completed.Exception?.GetBaseException().Message}");
         try { await DisposeAsync().ConfigureAwait(false); }
         catch (Exception exception) { _log?.Invoke($"mouse cleanup failed: {exception.Message}"); }
     }

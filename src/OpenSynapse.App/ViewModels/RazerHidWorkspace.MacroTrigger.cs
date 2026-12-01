@@ -140,6 +140,8 @@ public sealed partial class RazerHidWorkspace
         {
             return null;
         }
+        // The device-scoped mapping runtime already owns Turbo output for this mouse.
+        if (_mouseHostSessions.TryGetValue(connection.InstanceId, out var session) && session.IsRunning) return null;
 
         var key = ProfileResolver.GetDeviceKey(connection.ToDescriptor());
         return _getActiveProfile().Devices.TryGetValue(key, out var settings) &&

@@ -13,12 +13,14 @@ public sealed partial class RazerKeypadMappingRuntime
         switch (assignment.FunctionId)
         {
             case RazerHidMappingFunctions.KeyCode:
+            case RazerHidMappingFunctions.TurboModeKey:
                 foreach (var input in KeyboardOutputs(data[0], data[1]))
                 {
                     yield return input;
                 }
                 break;
             case RazerHidMappingFunctions.ButtonCode:
+            case RazerHidMappingFunctions.TurboModeButton:
                 yield return data[0] <= 5
                     ? new MacroInput { Kind = MacroInputKind.MouseButton, MouseButton = data[0] }
                     : new MacroInput

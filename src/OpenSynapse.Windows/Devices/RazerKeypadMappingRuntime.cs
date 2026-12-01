@@ -14,6 +14,7 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
     private readonly Action<MacroInput, bool, bool>? _inputCallback;
     private readonly Action<IReadOnlyCollection<MacroInput>>? _heldOutputsChanged;
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly TaskCompletionSource _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Dictionary<byte, Press> _pressed = [];
     private readonly Dictionary<OutputKey, HeldOutput> _outputs = [];
     private volatile Dictionary<(byte Button, byte Mode), RazerHidButtonAssignment> _assignments = [];
@@ -60,6 +61,7 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
     }
 
     public bool IsHyperShiftHeld => _hyperShiftHeld;
+    internal Task Completion => _completion.Task;
 
     public RazerHidButtonAssignment GetAssignment(byte buttonId, byte mode = 0)
     {
@@ -207,6 +209,7 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
             _disposed = true;
             // Failed releases remain tracked, so disposal can be retried.
             await ReleaseAllCoreAsync().ConfigureAwait(false);
+            _completion.TrySetResult();
         }
         finally
         {
@@ -247,6 +250,11 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
         var consumed = _options.TryHandleInput?.Invoke(press.Trigger.Clone(), true, layer) == true;
         _inputCallback?.Invoke(press.Trigger.Clone(), true, layer);
         if (consumed) return;
+        if (assignment.FunctionId is RazerHidMappingFunctions.TurboModeButton or RazerHidMappingFunctions.TurboModeKey)
+        {
+            await StartTurboAsync(buttonId, press, assignment, cancellationToken).ConfigureAwait(false);
+            return;
+        }
         if (_options.NativeAction is not null && !CanExpress(assignment.FunctionId))
         {
             press.NativeAssignment = assignment;
@@ -310,6 +318,7 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
         {
             return;
         }
+        StopTurbo(press);
         if (press.HyperShift)
         {
             press.HyperShift = false;
@@ -359,6 +368,7 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
         _hyperShiftHeld = false;
         foreach (var (buttonId, press) in _pressed.ToArray())
         {
+            StopTurbo(press);
             press.HyperShift = false;
             try
             {
@@ -444,6 +454,7 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
         public bool HyperShift { get; set; } = hyperShift;
         public bool CallbackDown { get; set; }
         public RazerHidButtonAssignment? NativeAssignment { get; set; }
+        public CancellationTokenSource? TurboCancellation { get; set; }
         public List<OutputKey> Outputs { get; } = [];
     }
 
