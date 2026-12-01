@@ -165,6 +165,10 @@ jobs:
               throw "vpk pack failed with exit code $LASTEXITCODE."
           }
 
+      - name: Patch MSI service actions
+        shell: pwsh
+        run: ./scripts/patch-msi-service.ps1 -MsiPath artifacts/releases/OpenSynapse-win.msi
+
       - name: Prepare installer signing input
         shell: pwsh
         run: |
