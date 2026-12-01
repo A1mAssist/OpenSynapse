@@ -2,6 +2,11 @@
 # 拒绝把包清单和工具署名带进仓库。
 staged=$(git diff --cached --name-only)
 
+if git diff --cached --name-only --diff-filter=ACMR | grep -Eq '^(tests/|razer-webhid/test\.mjs$)'; then
+    echo "pre-commit: private tests must stay local"
+    exit 1
+fi
+
 for name in package.json package-lock.json; do
     case "$staged" in
         *"$name"*)

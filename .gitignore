@@ -9,6 +9,7 @@ coverage/
 
 # Private test tree (kept locally, not published)
 /tests/
+/razer-webhid/test.mjs
 
 # Local build and release bundles
 artifacts/
