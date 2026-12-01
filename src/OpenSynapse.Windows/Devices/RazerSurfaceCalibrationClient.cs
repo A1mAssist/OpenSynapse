@@ -1,3 +1,4 @@
+using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
@@ -8,15 +9,18 @@ public sealed partial class RazerSurfaceCalibrationClient : IRazerSurfaceCalibra
     private const byte TransactionId = 0x1F;
     private readonly Func<byte[], CancellationToken, Task<byte[]>> _execute;
     private readonly Func<Func<CancellationToken, Task>, CancellationToken, Task> _transaction;
+    private readonly IDriverModeOwnershipStore? _modeStore;
     public RazerProximitySensorProfile Profile { get; }
 
     public RazerSurfaceCalibrationClient(RazerProximitySensorProfile profile,
         Func<byte[], CancellationToken, Task<byte[]>> execute,
-        Func<Func<CancellationToken, Task>, CancellationToken, Task>? transaction = null)
+        Func<Func<CancellationToken, Task>, CancellationToken, Task>? transaction = null,
+        IDriverModeOwnershipStore? modeStore = null)
     {
         Profile = profile;
         _execute = execute ?? throw new ArgumentNullException(nameof(execute));
         _transaction = transaction ?? ((action, token) => action(token));
+        _modeStore = modeStore;
     }
 
     public Task<RazerSurfaceCalibrationState> ReadAsync(CancellationToken cancellationToken = default) =>
@@ -63,7 +67,7 @@ public sealed partial class RazerSurfaceCalibrationClient : IRazerSurfaceCalibra
     public Task ApplyAsync(RazerSurfaceCalibrationConfiguration configuration, CancellationToken cancellationToken = default)
     {
         var plan = BuildPlan(configuration);
-        return _transaction(async token =>
+        return WithCalibrationModeAsync(async token =>
         {
             await SetStateAsync(plan.Enabled, token).ConfigureAwait(false);
             if (!plan.Enabled && configuration.Mode == RazerSurfaceCalibrationMode.Disabled) return;
@@ -87,7 +91,7 @@ public sealed partial class RazerSurfaceCalibrationClient : IRazerSurfaceCalibra
             if (preset.SurfaceDistance is null || preset.SqList.Length < candidate.Lod)
                 throw new InvalidDataException("The product's Philips preset table is incomplete.");
         }
-        return _transaction(async token =>
+        return WithCalibrationModeAsync(async token =>
         {
             await SetStateAsync(true, token).ConfigureAwait(false);
             if (liftMode is { } mode)
@@ -95,7 +99,7 @@ public sealed partial class RazerSurfaceCalibrationClient : IRazerSurfaceCalibra
             else if (Profile.Kind == RazerProximityCalibrationKind.Philips)
                 await WriteAsync(RazerProximitySensorProtocol.CreateSetProximitySensorCalibrationRequest(
                     TransactionId, Profile.ClassId, Profile.SensorId, 10, 0, 0), token).ConfigureAwait(false);
-        }, cancellationToken);
+        }, cancellationToken, preparing: true);
     }
 
     public Task StartAsync(RazerSurfaceCalibrationMode mode, CancellationToken cancellationToken = default) => ControlAsync(mode, 0, cancellationToken);
@@ -143,7 +147,7 @@ public sealed partial class RazerSurfaceCalibrationClient : IRazerSurfaceCalibra
         if (Profile.Kind == RazerProximityCalibrationKind.SmartPixart && snapshot.LiftMode is 4 or 6 &&
             (snapshot.LiftToTrackData.Length == 0 || snapshot.TrackToLiftData.Length == 0))
             throw new InvalidOperationException("The original asymmetric calibration curves could not be read.");
-        return _transaction(async token =>
+        return WithCalibrationModeAsync(async token =>
         {
             await SetStateAsync(snapshot.SensorState == 1, token).ConfigureAwait(false);
             if (snapshot.LiftMode is { } mode) await SetLiftAsync(mode, snapshot.LiftHeight ?? 0, token).ConfigureAwait(false);
@@ -151,14 +155,13 @@ public sealed partial class RazerSurfaceCalibrationClient : IRazerSurfaceCalibra
                 ? [] : snapshot.Parameters.Take(8).ToArray();
             await WriteDataAsync(new CalibrationPlan(true, null, 0, parameters,
                 snapshot.LiftToTrackData, snapshot.TrackToLiftData, snapshot.CalibrationData, snapshot.Thresholds), token).ConfigureAwait(false);
-            await RestoreDeviceModeAsync(snapshot, token).ConfigureAwait(false);
-        }, cancellationToken);
+        }, cancellationToken, finishing: true);
     }
 
     public Task AbortAsync(RazerSurfaceCalibrationState snapshot, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
-        return _transaction(async token =>
+        return WithCalibrationModeAsync(async token =>
         {
             // The firmware can reject configuration writes while it is leaving sampling.
             // Ending the temporary state and restoring lift is enough; the sampled data
@@ -166,15 +169,11 @@ public sealed partial class RazerSurfaceCalibrationClient : IRazerSurfaceCalibra
             await SetStateAsync(false, token).ConfigureAwait(false);
             if (snapshot.LiftMode is { } mode) await SetLiftAsync(mode, snapshot.LiftHeight ?? 0, token).ConfigureAwait(false);
             if (snapshot.SensorState == 1) await SetStateAsync(true, token).ConfigureAwait(false);
-        }, cancellationToken);
+        }, cancellationToken, finishing: true);
     }
 
-    // These engine flows never call their JS setDriverMode helper. Do not invent a mode change.
-    public Task RestoreDeviceModeAsync(RazerSurfaceCalibrationState snapshot, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        return Task.CompletedTask;
-    }
+    public Task RestoreDeviceModeAsync(RazerSurfaceCalibrationState snapshot, CancellationToken cancellationToken = default) =>
+        _transaction(RestoreDeviceModeCoreAsync, cancellationToken);
 
     public RazerSurfaceCalibrationReadback CompareReadback(RazerSurfaceCalibrationConfiguration configuration, RazerSurfaceCalibrationState state)
     {

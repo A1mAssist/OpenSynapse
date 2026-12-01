@@ -1,3 +1,4 @@
+using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
@@ -8,9 +9,17 @@ public sealed partial class RazerHidDeviceService
     {
         RequireReady(connection);
         return new(ResolveCalibrationProfile(connection),
-            (report, token) => ExecuteAsync(connection,
-                new RazerHidRequest($"razer_calibration_{report[7]:X2}_{report[8]:X2}", report), token),
-            (action, token) => RunExclusiveAsync(connection, action, token));
+            async (report, token) =>
+            {
+                var response = await ExecuteAsync(connection,
+                    new RazerHidRequest($"razer_calibration_{report[7]:X2}_{report[8]:X2}", report), token).ConfigureAwait(false);
+                if (report[7] == 0 && report[8] is 0x04 or 0x84)
+                    WriteDiagnostic(connection.Definition.ProductId,
+                        $"surface calibration device mode {(report[8] == 0x04 ? "write" : "read")}: 0x{response[9]:X2}");
+                return response;
+            },
+            (action, token) => RunExclusiveAsync(connection, action, token),
+            modeStore: new FileDriverModeOwnershipStore());
     }
 
     private static RazerProximitySensorProfile ResolveCalibrationProfile(RazerHidDeviceConnection connection) =>
