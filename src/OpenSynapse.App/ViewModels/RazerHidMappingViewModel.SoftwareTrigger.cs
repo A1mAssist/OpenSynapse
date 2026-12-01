@@ -34,10 +34,38 @@ public sealed partial class RazerHidMappingViewModel
                 trigger.HyperShiftLayer == hyperShiftLayer &&
                 trigger.Input.Matches(input)));
 
-    /// <summary>The macro that would intercept this key's press on the host.</summary>
-    private MacroDefinition? FindHostOwner(MacroInput input, bool hyperShiftLayer) =>
-        _localMacros.Concat(_systemMacros).FirstOrDefault(macro =>
-            macro.Enabled && macro.FindTrigger(input, hyperShiftLayer) is not null);
+    /// <summary>The macro that would intercept this key after the pending edits are saved.</summary>
+    private MacroDefinition? FindHostOwner(MacroInput input, bool hyperShiftLayer)
+    {
+        var owners = _localMacros.Concat(_systemMacros).Where(macro =>
+            macro.Enabled && macro.FindTrigger(input, hyperShiftLayer) is not null).ToArray();
+        var rows = Rows.Where(row => ResolveSoftwareTrigger(row.ButtonId) is { } source &&
+            source.Matches(input)).ToArray();
+        var pending = rows.Where(row => row.CanApply &&
+            (_canWrite || row.Group == RazerHidMappingGroup.WindowsShortcut ||
+             row.Group == RazerHidMappingGroup.Macro && row.MacroTarget == MacroExecutionTarget.Software))
+            .ToArray();
+
+        foreach (var row in pending)
+        {
+            // New bindings are written after remap planning; keep the old owner for its original assignment.
+            if (row.Group == RazerHidMappingGroup.Macro && row.MacroTarget == MacroExecutionTarget.Software &&
+                ResolveSoftwareMacro(row) is { Enabled: true } macro)
+                return owners.FirstOrDefault() ?? macro;
+            if (row.Group == RazerHidMappingGroup.WindowsShortcut &&
+                row.OptionIndex >= 0 && row.OptionIndex < SoftwareShortcutCatalog.Actions.Count)
+                return owners.FirstOrDefault() ?? SoftwareShortcutCatalog.Actions[row.OptionIndex].CreateMacro();
+        }
+
+        return owners.FirstOrDefault(owner =>
+            !pending.Any(row => StringComparer.Ordinal.Equals(row.SoftwareMacroId, owner.Id)) ||
+            rows.Any(row => StringComparer.Ordinal.Equals(row.SoftwareMacroId, owner.Id) &&
+                (!pending.Contains(row) ||
+                 row.Group == RazerHidMappingGroup.MouseButton &&
+                 NativeMouseButtonCatalog.ActionOf(owner.Id) is { } native &&
+                 RazerHidMappingActions.TryGetMouseButtonId(row.OptionIndex, out var target) &&
+                 target == native.Button && target != row.ButtonId)));
+    }
 
     private static MacroSoftwareBinding? SoftwareBindingFor(
         MacroDefinition macro,

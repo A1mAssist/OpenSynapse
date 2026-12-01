@@ -30,7 +30,7 @@ public sealed partial class RazerHidMappingViewModel
             return new HostRemapPlan(HostRemapOutcome.FirmwareChain, 0, null, null, null);
         }
 
-        var sourceInput = _softwareTriggerResolver?.Invoke(row.ButtonId);
+        var sourceInput = ResolveSoftwareTrigger(row.ButtonId);
         if (sourceInput is null ||
             !RazerSoftwareMacroAssignmentPolicy.CanAssign(sourceInput) ||
             sourceInput.Kind == MacroInputKind.MouseButton && sourceInput.MouseButton > 10)
@@ -38,7 +38,7 @@ public sealed partial class RazerHidMappingViewModel
             return new HostRemapPlan(HostRemapOutcome.FirmwareChain, 0, null, null, null);
         }
 
-        var targetInput = _softwareTriggerResolver?.Invoke(targetButtonId);
+        var targetInput = ResolveSoftwareTrigger(targetButtonId);
         var owner = targetInput is null ? null : FindHostOwner(targetInput, LayerIndex == 1);
         var outcome = HostRemapPolicy.Decide(
             row.ButtonId, targetButtonId, targetInput, owner is not null);
@@ -116,7 +116,7 @@ public sealed partial class RazerHidMappingViewModel
         }
 
         if (_softwareTriggerBinder is null ||
-            _softwareTriggerResolver?.Invoke(row.ButtonId) is not { } sourceInput ||
+            ResolveSoftwareTrigger(row.ButtonId) is not { } sourceInput ||
             !RazerSoftwareMacroAssignmentPolicy.CanAssign(sourceInput))
         {
             throw new InvalidOperationException(
