@@ -97,6 +97,11 @@ public sealed partial class MainWindow
 
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
+        if (args.PropertyName == nameof(MainViewModel.IsBusy) && !_viewModel.IsBusy && _powerModeAgain)
+            _dispatcherQueue.TryEnqueue(QueuePowerModeSync);
+        if (sender == _viewModel.Blade && (string.IsNullOrEmpty(args.PropertyName) ||
+            args.PropertyName is nameof(BladeWorkspace.CanWritePerformanceMode) or nameof(BladeWorkspace.BladeProductId)))
+            RefreshBladePowerModes();
         if (args.PropertyName == nameof(MainViewModel.ConnectedDevices))
         {
             _dispatcherQueue.TryEnqueue(RefreshDeviceNavigation);

@@ -5155,4 +5155,29 @@
   <data name="MacroPreviewLoopStart" xml:space="preserve"><value>ループ開始</value></data>
   <data name="MacroPreviewLoopEnd" xml:space="preserve"><value>ループ終了</value></data>
   <data name="MacroPreviewCombo" xml:space="preserve"><value>組合せ {0}</value></data>
+  <data name="BladePowerLinkTitle.Text" xml:space="preserve"><value>パフォーマンス連動とショートカット</value></data>
+  <data name="BladePowerLinkDescription.Text" xml:space="preserve"><value>Blade と Windows の電源モードを双方向に連動します。OpenSynapse の実行中にアプリ全体で有効です。Fn+P は引き続き使えます。有効にすると現在の Blade モードから同期します。</value></data>
+  <data name="BladePowerLinkToggle.Header" xml:space="preserve"><value>Windows の電源モードと連動</value></data>
+  <data name="BladePowerLinkBindings.Header" xml:space="preserve"><value>モードの対応</value></data>
+  <data name="BladePowerLinkForward.Text" xml:space="preserve"><value>Blade → Windows</value></data>
+  <data name="BladePowerLinkReverse.Text" xml:space="preserve"><value>Windows → Blade</value></data>
+  <data name="BladePowerLinkHotkeys.Header" xml:space="preserve"><value>グローバルショートカット</value></data>
+  <data name="BladePowerLinkUnsupported.Text" xml:space="preserve"><value>Windows 11 の電源モード API は利用できません。Blade のショートカットは設定できます。</value></data>
+  <data name="BladePowerLinkEfficiency" xml:space="preserve"><value>最適な電力効率</value></data>
+  <data name="BladePowerLinkBalanced" xml:space="preserve"><value>バランス</value></data>
+  <data name="BladePowerLinkPerformance" xml:space="preserve"><value>最適なパフォーマンス</value></data>
+  <data name="BladePowerLinkUnchanged" xml:space="preserve"><value>Windows を変更しない</value></data>
+  <data name="BladePowerLinkCycle" xml:space="preserve"><value>パフォーマンスモードを順に切り替え</value></data>
+  <data name="BladePowerLinkRecord" xml:space="preserve"><value>クリックしてキーを入力</value></data>
+  <data name="BladePowerLinkClear" xml:space="preserve"><value>クリア</value></data>
+  <data name="BladePowerLinkSave.Content" xml:space="preserve"><value>保存</value></data>
+  <data name="BladePowerLinkHotkeyHint.Text" xml:space="preserve"><value>Ctrl、Alt、Win のいずれかと英数字または F1–F24 を組み合わせます。Esc で記録を終了し、保存すると有効になります。使用中の組み合わせは登録できません。</value></data>
+  <data name="BladePowerLinkChooseReverse" xml:space="preserve"><value>Windows の各電源モードに対応する Blade モードを選択してください。</value></data>
+  <data name="BladePowerLinkSaveError" xml:space="preserve"><value>保存できませんでした。以前の設定を維持します：{0}</value></data>
+  <data name="BladePowerLinkSaved" xml:space="preserve"><value>保存しました。Windows 電源モードとの連動は有効です。</value></data>
+  <data name="BladePowerLinkDisabled" xml:space="preserve"><value>Windows 連動は無効です。保存済みの Blade ショートカットは使えます。</value></data>
+  <data name="BladePowerLinkLimited" xml:space="preserve"><value>Windows に設定を保存しましたが、システムポリシーまたは省電力機能が実際のモードを制限しています。</value></data>
+  <data name="BladePowerLinkSynced" xml:space="preserve"><value>Blade と Windows のモードを同期しました。</value></data>
+  <data name="BladePowerLinkError" xml:space="preserve"><value>パフォーマンス連動：{0}</value></data>
+  <data name="BladePowerLinkBladeFailed" xml:space="preserve"><value>Blade モードを適用できませんでした。Windows の選択は維持されます。デバイスと電源の制限を確認してください。</value></data>
 </root>

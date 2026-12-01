@@ -28,6 +28,7 @@ public sealed class AppBehaviorSettings
 
     public bool ModeChangeNotificationsEnabled { get; set; } = true;
     public bool BladePerformanceCompatibilityEnabled { get; set; }
+    public BladePowerModeSettings BladePowerModes { get; set; } = new();
     public bool MacroPlaybackNotificationsEnabled { get; set; } = true;
     public bool LowBatteryNotificationsEnabled { get; set; } = true;
     public bool TrayBatteryLevelsEnabled { get; set; } = true;
@@ -108,6 +109,9 @@ public sealed class AppBehaviorSettings
                 settings.RefreshRateCycleHertz = null;
             }
             settings.TaskbarAppearance = (settings.TaskbarAppearance ?? new()).Normalize();
+            settings.BladePowerModes ??= new();
+            try { settings.BladePowerModes.Validate(); }
+            catch (InvalidDataException) { settings.BladePowerModes = new(); }
             settings.TaskbarBatteryDisplay = (settings.TaskbarBatteryDisplay ?? [])
                 .OfType<TaskbarBatteryPreference>()
                 .Select(item => new TaskbarBatteryPreference
@@ -159,6 +163,7 @@ public sealed class AppBehaviorSettings
 
     internal void Save(string filePath, Action<string>? beforeCommit)
     {
+        BladePowerModes.Validate();
         TaskbarAppearance = (TaskbarAppearance ?? new()).Normalize();
         filePath = Path.GetFullPath(filePath);
         if (StringComparer.OrdinalIgnoreCase.Equals(filePath, _blockedSavePath))

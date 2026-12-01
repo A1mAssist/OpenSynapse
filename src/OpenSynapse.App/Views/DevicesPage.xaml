@@ -1319,6 +1319,7 @@
                       </StackPanel>
                     </Border>
                   </Grid>
+                  <views:BladePowerModesPanel x:Name="BladePowerModes" Tag="DeviceGroupPerformance" Visibility="{Binding Blade.CanWritePerformanceMode, Converter={StaticResource BoolToVisibilityConverter}}" />
                   <Border Visibility="{Binding Blade.ChargeLimitCardVisibility}" Style="{StaticResource CardStyle}" Padding="20" Tag="DeviceGroupPower">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                       <StackPanel Spacing="6">

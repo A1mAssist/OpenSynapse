@@ -42,6 +42,11 @@ public partial class App
             FrameworkElement preview = page;
             switch (Environment.GetEnvironmentVariable("OPENSSYNAPSE_PROFILE_UI_PREVIEW"))
             {
+                case "power-modes":
+                    var powerModes = new BladePowerModesPanel();
+                    powerModes.InitializePreview();
+                    preview = new ScrollViewer { Content = new StackPanel { Padding = new Thickness(24), Children = { powerModes } } };
+                    break;
                 case "settings":
                     var settings = new SettingsPage { DataContext = page.DataContext };
                     var root = (StackPanel)((ScrollViewer)settings.Content).Content;

@@ -6539,4 +6539,29 @@
   <data name="MacroPreviewLoopStart" xml:space="preserve"><value>循环开始</value></data>
   <data name="MacroPreviewLoopEnd" xml:space="preserve"><value>循环结束</value></data>
   <data name="MacroPreviewCombo" xml:space="preserve"><value>组合 {0}</value></data>
+  <data name="BladePowerLinkTitle.Text" xml:space="preserve"><value>性能模式联动与快捷键</value></data>
+  <data name="BladePowerLinkDescription.Text" xml:space="preserve"><value>灵刃性能模式与 Windows 电源模式双向联动。这些设置对整个应用生效，需要 OpenSynapse 在后台运行，原有 Fn+P 保留。启用时以当前灵刃模式为准。</value></data>
+  <data name="BladePowerLinkToggle.Header" xml:space="preserve"><value>联动 Windows 电源模式</value></data>
+  <data name="BladePowerLinkBindings.Header" xml:space="preserve"><value>模式对应关系</value></data>
+  <data name="BladePowerLinkForward.Text" xml:space="preserve"><value>灵刃 → Windows</value></data>
+  <data name="BladePowerLinkReverse.Text" xml:space="preserve"><value>Windows → 灵刃</value></data>
+  <data name="BladePowerLinkHotkeys.Header" xml:space="preserve"><value>全局快捷键</value></data>
+  <data name="BladePowerLinkUnsupported.Text" xml:space="preserve"><value>当前系统不支持 Windows 11 电源模式接口，仍可设置灵刃全局快捷键。</value></data>
+  <data name="BladePowerLinkEfficiency" xml:space="preserve"><value>最佳能效</value></data>
+  <data name="BladePowerLinkBalanced" xml:space="preserve"><value>平衡</value></data>
+  <data name="BladePowerLinkPerformance" xml:space="preserve"><value>最佳性能</value></data>
+  <data name="BladePowerLinkUnchanged" xml:space="preserve"><value>不改变 Windows</value></data>
+  <data name="BladePowerLinkCycle" xml:space="preserve"><value>循环切换性能模式</value></data>
+  <data name="BladePowerLinkRecord" xml:space="preserve"><value>点击后按下快捷键</value></data>
+  <data name="BladePowerLinkClear" xml:space="preserve"><value>清除</value></data>
+  <data name="BladePowerLinkSave.Content" xml:space="preserve"><value>保存</value></data>
+  <data name="BladePowerLinkHotkeyHint.Text" xml:space="preserve"><value>使用 Ctrl、Alt 或 Win 搭配字母、数字或 F1–F24。Esc 结束录制，保存后生效；被占用的快捷键会提示失败。</value></data>
+  <data name="BladePowerLinkChooseReverse" xml:space="preserve"><value>请为 Windows 每个电源档位选择一个受支持的灵刃目标模式。</value></data>
+  <data name="BladePowerLinkSaveError" xml:space="preserve"><value>保存失败，原设置继续生效：{0}</value></data>
+  <data name="BladePowerLinkSaved" xml:space="preserve"><value>已保存，Windows 电源模式联动已启用。</value></data>
+  <data name="BladePowerLinkDisabled" xml:space="preserve"><value>Windows 联动已关闭，已保存的灵刃快捷键仍可使用。</value></data>
+  <data name="BladePowerLinkLimited" xml:space="preserve"><value>Windows 已保存所选档位，但当前生效档位受系统策略或节能限制。</value></data>
+  <data name="BladePowerLinkSynced" xml:space="preserve"><value>灵刃与 Windows 模式已同步。</value></data>
+  <data name="BladePowerLinkError" xml:space="preserve"><value>性能模式联动：{0}</value></data>
+  <data name="BladePowerLinkBladeFailed" xml:space="preserve"><value>灵刃模式未能应用。Windows 保留所选档位，请检查设备与供电限制。</value></data>
 </root>

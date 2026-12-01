@@ -162,6 +162,7 @@ public sealed partial class MainWindow : Window
             () => _behaviorSettings.TurnOffPeripheralLightingOnShutdown,
             () => _behaviorSettings.TurnOffPeripheralLightingOnDisplayOff);
         _displayPowerNotification.Initialize();
+        InitializeBladePowerModes();
         _settingsPage?.UpdateChromaRestStatusTimer(AppWindow.IsVisible);
     }
 
@@ -170,6 +171,7 @@ public sealed partial class MainWindow : Window
         Localized.RefreshTree(RootLayout);
         _lightingStudioPage?.RefreshLocalization();
         _devicesPage?.RefreshLightingPresetOptions();
+        _devicesPage?.RefreshPowerModeLocalization();
         if (!_viewModel.IsLiteMode)
         {
             _devicesPage?.RefreshDedicatedGpuMode();
@@ -552,6 +554,7 @@ public sealed partial class MainWindow : Window
 
     private void OnClosed(object sender, WindowEventArgs args)
     {
+        StopBladePowerModes();
         _batteryPrimingEnabled = false;
         SaveWindowSize();
         _devicesPage?.Shutdown();

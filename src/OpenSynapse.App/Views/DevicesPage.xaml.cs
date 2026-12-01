@@ -14,6 +14,7 @@ public sealed partial class DevicesPage : UserControl
 
     internal bool IsBladePanelVisible => BladeDevicePanel.Visibility == Visibility.Visible;
     internal void ProfileShortcutsChanged(string? property) => ProfileShortcuts.OnViewModelPropertyChanged(property);
+    internal void RefreshPowerModeLocalization() => BladePowerModes.Initialize(Host, force: true);
     private void ManageProfilesClick(object sender, RoutedEventArgs e) => Host.RequestNavigation("profiles");
     internal FrameworkElement IntroductionDeviceAnchor =>
         CurrentDeviceRoute() switch
@@ -116,6 +117,7 @@ public sealed partial class DevicesPage : UserControl
         viewModel.Blade.RefreshTouchpadState();
         ApplicationRulesPanel.Host = Host;
         ProfileShortcuts.Host = Host;
+        BladePowerModes.Initialize(Host);
         ApplicationRulesPanel.DataContext = viewModel.DeviceRules;
         DispatcherQueue.TryEnqueue(() =>
         {
@@ -232,7 +234,11 @@ public sealed partial class DevicesPage : UserControl
         ProfileContextCard.Visibility = device != "none" && ViewModel.Profiles.CanDeleteProfile
             ? Visibility.Visible : Visibility.Collapsed;
         ProfileShortcuts.Visibility = device == "blade" ? Visibility.Visible : Visibility.Collapsed;
-        if (device == "blade") ProfileShortcuts.InitializeBehaviorSettingsUi();
+        if (device == "blade")
+        {
+            ProfileShortcuts.InitializeBehaviorSettingsUi();
+            BladePowerModes.Initialize(Host);
+        }
             UpdateBladeSensorPrompt();
         if (device == "blade")
         {

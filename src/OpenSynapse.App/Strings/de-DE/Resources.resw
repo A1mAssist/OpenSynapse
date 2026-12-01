@@ -5155,4 +5155,29 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="MacroPreviewLoopStart" xml:space="preserve"><value>Schleifenstart</value></data>
   <data name="MacroPreviewLoopEnd" xml:space="preserve"><value>Schleifenende</value></data>
   <data name="MacroPreviewCombo" xml:space="preserve"><value>Kombi {0}</value></data>
+  <data name="BladePowerLinkTitle.Text" xml:space="preserve"><value>Leistungsmodi und Tastenkürzel</value></data>
+  <data name="BladePowerLinkDescription.Text" xml:space="preserve"><value>Blade- und Windows-Leistungsmodi in beide Richtungen koppeln. Diese App-Einstellungen gelten, solange OpenSynapse läuft. Fn+P bleibt verfügbar. Beim Aktivieren hat der aktuelle Blade-Modus Vorrang.</value></data>
+  <data name="BladePowerLinkToggle.Header" xml:space="preserve"><value>Windows-Energiemodi koppeln</value></data>
+  <data name="BladePowerLinkBindings.Header" xml:space="preserve"><value>Moduszuordnung</value></data>
+  <data name="BladePowerLinkForward.Text" xml:space="preserve"><value>Blade → Windows</value></data>
+  <data name="BladePowerLinkReverse.Text" xml:space="preserve"><value>Windows → Blade</value></data>
+  <data name="BladePowerLinkHotkeys.Header" xml:space="preserve"><value>Globale Tastenkürzel</value></data>
+  <data name="BladePowerLinkUnsupported.Text" xml:space="preserve"><value>Die Windows-11-Energie-APIs sind nicht verfügbar. Blade-Tastenkürzel können weiterhin eingerichtet werden.</value></data>
+  <data name="BladePowerLinkEfficiency" xml:space="preserve"><value>Beste Energieeffizienz</value></data>
+  <data name="BladePowerLinkBalanced" xml:space="preserve"><value>Ausbalanciert</value></data>
+  <data name="BladePowerLinkPerformance" xml:space="preserve"><value>Beste Leistung</value></data>
+  <data name="BladePowerLinkUnchanged" xml:space="preserve"><value>Windows unverändert lassen</value></data>
+  <data name="BladePowerLinkCycle" xml:space="preserve"><value>Leistungsmodi durchschalten</value></data>
+  <data name="BladePowerLinkRecord" xml:space="preserve"><value>Anklicken und Tastenkürzel drücken</value></data>
+  <data name="BladePowerLinkClear" xml:space="preserve"><value>Löschen</value></data>
+  <data name="BladePowerLinkSave.Content" xml:space="preserve"><value>Speichern</value></data>
+  <data name="BladePowerLinkHotkeyHint.Text" xml:space="preserve"><value>Strg, Alt oder Win mit Buchstaben, Ziffern oder F1–F24 kombinieren. Esc beendet die Aufnahme. Erst speichern; belegte Kürzel werden abgelehnt.</value></data>
+  <data name="BladePowerLinkChooseReverse" xml:space="preserve"><value>Für jeden Windows-Energiemodus einen unterstützten Blade-Modus auswählen.</value></data>
+  <data name="BladePowerLinkSaveError" xml:space="preserve"><value>Speichern fehlgeschlagen; bisherige Einstellungen bleiben aktiv: {0}</value></data>
+  <data name="BladePowerLinkSaved" xml:space="preserve"><value>Gespeichert. Die Windows-Kopplung ist aktiviert.</value></data>
+  <data name="BladePowerLinkDisabled" xml:space="preserve"><value>Windows-Kopplung aus. Gespeicherte Blade-Tastenkürzel bleiben aktiv.</value></data>
+  <data name="BladePowerLinkLimited" xml:space="preserve"><value>Windows hat den Modus gespeichert, aber eine Systemrichtlinie oder Energiesparfunktion begrenzt den wirksamen Modus.</value></data>
+  <data name="BladePowerLinkSynced" xml:space="preserve"><value>Blade- und Windows-Modus sind synchronisiert.</value></data>
+  <data name="BladePowerLinkError" xml:space="preserve"><value>Leistungsmodi koppeln: {0}</value></data>
+  <data name="BladePowerLinkBladeFailed" xml:space="preserve"><value>Der Blade-Modus konnte nicht angewendet werden. Windows behält die Auswahl. Geräte- und Stromversorgungsgrenzen prüfen.</value></data>
 </root>

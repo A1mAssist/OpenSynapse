@@ -5575,4 +5575,29 @@
   <data name="MacroPreviewLoopStart" xml:space="preserve"><value>循環開始</value></data>
   <data name="MacroPreviewLoopEnd" xml:space="preserve"><value>循環結束</value></data>
   <data name="MacroPreviewCombo" xml:space="preserve"><value>組合 {0}</value></data>
+  <data name="BladePowerLinkTitle.Text" xml:space="preserve"><value>效能模式連動與快捷鍵</value></data>
+  <data name="BladePowerLinkDescription.Text" xml:space="preserve"><value>靈刃效能模式與 Windows 電源模式雙向連動。這些設定對整個應用程式生效，需要 OpenSynapse 在背景執行，原有 Fn+P 保留。啟用時以目前靈刃模式為準。</value></data>
+  <data name="BladePowerLinkToggle.Header" xml:space="preserve"><value>連動 Windows 電源模式</value></data>
+  <data name="BladePowerLinkBindings.Header" xml:space="preserve"><value>模式對應關係</value></data>
+  <data name="BladePowerLinkForward.Text" xml:space="preserve"><value>靈刃 → Windows</value></data>
+  <data name="BladePowerLinkReverse.Text" xml:space="preserve"><value>Windows → 靈刃</value></data>
+  <data name="BladePowerLinkHotkeys.Header" xml:space="preserve"><value>全域快捷鍵</value></data>
+  <data name="BladePowerLinkUnsupported.Text" xml:space="preserve"><value>目前系統不支援 Windows 11 電源模式介面，仍可設定靈刃全域快捷鍵。</value></data>
+  <data name="BladePowerLinkEfficiency" xml:space="preserve"><value>最佳電源效率</value></data>
+  <data name="BladePowerLinkBalanced" xml:space="preserve"><value>平衡</value></data>
+  <data name="BladePowerLinkPerformance" xml:space="preserve"><value>最佳效能</value></data>
+  <data name="BladePowerLinkUnchanged" xml:space="preserve"><value>不變更 Windows</value></data>
+  <data name="BladePowerLinkCycle" xml:space="preserve"><value>循環切換效能模式</value></data>
+  <data name="BladePowerLinkRecord" xml:space="preserve"><value>按一下後按下快捷鍵</value></data>
+  <data name="BladePowerLinkClear" xml:space="preserve"><value>清除</value></data>
+  <data name="BladePowerLinkSave.Content" xml:space="preserve"><value>儲存</value></data>
+  <data name="BladePowerLinkHotkeyHint.Text" xml:space="preserve"><value>使用 Ctrl、Alt 或 Win 搭配字母、數字或 F1–F24。Esc 結束錄製，儲存後生效；已被佔用的快捷鍵會提示失敗。</value></data>
+  <data name="BladePowerLinkChooseReverse" xml:space="preserve"><value>請為 Windows 每個電源模式選擇一個支援的靈刃目標模式。</value></data>
+  <data name="BladePowerLinkSaveError" xml:space="preserve"><value>儲存失敗，原設定繼續生效：{0}</value></data>
+  <data name="BladePowerLinkSaved" xml:space="preserve"><value>已儲存，Windows 電源模式連動已啟用。</value></data>
+  <data name="BladePowerLinkDisabled" xml:space="preserve"><value>Windows 連動已關閉，已儲存的靈刃快捷鍵仍可使用。</value></data>
+  <data name="BladePowerLinkLimited" xml:space="preserve"><value>Windows 已儲存所選模式，但實際模式受系統原則或節能限制。</value></data>
+  <data name="BladePowerLinkSynced" xml:space="preserve"><value>靈刃與 Windows 模式已同步。</value></data>
+  <data name="BladePowerLinkError" xml:space="preserve"><value>效能模式連動：{0}</value></data>
+  <data name="BladePowerLinkBladeFailed" xml:space="preserve"><value>無法套用靈刃模式。Windows 保留所選模式，請檢查裝置與供電限制。</value></data>
 </root>

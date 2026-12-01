@@ -5134,4 +5134,29 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="MacroPreviewLoopStart" xml:space="preserve"><value>Début de boucle</value></data>
   <data name="MacroPreviewLoopEnd" xml:space="preserve"><value>Fin de boucle</value></data>
   <data name="MacroPreviewCombo" xml:space="preserve"><value>Combinaison {0}</value></data>
+  <data name="BladePowerLinkTitle.Text" xml:space="preserve"><value>Modes de performance et raccourcis</value></data>
+  <data name="BladePowerLinkDescription.Text" xml:space="preserve"><value>Lier les modes Blade et Windows dans les deux sens. Ces réglages globaux fonctionnent tant qu’OpenSynapse est actif. Fn+P reste disponible. À l’activation, le mode Blade actuel est prioritaire.</value></data>
+  <data name="BladePowerLinkToggle.Header" xml:space="preserve"><value>Lier les modes d’alimentation Windows</value></data>
+  <data name="BladePowerLinkBindings.Header" xml:space="preserve"><value>Correspondance des modes</value></data>
+  <data name="BladePowerLinkForward.Text" xml:space="preserve"><value>Blade → Windows</value></data>
+  <data name="BladePowerLinkReverse.Text" xml:space="preserve"><value>Windows → Blade</value></data>
+  <data name="BladePowerLinkHotkeys.Header" xml:space="preserve"><value>Raccourcis globaux</value></data>
+  <data name="BladePowerLinkUnsupported.Text" xml:space="preserve"><value>Les API d’alimentation Windows 11 sont indisponibles. Les raccourcis Blade restent configurables.</value></data>
+  <data name="BladePowerLinkEfficiency" xml:space="preserve"><value>Meilleure efficacité énergétique</value></data>
+  <data name="BladePowerLinkBalanced" xml:space="preserve"><value>Équilibré</value></data>
+  <data name="BladePowerLinkPerformance" xml:space="preserve"><value>Performances optimales</value></data>
+  <data name="BladePowerLinkUnchanged" xml:space="preserve"><value>Ne pas modifier Windows</value></data>
+  <data name="BladePowerLinkCycle" xml:space="preserve"><value>Parcourir les modes de performance</value></data>
+  <data name="BladePowerLinkRecord" xml:space="preserve"><value>Cliquer puis saisir le raccourci</value></data>
+  <data name="BladePowerLinkClear" xml:space="preserve"><value>Effacer</value></data>
+  <data name="BladePowerLinkSave.Content" xml:space="preserve"><value>Enregistrer</value></data>
+  <data name="BladePowerLinkHotkeyHint.Text" xml:space="preserve"><value>Combiner Ctrl, Alt ou Win avec une lettre, un chiffre ou F1–F24. Échap termine la saisie. Enregistrer pour activer ; les raccourcis occupés sont refusés.</value></data>
+  <data name="BladePowerLinkChooseReverse" xml:space="preserve"><value>Choisir un mode Blade compatible pour chaque mode Windows.</value></data>
+  <data name="BladePowerLinkSaveError" xml:space="preserve"><value>Échec de l’enregistrement ; les anciens réglages restent actifs : {0}</value></data>
+  <data name="BladePowerLinkSaved" xml:space="preserve"><value>Enregistré. La liaison des modes Windows est activée.</value></data>
+  <data name="BladePowerLinkDisabled" xml:space="preserve"><value>Liaison Windows désactivée. Les raccourcis Blade enregistrés restent actifs.</value></data>
+  <data name="BladePowerLinkLimited" xml:space="preserve"><value>Windows a enregistré le mode, mais une stratégie système ou une restriction d’économie d’énergie limite le mode effectif.</value></data>
+  <data name="BladePowerLinkSynced" xml:space="preserve"><value>Les modes Blade et Windows sont synchronisés.</value></data>
+  <data name="BladePowerLinkError" xml:space="preserve"><value>Liaison des performances : {0}</value></data>
+  <data name="BladePowerLinkBladeFailed" xml:space="preserve"><value>Impossible d’appliquer le mode Blade. Windows conserve le mode choisi. Vérifier l’appareil et les limites d’alimentation.</value></data>
 </root>

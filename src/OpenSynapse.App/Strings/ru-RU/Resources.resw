@@ -10671,4 +10671,29 @@
   <data name="MacroPreviewLoopStart" xml:space="preserve"><value>Начало цикла</value></data>
   <data name="MacroPreviewLoopEnd" xml:space="preserve"><value>Конец цикла</value></data>
   <data name="MacroPreviewCombo" xml:space="preserve"><value>Комбинация {0}</value></data>
+  <data name="BladePowerLinkTitle.Text" xml:space="preserve"><value>Режимы производительности и сочетания клавиш</value></data>
+  <data name="BladePowerLinkDescription.Text" xml:space="preserve"><value>Двусторонняя связь режимов Blade и Windows. Настройки действуют во всём приложении, пока работает OpenSynapse. Fn+P сохраняется. При включении используется текущий режим Blade.</value></data>
+  <data name="BladePowerLinkToggle.Header" xml:space="preserve"><value>Связать режимы питания Windows</value></data>
+  <data name="BladePowerLinkBindings.Header" xml:space="preserve"><value>Соответствие режимов</value></data>
+  <data name="BladePowerLinkForward.Text" xml:space="preserve"><value>Blade → Windows</value></data>
+  <data name="BladePowerLinkReverse.Text" xml:space="preserve"><value>Windows → Blade</value></data>
+  <data name="BladePowerLinkHotkeys.Header" xml:space="preserve"><value>Глобальные сочетания клавиш</value></data>
+  <data name="BladePowerLinkUnsupported.Text" xml:space="preserve"><value>API режимов питания Windows 11 недоступны. Сочетания клавиш Blade можно настроить отдельно.</value></data>
+  <data name="BladePowerLinkEfficiency" xml:space="preserve"><value>Максимальная энергоэффективность</value></data>
+  <data name="BladePowerLinkBalanced" xml:space="preserve"><value>Сбалансированный</value></data>
+  <data name="BladePowerLinkPerformance" xml:space="preserve"><value>Максимальная производительность</value></data>
+  <data name="BladePowerLinkUnchanged" xml:space="preserve"><value>Не менять Windows</value></data>
+  <data name="BladePowerLinkCycle" xml:space="preserve"><value>Переключать режимы по кругу</value></data>
+  <data name="BladePowerLinkRecord" xml:space="preserve"><value>Нажмите и введите сочетание</value></data>
+  <data name="BladePowerLinkClear" xml:space="preserve"><value>Очистить</value></data>
+  <data name="BladePowerLinkSave.Content" xml:space="preserve"><value>Сохранить</value></data>
+  <data name="BladePowerLinkHotkeyHint.Text" xml:space="preserve"><value>Ctrl, Alt или Win с буквой, цифрой или F1–F24. Esc завершает запись. Сохраните для активации; занятые сочетания отклоняются.</value></data>
+  <data name="BladePowerLinkChooseReverse" xml:space="preserve"><value>Выберите поддерживаемый режим Blade для каждого режима Windows.</value></data>
+  <data name="BladePowerLinkSaveError" xml:space="preserve"><value>Не удалось сохранить; прежние настройки остаются активными: {0}</value></data>
+  <data name="BladePowerLinkSaved" xml:space="preserve"><value>Сохранено. Связь с режимами Windows включена.</value></data>
+  <data name="BladePowerLinkDisabled" xml:space="preserve"><value>Связь с Windows отключена. Сохранённые сочетания Blade продолжают работать.</value></data>
+  <data name="BladePowerLinkLimited" xml:space="preserve"><value>Windows сохранила выбранный режим, но системная политика или энергосбережение ограничивает фактический режим.</value></data>
+  <data name="BladePowerLinkSynced" xml:space="preserve"><value>Режимы Blade и Windows синхронизированы.</value></data>
+  <data name="BladePowerLinkError" xml:space="preserve"><value>Связь режимов: {0}</value></data>
+  <data name="BladePowerLinkBladeFailed" xml:space="preserve"><value>Не удалось применить режим Blade. Windows сохраняет выбор. Проверьте устройство и ограничения питания.</value></data>
 </root>

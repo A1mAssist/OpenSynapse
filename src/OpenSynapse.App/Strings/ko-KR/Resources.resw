@@ -5134,4 +5134,29 @@
   <data name="MacroPreviewLoopStart" xml:space="preserve"><value>반복 시작</value></data>
   <data name="MacroPreviewLoopEnd" xml:space="preserve"><value>반복 끝</value></data>
   <data name="MacroPreviewCombo" xml:space="preserve"><value>조합 {0}</value></data>
+  <data name="BladePowerLinkTitle.Text" xml:space="preserve"><value>성능 모드 연동 및 바로 가기</value></data>
+  <data name="BladePowerLinkDescription.Text" xml:space="preserve"><value>Blade 성능 모드와 Windows 전원 모드를 양방향으로 연동합니다. OpenSynapse 실행 중 앱 전체에 적용되며 기존 Fn+P도 유지됩니다. 활성화하면 현재 Blade 모드를 기준으로 동기화합니다.</value></data>
+  <data name="BladePowerLinkToggle.Header" xml:space="preserve"><value>Windows 전원 모드 연동</value></data>
+  <data name="BladePowerLinkBindings.Header" xml:space="preserve"><value>모드 연결</value></data>
+  <data name="BladePowerLinkForward.Text" xml:space="preserve"><value>Blade → Windows</value></data>
+  <data name="BladePowerLinkReverse.Text" xml:space="preserve"><value>Windows → Blade</value></data>
+  <data name="BladePowerLinkHotkeys.Header" xml:space="preserve"><value>전역 바로 가기</value></data>
+  <data name="BladePowerLinkUnsupported.Text" xml:space="preserve"><value>Windows 11 전원 모드 API를 사용할 수 없습니다. Blade 전역 바로 가기는 설정할 수 있습니다.</value></data>
+  <data name="BladePowerLinkEfficiency" xml:space="preserve"><value>최고의 전원 효율성</value></data>
+  <data name="BladePowerLinkBalanced" xml:space="preserve"><value>균형 조정</value></data>
+  <data name="BladePowerLinkPerformance" xml:space="preserve"><value>최고 성능</value></data>
+  <data name="BladePowerLinkUnchanged" xml:space="preserve"><value>Windows 변경 안 함</value></data>
+  <data name="BladePowerLinkCycle" xml:space="preserve"><value>성능 모드 순환</value></data>
+  <data name="BladePowerLinkRecord" xml:space="preserve"><value>클릭한 후 바로 가기 입력</value></data>
+  <data name="BladePowerLinkClear" xml:space="preserve"><value>지우기</value></data>
+  <data name="BladePowerLinkSave.Content" xml:space="preserve"><value>저장</value></data>
+  <data name="BladePowerLinkHotkeyHint.Text" xml:space="preserve"><value>Ctrl, Alt 또는 Win과 문자, 숫자 또는 F1–F24를 조합하세요. Esc로 기록을 종료합니다. 저장 후 적용되며 사용 중인 조합은 거부됩니다.</value></data>
+  <data name="BladePowerLinkChooseReverse" xml:space="preserve"><value>각 Windows 전원 모드에 지원되는 Blade 대상 모드를 선택하세요.</value></data>
+  <data name="BladePowerLinkSaveError" xml:space="preserve"><value>저장하지 못했습니다. 이전 설정이 유지됩니다: {0}</value></data>
+  <data name="BladePowerLinkSaved" xml:space="preserve"><value>저장했습니다. Windows 전원 모드 연동이 활성화되었습니다.</value></data>
+  <data name="BladePowerLinkDisabled" xml:space="preserve"><value>Windows 연동이 꺼져 있습니다. 저장한 Blade 바로 가기는 계속 사용할 수 있습니다.</value></data>
+  <data name="BladePowerLinkLimited" xml:space="preserve"><value>Windows에 선택한 모드를 저장했지만 시스템 정책이나 절전 기능이 실제 모드를 제한하고 있습니다.</value></data>
+  <data name="BladePowerLinkSynced" xml:space="preserve"><value>Blade와 Windows 모드가 동기화되었습니다.</value></data>
+  <data name="BladePowerLinkError" xml:space="preserve"><value>성능 모드 연동: {0}</value></data>
+  <data name="BladePowerLinkBladeFailed" xml:space="preserve"><value>Blade 모드를 적용하지 못했습니다. Windows 선택은 유지됩니다. 장치 및 전원 제한을 확인하세요.</value></data>
 </root>

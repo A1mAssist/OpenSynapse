@@ -6098,4 +6098,29 @@
   <data name="MacroPreviewLoopStart" xml:space="preserve"><value>Loop start</value></data>
   <data name="MacroPreviewLoopEnd" xml:space="preserve"><value>Loop end</value></data>
   <data name="MacroPreviewCombo" xml:space="preserve"><value>Combo {0}</value></data>
+  <data name="BladePowerLinkTitle.Text" xml:space="preserve"><value>Performance linking and hotkeys</value></data>
+  <data name="BladePowerLinkDescription.Text" xml:space="preserve"><value>Link Blade performance modes with Windows power modes in both directions. These app-wide settings apply while OpenSynapse is running; Fn+P stays available. Enabling starts from the current Blade mode.</value></data>
+  <data name="BladePowerLinkToggle.Header" xml:space="preserve"><value>Link Windows power modes</value></data>
+  <data name="BladePowerLinkBindings.Header" xml:space="preserve"><value>Mode bindings</value></data>
+  <data name="BladePowerLinkForward.Text" xml:space="preserve"><value>Blade → Windows</value></data>
+  <data name="BladePowerLinkReverse.Text" xml:space="preserve"><value>Windows → Blade</value></data>
+  <data name="BladePowerLinkHotkeys.Header" xml:space="preserve"><value>Global hotkeys</value></data>
+  <data name="BladePowerLinkUnsupported.Text" xml:space="preserve"><value>Windows 11 power mode APIs are unavailable. Global Blade hotkeys can still be configured.</value></data>
+  <data name="BladePowerLinkEfficiency" xml:space="preserve"><value>Best power efficiency</value></data>
+  <data name="BladePowerLinkBalanced" xml:space="preserve"><value>Balanced</value></data>
+  <data name="BladePowerLinkPerformance" xml:space="preserve"><value>Best performance</value></data>
+  <data name="BladePowerLinkUnchanged" xml:space="preserve"><value>Keep Windows unchanged</value></data>
+  <data name="BladePowerLinkCycle" xml:space="preserve"><value>Cycle performance modes</value></data>
+  <data name="BladePowerLinkRecord" xml:space="preserve"><value>Click, then press a shortcut</value></data>
+  <data name="BladePowerLinkClear" xml:space="preserve"><value>Clear</value></data>
+  <data name="BladePowerLinkSave.Content" xml:space="preserve"><value>Save</value></data>
+  <data name="BladePowerLinkHotkeyHint.Text" xml:space="preserve"><value>Use Ctrl, Alt or Win with a letter, number or F1–F24. Escape ends recording. Save to activate; occupied shortcuts are rejected.</value></data>
+  <data name="BladePowerLinkChooseReverse" xml:space="preserve"><value>Choose a supported Blade target for each Windows power mode.</value></data>
+  <data name="BladePowerLinkSaveError" xml:space="preserve"><value>Could not save; previous settings remain active: {0}</value></data>
+  <data name="BladePowerLinkSaved" xml:space="preserve"><value>Saved. Windows power mode linking is enabled.</value></data>
+  <data name="BladePowerLinkDisabled" xml:space="preserve"><value>Windows linking is off. Saved Blade hotkeys remain available.</value></data>
+  <data name="BladePowerLinkLimited" xml:space="preserve"><value>Windows saved the requested mode, but a system policy or power-saving constraint is limiting the effective mode.</value></data>
+  <data name="BladePowerLinkSynced" xml:space="preserve"><value>Blade and Windows modes are synchronized.</value></data>
+  <data name="BladePowerLinkError" xml:space="preserve"><value>Performance linking: {0}</value></data>
+  <data name="BladePowerLinkBladeFailed" xml:space="preserve"><value>The Blade mode could not be applied. Windows keeps its selected mode; check device and power restrictions.</value></data>
 </root>
