@@ -16,7 +16,9 @@
 
 OpenSynapse reads connected devices first, then exposes only the controls resolved for that exact USB device and HID endpoint. It recognizes 389 device IDs across mice, keyboards, laptops, headsets, speakers, microphones, mouse pads, monitors, accessories, and network lighting.
 
-> Current release `v1.7.3` · Windows 11 x64 · unsigned
+> Current release `v1.7.3` · Windows 11 x64
+
+Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 
 See [CHANGELOG.md](CHANGELOG.md) for release history, or read it in [简体中文](CHANGELOG.zh-CN.md).
 
@@ -79,7 +81,7 @@ Profiles, logs, and device manifests live in `%LOCALAPPDATA%\A1mAssist\OpenSynap
 
 Exit Razer Synapse before scanning devices so both applications do not contend for the same HID endpoint. OpenSynapse reports access failures and does not terminate Synapse itself.
 
-The release is not code signed. Windows SmartScreen may show a warning on first launch.
+Release builds are code-signed through [SignPath Foundation](https://signpath.org)'s open-source program.
 
 ### Driver requirements
 

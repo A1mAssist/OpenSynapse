@@ -16,7 +16,9 @@
 
 OpenSynapse 会先识别已经连接的设备，再按具体 USB 设备和 HID 端点显示能够确认的控制项。当前可识别 389 个设备 ID，覆盖鼠标、键盘、笔记本、耳机、音箱、麦克风、鼠标垫、显示器、配件和网络灯光。
 
-> 当前版本 `v1.7.3` · Windows 11 x64 · 未签名
+> 当前版本 `v1.7.3` · Windows 11 x64
+
+代码签名由 [SignPath.io](https://signpath.io) 提供，证书由 [SignPath Foundation](https://signpath.org) 签发。
 
 完整版本记录见 [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)，英文版见 [CHANGELOG.md](CHANGELOG.md)。
 
@@ -79,7 +81,7 @@ MSI 服务以 `LocalSystem` 运行，使用 `Program Files` 内受保护的应�
 
 扫描设备前请先退出 Razer Synapse，避免两个程序争用同一个 HID 端点。OpenSynapse 会报告访问失败，不会自行结束雷云进程。
 
-发布文件没有代码签名，第一次运行时 Windows SmartScreen 可能显示警告。
+发布文件通过 [SignPath Foundation](https://signpath.org) 的开源项目完成代码签名。
 
 ### 驱动要求
 
