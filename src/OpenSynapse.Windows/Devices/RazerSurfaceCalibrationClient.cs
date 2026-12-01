@@ -150,6 +150,9 @@ public sealed partial class RazerSurfaceCalibrationClient : IRazerSurfaceCalibra
         return WithCalibrationModeAsync(async token =>
         {
             await SetStateAsync(snapshot.SensorState == 1, token).ConfigureAwait(false);
+            // Disabled sensors can expose default bytes that the firmware will not accept as calibration.
+            if (snapshot.SensorState == 0 && Profile.Kind is RazerProximityCalibrationKind.Pixart or
+                RazerProximityCalibrationKind.Pixart3349 or RazerProximityCalibrationKind.Philips) return;
             if (snapshot.LiftMode is { } mode) await SetLiftAsync(mode, snapshot.LiftHeight ?? 0, token).ConfigureAwait(false);
             var parameters = Profile.Kind == RazerProximityCalibrationKind.SmartPixart && snapshot.LiftMode is 4 or 6
                 ? [] : snapshot.Parameters.Take(8).ToArray();
@@ -161,6 +164,8 @@ public sealed partial class RazerSurfaceCalibrationClient : IRazerSurfaceCalibra
     public Task AbortAsync(RazerSurfaceCalibrationState snapshot, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
+        // Returning from our temporary mode can erase the previous calibration as well.
+        if (_originalDeviceMode is not null) return RestoreAsync(snapshot, cancellationToken);
         return WithCalibrationModeAsync(async token =>
         {
             // The firmware can reject configuration writes while it is leaving sampling.

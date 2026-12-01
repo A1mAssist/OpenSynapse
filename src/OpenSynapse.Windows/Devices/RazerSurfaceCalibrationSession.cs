@@ -160,6 +160,7 @@ public sealed class RazerSurfaceCalibrationSession : IAsyncDisposable
         RazerSurfaceCalibrationState? original = null;
         IDisposable? subscription = null;
         var prepared = false;
+        var applying = false;
         var startSent = false;
         var stopSent = false;
         var outcome = RazerSurfaceCalibrationSessionState.Failed;
@@ -204,6 +205,9 @@ public sealed class RazerSurfaceCalibrationSession : IAsyncDisposable
             Candidate = _client.CreateCandidate(Candidate, raw);
             _stop.Token.ThrowIfCancellationRequested();
             SetState(RazerSurfaceCalibrationSessionState.Applying);
+            // Leaving sampling mode can reset calibration; apply and verify in the final mode.
+            await _client.RestoreDeviceModeAsync(original, _stop.Token).ConfigureAwait(false);
+            applying = true;
             await _client.ApplyAsync(Candidate, _stop.Token).ConfigureAwait(false);
             _applied = true;
             try
@@ -257,9 +261,11 @@ public sealed class RazerSurfaceCalibrationSession : IAsyncDisposable
                         try { await _client.StopAsync(Candidate!.Mode, cleanup.Token).WaitAsync(cleanup.Token).ConfigureAwait(false); }
                         catch (Exception exception) { CleanupError = exception; }
                     }
-                    if (_applied) await _client.RestoreDeviceModeAsync(original, cleanup.Token).WaitAsync(cleanup.Token).ConfigureAwait(false);
-                    else if (startSent) await _client.AbortAsync(original, cleanup.Token).WaitAsync(cleanup.Token).ConfigureAwait(false);
-                    else await _client.RestoreAsync(original, cleanup.Token).WaitAsync(cleanup.Token).ConfigureAwait(false);
+                    if (!_applied)
+                    {
+                        if (startSent && !applying) await _client.AbortAsync(original, cleanup.Token).WaitAsync(cleanup.Token).ConfigureAwait(false);
+                        else await _client.RestoreAsync(original, cleanup.Token).WaitAsync(cleanup.Token).ConfigureAwait(false);
+                    }
                 }
                 catch (Exception exception) { CleanupError = exception; }
             }

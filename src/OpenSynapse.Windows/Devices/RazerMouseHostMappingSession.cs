@@ -10,8 +10,6 @@ namespace OpenSynapse.Windows.Devices;
 /// <summary>Device-scoped mouse mappings installed before entering driver mode.</summary>
 internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
 {
-    private static readonly HashSet<ushort> EnabledProducts =
-        [0x00B9, 0x0099, 0x00CB, 0x00AA, 0x00CC, 0x00D6];
     private static readonly uint[] MouseHooks =
         [0x0003, 0x000C, 0x0030, 0x00C0, 0x0300, 0x00780400, 0xFF880400, 0x00780800, 0xFF880800];
     private readonly RazerFilterInputHost _host;
@@ -49,7 +47,8 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
     internal ushort ProductId { get; }
     internal bool IsRunning => _disposeTask is null && !_host.Completion.IsCompleted && !_recovery.Completion.IsCompleted;
     internal static bool IsEnabled(ushort productId) =>
-        EnabledProducts.Contains(RazerProductAliases.Canonical(productId));
+        RazerHidDeviceCatalog.BuiltIn.Find(0x1532, RazerProductAliases.Canonical(productId))?.Category == DeviceCategory.Mouse &&
+        RazerSpecialKeyMap.TryGetEmbeddedSource(productId, out _);
 
     internal bool Matches(string featurePath, IReadOnlyList<ButtonMappingProfile> mappings) =>
         IsRunning && StringComparer.OrdinalIgnoreCase.Equals(FeaturePath, featurePath) &&
@@ -107,9 +106,9 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
     internal bool TryProcessPrivateInput(MacroInput input, bool isDown)
     {
         if (!IsRunning || input.Kind != MacroInputKind.RazerKey || input.DeviceId != ProductId) return false;
-        var button = _assignments.Keys.Select(key => key.Button).Distinct()
-            .FirstOrDefault(id => RazerSpecialKeyMap.TryResolve(ProductId, id, out var code) && code == input.RazerKeyCode);
-        if (button == 0) return false;
+        if (input.RazerKeyCode is < 0 or > byte.MaxValue ||
+            !RazerSpecialKeyMap.TryResolveButtonId(ProductId, (byte)input.RazerKeyCode, out var button) ||
+            !_assignments.Keys.Any(key => key.Button == button)) return false;
         try { _runtime.ProcessButtonAsync(button, isDown).GetAwaiter().GetResult(); }
         catch
         {

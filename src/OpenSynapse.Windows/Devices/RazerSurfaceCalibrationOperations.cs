@@ -51,6 +51,22 @@ public static class RazerSurfaceCalibrationOperations
         return lease;
     }
 
+    // The private-key runtime owns modes by PID, so it must exclude every matching calibration.
+    internal static IDisposable? TryAcquireDeviceMode(ushort productId)
+    {
+        var identity = new RazerSurfaceCalibrationIdentity($"device-mode:{productId:X4}",
+            $"device-mode:{productId:X4}", productId);
+        Lease lease;
+        lock (Gate)
+        {
+            if (Active.Any(active => active.Identity.ProductId == productId)) return null;
+            lease = new Lease(identity, ownsProduct: true);
+            Active.Add(lease);
+        }
+        Notify(identity);
+        return lease;
+    }
+
     private static Lease? TryAcquireCore(RazerSurfaceCalibrationIdentity identity)
     {
         if (IsBusyCore(identity)) return null;
@@ -60,6 +76,7 @@ public static class RazerSurfaceCalibrationOperations
     }
 
     private static bool IsBusyCore(RazerSurfaceCalibrationIdentity identity) => Active.Any(lease =>
+        lease.OwnsProduct && lease.Identity.ProductId == identity.ProductId ||
         StringComparer.OrdinalIgnoreCase.Equals(lease.Identity.InstanceId, identity.InstanceId) ||
         !string.IsNullOrWhiteSpace(identity.ControlDevicePath) &&
         StringComparer.OrdinalIgnoreCase.Equals(lease.Identity.ControlDevicePath, identity.ControlDevicePath));
@@ -82,9 +99,10 @@ public static class RazerSurfaceCalibrationOperations
         }
     }
 
-    private sealed class Lease(RazerSurfaceCalibrationIdentity identity) : IDisposable
+    private sealed class Lease(RazerSurfaceCalibrationIdentity identity, bool ownsProduct = false) : IDisposable
     {
         public RazerSurfaceCalibrationIdentity Identity { get; } = identity;
+        public bool OwnsProduct { get; } = ownsProduct;
 
         public void Dispose()
         {

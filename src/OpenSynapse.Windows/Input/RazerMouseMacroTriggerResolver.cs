@@ -93,6 +93,9 @@ public static class RazerMouseMacroTriggerResolver
 
         // The mapping page reports its own button id; the private key stream reports
         // the DKM code. Resolve through the per-product bundle map first.
+        // 0078 firmware lists its DPI-cycle key as 0x0E; Synapse names it DKM_SB_03 (82).
+        if (productId == 0x0078 && buttonId == 0x0E)
+            return new MacroInput { Kind = MacroInputKind.RazerKey, DeviceId = productId, RazerKeyCode = 82 };
         if (RazerSpecialKeyMap.TryResolve(productId, buttonId, out var razerKeyCode))
         {
             return new MacroInput

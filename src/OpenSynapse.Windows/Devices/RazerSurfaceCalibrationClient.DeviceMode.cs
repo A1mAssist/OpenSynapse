@@ -12,9 +12,10 @@ public sealed partial class RazerSurfaceCalibrationClient
         _transaction(async token =>
         {
             var restore = finishing || !_samplingMode;
+            if (finishing) await RestoreDeviceModeCoreAsync(token).ConfigureAwait(false);
             try
             {
-                await EnterCalibrationModeAsync(token).ConfigureAwait(false);
+                if (preparing) await EnterCalibrationModeAsync(token).ConfigureAwait(false);
                 await action(token).ConfigureAwait(false);
             }
             catch (Exception failure)

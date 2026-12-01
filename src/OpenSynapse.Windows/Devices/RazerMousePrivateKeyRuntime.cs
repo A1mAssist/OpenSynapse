@@ -139,6 +139,8 @@ internal sealed class RazerMousePrivateKeyRuntime
         foreach (var productId in targets)
         {
             if (_pendingRecovery.ContainsKey(productId)) continue;
+            using var calibrationExclusion = RazerSurfaceCalibrationOperations.TryAcquireDeviceMode(productId);
+            if (calibrationExclusion is null) continue;
             var enable = wanted.Contains(productId);
             if (!enable)
             {
@@ -366,6 +368,8 @@ internal sealed class RazerMousePrivateKeyRuntime
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
             foreach (var (productId, original) in restore)
             {
+                using var calibrationExclusion = RazerSurfaceCalibrationOperations.TryAcquireDeviceMode(productId);
+                if (calibrationExclusion is null) continue;
                 try
                 {
                     if (_stopHost is not null) await _stopHost(productId, timeout.Token).ConfigureAwait(false);
@@ -401,6 +405,8 @@ internal sealed class RazerMousePrivateKeyRuntime
     {
         foreach (var (productId, original) in _pendingRecovery.ToArray())
         {
+            using var calibrationExclusion = RazerSurfaceCalibrationOperations.TryAcquireDeviceMode(productId);
+            if (calibrationExclusion is null) continue;
             if (!IsMouseProduct(productId) || OwnsItsOwnMode(productId) || original >= DriverDeviceMode)
             {
                 _modeStore!.Remove(productId);
@@ -446,6 +452,8 @@ internal sealed class RazerMousePrivateKeyRuntime
         try
         {
             if (_lifetime.IsCancellationRequested) return false;
+            using var calibrationExclusion = RazerSurfaceCalibrationOperations.TryAcquireDeviceMode(productId);
+            if (calibrationExclusion is null) return false;
             bool owned;
             lock (_gate)
             {
