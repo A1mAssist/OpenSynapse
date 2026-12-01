@@ -55,6 +55,7 @@ internal sealed class HeadsetHidReader : IAsyncDisposable
     private void ReadLoop()
     {
         lock (_stopGate) _threadId = CancellableNativeCall.CurrentThreadId;
+        Exception? failure = null;
         try
         {
             var buffer = new byte[_reportLength];
@@ -65,12 +66,21 @@ internal sealed class HeadsetHidReader : IAsyncDisposable
                     if (_stopping) break;
                     throw new Win32Exception(Marshal.GetLastWin32Error(), "Headset HID input report read failed.");
                 }
-                if (read == 0) break;
+                if (read == 0)
+                {
+                    if (_stopping) break;
+                    throw new IOException("The headset HID input channel closed before a response arrived.");
+                }
                 _reports.Writer.TryWrite(buffer[..(int)read]);
             }
         }
         catch (Exception) when (_stopping) { }
-        catch (Win32Exception) { }
+        catch (Win32Exception exception)
+        {
+            failure = new IOException(
+                $"Headset HID input failed (Win32 {exception.NativeErrorCode}): {exception.Message}", exception);
+        }
+        catch (IOException exception) { failure = exception; }
         finally
         {
             // The cancelling task must never target this thread after it exits.
@@ -78,7 +88,7 @@ internal sealed class HeadsetHidReader : IAsyncDisposable
             try { _handle.Dispose(); }
             finally
             {
-                _reports.Writer.TryComplete();
+                _reports.Writer.TryComplete(failure);
                 lock (StoppingReaders)
                 {
                     _closed = true;

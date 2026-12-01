@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
@@ -20,17 +21,22 @@ internal sealed class RazerHeadsetHidTransport : IRazerHeadsetHidTransport
 {
     private const int ReportLength = 64;
     private static readonly TimeSpan ResponseTimeout = TimeSpan.FromSeconds(1);
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> QueryGates = new(StringComparer.OrdinalIgnoreCase);
     private readonly HeadsetHidReader _reader;
-    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly SemaphoreSlim _gate;
     private readonly string _devicePath;
     private readonly RazerHidHidReportTransport _output = new();
+    private readonly Action<string>? _diagnostic;
     private volatile bool _disposed;
 
-    internal RazerHeadsetHidTransport(string devicePath)
+    internal RazerHeadsetHidTransport(string devicePath, Action<string>? diagnostic = null, int inputReportLength = ReportLength)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(devicePath);
         _devicePath = devicePath;
-        _reader = new HeadsetHidReader(devicePath, ReportLength);
+        // Output writes acquire EndpointGate themselves; this gate covers the reply as well.
+        _gate = QueryGates.GetOrAdd(devicePath, static _ => new SemaphoreSlim(1, 1));
+        _reader = new HeadsetHidReader(devicePath, Math.Max(inputReportLength, ReportLength));
+        _diagnostic = diagnostic;
     }
 
     public async Task<byte[]?> QueryAsync(
@@ -45,6 +51,8 @@ internal sealed class RazerHeadsetHidTransport : IRazerHeadsetHidTransport
         try
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            // The Billie/Valkyrie sender leaves at least 10 ms between commands.
+            await Task.Delay(10, cancellationToken).ConfigureAwait(false);
             while (_reader.Reports.TryRead(out _))
             {
             }
@@ -56,6 +64,7 @@ internal sealed class RazerHeadsetHidTransport : IRazerHeadsetHidTransport
 
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(ResponseTimeout);
+            var rejected = 0;
             try
             {
                 while (await _reader.Reports.WaitToReadAsync(timeout.Token).ConfigureAwait(false))
@@ -66,15 +75,24 @@ internal sealed class RazerHeadsetHidTransport : IRazerHeadsetHidTransport
                         {
                             return data;
                         }
+
+                        if (++rejected <= 3)
+                            _diagnostic?.Invoke($"Headset HID rejected response: tx={Convert.ToHexString(report)} rx={Convert.ToHexString(data)}");
                     }
                 }
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
+                _diagnostic?.Invoke($"Headset HID timeout: tx={Convert.ToHexString(report)} rejected={rejected}");
                 return null;
             }
 
-            return null;
+            throw new IOException("The headset HID input channel closed while awaiting a response.");
+        }
+        catch (IOException exception)
+        {
+            _diagnostic?.Invoke($"Headset HID query failed: {exception.Message}");
+            throw;
         }
         finally
         {

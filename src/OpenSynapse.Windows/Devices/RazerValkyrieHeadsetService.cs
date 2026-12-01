@@ -31,7 +31,7 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
         ushort productId,
         string devicePath,
         Action<string>? diagnostic = null)
-        : this(new RazerHeadsetHidTransport(devicePath), productId, diagnostic)
+        : this(new RazerHeadsetHidTransport(devicePath, diagnostic), productId, diagnostic)
     {
     }
 
@@ -374,13 +374,14 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
         {
             await QueryAsync(
                 writeRequest(value), writeHeader, $"set {label}", cancellationToken).ConfigureAwait(false);
-            var actual = parse(await QueryAsync(
-                readRequest, readHeader, $"read back {label}", cancellationToken).ConfigureAwait(false));
-            if (!matches(actual))
+            for (var attempt = 0; attempt < 3; attempt++)
             {
-                throw new InvalidOperationException(
-                    $"{label} readback did not match the requested value.");
+                var actual = parse(await QueryAsync(
+                    readRequest, readHeader, $"read back {label}", cancellationToken).ConfigureAwait(false));
+                if (matches(actual)) return;
+                if (attempt < 2) await Task.Delay(120, cancellationToken).ConfigureAwait(false);
             }
+            throw new InvalidOperationException($"{label} readback did not match the requested value.");
         }
         catch
         {

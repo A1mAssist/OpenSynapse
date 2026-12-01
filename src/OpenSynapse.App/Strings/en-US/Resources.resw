@@ -2427,7 +2427,7 @@
   <data name="BlackSharkStatusConnected" xml:space="preserve"><value>Connected</value></data>
   <data name="BlackSharkCharging" xml:space="preserve"><value>Charging</value></data>
   <data name="BlackSharkNotCharging" xml:space="preserve"><value>Not charging</value></data>
-  <data name="BlackSharkReadFailed" xml:space="preserve"><value>The headset did not return a state. Make sure it is powered on and near the receiver.</value></data>
+  <data name="BlackSharkReadFailed" xml:space="preserve"><value>Could not read the headset state. Retry reading or export the diagnostic logs.</value></data>
   <data name="BlackSharkSaved" xml:space="preserve"><value>Saved</value></data>
   <data name="BlackSharkAncOff" xml:space="preserve"><value>Off</value></data>
   <data name="BlackSharkAncOn" xml:space="preserve"><value>Active noise cancellation</value></data>
@@ -3440,7 +3440,7 @@
   <data name="HueLightsHelp" xml:space="preserve"><value>Lists the lights on the Hue bridge. Toggle them, set brightness, or apply a color to the selected light; changes are sent when you click Apply.</value></data>
   <data name="RazerHidKrakenLightingHelp" xml:space="preserve"><value>Set the Kraken lighting effect, primary/secondary colors, and brightness; click Apply lighting to write them to the device.</value></data>
   <data name="BlackSharkBatteryHelp" xml:space="preserve"><value>Shows the headset's reported battery level and charging state; read-only.</value></data>
-  <data name="BlackSharkThxHelp" xml:space="preserve"><value>Turns THX Spatial Audio on the headset on or off; Save writes it to the device. It does not change the Windows output format or left/right channels; if stereo sounds wrong, check the default device and output format in Windows sound settings.</value></data>
+  <data name="BlackSharkThxHelp" xml:space="preserve"><value>Turns spatial audio on or off through the installed THX audio components.</value></data>
   <data name="BlackSharkSidetoneHelp" xml:space="preserve"><value>Sets how much of your microphone is fed back into the headset (0–15); Save applies it.</value></data>
   <data name="BlackSharkGameChatHelp" xml:space="preserve"><value>Balances game audio against voice chat; Save writes the mix to the headset.</value></data>
   <data name="BlackSharkAncHelp" xml:space="preserve"><value>Selects the active noise cancellation mode and level; Save writes it to the headset.</value></data>

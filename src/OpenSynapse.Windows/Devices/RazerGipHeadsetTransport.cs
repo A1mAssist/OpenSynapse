@@ -142,6 +142,7 @@ internal sealed class RazerGipHeadsetTransport : IRazerGipHeadsetTransport
     {
         _readThreadId = CancellableNativeCall.CurrentThreadId;
         var buffer = new byte[_inputLength];
+        Exception? failure = null;
         try
         {
             while (!_disposed)
@@ -161,6 +162,11 @@ internal sealed class RazerGipHeadsetTransport : IRazerGipHeadsetTransport
                     throw new Win32Exception(
                         Marshal.GetLastWin32Error(), "GIP headset input report read failed.");
                 }
+                if (read == 0)
+                {
+                    if (_disposed) break;
+                    throw new IOException("The GIP headset input channel closed before a response arrived.");
+                }
                 if (read < _inputLength ||
                     (_prefixLength > 0 && buffer[0] != RazerGipHeadsetProtocol.ReportId))
                 {
@@ -174,15 +180,15 @@ internal sealed class RazerGipHeadsetTransport : IRazerGipHeadsetTransport
         catch (Exception) when (_disposed)
         {
         }
-        catch (ObjectDisposedException)
+        catch (Win32Exception exception)
         {
+            failure = new IOException(
+                $"GIP headset input failed (Win32 {exception.NativeErrorCode}): {exception.Message}", exception);
         }
-        catch (Win32Exception)
-        {
-        }
+        catch (IOException exception) { failure = exception; }
         finally
         {
-            _reports.Writer.TryComplete();
+            _reports.Writer.TryComplete(failure);
         }
     }
 

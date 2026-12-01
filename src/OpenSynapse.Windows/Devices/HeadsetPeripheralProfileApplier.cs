@@ -211,6 +211,19 @@ public sealed class HeadsetPeripheralProfileApplier : IDeviceProfileApplier
             return FailedDevice(context.Device.Id, exception.Message);
         }
 
+        if (settings.ThxEnabled is { } thx)
+        {
+            await ApplyBlackSharkSettingAsync(
+                results, "headset.thx", null,
+                token => service.SetThxAsync(thx, token), cancellationToken);
+        }
+
+        if (!state.HasHardwareResponse)
+        {
+            results.Add(Failed("headset", "The headset control channel did not respond; hardware profile application is deferred."));
+            return Summary(context.Device.Id, results);
+        }
+
         if (settings.SideTone is { } sidetone)
         {
             await ApplyBlackSharkSettingAsync(
@@ -219,17 +232,9 @@ public sealed class HeadsetPeripheralProfileApplier : IDeviceProfileApplier
                 token => service.SetSidetoneAsync(sidetone, token), cancellationToken);
         }
 
-        if (settings.ThxEnabled is { } thx)
-        {
-            await ApplyBlackSharkSettingAsync(
-                results, "headset.thx",
-                state.Thx is { } current ? current == thx : null,
-                token => service.SetThxAsync(thx, token), cancellationToken);
-        }
-
         if (settings.AncModeIndex is { } ancIndex and >= 0 and <= 2)
         {
-            var mode = (BlackSharkAncMode)ancIndex;
+            var mode = BlackSharkV3ProProtocol.AncModeFromIndex(ancIndex);
             var level = Math.Clamp(settings.AncLevel ?? state.AncLevel ?? 1, 1, 4);
             var matches = state.AncMode == mode &&
                 (mode != BlackSharkAncMode.Anc || state.AncLevel == level);

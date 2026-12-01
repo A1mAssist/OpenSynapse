@@ -42,8 +42,6 @@ public static class BlackSharkV3ProProtocol
     private const byte ChargingClass = 0x2A;
     private const byte SidetoneReadClass = 0x19;
     private const byte SidetoneSetClass = 0x99;
-    private const byte ThxReadClass = 0x1E;
-    private const byte ThxClass = 0x9E;
     private const byte AncReadClass = 0x12;
     private const byte AncSetClass = 0x92;
     private const byte GameChatReadClass = 0x5C;
@@ -93,12 +91,6 @@ public static class BlackSharkV3ProProtocol
         return Create(SidetoneSetClass, 0x01, wireless, checked((byte)level));
     }
 
-    public static byte[] CreateGetThx(bool wireless = true) =>
-        Create(ThxReadClass, 0x00, wireless);
-
-    public static byte[] CreateSetThx(bool enabled, bool wireless = true) =>
-        Create(ThxClass, 0x01, wireless, enabled ? (byte)0x01 : (byte)0x00);
-
     public static byte[] CreateGetAnc(bool wireless = true) =>
         Create(AncReadClass, 0x00, wireless);
 
@@ -126,32 +118,55 @@ public static class BlackSharkV3ProProtocol
             throw new ArgumentOutOfRangeException(nameof(balance), "BlackShark game/chat balance must be between 0 and 20.");
         }
 
-        // The middleware sends a one-byte payload for 0xDC:0x01 (its command table
-        // declares size 1). Its wire value is inverted: 20 - balance.
-        return Create(GameChatSetClass, 0x01, wireless, checked((byte)(20 - balance)));
+        // Valkyrie uses the value directly; only AudioBillieT2 inverts it.
+        return Create(GameChatSetClass, 0x01, wireless, checked((byte)balance));
     }
 
     public static bool TryParseResponse(ReadOnlySpan<byte> report, out BlackSharkV3ProResponse response)
     {
         response = default!;
-        if (report.Length < ReportLength || report[0] != ReportId)
+        if (report.Length < ReportLength)
         {
             return false;
         }
 
-        var count = report[12];
-        if (count > ReportLength - 13)
+        var count = ResponseDataLength(report[10]);
+        if (count < 0 || !RazerValkyrieHeadsetProtocol.TryReadResponse(
+                report, [report[10], 0x01, (byte)count], report[2], out var status, out var data))
         {
             return false;
         }
 
-        response = new BlackSharkV3ProResponse(
-            report[1],
-            report[10],
-            report[11],
-            report.Slice(13, count).ToArray());
+        response = new BlackSharkV3ProResponse(status, report[10], report[11], data);
         return true;
     }
+
+    public static bool TryReadResponseFor(
+        ReadOnlySpan<byte> request, ReadOnlySpan<byte> report, out BlackSharkV3ProResponse response)
+    {
+        response = default!;
+        return request.Length >= ReportLength && report.Length >= ReportLength &&
+            report[2] == request[2] && report[10] == request[10] &&
+            TryParseResponse(report, out response);
+    }
+
+    // Reply lengths come from the 0576 bundle's command table, not response byte 12.
+    private static int ResponseDataLength(byte command) => command switch
+    {
+        0x02 => 24,
+        AncReadClass or AncSetClass => 2,
+        BatteryClass or ChargingClass or SidetoneReadClass or SidetoneSetClass or
+            GameChatReadClass or GameChatSetClass => 1,
+        _ => -1,
+    };
+
+    public static BlackSharkAncMode AncModeFromIndex(int index) => index switch
+    {
+        0 => BlackSharkAncMode.Off,
+        1 => BlackSharkAncMode.Anc,
+        2 => BlackSharkAncMode.Ambient,
+        _ => throw new ArgumentOutOfRangeException(nameof(index)),
+    };
 
     public static bool HasValidCrc(ReadOnlySpan<byte> report)
     {
@@ -169,18 +184,10 @@ public static class BlackSharkV3ProProtocol
         return crc == report[62];
     }
 
-    // AudioBillieT2's audio _getElectronTransferInResult accepts only status 2;
-    // 1 and 3 request a resend. Other statuses never carry a successful value.
     public static bool IsSuccessfulResponseFor(
         ReadOnlySpan<byte> request,
         ReadOnlySpan<byte> report) =>
-        request.Length >= ReportLength &&
-        HasValidCrc(report) &&
-        TryParseResponse(report, out var response) &&
-        report[2] == request[2] &&
-        response.Status == StatusOk &&
-        response.CommandClass == request[10] &&
-        response.Subtype == 0x01;
+        TryReadResponseFor(request, report, out var response) && response.Status == StatusOk;
 
     public static byte[] Create(byte commandClass, byte commandId, bool wireless, params byte[] arguments) =>
         CreateForDirection(commandClass, commandId, wireless ? (byte)0x80 : (byte)0x00, arguments);

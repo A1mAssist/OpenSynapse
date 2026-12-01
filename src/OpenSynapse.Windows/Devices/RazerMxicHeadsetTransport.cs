@@ -290,6 +290,7 @@ internal sealed class RazerMxicHeadsetTransport : IRazerMxicHeadsetTransport
     {
         _readThreadId = CancellableNativeCall.CurrentThreadId;
         var buffer = new byte[_inputReportLength];
+        Exception? failure = null;
         try
         {
             while (!_disposed)
@@ -312,7 +313,8 @@ internal sealed class RazerMxicHeadsetTransport : IRazerMxicHeadsetTransport
                 }
                 if (read == 0)
                 {
-                    break;
+                    if (_disposed) break;
+                    throw new IOException("The MXIC headset input channel closed before a response arrived.");
                 }
 
                 // The next ReadFile overwrites this buffer, so hand the consumer a copy.
@@ -322,17 +324,17 @@ internal sealed class RazerMxicHeadsetTransport : IRazerMxicHeadsetTransport
         catch (Exception) when (_disposed)
         {
         }
-        catch (ObjectDisposedException)
+        catch (Win32Exception exception)
         {
+            failure = new IOException(
+                $"MXIC headset input failed (Win32 {exception.NativeErrorCode}): {exception.Message}", exception);
         }
-        catch (Win32Exception)
-        {
-        }
+        catch (IOException exception) { failure = exception; }
         finally
         {
             _readThreadId = 0;
             _handle.Dispose();
-            _reports.Writer.TryComplete();
+            _reports.Writer.TryComplete(failure);
         }
     }
 

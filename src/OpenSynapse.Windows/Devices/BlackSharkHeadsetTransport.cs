@@ -2,82 +2,46 @@ using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
 
-/// <summary>
-/// HID handles are not seekable. Never use RandomAccess with an offset on these handles;
-/// use a write handle with WriteFile or an OVERLAPPED same-handle write.
-/// </summary>
 internal sealed class BlackSharkHeadsetTransport : IAsyncDisposable
 {
-    private static readonly TimeSpan ResponseTimeout = TimeSpan.FromSeconds(1);
-    private readonly HeadsetHidReader _reader;
-    private readonly SemaphoreSlim _gate = new(1, 1);
-    private readonly string _devicePath;
-    private readonly RazerHidHidReportTransport _output = new();
-    private volatile bool _disposed;
+    private readonly IRazerHeadsetHidTransport _transport;
+    private readonly Action<string>? _diagnostic;
 
-    internal BlackSharkHeadsetTransport(string devicePath, int inputReportLength)
+    internal BlackSharkHeadsetTransport(string devicePath, int inputReportLength, Action<string>? diagnostic = null)
+        : this(new RazerHeadsetHidTransport(devicePath, diagnostic, inputReportLength), diagnostic)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(devicePath);
-        _devicePath = devicePath;
-        _reader = new HeadsetHidReader(devicePath, Math.Max(inputReportLength, BlackSharkV3ProProtocol.ReportLength));
     }
 
-    internal async Task<BlackSharkV3ProResponse?> SendAsync(
-        byte[] report,
-        bool expectResponse,
-        CancellationToken cancellationToken)
+    internal BlackSharkHeadsetTransport(IRazerHeadsetHidTransport transport, Action<string>? diagnostic = null)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        _transport = transport;
+        _diagnostic = diagnostic;
+    }
+
+    internal async Task<BlackSharkV3ProResponse?> SendAsync(byte[] report, CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; attempt < 3; attempt++)
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            while (_reader.Reports.TryRead(out _))
-            {
-            }
+            var data = await _transport.QueryAsync(report,
+                candidate => BlackSharkV3ProProtocol.TryReadResponseFor(report, candidate, out _),
+                cancellationToken).ConfigureAwait(false);
+            if (data is null) return null;
+            if (!BlackSharkV3ProProtocol.TryReadResponseFor(report, data, out var response))
+                throw new InvalidDataException("BlackShark response did not match the request.");
 
-            // AudioValkyrie uses hid.write for this 64-byte channel. HID handles are not
-            // seekable, so RandomAccess cannot be used; a separate write handle reaches
-            // the vendor OUT endpoint while the read loop keeps the original handle.
-            await _output.SendOutputAsync(_devicePath, report, cancellationToken).ConfigureAwait(false);
-
-            if (!expectResponse)
-            {
-                return null;
-            }
-
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(ResponseTimeout);
-            try
-            {
-                while (await _reader.Reports.WaitToReadAsync(timeout.Token).ConfigureAwait(false))
-                {
-                    while (_reader.Reports.TryRead(out var data))
-                    {
-                        if (BlackSharkV3ProProtocol.IsSuccessfulResponseFor(report, data) &&
-                            BlackSharkV3ProProtocol.TryParseResponse(data, out var response))
-                        {
-                            return response;
-                        }
-                    }
-                }
-            }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-            {
-                return null;
-            }
-
-            return null;
+            _diagnostic?.Invoke($"BlackShark response: command=0x{report[10]:X2} status={response.Status} data={Convert.ToHexString(response.Arguments)} attempt={attempt + 1}");
+            if (RazerValkyrieHeadsetProtocol.IsSuccess(response.Status)) return response;
+            if (RazerValkyrieHeadsetProtocol.IsResend(response.Status)) continue;
+            throw new InvalidDataException($"BlackShark command 0x{report[10]:X2} failed with status {response.Status}.");
         }
-        finally
-        {
-            _gate.Release();
-        }
+        throw new IOException($"BlackShark command 0x{report[10]:X2} requested a resend three times.");
     }
 
-    public ValueTask DisposeAsync()
+    internal async Task WriteAsync(byte[] report, CancellationToken cancellationToken)
     {
-        _disposed = true;
-        return _reader.DisposeAsync();
+        if (await SendAsync(report, cancellationToken).ConfigureAwait(false) is null)
+            throw new IOException($"BlackShark command 0x{report[10]:X2} timed out waiting for acknowledgement.");
     }
+
+    public ValueTask DisposeAsync() => _transport.DisposeAsync();
 }

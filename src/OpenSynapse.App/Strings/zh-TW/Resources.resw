@@ -2849,7 +2849,7 @@
   <data name="BlackSharkStatusConnected" xml:space="preserve"><value>已連線</value></data>
   <data name="BlackSharkCharging" xml:space="preserve"><value>充電中</value></data>
   <data name="BlackSharkNotCharging" xml:space="preserve"><value>未充電</value></data>
-  <data name="BlackSharkReadFailed" xml:space="preserve"><value>耳機未返回狀態，請確認耳機已開啟並靠近接收器。</value></data>
+  <data name="BlackSharkReadFailed" xml:space="preserve"><value>無法讀取耳機狀態。可重試讀取或匯出診斷記錄。</value></data>
   <data name="BlackSharkSaved" xml:space="preserve"><value>已儲存</value></data>
   <data name="BlackSharkAncOff" xml:space="preserve"><value>關閉</value></data>
   <data name="BlackSharkAncOn" xml:space="preserve"><value>主動降噪</value></data>
@@ -3861,7 +3861,7 @@
   <data name="HueLightsHelp" xml:space="preserve"><value>列出 Hue 橋上的燈，可開關、調亮度，或選中一盞燈套用顏色；點「套用」後傳送到橋。</value></data>
   <data name="RazerHidKrakenLightingHelp" xml:space="preserve"><value>設定 Kraken 的燈效、主色/副色和亮度，點“套用燈效”後寫入裝置。</value></data>
   <data name="BlackSharkBatteryHelp" xml:space="preserve"><value>只讀顯示耳機報告的電量和充電狀態。</value></data>
-  <data name="BlackSharkThxHelp" xml:space="preserve"><value>開關耳機的 THX Spatial Audio，儲存後寫入裝置。它隻影響 THX 空間音效，不改變 Windows 的預設輸出格式或左右聲道；若立體聲異常，請檢查 Windows 聲音設定中的輸出格式與預設裝置。</value></data>
+  <data name="BlackSharkThxHelp" xml:space="preserve"><value>透過已安裝的 THX 音訊元件開關空間音效。</value></data>
   <data name="BlackSharkSidetoneHelp" xml:space="preserve"><value>設定麥克風回送到耳機的側音強度（0–15），儲存後生效。</value></data>
   <data name="BlackSharkGameChatHelp" xml:space="preserve"><value>調整遊戲聲與語音通話的混合比例，儲存後寫入耳機。</value></data>
   <data name="BlackSharkAncHelp" xml:space="preserve"><value>選擇主動降噪模式並設定強度，儲存後寫入耳機。</value></data>

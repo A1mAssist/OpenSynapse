@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using OpenSynapse.Windows.Audio;
+using OpenSynapse.Windows.Devices;
 
 namespace OpenSynapse.App.ViewModels;
 
@@ -114,21 +115,40 @@ public sealed partial class BlackSharkHeadsetViewModel
     public async Task RefreshThxAsync(CancellationToken cancellationToken = default)
     {
         _thxErrorText = string.Empty;
-        if (ThxHeadsetAdmission.Check(_connection.ProductId) is { RebootRequired: true } rebootStatus)
+        try
         {
-            _thxStatus = await ThxHeadsetAdmission.TryClearPendingRebootAsync(
-                _connection.ProductId,
-                _connection.ContainerId,
-                _diagnostic,
-                cancellationToken).ConfigureAwait(true) ?? rebootStatus;
-            NotifyThxStatus();
-            return;
+            if (ThxHeadsetAdmission.Check(_connection.ProductId) is { RebootRequired: true } rebootStatus)
+            {
+                _thxStatus = await ThxHeadsetAdmission.TryClearPendingRebootAsync(
+                    _connection.ProductId,
+                    _connection.ContainerId,
+                    _diagnostic,
+                    cancellationToken).ConfigureAwait(true) ?? rebootStatus;
+            }
+            else
+            {
+                _thxStatus = await ThxHeadsetAdmission
+                    .CheckAsync(_connection.ProductId, cancellationToken)
+                    .ConfigureAwait(true);
+            }
+            if (_thxStatus.Availability == ThxHeadsetAvailability.Available)
+            {
+                var status = await BlackSharkHeadsetService.ReadThxAsync(_connection, cancellationToken);
+                _hasThx = status.State is not null;
+                if (status.State is { } state) ThxEnabled = state.SpatialEnabled;
+                else _thxErrorText = status.Error ?? AppStrings.Text("RazerHeadsetThxIncomplete");
+            }
+            else _hasThx = false;
         }
-
-        _thxStatus = await ThxHeadsetAdmission
-            .CheckAsync(_connection.ProductId, cancellationToken)
-            .ConfigureAwait(true);
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+        catch (Exception exception) when (IsExpectedException(exception))
+        {
+            _hasThx = false;
+            _thxErrorText = exception.Message;
+        }
         NotifyThxStatus();
+        OnPropertyChanged(nameof(ProtocolAvailableCount));
+        OnPropertyChanged(nameof(CapabilityText));
     }
 
     private void NotifyThxStatus()

@@ -2413,7 +2413,7 @@
   <data name="BlackSharkStatusConnected" xml:space="preserve"><value>接続済み</value></data>
   <data name="BlackSharkCharging" xml:space="preserve"><value>充電中</value></data>
   <data name="BlackSharkNotCharging" xml:space="preserve"><value>充電していません</value></data>
-  <data name="BlackSharkReadFailed" xml:space="preserve"><value>ヘッドセットが状態を返しませんでした。電源が入っていて、レシーバーの近くにあることを確認してください。</value></data>
+  <data name="BlackSharkReadFailed" xml:space="preserve"><value>ヘッドセットの状態を読み取れませんでした。再読み込みするか、診断ログをエクスポートしてください。</value></data>
   <data name="BlackSharkSaved" xml:space="preserve"><value>保存しました</value></data>
   <data name="BlackSharkAncOff" xml:space="preserve"><value>オフ</value></data>
   <data name="BlackSharkAncOn" xml:space="preserve"><value>アクティブ ノイズ キャンセリング</value></data>
@@ -3425,7 +3425,7 @@
   <data name="HueLightsHelp" xml:space="preserve"><value>Hue ブリッジ上のライトを一覧表示します。ライトのオン/オフ、明るさの設定、選択したライトへの色の適用ができます。変更は適用をクリックすると送信されます。</value></data>
   <data name="RazerHidKrakenLightingHelp" xml:space="preserve"><value>Kraken のライティング エフェクト、メイン/サブ カラー、明るさを設定します。デバイスに書き込むには「ライティングを適用」をクリックします。</value></data>
   <data name="BlackSharkBatteryHelp" xml:space="preserve"><value>ヘッドセットが報告するバッテリー残量と充電状態を表示します。読み取り専用です。</value></data>
-  <data name="BlackSharkThxHelp" xml:space="preserve"><value>ヘッドセットの THX Spatial Audio をオンまたはオフにします。保存するとデバイスに書き込まれます。Windows の出力形式や左右チャンネルは変更されません。ステレオの音がおかしい場合は、Windows のサウンド設定で既定のデバイスと出力形式を確認してください。</value></data>
+  <data name="BlackSharkThxHelp" xml:space="preserve"><value>インストール済みの THX オーディオコンポーネントで空間オーディオをオンまたはオフにします。</value></data>
   <data name="BlackSharkSidetoneHelp" xml:space="preserve"><value>マイク音声をヘッドセットに戻す量を設定します（0～15）。保存すると適用されます。</value></data>
   <data name="BlackSharkGameChatHelp" xml:space="preserve"><value>ゲーム音声とボイス チャットのバランスを調整します。保存するとミックスがヘッドセットに書き込まれます。</value></data>
   <data name="BlackSharkAncHelp" xml:space="preserve"><value>アクティブ ノイズ キャンセリングのモードとレベルを選択します。保存するとヘッドセットに書き込まれます。</value></data>

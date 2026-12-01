@@ -2413,7 +2413,7 @@
   <data name="BlackSharkStatusConnected" xml:space="preserve"><value>Verbunden</value></data>
   <data name="BlackSharkCharging" xml:space="preserve"><value>Wird geladen</value></data>
   <data name="BlackSharkNotCharging" xml:space="preserve"><value>Wird nicht geladen</value></data>
-  <data name="BlackSharkReadFailed" xml:space="preserve"><value>Das Headset hat keinen Status zurückgegeben. Stellen Sie sicher, dass es eingeschaltet und in der Nähe des Empfängers ist.</value></data>
+  <data name="BlackSharkReadFailed" xml:space="preserve"><value>Der Headset-Status konnte nicht gelesen werden. Erneut lesen oder die Diagnoseprotokolle exportieren.</value></data>
   <data name="BlackSharkSaved" xml:space="preserve"><value>Gespeichert</value></data>
   <data name="BlackSharkAncOff" xml:space="preserve"><value>Aus</value></data>
   <data name="BlackSharkAncOn" xml:space="preserve"><value>Aktive Geräuschunterdrückung</value></data>
@@ -3425,7 +3425,7 @@
   <data name="HueLightsHelp" xml:space="preserve"><value>Listet die Lampen an der Hue-Bridge auf. Schalten Sie sie um, legen Sie die Helligkeit fest oder wenden Sie eine Farbe auf die ausgewählte Lampe an; Änderungen werden gesendet, wenn Sie auf „Anwenden“ klicken.</value></data>
   <data name="RazerHidKrakenLightingHelp" xml:space="preserve"><value>Legt Effekt, Primär-/Sekundärfarben und Helligkeit der Kraken-Beleuchtung fest; klicken Sie auf „Beleuchtung anwenden“, um sie auf das Gerät zu schreiben.</value></data>
   <data name="BlackSharkBatteryHelp" xml:space="preserve"><value>Zeigt den gemeldeten Akkustand und Ladezustand des Headsets an; schreibgeschützt.</value></data>
-  <data name="BlackSharkThxHelp" xml:space="preserve"><value>Schaltet THX Spatial Audio am Headset ein oder aus; „Speichern“ schreibt die Einstellung auf das Gerät. Das Windows-Ausgabeformat und die Links/Rechts-Kanäle werden nicht geändert; wenn Stereo falsch klingt, prüfen Sie das Standardgerät und das Ausgabeformat in den Windows-Soundeinstellungen.</value></data>
+  <data name="BlackSharkThxHelp" xml:space="preserve"><value>Schaltet Raumklang über die installierten THX-Audiokomponenten ein oder aus.</value></data>
   <data name="BlackSharkSidetoneHelp" xml:space="preserve"><value>Legt fest, wie viel vom Mikrofonsignal in das Headset zurückgeführt wird (0–15); „Speichern“ wendet die Einstellung an.</value></data>
   <data name="BlackSharkGameChatHelp" xml:space="preserve"><value>Gleicht die Spiel-Audioausgabe gegen den Sprachchat aus; „Speichern“ schreibt die Mischung auf das Headset.</value></data>
   <data name="BlackSharkAncHelp" xml:space="preserve"><value>Wählt Modus und Stufe der aktiven Geräuschunterdrückung; „Speichern“ schreibt sie auf das Headset.</value></data>

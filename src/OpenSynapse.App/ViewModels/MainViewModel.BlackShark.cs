@@ -7,6 +7,7 @@ public sealed partial class MainViewModel
 {
     private BlackSharkDeviceRowViewModel? _selectedBlackSharkDevice;
     private BlackSharkHeadsetViewModel? _selectedBlackShark;
+    private BlackSharkHeadsetViewModel? _blackSharkProbe;
 
     public ObservableCollection<BlackSharkDeviceRowViewModel> BlackSharkDevices { get; } = new();
 
@@ -36,6 +37,7 @@ public sealed partial class MainViewModel
             BlackSharkDevices.Clear();
             _selectedBlackSharkDevice = null;
             SelectedBlackShark = null;
+            _blackSharkProbe = null;
             return;
         }
 
@@ -44,6 +46,11 @@ public sealed partial class MainViewModel
                 BlackSharkDevices[0].Connection.DevicePath, connection.DevicePath) &&
             BlackSharkDevices[0].Connection.ProductId == connection.ProductId)
         {
+            if ((SelectedBlackShark ?? _blackSharkProbe) is { NeedsHardwareRefresh: true } selected)
+            {
+                await selected.LoadAsync(cancellationToken);
+                BlackSharkDevices[0].SetCapabilityText(selected.CapabilityText, selected.BatteryPercent);
+            }
             return;
         }
 
@@ -55,6 +62,7 @@ public sealed partial class MainViewModel
             message => _diagnosticLog.TryWrite("blackshark", message),
             () => _profile,
             SaveProfileAsync);
+        _blackSharkProbe = probe;
         await probe.LoadAsync(cancellationToken);
         row.SetCapabilityText(probe.CapabilityText, probe.BatteryPercent);
         if (_selectedBlackSharkDevice is not null &&
@@ -62,6 +70,7 @@ public sealed partial class MainViewModel
                 _selectedBlackSharkDevice.Connection.DevicePath, connection.DevicePath))
         {
             _selectedBlackSharkDevice = BlackSharkDevices[0];
+            SelectedBlackShark = probe;
         }
         if (_selectedBlackSharkDevice is null ||
             !StringComparer.OrdinalIgnoreCase.Equals(
@@ -81,15 +90,21 @@ public sealed partial class MainViewModel
             StringComparer.OrdinalIgnoreCase.Equals(
                 _selectedBlackSharkDevice.Connection.DevicePath, row.Connection.DevicePath))
         {
+            if (SelectedBlackShark.NeedsHardwareRefresh) await SelectedBlackShark.LoadAsync(cancellationToken);
+            row.SetCapabilityText(SelectedBlackShark.CapabilityText, SelectedBlackShark.BatteryPercent);
             return;
         }
 
         _selectedBlackSharkDevice = row;
-        SelectedBlackShark = new BlackSharkHeadsetViewModel(
-            row.Connection,
-            message => _diagnosticLog.TryWrite("blackshark", message),
-            () => _profile,
-            SaveProfileAsync);
-        await SelectedBlackShark.LoadAsync(cancellationToken);
+        SelectedBlackShark = _blackSharkProbe is { } probe &&
+            StringComparer.OrdinalIgnoreCase.Equals(probe.DevicePath, row.Connection.DevicePath)
+            ? probe
+            : new BlackSharkHeadsetViewModel(
+                row.Connection,
+                message => _diagnosticLog.TryWrite("blackshark", message),
+                () => _profile,
+                SaveProfileAsync);
+        if (SelectedBlackShark.NeedsHardwareRefresh) await SelectedBlackShark.LoadAsync(cancellationToken);
+        row.SetCapabilityText(SelectedBlackShark.CapabilityText, SelectedBlackShark.BatteryPercent);
     }
 }

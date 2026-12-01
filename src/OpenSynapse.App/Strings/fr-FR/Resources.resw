@@ -2413,7 +2413,7 @@
   <data name="BlackSharkStatusConnected" xml:space="preserve"><value>Connecté</value></data>
   <data name="BlackSharkCharging" xml:space="preserve"><value>En charge</value></data>
   <data name="BlackSharkNotCharging" xml:space="preserve"><value>Pas en charge</value></data>
-  <data name="BlackSharkReadFailed" xml:space="preserve"><value>Le casque n’a renvoyé aucun état. Assurez-vous qu’il est allumé et proche du récepteur.</value></data>
+  <data name="BlackSharkReadFailed" xml:space="preserve"><value>Impossible de lire l’état du casque. Réessayez ou exportez les journaux de diagnostic.</value></data>
   <data name="BlackSharkSaved" xml:space="preserve"><value>Enregistré</value></data>
   <data name="BlackSharkAncOff" xml:space="preserve"><value>Désactivé</value></data>
   <data name="BlackSharkAncOn" xml:space="preserve"><value>Réduction active du bruit</value></data>
@@ -3425,7 +3425,7 @@
   <data name="HueLightsHelp" xml:space="preserve"><value>Répertorie les lumières du pont Hue. Activez-les, réglez la luminosité ou appliquez une couleur à la lumière sélectionnée ; les changements sont envoyés lorsque vous cliquez sur Appliquer.</value></data>
   <data name="RazerHidKrakenLightingHelp" xml:space="preserve"><value>Définissez l’effet d’éclairage Kraken, les couleurs principale/secondaire et la luminosité ; cliquez sur Appliquer l’éclairage pour les écrire sur l’appareil.</value></data>
   <data name="BlackSharkBatteryHelp" xml:space="preserve"><value>Affiche le niveau de batterie et l’état de charge signalés par le casque ; lecture seule.</value></data>
-  <data name="BlackSharkThxHelp" xml:space="preserve"><value>Active ou désactive THX Spatial Audio sur le casque ; le bouton « Enregistrer » l’enregistre sur l’appareil. Cela ne change ni le format de sortie Windows ni les canaux gauche/droite ; si le stéréo semble incorrect, vérifiez le périphérique par défaut et le format de sortie dans les paramètres audio de Windows.</value></data>
+  <data name="BlackSharkThxHelp" xml:space="preserve"><value>Active ou désactive l’audio spatial via les composants audio THX installés.</value></data>
   <data name="BlackSharkSidetoneHelp" xml:space="preserve"><value>Définit la part de votre micro renvoyée vers le casque (0-15) ; Enregistrer l’applique.</value></data>
   <data name="BlackSharkGameChatHelp" xml:space="preserve"><value>Équilibre l’audio du jeu et le chat vocal ; Enregistrer écrit le mixage dans le casque.</value></data>
   <data name="BlackSharkAncHelp" xml:space="preserve"><value>Sélectionne le mode et le niveau de réduction active du bruit ; le bouton « Enregistrer » l’enregistre dans le casque.</value></data>
