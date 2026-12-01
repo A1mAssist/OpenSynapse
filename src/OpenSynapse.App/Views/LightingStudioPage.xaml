@@ -416,12 +416,14 @@
               <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <Border Padding="14,8" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1">
-              <Grid ColumnSpacing="12">
+              <Grid x:Name="CanvasToolbar" ColumnSpacing="12" RowDefinitions="Auto,Auto"
+                    SizeChanged="CanvasToolbarSizeChanged">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="Auto" />
                   <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                <StackPanel x:Name="CanvasTools" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center"
+                            SizeChanged="CanvasToolbarSizeChanged">
                   <TextBlock local:Localized.Uid="LightingStudioSharedCanvas"
                              FontSize="13" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
                   <ComboBox x:Name="ToolPicker" SelectedIndex="0" Width="124"
@@ -454,8 +456,15 @@
                   </ComboBoxItem>
                   </ComboBox>
                 </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4"
-                            HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Grid x:Name="CanvasActions" Grid.Column="1" ColumnSpacing="4" RowDefinitions="Auto,Auto"
+                            HorizontalAlignment="Right" VerticalAlignment="Center"
+                            SizeChanged="CanvasToolbarSizeChanged">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <StackPanel x:Name="CanvasZoomActions" Orientation="Horizontal" Spacing="4"
+                              HorizontalAlignment="Right" SizeChanged="CanvasToolbarSizeChanged">
                   <Button x:Name="ZoomOutButton" Click="ZoomOutClick"
                           Width="32" Height="32" MinWidth="32" MinHeight="32" Padding="0"
                           Style="{StaticResource IconButtonStyle}"
@@ -483,6 +492,9 @@
                           AutomationProperties.AutomationId="StudioZoomIn">
                     <FontIcon Glyph="&#xE12E;" FontFamily="{StaticResource IconFontFamily}" FontSize="14" />
                   </Button>
+                  </StackPanel>
+                  <StackPanel x:Name="CanvasDeviceActions" Grid.Column="1" Orientation="Horizontal" Spacing="4"
+                              HorizontalAlignment="Right" SizeChanged="CanvasToolbarSizeChanged">
                   <Border x:Name="RotateSeparator" Width="1" Height="22" Margin="8,0" Background="{StaticResource LineBrush}" />
                   <Button x:Name="RotateDeviceButton" Click="RotateDeviceClick"
                           Width="32" Height="32" MinWidth="32" MinHeight="32" Padding="0"
@@ -503,7 +515,8 @@
                                 FontFamily="{StaticResource IconFontFamily}" FontSize="10" />
                     </StackPanel>
                   </Button>
-                </StackPanel>
+                  </StackPanel>
+                </Grid>
               </Grid>
             </Border>
             <Grid Grid.Row="1" Margin="14,10,14,0">

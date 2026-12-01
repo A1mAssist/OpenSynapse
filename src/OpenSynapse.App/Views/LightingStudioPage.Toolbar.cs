@@ -9,6 +9,33 @@ public sealed partial class LightingStudioPage
 {
     private void StudioHeaderSizeChanged(object sender, SizeChangedEventArgs e) => UpdateStudioHeaderLayout();
 
+    private void CanvasToolbarSizeChanged(object sender, SizeChangedEventArgs e) => UpdateCanvasToolbarLayout();
+
+    private void UpdateCanvasToolbarLayout()
+    {
+        if (CanvasToolbar is null || CanvasTools is null || CanvasActions is null ||
+            CanvasZoomActions is null || CanvasDeviceActions is null || CanvasToolbar.ActualWidth <= 0) return;
+        var available = new global::Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity);
+        CanvasTools.Measure(available);
+        CanvasZoomActions.Measure(available);
+        CanvasDeviceActions.Measure(available);
+        var actionWidth = CanvasZoomActions.DesiredSize.Width + CanvasDeviceActions.DesiredSize.Width + CanvasActions.ColumnSpacing;
+        var splitActions = actionWidth > CanvasToolbar.ActualWidth;
+        CanvasActions.RowSpacing = splitActions ? 8 : 0;
+        Grid.SetRow(CanvasDeviceActions, splitActions ? 1 : 0);
+        Grid.SetColumn(CanvasDeviceActions, splitActions ? 0 : 1);
+        Grid.SetColumnSpan(CanvasDeviceActions, splitActions ? 2 : 1);
+        Grid.SetColumnSpan(CanvasZoomActions, splitActions ? 2 : 1);
+        // A right-aligned panel wider than its star column clips its first button.
+        var narrow = CanvasToolbar.ActualWidth < CanvasTools.DesiredSize.Width +
+            actionWidth + CanvasToolbar.ColumnSpacing;
+        CanvasToolbar.RowSpacing = narrow ? 8 : 0;
+        Grid.SetRow(CanvasActions, narrow ? 1 : 0);
+        Grid.SetColumn(CanvasActions, narrow ? 0 : 1);
+        Grid.SetColumnSpan(CanvasActions, narrow ? 2 : 1);
+        Grid.SetColumnSpan(CanvasTools, narrow ? 2 : 1);
+    }
+
     private void UpdateStudioHeaderLayout()
     {
         if (StudioHeader.ActualWidth <= 0 || StudioActions.Content is not FrameworkElement actions) return;
@@ -111,6 +138,7 @@ public sealed partial class LightingStudioPage
         SetInspectorVisible(editing);
         ScenePanel.Visibility = editing ? Visibility.Collapsed : Visibility.Visible;
         UpdateStudioHeaderLayout();
+        UpdateCanvasToolbarLayout();
         AutomationProperties.SetName(
             EditButton,
             _viewModel?.EditButtonText ?? AppStrings.Text("LightingStudioEdit"));
