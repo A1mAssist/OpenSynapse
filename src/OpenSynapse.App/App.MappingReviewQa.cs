@@ -57,7 +57,7 @@ public partial class App
             legacyMacro.Trigger = new MacroTrigger { Input = legacyTrigger, Mode = MacroTriggerMode.Press };
         var failSave = false;
         var mapping = new RazerHidMappingViewModel(transport, canWrite: true,
-            localMacros: () => naga ? [legacyMacro] : [],
+            localMacros: () => naga ? [legacyMacro] : [new MacroDefinition { Id = "qa-key-color", Name = "Key color preview" }],
             productId: productId, deviceKind: naga ? RazerMappingDeviceKind.Mouse : RazerMappingDeviceKind.Keyboard,
             softwareTriggerResolver: naga ? id => RazerMouseMacroTriggerResolver.Resolve(productId, id, isNaga: true) : null,
             softwareTriggerBinder: (_, _, _, _, _, _, _, _) => throw new InvalidOperationException("Unsafe Naga macro reached the binder."),
@@ -71,7 +71,8 @@ public partial class App
             Background = (Brush)Resources["CanvasBrush"] };
         root.Children.Add(toolbar);
         root.Children.Add(status);
-        root.Children.Add(new RazerMappingView { DataContext = mapping });
+        var mappingView = new RazerMappingView { DataContext = mapping };
+        root.Children.Add(mappingView);
         var scroll = new ScrollViewer { Content = root };
 
         void Add(string id, string label, Func<Task> action)
@@ -93,6 +94,50 @@ public partial class App
             if (!mapping.IsLoaded || mapping.IsBusy || mapping.ErrorText.Length > 0)
                 throw new InvalidOperationException("Mapping did not load: " + mapping.ErrorText);
         }
+        if (!naga) Add("QaMappingMacroColors", "Verify macro key colors", async () =>
+        {
+            await ReadLayer(0);
+            for (var attempt = 0; mapping.KeyboardLayout is null && attempt < 100; attempt++)
+                await Task.Delay(50);
+            var layout = mapping.KeyboardLayout ?? throw new InvalidOperationException("Keyboard art did not load.");
+            var canvas = (Canvas)mappingView.FindName("KeyboardCanvas");
+            Microsoft.UI.Xaml.Shapes.Path Key(byte id) => canvas.Children
+                .OfType<Microsoft.UI.Xaml.Shapes.Path>().First(path => path.Tag is string name &&
+                    layout.ButtonIdsByKeyName.TryGetValue(name, out var buttonId) && buttonId == id);
+            static byte Alpha(Microsoft.UI.Xaml.Shapes.Path key) =>
+                ((SolidColorBrush)key.Fill).Color.A;
+            static void Require(bool condition, string message)
+            {
+                if (!condition) throw new InvalidOperationException(message);
+            }
+            var first = mapping.Rows.Single(row => row.ButtonId == 4);
+            var second = mapping.Rows.Single(row => row.ButtonId == 5);
+            var macroKey = Key(first.ButtonId);
+            var otherKey = Key(second.ButtonId);
+            mapping.SelectedRow = null;
+            Require(Alpha(macroKey) == 0 && Alpha(otherKey) == 0, "Unassigned keys are tinted.");
+            first.GroupIndex = (int)RazerHidMappingGroup.Macro;
+            Require(Alpha(macroKey) > 0 && Alpha(otherKey) == 0, "Macro edit did not tint its key.");
+            var macroAlpha = Alpha(macroKey);
+            mapping.SelectedRow = second;
+            Require(Alpha(macroKey) == macroAlpha && otherKey.StrokeThickness > macroKey.StrokeThickness,
+                "Selecting another key lost the macro marker or selection outline.");
+            mapping.SelectedRow = first;
+            Require(Alpha(macroKey) > macroAlpha && macroKey.StrokeThickness > otherKey.StrokeThickness,
+                "Selected macro key is not distinct.");
+            mapping.SelectedRow = null;
+            first.GroupIndex = (int)RazerHidMappingGroup.KeyboardKey;
+            Require(Alpha(macroKey) == 0, "Removing the macro left its marker.");
+            await transport.SetAssignmentAsync(first.ButtonId, 0, RazerHidMappingFunctions.MacroTypeI, [0, 1, 1]);
+            await ReadLayer(0);
+            Require(Alpha(Key(first.ButtonId)) > 0, "Reload lost an onboard-only macro marker.");
+            await ReadLayer(1);
+            Require(Alpha(Key(first.ButtonId)) == 0, "Macro marker leaked into the other layer.");
+            await ReadLayer(0);
+            Require(Alpha(Key(first.ButtonId)) > 0, "Returning to the normal layer lost its macro marker.");
+            mapping.SelectedRow = mapping.Rows.Single(row => row.ButtonId == second.ButtonId);
+            status.Text = "PASS macro edit, selection, removal, onboard readback and layer isolation";
+        });
         Add("QaMappingVerify", "Verify mappings", async () =>
         {
             if (naga)

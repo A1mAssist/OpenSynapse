@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Shapes;
 using OpenSynapse.App.Runtime;
 using OpenSynapse.App.ViewModels;
 using OpenSynapse.Core.Lighting;
+using OpenSynapse.Windows.Protocols;
 using Windows.Foundation;
 using Windows.UI;
 using Path = Microsoft.UI.Xaml.Shapes.Path;
@@ -193,6 +194,7 @@ public sealed partial class RazerMappingView : UserControl
 
     private void RowsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
+        UpdateKeyboardSelection();
         UpdateKeypadWidgets();
         RequestConnectors();
     }
@@ -209,6 +211,10 @@ public sealed partial class RazerMappingView : UserControl
         {
             UpdateKeyboardSelection();
             UpdateKeypadWidgetSelection();
+        }
+        else if (args.PropertyName == nameof(RazerHidMappingViewModel.CanApply))
+        {
+            UpdateKeyboardSelection();
         }
         else if (args.PropertyName == nameof(RazerHidMappingViewModel.KeypadWidgetsVisibility))
         {
@@ -338,14 +344,21 @@ public sealed partial class RazerMappingView : UserControl
             ? solid.Color
             : Color.FromArgb(255, 0x44, 0xD6, 0x2C);
         var selected = mapping.SelectedRow?.ButtonId;
+        var macroButtons = mapping.Rows
+            .Where(row => row.Group == RazerHidMappingGroup.Macro &&
+                row.OptionIndex >= 0 && row.OptionIndex < row.OptionNames.Count ||
+                row.Group == RazerHidMappingGroup.Keep && row.AssignedMacroSlot is not null)
+            .Select(row => row.ButtonId).ToHashSet();
+        var macroFill = new SolidColorBrush(Color.FromArgb(36, accentColor.R, accentColor.G, accentColor.B));
+        var selectedFill = new SolidColorBrush(Color.FromArgb(72, accentColor.R, accentColor.G, accentColor.B));
+        var emptyFill = new SolidColorBrush(Color.FromArgb(0, 0, 0, 0));
         foreach (var (keyName, element) in _keyboardKeyPaths)
         {
-            var isSelected = selected is { } id &&
-                layout.ButtonIdsByKeyName.TryGetValue(keyName, out var mapped) &&
-                mapped == id;
+            var hasButton = layout.ButtonIdsByKeyName.TryGetValue(keyName, out var mapped);
+            var isSelected = hasButton && selected == mapped;
             element.Fill = isSelected
-                ? new SolidColorBrush(Color.FromArgb(72, accentColor.R, accentColor.G, accentColor.B))
-                : new SolidColorBrush(Color.FromArgb(0, 0, 0, 0));
+                ? selectedFill
+                : hasButton && macroButtons.Contains(mapped) ? macroFill : emptyFill;
             element.Stroke = isSelected
                 ? accent
                 : Application.Current.Resources["LineStrongBrush"] as Brush;
