@@ -98,6 +98,21 @@ by the same `vpk pack` invocation for size and SHA-256, keep the feed filenames
 untouched, then launch the exact packaged executable from its deployed
 `current` directory. See the release checklist in `README.md`.
 
+### Local beta installers
+
+For a local test-package request, deliver the MSI using the existing installer
+workflow. Increment both `Version` and `FileVersion` in `src/Directory.Build.props`
+for each new beta delivery, and pass that same `Version` to `vpk --packVersion`.
+Publish self-contained Release/win-x64, run `vpk pack --msi --instLocation PerMachine`,
+run `patch-msi-service.ps1` in a separate PowerShell process and wait for it to exit,
+then copy the final MSI under its versioned filename. A portable ZIP, when needed,
+must come from that same `vpk pack` invocation, not from manually zipping `publish`.
+
+Before delivery, check the embedded file versions and compare the MSI ProductCode
+with the installed product while keeping the UpgradeCode unchanged. Reopening the
+same installed ProductCode enters maintenance; copying or renaming that MSI does
+not create an upgrade. Beta suffixes do not appear in the MSI ProductVersion.
+
 ### Test builds
 
 A test build handed to a device owner for verification is always a pre-release.
