@@ -262,7 +262,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
     {
         var zone = SelectedLightingZone;
         var effect = SelectedLightingEffect;
-        if (IsSoftwareLightingEffect(effect))
+        if (LightingEnabled && IsSoftwareLightingEffect(effect))
         {
             await ApplySoftwareLightingAsync(effect, cancellationToken).ConfigureAwait(true);
             return;
@@ -281,6 +281,14 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         catch (Exception exception)
         {
             HandleFailure(exception);
+            return;
+        }
+
+        if (!LightingEnabled)
+        {
+            _operationSucceeded = true;
+            OnPropertyChanged(nameof(OperationStatusText));
+            return;
         }
 
         await RunZoneWriteAsync(

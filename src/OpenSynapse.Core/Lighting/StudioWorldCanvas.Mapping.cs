@@ -24,6 +24,10 @@ public sealed partial class StudioWorldCanvas
     private static bool IsKeyFade(StudioEffectParams parameters) =>
         parameters.Effect == StudioEffectKind.Reactive && parameters.ReactiveStyle == StudioReactiveStyle.KeyFade;
 
+    private static bool IsMusicPreset(StudioEffectParams parameters) =>
+        parameters.Effect == StudioEffectKind.Preset &&
+        (parameters.PresetDefinition ?? StudioPresetCatalog.Default.Find(parameters.Preset))?.Kind == StudioPresetKind.Music;
+
     private static StudioWorldLayer[] BuildMappedLayers(
         StudioProfile? profile, IReadOnlyList<StudioWorldDevice> devices)
     {
@@ -117,11 +121,13 @@ public sealed partial class StudioWorldCanvas
             {
                 var device = target.Device;
                 if (layer.Params.Effect == StudioEffectKind.ChromaFile && device.MatrixRows <= 1) continue;
+                var deviceWorld = IsMusicPreset(layer.Params) && (device.MatrixRows == 1 || device.MatrixColumns == 1)
+                    ? null : world;
                 var localInput = input;
                 if (deviceKeys?.TryGetValue(device.InstanceId, out var keys) == true)
                     localInput = input with { Keys = keys };
                 localInput = localInput with { TriggerMask = target.Mask };
-                var effect = world ?? (mapped
+                var effect = deviceWorld ?? (mapped
                     ? StudioEffectRenderer.RenderMappedAmbient(layer.Params, device.MatrixRows,
                         device.MatrixColumns, target.Coordinates!, localInput)
                     : StudioEffectRenderer.Render(layer.Params, device.MatrixRows, device.MatrixColumns,
@@ -131,7 +137,7 @@ public sealed partial class StudioWorldCanvas
                 for (var pixel = 0; pixel < frame.Length; pixel++)
                 {
                     var mask = target.Mask is null ? 1 : target.Mask[pixel] / 100d;
-                    var color = effect[world is null ? pixel : device.WorldIndices[pixel]];
+                    var color = effect[deviceWorld is null ? pixel : device.WorldIndices[pixel]];
                     frame[pixel] = StudioCompositor.Blend(frame[pixel], color, alpha * mask, layer.Blend);
                 }
             }

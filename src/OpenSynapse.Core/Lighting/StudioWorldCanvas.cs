@@ -161,7 +161,9 @@ public sealed partial class StudioWorldCanvas
         var legacyWorld = worldDevices.Length >= 2 && !hasChromaFile;
         var mappedLayers = BuildMappedLayers(profile, worldDevices);
         var usesLayerMapping = mappedLayers.Any(layer =>
-            IsMappedAmbient(layer.Render.Params) || IsKeyFade(layer.Render.Params));
+            IsMappedAmbient(layer.Render.Params) || IsKeyFade(layer.Render.Params) ||
+            IsMusicPreset(layer.Render.Params) && layer.Targets.Any(target =>
+                target.Device.MatrixRows == 1 || target.Device.MatrixColumns == 1));
         var active = legacyWorld || usesLayerMapping;
         return new StudioWorldCanvas(
             active, minX, minY, worldWidth, worldHeight, scale, offsetX, offsetY, worldDevices, layers)

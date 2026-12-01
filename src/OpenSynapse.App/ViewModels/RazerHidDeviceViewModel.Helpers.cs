@@ -402,6 +402,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(LightingDirectionOptions));
         OnPropertyChanged(nameof(CanApplyLighting));
         OnPropertyChanged(nameof(LightingSaveVisibility));
+        OnPropertyChanged(nameof(CanSaveLighting));
         OnPropertyChanged(nameof(CanEditLightingSettings));
     }
 
@@ -508,6 +509,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(LightingSaveVisibility));
         OnPropertyChanged(nameof(CanApplyMatrix));
         OnPropertyChanged(nameof(CanApplyLighting));
+        OnPropertyChanged(nameof(CanSaveLighting));
         OnPropertyChanged(nameof(CanEditLightingSettings));
         OnPropertyChanged(nameof(ScrollVisibility));
         OnPropertyChanged(nameof(ScrollModeVisibility));

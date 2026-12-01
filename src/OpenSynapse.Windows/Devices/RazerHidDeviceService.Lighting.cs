@@ -105,6 +105,15 @@ public sealed partial class RazerHidDeviceService
             connection.Definition, settings.Effect, settings.Storage, settings.Zone);
         RequireLightingZone(connection, zone,
             capability => capability.LightingEffects.Contains(settings.Effect), "lighting effect");
+        if (connection.Definition.ProductId == 0x00A4)
+        {
+            // Mouse Dock Pro ignores custom frames outside driver mode and firmware effects inside it.
+            await ExecuteOnceWithoutResultAsync(connection,
+                RazerHidStandardProtocol.SetDeviceMode(connection.Definition,
+                    settings.Effect == RazerHidLightingEffect.Custom
+                        ? RazerHidStandardProtocol.DriverDeviceMode
+                        : RazerHidStandardProtocol.NormalDeviceMode), cancellationToken).ConfigureAwait(false);
+        }
         foreach (var request in RazerHidLightingProtocol.CreateEffectRequests(connection.Definition, settings))
         {
             await ExecuteEffectAsync(connection, request, cancellationToken).ConfigureAwait(false);
@@ -159,6 +168,10 @@ public sealed partial class RazerHidDeviceService
         ArgumentNullException.ThrowIfNull(connection);
         if (RazerHidLightingProtocol.TryCreateCustomEffectRequest(connection) is not { } request) return;
 
+        if (connection.Definition.ProductId == 0x00A4)
+            await ExecuteOnceWithoutResultAsync(connection,
+                RazerHidStandardProtocol.SetDeviceMode(connection.Definition,
+                    RazerHidStandardProtocol.DriverDeviceMode), cancellationToken).ConfigureAwait(false);
         await ExecuteEffectAsync(connection, request, cancellationToken).ConfigureAwait(false);
     }
 

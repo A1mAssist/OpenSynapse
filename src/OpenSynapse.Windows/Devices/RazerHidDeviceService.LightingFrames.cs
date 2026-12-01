@@ -34,6 +34,10 @@ public sealed partial class RazerHidDeviceService
         }
 
         RequireReady(connection);
+        if (prepareEffect && connection.Definition.ProductId == 0x00A4)
+            await ExecuteOnceWithoutResultAsync(connection,
+                RazerHidStandardProtocol.SetDeviceMode(connection.Definition,
+                    RazerHidStandardProtocol.DriverDeviceMode), cancellationToken).ConfigureAwait(false);
         // Streaming owners prepare extended effects once; legacy matrices latch after every frame.
         var latchAfterRows = RazerHidLightingProtocol.RequiresCustomFrameLatch(connection.Definition);
         var selector = prepareEffect || latchAfterRows

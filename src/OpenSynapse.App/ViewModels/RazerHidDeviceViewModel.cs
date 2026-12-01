@@ -715,6 +715,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
                 OnPropertyChanged(nameof(LightingSpeedOptions));
                 OnPropertyChanged(nameof(LightingDirectionVisibility));
                 OnPropertyChanged(nameof(CanApplyLighting));
+                OnPropertyChanged(nameof(CanSaveLighting));
                 NotifyBrightnessPolicyChanged();
             }
         }
@@ -822,7 +823,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         SelectedLightingEffect is
         RazerHidLightingEffect.Wave or RazerHidLightingEffect.Wheel or
         RazerHidLightingEffect.SoftwareWave or RazerHidLightingEffect.SoftwareWheel);
-    public bool IsLightingBusy { get => _isLightingBusy; private set => SetBusy(ref _isLightingBusy, value, nameof(CanApplyLighting), nameof(CanTriggerReactive)); }
+    public bool IsLightingBusy { get => _isLightingBusy; private set => SetBusy(ref _isLightingBusy, value, nameof(CanApplyLighting), nameof(CanSaveLighting), nameof(CanTriggerReactive)); }
     public bool IsLightingLoading { get => _isLightingLoading; private set => SetField(ref _isLightingLoading, value); }
     private bool CanApplyLightingEffect =>
         (IsSoftwareLightingEffect(SelectedLightingEffect)
@@ -833,8 +834,8 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         CanApplyLightingEffect ||
         BrightnessWriteVisibility == Visibility.Visible ||
         LedStateWriteVisibility == Visibility.Visible);
-    public bool CanApplyLighting => LightingEnabled &&
-        (CanApplyLightingEffect || CanEditBrightness || CanWriteLedState);
+    public bool CanSaveLighting => CanApplyLightingEffect || CanEditBrightness || CanWriteLedState;
+    public bool CanApplyLighting => LightingEnabled && CanSaveLighting;
     public Visibility BrightnessVisibility => VisibleWhen(SelectedZoneCapabilities is { } zone &&
         (zone.CanReadBrightness && !_unsupportedBrightnessReads.Contains(SelectedLightingZone) ||
          zone.CanWriteBrightness && !_unsupportedBrightnessWrites.Contains(SelectedLightingZone) || SupportsVirtualBrightness));

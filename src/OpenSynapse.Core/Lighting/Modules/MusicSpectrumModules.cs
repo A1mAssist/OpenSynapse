@@ -36,6 +36,7 @@ internal sealed class MusicSpectrumModule : IRenderModuleFactory
                     "envelope" => MusicMath.Energy(a),
                     "bass" => a.Bass,
                     "waveform" => MusicMath.Sample(a.Waveform, band),
+                    _ when levels.Length == 1 => Math.Max(MusicMath.Energy(a), a.Columns.DefaultIfEmpty().Max()),
                     _ => a.Column(band),
                 };
                 target *= 1 + tilt * u * u;
@@ -62,8 +63,11 @@ internal sealed class MusicSpectrumModule : IRenderModuleFactory
             var count = axis == "vertical" ? c.Columns : c.Rows;
             var levels = c.State.Field("levels", count);
             var level = levels[Math.Min(count - 1, (int)(u * count))];
-            var amount = level <= 0.001 ? 0 : MusicMath.Clamp((level - height) / softness + 0.5) * (0.45 + 0.55 * level);
             var band = mirror ? Math.Abs(u - 0.5) * 2 : u;
+            // A strip has no bar height: show each band's energy instead of sampling halfway up a bar.
+            if ((axis == "vertical" ? c.Rows : c.Columns) == 1)
+                return new(level, heightColor ? level : band);
+            var amount = level <= 0.001 ? 0 : MusicMath.Clamp((level - height) / softness + 0.5) * (0.45 + 0.55 * level);
             if (peaks && source == "spectrum" && a.ColumnPeak(band) > 0.02)
                 amount = Math.Max(amount, MusicMath.Line(height - a.ColumnPeak(band),
                     0.45 / (axis == "vertical" ? c.Rows : c.Columns)) * a.ColumnPeak(band));
