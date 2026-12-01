@@ -98,6 +98,7 @@ public sealed partial class RazerMappingView : UserControl
         {
             previous?.ReleaseVisual();
         }
+        Mapping?.StartVisualLoad();
         RequestConnectors();
         _ = EnsureMappingLoadedAsync();
     }

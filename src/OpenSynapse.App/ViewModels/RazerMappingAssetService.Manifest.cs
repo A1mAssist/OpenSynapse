@@ -6,6 +6,8 @@ public sealed partial class RazerMappingAssetService
 {
     private sealed record AssetManifest(string? MainJs, IReadOnlyList<string> Images3x, string? Svg)
     {
+        public IReadOnlyDictionary<int, string> ScriptChunks { get; init; } = new Dictionary<int, string>();
+
         public static AssetManifest? Parse(string json)
         {
             try
@@ -19,12 +21,20 @@ public sealed partial class RazerMappingAssetService
 
                 string? mainJs = null;
                 var images = new List<string>();
+                var chunks = new Dictionary<int, string>();
                 string? svg = null;
                 foreach (var property in files.EnumerateObject())
                 {
                     if (property.NameEquals("main.js"))
                     {
                         mainJs = Value(property.Value);
+                    }
+                    else if (property.Name.StartsWith("static/js/", StringComparison.OrdinalIgnoreCase) &&
+                        property.Name.EndsWith(".chunk.js", StringComparison.OrdinalIgnoreCase) &&
+                        int.TryParse(Path.GetFileName(property.Name).Split('.')[0], out var chunkId) &&
+                        Value(property.Value) is { Length: > 0 } chunk)
+                    {
+                        chunks[chunkId] = chunk;
                     }
                     else if (IsPrd3x(property.Name) &&
                         Value(property.Value) is { Length: > 0 } image &&
@@ -39,7 +49,7 @@ public sealed partial class RazerMappingAssetService
                     }
                 }
 
-                return new AssetManifest(mainJs, images, svg);
+                return new AssetManifest(mainJs, images, svg) { ScriptChunks = chunks };
             }
             catch (JsonException)
             {

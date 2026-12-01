@@ -5,45 +5,57 @@ namespace OpenSynapse.App.ViewModels;
 public sealed partial class RazerMappingAssetService
 {
     /// <summary>
-    /// One product page can carry several SKU renders (the Viper V2 Pro page also ships a
-    /// PUBG edition). The device never reports which one it is, so take the plainest render:
+    /// When the edition cannot select a render, use the plainest valid image:
     /// fewest saturated pixels, then the darkest.
     /// </summary>
     private async Task<string?> SelectProductImageAsync(
         ushort productId,
         IReadOnlyList<string> candidates,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? preferredImage = null)
     {
-        if (candidates.Count <= 1)
-        {
-            return candidates.Count == 1 ? candidates[0] : null;
-        }
-
         string? chosen = null;
         var chosenSaturated = double.MaxValue;
         var chosenBrightness = double.MaxValue;
-        foreach (var candidate in candidates)
+        var images = preferredImage is null ? candidates : new[] { preferredImage }.Concat(candidates);
+        foreach (var candidate in images.Distinct(StringComparer.OrdinalIgnoreCase))
         {
             var path = await CacheRemoteFileAsync(
                 productId, candidate, MaxImageBytes, "image", cancellationToken).ConfigureAwait(false);
-            if (path is null ||
-                !RazerAvifDecoder.TryDecode(
-                    await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false),
-                    out var pixels,
-                    out _,
-                    out _))
-            {
-                // Non-AVIF or undecodable art keeps the old first-image behaviour.
-                return candidates[0];
-            }
+            if (path is null) continue;
 
-            var (saturated, brightness) = ScoreProductImage(pixels);
-            if (saturated < chosenSaturated - 0.005 ||
-                (Math.Abs(saturated - chosenSaturated) <= 0.005 && brightness < chosenBrightness))
+            try
             {
-                chosen = candidate;
-                chosenSaturated = saturated;
-                chosenBrightness = brightness;
+                if (!path.EndsWith(".avif", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (await CreateImageOnlyAsync(new Uri(path), cancellationToken).ConfigureAwait(false) is not null)
+                        return chosen ?? candidate;
+                    TryDelete(path);
+                    continue;
+                }
+
+                if (!RazerAvifDecoder.TryDecode(
+                        await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false),
+                        out var pixels, out _, out _))
+                {
+                    TryDelete(path);
+                    continue;
+                }
+
+                if (candidate == preferredImage) return candidate;
+
+                var (saturated, brightness) = ScoreProductImage(pixels);
+                if (saturated < chosenSaturated - 0.005 ||
+                    (Math.Abs(saturated - chosenSaturated) <= 0.005 && brightness < chosenBrightness))
+                {
+                    chosen = candidate;
+                    chosenSaturated = saturated;
+                    chosenBrightness = brightness;
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                Log.TryWrite("mapping-catalog", $"pid={productId:X4} image unavailable: {exception.Message}");
             }
         }
 
@@ -52,6 +64,31 @@ public sealed partial class RazerMappingAssetService
             $"pid={productId:X4} art candidates={candidates.Count} chosen={Path.GetFileName(chosen)}");
 
         return chosen;
+    }
+
+    private async Task<string?> LoadEditionImageAsync(
+        ushort productId,
+        int editionId,
+        RazerMappingBundle bundle,
+        AssetManifest manifest,
+        CancellationToken cancellationToken)
+    {
+        foreach (var edition in new[] { editionId, 0 }.Distinct())
+        {
+            if (bundle.EditionImages.TryGetValue(edition, out var image)) return image;
+            if (!bundle.EditionImageChunks.TryGetValue(edition, out var module) ||
+                !manifest.ScriptChunks.TryGetValue(module.ChunkId, out var script)) continue;
+
+            var path = await CacheRemoteFileAsync(productId, script, MaxScriptBytes, "script", cancellationToken)
+                .ConfigureAwait(false);
+            if (path is null) continue;
+
+            var source = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
+            if (RazerMappingBundleParser.FindImageModule(source, module.ModuleId) is { } chunkImage)
+                return chunkImage;
+        }
+
+        return null;
     }
 
     private static (double Saturated, double Brightness) ScoreProductImage(byte[] bgra)

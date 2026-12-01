@@ -57,19 +57,35 @@ public sealed partial class RazerMappingAssetService
 
     public static RazerMappingAssetService Shared { get; } = new();
 
-    public Task<RazerMappingVisual> GetAsync(
+    public async Task<RazerMappingVisual> GetAsync(
         ushort productId,
         RazerMappingDeviceKind kind,
         int editionId = 0,
         CancellationToken cancellationToken = default)
     {
-        if (productId == 0) return Task.FromResult(RazerMappingVisual.Empty);
+        if (productId == 0) return RazerMappingVisual.Empty;
+        var cacheKey = (productId, kind, editionId);
         var lazy = _cache.GetOrAdd(
-            (productId, kind, editionId),
+            cacheKey,
             key => new Lazy<Task<RazerMappingVisual>>(
                 () => LoadAsync(key.ProductId, key.Kind, key.EditionId),
                 LazyThreadSafetyMode.ExecutionAndPublication));
-        return lazy.Value.WaitAsync(cancellationToken);
+        try
+        {
+            var visual = await lazy.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
+            if (!visual.HasVisual)
+            {
+                _cache.TryRemove(new(cacheKey, lazy));
+            }
+
+            return visual;
+        }
+        catch
+        {
+            // A canceled caller must not evict another caller's in-flight load.
+            if (lazy.Value.IsFaulted || lazy.Value.IsCanceled) _cache.TryRemove(new(cacheKey, lazy));
+            throw;
+        }
     }
 
     private async Task<RazerMappingVisual> LoadAsync(ushort productId, RazerMappingDeviceKind kind, int editionId)
@@ -121,7 +137,7 @@ public sealed partial class RazerMappingAssetService
 
         var keyboard = await LoadKeyboardAsync(assetProductId, CancellationToken.None).ConfigureAwait(false);
         return keyboard is null
-            ? RazerMappingVisual.Empty
+            ? new RazerMappingVisual(null, null, $"mapping-assets-unavailable pid=0x{productId:X4}")
             : new RazerMappingVisual(null, keyboard, null);
     }
 
@@ -148,15 +164,12 @@ public sealed partial class RazerMappingAssetService
                 var script = await File.ReadAllTextAsync(scriptPath, cancellationToken).ConfigureAwait(false);
                 bundle = RazerMappingBundleParser.Parse(script);
                 if (bundle is null || !IsExpectedBundle(productId, bundle)) return null;
-                var editionImage = bundle.EditionImages.TryGetValue(editionId, out var exact)
-                    ? exact
-                    : bundle.EditionImages.TryGetValue(0, out var standard)
-                        ? standard
-                        : null;
+                var editionImage = await LoadEditionImageAsync(
+                    productId, editionId, bundle, manifest, cancellationToken).ConfigureAwait(false);
                 bundle = bundle with
                 {
-                    Image3x = editionImage ?? await SelectProductImageAsync(
-                        productId, manifest.Images3x, cancellationToken).ConfigureAwait(false),
+                    Image3x = await SelectProductImageAsync(
+                        productId, manifest.Images3x, cancellationToken, editionImage).ConfigureAwait(false),
                 };
                 if (bundle.Image3x is { Length: > 0 } image)
                 {

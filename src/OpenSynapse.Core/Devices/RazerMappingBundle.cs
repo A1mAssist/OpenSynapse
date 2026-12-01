@@ -21,6 +21,9 @@ public sealed record RazerMappingBundle(
     public IReadOnlyDictionary<int, string> EditionImages { get; init; } =
         new Dictionary<int, string>();
 
+    public IReadOnlyDictionary<int, (int ModuleId, int ChunkId)> EditionImageChunks { get; init; } =
+        new Dictionary<int, (int ModuleId, int ChunkId)>();
+
     public IReadOnlyDictionary<byte, string> ButtonNamesById { get; init; } =
         new Dictionary<byte, string>();
 }
@@ -107,7 +110,7 @@ public static partial class RazerMappingBundleParser
         RegexOptions.CultureInvariant);
 
     private static readonly Regex EditionModuleRegex = new(
-        "\"\\.?/?\\d+_(?<edition>\\d+)/img_prods/prd-3x\\.png\":(?<id>\\d+)",
+        "\"\\.?/?\\d+_(?<edition>\\d+)/img_prods/prd-3x\\.png\":(?:\\[(?<id>\\d+),\\d+,(?<chunk>\\d+)\\]|(?<id>\\d+))",
         RegexOptions.CultureInvariant);
 
     public static RazerMappingBundle Parse(string mainJs, string? image3xUrl = null)
@@ -191,6 +194,7 @@ public static partial class RazerMappingBundleParser
         {
             DeviceName = deviceName,
             EditionImages = editionImages,
+            EditionImageChunks = ParseEditionImageChunks(mainJs),
             ButtonNamesById = BuildButtonNames(namedButtons, explicitButtonIds),
         };
     }
@@ -223,6 +227,35 @@ public static partial class RazerMappingBundleParser
         }
 
         return images;
+    }
+
+    private static IReadOnlyDictionary<int, (int ModuleId, int ChunkId)> ParseEditionImageChunks(string mainJs)
+    {
+        var chunks = new Dictionary<int, (int ModuleId, int ChunkId)>();
+        foreach (Match match in EditionModuleRegex.Matches(mainJs))
+        {
+            if (int.TryParse(match.Groups["edition"].Value, out var edition) &&
+                int.TryParse(match.Groups["id"].Value, out var module) &&
+                int.TryParse(match.Groups["chunk"].Value, out var chunk))
+            {
+                chunks[edition] = (module, chunk);
+            }
+        }
+
+        return chunks;
+    }
+
+    public static string? FindImageModule(string script, int moduleId)
+    {
+        foreach (Match match in PrdModuleRegex.Matches(script))
+        {
+            if (int.TryParse(match.Groups["id"].Value, out var id) && id == moduleId)
+            {
+                return match.Groups["file"].Value;
+            }
+        }
+
+        return null;
     }
 
     public static string? FindMainJs(string assetManifestJson)
