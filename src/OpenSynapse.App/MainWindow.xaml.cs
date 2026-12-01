@@ -450,11 +450,6 @@ public sealed partial class MainWindow : Window
         {
             return;
         }
-        // Build the device controls behind the launch overlay, not during the first navigation click.
-        if (AppWindow.IsVisible && _viewModel.ConnectedDevices.Count > 0)
-        {
-            _ = DevicesPage;
-        }
         SetLaunchProgress(3, 100);
         if (HasSeenIntroduction)
         {

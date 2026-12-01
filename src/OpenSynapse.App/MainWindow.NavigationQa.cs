@@ -3,7 +3,13 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using OpenSynapse.App.ViewModels;
+using OpenSynapse.Core.Devices;
+using OpenSynapse.Core.Profiles;
+using OpenSynapse.Core.Sensors;
 using OpenSynapse.Core.Storage;
+using OpenSynapse.Windows.Devices;
+using System.Reflection;
 
 namespace OpenSynapse.App;
 
@@ -13,10 +19,16 @@ public partial class App
 
     private bool TryLaunchNavigationPaneQa()
     {
-        if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_NAVIGATION_QA") is not ("1" or "startup" or "preexpanded")) return false;
+        var mode = Environment.GetEnvironmentVariable("OPENSSYNAPSE_NAVIGATION_QA");
+        if (mode is not ("1" or "startup" or "preexpanded" or "empty")) return false;
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENSSYNAPSE_UI_TEST_INSTANCE")))
             throw new InvalidOperationException("Navigation QA requires an isolated data instance.");
-        _navigationPaneQaWindow = new MainWindow(AppBehaviorSettings.Load());
+        var model = mode == "empty" ? new MainViewModel(
+            DispatchProxy.Create<IDeviceDiscovery, ProfileSwitchQaNoIo>(),
+            DispatchProxy.Create<IRazerDeviceTelemetryReader, ProfileSwitchQaNoIo>(),
+            DispatchProxy.Create<IPerformanceMonitor, ProfileSwitchQaNoIo>(),
+            profileStore: new ProfileStore(), macroInputSink: new KeypadQaSink()) : null;
+        _navigationPaneQaWindow = new MainWindow(AppBehaviorSettings.Load(), model);
         _navigationPaneQaWindow.Activate();
         return true;
     }
@@ -24,12 +36,12 @@ public partial class App
 
 public sealed partial class MainWindow
 {
-    // Load the production shell and resize handlers without discovery, hooks or hardware services.
-    internal MainWindow(AppBehaviorSettings settings)
+    // Load the production shell without starting discovery or hardware writes.
+    internal MainWindow(AppBehaviorSettings settings, MainViewModel? emptyModel = null)
     {
         var mode = Environment.GetEnvironmentVariable("OPENSSYNAPSE_NAVIGATION_QA");
         var startup = mode is "startup" or "preexpanded";
-        _viewModel = null!;
+        _viewModel = emptyModel!;
         _behaviorSettings = settings;
         _dispatcherQueue = DispatcherQueue.GetForCurrentThread()
             ?? throw new InvalidOperationException("Navigation QA requires a UI dispatcher.");
@@ -42,6 +54,65 @@ public sealed partial class MainWindow
         LaunchVeil.Visibility = LaunchBackdrop.Visibility = LaunchContent.Visibility = Visibility.Collapsed;
         TitleBarLogo.Opacity = TitleBarTitleText.Opacity = TitleBarSubtitleText.Opacity = 1;
         RootNavigationView.IsPaneOpen = true;
+        if (emptyModel is not null)
+        {
+            RootNavigationView.DataContext = _viewModel;
+            _syncingDeviceNavigation = false;
+            InitializePageHost();
+            RefreshDeviceNavigation();
+            _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+            Localized.RefreshTree(RootLayout);
+            var checks = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom };
+            Grid.SetRow(checks, 1);
+            RootLayout.Children.Add(checks);
+            var result = new TextBlock { Text = "READY", VerticalAlignment = VerticalAlignment.Center };
+            AutomationProperties.SetAutomationId(result, "EmptyDeviceQaResult");
+            checks.Children.Add(result);
+            void AddCheck(string id, Action action)
+            {
+                var button = new Button { Content = id };
+                AutomationProperties.SetAutomationId(button, id);
+                button.Click += (_, _) =>
+                {
+                    try { action(); result.Text = "PASS " + id; }
+                    catch (Exception error) { result.Text = "FAIL " + error.Message; }
+                };
+                checks.Children.Add(button);
+            }
+            void SetDevices(bool connected)
+            {
+                var definition = RazerHidDeviceCatalog.BuiltIn.Find(0x1532, 0x00C5)!;
+                var row = new RazerHidDeviceRowViewModel(new(definition, "qa-navigation", "qa-navigation",
+                    RazerHidEndpointState.RecognizedButUnresolved, RazerHidDeviceService.GetCapabilities(definition),
+                    RazerHidDeviceService.GetLightingZoneCapabilities(definition), null));
+                typeof(MainViewModel).GetField("_connectedDevicesCache", BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .SetValue(_viewModel, connected ? new[] { new ConnectedDeviceRowViewModel(row) } : []);
+                RefreshDeviceNavigation();
+            }
+            AddCheck("ConnectDevice", () => SetDevices(true));
+            AddCheck("DisconnectDevices", () => SetDevices(false));
+            AddCheck("CheckDeviceNavigation", () =>
+            {
+                var empty = DevicesNavigationItem.MenuItems.Count == 0;
+                if (_currentPage != "devices" || DevicesNavigationItem.SelectsOnInvoked != empty ||
+                    _devicesPage?.IsEnabled != true ||
+                    (empty ? _devicesPage.CurrentDeviceRoute().Length != 0 ||
+                        !ReferenceEquals(RootNavigationView.SelectedItem, DevicesNavigationItem)
+                        : _devicesPage.CurrentDeviceRoute() != "razer-hid" ||
+                          !ReferenceEquals(RootNavigationView.SelectedItem, DevicesNavigationItem.MenuItems[0])))
+                    throw new InvalidOperationException("Navigation did not settle on the expected device state.");
+            });
+            RootLayout.Loaded += (_, _) => AppWindow.Resize(new global::Windows.Graphics.SizeInt32(1280, 850));
+            Closed += async (_, _) =>
+            {
+                _lifetime.Cancel();
+                _devicesPage?.Shutdown();
+                await _viewModel.DisposeAsync();
+                _lifetime.Dispose();
+            };
+            return;
+        }
         if (mode == "preexpanded") DevicesNavigationItem.IsExpanded = true;
         void PopulateDevices()
         {

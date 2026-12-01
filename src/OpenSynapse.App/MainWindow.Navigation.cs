@@ -254,10 +254,15 @@ public sealed partial class MainWindow
         }
         if (page == "devices")
         {
-            DevicesNavigationItem.IsExpanded = true;
+            DevicesNavigationItem.IsExpanded = DevicesNavigationItem.MenuItems.Count > 0;
             var target = device ?? DefaultNavigationDevice();
             if (target is not null) _ = SelectDeviceNavigationAsync(target.Source);
             var devices = DevicesPage;
+            if (target is null)
+            {
+                devices.SelectDevice("none");
+                devices.SetDeviceHeader(null);
+            }
             devices.RefreshAdvancedFeaturesVisibility();
             if (devices.IsBladePanelVisible)
             {
@@ -297,6 +302,7 @@ public sealed partial class MainWindow
     // Select a child after the native toggle, without reopening a group the user just collapsed.
     private void NavigationItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
     {
+        if (_syncingDeviceNavigation) return;
         if (ReferenceEquals(args.InvokedItemContainer, HelpNavigationItem) &&
             IsPageCurrent("help"))
         {
@@ -304,13 +310,14 @@ public sealed partial class MainWindow
             return;
         }
 
-        if (!ReferenceEquals(args.InvokedItemContainer, DevicesNavigationItem)) return;
+        if (!ReferenceEquals(args.InvokedItemContainer, DevicesNavigationItem) ||
+            DevicesNavigationItem.SelectsOnInvoked) return;
         _dispatcherQueue.TryEnqueue(() =>
         {
             if (_lifetime.IsCancellationRequested) return;
-            if (DevicesNavigationItem.MenuItems.Count > 0 && !DevicesNavigationItem.IsExpanded) return;
-            RootNavigationView.SelectedItem = DevicesNavigationItem.MenuItems
-                .OfType<NavigationViewItem>().FirstOrDefault() ?? DevicesNavigationItem;
+            if (!DevicesNavigationItem.IsExpanded) return;
+            if (DevicesNavigationItem.MenuItems.OfType<NavigationViewItem>().FirstOrDefault() is { } first)
+                RootNavigationView.SelectedItem = first;
         });
     }
 

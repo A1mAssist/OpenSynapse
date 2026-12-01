@@ -113,6 +113,9 @@ public sealed partial class MainWindow
 
     private void SetDeviceNavigationItems(IReadOnlyList<NavigationViewItem> items)
     {
+        // An empty group is a page. WinUI rejects selecting a non-selectable item
+        // and raises ItemInvoked again, which would keep our queued selection alive.
+        DevicesNavigationItem.SelectsOnInvoked = items.Count == 0;
         // Keep existing containers when discovery only refreshes the row snapshots.
         if (DevicesNavigationItem.MenuItems.SequenceEqual(items)) return;
         var expanded = DevicesNavigationItem.IsExpanded;
