@@ -106,7 +106,7 @@ public sealed partial class RazerHidDeviceService
                 await ExecuteAsync(connection,
                     RazerHidMappingProtocol.GetMultiKeyAssignment(profileId, buttonId, mode),
                     cancellationToken).ConfigureAwait(false),
-                buttonId);
+                buttonId, mode);
         }
 
         if (UsesAnalogKeyAssignments(connection))
@@ -119,8 +119,20 @@ public sealed partial class RazerHidDeviceService
         var request = UsesKeyAssignments(connection)
             ? RazerHidMappingProtocol.GetKeyAssignment(profileId, buttonId, mode)
             : RazerHidMappingProtocol.GetAssignment(profileId, buttonId, mode);
-        return RazerHidMappingProtocol.ParseAssignment(
-            await ExecuteAsync(connection, request, cancellationToken).ConfigureAwait(false));
+        var response = await ExecuteAsync(connection, request, cancellationToken).ConfigureAwait(false);
+        var assignment = RazerHidMappingProtocol.ParseAssignment(response);
+        if (connection.Definition.Category == DeviceCategory.Mouse &&
+            (assignment.ButtonId != buttonId || assignment.Mode != mode))
+        {
+            WriteDiagnostic(connection.Definition.ProductId,
+                $"mapping.assignment echo differs: profile=0x{profileId:X2}, " +
+                $"requested button=0x{buttonId:X2} layer={mode}, " +
+                $"returned button=0x{assignment.ButtonId:X2} layer={assignment.Mode}; " +
+                $"payload={Convert.ToHexString(response.AsSpan(RazerFeatureReport.ArgumentsOffset, response[6]))}");
+            // Synapse keys mouse assignments by the request; firmware need not echo the button and layer.
+            assignment = assignment with { ButtonId = buttonId, Mode = mode };
+        }
+        return assignment;
     }
 
     // Keyboards act on the key table; the button table accepts writes but never
@@ -314,7 +326,8 @@ public sealed partial class RazerHidDeviceService
                     {
                         if (useMulti)
                         {
-                            _ = RazerHidMappingProtocol.ParseMultiKeyAssignment(response, keyId);
+                            _ = RazerHidMappingProtocol.ParseMultiKeyAssignment(
+                                response, keyId, RazerHidMappingProtocol.NormalMode);
                         }
                         else if (analog)
                         {

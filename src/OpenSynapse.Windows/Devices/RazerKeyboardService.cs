@@ -562,13 +562,14 @@ public sealed partial class RazerKeyboardService
             ? RazerHidMappingProtocol.GetMultiKeyAssignment(profile, buttonId, mode)
             : RazerHidMappingProtocol.GetKeyAssignment(profile, buttonId, mode);
         var response = await QueryPreparedAsync(request.Report, request.BuilderName, cancellationToken).ConfigureAwait(false);
-        var arguments = RazerHidStandardProtocol.Arguments(response, 5);
-        if (arguments[0] != profile || arguments[1] != buttonId || arguments[2] != mode ||
-            arguments[4] > 5 || arguments.Length < 5 + arguments[4])
-            throw new InvalidDataException("The keyboard key assignment has an invalid selector or data size.");
-        return UsesMultiKeyTable
-            ? RazerHidMappingProtocol.ParseMultiKeyAssignment(response, buttonId)
+        if (RazerHidStandardProtocol.Arguments(response, 1)[0] != profile)
+            throw new InvalidDataException("The keyboard key assignment does not match the requested profile.");
+        var assignment = UsesMultiKeyTable
+            ? RazerHidMappingProtocol.ParseMultiKeyAssignment(response, buttonId, mode)
             : RazerHidMappingProtocol.ParseAssignment(response);
+        if (assignment.ButtonId != buttonId || assignment.Mode != mode)
+            throw new InvalidDataException("The keyboard key assignment does not match the requested key and layer.");
+        return assignment;
     }
 
     // These analogV3 bundles read 02:9E but keep analogKeyboard=false for 02:0D writes.

@@ -153,13 +153,13 @@ public static class ViperObmProtocol
                 $"Viper OBM mapping response length is not the Product 184 fixed length 0x0A: 0x{response[6]:X2}.");
         }
         var offset = RazerFeatureReport.ArgumentsOffset;
-        if (response[offset] != profileId || response[offset + 1] != buttonId)
+        if (response[offset] != profileId)
         {
-            throw new InvalidOperationException("Viper OBM mapping response does not match the requested profile or button.");
+            throw new InvalidOperationException("Viper OBM mapping response does not match the requested profile.");
         }
 
         // Product 184 returns 1 in the mode byte even for a Normal request.
-        // Synapse likewise assigns the result by request context instead of this echo.
+        // Synapse assigns both button and layer by request context instead of their echoes.
 
         var function = (ViperObmFunctionId)response[offset + 3];
         // Synapse keeps the raw id and never rejects a binding type it does not know;

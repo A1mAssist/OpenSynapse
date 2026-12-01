@@ -5123,4 +5123,5 @@
   <data name="MacroExecutionManagedHint.Text" xml:space="preserve"><value>트리거와 재생 방식은 매크로 페이지에서 설정하세요.</value></data>
   <data name="ProfileRuleApplyLighting" xml:space="preserve"><value>이 프로필의 조명 적용</value></data>
   <data name="AboutStarOnGitHub.Text" xml:space="preserve"><value>GitHub에서 Star를 눌러 주세요</value></data>
+  <data name="MouseHostMappingUnavailable" xml:space="preserve"><value>{0}의 호스트 버튼 매핑을 사용할 수 없어 온보드 매핑을 유지합니다. 원인: {1}</value></data>
 </root>

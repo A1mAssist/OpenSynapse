@@ -10660,4 +10660,5 @@
   <data name="MacroExecutionManagedHint.Text" xml:space="preserve"><value>Настройте запуск и воспроизведение на странице макросов.</value></data>
   <data name="ProfileRuleApplyLighting" xml:space="preserve"><value>Применять подсветку этого профиля</value></data>
   <data name="AboutStarOnGitHub.Text" xml:space="preserve"><value>Поставьте нам Star на GitHub</value></data>
+  <data name="MouseHostMappingUnavailable" xml:space="preserve"><value>Программное назначение кнопок для {0} недоступно; встроенные назначения остаются активными. Причина: {1}</value></data>
 </root>

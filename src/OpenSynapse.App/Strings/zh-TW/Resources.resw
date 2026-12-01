@@ -5564,4 +5564,5 @@
   <data name="MacroExecutionManagedHint.Text" xml:space="preserve"><value>觸發與執行方式請在巨集頁面設定。</value></data>
   <data name="ProfileRuleApplyLighting" xml:space="preserve"><value>套用這套設定的燈效</value></data>
   <data name="AboutStarOnGitHub.Text" xml:space="preserve"><value>為我們點亮 Star</value></data>
+  <data name="MouseHostMappingUnavailable" xml:space="preserve"><value>{0} 的主機按鍵映射未啟用，內建映射仍然生效。原因：{1}</value></data>
 </root>

@@ -5144,4 +5144,5 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="LightingStudioZoomInButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Vergrößern</value></data>
   <data name="LightingStudioRotateDeviceButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Um 90° drehen</value></data>
   <data name="AboutStarOnGitHub.Text" xml:space="preserve"><value>Gib uns einen Star auf GitHub</value></data>
+  <data name="MouseHostMappingUnavailable" xml:space="preserve"><value>Die Host-Tastenzuordnung für {0} ist nicht verfügbar; die Onboard-Zuordnung bleibt aktiv. Grund: {1}</value></data>
 </root>

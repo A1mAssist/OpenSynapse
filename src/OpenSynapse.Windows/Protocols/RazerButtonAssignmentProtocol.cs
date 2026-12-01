@@ -150,6 +150,8 @@ public static class RazerButtonAssignmentProtocol
         var data = RazerHidStandardProtocol.Arguments(response, minimumLength);
 
         // The middleware reports dataSize separately and still reads all five fixed slots.
+        if (data[sizeIndex] > 5)
+            throw new InvalidDataException("The button assignment data size exceeds its five-byte slot.");
         var values = new byte[5];
         for (var index = 0; index < values.Length; index++)
         {

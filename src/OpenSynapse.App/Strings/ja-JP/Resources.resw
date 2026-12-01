@@ -5144,4 +5144,5 @@
   <data name="LightingStudioZoomInButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>ズームイン</value></data>
   <data name="LightingStudioRotateDeviceButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>90° 回転</value></data>
   <data name="AboutStarOnGitHub.Text" xml:space="preserve"><value>GitHub で Star をお願いします</value></data>
+  <data name="MouseHostMappingUnavailable" xml:space="preserve"><value>{0} のホスト側ボタン割り当てを有効にできません。オンボードの割り当ては有効です。理由：{1}</value></data>
 </root>

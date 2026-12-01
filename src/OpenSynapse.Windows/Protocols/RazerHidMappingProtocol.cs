@@ -259,7 +259,11 @@ internal static class RazerHidMappingProtocol
     internal static RazerHidButtonAssignment ParseAssignment(ReadOnlySpan<byte> response)
     {
         var arguments = RazerHidStandardProtocol.Arguments(response, 5);
-        var size = Math.Min((int)arguments[4], 5);
+        var size = arguments[4];
+        if (size > 5 || arguments.Length < 5 + size)
+        {
+            throw new InvalidDataException("RazerHid returned an invalid button assignment data length.");
+        }
         return new RazerHidButtonAssignment(
             arguments[1],
             arguments[2],
@@ -270,18 +274,21 @@ internal static class RazerHidMappingProtocol
     /// <summary>The reply is [classId, keyId, mode, functionId, dataSize, data[5]] per key.</summary>
     internal static RazerHidButtonAssignment ParseMultiKeyAssignment(
         ReadOnlySpan<byte> response,
-        byte keyId)
+        byte keyId,
+        byte mode)
     {
         var arguments = RazerHidStandardProtocol.Arguments(response, 10);
         for (var offset = 1; offset + MultiKeyAssignmentStride <= arguments.Length;
              offset += MultiKeyAssignmentStride)
         {
-            if (arguments[offset] != keyId)
+            if (arguments[offset] != keyId || arguments[offset + 1] != mode)
             {
                 continue;
             }
 
-            var size = Math.Min((int)arguments[offset + 3], 5);
+            var size = arguments[offset + 3];
+            if (size > 5)
+                throw new InvalidDataException("RazerHid returned an invalid key assignment data length.");
             return new RazerHidButtonAssignment(
                 arguments[offset],
                 arguments[offset + 1],
@@ -290,13 +297,15 @@ internal static class RazerHidMappingProtocol
         }
 
         throw new InvalidDataException(
-            $"RazerHid did not return key 0x{keyId:X2} in the multi-key assignment table.");
+            $"RazerHid did not return key 0x{keyId:X2} layer {mode} in the multi-key assignment table.");
     }
 
     internal static RazerHidButtonAssignment ParseAnalogAssignment(ReadOnlySpan<byte> response)
     {
         var arguments = RazerHidStandardProtocol.Arguments(response, 7);
-        var size = Math.Min((int)arguments[6], 5);
+        var size = arguments[6];
+        if (size > 5 || arguments.Length < 7 + size)
+            throw new InvalidDataException("RazerHid returned an invalid analog key assignment data length.");
         return new RazerHidButtonAssignment(
             arguments[1],
             arguments[2],

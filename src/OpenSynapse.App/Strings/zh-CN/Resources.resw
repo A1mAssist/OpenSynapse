@@ -6528,4 +6528,5 @@
   <data name="LightingStudioZoomInButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>放大</value></data>
   <data name="LightingStudioRotateDeviceButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>旋转 90°</value></data>
   <data name="AboutStarOnGitHub.Text" xml:space="preserve"><value>为我们点亮 Star</value></data>
+  <data name="MouseHostMappingUnavailable" xml:space="preserve"><value>{0} 的主机按键映射未启用，板载映射保持生效。原因：{1}</value></data>
 </root>

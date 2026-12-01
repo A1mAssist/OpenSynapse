@@ -473,25 +473,25 @@ public static partial class RazerBleProtocol30
 
     public static RazerBleButtonAssignment ReadButtonAssignment(RazerBleResponse response, byte mode)
     {
+        if (mode > 1) throw new ArgumentOutOfRangeException(nameof(mode));
+        if (!response.IsSuccess || response.CommandClass != 0x08 || response.CommandId != 0x84)
+            throw new InvalidOperationException("The BLE reply does not match the mouse mapping command.");
         var data = response.Payload;
-        if (data.Count < 3)
+        if (data.Count < 5 + mode)
         {
             throw new InvalidOperationException(
-                $"Protocol 30 mapping reply carried {data.Count} bytes, expected at least 3.");
+                $"Protocol 30 mapping reply carried {data.Count} bytes, expected at least {5 + mode}.");
         }
 
-        var functionId = mode == 1 && data.Count > 3 ? data[3] : data[2];
-        var size = mode switch
+        var functionId = data[2 + mode];
+        var size = data[4 + mode];
+        var start = 6 + mode;
+        if (size > 5 || size > 0 && data.Count <= start + (size - 1) * 2)
+            throw new InvalidOperationException("The BLE mouse mapping has truncated or oversized function data.");
+        var values = new byte[size];
+        for (var index = 0; index < size; index++)
         {
-            0 when data.Count > 4 => data[4],
-            1 when data.Count > 5 => data[5],
-            _ => (byte)0,
-        };
-        var start = mode == 1 ? 7 : 6;
-        var values = new List<byte>(Math.Min((int)size, 5));
-        for (var index = start; index < data.Count && values.Count < Math.Min((int)size, 5); index += 2)
-        {
-            values.Add(data[index]);
+            values[index] = data[start + index * 2];
         }
 
         return new RazerBleButtonAssignment(data[0], mode, functionId, values);
@@ -505,6 +505,7 @@ public static partial class RazerBleProtocol30
         byte functionId,
         ReadOnlySpan<byte> data)
     {
+        if (mode > 1) throw new ArgumentOutOfRangeException(nameof(mode));
         if (data.Length > 5)
         {
             throw new ArgumentOutOfRangeException(nameof(data), "Protocol 30 button assignments carry at most 5 data bytes.");

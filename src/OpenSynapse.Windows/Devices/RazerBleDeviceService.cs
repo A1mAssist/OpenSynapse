@@ -196,7 +196,14 @@ public sealed partial class RazerBleDeviceService : IDisposable
         EnsureSuccess(response, "get button assignment");
         var assignment = RazerBleProtocol30.ReadButtonAssignment(response, mode);
         if (assignment.ButtonId != buttonId)
-            throw new InvalidOperationException($"The BLE mapping reply belongs to button {assignment.ButtonId}, not {buttonId}.");
+        {
+            _diagnostic?.Invoke(
+                $"ble mapping.assignment echo differs: profile=0x{MappingProfileId:X2}, " +
+                $"requested button=0x{buttonId:X2} layer={mode}, returned button=0x{assignment.ButtonId:X2}; " +
+                $"payload={Convert.ToHexString(response.Payload.Take(16).ToArray())}");
+            // Synapse associates mouse assignments with the requested button.
+            assignment = assignment with { ButtonId = buttonId };
+        }
         return assignment;
     }
 
