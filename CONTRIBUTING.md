@@ -32,7 +32,7 @@ Do not commit:
 - Ghidra projects, extracted proprietary application files, reverse-engineering workspaces, or unreviewed protocol captures;
 - API tokens, passwords, private keys, signing certificates, `.env` files, device paths, usernames, or absolute paths tied to one workstation;
 - Razer binaries, drivers, firmware, or other proprietary files. These are external runtime prerequisites for some Blade Fn features, but users must install them from Razer or the device support package; they are not checked into or redistributed by this repository.
-- repository-local build or release automation under `scripts/`; keep such scripts outside the repository.
+- local-only build or release automation under `scripts/`. The signed-build workflow requires `patch-msi-service.ps1` and its `close-msi-app.ps1` dependency in Git; keep other scripts outside the repository.
 - new user-visible strings hard-coded in C# or XAML. Add a stable English PascalCase key to both locale resource files and use `AppStrings.Text`, `AppStrings.Texts`, or `AppStrings.FormatText`; XAML fallback text is allowed only with `Localized.Uid`. Do not add new `AppStrings.Get("中文文案")` calls.
 
 Release binaries belong on GitHub Releases, not in Git history.

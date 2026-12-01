@@ -42,7 +42,9 @@ artifacts/codex-*/
 dist/
 Product710_Driver.zip
 src/OpenSynapse.App/artifacts/
-/scripts/
+/scripts/*
+!/scripts/patch-msi-service.ps1
+!/scripts/close-msi-app.ps1
 
 # Local reference archive (kept locally, not published)
 /archive/
