@@ -11,7 +11,7 @@ internal enum RazerFilterBindStatus
     Failed,
 }
 
-internal sealed record RazerFilterBindResult(RazerFilterBindStatus Status, string? Error)
+internal sealed record RazerFilterBindResult(RazerFilterBindStatus Status, string? Error, bool RequiresRestart = false)
 {
     internal bool Applied => Status == RazerFilterBindStatus.Applied;
 }
@@ -139,16 +139,12 @@ internal static partial class RazerFilterInfBinder
     }
 
     /// <summary>
-    /// A lower-filter INF writes LowerFilters during a device install. Its
-    /// service can already be running while the present node still has no
-    /// filter, which means Windows queued the value and only a restart (or a
-    /// replug) applies it.
+    /// Installed files alone do not prove a reboot is pending; require device status.
     /// </summary>
     internal static bool IsLowerFilterPendingRestart(IReadOnlyList<ushort> productIds)
     {
         ArgumentNullException.ThrowIfNull(productIds);
-        return productIds.Any(productId =>
-            HasLowerFilterInf(productId) && IsServiceInstalled(productId));
+        return FindInstances(productIds).Any(WindowsHidDiscovery.RequiresDeviceRestart);
     }
 
     internal static bool HasLowerFilterInf(ushort productId, string? infDirectory = null) =>
@@ -166,13 +162,6 @@ internal static partial class RazerFilterInfBinder
         {
             return false;
         }
-    }
-
-    private static bool IsServiceInstalled(ushort productId)
-    {
-        using var key = Registry.LocalMachine.OpenSubKey(
-            $@"SYSTEM\CurrentControlSet\Services\RzDev_{productId:X4}");
-        return key is not null;
     }
 
     internal static async Task<RazerFilterBindResult> ApplyAsync(
@@ -206,9 +195,11 @@ internal static partial class RazerFilterInfBinder
             }
 
             await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-            return process.ExitCode is 0 or 3010 or 1641
-                ? new(RazerFilterBindStatus.Applied, null)
-                : new(RazerFilterBindStatus.Failed, $"pnputil returned {process.ExitCode}.");
+            // The command aggregates failures (bit 0) and restart requests (bit 1).
+            return new(
+                process.ExitCode is 0 or 2 ? RazerFilterBindStatus.Applied : RazerFilterBindStatus.Failed,
+                process.ExitCode is 0 or 2 ? null : "One or more driver packages could not be bound.",
+                RequiresRestart: process.ExitCode is 2 or 3);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -241,6 +232,7 @@ internal static partial class RazerFilterInfBinder
             return new(RazerFilterBindStatus.NoStagedInf, null);
         }
 
+        var requiresRestart = false;
         try
         {
             var exitCodes = new List<string>(infs.Length);
@@ -251,6 +243,7 @@ internal static partial class RazerFilterInfBinder
                 // collection, so register the package before binding it.
                 var addCode = await RunPnpUtilAsync(inf, install: false, cancellationToken)
                     .ConfigureAwait(false);
+                requiresRestart |= addCode is 3010 or 1641;
                 if (!RazerDriverInstaller.IsSuccessfulExitCode(addCode))
                 {
                     exitCodes.Add($"{DescribeInf(inf)} returned {addCode}");
@@ -269,13 +262,14 @@ internal static partial class RazerFilterInfBinder
                     exitCode = await RunPnpUtilAsync(inf, install: true, cancellationToken).ConfigureAwait(false);
                 }
                 exitCodes.Add($"{description} returned {exitCode}");
+                requiresRestart |= exitCode is 3010 or 1641;
 
                 succeeded &= RazerDriverInstaller.IsSuccessfulExitCode(exitCode);
             }
 
             return succeeded
-                ? new(RazerFilterBindStatus.Applied, null)
-                : new(RazerFilterBindStatus.Failed, string.Join("; ", exitCodes));
+                ? new(RazerFilterBindStatus.Applied, null, requiresRestart)
+                : new(RazerFilterBindStatus.Failed, string.Join("; ", exitCodes), requiresRestart);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -285,7 +279,7 @@ internal static partial class RazerFilterInfBinder
             exception is Win32Exception or IOException or InvalidOperationException or
                 UnauthorizedAccessException)
         {
-            return new(RazerFilterBindStatus.Failed, exception.Message);
+            return new(RazerFilterBindStatus.Failed, exception.Message, requiresRestart);
         }
     }
 
@@ -553,19 +547,23 @@ internal static partial class RazerFilterInfBinder
         return fileName;
     }
 
-    private static string CommandLine(IReadOnlyList<string> infs)
+    internal static string CommandLine(IReadOnlyList<string> infs)
     {
         const char quote = '"';
         // Every argument is a local INF path: either the Windows INF directory
         // or the verified package cache. No caller-controlled text reaches the
         // command line.
-        // Register first: /install is refused while the inbox driver still owns
-        // the collection, which would otherwise abort the whole && chain.
+        // Register first; a successful 3010 must not skip the remaining INFs.
+        var pnputil = string.Concat(quote, Path.Combine(Environment.SystemDirectory, "pnputil.exe"), quote);
         var register = infs.Select(inf => string.Concat(
-            "pnputil /add-driver ", quote, inf, quote));
+            pnputil, " /add-driver ", quote, inf, quote));
         var bind = infs.Select(inf => string.Concat(
-            "pnputil /add-driver ", quote, inf, quote, " /install"));
-        var command = string.Join(" && ", register.Concat(bind));
-        return string.Concat("/s /c ", quote, command, quote);
+            pnputil, " /add-driver ", quote, inf, quote, " /install"));
+        var steps = register.Concat(bind).Select(command => command +
+            " & set \"rzExit=!errorlevel!\"" +
+            " & (if !rzExit! equ 3010 (set \"rzRestart=1\") else if !rzExit! equ 1641 (set \"rzRestart=1\") else if !rzExit! neq 0 (set \"rzFailed=1\"))");
+        return string.Concat("/d /v:on /s /c ", quote,
+            "set \"rzRestart=0\" & set \"rzFailed=0\" & ", string.Join(" & ", steps),
+            " & set /a \"rzResult=rzFailed+2*rzRestart\" >nul & exit /b !rzResult!", quote);
     }
 }

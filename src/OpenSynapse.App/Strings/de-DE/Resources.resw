@@ -3957,7 +3957,7 @@
   <data name="RazerDriverTitle.Text" xml:space="preserve"><value>Razer-Treiber</value></data>
   <data name="RazerDriverDescription.Text" xml:space="preserve"><value>Installieren Sie den Gerätefiltertreiber von Razer, damit Tastenzuordnung und Makros denselben Injektionspfad auf Treiberebene wie Synapse verwenden.</value></data>
   <data name="RazerDriverInstall.Content" xml:space="preserve"><value>Treiber installieren oder reparieren</value></data>
-  <data name="RazerDriverInstallHint.Text" xml:space="preserve"><value>Die Pakete stammen vom offiziellen CDN von Razer. Der OpenSynapse-Dienst installiert sie im Hintergrund; portable Versionen fordern eine Administratorgenehmigung an. Schließen Sie das Gerät nach der Installation erneut an, oder starten Sie neu.</value></data>
+  <data name="RazerDriverInstallHint.Text" xml:space="preserve"><value>Die Pakete stammen vom offiziellen CDN von Razer. Der OpenSynapse-Dienst installiert sie im Hintergrund; portable Versionen fordern eine Administratorgenehmigung an. Wenn ein Neustart erforderlich ist, speichern Sie Ihre Arbeit und starten Sie den Computer neu.</value></data>
   <data name="RazerDriverChecking" xml:space="preserve"><value>Razer-Treiber werden geprüft…</value></data>
   <data name="RazerDriverAllReady" xml:space="preserve"><value>Jedes angeschlossene Razer-Peripheriegerät verfügt bereits über seinen Filtertreiber.</value></data>
   <data name="RazerDriverMissingCount" xml:space="preserve"><value>Bei {0} Razer-Peripheriegerät(en) fehlt ein Treiber.</value></data>
@@ -3984,7 +3984,12 @@
   <data name="RazerDriverInstallStartFailed" xml:space="preserve"><value>Das Razer-Treiberinstallationsprogramm wurde nicht gestartet.</value></data>
   <data name="RazerDriverNoStagedInf" xml:space="preserve"><value>Der Treiber ist installiert, aber es wurde keine passende Filter-INF gefunden. Starten Sie neu und versuchen Sie es erneut, oder installieren Sie das Paket neu.</value></data>
   <data name="RazerDriverFilterMissing" xml:space="preserve"><value>Das Paket ist installiert, aber der Filtertreiber ist nicht an das Gerät gebunden. Klicken Sie auf „Treiber installieren oder reparieren“, um es erneut zu versuchen.</value></data>
-  <data name="RazerDriverRestartRequired" xml:space="preserve"><value>Der Filtertreiber ist eingereiht und wird nach einem Neustart von Windows wirksam (oder wenn das Gerät erneut angeschlossen wird).</value></data>
+  <data name="RazerDriverRestartRequired" xml:space="preserve"><value>Treiberänderungen werden nach einem Neustart des Computers wirksam.</value></data>
+  <data name="RazerDriverRestartNotice.Title" xml:space="preserve"><value>Treiberänderungen erfordern einen Neustart</value></data>
+  <data name="RazerDriverRestartNotice.Message" xml:space="preserve"><value>Speichern Sie Ihre Arbeit und starten Sie den Computer neu, damit die Treiber geladen werden. Eine erneute Installation vor dem Neustart ist nicht nötig.</value></data>
+  <data name="RazerHidDriverRestartPending" xml:space="preserve"><value>Der Treiber wartet auf einen Neustart. Die Gerätesteuerung ist vorübergehend nicht verfügbar. Speichern Sie Ihre Arbeit und starten Sie den Computer neu.</value></data>
+  <data name="RazerHidControlAccessFailed" xml:space="preserve"><value>Auf die Steuerschnittstelle des Geräts kann nicht zugegriffen werden. Verbinden Sie das Gerät erneut und versuchen Sie es noch einmal. Falls Sie gerade einen Treiber installiert haben, starten Sie den Computer neu.</value></data>
+  <data name="RazerHidControlUnresolved" xml:space="preserve"><value>Das Gerät wurde erkannt, aber der Steuerkanal ist noch nicht bereit. Verbinden Sie das Gerät erneut und versuchen Sie es noch einmal.</value></data>
   <data name="RazerDriverRestartSummary" xml:space="preserve"><value>Starten Sie Windows neu, um die Installation des Razer-Treibers abzuschließen.</value></data>
   <data name="RazerDriverEndpointPending" xml:space="preserve"><value>Der Filtertreiber ist gebunden, aber das Gerät ist nicht bereit. Klicken Sie auf „Treiber installieren oder reparieren“, um es erneut zu versuchen; schließen Sie das Gerät nur erneut an, wenn dies nicht hilft.</value></data>
   <data name="RazerDriverInstallUncertain" xml:space="preserve"><value>Die Treiberinstallation wurde übermittelt, aber der Dienst hat kein Ergebnis zurückgegeben. Warten Sie eine Minute und aktualisieren Sie; installieren Sie nicht erneut.</value></data>

@@ -3957,7 +3957,7 @@
   <data name="RazerDriverTitle.Text" xml:space="preserve"><value>Razer 드라이버</value></data>
   <data name="RazerDriverDescription.Text" xml:space="preserve"><value>버튼 매핑과 매크로가 Synapse와 동일한 드라이버 수준 주입 경로를 사용하도록 Razer 장치 필터 드라이버를 설치합니다.</value></data>
   <data name="RazerDriverInstall.Content" xml:space="preserve"><value>드라이버 설치 또는 복구</value></data>
-  <data name="RazerDriverInstallHint.Text" xml:space="preserve"><value>패키지는 Razer 공식 CDN에서 제공됩니다. OpenSynapse 서비스가 자동으로 설치하며 휴대용 빌드는 관리자 승인을 요청합니다. 설치 후 장치를 다시 연결하거나 다시 시작하세요.</value></data>
+  <data name="RazerDriverInstallHint.Text" xml:space="preserve"><value>패키지는 Razer 공식 CDN에서 제공됩니다. OpenSynapse 서비스가 자동으로 설치하며 휴대용 빌드는 관리자 승인을 요청합니다. 다시 시작이 필요하다는 안내가 표시되면 작업을 저장하고 컴퓨터를 다시 시작하세요.</value></data>
   <data name="RazerDriverChecking" xml:space="preserve"><value>Razer 드라이버 확인 중…</value></data>
   <data name="RazerDriverAllReady" xml:space="preserve"><value>연결된 모든 Razer 주변 장치에 이미 필터 드라이버가 있습니다.</value></data>
   <data name="RazerDriverMissingCount" xml:space="preserve"><value>Razer 주변 장치 {0}개에 드라이버가 없습니다.</value></data>
@@ -3984,7 +3984,12 @@
   <data name="RazerDriverInstallStartFailed" xml:space="preserve"><value>Razer 드라이버 설치 프로그램이 시작되지 않았습니다.</value></data>
   <data name="RazerDriverNoStagedInf" xml:space="preserve"><value>드라이버는 설치되었지만 일치하는 필터 INF를 찾지 못했습니다. 다시 시작하고 재시도하거나 패키지를 다시 설치하세요.</value></data>
   <data name="RazerDriverFilterMissing" xml:space="preserve"><value>패키지는 설치되었지만 필터 드라이버가 장치에 연결되지 않았습니다. 드라이버 설치 또는 복구를 클릭하여 다시 시도하세요.</value></data>
-  <data name="RazerDriverRestartRequired" xml:space="preserve"><value>필터 드라이버가 대기 중이며 Windows를 다시 시작하거나 장치를 다시 연결한 후 적용됩니다.</value></data>
+  <data name="RazerDriverRestartRequired" xml:space="preserve"><value>드라이버 변경 사항은 컴퓨터를 다시 시작한 후 적용됩니다.</value></data>
+  <data name="RazerDriverRestartNotice.Title" xml:space="preserve"><value>드라이버 변경 사항을 적용하려면 다시 시작해야 합니다</value></data>
+  <data name="RazerDriverRestartNotice.Message" xml:space="preserve"><value>작업을 저장하고 컴퓨터를 다시 시작하여 드라이버 로드를 완료하세요. 다시 시작하기 전에 재설치할 필요는 없습니다.</value></data>
+  <data name="RazerHidDriverRestartPending" xml:space="preserve"><value>드라이버가 다시 시작을 기다리고 있어 장치 제어를 일시적으로 사용할 수 없습니다. 작업을 저장하고 컴퓨터를 다시 시작하세요.</value></data>
+  <data name="RazerHidControlAccessFailed" xml:space="preserve"><value>장치 제어 인터페이스에 접근할 수 없습니다. 장치를 다시 연결한 후 재시도하세요. 방금 드라이버를 설치했다면 컴퓨터를 다시 시작하세요.</value></data>
+  <data name="RazerHidControlUnresolved" xml:space="preserve"><value>장치는 인식되었지만 제어 채널이 아직 준비되지 않았습니다. 장치를 다시 연결한 후 재시도하세요.</value></data>
   <data name="RazerDriverRestartSummary" xml:space="preserve"><value>Razer 드라이버 설치를 마무리하려면 Windows를 다시 시작하세요.</value></data>
   <data name="RazerDriverEndpointPending" xml:space="preserve"><value>필터 드라이버가 연결되었지만 장치가 준비되지 않았습니다. 드라이버 설치 또는 복구를 클릭하여 다시 시도하고, 그래도 해결되지 않을 때만 장치를 다시 연결하세요.</value></data>
   <data name="RazerDriverInstallUncertain" xml:space="preserve"><value>드라이버 설치를 제출했지만 서비스가 결과를 반환하지 않았습니다. 1분 정도 기다린 후 새로 고치세요. 다시 설치하지 마세요.</value></data>

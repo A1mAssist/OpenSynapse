@@ -54,6 +54,7 @@
                   <StackPanel Spacing="10">
                     <TextBlock local:Localized.Uid="RazerDriverTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
                     <TextBlock local:Localized.Uid="RazerDriverDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                    <InfoBar local:Localized.Uid="RazerDriverRestartNotice" IsOpen="{Binding RazerDrivers.HasRestartPending}" IsClosable="False" Severity="Warning" />
                     <ItemsControl ItemsSource="{Binding RazerDrivers.Missing}">
                       <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate><StackPanel Spacing="6" /></ItemsPanelTemplate>

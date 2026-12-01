@@ -9,6 +9,7 @@ public enum RazerHidEndpointState
     Resolved,
     RecognizedButUnresolved,
     BusyOrUnavailable,
+    RestartRequired,
 }
 
 public enum RazerSmartTrackingMode

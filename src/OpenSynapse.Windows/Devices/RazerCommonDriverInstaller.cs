@@ -295,12 +295,7 @@ internal static class RazerCommonDriverInstaller
         using (process)
         {
             process.WaitForExit();
-            return IsSuccessfulExitCode(process.ExitCode)
-                ? new RazerDriverInstallResult(true)
-                : new RazerDriverInstallResult(
-                    false,
-                    RazerDriverInstallFailure.ExitCode,
-                    process.ExitCode);
+            return FromExitCode(process.ExitCode);
         }
     }
 
@@ -333,12 +328,7 @@ internal static class RazerCommonDriverInstaller
         using (process)
         {
             process.WaitForExit();
-            return IsSuccessfulExitCode(process.ExitCode)
-                ? new RazerDriverInstallResult(true)
-                : new RazerDriverInstallResult(
-                    false,
-                    RazerDriverInstallFailure.ExitCode,
-                    process.ExitCode);
+            return FromExitCode(process.ExitCode);
         }
     }
 
@@ -357,4 +347,9 @@ internal static class RazerCommonDriverInstaller
     internal static bool IsSuccessfulExitCode(int exitCode) =>
         exitCode is 0 or 3010 or 1641 ||
         RazerDriverInstaller.IsAlreadyInstalledExitCode(exitCode);
+
+    internal static RazerDriverInstallResult FromExitCode(int exitCode) => new(
+        IsSuccessfulExitCode(exitCode),
+        IsSuccessfulExitCode(exitCode) ? RazerDriverInstallFailure.None : RazerDriverInstallFailure.ExitCode,
+        exitCode, RequiresRestart: exitCode is 3010 or 1641);
 }

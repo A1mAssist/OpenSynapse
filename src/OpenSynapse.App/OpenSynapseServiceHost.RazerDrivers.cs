@@ -22,7 +22,7 @@ internal static partial class OpenSynapseServiceHost
                     commonResult.Success
                         ? DedicatedGpuSwitchOutcome.Success
                         : DedicatedGpuSwitchOutcome.Failed,
-                    ExitCode: commonResult.Success ? 0 : 1,
+                    ExitCode: commonResult.ExitCode,
                     Status: null,
                     Error: commonResult.Success
                         ? null
@@ -59,7 +59,7 @@ internal static partial class OpenSynapseServiceHost
                     bindResult.Applied
                         ? DedicatedGpuSwitchOutcome.Success
                         : DedicatedGpuSwitchOutcome.Failed,
-                    ExitCode: bindResult.Status switch
+                    ExitCode: bindResult.RequiresRestart ? 3010 : bindResult.Status switch
                     {
                         RazerFilterBindStatus.Applied => 0,
                         RazerFilterBindStatus.NoStagedInf => 1,

@@ -74,17 +74,14 @@ public sealed class RazerHidDeviceRowViewModel : INotifyPropertyChanged, IDevice
             AppStrings.FormatText("ProtocolAvailableCount", _connection.Capabilities.Count, _connection.Capabilities.Count),
         RazerHidEndpointState.Resolved => AppStrings.Text("Text_C097B416"),
         RazerHidEndpointState.RecognizedButUnresolved => AppStrings.Text("Text_242E08F4"),
+        RazerHidEndpointState.RestartRequired => AppStrings.Text("RazerDriverRestartSummary"),
         _ => AppStrings.Text("Text_D3632B96"),
     };
     public Brush StatusBrush => _detail is { ProtocolTotalCount: > 0 } detail &&
         detail.ProtocolAvailableCount < detail.ProtocolTotalCount
             ? _partialStatusBrush
             : _statusBrush;
-    public string Error => string.IsNullOrWhiteSpace(_connection.Error)
-        ? string.Empty
-        : _connection.EndpointState == RazerHidEndpointState.RecognizedButUnresolved
-            ? AppStrings.FormatText("RazerHidDeviceNotReady", Category)
-            : AppStrings.Text("RazerHidProtocolRescanRequired");
+    public string Error => RazerHidConnectionText.Error(_connection);
     public bool HasError => !string.IsNullOrWhiteSpace(Error);
     public bool IsBatteryAvailable => _batteryPercent is not null;
     public string BatteryText => _batteryPercent is { } value ? $"{value}%" : string.Empty;

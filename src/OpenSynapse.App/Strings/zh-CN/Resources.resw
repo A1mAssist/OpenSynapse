@@ -4420,7 +4420,7 @@
   <data name="RazerDriverTitle.Text" xml:space="preserve"><value>Razer 驱动</value></data>
   <data name="RazerDriverDescription.Text" xml:space="preserve"><value>安装雷云的设备过滤驱动后，按键映射与宏可以走驱动级注入，和雷云同一条路径。</value></data>
   <data name="RazerDriverInstall.Content" xml:space="preserve"><value>安装或修复驱动</value></data>
-  <data name="RazerDriverInstallHint.Text" xml:space="preserve"><value>安装包来自 Razer 官方 CDN。已安装 OpenSynapse 服务时由服务静默安装；便携版会请求管理员权限。安装完成后重新插拔设备或重启。</value></data>
+  <data name="RazerDriverInstallHint.Text" xml:space="preserve"><value>安装包来自 Razer 官方 CDN。已安装 OpenSynapse 服务时由服务静默安装；便携版会请求管理员权限。如提示需要重启，请保存工作后重启电脑。</value></data>
   <data name="RazerDriverChecking" xml:space="preserve"><value>正在检查 Razer 驱动…</value></data>
   <data name="RazerDriverAllReady" xml:space="preserve"><value>所有已连接的 Razer 外设都已具备过滤驱动。</value></data>
   <data name="RazerDriverMissingCount" xml:space="preserve"><value>发现 {0} 个 Razer 外设缺少驱动。</value></data>
@@ -4447,7 +4447,12 @@
   <data name="RazerDriverInstallStartFailed" xml:space="preserve"><value>Razer 驱动安装程序没有启动。</value></data>
   <data name="RazerDriverNoStagedInf" xml:space="preserve"><value>驱动已安装，但没有找到匹配的过滤 INF。请重启后重试，或重新安装驱动包。</value></data>
   <data name="RazerDriverFilterMissing" xml:space="preserve"><value>驱动包已安装，但过滤驱动没有挂到设备上。点“安装或修复驱动”重试。</value></data>
-  <data name="RazerDriverRestartRequired" xml:space="preserve"><value>过滤驱动已排队，需要重启系统（或重新插拔设备）后生效。</value></data>
+  <data name="RazerDriverRestartRequired" xml:space="preserve"><value>驱动更改需要重启电脑后生效。</value></data>
+  <data name="RazerDriverRestartNotice.Title" xml:space="preserve"><value>驱动更改需要重启电脑</value></data>
+  <data name="RazerDriverRestartNotice.Message" xml:space="preserve"><value>请保存工作后重启电脑，以完成驱动加载。重启前无需重复安装。</value></data>
+  <data name="RazerHidDriverRestartPending" xml:space="preserve"><value>驱动等待重启，设备控制暂不可用。请保存工作后重启电脑。</value></data>
+  <data name="RazerHidControlAccessFailed" xml:space="preserve"><value>无法访问设备控制接口。请重新连接设备后重试；如刚安装过驱动，请重启电脑。</value></data>
+  <data name="RazerHidControlUnresolved" xml:space="preserve"><value>设备已识别，但控制通道尚未就绪。请重新连接设备后重试。</value></data>
   <data name="RazerDriverRestartSummary" xml:space="preserve"><value>需要重启系统才能完成 Razer 驱动安装。</value></data>
   <data name="RazerDriverEndpointPending" xml:space="preserve"><value>过滤驱动已挂载，但设备没有就绪。点“安装或修复驱动”重试；仍无效再重新插拔。</value></data>
   <data name="RazerDriverInstallUncertain" xml:space="preserve"><value>驱动安装已提交，但服务没有返回结果。请等待一分钟后重新检查，不要重复安装。</value></data>

@@ -212,7 +212,9 @@ public sealed partial class WindowsHidDiscovery : IDeviceDiscovery
                     probe.Usage,
                     probe.Access,
                     probe.Product,
-                    ToContainerId(containerId), usbParentDeviceId, probe.FeatureReportIds);
+                    ToContainerId(containerId), usbParentDeviceId, probe.FeatureReportIds,
+                    probe.AccessErrorCode, probe.FailureStage,
+                    RequiresDeviceRestart(devInst) || RequiresDeviceRestart(usbParentDeviceId));
                 observeInterface?.Invoke(descriptor);
                 if (featureReportLength is null || probe.FeatureReportByteLength == featureReportLength)
                 {
@@ -476,7 +478,8 @@ public sealed partial class WindowsHidDiscovery : IDeviceDiscovery
         if (queryHandle == NativeMethods.INVALID_HANDLE_VALUE)
         {
             return new InterfaceProbe(
-                false, 0, 0, 0, 0, 0, DeviceAccessState.BusyOrUnavailable, 0, 0, string.Empty, string.Empty);
+                false, 0, 0, 0, 0, 0, DeviceAccessState.BusyOrUnavailable, 0, 0, string.Empty, string.Empty,
+                AccessErrorCode: Marshal.GetLastWin32Error(), FailureStage: "open-metadata");
         }
 
         ushort inputReportByteLength = 0;
@@ -537,7 +540,8 @@ public sealed partial class WindowsHidDiscovery : IDeviceDiscovery
         {
             return new InterfaceProbe(false, inputReportByteLength, outputReportByteLength,
                 featureReportByteLength, usagePage, usage, DeviceAccessState.BusyOrUnavailable,
-                vendorId, productId, manufacturer, product, featureReportIds);
+                vendorId, productId, manufacturer, product, featureReportIds,
+                Marshal.GetLastWin32Error(), "open-control");
         }
 
         NativeMethods.CloseHandle(controlHandle);
@@ -634,7 +638,9 @@ public sealed partial class WindowsHidDiscovery : IDeviceDiscovery
         ushort ProductId,
         string Manufacturer,
         string Product,
-        IReadOnlySet<byte>? FeatureReportIds = null);
+        IReadOnlySet<byte>? FeatureReportIds = null,
+        int? AccessErrorCode = null,
+        string? FailureStage = null);
 
     internal sealed record HidInterfaceDescriptor(
         string DevicePath,
@@ -651,7 +657,10 @@ public sealed partial class WindowsHidDiscovery : IDeviceDiscovery
         string? ContainerId = null,
         string? UsbParentDeviceId = null,
         // Positive parser evidence; null is unknown, and only zero Feature length establishes an empty set.
-        IReadOnlySet<byte>? FeatureReportIds = null);
+        IReadOnlySet<byte>? FeatureReportIds = null,
+        int? AccessErrorCode = null,
+        string? FailureStage = null,
+        bool RequiresRestart = false);
 
     private static Guid? TryGetContainerId(
         IntPtr deviceInfoSet,

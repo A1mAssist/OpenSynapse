@@ -8737,7 +8737,7 @@
     <value>Установите или восстановите драйверы</value>
   </data>
   <data name="RazerDriverInstallHint.Text" xml:space="preserve">
-    <value>Пакеты поступают из официального CDN Razer. Служба OpenSynapse устанавливает их автоматически; портативные сборки требуют одобрения администратора. Подключите устройство или перезагрузите его после установки.</value>
+    <value>Пакеты поступают из официального CDN Razer. Служба OpenSynapse устанавливает их автоматически; портативные сборки требуют одобрения администратора. Если требуется перезагрузка, сохраните работу и перезагрузите компьютер.</value>
   </data>
   <data name="RazerDriverChecking" xml:space="preserve">
     <value>Проверка драйверов Razer…</value>
@@ -8818,8 +8818,13 @@
     <value>Пакет установлен, но драйвер фильтра не прикреплен к устройству. Нажмите «Установить или восстановить драйвер», чтобы повторить попытку.</value>
   </data>
   <data name="RazerDriverRestartRequired" xml:space="preserve">
-    <value>Драйвер фильтра ставится в очередь и вступает в силу после перезагрузки Windows (или повторного подключения устройства).</value>
+    <value>Изменения драйверов вступят в силу после перезагрузки компьютера.</value>
   </data>
+  <data name="RazerDriverRestartNotice.Title" xml:space="preserve"><value>Изменения драйверов требуют перезагрузки</value></data>
+  <data name="RazerDriverRestartNotice.Message" xml:space="preserve"><value>Сохраните работу и перезагрузите компьютер, чтобы завершить загрузку драйверов. До перезагрузки повторная установка не требуется.</value></data>
+  <data name="RazerHidDriverRestartPending" xml:space="preserve"><value>Драйвер ожидает перезагрузки, поэтому управление устройством временно недоступно. Сохраните работу и перезагрузите компьютер.</value></data>
+  <data name="RazerHidControlAccessFailed" xml:space="preserve"><value>Нет доступа к интерфейсу управления устройством. Подключите устройство заново и повторите попытку. Если вы только что установили драйвер, перезагрузите компьютер.</value></data>
+  <data name="RazerHidControlUnresolved" xml:space="preserve"><value>Устройство распознано, но канал управления ещё не готов. Подключите устройство заново и повторите попытку.</value></data>
   <data name="RazerDriverRestartSummary" xml:space="preserve">
     <value>Перезагрузите Windows, чтобы завершить установку драйвера Razer.</value>
   </data>

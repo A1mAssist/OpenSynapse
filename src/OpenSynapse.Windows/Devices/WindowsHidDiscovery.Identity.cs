@@ -101,8 +101,18 @@ public sealed partial class WindowsHidDiscovery
         return instanceId.Length > 0;
     }
 
+    internal static bool RequiresDeviceRestart(string? instanceId) =>
+        !string.IsNullOrWhiteSpace(instanceId) &&
+        NativeMethods.CM_Locate_DevNodeW(out var devInst, instanceId, 0) == 0 && RequiresDeviceRestart(devInst);
+
+    private static bool RequiresDeviceRestart(uint devInst) =>
+        NativeMethods.CM_Get_DevNode_Status(out _, out var problem, devInst, 0) == 0 && problem == 14;
+
     private static partial class NativeMethods
     {
+        [DllImport("cfgmgr32.dll")]
+        internal static extern uint CM_Get_DevNode_Status(out uint status, out uint problem, uint devInst, uint flags);
+
         [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
         internal static extern uint CM_Locate_DevNodeW(out uint devInst, string instanceId, uint flags);
 

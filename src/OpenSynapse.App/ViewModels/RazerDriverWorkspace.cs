@@ -38,7 +38,8 @@ public sealed class RazerDriverWorkspace : INotifyPropertyChanged
 
     public bool HasMissing => _missing.Count > 0;
 
-    public bool CanInstall => !_isBusy && _missing.Any(static row => row.Package is not null);
+    public bool CanInstall => !_isBusy && _missing.Any(static row => row.Package is not null && !row.RestartPending);
+    public bool HasRestartPending => _missing.Any(static row => row.RestartPending);
 
     public bool IsBusy
     {
@@ -111,13 +112,15 @@ public sealed class RazerDriverWorkspace : INotifyPropertyChanged
                 }
 
                 var candidates = RazerDriverPackageCatalog.GetCandidateProductIds(productId, entry);
+                var restartPending = candidates.Any(RazerDriverRestartState.IsPending) ||
+                    group.Any(item => item.RequiresRestart);
                 var coveredInterfaces = RazerFilterInfBinder.FindCoveredInterfaces(candidates);
                 // The endpoint only proves the package reached the device stack. A mouse
                 // endpoint can exist while its keyboard collections still run on kbdhid,
                 // and macro injection needs those collections. Keep the row so the page
                 // can say "filter missing" and offer the repair path.
                 var hasEndpoint = candidates.Any(ready.Contains);
-                if (hasEndpoint && RazerFilterInfBinder
+                if (!restartPending && hasEndpoint && RazerFilterInfBinder
                         .InspectAttachment(
                             candidates,
                             presentProductIds: _presentProductIds,
@@ -134,6 +137,14 @@ public sealed class RazerDriverWorkspace : INotifyPropertyChanged
                     .ResolveAsync(productId, cancellationToken)
                     .ConfigureAwait(true);
                 var row = new RazerDriverRowViewModel(name ?? entry.Name, productId, package, candidates);
+                if (restartPending)
+                {
+                    row.IsInstalled = true;
+                    row.RestartPending = true;
+                    row.StatusText = AppStrings.Text("RazerDriverRestartRequired");
+                    rows.Add(row);
+                    continue;
+                }
                 if (hasEndpoint || _installedProductIds.Overlaps(candidates) || IsPackageInstalled(candidates))
                 {
                     // The package is installed but the endpoint is still missing. Start
@@ -180,6 +191,7 @@ public sealed class RazerDriverWorkspace : INotifyPropertyChanged
             _diagnosticLog.TryWrite("razer-driver", StatusText);
             OnPropertyChanged(nameof(HasMissing));
             OnPropertyChanged(nameof(CanInstall));
+            OnPropertyChanged(nameof(HasRestartPending));
         }
         catch (OperationCanceledException)
         {
@@ -201,7 +213,7 @@ public sealed class RazerDriverWorkspace : INotifyPropertyChanged
 
     public async Task InstallAsync(CancellationToken cancellationToken = default)
     {
-        if (_isBusy || _missing.Count == 0)
+        if (!CanInstall)
         {
             return;
         }
@@ -210,26 +222,26 @@ public sealed class RazerDriverWorkspace : INotifyPropertyChanged
         Download.Reset();
         var installed = 0;
         var commonMayBindLate = false;
+        var installRows = _missing.Where(row => row.Package is not null && !row.RestartPending).ToArray();
+        foreach (var row in installRows) row.InstallFailed = false;
         try
         {
             var commonProgress = new Progress<RazerDriverInstallProgress>(ApplyProgress);
             _downloadPhaseActive = true;
             var commonViaService = await OpenSynapseServiceClient
-                .TryInstallRazerCommonAsync(cancellationToken)
+                .TryInstallRazerCommonWithResultAsync(cancellationToken)
                 .ConfigureAwait(true);
-            var common = commonViaService is { } commonInstalled
-                ? new RazerDriverInstallResult(
-                    commonInstalled,
-                    commonInstalled
-                        ? RazerDriverInstallFailure.None
-                        : RazerDriverInstallFailure.ExitCode)
-                : await RazerCommonDriverInstaller
+            var common = commonViaService ?? await RazerCommonDriverInstaller
                     .InstallAsync(commonProgress, cancellationToken)
                     .ConfigureAwait(true);
             _downloadPhaseActive = false;
+            _diagnosticLog.TryWrite("razer-driver",
+                $"RzCommon: success={common.Success}, exit={common.ExitCode}, restart={common.RequiresRestart}");
             if (common.Success)
             {
                 commonMayBindLate = RazerDriverInstaller.IsAlreadyInstalledExitCode(common.ExitCode);
+                if (common.RequiresRestart)
+                    foreach (var row in installRows) MarkRestartPending(row);
             }
             else
             {
@@ -240,7 +252,7 @@ public sealed class RazerDriverWorkspace : INotifyPropertyChanged
                 commonMayBindLate = true;
                 if (common.Failure == RazerDriverInstallFailure.Cancelled)
                 {
-                    foreach (var row in _missing)
+                    foreach (var row in installRows)
                     {
                         row.StatusText = commonMessage;
                     }
@@ -258,7 +270,7 @@ public sealed class RazerDriverWorkspace : INotifyPropertyChanged
                     $"RzCommon start failed: {serviceError}");
             }
 
-            var packages = _missing
+            var packages = installRows
                 .Where(static row => row.Package is not null)
                 .Select(static row => row.Package!)
                 .DistinctBy(static package => package.Url, StringComparer.OrdinalIgnoreCase)
@@ -266,14 +278,14 @@ public sealed class RazerDriverWorkspace : INotifyPropertyChanged
             foreach (var package in packages)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                foreach (var row in _missing.Where(row =>
+                foreach (var row in installRows.Where(row =>
                              string.Equals(row.Package?.Url, package.Url, StringComparison.OrdinalIgnoreCase)))
                 {
                     row.StatusText = AppStrings.Text("RazerDriverWaiting");
                 }
 
                 var progress = new Progress<RazerDriverInstallProgress>(ApplyProgress);
-                var rowsForPackage = _missing.Where(row =>
+                var rowsForPackage = installRows.Where(row =>
                         string.Equals(row.Package?.Url, package.Url, StringComparison.OrdinalIgnoreCase))
                     .ToArray();
                 StatusText = AppStrings.FormatText("RazerDriverDownloading", package.Name);
@@ -295,6 +307,7 @@ public sealed class RazerDriverWorkspace : INotifyPropertyChanged
                     var message = AppStrings.Text("RazerDriverDownloadFailed");
                     foreach (var row in rowsForPackage)
                     {
+                        row.InstallFailed = true;
                         row.StatusText = message;
                     }
                     StatusText = message;
@@ -316,12 +329,17 @@ public sealed class RazerDriverWorkspace : INotifyPropertyChanged
                     await RazerDriverInstaller.InstallAsync(
                             rowsForPackage[0].ProductIdValue, packagePath, progress, cancellationToken)
                         .ConfigureAwait(true);
+                _diagnosticLog.TryWrite("razer-driver",
+                    $"{package.Name}: success={result.Success}, exit={result.ExitCode}, restart={result.RequiresRestart}");
+                if (result.RequiresRestart)
+                    foreach (var row in rowsForPackage) MarkRestartPending(row);
                 if (!result.Success &&
                     !RazerDriverInstaller.IsAlreadyInstalledExitCode(result.ExitCode))
                 {
                     var message = DescribeFailure(result);
                     foreach (var row in rowsForPackage)
                     {
+                        row.InstallFailed = true;
                         row.StatusText = message;
                     }
                 }
@@ -334,6 +352,12 @@ public sealed class RazerDriverWorkspace : INotifyPropertyChanged
                         foreach (var productId in row.CandidateProductIds)
                         {
                             _installedProductIds.Add(productId);
+                        }
+
+                        if (row.RestartPending)
+                        {
+                            row.StatusText = AppStrings.Text("RazerDriverRestartRequired");
+                            continue;
                         }
 
                         // The install re-enumerates the device; re-read the live
@@ -360,6 +384,18 @@ public sealed class RazerDriverWorkspace : INotifyPropertyChanged
                             var bind = serviceBind ?? await RazerFilterInfBinder
                                 .ApplyAsync(row.ProductIdValue, cancellationToken)
                                 .ConfigureAwait(true);
+                            _diagnosticLog.TryWrite("razer-driver",
+                                $"Razer filter bind {row.ProductId}: status={bind.Status}, restart={bind.RequiresRestart}, error={bind.Error ?? "-"}");
+                            if (bind.RequiresRestart)
+                            {
+                                if (bind.Status == RazerFilterBindStatus.Failed)
+                                {
+                                    row.InstallFailed = true;
+                                    row.StatusText = AppStrings.FormatText("RazerDriverInstallFailed", bind.Error);
+                                }
+                                MarkRestartPending(row);
+                                continue;
+                            }
                             if (bind.Status == RazerFilterBindStatus.NoStagedInf)
                             {
                                 row.StatusText = AppStrings.Text("RazerDriverNoStagedInf");
@@ -397,6 +433,7 @@ public sealed class RazerDriverWorkspace : INotifyPropertyChanged
                             {
                                 row.RestartPending = RazerFilterInfBinder
                                     .IsLowerFilterPendingRestart(row.CandidateProductIds);
+                                if (row.RestartPending) MarkRestartPending(row);
                                 row.StatusText = row.RestartPending
                                     ? AppStrings.Text("RazerDriverRestartRequired")
                                     : AppStrings.Text("RazerDriverFilterMissing");
@@ -421,6 +458,11 @@ public sealed class RazerDriverWorkspace : INotifyPropertyChanged
                                         : $"RzCommon after filter attach: {DescribeFailure(commonRetry)}");
                                 if (commonRetry.Success)
                                 {
+                                    if (commonRetry.RequiresRestart)
+                                    {
+                                        foreach (var pendingRow in installRows) MarkRestartPending(pendingRow);
+                                        break;
+                                    }
                                     row.EndpointVerified = await WaitForEndpointAsync(
                                         row.CandidateProductIds, cancellationToken, attempts: 10)
                                         .ConfigureAwait(true);
@@ -442,11 +484,12 @@ public sealed class RazerDriverWorkspace : INotifyPropertyChanged
 
             StatusText = _missing.Count == 0
                 ? AppStrings.FormatText("RazerDriverInstallSummary", installed)
-                : _missing.All(static row => row.RestartPending)
+                : _missing.All(static row => row.RestartPending && !row.InstallFailed)
                     ? AppStrings.Text("RazerDriverRestartSummary")
                     : AppStrings.FormatText("RazerDriverInstallSummaryPartial", installed, _missing.Count);
             OnPropertyChanged(nameof(HasMissing));
             OnPropertyChanged(nameof(CanInstall));
+            OnPropertyChanged(nameof(HasRestartPending));
             _diagnosticLog.TryWrite("razer-driver", StatusText);
         }
         catch (OperationCanceledException)
@@ -624,6 +667,18 @@ public sealed class RazerDriverWorkspace : INotifyPropertyChanged
         return false;
     }
 
+    private void MarkRestartPending(RazerDriverRowViewModel row)
+    {
+        row.RestartPending = true;
+        if (!row.InstallFailed) row.StatusText = AppStrings.Text("RazerDriverRestartRequired");
+        if (!_missing.Contains(row)) _missing.Add(row);
+        if (!RazerDriverRestartState.MarkPending(row.ProductIdValue))
+            _diagnosticLog.TryWrite("razer-driver", $"Could not persist restart request for {row.ProductId}.");
+        OnPropertyChanged(nameof(HasMissing));
+        OnPropertyChanged(nameof(HasRestartPending));
+        OnPropertyChanged(nameof(CanInstall));
+    }
+
     private void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 }
@@ -657,6 +712,7 @@ public sealed class RazerDriverRowViewModel : INotifyPropertyChanged
     internal RazerDriverPackage? Package { get; }
     internal IReadOnlyList<ushort> CandidateProductIds { get; }
     internal bool IsInstalled { get; set; }
+    internal bool InstallFailed { get; set; }
     internal bool EndpointVerified { get; set; }
     internal bool RestartPending { get; set; }
 

@@ -3957,7 +3957,7 @@
   <data name="RazerDriverTitle.Text" xml:space="preserve"><value>Pilote Razer</value></data>
   <data name="RazerDriverDescription.Text" xml:space="preserve"><value>Installez le pilote de filtre d’appareil Razer pour que l’attribution des boutons et les macros utilisent le même chemin d’injection au niveau du pilote que Synapse.</value></data>
   <data name="RazerDriverInstall.Content" xml:space="preserve"><value>Installer ou réparer les pilotes</value></data>
-  <data name="RazerDriverInstallHint.Text" xml:space="preserve"><value>Les paquets proviennent du CDN officiel de Razer. Le service OpenSynapse les installe silencieusement ; les versions portables demandent l’autorisation administrateur. Rebranchez l’appareil ou redémarrez après l’installation.</value></data>
+  <data name="RazerDriverInstallHint.Text" xml:space="preserve"><value>Les paquets proviennent du CDN officiel de Razer. Le service OpenSynapse les installe silencieusement ; les versions portables demandent l’autorisation administrateur. Si un redémarrage est requis, enregistrez votre travail et redémarrez l’ordinateur.</value></data>
   <data name="RazerDriverChecking" xml:space="preserve"><value>Vérification des pilotes Razer…</value></data>
   <data name="RazerDriverAllReady" xml:space="preserve"><value>Chaque périphérique Razer connecté dispose déjà de son pilote de filtre.</value></data>
   <data name="RazerDriverMissingCount" xml:space="preserve"><value>Il manque un pilote à {0} périphérique(s) Razer.</value></data>
@@ -3984,7 +3984,12 @@
   <data name="RazerDriverInstallStartFailed" xml:space="preserve"><value>Le programme d’installation du pilote Razer n’a pas démarré.</value></data>
   <data name="RazerDriverNoStagedInf" xml:space="preserve"><value>Le pilote est installé, mais aucun INF de filtre correspondant n’a été trouvé. Redémarrez et réessayez, ou réinstallez le paquet.</value></data>
   <data name="RazerDriverFilterMissing" xml:space="preserve"><value>Le paquet est installé, mais le pilote de filtre n’est pas attaché à l’appareil. Cliquez sur Installer ou réparer le pilote pour réessayer.</value></data>
-  <data name="RazerDriverRestartRequired" xml:space="preserve"><value>Le pilote de filtre est en file d’attente et prend effet après le redémarrage de Windows (ou le rebranchement de l’appareil).</value></data>
+  <data name="RazerDriverRestartRequired" xml:space="preserve"><value>Les modifications des pilotes prennent effet après le redémarrage de l’ordinateur.</value></data>
+  <data name="RazerDriverRestartNotice.Title" xml:space="preserve"><value>Les modifications des pilotes nécessitent un redémarrage</value></data>
+  <data name="RazerDriverRestartNotice.Message" xml:space="preserve"><value>Enregistrez votre travail et redémarrez l’ordinateur pour terminer le chargement des pilotes. Il est inutile de les réinstaller avant le redémarrage.</value></data>
+  <data name="RazerHidDriverRestartPending" xml:space="preserve"><value>Le pilote attend un redémarrage. Les commandes de l’appareil sont temporairement indisponibles. Enregistrez votre travail et redémarrez l’ordinateur.</value></data>
+  <data name="RazerHidControlAccessFailed" xml:space="preserve"><value>L’interface de contrôle de l’appareil est inaccessible. Reconnectez l’appareil et réessayez. Si vous venez d’installer un pilote, redémarrez l’ordinateur.</value></data>
+  <data name="RazerHidControlUnresolved" xml:space="preserve"><value>L’appareil est reconnu, mais son canal de contrôle n’est pas encore prêt. Reconnectez l’appareil et réessayez.</value></data>
   <data name="RazerDriverRestartSummary" xml:space="preserve"><value>Redémarrez Windows pour terminer l’installation du pilote Razer.</value></data>
   <data name="RazerDriverEndpointPending" xml:space="preserve"><value>Le pilote de filtre est attaché, mais l’appareil n’est pas prêt. Cliquez sur Installer ou réparer le pilote pour réessayer ; rebranchez uniquement si cela ne suffit pas.</value></data>
   <data name="RazerDriverInstallUncertain" xml:space="preserve"><value>L’installation du pilote a été soumise, mais le service n’a pas renvoyé de résultat. Attendez une minute et actualisez ; ne réinstallez pas.</value></data>

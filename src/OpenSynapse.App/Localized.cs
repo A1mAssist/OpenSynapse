@@ -112,6 +112,11 @@ public sealed class Localized : DependencyObject
             toggleSwitch.OnContent = AppStrings.TryGet($"{uid}/OnContent") ?? toggleSwitch.OnContent;
             toggleSwitch.OffContent = AppStrings.TryGet($"{uid}/OffContent") ?? toggleSwitch.OffContent;
         }
+        if (element is InfoBar infoBar)
+        {
+            infoBar.Title = AppStrings.TryGet($"{uid}/Title") ?? infoBar.Title;
+            infoBar.Message = AppStrings.TryGet($"{uid}/Message") ?? infoBar.Message;
+        }
         if (AppStrings.TryGet($"{uid}/[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name") is { } name)
         {
             AutomationProperties.SetName(element, name);

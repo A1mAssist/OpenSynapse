@@ -182,11 +182,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         _lightingEnabled = lightingEnabledResolver?.Invoke() ?? true;
         _chromaOverrideEnabled = chromaOverrideResolver?.Invoke() ?? true;
         _chromaIntegrationEnabled = chromaIntegrationEnabled;
-        _errorText = string.IsNullOrWhiteSpace(connection.Error)
-            ? string.Empty
-            : connection.EndpointState == RazerHidEndpointState.RecognizedButUnresolved
-                ? AppStrings.FormatText("RazerHidDeviceNotReady", CategoryText)
-                : AppStrings.Text("RazerHidProtocolRescanRequired");
+        _errorText = RazerHidConnectionText.Error(connection);
         _selectedLightingZone = LightingZones.Contains(connection.Definition.DefaultLedZone)
             ? connection.Definition.DefaultLedZone : LightingZones.FirstOrDefault();
         _selectedLightingEffect = DefaultLightingEffect;
@@ -253,6 +249,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
                     ProtocolTotalCount),
             RazerHidEndpointState.Resolved => AppStrings.Text("Text_C097B416"),
             RazerHidEndpointState.RecognizedButUnresolved => AppStrings.Text("Text_242E08F4"),
+            RazerHidEndpointState.RestartRequired => AppStrings.Text("RazerDriverRestartSummary"),
             _ => AppStrings.Text("Text_D3632B96"),
         };
     public int ProtocolTotalCount => Connection.Capabilities.Count;

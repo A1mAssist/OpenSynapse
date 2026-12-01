@@ -478,7 +478,7 @@ public sealed partial class RazerHidDeviceService
             return;
         }
         WriteDiagnostic(item.ProductId,
-            $"interface path={RazerFeatureTransport.DescribeDevicePath(item.DevicePath)}, input={item.InputReportByteLength}, output={item.OutputReportByteLength}, feature={item.FeatureReportByteLength}, usage=0x{item.UsagePage:X4}:0x{item.Usage:X4}, access={item.Access}");
+            $"interface path={RazerFeatureTransport.DescribeDevicePath(item.DevicePath)}, input={item.InputReportByteLength}, output={item.OutputReportByteLength}, feature={item.FeatureReportByteLength}, usage=0x{item.UsagePage:X4}:0x{item.Usage:X4}, access={item.Access}, stage={item.FailureStage ?? "-"}, win32={item.AccessErrorCode?.ToString() ?? "-"}, restart={item.RequiresRestart}");
     }
 
     private void WriteDiagnostic(ushort productId, string message) =>
@@ -496,7 +496,13 @@ public sealed partial class RazerHidDeviceService
             $"{RazerFeatureTransport.DescribeDevicePath(candidate.DevicePath)} " +
             $"feature={candidate.FeatureReportByteLength} " +
             $"usage=0x{candidate.UsagePage:X4}:0x{candidate.Usage:X4} " +
-            $"access={candidate.Access}"));
+            $"access={candidate.Access} stage={candidate.FailureStage ?? "-"} win32={candidate.AccessErrorCode?.ToString() ?? "-"} restart={candidate.RequiresRestart}"));
+
+    internal static RazerHidEndpointState UnresolvedEndpointState(
+        IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor> candidates, bool restartPending) =>
+        restartPending ? RazerHidEndpointState.RestartRequired :
+        candidates.Any(candidate => candidate.Access == OpenSynapse.Core.Devices.DeviceAccessState.BusyOrUnavailable)
+            ? RazerHidEndpointState.BusyOrUnavailable : RazerHidEndpointState.RecognizedButUnresolved;
 
     private static IReadOnlyList<RazerHidRequest> CreateSafeProbes(RazerHidDeviceDefinition definition) =>
         CreateSafeProbesWithDiagnostics(definition, null);

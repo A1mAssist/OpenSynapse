@@ -39,9 +39,7 @@ public sealed class ConnectedDeviceRowViewModel : INotifyPropertyChanged
         Identity = source.Identity;
         IsReady = source.Connection.IsReady;
         Access = IsReady ? AppStrings.Text("Text_5965520A")
-            : source.Connection.EndpointState == RazerHidEndpointState.RecognizedButUnresolved
-                ? AppStrings.FormatText("RazerHidDeviceNotReady", source.Category)
-                : AppStrings.Text("Text_40985721");
+            : RazerHidConnectionText.Error(source.Connection);
         IconGlyph = source.IconGlyph;
         Category = source.HardwareCategory;
         // A keyboard is wired and still present when its control channel fails, so keep
@@ -50,7 +48,8 @@ public sealed class ConnectedDeviceRowViewModel : INotifyPropertyChanged
         // the opposite case: the mouse is in use but its dock stopped answering.
         IsVisible = source.Connection.IsReady
             ? source.Connection.Capabilities.Count > 0
-            : source.HardwareCategory == DeviceCategory.Keyboard || source.Connection.IsPlaceholder;
+            : source.HardwareCategory == DeviceCategory.Keyboard || source.Connection.IsPlaceholder ||
+                source.Connection.EndpointState is RazerHidEndpointState.RestartRequired or RazerHidEndpointState.BusyOrUnavailable;
     }
 
     public ConnectedDeviceRowViewModel(RazerHidKrakenDeviceRowViewModel source)

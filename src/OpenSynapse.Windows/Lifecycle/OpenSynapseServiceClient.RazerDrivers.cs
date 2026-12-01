@@ -23,6 +23,11 @@ public static partial class OpenSynapseServiceClient
         var response = await SendForResponseAsync(
                 request, cancellationToken, TimeSpan.FromMinutes(2))
             .ConfigureAwait(false);
+        return FilterBindResult(response);
+    }
+
+    internal static RazerFilterBindResult? FilterBindResult(OpenSynapseServiceResponse? response)
+    {
         if (response?.Handled != true)
         {
             return null;
@@ -31,12 +36,12 @@ public static partial class OpenSynapseServiceClient
         return new RazerFilterBindResult(
             response.ExitCode switch
             {
-                0 => RazerFilterBindStatus.Applied,
+                0 or 3010 or 1641 when response.Outcome == DedicatedGpuSwitchOutcome.Success => RazerFilterBindStatus.Applied,
                 1 => RazerFilterBindStatus.NoStagedInf,
                 2 when response.Error is null => RazerFilterBindStatus.NoStagedInf,
                 _ => RazerFilterBindStatus.Failed,
             },
-            response.Error);
+            response.Error, RequiresRestart: response.ExitCode is 3010 or 1641);
     }
 
     /// <summary>
@@ -78,6 +83,10 @@ public static partial class OpenSynapseServiceClient
     /// Null means the service is unavailable, so the caller keeps its UAC fallback.
     /// </summary>
     public static async Task<bool?> TryInstallRazerCommonAsync(
+        CancellationToken cancellationToken = default) =>
+        (await TryInstallRazerCommonWithResultAsync(cancellationToken).ConfigureAwait(false))?.Success;
+
+    internal static async Task<RazerDriverInstallResult?> TryInstallRazerCommonWithResultAsync(
         CancellationToken cancellationToken = default)
     {
         var request = new OpenSynapseServiceRequest(
@@ -88,8 +97,16 @@ public static partial class OpenSynapseServiceClient
         var response = await SendForResponseAsync(
                 request, cancellationToken, TimeSpan.FromMinutes(3))
             .ConfigureAwait(false);
-        return response?.Handled == true
-            ? response.Outcome == DedicatedGpuSwitchOutcome.Success
-            : null;
+        return CommonDriverResult(response);
     }
+
+    internal static RazerDriverInstallResult? CommonDriverResult(OpenSynapseServiceResponse? response) =>
+        response?.Handled == true
+            ? new RazerDriverInstallResult(
+                response.Outcome == DedicatedGpuSwitchOutcome.Success,
+                response.Outcome == DedicatedGpuSwitchOutcome.Success ? RazerDriverInstallFailure.None : RazerDriverInstallFailure.ExitCode,
+                response.ExitCode,
+                RequiresRestart: response.Outcome == DedicatedGpuSwitchOutcome.Success && response.ExitCode is 3010 or 1641,
+                Error: response.Error)
+            : null;
 }

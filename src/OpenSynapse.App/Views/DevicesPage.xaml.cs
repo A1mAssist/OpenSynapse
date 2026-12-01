@@ -186,7 +186,20 @@ public sealed partial class DevicesPage : UserControl
 
     private async void InstallRazerDriversClick(object sender, RoutedEventArgs e)
     {
-        await ViewModel.RazerDrivers.InstallAsync(Lifetime);
+        try
+        {
+            await ViewModel.RazerDrivers.InstallAsync(Lifetime);
+            await ViewModel.Refresh.RefreshDevicesAsync(Lifetime);
+        }
+        catch (OperationCanceledException) when (Lifetime.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            ViewModel.ReportApplicationError(
+                AppStrings.FormatText("LabeledError",
+                    AppStrings.Text("Loc_B2441B64DA.Content"), exception.Message));
+        }
     }
 
     private int _deviceSelectionRevision;

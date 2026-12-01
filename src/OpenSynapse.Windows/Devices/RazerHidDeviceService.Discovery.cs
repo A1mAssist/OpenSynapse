@@ -51,6 +51,8 @@ public sealed partial class RazerHidDeviceService
                     candidates.FirstOrDefault(candidate => !string.IsNullOrWhiteSpace(candidate.ProductName))
                         ?.ProductName,
                     InferCategory(candidates));
+            var restartPending = RazerDriverRestartState.IsPending(definition.ProductId) ||
+                candidates.Any(candidate => candidate.RequiresRestart);
             WriteDiagnostic(definition.ProductId,
                 $"scan found {candidates.Length} HID collection(s), {controlCollections.Length} with 91-byte feature reports");
             if (controlCollections.Length == 0)
@@ -58,7 +60,7 @@ public sealed partial class RazerHidDeviceService
                 WriteDiagnostic(definition.ProductId,
                     $"no 91-byte HID control collection: {DescribeRejected(candidates)}");
                 results.Add(CreateConnection(definition, null, group.Key.PhysicalDeviceKey,
-                    RazerHidEndpointState.RecognizedButUnresolved,
+                    UnresolvedEndpointState(candidates, restartPending),
                     $"No 91-byte HID control collection ({DescribeRejected(candidates)})."));
                 AddRememberedLinkedConnections(results, definition, group.Key.PhysicalDeviceKey);
                 continue;
@@ -70,7 +72,7 @@ public sealed partial class RazerHidDeviceService
                 WriteDiagnostic(definition.ProductId,
                     $"no usable 91-byte HID control collection: {DescribeRejected(controlCollections)}");
                 results.Add(CreateConnection(definition, null, group.Key.PhysicalDeviceKey,
-                    RazerHidEndpointState.BusyOrUnavailable,
+                    restartPending ? RazerHidEndpointState.RestartRequired : RazerHidEndpointState.BusyOrUnavailable,
                     // Name the rejected collections: a wired receiver collection can hide why.
                     $"No usable 91-byte HID control collection ({DescribeRejected(controlCollections)})."));
                 continue;
@@ -87,7 +89,7 @@ public sealed partial class RazerHidDeviceService
                 WriteDiagnostic(definition.ProductId,
                     $"control channel still unresolved for {UnresolvedEndpointTtl.TotalSeconds:0}s after a slow probe: {cachedUnresolved.Error}");
                 results.Add(CreateConnection(definition, null, group.Key.PhysicalDeviceKey,
-                    RazerHidEndpointState.RecognizedButUnresolved, cachedUnresolved.Error));
+                    restartPending ? RazerHidEndpointState.RestartRequired : RazerHidEndpointState.RecognizedButUnresolved, cachedUnresolved.Error));
                 continue;
             }
 
@@ -121,7 +123,7 @@ public sealed partial class RazerHidDeviceService
                 }
                 WriteDiagnostic(definition.ProductId, $"control channel unresolved: {lastError ?? "no side-effect-free GET answered"}");
                 results.Add(CreateConnection(definition, null, group.Key.PhysicalDeviceKey,
-                    RazerHidEndpointState.RecognizedButUnresolved, lastError));
+                    restartPending ? RazerHidEndpointState.RestartRequired : RazerHidEndpointState.RecognizedButUnresolved, lastError));
                 AddRememberedLinkedConnections(results, definition, group.Key.PhysicalDeviceKey);
             }
             else
