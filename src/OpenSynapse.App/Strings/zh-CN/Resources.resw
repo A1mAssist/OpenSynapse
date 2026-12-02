@@ -5353,6 +5353,7 @@
   <data name="SurfaceCalibrationApplying" xml:space="preserve"><value>正在应用校准…</value></data>
   <data name="SurfaceCalibrationApplied" xml:space="preserve"><value>已应用、读回确认并保存。</value></data>
   <data name="SurfaceCalibrationReadbackUnavailable" xml:space="preserve"><value>已应用并保存，但鼠标读回未能确认全部设置。</value></data>
+  <data name="SurfaceCalibrationSavedLodShown" xml:space="preserve"><value>鼠标未回报当前抬升距离，显示的是上次保存的值。</value></data>
   <data name="SurfaceCalibrationMismatch" xml:space="preserve"><value>鼠标读回与请求的设置不一致，已保留原有保存记录。</value></data>
   <data name="SurfaceCalibrationAppliedUnsaved" xml:space="preserve"><value>已应用到鼠标，但未保存。请先重试保存，再更改设置。</value></data>
   <data name="SurfaceCalibrationApplyFailed" xml:space="preserve"><value>校准应用失败，请检查连接后重试。</value></data>
@@ -6564,4 +6565,6 @@
   <data name="BladePowerLinkSynced" xml:space="preserve"><value>灵刃与 Windows 模式已同步。</value></data>
   <data name="BladePowerLinkError" xml:space="preserve"><value>性能模式联动：{0}</value></data>
   <data name="BladePowerLinkBladeFailed" xml:space="preserve"><value>灵刃模式未能应用。Windows 保留所选档位，请检查设备与供电限制。</value></data>
+  <data name="BlackSharkEqActiveSlot" xml:space="preserve"><value>{0}（当前）</value></data>
+  <data name="BlackSharkEqReadFailed" xml:space="preserve"><value>未能读取耳机的均衡器槽位。请重新连接耳机，然后点刷新。</value></data>
 </root>

@@ -34,6 +34,7 @@ public sealed class HeadsetProfileSettings
     public bool? ThxCaptureVoiceGateEnabled { get; set; }
     public int? ThxCaptureVoiceGateLevel { get; set; }
     public string? EqPreset { get; set; }
+    public BlackSharkEqualizerSettings? BlackSharkEq { get; set; }
     public Dictionary<string, int>? EqBands { get; set; }
     public Dictionary<string, int>? EqBandsTenths { get; set; }
     public Dictionary<string, Dictionary<string, double>>? EqBandsByPreset { get; set; }
@@ -83,6 +84,7 @@ public sealed class HeadsetProfileSettings
 
     internal void ApplySafeDefaults()
     {
+        BlackSharkEq?.Validate();
         MouseProfileSettings.ValidatePercent(VolumePercent, nameof(VolumePercent));
         MouseProfileSettings.ValidatePercent(MicrophoneVolumePercent, nameof(MicrophoneVolumePercent));
         if (MicrophoneSampleRate is { } rate && !Audio.SeirenMiniAudioChange.IsSupportedSampleRate(rate))

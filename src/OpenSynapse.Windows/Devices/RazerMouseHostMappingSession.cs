@@ -79,8 +79,8 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
             };
             if (row.FunctionId is null) continue;
             if (row.Mode > 1) throw new NotSupportedException("Unknown mouse mapping layer.");
-            var isPrivate = RazerSpecialKeyMap.TryResolve(productId, row.ButtonId, out var code);
-            if (isPrivate && IsNativePrivateAssignment(code, row.FunctionId.Value, row.FunctionData ?? []))
+            var isPrivate = RazerSpecialKeyMap.TryResolve(productId, row.ButtonId, out _);
+            if (isPrivate && IsNativePrivateAssignment(row.FunctionId.Value, row.FunctionData ?? []))
             {
                 nativeRows[(row.ButtonId, row.Mode ?? 0)] = new(row.ButtonId, row.Mode ?? 0,
                     row.FunctionId.Value, row.FunctionData?.ToArray() ?? []);
@@ -98,12 +98,13 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
         return result;
     }
 
-    private static bool IsNativePrivateAssignment(byte code, byte function, IReadOnlyList<byte> data) =>
-        function == RazerHidMappingFunctions.RazerKey && data.Count == 1 && data[0] == code && code is 32 or 33 or 80 or 82 or 84 ||
-        code == 80 && function == RazerHidMappingFunctions.Profile && data.Count > 0 ||
-        code is 32 or 33 or 82 && function == RazerHidMappingFunctions.Dpi && data.Count == 1 && data[0] is 1 or 2 or 6 or 7 ||
-        code == 81 && function == RazerHidMappingFunctions.Dpi && data.Count == 5 && data[0] == 5 ||
-        code == 84 && function == RazerHidMappingFunctions.ScrollWheelMode && data.Count == 1 && data[0] == 1;
+    // The assigned action, not the physical key's factory purpose, selects the native handler.
+    private static bool IsNativePrivateAssignment(byte function, IReadOnlyList<byte> data) =>
+        function == RazerHidMappingFunctions.RazerKey && data.Count == 1 && data[0] is 32 or 33 or 80 or 82 or 84 ||
+        function == RazerHidMappingFunctions.Profile && data.Count > 0 ||
+        function == RazerHidMappingFunctions.Dpi && data.Count == 1 && data[0] is 1 or 2 or 6 or 7 ||
+        function == RazerHidMappingFunctions.Dpi && data.Count == 5 && data[0] == 5 ||
+        function == RazerHidMappingFunctions.ScrollWheelMode && data.Count == 1 && data[0] == 1;
 
     // Called before the ordinary macro input path; the callback below re-enters
     // with an explicit layer and must not route through this method again.

@@ -6,10 +6,12 @@ namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class RazerHidWorkspace
 {
-    private readonly HashSet<string> _calibrationConnections = new(StringComparer.OrdinalIgnoreCase);
+    // Missing: not attempted. Zero: restored or no record. Positive: consecutive failures on this connection.
+    private readonly Dictionary<string, int> _calibrationAttempts = new(StringComparer.OrdinalIgnoreCase);
+    private const int MaxCalibrationRestoreAttempts = 3;
 
     internal async Task RestoreCalibrationsAsync(IReadOnlyList<RazerHidDeviceConnection> connections,
-        CancellationToken cancellationToken, bool verifySavedWireless = false)
+        CancellationToken cancellationToken, bool periodic = false)
     {
         if (_deviceService is null) return;
         var ready = connections.Where(connection => connection.IsReady &&
@@ -20,57 +22,75 @@ public sealed partial class RazerHidWorkspace
         if (SelectedDevice is { } selected && (!present.Contains(ConnectionKey(selected.Connection)) ||
             _deviceService.IsCalibrationLinkDown(selected.Connection)))
             await selected.CancelSurfaceCalibrationAsync().ConfigureAwait(true);
-        _calibrationConnections.IntersectWith(present);
+        foreach (var stale in _calibrationAttempts.Keys.Where(key => !present.Contains(key)).ToArray())
+            _calibrationAttempts.Remove(stale);
         foreach (var connection in ready)
         {
             var key = ConnectionKey(connection);
+            var identity = RazerHidDeviceViewModel.CalibrationIdentity(connection);
             if (connection.Definition.ProductId == ViperProduct184Protocol.ProductId)
             {
                 // The Viper page saved its calibration under "viper:"; adopt it once.
-                RazerSurfaceCalibrationStore.Shared.MigrateLegacyIdentity(
-                    RazerHidDeviceViewModel.CalibrationIdentity(connection), "viper:");
+                RazerSurfaceCalibrationStore.Shared.MigrateLegacyIdentity(identity, "viper:");
             }
             if (RazerSurfaceCalibrationSession.IsActive(connection.InstanceId) ||
-                RazerSurfaceCalibrationOperations.IsBusy(RazerHidDeviceViewModel.CalibrationIdentity(connection))) continue;
-            if (!verifySavedWireless && (_calibrationConnections.Contains(key) || _deviceService.IsCalibrationLinkDown(connection))) continue;
+                RazerSurfaceCalibrationOperations.IsBusy(identity)) continue;
+            var probeWireless = periodic && RazerProximitySensorProfiles.GetConnectionSupport(
+                connection.Definition.ProductId, RazerCalibrationConnection.Wireless) == RazerCalibrationSupport.Supported;
+            if (!probeWireless && _deviceService.IsCalibrationLinkDown(connection)) continue;
+            if (!probeWireless && _calibrationAttempts.TryGetValue(key, out var failures) && (!periodic || failures == 0)) continue;
             try
             {
-                if (verifySavedWireless)
+                if (probeWireless)
                 {
-                    if (RazerProximitySensorProfiles.GetConnectionSupport(connection.Definition.ProductId,
-                            RazerCalibrationConnection.Wireless) != RazerCalibrationSupport.Supported ||
-                        RazerSurfaceCalibrationStore.Shared.Load(RazerHidDeviceViewModel.CalibrationIdentity(connection)) is null)
-                        continue;
+                    if (RazerSurfaceCalibrationStore.Shared.Load(identity) is null) continue;
                     using var probe = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                     probe.CancelAfter(TimeSpan.FromSeconds(2));
-                    var linked = await _deviceService.ReadCalibrationLinkAsync(connection, probe.Token).ConfigureAwait(true);
+                    bool? linked;
+                    try { linked = await _deviceService.ReadCalibrationLinkAsync(connection, probe.Token).ConfigureAwait(true); }
+                    catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { continue; }
                     if (SelectedDevice?.Connection.IsSameEndpoint(connection) == true)
                         SelectedDevice.UpdateSurfaceCalibrationAvailability();
                     if (linked == false)
                         continue;
                     key = ConnectionKey(connection);
                 }
-                _calibrationConnections.Add(key);
+                if (_calibrationAttempts.GetValueOrDefault(key) >= MaxCalibrationRestoreAttempts) continue;
                 var result = await RazerSurfaceCalibrationStore.Shared.RestoreAsync(
-                    RazerHidDeviceViewModel.CalibrationIdentity(connection),
+                    identity,
                     _deviceService.CreateSurfaceCalibrationClient(connection), cancellationToken).ConfigureAwait(true);
-                if (result is not null && (!verifySavedWireless || result != RazerSurfaceCalibrationReadback.Consistent))
+                if (result is not null && (!periodic || result != RazerSurfaceCalibrationReadback.Consistent))
                     _diagnosticLog.TryWrite("surface-calibration", $"{connection.InstanceId} restore={result}");
-                if (result == RazerSurfaceCalibrationReadback.Mismatch)
-                    ReportOperationError(AppStrings.Text("SurfaceCalibrationRestoreFailed"));
+                if (result is RazerSurfaceCalibrationReadback.Mismatch or RazerSurfaceCalibrationReadback.Unavailable)
+                {
+                    RememberFailure(key);
+                }
+                else if (result.HasValue || RazerSurfaceCalibrationStore.Shared.Load(identity) is null)
+                {
+                    // A busy restore also returns null; leave it eligible for the next pass.
+                    _calibrationAttempts[key] = 0;
+                }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                _calibrationConnections.Remove(key);
                 throw;
             }
-            catch (OperationCanceledException) { _calibrationConnections.Remove(key); }
+            catch (OperationCanceledException) { RememberFailure(key); }
             catch (Exception exception)
             {
+                RememberFailure(key);
                 _diagnosticLog.TryWrite("surface-calibration", $"{connection.InstanceId} restore failed: {exception.Message}");
-                ReportOperationError(AppStrings.Text("SurfaceCalibrationRestoreFailed"));
             }
         }
+    }
+
+    private void RememberFailure(string key)
+    {
+        var failures = _calibrationAttempts.GetValueOrDefault(key);
+        if (failures >= MaxCalibrationRestoreAttempts) return;
+        _calibrationAttempts[key] = ++failures;
+        if (failures == MaxCalibrationRestoreAttempts)
+            ReportOperationError(AppStrings.Text("SurfaceCalibrationRestoreFailed"));
     }
 
     private string ConnectionKey(RazerHidDeviceConnection connection) =>

@@ -56,7 +56,7 @@ public partial class App : Application
     private AppBehaviorSettings _behaviorSettings = new();
     private LowBatteryNotificationTracker? _lowBatteryNotifications;
     private RazerHidDeviceService? _razerHidDeviceService;
-    private readonly LocalDiagnosticLog _diagnosticLog = new();
+    private readonly LocalDiagnosticLog _diagnosticLog = LocalDiagnosticLog.Default;
 
     public App()
     {
@@ -76,8 +76,12 @@ public partial class App : Application
         ConfigureDiagnostics();
         AppDomain.CurrentDomain.ProcessExit += (_, _) =>
         {
-            EmergencyStopBladeLighting();
-            EmergencyStopBladeMapping();
+            try
+            {
+                EmergencyStopBladeLighting();
+                EmergencyStopBladeMapping();
+            }
+            finally { LocalDiagnosticLog.FlushAll(); }
         };
     }
 }

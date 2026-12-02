@@ -47,6 +47,14 @@ public static class BlackSharkV3ProProtocol
     private const byte GameChatReadClass = 0x5C;
     private const byte GameChatSetClass = 0xDC;
 
+    internal const byte GetEqCurve = 0x15, SetEqCurve = 0x95;
+    internal const byte GetSerial = 0x00;
+    internal const byte GetSpeakerEqEnabled = 0x1E, SetSpeakerEqEnabled = 0x9E;
+    internal const byte GetEqOrder = 0x60, SetEqOrder = 0xE0, EqBatch = 0xE1;
+
+    public static bool SupportsSpeakerEq(ushort productId) =>
+        productId is WiredProductId or WirelessProductId or DongleProductId or UsbProductId;
+
     public static bool IsWiredProductId(ushort productId) =>
         productId is WiredProductId or UsbProductId or HyperSpeedUsbProductId;
 
@@ -147,13 +155,19 @@ public static class BlackSharkV3ProProtocol
         response = default!;
         return request.Length >= ReportLength && report.Length >= ReportLength &&
             report[2] == request[2] && report[10] == request[10] &&
-            TryParseResponse(report, out response);
+            TryParseResponse(report, out response) &&
+            (response.Status != StatusOk || request[10] is not (GetEqCurve or GetEqOrder) ||
+             response.Arguments[0] == request[13] || (request[10] == GetEqOrder && response.Arguments[0] == 0xFF));
     }
 
     // Reply lengths come from the 0576 bundle's command table, not response byte 12.
     private static int ResponseDataLength(byte command) => command switch
     {
+        GetSerial => 15,
         0x02 => 24,
+        GetEqOrder => 6,
+        GetEqCurve => 11,
+        SetEqCurve or SetEqOrder or EqBatch or GetSpeakerEqEnabled or SetSpeakerEqEnabled => 1,
         AncReadClass or AncSetClass => 2,
         BatteryClass or ChargingClass or SidetoneReadClass or SidetoneSetClass or
             GameChatReadClass or GameChatSetClass => 1,

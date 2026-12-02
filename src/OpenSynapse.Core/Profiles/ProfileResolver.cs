@@ -319,6 +319,7 @@ public static partial class ProfileResolver
             device?.ThxCaptureVoiceGateLevel,
             global?.ThxCaptureVoiceGateLevel),
         EqPreset = power?.EqPreset ?? device?.EqPreset ?? global?.EqPreset,
+        BlackSharkEq = (power?.BlackSharkEq ?? device?.BlackSharkEq ?? global?.BlackSharkEq)?.Clone(),
         EqBands = CloneMap(FirstEqBandSource(power, device, global)?.EqBands),
         EqBandsTenths = CloneMap(FirstEqBandSource(power, device, global)?.EqBandsTenths),
         EqBandsByPreset = ProfileDefinition.CloneBandsByPreset(

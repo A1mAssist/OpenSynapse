@@ -183,7 +183,7 @@ public sealed partial class MainWindow
         page.Initialize();
         page.InitializeBehaviorSettingsUi();
         page.InitializeUpdateUi();
-        page.UpdateChromaRestStatusTimer(AppWindow.IsVisible);
+        page.UpdateChromaRestStatusTimer(IsMainWindowVisible);
         return AddPage(page);
     }
 

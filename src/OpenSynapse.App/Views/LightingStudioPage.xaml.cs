@@ -67,14 +67,11 @@ public sealed partial class LightingStudioPage : UserControl
         _captureSaveTimer.Tick += (_, _) => SavePendingCaptureRegion();
         Loaded += (_, _) =>
         {
-            if (_viewModel is null || Visibility != Visibility.Visible || _previewSuspended) return;
-            StartStudioTimingIfRequested();
-            StudioTimingAttachViewModel();
+            SetPreviewSuspended(Host?.IsMainWindowVisible == false);
         };
         Unloaded += (_, _) =>
         {
-            StopStudioTiming();
-            _timer.Stop();
+            SetPreviewSuspended(true);
             _historyTimer.Stop();
             _viewModel?.CommitHistory();
             SavePendingCaptureRegion();
@@ -121,8 +118,7 @@ public sealed partial class LightingStudioPage : UserControl
         _viewModel = new LightingStudioViewModel(
             lighting, devices, matrixDevices, hidRouter, inputSampler, argbRouter,
             headsetRouter, chromaRouter, restoreAfterExternal);
-        StartStudioTimingIfRequested();
-        StudioTimingAttachViewModel();
+        SetPreviewSuspended(Host?.IsMainWindowVisible == false);
         RefreshDevicesWithTiming("initialize");
         _ = RefreshDevicesFromHostAsync();
         _viewModel.DocumentChanged += (_, _) => RenderPreview();
@@ -144,7 +140,7 @@ public sealed partial class LightingStudioPage : UserControl
                     // A one-shot effect has no frames at t=0; start the preview clock so
                     // selecting it actually shows the ring instead of a black canvas.
                     _clock.Restart();
-                    _timer.Start();
+                    StartPreviewTimer();
                 }
                 _viewModel?.TriggerPreviewEffect(_clock.Elapsed.TotalSeconds);
             }
@@ -217,8 +213,7 @@ public sealed partial class LightingStudioPage : UserControl
 
     internal void OnNavigatedTo()
     {
-        StartStudioTimingIfRequested();
-        StudioTimingAttachViewModel();
+        SetPreviewSuspended(Host?.IsMainWindowVisible == false);
         StudioTimingMark("navigate-enter");
         // Entering the page always starts in browse mode; the editor is one click away.
         if (_viewModel?.IsEditing == true) _viewModel.ToggleEditing();
@@ -234,7 +229,7 @@ public sealed partial class LightingStudioPage : UserControl
         if (_viewModel?.IsPlaying == true)
         {
             _clock.Restart();
-            _timer.Start();
+            StartPreviewTimer();
         }
 
 #if DEBUG
@@ -265,9 +260,8 @@ public sealed partial class LightingStudioPage : UserControl
 
     internal void OnNavigatedFrom()
     {
-        StopStudioTiming();
-        _timer.Stop();
-        _previewSuspended = false;
+        SetPreviewSuspended(true);
+        _resumePreviewTimer = false;
         _historyTimer.Stop();
         _viewModel?.CommitHistory();
 #if DEBUG
@@ -330,7 +324,7 @@ public sealed partial class LightingStudioPage : UserControl
 #if DEBUG
         if (_studioBenchmarkOwnsCanvas || _studioSelectionQa) return;
 #endif
-        if (_viewModel is null) return;
+        if (_viewModel is null || !CanPreview) return;
         if (DeviceCanvas.Visibility == Visibility.Visible)
         {
             DeviceCanvas.SetFrames(_viewModel.RenderDeviceFrames(_clock.Elapsed));

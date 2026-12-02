@@ -1,12 +1,20 @@
-using System.Text;
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using OpenSynapse.Core.Storage;
 
 namespace OpenSynapse.Core.Diagnostics;
 
-public sealed class LocalDiagnosticLog
+public sealed partial class LocalDiagnosticLog
 {
     public const long DefaultMaxFileBytes = 1024 * 1024;
     public const int DefaultRingBufferLines = 512;
+    private static readonly ConcurrentDictionary<string, SharedWriter> Writers =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    public static LocalDiagnosticLog Default { get; } = new();
+
+    static LocalDiagnosticLog() =>
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => FlushAll();
 
     /// <summary>
     /// Successful HID requests are normally silent: a 60 Hz frame pump would otherwise
@@ -19,7 +27,7 @@ public sealed class LocalDiagnosticLog
             StringComparison.Ordinal);
 
     private readonly object _gate = new();
-    private readonly long _maxFileBytes;
+    private readonly SharedWriter _writer;
     private readonly int _ringBufferLines;
     private readonly DiagnosticLogLevel _minimumLevel;
     private readonly Queue<string> _recentLines = new();
@@ -43,7 +51,8 @@ public sealed class LocalDiagnosticLog
             ? AppDataPaths.Combine("logs", "opensynapse.log")
             : Path.GetFullPath(filePath);
         PreviousFilePath = $"{FilePath}.previous";
-        _maxFileBytes = maxFileBytes;
+        _writer = Writers.GetOrAdd(FilePath, path => new SharedWriter(path, maxFileBytes));
+        _writer.LimitFileSize(maxFileBytes);
         _ringBufferLines = ringBufferLines;
         _minimumLevel = minimumLevel ?? ReadMinimumLevel();
     }
@@ -55,6 +64,7 @@ public sealed class LocalDiagnosticLog
     public bool TryWrite(string source, string message) =>
         TryWrite(DiagnosticLogLevel.Info, source, message);
 
+    /// <summary>True means queued, not persisted. Filtered or saturated writes return false.</summary>
     public bool TryWrite(DiagnosticLogLevel level, string source, string message)
     {
         if (level < _minimumLevel ||
@@ -65,8 +75,7 @@ public sealed class LocalDiagnosticLog
         }
 
         var line = $"{DateTimeOffset.Now:O} [{level.ToString().ToUpperInvariant()}] " +
-            $"[{SingleLine(source)}] {SingleLine(message)}{Environment.NewLine}";
-        var lineBytes = Encoding.UTF8.GetByteCount(line);
+            $"[{SingleLine(source, 128)}] {SingleLine(message, 8192)}{Environment.NewLine}";
 
         lock (_gate)
         {
@@ -75,30 +84,25 @@ public sealed class LocalDiagnosticLog
             {
                 _recentLines.Dequeue();
             }
-
-            try
-            {
-                var directory = Path.GetDirectoryName(FilePath);
-                if (string.IsNullOrEmpty(directory))
-                {
-                    return false;
-                }
-
-                Directory.CreateDirectory(directory);
-                if (File.Exists(FilePath) && new FileInfo(FilePath).Length + lineBytes > _maxFileBytes)
-                {
-                    File.Move(FilePath, PreviousFilePath, overwrite: true);
-                }
-
-                File.AppendAllText(FilePath, line, Encoding.UTF8);
-                return true;
-            }
-            catch (Exception exception) when (
-                exception is IOException or UnauthorizedAccessException or NotSupportedException)
-            {
-                return false;
-            }
         }
+        return _writer.Enqueue(line);
+    }
+
+    public bool Flush(TimeSpan? timeout = null) =>
+        _writer.Flush(timeout ?? TimeSpan.FromSeconds(2));
+
+    public static bool FlushAll(TimeSpan? timeout = null)
+    {
+        var budget = timeout ?? TimeSpan.FromSeconds(2);
+        var started = Stopwatch.GetTimestamp();
+        var succeeded = true;
+        foreach (var writer in Writers.Values)
+        {
+            var remaining = budget - Stopwatch.GetElapsedTime(started);
+            if (remaining <= TimeSpan.Zero) return false;
+            succeeded &= writer.Flush(remaining);
+        }
+        return succeeded;
     }
 
     public IReadOnlyList<string> SnapshotRecentLines()
@@ -117,8 +121,9 @@ public sealed class LocalDiagnosticLog
             : DiagnosticLogLevel.Info;
     }
 
-    private static string SingleLine(string value) =>
-        value.Replace("\r\n", " | ", StringComparison.Ordinal)
+    private static string SingleLine(string value, int maxLength) =>
+        (value.Length > maxLength ? value[..maxLength] + " [truncated]" : value)
+            .Replace("\r\n", " | ", StringComparison.Ordinal)
             .Replace('\r', ' ')
             .Replace('\n', ' ')
             .Trim();

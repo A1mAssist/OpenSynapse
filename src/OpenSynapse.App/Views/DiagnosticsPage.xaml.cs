@@ -14,6 +14,7 @@ public sealed partial class DiagnosticsPage : UserControl
 
     private MainViewModel ViewModel => (MainViewModel)DataContext;
     private CancellationToken Lifetime => Host.LifetimeToken;
+    private bool _exportingLogs;
 
     public DiagnosticsPage()
     {
@@ -119,13 +120,16 @@ public sealed partial class DiagnosticsPage : UserControl
         }
     }
 
-    private void ExportDiagnosticsLogsClick(object sender, RoutedEventArgs e)
+    private async void ExportDiagnosticsLogsClick(object sender, RoutedEventArgs e)
     {
-        ViewModel.Diagnostics.EnsureRazerHidRows();
-
+        if (_exportingLogs) return;
+        _exportingLogs = true;
+        var button = sender as Button;
+        if (button is not null) button.IsEnabled = false;
         try
         {
-            var path = ViewModel.Diagnostics.ExportLogBundle();
+            var path = await ViewModel.Diagnostics.ExportLogBundleAsync(Lifetime);
+            Lifetime.ThrowIfCancellationRequested();
             DiagnosticsCopyStatusText.Text = AppStrings.Text("DiagnosticsLogsExported");
             try
             {
@@ -139,9 +143,17 @@ public sealed partial class DiagnosticsPage : UserControl
                 // The bundle is already on disk even when Explorer refuses to open.
             }
         }
+        catch (OperationCanceledException) when (Lifetime.IsCancellationRequested)
+        {
+        }
         catch (Exception exception)
         {
             DiagnosticsCopyStatusText.Text = AppStrings.FormatText("DiagnosticsLogsExportFailed", exception.Message);
+        }
+        finally
+        {
+            _exportingLogs = false;
+            if (button is not null) button.IsEnabled = true;
         }
     }
 }

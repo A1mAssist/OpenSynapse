@@ -76,8 +76,8 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
     private AmbientCaptureFrame? _latest;
     private int _disposed;
 
-    internal WindowsDisplayCaptureAdapter()
-        : this(WindowsGraphicsCaptureSession.OpenInternalDisplayAsync, DefaultEdgeBandFraction, new LocalDiagnosticLog())
+    internal WindowsDisplayCaptureAdapter(LocalDiagnosticLog? log = null)
+        : this(WindowsGraphicsCaptureSession.OpenInternalDisplayAsync, DefaultEdgeBandFraction, log ?? LocalDiagnosticLog.Default)
     {
     }
 
@@ -85,8 +85,9 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
         Func<IDisplayCaptureSession> openSession,
         double edgeBandFraction = DefaultEdgeBandFraction,
         TimeSpan? frameWaitTimeout = null,
-        Func<(nint Window, uint InputTime)>? readCaptureActivity = null)
-        : this(_ => ValueTask.FromResult(openSession()), edgeBandFraction)
+        Func<(nint Window, uint InputTime)>? readCaptureActivity = null,
+        LocalDiagnosticLog? log = null)
+        : this(_ => ValueTask.FromResult(openSession()), edgeBandFraction, log)
     {
         if (frameWaitTimeout is { } timeout)
         {

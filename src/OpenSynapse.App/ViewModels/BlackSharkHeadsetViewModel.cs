@@ -19,6 +19,8 @@ public sealed partial class BlackSharkHeadsetViewModel : INotifyPropertyChanged
     private readonly Func<ProfileDocument>? _getProfile;
     private readonly Func<CancellationToken, Task<bool>>? _saveProfile;
     private bool _isBusy;
+    private readonly SemaphoreSlim _operations = new(1, 1);
+    private Task? _loading;
     private string _errorText = string.Empty;
     private string _operationStatusText = string.Empty;
     private string? _serial;
@@ -46,7 +48,10 @@ public sealed partial class BlackSharkHeadsetViewModel : INotifyPropertyChanged
         _diagnostic = diagnostic;
         _getProfile = getProfile;
         _saveProfile = saveProfile;
+        OpenService = token => BlackSharkHeadsetService.OpenAsync(connection, diagnostic, token);
     }
+
+    internal Func<CancellationToken, Task<BlackSharkHeadsetService>> OpenService { get; init; }
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -56,14 +61,14 @@ public sealed partial class BlackSharkHeadsetViewModel : INotifyPropertyChanged
     public string DevicePath => _connection.DevicePath;
     internal bool NeedsHardwareRefresh { get; private set; } = true;
     public string StatusText => AppStrings.Text("BlackSharkStatusConnected");
-    public int ProtocolTotalCount => 6;
+    public int ProtocolTotalCount => HasSpeakerEq ? 7 : 6;
     public int ProtocolAvailableCount =>
         (_hasBattery ? 1 : 0) +
         (_hasCharging ? 1 : 0) +
         (_hasSidetone ? 1 : 0) +
         (_hasThx ? 1 : 0) +
         (_hasAnc ? 1 : 0) +
-        (_hasGameChat ? 1 : 0);
+        (_hasGameChat ? 1 : 0) + (_eqSlots.Length > 0 ? 1 : 0);
     public string CapabilityText =>
         AppStrings.FormatText("ProtocolAvailableCount", ProtocolAvailableCount, ProtocolTotalCount);
     public string? Serial { get => _serial; private set => SetField(ref _serial, value); }
@@ -170,39 +175,31 @@ public sealed partial class BlackSharkHeadsetViewModel : INotifyPropertyChanged
     public Visibility OperationStatusVisibility =>
         string.IsNullOrWhiteSpace(OperationStatusText) ? Visibility.Collapsed : Visibility.Visible;
 
-    public async Task LoadAsync(CancellationToken cancellationToken = default)
+    public Task LoadAsync(CancellationToken cancellationToken = default) =>
+        _loading is { IsCompleted: false } ? _loading : _loading = LoadCoreAsync(null, cancellationToken);
+
+    private async Task LoadCoreAsync(PowerSourceKind? replayPower, CancellationToken cancellationToken)
     {
-        if (!BeginOperation()) return;
+        await _operations.WaitAsync(cancellationToken);
+        StartOperation();
         try
         {
-            await using var service = await BlackSharkHeadsetService.OpenAsync(
-                _connection, _diagnostic, cancellationToken);
+            await using var service = await OpenService(cancellationToken);
             var state = await service.ReadStateAsync(cancellationToken);
+            Serial = state.HasHardwareResponse ? await service.ReadProfileSerialAsync(cancellationToken) : null;
+            if (replayPower is { } power && state.HasHardwareResponse)
+            {
+                NeedsHardwareRefresh = false;
+                await ApplyPersistedProfileAsync(service, power, cancellationToken);
+                state = await service.ReadStateAsync(cancellationToken);
+            }
             ApplyState(state);
-            NeedsHardwareRefresh = !state.HasHardwareResponse;
             if (!state.HasHardwareResponse)
             {
-                ErrorText = AppStrings.Text("BlackSharkReadFailed");
+                NeedsHardwareRefresh = true;
+                AddReadError(AppStrings.Text("BlackSharkReadFailed"));
             }
-            else
-            {
-                ErrorText = string.Empty;
-            }
-
-            Serial ??= await WindowsHidDiscovery.TryReadSerialNumberAsync(
-                _connection.DevicePath, cancellationToken);
-            if (state.HasHardwareResponse)
-            {
-                await ApplyPersistedProfileAsync(service, PowerSourceKind.Unknown, cancellationToken);
-                var refreshedState = await service.ReadStateAsync(cancellationToken);
-                ApplyState(refreshedState);
-                if (!refreshedState.HasHardwareResponse)
-                {
-                    NeedsHardwareRefresh = true;
-                    if (string.IsNullOrWhiteSpace(ErrorText)) ErrorText = AppStrings.Text("BlackSharkReadFailed");
-                }
-            }
-            OnPropertyChanged(nameof(SerialVisibility));
+            await ReadPlaybackIntoUiAsync(service, state.HasHardwareResponse, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -210,31 +207,24 @@ public sealed partial class BlackSharkHeadsetViewModel : INotifyPropertyChanged
         catch (Exception exception) when (IsExpectedException(exception))
         {
             ApplyState(new(null, null, null, null, null, null, null));
+            ShowThxPlayback(null);
             NeedsHardwareRefresh = true;
-            ErrorText = exception.Message;
+            AddReadError(exception.Message);
         }
         finally
         {
-            IsBusy = false;
+            EndOperation();
             OnPropertyChanged(nameof(ProtocolAvailableCount));
             OnPropertyChanged(nameof(CapabilityText));
         }
-        if (!cancellationToken.IsCancellationRequested) await RefreshThxAsync(cancellationToken);
     }
 
-    private string ProfileDeviceKey => string.IsNullOrWhiteSpace(Serial)
-        ? $"1532:{_connection.ProductId:X4}"
-        : Serial;
+    private string ProfileDeviceKey => _connection.GetProfileDeviceKey(Serial);
 
     [NotProfileScoped]
-    public async Task ApplyPersistedProfileAsync(
+    public Task ApplyPersistedProfileAsync(
         PowerSourceKind powerSource,
-        CancellationToken cancellationToken = default)
-    {
-        await using var service = await BlackSharkHeadsetService.OpenAsync(
-            _connection, _diagnostic, cancellationToken);
-        await ApplyPersistedProfileAsync(service, powerSource, cancellationToken);
-    }
+        CancellationToken cancellationToken = default) => LoadCoreAsync(powerSource, cancellationToken);
 
     [NotProfileScoped]
     private async Task ApplyPersistedProfileAsync(
@@ -247,6 +237,12 @@ public sealed partial class BlackSharkHeadsetViewModel : INotifyPropertyChanged
             return;
         }
 
+        if (_saveProfile is not null && !await _connection.MigrateLegacyProfileAsync(document, ProfileDeviceKey, _saveProfile, cancellationToken))
+        {
+            ErrorText = AppStrings.Text("RazerHidSettingProfileSaveFailed");
+            NeedsHardwareRefresh = true;
+            return;
+        }
         var descriptor = new DeviceDescriptor(
             ProfileDeviceKey,
             Name,
@@ -266,12 +262,12 @@ public sealed partial class BlackSharkHeadsetViewModel : INotifyPropertyChanged
                 document,
                 descriptor,
                 powerSource,
-                ProfileResolver.Resolve(document, descriptor, powerSource)),
+                ProfileResolver.ResolveWithDeviceKey(document, descriptor, powerSource, descriptor.Id)),
             cancellationToken);
         if (result.Status == ProfileDeviceApplyStatus.Failed)
         {
             NeedsHardwareRefresh = true;
-            ErrorText = string.Join("; ", result.Items.Where(item => item.Error is not null).Select(item => item.Error));
+            ErrorText = string.Join("; ", result.Items.Where(item => item.Error is not null).Select(item => item.Error).Distinct());
             _diagnostic?.Invoke($"BlackShark profile apply failed: {ErrorText}");
         }
     }
@@ -299,37 +295,31 @@ public sealed partial class BlackSharkHeadsetViewModel : INotifyPropertyChanged
     [ProfileSetting("headset.thx", DeviceCategory.Headset, powerScoped: true)]
     public async Task SetThxAsync(CancellationToken cancellationToken = default)
     {
-        if (!CanEditThx || !BeginOperation()) return;
-        try
+        if (!CanEditThx) return;
+        var desired = ThxEnabled;
+        if (HasSpeakerEq)
         {
-            var desired = ThxEnabled;
-            var previous = await BlackSharkHeadsetService.ReadThxAsync(_connection, cancellationToken);
-            await BlackSharkHeadsetService.SetThxAsync(_connection, desired, cancellationToken);
-            if (!await PersistHeadsetAsync(headset => headset.ThxEnabled = desired, cancellationToken))
+            await ApplySpeakerChangeAsync(new(), desired, (headset, output) =>
+                headset.ThxEnabled = output.Thx!.State!.SpatialEnabled, cancellationToken);
+            return;
+        }
+        await RunWriteAsync(async (service, token) =>
+        {
+            var previous = await service.ReadThxAsync(token);
+            try
+            {
+                await service.SetThxAsync(desired, token);
+                if (!await PersistHeadsetAsync(headset => headset.ThxEnabled = desired, token))
+                    throw new InvalidOperationException(AppStrings.Text("RazerHidSettingProfileSaveFailed"));
+            }
+            catch
             {
                 if (previous.State is { } old)
-                {
-                    await BlackSharkHeadsetService.SetThxAsync(_connection, old.SpatialEnabled, CancellationToken.None);
-                    ThxEnabled = old.SpatialEnabled;
-                }
-
-                throw new InvalidOperationException(
-                    AppStrings.Text("RazerHidSettingProfileSaveFailed"));
+                    await service.SetThxAsync(old.SpatialEnabled, CancellationToken.None);
+                throw;
             }
-            _hasThx = true;
-            OperationStatusText = AppStrings.Text("BlackSharkSaved");
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
-        catch (Exception exception) when (IsExpectedException(exception))
-        {
-            ErrorText = exception.Message;
-        }
-        finally
-        {
-            IsBusy = false;
-            OnPropertyChanged(nameof(ProtocolAvailableCount));
-            OnPropertyChanged(nameof(CapabilityText));
-        }
+            finally { await ReadPlaybackIntoUiAsync(service, false, CancellationToken.None); }
+        }, cancellationToken);
     }
 
     [ProfileSetting("headset.anc", DeviceCategory.Headset, powerScoped: true)]
@@ -383,45 +373,57 @@ public sealed partial class BlackSharkHeadsetViewModel : INotifyPropertyChanged
 
     private Task<bool> PersistHeadsetAsync(
         Action<HeadsetProfileSettings> mutate,
-        CancellationToken cancellationToken) =>
-        HeadsetProfilePersistence.SaveAsync(
-            _getProfile?.Invoke(),
-            _saveProfile,
-            ProfileDeviceKey,
-            mutate,
-            cancellationToken);
+        CancellationToken cancellationToken)
+    {
+        if (_getProfile?.Invoke() is not { } document || _saveProfile is null) return Task.FromResult(true);
+        var key = ProfileDeviceKey;
+        // The first edit after a read-only refresh must carry the old entry into the same save.
+        return _connection.MigrateLegacyProfileAsync(document, key,
+            token => HeadsetProfilePersistence.SaveAsync(document, _saveProfile, key, mutate, token),
+            cancellationToken, saveWhenUnchanged: true);
+    }
 
-    public void RefreshLocalization() => OnPropertyChanged(string.Empty);
+    public void RefreshLocalization()
+    {
+        SpeakerEqSlots = _eqSlots.Select(EqSlotLabel).ToArray();
+        OnPropertyChanged(string.Empty);
+    }
 
     private async Task RunWriteAsync(
         Func<BlackSharkHeadsetService, CancellationToken, Task> write,
         CancellationToken cancellationToken)
     {
         if (!BeginOperation()) return;
+        var opened = false;
         try
         {
-            await using var service = await BlackSharkHeadsetService.OpenAsync(
-                _connection, _diagnostic, cancellationToken);
+            await using var service = await OpenService(cancellationToken);
+            opened = true;
             await write(service, cancellationToken);
-            ErrorText = string.Empty;
-            OperationStatusText = AppStrings.Text("BlackSharkSaved");
+            if (!HasError) OperationStatusText = AppStrings.Text("BlackSharkSaved");
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
         }
         catch (Exception exception) when (IsExpectedException(exception))
         {
-            ErrorText = exception.Message;
-            OperationStatusText = string.Empty;
+            if (!opened)
+            {
+                ApplyState(new(null, null, null, null, null, null, null));
+                ShowThxPlayback(null);
+                NeedsHardwareRefresh = true;
+            }
+            ErrorText = HasError ? $"{exception.Message}; {ErrorText}" : exception.Message;
         }
         finally
         {
-            IsBusy = false;
+            EndOperation();
         }
     }
 
     private void ApplyState(BlackSharkHeadsetState state)
     {
+        if (!state.HasHardwareResponse && _eqSlots.Length > 0) ShowEqSlots([]);
         _batteryPercent = state.BatteryPercent;
         _charging = state.Charging;
         _hasBattery = state.BatteryPercent is not null;
@@ -448,6 +450,8 @@ public sealed partial class BlackSharkHeadsetViewModel : INotifyPropertyChanged
 
     private void NotifyEditAvailability()
     {
+        OnPropertyChanged(nameof(CanSelectSpeakerEq));
+        OnPropertyChanged(nameof(CanEditSpeakerEq));
         OnPropertyChanged(nameof(CanEditSidetone));
         OnPropertyChanged(nameof(CanEditAnc));
         OnPropertyChanged(nameof(CanEditGameChat));
@@ -456,12 +460,25 @@ public sealed partial class BlackSharkHeadsetViewModel : INotifyPropertyChanged
 
     private bool BeginOperation()
     {
-        if (IsBusy) return false;
+        if (!_operations.Wait(0)) return false;
+        StartOperation();
+        return true;
+    }
+
+    private void StartOperation()
+    {
         ErrorText = string.Empty;
         OperationStatusText = string.Empty;
         IsBusy = true;
-        return true;
     }
+
+    private void EndOperation()
+    {
+        IsBusy = false;
+        _operations.Release();
+    }
+
+    private void AddReadError(string message) => ErrorText = HasError ? $"{ErrorText}; {message}" : message;
 
     private static bool IsExpectedException(Exception exception) =>
         exception is IOException or InvalidDataException or InvalidOperationException or ArgumentOutOfRangeException or

@@ -187,15 +187,23 @@ public sealed partial class RazerSurfaceCalibrationClient : IRazerSurfaceCalibra
         if (state.SensorState is { } enabled && enabled != (plan.Enabled ? 1 : 0)) return RazerSurfaceCalibrationReadback.Mismatch;
         if (plan.LiftMode is { } mode)
         {
-            if (state.LiftMode is null || state.LiftHeight is null) unavailable = true;
-            else if (state.LiftMode != mode || state.LiftHeight != plan.LiftHeight) return RazerSurfaceCalibrationReadback.Mismatch;
+            if (state.LiftMode is { } actualMode && actualMode != mode ||
+                state.LiftHeight is { } actualHeight && actualHeight != plan.LiftHeight) return RazerSurfaceCalibrationReadback.Mismatch;
+            unavailable |= state.LiftMode is null || state.LiftHeight is null;
         }
-        foreach (var pair in new[] { (plan.Parameters, state.Parameters), (plan.LiftToTrack, state.LiftToTrackData),
+        // The wired Viper echoes the first seven manual parameters but reports zero for the LOD byte.
+        if (Profile.Kind == RazerProximityCalibrationKind.Pixart && Profile.Calibration?.ProductId == 0x0078 &&
+            configuration.Mode == RazerSurfaceCalibrationMode.Manual && state.SensorState == 1 &&
+            plan.Parameters.Length == 8 && state.Parameters.Length == 9 && state.Parameters[7] == 0 && plan.Parameters[7] != 0 &&
+            plan.Parameters.AsSpan(0, 7).SequenceEqual(state.Parameters.AsSpan(0, 7)))
+            return RazerSurfaceCalibrationReadback.SampledLodNotEchoed;
+
+        foreach (var (expected, actual) in new[] { (plan.Parameters, state.Parameters), (plan.LiftToTrack, state.LiftToTrackData),
             (plan.TrackToLift, state.TrackToLiftData), (plan.CalibrationData, state.CalibrationData) })
         {
-            if (pair.Item1.Length == 0) continue;
-            if (pair.Item2.Length < pair.Item1.Length) unavailable = true;
-            else if (!pair.Item1.AsSpan().SequenceEqual(pair.Item2.AsSpan(0, pair.Item1.Length))) return RazerSurfaceCalibrationReadback.Mismatch;
+            var length = Math.Min(expected.Length, actual.Length);
+            if (!expected.AsSpan(0, length).SequenceEqual(actual.AsSpan(0, length))) return RazerSurfaceCalibrationReadback.Mismatch;
+            unavailable |= actual.Length < expected.Length;
         }
         if (plan.Thresholds.Length > 0)
         {

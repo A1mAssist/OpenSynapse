@@ -191,7 +191,7 @@ public sealed partial class RazerHidMappingViewModel
                 assignment ??= await _transport.GetAssignmentAsync(
                         row.ButtonId, Mode, cancellationToken)
                     .ConfigureAwait(true);
-                if (NeedsNativeKeyboardAssignment(assignment) &&
+                if (NeedsNativeKeyboardAssignment(row.ButtonId, assignment) &&
                     (assignment.FunctionId != native.FunctionId ||
                      !assignment.Data.SequenceEqual(native.Data)))
                 {
@@ -327,10 +327,10 @@ public sealed partial class RazerHidMappingViewModel
         return null;
     }
 
-    private static (byte FunctionId, byte[] Data) BindingAssignment(MacroInput input, byte buttonId) =>
+    private (byte FunctionId, byte[] Data) BindingAssignment(MacroInput input, byte buttonId) =>
         RazerSoftwareMacroAssignmentPolicy.NeedsOff(input)
             ? (RazerHidMappingFunctions.Off, [])
-            : (RazerHidMappingFunctions.ButtonCode, [buttonId]);
+            : NativeKeyboardAssignment(buttonId) ?? (RazerHidMappingFunctions.ButtonCode, [buttonId]);
 
     private async Task RefreshMappingOwnerAfterRollbackAsync()
     {

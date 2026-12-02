@@ -175,9 +175,11 @@ internal sealed class RazerCommandRejectedException(string message) : InvalidOpe
 /// because a disconnected endpoint fails every command on its path, not just one.
 /// </summary>
 internal sealed class RazerDeviceTimeoutException(
-    string message, bool retryableBusy = false, bool wirelessLinkDown = false) : InvalidOperationException(message)
+    string message, bool retryableBusy = false, bool wirelessLinkDown = false,
+    bool requiresSessionReopen = false) : InvalidOperationException(message)
 {
     public bool IsRetryableBusy { get; } = retryableBusy;
+    public bool RequiresSessionReopen { get; } = requiresSessionReopen;
     // The receiver reported no radio link: the device is asleep or switched off, not broken.
     public bool WirelessLinkDown { get; } = wirelessLinkDown;
 }
@@ -450,7 +452,9 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         throw new Win32Exception(openResult.Error, "Could not open the Razer feature collection.");
     }
 
-    private static async Task<byte[]> ExecuteOnHandleAsync(
+    internal delegate (bool Success, int Error) FeatureIo(SafeFileHandle handle, byte[] report, bool write);
+
+    internal static async Task<byte[]> ExecuteOnHandleAsync(
         SafeFileHandle handle,
         byte[] request,
         TimeSpan deviceWait,
@@ -462,10 +466,10 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         bool directIo = false,
         Action<string>? diagnostic = null,
         bool usesMarciAudio = false,
-        Action<Task>? onPending = null)
+        Action<Task>? onPending = null,
+        FeatureIo? featureIo = null)
     {
         string? lastError = null;
-        string? lastValidationError = null;
         var rejectedResponses = 0;
         var silentResponses = 0;
         var busyResponses = 0;
@@ -473,7 +477,7 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         for (var attempt = 1; attempt <= queryAttempts; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var setResult = await SetFeatureAsync(handle, request, directIo, cancellationToken, onPending)
+            var setResult = await SetFeatureAsync(handle, request, directIo, cancellationToken, onPending, featureIo)
                 .ConfigureAwait(false);
             if (!setResult.Success)
             {
@@ -489,7 +493,6 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
             await WaitAsync(deviceWait, directIo, cancellationToken).ConfigureAwait(false);
             byte[]? response = null;
             string? readError = null;
-            var staleBusy = false;
             for (var readAttempt = 1; readAttempt <= MaxReadAttempts; readAttempt++)
             {
                 if (readAttempt > 1)
@@ -499,15 +502,14 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
 
                 var candidate = new byte[RazerFeatureReport.Length];
                 candidate[0] = responseReportId;
-                var getResult = await GetFeatureAsync(handle, candidate, directIo, cancellationToken, onPending)
+                var getResult = await GetFeatureAsync(handle, candidate, directIo, cancellationToken, onPending, featureIo)
                     .ConfigureAwait(false);
                 if (!getResult.Success)
                 {
                     if (getResult.Error == ErrorTimeout)
                         throw new RazerDeviceTimeoutException(
                             "The HID feature read did not complete; the endpoint is not answering.");
-                    readError = new Win32Exception(getResult.Error).Message;
-                    break;
+                    throw new Win32Exception(getResult.Error, "Razer feature response could not be read.");
                 }
 
                 var classification = ClassifyResponse(request, candidate, responseReportId,
@@ -515,10 +517,9 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
                 if (classification == RazerResponseMatch.BusyReceipt)
                 {
                     // A busy receipt left by an earlier command must not be reported as a
-                    // mismatch: it says nothing about the request we just sent. Re-send it.
+                    // mismatch: it says nothing about the request we just sent.
                     busyResponses++;
                     silentResponses++;
-                    staleBusy = true;
                     lastError = $"The device is busy (0x01). want txn=0x{request[2]:X2}, class=0x{request[7]:X2}, command=0x{request[8]:X2}; received txn=0x{candidate[2]:X2}, class=0x{candidate[7]:X2}, command=0x{candidate[8]:X2}, len={candidate[6]}.";
                     diagnostic?.Invoke($"attempt {attempt}: stale busy receipt ({lastError})");
                     // Another writer (a lighting frame pump) leaves its reply in the same
@@ -542,14 +543,13 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
 
             if (response is null)
             {
-                if (!staleBusy)
-                {
-                    lastValidationError = string.IsNullOrWhiteSpace(readError) ? "No reply matched the request." : readError;
-                    lastError = "The device returned an incorrect report ID, an out-of-order report, or a report that failed validation; close Synapse and retry.";
-                    diagnostic?.Invoke($"attempt {attempt}: response validation failed after {MaxReadAttempts} reads ({lastValidationError})");
-                }
-                await WaitAsync(QueryRetryDelay, directIo, cancellationToken).ConfigureAwait(false);
-                continue;
+                // The write may have succeeded. Do not replay it on an unsynchronized handle.
+                var detail = readError ?? lastError ?? "No reply matched the request.";
+                diagnostic?.Invoke($"attempt {attempt}: response validation failed after {MaxReadAttempts} reads ({detail})");
+                if (readError is null && busyResponses > 0)
+                    throw new RazerDeviceTimeoutException(detail, retryableBusy: true, requiresSessionReopen: true);
+                throw new RazerReportMismatchException(
+                    $"No matching response after {MaxReadAttempts} reads: {detail}");
             }
 
             if (response[1] == 0x02)
@@ -615,9 +615,6 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
             throw new RazerDeviceTimeoutException(lastError ?? "The device did not answer this command.",
                 busyResponses > 0);
 
-        if (lastValidationError is not null && rejectedResponses == 0 && silentResponses == 0)
-            throw new RazerReportMismatchException($"The device returned a report that did not match the request: {lastValidationError}");
-
         throw new InvalidOperationException(lastError ?? "Razer feature query failed.");
     }
 
@@ -631,11 +628,13 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         byte[] request,
         bool directIo,
         CancellationToken cancellationToken,
-        Action<Task>? onPending = null)
+        Action<Task>? onPending = null,
+        FeatureIo? featureIo = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (directIo)
         {
+            if (featureIo is not null) return featureIo(handle, request, true);
             var success = NativeMethods.HidD_SetFeature(handle, request, request.Length);
             return (success, Marshal.GetLastWin32Error());
         }
@@ -644,6 +643,7 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         {
             return await CancellableNativeCall.RunAsync(() =>
             {
+                if (featureIo is not null) return featureIo(handle, request, true);
                 var success = NativeMethods.HidD_SetFeature(handle, request, request.Length);
                 return (Success: success, Error: Marshal.GetLastWin32Error());
             }, NativeCallTimeout, cancellationToken, onPending).ConfigureAwait(false);
@@ -661,11 +661,13 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         byte[] request,
         bool directIo,
         CancellationToken cancellationToken,
-        Action<Task>? onPending = null)
+        Action<Task>? onPending = null,
+        FeatureIo? featureIo = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (directIo)
         {
+            if (featureIo is not null) return featureIo(handle, request, false);
             var success = NativeMethods.HidD_GetFeature(handle, request, request.Length);
             return (success, Marshal.GetLastWin32Error());
         }
@@ -674,6 +676,7 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         {
             return await CancellableNativeCall.RunAsync(() =>
             {
+                if (featureIo is not null) return featureIo(handle, request, false);
                 var success = NativeMethods.HidD_GetFeature(handle, request, request.Length);
                 return (Success: success, Error: Marshal.GetLastWin32Error());
             }, NativeCallTimeout, cancellationToken, onPending).ConfigureAwait(false);

@@ -8,6 +8,7 @@ public sealed partial class MainViewModel
     private BlackSharkDeviceRowViewModel? _selectedBlackSharkDevice;
     private BlackSharkHeadsetViewModel? _selectedBlackShark;
     private BlackSharkHeadsetViewModel? _blackSharkProbe;
+    internal BlackSharkHeadsetViewModel? ConnectedBlackShark => SelectedBlackShark ?? _blackSharkProbe;
 
     public ObservableCollection<BlackSharkDeviceRowViewModel> BlackSharkDevices { get; } = new();
 
@@ -44,11 +45,13 @@ public sealed partial class MainViewModel
         if (BlackSharkDevices.Count == 1 &&
             StringComparer.OrdinalIgnoreCase.Equals(
                 BlackSharkDevices[0].Connection.DevicePath, connection.DevicePath) &&
-            BlackSharkDevices[0].Connection.ProductId == connection.ProductId)
+            BlackSharkDevices[0].Connection.ProductId == connection.ProductId &&
+            BlackSharkDevices[0].Connection.SingleProfileCandidate == connection.SingleProfileCandidate &&
+            StringComparer.OrdinalIgnoreCase.Equals(BlackSharkDevices[0].Connection.PhysicalDeviceKey, connection.PhysicalDeviceKey))
         {
             if ((SelectedBlackShark ?? _blackSharkProbe) is { NeedsHardwareRefresh: true } selected)
             {
-                await selected.LoadAsync(cancellationToken);
+                await selected.ApplyPersistedProfileAsync(CurrentPowerSource, cancellationToken);
                 BlackSharkDevices[0].SetCapabilityText(selected.CapabilityText, selected.BatteryPercent);
             }
             return;
@@ -63,7 +66,7 @@ public sealed partial class MainViewModel
             () => _profile,
             SaveProfileAsync);
         _blackSharkProbe = probe;
-        await probe.LoadAsync(cancellationToken);
+        await probe.ApplyPersistedProfileAsync(CurrentPowerSource, cancellationToken);
         row.SetCapabilityText(probe.CapabilityText, probe.BatteryPercent);
         if (_selectedBlackSharkDevice is not null &&
             StringComparer.OrdinalIgnoreCase.Equals(
@@ -85,26 +88,17 @@ public sealed partial class MainViewModel
         BlackSharkDeviceRowViewModel row,
         CancellationToken cancellationToken = default)
     {
-        if (_selectedBlackSharkDevice is not null &&
-            SelectedBlackShark is not null &&
-            StringComparer.OrdinalIgnoreCase.Equals(
-                _selectedBlackSharkDevice.Connection.DevicePath, row.Connection.DevicePath))
-        {
-            if (SelectedBlackShark.NeedsHardwareRefresh) await SelectedBlackShark.LoadAsync(cancellationToken);
-            row.SetCapabilityText(SelectedBlackShark.CapabilityText, SelectedBlackShark.BatteryPercent);
-            return;
-        }
-
+        var cached = _blackSharkProbe ?? SelectedBlackShark;
+        var headset = cached is not null && StringComparer.OrdinalIgnoreCase.Equals(cached.DevicePath, row.Connection.DevicePath)
+            ? cached
+            : new BlackSharkHeadsetViewModel(row.Connection,
+                message => _diagnosticLog.TryWrite("blackshark", message), () => _profile, SaveProfileAsync);
         _selectedBlackSharkDevice = row;
-        SelectedBlackShark = _blackSharkProbe is { } probe &&
-            StringComparer.OrdinalIgnoreCase.Equals(probe.DevicePath, row.Connection.DevicePath)
-            ? probe
-            : new BlackSharkHeadsetViewModel(
-                row.Connection,
-                message => _diagnosticLog.TryWrite("blackshark", message),
-                () => _profile,
-                SaveProfileAsync);
-        if (SelectedBlackShark.NeedsHardwareRefresh) await SelectedBlackShark.LoadAsync(cancellationToken);
-        row.SetCapabilityText(SelectedBlackShark.CapabilityText, SelectedBlackShark.BatteryPercent);
+        SelectedBlackShark = headset;
+        // The discovery probe already owns its replay and readback, including any error shown on selection.
+        if (!ReferenceEquals(cached, headset))
+            await headset.LoadAsync(cancellationToken);
+        if (!ReferenceEquals(headset, SelectedBlackShark) || cancellationToken.IsCancellationRequested) return;
+        row.SetCapabilityText(headset.CapabilityText, headset.BatteryPercent);
     }
 }

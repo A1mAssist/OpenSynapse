@@ -57,7 +57,7 @@ public sealed partial class LightingStudioViewModel
     private StudioInputSources RequiredInputSources()
     {
         var sources = StudioInputSources.None;
-        if (_project.SelectedProfile is not { } profile) return sources;
+        if (CurrentProfile is not { } profile) return sources;
         foreach (var layer in profile.EnumerateLayers().Where(layer => !layer.IsGroup))
         {
             sources |= StudioInputSampler.RequiredSources(layer.Params);

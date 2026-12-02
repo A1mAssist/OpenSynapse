@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using OpenSynapse.Core.Audio;
 using OpenSynapse.Windows.Audio;
 using OpenSynapse.Windows.Devices;
 
@@ -114,38 +115,44 @@ public sealed partial class BlackSharkHeadsetViewModel
 
     public async Task RefreshThxAsync(CancellationToken cancellationToken = default)
     {
-        _thxErrorText = string.Empty;
+        await _operations.WaitAsync(cancellationToken);
+        IsBusy = true;
         try
         {
-            if (ThxHeadsetAdmission.Check(_connection.ProductId) is { RebootRequired: true } rebootStatus)
+            await using var service = await OpenService(cancellationToken);
+            var status = await service.ReadThxAsync(cancellationToken);
+            if (status.Error == "ThxRebootRequired" && await ThxHeadsetAdmission.TryClearPendingRebootAsync(
+                _connection.ProductId, _connection.ContainerId, _diagnostic, cancellationToken) is { Availability: ThxHeadsetAvailability.Available })
             {
-                _thxStatus = await ThxHeadsetAdmission.TryClearPendingRebootAsync(
-                    _connection.ProductId,
-                    _connection.ContainerId,
-                    _diagnostic,
-                    cancellationToken).ConfigureAwait(true) ?? rebootStatus;
+                status = await service.ReadThxAsync(cancellationToken);
             }
-            else
-            {
-                _thxStatus = await ThxHeadsetAdmission
-                    .CheckAsync(_connection.ProductId, cancellationToken)
-                    .ConfigureAwait(true);
-            }
-            if (_thxStatus.Availability == ThxHeadsetAvailability.Available)
-            {
-                var status = await BlackSharkHeadsetService.ReadThxAsync(_connection, cancellationToken);
-                _hasThx = status.State is not null;
-                if (status.State is { } state) ThxEnabled = state.SpatialEnabled;
-                else _thxErrorText = status.Error ?? AppStrings.Text("RazerHeadsetThxIncomplete");
-            }
-            else _hasThx = false;
+            ShowThxPlayback(status);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         catch (Exception exception) when (IsExpectedException(exception))
         {
-            _hasThx = false;
+            ShowThxPlayback(null);
             _thxErrorText = exception.Message;
+            OnPropertyChanged(nameof(ThxStatusText));
         }
+        finally { EndOperation(); }
+    }
+
+    private void ShowThxPlayback(ThxAudioStatus? status)
+    {
+        _hasThx = status?.State is not null;
+        ThxEnabled = status?.State?.SpatialEnabled == true;
+        _thxErrorText = status is { State: null } && status.Availability != ThxAudioAvailability.ComponentsUnavailable
+            ? status.Error ?? AppStrings.Text("RazerHeadsetThxIncomplete") : string.Empty;
+        _thxStatus = status switch
+        {
+            { State: not null } => new(ThxHeadsetAvailability.Available, null),
+            { Error: "ThxRebootRequired" } => new(ThxHeadsetAvailability.ServiceMissing, status.Error, RebootRequired: true),
+            { Error: "ThxNativeMissing" } => new(ThxHeadsetAvailability.NativeMissing, status.Error),
+            { Error: "ThxServiceStopped" } => new(ThxHeadsetAvailability.InstalledButInactive, status.Error),
+            { Error: "ThxServiceMissing" or "ThxServiceBroken" } => new(ThxHeadsetAvailability.ServiceMissing, status.Error),
+            _ => null,
+        };
         NotifyThxStatus();
         OnPropertyChanged(nameof(ProtocolAvailableCount));
         OnPropertyChanged(nameof(CapabilityText));

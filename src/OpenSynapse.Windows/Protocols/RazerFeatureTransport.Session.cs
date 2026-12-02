@@ -8,28 +8,46 @@ namespace OpenSynapse.Windows.Protocols;
 
 public sealed partial class RazerFeatureTransport
 {
-    private sealed class RazerFeatureSession(
+    internal sealed class RazerFeatureSession(
         SafeFileHandle handle,
         SemaphoreSlim gate,
         string devicePath,
-        ushort? logicalProductId) : IRazerFeatureSession
+        ushort? logicalProductId,
+        Func<CancellationToken, Task<SafeFileHandle>>? openHandle = null,
+        FeatureIo? featureIo = null) : IRazerFeatureSession
     {
         private readonly object _transactionSync = new();
         private byte _transactionId;
         private int _dockTransactionSequence = -1;
         private int _disposed;
         private Task? _pendingCall;
+        private bool _needsReopen;
 
-        private void EnsureUsable()
+        private async Task EnsureUsableAsync(CancellationToken cancellationToken)
         {
             ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-            if (_pendingCall is not null) throw new IOException("The HID session timed out and must be reopened.");
+            cancellationToken.ThrowIfCancellationRequested();
             ThrowIfNativeCallPending(devicePath);
+            if (!_needsReopen) return;
+            DisposeHandleAfterCall(handle, _pendingCall);
+            handle = await (openHandle is null
+                ? OpenHandleAsync(devicePath, cancellationToken)
+                : openHandle(cancellationToken)).ConfigureAwait(false);
+            _pendingCall = null;
+            _dockTransactionSequence = -1;
+            _needsReopen = false;
+        }
+
+        private void InvalidateHandle()
+        {
+            _needsReopen = true;
+            DisposeHandleAfterCall(handle, _pendingCall);
         }
 
         private void OnPending(Task task)
         {
             _pendingCall = task;
+            _needsReopen = true;
             TrackPendingCall(devicePath, task);
         }
 
@@ -58,10 +76,11 @@ public sealed partial class RazerFeatureTransport
             await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
-                EnsureUsable();
+                await EnsureUsableAsync(cancellationToken).ConfigureAwait(false);
                 PrepareSessionTransaction(devicePath, logicalProductId, report, ref _dockTransactionSequence);
                 var result = await CancellableNativeCall.RunAsync(() =>
                 {
+                    if (featureIo is not null) return featureIo(handle, report, true);
                     var success = NativeMethods.HidD_SetFeature(handle, report, report.Length);
                     return (Success: success, Error: Marshal.GetLastWin32Error());
                 }, NativeCallTimeout, cancellationToken, OnPending).ConfigureAwait(false);
@@ -173,10 +192,16 @@ public sealed partial class RazerFeatureTransport
             await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
-                EnsureUsable();
+                await EnsureUsableAsync(cancellationToken).ConfigureAwait(false);
                 // One bounded worker owns the whole frame, without a pool hop for every row.
                 await CancellableNativeCall.RunAsync(token => SendFrameAsync(token).GetAwaiter().GetResult(),
                     NativeCallTimeout, cancellationToken, OnPending).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is RazerReportMismatchException or
+                RazerDeviceTimeoutException { RequiresSessionReopen: true })
+            {
+                InvalidateHandle();
+                throw;
             }
             finally
             {
@@ -191,7 +216,7 @@ public sealed partial class RazerFeatureTransport
                 {
                     var request = requests[index];
                     PrepareSessionTransaction(devicePath, logicalProductId, request, ref _dockTransactionSequence);
-                    var result = await SetFeatureAsync(handle, request, directIo: true, frameToken)
+                    var result = await SetFeatureAsync(handle, request, directIo: true, frameToken, featureIo: featureIo)
                         .ConfigureAwait(false);
                     if (!result.Success)
                     {
@@ -213,7 +238,7 @@ public sealed partial class RazerFeatureTransport
                     allowRemainingPacketsMismatch: true,
                     usesLeviathanReportId: false,
                     usesMouseDockLinker: UsesMouseDockLinker(devicePath),
-                    directIo: true).ConfigureAwait(false);
+                    directIo: true, featureIo: featureIo).ConfigureAwait(false);
                 return true;
             }
         }
@@ -229,13 +254,13 @@ public sealed partial class RazerFeatureTransport
             await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
-                EnsureUsable();
+                await EnsureUsableAsync(cancellationToken).ConfigureAwait(false);
                 PrepareSessionTransaction(devicePath, logicalProductId, request, ref _dockTransactionSequence);
                 if (directIo)
                     return await CancellableNativeCall.RunAsync(token => ExecuteOnHandleAsync(
                         handle, request, deviceWait, responseReportId, token,
                         allowRemainingPacketsMismatch, false, UsesMouseDockLinker(devicePath),
-                        directIo: true).GetAwaiter().GetResult(), NativeCallTimeout, cancellationToken,
+                        directIo: true, featureIo: featureIo).GetAwaiter().GetResult(), NativeCallTimeout, cancellationToken,
                         OnPending).ConfigureAwait(false);
                 return await ExecuteOnHandleAsync(
                     handle,
@@ -246,7 +271,13 @@ public sealed partial class RazerFeatureTransport
                     allowRemainingPacketsMismatch,
                     usesLeviathanReportId: false,
                     usesMouseDockLinker: UsesMouseDockLinker(devicePath),
-                    directIo: false, onPending: OnPending).ConfigureAwait(false);
+                    directIo: false, onPending: OnPending, featureIo: featureIo).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is RazerReportMismatchException or
+                RazerDeviceTimeoutException { RequiresSessionReopen: true })
+            {
+                InvalidateHandle();
+                throw;
             }
             finally
             {

@@ -214,10 +214,9 @@ public sealed class RazerSurfaceCalibrationSession : IAsyncDisposable
             {
                 var actual = await _client.ReadAsync(_stop.Token).ConfigureAwait(false);
                 _appliedState = actual;
-                var compared = _client.CompareReadback(Candidate, actual);
-                if (compared == RazerSurfaceCalibrationReadback.Mismatch)
+                Readback = _client.CompareReadback(Candidate, actual);
+                if (Readback is RazerSurfaceCalibrationReadback.Mismatch or RazerSurfaceCalibrationReadback.SampledLodNotEchoed)
                     ReadbackDetail = RazerSurfaceCalibrationReadbackPolicy.DescribeReadback(Candidate, actual);
-                Readback = RazerSurfaceCalibrationReadbackPolicy.NormalizeSampledReadback(compared, Candidate, actual);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {

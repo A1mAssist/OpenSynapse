@@ -50,11 +50,21 @@ public sealed partial class DiagnosticsWorkspace
     private void AddRazerHidRows(
         Dictionary<string, DiagnosticRowViewModel> groups,
         Brush errorBrush,
-        IReadOnlySet<ushort>? skipProductIds = null)
+        IReadOnlySet<ushort>? skipProductIds = null,
+        Dictionary<string, (DeviceDescriptor Device, DiagnosticRowViewModel Row)>? profileGroups = null)
     {
         foreach (var row in _razerHid.Devices)
         {
-            if (skipProductIds?.Contains(row.Connection.Definition.ProductId) == true) continue;
+            var descriptor = row.Connection.ToDescriptor();
+            if (skipProductIds?.Contains(descriptor.ProductId) == true)
+            {
+                if (profileGroups is not null && !profileGroups.ContainsKey(descriptor.Id))
+                {
+                    var alias = $"{ProfileDeviceKeyPrefix}{descriptor.VendorId:X4}/{descriptor.ProductId:X4}/{Uri.EscapeDataString(row.Connection.InstanceId)}";
+                    if (ProfileErrorGroup(alias, profileGroups) is { } existing) profileGroups[descriptor.Id] = (descriptor, existing);
+                }
+                continue;
+            }
             var detail = row.Detail ??
                 (_razerHid.SelectedDevice?.InstanceId == row.Connection.InstanceId
                     ? _razerHid.SelectedDevice
@@ -81,6 +91,7 @@ public sealed partial class DiagnosticsWorkspace
             Rows.Add(group);
             _razerHidRows.Add(group);
             groups.TryAdd(row.Name, group);
+            if (profileGroups is not null) profileGroups[descriptor.Id] = (descriptor, group);
             var details = detail?.ProtocolDetails ?? RazerHidDeviceViewModel.BuildProtocolDetails(row.Connection);
             foreach (var protocolDetail in details) group.AddProtocolDetail(protocolDetail);
             if (row.HasError)

@@ -74,8 +74,7 @@ public sealed partial class LightingStudioViewModel
         SyncLayersFromProfile();
         _selectedLayer = Layers.FirstOrDefault();
         RefreshRegionChoices();
-        // The first screen must already show Ambient/Audio/Generate instead of a black frame.
-        _ = EnsureInputAsync();
+        // Live capture starts when the page becomes visible or output is applied.
         _ = EnsureMediaSamplerAsync();
     }
 }

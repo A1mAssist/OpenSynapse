@@ -11,6 +11,7 @@ public sealed partial class RefreshWorkspace
     private readonly DeviceProfileApplyCoordinator? _razerHidProfileApplier;
     private DeviceApplicationRuleDocument? _lastRuleDocument;
     private HashSet<DeviceBindingKey>? _lastRuleDevices;
+    private readonly DeviceApplicationRuleLogState _ruleLogState = new();
 
     [NotProfileScoped]
     private async Task ApplyDeviceApplicationRulesAsync(string? executablePath, CancellationToken token)
@@ -44,21 +45,27 @@ public sealed partial class RefreshWorkspace
         var foregroundChanged = !StringComparer.OrdinalIgnoreCase.Equals(_lastObservedForegroundExecutablePath, executablePath);
         if (foregroundChanged) ResetRuleLightingOverride?.Invoke();
         var rules = _rulesDocument();
+        var documentChanged = !ReferenceEquals(_lastRuleDocument, rules);
+        var deviceSet = connections.Select(connection => connection.Binding).ToHashSet();
+        var devicesChanged = _lastRuleDevices is null || !_lastRuleDevices.SetEquals(deviceSet);
         var lightingRuleIds = rules.Rules
             .Where(rule => rule.ApplyLighting)
             .Select(rule => rule.Id)
             .ToHashSet(StringComparer.Ordinal);
+        var manualChange = Interlocked.Exchange(ref _applicationSwitchRequested, 0) == 2;
         var changes = _applicationSwitch.Update(rules, connections, Profile, executablePath,
             foregroundChanged: foregroundChanged,
-            manualChange: Interlocked.Exchange(ref _applicationSwitchRequested, 0) == 2);
+            manualChange: manualChange);
         _lastObservedForegroundExecutablePath = executablePath;
+        var transitionLogLevel = _ruleLogState.Observe(changes,
+            foregroundChanged || documentChanged || devicesChanged || manualChange);
         if (changes.Count > 0)
         {
             var transitions = changes
                 .GroupBy(change => (change.RuleId, change.ProfileName))
                 .Select(group =>
                     $"{(group.Key.RuleId is null ? "restore" : "apply")} {group.Key.ProfileName} x{group.Count()}");
-            _diagnosticLog.TryWrite("rules",
+            _diagnosticLog.TryWrite(transitionLogLevel, "rules",
                 $"foreground={(string.IsNullOrWhiteSpace(executablePath) ? "(none)" : Path.GetFileName(executablePath))}: {string.Join("; ", transitions)}");
         }
         var hadFailure = false;
@@ -126,10 +133,7 @@ public sealed partial class RefreshWorkspace
 
         // The watch loop calls this every second. Rebuilding the rules page for an
         // unchanged document/device set was the per-second UI cost.
-        var documentChanged = !ReferenceEquals(_lastRuleDocument, rules);
         _lastRuleDocument = rules;
-        var deviceSet = connections.Select(connection => connection.Binding).ToHashSet();
-        var devicesChanged = _lastRuleDevices is null || !_lastRuleDevices.SetEquals(deviceSet);
         _lastRuleDevices = deviceSet;
         if (changes.Count > 0 || documentChanged || devicesChanged || hadFailure)
         {

@@ -229,6 +229,11 @@ public partial class App
             var raw = pixart.Store.Load(pixart.Identity)!.Configuration.RawData!.Parameters.ToArray();
             Check(raw.SequenceEqual(SurfaceCalibrationQaClient.RawParameters) && vm.SavedSurfaces.Count == 1,
                 "Manual completion saves the named surface and original raw data");
+            pixart.Client.EchoesLod = false;
+            await vm.InitializeAsync();
+            Check(vm.Lod == pixart.Store.Load(pixart.Identity)!.Configuration.Lod &&
+                vm.StatusText == AppStrings.Text("SurfaceCalibrationSavedLodShown"), "A non-echoed LOD is identified as the saved value");
+            pixart.Client.EchoesLod = true;
             vm.Lod = vm.Lod == vm.LodMaximum ? vm.LodMinimum : vm.LodMaximum;
             await vm.ApplyAsync();
             Check(pixart.Store.Load(pixart.Identity)!.Configuration.RawData!.Parameters.SequenceEqual(raw),
@@ -372,6 +377,7 @@ public partial class App
         public int Results { get; private set; }
         public SurfaceCalibrationQaFault NextApply { get; set; }
         public bool UnknownOriginalMode { get; set; }
+        public bool EchoesLod { get; set; } = true;
         public Action? BeforeNextRead { get; set; }
         public Task? NextReadCompletion { get; set; }
         public async Task<RazerSurfaceCalibrationState> ReadAsync(CancellationToken cancellationToken = default)
@@ -420,6 +426,7 @@ public partial class App
         public Task RestoreDeviceModeAsync(RazerSurfaceCalibrationState snapshot, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public RazerSurfaceCalibrationConfiguration CreateCandidate(RazerSurfaceCalibrationConfiguration configuration, RazerSurfaceCalibrationRawData raw) => configuration with { RawData = raw };
         public RazerSurfaceCalibrationReadback CompareReadback(RazerSurfaceCalibrationConfiguration configuration, RazerSurfaceCalibrationState state) =>
+            !EchoesLod ? RazerSurfaceCalibrationReadback.SampledLodNotEchoed :
             configuration with { RawData = null } == state.Configuration with { RawData = null }
                 ? RazerSurfaceCalibrationReadback.Consistent : RazerSurfaceCalibrationReadback.Mismatch;
     }

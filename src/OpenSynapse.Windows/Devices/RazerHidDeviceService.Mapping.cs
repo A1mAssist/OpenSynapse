@@ -71,9 +71,9 @@ public sealed partial class RazerHidDeviceService
         byte buttonId,
         byte mode,
         CancellationToken cancellationToken = default) =>
-        RunExclusiveAsync(connection, _ => WithMappingModeAsync(connection,
+        RunExclusiveCoreAsync(connection, _ => WithMappingModeAsync(connection,
             () => GetButtonAssignmentCoreAsync(connection, buttonId, mode, cancellationToken),
-            cancellationToken), cancellationToken);
+            cancellationToken, forWrite: false), cancellationToken, reserveMouseMapping: false);
 
     private async Task<RazerHidButtonAssignment> GetButtonAssignmentCoreAsync(
         RazerHidDeviceConnection connection,
@@ -172,15 +172,20 @@ public sealed partial class RazerHidDeviceService
     private static bool WritesMultiKeyThroughKeyTable(RazerHidDeviceConnection connection) =>
         connection.Definition.ProductId is 0x02A5 or 0x02A6 or 0x02A7 or 0x02B0 or 0x02CF or 0x02EB;
 
-    public Task SetButtonAssignmentAsync(
+    public async Task SetButtonAssignmentAsync(
         RazerHidDeviceConnection connection,
         byte buttonId,
         byte mode,
         byte functionId,
         IReadOnlyList<byte> data,
-        CancellationToken cancellationToken = default) =>
-        RunExclusiveAsync(connection, _ => SetButtonAssignmentCoreAsync(
-            connection, buttonId, mode, functionId, data, cancellationToken), cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        RequireReady(connection);
+        using var access = await ReserveMouseMappingAccessAsync(connection, forWrite: true, cancellationToken)
+            .ConfigureAwait(true);
+        await RunExclusiveAsync(connection, token => SetButtonAssignmentCoreAsync(
+            connection, buttonId, mode, functionId, data, token), cancellationToken).ConfigureAwait(false);
+    }
 
     private async Task SetButtonAssignmentCoreAsync(
         RazerHidDeviceConnection connection,
@@ -343,7 +348,7 @@ public sealed partial class RazerHidDeviceService
         CancellationToken cancellationToken = default) =>
         WithMappingModeAsync(connection,
             () => GetMappingButtonIdsCoreAsync(connection, cancellationToken),
-            cancellationToken);
+            cancellationToken, forWrite: false);
 
     /// <summary>
     /// 02CF keeps the volume dial's rotation in the mouse/button table while its
@@ -356,7 +361,7 @@ public sealed partial class RazerHidDeviceService
         CancellationToken cancellationToken = default) =>
         WithMappingModeAsync(connection,
             () => GetDialButtonIdsCoreAsync(connection, mode, cancellationToken),
-            cancellationToken);
+            cancellationToken, forWrite: false);
 
     private async Task<IReadOnlyList<byte>> GetDialButtonIdsCoreAsync(
         RazerHidDeviceConnection connection,

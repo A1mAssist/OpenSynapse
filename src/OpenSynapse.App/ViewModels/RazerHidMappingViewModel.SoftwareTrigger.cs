@@ -248,7 +248,7 @@ public sealed partial class RazerHidMappingViewModel
             }
             else if (backups.FirstOrDefault(item =>
                          ReferenceEquals(item.Row, row))?.Assignment is { } current &&
-                     NeedsNativeKeyboardAssignment(current) &&
+                     NeedsNativeKeyboardAssignment(row.ButtonId, current) &&
                      NativeKeyboardAssignment(row.ButtonId) is { } native)
             {
                 // The device still plays the firmware shortcut, so the physical
@@ -298,15 +298,11 @@ public sealed partial class RazerHidMappingViewModel
     private static int SoftwareTriggerModeIndex(MacroTriggerMode mode) =>
         RazerHidMappingRowViewModel.IndexOf(mode);
 
-    private bool NeedsNativeKeyboardAssignment(RazerMappingAssignment assignment) =>
-        _deviceKind == RazerMappingDeviceKind.Keyboard &&
+    private bool NeedsNativeKeyboardAssignment(byte buttonId, RazerMappingAssignment assignment) =>
         _catalog is not RazerViperMappingActionCatalog &&
-        (assignment.FunctionId == RazerHidMappingFunctions.Off ||
-         // A raw Win+Tab chord keeps Win held on these firmwares.
-         assignment.FunctionId == RazerHidMappingFunctions.KeyCode &&
-         assignment.Data is [0x08, 0x2B] ||
-         _catalog.Decode(assignment.FunctionId, assignment.Data)?.Group ==
-             RazerHidMappingGroup.WindowsShortcut);
+        NativeKeyboardAssignment(buttonId) is { } native &&
+        (assignment.FunctionId != native.FunctionId ||
+         !assignment.Data.SequenceEqual(native.Data));
 
     private (byte FunctionId, byte[] Data)? NativeKeyboardAssignment(byte buttonId) =>
         _deviceKind == RazerMappingDeviceKind.Keyboard

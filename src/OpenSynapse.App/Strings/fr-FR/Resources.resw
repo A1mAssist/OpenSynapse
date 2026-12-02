@@ -4887,6 +4887,7 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="SurfaceCalibrationApplying" xml:space="preserve"><value>Applying calibration…</value></data>
   <data name="SurfaceCalibrationApplied" xml:space="preserve"><value>Applied, verified against the mouse, and saved.</value></data>
   <data name="SurfaceCalibrationReadbackUnavailable" xml:space="preserve"><value>Applied and saved. The mouse could not confirm all settings on readback.</value></data>
+  <data name="SurfaceCalibrationSavedLodShown" xml:space="preserve"><value>La distance de soulèvement affichée est celle enregistrée. La souris ne communique pas sa valeur actuelle.</value></data>
   <data name="SurfaceCalibrationMismatch" xml:space="preserve"><value>The mouse readback does not match the requested settings. The previous saved record was kept.</value></data>
   <data name="SurfaceCalibrationAppliedUnsaved" xml:space="preserve"><value>Applied to the mouse, but not saved. Retry saving before changing settings.</value></data>
   <data name="SurfaceCalibrationApplyFailed" xml:space="preserve"><value>Calibration could not be applied. Check the connection and try again.</value></data>
@@ -5159,4 +5160,6 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="BladePowerLinkSynced" xml:space="preserve"><value>Les modes Blade et Windows sont synchronisés.</value></data>
   <data name="BladePowerLinkError" xml:space="preserve"><value>Liaison des performances : {0}</value></data>
   <data name="BladePowerLinkBladeFailed" xml:space="preserve"><value>Impossible d’appliquer le mode Blade. Windows conserve le mode choisi. Vérifier l’appareil et les limites d’alimentation.</value></data>
+  <data name="BlackSharkEqActiveSlot" xml:space="preserve"><value>{0} (actif)</value></data>
+  <data name="BlackSharkEqReadFailed" xml:space="preserve"><value>Impossible de lire les emplacements de l’égaliseur. Reconnectez le casque, puis actualisez.</value></data>
 </root>

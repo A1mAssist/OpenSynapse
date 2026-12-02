@@ -394,7 +394,7 @@ public static class ProfileSummaryBuilder
             settings.ThxCaptureNoiseReductionEnabled ?? settings.ThxCaptureVoiceGateEnabled,
             "ProfileSummary_Item_ThxEnhancements",
             scope);
-        AddIf(group, FirstPresent(settings.EqPreset, settings.EqBands, settings.EqBandsTenths, settings.EqBandsByPreset), "ProfileSummary_Item_EqPreset", scope);
+        AddIf(group, FirstPresent(settings.EqPreset, settings.EqBands, settings.EqBandsTenths, settings.EqBandsByPreset, settings.BlackSharkEq), "ProfileSummary_Item_EqPreset", scope);
         AddIf(group, FirstPresent(settings.MicEqPreset, settings.MicEqBands), "ProfileSummary_Item_MicEq", scope);
         AddIf(group, settings.Bass, "ProfileSummary_Item_Bass", scope);
         AddIf(group, FirstPresent(settings.MicrophoneVolumePercent, settings.MicrophoneMute, settings.MicrophoneSampleRate),

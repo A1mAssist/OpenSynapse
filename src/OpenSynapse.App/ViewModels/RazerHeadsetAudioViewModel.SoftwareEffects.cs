@@ -292,7 +292,7 @@ public sealed partial class RazerHeadsetAudioViewModel
             await service.SetCustomFrameEffectAsync(cancellationToken).ConfigureAwait(true);
             if (sampler is not null)
             {
-                await sampler.StartAsync(cancellationToken).ConfigureAwait(true);
+                await sampler.StartAsync(StudioInputSources.Audio, cancellationToken).ConfigureAwait(true);
             }
 
             // Write the first frame here so a dead channel fails the click, not the pump.

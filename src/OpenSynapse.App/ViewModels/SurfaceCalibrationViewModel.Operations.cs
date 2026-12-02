@@ -26,20 +26,26 @@ public sealed partial class SurfaceCalibrationViewModel
                 await LoadSavedAsync().ConfigureAwait(true);
                 var actual = await _client.ReadAsync(token).ConfigureAwait(true);
                 var configuration = actual.Configuration;
+                var statusKey = configuration.Mode == RazerSurfaceCalibrationMode.Unknown
+                    ? "SurfaceCalibrationUnknownState" : "SurfaceCalibrationReadComplete";
                 _selectedSurfaceId = null;
                 try
                 {
-                    if (_savedRecord is { } saved && RazerSurfaceCalibrationReadbackPolicy.RetainsSavedConfiguration(
-                        _client.CompareReadback(saved.Configuration, actual), saved.Configuration, actual))
+                    if (_savedRecord is { } saved)
                     {
-                        configuration = saved.Configuration;
-                        _selectedSurfaceId = saved.SelectedSurfaceId;
+                        var readback = _client.CompareReadback(saved.Configuration, actual);
+                        if (RazerSurfaceCalibrationReadbackPolicy.RetainsSavedConfiguration(readback))
+                        {
+                            configuration = saved.Configuration;
+                            _selectedSurfaceId = saved.SelectedSurfaceId;
+                            statusKey = readback == RazerSurfaceCalibrationReadback.SampledLodNotEchoed
+                                ? "SurfaceCalibrationSavedLodShown" : "SurfaceCalibrationReadComplete";
+                        }
                     }
                 }
                 catch (Exception) { _storeError = AppStrings.Text("SurfaceCalibrationStoreFailed"); }
                 SetDraft(configuration);
-                _status = AppStrings.Text(configuration.Mode == RazerSurfaceCalibrationMode.Unknown
-                    ? "SurfaceCalibrationUnknownState" : "SurfaceCalibrationReadComplete");
+                _status = AppStrings.Text(statusKey);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
             catch (Exception exception)
@@ -123,11 +129,10 @@ public sealed partial class SurfaceCalibrationViewModel
         {
             var actual = await _client.ReadAsync(token).ConfigureAwait(true);
             appliedState = actual;
-            var compared = _client.CompareReadback(candidate, actual);
-            if (compared == RazerSurfaceCalibrationReadback.Mismatch)
-                _log?.Invoke($"surface-calibration pid={_identity.ProductId:X4} apply readback mismatch " +
+            readback = _client.CompareReadback(candidate, actual);
+            if (readback is RazerSurfaceCalibrationReadback.Mismatch or RazerSurfaceCalibrationReadback.SampledLodNotEchoed)
+                _log?.Invoke($"surface-calibration pid={_identity.ProductId:X4} apply readback={readback} " +
                     RazerSurfaceCalibrationReadbackPolicy.DescribeReadback(candidate, actual));
-            readback = RazerSurfaceCalibrationReadbackPolicy.NormalizeSampledReadback(compared, candidate, actual);
             if (readback == RazerSurfaceCalibrationReadback.Mismatch)
             {
                 _status = AppStrings.Text("SurfaceCalibrationMismatch");

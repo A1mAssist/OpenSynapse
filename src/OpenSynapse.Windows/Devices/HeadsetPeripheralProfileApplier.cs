@@ -211,17 +211,38 @@ public sealed class HeadsetPeripheralProfileApplier : IDeviceProfileApplier
             return FailedDevice(context.Device.Id, exception.Message);
         }
 
-        if (settings.ThxEnabled is { } thx)
-        {
-            await ApplyBlackSharkSettingAsync(
-                results, "headset.thx", null,
-                token => service.SetThxAsync(thx, token), cancellationToken);
-        }
-
         if (!state.HasHardwareResponse)
         {
             results.Add(Failed("headset", "The headset control channel did not respond; hardware profile application is deferred."));
             return Summary(context.Device.Id, results);
+        }
+
+        if (BlackSharkV3ProProtocol.SupportsSpeakerEq(service.Connection.ProductId) &&
+            (settings.BlackSharkEq is not null || settings.ThxEnabled.HasValue))
+        {
+            try
+            {
+                var output = await service.ApplySpeakerEqAsync(settings.BlackSharkEq ?? new(), cancellationToken,
+                    spatialEnabled: settings.ThxEnabled);
+                if (settings.BlackSharkEq is not null) results.Add(Applied("headset.speaker-eq"));
+                if (settings.ThxEnabled is bool requested)
+                {
+                    results.Add(output.Thx?.State?.SpatialEnabled == requested ? Applied("headset.thx") :
+                        new("headset.thx", settings.BlackSharkEq is null ? ProfileSettingApplyStatus.Failed : ProfileSettingApplyStatus.Skipped,
+                            BlackSharkHeadsetService.CloudPresetStereoOnly));
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+            catch (Exception error)
+            {
+                if (settings.BlackSharkEq is not null) results.Add(Failed("headset.speaker-eq", error));
+                if (settings.ThxEnabled.HasValue) results.Add(Failed("headset.thx", error));
+            }
+        }
+        else if (settings.ThxEnabled is bool thx)
+        {
+            await ApplyBlackSharkSettingAsync(results, "headset.thx", null,
+                token => service.SetThxAsync(thx, token), cancellationToken);
         }
 
         if (settings.SideTone is { } sidetone)

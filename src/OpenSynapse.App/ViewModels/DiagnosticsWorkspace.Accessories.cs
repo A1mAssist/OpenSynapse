@@ -47,7 +47,7 @@ public sealed partial class DiagnosticsWorkspace
         _accessoryRows.Clear();
         CaptureAccessorySnapshot();
         if (_accessorySnapshots.Count > 0 && Rows.Count == 1 &&
-            Rows[0].Device == AppStrings.Text("Text_CAF15352"))
+            Rows[0].Device == AppStrings.Text("Text_CAF15352") && Rows[0].Issues.Count == 0)
         {
             Rows.Clear();
         }

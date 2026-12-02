@@ -25,8 +25,8 @@ internal static class AccessoryProfileReplay
         }
         Add(viewModel.SelectedAwBleHeadset is not null, () =>
             viewModel.SelectedAwBleHeadset!.ApplyPersistedProfileAsync(powerSource, cancellationToken));
-        Add(viewModel.SelectedBlackShark is not null, () =>
-            viewModel.SelectedBlackShark!.ApplyPersistedProfileAsync(powerSource, cancellationToken));
+        if (viewModel.ConnectedBlackShark is { } blackShark)
+            Add(true, () => blackShark.ApplyPersistedProfileAsync(powerSource, cancellationToken));
         Add(viewModel.Accessories.SelectedGamepad is not null, () =>
             viewModel.Accessories.SelectedGamepad!.ApplyPersistedProfileAsync(powerSource, cancellationToken));
         Add(viewModel.Accessories.SelectedKeyboard is not null, () =>

@@ -15,41 +15,13 @@ public sealed partial class RazerBleDeviceViewModel
 {
     private bool IsNaga => RazerNagaSideButtonResolver.IsNagaProduct(_device.ProductId, _device.Name);
 
-    public async Task LoadAsync(CancellationToken cancellationToken = default)
-    {
-        if (IsLayla) { await LoadLaylaAsync(cancellationToken); return; }
-        if (!BeginOperation()) return;
-        try
-        {
-            _service ??= await RazerBleDeviceService.OpenAsync(_device, _diagnostic, cancellationToken);
-            Apply(await _service.ReadStateAsync(cancellationToken));
-            OperationStatusText = string.Empty;
-        }
-        catch (Exception exception) when (IsExpectedException(exception))
-        {
-            ErrorText = exception.Message;
-        }
-        finally
-        {
-            EndOperation();
-        }
-
-        await LoadLightingAsync(cancellationToken);
-        await LoadProfilesAsync(cancellationToken);
-        await LoadMappingAsync(cancellationToken);
-        await LoadDpiStagesAsync(cancellationToken);
-        await LoadScrollAsync(cancellationToken);
-        await LoadPowerAsync(cancellationToken);
-        await LoadExtrasAsync(cancellationToken);
-    }
-
     [ProfileSetting("ble.polling-rate", DeviceCategory.Mouse)]
     public Task ApplyPollingRateAsync(CancellationToken cancellationToken = default) =>
         ApplyPollingRateAsync(PollingRates[SelectedPollingIndex], cancellationToken);
 
     private Task<bool> ApplyPollingRateAsync(int hertz, CancellationToken cancellationToken) =>
         RunWriteAsync(
-            service => service.SetPollingRateAsync(hertz, cancellationToken),
+            (service, token) => service.SetPollingRateAsync(hertz, token),
             applied =>
             {
                 _confirmedMousePolling = applied;
@@ -67,7 +39,7 @@ public sealed partial class RazerBleDeviceViewModel
 
     private Task<bool> ApplyDpiAsync((int X, int Y) draft, CancellationToken cancellationToken) =>
         RunWriteAsync(
-            service => service.SetDpiAsync(draft.X, draft.Y, cancellationToken),
+            (service, token) => service.SetDpiAsync(draft.X, draft.Y, token),
             applied =>
             {
                 _confirmedMouseDpi = applied;
@@ -87,7 +59,10 @@ public sealed partial class RazerBleDeviceViewModel
             (previous, token) => _service!.SetDpiAsync(previous.X, previous.Y, token),
             cancellationToken);
 
-    public async Task LoadLightingAsync(CancellationToken cancellationToken = default)
+    public Task LoadLightingAsync(CancellationToken cancellationToken = default) =>
+        _lifetime.RunAsync(LoadLightingCoreAsync, cancellationToken);
+
+    private async Task LoadLightingCoreAsync(CancellationToken cancellationToken)
     {
         if (_service is null || !BeginOperation()) return;
         try
@@ -111,13 +86,13 @@ public sealed partial class RazerBleDeviceViewModel
     [ProfileSetting("ble.lighting", DeviceCategory.Mouse)]
     public Task ApplyLightingAsync(CancellationToken cancellationToken = default) =>
         RunWriteAsync(
-            async service =>
+            async (service, token) =>
             {
-                var brightness = await service.SetBrightnessAsync(Brightness, cancellationToken);
+                var brightness = await service.SetBrightnessAsync(Brightness, token);
                 var (flags, rate, colors) = BuildLightingPayload(
                     SelectedLightingEffect, LightingColor, SelectedLightingDirectionIndex);
                 var state = await service.SetEffectAsync(
-                    SelectedLightingEffect, flags, rate, colors, cancellationToken);
+                    SelectedLightingEffect, flags, rate, colors, token);
                 return state with { BrightnessPercent = brightness };
             },
             state =>
@@ -134,7 +109,10 @@ public sealed partial class RazerBleDeviceViewModel
             RestoreLightingAsync,
             cancellationToken);
 
-    public async Task LoadMappingAsync(CancellationToken cancellationToken = default)
+    public Task LoadMappingAsync(CancellationToken cancellationToken = default) =>
+        _lifetime.RunAsync(LoadMappingCoreAsync, cancellationToken);
+
+    private async Task LoadMappingCoreAsync(CancellationToken cancellationToken)
     {
         if (_service is null || !BeginOperation()) return;
         try
@@ -142,7 +120,7 @@ public sealed partial class RazerBleDeviceViewModel
             if (_mapping is null)
             {
                 _mapping = new RazerHidMappingViewModel(
-                    new RazerBleMappingTransport(_service),
+                    new LifetimeMappingTransport(_service, _lifetime),
                     canWrite: true,
                     localMacros: _localMacros,
                     log: _diagnostic,
@@ -206,7 +184,10 @@ public sealed partial class RazerBleDeviceViewModel
     }
 
     [NotProfileScoped]
-    public async Task ApplyMappingAsync(CancellationToken cancellationToken = default)
+    public Task ApplyMappingAsync(CancellationToken cancellationToken = default) =>
+        _lifetime.RunAsync(ApplyMappingCoreAsync, cancellationToken);
+
+    private async Task ApplyMappingCoreAsync(CancellationToken cancellationToken)
     {
         if (_mapping is null) return;
         await _mapping.ApplyAsync(cancellationToken).ConfigureAwait(true);
@@ -220,7 +201,10 @@ public sealed partial class RazerBleDeviceViewModel
         }
     }
 
-    public async Task LoadDpiStagesAsync(CancellationToken cancellationToken = default)
+    public Task LoadDpiStagesAsync(CancellationToken cancellationToken = default) =>
+        _lifetime.RunAsync(LoadDpiStagesCoreAsync, cancellationToken);
+
+    private async Task LoadDpiStagesCoreAsync(CancellationToken cancellationToken)
     {
         if (_service is null || !BeginOperation()) return;
         try
@@ -252,7 +236,7 @@ public sealed partial class RazerBleDeviceViewModel
 
     private Task<bool> ApplyDpiStagesAsync(RazerBleDpiStages draft, CancellationToken cancellationToken) =>
         RunWriteAsync(
-            service => service.SetDpiStagesAsync(draft, cancellationToken),
+            (service, token) => service.SetDpiStagesAsync(draft, token),
             state =>
             {
                 ApplyDpiStages(state);
@@ -268,7 +252,10 @@ public sealed partial class RazerBleDeviceViewModel
             (previous, token) => _service!.SetDpiStagesAsync(previous, token),
             cancellationToken);
 
-    public async Task LoadScrollAsync(CancellationToken cancellationToken = default)
+    public Task LoadScrollAsync(CancellationToken cancellationToken = default) =>
+        _lifetime.RunAsync(LoadScrollCoreAsync, cancellationToken);
+
+    private async Task LoadScrollCoreAsync(CancellationToken cancellationToken)
     {
         if (_service is null || !BeginOperation()) return;
         try
@@ -295,7 +282,7 @@ public sealed partial class RazerBleDeviceViewModel
 
     private Task<bool> ApplyScrollCoreAsync(CancellationToken cancellationToken = default) =>
         RunWriteAsync(
-            service => service.SetScrollAsync(
+            (service, token) => service.SetScrollAsync(
                 ScrollModeVisibility == Visibility.Visible ? (byte)SelectedScrollModeIndex : null,
                 ScrollSmartReelVisibility == Visibility.Visible ? ScrollSmartReelEnabled : null,
                 ScrollSmartReelThresholdVisibility == Visibility.Visible
@@ -304,7 +291,7 @@ public sealed partial class RazerBleDeviceViewModel
                 ScrollAccelerationVisibility == Visibility.Visible
                     ? ScrollAccelerationEnabled
                     : null,
-                cancellationToken),
+                token),
             state =>
             {
                 ApplyScroll(state);
@@ -325,7 +312,10 @@ public sealed partial class RazerBleDeviceViewModel
                 token),
             cancellationToken);
 
-    public async Task LoadPowerAsync(CancellationToken cancellationToken = default)
+    public Task LoadPowerAsync(CancellationToken cancellationToken = default) =>
+        _lifetime.RunAsync(LoadPowerCoreAsync, cancellationToken);
+
+    private async Task LoadPowerCoreAsync(CancellationToken cancellationToken)
     {
         if (_service is null || !BeginOperation()) return;
         try
@@ -351,8 +341,8 @@ public sealed partial class RazerBleDeviceViewModel
 
     private Task<bool> ApplyPowerAsync(RazerBlePowerState draft, CancellationToken cancellationToken) =>
         RunWriteAsync(
-            service => service.SetPowerAsync(
-                draft.LowBatteryPercent, draft.AutoSleep, draft.SleepMinutes, draft.TimeToDim, cancellationToken),
+            (service, token) => service.SetPowerAsync(
+                draft.LowBatteryPercent, draft.AutoSleep, draft.SleepMinutes, draft.TimeToDim, token),
             state =>
             {
                 ApplyPower(state);
@@ -373,7 +363,10 @@ public sealed partial class RazerBleDeviceViewModel
                 token),
             cancellationToken);
 
-    public async Task LoadProfilesAsync(CancellationToken cancellationToken = default)
+    public Task LoadProfilesAsync(CancellationToken cancellationToken = default) =>
+        _lifetime.RunAsync(LoadProfilesCoreAsync, cancellationToken);
+
+    private async Task LoadProfilesCoreAsync(CancellationToken cancellationToken)
     {
         if (_service is null || !BeginOperation()) return;
         try
@@ -411,7 +404,10 @@ public sealed partial class RazerBleDeviceViewModel
     }
 
     [ProfileSetting("ble.onboard-profile", DeviceCategory.Mouse)]
-    public async Task ApplyProfileAsync(CancellationToken cancellationToken = default)
+    public Task ApplyProfileAsync(CancellationToken cancellationToken = default) =>
+        _lifetime.RunAsync(ApplyProfileCoreAsync, cancellationToken);
+
+    private async Task ApplyProfileCoreAsync(CancellationToken cancellationToken)
     {
         if (_service is null || _profileIds.Count == 0 || !BeginOperation()) return;
         var profileId = _profileIds[Math.Clamp(SelectedProfileIndex, 0, _profileIds.Count - 1)];

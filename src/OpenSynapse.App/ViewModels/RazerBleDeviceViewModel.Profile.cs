@@ -23,9 +23,13 @@ public sealed partial class RazerBleDeviceViewModel
     /// power changes; the service keeps its lifetime from <see cref="LoadAsync"/>.
     /// </summary>
     [NotProfileScoped]
-    public async Task ApplyPersistedProfileAsync(
+    public Task ApplyPersistedProfileAsync(
         PowerSourceKind powerSource,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        IsLayla ? ApplyPersistedProfileCoreAsync(powerSource, cancellationToken) :
+            _lifetime.RunAsync(token => ApplyPersistedProfileCoreAsync(powerSource, token), cancellationToken);
+
+    private async Task ApplyPersistedProfileCoreAsync(PowerSourceKind powerSource, CancellationToken cancellationToken)
     {
         if (IsLayla)
         {
@@ -66,13 +70,23 @@ public sealed partial class RazerBleDeviceViewModel
         await LoadHapticStageAsync(cancellationToken);
     }
 
-    private async Task<bool> RunWriteAsync<T>(
-        Func<RazerBleDeviceService, Task<T>> write,
+    private Task<bool> RunWriteAsync<T>(
+        Func<RazerBleDeviceService, CancellationToken, Task<T>> write,
         Action<T> apply,
         Func<T, CancellationToken, Task<bool>>? persist = null,
         Func<CancellationToken, Task<T>>? readPrevious = null,
         Func<T, CancellationToken, Task>? restorePrevious = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        _lifetime.RunAsync(token => RunWriteCoreAsync(write, apply, persist, readPrevious, restorePrevious, token),
+            cancellationToken);
+
+    private async Task<bool> RunWriteCoreAsync<T>(
+        Func<RazerBleDeviceService, CancellationToken, Task<T>> write,
+        Action<T> apply,
+        Func<T, CancellationToken, Task<bool>>? persist,
+        Func<CancellationToken, Task<T>>? readPrevious,
+        Func<T, CancellationToken, Task>? restorePrevious,
+        CancellationToken cancellationToken)
     {
         if (_service is null || !BeginOperation()) return false;
         T? previous = default;
@@ -97,7 +111,8 @@ public sealed partial class RazerBleDeviceViewModel
                 }
             }
 
-            var result = await write(_service);
+            cancellationToken.ThrowIfCancellationRequested();
+            var result = await write(_service, cancellationToken);
             apply(result);
             appliedHardware = true;
             if (persist is not null && !await persist(result, cancellationToken))

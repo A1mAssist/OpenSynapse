@@ -14,13 +14,25 @@ public sealed partial class RazerHidDeviceService
     /// mapping reads and a user write otherwise interleave between a write and its
     /// read-back. Nested calls from the same async flow reuse the held gate.
     /// </summary>
-    public async Task<T> RunExclusiveAsync<T>(
+    public Task<T> RunExclusiveAsync<T>(
         RazerHidDeviceConnection connection,
         Func<CancellationToken, Task<T>> action,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        RunExclusiveCoreAsync(connection, action, cancellationToken, reserveMouseMapping: true);
+
+    private async Task<T> RunExclusiveCoreAsync<T>(
+        RazerHidDeviceConnection connection,
+        Func<CancellationToken, Task<T>> action,
+        CancellationToken cancellationToken,
+        bool reserveMouseMapping)
     {
         RequireReady(connection);
         var context = SynchronizationContext.Current;
+        // An outer transaction may write mappings; reserve before it can block the read page's next row.
+        var forWrite = CurrentMouseMappingAccess(connection) ?? true;
+        using var access = reserveMouseMapping
+            ? await ReserveMouseMappingAccessAsync(connection, forWrite, cancellationToken).ConfigureAwait(false)
+            : null;
         var key = string.IsNullOrWhiteSpace(connection.DevicePath)
             ? connection.InstanceId
             : connection.DevicePath!;
@@ -44,6 +56,9 @@ public sealed partial class RazerHidDeviceService
             : new HashSet<string>(previous, StringComparer.OrdinalIgnoreCase);
         next.Add(key);
         HeldTransactions.Value = next;
+        var previousAccess = access is not null
+            ? EnterMouseMappingAccess(connection, forWrite)
+            : _mouseMappingAccess.Value;
         try
         {
             return await RunOnContextAsync(context, () => action(cancellationToken))
@@ -51,6 +66,7 @@ public sealed partial class RazerHidDeviceService
         }
         finally
         {
+            _mouseMappingAccess.Value = previousAccess;
             HeldTransactions.Value = previous;
             gate.Release();
         }

@@ -6,7 +6,7 @@ using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
 
-public sealed record BlackSharkHeadsetConnection(
+public sealed partial record BlackSharkHeadsetConnection(
     string DevicePath,
     ushort ProductId,
     string Name,
@@ -27,27 +27,49 @@ public sealed record BlackSharkHeadsetState(
         Sidetone is not null || AncMode is not null || GameChatBalance is not null;
 }
 
-public sealed class BlackSharkHeadsetService : IAsyncDisposable
+public sealed partial class BlackSharkHeadsetService : IAsyncDisposable
 {
     private readonly BlackSharkHeadsetConnection _connection;
     private readonly BlackSharkHeadsetTransport _transport;
     private readonly Action<string>? _diagnostic;
+    private readonly IThxAudioController? _speakerThx;
 
     private BlackSharkHeadsetService(
         BlackSharkHeadsetConnection connection,
         BlackSharkHeadsetTransport transport,
-        Action<string>? diagnostic)
+        Action<string>? diagnostic, IThxAudioController? speakerThx)
     {
         _connection = connection;
         _transport = transport;
         _diagnostic = diagnostic;
+        _speakerThx = speakerThx;
     }
 
     public BlackSharkHeadsetConnection Connection => _connection;
 
+    internal async Task<string?> ReadProfileSerialAsync(CancellationToken token)
+    {
+        var serial = await WindowsHidDiscovery.TryReadSerialNumberAsync(_connection.DevicePath, token).ConfigureAwait(false);
+        if (ValidSerial(serial) is { } hidSerial) return hidSerial;
+        if (!BlackSharkV3ProProtocol.SupportsSpeakerEq(_connection.ProductId)) return null;
+        var reply = await ReadResponseAsync(BlackSharkV3ProProtocol.Create(BlackSharkV3ProProtocol.GetSerial, 0,
+            _connection.Wireless), token).ConfigureAwait(false);
+        if (reply is null) return null;
+        var bytes = reply.Arguments.TakeWhile(value => value != 0).ToArray();
+        return bytes.All(value => value is >= 32 and < 127) ? ValidSerial(System.Text.Encoding.ASCII.GetString(bytes)) : null;
+
+        static string? ValidSerial(string? value)
+        {
+            var serial = value?.Trim();
+            return WindowsHidDiscovery.IsUsableSerial(serial) &&
+                !string.Equals(serial, "NOSERIALNUMBER", StringComparison.OrdinalIgnoreCase) ? serial : null;
+        }
+    }
+
     internal BlackSharkHeadsetService(
-        BlackSharkHeadsetConnection connection, IRazerHeadsetHidTransport transport, Action<string>? diagnostic = null)
-        : this(connection, new BlackSharkHeadsetTransport(transport, diagnostic), diagnostic)
+        BlackSharkHeadsetConnection connection, IRazerHeadsetHidTransport transport, Action<string>? diagnostic = null,
+        IThxAudioController? speakerThx = null)
+        : this(connection, new BlackSharkHeadsetTransport(transport, diagnostic), diagnostic, speakerThx)
     {
     }
 
@@ -106,7 +128,13 @@ public sealed class BlackSharkHeadsetService : IAsyncDisposable
             BlackSharkV3ProProtocol.DescribeProduct(chosen.ProductId),
             wireless,
             chosen.InputReportByteLength,
-            chosen.ContainerId);
+            chosen.ContainerId)
+        {
+            PhysicalDeviceKey = chosen.PhysicalDeviceKey,
+            SingleProfileCandidate = !candidates.Where(item => BlackSharkHeadsetConnection.ProfileProductId(item.ProductId) ==
+                    BlackSharkHeadsetConnection.ProfileProductId(chosen.ProductId))
+                .Any(item => !StringComparer.OrdinalIgnoreCase.Equals(item.PhysicalDeviceKey, chosen.PhysicalDeviceKey)),
+        };
     }
 
     public static async Task<BlackSharkHeadsetService> OpenAsync(
@@ -136,7 +164,9 @@ public sealed class BlackSharkHeadsetService : IAsyncDisposable
             throw;
         }
 
-        return new BlackSharkHeadsetService(connection, transport, diagnostic);
+        return new BlackSharkHeadsetService(connection, transport, diagnostic,
+            BlackSharkV3ProProtocol.SupportsSpeakerEq(connection.ProductId)
+                ? new WindowsThxHeadsetController(connection.ProductId, connection.ContainerId) : null);
     }
 
     public async Task<BlackSharkHeadsetState> ReadStateAsync(CancellationToken cancellationToken = default)
@@ -224,32 +254,53 @@ public sealed class BlackSharkHeadsetService : IAsyncDisposable
         return await controller.ReadAsync(ThxAudioEndpoint.Headphones, cancellationToken).ConfigureAwait(false);
     }
 
-    public Task SetThxAsync(bool enabled, CancellationToken cancellationToken = default) =>
-        SetThxAsync(_connection, enabled, cancellationToken);
+    internal Task<ThxAudioStatus> ReadThxAsync(CancellationToken token) =>
+        _speakerThx?.ReadAsync(ThxAudioEndpoint.Headphones, token) ??
+        (BlackSharkV3ProProtocol.SupportsSpeakerEq(_connection.ProductId)
+            ? Task.FromResult(new ThxAudioStatus(ThxAudioAvailability.ComponentsUnavailable, "ThxNativeMissing", null))
+            : ReadThxAsync(_connection, token));
+
+    public async Task SetThxAsync(bool enabled, CancellationToken cancellationToken = default)
+    {
+        if (BlackSharkV3ProProtocol.SupportsSpeakerEq(_connection.ProductId))
+        {
+            var output = await ApplySpeakerEqAsync(new(), cancellationToken, spatialEnabled: enabled);
+            if (output.Thx?.State?.SpatialEnabled != enabled) throw new InvalidOperationException(CloudPresetStereoOnly);
+        }
+        else if (_speakerThx is not null) await SetThxAsync(_speakerThx, enabled, cancellationToken);
+        else await SetThxAsync(_connection, enabled, cancellationToken);
+    }
+
+    internal const string CloudPresetStereoOnly = "The active cloud EQ preset requires stereo playback.";
 
     public static async Task SetThxAsync(
         BlackSharkHeadsetConnection connection, bool enabled, CancellationToken cancellationToken = default)
     {
+        if (BlackSharkV3ProProtocol.SupportsSpeakerEq(connection.ProductId))
+        {
+            await using var service = await OpenAsync(connection, cancellationToken: cancellationToken);
+            await service.SetThxAsync(enabled, cancellationToken);
+            return;
+        }
         await using var controller = new WindowsThxHeadsetController(connection.ProductId, connection.ContainerId);
+        await SetThxAsync(controller, enabled, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task SetThxAsync(IThxAudioController controller, bool enabled, CancellationToken cancellationToken)
+    {
         var previous = await controller.ReadAsync(ThxAudioEndpoint.Headphones, cancellationToken).ConfigureAwait(false);
         if (!previous.IsAvailable || previous.State is not { } previousState)
             throw new InvalidOperationException(previous.Error ?? "THX Spatial Audio is unavailable.");
         if (previousState.SpatialEnabled == enabled) return;
         try
         {
-            var actual = await controller.SetSpatialAsync(
-                ThxAudioEndpoint.Headphones, enabled, cancellationToken).ConfigureAwait(false);
-            if (!actual.IsAvailable || actual.State?.SpatialEnabled != enabled)
-                throw new InvalidOperationException(actual.Error ?? "THX Spatial Audio readback did not match the requested state.");
+            await SetSpatialVerifiedAsync(controller, enabled, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception)
         {
             try
             {
-                var restored = await controller.SetSpatialAsync(
-                    ThxAudioEndpoint.Headphones, previousState.SpatialEnabled, CancellationToken.None).ConfigureAwait(false);
-                if (!restored.IsAvailable || restored.State?.SpatialEnabled != previousState.SpatialEnabled)
-                    throw new InvalidOperationException(restored.Error ?? "THX restore readback did not match.");
+                await SetSpatialVerifiedAsync(controller, previousState.SpatialEnabled, CancellationToken.None).ConfigureAwait(false);
             }
             catch (Exception restoreException)
             {
@@ -257,6 +308,14 @@ public sealed class BlackSharkHeadsetService : IAsyncDisposable
             }
             throw;
         }
+    }
+
+    private static async Task<ThxAudioStatus> SetSpatialVerifiedAsync(IThxAudioController controller, bool enabled, CancellationToken token)
+    {
+        var actual = await controller.SetSpatialAsync(ThxAudioEndpoint.Headphones, enabled, token).ConfigureAwait(false);
+        if (!actual.IsAvailable || actual.State?.SpatialEnabled != enabled)
+            throw new InvalidOperationException(actual.Error ?? "THX Spatial Audio readback did not match the requested state.");
+        return actual;
     }
 
     public async Task SetAncAsync(
@@ -508,6 +567,7 @@ public sealed class BlackSharkHeadsetService : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        await _transport.DisposeAsync().ConfigureAwait(false);
+        try { await _transport.DisposeAsync().ConfigureAwait(false); }
+        finally { if (_speakerThx is IAsyncDisposable controller) await controller.DisposeAsync().ConfigureAwait(false); }
     }
 }

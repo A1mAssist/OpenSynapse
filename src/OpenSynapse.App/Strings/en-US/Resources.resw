@@ -4912,6 +4912,7 @@
   <data name="SurfaceCalibrationApplying" xml:space="preserve"><value>Applying calibration…</value></data>
   <data name="SurfaceCalibrationApplied" xml:space="preserve"><value>Applied, verified against the mouse, and saved.</value></data>
   <data name="SurfaceCalibrationReadbackUnavailable" xml:space="preserve"><value>Applied and saved. The mouse could not confirm all settings on readback.</value></data>
+  <data name="SurfaceCalibrationSavedLodShown" xml:space="preserve"><value>Showing the saved lift-off distance. This mouse does not report its current value.</value></data>
   <data name="SurfaceCalibrationMismatch" xml:space="preserve"><value>The mouse readback does not match the requested settings. The previous saved record was kept.</value></data>
   <data name="SurfaceCalibrationAppliedUnsaved" xml:space="preserve"><value>Applied to the mouse, but not saved. Retry saving before changing settings.</value></data>
   <data name="SurfaceCalibrationApplyFailed" xml:space="preserve"><value>Calibration could not be applied. Check the connection and try again.</value></data>
@@ -6123,4 +6124,6 @@
   <data name="BladePowerLinkSynced" xml:space="preserve"><value>Blade and Windows modes are synchronized.</value></data>
   <data name="BladePowerLinkError" xml:space="preserve"><value>Performance linking: {0}</value></data>
   <data name="BladePowerLinkBladeFailed" xml:space="preserve"><value>The Blade mode could not be applied. Windows keeps its selected mode; check device and power restrictions.</value></data>
+  <data name="BlackSharkEqActiveSlot" xml:space="preserve"><value>{0} (active)</value></data>
+  <data name="BlackSharkEqReadFailed" xml:space="preserve"><value>Could not read the headset EQ slots. Reconnect the headset and refresh.</value></data>
 </root>

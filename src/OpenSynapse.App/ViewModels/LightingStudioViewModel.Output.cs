@@ -570,6 +570,7 @@ public sealed partial class LightingStudioViewModel
         finally
         {
             IsBusy = false;
+            await EnsureInputAsync();
         }
     }
 

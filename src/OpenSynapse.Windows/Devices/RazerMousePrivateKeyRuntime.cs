@@ -32,6 +32,7 @@ internal sealed class RazerMousePrivateKeyRuntime
     private readonly IDriverModeOwnershipStore? _modeStore;
     private readonly Func<CancellationToken, Task<IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor>>> _findInterfaces;
     private readonly Action<string>? _log;
+    private readonly Func<TimeSpan, CancellationToken, Task> _retryDelay;
     private readonly object _gate = new();
     private readonly CancellationTokenSource _lifetime = new();
     private readonly SemaphoreSlim _syncGate = new(1, 1);
@@ -63,12 +64,14 @@ internal sealed class RazerMousePrivateKeyRuntime
         Action<string>? log = null,
         IRazerFeatureTransport? transport = null,
         Func<CancellationToken, Task<IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor>>>? findInterfaces = null,
-        IDriverModeOwnershipStore? modeStore = null)
+        IDriverModeOwnershipStore? modeStore = null,
+        Func<TimeSpan, CancellationToken, Task>? retryDelay = null)
     {
         _log = log;
         _transport = transport ?? new RazerFeatureTransport();
         _findInterfaces = findInterfaces ?? (token => WindowsHidDiscovery.FindVendorInterfacesAsync(RazerVendorId, token));
         _modeStore = modeStore;
+        _retryDelay = retryDelay ?? Task.Delay;
     }
 
     internal enum DeviceModeAction
@@ -274,38 +277,46 @@ internal sealed class RazerMousePrivateKeyRuntime
         {
             while (true)
             {
-                await Task.Delay(delay, _lifetime.Token).ConfigureAwait(false);
-                // Slow down once an unattended dongle stays silent: the switch
-                // itself is cheap, a failed probe is not.
-                delay = TimeSpan.FromSeconds(Math.Min(delay.TotalSeconds * 2, 30));
-                await _syncGate.WaitAsync(_lifetime.Token).ConfigureAwait(false);
                 try
                 {
-                    HashSet<ushort> wanted;
-                    lock (_gate)
+                    await _retryDelay(delay, _lifetime.Token).ConfigureAwait(false);
+                    // Slow down once an unattended dongle stays silent: the switch
+                    // itself is cheap, a failed probe is not.
+                    delay = TimeSpan.FromSeconds(Math.Min(delay.TotalSeconds * 2, 30));
+                    await _syncGate.WaitAsync(_lifetime.Token).ConfigureAwait(false);
+                    try
                     {
-                        if (!NeedsRetryCore())
+                        HashSet<ushort> wanted;
+                        lock (_gate)
                         {
-                            return;
+                            if (!NeedsRetryCore())
+                            {
+                                return;
+                            }
+                            wanted = [.._wanted];
                         }
-                        wanted = [.._wanted];
+                        // Read the desired set after acquiring the gate; a deleted binding
+                        // must not be rearmed by a retry queued before its removal.
+                        await SyncCoreAsync(wanted, _lifetime.Token).ConfigureAwait(false);
                     }
-                    // Read the desired set after acquiring the gate; a deleted binding
-                    // must not be rearmed by a retry queued before its removal.
-                    await SyncCoreAsync(wanted, _lifetime.Token).ConfigureAwait(false);
+                    finally
+                    {
+                        _syncGate.Release();
+                    }
                 }
-                finally
+                catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
                 {
-                    _syncGate.Release();
+                    return;
+                }
+                catch (Exception exception)
+                {
+                    try { _log?.Invoke($"mouse driver-mode retry failed: {exception.Message}"); }
+                    catch
+                    {
+                        // A failing logger must not fault the detached retry loop.
+                    }
                 }
             }
-        }
-        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
-        {
-        }
-        catch (Exception exception) when (exception is IOException or Win32Exception or InvalidOperationException)
-        {
-            _log?.Invoke($"mouse driver-mode retry failed: {exception.Message}");
         }
         finally
         {

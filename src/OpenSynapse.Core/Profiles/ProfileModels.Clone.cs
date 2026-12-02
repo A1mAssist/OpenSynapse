@@ -219,6 +219,7 @@ public sealed partial class ProfileDefinition
         ThxCaptureVoiceGateEnabled = source.ThxCaptureVoiceGateEnabled,
         ThxCaptureVoiceGateLevel = source.ThxCaptureVoiceGateLevel,
         EqPreset = source.EqPreset,
+        BlackSharkEq = source.BlackSharkEq?.Clone(),
         EqBands = CloneIntMap(source.EqBands),
         EqBandsTenths = CloneIntMap(source.EqBandsTenths),
         EqBandsByPreset = CloneBandsByPreset(source.EqBandsByPreset),

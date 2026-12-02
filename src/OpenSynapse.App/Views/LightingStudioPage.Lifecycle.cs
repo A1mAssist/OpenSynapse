@@ -5,6 +5,16 @@ namespace OpenSynapse.App.Views;
 public sealed partial class LightingStudioPage
 {
     private bool _previewSuspended;
+    private bool _resumePreviewTimer;
+
+    private bool CanPreview => IsLoaded && Visibility == Visibility.Visible &&
+        !_previewSuspended && Host?.IsMainWindowVisible != false;
+
+    private void StartPreviewTimer()
+    {
+        if (CanPreview) _timer.Start();
+        else _resumePreviewTimer = true;
+    }
 
     /// <summary>
     /// Hiding to the tray does not unload the cached page, so the 60fps preview
@@ -12,23 +22,27 @@ public sealed partial class LightingStudioPage
     /// </summary>
     internal void SetPreviewSuspended(bool suspended)
     {
-        if (suspended)
+        if (suspended || !IsLoaded || Visibility != Visibility.Visible)
         {
-            StopStudioTiming();
-            if (!_timer.IsEnabled) return;
+            if (!_previewSuspended) _resumePreviewTimer = _timer.IsEnabled;
             _previewSuspended = true;
+            _viewModel?.SetPreviewActive(false);
+            StopStudioTiming();
             _timer.Stop();
             return;
         }
 
-        if (IsLoaded && Visibility == Visibility.Visible && _viewModel is not null)
-        {
-            StartStudioTimingIfRequested();
-            StudioTimingAttachViewModel();
-        }
-        if (!_previewSuspended) return;
         _previewSuspended = false;
-        if (Visibility == Visibility.Visible) _timer.Start();
+        _viewModel?.SetPreviewActive(CanPreview);
+        if (!CanPreview || _viewModel is null) return;
+        StartStudioTimingIfRequested();
+        StudioTimingAttachViewModel();
+        if (_resumePreviewTimer)
+        {
+            _resumePreviewTimer = false;
+            StartPreviewTimer();
+        }
+        RenderPreview();
     }
 
     internal void Shutdown()

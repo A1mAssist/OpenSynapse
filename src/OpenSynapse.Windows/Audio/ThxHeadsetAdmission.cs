@@ -528,6 +528,7 @@ internal static partial class ThxHeadsetAdmission
 
         AddV4(profiles, 0x0576, "Razer BlackShark V3 Pro", V4Dll113Name, V4Dll113Uri,
             V4Dll113Sha256, "razer_blacksharkv3pro_pc", "headphones_game", 1398);
+        AddV4Alias(profiles, 0x0577, 0x0576);
         AddV4(profiles, 0x0579, "Razer BlackShark V3", V4Dll113Name, V4Dll113Uri,
             V4Dll113Sha256, "razer_blacksharkv3_pc", "headphones_game", 1401);
         AddV4(profiles, 0x057A, "Razer BlackShark V3", V4Dll113Name, V4Dll113Uri,

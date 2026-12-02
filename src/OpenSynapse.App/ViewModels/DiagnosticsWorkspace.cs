@@ -100,6 +100,7 @@ public sealed partial class DiagnosticsWorkspace
         _lastTelemetry = telemetry;
         _lastErrors = errors;
         var groups = new Dictionary<string, DiagnosticRowViewModel>(StringComparer.OrdinalIgnoreCase);
+        var profileGroups = new Dictionary<string, (DeviceDescriptor Device, DiagnosticRowViewModel Row)>(StringComparer.OrdinalIgnoreCase);
         var errorBrush = new SolidColorBrush(Color.FromArgb(255, 255, 107, 107));
         var bladeName = snapshot.Devices.FirstOrDefault(device => DeviceProtocolFamilies.IsBlade(device.ProtocolFamily))?.Name
             ?? "Razer Blade";
@@ -115,7 +116,7 @@ public sealed partial class DiagnosticsWorkspace
         var razerHidProductIds = _razerHid.Devices
             .Select(row => row.Connection.Definition.ProductId)
             .ToHashSet();
-        foreach (var row in deviceRows)
+        foreach (var (descriptor, row) in snapshot.Devices.Zip(deviceRows))
         {
             if (!detailProductIds.Contains(row.ProductId) && razerHidProductIds.Contains(row.ProductId))
             {
@@ -124,34 +125,35 @@ public sealed partial class DiagnosticsWorkspace
             var group = CreateDeviceRow(row);
             Rows.Add(group);
             groups.TryAdd(row.Name, group);
+            profileGroups[row.Id] = (descriptor, group);
         }
 
-        AddRazerHidRows(groups, errorBrush, detailProductIds);
+        AddRazerHidRows(groups, errorBrush, detailProductIds, profileGroups);
 
+        var profilePrefix = AppStrings.FormatText("ProfileApplyError", string.Empty);
         foreach (var error in errors)
         {
-            var separator = FindDiagnosticSeparator(error);
-            var rawCapability = separator > 0 ? error[..separator] : string.Empty;
+            var isProfile = error.StartsWith(profilePrefix, StringComparison.Ordinal);
+            var message = isProfile ? error[profilePrefix.Length..].TrimStart() : error;
+            var separator = FindDiagnosticSeparator(message);
+            var rawCapability = separator > 0 ? message[..separator] : string.Empty;
+            var detail = LocalizeDiagnosticDetail(separator > 0 ? message[(separator + 1)..].TrimStart() : message);
             var (capability, deviceName) = LocalizeTelemetryError(rawCapability, bladeName, viperName);
-            var profilePrefix = AppStrings.FormatText("ProfileApplyError", string.Empty);
-            var profileDetail = error.StartsWith(profilePrefix, StringComparison.Ordinal)
-                ? error[profilePrefix.Length..].TrimStart()
-                : string.Empty;
-            if (rawCapability.StartsWith(ProfileDeviceKeyPrefix, StringComparison.OrdinalIgnoreCase))
+            var group = ProfileErrorGroup(rawCapability, profileGroups);
+            if (group is not null || rawCapability.StartsWith(ProfileDeviceKeyPrefix, StringComparison.OrdinalIgnoreCase) ||
+                rawCapability.StartsWith(@"\\?\", StringComparison.Ordinal))
             {
-                // A device key is an internal id; never print it at the user.
-                deviceName = ProfileKeyDeviceName(rawCapability, snapshot.Devices)
-                    ?? AppStrings.Text("Text_CAF15352");
+                deviceName = group?.Device ?? AppStrings.Text("Text_CAF15352");
                 capability = AppStrings.Text("Text_23A7CCBC");
             }
-            else if (profileDetail.StartsWith("Blade", StringComparison.OrdinalIgnoreCase) ||
+            else if (isProfile && message.StartsWith("Blade", StringComparison.OrdinalIgnoreCase) ||
                 error.StartsWith(AppStrings.FormatText("LightingError", string.Empty), StringComparison.Ordinal) ||
                 error.StartsWith(AppStrings.FormatText("FanControlError", string.Empty), StringComparison.Ordinal))
             {
                 deviceName = bladeName;
                 capability = rawCapability;
             }
-            else if (profileDetail.StartsWith("Viper", StringComparison.OrdinalIgnoreCase) ||
+            else if (isProfile && message.StartsWith("Viper", StringComparison.OrdinalIgnoreCase) ||
                 error.StartsWith(AppStrings.FormatText("ViperMappingProfileError", string.Empty), StringComparison.Ordinal) ||
                 error == AppStrings.Text("ViperMappingReadProfileSaveFailed"))
             {
@@ -160,15 +162,11 @@ public sealed partial class DiagnosticsWorkspace
                     ? AppStrings.Text("Text_23A7CCBC")
                     : rawCapability;
             }
-            else if (ProfileKeyDeviceName(profileDetail, snapshot.Devices) is { } keyName)
+            else if (isProfile)
             {
-                // A per-device profile key names the device by product id, so the
-                // failure lands on its own card instead of whatever card is first.
-                deviceName = keyName;
                 capability = AppStrings.Text("Text_23A7CCBC");
             }
-            var detail = LocalizeDiagnosticDetail(separator > 0 ? error[(separator + 1)..] : error);
-            if (!groups.TryGetValue(deviceName, out var group))
+            if (group is null && !groups.TryGetValue(deviceName, out group))
             {
                 group = new DiagnosticRowViewModel(deviceName, AppStrings.Text("Text_DA035EAB"),
                     AppStrings.Text("Text_6027BEB0"), string.Empty, errorBrush);
@@ -259,21 +257,27 @@ public sealed partial class DiagnosticsWorkspace
                     $"{AppStrings.Text("RazerHidCapability" + read.Key)}: {read.Value}")));
     }
 
-    /// <summary>Reads opensynapse:/1532/00B8/... and returns that product's device name.</summary>
-    private static string? ProfileKeyDeviceName(string text, IReadOnlyList<DeviceDescriptor> devices)
+    private static DiagnosticRowViewModel? ProfileErrorGroup(string source,
+        Dictionary<string, (DeviceDescriptor Device, DiagnosticRowViewModel Row)> devices)
     {
-        // opensynapse://<vendor>/<product>/<instance>/... — the product is the second
-        // segment. The vendor segment used to be counted as the product.
-        if (!text.StartsWith(ProfileDeviceKeyPrefix, StringComparison.OrdinalIgnoreCase)) return null;
-        var parts = text[ProfileDeviceKeyPrefix.Length..]
-            .Split('/', StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length < 2 ||
-            !ushort.TryParse(parts[1], System.Globalization.NumberStyles.HexNumber,
-                System.Globalization.CultureInfo.InvariantCulture, out var productId))
+        if (devices.TryGetValue(source, out var found)) return found.Row;
+        var split = source.LastIndexOf('/'); // DeviceProfileApplyCoordinator emits <device id>/<setting key>.
+        if (split > 0 && devices.TryGetValue(source[..split], out found)) return found.Row;
+        if (!source.StartsWith(ProfileDeviceKeyPrefix, StringComparison.OrdinalIgnoreCase)) return null;
+        var parts = source[ProfileDeviceKeyPrefix.Length..].Split('/', 4);
+        if (parts.Length < 2 || !ushort.TryParse(parts[0], System.Globalization.NumberStyles.HexNumber, null, out var vendor) ||
+            !ushort.TryParse(parts[1], System.Globalization.NumberStyles.HexNumber, null, out var product)) return null;
+        var candidates = devices.Values.Where(item => item.Device.VendorId == vendor && item.Device.ProductId == product);
+        if (parts.Length > 2 && parts[2].Length > 0)
         {
-            return null;
+            var instance = Uri.UnescapeDataString(parts[2]);
+            var exact = candidates.FirstOrDefault(item => string.Equals(item.Device.InstanceId, instance, StringComparison.OrdinalIgnoreCase));
+            if (exact.Row is not null) return exact.Row;
+            // Older discovery snapshots carry only VID/PID. A known, different instance is not an alias.
+            candidates = candidates.Where(item => string.IsNullOrEmpty(item.Device.InstanceId));
         }
-        return devices.FirstOrDefault(device => device.ProductId == productId)?.Name;
+        var rows = candidates.Select(item => item.Row).Distinct().Take(2).ToArray();
+        return rows.Length == 1 ? rows[0] : null;
     }
 
     private static (string Capability, string Device) LocalizeTelemetryError(
@@ -312,7 +316,7 @@ public sealed partial class DiagnosticsWorkspace
             "Mouse DPI stages" => ("Text_6D7EF7B5", viperName),
             "Mouse low-battery threshold" => ("Text_B98036FA", viperName),
             "Mouse link" => ("DiagnosticMouseLink", viperName),
-            _ => ("Text_D0003708", rawCapability.StartsWith("Mouse ", StringComparison.OrdinalIgnoreCase) ? viperName : bladeName),
+            _ => ("Text_D0003708", AppStrings.Text("Text_CAF15352")),
         };
         return (AppStrings.Text(mapping.Item1), mapping.Item2);
     }
@@ -332,11 +336,9 @@ public sealed partial class DiagnosticsWorkspace
     {
         // A profile device key starts with "opensynapse://"; its scheme colon is not
         // the capability/detail separator.
-        var spaced = value.IndexOf(": ", StringComparison.Ordinal);
-        if (spaced > 0) return spaced;
-        var ascii = value.IndexOf(':');
-        var fullWidth = value.IndexOf('\uFF1A');
-        return ascii < 0 ? fullWidth : fullWidth < 0 ? ascii : Math.Min(ascii, fullWidth);
+        var start = value.StartsWith(ProfileDeviceKeyPrefix, StringComparison.OrdinalIgnoreCase) ? ProfileDeviceKeyPrefix.Length : 0;
+        var index = value.AsSpan(start).IndexOfAny(':', '\uFF1A');
+        return index < 0 ? -1 : start + index;
     }
 
     private const string ProfileDeviceKeyPrefix = "opensynapse://";

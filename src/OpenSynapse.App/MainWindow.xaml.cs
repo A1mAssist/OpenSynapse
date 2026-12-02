@@ -163,7 +163,7 @@ public sealed partial class MainWindow : Window
             () => _behaviorSettings.TurnOffPeripheralLightingOnDisplayOff);
         _displayPowerNotification.Initialize();
         InitializeBladePowerModes();
-        _settingsPage?.UpdateChromaRestStatusTimer(AppWindow.IsVisible);
+        _settingsPage?.UpdateChromaRestStatusTimer(IsMainWindowVisible);
     }
 
     internal void RefreshLocalizationAfterLanguageChange()
@@ -228,7 +228,6 @@ public sealed partial class MainWindow : Window
 
     private void RestoreAndActivate()
     {
-        _viewModel.MainWindowVisible = true;
         AppWindow.IsShownInSwitchers = true;
         var windowHandle = WinRT.Interop.WindowNative.GetWindowHandle(this);
         ShowWindow(windowHandle, ShowWindowRestore);
@@ -236,12 +235,10 @@ public sealed partial class MainWindow : Window
         SetForegroundWindow(windowHandle);
         UpdatePerformanceSamplingState();
         _viewModel.ResetBatteryPrimeBackoff();
-        _viewModel.Refresh.SetDeviceWatchActive(true);
         // Paint from the last snapshot first; a full discovery pass is deferred
         // until the window is visible and only when the device cards are current.
         _viewModel.Refresh.RehydrateCachedDevices();
         _viewModel.Refresh.RequestDeviceReadout();
-        _ = RefreshRestoredWindowAsync();
         // Opening the window is the user's cue that the strip should show the
         // same fresh reading as the tray, not wait for the next battery tick.
         _refreshTaskbarStatus?.Invoke(true);
@@ -253,7 +250,7 @@ public sealed partial class MainWindow : Window
         try
         {
             await Task.Delay(TimeSpan.FromMilliseconds(500), _lifetime.Token);
-            if (!AppWindow.IsVisible) return;
+            if (!IsMainWindowVisible) return;
             // The devices page owns the optional accessory cards; other pages stay
             // on the cached rows until their own navigation requests a refresh.
             if (_currentPage == "devices")
@@ -343,12 +340,11 @@ public sealed partial class MainWindow : Window
 
     private void OnAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
     {
-        if (args.DidVisibilityChange)
+        var visible = IsMainWindowVisible;
+        if (args.DidVisibilityChange || visible != _viewModel.MainWindowVisible)
         {
-            _viewModel.MainWindowVisible = sender.IsVisible;
             UpdatePerformanceSamplingState();
-            _lightingStudioPage?.SetPreviewSuspended(!sender.IsVisible);
-            if (sender.IsVisible)
+            if (visible)
             {
                 _workingSetTrimVersion++;
             }
@@ -356,21 +352,19 @@ public sealed partial class MainWindow : Window
             {
                 _ = TrimWorkingSetAfterHideAsync();
             }
-            _viewModel.Refresh.SetDeviceWatchActive(
-                sender.IsVisible || _bladeFanCurveWindow is not null);
-            _settingsPage?.UpdateChromaRestStatusTimer(sender.IsVisible);
-            if (sender.IsVisible)
+            _settingsPage?.UpdateChromaRestStatusTimer(visible);
+            if (visible) RequestStudioDeviceRefresh();
+            if (args.DidVisibilityChange && visible)
             {
                 // Re-opening the window is the user's cue that the saved lighting should be live.
                 _viewModel.Lighting.ShadowFingerprint = string.Empty;
                 _viewModel.ResetBatteryPrimeBackoff();
                 _viewModel.Refresh.RehydrateCachedDevices();
                 _ = RefreshRestoredWindowAsync();
-                RequestStudioDeviceRefresh();
             }
         }
 
-        if (!args.DidSizeChange || _enforcingMinimumSize)
+        if (!visible || !args.DidSizeChange || _enforcingMinimumSize)
         {
             return;
         }
@@ -427,7 +421,7 @@ public sealed partial class MainWindow : Window
             CollapseLaunchLayers();
             ApplyTitleBarColors();
         }
-        _viewModel.MainWindowVisible = AppWindow.IsVisible;
+        UpdatePerformanceSamplingState();
         ResizeForCurrentDisplay();
         var launchStarted = Stopwatch.GetTimestamp();
         LaunchStatusText.Text = AppStrings.Text("Text_528DF7D8");
@@ -496,7 +490,7 @@ public sealed partial class MainWindow : Window
             // The devices page may stay unloaded for the whole tray session; prime the
             // battery fields here so cards already have values when the window opens.
             PrimeDeviceBatteries();
-            _viewModel.Refresh.SetDeviceWatchActive(AppWindow.IsVisible);
+            UpdatePerformanceSamplingState();
             _ = ObserveBackgroundLoopAsync(
                 () => _viewModel.Refresh.RunDeviceWatchLoopAsync(_lifetime.Token),
                 AppStrings.Text("Text_C2463C0F"));

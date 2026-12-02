@@ -29,7 +29,8 @@ internal sealed class BlackSharkHeadsetTransport : IAsyncDisposable
             if (!BlackSharkV3ProProtocol.TryReadResponseFor(report, data, out var response))
                 throw new InvalidDataException("BlackShark response did not match the request.");
 
-            _diagnostic?.Invoke($"BlackShark response: command=0x{report[10]:X2} status={response.Status} data={Convert.ToHexString(response.Arguments)} attempt={attempt + 1}");
+            if (report[10] != BlackSharkV3ProProtocol.GetSerial)
+                _diagnostic?.Invoke($"BlackShark response: command=0x{report[10]:X2} status={response.Status} data={Convert.ToHexString(response.Arguments)} attempt={attempt + 1}");
             if (RazerValkyrieHeadsetProtocol.IsSuccess(response.Status)) return response;
             if (RazerValkyrieHeadsetProtocol.IsResend(response.Status)) continue;
             throw new InvalidDataException($"BlackShark command 0x{report[10]:X2} failed with status {response.Status}.");

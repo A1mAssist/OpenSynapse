@@ -10424,6 +10424,7 @@
   <data name="SurfaceCalibrationApplying" xml:space="preserve"><value>Applying calibration…</value></data>
   <data name="SurfaceCalibrationApplied" xml:space="preserve"><value>Applied, verified against the mouse, and saved.</value></data>
   <data name="SurfaceCalibrationReadbackUnavailable" xml:space="preserve"><value>Applied and saved. The mouse could not confirm all settings on readback.</value></data>
+  <data name="SurfaceCalibrationSavedLodShown" xml:space="preserve"><value>Показана сохранённая высота отрыва. Мышь не сообщает текущее значение.</value></data>
   <data name="SurfaceCalibrationMismatch" xml:space="preserve"><value>The mouse readback does not match the requested settings. The previous saved record was kept.</value></data>
   <data name="SurfaceCalibrationAppliedUnsaved" xml:space="preserve"><value>Applied to the mouse, but not saved. Retry saving before changing settings.</value></data>
   <data name="SurfaceCalibrationApplyFailed" xml:space="preserve"><value>Calibration could not be applied. Check the connection and try again.</value></data>
@@ -10696,4 +10697,6 @@
   <data name="BladePowerLinkSynced" xml:space="preserve"><value>Режимы Blade и Windows синхронизированы.</value></data>
   <data name="BladePowerLinkError" xml:space="preserve"><value>Связь режимов: {0}</value></data>
   <data name="BladePowerLinkBladeFailed" xml:space="preserve"><value>Не удалось применить режим Blade. Windows сохраняет выбор. Проверьте устройство и ограничения питания.</value></data>
+  <data name="BlackSharkEqActiveSlot" xml:space="preserve"><value>{0} (активен)</value></data>
+  <data name="BlackSharkEqReadFailed" xml:space="preserve"><value>Не удалось прочитать ячейки эквалайзера. Подключите гарнитуру заново и нажмите «Обновить».</value></data>
 </root>

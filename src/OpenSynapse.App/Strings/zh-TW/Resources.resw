@@ -5328,6 +5328,7 @@
   <data name="SurfaceCalibrationApplying" xml:space="preserve"><value>正在套用校準…</value></data>
   <data name="SurfaceCalibrationApplied" xml:space="preserve"><value>已套用、讀回確認並儲存。</value></data>
   <data name="SurfaceCalibrationReadbackUnavailable" xml:space="preserve"><value>已套用並儲存，但滑鼠讀回未能確認全部設定。</value></data>
+  <data name="SurfaceCalibrationSavedLodShown" xml:space="preserve"><value>滑鼠未回報目前的抬升距離，顯示的是上次儲存的值。</value></data>
   <data name="SurfaceCalibrationMismatch" xml:space="preserve"><value>滑鼠讀回與要求的設定不一致，已保留原有儲存記錄。</value></data>
   <data name="SurfaceCalibrationAppliedUnsaved" xml:space="preserve"><value>已套用至滑鼠，但未儲存。請先重試儲存，再更改設定。</value></data>
   <data name="SurfaceCalibrationApplyFailed" xml:space="preserve"><value>校準套用失敗，請檢查連線後重試。</value></data>
@@ -5600,4 +5601,6 @@
   <data name="BladePowerLinkSynced" xml:space="preserve"><value>靈刃與 Windows 模式已同步。</value></data>
   <data name="BladePowerLinkError" xml:space="preserve"><value>效能模式連動：{0}</value></data>
   <data name="BladePowerLinkBladeFailed" xml:space="preserve"><value>無法套用靈刃模式。Windows 保留所選模式，請檢查裝置與供電限制。</value></data>
+  <data name="BlackSharkEqActiveSlot" xml:space="preserve"><value>{0}（目前）</value></data>
+  <data name="BlackSharkEqReadFailed" xml:space="preserve"><value>無法讀取耳機的等化器槽位。請重新連接耳機，再按重新整理。</value></data>
 </root>

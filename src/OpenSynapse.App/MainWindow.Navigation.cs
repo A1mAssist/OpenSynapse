@@ -79,7 +79,7 @@ public sealed partial class MainWindow
         {
             ShowPage("devices");
             _lightingStudioPage?.OnNavigatedFrom();
-            _settingsPage?.UpdateChromaRestStatusTimer(AppWindow.IsVisible);
+            _settingsPage?.UpdateChromaRestStatusTimer(IsMainWindowVisible);
             DevicesNavigationItem.IsExpanded = true;
             await SelectDeviceNavigationAsync(source);
             if (binding is not null && ReferenceEquals(_displayedDeviceSource, source))
@@ -159,7 +159,7 @@ public sealed partial class MainWindow
     {
         Interlocked.Exchange(ref _studioRefreshQueued, 0);
         if (_lifetime.IsCancellationRequested) return;
-        if (_lightingStudioPage is not { Visibility: Visibility.Visible } || !AppWindow.IsVisible)
+        if (_lightingStudioPage is not { Visibility: Visibility.Visible } || !IsMainWindowVisible)
         {
             // A hidden page only records the change; navigation refreshes once on entry.
             _studioDevicesDirty = true;
@@ -275,7 +275,7 @@ public sealed partial class MainWindow
             }
         }
         UpdatePerformanceSamplingState();
-        _settingsPage?.UpdateChromaRestStatusTimer(AppWindow.IsVisible);
+        _settingsPage?.UpdateChromaRestStatusTimer(IsMainWindowVisible);
         if (page == "diagnostics")
         {
             // Rebuild from the current snapshot and wake the readout pass. A full HID
@@ -324,24 +324,6 @@ public sealed partial class MainWindow
             if (DevicesNavigationItem.MenuItems.OfType<NavigationViewItem>().FirstOrDefault() is { } first)
                 RootNavigationView.SelectedItem = first;
         });
-    }
-
-    internal void UpdatePerformanceSamplingState()
-    {
-        // Separate windows keep sampling while the main window is hidden. Without
-        // a visible consumer, the two-second sensor pass is pure background cost.
-        var curveWindowOpen = _bladeFanCurveWindow is not null;
-        _viewModel.Telemetry.SetPerformanceSamplingEnabled(
-            _performanceOverlayEnabled || curveWindowOpen ||
-            (AppWindow.IsVisible &&
-             ((IsPageCurrent("overview") && _viewModel.Home.IsCardVisible("telemetry")) ||
-              (IsPageCurrent("devices") && _devicesPage?.IsBladePanelVisible == true))));
-        _viewModel.Refresh.SetDeviceReadoutSamplingEnabled(
-            curveWindowOpen ||
-            (AppWindow.IsVisible &&
-             (IsPageCurrent("devices") || IsPageCurrent("diagnostics"))));
-        _viewModel.Refresh.SetDiagnosticsRebuildEnabled(
-            AppWindow.IsVisible && IsPageCurrent("diagnostics"));
     }
 
     private void ApplyDarkTheme()

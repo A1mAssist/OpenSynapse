@@ -7,14 +7,19 @@ namespace OpenSynapse.Core.Diagnostics;
 public static class CrashReportWriter
 {
     public static string? TryWrite(string source, Exception exception, LocalDiagnosticLog? log)
+        => TryWrite(source, exception, log, AppDataPaths.Combine("logs"));
+
+    internal static string? TryWrite(string source, Exception exception, LocalDiagnosticLog? log, string directory)
     {
+        string? path = null;
+        var created = false;
         try
         {
-            var directory = AppDataPaths.Combine("logs");
+            if (!DiagnosticFileRetention.IsSafeDirectory(directory)) return null;
             Directory.CreateDirectory(directory);
-            var path = Path.Combine(
+            path = Path.Combine(
                 directory,
-                $"crash-{DateTimeOffset.Now:yyyyMMdd-HHmmss-fff}.txt");
+                $"crash-{DateTimeOffset.Now:yyyyMMdd-HHmmss-fff}-{Guid.NewGuid():N}.txt");
             var report = new StringBuilder();
             report.AppendLine("OpenSynapse crash report");
             report.AppendLine($"Time: {DateTimeOffset.Now:O}");
@@ -23,29 +28,44 @@ public static class CrashReportWriter
             report.AppendLine($"Runtime: {RuntimeInformation.FrameworkDescription}");
             report.AppendLine($"Process: {Environment.ProcessPath}");
             report.AppendLine();
-            report.AppendLine(exception.ToString());
+            var details = exception.ToString();
+            report.AppendLine(details.Length > 64 * 1024 ? details[..(64 * 1024)] + "\n[exception truncated]" : details);
             report.AppendLine();
             report.AppendLine("Recent log:");
-            if (log is null)
+            log ??= LocalDiagnosticLog.Default;
+            const int maxReportChars = 256 * 1024;
+            var recent = new List<string>();
+            var remaining = maxReportChars - report.Length;
+            foreach (var line in log.SnapshotRecentLines().Reverse())
             {
-                report.AppendLine("(unavailable)");
+                if (line.Length + Environment.NewLine.Length > remaining) break;
+                recent.Add(line);
+                remaining -= line.Length + Environment.NewLine.Length;
             }
-            else
+            recent.Reverse();
+            foreach (var line in recent) report.AppendLine(line);
+            // The crash report persists the ring synchronously even when the background writer cannot drain.
+            using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
             {
-                foreach (var line in log.SnapshotRecentLines())
-                {
-                    report.AppendLine(line);
-                }
+                created = true;
+                var bytes = Encoding.UTF8.GetBytes(report.ToString());
+                file.Write(bytes);
+                file.Flush(flushToDisk: true);
             }
-
-            File.WriteAllText(path, report.ToString(), Encoding.UTF8);
-            log?.TryWrite(DiagnosticLogLevel.Error, "crash-report", $"Wrote {path}");
+            log.TryWrite(DiagnosticLogLevel.Error, "crash-report", $"Wrote {path}");
+            log.Flush();
+            DiagnosticFileRetention.PruneCrashReports(directory);
             return path;
         }
         catch (Exception reportException) when (
             reportException is IOException or UnauthorizedAccessException or
                 NotSupportedException or ArgumentException)
         {
+            if (created && path is not null)
+            {
+                try { File.Delete(path); }
+                catch (Exception cleanupException) when (cleanupException is IOException or UnauthorizedAccessException) { }
+            }
             return null;
         }
     }

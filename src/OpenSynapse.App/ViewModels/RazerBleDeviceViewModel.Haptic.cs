@@ -11,7 +11,10 @@ public sealed partial class RazerBleDeviceViewModel
     public string HapticStageProfileText => _loadedHapticProfile is { } id ? DescribeProfile(id) : string.Empty;
     public Visibility HapticStageEntryVisibility => _device.ProductId == 0x00A9 ? Visibility.Visible : Visibility.Collapsed;
 
-    public async Task LoadHapticStageAsync(CancellationToken token = default)
+    public Task LoadHapticStageAsync(CancellationToken token = default) =>
+        _lifetime.RunAsync(LoadHapticStageCoreAsync, token);
+
+    private async Task LoadHapticStageCoreAsync(CancellationToken token)
     {
         if (_service?.SupportsHapticStages != true) { HapticStageVisibility = Visibility.Collapsed; return; }
         var profileId = HapticProfileId;
@@ -41,7 +44,10 @@ public sealed partial class RazerBleDeviceViewModel
         ApplyHapticStageAsync(checked((byte)SelectedHapticStage), HapticProfileId, token);
 
     [NotProfileScoped]
-    private async Task<bool> ApplyHapticStageAsync(byte stage, byte profileId, CancellationToken token)
+    private Task<bool> ApplyHapticStageAsync(byte stage, byte profileId, CancellationToken token) =>
+        _lifetime.RunAsync(lifetime => ApplyHapticStageCoreAsync(stage, profileId, lifetime), token);
+
+    private async Task<bool> ApplyHapticStageCoreAsync(byte stage, byte profileId, CancellationToken token)
     {
         if (_service is null || _loadedHapticProfile != profileId || !BeginOperation()) return false;
         try

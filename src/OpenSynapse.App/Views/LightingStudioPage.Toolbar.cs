@@ -114,7 +114,7 @@ public sealed partial class LightingStudioPage
         }
 
         _clock.Restart();
-        _timer.Start();
+        StartPreviewTimer();
         RenderPreview();
     }
 
@@ -152,10 +152,11 @@ public sealed partial class LightingStudioPage
         if (_viewModel.IsPlaying)
         {
             _clock.Restart();
-            _timer.Start();
+            StartPreviewTimer();
         }
         else
         {
+            _resumePreviewTimer = false;
             _timer.Stop();
             RenderPreview();
         }
@@ -183,6 +184,7 @@ public sealed partial class LightingStudioPage
     private async void StopClick(object sender, RoutedEventArgs e)
     {
         if (_viewModel is null) return;
+        _resumePreviewTimer = false;
         _timer.Stop();
         await _viewModel.StopAsync();
         UpdatePlayButton();

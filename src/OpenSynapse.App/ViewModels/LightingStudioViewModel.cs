@@ -481,6 +481,7 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
         var wasApplied = IsApplied;
         IsBusy = true;
         await _outputUpdateGate.WaitAsync();
+        _applyingOutput = true;
         try
         {
             var scope = (resumeScope ?? PendingScope).Clone();
@@ -589,8 +590,10 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
         finally
         {
             _outputUpdateGate.Release();
+            _applyingOutput = false;
             IsBusy = false;
             NotifyOutputScope();
+            await EnsureInputAsync();
         }
     }
 

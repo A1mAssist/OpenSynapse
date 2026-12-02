@@ -330,7 +330,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                     }
                     else if (backups.FirstOrDefault(item =>
                                  ReferenceEquals(item.Row, row))?.Assignment is { } current &&
-                             NeedsNativeKeyboardAssignment(current) &&
+                             NeedsNativeKeyboardAssignment(row.ButtonId, current) &&
                              NativeKeyboardAssignment(row.ButtonId) is { } native)
                     {
                         await _transport.SetAssignmentAsync(

@@ -8,6 +8,9 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ### Added
 
+- **BlackShark V3 Pro EQ**: add ten-band hardware EQ to supported PC and PlayStation models, with onboard slot and preset selection. Save curves by hardware slot and restore them with profiles, with write readback and rollback on failure.
+- **Blade and Windows power-mode linking**: optionally synchronize Blade performance modes with Windows power modes in both directions. Configure each Blade mode's Windows target, including leaving Windows unchanged, and choose the Blade target for each Windows mode. Linking is off by default and requires a controllable Blade.
+- **Blade global hotkeys**: assign shortcuts to cycle performance modes or enter a specific mode from an external keyboard, while retaining Fn+P. Shortcut conflicts are reported without discarding the previous bindings; settings are independent of macro profiles.
 - **Software profile shortcuts**: bind supported device buttons to a named software profile, including switching between macro and everyday profiles.
 - **Macro preview**: show compact, spaced input blocks with separate press, release and delay indicators.
 - **Taskbar battery appearance**: customize the font, display size, text color and icon/charging color in Settings, with a live preview, automatic saving and a reset to defaults.
@@ -19,6 +22,8 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ### Changed
 
+- **Macro assignment indicators**: highlight macro-bound keys on the keyboard diagram and update the highlights when assignments change.
+- **Chroma lighting labels**: clarify that the permission allows Chroma integrations to take over device lighting, across all eight interface languages.
 - **About and updates**: add Star and Gitee links and move automatic-update controls into the About tab, so Settings no longer has a separate Updates tab.
 - **Device settings**: group controls into capability-based tabs, with mouse DPI in its own tab, profile shortcuts under buttons, and Blade power controls under Power. Profile context stays visible when multiple profiles exist; a single-profile setup does not show the extra card.
 - **Audio and settings**: keep device audio and microphone controls separate from THX. Blade THX controls and About now open inside the main window. Settings are grouped into tabs, and Diagnostics prioritizes log export.
@@ -27,9 +32,23 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ### Fixed
 
+- **Basilisk V3 Pro button mappings**: validate native DPI, profile and wheel actions by the selected assignment instead of the physical button's factory function, so a supported reassignment no longer prevents host mapping from starting for the whole mouse.
+- **Mapping mode coordination**: serialize device-mode transactions, preserve the previous mode and restore native input for keyboard and keypad software triggers. Parse composite mouse assignments correctly when firmware reports a payload length of one byte.
+- **Device diagnostics**: attribute profile-application errors to the actual device instance instead of showing an unrelated device's failure on the Blade or another device card.
+- **Diagnostic logging**: move file writes off input callbacks into a bounded background queue, share writers for the same path and coordinate rotation across processes. Retain queued messages during lock contention, back off after write failures and suppress repeated identical rule-failure logs.
+- **Log export**: compress diagnostic bundles in the background with file-count and size limits. Skip individual unreadable optional logs without losing the bundle, and publish the archive only after compression succeeds.
+- **Diagnostic file retention**: limit the age, count and total size of generated crash reports and exported bundles while leaving unrelated files untouched.
+- **Bluetooth operation lifecycle**: drain in-flight Protocol30 operations before disposal, close connections that finish after cancellation and prevent stale operations from replacing the currently selected device or mapping session.
+- **Background resource use**: stop Studio capture when neither a visible preview nor hardware output needs it, and pause unused background reads when the window is minimized. Preserve active lighting and floating-window consumers, resume visible preview sampling after hardware output stops, and avoid full rediscovery on window restore. Mako X and Jolie audio-reactive effects no longer start screen capture.
+- **Lighting Studio toolbar**: wrap zoom, rotation and device controls on narrow windows instead of clipping buttons.
+- **Accessory music lighting**: restore audio-reactive output on single-row, single-column and single-LED accessories instead of leaving them dark or unresponsive.
+- **Mouse Dock Pro lighting**: select the device mode required for custom-frame output and return to normal mode for firmware effects.
+- **Saving lighting while off**: allow saving the disabled state without starting a software effect or reapplying the selected effect.
+- **Mouse turbo mappings**: support keyboard and mouse-button turbo assignments during host mapping, stop repetition on release and clean up held outputs when the session ends or output fails. Wheel input fires a single pulse to avoid endless repetition.
+- **Mouse private-key macros**: correct DPI-key trigger resolution and ambiguous private-key mappings, and fall back to the product's button list when firmware returns an empty or duplicate list. Host mapping now requires a running private-key input reader and shuts down if that reader stops.
 - **Tartarus Pro numbered-key mappings**: connect keys 1–20 through device-scoped analog report 6, with driver-mode readback, duplicate-input suppression and recovery. Hardware confirmation is pending.
-- **Surface calibration**: restore the required sampling input and device-mode lifecycle, including cancellation and cleanup.
-- **Headset readback**: preserve available settings through transient failures and repair shared HID transport cancellation and recovery.
+- **Surface calibration**: restore the required sampling input and device-mode lifecycle, including cancellation, selection changes and cleanup. Apply and verify calibration after leaving the temporary sampling mode, distinguish firmware that does not echo sampled lift-off values from an actual mismatch, restore the previous calibration when aborting sampling, and prevent private-key mode changes from interrupting calibration.
+- **Headset readback**: preserve available settings through transient failures and repair shared HID transport cancellation and recovery. Serialize BlackShark reads, writes and THX refreshes so concurrent operations do not overwrite device state or hide failures.
 - **Device navigation**: avoid switching to the wrong device settings page and keep empty-device navigation responsive.
 - **Pairing action placement**: "Pair new device" now appears only when the wireless receiver itself is selected, instead of on the Blade and every other device page.
 - **Fan curve persistence**: save the curve before the hardware write, so a transient EC failure cannot discard it; load the stored curve as soon as the Blade model is detected instead of waiting for telemetry.

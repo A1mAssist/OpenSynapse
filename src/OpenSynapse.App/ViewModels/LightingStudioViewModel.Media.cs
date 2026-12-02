@@ -258,18 +258,4 @@ public sealed partial class LightingStudioViewModel
         else Report();
     }
 
-    private async Task EnsureInputAsync()
-    {
-        if (_inputSampler is null) return;
-        var sources = RequiredInputSources();
-        if (sources != StudioInputSources.None)
-        {
-            await _inputSampler.StartAsync(sources, CancellationToken.None);
-        }
-        else
-        {
-            await _inputSampler.StopAsync();
-        }
-    }
-
 }

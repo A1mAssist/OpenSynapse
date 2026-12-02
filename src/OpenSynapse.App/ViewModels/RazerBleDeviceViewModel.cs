@@ -190,7 +190,7 @@ public sealed partial class RazerBleDeviceViewModel : INotifyPropertyChanged, IA
     public string Identity => AppStrings.Text("BleIdentity");
     public string DeviceId => _device.Id;
     public string ProfileDeviceKey => $"ble:{_device.Id}";
-    public bool CanEdit => !IsBusy && (IsLayla || _service is not null);
+    public bool CanEdit => !IsBusy && (IsLayla || !IsDisposed && _service is not null);
 
     public string FirmwareText => _firmware ?? "—";
     public string SerialText => string.IsNullOrWhiteSpace(_serial) ? "—" : _serial;
@@ -530,15 +530,6 @@ public sealed partial class RazerBleDeviceViewModel : INotifyPropertyChanged, IA
     {
         get => _operationStatusText;
         private set => SetField(ref _operationStatusText, value);
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        if (IsLayla) StopLaylaOperations();
-        if (Layla is not null) { await Layla.DisposeAsync(); Layla = null; }
-        if (_service is null) return;
-        await Task.Run(_service.Dispose).ConfigureAwait(false);
-        _service = null;
     }
 
     public void RefreshLocalization() => OnPropertyChanged(string.Empty);

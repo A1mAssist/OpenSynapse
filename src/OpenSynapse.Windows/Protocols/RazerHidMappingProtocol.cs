@@ -259,7 +259,18 @@ internal static class RazerHidMappingProtocol
     internal static RazerHidButtonAssignment ParseAssignment(ReadOnlySpan<byte> response)
     {
         var arguments = RazerHidStandardProtocol.Arguments(response, 5);
-        var size = arguments[4];
+        var size = (int)arguments[4];
+        if (size == 1 && arguments.Length > 5)
+        {
+            // Some mouse firmware reports size 1 for compound actions; Synapse reads their fixed data fields.
+            size = arguments[3] switch
+            {
+                RazerHidMappingFunctions.TurboModeKey => 4,
+                RazerHidMappingFunctions.TurboModeButton => 3,
+                RazerHidMappingFunctions.Dpi when arguments[5] == 5 => 5,
+                _ => size,
+            };
+        }
         if (size > 5 || arguments.Length < 5 + size)
         {
             throw new InvalidDataException("RazerHid returned an invalid button assignment data length.");

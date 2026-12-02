@@ -4887,6 +4887,7 @@
   <data name="SurfaceCalibrationApplying" xml:space="preserve"><value>Applying calibration…</value></data>
   <data name="SurfaceCalibrationApplied" xml:space="preserve"><value>Applied, verified against the mouse, and saved.</value></data>
   <data name="SurfaceCalibrationReadbackUnavailable" xml:space="preserve"><value>Applied and saved. The mouse could not confirm all settings on readback.</value></data>
+  <data name="SurfaceCalibrationSavedLodShown" xml:space="preserve"><value>저장된 리프트오프 거리를 표시합니다. 마우스에서 현재 값을 읽을 수 없습니다.</value></data>
   <data name="SurfaceCalibrationMismatch" xml:space="preserve"><value>The mouse readback does not match the requested settings. The previous saved record was kept.</value></data>
   <data name="SurfaceCalibrationAppliedUnsaved" xml:space="preserve"><value>Applied to the mouse, but not saved. Retry saving before changing settings.</value></data>
   <data name="SurfaceCalibrationApplyFailed" xml:space="preserve"><value>Calibration could not be applied. Check the connection and try again.</value></data>
@@ -5159,4 +5160,6 @@
   <data name="BladePowerLinkSynced" xml:space="preserve"><value>Blade와 Windows 모드가 동기화되었습니다.</value></data>
   <data name="BladePowerLinkError" xml:space="preserve"><value>성능 모드 연동: {0}</value></data>
   <data name="BladePowerLinkBladeFailed" xml:space="preserve"><value>Blade 모드를 적용하지 못했습니다. Windows 선택은 유지됩니다. 장치 및 전원 제한을 확인하세요.</value></data>
+  <data name="BlackSharkEqActiveSlot" xml:space="preserve"><value>{0} (사용 중)</value></data>
+  <data name="BlackSharkEqReadFailed" xml:space="preserve"><value>헤드셋의 EQ 슬롯을 읽을 수 없습니다. 헤드셋을 다시 연결한 후 새로 고침을 누르세요.</value></data>
 </root>

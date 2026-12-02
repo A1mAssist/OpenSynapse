@@ -221,7 +221,10 @@ public sealed partial class RazerBleDeviceViewModel
         ? (byte)1
         : _profileIds[Math.Clamp(SelectedProfileIndex, 0, _profileIds.Count - 1)];
 
-    public async Task LoadExtrasAsync(CancellationToken cancellationToken = default)
+    public Task LoadExtrasAsync(CancellationToken cancellationToken = default) =>
+        _lifetime.RunAsync(LoadExtrasCoreAsync, cancellationToken);
+
+    private async Task LoadExtrasCoreAsync(CancellationToken cancellationToken)
     {
         await LoadExtraAsync(
             () => _service!.ReadBatteryChemistryAsync(cancellationToken),
@@ -339,8 +342,8 @@ public sealed partial class RazerBleDeviceViewModel
 
     private Task<bool> ApplyPowerPlanAsync(int draft, CancellationToken cancellationToken) =>
         RunWriteAsync(
-            service => service.SetPowerPlanAsync(
-                (RazerBlePowerPlan)draft, cancellationToken: cancellationToken),
+            (service, token) => service.SetPowerPlanAsync(
+                (RazerBlePowerPlan)draft, cancellationToken: token),
             plan => { SelectedPowerPlanIndex = (int)plan; _confirmedMousePowerPlan = SelectedPowerPlanIndex; },
             (plan, token) => PersistMouseAsync(
                 mouse => mouse.PowerPlan = (plan switch
@@ -360,20 +363,20 @@ public sealed partial class RazerBleDeviceViewModel
     {
         if (_scrollApplyFailed || cancellationToken.IsCancellationRequested) return;
         await RunWriteAsync(
-            async service =>
+            async (service, token) =>
             {
                 RazerBleScrollTactileMode? tactile = null;
                 byte? acceleration = null;
                 byte? masking = null;
                 if (TactileModeVisibility == Visibility.Visible)
                     tactile = await service.SetScrollTactileModeAsync(
-                        (RazerBleScrollTactileMode)SelectedTactileModeIndex, cancellationToken);
+                        (RazerBleScrollTactileMode)SelectedTactileModeIndex, token);
                 if (AccelerationLevelVisibility == Visibility.Visible)
                     acceleration = await service.SetScrollAccelerationLevelAsync(
-                        (byte)Math.Round(ScrollAccelerationLevel), cancellationToken);
+                        (byte)Math.Round(ScrollAccelerationLevel), token);
                 if (MaskingTimeVisibility == Visibility.Visible)
                     masking = await service.SetScrollMaskingTimeAsync(
-                        (byte)Math.Round(ScrollMaskingTime), cancellationToken);
+                        (byte)Math.Round(ScrollMaskingTime), token);
                 return new ScrollExtrasState(tactile, acceleration, masking);
             },
             ApplyScrollExtras,
@@ -389,8 +392,8 @@ public sealed partial class RazerBleDeviceViewModel
 
     private Task<bool> ApplyBatteryChemistryAsync(int draft, CancellationToken cancellationToken) =>
         RunWriteAsync(
-            service => service.SetBatteryChemistryAsync(
-                (RazerBleBatteryChemistry)draft, cancellationToken),
+            (service, token) => service.SetBatteryChemistryAsync(
+                (RazerBleBatteryChemistry)draft, token),
             state => { SelectedBatteryChemistryIndex = (int)state; _confirmedMouseChemistry = SelectedBatteryChemistryIndex; },
             (state, token) => PersistMouseAsync(mouse => mouse.BatteryChemistry = (byte)state, token),
             token => _service!.ReadBatteryChemistryAsync(token),
@@ -403,10 +406,10 @@ public sealed partial class RazerBleDeviceViewModel
 
     private Task<bool> ApplySmartIlluminationAsync((bool Enabled, int Mode) draft, CancellationToken cancellationToken) =>
         RunWriteAsync(
-            service => service.SetSmartIlluminationAsync(
+            (service, token) => service.SetSmartIlluminationAsync(
                 draft.Enabled ? (byte)1 : (byte)0,
                 (byte)draft.Mode,
-                cancellationToken: cancellationToken),
+                cancellationToken: token),
             state =>
             {
                 SmartIlluminationEnabled = state.Status != 0;
@@ -427,7 +430,7 @@ public sealed partial class RazerBleDeviceViewModel
 
     private Task<bool> ApplySnapTapAsync(bool enabled, CancellationToken cancellationToken) =>
         RunWriteAsync(
-            service => service.SetSnapTapAsync(enabled, cancellationToken: cancellationToken),
+            (service, token) => service.SetSnapTapAsync(enabled, cancellationToken: token),
             state => { SnapTapEnabled = state.Enabled; _confirmedSnapTap = state.Enabled; },
             (state, token) => PersistMouseAsync(mouse => mouse.SnapTapEnabled = state.Enabled, token),
             token => _service!.ReadSnapTapAsync(cancellationToken: token),
@@ -447,7 +450,7 @@ public sealed partial class RazerBleDeviceViewModel
 
     private Task<bool> ApplyDebounceAsync(RazerBleDebounceState draft, CancellationToken cancellationToken) =>
         RunWriteAsync(
-            service => service.SetDebounceAsync(draft, cancellationToken),
+            (service, token) => service.SetDebounceAsync(draft, token),
             ApplyDebounce,
             (state, token) => PersistMouseAsync(mouse => mouse.DebounceMilliseconds = state.Make, token),
             token => _service!.ReadDebounceAsync(token),
