@@ -14,9 +14,10 @@ public sealed partial class RazerHidWorkspace
     /// <summary>A wake can keep the endpoint path while the firmware forgot its frame.</summary>
     internal void InvalidateInitialLightingRestore() => _restoredLightingEndpoints.Clear();
 
-    private async Task RestoreInitialLightingAsync(
+    internal async Task RestoreInitialLightingAsync(
         IReadOnlyList<RazerHidDeviceConnection> connections,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlySet<string>? excludedInstanceIds = null)
     {
         // Boot can enumerate the dock and the wireless mouse at different times.
         // Remember each endpoint instead of treating the first discovery as final,
@@ -33,6 +34,7 @@ public sealed partial class RazerHidWorkspace
 
         var pending = connections
             .Where(connection => connection.IsReady &&
+                excludedInstanceIds?.Contains(connection.InstanceId) != true &&
                 !_restoredLightingEndpoints.Contains(EndpointKey(connection)))
             .ToArray();
         if (pending.Length == 0)
@@ -70,7 +72,12 @@ public sealed partial class RazerHidWorkspace
                     $"initial lighting restore failed for {failedEndpoints.Count} device(s); will retry");
             }
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (OperationCanceledException)
+        {
+            failedEndpoints.AddRange(pendingEndpoints);
+            throw;
+        }
+        catch (Exception exception)
         {
             _diagnosticLog.TryWrite(
                 "razer-hid",

@@ -101,6 +101,7 @@ public sealed partial class RefreshWorkspace
                 // Nothing asked for a rescan, but the readouts on the device page are
                 // live numbers such as fan speed, so they still need a periodic read.
                 // Calibration recovery has its own slow, page-independent pass below.
+                await RestorePendingLightingAsync(cancellationToken);
                 if (active)
                 {
                     await _pollHeadsetPower(cancellationToken);
