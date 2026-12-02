@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Diagnostics;
 using OpenSynapse.Core.Displays;
@@ -279,11 +280,15 @@ public sealed partial class DisplayWorkspace : INotifyPropertyChanged
             _displayErrorTransient = false;
             _setDisplayError(string.Empty);
         }
-        catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or ArgumentOutOfRangeException)
+        catch (Exception exception) when (RuntimeErrors.IsExpected(exception) ||
+            exception is ArgumentOutOfRangeException or COMException)
         {
+            // Display-driver startup failures must not prevent keyboard lighting restoration.
+            _diagnosticLog.TryWrite("display", $"refresh failed: {exception}");
             SetInternalDisplayUnavailable();
             _displayErrorTransient = false;
-            _setDisplayError(AppStrings.FormatText("DisplayRefreshRateError", exception.Message));
+            _setDisplayError(AppStrings.FormatText("DisplayRefreshRateError",
+                string.IsNullOrWhiteSpace(exception.Message) ? exception.GetType().Name : exception.Message));
         }
     }
 

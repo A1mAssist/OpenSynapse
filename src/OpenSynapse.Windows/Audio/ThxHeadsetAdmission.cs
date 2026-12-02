@@ -104,36 +104,36 @@ internal static partial class ThxHeadsetAdmission
     /// missing install, so wake it before deciding; if it stays down, keep the
     /// installer away and report the components as installed but inactive.
     /// </summary>
-    internal static async Task<ThxHeadsetStatus> CheckAsync(
+    internal static Task<ThxHeadsetStatus> CheckAsync(
         ushort productId,
-        CancellationToken cancellationToken = default)
-    {
-        var status = Check(productId);
-        if (status.ErrorCode != "ThxServiceMissing" ||
-            !ThxAudioAdmission.HasService(ServiceName))
+        CancellationToken cancellationToken = default) => Task.Run(async () =>
         {
-            return status;
-        }
+            var status = Check(productId);
+            if (status.ErrorCode != "ThxServiceMissing" ||
+                !ThxAudioAdmission.HasService(ServiceName))
+            {
+                return status;
+            }
 
-        using var start = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        start.CancelAfter(TimeSpan.FromSeconds(2));
-        try
-        {
-            await ThxAudioAdmission
-                .EnsureServiceRunningAsync(ServiceName, start.Token)
-                .ConfigureAwait(false);
-        }
-        catch (Exception exception) when (
-            exception is OperationCanceledException or InvalidOperationException or
-                System.ComponentModel.Win32Exception or UnauthorizedAccessException)
-        {
-        }
+            using var start = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            start.CancelAfter(TimeSpan.FromSeconds(2));
+            try
+            {
+                await ThxAudioAdmission
+                    .EnsureServiceRunningAsync(ServiceName, start.Token)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception exception) when (
+                exception is OperationCanceledException or InvalidOperationException or
+                    System.ComponentModel.Win32Exception or UnauthorizedAccessException)
+            {
+            }
 
-        status = Check(productId);
-        return status.ErrorCode == "ThxServiceMissing"
-            ? new ThxHeadsetStatus(ThxHeadsetAvailability.InstalledButInactive, "ThxServiceStopped")
-            : status;
-    }
+            status = Check(productId);
+            return status.ErrorCode == "ThxServiceMissing"
+                ? new ThxHeadsetStatus(ThxHeadsetAvailability.InstalledButInactive, "ThxServiceStopped")
+                : status;
+        }, cancellationToken);
 
     internal static ThxHeadsetStatus Check(ushort productId, ThxRebootMarkerStore rebootMarker)
     {

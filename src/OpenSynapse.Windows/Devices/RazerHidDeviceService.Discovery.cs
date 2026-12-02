@@ -20,6 +20,13 @@ public sealed partial class RazerHidDeviceService
             RazerHidDeviceDefinition.VendorId,
             cancellationToken,
             LogObservedInterface).ConfigureAwait(false);
+        return await DiscoverAsync(interfaces, cancellationToken).ConfigureAwait(false);
+    }
+
+    internal async Task<IReadOnlyList<RazerHidDeviceConnection>> DiscoverAsync(
+        IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor> interfaces,
+        CancellationToken cancellationToken = default)
+    {
         var results = new List<RazerHidDeviceConnection>();
         var presentParentKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var group in interfaces
@@ -75,6 +82,7 @@ public sealed partial class RazerHidDeviceService
                     restartPending ? RazerHidEndpointState.RestartRequired : RazerHidEndpointState.BusyOrUnavailable,
                     // Name the rejected collections: a wired receiver collection can hide why.
                     $"No usable 91-byte HID control collection ({DescribeRejected(controlCollections)})."));
+                AddRememberedLinkedConnections(results, definition, group.Key.PhysicalDeviceKey);
                 continue;
             }
 
@@ -90,6 +98,8 @@ public sealed partial class RazerHidDeviceService
                     $"control channel still unresolved for {UnresolvedEndpointTtl.TotalSeconds:0}s after a slow probe: {cachedUnresolved.Error}");
                 results.Add(CreateConnection(definition, null, group.Key.PhysicalDeviceKey,
                     restartPending ? RazerHidEndpointState.RestartRequired : RazerHidEndpointState.RecognizedButUnresolved, cachedUnresolved.Error));
+                await AddLinkedConnectionsAsync(results, definition, null, ordered,
+                    group.Key.PhysicalDeviceKey, cancellationToken).ConfigureAwait(false);
                 continue;
             }
 
@@ -124,7 +134,8 @@ public sealed partial class RazerHidDeviceService
                 WriteDiagnostic(definition.ProductId, $"control channel unresolved: {lastError ?? "no side-effect-free GET answered"}");
                 results.Add(CreateConnection(definition, null, group.Key.PhysicalDeviceKey,
                     restartPending ? RazerHidEndpointState.RestartRequired : RazerHidEndpointState.RecognizedButUnresolved, lastError));
-                AddRememberedLinkedConnections(results, definition, group.Key.PhysicalDeviceKey);
+                await AddLinkedConnectionsAsync(results, definition, null, ordered,
+                    group.Key.PhysicalDeviceKey, cancellationToken).ConfigureAwait(false);
             }
             else
             {

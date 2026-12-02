@@ -7,8 +7,8 @@ namespace OpenSynapse.Windows.Devices;
 
 public sealed partial class RazerHidDeviceService
 {
-    // Audited mains declare dynamicSensitivity in getDefaultProfile; 00BE/00C4/00C7/00CB/
-    // 00D0/B007 also declare customSensorAccelerations. 00D6/00D7 are the Basilisk V3 Pro
+    // Candidate PIDs include shared middleware families; Pro Click Vertical needs a successful probe.
+    // 00BE/00C4/00CB/00D0/B007 declare customSensorAccelerations. 00D6/00D7 are the Basilisk V3 Pro
     // 35K pair: its main declares dynamicSensitivity without the curve list, and Razer's
     // Gen-2 Focus Pro 35K sensor spec covers it. latestFirmwareInfo is only a recommendation.
     public static bool SupportsDynamicSensitivity(ushort productId) =>

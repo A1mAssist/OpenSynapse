@@ -674,7 +674,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
             {
                 _diagnosticLog.TryWrite(
                     "blade-fn",
-                    $"refresh failed; keeping the last control device: {exception.GetType().Name}: {exception.Message}");
+                    $"refresh failed; keeping the last control device: {exception}");
             }
             _lastPowerState = powerState;
             _notifyPropertyChanged(nameof(MainViewModel.ActivePowerSourceText));

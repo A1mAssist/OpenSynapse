@@ -1,14 +1,16 @@
 namespace OpenSynapse.Windows.Protocols;
 
 /// <summary>
-/// Coalesces Core Audio mute notifications and serializes the Product 710 LED
+/// Coalesces Core Audio mute notifications and serializes audio-indicator
 /// status reports. The audio event source is intentionally kept outside this
 /// class so a reconnect can replace it without changing HID ordering.
 /// </summary>
 public sealed class BladeAudioMuteSynchronizer : IAsyncDisposable
 {
     private static readonly TimeSpan DeviceWait = TimeSpan.FromMilliseconds(5);
-    private readonly IRazerFeatureSession _session;
+    private readonly IRazerFeatureSession? _session;
+    private readonly IRazerFeatureTransport? _transport;
+    private readonly string? _devicePath;
     private readonly Dictionary<BladeAudioMuteTarget, bool> _pending = [];
     private readonly object _sync = new();
     private readonly SemaphoreSlim _signal = new(0, 1);
@@ -24,6 +26,14 @@ public sealed class BladeAudioMuteSynchronizer : IAsyncDisposable
     public BladeAudioMuteSynchronizer(IRazerFeatureSession session)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
+        _worker = Task.Run(WorkerAsync);
+    }
+
+    public BladeAudioMuteSynchronizer(IRazerFeatureTransport transport, string devicePath)
+    {
+        _transport = transport ?? throw new ArgumentNullException(nameof(transport));
+        ArgumentException.ThrowIfNullOrWhiteSpace(devicePath);
+        _devicePath = devicePath;
         _worker = Task.Run(WorkerAsync);
     }
 
@@ -217,16 +227,30 @@ public sealed class BladeAudioMuteSynchronizer : IAsyncDisposable
         var request = BladeSynapsePolicyProtocol.CreateSetAudioMuteStatusRequest(
             target,
             muted,
-            _session.NextTransactionId());
-        var response = await _session.QueryAsync(
-            request[2],
-            request[6],
-            request[7],
-            request[8],
-            request.AsMemory(RazerFeatureReport.ArgumentsOffset, request[6]),
-            DeviceWait,
-            responseReportId: 0x02,
-            cancellationToken).ConfigureAwait(false);
+            _session?.NextTransactionId() ?? BladeSynapsePolicyProtocol.SynapseTransactionId);
+        var response = _session is { } session
+            ? await session.QueryAsync(
+                request[2],
+                request[6],
+                request[7],
+                request[8],
+                request.AsMemory(RazerFeatureReport.ArgumentsOffset, request[6]),
+                DeviceWait,
+                responseReportId: 0x02,
+                cancellationToken).ConfigureAwait(false)
+            : await _transport!.QueryAsync(
+                _devicePath!,
+                request[2],
+                request[6],
+                request[7],
+                request[8],
+                request.AsMemory(RazerFeatureReport.ArgumentsOffset, request[6]),
+                DeviceWait,
+                cancellationToken).ConfigureAwait(false);
+        if (_transport is not null && response.Length == RazerFeatureReport.Length)
+        {
+            request[2] = response[2];
+        }
         return BladeSynapsePolicyProtocol.ParseAudioMuteCommandResult(response, request);
     }
 

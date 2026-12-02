@@ -257,8 +257,8 @@ public sealed partial class RazerHeadsetAudioViewModel : INotifyPropertyChanged,
         }
 
         _lastBatteryRefresh = DateTimeOffset.UtcNow;
-        var percent = await RazerHeadsetAudioService
-            .TryReadBatteryPercentAsync(_connection, _diagnostic, cancellationToken);
+        var percent = await Task.Run(() => RazerHeadsetAudioService
+            .TryReadBatteryPercentAsync(_connection, _diagnostic, cancellationToken), cancellationToken);
         ApplyBatteryPercent(percent);
     }
 

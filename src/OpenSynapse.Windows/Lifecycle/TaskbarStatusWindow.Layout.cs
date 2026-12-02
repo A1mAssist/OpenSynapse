@@ -298,9 +298,11 @@ public sealed partial class TaskbarStatusWindow
         return obstacles;
     }
 
-    internal static bool TryGetNativeTrayBounds(IntPtr taskbar, out Rect bounds)
+    internal static bool TryGetNativeTrayBounds(
+        IntPtr taskbar, out Rect bounds, bool requireNotificationArea = false)
     {
         Rect? found = null;
+        var notificationAreaFound = false;
         var name = new StringBuilder(128);
         EnumChildWindows(taskbar, (child, _) =>
         {
@@ -309,6 +311,7 @@ public sealed partial class TaskbarStatusWindow
                 IsWindowVisible(child) && GetWindowRect(child, out var rect) &&
                 rect.Width > 0 && rect.Height > 0)
             {
+                notificationAreaFound |= name.ToString() == "TrayNotifyWnd";
                 found = found is { } previous ? new Rect
                 {
                     Left = Math.Min(previous.Left, rect.Left),
@@ -320,12 +323,19 @@ public sealed partial class TaskbarStatusWindow
             return true;
         }, IntPtr.Zero);
         bounds = found.GetValueOrDefault();
-        return found.HasValue;
+        return found.HasValue && (!requireNotificationArea || notificationAreaFound);
     }
 
     private static bool TryGetTrayBounds(StatusSurface surface, Rect taskbarRect, out Rect bounds)
     {
-        if (TryGetNativeTrayBounds(surface.Taskbar, out bounds)) return true;
+        // A clock HWND does not cover Win11's adjacent XAML tray icons or input indicator.
+        if (TryGetNativeTrayBounds(
+                surface.Taskbar, out var nativeBounds, requireNotificationArea: true))
+        {
+            bounds = nativeBounds;
+            return true;
+        }
+        bounds = default;
 
         var sameBounds = surface.TrayQueryBounds.Equals(taskbarRect) &&
             surface.TrayQueryDpi == surface.Dpi;
@@ -351,7 +361,18 @@ public sealed partial class TaskbarStatusWindow
             surface.AutomationTrayBounds = null;
         if (surface.AutomationTrayBounds is not { } physical) return false;
 
-        return TryConvertAutomationBounds(surface.Taskbar, physical, out bounds);
+        if (!TryConvertAutomationBounds(surface.Taskbar, physical, out bounds)) return false;
+        if (nativeBounds.Width > 0 && nativeBounds.Height > 0)
+        {
+            bounds = new Rect
+            {
+                Left = Math.Min(nativeBounds.Left, bounds.Left),
+                Top = Math.Min(nativeBounds.Top, bounds.Top),
+                Right = Math.Max(nativeBounds.Right, bounds.Right),
+                Bottom = Math.Max(nativeBounds.Bottom, bounds.Bottom),
+            };
+        }
+        return true;
     }
 
     private static Rect? GetTaskButtonBounds(StatusSurface surface)

@@ -327,7 +327,8 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
 
         try
         {
-            return await ReadWirelessPowerAsync(connection, cancellationToken).ConfigureAwait(false);
+            return await Task.Run(() => ReadWirelessPowerAsync(connection, cancellationToken),
+                cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

@@ -35,6 +35,7 @@ public sealed partial class RazerHidDeviceService
         }
         catch (Exception exception) when (
             (exception is NotSupportedException or RazerDeviceTimeoutException) &&
+            !IsWirelessLinkDownFailure(exception) &&
             zone == RazerHidLedZone.All &&
             request.BuilderName == extendedBrightnessRead)
         {
@@ -42,8 +43,23 @@ public sealed partial class RazerHidDeviceService
             var fallback = connection.LightingZones.Values
                 .Where(item => item.Zone != RazerHidLedZone.All && item.CanReadBrightness)
                 .MinBy(item => item.Zone);
-            if (fallback is null) throw;
-            request = RazerHidLightingProtocol.GetBrightness(connection.Definition, storage, fallback.Zone);
+            if (fallback is not null)
+            {
+                request = RazerHidLightingProtocol.GetBrightness(connection.Definition, storage, fallback.Zone);
+            }
+            else
+            {
+                // rzDevice25 resolves All to the first firmware-reported region for reads only.
+                var regions = await ExecuteAsync(connection,
+                    new RazerHidRequest(
+                        "razer_chroma_extended_matrix_get_region_ids",
+                        RazerLegacyChromaProtocol.GetRegionIds(MiddlewareTransactionId)),
+                    cancellationToken).ConfigureAwait(false);
+                if (RazerLegacyChromaProtocol.ReadFirstRegionId(regions) is not { } region || region == 0) throw;
+                request = RazerHidStandardProtocol.Create(connection.Definition,
+                    extendedBrightnessRead, 0x03, 0x0F, 0x84,
+                    [(byte)(storage ?? connection.Definition.DefaultStorage), region]);
+            }
             response = await ExecuteAsync(connection, request, cancellationToken).ConfigureAwait(false);
         }
         var arguments = RazerHidStandardProtocol.Arguments(response,

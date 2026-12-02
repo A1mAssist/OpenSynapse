@@ -27,6 +27,7 @@ public static class AnalogKeyboardKeyNames
     {
         var map = new Dictionary<string, byte>(StringComparer.OrdinalIgnoreCase)
         {
+            ["0"] = 11,
             ["Esc"] = 110,
             ["Tilde"] = 1,
             ["Dash"] = 12,
@@ -74,9 +75,9 @@ public static class AnalogKeyboardKeyNames
             ["NumPadDot"] = 104,
         };
 
-        for (var index = 0; index < 10; index++)
+        for (var index = 1; index <= 9; index++)
         {
-            map[index.ToString(CultureInfo.InvariantCulture)] = (byte)(2 + index);
+            map[index.ToString(CultureInfo.InvariantCulture)] = (byte)(1 + index);
         }
 
         for (var index = 0; index < 26; index++)

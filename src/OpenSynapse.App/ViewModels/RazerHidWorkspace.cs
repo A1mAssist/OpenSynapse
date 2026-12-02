@@ -112,6 +112,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
+    internal event Action? ConnectionsChanged;
 
     internal Func<string, Func<Task>, CancellationToken, Task>? ChromaLightingSettingsApplier { get; set; }
     /// <summary>
@@ -221,6 +222,8 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
                 .ToArray();
             connections = RazerHidDeviceConnectionSiblings.Collapse(connections);
             _connectionSnapshot = connections;
+            // Arm private-key input before restoring a connected mouse's driver mode.
+            ConnectionsChanged?.Invoke();
             await RestoreCalibrationsAsync(connections, cancellationToken).ConfigureAwait(true);
             await MigrateProfileInstanceKeysAsync(connections, cancellationToken).ConfigureAwait(true);
             if (MigrateKeypadMacroTriggersAsync is { } migrateKeypadMacros &&
@@ -276,6 +279,9 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
                 selectedDevice.ClearRequiresRescan();
             }
         }
+
+        await SyncKeyboardAudioMuteRuntimesAsync(_connectionSnapshot, cancellationToken)
+            .ConfigureAwait(true);
 
         if (_specialLightingService is not null)
         {
@@ -684,6 +690,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         if (SelectedDevice is { } calibrationDevice)
             await calibrationDevice.CancelSurfaceCalibrationAsync().ConfigureAwait(false);
         await _privateKeyRuntime.ResetAsync().ConfigureAwait(false);
+        await DisposeKeyboardAudioMuteRuntimesAsync().ConfigureAwait(false);
         foreach (var session in _mouseHostSessions.Values)
         {
             try { await session.DisposeAsync().ConfigureAwait(false); }

@@ -50,8 +50,11 @@ public sealed partial class RazerHeadsetAudioViewModel
         var bandCount = _hasEqBands ? EqBands.Count : 0;
         if (IsMxic)
         {
-            await using var service = OpenMxicService();
-            return await service.ReadEqualizerAsync(bandCount, token);
+            return await Task.Run(async () =>
+            {
+                await using var service = OpenMxicService();
+                return await service.ReadEqualizerAsync(bandCount, token).ConfigureAwait(false);
+            }, token);
         }
         if (IsValkyrie)
         {

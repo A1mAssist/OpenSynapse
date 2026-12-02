@@ -8,6 +8,7 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ### Added
 
+- **Keyboard mute indicators**: synchronize the Windows default speaker mute state with the mute indicator on supported Razer keyboards, including reconnects.
 - **BlackShark V3 Pro EQ**: add ten-band hardware EQ to supported PC and PlayStation models, with onboard slot and preset selection. Save curves by hardware slot and restore them with profiles, with write readback and rollback on failure.
 - **Blade and Windows power-mode linking**: optionally synchronize Blade performance modes with Windows power modes in both directions. Configure each Blade mode's Windows target, including leaving Windows unchanged, and choose the Blade target for each Windows mode. Linking is off by default and requires a controllable Blade.
 - **Blade global hotkeys**: assign shortcuts to cycle performance modes or enter a specific mode from an external keyboard, while retaining Fn+P. Shortcut conflicts are reported without discarding the previous bindings; settings are independent of macro profiles.
@@ -32,9 +33,17 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ### Fixed
 
+- **MSI upgrade shutdown**: wait for background app and service processes even when Windows denies access to their wait handles, and recognize an already stopped service correctly. This addresses the false process-running error that could make the first installation attempt fail and the second succeed; a genuine shutdown timeout still blocks the upgrade.
+- **Keyboard number-row mappings**: correct the shifted 1–0 key identifiers in standard HID, firmware-key and analog-key editors. Existing saved assignments retain their key IDs and should be checked again if they were created with the shifted labels.
+- **HyperSpeed shared receivers**: continue discovering a paired keyboard when the receiver-side mouse is offline or its control probe fails. Preserve known paired devices through unreadable receiver status, and clear stale children when a valid response reports none.
+- **Input overhead without devices**: register the fallback Razer-key handler only while a mouse, keyboard or Blade is connected, reducing unnecessary input-hook work when no compatible device is present. Reconnects enable input handling before restoring mouse driver mode.
+- **Startup lighting restoration**: handle and log expected display-driver query failures, including COM errors, so a display refresh failure does not interrupt keyboard-lighting restoration.
+- **Extended brightness readback**: when a device rejects the all-region brightness query and has no known readable zone, retry with its first firmware-reported lighting region. Disconnected wireless devices keep their original error instead of triggering unrelated fallback queries.
+- **Taskbar battery placement**: account for Windows 11 notification icons and the input indicator when only the clock has native window bounds, avoiding placement over the system tray.
+- **Dynamic sensitivity availability**: hide the editor on Pro Click Vertical variants that expose shared protocol commands without declaring product-level support.
 - **Basilisk V3 Pro button mappings**: validate native DPI, profile and wheel actions by the selected assignment instead of the physical button's factory function, so a supported reassignment no longer prevents host mapping from starting for the whole mouse.
 - **Mapping mode coordination**: serialize device-mode transactions, preserve the previous mode and restore native input for keyboard and keypad software triggers. Parse composite mouse assignments correctly when firmware reports a payload length of one byte.
-- **Device diagnostics**: attribute profile-application errors to the actual device instance instead of showing an unrelated device's failure on the Blade or another device card.
+- **Device diagnostics**: attribute profile-application errors to the actual device instance instead of showing an unrelated device's failure on the Blade or another device card. Include process memory, handle count and startup-time snapshots to help investigate resource growth.
 - **Diagnostic logging**: move file writes off input callbacks into a bounded background queue, share writers for the same path and coordinate rotation across processes. Retain queued messages during lock contention, back off after write failures and suppress repeated identical rule-failure logs.
 - **Log export**: compress diagnostic bundles in the background with file-count and size limits. Skip individual unreadable optional logs without losing the bundle, and publish the archive only after compression succeeds.
 - **Diagnostic file retention**: limit the age, count and total size of generated crash reports and exported bundles while leaving unrelated files untouched.
@@ -48,7 +57,7 @@ All notable user-visible changes to OpenSynapse are documented here.
 - **Mouse private-key macros**: correct DPI-key trigger resolution and ambiguous private-key mappings, and fall back to the product's button list when firmware returns an empty or duplicate list. Host mapping now requires a running private-key input reader and shuts down if that reader stops.
 - **Tartarus Pro numbered-key mappings**: connect keys 1–20 through device-scoped analog report 6, with driver-mode readback, duplicate-input suppression and recovery. Hardware confirmation is pending.
 - **Surface calibration**: restore the required sampling input and device-mode lifecycle, including cancellation, selection changes and cleanup. Apply and verify calibration after leaving the temporary sampling mode, distinguish firmware that does not echo sampled lift-off values from an actual mismatch, restore the previous calibration when aborting sampling, and prevent private-key mode changes from interrupting calibration.
-- **Headset readback**: preserve available settings through transient failures and repair shared HID transport cancellation and recovery. Serialize BlackShark reads, writes and THX refreshes so concurrent operations do not overwrite device state or hide failures.
+- **Headset readback**: preserve available settings through transient failures and repair shared HID transport cancellation and recovery. Serialize BlackShark reads, writes and THX refreshes so concurrent operations do not overwrite device state or hide failures. Move blocking MXIC state/EQ reads, headset and wireless-accessory battery queries, and THX service checks off the UI thread to keep the interface responsive.
 - **Device navigation**: avoid switching to the wrong device settings page and keep empty-device navigation responsive.
 - **Pairing action placement**: "Pair new device" now appears only when the wireless receiver itself is selected, instead of on the Blade and every other device page.
 - **Fan curve persistence**: save the curve before the hardware write, so a transient EC failure cannot discard it; load the stored curve as soon as the Blade model is detected instead of waiting for telemetry.

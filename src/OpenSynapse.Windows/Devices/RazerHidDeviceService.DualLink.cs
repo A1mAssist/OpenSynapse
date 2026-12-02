@@ -346,13 +346,34 @@ public sealed partial class RazerHidDeviceService
     internal async Task AddLinkedConnectionsAsync(
         List<RazerHidDeviceConnection> results,
         RazerHidDeviceDefinition dockDefinition,
-        string resolvedPath,
+        string? resolvedPath,
         IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor> candidates,
         string parentDeviceKey,
         CancellationToken cancellationToken)
     {
-        var statuses = await ReadLinkedStatusesAsync(
-            dockDefinition, resolvedPath, cancellationToken).ConfigureAwait(false);
+        if (!IsLinkedDeviceParent(dockDefinition.ProductId))
+            return;
+
+        // The receiver's linker can answer while its own mouse is offline; the
+        // keyboard must not depend on that mouse's firmware/battery probe succeeding.
+        var statusPaths = resolvedPath is null
+            ? candidates.Select(candidate => candidate.DevicePath).Distinct(StringComparer.OrdinalIgnoreCase)
+            : new[] { resolvedPath };
+        IReadOnlyList<RazerWirelessDeviceConnectionStatus> statuses = [];
+        foreach (var path in statusPaths)
+        {
+            statuses = await ReadLinkedStatusesAsync(
+                dockDefinition, path, cancellationToken).ConfigureAwait(false);
+            if (statuses.Count == 0)
+                continue;
+            resolvedPath = path;
+            break;
+        }
+        if (statuses.Count == 0)
+        {
+            AddRememberedLinkedConnections(results, dockDefinition, parentDeviceKey);
+            return;
+        }
         var linkedStatuses = statuses
             .Where(status => status.ProductId != ushort.MaxValue)
             .Where(status => status.ProductId != dockDefinition.ProductId)
@@ -363,16 +384,15 @@ public sealed partial class RazerHidDeviceService
             .GroupBy(status => status.ProductId)
             .Select(group => group.OrderByDescending(status => status.Status).First())
             .ToArray();
+        _linkedChildProducts[parentDeviceKey] = linkedStatuses
+            .Select(status => status.ProductId)
+            .ToFrozenSet();
         if (linkedStatuses.Length == 0)
         {
             return;
         }
 
-        _linkedChildProducts[parentDeviceKey] = linkedStatuses
-            .Select(status => status.ProductId)
-            .ToFrozenSet();
-
-        var linkedPaths = new[] { resolvedPath }
+        var linkedPaths = new[] { resolvedPath! }
             .Concat(candidates.Select(candidate => candidate.DevicePath))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
@@ -382,7 +402,7 @@ public sealed partial class RazerHidDeviceService
             var linked = dockDefinition.ProductId == HyperPollingDongleProductId &&
                 definition?.Category == DeviceCategory.Mouse
                 ? await TryCreateHyperPollingConnectionAsync(
-                    status.ProductId, resolvedPath, parentDeviceKey, cancellationToken).ConfigureAwait(false)
+                    status.ProductId, resolvedPath!, parentDeviceKey, cancellationToken).ConfigureAwait(false)
                 : await TryCreateLinkedConnectionAsync(
                     status, dockDefinition.ProductId, linkedPaths, parentDeviceKey,
                     cancellationToken, allowDockLinker: true).ConfigureAwait(false);

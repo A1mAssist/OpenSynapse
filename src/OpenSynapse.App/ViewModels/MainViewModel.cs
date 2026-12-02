@@ -267,8 +267,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         }
         Macros.SoftwareTriggerBinder = RazerHid.BindSoftwareMacroTriggerAsync;
         Macros.TriggerChanged += (_, _) => RazerHid.InvalidateMappings();
-        Macros.SetUnhandledRazerKeyHandler(
-            (input, hyperShift) => _ = RazerHid.HandleUnhandledRazerKeyAsync(input, hyperShift));
+        RazerHid.ConnectionsChanged += () =>
+            Macros.SetUnhandledRazerKeyHandler(
+                RazerHid.CurrentConnections.Any(connection => connection.Definition.Category is
+                    DeviceCategory.Mouse or DeviceCategory.Keyboard or DeviceCategory.Laptop)
+                    ? (input, hyperShift) => _ = RazerHid.HandleUnhandledRazerKeyAsync(input, hyperShift)
+                    : null);
         Macros.SetTurboResolver(RazerHid.ResolveTurboBinding);
         Macros.MacrosChanged += () =>
         {

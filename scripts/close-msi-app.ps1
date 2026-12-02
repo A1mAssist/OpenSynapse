@@ -16,8 +16,18 @@ function Wait-OpenSynapseProcesses([object[]]$Processes, [int]$TimeoutMs) {
         try {
             if (-not $process.WaitForExit($remaining)) { return $false }
         } catch {
-            # The handle went away, or the process is protected. The caller's next
-            # state check decides; a wait failure here is not an install blocker.
+            # A service may deny a wait handle while its PID is still queryable.
+            while ($true) {
+                try {
+                    $current = Get-Process -Id $process.Id -ErrorAction Stop
+                } catch {
+                    if ($_.CategoryInfo.Category -eq [Management.Automation.ErrorCategory]::ObjectNotFound) { break }
+                    throw
+                }
+                $current.Dispose()
+                if ($clock.ElapsedMilliseconds -ge $TimeoutMs) { return $false }
+                Start-Sleep -Milliseconds 100
+            }
         }
     }
     return $true

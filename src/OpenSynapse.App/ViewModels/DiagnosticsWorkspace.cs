@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Reflection;
 using System.Text;
 using Microsoft.UI.Xaml.Media;
@@ -57,6 +58,19 @@ public sealed partial class DiagnosticsWorkspace
             ChromaDeviceCatalog.SourceVersion));
         report.AppendLine(AppStrings.FormatText("DiagnosticsReportDeviceRefresh", _lastRefreshText()));
         report.AppendLine(AppStrings.FormatText("DiagnosticsReportDeviceTelemetry", _telemetryTimeText()));
+        try
+        {
+            using var process = Process.GetCurrentProcess();
+            report.AppendLine($"Process: pid={process.Id}, privateBytes={process.PrivateMemorySize64}, " +
+                $"workingSetBytes={process.WorkingSet64}, peakWorkingSetBytes={process.PeakWorkingSet64}, " +
+                $"managedBytes={GC.GetTotalMemory(forceFullCollection: false)}, handles={process.HandleCount}, " +
+                $"started={process.StartTime:O}");
+        }
+        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or
+            InvalidOperationException or NotSupportedException)
+        {
+            report.AppendLine($"Process: memory snapshot unavailable ({exception.GetType().Name})");
+        }
         report.AppendLine();
         foreach (var row in Rows)
         {

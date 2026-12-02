@@ -264,27 +264,12 @@ For Each serviceName In Array("OpenSynapseService", "OpenSynapseGpuMode")
   Set service = Nothing
   Set service = wmi.Get("Win32_Service.Name=" & Chr(39) & serviceName & Chr(39))
   If Not service Is Nothing Then
-    If service.State <> 1 Then service.StopService
+    If service.State <> "Stopped" Then service.StopService
   End If
 Next
 
-Rem StopService is asynchronous, and the service image is the same
-Rem OpenSynapse.App.exe the helper waits on. Let the SCM finish before the
-Rem helper looks at processes, otherwise a stopping service looks like an app
-Rem that refuses to close.
-Set sleeper = CreateObject("WScript.Shell")
-For waitRound = 1 To 40
-  servicesRunning = False
-  For Each serviceName In Array("OpenSynapseService", "OpenSynapseGpuMode")
-    Set service = Nothing
-    Set service = wmi.Get("Win32_Service.Name=" & Chr(39) & serviceName & Chr(39))
-    If Not service Is Nothing Then
-      If service.State <> 1 Then servicesRunning = True
-    End If
-  Next
-  If Not servicesRunning Then Exit For
-  sleeper.Sleep 250
-Next
+Rem The PowerShell helper waits for asynchronous service exit by process ID
+Rem when the service image denies access to a process wait handle.
 
 For Each taskName In Array("OpenSynapseMacroAgent", "OpenSynapseUpdate", "OpenSynapseUpdateRestart")
   Set task = Nothing
