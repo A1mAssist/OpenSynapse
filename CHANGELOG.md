@@ -6,6 +6,8 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ## [Unreleased]
 
+## [1.7.5] - 2026-12-03
+
 ### Added
 
 - **Keyboard mute indicators**: synchronize the Windows default speaker mute state with the mute indicator on supported Razer keyboards, including reconnects.
@@ -25,7 +27,7 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 - **Macro assignment indicators**: highlight macro-bound keys on the keyboard diagram and update the highlights when assignments change.
 - **Chroma lighting labels**: clarify that the permission allows Chroma integrations to take over device lighting, across all eight interface languages.
-- **About and updates**: add Star and Gitee links and move automatic-update controls into the About tab, so Settings no longer has a separate Updates tab.
+- **About and updates**: add Star and Gitee links, use Gitee's vector logo, and move automatic-update controls into the About tab, so Settings no longer has a separate Updates tab.
 - **Device settings**: group controls into capability-based tabs, with mouse DPI in its own tab, profile shortcuts under buttons, and Blade power controls under Power. Profile context stays visible when multiple profiles exist; a single-profile setup does not show the extra card.
 - **Audio and settings**: keep device audio and microphone controls separate from THX. Blade THX controls and About now open inside the main window. Settings are grouped into tabs, and Diagnostics prioritizes log export.
 - **Lighting Studio**: bring device scope next to Apply, distinguish preview playback from device output, and give the editing canvas more room with compact property and color controls.
@@ -37,7 +39,7 @@ All notable user-visible changes to OpenSynapse are documented here.
 - **Keyboard number-row mappings**: correct the shifted 1–0 key identifiers in standard HID, firmware-key and analog-key editors. Existing saved assignments retain their key IDs and should be checked again if they were created with the shifted labels.
 - **HyperSpeed shared receivers**: continue discovering a paired keyboard when the receiver-side mouse is offline or its control probe fails. Preserve known paired devices through unreadable receiver status, and clear stale children when a valid response reports none.
 - **Input overhead without devices**: register the fallback Razer-key handler only while a mouse, keyboard or Blade is connected, reducing unnecessary input-hook work when no compatible device is present. Reconnects enable input handling before restoring mouse driver mode.
-- **Startup lighting restoration**: handle and log expected display-driver query failures, including COM errors, so a display refresh failure does not interrupt keyboard-lighting restoration.
+- **Startup lighting restoration**: handle and log expected display-driver query failures, including COM errors, so a display refresh failure does not interrupt keyboard-lighting restoration. Retry incomplete Blade and peripheral lighting restores in the background without opening a page; cancelled attempts remain retryable, while active Studio, Chroma and application-rule lighting retain control.
 - **Extended brightness readback**: when a device rejects the all-region brightness query and has no known readable zone, retry with its first firmware-reported lighting region. Disconnected wireless devices keep their original error instead of triggering unrelated fallback queries.
 - **Taskbar battery placement**: account for Windows 11 notification icons and the input indicator when only the clock has native window bounds, avoiding placement over the system tray.
 - **Dynamic sensitivity availability**: hide the editor on Pro Click Vertical variants that expose shared protocol commands without declaring product-level support.

@@ -16,11 +16,19 @@
 
 OpenSynapse 会先识别已经连接的设备，再按具体 USB 设备和 HID 端点显示能够确认的控制项。当前可识别 389 个设备 ID，覆盖鼠标、键盘、笔记本、耳机、音箱、麦克风、鼠标垫、显示器、配件和网络灯光。
 
-> 当前版本 `v1.7.3` · Windows 11 x64
+> 当前版本 `v1.7.5` · Windows 11 x64
 
 代码签名由 [SignPath.io](https://signpath.io) 提供，证书由 [SignPath Foundation](https://signpath.org) 签发。
 
 完整版本记录见 [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)，英文版见 [CHANGELOG.md](CHANGELOG.md)。
+
+### 1.7.5 主要更新
+
+- 灵刃性能模式与 Windows 电源模式可双向联动，并支持自定义全局切换快捷键。
+- 管理软件配置与程序灯效规则，提供紧凑的宏预览，以及受支持设备按键的软件配置切换。
+- 为支持的黑鲨 V3 Pro 型号提供十段硬件 EQ，并恢复保存的耳机设置。
+- 启动后在后台恢复键盘灯效，无需点进灯光页；改进按键映射、共享接收器发现及后台资源占用。
+- MSI 支持覆盖此前 beta，修复首次安装失败、重试才能成功的问题。
 
 ## 支持范围
 
@@ -66,14 +74,14 @@ OpenSynapse 会先识别已经连接的设备，再按具体 USB 设备和 HID �
 
 ## 安装
 
-从 [GitHub Releases](https://github.com/A1mAssist/OpenSynapse/releases/latest) 下载其中一种安装文件。
+从 [GitHub Releases](https://github.com/A1mAssist/OpenSynapse/releases/latest) 或 [Gitee 国内镜像](https://gitee.com/A1mAssist/OpenSynapse/releases) 下载其中一种安装文件。
 
 - `OpenSynapse-<version>-win-x64-Setup.msi` — **推荐。** 安装到 `Program Files`，并在取得管理员权限后为所有用户注册 GPU 模式服务。注册成功后，受支持的显卡切换通过服务执行，不再重复弹 UAC。检测到旧的当前用户安装时，安装阶段先保全配置和设置；下一次非提升启动确认所有数据文件已有保留副本后才卸载旧版并修复启动项。内容冲突保留为 `.legacy-backup` 版本副本；提升启动不执行旧用户卸载器。
 - `OpenSynapse-<version>-win-Portable.zip` — 便携版，解压后即可运行；使用“仅核显”时会请求 UAC。
 
 进阶用途：`OpenSynapse-<version>-win-AutoUpdate-PerUser.exe` 是当前用户安装包。**普通安装不要下载，请用 MSI 或 Portable。** 它只安装到当前用户目录，不安装机器级服务，切换“仅核显”仍会逐次请求 UAC；只有明确需要当前用户安装时才用它。MSI 同样支持应用内更新，更新由安装时注册的 OpenSynapse 服务执行，不再请求 UAC。
 
-`<version>` 是发布版本号，例如 `1.7.3`。
+`<version>` 是发布版本号，例如 `1.7.5`。
 
 MSI 服务以 `LocalSystem` 运行，使用 `Program Files` 内受保护的应用程序，接受固定的状态查询、GPU 启用／禁用／重启、CPU 功耗／Curve Optimizer、GPU 时钟操作、固定宏代理启动请求及校验后的更新执行。控制管道允许配置的安装用户 SID、本机 Administrators 和 SYSTEM，并拒绝网络登录；各控制项仍受型号、驱动和协议准入限制。注册失败时仍可能需要既有 UAC 后备路径。
 
@@ -81,7 +89,7 @@ MSI 服务以 `LocalSystem` 运行，使用 `Program Files` 内受保护的应�
 
 扫描设备前请先退出 Razer Synapse，避免两个程序争用同一个 HID 端点。OpenSynapse 会报告访问失败，不会自行结束雷云进程。
 
-发布文件通过 [SignPath Foundation](https://signpath.org) 的开源项目完成代码签名。
+[SignPath Foundation](https://signpath.org) 开源项目的正式证书仍待签发，1.7.5 暂未签名，Windows 可能显示未知发布者警告。
 
 ### 驱动要求
 

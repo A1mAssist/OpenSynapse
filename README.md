@@ -16,11 +16,19 @@
 
 OpenSynapse reads connected devices first, then exposes only the controls resolved for that exact USB device and HID endpoint. It recognizes 389 device IDs across mice, keyboards, laptops, headsets, speakers, microphones, mouse pads, monitors, accessories, and network lighting.
 
-> Current release `v1.7.3` · Windows 11 x64
+> Current release `v1.7.5` · Windows 11 x64
 
 Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 
 See [CHANGELOG.md](CHANGELOG.md) for release history, or read it in [简体中文](CHANGELOG.zh-CN.md).
+
+### Highlights in 1.7.5
+
+- Link Blade performance modes with Windows power modes in both directions, and switch modes with custom global hotkeys.
+- Manage software profiles and per-application lighting rules; use compact macro previews and supported device-button profile shortcuts.
+- Adjust ten-band hardware EQ on supported BlackShark V3 Pro models and restore saved headset settings.
+- Recover saved keyboard lighting in the background after startup, without opening the lighting page; improve mappings, shared-receiver discovery and background resource use.
+- Upgrade from earlier beta builds with the MSI, including fixes for first-attempt installation failures.
 
 ## What it supports
 
@@ -66,14 +74,14 @@ Compatible games and integrations can send static, `CUSTOM`, `CUSTOM_KEY`, and `
 
 ## Install
 
-Download one of these files from [GitHub Releases](https://github.com/A1mAssist/OpenSynapse/releases/latest).
+Download one of these files from [GitHub Releases](https://github.com/A1mAssist/OpenSynapse/releases/latest) or the [Gitee mirror](https://gitee.com/A1mAssist/OpenSynapse/releases).
 
 - `OpenSynapse-<version>-win-x64-Setup.msi` — **Recommended.** Installs for all users under `Program Files` and registers the GPU mode service with administrator approval. When registration succeeds, supported GPU switches use the service without another UAC prompt. If an older per-user install is present, installation preserves its profiles and settings. The next unelevated launch verifies that every data file has a preserved copy, keeps conflicting versions as `.legacy-backup` files, and then removes the old install and repairs startup. Elevated launches leave the old uninstaller untouched.
 - `OpenSynapse-<version>-win-Portable.zip` — Portable copy. It runs without installation; the GPU switch prompts for UAC when used.
 
 Advanced: `OpenSynapse-<version>-win-AutoUpdate-PerUser.exe` is the per-user package. Do not download it for a normal install; use the MSI or Portable. It installs for the current user only and does not install the machine-wide service; use it only when you specifically need a per-user install. The MSI also supports in-app updates through the service registered at install time, without a UAC prompt.
 
-`<version>` is the release version, for example `1.7.3`.
+`<version>` is the release version, for example `1.7.5`.
 
 The MSI service runs as `LocalSystem` and uses the protected executable under `Program Files`. It accepts fixed status, GPU enable/disable/restart, CPU power/Curve Optimizer and GPU clock operations, the fixed macro-agent launch request, and verified update execution. The control pipe allows the configured installation-user SID, local Administrators and SYSTEM, and denies network logons. Available controls remain subject to model, driver and protocol admission; failed registration can still require the existing UAC fallback.
 
@@ -81,7 +89,7 @@ Profiles, logs, and device manifests live in `%LOCALAPPDATA%\A1mAssist\OpenSynap
 
 Exit Razer Synapse before scanning devices so both applications do not contend for the same HID endpoint. OpenSynapse reports access failures and does not terminate Synapse itself.
 
-Release builds are code-signed through [SignPath Foundation](https://signpath.org)'s open-source program.
+The production certificate for [SignPath Foundation](https://signpath.org)'s open-source program is awaiting issuance. Version 1.7.5 is unsigned; Windows may show an unknown-publisher warning.
 
 ### Driver requirements
 

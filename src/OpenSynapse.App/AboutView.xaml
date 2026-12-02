@@ -32,9 +32,9 @@
           </HyperlinkButton>
           <HyperlinkButton NavigateUri="https://gitee.com/A1mAssist/OpenSynapse" Foreground="{StaticResource AccentBrush}">
             <StackPanel Orientation="Horizontal" Spacing="7">
-              <Border Width="16" Height="16" CornerRadius="8" Background="#C71D23" VerticalAlignment="Center">
-                <TextBlock Text="G" FontSize="10" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
-              </Border>
+              <Image Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw">
+                <Image.Source><SvgImageSource UriSource="ms-appx:///Assets/Gitee.svg" /></Image.Source>
+              </Image>
               <TextBlock Text="Gitee" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" />
             </StackPanel>
           </HyperlinkButton>
