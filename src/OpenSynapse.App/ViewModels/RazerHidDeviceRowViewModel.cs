@@ -74,6 +74,7 @@ public sealed class RazerHidDeviceRowViewModel : INotifyPropertyChanged, IDevice
             AppStrings.FormatText("ProtocolAvailableCount", _connection.Capabilities.Count, _connection.Capabilities.Count),
         RazerHidEndpointState.Resolved => AppStrings.Text("Text_C097B416"),
         RazerHidEndpointState.RecognizedButUnresolved => AppStrings.Text("Text_242E08F4"),
+        RazerHidEndpointState.PairedButDisconnected => AppStrings.Text("RazerChromaWirelessDisconnected"),
         RazerHidEndpointState.RestartRequired => AppStrings.Text("RazerDriverRestartSummary"),
         _ => AppStrings.Text("Text_D3632B96"),
     };

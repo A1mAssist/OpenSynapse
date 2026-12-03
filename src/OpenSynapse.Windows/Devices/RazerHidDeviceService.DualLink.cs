@@ -112,6 +112,40 @@ public sealed partial class RazerHidDeviceService
             .ToArray();
     }
 
+    public async Task<bool> HasReconnectedLinkedDeviceAsync(
+        IReadOnlyList<RazerHidDeviceConnection> connections,
+        CancellationToken cancellationToken = default)
+    {
+        var disconnected = connections.Where(connection =>
+            connection.EndpointState == RazerHidEndpointState.PairedButDisconnected).ToArray();
+        if (disconnected.Length == 0) return false;
+
+        foreach (var parent in connections.Where(connection => connection.IsReady &&
+                     connection.DevicePath is not null && IsLinkedDeviceParent(connection.Definition.ProductId)))
+        {
+            var children = disconnected.Where(child => StringComparer.OrdinalIgnoreCase.Equals(
+                    child.InstanceId, $"{parent.InstanceId}#linked-{child.Definition.ProductId:X4}"))
+                .Select(child => child.Definition.ProductId).ToHashSet();
+            if (children.Count == 0) continue;
+
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(2));
+            try
+            {
+                var statuses = await ReadLinkedStatusesAsync(
+                    parent.Definition, parent.DevicePath!, timeout.Token).ConfigureAwait(false);
+                if (statuses.Any(status => status.Status == RazerPairingProtocol.WirelessLinkConnected &&
+                        children.Contains(status.ProductId)))
+                    return true;
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                WriteDiagnostic(parent.Definition.ProductId, "linked-device recovery check timed out; will retry");
+            }
+        }
+        return false;
+    }
+
     internal static bool IsDualLinkParent(ushort productId) =>
         productId == MouseDockProProductId;
 
@@ -224,8 +258,8 @@ public sealed partial class RazerHidDeviceService
                 linkedDefinition,
                 devicePaths.FirstOrDefault(),
                 $"{parentDeviceKey}#linked-{productId:X4}",
-                RazerHidEndpointState.RecognizedButUnresolved,
-                "Paired but not connected.");
+                RazerHidEndpointState.PairedButDisconnected,
+                null);
         }
 
         var probes = BuildLinkedProbes(definition);

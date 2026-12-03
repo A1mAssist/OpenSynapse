@@ -42,6 +42,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
     // Device rows are rebuilt on the UI thread, but private-key triggers and the
     // lighting pump read connections from their own threads.
     private volatile RazerHidDeviceConnection[] _connectionSnapshot = [];
+    private DateTimeOffset _lastLinkedRecoveryCheck;
     private IReadOnlyList<RazerHidSpecialLightingConnection> _krakenConnections = [];
     private CancellationTokenSource? _selectionCancellation;
     // Software frame-pump effects outlive a single apply call, so their view model must
@@ -173,6 +174,15 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
 
     internal RazerHidDeviceService? DeviceService => _deviceService;
     internal void InvalidateUnresolvedEndpointCache() => _deviceService?.InvalidateUnresolvedEndpointCache();
+    internal async Task<bool> RefreshLinkedDevicesAsync(CancellationToken cancellationToken)
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (_deviceService is null || now - _lastLinkedRecoveryCheck < TimeSpan.FromSeconds(10))
+            return false;
+        _lastLinkedRecoveryCheck = now;
+        return await _deviceService.HasReconnectedLinkedDeviceAsync(
+            CurrentConnections, cancellationToken);
+    }
     internal IReadOnlyList<RazerHidSpecialLightingConnection> KrakenConnections => _krakenConnections;
 
     internal IReadOnlyList<RazerHidDeviceConnection> CurrentConnections =>

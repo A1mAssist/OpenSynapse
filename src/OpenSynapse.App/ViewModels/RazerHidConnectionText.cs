@@ -4,7 +4,8 @@ namespace OpenSynapse.App.ViewModels;
 
 internal static class RazerHidConnectionText
 {
-    internal static string Error(RazerHidDeviceConnection connection) => connection.IsReady
+    internal static string Error(RazerHidDeviceConnection connection) => connection.IsReady ||
+        connection.EndpointState == RazerHidEndpointState.PairedButDisconnected
         ? string.Empty
         : AppStrings.Text(ErrorKey(connection.EndpointState,
             RazerDriverRestartState.IsPending(connection.Definition.ProductId)));

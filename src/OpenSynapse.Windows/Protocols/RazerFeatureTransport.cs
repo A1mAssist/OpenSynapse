@@ -544,9 +544,14 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
 
             if (response is null)
             {
-                // The write may have succeeded. Do not replay it on an unsynchronized handle.
                 var detail = readError ?? lastError ?? "No reply matched the request.";
                 diagnostic?.Invoke($"attempt {attempt}: response validation failed after {MaxReadAttempts} reads ({detail})");
+                // A lighting reply can overwrite a GET response; only reads are safe to replay.
+                if ((request[8] & 0x80) != 0 && attempt < queryAttempts)
+                {
+                    await WaitAsync(QueryRetryDelay, directIo, cancellationToken).ConfigureAwait(false);
+                    continue;
+                }
                 if (readError is null && busyResponses > 0)
                     throw new RazerDeviceTimeoutException(detail, retryableBusy: true, requiresSessionReopen: true);
                 throw new RazerReportMismatchException(

@@ -141,10 +141,11 @@ public sealed partial class RefreshWorkspace
                 await _razerHid.KeepAliveDriverModeAsync(cancellationToken);
             }
             await MaintainSurfaceCalibrationsAsync(cancellationToken);
-            if (await _razerHid.RefreshBatteriesAsync(cancellationToken))
+            var linkedDeviceReturned = await _razerHid.RefreshLinkedDevicesAsync(cancellationToken);
+            if (await _razerHid.RefreshBatteriesAsync(cancellationToken) || linkedDeviceReturned)
             {
                 _razerHid.InvalidateUnresolvedEndpointCache();
-                RequestDeviceRefresh("battery-wake");
+                RequestDeviceRefresh(linkedDeviceReturned ? "wireless-wake" : "battery-wake");
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
