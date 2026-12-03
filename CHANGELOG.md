@@ -6,6 +6,38 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ## [Unreleased]
 
+## [1.7.6-beta1] - 2026-12-04
+
+### Added
+
+- **Legacy mouse mappings**: add device-scoped button mappings for 25 legacy mouse and dock product IDs, including Ouroboros, Naga, DeathAdder and Orochi, through the shared Synapse 2 RzUdd channel. Only saved inputs are taken over. Exit and recovery restore owned mappings, including Orochi P2 hardware-profile fields, only while they still match OpenSynapse's installed values.
+- **Naga V2 HyperSpeed software actions**: enable side-button macros and software shortcuts over the USB receiver with device-scoped input, keeping physical keyboard input independent. Check the filter driver, mapping runtime and recovery host before applying, with actionable messages when they are unavailable.
+- **NVIDIA emergency recovery**: add a manual GPU restart and an optional global recovery shortcut, disabled by default. Recovery keeps the graphics mode unchanged; a saved shortcut attempts recovery immediately while OpenSynapse runs. Restarting the GPU may briefly blank displays and interrupt graphics applications.
+- **Performance overlay customization**: select individual performance metrics and device batteries, show or hide the CPU/GPU load graph, and adjust card scale. Compact and detailed presets and a live preview are available; choices persist after saving.
+- **Notification OSD**: replace Windows toasts for mode changes, profile results, low-battery alerts and continuous-macro notices with a card bearing the OpenSynapse logo and brand in the primary display's bottom-right corner. Add compact cards, automatic or 1–10-second display duration, and a preview; notifications do not take focus.
+
+### Changed
+
+- **Mapping diagrams**: use model artwork and selectable hotspots for Naga top/side-plate views and supported controller views, with current assignments and an expandable input list. Wireless Control Pod gains a control diagram and gesture editor that retain unsaved selections through refresh.
+- **Analog controller assignments**: selecting a key on the analog keyboard diagram or in the mapping list now selects and highlights the same controller-assignment row. Edit the selected key directly or expand all mappings, and apply changes explicitly.
+- **Keyboard combinations**: add all Ctrl/Shift/Alt combinations with Win while preserving existing saved modifier selections.
+- **Surface calibration library**: delete saved custom surfaces without changing the mouse's active calibration. Clarify when the displayed sampled lift-off distance comes from the saved value because firmware does not report it.
+- **Device names**: omit connection suffixes such as Receiver, Wired, Wireless and Bluetooth from peripheral display names while retaining their connection identities.
+
+### Fixed
+
+- **Profile switch feedback**: report manual and application-rule profile switches after application finishes, including partial device or lighting failures, interruptions and offline saves. Suppress repeated automatic-switch notices during startup or unchanged retries.
+- **Startup and wireless reconnection**: retry missing or unresolved devices with bounded startup backoff, and rediscover paired mice after dock/receiver reconnection or wireless connection notifications. Treat paired but disconnected mice as offline instead of reporting a control-channel error.
+- **Blade lighting and mouse reads**: recover Blade lighting output after mismatched HID replies by retrying the affected lighting write or complete frame. Retry mouse read queries when stale replies prevent matching the request.
+- **Barracuda X Chroma lighting**: attach the discovered lighting endpoint before creating the headset session, and rebuild the session when that endpoint changes, so lighting controls appear and recover after discovery.
+- **Noa and MXIC audio controls**: validate Noa headsets through their audio firmware channel, including 91-byte HID collections carrying the 65-byte report, instead of treating them as generic HID devices. Correct MXIC Mabel T1 initialization and split-reply parsing, and retry transient replies or timeouts.
+- **Kiyo camera detection**: find native camera DLLs in application and installed Synapse module directories, including versioned filenames, resolve adjacent dependencies and report actual load failures. Show the camera's model name instead of a generic USB parent name.
+- **Keyboard software triggers**: correct trigger resolution for firmware key tables, dedicated keys, extended Print Screen and numpad +/−.
+
+### Current limitations
+
+- **Legacy mouse hardware verification**: code integration and simulated validation are complete; validation on physical mice is still pending. The matching Synapse 2 rzudd driver is required, and software mappings require OpenSynapse to remain running. HyperShift and onboard macros are unavailable on this legacy path.
+
 ## [1.7.5] - 2026-12-03
 
 ### Added
