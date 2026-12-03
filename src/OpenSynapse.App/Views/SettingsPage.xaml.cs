@@ -79,7 +79,6 @@ public sealed partial class SettingsPage : UserControl
         ShutdownLightingToggle.IsOn = settings.TurnOffPeripheralLightingOnShutdown;
         DisplayOffLightingToggle.IsOn = settings.TurnOffPeripheralLightingOnDisplayOff;
         PerformanceOverlayToggle.IsOn = settings.PerformanceOverlayEnabled;
-        PerformanceOverlayDetailedToggle.IsOn = settings.PerformanceOverlayDetailed;
         PerformanceOverlayTopmostToggle.IsOn = settings.PerformanceOverlayAlwaysOnTop;
         ChromaRestToggle.IsOn = settings.ExperimentalChromaRestEnabled;
         ViewModel.Lighting.SetChromaIntegrationEnabled(settings.ExperimentalChromaRestEnabled);

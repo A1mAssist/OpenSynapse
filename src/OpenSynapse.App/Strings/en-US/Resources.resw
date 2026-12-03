@@ -1873,7 +1873,7 @@
   <data name="DisplayOffLightingDescription.Text" xml:space="preserve"><value>When Windows turns off the display output, send Off to Razer peripherals that support lighting writes. Restore the lighting that was active before the display turned off.</value></data>
   <data name="DisplayOffLightingToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Turn off peripheral lighting when the display turns off</value></data>
   <data name="PerformanceOverlayTitle" xml:space="preserve"><value>Performance overlay</value></data>
-  <data name="PerformanceOverlayDescription" xml:space="preserve"><value>Show performance mode, CPU/GPU temperatures and clocks, memory usage and clock, and fan speed on the desktop. Drag it anywhere; its position is remembered. Right-click to switch cards, reset the position, or close it.</value></data>
+  <data name="PerformanceOverlayDescription" xml:space="preserve"><value>Choose performance metrics and device batteries, toggle the load chart, and adjust the card size. Drag to move it; right-click to customize.</value></data>
   <data name="PerformanceOverlayDetailedTitle" xml:space="preserve"><value>Detailed card</value></data>
   <data name="PerformanceOverlayDetailedDescription" xml:space="preserve"><value>Use the larger translucent card with a CPU/GPU load chart.</value></data>
   <data name="PerformanceOverlayTopmostTitle" xml:space="preserve"><value>Always on top</value></data>
@@ -6126,4 +6126,36 @@
   <data name="BladePowerLinkBladeFailed" xml:space="preserve"><value>The Blade mode could not be applied. Windows keeps its selected mode; check device and power restrictions.</value></data>
   <data name="BlackSharkEqActiveSlot" xml:space="preserve"><value>{0} (active)</value></data>
   <data name="BlackSharkEqReadFailed" xml:space="preserve"><value>Could not read the headset EQ slots. Reconnect the headset and refresh.</value></data>
+  <data name="PerformanceOverlayCustomize" xml:space="preserve"><value>Customize display</value></data>
+  <data name="PerformanceOverlayCustomizeButton.Content" xml:space="preserve"><value>Customize display…</value></data>
+  <data name="PerformanceOverlayCustomizeDescription" xml:space="preserve"><value>Choose metrics and device batteries, hide the chart, and resize the card. Changes are previewed until you save.</value></data>
+  <data name="PerformanceOverlayGraphLabel" xml:space="preserve"><value>Load history</value></data>
+  <data name="PerformanceOverlayChooseItems" xml:space="preserve"><value>Select at least one item to display.</value></data>
+  <data name="PerformanceOverlayBatteryOffline" xml:space="preserve"><value>Offline</value></data>
+  <data name="PerformanceOverlayPresetCustom" xml:space="preserve"><value>Custom</value></data>
+  <data name="PerformanceOverlayPresetCompact" xml:space="preserve"><value>Compact</value></data>
+  <data name="PerformanceOverlayPresetDetailed" xml:space="preserve"><value>Detailed</value></data>
+  <data name="PerformanceOverlayPresetLabel" xml:space="preserve"><value>Preset</value></data>
+  <data name="PerformanceOverlayShowGraph" xml:space="preserve"><value>Show CPU / GPU load chart</value></data>
+  <data name="PerformanceOverlayBatteryLabel" xml:space="preserve"><value>Device batteries</value></data>
+  <data name="PerformanceOverlayNoBatteries" xml:space="preserve"><value>No devices with battery reporting are currently available.</value></data>
+  <data name="PerformanceOverlayScale" xml:space="preserve"><value>Card size</value></data>
+  <data name="PerformanceOverlayScalePercent" xml:space="preserve"><value>Card size: {0}%</value></data>
+  <data name="PerformanceOverlayPreview" xml:space="preserve"><value>Preview</value></data>
+  <data name="PerformanceOverlaySave" xml:space="preserve"><value>Save</value></data>
+  <data name="PerformanceOverlayCancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="PerformanceOverlayMetricPerformanceMode" xml:space="preserve"><value>Performance mode</value></data>
+  <data name="PerformanceOverlayMetricCpuTemperature" xml:space="preserve"><value>CPU temp.</value></data>
+  <data name="PerformanceOverlayMetricCpuPower" xml:space="preserve"><value>CPU power</value></data>
+  <data name="PerformanceOverlayMetricCpuUsage" xml:space="preserve"><value>CPU load</value></data>
+  <data name="PerformanceOverlayMetricCpuClock" xml:space="preserve"><value>CPU clock</value></data>
+  <data name="PerformanceOverlayMetricGpuTemperature" xml:space="preserve"><value>GPU temp.</value></data>
+  <data name="PerformanceOverlayMetricGpuPower" xml:space="preserve"><value>GPU power</value></data>
+  <data name="PerformanceOverlayMetricGpuUsage" xml:space="preserve"><value>GPU load</value></data>
+  <data name="PerformanceOverlayMetricGpuClock" xml:space="preserve"><value>GPU clock</value></data>
+  <data name="PerformanceOverlayMetricMemory" xml:space="preserve"><value>Memory</value></data>
+  <data name="PerformanceOverlayMetricVideoMemory" xml:space="preserve"><value>VRAM</value></data>
+  <data name="PerformanceOverlayMetricCpuFan" xml:space="preserve"><value>CPU fan</value></data>
+  <data name="PerformanceOverlayMetricGpuFan" xml:space="preserve"><value>GPU fan</value></data>
+  <data name="PerformanceOverlayMetricMemoryClock" xml:space="preserve"><value>Memory clock</value></data>
 </root>

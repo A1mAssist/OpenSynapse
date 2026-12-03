@@ -48,6 +48,9 @@ public sealed class AppBehaviorSettings
     public bool PerformanceOverlayEnabled { get; set; }
     public bool PerformanceOverlayDetailed { get; set; }
     public bool PerformanceOverlayAlwaysOnTop { get; set; } = true;
+    public PerformanceOverlaySettings? PerformanceOverlay { get; set; }
+    public PerformanceOverlaySettings GetPerformanceOverlay() =>
+        PerformanceOverlay ??= PerformanceOverlaySettings.Preset(PerformanceOverlayDetailed);
     public int? PerformanceOverlayX { get; set; }
     public int? PerformanceOverlayY { get; set; }
     public int WindowWidth { get; set; }
@@ -109,6 +112,9 @@ public sealed class AppBehaviorSettings
                 settings.RefreshRateCycleHertz = null;
             }
             settings.TaskbarAppearance = (settings.TaskbarAppearance ?? new()).Normalize();
+            settings.PerformanceOverlay = settings.GetPerformanceOverlay().Normalize();
+            if (settings.PerformanceOverlay.IsEmpty)
+                settings.PerformanceOverlay = PerformanceOverlaySettings.Preset(settings.PerformanceOverlayDetailed);
             settings.BladePowerModes ??= new();
             try { settings.BladePowerModes.Validate(); }
             catch (InvalidDataException) { settings.BladePowerModes = new(); }

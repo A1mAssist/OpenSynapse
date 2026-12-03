@@ -31,10 +31,12 @@ public sealed class RazerBleDeviceRowViewModel(RazerBleDevice device)
 
     /// <summary>Last value the BLE page read, reused by the tray without reconnecting.</summary>
     public int? BatteryPercent => _batteryPercent;
+    internal DateTimeOffset BatteryReadAt { get; private set; }
 
     /// <summary>A failed read keeps the last value so the card does not blink on a timeout.</summary>
     internal void SetBatteryPercent(int? percent)
     {
+        if (percent is not null) BatteryReadAt = DateTimeOffset.UtcNow;
         if (percent is null || percent == _batteryPercent)
         {
             return;

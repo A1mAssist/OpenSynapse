@@ -1,10 +1,9 @@
-using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
+using OpenSynapse.App.Controls;
 using OpenSynapse.App.ViewModels;
 using OpenSynapse.Core.Storage;
 using Windows.Graphics;
@@ -32,26 +31,21 @@ public sealed partial class PerformanceOverlayWindow : Window
     private const int DwmBorderColorDark = 0x001A1A1A;
     private const uint LwaAlpha = 0x00000002;
     private const byte OverlayAlpha = 232;
-    private const double CompactWidthDip = 316;
-    private const double CompactHeightDip = 104;
-    private const double DetailedWidthDip = 680;
-    private const double DetailedHeightDip = 176;
     private const double ScreenMarginDip = 16;
-    private const int SparklineSamples = 24;
-    private const double SparklineWidthDip = 178;
-    private const double SparklineHeightDip = 70;
     private const int DragThresholdPixels = 3;
     private readonly MainViewModel _viewModel;
     private readonly AppBehaviorSettings _settings;
     private readonly IntPtr _windowHandle;
-    private readonly Queue<double> _cpuHistory = new();
-    private readonly Queue<double> _gpuHistory = new();
+    private double _rasterizationScale;
+    private PerformanceOverlaySettings? _previewOptions;
+    private PerformanceOverlaySettings Options => _previewOptions ?? _settings.GetPerformanceOverlay();
     private bool _closed;
     private bool _dragging;
     private bool _dragMoved;
     private NativePoint _dragStartCursor;
     private PointInt32 _dragStartWindow;
 
+    public event Action? CustomizeRequested;
     public event Action? SettingsRequested;
     public event Action? CloseRequested;
 
@@ -61,8 +55,7 @@ public sealed partial class PerformanceOverlayWindow : Window
         _viewModel = viewModel;
         DragRegion.DataContext = viewModel;
         _settings = settings;
-        _viewModel.Blade.PropertyChanged += OnBladeChanged;
-        _viewModel.Telemetry.PropertyChanged += OnTelemetryChanged;
+        OverlayCard.Initialize(viewModel, settings.GetPerformanceOverlay());
         AppWindow.IsShownInSwitchers = false;
         if (AppWindow.Presenter is OverlappedPresenter presenter)
         {
@@ -93,15 +86,22 @@ public sealed partial class PerformanceOverlayWindow : Window
         _ = DwmSetWindowAttribute(_windowHandle, DwmWindowCornerPreference, ref round, sizeof(int));
         var borderColor = DwmBorderColorDark;
         _ = DwmSetWindowAttribute(_windowHandle, DwmBorderColor, ref borderColor, sizeof(int));
-        SeedHistory(_cpuHistory, _viewModel.Telemetry.CpuPercent);
-        SeedHistory(_gpuHistory, _viewModel.Telemetry.GpuPercent);
         RefreshLocalization();
-        UpdateModeIcon();
-        ApplyLayout(_settings.PerformanceOverlayDetailed);
+        DragRegion.Loaded += (_, _) =>
+        {
+            if (DragRegion.XamlRoot is { } root) root.Changed += OnXamlRootChanged;
+            ApplyLayout();
+        };
         Closed += OnClosed;
     }
 
-    internal void RefreshLayout() => ApplyLayout(_settings.PerformanceOverlayDetailed);
+    internal void RefreshLayout(PerformanceOverlaySettings? preview = null, bool editing = false)
+    {
+        _previewOptions = preview;
+        CustomizeMenuItem.IsEnabled = !editing;
+        DetailedModeMenuItem.IsEnabled = !editing;
+        ApplyLayout();
+    }
 
     /// <summary>Re-applies the saved z-order after the setting changes.</summary>
     internal void RefreshAlwaysOnTop()
@@ -111,24 +111,22 @@ public sealed partial class PerformanceOverlayWindow : Window
             presenter.IsAlwaysOnTop = _settings.PerformanceOverlayAlwaysOnTop;
         }
 
-        ApplyLayout(_settings.PerformanceOverlayDetailed);
+        ApplyLayout();
     }
 
     internal void RefreshLocalization()
     {
         Title = AppStrings.Text("PerformanceOverlayTitle");
-        var fanLabel = AppStrings.Text("PerformanceOverlayFanLabel");
-        CompactFanLabel.Text = fanLabel;
-        DetailedFanLabel.Text = fanLabel;
-        DetailedModeMenuItem.Text = AppStrings.Text("PerformanceOverlayDetailedTitle");
-        DetailedModeMenuItem.IsChecked = _settings.PerformanceOverlayDetailed;
+        CustomizeMenuItem.Text = AppStrings.Text("PerformanceOverlayCustomize");
+        DetailedModeMenuItem.Text = AppStrings.Text("PerformanceOverlayPresetDetailed");
         ResetPositionMenuItem.Text = AppStrings.Text("PerformanceOverlayMenuResetPosition");
         SettingsMenuItem.Text = AppStrings.Text("PerformanceOverlayMenuSettings");
         CloseMenuItem.Text = AppStrings.Text("PerformanceOverlayMenuClose");
         AutomationProperties.SetName(DragRegion, Title);
+        ApplyLayout();
     }
 
-    private void ApplyLayout(bool detailed)
+    private void ApplyLayout()
     {
         if (IsWindowVisible(_windowHandle) && GetWindowRect(_windowHandle, out var current))
         {
@@ -136,104 +134,29 @@ public sealed partial class PerformanceOverlayWindow : Window
             _settings.PerformanceOverlayY = current.Top;
         }
 
-        CompactCard.Visibility = detailed ? Visibility.Collapsed : Visibility.Visible;
-        DetailedCard.Visibility = detailed ? Visibility.Visible : Visibility.Collapsed;
-        DetailedModeMenuItem.IsChecked = detailed;
+        var options = Options;
+        OverlayCard.UpdateOptions(options);
+        DetailedModeMenuItem.IsChecked = options.Metrics == PerformanceOverlayMetric.All && options.ShowGraph;
+        OverlayCard.Measure(new global::Windows.Foundation.Size(PerformanceOverlayCard.CardWidth, double.PositiveInfinity));
+        var scale = options.ScalePercent / 100d;
+        ScaleBox.Width = PerformanceOverlayCard.CardWidth * scale;
+        ScaleBox.Height = Math.Ceiling(OverlayCard.DesiredSize.Height * scale);
         PositionOnDisplay();
-        UpdateSparklines();
     }
 
-    private void OnBladeChanged(object? sender, PropertyChangedEventArgs args)
+    private void OnXamlRootChanged(XamlRoot sender, XamlRootChangedEventArgs args)
     {
-        if (args.PropertyName is nameof(BladeWorkspace.PerformanceModeIndex) or
-            nameof(BladeWorkspace.PerformanceModeCards))
-        {
-            UpdateModeIcon();
-        }
-    }
-
-    private void OnTelemetryChanged(object? sender, PropertyChangedEventArgs args)
-    {
-        if (args.PropertyName != nameof(TelemetryWorkspace.TelemetryTimeText)) return;
-        AddSample(_cpuHistory, _viewModel.Telemetry.CpuPercent);
-        AddSample(_gpuHistory, _viewModel.Telemetry.GpuPercent);
-        UpdateSparklines();
-    }
-
-    private void UpdateModeIcon()
-    {
-        var cards = _viewModel.Blade.PerformanceModeCards;
-        var index = _viewModel.Blade.PerformanceModeIndex;
-        var glyph = index >= 0 && index < cards.Count
-            ? cards[index].IconGlyph
-            : "\uE945";
-        CompactModeIcon.Glyph = glyph;
-        DetailedModeIcon.Glyph = glyph;
-    }
-
-    private static void SeedHistory(Queue<double> samples, double value)
-    {
-        samples.Clear();
-        var sample = Math.Clamp(value, 0, 100);
-        for (var index = 0; index < SparklineSamples; index++)
-        {
-            samples.Enqueue(sample);
-        }
-    }
-
-    private static void AddSample(Queue<double> samples, double value)
-    {
-        samples.Enqueue(Math.Clamp(value, 0, 100));
-        while (samples.Count > SparklineSamples)
-        {
-            samples.Dequeue();
-        }
-    }
-
-    private void UpdateSparklines()
-    {
-        CpuSparkline.Points = BuildPoints(_cpuHistory);
-        GpuSparkline.Points = BuildPoints(_gpuHistory);
-        CpuArea.Points = BuildAreaPoints(_cpuHistory);
-        GpuArea.Points = BuildAreaPoints(_gpuHistory);
-    }
-
-    private static PointCollection BuildPoints(IReadOnlyCollection<double> samples)
-    {
-        var points = new PointCollection();
-        if (samples.Count == 0) return points;
-
-        var step = SparklineWidthDip / Math.Max(1, SparklineSamples - 1);
-        var start = SparklineWidthDip - (samples.Count - 1) * step;
-        var index = 0;
-        foreach (var sample in samples)
-        {
-            var y = SparklineHeightDip - Math.Clamp(sample, 0, 100) / 100 * SparklineHeightDip;
-            points.Add(new global::Windows.Foundation.Point(start + index * step, y));
-            index++;
-        }
-
-        return points;
-    }
-
-    private static PointCollection BuildAreaPoints(IReadOnlyCollection<double> samples)
-    {
-        var points = BuildPoints(samples);
-        if (points.Count == 0) return points;
-
-        var last = points[points.Count - 1];
-        var first = points[0];
-        points.Add(new global::Windows.Foundation.Point(last.X, SparklineHeightDip));
-        points.Add(new global::Windows.Foundation.Point(first.X, SparklineHeightDip));
-        return points;
+        if (_closed || Math.Abs(_rasterizationScale - sender.RasterizationScale) < .001) return;
+        _rasterizationScale = sender.RasterizationScale;
+        ApplyLayout();
     }
 
     private void PositionOnDisplay()
     {
         var dpi = GetDpiForWindow(_windowHandle);
         var scale = dpi > 0 ? dpi / 96d : 1d;
-        var widthDip = _settings.PerformanceOverlayDetailed ? DetailedWidthDip : CompactWidthDip;
-        var heightDip = _settings.PerformanceOverlayDetailed ? DetailedHeightDip : CompactHeightDip;
+        var widthDip = ScaleBox.Width;
+        var heightDip = ScaleBox.Height;
         var width = Math.Max(1, (int)Math.Round(widthDip * scale));
         var height = Math.Max(1, (int)Math.Round(heightDip * scale));
         var display = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary);
@@ -245,6 +168,7 @@ public sealed partial class PerformanceOverlayWindow : Window
         workArea = DisplayArea.GetFromPoint(
             new PointInt32(x, y),
             DisplayAreaFallback.Primary).WorkArea;
+        height = Math.Min(height, Math.Max(1, workArea.Height - (int)(ScreenMarginDip * scale * 2)));
         x = Math.Clamp(x, workArea.X, Math.Max(workArea.X, workArea.X + workArea.Width - width));
         y = Math.Clamp(y, workArea.Y, Math.Max(workArea.Y, workArea.Y + workArea.Height - height));
         AppWindow.MoveAndResize(new RectInt32(x, y, width, height));
@@ -326,10 +250,18 @@ public sealed partial class PerformanceOverlayWindow : Window
     private void DetailedModeMenuItemClick(object sender, RoutedEventArgs e)
     {
         var detailed = DetailedModeMenuItem.IsChecked;
-        if (_settings.PerformanceOverlayDetailed == detailed) return;
+        var previous = _settings.PerformanceOverlay;
+        var previousDetailed = _settings.PerformanceOverlayDetailed;
         _settings.PerformanceOverlayDetailed = detailed;
-        SaveSettings();
-        ApplyLayout(detailed);
+        var preset = PerformanceOverlaySettings.Preset(detailed);
+        _settings.PerformanceOverlay = _settings.GetPerformanceOverlay() with { Metrics = preset.Metrics, ShowGraph = preset.ShowGraph };
+        if (!SaveSettings())
+        {
+            _settings.PerformanceOverlayDetailed = previousDetailed;
+            _settings.PerformanceOverlay = previous;
+        }
+        ApplyLayout();
+        SettingsChanged?.Invoke();
     }
 
     private void ResetPositionMenuItemClick(object sender, RoutedEventArgs e)
@@ -339,6 +271,10 @@ public sealed partial class PerformanceOverlayWindow : Window
         SaveSettings();
         PositionOnDisplay();
     }
+
+    public event Action? SettingsChanged;
+
+    private void CustomizeMenuItemClick(object sender, RoutedEventArgs e) => CustomizeRequested?.Invoke();
 
     private void SettingsMenuItemClick(object sender, RoutedEventArgs e) =>
         SettingsRequested?.Invoke();
@@ -354,8 +290,8 @@ public sealed partial class PerformanceOverlayWindow : Window
     {
         if (_closed) return;
         _closed = true;
-        _viewModel.Blade.PropertyChanged -= OnBladeChanged;
-        _viewModel.Telemetry.PropertyChanged -= OnTelemetryChanged;
+        if (DragRegion.XamlRoot is { } root) root.Changed -= OnXamlRootChanged;
+        OverlayCard.Stop();
         SavePosition();
     }
 
@@ -378,16 +314,19 @@ public sealed partial class PerformanceOverlayWindow : Window
         SaveSettings();
     }
 
-    private void SaveSettings()
+    private bool SaveSettings()
     {
         try
         {
             _settings.Save();
+            return true;
         }
         catch (Exception exception) when (
             exception is IOException or UnauthorizedAccessException or
             InvalidOperationException or System.Security.SecurityException)
         {
+            _viewModel.ReportApplicationError(AppStrings.FormatText("BehaviorSettingError", exception.Message));
+            return false;
         }
     }
 

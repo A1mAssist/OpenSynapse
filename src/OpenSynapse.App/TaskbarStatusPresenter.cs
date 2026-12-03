@@ -39,6 +39,11 @@ internal sealed class TaskbarStatusPresenter : IDisposable
     private bool _batteryReadRequested = true;
     private bool _enabled;
     private bool _disposed;
+    private PerformanceOverlaySettings? _overlayPreview;
+    private PerformanceOverlaySettings OverlayOptions => _overlayPreview ?? _settings.GetPerformanceOverlay();
+    private bool OverlayBatteryDemand => !_viewModel.IsLiteMode &&
+        (_settings.PerformanceOverlayEnabled || _overlayPreview is not null) && OverlayOptions.Batteries.Count > 0;
+    private bool BatteryMonitoringEnabled => _enabled || OverlayBatteryDemand;
 
     public TaskbarStatusPresenter(
         MainViewModel viewModel,
@@ -77,30 +82,33 @@ internal sealed class TaskbarStatusPresenter : IDisposable
 
     public void SetEnabled(bool enabled)
     {
-        if (_disposed || _enabled == enabled) return;
+        if (_disposed) return;
         _enabled = enabled;
         if (!enabled)
         {
-            _timer?.Stop();
-            CancelBatteryRead();
-            _batteryReadings.Clear();
-            _missingBatteryRetries.Clear();
             _lastSnapshot = null;
             _lastAutomationText = string.Empty;
             _emptySince = null;
             _statusWindow?.Dispose();
             _statusWindow = null;
-            return;
         }
-
         _batteryReadRequested = true;
-        _timer?.Start();
-        Refresh();
+        RefreshNow(readBatteries: false);
     }
 
-    public void RefreshNow(bool readBatteries = true)
+    public void RefreshNow(bool readBatteries = true, PerformanceOverlaySettings? overlayPreview = null)
     {
+        if (_disposed) return;
+        _overlayPreview = overlayPreview;
         if (readBatteries) _batteryReadRequested = true;
+        if (BatteryMonitoringEnabled) _timer?.Start();
+        else
+        {
+            _timer?.Stop();
+            CancelBatteryRead();
+            _batteryReadings.Clear();
+            _missingBatteryRetries.Clear();
+        }
         Refresh();
     }
 
@@ -136,9 +144,12 @@ internal sealed class TaskbarStatusPresenter : IDisposable
 
     private void Refresh()
     {
-        if (!_enabled || _disposed) return;
-        _statusWindow?.SetPreferences(_settings.TaskbarStatusClickOpensApp, _settings.TaskbarAppearance);
+        if (!BatteryMonitoringEnabled || _disposed) return;
         var batteries = CurrentBatteries();
+        RequestBatteryReadIfDue();
+        RetryMissingBatteriesIfDue(batteries);
+        if (!_enabled) return;
+        _statusWindow?.SetPreferences(_settings.TaskbarStatusClickOpensApp, _settings.TaskbarAppearance);
         var available = batteries
             .Where(item => item.Percent is not null)
             .Select(item => new TaskbarBatteryStatus(
@@ -150,8 +161,6 @@ internal sealed class TaskbarStatusPresenter : IDisposable
             .ToArray();
         var selected = TaskbarStatusPolicy.SelectBatteries(
             available, _settings.TaskbarBatteryDisplay);
-        RequestBatteryReadIfDue();
-        RetryMissingBatteriesIfDue(batteries);
 
         if (selected.Count == 0)
         {
@@ -239,7 +248,8 @@ internal sealed class TaskbarStatusPresenter : IDisposable
 
     private void RequestBatteryReadIfDue()
     {
-        if (!_enabled || _disposed || _batteryReadCancellation is not null) return;
+        if (!BatteryMonitoringEnabled || _disposed || _batteryReadCancellation is not null ||
+            !_viewModel.Refresh.IsDisplayAvailable) return;
         var now = DateTimeOffset.UtcNow;
         if (!_batteryReadRequested && now - _lastBatteryReadAt < BatteryReadInterval) return;
         _batteryReadRequested = false;
@@ -257,9 +267,11 @@ internal sealed class TaskbarStatusPresenter : IDisposable
             .Where(battery => battery.Percent is not null)
             .Select(battery => battery.Key)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        IEnumerable<string?> candidates = _settings.TaskbarBatteryDisplay.Count > 0
+        IEnumerable<string?> candidates = _enabled && _settings.TaskbarBatteryDisplay.Count > 0
             ? _settings.TaskbarBatteryDisplay.Select(preference => preference.Key)
-            : batteries.Where(battery => battery.Percent is null).Select(battery => battery.Key);
+            : _enabled ? batteries.Where(battery => battery.Percent is null).Select(battery => battery.Key) : [];
+        if (OverlayBatteryDemand)
+            candidates = candidates.Concat(OverlayOptions.Batteries.Select(item => item.Key));
         var now = DateTimeOffset.UtcNow;
         foreach (var candidate in candidates)
         {
@@ -330,7 +342,9 @@ internal sealed class TaskbarStatusPresenter : IDisposable
         try
         {
             // Also retry missing BLE values, using the existing selected-session/busy guards.
-            await _viewModel.PrimeDeviceBatteriesAsync(token);
+            var refreshKeys = OverlayBatteryDemand
+                ? OverlayOptions.Batteries.Select(item => item.Key).ToHashSet(StringComparer.OrdinalIgnoreCase) : null;
+            await _viewModel.PrimeDeviceBatteriesAsync(token, refreshKeys);
             token.ThrowIfCancellationRequested();
             var readings = await _viewModel.Tray.ReadBatteriesAsync(token);
             if (token.IsCancellationRequested || _disposed) return;
@@ -358,7 +372,7 @@ internal sealed class TaskbarStatusPresenter : IDisposable
                 _batteryReadCancellation = null;
                 _lastBatteryReadAt = DateTimeOffset.UtcNow;
                 cancellation.Dispose();
-                if (!_disposed && _enabled)
+                if (!_disposed && BatteryMonitoringEnabled)
                 {
                     _dispatcherQueue?.TryEnqueue(Refresh);
                 }

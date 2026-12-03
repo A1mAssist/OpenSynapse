@@ -5603,4 +5603,36 @@
   <data name="BladePowerLinkBladeFailed" xml:space="preserve"><value>無法套用靈刃模式。Windows 保留所選模式，請檢查裝置與供電限制。</value></data>
   <data name="BlackSharkEqActiveSlot" xml:space="preserve"><value>{0}（目前）</value></data>
   <data name="BlackSharkEqReadFailed" xml:space="preserve"><value>無法讀取耳機的等化器槽位。請重新連接耳機，再按重新整理。</value></data>
+  <data name="PerformanceOverlayCustomize" xml:space="preserve"><value>自訂顯示</value></data>
+  <data name="PerformanceOverlayCustomizeButton.Content" xml:space="preserve"><value>自訂顯示…</value></data>
+  <data name="PerformanceOverlayCustomizeDescription" xml:space="preserve"><value>選擇指標和裝置電量、隱藏折線圖，並調整整張卡片大小。儲存前可即時預覽。</value></data>
+  <data name="PerformanceOverlayGraphLabel" xml:space="preserve"><value>負載趨勢</value></data>
+  <data name="PerformanceOverlayChooseItems" xml:space="preserve"><value>至少選擇一項顯示內容。</value></data>
+  <data name="PerformanceOverlayBatteryOffline" xml:space="preserve"><value>離線</value></data>
+  <data name="PerformanceOverlayPresetCustom" xml:space="preserve"><value>自訂</value></data>
+  <data name="PerformanceOverlayPresetCompact" xml:space="preserve"><value>精簡</value></data>
+  <data name="PerformanceOverlayPresetDetailed" xml:space="preserve"><value>詳細</value></data>
+  <data name="PerformanceOverlayPresetLabel" xml:space="preserve"><value>預設</value></data>
+  <data name="PerformanceOverlayShowGraph" xml:space="preserve"><value>顯示 CPU / GPU 負載折線圖</value></data>
+  <data name="PerformanceOverlayBatteryLabel" xml:space="preserve"><value>裝置電量</value></data>
+  <data name="PerformanceOverlayNoBatteries" xml:space="preserve"><value>目前沒有支援電量讀取的裝置。</value></data>
+  <data name="PerformanceOverlayScale" xml:space="preserve"><value>卡片大小</value></data>
+  <data name="PerformanceOverlayScalePercent" xml:space="preserve"><value>卡片大小：{0}%</value></data>
+  <data name="PerformanceOverlayPreview" xml:space="preserve"><value>預覽</value></data>
+  <data name="PerformanceOverlaySave" xml:space="preserve"><value>儲存</value></data>
+  <data name="PerformanceOverlayCancel" xml:space="preserve"><value>取消</value></data>
+  <data name="PerformanceOverlayMetricPerformanceMode" xml:space="preserve"><value>效能模式</value></data>
+  <data name="PerformanceOverlayMetricCpuTemperature" xml:space="preserve"><value>CPU 溫度</value></data>
+  <data name="PerformanceOverlayMetricCpuPower" xml:space="preserve"><value>CPU 功耗</value></data>
+  <data name="PerformanceOverlayMetricCpuUsage" xml:space="preserve"><value>CPU 使用率</value></data>
+  <data name="PerformanceOverlayMetricCpuClock" xml:space="preserve"><value>CPU 時脈</value></data>
+  <data name="PerformanceOverlayMetricGpuTemperature" xml:space="preserve"><value>GPU 溫度</value></data>
+  <data name="PerformanceOverlayMetricGpuPower" xml:space="preserve"><value>GPU 功耗</value></data>
+  <data name="PerformanceOverlayMetricGpuUsage" xml:space="preserve"><value>GPU 使用率</value></data>
+  <data name="PerformanceOverlayMetricGpuClock" xml:space="preserve"><value>GPU 時脈</value></data>
+  <data name="PerformanceOverlayMetricMemory" xml:space="preserve"><value>記憶體</value></data>
+  <data name="PerformanceOverlayMetricVideoMemory" xml:space="preserve"><value>顯示記憶體</value></data>
+  <data name="PerformanceOverlayMetricCpuFan" xml:space="preserve"><value>CPU 風扇</value></data>
+  <data name="PerformanceOverlayMetricGpuFan" xml:space="preserve"><value>GPU 風扇</value></data>
+  <data name="PerformanceOverlayMetricMemoryClock" xml:space="preserve"><value>記憶體時脈</value></data>
 </root>

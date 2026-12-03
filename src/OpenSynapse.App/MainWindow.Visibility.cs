@@ -14,14 +14,17 @@ public sealed partial class MainWindow
         _lightingStudioPage?.SetPreviewSuspended(!visible);
         // Floating windows retain their own sampling needs when the main window is hidden.
         var curveWindowOpen = _bladeFanCurveWindow is not null;
-        _viewModel.Refresh.SetDeviceWatchActive(visible || curveWindowOpen);
+        var overlay = _overlayPreviewSettings ?? _behaviorSettings.GetPerformanceOverlay();
+        var overlayOpen = _performanceOverlayEnabled || _overlayEditorOpen;
+        var overlayReadouts = overlayOpen && overlay.NeedsBladeReadouts;
+        _viewModel.Refresh.SetDeviceWatchActive(visible || curveWindowOpen || overlayReadouts);
         _viewModel.Telemetry.SetPerformanceSamplingEnabled(
-            _performanceOverlayEnabled || curveWindowOpen ||
+            (overlayOpen && overlay.NeedsSystemTelemetry) || curveWindowOpen ||
             (visible &&
              ((IsPageCurrent("overview") && _viewModel.Home.IsCardVisible("telemetry")) ||
               (IsPageCurrent("devices") && _devicesPage?.IsBladePanelVisible == true))));
         _viewModel.Refresh.SetDeviceReadoutSamplingEnabled(
-            curveWindowOpen ||
+            curveWindowOpen || overlayReadouts ||
             (visible && (IsPageCurrent("devices") || IsPageCurrent("diagnostics"))));
         _viewModel.Refresh.SetDiagnosticsRebuildEnabled(
             visible && IsPageCurrent("diagnostics"));

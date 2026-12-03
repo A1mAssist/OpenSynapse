@@ -136,7 +136,7 @@ public sealed partial class MainViewModel
     /// Fills missing battery values at startup, on discovery changes, and on taskbar
     /// retries. Concurrent requests are merged and active detail sessions are skipped.
     /// </summary>
-    internal async Task PrimeDeviceBatteriesAsync(CancellationToken cancellationToken)
+    internal async Task PrimeDeviceBatteriesAsync(CancellationToken cancellationToken, IReadOnlySet<string>? refreshKeys = null)
     {
         if (_batteryPrimeRunning)
         {
@@ -151,9 +151,9 @@ public sealed partial class MainViewModel
             {
                 _batteryPrimeRequested = false;
                 await PrimeRazerHidBatteriesAsync(cancellationToken);
-                await PrimeBleBatteriesAsync(cancellationToken);
-                await PrimeAwBleBatteriesAsync(cancellationToken);
-                await PrimeApBleBatteriesAsync(cancellationToken);
+                await PrimeBleBatteriesAsync(cancellationToken, refreshKeys);
+                await PrimeAwBleBatteriesAsync(cancellationToken, refreshKeys);
+                await PrimeApBleBatteriesAsync(cancellationToken, refreshKeys);
                 await PrimeAccessoryBatteriesAsync(cancellationToken);
             }
             while (_batteryPrimeRequested && !cancellationToken.IsCancellationRequested);

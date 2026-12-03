@@ -7,6 +7,18 @@ public sealed partial class RazerBleDeviceViewModel
     private readonly RazerBleLifetime _lifetime = new();
     internal bool IsDisposed => !IsLayla && _lifetime.IsStopped;
 
+    internal async Task<int?> ReadBatteryForOverlayAsync(CancellationToken cancellationToken)
+    {
+        int? percent = null;
+        await _lifetime.RunAsync(async token =>
+        {
+            if (_service is null || !BeginOperation()) return;
+            try { percent = await _service.TryReadBatteryPercentAsync(token); }
+            finally { EndOperation(); }
+        }, cancellationToken);
+        return percent;
+    }
+
     public Task LoadAsync(CancellationToken cancellationToken = default) =>
         IsLayla ? LoadLaylaAsync(cancellationToken) : _lifetime.RunAsync(LoadCoreAsync, cancellationToken);
 

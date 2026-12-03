@@ -77,6 +77,9 @@ public sealed partial class SettingsPage
         }
     }
 
+    private async void CustomizePerformanceOverlayClick(object sender, RoutedEventArgs e) =>
+        await Host.EditPerformanceOverlayAsync();
+
     private void PerformanceOverlayTopmostToggled(object sender, RoutedEventArgs e)
     {
         if (!_behaviorUiReady || sender is not ToggleSwitch toggle) return;
@@ -100,28 +103,6 @@ public sealed partial class SettingsPage
         }
     }
 
-    private void PerformanceOverlayDetailedToggled(object sender, RoutedEventArgs e)
-    {
-        if (!_behaviorUiReady || sender is not ToggleSwitch toggle) return;
-        var settings = Host.BehaviorSettings;
-        var previous = settings.PerformanceOverlayDetailed;
-        try
-        {
-            settings.PerformanceOverlayDetailed = toggle.IsOn;
-            settings.Save();
-            Host.RefreshPerformanceOverlayLayout();
-        }
-        catch (Exception exception) when (
-            exception is IOException or UnauthorizedAccessException or
-            InvalidOperationException or System.Security.SecurityException)
-        {
-            settings.PerformanceOverlayDetailed = previous;
-            _behaviorUiReady = false;
-            toggle.IsOn = previous;
-            _behaviorUiReady = true;
-            ViewModel.ReportApplicationError(AppStrings.FormatText("BehaviorSettingError", exception.Message));
-        }
-    }
     private void TaskbarStatusToggled(object sender, RoutedEventArgs e)
     {
         if (!_behaviorUiReady || sender is not ToggleSwitch toggle) return;

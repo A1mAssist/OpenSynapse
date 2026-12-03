@@ -75,6 +75,7 @@ public sealed class DeviceRowViewModel : INotifyPropertyChanged, IDeviceBatteryR
         IsAvailable = _successful > 0;
         // The Viper reports its charge through telemetry; other families do not.
         BatteryPercent = descriptor.ProtocolFamily == "viper-184" ? telemetry.ViperBatteryPercent : null;
+        BatteryReadAt = telemetry.CapturedAt;
     }
     internal string Id { get; }
     internal DeviceCapabilitySummary CapabilitySummary => new(_successful, _total);
@@ -103,6 +104,7 @@ public sealed class DeviceRowViewModel : INotifyPropertyChanged, IDeviceBatteryR
     public bool IsPresent { get; }
     public int SupportedCapabilityCount => _total;
     public int? BatteryPercent { get; private set; }
+    internal DateTimeOffset BatteryReadAt { get; private set; }
     public bool IsBatteryAvailable => BatteryPercent is not null;
     public string BatteryText => BatteryPercent is { } value ? $"{value}%" : string.Empty;
     public Brush StatusBrush { get; }
@@ -111,6 +113,7 @@ public sealed class DeviceRowViewModel : INotifyPropertyChanged, IDeviceBatteryR
     /// <summary>A failed read keeps the last value so the card does not blink on a timeout.</summary>
     internal void SetBatteryPercent(int? percent)
     {
+        if (percent is not null) BatteryReadAt = DateTimeOffset.UtcNow;
         if (percent is not int value || value == BatteryPercent)
         {
             return;

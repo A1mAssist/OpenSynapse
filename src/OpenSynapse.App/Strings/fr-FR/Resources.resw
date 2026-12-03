@@ -5162,4 +5162,36 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="BladePowerLinkBladeFailed" xml:space="preserve"><value>Impossible d’appliquer le mode Blade. Windows conserve le mode choisi. Vérifier l’appareil et les limites d’alimentation.</value></data>
   <data name="BlackSharkEqActiveSlot" xml:space="preserve"><value>{0} (actif)</value></data>
   <data name="BlackSharkEqReadFailed" xml:space="preserve"><value>Impossible de lire les emplacements de l’égaliseur. Reconnectez le casque, puis actualisez.</value></data>
+  <data name="PerformanceOverlayCustomize" xml:space="preserve"><value>Personnaliser l’affichage</value></data>
+  <data name="PerformanceOverlayCustomizeButton.Content" xml:space="preserve"><value>Personnaliser l’affichage…</value></data>
+  <data name="PerformanceOverlayCustomizeDescription" xml:space="preserve"><value>Choisissez les mesures et les batteries, masquez le graphique et ajustez la taille de la carte. Un aperçu est affiché avant l’enregistrement.</value></data>
+  <data name="PerformanceOverlayGraphLabel" xml:space="preserve"><value>Historique de charge</value></data>
+  <data name="PerformanceOverlayChooseItems" xml:space="preserve"><value>Sélectionnez au moins un élément à afficher.</value></data>
+  <data name="PerformanceOverlayBatteryOffline" xml:space="preserve"><value>Hors ligne</value></data>
+  <data name="PerformanceOverlayPresetCustom" xml:space="preserve"><value>Personnalisé</value></data>
+  <data name="PerformanceOverlayPresetCompact" xml:space="preserve"><value>Compact</value></data>
+  <data name="PerformanceOverlayPresetDetailed" xml:space="preserve"><value>Détaillé</value></data>
+  <data name="PerformanceOverlayPresetLabel" xml:space="preserve"><value>Préréglage</value></data>
+  <data name="PerformanceOverlayShowGraph" xml:space="preserve"><value>Afficher le graphique de charge CPU / GPU</value></data>
+  <data name="PerformanceOverlayBatteryLabel" xml:space="preserve"><value>Batteries des appareils</value></data>
+  <data name="PerformanceOverlayNoBatteries" xml:space="preserve"><value>Aucun appareil avec suivi de batterie n’est disponible.</value></data>
+  <data name="PerformanceOverlayScale" xml:space="preserve"><value>Taille de la carte</value></data>
+  <data name="PerformanceOverlayScalePercent" xml:space="preserve"><value>Taille de la carte : {0}%</value></data>
+  <data name="PerformanceOverlayPreview" xml:space="preserve"><value>Aperçu</value></data>
+  <data name="PerformanceOverlaySave" xml:space="preserve"><value>Enregistrer</value></data>
+  <data name="PerformanceOverlayCancel" xml:space="preserve"><value>Annuler</value></data>
+  <data name="PerformanceOverlayMetricPerformanceMode" xml:space="preserve"><value>Mode de performance</value></data>
+  <data name="PerformanceOverlayMetricCpuTemperature" xml:space="preserve"><value>Temp. CPU</value></data>
+  <data name="PerformanceOverlayMetricCpuPower" xml:space="preserve"><value>Puissance CPU</value></data>
+  <data name="PerformanceOverlayMetricCpuUsage" xml:space="preserve"><value>Charge CPU</value></data>
+  <data name="PerformanceOverlayMetricCpuClock" xml:space="preserve"><value>Fréq. CPU</value></data>
+  <data name="PerformanceOverlayMetricGpuTemperature" xml:space="preserve"><value>Temp. GPU</value></data>
+  <data name="PerformanceOverlayMetricGpuPower" xml:space="preserve"><value>Puissance GPU</value></data>
+  <data name="PerformanceOverlayMetricGpuUsage" xml:space="preserve"><value>Charge GPU</value></data>
+  <data name="PerformanceOverlayMetricGpuClock" xml:space="preserve"><value>Fréq. GPU</value></data>
+  <data name="PerformanceOverlayMetricMemory" xml:space="preserve"><value>Mémoire</value></data>
+  <data name="PerformanceOverlayMetricVideoMemory" xml:space="preserve"><value>VRAM</value></data>
+  <data name="PerformanceOverlayMetricCpuFan" xml:space="preserve"><value>Ventil. CPU</value></data>
+  <data name="PerformanceOverlayMetricGpuFan" xml:space="preserve"><value>Ventil. GPU</value></data>
+  <data name="PerformanceOverlayMetricMemoryClock" xml:space="preserve"><value>Fréq. mémoire</value></data>
 </root>

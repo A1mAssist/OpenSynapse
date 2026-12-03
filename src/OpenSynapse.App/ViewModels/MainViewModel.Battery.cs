@@ -80,22 +80,25 @@ public sealed partial class MainViewModel
         }
     }
 
-    private async Task PrimeBleBatteriesAsync(CancellationToken cancellationToken)
+    private async Task PrimeBleBatteriesAsync(CancellationToken cancellationToken, IReadOnlySet<string>? refreshKeys = null)
     {
         if (SelectedBle?.IsBusy == true)
         {
             return;
         }
 
-        foreach (var row in BleDevices.Where(row => row.BatteryPercent is null).ToArray())
+        foreach (var row in BleDevices.Where(row => row.BatteryPercent is null ||
+                     refreshKeys?.Contains($"ble:{row.Device.Id}") == true &&
+                     DateTimeOffset.UtcNow - row.BatteryReadAt >= TimeSpan.FromMinutes(1)).ToArray())
         {
             if (row.Device.ProductId == OpenSynapse.Windows.Protocols.RazerLaylaProtocol.ProductId)
             {
                 if (_laylaDevices.TryGetValue(row.Device.Id, out var pod)) row.SetBatteryPercent(pod.BatteryPercent);
                 continue;
             }
-            if (SelectedBle is { } selected &&
-                StringComparer.OrdinalIgnoreCase.Equals(row.Device.Id, selected.DeviceId))
+            var active = SelectedBle is { } selected &&
+                StringComparer.OrdinalIgnoreCase.Equals(row.Device.Id, selected.DeviceId) ? selected : null;
+            if (active is not null && refreshKeys?.Contains($"ble:{row.Device.Id}") != true)
             {
                 continue;
             }
@@ -106,14 +109,19 @@ public sealed partial class MainViewModel
             }
 
             var key = $"ble:{row.Device.Id}";
-            if (!ShouldAttemptBatteryPrime(key, !MainWindowVisible)) continue;
+            if (!ShouldAttemptBatteryPrime(key, !MainWindowVisible && refreshKeys?.Contains(key) != true)) continue;
             var success = false;
             try
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 timeout.CancelAfter(TimeSpan.FromSeconds(3));
-                using var service = await RazerBleDeviceService.OpenAsync(row.Device, null, timeout.Token);
-                var percent = await service.TryReadBatteryPercentAsync(timeout.Token);
+                int? percent;
+                if (active is not null) percent = await active.ReadBatteryForOverlayAsync(timeout.Token);
+                else
+                {
+                    using var service = await RazerBleDeviceService.OpenAsync(row.Device, null, timeout.Token);
+                    percent = await service.TryReadBatteryPercentAsync(timeout.Token);
+                }
                 row.SetBatteryPercent(percent);
                 success = percent is not null;
             }
@@ -132,17 +140,20 @@ public sealed partial class MainViewModel
         }
     }
 
-    private async Task PrimeAwBleBatteriesAsync(CancellationToken cancellationToken)
+    private async Task PrimeAwBleBatteriesAsync(CancellationToken cancellationToken, IReadOnlySet<string>? refreshKeys = null)
     {
         if (SelectedAwBleHeadset?.IsBusy == true)
         {
             return;
         }
 
-        foreach (var row in AwBleHeadsetDevices.Where(row => row.BatteryPercent is null).ToArray())
+        foreach (var row in AwBleHeadsetDevices.Where(row => row.BatteryPercent is null ||
+                     refreshKeys?.Contains($"awble:{row.Device.Id}") == true &&
+                     DateTimeOffset.UtcNow - row.BatteryReadAt >= TimeSpan.FromMinutes(1)).ToArray())
         {
-            if (SelectedAwBleHeadset is { } selected &&
-                StringComparer.OrdinalIgnoreCase.Equals(row.Device.Id, selected.Device.Id))
+            var active = SelectedAwBleHeadset is { } selected &&
+                StringComparer.OrdinalIgnoreCase.Equals(row.Device.Id, selected.Device.Id) ? selected : null;
+            if (active is not null && refreshKeys?.Contains($"awble:{row.Device.Id}") != true)
             {
                 continue;
             }
@@ -153,15 +164,20 @@ public sealed partial class MainViewModel
             }
 
             var key = $"awble:{row.Device.Id}";
-            if (!ShouldAttemptBatteryPrime(key, !MainWindowVisible)) continue;
+            if (!ShouldAttemptBatteryPrime(key, !MainWindowVisible && refreshKeys?.Contains(key) != true)) continue;
             var success = false;
             try
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 timeout.CancelAfter(TimeSpan.FromSeconds(3));
-                using var service = await RazerAwBleHeadsetService.ConnectAsync(
-                    row.Device.Id, null, timeout.Token);
-                var percent = (await service.ReadBatteryAsync(timeout.Token)).HeadsetPercent;
+                int? percent;
+                if (active is not null) percent = await active.ReadBatteryForOverlayAsync(timeout.Token);
+                else
+                {
+                    using var service = await RazerAwBleHeadsetService.ConnectAsync(
+                        row.Device.Id, null, timeout.Token);
+                    percent = (await service.ReadBatteryAsync(timeout.Token)).HeadsetPercent;
+                }
                 row.SetBatteryPercent(percent);
                 success = percent is not null;
             }
@@ -179,7 +195,7 @@ public sealed partial class MainViewModel
         }
     }
 
-    private async Task PrimeApBleBatteriesAsync(CancellationToken cancellationToken)
+    private async Task PrimeApBleBatteriesAsync(CancellationToken cancellationToken, IReadOnlySet<string>? refreshKeys = null)
     {
         if (SelectedApBleHeadset?.IsBusy == true)
         {
@@ -187,11 +203,14 @@ public sealed partial class MainViewModel
         }
 
         foreach (var row in ApBleHeadsetDevices
-                     .Where(row => row.BatteryPercent is null &&
+                     .Where(row => (row.BatteryPercent is null ||
+                         refreshKeys?.Contains($"apble:{row.Device.Id}") == true &&
+                         DateTimeOffset.UtcNow - row.BatteryReadAt >= TimeSpan.FromMinutes(1)) &&
                          RazerApBleHeadsetService.SupportsBattery(row.Device)).ToArray())
         {
-            if (SelectedApBleHeadset is { } selected &&
-                StringComparer.OrdinalIgnoreCase.Equals(row.Device.Id, selected.Device.Id))
+            var active = SelectedApBleHeadset is { } selected &&
+                StringComparer.OrdinalIgnoreCase.Equals(row.Device.Id, selected.Device.Id) ? selected : null;
+            if (active is not null && refreshKeys?.Contains($"apble:{row.Device.Id}") != true)
             {
                 continue;
             }
@@ -202,17 +221,22 @@ public sealed partial class MainViewModel
             }
 
             var key = $"apble:{row.Device.Id}";
-            if (!ShouldAttemptBatteryPrime(key, !MainWindowVisible)) continue;
+            if (!ShouldAttemptBatteryPrime(key, !MainWindowVisible && refreshKeys?.Contains(key) != true)) continue;
             var success = false;
             try
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 timeout.CancelAfter(TimeSpan.FromSeconds(5));
-                using var service = await RazerApBleHeadsetService.ConnectAsync(
-                    row.Device.Id, null, timeout.Token);
-                var percent = (await service.ReadBatteryAsync(timeout.Token)).Percent;
+                int? percent;
+                if (active is not null) percent = await active.ReadBatteryForOverlayAsync(timeout.Token);
+                else
+                {
+                    using var service = await RazerApBleHeadsetService.ConnectAsync(
+                        row.Device.Id, null, timeout.Token);
+                    percent = (await service.ReadBatteryAsync(timeout.Token)).Percent;
+                }
                 row.SetBatteryPercent(percent);
-                success = true;
+                success = percent is not null;
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {

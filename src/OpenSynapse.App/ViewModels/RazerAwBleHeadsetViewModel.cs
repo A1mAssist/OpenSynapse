@@ -29,10 +29,12 @@ public sealed class RazerAwBleHeadsetRowViewModel(RazerBleDevice device)
 
     /// <summary>Last value the headset page read, reused by the tray without reconnecting.</summary>
     public int? BatteryPercent => _batteryPercent;
+    internal DateTimeOffset BatteryReadAt { get; private set; }
 
     /// <summary>A failed read keeps the last value so the card does not blink on a timeout.</summary>
     internal void SetBatteryPercent(int? percent)
     {
+        if (percent is not null) BatteryReadAt = DateTimeOffset.UtcNow;
         if (percent is null || percent == _batteryPercent)
         {
             return;
@@ -91,6 +93,17 @@ public sealed partial class RazerAwBleHeadsetViewModel : INotifyPropertyChanged,
     private readonly RazerBleDevice _device;
     private RazerAwBleHeadsetService? _service;
     private readonly SemaphoreSlim _sessionGate = new(1, 1);
+
+    internal async Task<int?> ReadBatteryForOverlayAsync(CancellationToken cancellationToken)
+    {
+        if (!await _sessionGate.WaitAsync(0, cancellationToken)) return null;
+        try
+        {
+            return _disposed || IsBusy || _service is null ? null
+                : (await _service.ReadBatteryAsync(cancellationToken)).HeadsetPercent;
+        }
+        finally { _sessionGate.Release(); }
+    }
     private bool _disposed;
     private bool _isBusy;
     private string _batteryText = "--";

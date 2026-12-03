@@ -5183,4 +5183,36 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="BladePowerLinkBladeFailed" xml:space="preserve"><value>Der Blade-Modus konnte nicht angewendet werden. Windows behält die Auswahl. Geräte- und Stromversorgungsgrenzen prüfen.</value></data>
   <data name="BlackSharkEqActiveSlot" xml:space="preserve"><value>{0} (aktiv)</value></data>
   <data name="BlackSharkEqReadFailed" xml:space="preserve"><value>Die EQ-Speicherplätze konnten nicht gelesen werden. Headset erneut verbinden und aktualisieren.</value></data>
+  <data name="PerformanceOverlayCustomize" xml:space="preserve"><value>Anzeige anpassen</value></data>
+  <data name="PerformanceOverlayCustomizeButton.Content" xml:space="preserve"><value>Anzeige anpassen…</value></data>
+  <data name="PerformanceOverlayCustomizeDescription" xml:space="preserve"><value>Messwerte und Geräteakkus auswählen, das Diagramm ausblenden und die Kartengröße ändern. Änderungen werden vor dem Speichern als Vorschau angezeigt.</value></data>
+  <data name="PerformanceOverlayGraphLabel" xml:space="preserve"><value>Auslastungsverlauf</value></data>
+  <data name="PerformanceOverlayChooseItems" xml:space="preserve"><value>Mindestens ein Anzeigeelement auswählen.</value></data>
+  <data name="PerformanceOverlayBatteryOffline" xml:space="preserve"><value>Offline</value></data>
+  <data name="PerformanceOverlayPresetCustom" xml:space="preserve"><value>Benutzerdefiniert</value></data>
+  <data name="PerformanceOverlayPresetCompact" xml:space="preserve"><value>Kompakt</value></data>
+  <data name="PerformanceOverlayPresetDetailed" xml:space="preserve"><value>Detailliert</value></data>
+  <data name="PerformanceOverlayPresetLabel" xml:space="preserve"><value>Vorlage</value></data>
+  <data name="PerformanceOverlayShowGraph" xml:space="preserve"><value>CPU-/GPU-Auslastungsdiagramm anzeigen</value></data>
+  <data name="PerformanceOverlayBatteryLabel" xml:space="preserve"><value>Geräteakkus</value></data>
+  <data name="PerformanceOverlayNoBatteries" xml:space="preserve"><value>Derzeit sind keine Geräte mit Akkuanzeige verfügbar.</value></data>
+  <data name="PerformanceOverlayScale" xml:space="preserve"><value>Kartengröße</value></data>
+  <data name="PerformanceOverlayScalePercent" xml:space="preserve"><value>Kartengröße: {0}%</value></data>
+  <data name="PerformanceOverlayPreview" xml:space="preserve"><value>Vorschau</value></data>
+  <data name="PerformanceOverlaySave" xml:space="preserve"><value>Speichern</value></data>
+  <data name="PerformanceOverlayCancel" xml:space="preserve"><value>Abbrechen</value></data>
+  <data name="PerformanceOverlayMetricPerformanceMode" xml:space="preserve"><value>Leistungsmodus</value></data>
+  <data name="PerformanceOverlayMetricCpuTemperature" xml:space="preserve"><value>CPU-Temp.</value></data>
+  <data name="PerformanceOverlayMetricCpuPower" xml:space="preserve"><value>CPU-Leistung</value></data>
+  <data name="PerformanceOverlayMetricCpuUsage" xml:space="preserve"><value>CPU-Last</value></data>
+  <data name="PerformanceOverlayMetricCpuClock" xml:space="preserve"><value>CPU-Takt</value></data>
+  <data name="PerformanceOverlayMetricGpuTemperature" xml:space="preserve"><value>GPU-Temp.</value></data>
+  <data name="PerformanceOverlayMetricGpuPower" xml:space="preserve"><value>GPU-Leistung</value></data>
+  <data name="PerformanceOverlayMetricGpuUsage" xml:space="preserve"><value>GPU-Last</value></data>
+  <data name="PerformanceOverlayMetricGpuClock" xml:space="preserve"><value>GPU-Takt</value></data>
+  <data name="PerformanceOverlayMetricMemory" xml:space="preserve"><value>RAM</value></data>
+  <data name="PerformanceOverlayMetricVideoMemory" xml:space="preserve"><value>VRAM</value></data>
+  <data name="PerformanceOverlayMetricCpuFan" xml:space="preserve"><value>CPU-Lüfter</value></data>
+  <data name="PerformanceOverlayMetricGpuFan" xml:space="preserve"><value>GPU-Lüfter</value></data>
+  <data name="PerformanceOverlayMetricMemoryClock" xml:space="preserve"><value>RAM-Takt</value></data>
 </root>

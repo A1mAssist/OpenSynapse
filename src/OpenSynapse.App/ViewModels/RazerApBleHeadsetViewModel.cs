@@ -25,9 +25,11 @@ public sealed class RazerApBleHeadsetRowViewModel(RazerBleDevice device)
     public DeviceCategory HardwareCategory => DeviceCategory.Headset;
     public string Status => AppStrings.Text("BlackSharkStatusConnected");
     public int? BatteryPercent => _batteryPercent;
+    internal DateTimeOffset BatteryReadAt { get; private set; }
 
     internal void SetBatteryPercent(int? percent)
     {
+        if (percent is not null) BatteryReadAt = DateTimeOffset.UtcNow;
         if (percent is null || percent == _batteryPercent)
         {
             return;
@@ -62,6 +64,17 @@ public sealed partial class RazerApBleHeadsetViewModel : INotifyPropertyChanged,
     private readonly Action<string>? _diagnostic;
     private readonly SemaphoreSlim _sessionGate = new(1, 1);
     private RazerApBleHeadsetService? _service;
+
+    internal async Task<int?> ReadBatteryForOverlayAsync(CancellationToken cancellationToken)
+    {
+        if (!await _sessionGate.WaitAsync(0, cancellationToken)) return null;
+        try
+        {
+            return _disposed || IsBusy || _service is null ? null
+                : (await _service.ReadBatteryAsync(cancellationToken)).Percent;
+        }
+        finally { _sessionGate.Release(); }
+    }
     private bool _disposed;
     private bool _isBusy;
     private string _errorText = string.Empty;

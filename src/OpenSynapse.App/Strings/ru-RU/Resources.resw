@@ -10699,4 +10699,36 @@
   <data name="BladePowerLinkBladeFailed" xml:space="preserve"><value>Не удалось применить режим Blade. Windows сохраняет выбор. Проверьте устройство и ограничения питания.</value></data>
   <data name="BlackSharkEqActiveSlot" xml:space="preserve"><value>{0} (активен)</value></data>
   <data name="BlackSharkEqReadFailed" xml:space="preserve"><value>Не удалось прочитать ячейки эквалайзера. Подключите гарнитуру заново и нажмите «Обновить».</value></data>
+  <data name="PerformanceOverlayCustomize" xml:space="preserve"><value>Настроить отображение</value></data>
+  <data name="PerformanceOverlayCustomizeButton.Content" xml:space="preserve"><value>Настроить отображение…</value></data>
+  <data name="PerformanceOverlayCustomizeDescription" xml:space="preserve"><value>Выберите показатели и батареи устройств, скройте график и измените размер карточки. Изменения видны до сохранения.</value></data>
+  <data name="PerformanceOverlayGraphLabel" xml:space="preserve"><value>История нагрузки</value></data>
+  <data name="PerformanceOverlayChooseItems" xml:space="preserve"><value>Выберите хотя бы один элемент для отображения.</value></data>
+  <data name="PerformanceOverlayBatteryOffline" xml:space="preserve"><value>Не в сети</value></data>
+  <data name="PerformanceOverlayPresetCustom" xml:space="preserve"><value>Свой</value></data>
+  <data name="PerformanceOverlayPresetCompact" xml:space="preserve"><value>Компактный</value></data>
+  <data name="PerformanceOverlayPresetDetailed" xml:space="preserve"><value>Подробный</value></data>
+  <data name="PerformanceOverlayPresetLabel" xml:space="preserve"><value>Набор</value></data>
+  <data name="PerformanceOverlayShowGraph" xml:space="preserve"><value>Показывать график загрузки CPU / GPU</value></data>
+  <data name="PerformanceOverlayBatteryLabel" xml:space="preserve"><value>Батареи устройств</value></data>
+  <data name="PerformanceOverlayNoBatteries" xml:space="preserve"><value>Нет устройств с доступным уровнем заряда.</value></data>
+  <data name="PerformanceOverlayScale" xml:space="preserve"><value>Размер карточки</value></data>
+  <data name="PerformanceOverlayScalePercent" xml:space="preserve"><value>Размер карточки: {0}%</value></data>
+  <data name="PerformanceOverlayPreview" xml:space="preserve"><value>Предпросмотр</value></data>
+  <data name="PerformanceOverlaySave" xml:space="preserve"><value>Сохранить</value></data>
+  <data name="PerformanceOverlayCancel" xml:space="preserve"><value>Отмена</value></data>
+  <data name="PerformanceOverlayMetricPerformanceMode" xml:space="preserve"><value>Режим работы</value></data>
+  <data name="PerformanceOverlayMetricCpuTemperature" xml:space="preserve"><value>Темп. CPU</value></data>
+  <data name="PerformanceOverlayMetricCpuPower" xml:space="preserve"><value>Мощн. CPU</value></data>
+  <data name="PerformanceOverlayMetricCpuUsage" xml:space="preserve"><value>Загрузка CPU</value></data>
+  <data name="PerformanceOverlayMetricCpuClock" xml:space="preserve"><value>Частота CPU</value></data>
+  <data name="PerformanceOverlayMetricGpuTemperature" xml:space="preserve"><value>Темп. GPU</value></data>
+  <data name="PerformanceOverlayMetricGpuPower" xml:space="preserve"><value>Мощн. GPU</value></data>
+  <data name="PerformanceOverlayMetricGpuUsage" xml:space="preserve"><value>Загрузка GPU</value></data>
+  <data name="PerformanceOverlayMetricGpuClock" xml:space="preserve"><value>Частота GPU</value></data>
+  <data name="PerformanceOverlayMetricMemory" xml:space="preserve"><value>ОЗУ</value></data>
+  <data name="PerformanceOverlayMetricVideoMemory" xml:space="preserve"><value>Видеопамять</value></data>
+  <data name="PerformanceOverlayMetricCpuFan" xml:space="preserve"><value>Вент. CPU</value></data>
+  <data name="PerformanceOverlayMetricGpuFan" xml:space="preserve"><value>Вент. GPU</value></data>
+  <data name="PerformanceOverlayMetricMemoryClock" xml:space="preserve"><value>Частота ОЗУ</value></data>
 </root>

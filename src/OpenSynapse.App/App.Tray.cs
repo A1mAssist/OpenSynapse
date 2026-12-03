@@ -175,5 +175,6 @@ public partial class App
     private void SetTaskbarStatusEnabled(bool enabled) =>
         _taskbarStatusPresenter?.SetEnabled(enabled);
 
-    private void RefreshTaskbarStatus(bool readBatteries) => _taskbarStatusPresenter?.RefreshNow(readBatteries);
+    private void RefreshTaskbarStatus(bool readBatteries) =>
+        _taskbarStatusPresenter?.RefreshNow(readBatteries, _window?.PerformanceOverlayPreview);
 }

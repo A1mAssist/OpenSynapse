@@ -42,16 +42,17 @@ public sealed partial class RazerHidWorkspace
 
     internal async Task<int?> ReadBatteryPercentAsync(
         RazerHidDeviceRowViewModel row,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool retainLastValue = true)
     {
         var connection = row.BatteryReadConnection;
-        if (_deviceService is null || !connection.IsReady) return row.BatteryPercent;
+        if (_deviceService is null || !connection.IsReady) return retainLastValue ? row.BatteryPercent : null;
         var state = _batteryReads.GetOrCreateValue(row);
         await state.Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             if (DateTimeOffset.UtcNow - state.LastAttempt < BatteryReadInterval)
-                return row.BatteryPercent;
+                return retainLastValue || !state.Failed ? row.BatteryPercent : null;
 
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(2));
@@ -102,7 +103,7 @@ public sealed partial class RazerHidWorkspace
                 row.SetCharging(charging);
                 return Task.CompletedTask;
             }).ConfigureAwait(false);
-            return percent ?? row.BatteryPercent;
+            return percent ?? (retainLastValue ? row.BatteryPercent : null);
         }
         finally
         {

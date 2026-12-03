@@ -27,6 +27,40 @@ public sealed partial class TrayWorkspace
     private readonly Func<IReadOnlyList<RazerBleDeviceRowViewModel>> _bleDevices;
     private readonly Func<IReadOnlyList<RazerAwBleHeadsetRowViewModel>> _awBleDevices;
     private readonly Func<IReadOnlyList<RazerApBleHeadsetRowViewModel>> _apBleDevices;
+    private sealed record BatterySnapshot(PeripheralBattery[] Readings, DateTimeOffset TakenAt);
+    private BatterySnapshot _overlayReadings = new([], DateTimeOffset.MinValue);
+
+    internal IReadOnlyList<PeripheralBattery> OverlayBatteries
+    {
+        get
+        {
+            var snapshot = Volatile.Read(ref _overlayReadings);
+            var now = DateTimeOffset.UtcNow;
+            var readings = snapshot.Readings.ToDictionary(item => item.Key, StringComparer.OrdinalIgnoreCase);
+            return ConnectedBatteries.Where(battery => battery.Source is not DeviceRowViewModel { IsPresent: false })
+                .Select(battery =>
+                {
+                    var reading = readings.TryGetValue(battery.Key, out var value) && ReferenceEquals(value.Source, battery.Source)
+                        ? value : null;
+                    var cachedAt = battery.Source switch
+                    {
+                        RazerBleDeviceRowViewModel ble => ble.BatteryReadAt,
+                        RazerAwBleHeadsetRowViewModel aw => aw.BatteryReadAt,
+                        RazerApBleHeadsetRowViewModel ap => ap.BatteryReadAt,
+                        DeviceRowViewModel device => device.BatteryReadAt,
+                        _ => DateTimeOffset.MinValue,
+                    };
+                    var fresh = cachedAt != DateTimeOffset.MinValue
+                        ? now - cachedAt < TimeSpan.FromMinutes(2)
+                        : reading is not null && now - snapshot.TakenAt < TimeSpan.FromSeconds(30);
+                    return battery with
+                    {
+                        Percent = fresh ? reading is null ? battery.Percent : reading.Percent : null,
+                        IsCharging = fresh ? reading is null ? battery.IsCharging : reading.IsCharging : null,
+                    };
+                }).ToArray();
+        }
+    }
 
     internal TrayWorkspace(
         Func<IReadOnlyList<DeviceRowViewModel>> devices,
@@ -57,10 +91,10 @@ public sealed partial class TrayWorkspace
         {
             var claimed = ClaimedDevicePaths();
             var telemetryPaths = TelemetryBatteryDevicePaths();
-            var batteries = TelemetryBatteries()
-                .Concat(BatteryDevices().Select(row =>
+            var batteries = BatteryDevices().Select(row =>
                     new PeripheralBattery(
-                        row.Name, row.BatteryPercent, row.IconGlyph, row, HidKey(row, telemetryPaths), row.IsCharging)))
+                        row.Name, row.BatteryPercent, row.IconGlyph, row, HidKey(row, telemetryPaths), row.IsCharging))
+                .Concat(TelemetryBatteries())
                 .Concat(HeadsetRows(claimed).Select(row =>
                     new PeripheralBattery(row.Name, row.BatteryPercent, row.IconGlyph, row, HeadsetKey(row))))
                 .Concat(BlackSharkRows(claimed).Select(row =>
@@ -102,12 +136,12 @@ public sealed partial class TrayWorkspace
             .Where(row => RazerApBleHeadsetService.SupportsBattery(row.Device)).ToArray();
         var headsetBusy = _accessories.SelectedHeadsetAudio?.IsBusy == true;
 
-        var results = new List<PeripheralBattery>(telemetry);
+        var results = new List<PeripheralBattery>();
         foreach (var row in hidRows)
         {
             results.Add(new PeripheralBattery(
                 row.Name,
-                await _razerHid.ReadBatteryPercentAsync(row, cancellationToken).ConfigureAwait(false),
+                await _razerHid.ReadBatteryPercentAsync(row, cancellationToken, retainLastValue: false).ConfigureAwait(false),
                 row.IconGlyph,
                 row, HidKey(row, telemetryPaths), row.IsCharging));
         }
@@ -126,7 +160,7 @@ public sealed partial class TrayWorkspace
             }
             results.Add(new PeripheralBattery(
                 row.Name,
-                percent ?? row.BatteryPercent,
+                percent,
                 row.IconGlyph, row, HeadsetKey(row)));
         }
         foreach (var row in blackSharkRows)
@@ -140,7 +174,7 @@ public sealed partial class TrayWorkspace
             }
             results.Add(new PeripheralBattery(
                 row.Name,
-                percent ?? row.BatteryPercent,
+                percent,
                 row.IconGlyph, row, BlackSharkKey(row)));
         }
         foreach (var row in keyboardRows)
@@ -155,7 +189,7 @@ public sealed partial class TrayWorkspace
             }
             results.Add(new PeripheralBattery(
                 row.Name,
-                percent ?? row.BatteryPercent,
+                percent,
                 row.IconGlyph, row, KeyboardKey(row)));
         }
 
@@ -165,7 +199,10 @@ public sealed partial class TrayWorkspace
             new PeripheralBattery(row.Name, row.BatteryPercent, row.IconGlyph, row, $"awble:{row.Device.Id}")));
         results.AddRange(apBleRows.Select(row =>
             new PeripheralBattery(row.Name, row.BatteryPercent, row.IconGlyph, row, $"apble:{row.Device.Id}")));
-        return CollapseDuplicates(results);
+        results.AddRange(telemetry);
+        var snapshot = CollapseDuplicates(results).ToArray();
+        Volatile.Write(ref _overlayReadings, new BatterySnapshot(snapshot, DateTimeOffset.UtcNow));
+        return snapshot;
     }
 
     private static async Task<int?> ReadBlackSharkBatteryAsync(
