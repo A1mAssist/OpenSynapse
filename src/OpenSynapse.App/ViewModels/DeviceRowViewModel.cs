@@ -21,7 +21,7 @@ public sealed class DeviceRowViewModel : INotifyPropertyChanged, IDeviceBatteryR
         Id = descriptor.Id;
         HardwareCategory = descriptor.Category;
         IsPresent = descriptor.Access == DeviceAccessState.Available;
-        Name = descriptor.Name;
+        Name = DeviceDisplayNames.ProductName(descriptor.Name, descriptor.Category);
         ProductId = descriptor.ProductId;
         Identity = $"VID_{descriptor.VendorId:X4} / PID_{descriptor.ProductId:X4}";
         _accessSource = descriptor.Access == DeviceAccessState.Available

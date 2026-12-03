@@ -36,7 +36,7 @@ public sealed class RazerKeyboardDeviceRowViewModel : INotifyPropertyChanged, ID
     public RazerKeyboardConnection Connection { get; }
     public RazerKeyboardViewModel Detail { get; }
     public DeviceCategory HardwareCategory => DeviceCategory.Keyboard;
-    public string Name => Connection.Name;
+    public string Name => DeviceDisplayNames.ProductName(Connection.Name, DeviceCategory.Keyboard);
     public string Category => AppStrings.Text("RazerKeyboardCategory");
     public string Identity => $"VID_1532 / PID_{Connection.DisplayProductId:X4}";
     public string IconGlyph => "\uE765";
@@ -143,7 +143,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
         Func<ProfileDocument> getProfile, Func<CancellationToken, Task<bool>> saveProfile)
         : this(connection, getProfile: getProfile, saveProfile: saveProfile) => _transport = transport;
 
-    public string Name => _connection.Name;
+    public string Name => DeviceDisplayNames.ProductName(_connection.Name, DeviceCategory.Keyboard);
     public string CategoryText => AppStrings.Text("RazerKeyboardCategory");
     public string Identity => $"VID_1532 / PID_{_connection.DisplayProductId:X4}";
     public string DevicePath => _connection.DevicePath;

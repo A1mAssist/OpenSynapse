@@ -51,7 +51,7 @@ public sealed class RazerChromaDeviceRowViewModel : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
     public RazerChromaDeviceConnection Connection { get; }
     public DeviceCategory HardwareCategory => Connection.Category;
-    public string Name => Connection.Name;
+    public string Name => DeviceDisplayNames.ProductName(Connection.Name, HardwareCategory);
     public string Category => Connection.Category switch
     {
         DeviceCategory.Mouse => AppStrings.Text("Text_4B32CEE8"),
@@ -135,7 +135,7 @@ public sealed partial class RazerChromaViewModel : INotifyPropertyChanged, IAsyn
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public string Name => _connection.Name;
+    public string Name => DeviceDisplayNames.ProductName(_connection.Name, _connection.Category);
     public string CategoryText => _connection.Category switch
     {
         DeviceCategory.Mouse => AppStrings.Text("Text_4B32CEE8"),

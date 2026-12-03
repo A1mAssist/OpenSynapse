@@ -45,7 +45,7 @@ public sealed class RazerHidDeviceRowViewModel : INotifyPropertyChanged, IDevice
         BatteryReadConnection.Capabilities.Contains(RazerHidBackendCapability.BatteryRead);
     internal RazerHidDeviceViewModel? Detail => _detail;
     public DeviceCategory HardwareCategory => _connection.Definition.Category;
-    public string Name => _connection.Definition.DisplayName;
+    public string Name => DeviceDisplayNames.ProductName(_connection.Definition.DisplayName, HardwareCategory);
     public string Category => _connection.Definition.Category switch
     {
         DeviceCategory.Mouse => AppStrings.Text("Text_4B32CEE8"),

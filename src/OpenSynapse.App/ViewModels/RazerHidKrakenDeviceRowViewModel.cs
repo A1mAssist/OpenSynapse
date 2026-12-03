@@ -20,7 +20,8 @@ public sealed class RazerHidKrakenDeviceRowViewModel : INotifyPropertyChanged
     public DeviceCategory HardwareCategory => DeviceCategory.Headset;
     public event PropertyChangedEventHandler? PropertyChanged;
     public Brush SelectorBackground { get; private set; } = new SolidColorBrush(Color.FromArgb(0, 0, 0, 0));
-    public string Name => Connection.DisplayName;
+    public string Name => DeviceDisplayNames.ProductName(Connection.DisplayName,
+        Connection.Kind == RazerHidSpecialLightingKind.Argb320 ? DeviceCategory.Accessory : HardwareCategory);
     public string Category => AppStrings.Text("RazerHidHeadsetCategory");
     public string Identity => $"VID_1532 / PID_{Connection.ProductId:X4}";
     public string IconGlyph => "\uE95B";

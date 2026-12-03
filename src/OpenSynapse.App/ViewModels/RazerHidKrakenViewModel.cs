@@ -47,7 +47,8 @@ public sealed partial class RazerHidKrakenViewModel : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
     public RazerHidSpecialLightingConnection Connection { get; }
     public string InstanceId => Connection.InstanceId;
-    public string Name => Connection.DisplayName;
+    public string Name => DeviceDisplayNames.ProductName(Connection.DisplayName,
+        Connection.Kind == RazerHidSpecialLightingKind.Argb320 ? DeviceCategory.Accessory : DeviceCategory.Headset);
     public string CategoryText => (Connection.Kind is
         RazerHidSpecialLightingKind.Kraken37 or RazerHidSpecialLightingKind.KrakenV4 or
         RazerHidSpecialLightingKind.KrystalT2)

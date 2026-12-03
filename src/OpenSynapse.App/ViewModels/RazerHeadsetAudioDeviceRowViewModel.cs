@@ -25,7 +25,7 @@ public sealed class RazerHeadsetAudioDeviceRowViewModel : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
     public RazerHeadsetAudioConnection Connection { get; }
     public DeviceCategory HardwareCategory => RazerHeadsetAudioService.GetCategory(Connection.ProductId);
-    public string Name => Connection.Name;
+    public string Name => DeviceDisplayNames.ProductName(Connection.Name, HardwareCategory);
     public string Category => AppStrings.Text(HardwareCategory switch
     {
         DeviceCategory.Speaker => "RazerSpeakerCategory",

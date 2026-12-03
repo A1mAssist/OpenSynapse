@@ -183,7 +183,8 @@ public sealed partial class RazerHeadsetAudioViewModel
             ? Microsoft.UI.Xaml.Visibility.Visible
             : Microsoft.UI.Xaml.Visibility.Collapsed;
 
-    public string Name => _connection.Name;
+    public string Name => DeviceDisplayNames.ProductName(_connection.Name,
+        RazerHeadsetAudioService.GetCategory(_connection.ProductId));
     public string CategoryText => AppStrings.Text(
         RazerHeadsetAudioService.GetCategory(_connection.ProductId) switch
         {

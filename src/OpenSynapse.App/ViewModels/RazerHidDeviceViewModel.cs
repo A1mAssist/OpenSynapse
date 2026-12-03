@@ -224,7 +224,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
     public Visibility SoundbarVisibility => Soundbar is null ? Visibility.Collapsed : Visibility.Visible;
     public string InstanceId => Connection.InstanceId;
     internal bool HasRunningSoftwareLighting => _softwareLightingRuntime?.IsRunning == true;
-    public string Name => Connection.Definition.DisplayName;
+    public string Name => DeviceDisplayNames.ProductName(Connection.Definition.DisplayName, Connection.Definition.Category);
     public string CategoryText => Connection.Definition.Category switch
     {
         DeviceCategory.Mouse => AppStrings.Text("Text_4B32CEE8"),
