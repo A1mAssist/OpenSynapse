@@ -14,7 +14,8 @@ public sealed partial class RazerFeatureTransport
         string devicePath,
         ushort? logicalProductId,
         Func<CancellationToken, Task<SafeFileHandle>>? openHandle = null,
-        FeatureIo? featureIo = null) : IRazerFeatureSession
+        FeatureIo? featureIo = null,
+        Action<byte[], string>? diagnostic = null) : IRazerFeatureSession
     {
         private readonly object _transactionSync = new();
         private byte _transactionId;
@@ -277,6 +278,7 @@ public sealed partial class RazerFeatureTransport
                 RazerDeviceTimeoutException { RequiresSessionReopen: true })
             {
                 InvalidateHandle();
+                diagnostic?.Invoke(request, $"session invalidated: {exception.GetType().Name}: {exception.Message}");
                 throw;
             }
             finally

@@ -323,33 +323,46 @@ public sealed partial class BladeLightingController
             cancellationToken)).ConfigureAwait(false);
     }
 
-    private Task<byte[]> SendAsync(
+    private async Task<byte[]> SendAsync(
         string devicePath,
         byte[] request,
         CancellationToken cancellationToken,
         bool allowRemainingPacketsMismatch = false)
     {
-        if (request[6] == 0x09 && request[7] == 0x03 && request[8] == 0x0A &&
-            request[RazerFeatureReport.ArgumentsOffset] == 0x19)
+        for (var attempt = 0; ; attempt++)
         {
-            return _transport.QueryPreparedAsync(
-                devicePath,
-                request,
-                MatrixWait,
-                cancellationToken,
-                allowRemainingPacketsMismatch);
-        }
+            try
+            {
+                if (request[6] == 0x09 && request[7] == 0x03 && request[8] == 0x0A &&
+                    request[RazerFeatureReport.ArgumentsOffset] == 0x19)
+                {
+                    return await _transport.QueryPreparedAsync(
+                        devicePath,
+                        request,
+                        MatrixWait,
+                        cancellationToken,
+                        allowRemainingPacketsMismatch).ConfigureAwait(false);
+                }
 
-        return _transport.QueryAsync(
-            devicePath,
-            request[2],
-            request[6],
-            request[7],
-            request[8],
-            request.AsMemory(RazerFeatureReport.ArgumentsOffset, request[6]),
-            MatrixWait,
-            cancellationToken,
-            allowRemainingPacketsMismatch);
+                return await _transport.QueryAsync(
+                    devicePath,
+                    request[2],
+                    request[6],
+                    request[7],
+                    request[8],
+                    request.AsMemory(RazerFeatureReport.ArgumentsOffset, request[6]),
+                    MatrixWait,
+                    cancellationToken,
+                    allowRemainingPacketsMismatch).ConfigureAwait(false);
+            }
+            catch (RazerReportMismatchException) when (attempt == 0 &&
+                !cancellationToken.IsCancellationRequested &&
+                request[7] == 0x03 && request[8] is 0x0A or 0x0B)
+            {
+                // Each non-session query opens a fresh handle; only lighting writes are safe to replay.
+                await Task.Delay(TimeSpan.FromMilliseconds(25), cancellationToken).ConfigureAwait(false);
+            }
+        }
     }
 
     /// <summary>

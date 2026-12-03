@@ -261,7 +261,8 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         ThrowIfNativeCallPending(devicePath);
         var handle = await OpenHandleAsync(devicePath, cancellationToken).ConfigureAwait(false);
         var gate = _gates.GetOrAdd(devicePath, static _ => new SemaphoreSlim(1, 1));
-        return new RazerFeatureSession(handle, gate, devicePath, logicalProductId);
+        return new RazerFeatureSession(handle, gate, devicePath, logicalProductId,
+            diagnostic: (request, message) => WriteDiagnostic(devicePath, request, message));
     }
 
     internal Task<byte[]> SendPreparedAsync(

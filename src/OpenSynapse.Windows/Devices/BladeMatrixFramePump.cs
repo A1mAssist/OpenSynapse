@@ -185,7 +185,16 @@ public sealed class BladeMatrixFramePump : IAsyncDisposable
                 }
 
                 restoreRequired = true;
-                await SendFrameAsync(frame, session, _stop.Token).ConfigureAwait(false);
+                try
+                {
+                    await SendFrameAsync(frame, session, _stop.Token).ConfigureAwait(false);
+                }
+                catch (RazerReportMismatchException) when (!_stop.IsCancellationRequested)
+                {
+                    // The session reopens after a mismatch; replay the complete idempotent frame once.
+                    await Task.Delay(TimeSpan.FromMilliseconds(25), _stop.Token).ConfigureAwait(false);
+                    await SendFrameAsync(frame, session, _stop.Token).ConfigureAwait(false);
+                }
                 _lastSentFrame = frame;
                 _lastFrameSentAt = Stopwatch.GetTimestamp();
                 Interlocked.Increment(ref _framesSent);
