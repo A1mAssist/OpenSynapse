@@ -5659,4 +5659,23 @@
   <data name="GpuRecoveryRestartRequired" xml:space="preserve"><value>Windows 要求重新啟動系統才能完成顯示卡復原。</value></data>
   <data name="GpuRecoveryCancelled" xml:space="preserve"><value>已取消顯示卡復原。</value></data>
   <data name="GpuRecoveryFailed" xml:space="preserve"><value>顯示卡復原失敗：{0}</value></data>
+  <data name="RazerMappingDeviceView.Header" xml:space="preserve"><value>裝置視圖</value></data>
+  <data name="RazerMappingViewTop" xml:space="preserve"><value>頂部視圖</value></data>
+  <data name="RazerMappingViewSide12" xml:space="preserve"><value>12 鍵側板</value></data>
+  <data name="RazerMappingViewSide2" xml:space="preserve"><value>2 鍵側板</value></data>
+  <data name="RazerMappingViewSide6" xml:space="preserve"><value>6 鍵側板</value></data>
+  <data name="RazerMappingViewSide7" xml:space="preserve"><value>7 鍵側板</value></data>
+  <data name="RazerMappingAllButtons.Header" xml:space="preserve"><value>所有按鍵</value></data>
+  <data name="RazerMappingSchematicHint.Text" xml:space="preserve"><value>Razer 原廠圖片 · 點選按鍵編輯</value></data>
+  <data name="RazerGamepadDiagramSchematic" xml:space="preserve"><value>Razer 原廠圖片 · 點選按鍵編輯</value></data>
+  <data name="RazerGamepadDiagramList" xml:space="preserve"><value>所有輸入</value></data>
+  <data name="RazerGamepadDiagramUnavailable" xml:space="preserve"><value>此型號尚無可用的產品圖片，請在清單中選擇按鍵編輯。</value></data>
+  <data name="RazerGamepadDiagramSelect" xml:space="preserve"><value>目前輸入</value></data>
+  <data name="RazerGamepadDiagramCurrent" xml:space="preserve"><value>目前配置</value></data>
+  <data name="RazerGamepadDiagramFront" xml:space="preserve"><value>正面視圖</value></data>
+  <data name="RazerGamepadDiagramRear" xml:space="preserve"><value>背面視圖</value></data>
+  <data name="RazerGamepadDiagramTop" xml:space="preserve"><value>頂部視圖</value></data>
+  <data name="RazerGamepadDiagramCreate" xml:space="preserve"><value>建立</value></data>
+  <data name="RazerGamepadDiagramOptions" xml:space="preserve"><value>選項</value></data>
+  <data name="RazerGamepadDiagramTouchpad" xml:space="preserve"><value>觸控板</value></data>
 </root>

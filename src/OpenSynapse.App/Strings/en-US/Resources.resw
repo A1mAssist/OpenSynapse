@@ -6182,4 +6182,23 @@
   <data name="GpuRecoveryRestartRequired" xml:space="preserve"><value>Windows requires a restart to finish recovering the GPU.</value></data>
   <data name="GpuRecoveryCancelled" xml:space="preserve"><value>GPU recovery cancelled.</value></data>
   <data name="GpuRecoveryFailed" xml:space="preserve"><value>GPU recovery failed: {0}</value></data>
+  <data name="RazerMappingDeviceView.Header" xml:space="preserve"><value>Device view</value></data>
+  <data name="RazerMappingViewTop" xml:space="preserve"><value>Top view</value></data>
+  <data name="RazerMappingViewSide12" xml:space="preserve"><value>12-button side plate</value></data>
+  <data name="RazerMappingViewSide2" xml:space="preserve"><value>2-button side plate</value></data>
+  <data name="RazerMappingViewSide6" xml:space="preserve"><value>6-button side plate</value></data>
+  <data name="RazerMappingViewSide7" xml:space="preserve"><value>7-button side plate</value></data>
+  <data name="RazerMappingAllButtons.Header" xml:space="preserve"><value>All buttons</value></data>
+  <data name="RazerMappingSchematicHint.Text" xml:space="preserve"><value>Razer product artwork · select a button to edit</value></data>
+  <data name="RazerGamepadDiagramSchematic" xml:space="preserve"><value>Razer product artwork · select an input to edit</value></data>
+  <data name="RazerGamepadDiagramList" xml:space="preserve"><value>All inputs</value></data>
+  <data name="RazerGamepadDiagramUnavailable" xml:space="preserve"><value>Product artwork is unavailable for this model. Select an input from the list to edit.</value></data>
+  <data name="RazerGamepadDiagramSelect" xml:space="preserve"><value>Selected input</value></data>
+  <data name="RazerGamepadDiagramCurrent" xml:space="preserve"><value>Current assignments</value></data>
+  <data name="RazerGamepadDiagramFront" xml:space="preserve"><value>Front view</value></data>
+  <data name="RazerGamepadDiagramRear" xml:space="preserve"><value>Rear view</value></data>
+  <data name="RazerGamepadDiagramTop" xml:space="preserve"><value>Top view</value></data>
+  <data name="RazerGamepadDiagramCreate" xml:space="preserve"><value>Create</value></data>
+  <data name="RazerGamepadDiagramOptions" xml:space="preserve"><value>Options</value></data>
+  <data name="RazerGamepadDiagramTouchpad" xml:space="preserve"><value>Touchpad</value></data>
 </root>

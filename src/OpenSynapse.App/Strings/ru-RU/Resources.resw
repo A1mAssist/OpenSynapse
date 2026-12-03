@@ -10755,4 +10755,23 @@
   <data name="GpuRecoveryRestartRequired" xml:space="preserve"><value>Для завершения восстановления GPU требуется перезапуск Windows.</value></data>
   <data name="GpuRecoveryCancelled" xml:space="preserve"><value>Восстановление GPU отменено.</value></data>
   <data name="GpuRecoveryFailed" xml:space="preserve"><value>Ошибка восстановления GPU: {0}</value></data>
+  <data name="RazerMappingDeviceView.Header" xml:space="preserve"><value>Вид устройства</value></data>
+  <data name="RazerMappingViewTop" xml:space="preserve"><value>Вид сверху</value></data>
+  <data name="RazerMappingViewSide12" xml:space="preserve"><value>Боковая панель с 12 кнопками</value></data>
+  <data name="RazerMappingViewSide2" xml:space="preserve"><value>Боковая панель с 2 кнопками</value></data>
+  <data name="RazerMappingViewSide6" xml:space="preserve"><value>Боковая панель с 6 кнопками</value></data>
+  <data name="RazerMappingViewSide7" xml:space="preserve"><value>Боковая панель с 7 кнопками</value></data>
+  <data name="RazerMappingAllButtons.Header" xml:space="preserve"><value>Все кнопки</value></data>
+  <data name="RazerMappingSchematicHint.Text" xml:space="preserve"><value>Изображение устройства Razer · выберите кнопку для настройки</value></data>
+  <data name="RazerGamepadDiagramSchematic" xml:space="preserve"><value>Изображение устройства Razer · выберите ввод для настройки</value></data>
+  <data name="RazerGamepadDiagramList" xml:space="preserve"><value>Все входы</value></data>
+  <data name="RazerGamepadDiagramUnavailable" xml:space="preserve"><value>Изображение этой модели недоступно. Выберите вход в списке для настройки.</value></data>
+  <data name="RazerGamepadDiagramSelect" xml:space="preserve"><value>Выбранный вход</value></data>
+  <data name="RazerGamepadDiagramCurrent" xml:space="preserve"><value>Текущие назначения</value></data>
+  <data name="RazerGamepadDiagramFront" xml:space="preserve"><value>Вид спереди</value></data>
+  <data name="RazerGamepadDiagramRear" xml:space="preserve"><value>Вид сзади</value></data>
+  <data name="RazerGamepadDiagramTop" xml:space="preserve"><value>Вид сверху</value></data>
+  <data name="RazerGamepadDiagramCreate" xml:space="preserve"><value>Создать</value></data>
+  <data name="RazerGamepadDiagramOptions" xml:space="preserve"><value>Параметры</value></data>
+  <data name="RazerGamepadDiagramTouchpad" xml:space="preserve"><value>Сенсорная панель</value></data>
 </root>

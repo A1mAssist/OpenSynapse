@@ -26,6 +26,7 @@ public sealed partial class RazerMappingView : UserControl
     public RazerMappingView()
     {
         InitializeComponent();
+        NagaDiagram.HotspotSelected += NagaHotspotSelected;
         DataContextChanged += MappingDataContextChanged;
         Loaded += MappingLoaded;
         Unloaded += MappingUnloaded;
@@ -91,10 +92,30 @@ public sealed partial class RazerMappingView : UserControl
         }
     }
 
+    private void CalloutLoaded(object sender, RoutedEventArgs e) => UpdateCalloutSelection();
+
+    private void UpdateCalloutSelection()
+    {
+        void Update(DependencyObject element)
+        {
+            if (element is Button { DataContext: RazerHidMappingRowViewModel row } button)
+            {
+                var selected = ReferenceEquals(row, Mapping?.SelectedRow);
+                button.BorderBrush = Application.Current.Resources[selected ? "AccentBrush" : "LineBrush"] as Brush;
+                button.BorderThickness = new Thickness(selected ? 2 : 1);
+            }
+            for (var index = 0; index < VisualTreeHelper.GetChildrenCount(element); index++)
+                Update(VisualTreeHelper.GetChild(element, index));
+        }
+        Update(LeftCalloutControl);
+        Update(RightCalloutControl);
+    }
+
     private void MappingDataContextChanged(FrameworkElement sender, DataContextChangedEventArgs args)
     {
         var previous = _mapping;
         BindRows();
+        UpdateNagaViews();
         if (!ReferenceEquals(previous, _mapping))
         {
             previous?.ReleaseVisual();
@@ -165,6 +186,7 @@ public sealed partial class RazerMappingView : UserControl
             DrawKeyboard();
             UpdateKeyboardSelection();
             UpdateKeypadWidgets();
+            UpdateNagaViews();
         }
     }
 
@@ -190,10 +212,13 @@ public sealed partial class RazerMappingView : UserControl
         }
         _keyboardKeyPaths.Clear();
         _keyboardPathsByButton.Clear();
+        NagaDiagram.Hotspots = null;
+        NagaDiagram.DeviceImage = null;
     }
 
     private void RowsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
+        UpdateNagaViews();
         UpdateKeyboardSelection();
         UpdateKeypadWidgets();
         RequestConnectors();
@@ -211,18 +236,30 @@ public sealed partial class RazerMappingView : UserControl
         {
             UpdateKeyboardSelection();
             UpdateKeypadWidgetSelection();
+            UpdateNagaSelection(followSelection: true);
+            UpdateCalloutSelection();
         }
         else if (args.PropertyName == nameof(RazerHidMappingViewModel.CanApply))
         {
             UpdateKeyboardSelection();
         }
+        else if (args.PropertyName == nameof(RazerHidMappingViewModel.LayerIndex))
+        {
+            NagaDiagram.IsHypershift = Mapping?.LayerIndex != 0;
+        }
+        else if (args.PropertyName == nameof(RazerHidMappingViewModel.IsBusy) && Mapping?.IsBusy == false)
+        {
+            UpdateNagaViews();
+        }
         else if (args.PropertyName == nameof(RazerHidMappingViewModel.KeypadWidgetsVisibility))
         {
             UpdateKeypadWidgets();
         }
-        else if (args.PropertyName is nameof(RazerHidMappingViewModel.LayoutImage) or
+        else if (args.PropertyName is nameof(RazerHidMappingViewModel.TableVisibility) or
+            nameof(RazerHidMappingViewModel.LayoutImage) or
             nameof(RazerHidMappingViewModel.Layout))
         {
+            UpdateNagaViews();
             RequestConnectors();
         }
     }
@@ -377,6 +414,7 @@ public sealed partial class RazerMappingView : UserControl
         _connectorsPending = false;
         ConnectorCanvas.Children.Clear();
         if (Mapping is not { } mapping ||
+            MappingStage.Visibility != Visibility.Visible ||
             mapping.Layout is not { } layout ||
             DeviceImage.ActualWidth <= 0 ||
             DeviceImage.ActualHeight <= 0)

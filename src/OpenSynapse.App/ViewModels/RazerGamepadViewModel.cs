@@ -17,17 +17,33 @@ public sealed class RazerGamepadButtonAssignmentRowViewModel : INotifyPropertyCh
     private RazerGamepadButtonAssignment _assignment;
     private int _selectedAssignmentIndex;
 
-    public RazerGamepadButtonAssignmentRowViewModel(RazerGamepadButtonAssignment assignment)
+    public RazerGamepadButtonAssignmentRowViewModel(RazerGamepadButtonAssignment assignment, string? buttonName = null)
     {
         ArgumentNullException.ThrowIfNull(assignment);
         _assignment = assignment;
-        ButtonName = Enum.GetName((RazerGamepadButtonId)assignment.ButtonId) ??
+        ButtonName = buttonName ?? Enum.GetName((RazerGamepadControllerButton)assignment.ButtonId) ??
+            Enum.GetName((RazerGamepadButtonId)assignment.ButtonId) ??
             $"Button 0x{assignment.ButtonId:X2}";
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
     internal RazerGamepadButtonAssignment Assignment => _assignment;
-    public string ButtonName { get; }
+    public string ButtonName { get; private set; }
+    public byte ButtonId => _assignment.ButtonId;
+    public string MappingInputId => ButtonId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    public string InputIdentityText => $"0x{ButtonId:X2}";
+
+    public string AssignmentDisplayText
+    {
+        get
+        {
+            var preset = RazerGamepadAssignmentPresets.All.FirstOrDefault(preset =>
+                preset.Definition is { } definition && definition.Function == _assignment.Function &&
+                definition.Size == _assignment.DataSize &&
+                definition.Data.Take(definition.Size).SequenceEqual(_assignment.Data.Take(_assignment.DataSize)));
+            return preset is null ? AssignmentText : AppStrings.Text(preset.LabelKey);
+        }
+    }
 
     public string AssignmentText
     {
@@ -69,10 +85,15 @@ public sealed class RazerGamepadButtonAssignmentRowViewModel : INotifyPropertyCh
         _assignment = assignment;
         PropertyChanged?.Invoke(this, new(nameof(Assignment)));
         PropertyChanged?.Invoke(this, new(nameof(AssignmentText)));
+        PropertyChanged?.Invoke(this, new(nameof(AssignmentDisplayText)));
         PropertyChanged?.Invoke(this, new(nameof(ModeText)));
     }
 
-    public void RefreshLocalization() => PropertyChanged?.Invoke(this, new(string.Empty));
+    public void RefreshLocalization(string? buttonName = null)
+    {
+        if (buttonName is not null) ButtonName = buttonName;
+        PropertyChanged?.Invoke(this, new(string.Empty));
+    }
 }
 
 public sealed class RazerGamepadStickRowViewModel : INotifyPropertyChanged
@@ -302,10 +323,20 @@ public sealed partial class RazerGamepadViewModel : INotifyPropertyChanged
         Action<string>? diagnostic = null,
         Func<ProfileDocument>? getProfile = null,
         Func<CancellationToken, Task<bool>>? saveProfileAsync = null)
+        : this(connection, new RazerFeatureTransport(), diagnostic, getProfile, saveProfileAsync)
+    {
+    }
+
+    private RazerGamepadViewModel(
+        RazerGamepadConnection connection,
+        IRazerFeatureTransport transport,
+        Action<string>? diagnostic = null,
+        Func<ProfileDocument>? getProfile = null,
+        Func<CancellationToken, Task<bool>>? saveProfileAsync = null)
     {
         _connection = connection;
         _service = new RazerGamepadService(
-            new RazerFeatureTransport(),
+            transport,
             connection.DevicePath,
             TimeSpan.FromMilliseconds(20),
             diagnostic,
@@ -559,6 +590,7 @@ public sealed partial class RazerGamepadViewModel : INotifyPropertyChanged
         finally
         {
             IsBusy = false;
+            OnPropertyChanged(nameof(MappingHotspots));
         }
     }
 
@@ -567,19 +599,40 @@ public sealed partial class RazerGamepadViewModel : INotifyPropertyChanged
         OnPropertyChanged(string.Empty);
         foreach (var row in ButtonAssignments)
         {
-            row.RefreshLocalization();
+            row.RefreshLocalization(MappingButtonLabel(row.ButtonId));
         }
     }
 
     private void ApplyButtonAssignments(IReadOnlyList<RazerGamepadButtonAssignment> assignments)
     {
-        ButtonAssignments.Clear();
-        foreach (var assignment in assignments)
+        var wasEditorOpen = IsMappingEditorOpen;
+        _isApplyingMappingAssignments = true;
+        try
         {
-            ButtonAssignments.Add(new RazerGamepadButtonAssignmentRowViewModel(assignment));
+            var selected = SelectedMappingButton?.ButtonId;
+            var rows = assignments.Select(assignment =>
+            {
+                var row = ButtonAssignments.FirstOrDefault(row =>
+                    row.ButtonId == assignment.ButtonId && row.Assignment.Mode == assignment.Mode);
+                if (row is null) return new RazerGamepadButtonAssignmentRowViewModel(
+                    assignment, MappingButtonLabel(assignment.ButtonId));
+                row.UpdateAssignment(assignment);
+                return row;
+            }).ToArray();
+            ButtonAssignments.Clear();
+            foreach (var row in rows)
+            {
+                ButtonAssignments.Add(row);
+            }
+            SelectedMappingButton = rows.FirstOrDefault(row => row.ButtonId == selected) ?? rows.FirstOrDefault();
+            OnPropertyChanged(nameof(MappingHotspots));
+            OnPropertyChanged(nameof(ButtonAssignmentsVisibility));
         }
-
-        OnPropertyChanged(nameof(ButtonAssignmentsVisibility));
+        finally
+        {
+            _isApplyingMappingAssignments = false;
+            IsMappingEditorOpen = wasEditorOpen && SelectedMappingButton is not null;
+        }
     }
 
     private void ApplyState(RazerGamepadState state)

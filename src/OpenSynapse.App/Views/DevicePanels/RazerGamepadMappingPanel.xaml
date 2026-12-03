@@ -1,0 +1,102 @@
+<UserControl
+    x:Class="OpenSynapse.App.Views.DevicePanels.RazerGamepadMappingPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:OpenSynapse.App"
+    xmlns:views="using:OpenSynapse.App.Views"
+    xmlns:viewModels="using:OpenSynapse.App.ViewModels"
+    Loaded="PanelLoaded" Unloaded="PanelUnloaded" DataContextChanged="PanelDataContextChanged">
+  <Border Style="{StaticResource CardStyle}" Padding="16" Tag="DeviceGroupKeys"
+          Visibility="{Binding ButtonAssignmentsVisibility}" AutomationProperties.AutomationId="GamepadMappingPanel">
+    <StackPanel Spacing="12">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <TextBlock local:Localized.Uid="RazerGamepadMappingTitle" FontSize="18"
+                   FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
+        <Button Grid.Column="1" local:Localized.Uid="RazerGamepadMappingRefresh" Click="RefreshClick"
+                IsEnabled="{Binding CanEdit}" Style="{StaticResource SecondaryButtonStyle}"
+                AutomationProperties.AutomationId="GamepadMappingRefresh" />
+      </Grid>
+      <Grid x:Name="MappingGrid" RowSpacing="12" SizeChanged="MappingSizeChanged">
+        <Grid.ColumnDefinitions><ColumnDefinition x:Name="EditorColumn" Width="0"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <StackPanel x:Name="VisualPanel" Grid.Column="1" Spacing="8" Visibility="Collapsed">
+          <ComboBox x:Name="ViewSelector" ItemsSource="{Binding MappingViewOptions}"
+                    SelectedIndex="{Binding MappingViewIndex, Mode=TwoWay}"
+                    AutomationProperties.Name="{Binding MappingSchematicText}"
+                    AutomationProperties.AutomationId="GamepadMappingView" />
+          <views:MappingDeviceDiagram x:Name="Diagram" SourceWidth="720" SourceHeight="440"
+                                      MaxHeight="360" HorizontalAlignment="Stretch"
+                                      AutomationProperties.AutomationId="GamepadMappingDiagram" />
+        </StackPanel>
+        <TextBlock x:Name="FallbackHint" Grid.Column="1" Visibility="Collapsed"
+                   Text="{Binding MappingUnavailableText}" TextWrapping="Wrap"
+                   Foreground="{StaticResource MutedBrush}" />
+        <Border x:Name="EditorPanel" Visibility="{Binding MappingEditorVisibility}"
+                Background="{StaticResource SurfaceRaisedBrush}" BorderBrush="{StaticResource LineBrush}"
+                BorderThickness="1" CornerRadius="10" Padding="12" VerticalAlignment="Top"
+                AutomationProperties.AutomationId="GamepadMappingEditor">
+          <ContentControl Content="{Binding SelectedMappingButton}" IsEnabled="{Binding CanEdit}"
+                          HorizontalContentAlignment="Stretch">
+            <ContentControl.ContentTemplate>
+              <DataTemplate x:DataType="viewModels:RazerGamepadButtonAssignmentRowViewModel">
+                <StackPanel Spacing="10">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                    <StackPanel Spacing="2">
+                      <TextBlock Text="{Binding ButtonName}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
+                      <TextBlock Text="{x:Bind viewModels:RazerGamepadViewModel.MappingAssignmentText(AssignmentDisplayText, AssignmentText), Mode=OneWay}"
+                                 Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
+                                 AutomationProperties.AutomationId="GamepadMappingCurrent" />
+                    </StackPanel>
+                    <Button Grid.Column="1" local:Localized.Uid="A11yClose" Click="CloseEditorClick"
+                            VerticalAlignment="Top" Style="{StaticResource SecondaryButtonStyle}"
+                            AutomationProperties.AutomationId="GamepadMappingClose" />
+                  </Grid>
+                  <StackPanel Spacing="10" MaxWidth="360" HorizontalAlignment="Stretch">
+                    <ComboBox local:Localized.Uid="RazerGamepadAssignmentAction" ItemsSource="{Binding AssignmentOptions}"
+                            SelectedIndex="{Binding SelectedAssignmentIndex, Mode=TwoWay}" HorizontalAlignment="Stretch"
+                            AutomationProperties.AutomationId="GamepadMappingAction" />
+                    <Button local:Localized.Uid="RazerGamepadAssignmentApply" Click="ApplyClick" Tag="{Binding}"
+                          VerticalAlignment="Bottom"
+                          IsEnabled="{Binding CanApply}" Style="{StaticResource RazerHidSaveButtonStyle}"
+                          AutomationProperties.AutomationId="GamepadMappingApply" />
+                  </StackPanel>
+                </StackPanel>
+              </DataTemplate>
+            </ContentControl.ContentTemplate>
+          </ContentControl>
+        </Border>
+      </Grid>
+      <Expander x:Name="InputListExpander" Header="{Binding MappingListText}"
+                AutomationProperties.AutomationId="GamepadAllInputs"
+                IsExpanded="{Binding IsMappingListExpanded, Mode=TwoWay}"
+                HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+        <StackPanel Spacing="6">
+          <TextBlock Text="{Binding MappingCurrentText}" Style="{StaticResource MetricLabelStyle}"/>
+          <ListView x:Name="InputList" ItemsSource="{Binding ButtonAssignments}"
+                    SelectedItem="{Binding SelectedMappingButton, Mode=TwoWay}"
+                    ContainerContentChanging="InputListContainerContentChanging"
+                    IsItemClickEnabled="True" ItemClick="InputListItemClick"
+                    SelectionMode="Single" MaxHeight="320" HorizontalContentAlignment="Stretch"
+                    AutomationProperties.Name="{Binding MappingListText}"
+                    AutomationProperties.AutomationId="GamepadMappingInputs">
+            <ListView.ItemContainerStyle>
+              <Style TargetType="ListViewItem">
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+              </Style>
+            </ListView.ItemContainerStyle>
+            <ListView.ItemTemplate>
+              <DataTemplate x:DataType="viewModels:RazerGamepadButtonAssignmentRowViewModel">
+                <Grid ColumnDefinitions="110,*" ColumnSpacing="12" Padding="0,6">
+                  <TextBlock Text="{Binding ButtonName}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                  <TextBlock Grid.Column="1"
+                             Text="{x:Bind viewModels:RazerGamepadViewModel.MappingAssignmentText(AssignmentDisplayText, AssignmentText), Mode=OneWay}"
+                             TextWrapping="Wrap" VerticalAlignment="Center"/>
+                </Grid>
+              </DataTemplate>
+            </ListView.ItemTemplate>
+          </ListView>
+        </StackPanel>
+      </Expander>
+    </StackPanel>
+  </Border>
+</UserControl>

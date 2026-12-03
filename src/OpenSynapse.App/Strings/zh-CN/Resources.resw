@@ -6623,4 +6623,23 @@
   <data name="GpuRecoveryRestartRequired" xml:space="preserve"><value>Windows 要求重启系统才能完成显卡恢复。</value></data>
   <data name="GpuRecoveryCancelled" xml:space="preserve"><value>已取消显卡恢复。</value></data>
   <data name="GpuRecoveryFailed" xml:space="preserve"><value>显卡恢复失败：{0}</value></data>
+  <data name="RazerMappingDeviceView.Header" xml:space="preserve"><value>设备视图</value></data>
+  <data name="RazerMappingViewTop" xml:space="preserve"><value>顶部视图</value></data>
+  <data name="RazerMappingViewSide12" xml:space="preserve"><value>12 键侧板</value></data>
+  <data name="RazerMappingViewSide2" xml:space="preserve"><value>2 键侧板</value></data>
+  <data name="RazerMappingViewSide6" xml:space="preserve"><value>6 键侧板</value></data>
+  <data name="RazerMappingViewSide7" xml:space="preserve"><value>7 键侧板</value></data>
+  <data name="RazerMappingAllButtons.Header" xml:space="preserve"><value>全部按键</value></data>
+  <data name="RazerMappingSchematicHint.Text" xml:space="preserve"><value>Razer 原厂图片 · 点击按键编辑</value></data>
+  <data name="RazerGamepadDiagramSchematic" xml:space="preserve"><value>Razer 原厂图片 · 点击按键编辑</value></data>
+  <data name="RazerGamepadDiagramList" xml:space="preserve"><value>全部输入</value></data>
+  <data name="RazerGamepadDiagramUnavailable" xml:space="preserve"><value>此型号暂无可用的产品图片，请在列表中选择按键编辑。</value></data>
+  <data name="RazerGamepadDiagramSelect" xml:space="preserve"><value>当前输入</value></data>
+  <data name="RazerGamepadDiagramCurrent" xml:space="preserve"><value>当前分配</value></data>
+  <data name="RazerGamepadDiagramFront" xml:space="preserve"><value>正面视图</value></data>
+  <data name="RazerGamepadDiagramRear" xml:space="preserve"><value>背面视图</value></data>
+  <data name="RazerGamepadDiagramTop" xml:space="preserve"><value>顶部视图</value></data>
+  <data name="RazerGamepadDiagramCreate" xml:space="preserve"><value>创建</value></data>
+  <data name="RazerGamepadDiagramOptions" xml:space="preserve"><value>选项</value></data>
+  <data name="RazerGamepadDiagramTouchpad" xml:space="preserve"><value>触摸板</value></data>
 </root>

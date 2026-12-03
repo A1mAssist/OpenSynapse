@@ -295,26 +295,7 @@
                   <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding RawInputVisibility}" Tag="DeviceGroupOther">
                     <StackPanel Spacing="8"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Localized.Uid="RazerGamepadRawTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /></StackPanel><TextBlock Text="{Binding RawInputText}" FontFamily="Cascadia Mono,Consolas" FontSize="11" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Visibility="{Binding RawTextVisibility}" /><TextBlock Text="{Binding AdcMaskText}" FontFamily="Cascadia Mono,Consolas" FontSize="11" Foreground="{StaticResource MutedBrush}" Visibility="{Binding AdcVisibility}" /></StackPanel>
                   </Border>
-                  <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding ButtonAssignmentsVisibility}" Tag="DeviceGroupKeys">
-                    <StackPanel Spacing="10">
-                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                        <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Localized.Uid="RazerGamepadMappingTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /></StackPanel>
-                        <Button Grid.Column="1" local:Localized.Uid="RazerGamepadMappingRefresh" Click="GamepadRefreshAssignmentsClick" IsEnabled="{Binding CanEdit}" Style="{StaticResource SecondaryButtonStyle}" />
-                      </Grid>
-                      <ItemsControl ItemsSource="{Binding ButtonAssignments}">
-                          <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="viewModels:RazerGamepadButtonAssignmentRowViewModel">
-                              <Grid ColumnDefinitions="150,*,220,Auto" ColumnSpacing="12" Padding="0,6">
-                                <StackPanel Spacing="2"><TextBlock Text="{Binding ButtonName}" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" TextWrapping="Wrap" /><TextBlock Text="{Binding AssignmentText}" FontFamily="Cascadia Mono,Consolas" FontSize="11" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" /></StackPanel>
-                                <ComboBox Grid.Column="1" local:Localized.Uid="RazerGamepadAssignmentAction" ItemsSource="{Binding AssignmentOptions}" SelectedIndex="{Binding SelectedAssignmentIndex, Mode=TwoWay}" HorizontalAlignment="Stretch" VerticalAlignment="Center" />
-                                <Button Grid.Column="2" local:Localized.Uid="RazerGamepadAssignmentApply" Click="GamepadApplyButtonAssignmentClick" Tag="{Binding}" IsEnabled="{Binding CanApply}" Style="{StaticResource RazerHidSaveButtonStyle}" VerticalAlignment="Center" />
-                                <TextBlock Grid.Column="3" Text="{Binding ModeText}" Foreground="{StaticResource MutedBrush}" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                              </Grid>
-                            </DataTemplate>
-                          </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-                  </Border>
+                  <DevicePanels:RazerGamepadMappingPanel Tag="DeviceGroupKeys" />
                 </StackPanel>
                 <StackPanel x:Name="CoolingPadPanel" DataContext="{Binding CoolingPad}" Visibility="Collapsed" Spacing="16">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">

@@ -19,11 +19,6 @@ public sealed partial class DevicesPage : UserControl
         await (ViewModel.Accessories.SelectedGamepad?.LoadAsync(Lifetime) ?? Task.CompletedTask);
     }
 
-    private async void GamepadRefreshAssignmentsClick(object sender, RoutedEventArgs e)
-    {
-        await (ViewModel.Accessories.SelectedGamepad?.RefreshButtonAssignmentsAsync(Lifetime) ?? Task.CompletedTask);
-    }
-
     private async void GamepadApplyPollingProfileClick(object sender, RoutedEventArgs e)
     {
         await (ViewModel.Accessories.SelectedGamepad?.ApplyPollingProfileAsync(Lifetime) ?? Task.CompletedTask);
@@ -38,14 +33,6 @@ public sealed partial class DevicesPage : UserControl
     {
         await SuspendStudioLightingAsync();
         await (ViewModel.Accessories.SelectedGamepad?.ApplyLightingAsync(Lifetime) ?? Task.CompletedTask);
-    }
-
-    private async void GamepadApplyButtonAssignmentClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: RazerGamepadButtonAssignmentRowViewModel row })
-        {
-            await (ViewModel.Accessories.SelectedGamepad?.ApplyButtonAssignmentAsync(row, Lifetime) ?? Task.CompletedTask);
-        }
     }
 
     private async void GamepadApplyStickClick(object sender, RoutedEventArgs e)

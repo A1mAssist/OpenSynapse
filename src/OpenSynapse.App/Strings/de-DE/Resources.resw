@@ -5239,4 +5239,23 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="GpuRecoveryRestartRequired" xml:space="preserve"><value>Windows muss neu gestartet werden, um die GPU-Wiederherstellung abzuschließen.</value></data>
   <data name="GpuRecoveryCancelled" xml:space="preserve"><value>GPU-Wiederherstellung abgebrochen.</value></data>
   <data name="GpuRecoveryFailed" xml:space="preserve"><value>GPU-Wiederherstellung fehlgeschlagen: {0}</value></data>
+  <data name="RazerMappingDeviceView.Header" xml:space="preserve"><value>Geräteansicht</value></data>
+  <data name="RazerMappingViewTop" xml:space="preserve"><value>Draufsicht</value></data>
+  <data name="RazerMappingViewSide12" xml:space="preserve"><value>Seitenteil mit 12 Tasten</value></data>
+  <data name="RazerMappingViewSide2" xml:space="preserve"><value>Seitenteil mit 2 Tasten</value></data>
+  <data name="RazerMappingViewSide6" xml:space="preserve"><value>Seitenteil mit 6 Tasten</value></data>
+  <data name="RazerMappingViewSide7" xml:space="preserve"><value>Seitenteil mit 7 Tasten</value></data>
+  <data name="RazerMappingAllButtons.Header" xml:space="preserve"><value>Alle Tasten</value></data>
+  <data name="RazerMappingSchematicHint.Text" xml:space="preserve"><value>Razer-Produktabbildung · Taste zum Bearbeiten auswählen</value></data>
+  <data name="RazerGamepadDiagramSchematic" xml:space="preserve"><value>Razer-Produktabbildung · Eingabe zum Bearbeiten auswählen</value></data>
+  <data name="RazerGamepadDiagramList" xml:space="preserve"><value>Alle Eingaben</value></data>
+  <data name="RazerGamepadDiagramUnavailable" xml:space="preserve"><value>Für dieses Modell ist keine Produktabbildung verfügbar. Eingabe zum Bearbeiten in der Liste auswählen.</value></data>
+  <data name="RazerGamepadDiagramSelect" xml:space="preserve"><value>Ausgewählte Eingabe</value></data>
+  <data name="RazerGamepadDiagramCurrent" xml:space="preserve"><value>Aktuelle Zuordnungen</value></data>
+  <data name="RazerGamepadDiagramFront" xml:space="preserve"><value>Vorderseite</value></data>
+  <data name="RazerGamepadDiagramRear" xml:space="preserve"><value>Rückseite</value></data>
+  <data name="RazerGamepadDiagramTop" xml:space="preserve"><value>Draufsicht</value></data>
+  <data name="RazerGamepadDiagramCreate" xml:space="preserve"><value>Create</value></data>
+  <data name="RazerGamepadDiagramOptions" xml:space="preserve"><value>Options</value></data>
+  <data name="RazerGamepadDiagramTouchpad" xml:space="preserve"><value>Touchpad</value></data>
 </root>

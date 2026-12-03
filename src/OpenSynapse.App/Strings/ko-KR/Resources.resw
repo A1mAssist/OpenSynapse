@@ -5218,4 +5218,23 @@
   <data name="GpuRecoveryRestartRequired" xml:space="preserve"><value>GPU 복구를 완료하려면 Windows를 다시 시작해야 합니다.</value></data>
   <data name="GpuRecoveryCancelled" xml:space="preserve"><value>GPU 복구를 취소했습니다.</value></data>
   <data name="GpuRecoveryFailed" xml:space="preserve"><value>GPU 복구 실패: {0}</value></data>
+  <data name="RazerMappingDeviceView.Header" xml:space="preserve"><value>장치 보기</value></data>
+  <data name="RazerMappingViewTop" xml:space="preserve"><value>상단 보기</value></data>
+  <data name="RazerMappingViewSide12" xml:space="preserve"><value>12버튼 측면 패널</value></data>
+  <data name="RazerMappingViewSide2" xml:space="preserve"><value>2버튼 측면 패널</value></data>
+  <data name="RazerMappingViewSide6" xml:space="preserve"><value>6버튼 측면 패널</value></data>
+  <data name="RazerMappingViewSide7" xml:space="preserve"><value>7버튼 측면 패널</value></data>
+  <data name="RazerMappingAllButtons.Header" xml:space="preserve"><value>모든 버튼</value></data>
+  <data name="RazerMappingSchematicHint.Text" xml:space="preserve"><value>Razer 제품 이미지 · 버튼을 선택하여 편집</value></data>
+  <data name="RazerGamepadDiagramSchematic" xml:space="preserve"><value>Razer 제품 이미지 · 입력을 선택하여 편집</value></data>
+  <data name="RazerGamepadDiagramList" xml:space="preserve"><value>모든 입력</value></data>
+  <data name="RazerGamepadDiagramUnavailable" xml:space="preserve"><value>이 모델의 제품 이미지가 없습니다. 목록에서 입력을 선택하여 편집하세요.</value></data>
+  <data name="RazerGamepadDiagramSelect" xml:space="preserve"><value>선택한 입력</value></data>
+  <data name="RazerGamepadDiagramCurrent" xml:space="preserve"><value>현재 할당</value></data>
+  <data name="RazerGamepadDiagramFront" xml:space="preserve"><value>전면 보기</value></data>
+  <data name="RazerGamepadDiagramRear" xml:space="preserve"><value>후면 보기</value></data>
+  <data name="RazerGamepadDiagramTop" xml:space="preserve"><value>상단 보기</value></data>
+  <data name="RazerGamepadDiagramCreate" xml:space="preserve"><value>만들기</value></data>
+  <data name="RazerGamepadDiagramOptions" xml:space="preserve"><value>옵션</value></data>
+  <data name="RazerGamepadDiagramTouchpad" xml:space="preserve"><value>터치패드</value></data>
 </root>

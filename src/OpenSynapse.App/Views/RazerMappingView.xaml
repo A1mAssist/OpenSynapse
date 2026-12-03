@@ -3,6 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:OpenSynapse.App"
+    xmlns:views="using:OpenSynapse.App.Views"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
@@ -140,7 +141,7 @@
     </DataTemplate>
 
     <DataTemplate x:Key="LeftCalloutTemplate">
-      <Button Click="CalloutClick"
+      <Button Click="CalloutClick" Loaded="CalloutLoaded"
               Background="Transparent"
               BorderBrush="{StaticResource LineBrush}"
               BorderThickness="1"
@@ -157,7 +158,7 @@
     </DataTemplate>
 
     <DataTemplate x:Key="RightCalloutTemplate">
-      <Button Click="CalloutClick"
+      <Button Click="CalloutClick" Loaded="CalloutLoaded"
               Background="Transparent"
               BorderBrush="{StaticResource LineBrush}"
               BorderThickness="1"
@@ -247,6 +248,69 @@
                TextWrapping="Wrap" />
 
     <InfoBar IsOpen="{Binding HasError}" IsClosable="False" Severity="Warning" Message="{Binding ErrorText}" />
+
+    <StackPanel x:Name="NagaViewsPanel" Visibility="Collapsed" Spacing="10"
+                Loaded="NagaViewsLoaded" Unloaded="NagaViewsUnloaded">
+      <Grid x:Name="NagaViewGrid" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="12"
+            SizeChanged="NagaLayoutChanged">
+        <StackPanel x:Name="NagaVisual" Grid.Column="1" Spacing="10">
+          <ListView x:Name="NagaViewSelector" SelectionMode="Single"
+                    SelectionChanged="NagaViewChanged" ContainerContentChanging="NagaPreviewContainerChanging" HorizontalAlignment="Center"
+                    ScrollViewer.HorizontalScrollMode="Enabled" ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                    ScrollViewer.VerticalScrollMode="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                    AutomationProperties.AutomationId="NagaViewSelector">
+            <ListView.ItemsPanel>
+              <ItemsPanelTemplate><ItemsStackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+            </ListView.ItemsPanel>
+            <ListView.ItemTemplate>
+              <DataTemplate x:DataType="views:NagaViewPreview">
+                <StackPanel Spacing="3" Padding="4,2" Width="88">
+                  <Image Source="{x:Bind Image, Mode=OneWay}" Width="44" Height="50" Stretch="Uniform" />
+                  <TextBlock Text="{x:Bind Name}" FontSize="12" TextAlignment="Center" TextWrapping="Wrap" />
+                </StackPanel>
+              </DataTemplate>
+            </ListView.ItemTemplate>
+          </ListView>
+          <views:MappingDeviceDiagram x:Name="NagaDiagram" Visibility="Collapsed" SourceWidth="300" SourceHeight="340"
+                                      MaxHeight="300" HorizontalAlignment="Stretch" IsEnabled="{Binding CanRead}"
+                                      AutomationProperties.AutomationId="NagaDiagram" />
+          <ProgressRing x:Name="NagaImageLoading" IsActive="False" Visibility="Collapsed" Width="24" Height="24" />
+        </StackPanel>
+        <Border x:Name="NagaEditor" Visibility="{Binding EditorVisibility}"
+                Background="{StaticResource SurfaceRaisedBrush}" BorderBrush="{StaticResource LineBrush}"
+                BorderThickness="0" CornerRadius="3" Padding="12" Width="230"
+                HorizontalAlignment="Stretch" VerticalAlignment="Top">
+          <StackPanel Spacing="12">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <StackPanel Spacing="2">
+                <TextBlock Text="{Binding SelectedButtonName}" AutomationProperties.AutomationId="NagaSelectedButton"
+                           FontSize="17" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding SelectedRow.CurrentActionText}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+              </StackPanel>
+              <Button local:Localized.Uid="A11yClose" Grid.Column="1" Content="✕" Click="CloseEditorClick"
+                      Style="{StaticResource SecondaryButtonStyle}" VerticalAlignment="Top"
+                      AutomationProperties.AutomationId="NagaEditorClose" />
+            </Grid>
+            <ScrollViewer MaxHeight="380" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+              <ContentControl Content="{Binding SelectedRow}" ContentTemplate="{StaticResource MappingEditorTemplate}" HorizontalContentAlignment="Stretch" />
+            </ScrollViewer>
+          </StackPanel>
+        </Border>
+      </Grid>
+      <Expander x:Name="NagaAllButtonsExpander" local:Localized.Uid="RazerMappingAllButtons" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+        <ListView ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow, Mode=TwoWay}"
+                  SelectionMode="Single" MaxHeight="280" AutomationProperties.AutomationId="NagaAllButtons">
+          <ListView.ItemTemplate>
+            <DataTemplate>
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="16" Padding="2,4">
+                <TextBlock Text="{Binding ButtonName}" TextWrapping="Wrap" />
+                <TextBlock Grid.Column="1" Text="{Binding CurrentActionText}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+              </Grid>
+            </DataTemplate>
+          </ListView.ItemTemplate>
+        </ListView>
+      </Expander>
+    </StackPanel>
 
     <Grid x:Name="MappingStage"
           Visibility="{Binding StageVisibility}"
@@ -417,6 +481,7 @@
                HorizontalAlignment="Center"
                Visibility="{Binding StageVisibility}" />
 
+    <Grid x:Name="DefaultEditorHost">
     <Border Visibility="{Binding EditorVisibility}"
             Background="{StaticResource SurfaceRaisedBrush}"
             BorderBrush="{StaticResource LineBrush}"
@@ -435,7 +500,8 @@
       </StackPanel>
     </Border>
 
-    <Grid MinHeight="120" Visibility="{Binding TableVisibility}">
+    </Grid>
+    <Grid x:Name="FallbackMappingTable" MinHeight="120" Visibility="{Binding TableVisibility}">
       <StackPanel Spacing="8">
         <Grid ColumnDefinitions="110,1.2*,150,1.3*,*" ColumnSpacing="10">
           <TextBlock local:Localized.Uid="RazerMappingButtonColumn" Style="{StaticResource MetricLabelStyle}" />
