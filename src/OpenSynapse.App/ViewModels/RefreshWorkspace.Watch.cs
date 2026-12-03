@@ -1,6 +1,8 @@
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Core.Storage;
+using OpenSynapse.App.Runtime;
+using OpenSynapse.Windows.Devices;
 
 namespace OpenSynapse.App.ViewModels;
 
@@ -13,6 +15,7 @@ public sealed partial class RefreshWorkspace
 
     public async Task RunDeviceWatchLoopAsync(CancellationToken cancellationToken)
     {
+        var startupRecovery = new StartupDeviceRecovery(DateTimeOffset.UtcNow);
         try
         {
             while (true)
@@ -23,12 +26,40 @@ public sealed partial class RefreshWorkspace
                 var interval = active
                     ? LiteModePolicy.DeviceReadoutInterval(_liteMode)
                     : TimeSpan.FromSeconds(10);
+                if (IsDisplayAvailable && startupRecovery.GetDelay(DateTimeOffset.UtcNow) is { } retryDelay &&
+                    retryDelay < interval)
+                    interval = retryDelay;
                 await _deviceWatchSignal.WaitAsync(interval, cancellationToken)
                     .ConfigureAwait(false);
                 // The refresh pass owns observable collections and view-model
                 // properties throughout; marshal the pass as a unit instead of
                 // letting any continuation touch them from the worker thread.
-                await RunOnUiAsync(() => RunDeviceWatchPassAsync(cancellationToken))
+                await RunOnUiAsync(async () =>
+                {
+                    var retryStartup = IsDisplayAvailable && startupRecovery.TryRetry(
+                        DateTimeOffset.UtcNow, _startupDeviceDiscoveryPending);
+                    if (retryStartup)
+                    {
+                        WindowsHidDiscovery.InvalidateInterfaceCache();
+                        _razerHid.InvalidateUnresolvedEndpointCache();
+                        Volatile.Write(ref _deviceRefreshReason, $"startup-recovery-{startupRecovery.Attempts}");
+                        Interlocked.Exchange(ref _deviceRefreshRequested, 1);
+                    }
+                    try
+                    {
+                        await RunDeviceWatchPassAsync(cancellationToken);
+                    }
+                    finally
+                    {
+                        if (retryStartup)
+                        {
+                            startupRecovery.CompleteAttempt(DateTimeOffset.UtcNow, _startupDeviceDiscoveryPending);
+                            if (_startupDeviceDiscoveryPending && startupRecovery.GetDelay(DateTimeOffset.UtcNow) is null)
+                                _diagnosticLog.TryWrite("device-watch",
+                                    "startup recovery exhausted after three retries; waiting for a device change or manual refresh");
+                        }
+                    }
+                })
                     .ConfigureAwait(false);
             }
         }

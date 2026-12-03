@@ -83,6 +83,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
     private int _displayAvailable = 1;
     private int _displayBrightnessRestorePending;
     private long _lastReadoutLogTimestamp;
+    private bool _startupDeviceDiscoveryPending = true;
     internal RefreshWorkspace(
         IDeviceDiscovery discovery,
         IRazerDeviceTelemetryReader deviceTelemetryReader,
@@ -407,6 +408,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         _setDeviceOperationError(string.Empty);
         var powerState = _lastPowerState ?? _currentPowerSource();
         var telemetryApplied = false;
+        _startupDeviceDiscoveryPending = true;
         try
         {
             // A queued refresh may acquire the gate after the display-off writes have finished.
@@ -625,6 +627,11 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
                 snapshot.CapturedAt.ToLocalTime());
             _notifyPropertyChanged(nameof(MainViewModel.EmptyStateText));
             _notifyPropertyChanged(nameof(MainViewModel.EmptyStateVisibility));
+            _startupDeviceDiscoveryPending =
+                !string.IsNullOrWhiteSpace(snapshot.ErrorMessage) ||
+                snapshot.Devices.Count == 0 && _razerHid.CurrentConnections.Count == 0 ||
+                _razerHid.CurrentConnections.Any(connection => connection.EndpointState is
+                    RazerHidEndpointState.RecognizedButUnresolved or RazerHidEndpointState.BusyOrUnavailable);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
