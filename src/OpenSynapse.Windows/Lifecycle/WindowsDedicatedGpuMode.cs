@@ -182,6 +182,21 @@ public static class WindowsDedicatedGpuMode
             return new DedicatedGpuSwitchResult(DedicatedGpuSwitchOutcome.Success);
         }
 
+        return await RestartForRecoveryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Explicit recovery also restarts an enabled adapter whose display has stopped updating.</summary>
+    public static Task<DedicatedGpuSwitchResult> RestartForRecoveryAsync(
+        CancellationToken cancellationToken = default) =>
+        RunRecoveryWithTimeoutAsync(() => RestartForRecoveryCoreAsync(cancellationToken));
+
+    private static async Task<DedicatedGpuSwitchResult> RestartForRecoveryCoreAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var adapter = FindRecoveryAdapter();
+        if (adapter is null) return new(DedicatedGpuSwitchOutcome.NoDevice);
+        if (adapter.State.IsDisabled()) return new(DedicatedGpuSwitchOutcome.Blocked);
+
         if (await OpenSynapseServiceClient.TryRestartDeviceAsync(cancellationToken)
                 .ConfigureAwait(false) is { } serviceResult)
         {
@@ -193,6 +208,41 @@ public static class WindowsDedicatedGpuMode
         return await AwaitRecoveryAsync(helperResult, CancellationToken.None).ConfigureAwait(false);
     }
 
+    internal static async Task<DedicatedGpuSwitchResult> RunRecoveryWithTimeoutAsync(
+        Func<Task<DedicatedGpuSwitchResult>> restart, TimeSpan? timeout = null)
+    {
+        try
+        {
+            // A timed-out writer may still finish; callers must not retry or fall back to another writer.
+            return await Task.Run(restart).WaitAsync(timeout ?? TimeSpan.FromSeconds(40)).ConfigureAwait(false);
+        }
+        catch (TimeoutException exception)
+        {
+            throw new DedicatedGpuOperationUncertainException("The GPU restart did not return a terminal result in time.", exception);
+        }
+    }
+
+    private static WindowsDisplayAdapter? FindRecoveryAdapter()
+    {
+        var adapters = WindowsDisplayAdapters.FindAll().Where(adapter => adapter.IsNvidia).ToArray();
+        return adapters.Length == 1 ? adapters[0] : null;
+    }
+
+    public static DedicatedGpuModeStatus GetRecoveryStatus()
+    {
+        try
+        {
+            var adapter = FindRecoveryAdapter();
+            return adapter is null ? Unsupported(DedicatedGpuModeBlockReason.NoDiscreteGraphics)
+                : new(true, adapter.State.IsDisabled(), !adapter.State.IsDisabled(),
+                    DedicatedGpuModeBlockReason.None, adapter.State, adapter.ProblemCode);
+        }
+        catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or UnauthorizedAccessException)
+        {
+            return Unsupported(DedicatedGpuModeBlockReason.NoDiscreteGraphics);
+        }
+    }
+
     /// <summary>
     /// Restarts the discrete adapter in the current process. The OpenSynapse service runs
     /// this as LocalSystem, which is what a device restart needs.
@@ -201,15 +251,14 @@ public static class WindowsDedicatedGpuMode
     {
         try
         {
-            var discrete = WindowsDisplayAdapters.FindAll()
-                .Where(adapter => adapter.IsNvidia)
-                .ToArray();
-            if (discrete.Length != 1)
+            var adapter = FindRecoveryAdapter();
+            if (adapter is null)
             {
                 return new DedicatedGpuSwitchResult(DedicatedGpuSwitchOutcome.NoDevice);
             }
 
-            return WindowsDisplayAdapters.Restart(discrete[0].InstanceId) switch
+            if (adapter.State.IsDisabled()) return new(DedicatedGpuSwitchOutcome.Blocked);
+            return WindowsDisplayAdapters.Restart(adapter.InstanceId) switch
             {
                 0 => new DedicatedGpuSwitchResult(DedicatedGpuSwitchOutcome.Success),
                 3010 => new DedicatedGpuSwitchResult(DedicatedGpuSwitchOutcome.RestartRequired),
@@ -227,9 +276,14 @@ public static class WindowsDedicatedGpuMode
     /// A restarted adapter needs a moment before the driver finishes loading, so the
     /// state is polled briefly instead of read once and reported as still faulted.
     /// </summary>
-    private static async Task<DedicatedGpuSwitchResult> AwaitRecoveryAsync(
+    private static Task<DedicatedGpuSwitchResult> AwaitRecoveryAsync(
         DedicatedGpuSwitchResult result,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken) =>
+        AwaitRecoveryAsync(result, () => FindRecoveryAdapter()?.State,
+            span => Task.Delay(span, cancellationToken));
+
+    internal static async Task<DedicatedGpuSwitchResult> AwaitRecoveryAsync(
+        DedicatedGpuSwitchResult result, Func<DedicatedGpuDeviceState?> readState, Func<TimeSpan, Task> delay)
     {
         if (result.Outcome != DedicatedGpuSwitchOutcome.Success)
         {
@@ -238,8 +292,8 @@ public static class WindowsDedicatedGpuMode
 
         for (var attempt = 0; attempt < RecoveryPollAttempts; attempt++)
         {
-            await Task.Delay(RecoveryPollInterval, cancellationToken).ConfigureAwait(false);
-            if (!GetStatus().DeviceState.IsFaulted())
+            await delay(RecoveryPollInterval).ConfigureAwait(false);
+            if (readState() == DedicatedGpuDeviceState.Enabled)
             {
                 return result;
             }
@@ -376,6 +430,7 @@ public static class WindowsDedicatedGpuMode
                 DedicatedGpuSwitchOutcome.Success => HelperSuccess,
                 DedicatedGpuSwitchOutcome.RestartRequired => HelperRestartRequired,
                 DedicatedGpuSwitchOutcome.NoDevice => HelperNoDevice,
+                DedicatedGpuSwitchOutcome.Blocked => HelperBlocked,
                 _ => HelperFailed,
             };
         }

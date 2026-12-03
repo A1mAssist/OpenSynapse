@@ -6599,4 +6599,28 @@
   <data name="PerformanceOverlayMetricCpuFan" xml:space="preserve"><value>CPU 风扇</value></data>
   <data name="PerformanceOverlayMetricGpuFan" xml:space="preserve"><value>GPU 风扇</value></data>
   <data name="PerformanceOverlayMetricMemoryClock" xml:space="preserve"><value>内存频率</value></data>
+  <data name="GpuRecoveryTitle" xml:space="preserve"><value>显卡应急恢复</value></data>
+  <data name="GpuRecoveryExpander.Header" xml:space="preserve"><value>显卡应急恢复</value></data>
+  <data name="GpuRecoveryDescription.Text" xml:space="preserve"><value>画面黑屏或停止更新时，手动重启 NVIDIA 独显。不会更改当前显卡模式。</value></data>
+  <data name="GpuRecoveryWarning.Message" xml:space="preserve"><value>重启显卡会暂时黑屏，可能中断游戏、渲染或导出，并丢失未保存的工作。</value></data>
+  <data name="GpuRecoveryRestart.Content" xml:space="preserve"><value>重启独显…</value></data>
+  <data name="GpuRecoveryShortcutLabel.Text" xml:space="preserve"><value>恢复快捷键（可选）</value></data>
+  <data name="GpuRecoveryShortcut.PlaceholderText" xml:space="preserve"><value>点击后按下快捷键组合</value></data>
+  <data name="GpuRecoveryClear.Content" xml:space="preserve"><value>清除</value></data>
+  <data name="GpuRecoveryShortcutHint.Text" xml:space="preserve"><value>默认关闭。保存快捷键后，按下即直接尝试恢复，不再弹出确认。需要保持 OpenSynapse 运行。</value></data>
+  <data name="GpuRecoverySave.Content" xml:space="preserve"><value>保存快捷键</value></data>
+  <data name="GpuRecoveryCancel" xml:space="preserve"><value>取消</value></data>
+  <data name="GpuRecoveryShortcutError" xml:space="preserve"><value>快捷键保存或注册失败：{0}</value></data>
+  <data name="GpuRecoveryShortcutConflict" xml:space="preserve"><value>请选择有效的快捷键，且不要与性能模式快捷键重复。</value></data>
+  <data name="GpuRecoveryShortcutDisabled" xml:space="preserve"><value>已关闭显卡恢复快捷键。</value></data>
+  <data name="GpuRecoveryShortcutSaved" xml:space="preserve"><value>快捷键已保存，按下后将直接尝试重启显卡。</value></data>
+  <data name="GpuRecoveryCooldown" xml:space="preserve"><value>两次恢复尝试之间请至少间隔 30 秒。</value></data>
+  <data name="GpuRecoveryUnavailable" xml:space="preserve"><value>需要连接且未被禁用的单张 NVIDIA 独显才能恢复。</value></data>
+  <data name="GpuRecoveryRunning" xml:space="preserve"><value>正在重启显卡，屏幕可能暂时变黑…</value></data>
+  <data name="GpuRecoveryUncertain" xml:space="preserve"><value>无法确认重启结果，已阻止后续显卡写入。请重启 Windows 后再试。</value></data>
+  <data name="GpuRecoveryBusy" xml:space="preserve"><value>其他显卡操作正在进行，请完成后再试。</value></data>
+  <data name="GpuRecoveryCompleted" xml:space="preserve"><value>显卡已重启，请检查画面。受影响的应用可能需要重新打开。</value></data>
+  <data name="GpuRecoveryRestartRequired" xml:space="preserve"><value>Windows 要求重启系统才能完成显卡恢复。</value></data>
+  <data name="GpuRecoveryCancelled" xml:space="preserve"><value>已取消显卡恢复。</value></data>
+  <data name="GpuRecoveryFailed" xml:space="preserve"><value>显卡恢复失败：{0}</value></data>
 </root>

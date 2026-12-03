@@ -10731,4 +10731,28 @@
   <data name="PerformanceOverlayMetricCpuFan" xml:space="preserve"><value>Вент. CPU</value></data>
   <data name="PerformanceOverlayMetricGpuFan" xml:space="preserve"><value>Вент. GPU</value></data>
   <data name="PerformanceOverlayMetricMemoryClock" xml:space="preserve"><value>Частота ОЗУ</value></data>
+  <data name="GpuRecoveryTitle" xml:space="preserve"><value>Аварийное восстановление GPU</value></data>
+  <data name="GpuRecoveryExpander.Header" xml:space="preserve"><value>Аварийное восстановление GPU</value></data>
+  <data name="GpuRecoveryDescription.Text" xml:space="preserve"><value>Перезапуск GPU NVIDIA вручную, если экран почернел или перестал обновляться. Графический режим не изменяется.</value></data>
+  <data name="GpuRecoveryWarning.Message" xml:space="preserve"><value>Во время перезапуска экран ненадолго погаснет. Игры, рендеринг и экспорт могут прерваться, а несохранённая работа — потеряться.</value></data>
+  <data name="GpuRecoveryRestart.Content" xml:space="preserve"><value>Перезапустить GPU…</value></data>
+  <data name="GpuRecoveryShortcutLabel.Text" xml:space="preserve"><value>Сочетание клавиш восстановления (необязательно)</value></data>
+  <data name="GpuRecoveryShortcut.PlaceholderText" xml:space="preserve"><value>Нажмите здесь и введите сочетание клавиш</value></data>
+  <data name="GpuRecoveryClear.Content" xml:space="preserve"><value>Очистить</value></data>
+  <data name="GpuRecoveryShortcutHint.Text" xml:space="preserve"><value>По умолчанию отключено. После сохранения сочетание запускает восстановление без повторного подтверждения. OpenSynapse должен быть запущен.</value></data>
+  <data name="GpuRecoverySave.Content" xml:space="preserve"><value>Сохранить сочетание</value></data>
+  <data name="GpuRecoveryCancel" xml:space="preserve"><value>Отмена</value></data>
+  <data name="GpuRecoveryShortcutError" xml:space="preserve"><value>Не удалось сохранить или зарегистрировать сочетание: {0}</value></data>
+  <data name="GpuRecoveryShortcutConflict" xml:space="preserve"><value>Выберите допустимое сочетание, не назначенное режиму производительности.</value></data>
+  <data name="GpuRecoveryShortcutDisabled" xml:space="preserve"><value>Сочетание клавиш восстановления отключено.</value></data>
+  <data name="GpuRecoveryShortcutSaved" xml:space="preserve"><value>Сочетание сохранено. Нажатие сразу запустит попытку перезапуска GPU.</value></data>
+  <data name="GpuRecoveryCooldown" xml:space="preserve"><value>Между попытками восстановления должно пройти не менее 30 секунд.</value></data>
+  <data name="GpuRecoveryUnavailable" xml:space="preserve"><value>Требуется один подключённый GPU NVIDIA, который не отключён.</value></data>
+  <data name="GpuRecoveryRunning" xml:space="preserve"><value>Перезапуск GPU. Экран может ненадолго погаснуть…</value></data>
+  <data name="GpuRecoveryUncertain" xml:space="preserve"><value>Результат перезапуска не подтверждён. Дальнейшие изменения GPU заблокированы; перед повторной попыткой перезапустите Windows.</value></data>
+  <data name="GpuRecoveryBusy" xml:space="preserve"><value>Выполняется другая операция с GPU. Дождитесь её завершения.</value></data>
+  <data name="GpuRecoveryCompleted" xml:space="preserve"><value>GPU перезапущен. Проверьте изображение; затронутые приложения может потребоваться открыть заново.</value></data>
+  <data name="GpuRecoveryRestartRequired" xml:space="preserve"><value>Для завершения восстановления GPU требуется перезапуск Windows.</value></data>
+  <data name="GpuRecoveryCancelled" xml:space="preserve"><value>Восстановление GPU отменено.</value></data>
+  <data name="GpuRecoveryFailed" xml:space="preserve"><value>Ошибка восстановления GPU: {0}</value></data>
 </root>

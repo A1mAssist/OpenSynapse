@@ -95,6 +95,7 @@ public sealed partial class DevicesPage
     private void ApplyGpuModeStatus(BladeGpuModeState state)
     {
         var snapshot = state.Snapshot;
+        GpuRecovery.RefreshAvailability(state.Dedicated);
         GpuModeCard.Visibility =
             DedicatedGpuModePolicy.ShouldShow(state.Dedicated.BlockReason) || snapshot.MuxPresent
                 ? Visibility.Visible

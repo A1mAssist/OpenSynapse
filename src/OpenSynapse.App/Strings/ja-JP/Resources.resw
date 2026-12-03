@@ -5215,4 +5215,28 @@
   <data name="PerformanceOverlayMetricCpuFan" xml:space="preserve"><value>CPU ファン</value></data>
   <data name="PerformanceOverlayMetricGpuFan" xml:space="preserve"><value>GPU ファン</value></data>
   <data name="PerformanceOverlayMetricMemoryClock" xml:space="preserve"><value>メモリクロック</value></data>
+  <data name="GpuRecoveryTitle" xml:space="preserve"><value>GPU の緊急復旧</value></data>
+  <data name="GpuRecoveryExpander.Header" xml:space="preserve"><value>GPU の緊急復旧</value></data>
+  <data name="GpuRecoveryDescription.Text" xml:space="preserve"><value>画面が暗くなったり更新されなくなった場合に、NVIDIA GPU を手動で再起動します。グラフィックスモードは変更しません。</value></data>
+  <data name="GpuRecoveryWarning.Message" xml:space="preserve"><value>GPU の再起動中は画面が一時的に暗くなります。ゲーム、レンダリング、書き出しが中断され、未保存の作業が失われる可能性があります。</value></data>
+  <data name="GpuRecoveryRestart.Content" xml:space="preserve"><value>GPU を再起動…</value></data>
+  <data name="GpuRecoveryShortcutLabel.Text" xml:space="preserve"><value>復旧ショートカット（任意）</value></data>
+  <data name="GpuRecoveryShortcut.PlaceholderText" xml:space="preserve"><value>クリックしてキーの組み合わせを押してください</value></data>
+  <data name="GpuRecoveryClear.Content" xml:space="preserve"><value>クリア</value></data>
+  <data name="GpuRecoveryShortcutHint.Text" xml:space="preserve"><value>初期状態は無効です。保存後はキーを押すと確認なしで復旧を試みます。OpenSynapse が実行されている必要があります。</value></data>
+  <data name="GpuRecoverySave.Content" xml:space="preserve"><value>ショートカットを保存</value></data>
+  <data name="GpuRecoveryCancel" xml:space="preserve"><value>キャンセル</value></data>
+  <data name="GpuRecoveryShortcutError" xml:space="preserve"><value>ショートカットを保存または登録できません：{0}</value></data>
+  <data name="GpuRecoveryShortcutConflict" xml:space="preserve"><value>パフォーマンスモードに割り当てられていない有効なショートカットを選んでください。</value></data>
+  <data name="GpuRecoveryShortcutDisabled" xml:space="preserve"><value>復旧ショートカットを無効にしました。</value></data>
+  <data name="GpuRecoveryShortcutSaved" xml:space="preserve"><value>保存しました。キーを押すと GPU の再起動を試みます。</value></data>
+  <data name="GpuRecoveryCooldown" xml:space="preserve"><value>復旧を再試行するまで 30 秒お待ちください。</value></data>
+  <data name="GpuRecoveryUnavailable" xml:space="preserve"><value>無効化されていない NVIDIA GPU が 1 台接続されている必要があります。</value></data>
+  <data name="GpuRecoveryRunning" xml:space="preserve"><value>GPU を再起動しています。画面が一時的に暗くなる場合があります…</value></data>
+  <data name="GpuRecoveryUncertain" xml:space="preserve"><value>再起動の結果を確認できないため、GPU への変更を停止しました。Windows を再起動してから再試行してください。</value></data>
+  <data name="GpuRecoveryBusy" xml:space="preserve"><value>別の GPU 操作が進行中です。完了後に再試行してください。</value></data>
+  <data name="GpuRecoveryCompleted" xml:space="preserve"><value>GPU を再起動しました。画面を確認してください。アプリの再起動が必要な場合があります。</value></data>
+  <data name="GpuRecoveryRestartRequired" xml:space="preserve"><value>GPU の復旧を完了するには Windows の再起動が必要です。</value></data>
+  <data name="GpuRecoveryCancelled" xml:space="preserve"><value>GPU の復旧をキャンセルしました。</value></data>
+  <data name="GpuRecoveryFailed" xml:space="preserve"><value>GPU の復旧に失敗しました：{0}</value></data>
 </root>

@@ -6158,4 +6158,28 @@
   <data name="PerformanceOverlayMetricCpuFan" xml:space="preserve"><value>CPU fan</value></data>
   <data name="PerformanceOverlayMetricGpuFan" xml:space="preserve"><value>GPU fan</value></data>
   <data name="PerformanceOverlayMetricMemoryClock" xml:space="preserve"><value>Memory clock</value></data>
+  <data name="GpuRecoveryTitle" xml:space="preserve"><value>GPU emergency recovery</value></data>
+  <data name="GpuRecoveryExpander.Header" xml:space="preserve"><value>GPU emergency recovery</value></data>
+  <data name="GpuRecoveryDescription.Text" xml:space="preserve"><value>Manually restart the NVIDIA GPU when a display goes black or stops updating. Your graphics mode stays unchanged.</value></data>
+  <data name="GpuRecoveryWarning.Message" xml:space="preserve"><value>Restarting the GPU briefly blanks displays and may interrupt games, rendering or exports and lose unsaved work.</value></data>
+  <data name="GpuRecoveryRestart.Content" xml:space="preserve"><value>Restart GPU…</value></data>
+  <data name="GpuRecoveryShortcutLabel.Text" xml:space="preserve"><value>Recovery shortcut (optional)</value></data>
+  <data name="GpuRecoveryShortcut.PlaceholderText" xml:space="preserve"><value>Click here and press a key combination</value></data>
+  <data name="GpuRecoveryClear.Content" xml:space="preserve"><value>Clear</value></data>
+  <data name="GpuRecoveryShortcutHint.Text" xml:space="preserve"><value>Off by default. After you save a shortcut, pressing it immediately attempts recovery without another confirmation. OpenSynapse must be running.</value></data>
+  <data name="GpuRecoverySave.Content" xml:space="preserve"><value>Save shortcut</value></data>
+  <data name="GpuRecoveryCancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="GpuRecoveryShortcutError" xml:space="preserve"><value>Could not save or register the shortcut: {0}</value></data>
+  <data name="GpuRecoveryShortcutConflict" xml:space="preserve"><value>Choose a valid shortcut that is not assigned to a performance mode.</value></data>
+  <data name="GpuRecoveryShortcutDisabled" xml:space="preserve"><value>Recovery shortcut disabled.</value></data>
+  <data name="GpuRecoveryShortcutSaved" xml:space="preserve"><value>Recovery shortcut saved. Pressing it will directly attempt a GPU restart.</value></data>
+  <data name="GpuRecoveryCooldown" xml:space="preserve"><value>Please wait 30 seconds between recovery attempts.</value></data>
+  <data name="GpuRecoveryUnavailable" xml:space="preserve"><value>Recovery requires a single connected NVIDIA GPU that is not disabled.</value></data>
+  <data name="GpuRecoveryRunning" xml:space="preserve"><value>Restarting the GPU. Displays may briefly go black…</value></data>
+  <data name="GpuRecoveryUncertain" xml:space="preserve"><value>The restart result could not be confirmed. Further GPU changes are blocked; restart Windows before trying again.</value></data>
+  <data name="GpuRecoveryBusy" xml:space="preserve"><value>Another GPU operation is in progress. Try again when it finishes.</value></data>
+  <data name="GpuRecoveryCompleted" xml:space="preserve"><value>The GPU restarted. Check the display; affected applications may need to be reopened.</value></data>
+  <data name="GpuRecoveryRestartRequired" xml:space="preserve"><value>Windows requires a restart to finish recovering the GPU.</value></data>
+  <data name="GpuRecoveryCancelled" xml:space="preserve"><value>GPU recovery cancelled.</value></data>
+  <data name="GpuRecoveryFailed" xml:space="preserve"><value>GPU recovery failed: {0}</value></data>
 </root>

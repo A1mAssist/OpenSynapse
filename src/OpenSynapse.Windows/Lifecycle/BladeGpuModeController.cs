@@ -28,6 +28,8 @@ internal sealed class BladeGpuModeController
     private readonly Func<bool, CancellationToken, Task<DedicatedGpuSwitchResult>> _setDedicatedEnabled;
     private readonly Func<bool, CancellationToken, Task<DedicatedGpuSwitchResult?>> _trySetDedicatedEnabledSilently;
     private readonly Func<CancellationToken, Task<DedicatedGpuSwitchResult>> _restartDedicated;
+    private readonly Func<CancellationToken, Task<DedicatedGpuSwitchResult>> _recoverDedicated;
+    private readonly Func<DedicatedGpuModeStatus> _getRecoveryStatus;
     private readonly Func<WindowsDisplayTopologySnapshot> _readTopology;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
     private readonly TimeSpan _postCheckTimeout;
@@ -47,7 +49,9 @@ internal sealed class BladeGpuModeController
         Func<TimeSpan, CancellationToken, Task>? delay = null,
         TimeSpan? postCheckTimeout = null,
         TimeSpan? pollInterval = null,
-        string? recoveryMarkerPath = null, Func<uint?>? readBootId = null)
+        string? recoveryMarkerPath = null, Func<uint?>? readBootId = null,
+        Func<CancellationToken, Task<DedicatedGpuSwitchResult>>? recoverDedicated = null,
+        Func<DedicatedGpuModeStatus>? getRecoveryStatus = null)
     {
         _recoveryMarker = new GpuModeRecoveryMarkerStore(recoveryMarkerPath, readBootId);
         _operationUncertain = _recoveryMarker.Exists && !_recoveryMarker.CanRecoverAfterRestart();
@@ -60,6 +64,8 @@ internal sealed class BladeGpuModeController
         _setDedicatedEnabled = (enabled, token) => TrackWriteAsync(() => setDedicatedEnabled(enabled, token));
         _trySetDedicatedEnabledSilently = (enabled, token) => TrackWriteAsync(() => trySetDedicatedEnabledSilently(enabled, token));
         _restartDedicated = token => TrackWriteAsync(() => restartDedicated(token));
+        _recoverDedicated = token => TrackWriteAsync(() => (recoverDedicated ?? restartDedicated)(token));
+        _getRecoveryStatus = getRecoveryStatus ?? getDedicatedStatus;
         _readTopology = readTopology ?? throw new ArgumentNullException(nameof(readTopology));
         _delay = delay ?? ((span, token) => Task.Delay(span, token));
         _postCheckTimeout = postCheckTimeout ?? DefaultPostCheckTimeout;
@@ -233,6 +239,41 @@ internal sealed class BladeGpuModeController
         if (result.Outcome is DedicatedGpuSwitchOutcome.Success or DedicatedGpuSwitchOutcome.RestartRequired)
             _recoveryMarker.Clear();
         return BladeGpuModeResultMapper.FromDedicated(BladeGpuMode.Standard, result, DedicatedGpuModeBlockReason.None);
+    }
+
+    internal async Task<BladeGpuModeApplyResult> RecoverDedicatedGpuAsync(CancellationToken cancellationToken = default)
+    {
+        if (!await _operationGate.WaitAsync(0, cancellationToken).ConfigureAwait(false))
+            return new(BladeGpuModeApplyOutcome.Blocked, BladeGpuMode.Standard, ErrorCode: 170);
+        try
+        {
+            // Recovery restarts the adapter only; it must not change a saved MUX route or an uncertain write.
+            if (_operationUncertain || _recoveryMarker.Exists) return UncertainResult(BladeGpuMode.Standard);
+            DedicatedGpuModeStatus status;
+            try
+            {
+                status = await Task.Run(_getRecoveryStatus, cancellationToken)
+                    .WaitAsync(TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+                return new(BladeGpuModeApplyOutcome.Failed, BladeGpuMode.Standard, ErrorCode: 1460);
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            if (status.BlockReason == DedicatedGpuModeBlockReason.NoDiscreteGraphics)
+                return new(BladeGpuModeApplyOutcome.NoDevice, BladeGpuMode.Standard);
+            if (status.DeviceState.IsDisabled())
+                return new(BladeGpuModeApplyOutcome.Blocked, BladeGpuMode.Standard);
+            var result = await _recoverDedicated(cancellationToken).ConfigureAwait(false);
+            _recoveryMarker.Clear();
+            return BladeGpuModeResultMapper.FromDedicated(BladeGpuMode.Standard, result, DedicatedGpuModeBlockReason.None);
+        }
+        catch (DedicatedGpuOperationUncertainException)
+        {
+            _operationUncertain = true;
+            return UncertainResult(BladeGpuMode.Standard);
+        }
+        finally { _operationGate.Release(); }
     }
 
     /// <summary>

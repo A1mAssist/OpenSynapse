@@ -38,6 +38,7 @@ public partial class App
         if (TryLaunchNavigationPaneQa()) return;
         if (TryLaunchStudioScopeQa()) return;
         if (TryLaunchSurfaceCalibrationQa()) return;
+        if (TryLaunchGpuRecoveryQa()) return;
 #endif
         var silentLaunch = Environment.GetCommandLineArgs()
             .Skip(1)

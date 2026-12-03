@@ -4,7 +4,8 @@ namespace OpenSynapse.Core.Storage;
 
 public enum WindowsPowerMode { BestEfficiency, Balanced, BestPerformance }
 
-public sealed record BladeModeHotkey(uint Modifiers, uint VirtualKey, BladePerformanceMode? Mode);
+public sealed record BladeModeHotkey(uint Modifiers, uint VirtualKey, BladePerformanceMode? Mode)
+    : GlobalHotkey(Modifiers, VirtualKey);
 
 public sealed class BladePowerModeSettings
 {
@@ -53,7 +54,5 @@ public sealed class BladePowerModeSettings
             throw new InvalidDataException("Invalid or duplicate performance mode hotkey.");
     }
 
-    public static bool IsValidHotkey(BladeModeHotkey key) =>
-        key.Modifiers <= 15 && (key.Modifiers & 11) != 0 &&
-        key.VirtualKey is >= 0x30 and <= 0x39 or >= 0x41 and <= 0x5A or >= 0x70 and <= 0x87;
+    public static bool IsValidHotkey(BladeModeHotkey key) => GlobalHotkey.IsValid(key);
 }

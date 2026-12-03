@@ -163,6 +163,7 @@ public sealed partial class MainWindow : Window
             () => _behaviorSettings.TurnOffPeripheralLightingOnDisplayOff);
         _displayPowerNotification.Initialize();
         InitializeBladePowerModes();
+        InitializeGpuRecovery();
         _settingsPage?.UpdateChromaRestStatusTimer(IsMainWindowVisible);
     }
 
@@ -548,6 +549,7 @@ public sealed partial class MainWindow : Window
 
     private void OnClosed(object sender, WindowEventArgs args)
     {
+        StopGpuRecovery();
         StopBladePowerModes();
         _batteryPrimingEnabled = false;
         SaveWindowSize();

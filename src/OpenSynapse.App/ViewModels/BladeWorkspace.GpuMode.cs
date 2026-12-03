@@ -109,6 +109,10 @@ public sealed partial class BladeWorkspace
         CancellationToken cancellationToken = default) =>
         _gpuMode.RestartDedicatedGpuAsync(cancellationToken);
 
+    internal Task<BladeGpuModeApplyResult> RecoverDedicatedGpuAsync(
+        CancellationToken cancellationToken = default) =>
+        Task.Run(() => _gpuMode.RecoverDedicatedGpuAsync(cancellationToken), cancellationToken);
+
     internal async Task<bool> RefreshGpuDisplayPolicyAsync(
         PowerSourceKind powerState, CancellationToken cancellationToken)
     {

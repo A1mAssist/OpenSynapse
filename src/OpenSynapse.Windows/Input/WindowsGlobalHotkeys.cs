@@ -6,23 +6,28 @@ namespace OpenSynapse.Windows.Input;
 
 public sealed class WindowsGlobalHotkeys : IDisposable
 {
-    private const nuint SubclassId = 0x4F5348;
     private const int FirstId = 0x5310;
     private readonly nint _window;
+    private readonly int _firstId;
+    private readonly nuint _subclassId;
     private readonly SubclassProcedure _procedure;
-    private BladeModeHotkey[] _registered = [];
+    private GlobalHotkey[] _registered = [];
     private bool _disposed;
-    public event Action<BladeModeHotkey>? Pressed;
+    public event Action<GlobalHotkey>? Pressed;
 
-    public WindowsGlobalHotkeys(nint window)
+    public WindowsGlobalHotkeys(nint window, int firstId = FirstId)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(firstId);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(firstId, 0xBFFF);
         _window = window;
+        _firstId = firstId;
+        _subclassId = (nuint)firstId;
         _procedure = WindowProcedure;
-        if (!SetWindowSubclass(window, _procedure, SubclassId, 0))
+        if (!SetWindowSubclass(window, _procedure, _subclassId, 0))
             throw new Win32Exception(Marshal.GetLastWin32Error());
     }
 
-    public void Replace(IEnumerable<BladeModeHotkey> hotkeys)
+    public void Replace(IEnumerable<GlobalHotkey> hotkeys)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         var next = hotkeys.ToArray();
@@ -38,7 +43,7 @@ public sealed class WindowsGlobalHotkeys : IDisposable
         }
     }
 
-    private void Register(BladeModeHotkey[] hotkeys)
+    private void Register(GlobalHotkey[] hotkeys)
     {
         var count = 0;
         try
@@ -46,8 +51,9 @@ public sealed class WindowsGlobalHotkeys : IDisposable
             for (; count < hotkeys.Length; count++)
             {
                 var key = hotkeys[count];
-                if (!BladePowerModeSettings.IsValidHotkey(key)) throw new ArgumentException("Invalid global hotkey.");
-                if (!RegisterHotKey(_window, FirstId + count, key.Modifiers | 0x4000, key.VirtualKey))
+                if (key is null || !GlobalHotkey.IsValid(key) || _firstId + count > 0xBFFF)
+                    throw new ArgumentException("Invalid global hotkey.");
+                if (!RegisterHotKey(_window, _firstId + count, key.Modifiers | 0x4000, key.VirtualKey))
                     throw new Win32Exception(Marshal.GetLastWin32Error());
             }
         }
@@ -56,13 +62,13 @@ public sealed class WindowsGlobalHotkeys : IDisposable
 
     private void Clear()
     {
-        for (var index = 0; index < _registered.Length; index++) UnregisterHotKey(_window, FirstId + index);
+        for (var index = 0; index < _registered.Length; index++) UnregisterHotKey(_window, _firstId + index);
         _registered = [];
     }
 
     private nint WindowProcedure(nint window, uint message, nint wParam, nint lParam, nuint id, nuint data)
     {
-        var index = (int)wParam - FirstId;
+        var index = (int)wParam - _firstId;
         if (message == 0x0312 && index >= 0 && index < _registered.Length)
         {
             Pressed?.Invoke(_registered[index]);
@@ -75,7 +81,7 @@ public sealed class WindowsGlobalHotkeys : IDisposable
     {
         if (_disposed) return;
         Clear();
-        RemoveWindowSubclass(_window, _procedure, SubclassId);
+        RemoveWindowSubclass(_window, _procedure, _subclassId);
         _disposed = true;
     }
 

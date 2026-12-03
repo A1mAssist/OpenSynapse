@@ -1510,6 +1510,7 @@
                       </ItemsRepeater>
                       <TextBlock x:Name="GpuModeDetailText" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Visibility="Collapsed" />
                       <Button local:Localized.Uid="GpuModeRestart" x:Name="GpuModeRestartButton" Click="DedicatedGpuModeRestartClick" Style="{StaticResource SecondaryButtonStyle}" HorizontalAlignment="Left" Visibility="Collapsed" />
+                      <views:GpuRecoveryPanel x:Name="GpuRecovery" />
                     </StackPanel>
                   </Border>
                   <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding Blade.LocalDimmingVisibility}" Tag="DeviceGroupPerformance">

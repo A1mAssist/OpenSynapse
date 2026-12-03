@@ -118,6 +118,7 @@ public sealed partial class DevicesPage : UserControl
         ApplicationRulesPanel.Host = Host;
         ProfileShortcuts.Host = Host;
         BladePowerModes.Initialize(Host);
+        GpuRecovery.Initialize(Host);
         ApplicationRulesPanel.DataContext = viewModel.DeviceRules;
         DispatcherQueue.TryEnqueue(() =>
         {

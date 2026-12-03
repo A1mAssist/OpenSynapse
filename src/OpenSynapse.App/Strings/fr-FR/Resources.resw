@@ -5194,4 +5194,28 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="PerformanceOverlayMetricCpuFan" xml:space="preserve"><value>Ventil. CPU</value></data>
   <data name="PerformanceOverlayMetricGpuFan" xml:space="preserve"><value>Ventil. GPU</value></data>
   <data name="PerformanceOverlayMetricMemoryClock" xml:space="preserve"><value>Fréq. mémoire</value></data>
+  <data name="GpuRecoveryTitle" xml:space="preserve"><value>Récupération GPU d’urgence</value></data>
+  <data name="GpuRecoveryExpander.Header" xml:space="preserve"><value>Récupération GPU d’urgence</value></data>
+  <data name="GpuRecoveryDescription.Text" xml:space="preserve"><value>Redémarre manuellement le GPU NVIDIA si un écran devient noir ou ne se met plus à jour. Le mode graphique reste inchangé.</value></data>
+  <data name="GpuRecoveryWarning.Message" xml:space="preserve"><value>Le redémarrage éteint brièvement les écrans et peut interrompre les jeux, rendus ou exportations et entraîner la perte du travail non enregistré.</value></data>
+  <data name="GpuRecoveryRestart.Content" xml:space="preserve"><value>Redémarrer le GPU…</value></data>
+  <data name="GpuRecoveryShortcutLabel.Text" xml:space="preserve"><value>Raccourci de récupération (facultatif)</value></data>
+  <data name="GpuRecoveryShortcut.PlaceholderText" xml:space="preserve"><value>Cliquez ici et appuyez sur une combinaison</value></data>
+  <data name="GpuRecoveryClear.Content" xml:space="preserve"><value>Effacer</value></data>
+  <data name="GpuRecoveryShortcutHint.Text" xml:space="preserve"><value>Désactivé par défaut. Une fois enregistré, le raccourci lance la récupération sans nouvelle confirmation. OpenSynapse doit être en cours d’exécution.</value></data>
+  <data name="GpuRecoverySave.Content" xml:space="preserve"><value>Enregistrer le raccourci</value></data>
+  <data name="GpuRecoveryCancel" xml:space="preserve"><value>Annuler</value></data>
+  <data name="GpuRecoveryShortcutError" xml:space="preserve"><value>Impossible d’enregistrer ou d’activer le raccourci : {0}</value></data>
+  <data name="GpuRecoveryShortcutConflict" xml:space="preserve"><value>Choisissez un raccourci valide qui n’est pas attribué à un mode de performances.</value></data>
+  <data name="GpuRecoveryShortcutDisabled" xml:space="preserve"><value>Raccourci de récupération désactivé.</value></data>
+  <data name="GpuRecoveryShortcutSaved" xml:space="preserve"><value>Raccourci enregistré. Il tentera de redémarrer le GPU directement.</value></data>
+  <data name="GpuRecoveryCooldown" xml:space="preserve"><value>Patientez au moins 30 secondes entre deux tentatives.</value></data>
+  <data name="GpuRecoveryUnavailable" xml:space="preserve"><value>Nécessite un seul GPU NVIDIA connecté et non désactivé.</value></data>
+  <data name="GpuRecoveryRunning" xml:space="preserve"><value>Redémarrage du GPU. Les écrans peuvent devenir noirs brièvement…</value></data>
+  <data name="GpuRecoveryUncertain" xml:space="preserve"><value>Le résultat n’a pas pu être confirmé. Les modifications GPU sont bloquées ; redémarrez Windows avant de réessayer.</value></data>
+  <data name="GpuRecoveryBusy" xml:space="preserve"><value>Une autre opération GPU est en cours. Réessayez après sa fin.</value></data>
+  <data name="GpuRecoveryCompleted" xml:space="preserve"><value>Le GPU a redémarré. Vérifiez l’affichage ; il peut être nécessaire de rouvrir les applications concernées.</value></data>
+  <data name="GpuRecoveryRestartRequired" xml:space="preserve"><value>Windows doit redémarrer pour terminer la récupération du GPU.</value></data>
+  <data name="GpuRecoveryCancelled" xml:space="preserve"><value>Récupération du GPU annulée.</value></data>
+  <data name="GpuRecoveryFailed" xml:space="preserve"><value>Échec de la récupération du GPU : {0}</value></data>
 </root>

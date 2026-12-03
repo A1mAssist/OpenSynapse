@@ -29,6 +29,7 @@ public sealed class AppBehaviorSettings
     public bool ModeChangeNotificationsEnabled { get; set; } = true;
     public bool BladePerformanceCompatibilityEnabled { get; set; }
     public BladePowerModeSettings BladePowerModes { get; set; } = new();
+    public GlobalHotkey? GpuRecoveryHotkey { get; set; }
     public bool MacroPlaybackNotificationsEnabled { get; set; } = true;
     public bool LowBatteryNotificationsEnabled { get; set; } = true;
     public bool TrayBatteryLevelsEnabled { get; set; } = true;
@@ -118,6 +119,8 @@ public sealed class AppBehaviorSettings
             settings.BladePowerModes ??= new();
             try { settings.BladePowerModes.Validate(); }
             catch (InvalidDataException) { settings.BladePowerModes = new(); }
+            try { settings.ValidateGpuRecoveryHotkey(); }
+            catch (InvalidDataException) { settings.GpuRecoveryHotkey = null; }
             settings.TaskbarBatteryDisplay = (settings.TaskbarBatteryDisplay ?? [])
                 .OfType<TaskbarBatteryPreference>()
                 .Select(item => new TaskbarBatteryPreference
@@ -170,6 +173,7 @@ public sealed class AppBehaviorSettings
     internal void Save(string filePath, Action<string>? beforeCommit)
     {
         BladePowerModes.Validate();
+        ValidateGpuRecoveryHotkey();
         TaskbarAppearance = (TaskbarAppearance ?? new()).Normalize();
         filePath = Path.GetFullPath(filePath);
         if (StringComparer.OrdinalIgnoreCase.Equals(filePath, _blockedSavePath))
@@ -206,5 +210,13 @@ public sealed class AppBehaviorSettings
                 catch (IOException) { }
             }
         }
+    }
+
+    private void ValidateGpuRecoveryHotkey()
+    {
+        if (GpuRecoveryHotkey is not { } key) return;
+        if (!GlobalHotkey.IsValid(key) || BladePowerModes.Hotkeys.Any(other =>
+                other.Modifiers == key.Modifiers && other.VirtualKey == key.VirtualKey))
+            throw new InvalidDataException("The GPU recovery shortcut is invalid or conflicts with a performance mode shortcut.");
     }
 }

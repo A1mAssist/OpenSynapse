@@ -5635,4 +5635,28 @@
   <data name="PerformanceOverlayMetricCpuFan" xml:space="preserve"><value>CPU 風扇</value></data>
   <data name="PerformanceOverlayMetricGpuFan" xml:space="preserve"><value>GPU 風扇</value></data>
   <data name="PerformanceOverlayMetricMemoryClock" xml:space="preserve"><value>記憶體時脈</value></data>
+  <data name="GpuRecoveryTitle" xml:space="preserve"><value>顯示卡緊急復原</value></data>
+  <data name="GpuRecoveryExpander.Header" xml:space="preserve"><value>顯示卡緊急復原</value></data>
+  <data name="GpuRecoveryDescription.Text" xml:space="preserve"><value>畫面黑屏或停止更新時，手動重新啟動 NVIDIA 獨立顯示卡。不會更改目前的顯示卡模式。</value></data>
+  <data name="GpuRecoveryWarning.Message" xml:space="preserve"><value>重新啟動顯示卡會暫時黑屏，可能中斷遊戲、算圖或匯出，並遺失未儲存的工作。</value></data>
+  <data name="GpuRecoveryRestart.Content" xml:space="preserve"><value>重新啟動獨立顯示卡…</value></data>
+  <data name="GpuRecoveryShortcutLabel.Text" xml:space="preserve"><value>復原快捷鍵（選用）</value></data>
+  <data name="GpuRecoveryShortcut.PlaceholderText" xml:space="preserve"><value>按一下後按下快捷鍵組合</value></data>
+  <data name="GpuRecoveryClear.Content" xml:space="preserve"><value>清除</value></data>
+  <data name="GpuRecoveryShortcutHint.Text" xml:space="preserve"><value>預設關閉。儲存快捷鍵後，按下即直接嘗試復原，不再顯示確認。需要保持 OpenSynapse 執行。</value></data>
+  <data name="GpuRecoverySave.Content" xml:space="preserve"><value>儲存快捷鍵</value></data>
+  <data name="GpuRecoveryCancel" xml:space="preserve"><value>取消</value></data>
+  <data name="GpuRecoveryShortcutError" xml:space="preserve"><value>快捷鍵儲存或註冊失敗：{0}</value></data>
+  <data name="GpuRecoveryShortcutConflict" xml:space="preserve"><value>請選擇有效的快捷鍵，且不要與效能模式快捷鍵重複。</value></data>
+  <data name="GpuRecoveryShortcutDisabled" xml:space="preserve"><value>已停用顯示卡復原快捷鍵。</value></data>
+  <data name="GpuRecoveryShortcutSaved" xml:space="preserve"><value>快捷鍵已儲存，按下後將直接嘗試重新啟動顯示卡。</value></data>
+  <data name="GpuRecoveryCooldown" xml:space="preserve"><value>兩次復原嘗試之間請至少間隔 30 秒。</value></data>
+  <data name="GpuRecoveryUnavailable" xml:space="preserve"><value>需要連接且未被停用的單張 NVIDIA 獨立顯示卡才能復原。</value></data>
+  <data name="GpuRecoveryRunning" xml:space="preserve"><value>正在重新啟動顯示卡，螢幕可能暫時變黑…</value></data>
+  <data name="GpuRecoveryUncertain" xml:space="preserve"><value>無法確認重新啟動結果，已阻止後續顯示卡寫入。請重新啟動 Windows 後再試。</value></data>
+  <data name="GpuRecoveryBusy" xml:space="preserve"><value>其他顯示卡操作正在進行，請完成後再試。</value></data>
+  <data name="GpuRecoveryCompleted" xml:space="preserve"><value>顯示卡已重新啟動，請檢查畫面。受影響的應用程式可能需要重新開啟。</value></data>
+  <data name="GpuRecoveryRestartRequired" xml:space="preserve"><value>Windows 要求重新啟動系統才能完成顯示卡復原。</value></data>
+  <data name="GpuRecoveryCancelled" xml:space="preserve"><value>已取消顯示卡復原。</value></data>
+  <data name="GpuRecoveryFailed" xml:space="preserve"><value>顯示卡復原失敗：{0}</value></data>
 </root>

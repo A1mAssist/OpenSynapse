@@ -48,6 +48,7 @@ public sealed partial class MainWindow
             _pendingPowerModeHotkey = null;
             _powerModeLink.Reset();
         }
+        RefreshGpuRecoveryHotkey();
     }
 
     internal void SuspendPowerModeHotkeys(bool suspended)
@@ -72,7 +73,7 @@ public sealed partial class MainWindow
             _powerModeHotkeys = new(WinRT.Interop.WindowNative.GetWindowHandle(this));
             _powerModeHotkeys.Pressed += key =>
             {
-                _pendingPowerModeHotkey = key;
+                _pendingPowerModeHotkey = (BladeModeHotkey)key;
                 QueuePowerModeSync();
             };
         }

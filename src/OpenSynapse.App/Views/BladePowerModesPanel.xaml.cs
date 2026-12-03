@@ -138,16 +138,7 @@ public sealed partial class BladePowerModesPanel : UserControl
     }
 
     internal static string FormatHotkey(BladeModeHotkey? key)
-    {
-        if (key is null) return string.Empty;
-        var parts = new List<string>();
-        if ((key.Modifiers & 2) != 0) parts.Add("Ctrl");
-        if ((key.Modifiers & 1) != 0) parts.Add("Alt");
-        if ((key.Modifiers & 4) != 0) parts.Add("Shift");
-        if ((key.Modifiers & 8) != 0) parts.Add("Win");
-        parts.Add(key.VirtualKey is >= 0x70 and <= 0x87 ? $"F{key.VirtualKey - 0x6F}" : ((char)key.VirtualKey).ToString());
-        return string.Join(" + ", parts);
-    }
+        => key?.Format() ?? string.Empty;
 
     private void SaveClick(object sender, RoutedEventArgs e)
     {
