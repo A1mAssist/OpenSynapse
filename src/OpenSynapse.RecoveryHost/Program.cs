@@ -48,7 +48,7 @@ internal static class RecoveryHost
             if (!File.Exists(options.MarkerPath)) return 0;
             var current = await BladeRecoveryProtocol.ReadMarkerAsync(options.MarkerPath)
                 .ConfigureAwait(false);
-            if (current != marker)
+            if (!BladeRecoveryProtocol.IsSameSession(marker, current))
             {
                 Console.Error.WriteLine("Recovery marker ownership changed; stale host refused to recover the new session.");
                 return 6;
@@ -62,7 +62,7 @@ internal static class RecoveryHost
             }
             try
             {
-                await BladeRecoveryCoordinator.RecoverAsync(marker, keys).ConfigureAwait(false);
+                await BladeRecoveryCoordinator.RecoverAsync(current, keys).ConfigureAwait(false);
                 File.Delete(options.MarkerPath);
                 return 0;
             }

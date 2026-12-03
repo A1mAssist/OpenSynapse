@@ -91,6 +91,29 @@ public sealed partial class SurfaceCalibrationViewModel
     public Task RestoreDefaultsAsync(CancellationToken cancellationToken = default) => !CanRestoreDefaults ? Task.CompletedTask :
         RunAsync(token => ApplyAndSaveAsync(_defaults!, null, token), cancellationToken);
 
+    public Task DeleteSurfaceAsync(CancellationToken cancellationToken = default)
+    {
+        if (!CanDeleteSurface || _selectedSurfaceId is not { } surfaceId) return Task.CompletedTask;
+        return RunAsync(async token =>
+        {
+            using var operation = await RazerSurfaceCalibrationOperations.AcquireAsync(_identity, token).ConfigureAwait(true);
+            try
+            {
+                _savedRecord = await Task.Run(() => _store.DeleteSurface(_identity, surfaceId), token).ConfigureAwait(true);
+                _selectedSurfaceId = null;
+                SurfaceName = string.Empty;
+                UpdateSavedSurfaces();
+                _status = AppStrings.Text("SurfaceCalibrationSurfaceDeleted");
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+            catch (Exception exception)
+            {
+                _log?.Invoke($"surface-calibration pid={_identity.ProductId:X4} delete failed: {exception}");
+                _status = AppStrings.Text("SurfaceCalibrationDeleteFailed");
+            }
+        }, cancellationToken);
+    }
+
     private async Task ApplyAndSaveAsync(RazerSurfaceCalibrationConfiguration candidate, string? surfaceId, CancellationToken token)
     {
         var operation = await RazerSurfaceCalibrationOperations.AcquireAsync(_identity, token).ConfigureAwait(true);
@@ -256,6 +279,10 @@ public sealed partial class SurfaceCalibrationViewModel
         finally { _isBusy = false; Changed(); }
     }
 
-    private static string AppliedMessage(RazerSurfaceCalibrationReadback readback) => AppStrings.Text(
-        readback == RazerSurfaceCalibrationReadback.Consistent ? "SurfaceCalibrationApplied" : "SurfaceCalibrationReadbackUnavailable");
+    private static string AppliedMessage(RazerSurfaceCalibrationReadback readback) => AppStrings.Text(readback switch
+    {
+        RazerSurfaceCalibrationReadback.Consistent => "SurfaceCalibrationApplied",
+        RazerSurfaceCalibrationReadback.SampledLodNotEchoed => "SurfaceCalibrationAppliedSavedLod",
+        _ => "SurfaceCalibrationReadbackUnavailable",
+    });
 }

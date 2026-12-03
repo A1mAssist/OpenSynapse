@@ -12,13 +12,12 @@ public partial class App
             var levels = _behaviorSettings.LowBatteryNotifiedLevels;
             var previous = levels.GetValueOrDefault(reading.DeviceId);
             var threshold = _lowBatteryNotifications.Observe(reading,
-                _behaviorSettings.LowBatteryNotificationsEnabled && _appNotificationsRegistered, out var changed);
+                _behaviorSettings.LowBatteryNotificationsEnabled, out var changed);
             if (!changed) return;
             if (threshold is not null && !ShowNotification(
                 AppStrings.Text("PeripheralLowBatteryTitle"),
                 AppStrings.FormatText("PeripheralLowBatteryBody", reading.DeviceName, reading.Percent),
-                "battery-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
-                    System.Text.Encoding.UTF8.GetBytes(reading.DeviceId)))[..16]))
+                "battery-" + reading.DeviceId))
             {
                 if (previous == 0) levels.Remove(reading.DeviceId);
                 else levels[reading.DeviceId] = previous;

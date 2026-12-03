@@ -18,6 +18,13 @@ public static class RazerMappingDefaults
     {
         if (mode > 1 || buttonId == 0) return null;
         productId = RazerProductAliases.Canonical(productId);
+        if (RazerLegacyMouseMappingCatalog.Find(productId) is not null)
+        {
+            var protocol = RazerLegacyMouseMappingProtocol.ForProduct(productId);
+            if (mode != 0 || !protocol.ButtonIds.Contains(buttonId)) return null;
+            var native = protocol.DefaultAssignment(buttonId);
+            return protocol.IsSupportedAction(native.FunctionId, native.Data) ? native : null;
+        }
         if (RazerKeypadInputCatalog.UsesHostMapping(productId))
             return RazerKeypadInputCatalog.GetButtonIds(productId).Contains(buttonId)
                 ? RazerKeypadInputCatalog.GetDefaultAssignment(buttonId, mode, productId) : null;

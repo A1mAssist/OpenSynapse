@@ -14,11 +14,16 @@ public sealed record BladeRecoveryMarker(
     string Hooks = "",
     string MouseHooks = "",
     bool RestoreDeviceMode = true,
-    ulong LegacyKeypadIdentity = 0);
+    ulong LegacyKeypadIdentity = 0,
+    string LegacyMouseMappings = "",
+    string LegacyMouseOwnedMappings = "",
+    string LegacyMouseHardwareMappings = "");
 
 public static class BladeRecoveryProtocol
 {
-    public const int CurrentMarkerVersion = 5;
+    public const int CurrentMarkerVersion = 7;
+    private const int LegacyMouseMarkerVersion = 6;
+    private const int LegacyKeypadMarkerVersion = 5;
     private const int MouseMarkerVersion = 4;
     private const int HookMarkerVersion = 3;
     private const int LegacyMarkerVersion = 2;
@@ -47,7 +52,7 @@ public static class BladeRecoveryProtocol
 
             if (!root.TryGetProperty("version", out var versionElement) ||
                 !versionElement.TryGetInt32(out var version) ||
-                version is not (LegacyMarkerVersion or HookMarkerVersion or MouseMarkerVersion or CurrentMarkerVersion))
+                version is not (LegacyMarkerVersion or HookMarkerVersion or MouseMarkerVersion or LegacyKeypadMarkerVersion or LegacyMouseMarkerVersion or CurrentMarkerVersion))
             {
                 throw new ArgumentException("Unsupported recovery marker version.", nameof(json));
             }
@@ -60,7 +65,13 @@ public static class BladeRecoveryProtocol
                 expected.Add("mouseHooks");
                 expected.Add("restoreDeviceMode");
             }
-            if (version >= CurrentMarkerVersion) expected.Add("legacyKeypadIdentity");
+            if (version >= LegacyKeypadMarkerVersion) expected.Add("legacyKeypadIdentity");
+            if (version >= LegacyMouseMarkerVersion)
+            {
+                expected.Add("legacyMouseMappings");
+                expected.Add("legacyMouseOwnedMappings");
+            }
+            if (version >= CurrentMarkerVersion) expected.Add("legacyMouseHardwareMappings");
             foreach (var property in root.EnumerateObject())
             {
                 if (!expected.Remove(property.Name))
@@ -85,8 +96,14 @@ public static class BladeRecoveryProtocol
             var devicePath = root.GetProperty("devicePath").GetString();
             ValidateBladeDevicePath(devicePath);
             var filterDevicePath = root.GetProperty("filterDevicePath").GetString();
-            var legacyKeypadIdentity = version >= CurrentMarkerVersion
+            var legacyKeypadIdentity = version >= LegacyKeypadMarkerVersion
                 ? root.GetProperty("legacyKeypadIdentity").GetUInt64() : 0;
+            var legacyMouseMappings = version >= LegacyMouseMarkerVersion
+                ? root.GetProperty("legacyMouseMappings").GetString() ?? string.Empty : string.Empty;
+            var legacyMouseOwnedMappings = version >= LegacyMouseMarkerVersion
+                ? root.GetProperty("legacyMouseOwnedMappings").GetString() ?? string.Empty : string.Empty;
+            var legacyMouseHardwareMappings = version >= CurrentMarkerVersion
+                ? root.GetProperty("legacyMouseHardwareMappings").GetString() ?? string.Empty : string.Empty;
             var timestampText = root.GetProperty("startedAtUtc").GetString();
             if (!DateTimeOffset.TryParse(
                     timestampText,
@@ -99,7 +116,8 @@ public static class BladeRecoveryProtocol
             }
 
             var marker = new BladeRecoveryMarker(version, ownerPid, devicePath!, filterDevicePath!, startedAtUtc,
-                hooks, mouseHooks, restoreDeviceMode, legacyKeypadIdentity);
+                hooks, mouseHooks, restoreDeviceMode, legacyKeypadIdentity, legacyMouseMappings, legacyMouseOwnedMappings,
+                legacyMouseHardwareMappings);
             ValidateMarker(marker);
             return marker;
         }
@@ -139,7 +157,7 @@ public static class BladeRecoveryProtocol
                 hooks = marker.Hooks,
             });
         }
-        if (marker.Version < CurrentMarkerVersion) return JsonSerializer.Serialize(new
+        if (marker.Version < LegacyKeypadMarkerVersion) return JsonSerializer.Serialize(new
         {
             version = marker.Version,
             ownerPid = marker.OwnerPid,
@@ -150,19 +168,30 @@ public static class BladeRecoveryProtocol
             mouseHooks = marker.MouseHooks,
             restoreDeviceMode = marker.RestoreDeviceMode,
         });
-        return JsonSerializer.Serialize(new
+        var fields = new Dictionary<string, object>
         {
-            version = marker.Version,
-            ownerPid = marker.OwnerPid,
-            devicePath = marker.DevicePath,
-            filterDevicePath = marker.FilterDevicePath,
-            startedAtUtc = marker.StartedAtUtc.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture),
-            hooks = marker.Hooks,
-            mouseHooks = marker.MouseHooks,
-            restoreDeviceMode = marker.RestoreDeviceMode,
-            legacyKeypadIdentity = marker.LegacyKeypadIdentity,
-        });
+            ["version"] = marker.Version,
+            ["ownerPid"] = marker.OwnerPid,
+            ["devicePath"] = marker.DevicePath,
+            ["filterDevicePath"] = marker.FilterDevicePath,
+            ["startedAtUtc"] = marker.StartedAtUtc.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture),
+            ["hooks"] = marker.Hooks,
+            ["mouseHooks"] = marker.MouseHooks,
+            ["restoreDeviceMode"] = marker.RestoreDeviceMode,
+            ["legacyKeypadIdentity"] = marker.LegacyKeypadIdentity,
+        };
+        if (marker.Version >= LegacyMouseMarkerVersion)
+        {
+            fields["legacyMouseMappings"] = marker.LegacyMouseMappings;
+            fields["legacyMouseOwnedMappings"] = marker.LegacyMouseOwnedMappings;
+        }
+        if (marker.Version >= CurrentMarkerVersion) fields["legacyMouseHardwareMappings"] = marker.LegacyMouseHardwareMappings;
+        return JsonSerializer.Serialize(fields);
     }
+
+    public static bool IsSameSession(BladeRecoveryMarker expected, BladeRecoveryMarker current) =>
+        expected == current || expected.LegacyMouseMappings.Length != 0 &&
+        (expected with { LegacyMouseOwnedMappings = current.LegacyMouseOwnedMappings }) == current;
 
     public static string FormatMouseHooks(IReadOnlyList<uint> hooks)
     {
@@ -239,10 +268,17 @@ public static class BladeRecoveryProtocol
         return ParseMarker(await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false));
     }
 
-    public static async Task WriteMarkerAtomicAsync(
+    public static Task WriteMarkerAtomicAsync(
         string path,
         BladeRecoveryMarker marker,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        WriteMarkerAtomicCoreAsync(path, marker, false, cancellationToken);
+
+    internal static Task ReplaceMarkerAtomicAsync(string path, BladeRecoveryMarker marker,
+        CancellationToken cancellationToken) => WriteMarkerAtomicCoreAsync(path, marker, true, cancellationToken);
+
+    private static async Task WriteMarkerAtomicCoreAsync(string path, BladeRecoveryMarker marker,
+        bool overwrite, CancellationToken cancellationToken)
     {
         ValidateMarker(marker);
         var fullPath = Path.GetFullPath(path);
@@ -261,10 +297,8 @@ public static class BladeRecoveryProtocol
                 await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
                 stream.Flush(flushToDisk: true);
             }
-            // A recovery marker is an ownership claim, not replaceable state. The
-            // create-only move closes the race between stale-marker cleanup and a
-            // second process claiming the same device.
-            File.Move(temporary, fullPath);
+            // Ownership creation is exclusive; only an owner checked under the marker gate may update its journal.
+            File.Move(temporary, fullPath, overwrite);
         }
         finally
         {
@@ -318,7 +352,7 @@ public static class BladeRecoveryProtocol
     private static void ValidateMarker(BladeRecoveryMarker marker)
     {
         ArgumentNullException.ThrowIfNull(marker);
-        if (marker.Version is not (LegacyMarkerVersion or HookMarkerVersion or MouseMarkerVersion or CurrentMarkerVersion) ||
+        if (marker.Version is not (LegacyMarkerVersion or HookMarkerVersion or MouseMarkerVersion or LegacyKeypadMarkerVersion or LegacyMouseMarkerVersion or CurrentMarkerVersion) ||
             marker.OwnerPid <= 0 || marker.StartedAtUtc.Offset != TimeSpan.Zero)
             throw new ArgumentException("Recovery marker values are invalid.", nameof(marker));
         if (marker.Version >= HookMarkerVersion && marker.Hooks.Length != 0)
@@ -326,18 +360,45 @@ public static class BladeRecoveryProtocol
         else if (marker.Hooks.Length != 0)
             throw new ArgumentException("Legacy recovery markers cannot carry hooks.", nameof(marker));
         ParseMouseHooks(marker.MouseHooks);
-        if (marker.Version >= HookMarkerVersion && marker.Hooks.Length == 0 &&
+        if (marker.Version >= HookMarkerVersion && marker.Hooks.Length == 0 && marker.LegacyMouseMappings.Length == 0 &&
             (marker.MouseHooks.Length == 0 || marker.RestoreDeviceMode))
             throw new ArgumentException("Empty keyboard hooks require a mouse-only recovery session.", nameof(marker));
         if (marker.Version < MouseMarkerVersion &&
             (marker.MouseHooks.Length != 0 || !marker.RestoreDeviceMode))
             throw new ArgumentException("Legacy recovery markers cannot carry mouse or mode options.", nameof(marker));
         ValidateBladeDevicePath(marker.DevicePath);
+        if (marker.LegacyMouseOwnedMappings.Length != 0 && marker.LegacyMouseMappings.Length == 0)
+            throw new ArgumentException("Legacy mouse ownership requires an original mapping snapshot.", nameof(marker));
+        if (marker.LegacyMouseHardwareMappings.Length != 0 &&
+            (marker.Version < CurrentMarkerVersion || marker.LegacyMouseMappings.Length == 0))
+            throw new ArgumentException("Hardware recovery requires a current legacy mouse snapshot.", nameof(marker));
+        if (marker.LegacyMouseMappings.Length != 0)
+        {
+            if (marker.Version < LegacyMouseMarkerVersion || marker.LegacyKeypadIdentity == 0 ||
+                marker.RestoreDeviceMode || marker.Hooks.Length != 0 || marker.MouseHooks.Length != 0 ||
+                !TryGetProductId(marker.DevicePath, BladeDevicePathPrefix, out var mousePid) ||
+                RazerLegacyMouseMappingCatalog.Find(mousePid) is null ||
+                !StringComparer.OrdinalIgnoreCase.Equals(marker.FilterDevicePath,
+                    new RazerLegacyKeypadIdentity(marker.LegacyKeypadIdentity, mousePid).Path))
+                throw new ArgumentException("Recovery marker legacy mouse identity is invalid.", nameof(marker));
+            var protocol = RazerLegacyMouseMappingProtocol.ForProduct(mousePid);
+            _ = protocol.DecodeSnapshot(marker.LegacyMouseMappings);
+            _ = protocol.DecodeOwnedMappings(marker.LegacyMouseOwnedMappings);
+            if (marker.LegacyMouseHardwareMappings.Length != 0)
+            {
+                var hardware = RazerLegacyMouseHardwareProtocol.DecodeSnapshot(marker.LegacyMouseHardwareMappings);
+                if (hardware.ProductId != mousePid || !RazerLegacyMouseHardwareProtocol.IsOrochi(mousePid))
+                    throw new ArgumentException("Hardware recovery snapshot belongs to a different mouse.", nameof(marker));
+            }
+            else if (marker.Version >= CurrentMarkerVersion && RazerLegacyMouseHardwareProtocol.IsOrochi(mousePid))
+                throw new ArgumentException("Orochi recovery requires its original firmware mappings.", nameof(marker));
+            return;
+        }
         if (marker.LegacyKeypadIdentity == 0)
             ValidateFilterDevicePath(marker.FilterDevicePath);
         else
         {
-            if (marker.Version < CurrentMarkerVersion || marker.RestoreDeviceMode ||
+            if (marker.Version < LegacyKeypadMarkerVersion || marker.RestoreDeviceMode ||
                 !TryGetProductId(marker.DevicePath, BladeDevicePathPrefix, out var productId) ||
                 !RazerKeypadInputCatalog.IsLegacy(productId) ||
                 (productId != 0x0111 && marker.MouseHooks.Length != 0) ||

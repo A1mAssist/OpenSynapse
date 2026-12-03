@@ -1358,11 +1358,15 @@
   <data name="UpdateRestartBody" xml:space="preserve"><value>La version {0} est prête. Redémarrer OpenSynapse pour terminer l’installation ?</value></data>
   <data name="UpdateRestartNow" xml:space="preserve"><value>Redémarrer maintenant</value></data>
   <data name="UpdateRestartLater" xml:space="preserve"><value>Plus tard</value></data>
-  <data name="ModeNotificationTitle.Text" xml:space="preserve"><value>Notifications de changement de mode</value></data>
-  <data name="ModeNotificationDescription.Text" xml:space="preserve"><value>Envoyez une notification Windows après un changement réussi du mode de performances ou du mode jeu.</value></data>
-  <data name="ModeNotificationToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Notifications de changement de mode</value></data>
+  <data name="ModeNotificationTitle.Text" xml:space="preserve"><value>Alertes de changement de profil ou de mode</value></data>
+  <data name="ModeNotificationDescription.Text" xml:space="preserve"><value>Afficher un message en bas à droite de l’écran lors d’un changement de profil, de mode de performances ou d’un autre mode.</value></data>
+  <data name="ModeNotificationToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Alertes de changement de profil ou de mode</value></data>
+  <data name="OsdProfileSwitchedTitle" xml:space="preserve"><value>Profil changé</value></data>
+  <data name="OsdProfileSwitchFailedTitle" xml:space="preserve"><value>Profil non entièrement appliqué</value></data>
+  <data name="OsdProfileSwitchedBody" xml:space="preserve"><value>Profil actuel : {0}</value></data>
+  <data name="OsdProfileSwitchFailedBody" xml:space="preserve"><value>{0} : {1}</value></data>
   <data name="MacroPlaybackNotificationTitle.Text" xml:space="preserve"><value>Notifications de macro continue</value></data>
-  <data name="MacroPlaybackNotificationDescription.Text" xml:space="preserve"><value>Affichez une notification Windows au démarrage d’une macro continue, y compris la touche qui l’arrête.</value></data>
+  <data name="MacroPlaybackNotificationDescription.Text" xml:space="preserve"><value>Afficher un message en bas à droite de l’écran au démarrage d’une macro continue, avec la touche permettant de l’arrêter.</value></data>
   <data name="MacroPlaybackNotificationToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Notifications de macro continue</value></data>
   <data name="StartupToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Lancer avec Windows</value></data>
   <data name="SilentStartupToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Démarrage silencieux</value></data>
@@ -1840,7 +1844,7 @@
     <value>Autres appareils</value>
   </data>
   <data name="LowBatteryNotificationTitle.Text" xml:space="preserve"><value>Notifications de batterie faible des périphériques</value></data>
-  <data name="LowBatteryNotificationDescription.Text" xml:space="preserve"><value>Notifier à 20 % et 10 % lorsque de nouvelles lectures de batterie des périphériques arrivent.</value></data>
+  <data name="LowBatteryNotificationDescription.Text" xml:space="preserve"><value>Afficher un message en bas à droite de l’écran lorsqu’un nouveau relevé indique que la batterie d’un périphérique descend à 20 % ou 10 %.</value></data>
   <data name="LowBatteryNotificationToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Notifications de batterie faible des périphériques</value></data>
   <data name="TrayBatteryTitle.Text" xml:space="preserve"><value>Batterie des périphériques dans le menu de notification</value></data>
   <data name="TrayBatteryDescription.Text" xml:space="preserve"><value>Affichez le pourcentage de batterie des souris et claviers connectés dans le menu de la zone de notification.</value></data>
@@ -4887,6 +4891,10 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="SurfaceCalibrationApplying" xml:space="preserve"><value>Applying calibration…</value></data>
   <data name="SurfaceCalibrationApplied" xml:space="preserve"><value>Applied, verified against the mouse, and saved.</value></data>
   <data name="SurfaceCalibrationReadbackUnavailable" xml:space="preserve"><value>Applied and saved. The mouse could not confirm all settings on readback.</value></data>
+  <data name="SurfaceCalibrationAppliedSavedLod" xml:space="preserve"><value>Appliqué et enregistré. Cette souris ne renvoie pas la distance de soulèvement mesurée ; la valeur enregistrée est affichée.</value></data>
+  <data name="SurfaceCalibrationDelete.Content" xml:space="preserve"><value>Supprimer la surface</value></data>
+  <data name="SurfaceCalibrationSurfaceDeleted" xml:space="preserve"><value>Surface personnalisée supprimée. Le calibrage actuel de la souris est conservé.</value></data>
+  <data name="SurfaceCalibrationDeleteFailed" xml:space="preserve"><value>Impossible de supprimer la surface personnalisée. L'enregistrement d'origine a été conservé.</value></data>
   <data name="SurfaceCalibrationSavedLodShown" xml:space="preserve"><value>La distance de soulèvement affichée est celle enregistrée. La souris ne communique pas sa valeur actuelle.</value></data>
   <data name="SurfaceCalibrationMismatch" xml:space="preserve"><value>The mouse readback does not match the requested settings. The previous saved record was kept.</value></data>
   <data name="SurfaceCalibrationAppliedUnsaved" xml:space="preserve"><value>Applied to the mouse, but not saved. Retry saving before changing settings.</value></data>
@@ -5194,6 +5202,60 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="PerformanceOverlayMetricCpuFan" xml:space="preserve"><value>Ventil. CPU</value></data>
   <data name="PerformanceOverlayMetricGpuFan" xml:space="preserve"><value>Ventil. GPU</value></data>
   <data name="PerformanceOverlayMetricMemoryClock" xml:space="preserve"><value>Fréq. mémoire</value></data>
+  <data name="NotificationOsdSettings.Header" xml:space="preserve"><value>Notifications à l’écran (OSD)</value></data>
+  <data name="NotificationOsdCompactTitle.Text" xml:space="preserve"><value>Cartes compactes</value></data>
+  <data name="NotificationOsdCompactDescription.Text" xml:space="preserve"><value>Réduit la largeur et les marges tout en gardant le texte lisible.</value></data>
+  <data name="NotificationOsdCompactToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Cartes de notification compactes</value></data>
+  <data name="NotificationOsdDuration.Header" xml:space="preserve"><value>Durée d’affichage</value></data>
+  <data name="NotificationOsdDurationAutomatic" xml:space="preserve"><value>Automatique (2 / 4 secondes)</value></data>
+  <data name="NotificationOsdDurationSeconds" xml:space="preserve"><value>{0} secondes</value></data>
+  <data name="NotificationOsdPreview.Content" xml:space="preserve"><value>Aperçu</value></data>
+  <data name="NotificationOsdPreviewTitle" xml:space="preserve"><value>Aperçu des notifications</value></data>
+  <data name="NotificationOsdPreviewBody" xml:space="preserve"><value>Les notifications utiliseront cette taille et cette durée d’affichage.</value></data>
+  <data name="RazerMappingGroupDedicatedKey" xml:space="preserve"><value>Touche dédiée Razer</value></data>
+  <data name="RazerMappingDedicatedMacroKeys" xml:space="preserve"><value>Touche macro dédiée Razer</value></data>
+  <data name="RazerMappingDedicatedKeyHint" xml:space="preserve"><value>Les touches dédiées Razer envoient des actions propres au périphérique. Pour lire une macro enregistrée, choisissez le type d’action Macro.</value></data>
+  <data name="RazerMappingCreateMacroHint" xml:space="preserve"><value>Créez et enregistrez une macro sur la page Macros, puis sélectionnez-la ici.</value></data>
+  <data name="RazerMappingSoftwareDeviceScopedHint" xml:space="preserve"><value>Les touches latérales Naga utilisent un mappage logiciel propre au périphérique. OpenSynapse doit rester ouvert ; le clavier physique n’est pas affecté.</value></data>
+  <data name="RazerMappingSoftwareConnectionUnavailable" xml:space="preserve"><value>Cette connexion ne prend pas en charge les entrées logicielles par périphérique. Utilisez un récepteur USB compatible. Les mappages existants sont conservés.</value></data>
+  <data name="RazerMappingSoftwareRuntimeUnavailable" xml:space="preserve"><value>Le moteur de mappage par périphérique n’est pas prêt. Vos modifications sont conservées. Reconnectez la souris ou redémarrez OpenSynapse avant d’appliquer.</value></data>
+  <data name="RazerMappingSoftwareRecoveryUnavailable" xml:space="preserve"><value>OpenSynapse.RecoveryHost.exe est absent. Réparez l’installation avant d’appliquer. Vos modifications sont conservées.</value></data>
+  <data name="RazerMappingSoftwareFilterUnavailable" xml:space="preserve"><value>Aucun point de terminaison de filtre RZCONTROL ne correspond à cette souris. Installez son pilote de filtre Razer, reconnectez-la, puis appliquez à nouveau.</value></data>
+  <data name="RazerMappingSoftwareInstanceUnavailable" xml:space="preserve"><value>Le mappage logiciel nécessite une souris connectée identifiée sans ambiguïté. Reconnectez le périphérique souhaité. Vos modifications sont conservées.</value></data>
+  <data name="RazerMappingDeviceView.Header" xml:space="preserve"><value>Vue du périphérique</value></data>
+  <data name="RazerMappingViewTop" xml:space="preserve"><value>Vue de dessus</value></data>
+  <data name="RazerMappingViewSide12" xml:space="preserve"><value>Panneau latéral à 12 boutons</value></data>
+  <data name="RazerMappingViewSide2" xml:space="preserve"><value>Panneau latéral à 2 boutons</value></data>
+  <data name="RazerMappingViewSide6" xml:space="preserve"><value>Panneau latéral à 6 boutons</value></data>
+  <data name="RazerMappingViewSide7" xml:space="preserve"><value>Panneau latéral à 7 boutons</value></data>
+  <data name="RazerMappingAllButtons.Header" xml:space="preserve"><value>Tous les boutons</value></data>
+  <data name="RazerMappingSchematicHint.Text" xml:space="preserve"><value>Visuel produit Razer · sélectionnez un bouton à modifier</value></data>
+  <data name="LaylaDiagramTopButton" xml:space="preserve"><value>Bouton supérieur</value></data>
+  <data name="LaylaDiagramDial" xml:space="preserve"><value>Molette</value></data>
+  <data name="LaylaDiagramSourceButton" xml:space="preserve"><value>Bouton de source</value></data>
+  <data name="LaylaDiagramHelp" xml:space="preserve"><value>Sélectionnez une commande ou un geste pour modifier son affectation. Les modifications prennent effet après enregistrement.</value></data>
+  <data name="LaylaAllGestures" xml:space="preserve"><value>Tous les gestes</value></data>
+  <data name="LaylaMappingEditor" xml:space="preserve"><value>Geste sélectionné</value></data>
+  <data name="LaylaMappingFunction" xml:space="preserve"><value>Fonction affectée</value></data>
+  <data name="GamepadRemapSelectionHint" xml:space="preserve"><value>Sélectionnez une touche sur le clavier ou dans la liste. Utilisez Appliquer pour enregistrer les affectations de la manette.</value></data>
+  <data name="GamepadRemapSelectedKey" xml:space="preserve"><value>Affectation de manette pour {0}</value></data>
+  <data name="GamepadRemapUnsupportedKey" xml:space="preserve"><value>{0} ne prend pas en charge l’affectation de manette.</value></data>
+  <data name="GamepadRemapAllMappings" xml:space="preserve"><value>Toutes les affectations</value></data>
+  <data name="GamepadRemapLeftStickUp" xml:space="preserve"><value>Stick gauche vers le haut</value></data>
+  <data name="GamepadRemapLeftStickDown" xml:space="preserve"><value>Stick gauche vers le bas</value></data>
+  <data name="GamepadRemapLeftStickLeft" xml:space="preserve"><value>Stick gauche vers la gauche</value></data>
+  <data name="GamepadRemapLeftStickRight" xml:space="preserve"><value>Stick gauche vers la droite</value></data>
+  <data name="RazerGamepadDiagramSchematic" xml:space="preserve"><value>Visuel produit Razer · sélectionnez une entrée à modifier</value></data>
+  <data name="RazerGamepadDiagramList" xml:space="preserve"><value>Toutes les entrées</value></data>
+  <data name="RazerGamepadDiagramUnavailable" xml:space="preserve"><value>Aucun visuel produit disponible pour ce modèle. Sélectionnez une entrée dans la liste pour la modifier.</value></data>
+  <data name="RazerGamepadDiagramSelect" xml:space="preserve"><value>Entrée sélectionnée</value></data>
+  <data name="RazerGamepadDiagramCurrent" xml:space="preserve"><value>Affectations actuelles</value></data>
+  <data name="RazerGamepadDiagramFront" xml:space="preserve"><value>Vue avant</value></data>
+  <data name="RazerGamepadDiagramRear" xml:space="preserve"><value>Vue arrière</value></data>
+  <data name="RazerGamepadDiagramTop" xml:space="preserve"><value>Vue de dessus</value></data>
+  <data name="RazerGamepadDiagramCreate" xml:space="preserve"><value>Création</value></data>
+  <data name="RazerGamepadDiagramOptions" xml:space="preserve"><value>Options</value></data>
+  <data name="RazerGamepadDiagramTouchpad" xml:space="preserve"><value>Pavé tactile</value></data>
   <data name="GpuRecoveryTitle" xml:space="preserve"><value>Récupération GPU d’urgence</value></data>
   <data name="GpuRecoveryExpander.Header" xml:space="preserve"><value>Récupération GPU d’urgence</value></data>
   <data name="GpuRecoveryDescription.Text" xml:space="preserve"><value>Redémarre manuellement le GPU NVIDIA si un écran devient noir ou ne se met plus à jour. Le mode graphique reste inchangé.</value></data>
@@ -5218,23 +5280,8 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="GpuRecoveryRestartRequired" xml:space="preserve"><value>Windows doit redémarrer pour terminer la récupération du GPU.</value></data>
   <data name="GpuRecoveryCancelled" xml:space="preserve"><value>Récupération du GPU annulée.</value></data>
   <data name="GpuRecoveryFailed" xml:space="preserve"><value>Échec de la récupération du GPU : {0}</value></data>
-  <data name="RazerMappingDeviceView.Header" xml:space="preserve"><value>Vue du périphérique</value></data>
-  <data name="RazerMappingViewTop" xml:space="preserve"><value>Vue de dessus</value></data>
-  <data name="RazerMappingViewSide12" xml:space="preserve"><value>Panneau latéral à 12 boutons</value></data>
-  <data name="RazerMappingViewSide2" xml:space="preserve"><value>Panneau latéral à 2 boutons</value></data>
-  <data name="RazerMappingViewSide6" xml:space="preserve"><value>Panneau latéral à 6 boutons</value></data>
-  <data name="RazerMappingViewSide7" xml:space="preserve"><value>Panneau latéral à 7 boutons</value></data>
-  <data name="RazerMappingAllButtons.Header" xml:space="preserve"><value>Tous les boutons</value></data>
-  <data name="RazerMappingSchematicHint.Text" xml:space="preserve"><value>Visuel produit Razer · sélectionnez un bouton à modifier</value></data>
-  <data name="RazerGamepadDiagramSchematic" xml:space="preserve"><value>Visuel produit Razer · sélectionnez une entrée à modifier</value></data>
-  <data name="RazerGamepadDiagramList" xml:space="preserve"><value>Toutes les entrées</value></data>
-  <data name="RazerGamepadDiagramUnavailable" xml:space="preserve"><value>Aucun visuel produit disponible pour ce modèle. Sélectionnez une entrée dans la liste pour la modifier.</value></data>
-  <data name="RazerGamepadDiagramSelect" xml:space="preserve"><value>Entrée sélectionnée</value></data>
-  <data name="RazerGamepadDiagramCurrent" xml:space="preserve"><value>Affectations actuelles</value></data>
-  <data name="RazerGamepadDiagramFront" xml:space="preserve"><value>Vue avant</value></data>
-  <data name="RazerGamepadDiagramRear" xml:space="preserve"><value>Vue arrière</value></data>
-  <data name="RazerGamepadDiagramTop" xml:space="preserve"><value>Vue de dessus</value></data>
-  <data name="RazerGamepadDiagramCreate" xml:space="preserve"><value>Création</value></data>
-  <data name="RazerGamepadDiagramOptions" xml:space="preserve"><value>Options</value></data>
-  <data name="RazerGamepadDiagramTouchpad" xml:space="preserve"><value>Pavé tactile</value></data>
+  <data name="LegacyMouseMappingHint" xml:space="preserve"><value>{0} utilise des affectations logicielles par appareil via le pilote rzudd de Synapse 2. Seuls les boutons enregistrés sont pris en charge ; gardez OpenSynapse ouvert. Les affectations initiales sont restaurées à la fermeture si elles n’ont pas été modifiées ailleurs. HyperShift et les macros embarquées sont indisponibles.</value></data>
+  <data name="LegacyMouseMappingDpiClutchLimit" xml:space="preserve"><value>Les valeurs d’embrayage DPI de {0} ne peuvent pas dépasser {1} DPI sur chaque axe.</value></data>
+  <data name="LegacyMouseMappingKeepNative" xml:space="preserve"><value>Conserver l’affectation initiale de l’appareil</value></data>
+  <data name="LegacyMouseMappingDefaultsRestored" xml:space="preserve"><value>{0} affectations par défaut restaurées ; affectations initiales conservées pour {1} boutons.</value></data>
 </root>

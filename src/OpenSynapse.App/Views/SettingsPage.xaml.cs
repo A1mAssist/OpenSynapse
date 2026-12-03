@@ -72,6 +72,7 @@ public sealed partial class SettingsPage : UserControl
         ModeNotificationToggle.IsOn = settings.ModeChangeNotificationsEnabled;
         MacroPlaybackNotificationToggle.IsOn = settings.MacroPlaybackNotificationsEnabled;
         LowBatteryNotificationToggle.IsOn = settings.LowBatteryNotificationsEnabled;
+        InitializeNotificationOsdUi();
         TrayBatteryToggle.IsOn = settings.TrayBatteryLevelsEnabled;
         TaskbarStatusToggle.IsOn = settings.TaskbarStatusEnabled;
         TaskbarStatusClickToggle.IsOn = settings.TaskbarStatusClickOpensApp;
@@ -227,6 +228,10 @@ public sealed partial class SettingsPage : UserControl
             SelectLanguage(language);
             RestoreComboBoxSelections(comboSelections);
             RefreshTaskbarAppearanceUi();
+            var behaviorReady = _behaviorUiReady;
+            _behaviorUiReady = false;
+            InitializeNotificationOsdUi();
+            _behaviorUiReady = behaviorReady;
             _languageSelectionReady = true;
         }
         catch (Exception exception)

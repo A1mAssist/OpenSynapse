@@ -12,8 +12,8 @@ public sealed partial class MacroWorkspace
         SystemMacroCatalog.Bindings(_getActiveProfile().SystemMacros);
 
     /// <summary>
-    /// Binds a private Razer key through the device workspace, which owns the
-    /// assignment backup and the Off write. Null keeps the local trigger path.
+    /// Binds device-owned inputs through the device workspace, which validates
+    /// input readiness and owns assignment backup, writes and rollback.
     /// </summary>
     public Func<string, MacroInput, MacroTriggerMode, MacroPlaybackMode, int, bool,
         MacroSoftwareBinding?, CancellationToken, Task<string?>>? SoftwareTriggerBinder { get; set; }

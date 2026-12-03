@@ -4,6 +4,13 @@ namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class MainViewModel
 {
+    private void OnRazerWirelessConnectionChanged()
+    {
+        if (Volatile.Read(ref _disposed) != 0) return;
+        RazerHid.InvalidateUnresolvedEndpointCache();
+        Refresh.RequestDeviceRefresh("wireless-change");
+    }
+
     private void OnGipHeadsetsChanged()
     {
         if (Volatile.Read(ref _disposed) == 0) Refresh.RequestDeviceRefresh("gip-headset-change");
@@ -64,6 +71,7 @@ public sealed partial class MainViewModel
         }
 
         WindowsGipHeadsetDiscovery.DevicesChanged -= OnGipHeadsetsChanged;
+        Macros.WirelessConnectionChanged -= OnRazerWirelessConnectionChanged;
         BeginStopLayla();
         Macros.MacrosChanged -= OnLaylaMacrosChanged;
         await FullscreenPolling.StopAndRestoreAsync().ConfigureAwait(true);

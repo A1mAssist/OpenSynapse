@@ -91,6 +91,21 @@
                     </StackPanel>
                     <ToggleSwitch local:Localized.Uid="LowBatteryNotificationToggle" x:Name="LowBatteryNotificationToggle" Grid.Column="1" Toggled="LowBatteryNotificationToggled" OnContent="" OffContent="" MinWidth="44" VerticalAlignment="Center" />
                   </Grid>
+                  <Expander local:Localized.Uid="NotificationOsdSettings" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.AutomationId="NotificationOsdSettings">
+                    <StackPanel Spacing="14">
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                        <StackPanel Spacing="4">
+                          <TextBlock local:Localized.Uid="NotificationOsdCompactTitle" FontWeight="SemiBold" />
+                          <TextBlock local:Localized.Uid="NotificationOsdCompactDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <ToggleSwitch x:Name="NotificationOsdCompactToggle" local:Localized.Uid="NotificationOsdCompactToggle" Grid.Column="1" Toggled="NotificationOsdSettingChanged" OnContent="" OffContent="" MinWidth="44" VerticalAlignment="Center" AutomationProperties.AutomationId="NotificationOsdCompactToggle" />
+                      </Grid>
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                        <ComboBox x:Name="NotificationOsdDurationPicker" local:Localized.Uid="NotificationOsdDuration" SelectionChanged="NotificationOsdSettingChanged" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="NotificationOsdDurationPicker" />
+                        <Button local:Localized.Uid="NotificationOsdPreview" Grid.Column="1" Click="NotificationOsdPreviewClick" Style="{StaticResource SecondaryButtonStyle}" VerticalAlignment="Bottom" AutomationProperties.AutomationId="NotificationOsdPreviewButton" />
+                      </Grid>
+                    </StackPanel>
+                  </Expander>
                   </StackPanel>
                 </Border>
                 <Border Style="{StaticResource CardStyle}" Padding="16" Tag="SettingsGroupDisplay">

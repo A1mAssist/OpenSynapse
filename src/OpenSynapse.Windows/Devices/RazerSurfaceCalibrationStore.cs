@@ -126,6 +126,29 @@ public sealed class RazerSurfaceCalibrationStore
         }
     }
 
+    public RazerSurfaceCalibrationRecord? DeleteSurface(RazerSurfaceCalibrationIdentity identity, string surfaceId)
+    {
+        ValidateIdentity(identity);
+        ArgumentException.ThrowIfNullOrWhiteSpace(surfaceId);
+        lock (Gate)
+        {
+            var records = Read();
+            var index = records.FindIndex(record => SameDevice(record.Identity, identity));
+            if (index < 0) return null;
+            var previous = records[index];
+            if (!previous.CustomSurfaces.Any(surface => surface.Id == surfaceId)) return previous;
+            var updated = previous with
+            {
+                CustomSurfaces = previous.CustomSurfaces.Where(surface => surface.Id != surfaceId).ToArray(),
+                SelectedSurfaceId = previous.SelectedSurfaceId == surfaceId ? null : previous.SelectedSurfaceId,
+            };
+            // Deleting a library entry must preserve the active calibration and its recovery snapshot.
+            records[index] = updated;
+            Write(records);
+            return updated;
+        }
+    }
+
     /// <summary>
     /// Re-keys a record saved before the Viper joined the shared RazerHid page. The
     /// product and instance are the same; only the physical identity string changed.

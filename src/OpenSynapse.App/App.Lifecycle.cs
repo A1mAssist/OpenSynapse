@@ -1,7 +1,6 @@
 using OpenSynapse.App.ViewModels;
 using OpenSynapse.Windows.Lifecycle;
 using OpenSynapse.Core.Storage;
-using Microsoft.Windows.AppNotifications;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Velopack;
@@ -361,6 +360,7 @@ public partial class App
     private async Task ShutdownApplicationAsync(MainViewModel viewModel)
     {
         Interlocked.Exchange(ref _closing, 1);
+        CloseNotificationOsd();
         Interlocked.Increment(ref _audioMuteGeneration);
         await StopBladeAudioMuteWatchdogAsync().ConfigureAwait(false);
         // A UI exit must not kill the official-DLL broker: the game's SDK session
@@ -378,6 +378,7 @@ public partial class App
             _audioMuteViewModel.Blade.InputProfileChanged -= OnBladeInputProfileChanged;
         _audioMuteViewModel.Telemetry.BatteryObserved -= OnPeripheralBatteryObserved;
             _audioMuteViewModel.Macros.MacroContinuousPlaybackStarted -= OnMacroContinuousPlaybackStarted;
+            _audioMuteViewModel.Profiles.SwitchNotificationRequested -= OnProfileSwitchNotificationRequested;
             _audioMuteViewModel = null;
         }
         if (_razerHidDeviceService is not null)
@@ -421,17 +422,5 @@ public partial class App
         _singleInstanceGuard?.Dispose();
         _singleInstanceGuard = null;
         _razerTransport = null;
-        if (_appNotificationsRegistered)
-        {
-            try
-            {
-                AppNotificationManager.Default.Unregister();
-            }
-            catch (Exception exception)
-            {
-                _diagnosticLog.TryWrite("notifications", $"unregistration failed: {exception}");
-            }
-            _appNotificationsRegistered = false;
-        }
     }
 }

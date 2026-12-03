@@ -14,7 +14,7 @@ public sealed class BladeRecoveryClient : IAsyncDisposable
     private readonly EventWaitHandle _shutdown;
     private readonly BladeRecoverySharedState _state;
     private readonly string _markerPath;
-    private readonly BladeRecoveryMarker _marker;
+    private BladeRecoveryMarker _marker;
     private readonly Task _completion;
     private int _completed;
 
@@ -37,7 +37,10 @@ public sealed class BladeRecoveryClient : IAsyncDisposable
         IReadOnlyList<uint>? mouseHooks = null,
         bool restoreDeviceMode = true,
         ulong legacyKeypadIdentity = 0,
-        Func<CancellationToken, Task>? beforeArming = null)
+        Func<CancellationToken, Task>? beforeArming = null,
+        Func<string>? legacyMouseMappingsFactory = null,
+        string legacyMouseOwnedMappings = "",
+        Func<string>? legacyMouseHardwareMappingsFactory = null)
     {
         if (readyTimeout <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(readyTimeout));
         markerPath = Path.GetFullPath(markerPath);
@@ -62,8 +65,10 @@ public sealed class BladeRecoveryClient : IAsyncDisposable
             marker = new BladeRecoveryMarker(BladeRecoveryProtocol.CurrentMarkerVersion,
                 Environment.ProcessId, featureDevicePath, filterDevicePath, DateTimeOffset.UtcNow,
                 hooks.Count == 0 ? "" : BladeRecoveryProtocol.FormatHooks(hooks),
-                BladeRecoveryProtocol.FormatMouseHooks(mouseHooks ?? []), restoreDeviceMode, legacyKeypadIdentity);
-            if (legacyKeypadIdentity != 0)
+                BladeRecoveryProtocol.FormatMouseHooks(mouseHooks ?? []), restoreDeviceMode, legacyKeypadIdentity,
+                legacyMouseMappingsFactory?.Invoke() ?? string.Empty, legacyMouseOwnedMappings,
+                legacyMouseHardwareMappingsFactory?.Invoke() ?? string.Empty);
+            if (legacyKeypadIdentity != 0 && marker.LegacyMouseMappings.Length == 0)
                 new RazerLegacyKeypadControl(BladeRecoveryProtocol.GetLegacyKeypadIdentity(marker)).RequireAvailable();
             await BladeRecoveryProtocol.WriteMarkerAtomicAsync(markerPath, marker, cancellationToken)
                 .ConfigureAwait(false);
@@ -111,6 +116,26 @@ public sealed class BladeRecoveryClient : IAsyncDisposable
     }
 
     public void UpdateSyntheticKeys(IReadOnlyCollection<BladeRecoverySyntheticKey> keys) => _state.Write(keys);
+
+    internal async Task UpdateLegacyMouseOwnedMappingsAsync(string mappings, CancellationToken cancellationToken)
+    {
+        if (Volatile.Read(ref _completed) != 0) throw new InvalidOperationException("The recovery session is stopping.");
+        _marker = await UpdateLegacyMouseOwnedMappingsAsync(_markerPath, _marker, mappings, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    internal static async Task<BladeRecoveryMarker> UpdateLegacyMouseOwnedMappingsAsync(
+        string path, BladeRecoveryMarker expected, string mappings, CancellationToken cancellationToken = default)
+    {
+        if (expected.LegacyMouseMappings.Length == 0)
+            throw new InvalidOperationException("This recovery session does not own legacy mouse mappings.");
+        await using var gate = await AcquireMarkerGateAsync(path, HostExitTimeout, cancellationToken).ConfigureAwait(false);
+        if (await BladeRecoveryProtocol.ReadMarkerAsync(path, cancellationToken).ConfigureAwait(false) != expected)
+            throw new InvalidOperationException("Recovery marker ownership changed before the mapping update.");
+        var next = expected with { LegacyMouseOwnedMappings = mappings };
+        await BladeRecoveryProtocol.ReplaceMarkerAtomicAsync(path, next, cancellationToken).ConfigureAwait(false);
+        return next;
+    }
 
     public async Task CompleteNormalShutdownAsync(CancellationToken cancellationToken = default)
     {

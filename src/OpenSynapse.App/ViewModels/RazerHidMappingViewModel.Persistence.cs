@@ -43,7 +43,14 @@ public sealed partial class RazerHidMappingViewModel
             {
                 var assignment = await _transport.GetAssignmentAsync(
                     row.ButtonId, Mode, cancellationToken).ConfigureAwait(true);
-                var decoded = RazerKeypadInputCatalog.UsesHostMapping(_productId)
+                // Native rzudd records stay with their original owner; never replay them as host actions.
+                if (UsesLegacyMouseSoftwareMapping &&
+                    assignment.FunctionId == RazerLegacyMouseMappingProtocol.PreservedNativeFunction) continue;
+                if (_catalog is RazerLegacyMouseMappingActionCatalog legacy &&
+                    !legacy.IsSupportedAction(assignment.FunctionId, assignment.Data))
+                    throw new NotSupportedException(AppStrings.Text(
+                        "RazerHidMappingUnsupportedAction"));
+                var decoded = UsesHostMappingTransaction
                     ? RazerHidMappingActions.Decode(assignment.FunctionId, assignment.Data)
                     : _catalog is RazerViperMappingActionCatalog
                     ? null
@@ -67,14 +74,14 @@ public sealed partial class RazerHidMappingViewModel
             {
                 _log?.Invoke(
                     $"mapping button {row.ButtonId} profile snapshot failed: {exception.Message}");
-                if (requireComplete || RazerKeypadInputCatalog.UsesHostMapping(_productId))
+                if (requireComplete || UsesHostMappingTransaction)
                 {
                     throw;
                 }
             }
         }
 
-        if (mappings.Count > 0)
+        if (mappings.Count > 0 || UsesLegacyMouseSoftwareMapping)
         {
             await _mappingProfileSaver!(mappings, cancellationToken).ConfigureAwait(true);
         }

@@ -1358,11 +1358,15 @@
   <data name="UpdateRestartBody" xml:space="preserve"><value>버전 {0}이(가) 준비되었습니다. 설치를 완료하려면 OpenSynapse를 다시 시작하시겠습니까?</value></data>
   <data name="UpdateRestartNow" xml:space="preserve"><value>지금 다시 시작</value></data>
   <data name="UpdateRestartLater" xml:space="preserve"><value>나중에</value></data>
-  <data name="ModeNotificationTitle.Text" xml:space="preserve"><value>모드 변경 알림</value></data>
-  <data name="ModeNotificationDescription.Text" xml:space="preserve"><value>성능 또는 게임 모드 변경이 완료되면 Windows 알림을 보냅니다.</value></data>
-  <data name="ModeNotificationToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>모드 변경 알림</value></data>
+  <data name="ModeNotificationTitle.Text" xml:space="preserve"><value>프로필 및 모드 전환 알림</value></data>
+  <data name="ModeNotificationDescription.Text" xml:space="preserve"><value>프로필, 성능 모드 또는 다른 모드를 전환할 때 화면 오른쪽 아래에 메시지를 표시합니다.</value></data>
+  <data name="ModeNotificationToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>프로필 및 모드 전환 알림</value></data>
+  <data name="OsdProfileSwitchedTitle" xml:space="preserve"><value>프로필 전환됨</value></data>
+  <data name="OsdProfileSwitchFailedTitle" xml:space="preserve"><value>프로필이 완전히 적용되지 않음</value></data>
+  <data name="OsdProfileSwitchedBody" xml:space="preserve"><value>현재 프로필: {0}</value></data>
+  <data name="OsdProfileSwitchFailedBody" xml:space="preserve"><value>{0}: {1}</value></data>
   <data name="MacroPlaybackNotificationTitle.Text" xml:space="preserve"><value>연속 매크로 알림</value></data>
-  <data name="MacroPlaybackNotificationDescription.Text" xml:space="preserve"><value>연속 매크로가 시작되면 중지 키를 포함한 Windows 알림을 표시합니다.</value></data>
+  <data name="MacroPlaybackNotificationDescription.Text" xml:space="preserve"><value>연속 매크로가 시작되면 화면 오른쪽 아래에 중지 키를 포함한 메시지를 표시합니다.</value></data>
   <data name="MacroPlaybackNotificationToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>연속 매크로 알림</value></data>
   <data name="StartupToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Windows 시작 시 실행</value></data>
   <data name="SilentStartupToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>자동 시작 시 숨김</value></data>
@@ -1840,7 +1844,7 @@
     <value>장치 더 보기</value>
   </data>
   <data name="LowBatteryNotificationTitle.Text" xml:space="preserve"><value>주변 장치 배터리 부족 알림</value></data>
-  <data name="LowBatteryNotificationDescription.Text" xml:space="preserve"><value>주변 장치의 새 배터리 잔량이 확인되면 20%와 10%에서 알립니다.</value></data>
+  <data name="LowBatteryNotificationDescription.Text" xml:space="preserve"><value>새로 확인한 주변 장치의 배터리 잔량이 20% 또는 10%로 떨어지면 화면 오른쪽 아래에 메시지를 표시합니다.</value></data>
   <data name="LowBatteryNotificationToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>주변 장치 배터리 부족 알림</value></data>
   <data name="TrayBatteryTitle.Text" xml:space="preserve"><value>트레이 메뉴 주변 장치 배터리</value></data>
   <data name="TrayBatteryDescription.Text" xml:space="preserve"><value>트레이 메뉴에 연결된 마우스와 키보드의 배터리 비율을 표시합니다.</value></data>
@@ -4887,6 +4891,10 @@
   <data name="SurfaceCalibrationApplying" xml:space="preserve"><value>Applying calibration…</value></data>
   <data name="SurfaceCalibrationApplied" xml:space="preserve"><value>Applied, verified against the mouse, and saved.</value></data>
   <data name="SurfaceCalibrationReadbackUnavailable" xml:space="preserve"><value>Applied and saved. The mouse could not confirm all settings on readback.</value></data>
+  <data name="SurfaceCalibrationAppliedSavedLod" xml:space="preserve"><value>적용하고 저장했습니다. 이 마우스는 측정된 리프트오프 거리를 반환하지 않으므로 저장된 값을 표시합니다.</value></data>
+  <data name="SurfaceCalibrationDelete.Content" xml:space="preserve"><value>표면 삭제</value></data>
+  <data name="SurfaceCalibrationSurfaceDeleted" xml:space="preserve"><value>사용자 지정 표면을 삭제했습니다. 마우스의 현재 보정은 유지됩니다.</value></data>
+  <data name="SurfaceCalibrationDeleteFailed" xml:space="preserve"><value>사용자 지정 표면을 삭제할 수 없습니다. 기존 기록은 유지됩니다.</value></data>
   <data name="SurfaceCalibrationSavedLodShown" xml:space="preserve"><value>저장된 리프트오프 거리를 표시합니다. 마우스에서 현재 값을 읽을 수 없습니다.</value></data>
   <data name="SurfaceCalibrationMismatch" xml:space="preserve"><value>The mouse readback does not match the requested settings. The previous saved record was kept.</value></data>
   <data name="SurfaceCalibrationAppliedUnsaved" xml:space="preserve"><value>Applied to the mouse, but not saved. Retry saving before changing settings.</value></data>
@@ -5194,6 +5202,60 @@
   <data name="PerformanceOverlayMetricCpuFan" xml:space="preserve"><value>CPU 팬</value></data>
   <data name="PerformanceOverlayMetricGpuFan" xml:space="preserve"><value>GPU 팬</value></data>
   <data name="PerformanceOverlayMetricMemoryClock" xml:space="preserve"><value>메모리 클럭</value></data>
+  <data name="NotificationOsdSettings.Header" xml:space="preserve"><value>화면 알림(OSD)</value></data>
+  <data name="NotificationOsdCompactTitle.Text" xml:space="preserve"><value>간결한 카드</value></data>
+  <data name="NotificationOsdCompactDescription.Text" xml:space="preserve"><value>글자의 가독성을 유지하면서 카드 너비와 여백을 줄입니다.</value></data>
+  <data name="NotificationOsdCompactToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>간결한 알림 카드</value></data>
+  <data name="NotificationOsdDuration.Header" xml:space="preserve"><value>표시 시간</value></data>
+  <data name="NotificationOsdDurationAutomatic" xml:space="preserve"><value>자동(2 / 4초)</value></data>
+  <data name="NotificationOsdDurationSeconds" xml:space="preserve"><value>{0}초</value></data>
+  <data name="NotificationOsdPreview.Content" xml:space="preserve"><value>알림 미리 보기</value></data>
+  <data name="NotificationOsdPreviewTitle" xml:space="preserve"><value>알림 미리 보기</value></data>
+  <data name="NotificationOsdPreviewBody" xml:space="preserve"><value>이 크기와 표시 시간으로 알림이 표시됩니다.</value></data>
+  <data name="RazerMappingGroupDedicatedKey" xml:space="preserve"><value>Razer 전용 키</value></data>
+  <data name="RazerMappingDedicatedMacroKeys" xml:space="preserve"><value>Razer 전용 매크로 키</value></data>
+  <data name="RazerMappingDedicatedKeyHint" xml:space="preserve"><value>Razer 전용 키는 장치 고유 기능을 실행합니다. 녹화한 매크로를 재생하려면 동작 유형에서 매크로를 선택하세요.</value></data>
+  <data name="RazerMappingCreateMacroHint" xml:space="preserve"><value>먼저 매크로 페이지에서 매크로를 만들고 녹화한 다음 여기서 선택하세요.</value></data>
+  <data name="RazerMappingSoftwareDeviceScopedHint" xml:space="preserve"><value>Naga 측면 키는 장치별 소프트웨어 매핑을 사용합니다. OpenSynapse를 계속 실행해야 하며 실제 키보드에는 영향을 주지 않습니다.</value></data>
+  <data name="RazerMappingSoftwareConnectionUnavailable" xml:space="preserve"><value>이 연결은 장치별 소프트웨어 입력을 지원하지 않습니다. 지원되는 USB 수신기를 사용하세요. 기존 매핑은 유지됩니다.</value></data>
+  <data name="RazerMappingSoftwareRuntimeUnavailable" xml:space="preserve"><value>장치별 매핑 런타임이 준비되지 않았습니다. 편집 내용은 유지됩니다. 마우스를 다시 연결하거나 OpenSynapse를 다시 시작한 후 적용하세요.</value></data>
+  <data name="RazerMappingSoftwareRecoveryUnavailable" xml:space="preserve"><value>OpenSynapse.RecoveryHost.exe가 없습니다. 설치를 복구한 후 적용하세요. 편집 내용은 유지됩니다.</value></data>
+  <data name="RazerMappingSoftwareFilterUnavailable" xml:space="preserve"><value>이 마우스와 일치하는 RZCONTROL 필터 엔드포인트를 찾지 못했습니다. 해당 Razer 필터 드라이버를 설치하고 다시 연결한 후 적용하세요.</value></data>
+  <data name="RazerMappingSoftwareInstanceUnavailable" xml:space="preserve"><value>소프트웨어 매핑에는 연결된 마우스 한 대를 명확하게 식별해야 합니다. 대상 장치를 다시 연결하세요. 편집 내용은 유지됩니다.</value></data>
+  <data name="RazerMappingDeviceView.Header" xml:space="preserve"><value>장치 보기</value></data>
+  <data name="RazerMappingViewTop" xml:space="preserve"><value>상단 보기</value></data>
+  <data name="RazerMappingViewSide12" xml:space="preserve"><value>12버튼 측면 패널</value></data>
+  <data name="RazerMappingViewSide2" xml:space="preserve"><value>2버튼 측면 패널</value></data>
+  <data name="RazerMappingViewSide6" xml:space="preserve"><value>6버튼 측면 패널</value></data>
+  <data name="RazerMappingViewSide7" xml:space="preserve"><value>7버튼 측면 패널</value></data>
+  <data name="RazerMappingAllButtons.Header" xml:space="preserve"><value>모든 버튼</value></data>
+  <data name="RazerMappingSchematicHint.Text" xml:space="preserve"><value>Razer 제품 이미지 · 버튼을 선택하여 편집</value></data>
+  <data name="LaylaDiagramTopButton" xml:space="preserve"><value>상단 버튼</value></data>
+  <data name="LaylaDiagramDial" xml:space="preserve"><value>다이얼</value></data>
+  <data name="LaylaDiagramSourceButton" xml:space="preserve"><value>소스 버튼</value></data>
+  <data name="LaylaDiagramHelp" xml:space="preserve"><value>컨트롤 또는 제스처를 선택하여 매핑을 편집하세요. 저장하면 적용됩니다.</value></data>
+  <data name="LaylaAllGestures" xml:space="preserve"><value>모든 제스처</value></data>
+  <data name="LaylaMappingEditor" xml:space="preserve"><value>선택한 제스처</value></data>
+  <data name="LaylaMappingFunction" xml:space="preserve"><value>할당된 기능</value></data>
+  <data name="GamepadRemapSelectionHint" xml:space="preserve"><value>키보드 그림이나 목록에서 키를 선택하세요. 적용을 눌러 컨트롤러 할당을 저장합니다.</value></data>
+  <data name="GamepadRemapSelectedKey" xml:space="preserve"><value>{0}의 컨트롤러 할당</value></data>
+  <data name="GamepadRemapUnsupportedKey" xml:space="preserve"><value>{0}은(는) 컨트롤러 매핑을 지원하지 않습니다.</value></data>
+  <data name="GamepadRemapAllMappings" xml:space="preserve"><value>모든 키 매핑</value></data>
+  <data name="GamepadRemapLeftStickUp" xml:space="preserve"><value>왼쪽 스틱 위</value></data>
+  <data name="GamepadRemapLeftStickDown" xml:space="preserve"><value>왼쪽 스틱 아래</value></data>
+  <data name="GamepadRemapLeftStickLeft" xml:space="preserve"><value>왼쪽 스틱 왼쪽</value></data>
+  <data name="GamepadRemapLeftStickRight" xml:space="preserve"><value>왼쪽 스틱 오른쪽</value></data>
+  <data name="RazerGamepadDiagramSchematic" xml:space="preserve"><value>Razer 제품 이미지 · 입력을 선택하여 편집</value></data>
+  <data name="RazerGamepadDiagramList" xml:space="preserve"><value>모든 입력</value></data>
+  <data name="RazerGamepadDiagramUnavailable" xml:space="preserve"><value>이 모델의 제품 이미지가 없습니다. 목록에서 입력을 선택하여 편집하세요.</value></data>
+  <data name="RazerGamepadDiagramSelect" xml:space="preserve"><value>선택한 입력</value></data>
+  <data name="RazerGamepadDiagramCurrent" xml:space="preserve"><value>현재 할당</value></data>
+  <data name="RazerGamepadDiagramFront" xml:space="preserve"><value>전면 보기</value></data>
+  <data name="RazerGamepadDiagramRear" xml:space="preserve"><value>후면 보기</value></data>
+  <data name="RazerGamepadDiagramTop" xml:space="preserve"><value>상단 보기</value></data>
+  <data name="RazerGamepadDiagramCreate" xml:space="preserve"><value>만들기</value></data>
+  <data name="RazerGamepadDiagramOptions" xml:space="preserve"><value>옵션</value></data>
+  <data name="RazerGamepadDiagramTouchpad" xml:space="preserve"><value>터치패드</value></data>
   <data name="GpuRecoveryTitle" xml:space="preserve"><value>GPU 긴급 복구</value></data>
   <data name="GpuRecoveryExpander.Header" xml:space="preserve"><value>GPU 긴급 복구</value></data>
   <data name="GpuRecoveryDescription.Text" xml:space="preserve"><value>화면이 검게 변하거나 갱신되지 않을 때 NVIDIA GPU를 수동으로 다시 시작합니다. 그래픽 모드는 변경하지 않습니다.</value></data>
@@ -5218,23 +5280,8 @@
   <data name="GpuRecoveryRestartRequired" xml:space="preserve"><value>GPU 복구를 완료하려면 Windows를 다시 시작해야 합니다.</value></data>
   <data name="GpuRecoveryCancelled" xml:space="preserve"><value>GPU 복구를 취소했습니다.</value></data>
   <data name="GpuRecoveryFailed" xml:space="preserve"><value>GPU 복구 실패: {0}</value></data>
-  <data name="RazerMappingDeviceView.Header" xml:space="preserve"><value>장치 보기</value></data>
-  <data name="RazerMappingViewTop" xml:space="preserve"><value>상단 보기</value></data>
-  <data name="RazerMappingViewSide12" xml:space="preserve"><value>12버튼 측면 패널</value></data>
-  <data name="RazerMappingViewSide2" xml:space="preserve"><value>2버튼 측면 패널</value></data>
-  <data name="RazerMappingViewSide6" xml:space="preserve"><value>6버튼 측면 패널</value></data>
-  <data name="RazerMappingViewSide7" xml:space="preserve"><value>7버튼 측면 패널</value></data>
-  <data name="RazerMappingAllButtons.Header" xml:space="preserve"><value>모든 버튼</value></data>
-  <data name="RazerMappingSchematicHint.Text" xml:space="preserve"><value>Razer 제품 이미지 · 버튼을 선택하여 편집</value></data>
-  <data name="RazerGamepadDiagramSchematic" xml:space="preserve"><value>Razer 제품 이미지 · 입력을 선택하여 편집</value></data>
-  <data name="RazerGamepadDiagramList" xml:space="preserve"><value>모든 입력</value></data>
-  <data name="RazerGamepadDiagramUnavailable" xml:space="preserve"><value>이 모델의 제품 이미지가 없습니다. 목록에서 입력을 선택하여 편집하세요.</value></data>
-  <data name="RazerGamepadDiagramSelect" xml:space="preserve"><value>선택한 입력</value></data>
-  <data name="RazerGamepadDiagramCurrent" xml:space="preserve"><value>현재 할당</value></data>
-  <data name="RazerGamepadDiagramFront" xml:space="preserve"><value>전면 보기</value></data>
-  <data name="RazerGamepadDiagramRear" xml:space="preserve"><value>후면 보기</value></data>
-  <data name="RazerGamepadDiagramTop" xml:space="preserve"><value>상단 보기</value></data>
-  <data name="RazerGamepadDiagramCreate" xml:space="preserve"><value>만들기</value></data>
-  <data name="RazerGamepadDiagramOptions" xml:space="preserve"><value>옵션</value></data>
-  <data name="RazerGamepadDiagramTouchpad" xml:space="preserve"><value>터치패드</value></data>
+  <data name="LegacyMouseMappingHint" xml:space="preserve"><value>{0}: Synapse 2 rzudd 드라이버를 통해 장치별 소프트웨어 매핑을 사용합니다. 저장한 버튼만 제어하므로 OpenSynapse를 계속 실행하세요. 종료 시 다른 프로그램에서 변경하지 않은 매핑을 원래대로 복원합니다. HyperShift와 온보드 매크로는 지원하지 않습니다.</value></data>
+  <data name="LegacyMouseMappingDpiClutchLimit" xml:space="preserve"><value>{0} DPI 클러치 값은 어느 축에서도 {1} DPI를 초과할 수 없습니다.</value></data>
+  <data name="LegacyMouseMappingKeepNative" xml:space="preserve"><value>장치의 원래 할당 유지</value></data>
+  <data name="LegacyMouseMappingDefaultsRestored" xml:space="preserve"><value>기본 매핑 {0}개를 복원하고 버튼 {1}개의 원래 할당을 유지했습니다.</value></data>
 </root>

@@ -59,13 +59,17 @@ public sealed class RazerHidMappingTransport(
     RazerHidDeviceService service,
     RazerHidDeviceConnection connection) : IRazerMappingTransport
 {
+    public bool SupportsHyperShift =>
+        OpenSynapse.Windows.Protocols.RazerLegacyMouseMappingCatalog.Find(connection.Definition.ProductId) is null;
+
     public Task<IReadOnlyList<byte>> GetButtonIdsAsync(CancellationToken cancellationToken = default) =>
         service.GetMappingButtonIdsAsync(connection, cancellationToken);
 
     public Task<IReadOnlyList<byte>> GetAdditionalButtonIdsAsync(
         byte mode,
         CancellationToken cancellationToken = default) =>
-        service.GetDialButtonIdsAsync(connection, mode, cancellationToken);
+        SupportsHyperShift ? service.GetDialButtonIdsAsync(connection, mode, cancellationToken)
+            : Task.FromResult<IReadOnlyList<byte>>([]);
 
     public async Task<RazerMappingAssignment> GetAssignmentAsync(
         byte buttonId,
@@ -93,7 +97,8 @@ public sealed class RazerHidMappingTransport(
         service.RunMappingModeSessionAsync(connection, action, cancellationToken, forWrite);
 
     public Task<int?> ReadEditionAsync(CancellationToken cancellationToken = default) =>
-        service.GetEditionIdAsync(connection, cancellationToken);
+        SupportsHyperShift ? service.GetEditionIdAsync(connection, cancellationToken)
+            : Task.FromResult<int?>(null);
 }
 
 public sealed class RazerBleMappingTransport(RazerBleDeviceService service) : IRazerMappingTransport

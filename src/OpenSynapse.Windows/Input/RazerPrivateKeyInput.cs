@@ -30,6 +30,7 @@ internal sealed class RazerPrivateKeyInput : IDisposable
 
     private readonly Action<MacroInput, bool> _handler;
     private readonly Action<MacroInput>? _cancelled;
+    private readonly Action? _wirelessConnectionChanged;
     private readonly Action<string>? _log;
     private readonly CancellationTokenSource _stop = new();
     private readonly CancellationToken _lifetimeToken;
@@ -53,11 +54,13 @@ internal sealed class RazerPrivateKeyInput : IDisposable
     internal RazerPrivateKeyInput(Action<MacroInput, bool> handler, Action<string>? log = null,
         Action<MacroInput>? cancelled = null,
         Func<CancellationToken, Task<IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor>>>? findInterfaces = null,
-        Func<WindowsHidDiscovery.HidInterfaceDescriptor, Stream>? openStream = null)
+        Func<WindowsHidDiscovery.HidInterfaceDescriptor, Stream>? openStream = null,
+        Action? wirelessConnectionChanged = null)
     {
         _handler = handler ?? throw new ArgumentNullException(nameof(handler));
         _log = log;
         _cancelled = cancelled;
+        _wirelessConnectionChanged = wirelessConnectionChanged;
         _lifetimeToken = _stop.Token;
         _findInterfaces = findInterfaces ?? (token => WindowsHidDiscovery.FindVendorInterfacesAsync(RazerVendorId, token));
         _openStream = openStream ?? OpenReadStream;
@@ -284,6 +287,12 @@ internal sealed class RazerPrivateKeyInput : IDisposable
                         $"Razer private key input: {device.DevicePath} report id=0x{buffer[0]:X2} len={length} data={Convert.ToHexString(buffer.AsSpan(0, Math.Min(length, 16)))}");
                 }
 
+                if (IsWirelessConnectionNotification(buffer.AsSpan(0, length)))
+                {
+                    _wirelessConnectionChanged?.Invoke();
+                    continue;
+                }
+
                 if (buffer[0] is not (RazerKeyReportId or SlaveKeyReportId))
                 {
                     continue;
@@ -371,9 +380,15 @@ internal sealed class RazerPrivateKeyInput : IDisposable
         else _handler(input, isDown);
     }
 
+    internal static bool IsWirelessConnectionNotification(ReadOnlySpan<byte> report) =>
+        report.Length >= 4 && report[2] is 2 or 3 &&
+        ((report[0] == 5 && report[1] == 9) ||
+         (report[0] == 9 && report[1] == 0x35 && report.Length >= 6));
+
     internal static bool IsPrivateCollection(WindowsHidDiscovery.HidInterfaceDescriptor device) =>
         device.VendorId == RazerVendorId &&
         device.ProductId != 0 &&
+        !RazerHeadsetChannelCatalog.IsKnown(device.ProductId) &&
         // Tartarus Pro's report 6 is owned by its mapping session, including recovery.
         device.ProductId != RazerKeypadInputCatalog.ProductId &&
         device.InputReportByteLength > 0 &&

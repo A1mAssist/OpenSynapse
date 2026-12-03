@@ -43,10 +43,10 @@ internal sealed partial class MacroRuntime
     internal bool HandleDeviceInput(MacroInput input, bool isDown, bool hyperShiftLayer)
     {
         ArgumentNullException.ThrowIfNull(input);
-        if (input.Kind is not (MacroInputKind.RazerKey or MacroInputKind.MouseButton or MacroInputKind.MouseWheel) ||
+        if (input.Kind is not (MacroInputKind.RazerKey or MacroInputKind.NagaSideButton or MacroInputKind.MouseButton or MacroInputKind.MouseWheel) ||
             input.Kind == MacroInputKind.MouseButton && input.MouseButton is not (>= 1 and <= 5) ||
             string.IsNullOrWhiteSpace(input.InstanceId) ||
-            !input.IsValid(allowPrimaryMouseButton: true, allowDeviceButton: true))
+            !input.IsValid(allowPrimaryMouseButton: true, allowNagaSideButton: true, allowDeviceButton: true))
         {
             throw new ArgumentException("A device mapping input requires a valid button and device instance.", nameof(input));
         }
@@ -59,6 +59,9 @@ internal sealed partial class MacroRuntime
 
     private bool HandleInput(MacroInputEvent value)
     {
+        // Raw Input and the filter see the same side key; only its owning instance is deduplicated.
+        if (value.HyperShiftLayer is null && value.Input.Kind == MacroInputKind.NagaSideButton &&
+            IsMouseHostInputOwned?.Invoke(value.Input) == true) return false;
         var isWheelInput = value.Input.Kind == MacroInputKind.MouseWheel;
         if (value.IsCancellation)
         {

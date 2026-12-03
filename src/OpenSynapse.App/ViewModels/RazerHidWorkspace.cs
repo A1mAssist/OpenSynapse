@@ -98,8 +98,13 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
             modeStore: new FileDriverModeOwnershipStore());
         if (_deviceService is not null)
         {
-            _deviceService.KeypadMappingProfileResolver = connection => ProfileResolver.Resolve(
-                _getProfile(), connection.ToDescriptor(), _currentPowerSource()).Keyboard.ButtonMappings ?? [];
+            _deviceService.KeypadMappingProfileResolver = connection =>
+            {
+                var resolved = ProfileResolver.Resolve(_getProfile(), connection.ToDescriptor(), _currentPowerSource());
+                if (RazerLegacyMouseMappingCatalog.Find(connection.Definition.ProductId) is not null)
+                    return resolved.Viper.ButtonMappings ?? [];
+                return resolved.Keyboard.ButtonMappings ?? [];
+            };
             _chromaFrameSink = new RazerHidChromaFrameSink(
                 _deviceService,
                 () => CurrentConnections,
@@ -745,7 +750,8 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
     internal async Task HandleUnhandledRazerKeyAsync(MacroInput input, bool hyperShift)
     {
         if (input.Kind != MacroInputKind.RazerKey ||
-            input.DeviceId is not (> 0 and <= 0xFFFF))
+            input.DeviceId is not (> 0 and <= 0xFFFF) ||
+            RazerLegacyMouseMappingCatalog.Find((ushort)input.DeviceId) is not null)
         {
             return;
         }
@@ -807,6 +813,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         foreach (var connection in connections)
         {
             if (!connection.IsReady ||
+                RazerLegacyMouseMappingCatalog.Find(connection.Definition.ProductId) is not null ||
                 // The Pro session restores only its own mode lease; a rescan must not stop analog input.
                 connection.Definition.ProductId == RazerKeypadInputCatalog.ProductId ||
                 _driverModeChecked.ContainsKey(connection.InstanceId))

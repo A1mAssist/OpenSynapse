@@ -30,18 +30,21 @@ internal sealed class RazerMxicHeadsetTransport : IRazerMxicHeadsetTransport
     private readonly int _inputReportLength;
     private readonly string _devicePath;
     private readonly bool _useControlStatusReport;
+    private readonly Action<string>? _diagnostic;
     private volatile bool _disposed;
     private Task? _pendingStatus;
 
     internal RazerMxicHeadsetTransport(
         string devicePath,
         int inputReportLength,
-        bool useControlStatusReport = true)
+        bool useControlStatusReport = true,
+        Action<string>? diagnostic = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(devicePath);
         _devicePath = devicePath;
         _inputReportLength = Math.Max(inputReportLength, RazerMxicHeadsetProtocol.ReportLength);
         _useControlStatusReport = useControlStatusReport;
+        _diagnostic = diagnostic;
         _gate = RazerFeatureTransport.EndpointGate(devicePath);
         _reader = new HeadsetHidReader(devicePath, _inputReportLength);
     }
@@ -106,7 +109,8 @@ internal sealed class RazerMxicHeadsetTransport : IRazerMxicHeadsetTransport
             // AudioMxicDevice sends the command again when getInputReport returns a
             // non-OK status. The first status after a wireless wake-up can be transient,
             // so a single failed status must not discard the whole read.
-            var attempts = expectedHeader is not null && _useControlStatusReport ? 3 : 1;
+            var attempts = expectedHeader is not null &&
+                (_useControlStatusReport || report[0] == RazerMxicHeadsetProtocol.MabelT1ReportId) ? 3 : 1;
             for (var attempt = 0; attempt < attempts; attempt++)
             {
                 while (_reader.Reports.TryRead(out _))
@@ -114,6 +118,9 @@ internal sealed class RazerMxicHeadsetTransport : IRazerMxicHeadsetTransport
                 }
 
                 await _reader.WriteAsync(report, cancellationToken).ConfigureAwait(false);
+                _diagnostic?.Invoke($"mxic output attempt={attempt + 1}/{attempts} " +
+                    $"path={RazerFeatureTransport.DescribeDevicePath(_devicePath)} " +
+                    $"length={report.Length} header={Convert.ToHexString(report.AsSpan(0, Math.Min(16, report.Length)))}");
 
                 if (expectedHeader is null && rawMatches is null)
                 {
@@ -126,6 +133,7 @@ internal sealed class RazerMxicHeadsetTransport : IRazerMxicHeadsetTransport
                     var status = await ReadControlStatusAsync(report[0], cancellationToken).ConfigureAwait(false);
                     if (status is not null && status != RazerMxicHeadsetProtocol.StatusOk)
                     {
+                        _diagnostic?.Invoke($"mxic control status=0x{status:X2} attempt={attempt + 1}/{attempts}");
                         await Task.Delay(
                                 TimeSpan.FromMilliseconds(10 * (attempt + 1)),
                                 cancellationToken)
@@ -139,12 +147,19 @@ internal sealed class RazerMxicHeadsetTransport : IRazerMxicHeadsetTransport
                 await Task.Delay(ControlReportDelay, cancellationToken).ConfigureAwait(false);
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 timeout.CancelAfter(ResponseTimeout);
+                var received = 0;
+                byte[]? lastResponse = null;
+                byte[]? pendingMabelValue = null;
+                var mabelRemaining = 0;
                 try
                 {
                     while (await _reader.Reports.WaitToReadAsync(timeout.Token).ConfigureAwait(false))
                     {
                         while (_reader.Reports.TryRead(out var data))
                         {
+                            timeout.Token.ThrowIfCancellationRequested();
+                            received++;
+                            lastResponse = data;
                             if (rawMatches is not null)
                             {
                                 if (rawMatches(data))
@@ -160,6 +175,22 @@ internal sealed class RazerMxicHeadsetTransport : IRazerMxicHeadsetTransport
                             // header selects the protocol40 reply layout.
                             if (expectedHeader is null)
                             {
+                                continue;
+                            }
+
+                            if (report[0] == RazerMxicHeadsetProtocol.MabelT1ReportId)
+                            {
+                                // AudioMxicMabelT1 reads a PI frame, then a length-prefixed continuation.
+                                if (pendingMabelValue is not null && data.Length >= 3 + mabelRemaining &&
+                                    data[0] == report[0] && data[2] == mabelRemaining)
+                                    return [.. pendingMabelValue, .. data.AsSpan(3, mabelRemaining)];
+                                if (RazerMxicHeadsetProtocol.TryReadMabelT1Value(
+                                        data, expectedHeader, out var mabelValue, out var remaining))
+                                {
+                                    if (remaining == 0) return mabelValue;
+                                    pendingMabelValue = mabelValue;
+                                    mabelRemaining = remaining;
+                                }
                                 continue;
                             }
 
@@ -182,7 +213,12 @@ internal sealed class RazerMxicHeadsetTransport : IRazerMxicHeadsetTransport
                 }
                 catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
                 {
-                    return null;
+                    _diagnostic?.Invoke($"mxic reply timeout attempt={attempt + 1}/{attempts} " +
+                        $"reportId={report[0]} received={received} " +
+                        $"lastLength={lastResponse?.Length ?? 0} lastHeader=" +
+                        (lastResponse is null ? "none" : Convert.ToHexString(
+                            lastResponse.AsSpan(0, Math.Min(24, lastResponse.Length)))));
+                    if (report[0] != RazerMxicHeadsetProtocol.MabelT1ReportId) return null;
                 }
             }
 

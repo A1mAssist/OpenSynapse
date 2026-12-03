@@ -255,17 +255,16 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             return false;
         }
 
+        var macro = _localMacros[row.OptionIndex];
+        if (macro.Steps.Count == 0)
+        {
+            row.SetMacroValidation(AppStrings.Text("MacroEmpty"));
+            return false;
+        }
         if (row.MacroTarget != MacroExecutionTarget.Onboard || !_onboardWritable)
         {
             row.SetMacroValidation(string.Empty);
             return true;
-        }
-
-        var macro = _localMacros[row.OptionIndex];
-        if (macro.Steps.Count == 0)
-        {
-            row.SetMacroValidation(AppStrings.Text("RazerMappingMacroEmpty"));
-            return false;
         }
 
         try

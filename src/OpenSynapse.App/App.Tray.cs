@@ -1,6 +1,4 @@
 using Microsoft.UI.Xaml;
-using Microsoft.Windows.AppNotifications;
-using Microsoft.Windows.AppNotifications.Builder;
 using OpenSynapse.App.Runtime;
 using OpenSynapse.App.ViewModels;
 using OpenSynapse.Core.Diagnostics;
@@ -21,19 +19,6 @@ namespace OpenSynapse.App;
 
 public partial class App
 {
-    private void RegisterAppNotifications()
-    {
-        try
-        {
-            AppNotificationManager.Default.Register();
-            _appNotificationsRegistered = true;
-        }
-        catch (Exception exception)
-        {
-            _diagnosticLog.TryWrite("notifications", $"registration failed: {exception}");
-        }
-    }
-
     private void OnBladePerformanceModeChangedByUser(OpenSynapse.Core.Devices.BladePerformanceMode mode)
     {
         var modeText = mode switch
@@ -49,29 +34,32 @@ public partial class App
         };
         ShowModeNotification(
             AppStrings.Text("Text_B5DCD004"),
-            AppStrings.FormatText("PerformanceModeNotification", modeText));
+            AppStrings.FormatText("PerformanceModeNotification", modeText), "performance-mode");
     }
 
     private void OnBladeGamingModeChangedByUser(bool enabled) => ShowModeNotification(
         AppStrings.Text("Text_F5627AEF"),
         enabled
             ? AppStrings.Text("Text_4D59EFD5")
-            : AppStrings.Text("Text_7D9D5842"));
+            : AppStrings.Text("Text_7D9D5842"), "gaming-mode");
 
     private void OnBladeGamingModeStateChanged(bool enabled) =>
         BladeGameModeRuntime.Apply(_bladeFnRuntime, enabled, _diagnosticLog);
 
     private void OnBladeTouchpadChangedByUser(bool enabled) => ShowModeNotification(
         AppStrings.Text("Text_0A982CB6"),
-        enabled ? AppStrings.Text("Text_B56E2FE0") : AppStrings.Text("Text_F21C10DE"));
+        enabled ? AppStrings.Text("Text_B56E2FE0") : AppStrings.Text("Text_F21C10DE"), "touchpad");
 
     private void OnBladeOneTimeFullChargeChangedByUser(bool enabled) => ShowModeNotification(
         AppStrings.Text("Text_5BE3EA9C"),
-        enabled ? AppStrings.Text("Text_0B549ED2") : AppStrings.Text("Text_E0468C2D"));
+        enabled ? AppStrings.Text("Text_0B549ED2") : AppStrings.Text("Text_E0468C2D"), "one-time-charge");
 
     private void OnInternalDisplayRefreshRateChangedByUser(int hertz) => ShowModeNotification(
         AppStrings.Text("Text_8A7CE3A6"),
-        AppStrings.FormatText("RefreshRateNotification", hertz));
+        AppStrings.FormatText("RefreshRateNotification", hertz), "refresh-rate");
+
+    private void OnProfileSwitchNotificationRequested(string title, string body) =>
+        ShowModeNotification(title, body, "profile-switch");
 
     private void OnMacroContinuousPlaybackStarted(string title, string body)
     {
@@ -81,32 +69,59 @@ public partial class App
         }
     }
 
-    private void ShowModeNotification(string title, string body)
+    private void ShowModeNotification(string title, string body, string tag)
     {
         if (_behaviorSettings.ModeChangeNotificationsEnabled)
         {
-            ShowNotification(title, body, "blade-mode");
+            ShowNotification(title, body, tag);
         }
     }
 
     private bool ShowNotification(string title, string body, string tag)
     {
-        if (!_appNotificationsRegistered || Volatile.Read(ref _closing) != 0) return false;
+        if (Volatile.Read(ref _closing) != 0) return false;
+        var dispatcher = _window?.DispatcherQueue ?? _notificationOsd?.DispatcherQueue;
+        if (dispatcher is null) return false;
+        if (!dispatcher.HasThreadAccess)
+            return dispatcher.TryEnqueue(() => ShowNotification(title, body, tag));
 
         try
         {
-            var notification = new AppNotificationBuilder()
-                .AddText(title)
-                .AddText(body)
-                .BuildNotification();
-            notification.Tag = tag;
-            AppNotificationManager.Default.Show(notification);
+            _notificationOsd ??= new NotificationOsdWindow();
+            _notificationOsd.ApplySettings(_behaviorSettings);
+            _notificationOsd.ShowNotification(title, body, tag);
             return true;
         }
         catch (Exception exception)
         {
             _diagnosticLog.TryWrite("notifications", $"show failed: {exception}");
             return false;
+        }
+    }
+
+    internal void RefreshNotificationOsdSettings() =>
+        _notificationOsd?.ApplySettings(_behaviorSettings);
+
+    internal void PreviewNotificationOsd() => ShowNotification(
+        AppStrings.Text("NotificationOsdPreviewTitle"),
+        AppStrings.Text("NotificationOsdPreviewBody"), "osd-preview");
+
+    private void CloseNotificationOsd()
+    {
+        if (_notificationOsd is not { } osd) return;
+        try
+        {
+            if (!osd.DispatcherQueue.HasThreadAccess)
+            {
+                _ = osd.DispatcherQueue.TryEnqueue(CloseNotificationOsd);
+                return;
+            }
+            _notificationOsd = null;
+            osd.Close();
+        }
+        catch (Exception exception)
+        {
+            _diagnosticLog.TryWrite("notifications", $"OSD close failed: {exception.Message}");
         }
     }
 

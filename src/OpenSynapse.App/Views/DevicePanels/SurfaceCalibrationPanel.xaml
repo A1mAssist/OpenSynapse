@@ -31,9 +31,14 @@
           <ComboBox IsEnabled="{Binding CanEdit}" local:Localized.Uid="SurfaceCalibrationMode" ItemsSource="{Binding Modes}" DisplayMemberPath="Name"
                     SelectedItem="{Binding SelectedMode, Mode=TwoWay}" HorizontalAlignment="Stretch"
                     AutomationProperties.AutomationId="SurfaceCalibrationMode" />
-          <ComboBox IsEnabled="{Binding CanEdit}" local:Localized.Uid="SurfaceCalibrationSavedSurfaces" ItemsSource="{Binding SavedSurfaces}" DisplayMemberPath="Name"
-                    SelectedItem="{Binding SelectedSavedSurface, Mode=TwoWay}" Visibility="{Binding SavedVisibility}"
-                    HorizontalAlignment="Stretch" AutomationProperties.AutomationId="SurfaceCalibrationSavedSurfaces" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Visibility="{Binding SavedVisibility}">
+            <ComboBox IsEnabled="{Binding CanEdit}" local:Localized.Uid="SurfaceCalibrationSavedSurfaces" ItemsSource="{Binding SavedSurfaces}" DisplayMemberPath="Name"
+                      SelectedItem="{Binding SelectedSavedSurface, Mode=TwoWay}"
+                      HorizontalAlignment="Stretch" AutomationProperties.AutomationId="SurfaceCalibrationSavedSurfaces" />
+            <Button Grid.Column="1" local:Localized.Uid="SurfaceCalibrationDelete" IsEnabled="{Binding CanDeleteSurface}"
+                    Click="DeleteClick" VerticalAlignment="Bottom" Style="{StaticResource SecondaryButtonStyle}"
+                    AutomationProperties.AutomationId="SurfaceCalibrationDelete" />
+          </Grid>
           <ComboBox IsEnabled="{Binding CanEdit}" local:Localized.Uid="SurfaceCalibrationPreset" ItemsSource="{Binding Presets}" DisplayMemberPath="Name"
                     SelectedItem="{Binding SelectedPreset, Mode=TwoWay}" Visibility="{Binding PresetVisibility}"
                     HorizontalAlignment="Stretch" AutomationProperties.AutomationId="SurfaceCalibrationPreset" />

@@ -107,6 +107,7 @@ public sealed partial class MacroInputHook : IDisposable
     // Raised before the move is filtered for recording: any movement means the
     // device is awake again after idle sleep.
     internal Action? Activity { get; set; }
+    internal Action? WirelessConnectionChanged { get; set; }
 
     private bool PlaybackActive() => IsPlaybackActive?.Invoke() == true;
 
@@ -215,7 +216,8 @@ public sealed partial class MacroInputHook : IDisposable
             }
 
             var razerPrivateKeys = new RazerPrivateKeyInput(HandleRazerDeviceButton, _log,
-                input => _ = _handler(CreateEvent(input, isDown: false) with { IsCancellation = true }));
+                input => _ = _handler(CreateEvent(input, isDown: false) with { IsCancellation = true }),
+                wirelessConnectionChanged: () => WirelessConnectionChanged?.Invoke());
             try
             {
                 razerPrivateKeys.Start();

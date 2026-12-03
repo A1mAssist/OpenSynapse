@@ -93,6 +93,7 @@ public sealed partial class SurfaceCalibrationViewModel : INotifyPropertyChanged
     public bool CanRetrySave => !_disposed && !_isBusy && HasPendingSave;
     public bool CanRestoreSaved => CanEdit && _savedRecord is not null;
     public bool CanRestoreDefaults => CanEdit && _defaults is not null;
+    public bool CanDeleteSurface => CanEdit && SelectedSavedSurface is not null;
 
     public Visibility Visibility => Microsoft.UI.Xaml.Visibility.Visible;
     public Visibility ControlsVisibility => Visible(ConnectionSupported);

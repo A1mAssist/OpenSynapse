@@ -23,10 +23,17 @@ public sealed class AppBehaviorSettings
     private static readonly object FileGate = new();
     private string? _blockedSavePath;
     private StudioScreenRect _ambientCaptureRegion = StudioScreenRect.FullScreen;
+    private int _notificationOsdDurationSeconds;
     [JsonIgnore] public string? LoadError { get; private set; }
     [JsonIgnore] public string? RecoveryFilePath { get; private set; }
 
     public bool ModeChangeNotificationsEnabled { get; set; } = true;
+    public bool NotificationOsdCompact { get; set; } = true;
+    public int NotificationOsdDurationSeconds
+    {
+        get => _notificationOsdDurationSeconds;
+        set => _notificationOsdDurationSeconds = Math.Clamp(value, 0, 10);
+    }
     public bool BladePerformanceCompatibilityEnabled { get; set; }
     public BladePowerModeSettings BladePowerModes { get; set; } = new();
     public GlobalHotkey? GpuRecoveryHotkey { get; set; }

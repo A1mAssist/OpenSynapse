@@ -60,6 +60,7 @@
                   <ToggleButton Width="{Binding Width}"
                                 Content="{Binding Label}"
                                 IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                Click="AnalogKeyClick"
                                 ToolTipService.ToolTip="{Binding AnalogKeyTooltipText}"
                                 AutomationProperties.HelpText="{Binding AnalogKeyTooltipText}"
                                 Style="{StaticResource AnalogKeyToggleStyle}" />
@@ -70,6 +71,8 @@
         </ItemsControl.ItemTemplate>
       </ItemsControl>
     </ScrollViewer>
+
+    <views:GamepadRemapEditor />
 
     <StackPanel x:Name="AnalogKeySelectionGroup" Spacing="8">
     <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
@@ -138,6 +141,5 @@
         </Grid>
       </StackPanel>
     </Border>
-    <views:GamepadRemapEditor />
   </StackPanel>
 </UserControl>

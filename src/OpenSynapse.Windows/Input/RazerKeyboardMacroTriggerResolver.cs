@@ -10,9 +10,9 @@ namespace OpenSynapse.Windows.Input;
 /// Turns a keyboard mapping button id (USB HID usage) into the trigger the macro
 /// runtime sees. Typing keys stay <see cref="MacroInputKind.Keyboard"/> so the
 /// low-level hook can swallow the physical key; a device-scoped trigger arrives
-/// through Raw Input, which cannot suppress the keystroke. Numpad and PrintScreen
-/// share non-extended scancodes with other keys, so those ambiguous ids stay
-/// unbound instead of binding the wrong physical key.
+/// through Raw Input, which cannot suppress the keystroke. NumLock-dependent keys
+/// and Pause stay unbound until their changing key identity or E1 sequence can be
+/// suppressed reliably; E0 distinguishes PrintScreen from numpad multiply.
 /// </summary>
 public static class RazerKeyboardMacroTriggerResolver
 {
@@ -57,7 +57,8 @@ public static class RazerKeyboardMacroTriggerResolver
             hidUsage = keypadUsage;
         }
 
-        if (RazerHuntsmanV3ProKeys.UsesFirmwareKeyIds(productId))
+        var firmwareKeyIds = RazerHuntsmanV3ProKeys.UsesFirmwareKeyIds(productId);
+        if (firmwareKeyIds)
         {
             if (!RazerHuntsmanV3ProKeys.TryGetHidUsage(hidUsage, out var hidUsageFromFirmware))
             {
@@ -67,36 +68,28 @@ public static class RazerKeyboardMacroTriggerResolver
             hidUsage = hidUsageFromFirmware;
         }
 
+        // The macro runtime rejects modifier-only triggers; do not advertise bindings it drops.
         if (hidUsage is 0 or >= 0xE0 || productId == 0)
         {
             return null;
         }
 
-        if (RazerPrivateKeyCatalog.IsPrivate(productId, hidUsage))
-        {
-            // Private keys never reach Raw Input; they arrive as RazerKey events.
-            return new MacroInput
-            {
-                Kind = MacroInputKind.RazerKey,
-                DeviceId = productId,
-                RazerKeyCode = hidUsage,
-            };
-        }
-
-        if (!RazerHidUsageMapping.TryGetScancode(hidUsage, out var scancode) ||
+        // Private report codes are not mapping ids; their explicit extra rows were handled above.
+        // Pause's reverse table picks E0 46 (Ctrl+Break) before its E1 1D sequence.
+        if (hidUsage == 0x48 || !RazerHidUsageMapping.TryGetScancode(hidUsage, out var scancode) ||
             (scancode & 0xFF00) == 0xE100)
         {
             return null;
         }
 
         var extended = scancode > 0xFF;
-        if (!extended && (scancode == 0x37 || scancode is >= 0x47 and <= 0x53))
+        if (!extended && scancode is >= 0x47 and <= 0x53 && scancode is not (0x4A or 0x4E))
         {
             return null;
         }
 
         var scanCode = scancode & 0xFF;
-        var virtualKey = MapVirtualKey((uint)scanCode, MapVkScToVkEx);
+        var virtualKey = MapVirtualKey((uint)scancode, MapVkScToVkEx);
         if (virtualKey is 0 or > 0xFF)
         {
             return null;

@@ -6,7 +6,9 @@ internal sealed class RazerLegacyKeypadInputHost(
     IRazerFilterDriverChannel driver,
     Action enableCapture,
     Action restoreCapture,
-    Func<BladeMappingInputEvent, Task> onInput) : IAsyncDisposable
+    Func<BladeMappingInputEvent, Task> onInput,
+    Func<ReadOnlyMemory<byte>, IReadOnlyList<BladeMappingInputEvent>>? parseInput = null,
+    Func<Task>? restoreCaptureAsync = null) : IAsyncDisposable
 {
     internal const int ReadSlots = 10;
     private readonly object _gate = new();
@@ -55,7 +57,7 @@ internal sealed class RazerLegacyKeypadInputHost(
                 driver.PostRead(slot);
                 _pendingReads[slot] = driver.CompleteReadAsync(slot);
             }
-            foreach (var input in RazerLegacyKeypadInputProtocol.ParseInput(frame.Span))
+            foreach (var input in parseInput is not null ? parseInput(frame) : RazerLegacyKeypadInputProtocol.ParseInput(frame.Span))
                 await onInput(input).ConfigureAwait(false);
         }
     }
@@ -70,7 +72,15 @@ internal sealed class RazerLegacyKeypadInputHost(
         _stopping = true;
         var errors = new List<Exception>();
         // rzudd has no file-close cleanup; restore capture before canceling the read.
-        try { if (_captureAttempted) restoreCapture(); } catch (Exception error) { errors.Add(error); }
+        try
+        {
+            if (_captureAttempted)
+            {
+                if (restoreCaptureAsync is not null) await restoreCaptureAsync().ConfigureAwait(false);
+                else restoreCapture();
+            }
+        }
+        catch (Exception error) { errors.Add(error); }
         try { driver.CancelPendingReads(); } catch (Exception error) { errors.Add(error); }
         if (_reader is not null)
         {

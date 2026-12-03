@@ -1,3 +1,5 @@
+using OpenSynapse.Core.Devices;
+
 namespace OpenSynapse.Windows.Devices;
 
 /// <summary>
@@ -134,11 +136,12 @@ public static class RazerHuntsmanV3ProKeys
 
     // Products whose bundles declare a product-specific OBM keyboard table
     // (InputIDToMapping_Keyboard_*). The hosts are 02A5/02A6/02A7/02B0/02CF/02D7; the rest
-    // borrow their layout and lighting manifest. Generic-only keyboards may still use the
-    // legacy 08:80 button table, so they stay on HID usages.
+    // borrow their layout and lighting manifest. 0266/0282 enable analogKeyboard with
+    // the generic firmware table in their own main.js (0x92/0x12, A=31). Other
+    // generic-only keyboards may still use the legacy table and stay on HID usages.
     private static readonly HashSet<ushort> KnownFirmwareKeyIdProducts =
     [
-        0x02A5, 0x02A6, 0x02A7, 0x02B0, 0x02B3, 0x02B9, 0x02C4, 0x02CC,
+        0x0266, 0x0282, 0x02A5, 0x02A6, 0x02A7, 0x02B0, 0x02B3, 0x02B9, 0x02C4, 0x02CC,
         0x02CF, 0x02D0, 0x02D1, 0x02D4, 0x02D5, 0x02D7,
         0x02D8, 0x02E3, 0x02E4, 0x02E5, 0x02E6, 0x02EA, 0x02F0, 0x02F4,
     ];
@@ -163,6 +166,7 @@ public static class RazerHuntsmanV3ProKeys
     {
         resolved = buttonId;
         if (!UsesFirmwareKeyIds(productId) ||
+            RazerKeyboardExtraKeyCatalog.ExtraButtonIds(productId).Contains(buttonId) ||
             (extra is not null &&
              extra.TryGetValue(ProfileKeyIdMarker, out var marker) &&
              string.Equals(marker, ProfileFirmwareKeyIds, StringComparison.OrdinalIgnoreCase)))

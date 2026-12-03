@@ -11,7 +11,6 @@ public sealed partial class SettingsPage
         var visibility = liteMode ? Visibility.Collapsed : Visibility.Visible;
         HomeLayoutCard.Visibility = visibility;
         AdvancedFeaturesCard.Visibility = visibility;
-        ModeNotificationCard.Visibility = visibility;
         PerformanceOverlayCard.Visibility = visibility;
         ChromaRestCard.Visibility = visibility;
         // The taskbar strip is a peripheral feature and Lite mode is peripherals only,

@@ -29,7 +29,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         {
             StatusText = string.Empty;
             ErrorText = MappingErrorText(exception);
-            if (RazerKeypadInputCatalog.UsesHostMapping(_productId))
+            if (UsesHostMappingTransaction)
             {
                 SetLoadError(ErrorText);
             }
@@ -44,6 +44,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         var applied = 0;
         ClearedSoftwareTrigger[] clears = [];
         var backups = new List<AssignmentBackup>();
+        var previousRows = Rows.Select(row => (Row: row, row.SoftwareMacroId, row.LoadedOptionIndex, row.CurrentActionText)).ToArray();
         _softwareWrites.Clear();
         _softwareSnapshots.Clear();
         var keypadMutationStarted = false;
@@ -57,11 +58,15 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             IsBusy = true;
             ErrorText = string.Empty;
             StatusText = string.Empty;
-            await _transport.RunInMappingModeAsync(async _ =>
-            {
             // The macro library can change while the mapping page stays open;
             // resolve rows against the list that exists right now.
             await RefreshMacroContextAsync(cancellationToken).ConfigureAwait(true);
+            if (defaults is null && RazerLegacyMouseMappingCatalog.Find(_productId) is { } legacyMouse && Rows.Any(row => row.CanApply &&
+                row.Group == RazerHidMappingGroup.DpiClutch &&
+                (!_catalog.SupportsGroup(RazerHidMappingGroup.DpiClutch) || row.DpiClutchX > legacyMouse.MaximumDpi ||
+                 row.DpiClutchY > legacyMouse.MaximumDpi)))
+                throw new NotSupportedException(AppStrings.FormatText("LegacyMouseMappingDpiClutchLimit",
+                    legacyMouse.Name, legacyMouse.MaximumDpi));
             // Firmware 101 cycles apps instead of opening Task View, so a Win+Tab
             // chord is saved as the software shortcut that actually sends Win+Tab.
             foreach (var row in Rows.Where(row => defaults is null && row.IsWindowsTabChord))
@@ -69,6 +74,18 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 row.UseSoftwareShortcut("cycle-apps");
             }
 
+            // Mouse write sessions can enter driver mode before invoking their callback.
+            var deviceScopedInput = defaults is null ? Rows.Where(row => row.CanApply &&
+                    (row.Group == RazerHidMappingGroup.Macro && row.MacroTarget == MacroExecutionTarget.Software ||
+                     IsBuiltInAction(row) || PreviewHostRemap(row).Outcome == HostRemapOutcome.HostInject))
+                .Select(row => ResolveSoftwareTrigger(row.ButtonId))
+                .FirstOrDefault(input => input is not null &&
+                    (UsesLegacyMouseSoftwareMapping || input.Kind == MacroInputKind.NagaSideButton)) : null;
+            if (deviceScopedInput is not null)
+                await EnsureSoftwareMappingReadyAsync(deviceScopedInput, cancellationToken).ConfigureAwait(true);
+
+            await _transport.RunInMappingModeAsync(async _ =>
+            {
             var invalidMacro = Rows.FirstOrDefault(row => defaults is null &&
                 row.Group == RazerHidMappingGroup.Macro && row.HasMacroError);
             if (invalidMacro is not null)
@@ -153,7 +170,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             {
                 if (_softwareTriggerBinder is null ||
                     _softwareTriggerResolver?.Invoke(row.ButtonId) is not { } input ||
-                    !RazerSoftwareMacroAssignmentPolicy.CanAssign(input))
+                    !RazerSoftwareMacroAssignmentPolicy.CanAssign(input, _productId))
                 {
                     throw new InvalidOperationException(
                         AppStrings.Text("RazerMappingMacroSoftwareUnavailable"));
@@ -190,7 +207,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             {
                 if (_softwareTriggerBinder is null ||
                     _softwareTriggerResolver?.Invoke(row.ButtonId) is not { } input ||
-                    !RazerSoftwareMacroAssignmentPolicy.CanAssign(input))
+                    !RazerSoftwareMacroAssignmentPolicy.CanAssign(input, _productId))
                 {
                     throw new InvalidOperationException(
                         AppStrings.Text("RazerMappingMacroSoftwareUnavailable"));
@@ -226,7 +243,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                         .ConfigureAwait(true)));
             }
 
-            if (RazerKeypadInputCatalog.UsesHostMapping(_productId))
+            if (UsesHostMappingTransaction)
             {
                 if (_mappingProfileSaver is null ||
                     _keypadMacroTransactionFactory is null &&
@@ -426,7 +443,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             persistMappings = _mappingProfileSaver is not null &&
                 (assignmentRows.Length > 0 || shortcutAssignmentRows.Length > 0 ||
                  softwareAssignmentRows.Length > 0 ||
-                 RazerKeypadInputCatalog.UsesHostMapping(_productId) &&
+                 UsesHostMappingTransaction &&
                     (applied > 0 || clears.Length > 0));
             }, cancellationToken, forWrite: true).ConfigureAwait(true);
 
@@ -438,7 +455,8 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 try
                 {
                     _keypadMacroTransaction?.PrepareSave();
-                    await PersistMappingProfileAsync(cancellationToken, requireComplete: defaults is not null).ConfigureAwait(true);
+                    await PersistMappingProfileAsync(cancellationToken, requireComplete: defaults is not null ||
+                        RazerNagaSideButtonResolver.SupportsDeviceScopedKeyboardInput(_productId)).ConfigureAwait(true);
                     keypadSaved = true;
                     _keypadMacroTransaction?.Commit();
                 }
@@ -463,7 +481,13 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 }
             }
 
-            StatusText = applied == 0
+            var nativeDefaults = UsesLegacyMouseSoftwareMapping && defaults is not null
+                ? defaults.Values.Count(assignment =>
+                    assignment.FunctionId == RazerLegacyMouseMappingProtocol.PreservedNativeFunction &&
+                    assignment.Data.Count == 0) : 0;
+            StatusText = nativeDefaults > 0
+                ? AppStrings.FormatText("LegacyMouseMappingDefaultsRestored", applied - nativeDefaults, nativeDefaults)
+                : applied == 0
                 ? AppStrings.Text("RazerHidMappingNothingChanged")
                 : AppStrings.FormatText("RazerHidMappingSavedCount", applied);
             if (skipped.Count > 0)
@@ -473,6 +497,9 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                     skipped.Count,
                     string.Join("; ", skipped));
             }
+            foreach (var row in Rows.Where(row => row.Group == RazerHidMappingGroup.Macro &&
+                         row.MacroTarget == MacroExecutionTarget.Software))
+                row.MarkSoftwareModeLoaded();
             succeeded = true;
         }
         catch (OnboardMacroVerificationException exception)
@@ -496,6 +523,13 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         }
         finally
         {
+            if (!succeeded)
+                foreach (var previous in previousRows)
+                {
+                    previous.Row.SoftwareMacroId = previous.SoftwareMacroId;
+                    previous.Row.LoadedOptionIndex = previous.LoadedOptionIndex;
+                    previous.Row.CurrentActionText = previous.CurrentActionText;
+                }
             _softwareWrites.Clear();
             _softwareSnapshots.Clear();
             if (keypadMutationStarted && !keypadSaved)

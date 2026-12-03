@@ -119,19 +119,27 @@ public sealed class RazerKiyoNative : IDisposable
 
     public RazerKiyoApi Api { get; }
 
-    public static RazerKiyoNative? TryLoad(string dllName)
+    public static RazerKiyoNative? TryLoad(string dllName) => TryLoad(dllName, out _);
+
+    internal static RazerKiyoNative? TryLoad(
+        string dllName, out string? failure, IEnumerable<string>? searchRoots = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(dllName);
-        var path = FindDll(dllName);
+        failure = null;
+        var path = searchRoots is null ? FindDll(dllName) : FindDll(dllName, searchRoots);
         if (path is null)
         {
+            failure = $"{dllName} not found in the application or installed Synapse directories";
             return null;
         }
 
         IntPtr handle = IntPtr.Zero;
         try
         {
-            handle = NativeLibrary.Load(path);
+            // Resolve adjacent native dependencies without changing the process DLL search path.
+            handle = NativeLibrary.Load(path, typeof(RazerKiyoNative).Assembly,
+                DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.ApplicationDirectory |
+                DllImportSearchPath.UseDllDirectoryForDependencies | DllImportSearchPath.System32);
             return new RazerKiyoNative(handle, dllName);
         }
         catch (Exception exception) when (IsLoadFailure(exception))
@@ -141,6 +149,8 @@ public sealed class RazerKiyoNative : IDisposable
                 NativeLibrary.Free(handle);
             }
 
+            failure = $"{path} load failed: {exception.GetType().Name} " +
+                $"(HRESULT 0x{exception.HResult:X8}): {exception.Message}";
             return null;
         }
     }
@@ -263,32 +273,18 @@ public sealed class RazerKiyoNative : IDisposable
             return null;
         }
 
-        var candidates = new List<string>(12);
+        var roots = new List<string> { AppContext.BaseDirectory };
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         if (!string.IsNullOrWhiteSpace(local))
         {
-            var synapseRoot = Path.Combine(
+            roots.Add(Path.Combine(local, "Razer", "Synapse3", "Apps", "Synapse"));
+            roots.Add(Path.Combine(
                 local,
                 "Razer",
                 "RazerAppEngine",
                 "User Data",
                 "Apps",
-                "Synapse");
-            candidates.Add(Path.Combine(synapseRoot, dllName));
-            if (Directory.Exists(synapseRoot))
-            {
-                try
-                {
-                    candidates.AddRange(Directory.EnumerateFiles(
-                        synapseRoot,
-                        dllName,
-                        SearchOption.AllDirectories));
-                }
-                catch (Exception exception) when (
-                    exception is IOException or UnauthorizedAccessException or ArgumentException)
-                {
-                }
-            }
+                "Synapse"));
         }
 
         foreach (var root in new[]
@@ -303,22 +299,39 @@ public sealed class RazerKiyoNative : IDisposable
                 continue;
             }
 
-            var razerRoot = Path.Combine(root, "Razer");
-            if (!Directory.Exists(razerRoot))
-            {
-                continue;
-            }
+            roots.Add(Path.Combine(root, "Razer"));
+        }
 
+        return FindDll(dllName, roots);
+    }
+
+    internal static string? FindDll(string dllName, IEnumerable<string> roots)
+    {
+        var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true };
+        foreach (var root in roots.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (!Directory.Exists(root)) continue;
             try
             {
-                candidates.AddRange(Directory.EnumerateFiles(razerRoot, dllName, SearchOption.AllDirectories));
+                var exact = Path.Combine(root, dllName);
+                if (File.Exists(exact)) return exact;
+                var installed = Directory.EnumerateFiles(root, dllName, options).FirstOrDefault();
+                if (installed is not null) return installed;
+                // MW resource manifests keep the version suffix when saving the DLL.
+                var prefix = Path.GetFileNameWithoutExtension(dllName) + "_v";
+                var versioned = Directory.EnumerateFiles(root, prefix + "*.dll", options)
+                    .Select(path => (Path: path, Version: Version.TryParse(
+                        Path.GetFileNameWithoutExtension(path)[prefix.Length..], out var version) ? version : null))
+                    .Where(item => item.Version is not null)
+                    .OrderByDescending(item => item.Version).FirstOrDefault();
+                if (versioned.Path is not null) return versioned.Path;
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
             }
         }
 
-        return candidates.FirstOrDefault(File.Exists);
+        return null;
     }
 
     private static bool IsLoadFailure(Exception exception) =>

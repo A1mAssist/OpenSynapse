@@ -68,73 +68,104 @@ public sealed partial class RefreshWorkspace
             _diagnosticLog.TryWrite(transitionLogLevel, "rules",
                 $"foreground={(string.IsNullOrWhiteSpace(executablePath) ? "(none)" : Path.GetFileName(executablePath))}: {string.Join("; ", transitions)}");
         }
+        var notifySwitch = _lastRuleDocument is not null && (foregroundChanged || documentChanged);
+        _lastRuleDocument = rules;
+        _lastRuleDevices = deviceSet;
+        var switchErrors = errors ?? [];
         var hadFailure = false;
-        var lightingTargets = changes
-            .Where(change => change.RuleId is not null && lightingRuleIds.Contains(change.RuleId))
-            .Select(change => change.Device.InstanceId)
-            .ToArray();
-        var enteringLighting = lightingTargets.Length > 0;
-        if (enteringLighting && SetRuleLighting is { } enter)
+        try
         {
-            try { await enter(true, lightingTargets); }
-            catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
+            var lightingTargets = changes
+                .Where(change => change.RuleId is not null && lightingRuleIds.Contains(change.RuleId))
+                .Select(change => change.Device.InstanceId)
+                .ToArray();
+            var enteringLighting = lightingTargets.Length > 0;
+            if (enteringLighting && SetRuleLighting is { } enter)
             {
-                _diagnosticLog.TryWrite("lighting-rules", $"takeover failed: {exception.Message}");
-                hadFailure = true;
-            }
-        }
-
-        foreach (var change in changes)
-        {
-            var forceLighting = IsRuleLightingActive?.Invoke() == true &&
-                (change.RuleId is null || lightingRuleIds.Contains(change.RuleId));
-            var device = connections.Single(item => item.Binding.Equals(change.Device));
-            if (DeviceProtocolFamilies.IsBlade(device.Descriptor.ProtocolFamily))
-            {
-                var (succeeded, error) = await ApplyBladeRuleProfileAsync(
-                    device.Descriptor, change.ProfileName, forceLighting, token);
-                if (error is not null) errors?.Add(error);
-                if (!succeeded) hadFailure = true;
-                _applicationSwitch.Complete(change.Device, change.ProfileName, change.RuleId, succeeded);
-                continue;
+                try { await enter(true, lightingTargets); }
+                catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
+                {
+                    _diagnosticLog.TryWrite("lighting-rules", $"takeover failed: {exception.Message}");
+                    switchErrors.Add(RuntimeErrors.Format(exception));
+                    hadFailure = true;
+                }
             }
 
-            if (_razerHidProfileApplier is null) continue;
-            var selected = DeviceProfileSelection.For(Profile, change.ProfileName);
-            var result = await _razerHidProfileApplier.ApplyAsync(
-                selected, [device.Descriptor], _currentPowerSource(), token,
-                forceLighting: forceLighting);
-            errors?.AddRange(result.Errors);
-            if (!result.Succeeded) hadFailure = true;
-            // A skipped device with a reason (an asleep wireless mouse) did not
-            // receive the profile; keep the rule waiting so a wake-up retries it.
-            var applied = result.Devices.Count == 0 || result.Devices.All(deviceResult =>
-                deviceResult.Status == ProfileDeviceApplyStatus.Applied ||
-                (deviceResult.Status == ProfileDeviceApplyStatus.Skipped &&
-                 deviceResult.Items.Count == 0));
-            _applicationSwitch.Complete(change.Device, change.ProfileName, change.RuleId, applied);
-        }
-
-        // A failed restore still means the rule is over. Waiting for it to succeed
-        // would leave Studio suspended until the device answers again.
-        var exitingLighting = changes.Any(change => change.RuleId is null);
-        var stillLighting = _applicationSwitch.States.Values.Any(state =>
-            state.ActiveRuleId is { } id && lightingRuleIds.Contains(id));
-        if ((exitingLighting || !stillLighting) &&
-            IsRuleLightingActive?.Invoke() == true && SetRuleLighting is { } exit)
-        {
-            try { await exit(false, null); }
-            catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
+            foreach (var change in changes)
             {
-                _diagnosticLog.TryWrite("lighting-rules", $"hand-back failed: {exception.Message}");
-                hadFailure = true;
+                var forceLighting = IsRuleLightingActive?.Invoke() == true &&
+                    (change.RuleId is null || lightingRuleIds.Contains(change.RuleId));
+                var device = connections.Single(item => item.Binding.Equals(change.Device));
+                if (DeviceProtocolFamilies.IsBlade(device.Descriptor.ProtocolFamily))
+                {
+                    var (succeeded, error) = await ApplyBladeRuleProfileAsync(
+                        device.Descriptor, change.ProfileName, forceLighting, token);
+                    if (!succeeded)
+                    {
+                        switchErrors.Add(error ?? AppStrings.Text("ProfileRuleState_ApplyFailed"));
+                        hadFailure = true;
+                    }
+                    _applicationSwitch.Complete(change.Device, change.ProfileName, change.RuleId, succeeded);
+                    continue;
+                }
+
+                if (_razerHidProfileApplier is null)
+                {
+                    switchErrors.Add(AppStrings.FormatText("RazerHidDeviceNotReady", device.Descriptor.Name));
+                    hadFailure = true;
+                    continue;
+                }
+                var selected = DeviceProfileSelection.For(Profile, change.ProfileName);
+                var result = await _razerHidProfileApplier.ApplyAsync(
+                    selected, [device.Descriptor], _currentPowerSource(), token,
+                    forceLighting: forceLighting);
+                switchErrors.AddRange(result.Errors);
+                if (!result.Succeeded) hadFailure = true;
+                // A skipped device with a reason (an asleep wireless mouse) did not
+                // receive the profile; keep the rule waiting so a wake-up retries it.
+                var applied = result.Devices.Count == 0 || result.Devices.All(deviceResult =>
+                    deviceResult.Status == ProfileDeviceApplyStatus.Applied ||
+                    (deviceResult.Status == ProfileDeviceApplyStatus.Skipped &&
+                     deviceResult.Items.Count == 0));
+                if (!applied && result.Errors.Count == 0)
+                {
+                    var reasons = result.Devices.SelectMany(item => item.Items)
+                        .Select(item => item.Error).Where(error => !string.IsNullOrWhiteSpace(error)).ToArray();
+                    switchErrors.Add(reasons.Length > 0 ? string.Join("; ", reasons)
+                        : AppStrings.Text("ProfileRuleState_ApplyFailed"));
+                    hadFailure = true;
+                }
+                _applicationSwitch.Complete(change.Device, change.ProfileName, change.RuleId, applied);
+            }
+
+            // A failed restore still means the rule is over. Waiting for it to succeed
+            // would leave Studio suspended until the device answers again.
+            var exitingLighting = changes.Any(change => change.RuleId is null);
+            var stillLighting = _applicationSwitch.States.Values.Any(state =>
+                state.ActiveRuleId is { } id && lightingRuleIds.Contains(id));
+            if ((exitingLighting || !stillLighting) &&
+                IsRuleLightingActive?.Invoke() == true && SetRuleLighting is { } exit)
+            {
+                try { await exit(false, null); }
+                catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
+                {
+                    _diagnosticLog.TryWrite("lighting-rules", $"hand-back failed: {exception.Message}");
+                    switchErrors.Add(RuntimeErrors.Format(exception));
+                    hadFailure = true;
+                }
             }
         }
+        catch (Exception exception) when (RuntimeErrors.IsExpected(exception) ||
+            exception is OperationCanceledException && token.IsCancellationRequested)
+        {
+            switchErrors.Add(RuntimeErrors.Format(exception));
+            _profiles.NotifyAutomaticSwitchResult(changes, switchErrors, notifySwitch);
+            throw;
+        }
+        _profiles.NotifyAutomaticSwitchResult(changes, switchErrors, notifySwitch);
 
         // The watch loop calls this every second. Rebuilding the rules page for an
         // unchanged document/device set was the per-second UI cost.
-        _lastRuleDocument = rules;
-        _lastRuleDevices = deviceSet;
         if (changes.Count > 0 || documentChanged || devicesChanged || hadFailure)
         {
             _rulesChanged();
@@ -314,9 +345,13 @@ public sealed partial class RefreshWorkspace
             preserveOnboardSelection: true);
         var applied = razerHid.Devices.Sum(device => device.Items.Count(item =>
             item.Status is ProfileSettingApplyStatus.Applied or ProfileSettingApplyStatus.AppliedUnverified));
+        var unapplied = _profiles.SwitchNotificationPending
+            ? razerHid.Devices.Where(device => device.Status == ProfileDeviceApplyStatus.Skipped)
+                .SelectMany(device => device.Items).Select(item => item.Error).OfType<string>()
+            : [];
         return new ProfileApplyResult(
             result.AppliedCount + applied,
-            result.Errors.Concat(razerHid.Errors).ToArray());
+            result.Errors.Concat(razerHid.Errors).Concat(unapplied).ToArray());
     }
 
     [NotProfileScoped]

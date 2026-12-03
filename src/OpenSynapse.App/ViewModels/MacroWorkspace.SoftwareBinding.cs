@@ -14,7 +14,9 @@ public sealed partial class MacroWorkspace
         {
             var binding = trigger.SoftwareBinding ??
                 (ReferenceEquals(trigger, macro.Trigger) ? macro.SoftwareBinding : null);
-            if (binding is not null && (includeKeypad || !RazerKeypadInputCatalog.UsesHostMapping(binding.ProductId)) &&
+            if (binding is not null && (includeKeypad ||
+                !RazerKeypadInputCatalog.UsesHostMapping(binding.ProductId) &&
+                OpenSynapse.Windows.Protocols.RazerLegacyMouseMappingCatalog.Find(binding.ProductId) is null) &&
                 !await RestoreSoftwareBindingAsync(binding, cancellationToken))
             {
                 return false;
@@ -29,7 +31,8 @@ public sealed partial class MacroWorkspace
         triggers.Select(trigger => trigger.SoftwareBinding ??
                 (ReferenceEquals(trigger, macro.Trigger) ? macro.SoftwareBinding : null))
             .OfType<MacroSoftwareBinding>()
-            .Where(binding => RazerKeypadInputCatalog.UsesHostMapping(binding.ProductId))
+            .Where(binding => RazerKeypadInputCatalog.UsesHostMapping(binding.ProductId) ||
+                OpenSynapse.Windows.Protocols.RazerLegacyMouseMappingCatalog.Find(binding.ProductId) is not null)
             .Select(binding => binding.Clone()).ToArray();
 
     private async Task<SoftwareBindingRestoreTransaction?> BeginKeypadBindingRestoreAsync(

@@ -7,8 +7,10 @@ namespace OpenSynapse.Windows.Protocols;
 /// </summary>
 public sealed class RazerKeyboardAudioMuteRuntime : IAsyncDisposable
 {
-    public static bool SupportsProductId(ushort productId) =>
-        productId is 0x025A or 0x025C or 0x025E or 0x028F or 0x02A1 or 0x02A3;
+    // The local Synapse bundles expose this method on a shared Blade module, but
+    // none of these keyboard products enables the matching function-lighting
+    // configuration. Do not send the Blade-only 0x18:0x04 command to them.
+    public static bool SupportsProductId(ushort productId) => false;
 
     private readonly IRazerFeatureTransport _transport;
     private readonly string _devicePath;

@@ -108,7 +108,7 @@ public sealed partial class RazerHidDeviceService
         bool forWrite = false)
     {
         ArgumentNullException.ThrowIfNull(action);
-        if (UsesHostKeypadMapping(connection))
+        if (UsesHostKeypadMapping(connection) || RazerLegacyMouseMappingCatalog.Find(connection.Definition.ProductId) is not null)
         {
             await action(cancellationToken).ConfigureAwait(true);
             return;
@@ -255,7 +255,7 @@ public sealed partial class RazerHidDeviceService
         bool bypassSession = false,
         bool forWrite = true)
     {
-        if (UsesHostKeypadMapping(connection))
+        if (UsesHostKeypadMapping(connection) || RazerLegacyMouseMappingCatalog.Find(connection.Definition.ProductId) is not null)
         {
             return await action().ConfigureAwait(false);
         }

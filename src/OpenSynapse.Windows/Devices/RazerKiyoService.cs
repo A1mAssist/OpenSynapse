@@ -41,8 +41,7 @@ public enum RazerKiyoApi
 
 /// <summary>
 /// PID to native DLL/product mapping taken from the middleware bundle manifests.
-/// The product name is the manifest's deviceName; the registry friendly name wins
-/// for display when Windows provides one.
+/// The product name is the manifest's deviceName; USB parent descriptions are generic.
 /// </summary>
 public sealed record RazerKiyoDevice(
     ushort ProductId,
@@ -217,22 +216,21 @@ public sealed class RazerKiyoService : IDisposable
     private RazerKiyoService(
         RazerKiyoNative native,
         string containerId,
-        RazerKiyoDevice device,
-        string? friendlyName)
+        RazerKiyoDevice device)
     {
         _native = native;
         _containerId = containerId;
         _device = device;
         _failure = string.Empty;
-        Name = string.IsNullOrWhiteSpace(friendlyName) ? device.ProductName : friendlyName.Trim();
+        Name = device.ProductName;
     }
 
-    private RazerKiyoService(RazerKiyoDevice device, string? friendlyName, string failure)
+    private RazerKiyoService(RazerKiyoDevice device, string failure)
     {
         _containerId = string.Empty;
         _device = device;
         _failure = failure;
-        Name = string.IsNullOrWhiteSpace(friendlyName) ? device.ProductName : friendlyName.Trim();
+        Name = device.ProductName;
     }
 
     public string ContainerId => _containerId;
@@ -281,11 +279,11 @@ public sealed class RazerKiyoService : IDisposable
             RazerKiyoNative? native = null;
             try
             {
-                native = RazerKiyoNative.TryLoad(profile.DllName);
+                native = RazerKiyoNative.TryLoad(profile.DllName, out var loadFailure);
                 if (native is null)
                 {
-                    firstFailure ??= $"{profile.DllName} not found";
-                    diagnostic?.Invoke($"{profile.DllName} not found");
+                    firstFailure ??= loadFailure;
+                    diagnostic?.Invoke(loadFailure!);
                     continue;
                 }
 
@@ -311,7 +309,7 @@ public sealed class RazerKiyoService : IDisposable
                     continue;
                 }
 
-                return new RazerKiyoService(native, formatted, profile, device.FriendlyName);
+                return new RazerKiyoService(native, formatted, profile);
             }
             catch (OperationCanceledException)
             {
@@ -333,7 +331,6 @@ public sealed class RazerKiyoService : IDisposable
             {
                 return new RazerKiyoService(
                     profile,
-                    present.FriendlyName,
                     firstFailure ?? "Camera DLL is not available.");
             }
         }

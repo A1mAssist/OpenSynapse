@@ -29,6 +29,8 @@ public sealed partial class SurfaceCalibrationPanel : UserControl
     { if (_model is { } model) await model.RestoreSavedAsync(); }
     private async void DefaultsClick(object sender, RoutedEventArgs args)
     { if (_model is { } model) await model.RestoreDefaultsAsync(); }
+    private async void DeleteClick(object sender, RoutedEventArgs args)
+    { if (_model is { } model) await model.DeleteSurfaceAsync(); }
     private async void PrepareClick(object sender, RoutedEventArgs args)
     { if (_model is { } model) await model.PrepareAsync(); }
     private async void MiniClick(object sender, RoutedEventArgs args)

@@ -170,6 +170,8 @@ public sealed partial class RazerHidDeviceService
     private async Task<bool> ProbeMappingAsync(
         RazerHidDeviceDefinition definition, string devicePath, CancellationToken cancellationToken)
     {
+        // Legacy mouse assignments use rzudd notifications, independently of modern HID/OBM capabilities.
+        if (RazerLegacyMouseMappingCatalog.Find(definition.ProductId) is not null) return true;
         if (RazerKeypadInputCatalog.UsesHostMapping(definition.ProductId))
         {
             // The 022B/0244 bundles enable host mapping, with no isObm branch.

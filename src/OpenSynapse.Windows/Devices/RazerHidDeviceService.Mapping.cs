@@ -71,7 +71,9 @@ public sealed partial class RazerHidDeviceService
         byte buttonId,
         byte mode,
         CancellationToken cancellationToken = default) =>
-        RunExclusiveCoreAsync(connection, _ => WithMappingModeAsync(connection,
+        RazerLegacyMouseMappingCatalog.Find(connection.Definition.ProductId) is not null
+        ? GetLegacyMouseAssignmentAsync(connection, buttonId, mode, cancellationToken)
+        : RunExclusiveCoreAsync(connection, _ => WithMappingModeAsync(connection,
             () => GetButtonAssignmentCoreAsync(connection, buttonId, mode, cancellationToken),
             cancellationToken, forWrite: false), cancellationToken, reserveMouseMapping: false);
 
@@ -181,6 +183,11 @@ public sealed partial class RazerHidDeviceService
         CancellationToken cancellationToken = default)
     {
         RequireReady(connection);
+        if (RazerLegacyMouseMappingCatalog.Find(connection.Definition.ProductId) is not null)
+        {
+            await SetLegacyMouseAssignmentAsync(connection, buttonId, mode, functionId, data, cancellationToken).ConfigureAwait(false);
+            return;
+        }
         using var access = await ReserveMouseMappingAccessAsync(connection, forWrite: true, cancellationToken)
             .ConfigureAwait(true);
         await RunExclusiveAsync(connection, token => SetButtonAssignmentCoreAsync(
@@ -403,6 +410,11 @@ public sealed partial class RazerHidDeviceService
         RazerHidDeviceConnection connection,
         CancellationToken cancellationToken)
     {
+        if (RazerLegacyMouseMappingCatalog.Find(connection.Definition.ProductId) is not null)
+        {
+            _ = await GetLegacyMouseSessionAsync(connection, cancellationToken).ConfigureAwait(false);
+            return RazerLegacyMouseMappingProtocol.ForProduct(connection.Definition.ProductId).ButtonIds;
+        }
         if (UsesHostKeypadMapping(connection))
         {
             _ = await GetKeypadRuntimeAsync(connection, cancellationToken).ConfigureAwait(false);

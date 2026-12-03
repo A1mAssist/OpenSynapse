@@ -29,13 +29,14 @@ public sealed partial class RazerMxicHeadsetService : IRazerHeadsetControlServic
 
     public RazerMxicHeadsetService(ushort productId, string devicePath, Action<string>? diagnostic = null)
         : this(
-            CreateTransport(productId, devicePath),
+            CreateTransport(productId, devicePath, diagnostic),
             productId,
             diagnostic)
     {
     }
 
-    private static IRazerMxicHeadsetTransport CreateTransport(ushort productId, string devicePath)
+    private static IRazerMxicHeadsetTransport CreateTransport(
+        ushort productId, string devicePath, Action<string>? diagnostic)
     {
         if (RazerProtocol40HeadsetProtocol.UsesFeatureReportChannel(productId))
         {
@@ -54,7 +55,7 @@ public sealed partial class RazerMxicHeadsetService : IRazerHeadsetControlServic
             RazerMxicHeadsetProtocol.ReportLength,
             useControlStatusReport:
                 !RazerProtocol40HeadsetProtocol.IsSupported(productId) &&
-                !RazerMxicHeadsetProtocol.UsesMabelT1(productId));
+                !RazerMxicHeadsetProtocol.UsesMabelT1(productId), diagnostic: diagnostic);
     }
 
     internal RazerMxicHeadsetService(
@@ -565,9 +566,11 @@ public sealed partial class RazerMxicHeadsetService : IRazerHeadsetControlServic
         CancellationToken cancellationToken)
     {
         await EnsureRemoteModeAsync(cancellationToken).ConfigureAwait(false);
+        var commandOffset = _dialect == MxicDialect.MabelT1 ? 8 : 10;
         _diagnostic?.Invoke(_dialect is MxicDialect.Protocol40 or MxicDialect.Class18
             ? $"protocol40 {label}: size=0x{report[6]:X2} class=0x{report[7]:X2} id=0x{report[8]:X2}"
-            : $"mxic {label}: command=0x{report[10]:X2} 0x{report[11]:X2} 0x{report[12]:X2}");
+            : $"mxic {label}: reportId={report[0]} length={report.Length} " +
+                $"command=0x{report[commandOffset]:X2} 0x{report[commandOffset + 1]:X2} 0x{report[commandOffset + 2]:X2}");
         var value = await _transport.QueryAsync(report, expectedHeader, cancellationToken)
             .ConfigureAwait(false);
         return value ?? throw new InvalidOperationException(
@@ -576,19 +579,13 @@ public sealed partial class RazerMxicHeadsetService : IRazerHeadsetControlServic
 
     private async Task EnsureRemoteModeAsync(CancellationToken cancellationToken)
     {
-        if (_remoteMode || _dialect is MxicDialect.Protocol40 or MxicDialect.Class18 or MxicDialect.ValkyrieT3 or MxicDialect.Joliet)
+        // MabelT1 overrides init/sendCommand and does not enter the base remote-mode path.
+        if (_remoteMode || _dialect is MxicDialect.MabelT1 or MxicDialect.Protocol40 or MxicDialect.Class18 or MxicDialect.ValkyrieT3 or MxicDialect.Joliet)
         {
             return;
         }
 
         var request = RazerMxicHeadsetProtocol.CreateRemoteMode(true, ReportId);
-        if (_dialect != MxicDialect.Legacy)
-        {
-            await _transport.SendAsync(request, cancellationToken).ConfigureAwait(false);
-            _remoteMode = true;
-            return;
-        }
-
         // AudioMxicDevice sends the remote-mode command up to three times and only
         // continues when the input report's first payload byte is STATUS_OK (0x4F).
         byte? lastStatus = null;

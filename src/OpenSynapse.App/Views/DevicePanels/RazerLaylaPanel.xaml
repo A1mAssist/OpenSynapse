@@ -3,24 +3,141 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:OpenSynapse.App"
-    xmlns:vm="using:OpenSynapse.App.ViewModels">
+    xmlns:vm="using:OpenSynapse.App.ViewModels"
+    Loaded="PanelLoaded" Unloaded="PanelUnloaded" DataContextChanged="PanelDataContextChanged">
+  <UserControl.Resources>
+    <DataTemplate x:Key="LaylaGestureTemplate" x:DataType="vm:RazerLaylaMappingRow">
+      <StackPanel Spacing="2" Padding="0,5" ToolTipService.ToolTip="{Binding SelectedName}"
+                  AutomationProperties.AutomationId="{Binding Id}" AutomationProperties.Name="{Binding Name}">
+        <TextBlock Text="{Binding Name}" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" />
+        <TextBlock Text="{Binding SelectedName}" TextWrapping="Wrap" />
+      </StackPanel>
+    </DataTemplate>
+    <Style x:Key="LaylaGestureItemStyle" TargetType="ListViewItem">
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+  </UserControl.Resources>
   <Border Style="{StaticResource CardStyle}" Padding="16">
     <StackPanel Spacing="12">
-      <TextBlock local:Localized.Uid="LaylaTitle" FontSize="18" FontWeight="SemiBold" />
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <TextBlock local:Localized.Uid="LaylaTitle" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
+        <Button Grid.Column="1" local:Localized.Uid="RazerHidWirelessRefreshButton" Click="ReloadClick"
+                IsEnabled="{Binding CanEdit}" Style="{StaticResource SecondaryButtonStyle}" AutomationProperties.AutomationId="LaylaReload" />
+      </Grid>
       <TextBlock local:Localized.Uid="LaylaHelp" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" />
       <InfoBar IsOpen="{Binding HasError}" IsClosable="False" Severity="Warning" Message="{Binding ErrorText}" />
-      <ItemsControl ItemsSource="{Binding Rows}" IsEnabled="{Binding CanEdit}">
-        <ItemsControl.ItemTemplate>
-          <DataTemplate x:DataType="vm:RazerLaylaMappingRow">
-            <Grid ColumnDefinitions="*,*" ColumnSpacing="16" Padding="0,5">
-              <TextBlock Text="{Binding Name}" TextWrapping="Wrap" VerticalAlignment="Center" />
-              <ComboBox Grid.Column="1" ItemsSource="{Binding Options}" DisplayMemberPath="Name" SelectedItem="{Binding Selected, Mode=TwoWay}" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Name}" />
+      <TextBlock Text="{x:Bind DiagramHelp}" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" />
+      <Grid x:Name="MappingLayout" RowDefinitions="Auto,Auto" ColumnSpacing="16" SizeChanged="MappingLayoutSizeChanged">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition x:Name="EditorColumn" Width="0" />
+        </Grid.ColumnDefinitions>
+        <Grid x:Name="DiagramLayout" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="12" SizeChanged="DiagramLayoutSizeChanged">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition x:Name="DeviceColumn" Width="224" />
+            <ColumnDefinition x:Name="DialColumn" Width="*" />
+          </Grid.ColumnDefinitions>
+          <StackPanel x:Name="TopGroup" Spacing="6">
+            <TextBlock Text="{x:Bind TopButtonLabel}" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <ListView x:Name="TopGestures" ItemsSource="{Binding TopRows}" SelectionChanged="GestureSelectionChanged"
+                      ItemTemplate="{StaticResource LaylaGestureTemplate}" ItemContainerStyle="{StaticResource LaylaGestureItemStyle}"
+                      ScrollViewer.VerticalScrollMode="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                      AutomationProperties.Name="{x:Bind TopButtonLabel}" />
+          </StackPanel>
+          <!-- The source button is below the circular top knob in the verified Control Pod layout. -->
+          <Viewbox x:Name="DeviceDrawing" Grid.Column="1" Width="224" Height="276" Stretch="Uniform" VerticalAlignment="Top">
+            <Grid Width="224" Height="276">
+              <Ellipse Width="218" Height="218" VerticalAlignment="Top" Fill="{StaticResource SurfaceBrush}"
+                       Stroke="{StaticResource LineStrongBrush}" StrokeThickness="3" />
+              <Ellipse Width="202" Height="202" Margin="0,8,0,0" VerticalAlignment="Top" IsHitTestVisible="False">
+                <Ellipse.Fill>
+                  <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                    <GradientStop Color="#181A1E" Offset="0" />
+                    <GradientStop Color="#454B54" Offset="0.32" />
+                    <GradientStop Color="#17191D" Offset="0.5" />
+                    <GradientStop Color="#343942" Offset="0.73" />
+                    <GradientStop Color="#16181C" Offset="1" />
+                  </LinearGradientBrush>
+                </Ellipse.Fill>
+              </Ellipse>
+              <Button x:Name="TopPart" Tag="Click" Click="DiagramPartClick" Width="120" Height="120"
+                      VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,49,0,0" CornerRadius="60" Padding="8"
+                      Background="Transparent" Style="{StaticResource SecondaryButtonStyle}"
+                      AutomationProperties.AutomationId="LaylaPartClick" AutomationProperties.Name="{x:Bind TopButtonLabel}">
+                <TextBlock Text="{x:Bind TopButtonLabel}" TextWrapping="Wrap" TextAlignment="Center" />
+              </Button>
+              <Button x:Name="AnticlockwisePart" Tag="Anticlockwise" Click="DiagramPartClick" Width="40" Height="40"
+                      HorizontalAlignment="Left" VerticalAlignment="Top" Margin="4,88,0,0" CornerRadius="20" Padding="0"
+                      Background="{StaticResource SurfaceBrush}" Style="{StaticResource SecondaryButtonStyle}"
+                      AutomationProperties.AutomationId="LaylaPartAnticlockwise">
+                <FontIcon Glyph="&#xE7A7;" FontFamily="{StaticResource IconFontFamily}" FontSize="20" />
+              </Button>
+              <Button x:Name="ClockwisePart" Tag="Clockwise" Click="DiagramPartClick" Width="40" Height="40"
+                      HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,88,4,0" CornerRadius="20" Padding="0"
+                      Background="{StaticResource SurfaceBrush}" Style="{StaticResource SecondaryButtonStyle}"
+                      AutomationProperties.AutomationId="LaylaPartClockwise">
+                <FontIcon Glyph="&#xE7A6;" FontFamily="{StaticResource IconFontFamily}" FontSize="20" />
+              </Button>
+              <Button x:Name="SourcePart" Tag="SourceClick" Click="DiagramPartClick" Width="108" Height="38"
+                      HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,4" CornerRadius="12" Padding="6"
+                      Background="{StaticResource SurfaceRaisedBrush}" Style="{StaticResource SecondaryButtonStyle}"
+                      AutomationProperties.AutomationId="LaylaPartSourceClick" AutomationProperties.Name="{x:Bind SourceButtonLabel}">
+                <TextBlock Text="{x:Bind SourceButtonLabel}" TextWrapping="Wrap" TextAlignment="Center" />
+              </Button>
             </Grid>
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
+          </Viewbox>
+          <StackPanel x:Name="DialGroup" Grid.Column="2" Spacing="6">
+            <TextBlock Text="{x:Bind DialLabel}" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <ListView x:Name="DialGestures" ItemsSource="{Binding DialRows}" SelectionChanged="GestureSelectionChanged"
+                      ItemTemplate="{StaticResource LaylaGestureTemplate}" ItemContainerStyle="{StaticResource LaylaGestureItemStyle}"
+                      ScrollViewer.VerticalScrollMode="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                      AutomationProperties.Name="{x:Bind DialLabel}" />
+          </StackPanel>
+          <StackPanel x:Name="SourceGroup" Grid.Row="1" Grid.Column="1" Spacing="6">
+            <TextBlock Text="{x:Bind SourceButtonLabel}" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <ListView x:Name="SourceGestures" ItemsSource="{Binding SourceRows}" SelectionChanged="GestureSelectionChanged"
+                      ItemTemplate="{StaticResource LaylaGestureTemplate}" ItemContainerStyle="{StaticResource LaylaGestureItemStyle}"
+                      ScrollViewer.VerticalScrollMode="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                      AutomationProperties.Name="{x:Bind SourceButtonLabel}" />
+          </StackPanel>
+        </Grid>
+        <Border x:Name="MappingEditor" Grid.Row="1" Style="{StaticResource CardStyle}" Padding="16" VerticalAlignment="Top" Margin="0,16,0,0">
+          <StackPanel Spacing="12">
+            <TextBlock Text="{x:Bind EditorLabel}" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <ContentControl Content="{Binding SelectedRow}" HorizontalContentAlignment="Stretch" IsEnabled="{Binding CanEdit}">
+              <ContentControl.ContentTemplate>
+                <DataTemplate x:DataType="vm:RazerLaylaMappingRow">
+                  <StackPanel Spacing="12">
+                    <TextBlock Text="{Binding Name}" FontSize="18" TextWrapping="Wrap" Foreground="{StaticResource AccentBrush}" />
+                    <ComboBox Header="{Binding FunctionLabel}" ItemsSource="{Binding Options}" DisplayMemberPath="Name" SelectedItem="{Binding Selected, Mode=TwoWay}"
+                              HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Name}" AutomationProperties.AutomationId="LaylaSelectedAction" />
+                  </StackPanel>
+                </DataTemplate>
+              </ContentControl.ContentTemplate>
+            </ContentControl>
+            <Button local:Localized.Uid="RazerHidSaveButton" Click="SaveClick" IsEnabled="{Binding CanEdit}"
+                    Style="{StaticResource RazerHidSaveButtonStyle}" HorizontalAlignment="Right" AutomationProperties.AutomationId="LaylaSave" />
+          </StackPanel>
+        </Border>
+      </Grid>
+      <Expander Header="{x:Bind AllGesturesLabel}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+        <ListView x:Name="AllGestures" ItemsSource="{Binding Rows}" SelectionChanged="GestureSelectionChanged"
+                  ItemContainerStyle="{StaticResource LaylaGestureItemStyle}"
+                  ScrollViewer.VerticalScrollMode="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                  AutomationProperties.Name="{x:Bind AllGesturesLabel}">
+          <ListView.ItemTemplate>
+            <DataTemplate x:DataType="vm:RazerLaylaMappingRow">
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="16" Padding="0,7"
+                    AutomationProperties.AutomationId="{Binding Id}" AutomationProperties.Name="{Binding Name}">
+                <TextBlock Text="{Binding Name}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding SelectedName}" TextWrapping="Wrap" VerticalAlignment="Center" />
+              </Grid>
+            </DataTemplate>
+          </ListView.ItemTemplate>
+        </ListView>
+      </Expander>
       <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" Foreground="{StaticResource AccentBrush}" />
-      <Button local:Localized.Uid="RazerHidSaveButton" Click="SaveClick" IsEnabled="{Binding CanEdit}" Style="{StaticResource RazerHidSaveButtonStyle}" HorizontalAlignment="Right" />
     </StackPanel>
   </Border>
 </UserControl>

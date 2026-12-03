@@ -15,7 +15,7 @@ public static class RazerMxicHeadsetProtocol
     /// <summary>
     /// Mabel T1 (0539/053B) drops the two zero bytes before the 50 41 sync word and
     /// sends report id 1, so its command starts at 8 instead of 10. Its response
-    /// scanner already tolerates the extra length byte, so only the request changes.
+    /// replies carry a packet length at byte 2 and start the PI frame at byte 3.
     /// </summary>
     public const byte MabelT1ReportId = 1;
     public const int ReportLength = 64;
@@ -474,6 +474,12 @@ public static class RazerMxicHeadsetProtocol
             return false;
         }
 
+        if (reportId == MabelT1ReportId)
+        {
+            return TryReadMabelT1Value(report[offset..], expectedHeader, out value, out var remaining) &&
+                remaining == 0;
+        }
+
         var payload = report[(offset + 2)..];
         for (var index = 0; index + 10 <= payload.Length;)
         {
@@ -500,6 +506,34 @@ public static class RazerMxicHeadsetProtocol
             index += 10 + length;
         }
 
+        return false;
+    }
+
+    internal static bool TryReadMabelT1Value(
+        ReadOnlySpan<byte> report, ReadOnlySpan<byte> expectedHeader,
+        out byte[] value, out int remaining)
+    {
+        value = [];
+        remaining = 0;
+        if (report.Length < 3 || report[0] != MabelT1ReportId || report[2] > report.Length - 3)
+            return false;
+        var packet = report.Slice(3, report[2]);
+        for (var index = 0; index + 10 <= packet.Length;)
+        {
+            if (packet[index] != 0x50 || packet[index + 1] != 0x49) return false;
+            var length = packet[index + 8] | (packet[index + 9] << 8);
+            var available = Math.Min(length, packet.Length - index - 10);
+            var data = packet.Slice(index + 10, available);
+            if (data.StartsWith(expectedHeader) && length >= expectedHeader.Length)
+            {
+                remaining = length - available;
+                // MabelT1's continuation has a one-byte length and must fit one HID report.
+                if (remaining > ReportLength - 3) return false;
+                value = data[expectedHeader.Length..].ToArray();
+                return true;
+            }
+            index += 10 + length;
+        }
         return false;
     }
 

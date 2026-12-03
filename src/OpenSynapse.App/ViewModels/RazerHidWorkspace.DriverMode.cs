@@ -17,6 +17,45 @@ public sealed partial class RazerHidWorkspace
     internal Func<MacroInput, bool, bool, bool>? MouseHostInputHandler { get; set; }
     internal Func<ushort, string, CancellationToken, Task<Task?>>? MousePrivateReaderCompletion { get; set; }
 
+    internal bool IsMouseHostInputOwned(MacroInput input) =>
+        input.Kind == MacroInputKind.NagaSideButton && !string.IsNullOrWhiteSpace(input.InstanceId) &&
+        _mouseHostSessions.TryGetValue(input.InstanceId, out var session) && session.IsRunning &&
+        RazerNagaSideButtonResolver.SupportsDeviceScopedKeyboardInput(session.ProductId) &&
+        RazerNagaSideButtons.MatchesDevice(input.DeviceId, input.InstanceId, session.ProductId, input.InstanceId);
+
+    private static bool RequiresMouseHostMapping(MacroInput input, RazerHidDeviceConnection connection) =>
+        connection.IsReady && connection.Definition.Category == DeviceCategory.Mouse &&
+        RazerLegacyMouseMappingCatalog.Find(connection.Definition.ProductId) is null &&
+        (input.Kind == MacroInputKind.NagaSideButton
+            ? RazerNagaSideButtonResolver.SupportsDeviceScopedKeyboardInput(connection.Definition.ProductId) &&
+              RazerNagaSideButtons.MatchesDevice(input.DeviceId, input.InstanceId,
+                  connection.Definition.ProductId, connection.InstanceId)
+            : input.Kind == MacroInputKind.RazerKey && input.DeviceId == connection.Definition.ProductId &&
+              (string.IsNullOrWhiteSpace(input.InstanceId) ||
+               StringComparer.OrdinalIgnoreCase.Equals(input.InstanceId, connection.InstanceId)));
+
+    private async Task ValidateMouseHostPrerequisitesAsync(
+        RazerHidDeviceConnection requested, CancellationToken cancellationToken)
+    {
+        var productId = requested.Definition.ProductId;
+        var matches = CurrentConnections.Where(connection => connection.IsReady &&
+            connection.Definition.ProductId == productId &&
+            connection.Definition.Category == DeviceCategory.Mouse).ToArray();
+        if (matches.Length != 1 ||
+            !StringComparer.OrdinalIgnoreCase.Equals(matches[0].InstanceId, requested.InstanceId))
+            throw new InvalidOperationException(AppStrings.Text("RazerMappingSoftwareInstanceUnavailable"));
+        if (!RazerMouseHostMappingSession.IsEnabled(productId))
+            throw new NotSupportedException(AppStrings.Text("RazerMappingSoftwareConnectionUnavailable"));
+        if (_deviceService is null || MouseHostInputHandler is null)
+            throw new InvalidOperationException(AppStrings.Text("RazerMappingSoftwareRuntimeUnavailable"));
+        if (!File.Exists(Path.Combine(AppContext.BaseDirectory, "OpenSynapse.RecoveryHost.exe")))
+            throw new IOException(AppStrings.Text("RazerMappingSoftwareRecoveryUnavailable"));
+        if (string.IsNullOrWhiteSpace(matches[0].DevicePath) ||
+            await RazerFilterEndpointDiscovery.DiscoverProduct710ForFeatureAsync(
+                matches[0].DevicePath!, productId, cancellationToken).ConfigureAwait(false) is null)
+            throw new IOException(AppStrings.Text("RazerMappingSoftwareFilterUnavailable"));
+    }
+
     internal async Task EnsureMouseHostMappingAsync(ushort productId, CancellationToken cancellationToken)
     {
         await _mouseModeSyncGate.WaitAsync(cancellationToken).ConfigureAwait(true);
@@ -33,9 +72,11 @@ public sealed partial class RazerHidWorkspace
     private void ValidateMouseHostMapping(ushort productId)
     {
         if (RazerMousePrivateKeyRuntime.OwnsItsOwnMode(productId)) return;
+        var connections = CurrentConnections.Where(connection => connection.Definition.ProductId == productId).ToArray();
         var required = _getActiveProfile().Macros.Concat(_getActiveProfile().SystemMacros).Any(macro => macro.Enabled &&
-            macro.AllTriggers.Any(trigger => trigger.Input.Kind == MacroInputKind.RazerKey && trigger.Input.DeviceId == productId));
-        if (!required || _privateKeyRuntime.IsDriverMode(productId)) return;
+            macro.AllTriggers.Any(trigger => connections.Any(connection => RequiresMouseHostMapping(trigger.Input, connection))));
+        if (!required || _privateKeyRuntime.IsDriverMode(productId) &&
+            connections.Any(connection => _mouseHostSessions.TryGetValue(connection.InstanceId, out var session) && session.IsRunning)) return;
         var name = CurrentConnections.FirstOrDefault(connection => connection.Definition.ProductId == productId)?.Definition.DisplayName
             ?? $"Razer {productId:X4}";
         throw new InvalidOperationException(AppStrings.FormatText("MouseHostMappingUnavailable", name,
@@ -74,13 +115,17 @@ public sealed partial class RazerHidWorkspace
             if (matches.Length != 1) throw new InvalidOperationException("A unique connected mouse instance is required.");
             if (!RazerMouseHostMappingSession.IsEnabled(productId))
                 throw new NotSupportedException("Host mapping is not supported for this mouse; its onboard mappings remain active.");
-            if (_deviceService is null || MouseHostInputHandler is null || MousePrivateReaderCompletion is null)
+            var nagaKeyboard = RazerNagaSideButtonResolver.SupportsDeviceScopedKeyboardInput(productId);
+            if (_deviceService is null || MouseHostInputHandler is null ||
+                !nagaKeyboard && MousePrivateReaderCompletion is null)
                 throw new InvalidOperationException("The mouse input handler is unavailable.");
             var connection = matches[0];
-            var privateInputCompletion = await MousePrivateReaderCompletion(productId, connection.InstanceId, cancellationToken)
-                .ConfigureAwait(false);
-            if (privateInputCompletion is null || privateInputCompletion.IsCompleted)
+            Task? privateInputCompletion = MousePrivateReaderCompletion is { } getPrivateCompletion
+                ? await getPrivateCompletion(productId, connection.InstanceId, cancellationToken).ConfigureAwait(false)
+                : null;
+            if (!nagaKeyboard && (privateInputCompletion is null || privateInputCompletion.IsCompleted))
                 throw new IOException("The private-key HID input channel for this mouse is unavailable.");
+            if (nagaKeyboard && privateInputCompletion?.IsCompleted == true) privateInputCompletion = null;
             List<ButtonMappingProfile> profileMappings = [];
             string profileId = "";
             await RunOnDispatcherAsync(() =>

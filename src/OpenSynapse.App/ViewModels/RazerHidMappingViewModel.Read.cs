@@ -159,6 +159,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                     await ReadCoreAsync(token).ConfigureAwait(true);
                 } while (_readQueued && !token.IsCancellationRequested);
             }, cancellationToken).ConfigureAwait(true);
+            await RefreshSoftwareMappingAvailabilityAsync(cancellationToken).ConfigureAwait(true);
         }
         catch (Exception exception) when (IsExpected(exception))
         {
@@ -199,8 +200,10 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             if (ids.Length == 0)
             {
                 // Razer's UI keeps these ids in the product bundle when the firmware returns no button list.
-                ids = await _assetService.GetFallbackButtonIdsAsync(_productId, _deviceKind, cancellationToken)
-                    .ConfigureAwait(true);
+                ids = IsLegacyMappingMouse
+                    ? RazerLegacyMouseMappingProtocol.ForProduct(_productId).ButtonIds.ToArray()
+                    : await _assetService.GetFallbackButtonIdsAsync(_productId, _deviceKind, cancellationToken)
+                        .ConfigureAwait(true);
             }
 
             // Media keys must survive incomplete firmware lists and analog-layout fallbacks.
@@ -239,7 +242,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                     _localMacroOptions,
                     _macrosAvailable && _onboardWritable,
                     softwareTrigger is not null &&
-                    RazerSoftwareMacroAssignmentPolicy.CanAssign(softwareTrigger) &&
+                    RazerSoftwareMacroAssignmentPolicy.CanAssign(softwareTrigger, _productId) &&
                     _softwareTriggerBinder is not null &&
                     (_canWrite ||
                      !RazerSoftwareMacroAssignmentPolicy.NeedsDeviceAssignment(softwareTrigger)) &&
@@ -341,7 +344,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                     SoftwareShortcutCatalog.ActionOf(shortcutMacro.Id) is { } shortcut)
                 {
                     shortcutIndex = SoftwareShortcutCatalog.IndexOf(shortcut.Id);
-                    var canAssign = RazerSoftwareMacroAssignmentPolicy.CanAssign(softwareTrigger);
+                    var canAssign = RazerSoftwareMacroAssignmentPolicy.CanAssign(softwareTrigger, _productId);
                     row.GroupIndex = (int)(canAssign ? RazerHidMappingGroup.WindowsShortcut : RazerHidMappingGroup.Keep);
                     if (canAssign) row.OptionIndex = shortcutIndex;
                     row.SoftwareMacroId = shortcut.MacroId;
@@ -361,11 +364,13 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                     IsHostRemapAssignment(assignment, id, softwareTrigger) &&
                     FindNativeMouseMacro(softwareTrigger, LayerIndex == 1) is { } nativeMacro &&
                     NativeMouseButtonCatalog.ActionOf(nativeMacro.Id) is { } native &&
-                    RazerHidMappingActions.MouseButtonOptionIndex((byte)native.Button) is var nativeOption &&
+                    (UsesLegacyMouseSoftwareMapping
+                        ? _catalog.Decode(RazerHidMappingFunctions.ButtonCode, [(byte)native.Button])?.OptionIndex ?? -1
+                        : RazerHidMappingActions.MouseButtonOptionIndex((byte)native.Button)) is var nativeOption &&
                     nativeOption >= 0)
                 {
                     nativeMouseIndex = nativeOption;
-                    var canAssign = RazerSoftwareMacroAssignmentPolicy.CanAssign(softwareTrigger);
+                    var canAssign = RazerSoftwareMacroAssignmentPolicy.CanAssign(softwareTrigger, _productId);
                     row.GroupIndex = (int)(canAssign ? RazerHidMappingGroup.MouseButton : RazerHidMappingGroup.Keep);
                     if (canAssign) row.OptionIndex = nativeOption;
                     row.SoftwareMacroId = nativeMacro.Id;
@@ -428,7 +433,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 UpdateMacroValidation(row);
                 UpdateMacroSlotWarning(row);
                 if ((softwareMacroIndex >= 0 || shortcutIndex >= 0 || profileSwitch is not null) && assignmentIsOff == false &&
-                    RazerSoftwareMacroAssignmentPolicy.CanAssign(softwareTrigger!) &&
+                    RazerSoftwareMacroAssignmentPolicy.CanAssign(softwareTrigger!, _productId) &&
                     RazerSoftwareMacroAssignmentPolicy.NeedsOff(softwareTrigger!))
                 {
                     row.SetMacroSlotWarning(

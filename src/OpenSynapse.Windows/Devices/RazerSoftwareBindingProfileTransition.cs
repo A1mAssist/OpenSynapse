@@ -94,7 +94,8 @@ internal sealed class RazerSoftwareBindingProfileTransition(RazerHidDeviceServic
         foreach (var trigger in macro.AllTriggers)
         {
             var binding = trigger.SoftwareBinding ?? (ReferenceEquals(trigger, macro.Trigger) ? macro.SoftwareBinding : null);
-            if (binding is null || RazerKeypadInputCatalog.UsesHostMapping(binding.ProductId)) continue;
+            if (binding is null || RazerKeypadInputCatalog.UsesHostMapping(binding.ProductId) ||
+                RazerLegacyMouseMappingCatalog.Find(binding.ProductId) is not null) continue;
             if (seen.Add((RazerProductAliases.Canonical(binding.ProductId), binding.InstanceId?.ToUpperInvariant() ?? "",
                     binding.ButtonId, binding.Layer))) yield return (trigger.Input, binding);
         }

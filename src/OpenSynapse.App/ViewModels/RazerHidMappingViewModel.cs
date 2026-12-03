@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
+using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Lighting;
 using OpenSynapse.Core.Macros;
 using OpenSynapse.Core.Profiles;
@@ -31,6 +32,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
     private readonly Func<IReadOnlyList<string>>? _softwareProfileProvider;
     private readonly Func<CancellationToken, Task>? _afterApplyAsync;
     private readonly Func<CancellationToken, Task>? _mappingCompletedAsync;
+    private readonly Func<CancellationToken, Task>? _softwareMappingPreflightAsync;
     private readonly Func<IReadOnlyList<ButtonMappingProfile>, CancellationToken, Task>? _mappingProfileSaver;
     private readonly Func<CancellationToken, Task<KeypadMacroBindingTransaction>>? _keypadMacroTransactionFactory;
     private KeypadMacroBindingTransaction? _keypadMacroTransaction;
@@ -85,28 +87,34 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         Func<bool>? isHostMapped = null,
         Func<CancellationToken, Task<bool>>? restoreNormalMode = null,
         Func<IReadOnlyList<string>>? softwareProfiles = null,
-        Func<CancellationToken, Task>? mappingCompletedAsync = null)
+        Func<CancellationToken, Task>? mappingCompletedAsync = null,
+        Func<CancellationToken, Task>? softwareMappingPreflightAsync = null)
     {
         _transport = transport;
         _catalog = actionCatalog ?? RazerHidMappingActionCatalog.Instance;
         _canWrite = canWrite;
-        _canWriteOnboardMacros = canWriteOnboardMacros;
+        var noOnboardMacros = RazerProductAliases.Canonical(productId) is 0x00B4 or 0x0096 ||
+            RazerLegacyMouseMappingCatalog.Find(productId) is not null;
+        _canWriteOnboardMacros = canWriteOnboardMacros && !noOnboardMacros;
         _softwareTriggerResolver = softwareTriggerResolver;
         _softwareTriggerBinder = softwareTriggerBinder;
         _softwareTriggerClearer = softwareTriggerClearer;
-        _macroServiceFactory = macroServiceFactory;
+        _macroServiceFactory = noOnboardMacros ? null : macroServiceFactory;
         _localMacroProvider = localMacros;
         _systemMacroProvider = systemMacros;
         _softwareProfileProvider = softwareProfiles;
         _afterApplyAsync = afterApplyAsync;
         _mappingCompletedAsync = mappingCompletedAsync;
+        _softwareMappingPreflightAsync = softwareMappingPreflightAsync;
         _mappingProfileSaver = mappingProfileSaver;
         _keypadMacroTransactionFactory = keypadMacroTransactionFactory;
         _log = log;
         _productId = productId;
         _deviceKind = deviceKind;
         _canObserveHyperShiftLayer = canObserveHyperShiftLayer &&
+            RazerLegacyMouseMappingCatalog.Find(productId) is null &&
             (RazerKeypadInputCatalog.UsesHostMapping(productId) ||
+             RazerNagaSideButtonResolver.SupportsDeviceScopedKeyboardInput(productId) ||
              RazerPrivateKeyCatalog.CanObserveHyperShift(productId));
         _assetService = assetService ?? RazerMappingAssetService.Shared;
         _isHostMapped = isHostMapped;
@@ -192,7 +200,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             }
         }
     }
-    public IReadOnlyList<string> LayerNames => _transport.SupportsHyperShift
+    public IReadOnlyList<string> LayerNames => _transport.SupportsHyperShift && !IsLegacyMappingMouse
         ? AppStrings.Texts("RazerMappingLayerNormal", "RazerMappingLayerHyperShift")
         : AppStrings.Texts("RazerMappingLayerNormal");
 

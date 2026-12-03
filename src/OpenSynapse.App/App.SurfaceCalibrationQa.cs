@@ -101,6 +101,7 @@ public partial class App
                 await CheckModelsAsync();
                 foreach (var pid in new ushort[] { 0x0078, 0x00B8, 0x00A3, _smartPid })
                     _devices.Add(pid, CreateDevice(pid, $"ui-{pid:X4}"));
+                _devices[0x0078].Client.EchoesLod = false;
                 using (var cancelledRead = new CancellationTokenSource())
                 {
                     var viper = _devices[0x00B8];
@@ -223,19 +224,23 @@ public partial class App
             Check(vm.CanFinish, "Firmware start acknowledgement reaches sampling");
             pixart.Input.Emit(RazerSurfaceCalibrationEventKind.TooFast);
             await WaitAsync(() => vm.SpeedText == AppStrings.Text("SurfaceCalibrationTooFast"));
+            pixart.Client.EchoesLod = false;
             await Task.WhenAll(vm.FinishAsync(), vm.FinishAsync());
             Check(pixart.Client.Stops == 1 && pixart.Client.Results == 1 && pixart.Input.Active == 0,
                 "Duplicate finish stops and reads once and releases the input subscription");
             var raw = pixart.Store.Load(pixart.Identity)!.Configuration.RawData!.Parameters.ToArray();
             Check(raw.SequenceEqual(SurfaceCalibrationQaClient.RawParameters) && vm.SavedSurfaces.Count == 1,
                 "Manual completion saves the named surface and original raw data");
-            pixart.Client.EchoesLod = false;
+            Check(vm.StatusText == AppStrings.Text("SurfaceCalibrationAppliedSavedLod"),
+                "A completed non-echoing sample explains the saved LOD without a readback failure warning");
             await vm.InitializeAsync();
             Check(vm.Lod == pixart.Store.Load(pixart.Identity)!.Configuration.Lod &&
                 vm.StatusText == AppStrings.Text("SurfaceCalibrationSavedLodShown"), "A non-echoed LOD is identified as the saved value");
-            pixart.Client.EchoesLod = true;
             vm.Lod = vm.Lod == vm.LodMaximum ? vm.LodMinimum : vm.LodMaximum;
             await vm.ApplyAsync();
+            Check(vm.StatusText == AppStrings.Text("SurfaceCalibrationAppliedSavedLod"),
+                "Applying a non-echoing LOD uses the same successful status as sampling");
+            pixart.Client.EchoesLod = true;
             Check(pixart.Store.Load(pixart.Identity)!.Configuration.RawData!.Parameters.SequenceEqual(raw),
                 "Changing LOD preserves the original raw sampling data");
             saved = pixart.Store.Load(pixart.Identity)!;
@@ -248,6 +253,30 @@ public partial class App
             pixart.Input.Emit(RazerSurfaceCalibrationEventKind.Escape);
             await WaitAsync(() => !vm.IsSessionActive);
             Check(pixart.Input.Active == 0, "Escape releases the input subscription");
+
+            vm.SelectedSavedSurface = vm.SavedSurfaces.Single();
+            var selectedSurfaceId = vm.SelectedSavedSurface!.Id;
+            var readsBeforeDelete = pixart.Client.Reads;
+            var writesBeforeDelete = pixart.Client.Applies;
+            using (var locked = new FileStream(pixart.Path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                await vm.DeleteSurfaceAsync();
+                Check(vm.StatusText == AppStrings.Text("SurfaceCalibrationDeleteFailed") &&
+                    vm.CanDeleteSurface && vm.SelectedSavedSurface?.Id == selectedSurfaceId,
+                    "Failed deletion preserves the selected surface and allows retry");
+            }
+            await vm.DeleteSurfaceAsync();
+            Check(vm.StatusText == AppStrings.Text("SurfaceCalibrationSurfaceDeleted") &&
+                vm.SavedSurfaces.Count == 0 && vm.SelectedSavedSurface is null && !vm.CanDeleteSurface &&
+                vm.SavedVisibility == Visibility.Collapsed && pixart.Store.Load(pixart.Identity)!.CustomSurfaces.Count == 0,
+                "Deleting the final surface clears the selection and persists an empty library");
+            Check(pixart.Client.Reads == readsBeforeDelete && pixart.Client.Applies == writesBeforeDelete &&
+                pixart.Store.Load(pixart.Identity)!.Configuration.RawData!.Parameters.SequenceEqual(raw),
+                "Deleting a surface performs no device I/O and keeps the active calibration recoverable");
+            await vm.InitializeAsync();
+            await vm.ApplyAsync();
+            Check(vm.SavedSurfaces.Count == 0 && pixart.Store.Load(pixart.Identity)!.SelectedSurfaceId is null,
+                "Reloading and applying the current calibration never resurrects a deleted library entry");
 
             await using var viper = CreateDevice(0x00B8, "checks-viper");
             await viper.Model.EnsureLoadedAsync();
@@ -426,7 +455,7 @@ public partial class App
         public Task RestoreDeviceModeAsync(RazerSurfaceCalibrationState snapshot, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public RazerSurfaceCalibrationConfiguration CreateCandidate(RazerSurfaceCalibrationConfiguration configuration, RazerSurfaceCalibrationRawData raw) => configuration with { RawData = raw };
         public RazerSurfaceCalibrationReadback CompareReadback(RazerSurfaceCalibrationConfiguration configuration, RazerSurfaceCalibrationState state) =>
-            !EchoesLod ? RazerSurfaceCalibrationReadback.SampledLodNotEchoed :
+            !EchoesLod && configuration.Mode == RazerSurfaceCalibrationMode.Manual ? RazerSurfaceCalibrationReadback.SampledLodNotEchoed :
             configuration with { RawData = null } == state.Configuration with { RawData = null }
                 ? RazerSurfaceCalibrationReadback.Consistent : RazerSurfaceCalibrationReadback.Mismatch;
     }

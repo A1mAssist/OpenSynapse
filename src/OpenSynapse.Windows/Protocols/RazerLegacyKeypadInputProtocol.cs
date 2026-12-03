@@ -4,33 +4,16 @@ namespace OpenSynapse.Windows.Protocols;
 
 internal static class RazerLegacyKeypadInputProtocol
 {
-    internal const uint EnumerateIoctl = 0x88883000;
-    internal const uint ControlIoctl = 0x88883004;
-    internal const uint ReadInputIoctl = 0x88883008;
-    internal const int EventLength = 64;
+    internal const uint EnumerateIoctl = RazerRzUddProtocol.EnumerateIoctl;
+    internal const uint ControlIoctl = RazerRzUddProtocol.ControlIoctl;
+    internal const uint ReadInputIoctl = RazerRzUddProtocol.ReadInputIoctl;
+    internal const int EventLength = RazerRzUddProtocol.EventLength;
 
-    internal static byte[] Enumerate(uint index)
-    {
-        var data = new byte[24];
-        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(8), 2);
-        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(12), 1);
-        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(16), index);
-        return data;
-    }
+    internal static byte[] Enumerate(uint index) => RazerRzUddProtocol.Enumerate(index);
 
-    internal static byte[] CaptureCommand(uint command)
-    {
-        var data = new byte[16];
-        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(8), 3);
-        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(12), command);
-        return data;
-    }
+    internal static byte[] CaptureCommand(uint command) => RazerRzUddProtocol.ControlCommand(command);
 
-    internal static int Status(ReadOnlySpan<byte> reply)
-    {
-        if (reply.Length < 8) throw new InvalidDataException("The legacy keypad reply has no status.");
-        return BinaryPrimitives.ReadInt32LittleEndian(reply);
-    }
+    internal static int Status(ReadOnlySpan<byte> reply) => RazerRzUddProtocol.Status(reply);
 
     internal static IReadOnlyList<BladeMappingInputEvent> ParseInput(ReadOnlySpan<byte> frame)
     {

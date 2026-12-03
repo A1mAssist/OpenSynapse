@@ -25,7 +25,7 @@ internal static class RazerMappingText
         "RazerMappingGroupPowerKey",
         "RazerMappingGroupDoubleClick",
         "RazerMappingGroupScrollWheelMode",
-        "RazerMappingGroupRazerKey",
+        "RazerMappingGroupDedicatedKey",
         "RazerMappingGroupWindowsShortcut",
         "RazerMappingGroupHyperShiftToggle",
         "RazerMappingGroupMacro",
@@ -150,6 +150,7 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
             // Firmware-key-id keyboards reuse low ids such as 100 for real keys
             // (numpad *), so the private report codes must not rename those rows.
             if (productId != 0 &&
+                RazerLegacyMouseMappingCatalog.Find(productId) is null &&
                 !RazerHuntsmanV3ProKeys.UsesFirmwareKeyIds(productId) &&
                 !RazerNagaSideButtonResolver.IsNagaProduct(productId, null) &&
                 RazerPrivateKeyCatalog.IsPrivate(productId, row.ButtonId))
@@ -252,6 +253,8 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(OnboardBehaviorVisibility));
             OnPropertyChanged(nameof(MacroSoftwareHintVisibility));
             OnPropertyChanged(nameof(MacroOnboardHintVisibility));
+            OnPropertyChanged(nameof(DedicatedKeyHintVisibility));
+            OnPropertyChanged(nameof(MacroCreateHintVisibility));
             OnPropertyChanged(nameof(CanApply));
             OnPropertyChanged(nameof(CanSelectAction));
             OnPropertyChanged(nameof(SoftwareProfileHintVisibility));
@@ -332,6 +335,9 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
         get => _dpiClutchY;
         set => SetDpi(ref _dpiClutchY, value);
     }
+
+    public double DpiClutchMaximum => _catalog is RazerLegacyMouseMappingActionCatalog legacy
+        ? legacy.MaximumClutchDpi : 30000;
 
     public bool CanUseSoftwareMacro => _canUseSoftwareMacro;
 
@@ -499,6 +505,7 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(OptionIndex));
         }
         OnPropertyChanged(nameof(CanApply));
+        OnPropertyChanged(nameof(MacroCreateHintVisibility));
     }
 
     public byte SelectedMacroSlotId => MacroSlots.Count == 0
@@ -525,9 +532,13 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
             : Visibility.Collapsed;
     /// <summary>Whether the whole macro section applies to this row.</summary>
     public Visibility MacroSectionVisibility =>
-        _groupIndex == (int)RazerHidMappingGroup.Macro && _canUseOnboardMacro
+        _groupIndex == (int)RazerHidMappingGroup.Macro && (_canUseOnboardMacro || _canUseSoftwareMacro)
             ? Visibility.Visible
             : Visibility.Collapsed;
+    public Visibility DedicatedKeyHintVisibility => Group == RazerHidMappingGroup.RazerKey
+        ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility MacroCreateHintVisibility => Group == RazerHidMappingGroup.Macro && _localMacros.Count == 0
+        ? Visibility.Visible : Visibility.Collapsed;
     public Visibility AdvancedSectionVisibility =>
         TurboRateVisibility == Visibility.Visible || ProfileIdVisibility == Visibility.Visible ||
         DpiClutchVisibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;

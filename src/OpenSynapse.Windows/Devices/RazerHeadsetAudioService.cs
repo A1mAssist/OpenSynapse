@@ -332,7 +332,8 @@ public sealed partial class RazerHeadsetAudioService
                 (item.UsagePage == 0xFF00 &&
                  item.Usage == 0x0001 &&
                  item.FeatureReportByteLength == RazerAvnera65Protocol.WriteLength),
-            RazerHeadsetChannel.Protocol25Feature65 => item.FeatureReportByteLength == 65,
+            RazerHeadsetChannel.Protocol25Feature65 => item.FeatureReportByteLength == 65 ||
+                RequiresNoaFirmwareProbe(item),
             RazerHeadsetChannel.Protocol25Feature64 => item.FeatureReportByteLength == 64,
             RazerHeadsetChannel.KrakenBase37 =>
                 item.OutputReportByteLength >= RazerKrakenBaseProtocol.ReportLength &&

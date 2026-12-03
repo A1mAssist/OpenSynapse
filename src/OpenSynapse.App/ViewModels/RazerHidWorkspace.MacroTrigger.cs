@@ -45,10 +45,10 @@ public sealed partial class RazerHidWorkspace
                 if (!macro.Enabled) continue;
                 foreach (var trigger in macro.AllTriggers)
                 {
-                    if (trigger.Input.Kind == MacroInputKind.RazerKey &&
-                        trigger.Input.DeviceId is > 0 and <= 0xFFFF &&
-                        !RazerKeypadInputCatalog.UsesHostMapping(trigger.Input.DeviceId))
-                        wanted.Add((ushort)trigger.Input.DeviceId);
+                    // Binding identities may be BLE aliases; only the actual USB connection selects a mode.
+                    foreach (var connection in CurrentConnections.Where(connection =>
+                        RequiresMouseHostMapping(trigger.Input, connection)))
+                        wanted.Add(connection.Definition.ProductId);
                 }
             }
             return Task.CompletedTask;
@@ -80,14 +80,14 @@ public sealed partial class RazerHidWorkspace
         MacroSoftwareBinding? existingBinding,
         CancellationToken cancellationToken)
     {
-        if (!RazerSoftwareMacroAssignmentPolicy.CanAssign(input))
-            return AppStrings.Text("RazerMappingMacroSoftwareUnavailable");
-
         var device = FindDeviceForTrigger(input);
         if (device is null)
         {
             return AppStrings.Text("MacroTriggerDeviceMissing");
         }
+        if (!RazerSoftwareMacroAssignmentPolicy.CanAssign(input, device.Connection.Definition.ProductId))
+            return AppStrings.Text(input.Kind == MacroInputKind.NagaSideButton
+                ? "RazerMappingSoftwareConnectionUnavailable" : "RazerMappingMacroSoftwareUnavailable");
         if (device.MappingVisibility != Visibility.Visible)
         {
             return AppStrings.Text("RazerMappingMacroSoftwareUnavailable");
@@ -126,6 +126,7 @@ public sealed partial class RazerHidWorkspace
         }
 
         var productId = (ushort)input.DeviceId;
+        if (OpenSynapse.Windows.Protocols.RazerLegacyMouseMappingCatalog.Find(productId) is not null) return null;
         bool Fits(RazerHidDeviceConnection connection) =>
             connection.Definition.ProductId == productId &&
             connection.IsReady &&

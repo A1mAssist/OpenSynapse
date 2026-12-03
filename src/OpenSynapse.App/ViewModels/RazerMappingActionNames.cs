@@ -121,7 +121,7 @@ internal static class RazerMappingActionNames
             "Keyboard backlight up" => AppStrings.Text("ViperMappingKeyboardBacklightUp"),
             "Keyboard backlight down" => AppStrings.Text("ViperMappingKeyboardBacklightDown"),
             "Low power mode" => AppStrings.Text("ViperMappingLowPower"),
-            "Macro keys" => AppStrings.Text("ViperMappingMacroKeys"),
+            "Macro keys" => AppStrings.Text("RazerMappingDedicatedMacroKeys"),
             "Print Screen" => AppStrings.Text("RazerMappingKeyPrintScreen"),
             "System sleep" => AppStrings.Text("ViperMappingSystemSleep"),
             "Actuation adjustment" => AppStrings.Text("ViperMappingActuation"),

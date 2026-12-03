@@ -23,7 +23,8 @@ public sealed partial class RazerHidMappingViewModel
     {
         // Only a mouse key the hook can actually see can be self-mapped. Anything
         // else keeps the old firmware write rather than turning into a dead key.
-        if (_deviceKind != RazerMappingDeviceKind.Mouse ||
+        // RzUdd sources already inject their output directly through the mapping runtime.
+        if (IsLegacyMappingMouse || _deviceKind != RazerMappingDeviceKind.Mouse ||
             row.Group != RazerHidMappingGroup.MouseButton ||
             !RazerHidMappingActions.TryGetMouseButtonId(row.OptionIndex, out var targetButtonId))
         {
@@ -32,7 +33,7 @@ public sealed partial class RazerHidMappingViewModel
 
         var sourceInput = ResolveSoftwareTrigger(row.ButtonId);
         if (sourceInput is null ||
-            !RazerSoftwareMacroAssignmentPolicy.CanAssign(sourceInput) ||
+            !RazerSoftwareMacroAssignmentPolicy.CanAssign(sourceInput, _productId) ||
             sourceInput.Kind == MacroInputKind.MouseButton && sourceInput.MouseButton > 10)
         {
             return new HostRemapPlan(HostRemapOutcome.FirmwareChain, 0, null, null, null);
@@ -117,7 +118,7 @@ public sealed partial class RazerHidMappingViewModel
 
         if (_softwareTriggerBinder is null ||
             ResolveSoftwareTrigger(row.ButtonId) is not { } sourceInput ||
-            !RazerSoftwareMacroAssignmentPolicy.CanAssign(sourceInput))
+            !RazerSoftwareMacroAssignmentPolicy.CanAssign(sourceInput, _productId))
         {
             throw new InvalidOperationException(
                 AppStrings.Text("RazerMappingMacroSoftwareUnavailable"));

@@ -47,26 +47,74 @@ public partial class App
             return LaunchMappingRestoreDefaultsQa(productId);
 
         var naga = RazerNagaSideButtons.TryGetMappingButtonIds(productId, out var nagaIds);
+        var softwareNaga = RazerNagaSideButtonResolver.SupportsDeviceScopedKeyboardInput(productId);
         var ids = naga ? nagaIds : RazerKeyboardExtraKeyCatalog.ExtraButtonIds(productId);
-        var transport = new MappingReviewQaTransport(naga ? [] : new byte[] { 4, 5 });
+        var transport = new MappingReviewQaTransport(softwareNaga ? nagaIds : naga ? [] : new byte[] { 4, 5 });
         IRazerMappingActionCatalog catalog = naga ? new RazerNagaMappingActionCatalog(productId)
             : new RazerKeyboardMappingActionCatalog(productId);
         var legacyTrigger = naga ? RazerNagaSideButtonResolver.ResolveFirmware(productId, 0x40) : null;
         if (legacyTrigger is not null) legacyTrigger.InstanceId = "mapping-review-qa";
-        var legacyMacro = new MacroDefinition { Id = "legacy-naga", Name = "Legacy side macro" };
+        var legacyMacro = new MacroDefinition { Id = "legacy-naga", Name = "Legacy side macro",
+            Steps = [new MacroStep { Kind = MacroStepKind.Delay, DelayMilliseconds = 1 }] };
         if (legacyTrigger is not null)
             legacyMacro.Trigger = new MacroTrigger { Input = legacyTrigger, Mode = MacroTriggerMode.Press };
         var failSave = false;
+        var failActivation = false;
+        var missingFilter = false;
+        var emptyLibrary = false;
+        var systemMacros = new List<MacroDefinition>();
         var mapping = new RazerHidMappingViewModel(transport, canWrite: true,
-            localMacros: () => naga ? [legacyMacro] : [new MacroDefinition { Id = "qa-key-color", Name = "Key color preview" }],
+            localMacros: () => emptyLibrary ? [] : naga ? [legacyMacro] : [new MacroDefinition { Id = "qa-key-color", Name = "Key color preview" }],
             productId: productId, deviceKind: naga ? RazerMappingDeviceKind.Mouse : RazerMappingDeviceKind.Keyboard,
             softwareTriggerResolver: naga ? id => RazerMouseMacroTriggerResolver.Resolve(productId, id, isNaga: true) : null,
-            softwareTriggerBinder: (_, _, _, _, _, _, _, _) => throw new InvalidOperationException("Unsafe Naga macro reached the binder."),
+            systemMacros: () => systemMacros.ToArray(), softwareProfiles: () => ["QA normal", "QA macros"],
+            softwareMappingPreflightAsync: _ => missingFilter
+                ? Task.FromException(new IOException(AppStrings.Text("RazerMappingSoftwareFilterUnavailable"))) : Task.CompletedTask,
+            mappingCompletedAsync: _ => failActivation
+                ? Task.FromException(new IOException("Simulated unavailable private-key channel.")) : Task.CompletedTask,
+            softwareTriggerBinder: (id, input, mode, playback, repeat, layer, binding, _) =>
+            {
+                if (!softwareNaga) throw new InvalidOperationException("Unsafe Naga macro reached the binder.");
+                var macro = id == legacyMacro.Id ? legacyMacro : systemMacros.FirstOrDefault(item => item.Id == id);
+                if (macro is null)
+                {
+                    macro = ProfileSwitchActionCatalog.TargetOf(id) is { } target
+                        ? ProfileSwitchActionCatalog.CreateMacro(target)
+                        : SoftwareShortcutCatalog.ActionOf(id)?.CreateMacro() ?? NativeMouseButtonCatalog.ActionOf(id)!.CreateMacro();
+                    systemMacros.Add(macro);
+                }
+                var trigger = macro.FindTrigger(input, layer);
+                if (trigger is null)
+                {
+                    trigger = new MacroTrigger { Input = input.Clone(), HyperShiftLayer = layer };
+                    if (macro.Trigger is null) macro.Trigger = trigger;
+                    else macro.AdditionalTriggers.Add(trigger);
+                }
+                trigger.Mode = mode;
+                trigger.PlaybackMode = playback;
+                trigger.RepeatCount = repeat;
+                trigger.SoftwareBinding = binding?.Clone();
+                return Task.FromResult<string?>(null);
+            },
+            softwareTriggerClearer: (id, input, layer, _) =>
+            {
+                if (!softwareNaga) throw new InvalidOperationException("Unsafe Naga clear reached the binder.");
+                var macro = id == legacyMacro.Id ? legacyMacro : systemMacros.FirstOrDefault(item => item.Id == id);
+                if (macro?.Trigger is { } primary && primary.HyperShiftLayer == layer && primary.Input.Matches(input))
+                    macro.Trigger = null;
+                macro?.AdditionalTriggers.RemoveAll(trigger => trigger.HyperShiftLayer == layer && trigger.Input.Matches(input));
+                return Task.FromResult<string?>(null);
+            },
             actionCatalog: catalog, mappingProfileSaver: (_, _) => failSave
                 ? Task.FromException(new IOException("Simulated profile save failure.")) : Task.CompletedTask)
         { DeviceInstanceId = "mapping-review-qa" };
         var status = new TextBlock { Text = "READY", FontSize = 16 };
         AutomationProperties.SetAutomationId(status, "QaMappingResult");
+        if (naga) mapping.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(RazerHidMappingViewModel.SelectedRow))
+                status.Text = "SELECTED " + mapping.SelectedRow?.ButtonId;
+        };
         var toolbar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         var root = new StackPanel { Padding = new Thickness(24), Spacing = 12,
             Background = (Brush)Resources["CanvasBrush"] };
@@ -94,6 +142,151 @@ public partial class App
             for (var attempt = 0; mapping.IsBusy && attempt < 100; attempt++) await Task.Delay(50);
             if (!mapping.IsLoaded || mapping.IsBusy || mapping.ErrorText.Length > 0)
                 throw new InvalidOperationException("Mapping did not load: " + mapping.ErrorText);
+        }
+        if (naga) Add("QaMappingDiagramDraft", "Verify diagram drafts", async () =>
+        {
+            await mapping.EnsureLoadedAsync();
+            var row = mapping.Rows.Single(item => item.ButtonId == 0x4B);
+            row.GroupIndex = (int)RazerHidMappingGroup.KeyboardKey;
+            row.OptionIndex = catalog.Decode(RazerHidMappingFunctions.KeyCode, [0, 7])!.OptionIndex;
+            mapping.SelectedRow = row;
+            var group = row.GroupIndex;
+            var option = row.OptionIndex;
+            var writes = transport.Writes;
+            var reads = transport.Reads;
+            var selector = (ListView)mappingView.FindName("NagaViewSelector");
+            if (selector.Items.Cast<NagaViewPreview>().Any(preview => preview.Image is null))
+                throw new InvalidOperationException("A factory view thumbnail did not load.");
+            for (var index = 0; index < selector.Items.Count; index++) selector.SelectedIndex = index;
+            selector.SelectedIndex = 1;
+            if (!ReferenceEquals(row, mapping.SelectedRow) || row.GroupIndex != group || row.OptionIndex != option ||
+                writes != transport.Writes || reads != transport.Reads || mapping.LayerIndex != 0)
+                throw new InvalidOperationException("View selection lost the draft or accessed the device.");
+            status.Text = "PASS Naga views retain drafts and layer; no device reads or writes";
+        });
+        async Task VerifyNagaSoftwareBindings()
+        {
+            void Require(bool condition, string message)
+            {
+                if (!condition) throw new InvalidOperationException("00B4 software mapping: " + message);
+            }
+            try
+            {
+                foreach (var actionCatalog in new IRazerMappingActionCatalog[] { catalog, RazerViperMappingActionCatalog.Instance })
+                {
+                    Require(actionCatalog.OptionNames(RazerHidMappingGroup.Macro, []).Single() ==
+                        AppStrings.Text("RazerMappingActionCreateMacroFirst"), "Empty-library guidance was not localized.");
+                    const string userName = "Create a macro in the macro editor first";
+                    Require(actionCatalog.OptionNames(RazerHidMappingGroup.Macro, [new(1, userName)]).Single() == userName,
+                        "A user macro name was translated.");
+                }
+                legacyMacro.Trigger = null;
+                systemMacros.Clear();
+                emptyLibrary = missingFilter = failSave = failActivation = false;
+                foreach (var button in new byte[] { 0x4A, 0x4B })
+                foreach (var kind in new[] { RazerHidMappingGroup.Macro, RazerHidMappingGroup.SoftwareProfile, RazerHidMappingGroup.WindowsShortcut })
+                {
+                    await ReadLayer(0);
+                    foreach (var candidate in mapping.Rows) candidate.GroupIndex = (int)RazerHidMappingGroup.Keep;
+                    var row = mapping.Rows.Single(row => row.ButtonId == button);
+                    Require(row.CanUseSoftwareMacro && !row.CanUseOnboardMacro, "Incorrect software/onboard capability.");
+                    if (kind == RazerHidMappingGroup.SoftwareProfile) row.UseSoftwareProfile("QA macros");
+                    else if (kind == RazerHidMappingGroup.WindowsShortcut) row.UseSoftwareShortcut("copy");
+                    else { row.GroupIndex = (int)kind; row.OptionIndex = 0; }
+                    var before = await transport.GetAssignmentAsync(button, 0);
+                    var writes = transport.Writes;
+                    missingFilter = true;
+                    await mapping.ApplyAsync();
+                    Require(mapping.HasError && transport.Writes == writes && row.Group == kind &&
+                        mapping.SoftwareMappingAvailabilityText.Contains(AppStrings.Text("RazerMappingSoftwareFilterUnavailable")),
+                        "Missing filter wrote hardware or lost the editable choice.");
+                    missingFilter = false;
+                    foreach (var activation in new[] { true, false })
+                    {
+                        failActivation = activation;
+                        failSave = !activation;
+                        await mapping.ApplyAsync();
+                        var restored = await transport.GetAssignmentAsync(button, 0);
+                        Require(mapping.HasError && restored.FunctionId == before.FunctionId && restored.Data.SequenceEqual(before.Data) &&
+                            !legacyMacro.AllTriggers.Any() && systemMacros.All(macro => !macro.AllTriggers.Any()),
+                            "Initialization/save failure did not restore the old hardware and bindings.");
+                    }
+                    failSave = failActivation = false;
+                    await mapping.ApplyAsync();
+                    Require(!mapping.HasError, mapping.ErrorText);
+                    var assignment = await transport.GetAssignmentAsync(button, 0);
+                    Require(assignment.FunctionId == RazerHidMappingFunctions.KeyCode &&
+                        assignment.Data.SequenceEqual(new byte[] { 0, (byte)(button == 0x4A ? 0x2D : 0x2E) }),
+                        "Side 11/12 lost its fixed minus/equals input.");
+                    await ReadLayer(0);
+                    row = mapping.Rows.Single(row => row.ButtonId == button);
+                    Require(row.Group == kind && row.SoftwareMacroId is not null, "Saved binding did not read back.");
+                    foreach (var candidate in mapping.Rows) candidate.GroupIndex = (int)RazerHidMappingGroup.Keep;
+                    row.GroupIndex = (int)RazerHidMappingGroup.KeyboardKey;
+                    row.OptionIndex = catalog.Decode(RazerHidMappingFunctions.KeyCode, [0, 4])!.OptionIndex;
+                    await mapping.ApplyAsync();
+                    Require(!mapping.HasError && !legacyMacro.AllTriggers.Any() &&
+                        systemMacros.All(macro => !macro.AllTriggers.Any()), "Unbinding left a software trigger.");
+                }
+                var captured = RazerNagaSideButtonResolver.ResolveFirmware(productId, 0x4B)!;
+                captured.InstanceId = "mapping-review-qa";
+                var error = await mapping.BindSoftwareMacroAsync(legacyMacro.Id, captured, MacroTriggerMode.Press,
+                    MacroPlaybackMode.Once, 1, false, null, CancellationToken.None);
+                Require(error is null && legacyMacro.FindTrigger(captured, false) is not null, error ?? "Captured binding was not saved.");
+                foreach (var activation in new[] { true, false })
+                {
+                    failActivation = activation; failSave = !activation;
+                    error = await mapping.BindSoftwareMacroAsync(legacyMacro.Id, captured, MacroTriggerMode.Toggle,
+                        MacroPlaybackMode.RepeatUntilStopped, 1, false, null, CancellationToken.None);
+                    Require(error is not null && legacyMacro.FindTrigger(captured, false)?.Mode == MacroTriggerMode.Press,
+                        "Failed captured binding replaced the previous trigger.");
+                }
+                failSave = failActivation = false;
+                await ReadLayer(0);
+                foreach (var candidate in mapping.Rows) candidate.GroupIndex = (int)RazerHidMappingGroup.Keep;
+                var capturedRow = mapping.Rows.Single(row => row.ButtonId == 0x4B);
+                capturedRow.GroupIndex = (int)RazerHidMappingGroup.KeyboardKey;
+                capturedRow.OptionIndex = catalog.Decode(RazerHidMappingFunctions.KeyCode, [0, 4])!.OptionIndex;
+                await mapping.ApplyAsync();
+                Require(!mapping.HasError && !legacyMacro.AllTriggers.Any(), "Captured binding did not clear.");
+                var previousSteps = legacyMacro.Steps.ToArray();
+                legacyMacro.Steps.Clear();
+                try
+                {
+                    await ReadLayer(0);
+                    capturedRow = mapping.Rows.Single(row => row.ButtonId == 0x4B);
+                    capturedRow.GroupIndex = (int)RazerHidMappingGroup.Macro;
+                    capturedRow.OptionIndex = 0;
+                    Require(capturedRow.MacroErrorText == AppStrings.Text("MacroEmpty") && !capturedRow.CanApply,
+                        "Empty software macro did not explain that it has no actions.");
+                }
+                finally { legacyMacro.Steps.AddRange(previousSteps); }
+            }
+            finally { emptyLibrary = missingFilter = failSave = failActivation = false; }
+            status.Text = "PASS 00B4 software macro/profile/shortcut; side 11/12; missing-filter guard; initialization/save rollback; retry; unbind";
+        }
+        if (softwareNaga)
+        {
+            Add("QaMappingNagaSoftware", "Verify Naga software", VerifyNagaSoftwareBindings);
+            Add("QaMappingEmptyLibrary", "Empty macro library", async () =>
+            {
+                emptyLibrary = true; missingFilter = false; legacyMacro.Trigger = null; systemMacros.Clear();
+                await ReadLayer(0);
+                var row = mapping.Rows.Single(row => row.ButtonId == 0x4A);
+                row.GroupIndex = (int)RazerHidMappingGroup.Macro;
+                mapping.SelectedRow = row;
+                status.Text = "READY empty library: create/record guidance, software only";
+            });
+            Add("QaMappingMissingFilter", "Missing filter", async () =>
+            {
+                emptyLibrary = false; missingFilter = true;
+                await ReadLayer(0);
+                var row = mapping.Rows.Single(row => row.ButtonId == 0x4A);
+                row.GroupIndex = (int)RazerHidMappingGroup.Macro;
+                row.OptionIndex = 0; mapping.SelectedRow = row;
+                scroll.ChangeView(null, 0, null, disableAnimation: true);
+                status.Text = "READY missing filter: explicit reason with editable macro choice";
+            });
         }
         if (!naga) Add("QaMappingMacroColors", "Verify macro key colors", async () =>
         {
@@ -145,6 +338,7 @@ public partial class App
             {
                 await VerifyLegacyNagaBindingsAsync();
                 await VerifySupportedMouseBindingsAsync();
+                if (softwareNaga) await VerifyNagaSoftwareBindings();
                 legacyMacro.Trigger = null;
             }
             for (byte mode = 0; mode <= 1; mode++)
@@ -155,7 +349,8 @@ public partial class App
                     var row = mapping.Rows.Single(row => row.ButtonId == id);
                     if (!row.CanApply) throw new InvalidOperationException($"Unreadable button {id}.");
                     if (naga && RazerNagaSideButtonResolver.ResolveFirmware(productId, id) is not null &&
-                        (row.CanUseSoftwareMacro || row.GroupNames.Contains(AppStrings.Text("RazerMappingGroupWindowsShortcut"))))
+                        (row.CanUseSoftwareMacro != softwareNaga ||
+                         row.GroupNames.Contains(AppStrings.Text("RazerMappingGroupWindowsShortcut")) != softwareNaga))
                         throw new InvalidOperationException($"Unavailable software action offered on side key {id}.");
                     if (!naga && RazerKeyboardExtraKeyCatalog.DescribeResourceKey(productId, id) is { } name &&
                         row.ButtonName != AppStrings.Text(name))
@@ -184,7 +379,7 @@ public partial class App
         });
         Add("QaMappingDetails", "Show controls", () =>
         {
-            scroll.ChangeView(null, naga ? 360 : 320, null, disableAnimation: true);
+            scroll.ChangeView(null, naga ? 1000 : 320, null, disableAnimation: true);
             return Task.CompletedTask;
         });
         Add("QaMappingRestoreDefaults", "Verify restore defaults", async () =>
@@ -204,7 +399,7 @@ public partial class App
                 ? "PASS unreadable input blocks editing" : "FAIL unreadable input is editable";
         });
         _mappingReviewQaWindow = new Window { Title = "Mapping review QA", Content = scroll };
-        _mappingReviewQaWindow.AppWindow.Resize(new global::Windows.Graphics.SizeInt32(1320, 1020));
+        _mappingReviewQaWindow.AppWindow.Resize(new global::Windows.Graphics.SizeInt32(naga ? 1680 : 1320, naga ? 1200 : 1020));
         _mappingReviewQaWindow.Activate();
         return true;
     }
@@ -363,11 +558,15 @@ public partial class App
         private readonly Dictionary<(byte, byte), RazerMappingAssignment> _assignments = [];
         public List<(byte ButtonId, byte Mode)> WrittenButtons { get; } = [];
         public int Writes => WrittenButtons.Count;
+        public int Reads { get; private set; }
         public byte? Unreadable { get; set; }
         public Func<byte, CancellationToken, Task>? BeforeWrite { get; set; }
         public bool SupportsHyperShift => supportsHyperShift;
-        public Task<IReadOnlyList<byte>> GetButtonIdsAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(reportedIds);
+        public Task<IReadOnlyList<byte>> GetButtonIdsAsync(CancellationToken cancellationToken = default)
+        {
+            Reads++;
+            return Task.FromResult(reportedIds);
+        }
         public Task<RazerMappingAssignment> GetAssignmentAsync(byte buttonId, byte mode,
             CancellationToken cancellationToken = default) => buttonId == Unreadable
                 ? throw new NotSupportedException("Simulated unavailable key.")

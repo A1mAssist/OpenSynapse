@@ -16,7 +16,7 @@ internal static class RazerNagaSideButtons
         0x00E9,
     ];
 
-    // 00B4/00B5 mapping button list, in the order the firmware reports it. The
+    // 00B4 receiver / 00B5 BLE mapping button list, in firmware order. The
     // device normally answers the list request; this covers the reads that time
     // out or return no table, which used to leave the mapping page blank.
     private static readonly byte[] NagaV2HyperSpeedMappingButtonIds =
@@ -93,10 +93,10 @@ internal static class RazerNagaSideButtons
         };
 
     /// <summary>
-    /// The Naga side plates report the keyboard number row (1-0), F12 and
-    /// PrintScreen in their default firmware profile. Raw Input carries the
-    /// device path, so these keys can be distinguished from the physical
-    /// keyboard even though their HID usages are the same.
+    /// Legacy Raw Input aliases retained for existing Naga captures, including F12
+    /// and PrintScreen. These are not the fixed 00B4 input table; its bundle declares
+    /// number-row 1-0, minus and equals. Device-scoped filter input uses
+    /// RazerNagaSideButtonResolver.TryResolveKeyboardInput instead.
     /// </summary>
     internal static int FromKeyboard(int virtualKey, int scanCode)
     {

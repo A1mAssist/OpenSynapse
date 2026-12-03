@@ -332,6 +332,10 @@ public sealed partial class RazerHidDeviceViewModel
         new("D-Pad Left", (byte)RazerControllerButton.DPadLeft),
         new("D-Pad Right", (byte)RazerControllerButton.DPadRight),
         new("Guide", (byte)RazerControllerButton.Guide),
+        new(AppStrings.Text("GamepadRemapLeftStickUp"), (byte)RazerControllerButton.LeftStickUp),
+        new(AppStrings.Text("GamepadRemapLeftStickDown"), (byte)RazerControllerButton.LeftStickDown),
+        new(AppStrings.Text("GamepadRemapLeftStickLeft"), (byte)RazerControllerButton.LeftStickLeft),
+        new(AppStrings.Text("GamepadRemapLeftStickRight"), (byte)RazerControllerButton.LeftStickRight),
         new(AppStrings.Text("GamepadRemapNone"), null),
     ];
 
@@ -353,7 +357,10 @@ public sealed partial class RazerHidDeviceViewModel
             }
         }
 
+        _selectedAnalogJoystickKeyId ??= _analogKeyKeys.FirstOrDefault(key => key.IsSelected)?.KeyId ??
+            _analogJoystickRows.FirstOrDefault()?.KeyId;
         OnPropertyChanged(nameof(AnalogJoystickRows));
+        NotifyAnalogJoystickSelectionChanged();
     }
 
     private async Task ReadAnalogJoystickMappingModeAsync(

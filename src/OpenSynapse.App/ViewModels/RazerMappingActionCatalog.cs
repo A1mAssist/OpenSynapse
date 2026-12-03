@@ -50,7 +50,7 @@ public class RazerHidMappingActionCatalog : IRazerMappingActionCatalog
         IReadOnlyList<RazerHidMacroOption>? macros = null)
     {
         var names = RazerHidMappingActions.OptionNames(group, macros);
-        return group == RazerHidMappingGroup.Macro
+        return group == RazerHidMappingGroup.Macro && macros is { Count: > 0 }
             ? names
             : names.Select(RazerMappingActionNames.Localize).ToArray();
     }
@@ -200,7 +200,7 @@ public sealed class RazerViperMappingActionCatalog : IRazerMappingActionCatalog
             RazerHidMappingGroup.TurboButton => TurboButtonNames(),
             _ => ForGroup(group).Select(item => Name(item.Definition)).ToArray(),
         };
-        return group == RazerHidMappingGroup.Macro
+        return group == RazerHidMappingGroup.Macro && macros is { Count: > 0 }
             ? names
             : names.Select(RazerMappingActionNames.Localize).ToArray();
     }

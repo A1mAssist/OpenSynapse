@@ -12,6 +12,7 @@ namespace OpenSynapse.App.ViewModels;
 public sealed partial class RazerHidDeviceViewModel
 {
     internal Func<CancellationToken, Task>? MappingAppliedAsync { get; set; }
+    internal Func<CancellationToken, Task>? SoftwareMappingPreflightAsync { get; set; }
     internal bool IsMappingOperationActive => _mapping?.IsMappingOperationActive == true;
     private string? _mappingMacroSignature;
 
@@ -39,6 +40,10 @@ public sealed partial class RazerHidDeviceViewModel
     private bool IsKeypad =>
         Connection.Definition.ProductId is 0x022B or 0x0244 or 0x02EB;
 
+    private bool IsLegacyMappingMouse =>
+        RazerLegacyMouseMappingCatalog.Find(Connection.Definition.ProductId) is not null;
+    private bool UsesLegacyMouseSoftwareMapping => IsLegacyMappingMouse;
+
     public RazerHidMappingViewModel Mapping => _mapping ??= CreateMapping();
 
     private RazerHidMappingViewModel CreateMapping()
@@ -61,7 +66,7 @@ public sealed partial class RazerHidDeviceViewModel
         var mapping = new RazerHidMappingViewModel(
             new RazerHidMappingTransport(_service, Connection),
             Has(RazerHidBackendCapability.MappingWrite),
-            RazerOnboardMacroDevices.Products.Contains(Connection.Definition.ProductId)
+            !IsLegacyMappingMouse && RazerOnboardMacroDevices.Products.Contains(Connection.Definition.ProductId)
                 ? CreateService
                 : null,
             _localMacros,
@@ -69,7 +74,11 @@ public sealed partial class RazerHidDeviceViewModel
             deviceKind: Connection.Definition.Category == DeviceCategory.Keyboard
                 ? RazerMappingDeviceKind.Keyboard
                 : RazerMappingDeviceKind.Mouse,
-            actionCatalog: RazerKeypadInputCatalog.UsesHostMapping(Connection.Definition.ProductId)
+            actionCatalog: IsLegacyMappingMouse
+                ? new RazerLegacyMouseMappingActionCatalog(Connection.Definition.ProductId,
+                    canWriteDpi: Has(RazerHidBackendCapability.DpiWrite),
+                    canReadDpi: Has(RazerHidBackendCapability.DpiRead))
+                : RazerKeypadInputCatalog.UsesHostMapping(Connection.Definition.ProductId)
                 ? new RazerTartarusProMappingActionCatalog(Connection.Definition.ProductId)
                 : IsNagaMouse
                 ? new RazerNagaMappingActionCatalog(Connection.Definition.ProductId)
@@ -82,7 +91,9 @@ public sealed partial class RazerHidDeviceViewModel
                         : null,
             mappingProfileSaver: PersistMappingProfileAsync,
             mappingCompletedAsync: MappingAppliedAsync,
+            softwareMappingPreflightAsync: SoftwareMappingPreflightAsync,
             canWriteOnboardMacros:
+                !IsLegacyMappingMouse &&
                 Has(RazerHidBackendCapability.MacroStorageDataWrite) &&
                 Has(RazerHidBackendCapability.MacroStorageNameWrite),
             softwareTriggerResolver: ResolveSoftwareMacroTrigger,
@@ -94,10 +105,12 @@ public sealed partial class RazerHidDeviceViewModel
             systemMacros: () => _getActiveProfile is null
                 ? []
                 : SystemMacroCatalog.Bindings(_getActiveProfile().SystemMacros),
-            isHostMapped: Connection.Definition.Category == DeviceCategory.Mouse && _driverModeResolver is not null
+            isHostMapped: Connection.Definition.Category == DeviceCategory.Mouse &&
+                !IsLegacyMappingMouse && _driverModeResolver is not null
                 ? () => _driverModeResolver(Connection.Definition.ProductId)
                 : null,
-            restoreNormalMode: Connection.Definition.Category == DeviceCategory.Mouse && _driverModeRestore is not null
+            restoreNormalMode: Connection.Definition.Category == DeviceCategory.Mouse &&
+                !IsLegacyMappingMouse && _driverModeRestore is not null
                 ? token => _driverModeRestore(Connection.Definition.ProductId, token)
                 : null)
         { DeviceInstanceId = Connection.InstanceId };
@@ -122,7 +135,8 @@ public sealed partial class RazerHidDeviceViewModel
 
     private MacroInput? ResolveDefaultSoftwareMacroTrigger(byte buttonId)
     {
-        if (RazerKeypadInputCatalog.UsesHostMapping(Connection.Definition.ProductId))
+        if (RazerKeypadInputCatalog.UsesHostMapping(Connection.Definition.ProductId) ||
+            IsLegacyMappingMouse)
         {
             return new MacroInput
             {
@@ -169,19 +183,20 @@ public sealed partial class RazerHidDeviceViewModel
         IReadOnlyList<ButtonMappingProfile> mappings,
         CancellationToken cancellationToken)
     {
-        if (mappings.Count == 0)
+        if (mappings.Count == 0 && !UsesLegacyMouseSoftwareMapping)
         {
             return;
         }
         if (_getActiveProfile is null || _saveProfileAsync is null)
         {
-            if (RazerKeypadInputCatalog.UsesHostMapping(Connection.Definition.ProductId))
+            if (RazerKeypadInputCatalog.UsesHostMapping(Connection.Definition.ProductId) ||
+                UsesLegacyMouseSoftwareMapping)
                 throw new InvalidOperationException(AppStrings.Text("MacroSaveFailed"));
             return;
         }
 
         var settings = ResolveDeviceProfileSettings()!;
-        var mode = mappings[0].Mode ?? 0;
+        var mode = mappings.Count > 0 ? mappings[0].Mode ?? 0 : (byte)0;
         if (IsKeyboard)
         {
             var previous = settings.Keyboard.ButtonMappings;
@@ -201,8 +216,9 @@ public sealed partial class RazerHidDeviceViewModel
         else
         {
             var previous = settings.Viper.ButtonMappings;
-            settings.Viper.ButtonMappings = RazerHidMappingActions.MergeButtonMappings(
-                previous, mappings, mode);
+            settings.Viper.ButtonMappings = UsesLegacyMouseSoftwareMapping
+                ? mappings.Select(mapping => mapping.Clone()).ToList()
+                : RazerHidMappingActions.MergeButtonMappings(previous, mappings, mode);
             var saved = false;
             try
             {

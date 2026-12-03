@@ -1,5 +1,6 @@
 using OpenSynapse.Core.Macros;
 using OpenSynapse.Windows.Devices;
+using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.App.ViewModels;
 
@@ -38,14 +39,21 @@ public sealed class KeypadMacroBindingTransaction : IAsyncDisposable
         string macroId, MacroInput input, MacroTriggerMode triggerMode, MacroPlaybackMode playbackMode,
         int repeatCount, bool hyperShiftLayer, MacroSoftwareBinding? binding, CancellationToken cancellationToken)
     {
-        CheckInput(input);
+        CheckInput(input, hyperShiftLayer);
+        if (input.DeviceId is > 0 and <= ushort.MaxValue &&
+            RazerLegacyMouseMappingCatalog.Find((ushort)input.DeviceId) is not null && binding is not null &&
+            (binding.ProductId != input.DeviceId || binding.Layer != 0 ||
+             binding.ButtonId != input.RazerKeyCode ||
+             !StringComparer.OrdinalIgnoreCase.Equals(binding.InstanceId, input.InstanceId)))
+            throw new InvalidOperationException(
+                "A legacy mouse binding must identify the same device instance and mapping source.");
         _capture(macroId);
         return _bind(macroId, input, triggerMode, playbackMode, repeatCount, hyperShiftLayer, binding, cancellationToken);
     }
 
     public Task<string?> ClearAsync(string macroId, MacroInput input, bool hyperShiftLayer, CancellationToken cancellationToken)
     {
-        CheckInput(input);
+        CheckInput(input, hyperShiftLayer);
         _capture(macroId);
         return _clear(macroId, input, hyperShiftLayer, cancellationToken);
     }
@@ -77,16 +85,21 @@ public sealed class KeypadMacroBindingTransaction : IAsyncDisposable
         return ValueTask.CompletedTask;
     }
 
-    private void CheckInput(MacroInput input)
+    private void CheckInput(MacroInput input, bool hyperShiftLayer)
     {
         CheckOpen();
         _prepared = false;
+        var legacyMouse = input.DeviceId is > 0 and <= ushort.MaxValue
+            ? RazerLegacyMouseMappingCatalog.Find((ushort)input.DeviceId) : null;
         if (input.Kind != MacroInputKind.RazerKey ||
-            !RazerKeypadInputCatalog.UsesHostMapping(input.DeviceId) ||
             string.IsNullOrWhiteSpace(input.InstanceId) || input.RazerKeyCode is < 0 or > byte.MaxValue ||
-            !RazerKeypadInputCatalog.GetButtonIds(input.DeviceId).Contains((byte)input.RazerKeyCode))
+            !(legacyMouse is not null
+                ? !hyperShiftLayer && RazerLegacyMouseMappingProtocol.ForProduct(legacyMouse.ProductId)
+                    .ButtonIds.Contains((byte)input.RazerKeyCode)
+                : RazerKeypadInputCatalog.UsesHostMapping(input.DeviceId) &&
+                  RazerKeypadInputCatalog.GetButtonIds(input.DeviceId).Contains((byte)input.RazerKeyCode)))
         {
-            throw new InvalidOperationException("A keypad transaction requires an input from a specific keypad instance.");
+            throw new InvalidOperationException("A host mapping transaction requires an input from a specific supported device instance.");
         }
     }
 

@@ -125,6 +125,11 @@ public sealed partial class AnalogKeyEditor : UserControl
             BindKeys();
             DrawKeyboard();
         }
+        else if (args.PropertyName is nameof(RazerHidDeviceViewModel.SelectedAnalogJoystickKeyId)
+            or nameof(RazerHidDeviceViewModel.AnalogJoystickVisibility))
+        {
+            UpdateKeyboardSelection();
+        }
     }
 
     private void KeyPropertyChanged(object? sender, PropertyChangedEventArgs args)
@@ -205,6 +210,7 @@ public sealed partial class AnalogKeyEditor : UserControl
                 element.StrokeThickness = 0.6;
                 element.Tag = key;
                 element.PointerPressed += KeyboardKeyPressed;
+                AutomationProperties.SetAutomationId(element, $"AnalogKey{keyId}");
                 AutomationProperties.SetName(element, key.Label);
                 AutomationProperties.SetHelpText(element, key.AnalogKeyTooltipText);
                 ToolTipService.SetToolTip(element, key.AnalogKeyTooltipText);
@@ -223,9 +229,18 @@ public sealed partial class AnalogKeyEditor : UserControl
             return;
         }
 
+        _viewModel.SelectAnalogJoystickKey(key.KeyId);
         key.IsSelected = !key.IsSelected;
         _viewModel.SynchronizeAnalogKeySelection();
         e.Handled = true;
+    }
+
+    private void AnalogKeyClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: AnalogKeyKeyViewModel key })
+        {
+            _viewModel?.SelectAnalogJoystickKey(key.KeyId);
+        }
     }
 
     private void UpdateKeyboardSelection()
@@ -238,13 +253,15 @@ public sealed partial class AnalogKeyEditor : UserControl
         foreach (var (keyId, element) in _pathsByKeyId)
         {
             var isSelected = _keysById.TryGetValue(keyId, out var key) && key.IsSelected;
+            var isControllerKey = _viewModel is { AnalogJoystickVisibility: Visibility.Visible } model &&
+                model.SelectedAnalogJoystickKeyId == keyId;
             element.Fill = isSelected
                 ? new SolidColorBrush(Color.FromArgb(72, accentColor.R, accentColor.G, accentColor.B))
                 : new SolidColorBrush(Color.FromArgb(0, 0, 0, 0));
-            element.Stroke = isSelected
+            element.Stroke = isSelected || isControllerKey
                 ? accent
                 : Application.Current.Resources["LineStrongBrush"] as Brush;
-            element.StrokeThickness = isSelected ? 1.8 : 0.6;
+            element.StrokeThickness = isControllerKey ? 2.8 : isSelected ? 1.8 : 0.6;
         }
     }
 

@@ -529,6 +529,7 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
             _macroRuntime.PlaybackStarted += OnMacroPlaybackStarted;
             _macroRuntime.PlaybackStateChanged += OnMacroPlaybackStateChanged;
             _macroRuntime.Activity += () => PointerActivity?.Invoke();
+            _macroRuntime.WirelessConnectionChanged += () => WirelessConnectionChanged?.Invoke();
             _recordingStopSubscribed = true;
         }
 
@@ -571,6 +572,9 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
     internal void SetMousePrivateInputHandler(Func<MacroInput, bool, bool> handler) =>
         _macroRuntime.MousePrivateInputHandler = handler;
 
+    internal void SetMouseHostInputOwner(Func<MacroInput, bool> isOwned) =>
+        _macroRuntime.IsMouseHostInputOwned = isOwned;
+
     internal Task<Task?> GetPrivateKeyReaderCompletionAsync(
         ushort productId, string instanceId, CancellationToken cancellationToken) =>
         _macroRuntime.GetPrivateKeyReaderCompletionAsync(productId, instanceId, cancellationToken);
@@ -601,6 +605,7 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
     /// to re-arm driver mode as soon as a sleeping mouse wakes.
     /// </summary>
     internal event Action? PointerActivity;
+    internal event Action? WirelessConnectionChanged;
 
     internal void SetMacroOwnWindowForegroundPredicate(Func<bool>? predicate) =>
         _macroRuntime.SetOwnWindowForegroundPredicate(predicate);

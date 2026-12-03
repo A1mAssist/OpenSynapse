@@ -23,56 +23,90 @@
     </Grid>
 
     <StackPanel Orientation="Horizontal" Spacing="6">
-      <Button local:Localized.Uid="GamepadRemapPresetWasd"
-              Click="WasdPresetClick"
+      <Button Click="WasdPresetClick"
               Style="{StaticResource SecondaryButtonStyle}"
               MinHeight="30"
               Padding="10,0"
-              IsEnabled="{Binding CanEditAnalogJoystick}" />
-      <Button local:Localized.Uid="GamepadRemapPresetTriggers"
-              Click="TriggerPresetClick"
+              IsEnabled="{Binding CanEditAnalogJoystick}">
+        <TextBlock local:Localized.Uid="GamepadRemapPresetWasd" />
+      </Button>
+      <Button Click="TriggerPresetClick"
               Style="{StaticResource SecondaryButtonStyle}"
               MinHeight="30"
               Padding="10,0"
-              IsEnabled="{Binding CanEditAnalogJoystick}" />
-      <Button local:Localized.Uid="GamepadRemapReset"
-              Click="ResetPresetClick"
+              IsEnabled="{Binding CanEditAnalogJoystick}">
+        <TextBlock local:Localized.Uid="GamepadRemapPresetTriggers" />
+      </Button>
+      <Button Click="ResetPresetClick"
               Style="{StaticResource SecondaryButtonStyle}"
               MinHeight="30"
               Padding="10,0"
-              IsEnabled="{Binding CanEditAnalogJoystick}" />
+              IsEnabled="{Binding CanEditAnalogJoystick}">
+        <TextBlock local:Localized.Uid="GamepadRemapReset" />
+      </Button>
     </StackPanel>
 
+    <TextBlock Text="{Binding AnalogJoystickSelectionHintText}"
+               Style="{StaticResource MetricLabelStyle}" TextWrapping="Wrap" />
+    <ContentControl IsEnabled="{Binding CanEditAnalogJoystick}" HorizontalContentAlignment="Stretch">
     <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-      <TextBlock local:Localized.Uid="GamepadRemapPhysicalKey"
-                 Style="{StaticResource MetricLabelStyle}" />
-      <TextBlock Grid.Column="1"
-                 local:Localized.Uid="GamepadRemapButton"
-                 Style="{StaticResource MetricLabelStyle}" />
+      <TextBlock Text="{Binding SelectedAnalogJoystickKeyText}"
+                 AutomationProperties.AutomationId="AnalogJoystickSelectedKey"
+                 VerticalAlignment="Center" TextWrapping="Wrap" />
+      <ComboBox Grid.Column="1"
+                AutomationProperties.Name="{Binding SelectedAnalogJoystickKeyText}"
+                AutomationProperties.AutomationId="AnalogJoystickSelectedAssignment"
+                ItemsSource="{Binding SelectedAnalogJoystickRow.Choices}"
+                SelectedItem="{Binding SelectedAnalogJoystickRow.SelectedChoice, Mode=TwoWay}"
+                IsEnabled="{Binding HasSelectedAnalogJoystickRow}"
+                DisplayMemberPath="Name" HorizontalAlignment="Stretch" />
     </Grid>
+    </ContentControl>
 
-    <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto">
-      <ItemsControl ItemsSource="{Binding AnalogJoystickRows}"
-                    IsEnabled="{Binding CanEditAnalogJoystick}">
-        <ItemsControl.ItemTemplate>
-          <DataTemplate>
-            <Grid ColumnDefinitions="*,*" ColumnSpacing="8" Margin="0,2">
-              <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
-              <ComboBox Grid.Column="1"
-                        ItemsSource="{Binding Choices}"
-                        SelectedItem="{Binding SelectedChoice, Mode=TwoWay}"
-                        DisplayMemberPath="Name"
-                        HorizontalAlignment="Stretch" />
-            </Grid>
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
-    </ScrollViewer>
+    <Expander Header="{Binding AnalogJoystickAllMappingsText}"
+              HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+              AutomationProperties.AutomationId="AnalogJoystickAllMappings">
+      <StackPanel Spacing="8">
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+          <TextBlock local:Localized.Uid="GamepadRemapPhysicalKey"
+                     Style="{StaticResource MetricLabelStyle}" />
+          <TextBlock Grid.Column="1" local:Localized.Uid="GamepadRemapButton"
+                     Style="{StaticResource MetricLabelStyle}" />
+        </Grid>
+        <ListView ItemsSource="{Binding AnalogJoystickRows}"
+                  SelectedItem="{Binding SelectedAnalogJoystickRow, Mode=TwoWay}"
+                  ContainerContentChanging="MappingContainerContentChanging"
+                  AutomationProperties.AutomationId="AnalogJoystickMappingList"
+                  SelectionMode="Single" MaxHeight="320"
+                  ScrollViewer.VerticalScrollBarVisibility="Auto"
+                  IsEnabled="{Binding CanEditAnalogJoystick}">
+          <ListView.ItemContainerStyle>
+            <Style TargetType="ListViewItem">
+              <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            </Style>
+          </ListView.ItemContainerStyle>
+          <ListView.ItemTemplate>
+            <DataTemplate>
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="8" Margin="0,2">
+                <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+                <ComboBox Grid.Column="1"
+                          AutomationProperties.Name="{Binding Label}"
+                          ItemsSource="{Binding Choices}"
+                          SelectedItem="{Binding SelectedChoice, Mode=TwoWay}"
+                          GotFocus="RowAssignmentGotFocus"
+                          DisplayMemberPath="Name" HorizontalAlignment="Stretch" />
+              </Grid>
+            </DataTemplate>
+          </ListView.ItemTemplate>
+        </ListView>
+      </StackPanel>
+    </Expander>
 
-    <Button local:Localized.Uid="GamepadRemapApply"
-            Click="ApplyClick"
+    <Button Click="ApplyClick"
             IsEnabled="{Binding CanApplyAnalogJoystick}"
             Style="{StaticResource RazerHidSaveButtonStyle}"
-            HorizontalAlignment="Right" />
+            HorizontalAlignment="Right">
+      <TextBlock local:Localized.Uid="GamepadRemapApply" />
+    </Button>
   </StackPanel>
 </UserControl>

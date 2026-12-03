@@ -10,7 +10,13 @@ public static class BladeRecoveryCoordinator
         await RecoverAsync(marker, keys,
             (path, hooks) =>
             {
-                if (marker.LegacyKeypadIdentity != 0)
+                if (marker.LegacyMouseMappings.Length != 0)
+                    new RazerLegacyMouseMappingControl(BladeRecoveryProtocol.GetLegacyKeypadIdentity(marker))
+                        .Restore(marker.LegacyMouseMappings,
+                            RazerLegacyMouseMappingProtocol.ForProduct(BladeRecoveryProtocol.GetLegacyKeypadIdentity(marker).ProductId)
+                                .DecodeOwnedMappings(marker.LegacyMouseOwnedMappings),
+                            hardwareSnapshot: marker.LegacyMouseHardwareMappings);
+                else if (marker.LegacyKeypadIdentity != 0)
                     new RazerLegacyKeypadControl(BladeRecoveryProtocol.GetLegacyKeypadIdentity(marker)).Restore();
                 else BladeRecoveryFilterRestorer.DisableAndClear(
                     path, hooks, BladeRecoveryProtocol.ParseMouseHooks(marker.MouseHooks));

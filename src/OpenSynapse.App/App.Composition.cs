@@ -1,6 +1,4 @@
 using Microsoft.UI.Xaml;
-using Microsoft.Windows.AppNotifications;
-using Microsoft.Windows.AppNotifications.Builder;
 using OpenSynapse.App.Runtime;
 using OpenSynapse.App.ViewModels;
 using OpenSynapse.Core.Diagnostics;
@@ -31,6 +29,7 @@ public partial class App
         if (TryLaunchProfileSwitchQa()) return;
         if (TryLaunchPresetPerformanceQa()) return;
         if (TryLaunchMappingReviewQa()) return;
+        if (TryLaunchMappingDiagramQa()) return;
         if (TryLaunchKeypadMappingQa()) return;
         if (TryLaunchProfileUiPreview()) return;
         if (TryLaunchSeirenMiniQa()) return;
@@ -38,6 +37,7 @@ public partial class App
         if (TryLaunchNavigationPaneQa()) return;
         if (TryLaunchStudioScopeQa()) return;
         if (TryLaunchSurfaceCalibrationQa()) return;
+        if (TryLaunchNotificationOsdQa()) return;
         if (TryLaunchGpuRecoveryQa()) return;
 #endif
         var silentLaunch = Environment.GetCommandLineArgs()
@@ -82,7 +82,6 @@ public partial class App
         EnsureStartupIntent();
 
         _lowBatteryNotifications = new LowBatteryNotificationTracker(_behaviorSettings.LowBatteryNotifiedLevels);
-        RegisterAppNotifications();
 
         try
         {
@@ -168,6 +167,7 @@ public partial class App
         viewModel.Blade.InputProfileChanged += OnBladeInputProfileChanged;
         viewModel.Telemetry.BatteryObserved += OnPeripheralBatteryObserved;
         viewModel.Macros.MacroContinuousPlaybackStarted += OnMacroContinuousPlaybackStarted;
+        viewModel.Profiles.SwitchNotificationRequested += OnProfileSwitchNotificationRequested;
         viewModel.SetLegacyShortcutCycleDefaults(
             _behaviorSettings.PerformanceCycleModes,
             _behaviorSettings.RefreshRateCycleHertz);

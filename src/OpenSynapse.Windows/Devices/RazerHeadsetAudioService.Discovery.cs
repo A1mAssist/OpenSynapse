@@ -24,7 +24,7 @@ public sealed partial class RazerHeadsetAudioService
                 .ThenByDescending(item => item.Access == DeviceAccessState.Available)
                 .ThenByDescending(item => item.UsagePage == 0xFF14)
                 .First();
-            var hasControl = MatchesChannel(channel, chosen);
+            var hasControl = MatchesChannel(channel, chosen) && !RequiresNoaFirmwareProbe(chosen);
             if (hasControl && RequiredFeatureReportId(chosen.ProductId) is not null &&
                 FeatureInterfaceEvidenceRank(chosen) < 2 &&
                 group.Where(item => MatchesChannel(channel, item))
@@ -91,14 +91,24 @@ public sealed partial class RazerHeadsetAudioService
         item.FeatureReportIds?.Contains(reportId) == true ? 2 :
         item.FeatureReportIds is null ? 1 : 0;
 
+    // 0532 can expose a 91-byte collection while Noa still exchanges 65-byte report 8.
+    // The maximum collection length alone never proves that this report works.
+    private static bool RequiresNoaFirmwareProbe(WindowsHidDiscovery.HidInterfaceDescriptor item) =>
+        RazerProtocol25FeatureProtocol.UsesNoaEqualizer(item.ProductId) &&
+        RazerHeadsetChannelCatalog.Resolve(item.ProductId) == RazerHeadsetChannel.Protocol25Feature65 &&
+        item.FeatureReportByteLength == 91;
+
     internal async Task<bool> ProbeAudioFirmwareAsync(CancellationToken cancellationToken)
     {
         if (_protocol25Transport is null)
             return await ProbeFeatureAudioFirmwareAsync(cancellationToken).ConfigureAwait(false);
 
-        var response = await QueryProtocol25Async(RazerHeadsetAudioProtocol.GetFirmware, cancellationToken)
+        var request = RazerProtocol25FeatureProtocol.CreateRequest(_productId,
+            RazerHeadsetAudioProtocol.GetFirmware(NextProtocol25TransactionId()));
+        var response = await _protocol25Transport.QueryAsync(request, cancellationToken)
             .ConfigureAwait(false);
-        if (response.Length != RazerProtocol25FeatureProtocol.ReportLengthFor(_productId) ||
+        if (!RazerProtocol25FeatureProtocol.Matches(request, response) ||
+            response.Length != RazerProtocol25FeatureProtocol.ReportLengthFor(_productId) ||
             response[0] != RazerProtocol25FeatureProtocol.ReportIdFor(_productId) ||
             response[1] != 2 || response[6] < 2 || response[6] > response.Length - 11 ||
             response[7] != 0 || response[8] != 0x81)
@@ -134,7 +144,8 @@ public sealed partial class RazerHeadsetAudioService
                 .DistinctBy(item => item.DevicePath, StringComparer.OrdinalIgnoreCase)
                 .OrderByDescending(FeatureInterfaceEvidenceRank)
                 .ThenByDescending(item => item.Access == DeviceAccessState.Available).ToArray();
-            if (candidates.Length < 2) continue;
+            if (candidates.Length == 0 ||
+                (candidates.Length == 1 && !RequiresNoaFirmwareProbe(candidates[0]))) continue;
 
             using var deviceBudget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             deviceBudget.CancelAfter(deviceTimeout ?? TimeSpan.FromSeconds(3));
@@ -146,7 +157,16 @@ public sealed partial class RazerHeadsetAudioService
                 attempt.CancelAfter(candidateTimeout ?? TimeSpan.FromMilliseconds(750));
                 try
                 {
-                    if (!await firmwareProbe(candidate, attempt.Token).WaitAsync(attempt.Token).ConfigureAwait(false)) continue;
+                    diagnostic?.Invoke($"headset-audio firmware probe pid={candidate.ProductId:X4} " +
+                        $"path={RazerFeatureTransport.DescribeDevicePath(candidate.DevicePath)} " +
+                        $"collectionLength={candidate.FeatureReportByteLength} " +
+                        $"reportId={RequiredFeatureReportId(candidate.ProductId)}");
+                    if (!await firmwareProbe(candidate, attempt.Token).WaitAsync(attempt.Token).ConfigureAwait(false))
+                    {
+                        diagnostic?.Invoke($"headset-audio firmware probe rejected reply pid={candidate.ProductId:X4} " +
+                            $"path={RazerFeatureTransport.DescribeDevicePath(candidate.DevicePath)}");
+                        continue;
+                    }
                     attempt.Token.ThrowIfCancellationRequested();
                     result[index] = connection with
                     {

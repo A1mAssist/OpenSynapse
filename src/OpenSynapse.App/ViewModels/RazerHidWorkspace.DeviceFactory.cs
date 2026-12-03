@@ -47,7 +47,18 @@ public sealed partial class RazerHidWorkspace
             driverModeResolver: productId => _privateKeyRuntime.IsDriverMode(productId),
             driverModeRestore: RestoreMouseNormalModeAsync);
         if (connection.Definition.Category == OpenSynapse.Core.Devices.DeviceCategory.Mouse)
-            device.MappingAppliedAsync = token => EnsureMouseHostMappingAsync(connection.Definition.ProductId, token);
+        {
+            if (OpenSynapse.Windows.Protocols.RazerLegacyMouseMappingCatalog.Find(connection.Definition.ProductId) is not null)
+            {
+                device.MappingAppliedAsync = _ => Task.CompletedTask;
+                device.SoftwareMappingPreflightAsync = token => _deviceService!.GetMappingButtonIdsAsync(connection, token);
+            }
+            else
+            {
+                device.MappingAppliedAsync = token => EnsureMouseHostMappingAsync(connection.Definition.ProductId, token);
+                device.SoftwareMappingPreflightAsync = token => ValidateMouseHostPrerequisitesAsync(connection, token);
+            }
+        }
         device.AttachMatrixLayout(_matrixLayoutLoader.LoadLayoutAsync, _dispatcherQueue);
         device.Onboard.LocalMacroProvider = _localMacros;
         device.SoftwareMacroBinder = _softwareMacroBinder;

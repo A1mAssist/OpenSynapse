@@ -32,6 +32,22 @@ public sealed partial class MacroWorkspace
             return AppStrings.Text("MacroEditBusy");
         }
 
+        if (input.Kind == MacroInputKind.NagaSideButton ||
+            input.Kind == MacroInputKind.RazerKey && input.DeviceId is > 0 and <= ushort.MaxValue &&
+            OpenSynapse.Windows.Protocols.RazerLegacyMouseMappingCatalog.Find((ushort)input.DeviceId) is not null)
+        {
+            if (SoftwareTriggerBinder is null)
+                return AppStrings.Text("RazerMappingSoftwareRuntimeUnavailable");
+            var existing = row.Definition.FindTrigger(input, hyperShiftLayer);
+            var binding = existing?.SoftwareBinding ??
+                (ReferenceEquals(existing, row.Definition.Trigger) ? row.Definition.SoftwareBinding : null);
+            var error = await SoftwareTriggerBinder(macroId, input, mode,
+                row.Definition.EffectivePlaybackMode(existing), row.Definition.EffectiveRepeatCount(existing),
+                hyperShiftLayer, binding?.Clone(), cancellationToken).ConfigureAwait(true);
+            if (error is not null) StatusText = error;
+            return error;
+        }
+
         var trigger = new MacroTrigger
         {
             Input = input.Clone(),

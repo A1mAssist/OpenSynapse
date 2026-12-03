@@ -211,10 +211,10 @@ public sealed partial class RazerHidMappingViewModel
             throw new InvalidOperationException(error);
         }
 
-        row.MarkSoftwareModeLoaded();
     }
 
     private string? ValidateSoftwareMacro(MacroDefinition macro, MacroPlaybackMode playbackMode) =>
+        macro.Steps.Count == 0 ? AppStrings.Text("MacroEmpty") :
         MacroValidator.Validate(macro, MacroDocumentService.IndexById(_localMacros), playbackMode) switch
         {
             MacroValidationFailure.StepIncomplete => AppStrings.Text("MacroStepIncomplete"),
@@ -495,7 +495,7 @@ public sealed partial class RazerHidMappingViewModel
         IReadOnlyList<AssignmentBackup> backups)
     {
         // The keypad transaction owns one rollback after the complete save fails.
-        if (RazerKeypadInputCatalog.UsesHostMapping(_productId)) return;
+        if (UsesHostMappingTransaction) return;
         foreach (var write in _softwareWrites.AsEnumerable().Reverse())
         {
             try
@@ -525,7 +525,7 @@ public sealed partial class RazerHidMappingViewModel
         string macroId, MacroInput input, MacroTriggerMode mode, MacroPlaybackMode playback,
         int repeat, bool hyperShiftLayer, MacroSoftwareBinding? binding, CancellationToken cancellationToken)
     {
-        if (!RazerSoftwareMacroAssignmentPolicy.CanAssign(input))
+        if (!RazerSoftwareMacroAssignmentPolicy.CanAssign(input, _productId))
             return AppStrings.Text("RazerMappingMacroSoftwareUnavailable");
         if (_keypadMacroTransaction is { } transaction)
             return await transaction.BindAsync(macroId, input, mode, playback, repeat, hyperShiftLayer,

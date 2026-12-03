@@ -75,6 +75,10 @@ public sealed partial class RazerHidDeviceService
                     KeypadMappingProfileResolver?.Invoke(connection) ?? [], connection.Definition.ProductId);
                 session = KeypadSessionFactory is { } factory
                     ? await factory(connection, assignments, cancellationToken).ConfigureAwait(false)
+                    : RazerLegacyMouseMappingCatalog.Find(connection.Definition.ProductId) is not null
+                    ? await RazerKeypadMappingSession.StartLegacyMouseAsync(connection, assignments,
+                        RaiseHostMappingInput, CreateLegacyMouseNativeAction(connection),
+                        message => WriteDiagnostic(connection.Definition.ProductId, message), cancellationToken).ConfigureAwait(false)
                     : await RazerKeypadMappingSession.StartAsync(connection, _transport, assignments,
                         (input, down, layer) => HostMappingInput?.Invoke(input, down, layer),
                         message => WriteDiagnostic(connection.Definition.ProductId, message), cancellationToken).ConfigureAwait(false);
@@ -104,7 +108,9 @@ public sealed partial class RazerHidDeviceService
             .Where(mapping => !RazerKeypadInputCatalog.IsLegacy(productId) || mapping.ButtonId is not (>= 0xF4 and <= 0xF8))
             .Select(mapping => new RazerHidButtonAssignment(mapping.ButtonId, mapping.Mode ?? 0,
                 mapping.FunctionId!.Value, mapping.FunctionData?.ToArray() ?? [])).ToArray();
-        foreach (var assignment in assignments) RazerKeypadInputCatalog.ValidateAssignment(assignment, productId);
+        foreach (var assignment in assignments)
+            if (RazerLegacyMouseMappingCatalog.Find(productId) is not null) RazerLegacyMouseMappingProtocol.ForProduct(productId).ValidateAssignment(assignment);
+            else RazerKeypadInputCatalog.ValidateAssignment(assignment, productId);
         if (assignments.Select(item => (item.ButtonId, item.Mode)).Distinct().Count() != assignments.Length)
             throw new ArgumentException("A keypad input has more than one assignment in the same layer.", nameof(mappings));
         return assignments;
@@ -113,7 +119,8 @@ public sealed partial class RazerHidDeviceService
     internal async Task SyncKeypadMappingsAsync(
         IReadOnlyList<RazerHidDeviceConnection> connections, CancellationToken cancellationToken)
     {
-        var active = connections.Where(connection => connection.IsReady && UsesHostKeypadMapping(connection))
+        var active = connections.Where(connection => connection.IsReady &&
+                (UsesHostKeypadMapping(connection) || RazerLegacyMouseMappingCatalog.Find(connection.Definition.ProductId) is not null))
             .ToDictionary(connection => connection.InstanceId, StringComparer.OrdinalIgnoreCase);
         await _keypadGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -137,8 +144,24 @@ public sealed partial class RazerHidDeviceService
 
         foreach (var connection in active.Values)
         {
-            if (KeypadMappingProfileResolver?.Invoke(connection).Count is not > 0) continue;
-            try { await GetKeypadRuntimeAsync(connection, cancellationToken).ConfigureAwait(false); }
+            try
+            {
+                if (RazerLegacyMouseMappingCatalog.Find(connection.Definition.ProductId) is not null)
+                {
+                    await _keypadGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+                    try
+                    {
+                        if (!_keypadSessions.ContainsKey(connection.InstanceId))
+                            await RazerKeypadMappingSession.RecoverLegacyMouseMarkerAsync(connection,
+                                RazerKeypadMappingSession.LegacyMouseRecoveryPath(connection),
+                                marker => BladeRecoveryClient.IsOwnerProcessAlive(marker.OwnerPid, marker.StartedAtUtc.UtcDateTime),
+                                marker => BladeRecoveryCoordinator.RecoverAsync(marker, []), cancellationToken).ConfigureAwait(false);
+                    }
+                    finally { _keypadGate.Release(); }
+                }
+                if (KeypadMappingProfileResolver?.Invoke(connection).Count is not > 0) continue;
+                await GetKeypadRuntimeAsync(connection, cancellationToken).ConfigureAwait(false);
+            }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
                 WriteDiagnostic(connection.Definition.ProductId, $"keypad mapping unavailable: {exception.Message}");

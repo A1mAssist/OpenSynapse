@@ -1755,11 +1755,15 @@
   <data name="UpdateRestartBody" xml:space="preserve"><value>版本 {0} 已下载完成。立即重启 OpenSynapse 完成安装？</value><comment>更新已下载，询问是否重启。</comment></data>
   <data name="UpdateRestartNow" xml:space="preserve"><value>立即重启</value><comment>立即重启</comment></data>
   <data name="UpdateRestartLater" xml:space="preserve"><value>稍后</value><comment>稍后</comment></data>
-  <data name="ModeNotificationTitle.Text" xml:space="preserve"><value>模式切换通知</value><comment>模式切换通知</comment></data>
-  <data name="ModeNotificationDescription.Text" xml:space="preserve"><value>性能模式或游戏模式切换成功后发送 Windows 通知。</value><comment>性能模式或游戏模式切换成功后发送 Windows 通知。</comment></data>
-  <data name="ModeNotificationToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>模式切换通知</value><comment>模式切换通知</comment></data>
+  <data name="ModeNotificationTitle.Text" xml:space="preserve"><value>配置与模式切换提示</value><comment>配置与模式切换提示</comment></data>
+  <data name="ModeNotificationDescription.Text" xml:space="preserve"><value>切换配置、性能或其他模式时，在屏幕右下角显示提示。</value><comment>切换配置、性能或其他模式时，在屏幕右下角显示提示。</comment></data>
+  <data name="ModeNotificationToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>配置与模式切换提示</value><comment>配置与模式切换提示</comment></data>
+  <data name="OsdProfileSwitchedTitle" xml:space="preserve"><value>配置已切换</value></data>
+  <data name="OsdProfileSwitchFailedTitle" xml:space="preserve"><value>配置未完全应用</value></data>
+  <data name="OsdProfileSwitchedBody" xml:space="preserve"><value>当前配置：{0}</value></data>
+  <data name="OsdProfileSwitchFailedBody" xml:space="preserve"><value>{0}：{1}</value></data>
   <data name="MacroPlaybackNotificationTitle.Text" xml:space="preserve"><value>持续宏启动通知</value><comment>持续宏启动通知</comment></data>
-  <data name="MacroPlaybackNotificationDescription.Text" xml:space="preserve"><value>持续宏开始循环时发送 Windows 通知，并提示停止快捷键。</value><comment>持续宏开始循环时发送 Windows 通知，并提示停止快捷键。</comment></data>
+  <data name="MacroPlaybackNotificationDescription.Text" xml:space="preserve"><value>持续宏开始循环时，在屏幕右下角显示提示和停止快捷键。</value><comment>持续宏开始循环时，在屏幕右下角显示提示和停止快捷键。</comment></data>
   <data name="MacroPlaybackNotificationToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>持续宏启动通知</value><comment>持续宏启动通知</comment></data>
   <data name="StartupToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>开机启动</value><comment>开机启动</comment></data>
   <data name="SilentStartupToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>静默启动</value><comment>静默启动</comment></data>
@@ -2241,7 +2245,7 @@
     <value>更多设备</value>
   </data>
   <data name="LowBatteryNotificationTitle.Text" xml:space="preserve"><value>外设低电量通知</value></data>
-  <data name="LowBatteryNotificationDescription.Text" xml:space="preserve"><value>读到外设电量降至 20% 和 10% 时发送 Windows 通知。</value></data>
+  <data name="LowBatteryNotificationDescription.Text" xml:space="preserve"><value>读到外设电量降至 20% 和 10% 时，在屏幕右下角显示提示。</value></data>
   <data name="LowBatteryNotificationToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>外设低电量通知</value></data>
   <data name="TrayBatteryTitle.Text" xml:space="preserve"><value>托盘菜单外设电量</value></data>
   <data name="TrayBatteryDescription.Text" xml:space="preserve"><value>在右键菜单中显示已连接鼠标和键盘的电量。</value></data>
@@ -5353,6 +5357,10 @@
   <data name="SurfaceCalibrationApplying" xml:space="preserve"><value>正在应用校准…</value></data>
   <data name="SurfaceCalibrationApplied" xml:space="preserve"><value>已应用、读回确认并保存。</value></data>
   <data name="SurfaceCalibrationReadbackUnavailable" xml:space="preserve"><value>已应用并保存，但鼠标读回未能确认全部设置。</value></data>
+  <data name="SurfaceCalibrationAppliedSavedLod" xml:space="preserve"><value>已应用并保存。此鼠标不回传采样后的抬升距离，界面显示保存值。</value></data>
+  <data name="SurfaceCalibrationDelete.Content" xml:space="preserve"><value>删除表面</value></data>
+  <data name="SurfaceCalibrationSurfaceDeleted" xml:space="preserve"><value>已删除自定义表面，鼠标当前校准保持不变。</value></data>
+  <data name="SurfaceCalibrationDeleteFailed" xml:space="preserve"><value>无法删除自定义表面，已保留原记录。</value></data>
   <data name="SurfaceCalibrationSavedLodShown" xml:space="preserve"><value>鼠标未回报当前抬升距离，显示的是上次保存的值。</value></data>
   <data name="SurfaceCalibrationMismatch" xml:space="preserve"><value>鼠标读回与请求的设置不一致，已保留原有保存记录。</value></data>
   <data name="SurfaceCalibrationAppliedUnsaved" xml:space="preserve"><value>已应用到鼠标，但未保存。请先重试保存，再更改设置。</value></data>
@@ -6599,6 +6607,60 @@
   <data name="PerformanceOverlayMetricCpuFan" xml:space="preserve"><value>CPU 风扇</value></data>
   <data name="PerformanceOverlayMetricGpuFan" xml:space="preserve"><value>GPU 风扇</value></data>
   <data name="PerformanceOverlayMetricMemoryClock" xml:space="preserve"><value>内存频率</value></data>
+  <data name="NotificationOsdSettings.Header" xml:space="preserve"><value>屏幕通知（OSD）</value></data>
+  <data name="NotificationOsdCompactTitle.Text" xml:space="preserve"><value>紧凑卡片</value></data>
+  <data name="NotificationOsdCompactDescription.Text" xml:space="preserve"><value>缩小卡片宽度和留白，保持文字清晰易读。</value></data>
+  <data name="NotificationOsdCompactToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>紧凑通知卡片</value></data>
+  <data name="NotificationOsdDuration.Header" xml:space="preserve"><value>停留时间</value></data>
+  <data name="NotificationOsdDurationAutomatic" xml:space="preserve"><value>自动（2 / 4 秒）</value></data>
+  <data name="NotificationOsdDurationSeconds" xml:space="preserve"><value>{0} 秒</value></data>
+  <data name="NotificationOsdPreview.Content" xml:space="preserve"><value>预览通知</value></data>
+  <data name="NotificationOsdPreviewTitle" xml:space="preserve"><value>通知预览</value></data>
+  <data name="NotificationOsdPreviewBody" xml:space="preserve"><value>通知将按此大小和停留时间显示。</value></data>
+  <data name="RazerMappingGroupDedicatedKey" xml:space="preserve"><value>Razer 专用键</value></data>
+  <data name="RazerMappingDedicatedMacroKeys" xml:space="preserve"><value>Razer 专用宏键</value></data>
+  <data name="RazerMappingDedicatedKeyHint" xml:space="preserve"><value>Razer 专用键用于发送设备专有功能。要播放已录制的宏，请在动作类型中选择“宏”。</value></data>
+  <data name="RazerMappingCreateMacroHint" xml:space="preserve"><value>请先在宏页面创建并录制一个宏，再回到这里选择。</value></data>
+  <data name="RazerMappingSoftwareDeviceScopedHint" xml:space="preserve"><value>Naga 侧键通过设备级过滤驱动执行软件映射。需要保持 OpenSynapse 运行，实体键盘不受影响。</value></data>
+  <data name="RazerMappingSoftwareConnectionUnavailable" xml:space="preserve"><value>当前连接不支持设备级软件输入，请使用支持的 USB 接收器连接；原有映射会保留。</value></data>
+  <data name="RazerMappingSoftwareRuntimeUnavailable" xml:space="preserve"><value>设备级软件映射运行时未就绪。编辑内容会保留，请重新连接鼠标或重启 OpenSynapse 后再应用。</value></data>
+  <data name="RazerMappingSoftwareRecoveryUnavailable" xml:space="preserve"><value>缺少 OpenSynapse.RecoveryHost.exe，请修复安装后再应用；编辑内容会保留。</value></data>
+  <data name="RazerMappingSoftwareFilterUnavailable" xml:space="preserve"><value>未找到与这只鼠标匹配的 RZCONTROL 过滤端点。请安装对应的雷蛇过滤驱动并重新连接后再应用。</value></data>
+  <data name="RazerMappingSoftwareInstanceUnavailable" xml:space="preserve"><value>软件映射需要唯一确定一只已连接的鼠标。请重新连接目标设备；编辑内容会保留。</value></data>
+  <data name="RazerMappingDeviceView.Header" xml:space="preserve"><value>设备视图</value></data>
+  <data name="RazerMappingViewTop" xml:space="preserve"><value>顶部视图</value></data>
+  <data name="RazerMappingViewSide12" xml:space="preserve"><value>12 键侧板</value></data>
+  <data name="RazerMappingViewSide2" xml:space="preserve"><value>2 键侧板</value></data>
+  <data name="RazerMappingViewSide6" xml:space="preserve"><value>6 键侧板</value></data>
+  <data name="RazerMappingViewSide7" xml:space="preserve"><value>7 键侧板</value></data>
+  <data name="RazerMappingAllButtons.Header" xml:space="preserve"><value>全部按键</value></data>
+  <data name="RazerMappingSchematicHint.Text" xml:space="preserve"><value>Razer 原厂图片 · 点击按键编辑</value></data>
+  <data name="LaylaDiagramTopButton" xml:space="preserve"><value>顶部按键</value></data>
+  <data name="LaylaDiagramDial" xml:space="preserve"><value>旋钮</value></data>
+  <data name="LaylaDiagramSourceButton" xml:space="preserve"><value>音源键</value></data>
+  <data name="LaylaDiagramHelp" xml:space="preserve"><value>点选设备部位或手势以编辑映射，保存后生效。</value></data>
+  <data name="LaylaAllGestures" xml:space="preserve"><value>全部手势</value></data>
+  <data name="LaylaMappingEditor" xml:space="preserve"><value>当前手势</value></data>
+  <data name="LaylaMappingFunction" xml:space="preserve"><value>当前功能</value></data>
+  <data name="GamepadRemapSelectionHint" xml:space="preserve"><value>在键盘图或列表中选择按键；点击“应用”后才会保存手柄分配。</value></data>
+  <data name="GamepadRemapSelectedKey" xml:space="preserve"><value>{0} 的手柄分配</value></data>
+  <data name="GamepadRemapUnsupportedKey" xml:space="preserve"><value>{0} 不支持手柄映射。</value></data>
+  <data name="GamepadRemapAllMappings" xml:space="preserve"><value>全部按键映射</value></data>
+  <data name="GamepadRemapLeftStickUp" xml:space="preserve"><value>左摇杆上</value></data>
+  <data name="GamepadRemapLeftStickDown" xml:space="preserve"><value>左摇杆下</value></data>
+  <data name="GamepadRemapLeftStickLeft" xml:space="preserve"><value>左摇杆左</value></data>
+  <data name="GamepadRemapLeftStickRight" xml:space="preserve"><value>左摇杆右</value></data>
+  <data name="RazerGamepadDiagramSchematic" xml:space="preserve"><value>Razer 原厂图片 · 点击按键编辑</value></data>
+  <data name="RazerGamepadDiagramList" xml:space="preserve"><value>全部输入</value></data>
+  <data name="RazerGamepadDiagramUnavailable" xml:space="preserve"><value>此型号暂无可用的产品图片，请在列表中选择按键编辑。</value></data>
+  <data name="RazerGamepadDiagramSelect" xml:space="preserve"><value>当前输入</value></data>
+  <data name="RazerGamepadDiagramCurrent" xml:space="preserve"><value>当前分配</value></data>
+  <data name="RazerGamepadDiagramFront" xml:space="preserve"><value>正面视图</value></data>
+  <data name="RazerGamepadDiagramRear" xml:space="preserve"><value>背面视图</value></data>
+  <data name="RazerGamepadDiagramTop" xml:space="preserve"><value>顶部视图</value></data>
+  <data name="RazerGamepadDiagramCreate" xml:space="preserve"><value>创建</value></data>
+  <data name="RazerGamepadDiagramOptions" xml:space="preserve"><value>选项</value></data>
+  <data name="RazerGamepadDiagramTouchpad" xml:space="preserve"><value>触摸板</value></data>
   <data name="GpuRecoveryTitle" xml:space="preserve"><value>显卡应急恢复</value></data>
   <data name="GpuRecoveryExpander.Header" xml:space="preserve"><value>显卡应急恢复</value></data>
   <data name="GpuRecoveryDescription.Text" xml:space="preserve"><value>画面黑屏或停止更新时，手动重启 NVIDIA 独显。不会更改当前显卡模式。</value></data>
@@ -6623,23 +6685,8 @@
   <data name="GpuRecoveryRestartRequired" xml:space="preserve"><value>Windows 要求重启系统才能完成显卡恢复。</value></data>
   <data name="GpuRecoveryCancelled" xml:space="preserve"><value>已取消显卡恢复。</value></data>
   <data name="GpuRecoveryFailed" xml:space="preserve"><value>显卡恢复失败：{0}</value></data>
-  <data name="RazerMappingDeviceView.Header" xml:space="preserve"><value>设备视图</value></data>
-  <data name="RazerMappingViewTop" xml:space="preserve"><value>顶部视图</value></data>
-  <data name="RazerMappingViewSide12" xml:space="preserve"><value>12 键侧板</value></data>
-  <data name="RazerMappingViewSide2" xml:space="preserve"><value>2 键侧板</value></data>
-  <data name="RazerMappingViewSide6" xml:space="preserve"><value>6 键侧板</value></data>
-  <data name="RazerMappingViewSide7" xml:space="preserve"><value>7 键侧板</value></data>
-  <data name="RazerMappingAllButtons.Header" xml:space="preserve"><value>全部按键</value></data>
-  <data name="RazerMappingSchematicHint.Text" xml:space="preserve"><value>Razer 原厂图片 · 点击按键编辑</value></data>
-  <data name="RazerGamepadDiagramSchematic" xml:space="preserve"><value>Razer 原厂图片 · 点击按键编辑</value></data>
-  <data name="RazerGamepadDiagramList" xml:space="preserve"><value>全部输入</value></data>
-  <data name="RazerGamepadDiagramUnavailable" xml:space="preserve"><value>此型号暂无可用的产品图片，请在列表中选择按键编辑。</value></data>
-  <data name="RazerGamepadDiagramSelect" xml:space="preserve"><value>当前输入</value></data>
-  <data name="RazerGamepadDiagramCurrent" xml:space="preserve"><value>当前分配</value></data>
-  <data name="RazerGamepadDiagramFront" xml:space="preserve"><value>正面视图</value></data>
-  <data name="RazerGamepadDiagramRear" xml:space="preserve"><value>背面视图</value></data>
-  <data name="RazerGamepadDiagramTop" xml:space="preserve"><value>顶部视图</value></data>
-  <data name="RazerGamepadDiagramCreate" xml:space="preserve"><value>创建</value></data>
-  <data name="RazerGamepadDiagramOptions" xml:space="preserve"><value>选项</value></data>
-  <data name="RazerGamepadDiagramTouchpad" xml:space="preserve"><value>触摸板</value></data>
+  <data name="LegacyMouseMappingHint" xml:space="preserve"><value>{0} 通过 Synapse 2 的 rzudd 驱动使用设备级软件映射，仅接管保存过的按键。请保持 OpenSynapse 运行；退出时恢复未被其他程序改动的原映射。不支持 HyperShift 和板载宏。</value></data>
+  <data name="LegacyMouseMappingDpiClutchLimit" xml:space="preserve"><value>{0} 的 DPI 离合设置在任一轴上均不能超过 {1} DPI。</value></data>
+  <data name="LegacyMouseMappingKeepNative" xml:space="preserve"><value>保留设备原有分配</value></data>
+  <data name="LegacyMouseMappingDefaultsRestored" xml:space="preserve"><value>已恢复 {0} 项默认映射；{1} 个按键保留设备原有分配。</value></data>
 </root>

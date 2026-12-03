@@ -25,9 +25,10 @@ public sealed partial class RazerHidMappingViewModel
         CancellationToken cancellationToken)
     {
         if (_softwareTriggerBinder is null || _softwareTriggerResolver is null ||
-            !RazerSoftwareMacroAssignmentPolicy.CanAssign(input))
+            !RazerSoftwareMacroAssignmentPolicy.CanAssign(input, _productId))
         {
-            return AppStrings.Text("RazerMappingMacroSoftwareUnavailable");
+            return input.Kind == MacroInputKind.NagaSideButton
+                ? SoftwareMappingAvailabilityText : AppStrings.Text("RazerMappingMacroSoftwareUnavailable");
         }
         if (IsBusy)
         {
@@ -83,7 +84,7 @@ public sealed partial class RazerHidMappingViewModel
             ResolveSoftwareTrigger(boundRow.ButtonId) is { } boundInput &&
             boundInput.Matches(input);
         var row = boundMatchesInput ? boundRow : inputRow ??
-            (RazerKeypadInputCatalog.UsesHostMapping(_productId) ? null : boundRow);
+            (UsesHostMappingTransaction ? null : boundRow);
         if (row is null)
         {
             return AppStrings.Text("RazerMappingMacroTriggerMissing");
@@ -117,8 +118,10 @@ public sealed partial class RazerHidMappingViewModel
 
         if (ValidateSoftwareMacro(macro, row.ExecutionMode) is { } validationError)
             return validationError;
+        try { await EnsureSoftwareMappingReadyAsync(input, cancellationToken).ConfigureAwait(true); }
+        catch (Exception exception) when (IsExpected(exception)) { return MappingErrorText(exception); }
 
-        if (RazerKeypadInputCatalog.UsesHostMapping(_productId))
+        if (UsesHostMappingTransaction)
             return await BindKeypadSoftwareMacroAsync(row, macro, input, existingBinding, cancellationToken)
                 .ConfigureAwait(true);
 
@@ -128,6 +131,9 @@ public sealed partial class RazerHidMappingViewModel
             ? existingBinding
             : null;
         var hostOnly = row.IsHostOnly;
+        var clears = input.Kind == MacroInputKind.NagaSideButton ? SoftwareTriggersToClear([row]) : [];
+        if (clears.Length > 0 && _softwareTriggerClearer is null)
+            return AppStrings.Text("RazerMappingMacroSoftwareUnavailable");
         var succeeded = false;
         _softwareWrites.Clear();
         _softwareSnapshots.Clear();
@@ -141,8 +147,7 @@ public sealed partial class RazerHidMappingViewModel
                         row.ButtonId, Mode, cancellationToken)
                     .ConfigureAwait(true);
                 var previous = row.SoftwareMacroId is { } oldMacroId
-                    ? _localMacros.FirstOrDefault(candidate =>
-                        StringComparer.Ordinal.Equals(candidate.Id, oldMacroId)) is { } oldMacro
+                    ? FindMacroById(oldMacroId) is { } oldMacro
                         ? SoftwareBindingFor(oldMacro, input, hyperShiftLayer)
                         : null
                     : null;
@@ -201,6 +206,7 @@ public sealed partial class RazerHidMappingViewModel
                 }
             }
 
+            await ClearSoftwareTriggersAsync(clears, cancellationToken).ConfigureAwait(true);
             var error = await BindSoftwareTriggerAsync(
                     macroId,
                     input,
@@ -213,23 +219,26 @@ public sealed partial class RazerHidMappingViewModel
                 .ConfigureAwait(true);
             if (error is not null)
             {
-                await RestoreAsync([], assignment is null ? [] : [new(row, assignment)]).ConfigureAwait(true);
+                await RestoreAsync(clears, assignment is null ? [] : [new(row, assignment)]).ConfigureAwait(true);
                 IsBusy = false;
                 await ReloadAfterBindFailureAsync().ConfigureAwait(true);
                 return error;
             }
             if (_mappingCompletedAsync is not null)
                 await _mappingCompletedAsync(cancellationToken).ConfigureAwait(true);
+            if (!hostOnly && _mappingProfileSaver is not null)
+                await PersistMappingProfileAsync(cancellationToken,
+                    requireComplete: input.Kind == MacroInputKind.NagaSideButton).ConfigureAwait(true);
             succeeded = true;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            await RestoreAsync([], assignment is null ? [] : [new(row, assignment)]).ConfigureAwait(true);
+            await RestoreAsync(clears, assignment is null ? [] : [new(row, assignment)]).ConfigureAwait(true);
             throw;
         }
         catch (Exception exception) when (IsExpected(exception))
         {
-            await RestoreAsync([], assignment is null ? [] : [new(row, assignment)]).ConfigureAwait(true);
+            await RestoreAsync(clears, assignment is null ? [] : [new(row, assignment)]).ConfigureAwait(true);
             IsBusy = false;
             await ReloadAfterBindFailureAsync().ConfigureAwait(true);
             _log?.Invoke($"software macro bind failed: {exception}");
@@ -263,6 +272,7 @@ public sealed partial class RazerHidMappingViewModel
 
         string? error = null;
         var committed = false;
+        IsMappingOperationActive = true;
         IsBusy = true;
         try
         {
@@ -310,6 +320,7 @@ public sealed partial class RazerHidMappingViewModel
         finally
         {
             IsBusy = false;
+            IsMappingOperationActive = false;
             if (!committed) await ReloadAfterBindFailureAsync().ConfigureAwait(true);
         }
 
@@ -328,7 +339,11 @@ public sealed partial class RazerHidMappingViewModel
     }
 
     private (byte FunctionId, byte[] Data) BindingAssignment(MacroInput input, byte buttonId) =>
-        RazerSoftwareMacroAssignmentPolicy.NeedsOff(input)
+        input.Kind == MacroInputKind.NagaSideButton
+            ? RazerMappingDefaults.Get(_productId, false, buttonId, 0) is { FunctionId: RazerHidMappingFunctions.KeyCode } native
+                ? (native.FunctionId, native.Data.ToArray())
+                : throw new NotSupportedException(AppStrings.Text("RazerMappingSoftwareConnectionUnavailable"))
+            : RazerSoftwareMacroAssignmentPolicy.NeedsOff(input)
             ? (RazerHidMappingFunctions.Off, [])
             : NativeKeyboardAssignment(buttonId) ?? (RazerHidMappingFunctions.ButtonCode, [buttonId]);
 

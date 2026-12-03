@@ -1533,19 +1533,23 @@
     <value>Позже</value>
   </data>
   <data name="ModeNotificationTitle.Text" xml:space="preserve">
-    <value>Уведомления о смене режима</value>
+    <value>Уведомления о смене профиля и режима</value>
   </data>
   <data name="ModeNotificationDescription.Text" xml:space="preserve">
-    <value>Показывать уведомление Windows после успешного переключения режима производительности или игрового режима.</value>
+    <value>Показывать сообщение в правом нижнем углу экрана при смене профиля, режима производительности или другого режима.</value>
   </data>
   <data name="ModeNotificationToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Уведомления о смене режима</value>
+    <value>Уведомления о смене профиля и режима</value>
   </data>
+  <data name="OsdProfileSwitchedTitle" xml:space="preserve"><value>Профиль переключён</value></data>
+  <data name="OsdProfileSwitchFailedTitle" xml:space="preserve"><value>Профиль применён не полностью</value></data>
+  <data name="OsdProfileSwitchedBody" xml:space="preserve"><value>Текущий профиль: {0}</value></data>
+  <data name="OsdProfileSwitchFailedBody" xml:space="preserve"><value>{0}: {1}</value></data>
   <data name="MacroPlaybackNotificationTitle.Text" xml:space="preserve">
     <value>Уведомления о непрерывных макросах</value>
   </data>
   <data name="MacroPlaybackNotificationDescription.Text" xml:space="preserve">
-    <value>При запуске непрерывного макроса показывать уведомление Windows с указанием клавиши остановки.</value>
+    <value>При запуске непрерывного макроса показывать в правом нижнем углу экрана сообщение с указанием клавиши остановки.</value>
   </data>
   <data name="MacroPlaybackNotificationToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Уведомления о непрерывных макросах</value>
@@ -2974,7 +2978,7 @@
     <value>Уведомления о низком заряде устройств</value>
   </data>
   <data name="LowBatteryNotificationDescription.Text" xml:space="preserve">
-    <value>Уведомлять о снижении заряда до 20 % и 10 % при получении новых показаний.</value>
+    <value>Показывать сообщение в правом нижнем углу экрана, когда новые показания заряда устройства снижаются до 20 % или 10 %.</value>
   </data>
   <data name="LowBatteryNotificationToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Уведомления о низком заряде устройств</value>
@@ -10424,6 +10428,10 @@
   <data name="SurfaceCalibrationApplying" xml:space="preserve"><value>Applying calibration…</value></data>
   <data name="SurfaceCalibrationApplied" xml:space="preserve"><value>Applied, verified against the mouse, and saved.</value></data>
   <data name="SurfaceCalibrationReadbackUnavailable" xml:space="preserve"><value>Applied and saved. The mouse could not confirm all settings on readback.</value></data>
+  <data name="SurfaceCalibrationAppliedSavedLod" xml:space="preserve"><value>Применено и сохранено. Эта мышь не сообщает измеренную высоту отрыва; показано сохранённое значение.</value></data>
+  <data name="SurfaceCalibrationDelete.Content" xml:space="preserve"><value>Удалить поверхность</value></data>
+  <data name="SurfaceCalibrationSurfaceDeleted" xml:space="preserve"><value>Пользовательская поверхность удалена. Текущая калибровка мыши сохранена.</value></data>
+  <data name="SurfaceCalibrationDeleteFailed" xml:space="preserve"><value>Не удалось удалить пользовательскую поверхность. Исходная запись сохранена.</value></data>
   <data name="SurfaceCalibrationSavedLodShown" xml:space="preserve"><value>Показана сохранённая высота отрыва. Мышь не сообщает текущее значение.</value></data>
   <data name="SurfaceCalibrationMismatch" xml:space="preserve"><value>The mouse readback does not match the requested settings. The previous saved record was kept.</value></data>
   <data name="SurfaceCalibrationAppliedUnsaved" xml:space="preserve"><value>Applied to the mouse, but not saved. Retry saving before changing settings.</value></data>
@@ -10731,6 +10739,60 @@
   <data name="PerformanceOverlayMetricCpuFan" xml:space="preserve"><value>Вент. CPU</value></data>
   <data name="PerformanceOverlayMetricGpuFan" xml:space="preserve"><value>Вент. GPU</value></data>
   <data name="PerformanceOverlayMetricMemoryClock" xml:space="preserve"><value>Частота ОЗУ</value></data>
+  <data name="NotificationOsdSettings.Header" xml:space="preserve"><value>Экранные уведомления (OSD)</value></data>
+  <data name="NotificationOsdCompactTitle.Text" xml:space="preserve"><value>Компактные карточки</value></data>
+  <data name="NotificationOsdCompactDescription.Text" xml:space="preserve"><value>Уменьшает ширину и отступы, сохраняя читаемость текста.</value></data>
+  <data name="NotificationOsdCompactToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Компактные карточки уведомлений</value></data>
+  <data name="NotificationOsdDuration.Header" xml:space="preserve"><value>Время показа</value></data>
+  <data name="NotificationOsdDurationAutomatic" xml:space="preserve"><value>Автоматически (2 / 4 секунды)</value></data>
+  <data name="NotificationOsdDurationSeconds" xml:space="preserve"><value>{0} сек.</value></data>
+  <data name="NotificationOsdPreview.Content" xml:space="preserve"><value>Предпросмотр</value></data>
+  <data name="NotificationOsdPreviewTitle" xml:space="preserve"><value>Предпросмотр уведомления</value></data>
+  <data name="NotificationOsdPreviewBody" xml:space="preserve"><value>Уведомления будут использовать этот размер и время показа.</value></data>
+  <data name="RazerMappingGroupDedicatedKey" xml:space="preserve"><value>Специальная клавиша Razer</value></data>
+  <data name="RazerMappingDedicatedMacroKeys" xml:space="preserve"><value>Специальная макроклавиша Razer</value></data>
+  <data name="RazerMappingDedicatedKeyHint" xml:space="preserve"><value>Специальные клавиши Razer выполняют функции устройства. Для воспроизведения записанного макроса выберите тип действия «Макрос».</value></data>
+  <data name="RazerMappingCreateMacroHint" xml:space="preserve"><value>Сначала создайте и запишите макрос на странице макросов, затем выберите его здесь.</value></data>
+  <data name="RazerMappingSoftwareDeviceScopedHint" xml:space="preserve"><value>Боковые кнопки Naga используют программные назначения для конкретного устройства. OpenSynapse должен работать; физическая клавиатура не затрагивается.</value></data>
+  <data name="RazerMappingSoftwareConnectionUnavailable" xml:space="preserve"><value>Это подключение не поддерживает программный ввод для конкретного устройства. Используйте поддерживаемый USB-приёмник. Текущие назначения сохранятся.</value></data>
+  <data name="RazerMappingSoftwareRuntimeUnavailable" xml:space="preserve"><value>Среда программных назначений устройства не готова. Изменения сохранены в редакторе. Переподключите мышь или перезапустите OpenSynapse перед применением.</value></data>
+  <data name="RazerMappingSoftwareRecoveryUnavailable" xml:space="preserve"><value>Отсутствует OpenSynapse.RecoveryHost.exe. Восстановите установку перед применением. Изменения сохранены в редакторе.</value></data>
+  <data name="RazerMappingSoftwareFilterUnavailable" xml:space="preserve"><value>Не найден соответствующий этой мыши фильтрующий интерфейс RZCONTROL. Установите её фильтр-драйвер Razer, переподключите мышь и повторите применение.</value></data>
+  <data name="RazerMappingSoftwareInstanceUnavailable" xml:space="preserve"><value>Для программного назначения нужна однозначно определённая подключённая мышь. Переподключите нужное устройство. Изменения сохранены в редакторе.</value></data>
+  <data name="RazerMappingDeviceView.Header" xml:space="preserve"><value>Вид устройства</value></data>
+  <data name="RazerMappingViewTop" xml:space="preserve"><value>Вид сверху</value></data>
+  <data name="RazerMappingViewSide12" xml:space="preserve"><value>Боковая панель с 12 кнопками</value></data>
+  <data name="RazerMappingViewSide2" xml:space="preserve"><value>Боковая панель с 2 кнопками</value></data>
+  <data name="RazerMappingViewSide6" xml:space="preserve"><value>Боковая панель с 6 кнопками</value></data>
+  <data name="RazerMappingViewSide7" xml:space="preserve"><value>Боковая панель с 7 кнопками</value></data>
+  <data name="RazerMappingAllButtons.Header" xml:space="preserve"><value>Все кнопки</value></data>
+  <data name="RazerMappingSchematicHint.Text" xml:space="preserve"><value>Изображение устройства Razer · выберите кнопку для настройки</value></data>
+  <data name="LaylaDiagramTopButton" xml:space="preserve"><value>Верхняя кнопка</value></data>
+  <data name="LaylaDiagramDial" xml:space="preserve"><value>Регулятор</value></data>
+  <data name="LaylaDiagramSourceButton" xml:space="preserve"><value>Кнопка источника</value></data>
+  <data name="LaylaDiagramHelp" xml:space="preserve"><value>Выберите элемент или жест для настройки. Изменения вступают в силу после сохранения.</value></data>
+  <data name="LaylaAllGestures" xml:space="preserve"><value>Все жесты</value></data>
+  <data name="LaylaMappingEditor" xml:space="preserve"><value>Выбранный жест</value></data>
+  <data name="LaylaMappingFunction" xml:space="preserve"><value>Назначенная функция</value></data>
+  <data name="GamepadRemapSelectionHint" xml:space="preserve"><value>Выберите клавишу на схеме или в списке. Нажмите «Применить», чтобы сохранить назначения геймпада.</value></data>
+  <data name="GamepadRemapSelectedKey" xml:space="preserve"><value>Назначение геймпада для {0}</value></data>
+  <data name="GamepadRemapUnsupportedKey" xml:space="preserve"><value>{0} не поддерживает назначение геймпада.</value></data>
+  <data name="GamepadRemapAllMappings" xml:space="preserve"><value>Все назначения клавиш</value></data>
+  <data name="GamepadRemapLeftStickUp" xml:space="preserve"><value>Левый стик вверх</value></data>
+  <data name="GamepadRemapLeftStickDown" xml:space="preserve"><value>Левый стик вниз</value></data>
+  <data name="GamepadRemapLeftStickLeft" xml:space="preserve"><value>Левый стик влево</value></data>
+  <data name="GamepadRemapLeftStickRight" xml:space="preserve"><value>Левый стик вправо</value></data>
+  <data name="RazerGamepadDiagramSchematic" xml:space="preserve"><value>Изображение устройства Razer · выберите ввод для настройки</value></data>
+  <data name="RazerGamepadDiagramList" xml:space="preserve"><value>Все входы</value></data>
+  <data name="RazerGamepadDiagramUnavailable" xml:space="preserve"><value>Изображение этой модели недоступно. Выберите вход в списке для настройки.</value></data>
+  <data name="RazerGamepadDiagramSelect" xml:space="preserve"><value>Выбранный вход</value></data>
+  <data name="RazerGamepadDiagramCurrent" xml:space="preserve"><value>Текущие назначения</value></data>
+  <data name="RazerGamepadDiagramFront" xml:space="preserve"><value>Вид спереди</value></data>
+  <data name="RazerGamepadDiagramRear" xml:space="preserve"><value>Вид сзади</value></data>
+  <data name="RazerGamepadDiagramTop" xml:space="preserve"><value>Вид сверху</value></data>
+  <data name="RazerGamepadDiagramCreate" xml:space="preserve"><value>Создать</value></data>
+  <data name="RazerGamepadDiagramOptions" xml:space="preserve"><value>Параметры</value></data>
+  <data name="RazerGamepadDiagramTouchpad" xml:space="preserve"><value>Сенсорная панель</value></data>
   <data name="GpuRecoveryTitle" xml:space="preserve"><value>Аварийное восстановление GPU</value></data>
   <data name="GpuRecoveryExpander.Header" xml:space="preserve"><value>Аварийное восстановление GPU</value></data>
   <data name="GpuRecoveryDescription.Text" xml:space="preserve"><value>Перезапуск GPU NVIDIA вручную, если экран почернел или перестал обновляться. Графический режим не изменяется.</value></data>
@@ -10755,23 +10817,8 @@
   <data name="GpuRecoveryRestartRequired" xml:space="preserve"><value>Для завершения восстановления GPU требуется перезапуск Windows.</value></data>
   <data name="GpuRecoveryCancelled" xml:space="preserve"><value>Восстановление GPU отменено.</value></data>
   <data name="GpuRecoveryFailed" xml:space="preserve"><value>Ошибка восстановления GPU: {0}</value></data>
-  <data name="RazerMappingDeviceView.Header" xml:space="preserve"><value>Вид устройства</value></data>
-  <data name="RazerMappingViewTop" xml:space="preserve"><value>Вид сверху</value></data>
-  <data name="RazerMappingViewSide12" xml:space="preserve"><value>Боковая панель с 12 кнопками</value></data>
-  <data name="RazerMappingViewSide2" xml:space="preserve"><value>Боковая панель с 2 кнопками</value></data>
-  <data name="RazerMappingViewSide6" xml:space="preserve"><value>Боковая панель с 6 кнопками</value></data>
-  <data name="RazerMappingViewSide7" xml:space="preserve"><value>Боковая панель с 7 кнопками</value></data>
-  <data name="RazerMappingAllButtons.Header" xml:space="preserve"><value>Все кнопки</value></data>
-  <data name="RazerMappingSchematicHint.Text" xml:space="preserve"><value>Изображение устройства Razer · выберите кнопку для настройки</value></data>
-  <data name="RazerGamepadDiagramSchematic" xml:space="preserve"><value>Изображение устройства Razer · выберите ввод для настройки</value></data>
-  <data name="RazerGamepadDiagramList" xml:space="preserve"><value>Все входы</value></data>
-  <data name="RazerGamepadDiagramUnavailable" xml:space="preserve"><value>Изображение этой модели недоступно. Выберите вход в списке для настройки.</value></data>
-  <data name="RazerGamepadDiagramSelect" xml:space="preserve"><value>Выбранный вход</value></data>
-  <data name="RazerGamepadDiagramCurrent" xml:space="preserve"><value>Текущие назначения</value></data>
-  <data name="RazerGamepadDiagramFront" xml:space="preserve"><value>Вид спереди</value></data>
-  <data name="RazerGamepadDiagramRear" xml:space="preserve"><value>Вид сзади</value></data>
-  <data name="RazerGamepadDiagramTop" xml:space="preserve"><value>Вид сверху</value></data>
-  <data name="RazerGamepadDiagramCreate" xml:space="preserve"><value>Создать</value></data>
-  <data name="RazerGamepadDiagramOptions" xml:space="preserve"><value>Параметры</value></data>
-  <data name="RazerGamepadDiagramTouchpad" xml:space="preserve"><value>Сенсорная панель</value></data>
+  <data name="LegacyMouseMappingHint" xml:space="preserve"><value>{0} использует программные назначения через драйвер rzudd из Synapse 2. Управление перехватывается только для сохранённых кнопок; OpenSynapse должен работать. При выходе исходные назначения восстанавливаются, если они не изменены другой программой. HyperShift и встроенные макросы не поддерживаются.</value></data>
+  <data name="LegacyMouseMappingDpiClutchLimit" xml:space="preserve"><value>Значения DPI-клатча {0} не могут превышать {1} DPI ни по одной оси.</value></data>
+  <data name="LegacyMouseMappingKeepNative" xml:space="preserve"><value>Сохранить исходное назначение устройства</value></data>
+  <data name="LegacyMouseMappingDefaultsRestored" xml:space="preserve"><value>Восстановлено назначений по умолчанию: {0}; сохранены исходные назначения для {1} кнопок.</value></data>
 </root>

@@ -1,3 +1,4 @@
+using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Macros;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Windows.Input;
@@ -104,18 +105,20 @@ public sealed partial class RazerKeypadMappingRuntime
         Action<IReadOnlyCollection<MacroInput>>? heldOutputsChanged = null,
         Func<RazerHidButtonAssignment, bool, CancellationToken, Task>? nativeAction = null)
     {
+        var isNaga = RazerNagaSideButtonResolver.SupportsDeviceScopedKeyboardInput(productId);
         var options = new HostMappingRuntimeOptions(
             ValidateButton: static (_, _) => { },
-            DefaultAssignment: (button, mode) => new RazerHidButtonAssignment(button, mode,
+            DefaultAssignment: (button, mode) => isNaga &&
+                RazerMappingDefaults.Get(productId, false, button, mode) is { } native ? native : new RazerHidButtonAssignment(button, mode,
                     button is >= 1 and <= 5 || IsMouseWheelButton(button) ? RazerHidMappingFunctions.ButtonCode : RazerHidMappingFunctions.Off,
                     button is >= 1 and <= 5 || IsMouseWheelButton(button) ? [button] : []),
             IsWheel: IsMouseWheelButton,
             ValidateAssignment: static _ => { },
             Trigger: button =>
             {
-                var input = RazerMouseMacroTriggerResolver.Resolve(productId, button, isNaga: false)
+                var input = RazerMouseMacroTriggerResolver.Resolve(productId, button, isNaga)
                     ?? new MacroInput { Kind = MacroInputKind.MouseButton, MouseButton = button };
-                input.DeviceId = productId;
+                input.DeviceId = isNaga ? RazerProductAliases.Canonical(productId) : productId;
                 input.InstanceId = instanceId;
                 return input;
             },

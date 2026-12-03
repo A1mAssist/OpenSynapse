@@ -16,12 +16,21 @@ public sealed class RazerLaylaMappingRow(RazerLaylaInput input, IReadOnlyList<Ra
 {
     private RazerLaylaActionOption? _selected = options.FirstOrDefault(option => option.Binding == binding);
     public RazerLaylaInput Input { get; } = input;
+    public string Id => Input.ToString();
     public string Name => AppStrings.Text("LaylaInput" + Input);
+    public string SelectedName => Selected?.Name ?? AppStrings.Text("LaylaSelectAction");
+    public string FunctionLabel => AppStrings.Text("LaylaMappingFunction");
     public IReadOnlyList<RazerLaylaActionOption> Options { get; } = options;
     public RazerLaylaActionOption? Selected
     {
         get => _selected;
-        set { if (_selected == value) return; _selected = value; PropertyChanged?.Invoke(this, new(nameof(Selected))); }
+        set
+        {
+            if (_selected == value) return;
+            _selected = value;
+            PropertyChanged?.Invoke(this, new(nameof(Selected)));
+            PropertyChanged?.Invoke(this, new(nameof(SelectedName)));
+        }
     }
     public event PropertyChangedEventHandler? PropertyChanged;
 }
@@ -41,6 +50,7 @@ public sealed class RazerLaylaViewModel : INotifyPropertyChanged, IAsyncDisposab
     private bool _busy;
     private string _status = string.Empty;
     private string _error = string.Empty;
+    private RazerLaylaMappingRow? _selectedRow;
 
     static RazerLaylaViewModel() => ProfileSettingCatalog.Register(new(
         RazerLaylaMappings.SettingKey, DeviceCategory.Accessory, PowerScoped: false));
@@ -54,6 +64,22 @@ public sealed class RazerLaylaViewModel : INotifyPropertyChanged, IAsyncDisposab
 
     public event PropertyChangedEventHandler? PropertyChanged;
     public ObservableCollection<RazerLaylaMappingRow> Rows { get; } = [];
+    public IReadOnlyList<RazerLaylaMappingRow> TopRows => Rows.Where(row => row.Input is
+        RazerLaylaInput.Click or RazerLaylaInput.DoubleClick or RazerLaylaInput.TripleClick or RazerLaylaInput.Hold).ToArray();
+    public IReadOnlyList<RazerLaylaMappingRow> DialRows => Rows.Where(row => row.Input is
+        RazerLaylaInput.Clockwise or RazerLaylaInput.Anticlockwise).ToArray();
+    public IReadOnlyList<RazerLaylaMappingRow> SourceRows => Rows.Where(row => row.Input is
+        RazerLaylaInput.SourceClick or RazerLaylaInput.SourceDoubleClick).ToArray();
+    public RazerLaylaMappingRow? SelectedRow
+    {
+        get => _selectedRow;
+        set
+        {
+            if (value is null || !Rows.Contains(value) || ReferenceEquals(_selectedRow, value)) return;
+            _selectedRow = value;
+            PropertyChanged?.Invoke(this, new(nameof(SelectedRow)));
+        }
+    }
     public RazerLaylaState? State { get; private set; }
     public bool IsRunning => _service?.IsRunning == true;
     public bool CanEdit => !_busy;
@@ -71,7 +97,7 @@ public sealed class RazerLaylaViewModel : INotifyPropertyChanged, IAsyncDisposab
         try
         {
             linked.Token.ThrowIfCancellationRequested();
-            ApplyMappings();
+            ApplyMappings(preserveDraft: Rows.Count > 0);
             if (_service?.IsRunning != true)
             {
                 if (_service is not null) await _service.DisposeAsync();
@@ -105,18 +131,18 @@ public sealed class RazerLaylaViewModel : INotifyPropertyChanged, IAsyncDisposab
         });
     }
 
-    private void ApplyMappings()
+    private void ApplyMappings(bool preserveDraft = false)
     {
         var document = _getProfile();
         Dictionary<RazerLaylaInput, RazerLaylaBinding> bindings;
         try { bindings = RazerLaylaMappings.Read(document, _device); }
         catch
         {
-            BuildRows(RazerLaylaMappings.Defaults(), RazerLaylaMappings.Macros(document));
+            if (!preserveDraft) BuildRows(RazerLaylaMappings.Defaults(), RazerLaylaMappings.Macros(document));
             throw;
         }
         var macros = RazerLaylaMappings.Macros(document);
-        BuildRows(bindings, macros);
+        if (!preserveDraft) BuildRows(bindings, macros);
         _executor.Update(bindings, macros);
     }
 
@@ -136,8 +162,11 @@ public sealed class RazerLaylaViewModel : INotifyPropertyChanged, IAsyncDisposab
         };
         options.AddRange(macros.Where(macro => macro.Enabled).Select(macro => new RazerLaylaActionOption(
             AppStrings.Text("RazerMappingMacroHeader") + ": " + macro.Name, new(RazerLaylaAction.Macro, macro.Id))));
+        var selectedInput = SelectedRow?.Input;
         Rows.Clear();
         foreach (var input in Enum.GetValues<RazerLaylaInput>()) Rows.Add(new(input, options, bindings[input]));
+        SelectedRow = Rows.FirstOrDefault(row => row.Input == selectedInput) ?? Rows.FirstOrDefault();
+        PropertyChanged?.Invoke(this, new(string.Empty));
     }
 
     [NotProfileScoped]

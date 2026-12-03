@@ -5,7 +5,7 @@ using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
 
-internal sealed class RazerKeypadMappingSession : IAsyncDisposable
+internal sealed partial class RazerKeypadMappingSession : IAsyncDisposable
 {
     private static readonly uint[] MouseHooks = [0x00000030, 0x00780400, 0xFF880400];
     private readonly RazerFilterInputHost? _filter;
@@ -19,10 +19,15 @@ internal sealed class RazerKeypadMappingSession : IAsyncDisposable
     private Task? _disposeTask;
     private volatile Exception? _failure;
 
-    internal RazerKeypadMappingSession(string devicePath, RazerKeypadMappingRuntime runtime)
+    internal RazerKeypadMappingSession(string devicePath, RazerKeypadMappingRuntime runtime,
+        RazerLegacyMouseMappingControl? ouroboros = null, string ouroborosSnapshot = "",
+        string legacyMouseHardwareSnapshot = "")
     {
         DevicePath = devicePath;
         Runtime = runtime;
+        _legacyMouse = ouroboros;
+        _legacyMouseSnapshot = ouroborosSnapshot;
+        _legacyMouseHardwareSnapshot = legacyMouseHardwareSnapshot;
     }
 
     private RazerKeypadMappingSession(
@@ -34,7 +39,9 @@ internal sealed class RazerKeypadMappingSession : IAsyncDisposable
         Action<string>? log,
         RazerLegacyKeypadInputHost? legacy = null,
         RazerKeypadAnalogInput? analog = null,
-        IRazerFeatureTransport? modeTransport = null) : this(devicePath, runtime)
+        IRazerFeatureTransport? modeTransport = null,
+        RazerLegacyMouseMappingControl? ouroboros = null, string ouroborosSnapshot = "")
+        : this(devicePath, runtime, ouroboros, ouroborosSnapshot)
     {
         _filter = filter;
         _legacy = legacy;
@@ -201,6 +208,11 @@ internal sealed class RazerKeypadMappingSession : IAsyncDisposable
         if (_legacy is not null)
         {
             try { await _legacy.DisposeAsync().ConfigureAwait(false); }
+            catch (Exception exception) { errors.Add(exception); }
+        }
+        if (_legacyMouse is not null)
+        {
+            try { await RestoreLegacyMouseAsync().ConfigureAwait(false); }
             catch (Exception exception) { errors.Add(exception); }
         }
         if (_filter is not null)

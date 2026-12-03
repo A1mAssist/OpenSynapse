@@ -32,6 +32,10 @@
                       HorizontalAlignment="Stretch" />
             <TextBlock Text="{Binding SoftwareProfileHint}" Visibility="{Binding SoftwareProfileHintVisibility}"
                        Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+            <TextBlock local:Localized.Uid="RazerMappingDedicatedKeyHint" Visibility="{Binding DedicatedKeyHintVisibility}"
+                       Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
+            <TextBlock local:Localized.Uid="RazerMappingCreateMacroHint" Visibility="{Binding MacroCreateHintVisibility}"
+                       Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
             <ComboBox local:Localized.Uid="RazerMappingModifierHeader"
                       ItemsSource="{Binding ModifierNames}"
                       SelectedIndex="{Binding ModifierIndex, Mode=TwoWay}"
@@ -123,14 +127,14 @@
               <NumberBox local:Localized.Uid="RazerMappingDpiXHeader"
                          Header="DPI X"
                          Minimum="100"
-                         Maximum="30000"
+                         Maximum="{Binding DpiClutchMaximum}"
                          SmallChange="50"
                          SpinButtonPlacementMode="Inline"
                          Value="{Binding DpiClutchX, Mode=TwoWay}" />
               <NumberBox local:Localized.Uid="RazerMappingDpiYHeader"
                          Header="DPI Y"
                          Minimum="100"
-                         Maximum="30000"
+                         Maximum="{Binding DpiClutchMaximum}"
                          SmallChange="50"
                          SpinButtonPlacementMode="Inline"
                          Value="{Binding DpiClutchY, Mode=TwoWay}" />
@@ -194,6 +198,10 @@
   </UserControl.Resources>
 
   <StackPanel x:Name="MappingRoot" Spacing="14">
+    <TextBlock Text="{Binding SoftwareMappingAvailabilityText}"
+               Visibility="{Binding SoftwareMappingAvailabilityVisibility}"
+               AutomationProperties.AutomationId="RazerMappingSoftwareAvailability"
+               Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
     <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="10">
       <StackPanel Spacing="3">
         <TextBlock local:Localized.Uid="RazerMappingTitle" FontSize="19" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
@@ -530,8 +538,8 @@
                   <NumberBox local:Localized.Uid="RazerMappingTurboHeader" Minimum="1" Maximum="{Binding TurboRateMaximum}" SmallChange="1" SpinButtonPlacementMode="Inline" Value="{Binding TurboRate, Mode=TwoWay}" Visibility="{Binding TurboRateVisibility}" />
                   <NumberBox local:Localized.Uid="RazerMappingProfileIdHeader" Minimum="1" Maximum="5" SmallChange="1" SpinButtonPlacementMode="Inline" Value="{Binding ProfileId, Mode=TwoWay}" Visibility="{Binding ProfileIdVisibility}" />
                   <StackPanel Orientation="Horizontal" Spacing="4" Visibility="{Binding DpiClutchVisibility}">
-                    <NumberBox local:Localized.Uid="RazerMappingDpiXHeader" Header="DPI X" Minimum="100" Maximum="30000" SmallChange="50" SpinButtonPlacementMode="Inline" Value="{Binding DpiClutchX, Mode=TwoWay}" />
-                    <NumberBox local:Localized.Uid="RazerMappingDpiYHeader" Header="DPI Y" Minimum="100" Maximum="30000" SmallChange="50" SpinButtonPlacementMode="Inline" Value="{Binding DpiClutchY, Mode=TwoWay}" />
+                    <NumberBox local:Localized.Uid="RazerMappingDpiXHeader" Header="DPI X" Minimum="100" Maximum="{Binding DpiClutchMaximum}" SmallChange="50" SpinButtonPlacementMode="Inline" Value="{Binding DpiClutchX, Mode=TwoWay}" />
+                    <NumberBox local:Localized.Uid="RazerMappingDpiYHeader" Header="DPI Y" Minimum="100" Maximum="{Binding DpiClutchMaximum}" SmallChange="50" SpinButtonPlacementMode="Inline" Value="{Binding DpiClutchY, Mode=TwoWay}" />
                   </StackPanel>
                   <NumberBox local:Localized.Uid="RazerMappingMacroRepeatHeader" Minimum="1" Maximum="255" SmallChange="1" SpinButtonPlacementMode="Inline" Value="{Binding MacroRepeatCount, Mode=TwoWay}" Visibility="{Binding MacroRepeatVisibility}" />
                   <TextBlock Text="{Binding MacroErrorText}" Visibility="{Binding MacroErrorVisibility}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" />

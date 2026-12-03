@@ -1,6 +1,4 @@
 using Microsoft.UI.Xaml;
-using Microsoft.Windows.AppNotifications;
-using Microsoft.Windows.AppNotifications.Builder;
 using OpenSynapse.App.Runtime;
 using OpenSynapse.App.ViewModels;
 using OpenSynapse.Core.Diagnostics;
@@ -52,7 +50,7 @@ public partial class App : Application
     private CancellationTokenSource? _activationCancellation;
     private Task? _shutdownTask;
     private readonly object _shutdownGate = new();
-    private bool _appNotificationsRegistered;
+    private NotificationOsdWindow? _notificationOsd;
     private AppBehaviorSettings _behaviorSettings = new();
     private LowBatteryNotificationTracker? _lowBatteryNotifications;
     private RazerHidDeviceService? _razerHidDeviceService;

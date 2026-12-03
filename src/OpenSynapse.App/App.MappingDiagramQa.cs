@@ -1,0 +1,142 @@
+#if DEBUG
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using OpenSynapse.App.ViewModels;
+using OpenSynapse.App.Views;
+using OpenSynapse.App.Views.DevicePanels;
+using OpenSynapse.Core.Profiles;
+using OpenSynapse.Windows.Devices;
+using OpenSynapse.Windows.Input;
+
+namespace OpenSynapse.App;
+
+public partial class App
+{
+    private Window? _mappingDiagramQaWindow;
+
+    private bool TryLaunchMappingDiagramQa()
+    {
+        var mode = Environment.GetEnvironmentVariable("OPENSSYNAPSE_MAPPING_DIAGRAM_QA");
+        if (mode is not ("pod" or "analog" or "gamepad")) return false;
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENSSYNAPSE_UI_TEST_INSTANCE")))
+            throw new InvalidOperationException("Mapping diagram QA requires an isolated instance.");
+        if (mode == "analog") return LaunchAnalogMappingDiagramQa();
+        if (mode == "gamepad") return LaunchGamepadMappingDiagramQa();
+        var document = ProfileDocument.CreateDefault();
+        var saves = 0;
+        var model = new RazerLaylaViewModel(new RazerBleDevice("qa-layla", "Control Pod", 0x0566),
+            () => document, _ => { saves++; return Task.FromResult(false); }, null);
+        var bindings = RazerLaylaMappings.Defaults();
+        var options = bindings.Values.Distinct().Select(binding =>
+            new RazerLaylaActionOption(binding.Action.ToString(), binding)).ToArray();
+        foreach (var (input, binding) in bindings) model.Rows.Add(new(input, options, binding));
+        model.SelectedRow = model.Rows[0];
+        var result = new TextBlock { Text = "READY", TextWrapping = TextWrapping.Wrap };
+        AutomationProperties.SetAutomationId(result, "QaDiagramResult");
+        model.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(RazerLaylaViewModel.SelectedRow))
+                result.Text = "SELECTED " + model.SelectedRow?.Input;
+        };
+        var verify = new Button { Content = "Verify gesture drafts" };
+        AutomationProperties.SetAutomationId(verify, "QaDiagramVerify");
+        verify.Click += (_, _) =>
+        {
+            var row = model.SelectedRow!;
+            row.Selected = options.First(option => option != row.Selected);
+            var draft = row.Selected;
+            foreach (var gesture in model.Rows) model.SelectedRow = gesture;
+            model.SelectedRow = row;
+            result.Text = ReferenceEquals(draft, row.Selected) && saves == 0 &&
+                model.TopRows.Count == 4 && model.DialRows.Count == 2 && model.SourceRows.Count == 2
+                ? "PASS Pod selection retains drafts; no save or device IO" : "FAIL gesture selection";
+        };
+        var root = new StackPanel { Spacing = 12, Padding = new Thickness(24), Background = (Brush)Resources["CanvasBrush"] };
+        root.Children.Add(verify);
+        root.Children.Add(result);
+        root.Children.Add(new RazerLaylaPanel { DataContext = model });
+        _mappingDiagramQaWindow = new Window { Title = "Mapping diagram QA", Content = new ScrollViewer { Content = root } };
+        _mappingDiagramQaWindow.AppWindow.Resize(new global::Windows.Graphics.SizeInt32(1320, 1020));
+        _mappingDiagramQaWindow.Closed += async (_, _) => await model.DisposeAsync();
+        _mappingDiagramQaWindow.Activate();
+        return true;
+    }
+
+    private bool LaunchAnalogMappingDiagramQa()
+    {
+        var result = new TextBlock { Text = "Loading keyboard", TextWrapping = TextWrapping.Wrap };
+        AutomationProperties.SetAutomationId(result, "QaDiagramResult");
+        var verify = new Button { Content = "Verify keyboard selection", IsEnabled = false };
+        AutomationProperties.SetAutomationId(verify, "QaDiagramVerify");
+        var root = new StackPanel { Spacing = 12, Padding = new Thickness(24), Background = (Brush)Resources["CanvasBrush"] };
+        root.Children.Add(verify);
+        root.Children.Add(result);
+        _mappingDiagramQaWindow = new Window { Title = "Mapping diagram QA", Content = new ScrollViewer { Content = root } };
+        _mappingDiagramQaWindow.AppWindow.Resize(new global::Windows.Graphics.SizeInt32(1320, 1100));
+        _mappingDiagramQaWindow.Activate();
+        Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().TryEnqueue(async () =>
+        {
+            try
+            {
+                var model = await RazerHidDeviceViewModel.CreateAnalogJoystickSelectionPreviewAsync();
+                model.PropertyChanged += (_, args) =>
+                {
+                    if (args.PropertyName == nameof(RazerHidDeviceViewModel.SelectedAnalogJoystickKeyId))
+                        result.Text = "SELECTED " + model.SelectedAnalogJoystickKeyId;
+                };
+                root.Children.Add(new AnalogKeyEditor { DataContext = model });
+                _mappingDiagramQaWindow.Closed += async (_, _) => await model.DisposeAsync();
+                verify.Click += async (_, _) =>
+                {
+                    try
+                    {
+                        await RazerHidDeviceViewModel.VerifyAnalogJoystickSelectionAsync();
+                        result.Text = "PASS analog stable keys, drafts, presets, unsupported key, readback; no automatic writes";
+                    }
+                    catch (Exception exception) { result.Text = "FAIL " + exception.Message; }
+                };
+                verify.IsEnabled = true;
+                result.Text = "READY";
+            }
+            catch (Exception exception) { result.Text = "FAIL " + exception.Message; }
+        });
+        return true;
+    }
+
+    private bool LaunchGamepadMappingDiagramQa()
+    {
+        var pid = ushort.TryParse(Environment.GetEnvironmentVariable("OPENSSYNAPSE_MAPPING_DIAGRAM_QA_PID"),
+            System.Globalization.NumberStyles.HexNumber, null, out var parsed) ? parsed : (ushort)0x0A4C;
+        var model = RazerGamepadViewModel.CreateMappingPreview(pid);
+        var result = new TextBlock { Text = "READY", TextWrapping = TextWrapping.Wrap };
+        AutomationProperties.SetAutomationId(result, "QaDiagramResult");
+        model.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(RazerGamepadViewModel.SelectedMappingButton))
+                result.Text = "SELECTED " + model.SelectedMappingButton?.ButtonId;
+        };
+        var verify = new Button { Content = "Verify controller drafts" };
+        AutomationProperties.SetAutomationId(verify, "QaDiagramVerify");
+        verify.Click += (_, _) =>
+        {
+            try
+            {
+                RazerGamepadViewModel.VerifyMappingSelectionPreview();
+                if (model.MappingPreviewIoCount != 0) throw new InvalidOperationException("Selection contacted a device.");
+                result.Text = "PASS controller inputs, drafts, refresh, variants, fallback; no device IO";
+            }
+            catch (Exception exception) { result.Text = "FAIL " + exception.Message; }
+        };
+        var root = new StackPanel { Spacing = 12, Padding = new Thickness(24), Background = (Brush)Resources["CanvasBrush"] };
+        root.Children.Add(verify);
+        root.Children.Add(result);
+        root.Children.Add(new RazerGamepadMappingPanel { DataContext = model });
+        _mappingDiagramQaWindow = new Window { Title = "Mapping diagram QA", Content = new ScrollViewer { Content = root } };
+        _mappingDiagramQaWindow.AppWindow.Resize(new global::Windows.Graphics.SizeInt32(1680, 1200));
+        _mappingDiagramQaWindow.Activate();
+        return true;
+    }
+}
+#endif

@@ -34,8 +34,11 @@ public sealed partial class RazerHidMappingViewModel
         var unavailable = new List<string>();
         foreach (var row in Rows)
         {
-            var assignment = RazerMappingDefaults.Get(
-                _productId, _deviceKind == RazerMappingDeviceKind.Keyboard, row.ButtonId, Mode);
+            var assignment = UsesLegacyMouseSoftwareMapping &&
+                _catalog is RazerLegacyMouseMappingActionCatalog legacy
+                ? legacy.DefaultAssignment(row.ButtonId, Mode)
+                : RazerMappingDefaults.Get(
+                    _productId, _deviceKind == RazerMappingDeviceKind.Keyboard, row.ButtonId, Mode);
             if (!row.IsAssignmentReadable || assignment is null)
                 unavailable.Add(row.ButtonName);
             else

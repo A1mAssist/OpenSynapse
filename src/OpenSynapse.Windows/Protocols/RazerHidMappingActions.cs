@@ -66,8 +66,13 @@ public enum RazerHidMacroPlayback
 public static partial class RazerHidMappingActions
 {
     // Append combinations; profiles store the index, so existing entries must not move.
-    public static IReadOnlyList<string> ModifierNames { get; } = ["None", "Ctrl", "Shift", "Alt", "Win", "Ctrl+Shift", "Ctrl+Alt", "Shift+Alt", "Ctrl+Shift+Alt"];
-    public static IReadOnlyList<byte> ModifierMasks { get; } = [0x00, 0x01, 0x02, 0x04, 0x08, 0x03, 0x05, 0x06, 0x07];
+    public static IReadOnlyList<string> ModifierNames { get; } =
+    [
+        "None", "Ctrl", "Shift", "Alt", "Win", "Ctrl+Shift", "Ctrl+Alt", "Shift+Alt", "Ctrl+Shift+Alt",
+        "Ctrl+Win", "Shift+Win", "Alt+Win", "Ctrl+Shift+Win", "Ctrl+Alt+Win", "Shift+Alt+Win", "Ctrl+Shift+Alt+Win",
+    ];
+    public static IReadOnlyList<byte> ModifierMasks { get; } =
+        [0x00, 0x01, 0x02, 0x04, 0x08, 0x03, 0x05, 0x06, 0x07, 0x09, 0x0A, 0x0C, 0x0B, 0x0D, 0x0E, 0x0F];
 
     private static readonly (string Name, byte Id)[] MouseButtons =
     [

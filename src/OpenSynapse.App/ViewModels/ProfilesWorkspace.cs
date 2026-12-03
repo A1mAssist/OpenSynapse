@@ -206,6 +206,7 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
         }
 
         var previous = _getProfile().Clone();
+        string? switchTarget = null;
         _setBusy(true);
         _setDeviceOperationError(string.Empty);
         try
@@ -226,6 +227,8 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
             {
                 ProfileCatalog.Delete(_getProfile(), name);
                 RefreshProfileState();
+                if (!StringComparer.OrdinalIgnoreCase.Equals(previous.ActiveProfileName, ActiveProfileName))
+                    switchTarget = ActiveProfileName;
                 return Task.CompletedTask;
             }
             if (StringComparer.OrdinalIgnoreCase.Equals(previous.ActiveProfileName, name) && ApplyMappingTransitionAsync is { } transition)
@@ -236,13 +239,19 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
                 await DeleteAsync();
                 await _profileStore.SaveAsync(_getProfile(), cancellationToken);
             }
-            if (StringComparer.OrdinalIgnoreCase.Equals(previous.ActiveProfileName, name)) _requestProfileApply();
+            if (StringComparer.OrdinalIgnoreCase.Equals(previous.ActiveProfileName, name))
+            {
+                QueueSwitchNotification(previous.ActiveProfileName);
+                _requestProfileApply();
+            }
             ProfileStatusText = AppStrings.FormatText("ProfileOperationSaved", label);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             _setProfile(previous);
             RefreshProfileState();
+            if (switchTarget is not null)
+                NotifySwitchResult(switchTarget, [AppStrings.FormatText("ProfileApplyInterrupted", switchTarget)]);
         }
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or KeyNotFoundException or IOException or UnauthorizedAccessException or InvalidDataException)
         {
@@ -250,6 +259,7 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
             ProfileStatusText = AppStrings.FormatText("ProfileOperationFailed", label, exception.Message);
             _setProfile(previous);
             RefreshProfileState();
+            if (switchTarget is not null) NotifySwitchResult(switchTarget, [exception.Message]);
         }
         finally
         {
@@ -592,24 +602,37 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
             return;
         }
         var previous = _getProfile().Clone();
+        string? switchTarget = null;
+        async Task ChangeAsync()
+        {
+            await operation();
+            if (apply && !StringComparer.OrdinalIgnoreCase.Equals(previous.ActiveProfileName, ActiveProfileName))
+                switchTarget = ActiveProfileName;
+        }
         _setBusy(true);
         try
         {
             if (switchMappings && ApplyMappingTransitionAsync is { } transition)
-                await transition(previous, operation,
+                await transition(previous, ChangeAsync,
                     () => _profileStore.SaveAsync(_getProfile(), cancellationToken), cancellationToken);
             else
             {
-                await operation();
+                await ChangeAsync();
                 await _profileStore.SaveAsync(_getProfile(), cancellationToken);
             }
-            if (apply) _requestProfileApply();
+            if (apply)
+            {
+                QueueSwitchNotification(previous.ActiveProfileName);
+                _requestProfileApply();
+            }
             ProfileStatusText = AppStrings.FormatText("ProfileOperationSaved", label);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             _setProfile(previous);
             RefreshProfileState();
+            if (switchTarget is not null)
+                NotifySwitchResult(switchTarget, [AppStrings.FormatText("ProfileApplyInterrupted", switchTarget)]);
         }
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or KeyNotFoundException or IOException or UnauthorizedAccessException or InvalidDataException)
         {
@@ -617,6 +640,7 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
             ProfileStatusText = AppStrings.FormatText("ProfileOperationFailed", label, exception.Message);
             _setProfile(previous);
             RefreshProfileState();
+            if (switchTarget is not null) NotifySwitchResult(switchTarget, [exception.Message]);
         }
         finally
         {

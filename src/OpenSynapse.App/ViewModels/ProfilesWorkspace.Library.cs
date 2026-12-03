@@ -141,17 +141,21 @@ public sealed partial class ProfilesWorkspace
     }
     internal void ApplicationFinished(IReadOnlyList<string> errors, bool hasDevices)
     {
-        if (!_applicationPending) return;
-        _applicationPending = false;
-        _applicationSeverity = errors.Count > 0 ? InfoBarSeverity.Warning : InfoBarSeverity.Success;
-        _applicationStatus = errors.Count > 0
-            ? AppStrings.FormatText("ProfileApplyPartial", ActiveProfileName) + "\n" + string.Join("\n", errors.Distinct())
-            : AppStrings.FormatText(hasDevices ? "ProfileApplied" : "ProfileSavedOffline", ActiveProfileName);
-        NotifyApplicationStatus();
+        if (_applicationPending)
+        {
+            _applicationPending = false;
+            _applicationSeverity = errors.Count > 0 ? InfoBarSeverity.Warning : InfoBarSeverity.Success;
+            _applicationStatus = errors.Count > 0
+                ? AppStrings.FormatText("ProfileApplyPartial", ActiveProfileName) + "\n" + string.Join("\n", errors.Distinct())
+                : AppStrings.FormatText(hasDevices ? "ProfileApplied" : "ProfileSavedOffline", ActiveProfileName);
+            NotifyApplicationStatus();
+        }
+        CompleteSwitchNotification(errors, hasDevices);
     }
     internal void ApplicationInterrupted()
     {
         if (_applicationPending) SetApplicationStatus("ProfileApplyInterrupted", InfoBarSeverity.Warning, false);
+        CompleteSwitchNotification([AppStrings.FormatText("ProfileApplyInterrupted", ActiveProfileName)], hasDevices: true);
     }
     public void RetryApplication() => _requestProfileApply();
     private void SetApplicationStatus(string key, InfoBarSeverity severity, bool pending)

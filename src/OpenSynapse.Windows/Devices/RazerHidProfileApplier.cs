@@ -54,10 +54,35 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                     "The RazerHid connection is not ready; the saved profile will apply when it reconnects.")]);
         }
 
-        return await _service.RunExclusiveAsync(
-            connection,
-            token => ApplyLockedAsync(context, connection, token),
-            cancellationToken);
+        ProfileDeviceApplyResult? result = null;
+        var hardwareStarted = false;
+        async Task<ProfileDeviceApplyResult> ApplyHardwareAsync()
+        {
+            hardwareStarted = true;
+            return result = await _service.RunExclusiveAsync(
+                connection, token => ApplyLockedAsync(context, connection, token), cancellationToken);
+        }
+        if (RazerLegacyMouseMappingCatalog.Find(connection.Definition.ProductId) is null)
+            return await ApplyHardwareAsync();
+        // The input gate precedes the HID gate, so a held clutch cannot deadlock or overwrite the new profile's DPI.
+        Exception? mappingError = null;
+        try
+        {
+            result = await _service.ApplyLegacyMouseProfileAsync(connection, context.Profile.Viper.ButtonMappings ?? [],
+                ApplyHardwareAsync, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException && (!hardwareStarted || result is not null))
+        {
+            mappingError = exception;
+            result ??= await ApplyHardwareAsync();
+        }
+        if (result!.Items.Any(item => item.Key == "mouse.onboard-profile" && item.Status == ProfileSettingApplyStatus.Skipped))
+            return result;
+        var items = result.Items.ToList();
+        items.Add(mappingError is null ? new("mapping", ProfileSettingApplyStatus.Applied) :
+            new("mapping", ProfileSettingApplyStatus.Failed, mappingError.Message));
+        return result with { Items = items, Status = items.Any(item => item.Status == ProfileSettingApplyStatus.Failed)
+            ? ProfileDeviceApplyStatus.Failed : ProfileDeviceApplyStatus.Applied };
     }
 
     private async Task<ProfileDeviceApplyResult> ApplyLockedAsync(
@@ -342,7 +367,8 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
             await ApplyHapticScrollAsync(connection, profile, results, cancellationToken);
         }
 
-        if (profile.ButtonMappings is { Count: > 0 } mappings)
+        if (RazerLegacyMouseMappingCatalog.Find(connection.Definition.ProductId) is null &&
+            profile.ButtonMappings is { Count: > 0 } mappings)
         {
             await ApplyButtonMappingsAsync(connection, mappings, results, cancellationToken);
         }

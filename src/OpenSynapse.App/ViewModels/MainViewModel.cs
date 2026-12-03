@@ -261,6 +261,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         RazerHid.MouseHostInputHandler = Macros.TryHandleDeviceMacroInput;
         RazerHid.MousePrivateReaderCompletion = Macros.GetPrivateKeyReaderCompletionAsync;
         Macros.SetMousePrivateInputHandler(RazerHid.TryHandleMousePrivateInput);
+        Macros.SetMouseHostInputOwner(RazerHid.IsMouseHostInputOwned);
         if (razerHidDeviceService is not null)
         {
             razerHidDeviceService.HostMappingInput += Macros.HandleDeviceMappingInput;
@@ -282,6 +283,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         Macros.MacrosChanged += OnLaylaMacrosChanged;
         // The hook runs on its own thread; the sync must not hold up a mouse move.
         Macros.PointerActivity += () => _ = Task.Run(() => RazerHid.SyncPrivateKeyDriverModeAsync());
+        Macros.WirelessConnectionChanged += OnRazerWirelessConnectionChanged;
         Accessories = new UsbAccessoriesWorkspace(
             _diagnosticLog, RazerHid, Macros, () => _profile, SaveProfileAsync,
             () =>

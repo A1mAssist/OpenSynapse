@@ -51,19 +51,32 @@ public sealed partial class RazerHidDeviceService
                 .Where(candidate => candidate.FeatureReportByteLength == RazerFeatureReport.Length)
                 .ToArray();
             var catalogued = _catalog.Find(RazerHidDeviceDefinition.VendorId, group.Key.ProductId);
-            if (catalogued is null && controlCollections.Length == 0) continue;
+            var legacyMouse = RazerLegacyMouseMappingCatalog.Find(group.Key.ProductId);
+            if (catalogued is null && RazerProtocol25FeatureProtocol.UsesNoaEqualizer(group.Key.ProductId))
+            {
+                WriteDiagnostic(group.Key.ProductId,
+                    "skipping generic HID probe: product is handled by the Noa audio channel");
+                continue;
+            }
+            if (catalogued is null && controlCollections.Length == 0 && legacyMouse is null) continue;
             var definition = catalogued ??
                 CreateProbeDefinition(
                     group.Key.ProductId,
-                    candidates.FirstOrDefault(candidate => !string.IsNullOrWhiteSpace(candidate.ProductName))
+                    legacyMouse?.Name ?? candidates.FirstOrDefault(candidate => !string.IsNullOrWhiteSpace(candidate.ProductName))
                         ?.ProductName,
-                    InferCategory(candidates));
+                    legacyMouse is not null ? DeviceCategory.Mouse : InferCategory(candidates));
             var restartPending = RazerDriverRestartState.IsPending(definition.ProductId) ||
                 candidates.Any(candidate => candidate.RequiresRestart);
             WriteDiagnostic(definition.ProductId,
                 $"scan found {candidates.Length} HID collection(s), {controlCollections.Length} with 91-byte feature reports");
             if (controlCollections.Length == 0)
             {
+                if (await ProbeLegacyMouseMappingConnectionAsync(definition, candidates, interfaces,
+                    group.Key.PhysicalDeviceKey, restartPending, cancellationToken).ConfigureAwait(false) is { } legacyConnection)
+                {
+                    results.Add(legacyConnection);
+                    continue;
+                }
                 WriteDiagnostic(definition.ProductId,
                     $"no 91-byte HID control collection: {DescribeRejected(candidates)}");
                 results.Add(CreateConnection(definition, null, group.Key.PhysicalDeviceKey,
@@ -76,6 +89,12 @@ public sealed partial class RazerHidDeviceService
             var available = controlCollections.Where(candidate => candidate.Access == DeviceAccessState.Available).ToArray();
             if (available.Length == 0)
             {
+                if (await ProbeLegacyMouseMappingConnectionAsync(definition, candidates, interfaces,
+                    group.Key.PhysicalDeviceKey, restartPending, cancellationToken).ConfigureAwait(false) is { } legacyConnection)
+                {
+                    results.Add(legacyConnection);
+                    continue;
+                }
                 WriteDiagnostic(definition.ProductId,
                     $"no usable 91-byte HID control collection: {DescribeRejected(controlCollections)}");
                 results.Add(CreateConnection(definition, null, group.Key.PhysicalDeviceKey,
@@ -94,6 +113,12 @@ public sealed partial class RazerHidDeviceService
             if (_unresolvedEndpointCache.TryGetValue(group.Key.PhysicalDeviceKey, out var cachedUnresolved) &&
                 cachedUnresolved.ExpiresAt > DateTimeOffset.UtcNow)
             {
+                if (await ProbeLegacyMouseMappingConnectionAsync(definition, candidates, interfaces,
+                    group.Key.PhysicalDeviceKey, restartPending, cancellationToken).ConfigureAwait(false) is { } legacyConnection)
+                {
+                    results.Add(legacyConnection);
+                    continue;
+                }
                 WriteDiagnostic(definition.ProductId,
                     $"control channel still unresolved for {UnresolvedEndpointTtl.TotalSeconds:0}s after a slow probe: {cachedUnresolved.Error}");
                 results.Add(CreateConnection(definition, null, group.Key.PhysicalDeviceKey,
@@ -119,6 +144,12 @@ public sealed partial class RazerHidDeviceService
             var lastError = resolution.Error;
             if (resolvedPath is null)
             {
+                if (await ProbeLegacyMouseMappingConnectionAsync(definition, candidates, interfaces,
+                    group.Key.PhysicalDeviceKey, restartPending, cancellationToken).ConfigureAwait(false) is { } legacyConnection)
+                {
+                    results.Add(legacyConnection);
+                    continue;
+                }
                 if (catalogued is null) continue;
                 _endpointCache.TryRemove(group.Key.PhysicalDeviceKey, out _);
                 foreach (var candidate in available)

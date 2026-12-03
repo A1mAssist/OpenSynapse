@@ -16,7 +16,7 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
     private readonly RazerKeypadMappingRuntime _runtime;
     private readonly RazerFilterMacroInputSink _sink;
     private readonly BladeRecoveryClient _recovery;
-    private readonly Task _privateInputCompletion;
+    private readonly Task? _privateInputCompletion;
     private readonly Action<string>? _log;
     private readonly object _disposeGate = new();
     private Task? _disposeTask;
@@ -27,7 +27,7 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
         IReadOnlyList<ButtonMappingProfile> mappings,
         IReadOnlyDictionary<(byte Button, byte Mode), RazerHidButtonAssignment> assignments,
         RazerFilterInputHost host, RazerKeypadMappingRuntime runtime,
-        RazerFilterMacroInputSink sink, BladeRecoveryClient recovery, Task privateInputCompletion, Action<string>? log)
+        RazerFilterMacroInputSink sink, BladeRecoveryClient recovery, Task? privateInputCompletion, Action<string>? log)
     {
         FeaturePath = featurePath;
         ProductId = productId;
@@ -48,13 +48,16 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
     internal string FeaturePath { get; }
     internal ushort ProductId { get; }
     internal bool IsRunning => _disposeTask is null && !_host.Completion.IsCompleted &&
-        !_recovery.Completion.IsCompleted && !_runtime.Completion.IsCompleted && !_privateInputCompletion.IsCompleted;
+        !_recovery.Completion.IsCompleted && !_runtime.Completion.IsCompleted && _privateInputCompletion?.IsCompleted != true;
+    // 00B5 shares configuration identity with 00B4, but not its USB filter channel.
     internal static bool IsEnabled(ushort productId) =>
+        productId != 0x00B5 &&
         RazerHidDeviceCatalog.BuiltIn.Find(0x1532, RazerProductAliases.Canonical(productId))?.Category == DeviceCategory.Mouse &&
-        RazerSpecialKeyMap.TryGetEmbeddedSource(productId, out _);
+        (RazerNagaSideButtonResolver.SupportsDeviceScopedKeyboardInput(productId) ||
+         RazerSpecialKeyMap.TryGetEmbeddedSource(productId, out _));
 
-    internal bool Matches(string featurePath, IReadOnlyList<ButtonMappingProfile> mappings, Task privateInputCompletion) =>
-        IsRunning && ReferenceEquals(_privateInputCompletion, privateInputCompletion) &&
+    internal bool Matches(string featurePath, IReadOnlyList<ButtonMappingProfile> mappings, Task? privateInputCompletion) =>
+        IsRunning && (_privateInputCompletion is null || ReferenceEquals(_privateInputCompletion, privateInputCompletion)) &&
         StringComparer.OrdinalIgnoreCase.Equals(FeaturePath, featurePath) &&
         _mappings.Count == mappings.Count && _mappings.All(row => mappings.Any(other =>
             row.ButtonId == other.ButtonId && row.Mode == other.Mode && row.FunctionId == other.FunctionId &&
@@ -65,10 +68,11 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
     {
         var hostRows = new List<ButtonMappingProfile>();
         var nativeRows = new Dictionary<(byte Button, byte Mode), RazerHidButtonAssignment>();
+        var isNaga = RazerNagaSideButtonResolver.SupportsDeviceScopedKeyboardInput(productId);
         foreach (var source in mappings)
         {
             var row = source;
-            var input = RazerMouseMacroTriggerResolver.Resolve(productId, source.ButtonId, isNaga: false);
+            var input = RazerMouseMacroTriggerResolver.Resolve(productId, source.ButtonId, isNaga);
             var button = input?.Kind == MacroInputKind.MouseButton ? (byte)input.MouseButton :
                 input?.Kind == MacroInputKind.MouseWheel && input.WheelHorizontal ? input.WheelDelta > 0 ? (byte)0x35 : (byte)0x34 :
                 input?.Kind == MacroInputKind.RazerKey && RazerSpecialKeyMap.TryResolveButtonId(productId, (byte)input.RazerKeyCode, out var canonical)
@@ -80,13 +84,15 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
             if (row.FunctionId is null) continue;
             if (row.Mode > 1) throw new NotSupportedException("Unknown mouse mapping layer.");
             var isPrivate = RazerSpecialKeyMap.TryResolve(productId, row.ButtonId, out _);
-            if (isPrivate && IsNativePrivateAssignment(row.FunctionId.Value, row.FunctionData ?? []))
+            if ((isPrivate || isNaga && input is not null) &&
+                IsNativePrivateAssignment(row.FunctionId.Value, row.FunctionData ?? []))
             {
                 nativeRows[(row.ButtonId, row.Mode ?? 0)] = new(row.ButtonId, row.Mode ?? 0,
                     row.FunctionId.Value, row.FunctionData?.ToArray() ?? []);
                 continue;
             }
-            if (!isPrivate && row.ButtonId is not (>= 1 and <= 5) && !RazerKeypadMappingRuntime.IsMouseWheelButton(row.ButtonId))
+            if (!isPrivate && input?.Kind != MacroInputKind.NagaSideButton &&
+                row.ButtonId is not (>= 1 and <= 5) && !RazerKeypadMappingRuntime.IsMouseWheelButton(row.ButtonId))
                 throw new NotSupportedException($"Mouse host mapping cannot identify button 0x{row.ButtonId:X2}.");
             hostRows.Add(row);
         }
@@ -133,14 +139,20 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
         string featurePath, ushort productId, string instanceId,
         IReadOnlyList<ButtonMappingProfile> mappings,
         IReadOnlyList<ButtonMappingProfile> profileMappings,
-        Task privateInputCompletion,
+        Task? privateInputCompletion,
         Func<MacroInput, bool, bool, bool> onInput,
         Func<RazerHidButtonAssignment, bool, CancellationToken, Task> nativeAction,
         Action<string>? log, CancellationToken cancellationToken)
     {
         if (!IsEnabled(productId)) throw new NotSupportedException("Host mapping is not enabled for this mouse.");
-        if (privateInputCompletion.IsCompleted) throw new IOException("The mouse private-key input reader has stopped.");
         var assignments = PrepareAssignments(productId, mappings);
+        var needsPrivateInput = !RazerNagaSideButtonResolver.SupportsDeviceScopedKeyboardInput(productId) ||
+            assignments.Keys.Any(key => RazerSpecialKeyMap.TryResolve(productId, key.Button, out _));
+        if (needsPrivateInput && (privateInputCompletion is null || privateInputCompletion.IsCompleted))
+            throw new IOException("The mouse private-key input reader has stopped.");
+        // A side-only channel must not depend on a reader it never uses.
+        if (!needsPrivateInput) privateInputCompletion = null;
+        var keyboardHooks = RazerNagaSideButtonResolver.GetKeyboardHooks(productId);
         var endpoint = await RazerFilterEndpointDiscovery.DiscoverProduct710ForFeatureAsync(
             featurePath, productId, cancellationToken).ConfigureAwait(false)
             ?? throw new IOException("No RZCONTROL endpoint matched this mouse instance. Install its Razer filter driver.");
@@ -148,7 +160,7 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
         if (!File.Exists(recoveryPath)) throw new IOException("OpenSynapse.RecoveryHost.exe is missing. Repair the installation.");
         var marker = "mouse-" + string.Concat(instanceId.Select(ch => char.IsAsciiLetterOrDigit(ch) ? ch : '_')) + ".json";
         var recovery = await BladeRecoveryClient.StartAsync(recoveryPath, AppDataPaths.Combine(marker),
-            featurePath, endpoint, [], TimeSpan.FromSeconds(5), cancellationToken,
+            featurePath, endpoint, keyboardHooks, TimeSpan.FromSeconds(5), cancellationToken,
             mouseHooks: MouseHooks, restoreDeviceMode: false).ConfigureAwait(false);
         RazerFilterMacroInputSink? sink = null;
         RazerKeypadMappingRuntime? runtime = null;
@@ -161,7 +173,7 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
                 tryHandleInput: onInput,
                 heldOutputsChanged: keys => recovery.UpdateSyntheticKeys(keys.Select(RazerKeypadMappingSession.ToRecoveryKey).ToArray()),
                 nativeAction: nativeAction);
-            host = new RazerFilterInputHost(endpoint, [], input => Dispatch(runtime, input), mouseHooks: MouseHooks);
+            host = new RazerFilterInputHost(endpoint, keyboardHooks, input => Dispatch(runtime, input), mouseHooks: MouseHooks);
             if (recovery.Completion.IsCompleted) throw new IOException("Mouse recovery host stopped before input hooks were enabled.");
             await host.StartAsync(cancellationToken).ConfigureAwait(false);
             session = new RazerMouseHostMappingSession(featurePath, productId, profileMappings, assignments, host, runtime, sink, recovery, privateInputCompletion, log);
@@ -194,16 +206,20 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
         }
     }
 
+    internal static byte ResolveInputButton(ushort productId, BladeMappingInputEvent input) => input.Kind switch
+    {
+        BladeMappingInputKind.Keyboard when input.Code is >= 0 and <= ushort.MaxValue &&
+            RazerNagaSideButtonResolver.TryResolveKeyboardInput(productId, (ushort)input.Code, input.Extended, out var side) => side,
+        BladeMappingInputKind.MouseButton when input.Code is >= 1 and <= 5 => (byte)input.Code,
+        BladeMappingInputKind.MouseWheel when input.Extended => input.Code > 0 ? (byte)0x35 : (byte)0x34,
+        BladeMappingInputKind.MouseWheel when input.Code > 0 => 0x09,
+        BladeMappingInputKind.MouseWheel when input.Code < 0 => 0x0A,
+        _ => 0,
+    };
+
     private static void Dispatch(RazerKeypadMappingRuntime runtime, BladeMappingInputEvent input)
     {
-        var button = input.Kind switch
-        {
-            BladeMappingInputKind.MouseButton when input.Code is >= 1 and <= 5 => (byte)input.Code,
-            BladeMappingInputKind.MouseWheel when input.Extended => input.Code > 0 ? (byte)0x35 : (byte)0x34,
-            BladeMappingInputKind.MouseWheel when input.Code > 0 => (byte)0x09,
-            BladeMappingInputKind.MouseWheel when input.Code < 0 => (byte)0x0A,
-            _ => (byte)0,
-        };
+        var button = ResolveInputButton(runtime.ProductId, input);
         if (button == 0) return;
         var count = input.Kind == BladeMappingInputKind.MouseWheel ? Math.Max(1, Math.Abs((long)input.Code) / 120) : 1;
         for (long tick = 0; tick < count; tick++)
@@ -212,7 +228,9 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
 
     private async Task SuperviseAsync()
     {
-        var completed = await Task.WhenAny(_host.Completion, _recovery.Completion, _runtime.Completion, _privateInputCompletion).ConfigureAwait(false);
+        var completions = new List<Task> { _host.Completion, _recovery.Completion, _runtime.Completion };
+        if (_privateInputCompletion is not null) completions.Add(_privateInputCompletion);
+        var completed = await Task.WhenAny(completions).ConfigureAwait(false);
         if (_disposeTask is not null) return;
         _log?.Invoke($"1532:{ProductId:X4} mouse mapping stopped; releasing held outputs: {completed.Exception?.GetBaseException().Message}");
         try { await DisposeAsync().ConfigureAwait(false); }

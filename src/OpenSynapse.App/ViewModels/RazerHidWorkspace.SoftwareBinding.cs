@@ -29,8 +29,15 @@ public sealed partial class RazerHidWorkspace
         {
             foreach (var binding in bindings)
             {
-                if (!RazerKeypadInputCatalog.UsesHostMapping(binding.ProductId))
-                    throw new ArgumentException("Only keypad bindings belong to this restore transaction.", nameof(bindings));
+                var legacyMouse = RazerLegacyMouseMappingCatalog.Find(binding.ProductId) is not null;
+                if (!RazerKeypadInputCatalog.UsesHostMapping(binding.ProductId) && !legacyMouse)
+                    throw new ArgumentException("Only host-mapped bindings belong to this restore transaction.", nameof(bindings));
+                if (legacyMouse)
+                {
+                    RazerLegacyMouseMappingProtocol.ForProduct(binding.ProductId).ValidateInput(binding.ButtonId, binding.Layer);
+                    if (string.IsNullOrWhiteSpace(binding.InstanceId))
+                        throw new ArgumentException("A legacy mouse binding must identify its device instance.", nameof(bindings));
+                }
                 var matches = CurrentConnections.Where(candidate => candidate.IsReady &&
                     candidate.Definition.ProductId == binding.ProductId &&
                     (string.IsNullOrWhiteSpace(binding.InstanceId) ||
@@ -43,25 +50,28 @@ public sealed partial class RazerHidWorkspace
                 var key = ProfileResolver.GetDeviceKey(connection.ToDescriptor());
                 if (!profile.Devices.TryGetValue(key, out var settings))
                     profile.Devices[key] = settings = new DeviceProfileSettings();
-                var previousMappings = settings.Keyboard.ButtonMappings;
-                var mappings = (previousMappings ?? ProfileResolver.Resolve(
-                    _getProfile(), connection.ToDescriptor(), _currentPowerSource()).Keyboard.ButtonMappings ?? [])
+                var previousMappings = legacyMouse ? settings.Viper.ButtonMappings : settings.Keyboard.ButtonMappings;
+                var resolved = ProfileResolver.Resolve(_getProfile(), connection.ToDescriptor(), _currentPowerSource());
+                var mappings = (previousMappings ?? (legacyMouse ? resolved.Viper.ButtonMappings : resolved.Keyboard.ButtonMappings) ?? [])
                     .Where(item => item.ButtonId != binding.ButtonId || (item.Mode ?? 0) != binding.Layer)
                     .Select(item => item.Clone()).ToList();
-                mappings.Add(new ButtonMappingProfile
+                if (!legacyMouse || binding.OriginalFunctionId != RazerLegacyMouseMappingProtocol.PreservedNativeFunction)
+                    mappings.Add(new ButtonMappingProfile
                 {
                     ButtonId = binding.ButtonId, Mode = binding.Layer,
                     FunctionId = binding.OriginalFunctionId, FunctionData = binding.OriginalData.ToList(),
                 });
                 undo.Add(async () =>
                 {
-                    settings.Keyboard.ButtonMappings = previousMappings;
+                    if (legacyMouse) settings.Viper.ButtonMappings = previousMappings;
+                    else settings.Keyboard.ButtonMappings = previousMappings;
                     await _deviceService.SetButtonAssignmentAsync(connection, binding.ButtonId, binding.Layer,
                         previousAssignment.FunctionId, previousAssignment.Data, CancellationToken.None).ConfigureAwait(true);
                 });
                 await _deviceService.SetButtonAssignmentAsync(connection, binding.ButtonId, binding.Layer,
                     binding.OriginalFunctionId, binding.OriginalData, cancellationToken).ConfigureAwait(true);
-                settings.Keyboard.ButtonMappings = mappings;
+                if (legacyMouse) settings.Viper.ButtonMappings = mappings;
+                else settings.Keyboard.ButtonMappings = mappings;
             }
             return new SoftwareBindingRestoreTransaction(RollbackAsync);
         }
@@ -78,7 +88,8 @@ public sealed partial class RazerHidWorkspace
         MacroSoftwareBinding binding,
         CancellationToken cancellationToken)
     {
-        if (RazerKeypadInputCatalog.UsesHostMapping(binding.ProductId))
+        if (RazerKeypadInputCatalog.UsesHostMapping(binding.ProductId) ||
+            RazerLegacyMouseMappingCatalog.Find(binding.ProductId) is not null)
         {
             await using var transaction = await BeginSoftwareBindingRestoreAsync([binding], cancellationToken);
             if (transaction is null) return false;
