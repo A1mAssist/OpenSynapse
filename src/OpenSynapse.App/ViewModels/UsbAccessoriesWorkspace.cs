@@ -153,7 +153,10 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
         if (_headsetsDisposed) return;
         var row = HeadsetAudioDevices.FirstOrDefault(item =>
             StringComparer.OrdinalIgnoreCase.Equals(item.Connection.DevicePath, connection.DevicePath));
-        if (row is not null && row.Connection != connection)
+        if (row is not null && (row.Connection != connection ||
+            !_headsetSessions.TryGetValue(connection.DevicePath, out var existingSession) ||
+            !RazerHidSpecialLightingConnection.HasSameEndpoint(
+                existingSession.ViewModel.Lighting?.Connection, _razerHid.FindKrakenConnection(connection))))
         {
             await RemoveHeadsetAsync(row.Connection);
             row = null;

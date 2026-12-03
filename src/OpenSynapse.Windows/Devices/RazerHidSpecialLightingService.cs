@@ -67,6 +67,21 @@ public sealed class RazerHidSpecialLightingConnection
     internal string? ContainerId { get; }
     internal int OutputReportLength { get; }
 
+    internal static bool HasSameEndpoint(
+        RazerHidSpecialLightingConnection? previous,
+        RazerHidSpecialLightingConnection? current) =>
+        ReferenceEquals(previous, current) ||
+        previous is not null && current is not null &&
+        previous.ProductId == current.ProductId && previous.Kind == current.Kind &&
+        StringComparer.OrdinalIgnoreCase.Equals(previous.InstanceId, current.InstanceId) &&
+        StringComparer.OrdinalIgnoreCase.Equals(previous.DevicePath, current.DevicePath) &&
+        StringComparer.OrdinalIgnoreCase.Equals(previous.ControlDevicePath, current.ControlDevicePath) &&
+        StringComparer.OrdinalIgnoreCase.Equals(previous.FeatureDevicePath, current.FeatureDevicePath) &&
+        previous.OutputReportLength == current.OutputReportLength &&
+        previous.SupportsStaticColor == current.SupportsStaticColor &&
+        previous.SupportedEffects.SetEquals(current.SupportedEffects) &&
+        StringComparer.Ordinal.Equals(previous.Error, current.Error);
+
     public bool MatchesAudioConnection(RazerHeadsetAudioConnection audio)
     {
         if (ProductId != audio.ProductId) return false;

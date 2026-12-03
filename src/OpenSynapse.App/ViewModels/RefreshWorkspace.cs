@@ -449,7 +449,6 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
             // responsive Blade must not look missing while another endpoint times out.
             _refreshDeviceSelector();
             PopulateDeviceRows(snapshot.Devices);
-            await _refreshAccessoriesAsync(cancellationToken);
 
             var blade = _liteMode
                 ? null
@@ -471,6 +470,8 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
             // A sleeping wireless mouse can hold endpoint probing for seconds. Read the
             // Blade first so its lighting and brightness never wait on another device.
             await _razerHid.RefreshAsync(cancellationToken);
+            // Headset sessions attach lighting from the HID discovery snapshot.
+            await _refreshAccessoriesAsync(cancellationToken);
             // The pre-read only has the previous snapshot; this reading came with the
             // devices just queried, so a transient mismatch must not survive the pass.
             powerState = PowerSourceResolver.Resolve(
