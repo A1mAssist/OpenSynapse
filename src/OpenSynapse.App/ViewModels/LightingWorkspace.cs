@@ -28,6 +28,7 @@ public sealed partial class LightingWorkspace : INotifyPropertyChanged
     private readonly DeviceOperationGate _deviceOperationGate;
     private readonly Action _requestDeviceRefresh;
     private readonly Action<string> _setDeviceOperationError;
+    private readonly Func<Func<Task>, Task> _runLightingOnDispatcherAsync;
     private readonly Func<Task<string?>> _stopFanForSuspend;
     private readonly Action<bool> _setRazerHidChroma;
     private readonly BladeViewModel _blade;
@@ -53,6 +54,7 @@ public sealed partial class LightingWorkspace : INotifyPropertyChanged
         DeviceOperationGate deviceOperationGate,
         Action requestDeviceRefresh,
         Action<string> setDeviceOperationError,
+        Func<Func<Task>, Task> runLightingOnDispatcherAsync,
         Func<Task<string?>> stopFanForSuspend,
         Action<bool> setRazerHidChroma,
         BladeViewModel blade)
@@ -69,6 +71,7 @@ public sealed partial class LightingWorkspace : INotifyPropertyChanged
         _deviceOperationGate = deviceOperationGate;
         _requestDeviceRefresh = requestDeviceRefresh;
         _setDeviceOperationError = setDeviceOperationError;
+        _runLightingOnDispatcherAsync = runLightingOnDispatcherAsync;
         _stopFanForSuspend = stopFanForSuspend;
         _setRazerHidChroma = setRazerHidChroma;
         _blade = blade;
@@ -430,20 +433,37 @@ public sealed partial class LightingWorkspace : INotifyPropertyChanged
     {
         try
         {
-            await completion;
+            await completion.ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
         }
-        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or IOException or InvalidOperationException or AggregateException or ObjectDisposedException)
+        catch (Exception exception) when (RuntimeErrors.IsExpected(exception) || exception is AggregateException)
         {
-            if (_bladeLightingController?.RuntimeCompletion == completion)
+            try
             {
-                _lightingShadowFingerprint = string.Empty;
-                _bladeLightingDevicePath = string.Empty;
-                _setDeviceOperationError(AppStrings.FormatText("LightingRuntimeError",
-                    RuntimeErrors.Format(exception)));
+                await _runLightingOnDispatcherAsync(() =>
+                {
+                    if (_bladeLightingController?.RuntimeCompletion == completion)
+                    {
+                        _lightingShadowFingerprint = string.Empty;
+                        _bladeLightingDevicePath = string.Empty;
+                        _setDeviceOperationError(AppStrings.FormatText("LightingRuntimeError",
+                            RuntimeErrors.Format(exception)));
+                    }
+                    return Task.CompletedTask;
+                }).ConfigureAwait(false);
             }
+            catch (Exception reportError)
+            {
+                // Both callers discard this observer, so reporting must not fault it.
+                _diagnosticLog.TryWrite("keyboard-lighting",
+                    $"runtime error report failed: {exception}; reporting failed: {reportError}");
+            }
+        }
+        catch (Exception exception)
+        {
+            _diagnosticLog.TryWrite("keyboard-lighting", $"unexpected runtime failure: {exception}");
         }
     }
 

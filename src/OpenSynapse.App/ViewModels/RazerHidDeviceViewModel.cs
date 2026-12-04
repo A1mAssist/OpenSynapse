@@ -157,7 +157,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
                 () => [Connection],
                 _ => LightingEnabled,
                 _ => ChromaOverrideEnabled,
-                connection.InstanceId);
+                connection.InstanceId, diagnostic: log);
         }
         _powerStateProvider = powerStateProvider;
         _lightingProfileResolver = lightingProfileResolver;

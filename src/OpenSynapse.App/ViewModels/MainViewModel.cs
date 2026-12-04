@@ -212,6 +212,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             _deviceOperationGate,
             () => Refresh!.RequestDeviceRefresh(),
             SetDeviceOperationError,
+            RunLightingOnDispatcherAsync,
             () => Fan.StopAsync("suspend"),
             SetRazerHidChromaEnabled,
             Blade.State);

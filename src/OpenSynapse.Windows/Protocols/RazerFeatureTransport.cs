@@ -546,8 +546,10 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
             {
                 var detail = readError ?? lastError ?? "No reply matched the request.";
                 diagnostic?.Invoke($"attempt {attempt}: response validation failed after {MaxReadAttempts} reads ({detail})");
-                // A lighting reply can overwrite a GET response; only reads are safe to replay.
-                if ((request[8] & 0x80) != 0 && attempt < queryAttempts)
+                // A stale reply can stay latched until the command is resent; Blade effect/row writes are idempotent.
+                if (((request[8] & 0x80) != 0 ||
+                     request[7] == 0x03 && request[8] is 0x0A or 0x0B) &&
+                    attempt < queryAttempts)
                 {
                     await WaitAsync(QueryRetryDelay, directIo, cancellationToken).ConfigureAwait(false);
                     continue;
@@ -706,7 +708,22 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
 
         if (directIo)
         {
-            Thread.Sleep(delay);
+            if (delay <= TimeSpan.FromMilliseconds(1))
+            {
+                // Sleep(1) can stretch each keyboard row to a 15.6 ms scheduler tick.
+                using var timer = NativeMethods.CreateWaitableTimerEx(
+                    IntPtr.Zero, null, NativeMethods.CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
+                    NativeMethods.TIMER_MODIFY_STATE | NativeMethods.SYNCHRONIZE);
+                if (timer.IsInvalid) throw new Win32Exception(Marshal.GetLastWin32Error());
+                var dueTime = -delay.Ticks;
+                if (!NativeMethods.SetWaitableTimer(timer, ref dueTime, 0, IntPtr.Zero, IntPtr.Zero, false) ||
+                    NativeMethods.WaitForSingleObject(timer, uint.MaxValue) != 0)
+                    throw new Win32Exception(Marshal.GetLastWin32Error());
+            }
+            else
+            {
+                Thread.Sleep(delay);
+            }
             cancellationToken.ThrowIfCancellationRequested();
             return;
         }
@@ -744,6 +761,21 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         internal const uint FILE_SHARE_READ = 0x00000001;
         internal const uint FILE_SHARE_WRITE = 0x00000002;
         internal const uint OPEN_EXISTING = 3;
+        internal const uint CREATE_WAITABLE_TIMER_HIGH_RESOLUTION = 0x00000002;
+        internal const uint TIMER_MODIFY_STATE = 0x00000002;
+        internal const uint SYNCHRONIZE = 0x00100000;
+
+        [DllImport("kernel32.dll", EntryPoint = "CreateWaitableTimerExW", SetLastError = true, CharSet = CharSet.Unicode)]
+        internal static extern SafeWaitHandle CreateWaitableTimerEx(
+            IntPtr timerAttributes, string? timerName, uint flags, uint desiredAccess);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool SetWaitableTimer(SafeWaitHandle timer, ref long dueTime, int period,
+            IntPtr completionRoutine, IntPtr completionArgument, [MarshalAs(UnmanagedType.Bool)] bool resume);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        internal static extern uint WaitForSingleObject(SafeWaitHandle handle, uint milliseconds);
 
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
         internal static extern SafeFileHandle CreateFile(

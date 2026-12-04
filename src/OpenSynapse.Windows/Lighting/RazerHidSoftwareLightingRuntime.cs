@@ -45,6 +45,7 @@ internal sealed class RazerHidSoftwareLightingRuntime : IAsyncDisposable
     private readonly Func<RazerHidDeviceConnection, bool> _isOverrideEnabled;
     private readonly Func<RazerHidDeviceConnection, bool> _targetFilter;
     private readonly string? _instanceId;
+    private readonly Action<string>? _diagnostic;
     private readonly SemaphoreSlim _applyGate = new(1, 1);
     private readonly ConcurrentDictionary<string, AppliedFrame> _lastFrames = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, DeviceLightingFrameQueue> _frameQueues = new(StringComparer.OrdinalIgnoreCase);
@@ -59,7 +60,8 @@ internal sealed class RazerHidSoftwareLightingRuntime : IAsyncDisposable
         Func<RazerHidDeviceConnection, bool>? isEnabled = null,
         Func<RazerHidDeviceConnection, bool>? isOverrideEnabled = null,
         string? instanceId = null,
-        Func<RazerHidDeviceConnection, bool>? targetFilter = null)
+        Func<RazerHidDeviceConnection, bool>? targetFilter = null,
+        Action<string>? diagnostic = null)
     {
         _service = service ?? throw new ArgumentNullException(nameof(service));
         _connections = connections ?? throw new ArgumentNullException(nameof(connections));
@@ -67,6 +69,7 @@ internal sealed class RazerHidSoftwareLightingRuntime : IAsyncDisposable
         _isOverrideEnabled = isOverrideEnabled ?? (static _ => true);
         _targetFilter = targetFilter ?? (static _ => true);
         _instanceId = instanceId;
+        _diagnostic = diagnostic;
     }
 
     internal bool IsRunning => _runTask is { IsCompleted: false };
@@ -217,9 +220,15 @@ internal sealed class RazerHidSoftwareLightingRuntime : IAsyncDisposable
                 var frame = Resize(source, dimensions.Rows, dimensions.Columns);
                 if (!_frameQueues.TryGetValue(target.InstanceId, out var queue))
                 {
+                    Action<string>? log = _diagnostic is null ? null :
+                        message => _diagnostic($"software lighting pid={target.Definition.ProductId:X4}: {message}");
                     _frameQueues[target.InstanceId] = queue = new DeviceLightingFrameQueue(
                         DeviceLightingFrameQueue.IntervalFor(target.Definition),
-                        exception => Debug.WriteLine($"Software lighting {target.Definition.DisplayName}: {exception.Message}"));
+                        exception =>
+                        {
+                            Debug.WriteLine($"Software lighting {target.Definition.DisplayName}: {exception.Message}");
+                            log?.Invoke($"failed: {exception.Message}");
+                        }, diagnostic: log);
                 }
                 writes.Add(queue.Publish(async token =>
                 {
