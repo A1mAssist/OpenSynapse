@@ -4597,7 +4597,7 @@
   <data name="AnalogKeyApplySnapTap.Content" xml:space="preserve"><value>应用 Snap Tap</value></data>
   <data name="AnalogKeyChoice1.PlaceholderText" xml:space="preserve"><value>按键 1</value></data>
   <data name="AnalogKeyChoice2.PlaceholderText" xml:space="preserve"><value>按键 2</value></data>
-  <data name="AnalogKeyPairHelp.Text" xml:space="preserve"><value>两键一组，最多 4 组；同一键不能重复使用。</value></data>
+  <data name="AnalogKeyPairHelp.Text" xml:space="preserve"><value>两键一组，最多 {0} 组；同一键不能重复使用。</value></data>
   <data name="AnalogKeyPerKey.Text" xml:space="preserve"><value>逐键触发</value></data>
   <data name="AnalogKeyRapidTriggerMm.Header" xml:space="preserve"><value>RT 灵敏度 (mm)</value></data>
   <data name="BleAccelerationLevel.Header" xml:space="preserve"><value>加速等级</value></data>
@@ -4677,7 +4677,7 @@
   <data name="SnapTapDuplicateAcrossPairs" xml:space="preserve"><value>不能让不同组重复使用同一个键。</value></data>
   <data name="SnapTapNeedPairBeforeEnable" xml:space="preserve"><value>开启 Snap Tap 前至少要配一组键。</value></data>
   <data name="SnapTapAppliedCount" xml:space="preserve"><value>已应用 {0} 组 Snap Tap 并读回。</value></data>
-  <data name="SnapTapPairHint" xml:space="preserve"><value>选两个键组成一对，最多 4 组。Windows 与 Menu 键不参与。</value></data>
+  <data name="SnapTapPairHint" xml:space="preserve"><value>选两个键组成一对，最多 {0} 组。Windows 与 Menu 键不参与。</value></data>
   <data name="A11yClose.Content" xml:space="preserve"><value>✕</value></data>
   <data name="A11yDeletePathPoint.Content" xml:space="preserve"><value>×</value></data>
   <data name="LiteModeTitle.Text" xml:space="preserve"><value>Lite 模式（仅外设控制）</value></data>

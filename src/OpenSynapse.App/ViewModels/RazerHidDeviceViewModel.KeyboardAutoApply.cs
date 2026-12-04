@@ -135,8 +135,12 @@ public sealed partial class RazerHidDeviceViewModel
             AnalogSnapTapStatusText = AppStrings.Text("SnapTapDuplicateInPair");
             return null;
         }
-        if (draft.Length > RazerAnalogKeyProtocol.MaxSnapTapPairs ||
-            draft.SelectMany(pair => new[] { pair.KeyId1, pair.KeyId2 }).Distinct().Count() != draft.Length * 2)
+        if (draft.Length > AnalogSnapTapPairLimit)
+        {
+            AnalogSnapTapStatusText = AnalogSnapTapPairHelp;
+            return null;
+        }
+        if (draft.SelectMany(pair => new[] { pair.KeyId1, pair.KeyId2 }).Distinct().Count() != draft.Length * 2)
         {
             AnalogSnapTapStatusText = AppStrings.Text("SnapTapDuplicateAcrossPairs");
             return null;

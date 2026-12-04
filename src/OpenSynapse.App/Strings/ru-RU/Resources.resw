@@ -9250,7 +9250,7 @@
     <value>Клавиша 2</value>
   </data>
   <data name="AnalogKeyPairHelp.Text" xml:space="preserve">
-    <value>Два ключа на пару, до 4 пар; ключ нельзя использовать повторно.</value>
+    <value>Две клавиши на пару; максимум пар: {0}. Каждую клавишу можно использовать только один раз.</value>
   </data>
   <data name="AnalogKeyPerKey.Text" xml:space="preserve">
     <value>Активация по клавишам</value>
@@ -9490,7 +9490,7 @@
     <value>Применил пары {0} Snap Tap и прочитал обратно.</value>
   </data>
   <data name="SnapTapPairHint" xml:space="preserve">
-    <value>Подберите по два ключа на пару, до 4 пар. Клавиши Windows и меню исключены.</value>
+    <value>Выберите две клавиши на пару (максимум пар: {0}). Клавиши Windows и меню исключены.</value>
   </data>
   <data name="A11yClose.Content" xml:space="preserve">
     <value>✕</value>

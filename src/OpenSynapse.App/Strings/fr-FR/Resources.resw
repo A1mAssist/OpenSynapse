@@ -4134,7 +4134,7 @@
   <data name="AnalogKeyApplySnapTap.Content" xml:space="preserve"><value>Appliquer Snap Tap</value></data>
   <data name="AnalogKeyChoice1.PlaceholderText" xml:space="preserve"><value>Touche 1</value></data>
   <data name="AnalogKeyChoice2.PlaceholderText" xml:space="preserve"><value>Touche 2</value></data>
-  <data name="AnalogKeyPairHelp.Text" xml:space="preserve"><value>Deux touches par paire, jusqu’à 4 paires ; une touche ne peut pas être réutilisée.</value></data>
+  <data name="AnalogKeyPairHelp.Text" xml:space="preserve"><value>Deux touches par paire ; nombre maximal de paires : {0}. Chaque touche ne peut être utilisée qu’une fois.</value></data>
   <data name="AnalogKeyPerKey.Text" xml:space="preserve"><value>Déclenchement par touche</value></data>
   <data name="AnalogKeyRapidTriggerMm.Header" xml:space="preserve"><value>Sensibilité RT (mm)</value></data>
   <data name="BleAccelerationLevel.Header" xml:space="preserve"><value>Niveau d’accélération</value></data>
@@ -4214,7 +4214,7 @@
   <data name="SnapTapDuplicateAcrossPairs" xml:space="preserve"><value>Deux paires différentes ne peuvent pas réutiliser la même touche.</value></data>
   <data name="SnapTapNeedPairBeforeEnable" xml:space="preserve"><value>Ajoutez au moins une paire avant d’activer Snap Tap.</value></data>
   <data name="SnapTapAppliedCount" xml:space="preserve"><value>{0} paires Snap Tap appliquées et relues.</value></data>
-  <data name="SnapTapPairHint" xml:space="preserve"><value>Choisissez deux touches par paire, jusqu’à 4 paires. Les touches Windows et Menu sont exclues.</value></data>
+  <data name="SnapTapPairHint" xml:space="preserve"><value>Choisissez deux touches par paire (nombre maximal : {0}). Les touches Windows et Menu sont exclues.</value></data>
   <data name="A11yClose.Content" xml:space="preserve"><value>✕</value></data>
   <data name="A11yDeletePathPoint.Content" xml:space="preserve"><value>×</value></data>
   <data name="LiteModeTitle.Text" xml:space="preserve"><value>Mode Lite (périphériques uniquement)</value></data>

@@ -4156,7 +4156,7 @@
   <data name="AnalogKeyApplySnapTap.Content" xml:space="preserve"><value>Apply Snap Tap</value></data>
   <data name="AnalogKeyChoice1.PlaceholderText" xml:space="preserve"><value>Key 1</value></data>
   <data name="AnalogKeyChoice2.PlaceholderText" xml:space="preserve"><value>Key 2</value></data>
-  <data name="AnalogKeyPairHelp.Text" xml:space="preserve"><value>Two keys per pair, up to 4 pairs; a key cannot be reused.</value></data>
+  <data name="AnalogKeyPairHelp.Text" xml:space="preserve"><value>Two keys per pair; pair limit: {0}. Each key can be used once.</value></data>
   <data name="AnalogKeyPerKey.Text" xml:space="preserve"><value>Per-key actuation</value></data>
   <data name="AnalogKeyRapidTriggerMm.Header" xml:space="preserve"><value>RT sensitivity (mm)</value></data>
   <data name="BleAccelerationLevel.Header" xml:space="preserve"><value>Acceleration level</value></data>
@@ -4236,7 +4236,7 @@
   <data name="SnapTapDuplicateAcrossPairs" xml:space="preserve"><value>Different pairs cannot reuse the same key.</value></data>
   <data name="SnapTapNeedPairBeforeEnable" xml:space="preserve"><value>Add at least one pair before enabling Snap Tap.</value></data>
   <data name="SnapTapAppliedCount" xml:space="preserve"><value>Applied {0} Snap Tap pairs and read back.</value></data>
-  <data name="SnapTapPairHint" xml:space="preserve"><value>Pick two keys per pair, up to 4 pairs. Windows and Menu keys are excluded.</value></data>
+  <data name="SnapTapPairHint" xml:space="preserve"><value>Select two keys per pair (limit: {0}). Windows and Menu keys are excluded.</value></data>
   <data name="A11yClose.Content" xml:space="preserve"><value>✕</value></data>
   <data name="A11yDeletePathPoint.Content" xml:space="preserve"><value>×</value></data>
   <data name="LiteModeTitle.Text" xml:space="preserve"><value>Lite mode (peripherals only)</value></data>

@@ -147,6 +147,7 @@ public sealed partial class RazerHidDeviceViewModel
             if (changed)
             {
                 OnPropertyChanged(nameof(CanApplyAnalogSnapTap));
+                OnPropertyChanged(nameof(CanAddAnalogSnapTapPair));
                 OnPropertyChanged(nameof(CanReadAnalogSnapTap));
             }
         }

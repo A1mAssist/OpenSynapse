@@ -4134,7 +4134,7 @@
   <data name="AnalogKeyApplySnapTap.Content" xml:space="preserve"><value>Snap Tap 적용</value></data>
   <data name="AnalogKeyChoice1.PlaceholderText" xml:space="preserve"><value>키 1</value></data>
   <data name="AnalogKeyChoice2.PlaceholderText" xml:space="preserve"><value>키 2</value></data>
-  <data name="AnalogKeyPairHelp.Text" xml:space="preserve"><value>쌍마다 키 두 개, 최대 4쌍이며 같은 키를 다시 사용할 수 없습니다.</value></data>
+  <data name="AnalogKeyPairHelp.Text" xml:space="preserve"><value>쌍마다 키 두 개, 최대 {0}쌍이며 같은 키를 다시 사용할 수 없습니다.</value></data>
   <data name="AnalogKeyPerKey.Text" xml:space="preserve"><value>키별 작동</value></data>
   <data name="AnalogKeyRapidTriggerMm.Header" xml:space="preserve"><value>RT 감도(mm)</value></data>
   <data name="BleAccelerationLevel.Header" xml:space="preserve"><value>가속 수준</value></data>
@@ -4214,7 +4214,7 @@
   <data name="SnapTapDuplicateAcrossPairs" xml:space="preserve"><value>서로 다른 쌍에서 같은 키를 다시 사용할 수 없습니다.</value></data>
   <data name="SnapTapNeedPairBeforeEnable" xml:space="preserve"><value>Snap Tap을 사용하기 전에 쌍을 하나 이상 추가하세요.</value></data>
   <data name="SnapTapAppliedCount" xml:space="preserve"><value>Snap Tap 쌍 {0}개를 적용하고 다시 읽었습니다.</value></data>
-  <data name="SnapTapPairHint" xml:space="preserve"><value>쌍마다 키 두 개를 선택하며 최대 4쌍입니다. Windows 및 Menu 키는 제외됩니다.</value></data>
+  <data name="SnapTapPairHint" xml:space="preserve"><value>쌍마다 키 두 개를 선택하며 최대 {0}쌍입니다. Windows 및 Menu 키는 제외됩니다.</value></data>
   <data name="A11yClose.Content" xml:space="preserve"><value>✕</value></data>
   <data name="A11yDeletePathPoint.Content" xml:space="preserve"><value>×</value></data>
   <data name="LiteModeTitle.Text" xml:space="preserve"><value>라이트 모드(주변 장치만)</value></data>

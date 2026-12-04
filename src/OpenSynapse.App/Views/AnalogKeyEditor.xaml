@@ -115,7 +115,7 @@
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
           <StackPanel Spacing="2">
             <TextBlock Text="Snap Tap" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
-            <TextBlock local:Localized.Uid="AnalogKeyPairHelp" Style="{StaticResource MetricLabelStyle}" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding AnalogSnapTapPairHelp}" Style="{StaticResource MetricLabelStyle}" TextWrapping="Wrap" />
           </StackPanel>
           <ToggleSwitch local:Localized.Uid="CommonEnabled" Grid.Column="1"
                         IsOn="{Binding AnalogSnapTapEnabled, Mode=TwoWay}"
@@ -133,7 +133,7 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-          <Button local:Localized.Uid="AnalogKeyAddPair" Click="AddSnapTapPairClick" Style="{StaticResource SecondaryButtonStyle}" MinHeight="30" Padding="10,0" IsEnabled="{Binding CanApplyAnalogSnapTap}" />
+          <Button local:Localized.Uid="AnalogKeyAddPair" Click="AddSnapTapPairClick" Style="{StaticResource SecondaryButtonStyle}" MinHeight="30" Padding="10,0" IsEnabled="{Binding CanAddAnalogSnapTapPair}" />
           <TextBlock Grid.Column="1" Text="{Binding AnalogSnapTapStatusText}" Style="{StaticResource MetricLabelStyle}" VerticalAlignment="Center" TextWrapping="Wrap" />
           <Button Grid.Column="2" local:Localized.Uid="RazerKeyboardRefreshButton" Click="RefreshSnapTapClick"
                   AutomationProperties.AutomationId="AnalogSnapTapRefresh"

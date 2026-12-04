@@ -13,6 +13,7 @@ public sealed partial class RazerHidDeviceViewModel
     {
         foreach (ushort productId in new ushort[] { 0x02A6, 0x02A7, 0x02B0, 0x02CF })
         {
+            var legacy = productId is 0x02A6 or 0x02A7;
             var failSnapTap = true;
             var failKeys = false;
             var wrongReadback = false;
@@ -29,18 +30,35 @@ public sealed partial class RazerHidDeviceViewModel
                 {
                     response[9] = profileId;
                 }
-                else if (request[8] == 0xA7)
+                else if (request[8] is 0xA1 or 0xA7)
                 {
+                    Require(request[8] == (legacy ? 0xA1 : 0xA7), "Snap Tap used the wrong device protocol.");
                     snapReads++;
                     if (failSnapTap) throw new RazerDeviceTimeoutException("QA Snap Tap busy");
-                    payload.CopyTo(response, 9);
+                    if (legacy)
+                    {
+                        response[10] = payload[2];
+                        response[11] = payload[3];
+                        response[12] = payload[4];
+                    }
+                    else payload.CopyTo(response, 9);
                     response[9] = profileId;
-                    if (wrongReadback) response[11] ^= 1;
+                    if (wrongReadback) response[legacy ? 10 : 11] ^= 1;
                 }
-                else if (request[8] == 0x27)
+                else if (request[8] is 0x21 or 0x27)
                 {
+                    Require(request[8] == (legacy ? 0x21 : 0x27), "Snap Tap write changed device protocol.");
                     writes++;
-                    payload = request[9..24];
+                    if (legacy)
+                    {
+                        payload = new byte[15];
+                        payload[0] = request[9];
+                        payload[1] = request[11] == 0 ? (byte)0 : (byte)1;
+                        payload[2] = request[10];
+                        payload[3] = request[11];
+                        payload[4] = request[12];
+                    }
+                    else payload = request[9..24];
                 }
                 else if (request[8] is 0x99 or 0x9A)
                 {
@@ -65,6 +83,14 @@ public sealed partial class RazerHidDeviceViewModel
             await vm.LoadAnalogKeyAsync();
             Require(vm.CanApplyAnalogSnapTap && snapReads == 2 && vm.AnalogSnapTapPairs.Count == 1,
                 "Cached layout prevented a Snap Tap retry.");
+            Require(vm.AnalogSnapTapPairLimit == (legacy ? 1 : 4) && vm.CanAddAnalogSnapTapPair == !legacy,
+                "Snap Tap pair controls ignored the selected device protocol.");
+            Require(vm.AnalogSnapTapPairHelp.Contains(legacy ? "1" : "4"), "Snap Tap help has the wrong pair limit.");
+            if (legacy)
+            {
+                vm.AddAnalogSnapTapPair();
+                Require(vm.AnalogSnapTapPairs.Count == 1, "A single-pair device accepted another pair.");
+            }
 
             vm._analogKeyLayoutLoaded = false;
             vm._analogSnapTapAvailable = false;
@@ -106,6 +132,10 @@ public sealed partial class RazerHidDeviceViewModel
             Require(writes == 5 && saves == 1, "A stale draft reached another onboard profile.");
             vm.HandleOptionalFailure(new InvalidDataException("QA truncated"), RazerHidBackendCapability.AnalogKeyRead);
             Require(vm.CanReadAnalogSnapTap, "Malformed optional read permanently removed a capability.");
+            vm.RemoveAnalogSnapTapPair(vm.AnalogSnapTapPairs[0]);
+            await vm.ApplyAnalogSnapTapAsync();
+            Require(!vm.HasError && !vm.AnalogSnapTapEnabled && vm.AnalogSnapTapPairs.Count == 0 &&
+                payload[1] == 0 && payload[2] == 0, "Removing the final Snap Tap pair did not clear it.");
             var unavailableZones = new HashSet<RazerHidLedZone>();
             foreach (var failure in new Exception[] { new InvalidDataException("QA truncated"),
                 new RazerDeviceTimeoutException("QA busy"), new IOException("QA disconnected") })
@@ -135,7 +165,7 @@ public sealed partial class RazerHidDeviceViewModel
         var first = true;
         var transport = new KeyboardAutoApplyQaTransport(request =>
         {
-            if (request[8] == 0xA7 && first)
+            if (request[8] == 0xA1 && first)
             {
                 first = false;
                 throw new RazerDeviceTimeoutException("QA busy");
@@ -143,9 +173,9 @@ public sealed partial class RazerHidDeviceViewModel
             var response = request.ToArray();
             response[1] = 2;
             response[9] = 1;
-            if (request[8] == 0xA7)
+            if (request[8] == 0xA1)
             {
-                byte[] data = [1, 1, 0, 31, 33, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+                byte[] data = [1, 0, 31, 33];
                 data.CopyTo(response, 9);
             }
             response[89] = RazerFeatureReport.CalculateCrc(response);

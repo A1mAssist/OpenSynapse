@@ -4134,7 +4134,7 @@
   <data name="AnalogKeyApplySnapTap.Content" xml:space="preserve"><value>Snap Tap anwenden</value></data>
   <data name="AnalogKeyChoice1.PlaceholderText" xml:space="preserve"><value>Taste 1</value></data>
   <data name="AnalogKeyChoice2.PlaceholderText" xml:space="preserve"><value>Taste 2</value></data>
-  <data name="AnalogKeyPairHelp.Text" xml:space="preserve"><value>Zwei Tasten pro Paar, bis zu 4 Paare; eine Taste kann nicht wiederverwendet werden.</value></data>
+  <data name="AnalogKeyPairHelp.Text" xml:space="preserve"><value>Zwei Tasten pro Paar; maximale Paaranzahl: {0}. Jede Taste kann nur einmal verwendet werden.</value></data>
   <data name="AnalogKeyPerKey.Text" xml:space="preserve"><value>Auslösepunkt pro Taste</value></data>
   <data name="AnalogKeyRapidTriggerMm.Header" xml:space="preserve"><value>RT-Empfindlichkeit (mm)</value></data>
   <data name="BleAccelerationLevel.Header" xml:space="preserve"><value>Beschleunigungsstufe</value></data>
@@ -4214,7 +4214,7 @@
   <data name="SnapTapDuplicateAcrossPairs" xml:space="preserve"><value>Verschiedene Paare können nicht dieselbe Taste wiederverwenden.</value></data>
   <data name="SnapTapNeedPairBeforeEnable" xml:space="preserve"><value>Fügen Sie mindestens ein Paar hinzu, bevor Sie Snap Tap aktivieren.</value></data>
   <data name="SnapTapAppliedCount" xml:space="preserve"><value>{0} Snap-Tap-Paare angewendet und zurückgelesen.</value></data>
-  <data name="SnapTapPairHint" xml:space="preserve"><value>Wählen Sie zwei Tasten pro Paar, bis zu 4 Paare. Windows- und Menütasten sind ausgeschlossen.</value></data>
+  <data name="SnapTapPairHint" xml:space="preserve"><value>Wählen Sie zwei Tasten pro Paar (maximale Paaranzahl: {0}). Windows- und Menütasten sind ausgeschlossen.</value></data>
   <data name="A11yClose.Content" xml:space="preserve"><value>✕</value></data>
   <data name="A11yDeletePathPoint.Content" xml:space="preserve"><value>×</value></data>
   <data name="LiteModeTitle.Text" xml:space="preserve"><value>Lite-Modus (nur Peripheriegeräte)</value></data>
