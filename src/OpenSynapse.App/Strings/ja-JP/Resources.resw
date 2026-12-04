@@ -5305,4 +5305,10 @@
   <data name="LegacyMouseMappingDpiClutchLimit" xml:space="preserve"><value>{0} の DPI クラッチは、どちらの軸も {1} DPI を超える値に設定できません。</value></data>
   <data name="LegacyMouseMappingKeepNative" xml:space="preserve"><value>デバイスの元の割り当てを保持</value></data>
   <data name="LegacyMouseMappingDefaultsRestored" xml:space="preserve"><value>{0} 件の既定の割り当てを復元し、{1} 個のボタンはデバイスの元の割り当てを保持しました。</value></data>
+  <data name="KeyboardMappingStartupOnly.Header" xml:space="preserve"><value>サインイン後にキー割り当てを一度だけ復元</value></data>
+  <data name="KeyboardMappingStartupHint.Text" xml:space="preserve"><value>次回の Windows サインインから、このキーボードが使用可能になった時に一度だけ復元します。更新、アプリの再起動、自動プロファイル切り替えでは上書きしません。手動での適用は引き続き可能です。</value></data>
+  <data name="KeyboardMappingSaveToOnboard.Content" xml:space="preserve"><value>選択したスロットに割り当てを保存</value></data>
+  <data name="KeyboardMappingOnboardHint.Text" xml:space="preserve"><value>現在のプロファイルに保存された割り当てを選択したオンボードスロットに書き込み、有効にします。ソフトウェアマクロとショートカットには OpenSynapse の実行が必要です。</value></data>
+  <data name="KeyboardMappingSaveFirst" xml:space="preserve"><value>先にキー割り当てエディターで割り当てを保存してください。</value></data>
+  <data name="KeyboardMappingOnboardSaved" xml:space="preserve"><value>選択したオンボードスロットへの割り当ての保存と確認が完了しました。</value></data>
 </root>

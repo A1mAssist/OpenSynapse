@@ -6689,4 +6689,10 @@
   <data name="LegacyMouseMappingDpiClutchLimit" xml:space="preserve"><value>{0} 的 DPI 离合设置在任一轴上均不能超过 {1} DPI。</value></data>
   <data name="LegacyMouseMappingKeepNative" xml:space="preserve"><value>保留设备原有分配</value></data>
   <data name="LegacyMouseMappingDefaultsRestored" xml:space="preserve"><value>已恢复 {0} 项默认映射；{1} 个按键保留设备原有分配。</value></data>
+  <data name="KeyboardMappingStartupOnly.Header" xml:space="preserve"><value>仅在开机后恢复一次按键映射</value></data>
+  <data name="KeyboardMappingStartupHint.Text" xml:space="preserve"><value>从下次登录 Windows 起，在这台键盘首次就绪时恢复一次映射。刷新、重开软件和自动切换配置不再覆盖映射，仍可手动应用。</value></data>
+  <data name="KeyboardMappingSaveToOnboard.Content" xml:space="preserve"><value>将映射保存到所选槽位</value></data>
+  <data name="KeyboardMappingOnboardHint.Text" xml:space="preserve"><value>将当前配置已保存的按键映射写入所选板载槽位并启用。软件宏和软件快捷动作仍需 OpenSynapse 运行。</value></data>
+  <data name="KeyboardMappingSaveFirst" xml:space="preserve"><value>请先在按键映射编辑器中保存映射。</value></data>
+  <data name="KeyboardMappingOnboardSaved" xml:space="preserve"><value>映射已写入所选板载槽位并验证。</value></data>
 </root>

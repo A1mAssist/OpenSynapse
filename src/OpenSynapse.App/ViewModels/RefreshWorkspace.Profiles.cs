@@ -115,7 +115,7 @@ public sealed partial class RefreshWorkspace
                     hadFailure = true;
                     continue;
                 }
-                try { await CaptureDeviceMappingProfileAsync(change.Device, token); }
+                try { await CaptureDeviceMappingProfileAsync(change.Device, token, isAutomatic: true); }
                 catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
                 {
                     switchErrors.Add(RuntimeErrors.Format(exception));
@@ -126,7 +126,7 @@ public sealed partial class RefreshWorkspace
                 var selected = DeviceProfileSelection.For(Profile, change.ProfileName);
                 var result = await _razerHidProfileApplier.ApplyAsync(
                     selected, [device.Descriptor], _currentPowerSource(), token,
-                    forceLighting: forceLighting);
+                    forceLighting: forceLighting, isAutomatic: true);
                 _razerHid.InvalidateMappings(change.Device.InstanceId);
                 switchErrors.AddRange(result.Errors);
                 if (!result.Succeeded) hadFailure = true;
@@ -303,11 +303,13 @@ public sealed partial class RefreshWorkspace
     }
 
     [NotProfileScoped]
-    private async Task CaptureDeviceMappingProfileAsync(DeviceBindingKey device, CancellationToken token)
+    private async Task CaptureDeviceMappingProfileAsync(
+        DeviceBindingKey device, CancellationToken token, bool isAutomatic = false)
     {
         var connection = _razerHid.CurrentConnections.FirstOrDefault(item =>
             StringComparer.OrdinalIgnoreCase.Equals(item.InstanceId, device.InstanceId));
-        if (connection is not null)
+        if (connection is not null && !(isAutomatic && connection.Definition.Category == DeviceCategory.Keyboard &&
+            _razerHid.KeyboardMappingPolicy.IsStartupOnly(connection.InstanceId)))
             await _razerHid.CaptureMappingProfileAsync(connection, GetMappingProfileName(connection), token);
     }
 
@@ -372,7 +374,8 @@ public sealed partial class RefreshWorkspace
             razerHidDevices,
             powerState,
             cancellationToken,
-            preserveOnboardSelection: true);
+            preserveOnboardSelection: true,
+            isAutomatic: !_profiles.IsApplicationPending);
         foreach (var device in razerHidDevices.Where(device => razerHid.Devices.Any(result =>
             result.DeviceId == device.Id && result.Status != ProfileDeviceApplyStatus.Skipped)))
             _razerHid.InvalidateMappings(device.InstanceId);

@@ -5725,4 +5725,10 @@
   <data name="LegacyMouseMappingDpiClutchLimit" xml:space="preserve"><value>{0} 的 DPI 離合設定在任一軸上均不能超過 {1} DPI。</value></data>
   <data name="LegacyMouseMappingKeepNative" xml:space="preserve"><value>保留裝置原有指派</value></data>
   <data name="LegacyMouseMappingDefaultsRestored" xml:space="preserve"><value>已還原 {0} 項預設對應；{1} 個按鍵保留裝置原有指派。</value></data>
+  <data name="KeyboardMappingStartupOnly.Header" xml:space="preserve"><value>僅在開機後還原一次按鍵對應</value></data>
+  <data name="KeyboardMappingStartupHint.Text" xml:space="preserve"><value>從下次登入 Windows 起，在這台鍵盤首次就緒時還原一次對應。重新整理、重開軟體和自動切換設定檔不再覆寫對應，仍可手動套用。</value></data>
+  <data name="KeyboardMappingSaveToOnboard.Content" xml:space="preserve"><value>將對應儲存至所選插槽</value></data>
+  <data name="KeyboardMappingOnboardHint.Text" xml:space="preserve"><value>將目前設定檔已儲存的按鍵對應寫入所選內建插槽並啟用。軟體巨集和軟體快捷動作仍需 OpenSynapse 執行。</value></data>
+  <data name="KeyboardMappingSaveFirst" xml:space="preserve"><value>請先在按鍵對應編輯器中儲存對應。</value></data>
+  <data name="KeyboardMappingOnboardSaved" xml:space="preserve"><value>對應已寫入所選內建插槽並驗證。</value></data>
 </root>

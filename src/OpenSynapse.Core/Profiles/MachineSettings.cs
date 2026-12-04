@@ -31,6 +31,10 @@ public sealed class MachineSettings
         new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, int> RazerHidChromaFrameRateLimits { get; set; } =
         new(StringComparer.OrdinalIgnoreCase);
+    public HashSet<string> RazerHidKeyboardStartupMappingDevices { get; set; } =
+        new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, string> RazerHidKeyboardMappingLogons { get; set; } =
+        new(StringComparer.OrdinalIgnoreCase);
 
     internal void ApplySafeDefaults()
     {
@@ -64,6 +68,13 @@ public sealed class MachineSettings
             }
         }
         RazerHidChromaFrameRateLimits = frameRates;
+        RazerHidKeyboardStartupMappingDevices = new(
+            (RazerHidKeyboardStartupMappingDevices ?? []).Where(id => !string.IsNullOrWhiteSpace(id)),
+            StringComparer.OrdinalIgnoreCase);
+        var logons = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (instanceId, logon) in RazerHidKeyboardMappingLogons ?? [])
+            if (!string.IsNullOrWhiteSpace(instanceId) && !string.IsNullOrWhiteSpace(logon)) logons[instanceId] = logon;
+        RazerHidKeyboardMappingLogons = logons;
     }
 
     internal void ApplyLoadDefaults()

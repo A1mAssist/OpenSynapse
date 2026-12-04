@@ -15,15 +15,18 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
     private readonly Func<DeviceDescriptor, RazerHidDeviceConnection?> _resolveConnection;
     private readonly RazerHidDeviceService _service;
     private readonly Func<bool>? _isLightingSuspended;
+    private readonly KeyboardMappingStartupPolicy? _keyboardMappingPolicy;
 
     public RazerHidProfileApplier(
         RazerHidDeviceService service,
         Func<DeviceDescriptor, RazerHidDeviceConnection?> resolveConnection,
-        Func<bool>? isLightingSuspended = null)
+        Func<bool>? isLightingSuspended = null,
+        KeyboardMappingStartupPolicy? keyboardMappingPolicy = null)
     {
         _service = service ?? throw new ArgumentNullException(nameof(service));
         _resolveConnection = resolveConnection ?? throw new ArgumentNullException(nameof(resolveConnection));
         _isLightingSuspended = isLightingSuspended;
+        _keyboardMappingPolicy = keyboardMappingPolicy;
     }
 
     public IReadOnlyCollection<DeviceCategory> Categories => SupportedCategories;
@@ -63,7 +66,24 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                 connection, token => ApplyLockedAsync(context, connection, token), cancellationToken);
         }
         if (RazerLegacyMouseMappingCatalog.Find(connection.Definition.ProductId) is null)
-            return await ApplyHardwareAsync();
+        {
+            var applied = await ApplyHardwareAsync();
+            var mappings = applied.Items.Where(item => item.Key == "mapping" ||
+                item.Key.StartsWith("mapping.", StringComparison.Ordinal) ||
+                item.Key == "keyboard.gamepad-remap").ToArray();
+            if (context.Device.Category == DeviceCategory.Keyboard && _keyboardMappingPolicy is not null &&
+                mappings.Length > 0 && mappings.All(item => item.Status == ProfileSettingApplyStatus.Applied))
+            {
+                try { await _keyboardMappingPolicy.MarkAppliedAsync(connection.InstanceId, cancellationToken); }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+                catch (Exception exception)
+                {
+                    return applied with { Status = ProfileDeviceApplyStatus.Failed,
+                        Items = [.. applied.Items, Failed("mapping.startup-state", exception)] };
+                }
+            }
+            return applied;
+        }
         // The input gate precedes the HID gate, so a held clutch cannot deadlock or overwrite the new profile's DPI.
         Exception? mappingError = null;
         try
@@ -130,8 +150,13 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         }
         else
         {
+            var applyMappings = context.Profile.Keyboard.ButtonMappings is not { Count: > 0 } ||
+                !context.IsAutomatic || _keyboardMappingPolicy?.TryBegin(connection.InstanceId) != false;
+            if (applyMappings && context.Profile.Keyboard.MappingOnboardProfileId is { } target &&
+                !await SelectKeyboardMappingProfileAsync(connection, target, results, cancellationToken))
+                return new(context.Device.Id, ProfileDeviceApplyStatus.Failed, results);
             await ApplyKeyboardAsync(
-                context.Profile.Keyboard, context.Profile.Lighting, connection, results, cancellationToken);
+                context.Profile.Keyboard, context.Profile.Lighting, connection, results, applyMappings, cancellationToken);
         }
 
         await ApplyLightingAsync(context, connection, results, cancellationToken);

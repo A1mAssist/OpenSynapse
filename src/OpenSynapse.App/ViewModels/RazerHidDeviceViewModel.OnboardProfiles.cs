@@ -83,6 +83,7 @@ public sealed partial class RazerHidDeviceViewModel
             }
 
             OnPropertyChanged(nameof(SelectedOnboardProfileId));
+            OnPropertyChanged(nameof(CanSaveKeyboardMappingToOnboard));
             OnPropertyChanged(nameof(CanApplyOnboardProfile));
             OnPropertyChanged(nameof(CanDeleteOnboardProfile));
             OnPropertyChanged(nameof(IsOnboardProfileActiveSelected));
@@ -549,6 +550,7 @@ public sealed partial class RazerHidDeviceViewModel
         }
 
         setBusy(true);
+        OnPropertyChanged(nameof(CanSaveKeyboardMappingToOnboard));
         SetOnboardProfileStatus(string.Empty, isError: false);
         try
         {
@@ -567,6 +569,7 @@ public sealed partial class RazerHidDeviceViewModel
         finally
         {
             setBusy(false);
+            OnPropertyChanged(nameof(CanSaveKeyboardMappingToOnboard));
         }
     }
 

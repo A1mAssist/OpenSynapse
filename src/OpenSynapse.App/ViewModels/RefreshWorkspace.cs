@@ -176,7 +176,8 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
                 [new RazerHidProfileApplier(
                     razerHidService,
                     razerHid.ResolveConnection,
-                    () => StudioLightingActive?.Invoke() == true)]);
+                    () => StudioLightingActive?.Invoke() == true,
+                    razerHid.KeyboardMappingPolicy)]);
         }
     }
 

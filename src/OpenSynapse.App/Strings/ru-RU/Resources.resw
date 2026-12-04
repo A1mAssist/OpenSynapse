@@ -10821,4 +10821,10 @@
   <data name="LegacyMouseMappingDpiClutchLimit" xml:space="preserve"><value>Значения DPI-клатча {0} не могут превышать {1} DPI ни по одной оси.</value></data>
   <data name="LegacyMouseMappingKeepNative" xml:space="preserve"><value>Сохранить исходное назначение устройства</value></data>
   <data name="LegacyMouseMappingDefaultsRestored" xml:space="preserve"><value>Восстановлено назначений по умолчанию: {0}; сохранены исходные назначения для {1} кнопок.</value></data>
+  <data name="KeyboardMappingStartupOnly.Header" xml:space="preserve"><value>Восстанавливать назначения один раз после входа</value></data>
+  <data name="KeyboardMappingStartupHint.Text" xml:space="preserve"><value>Со следующего входа в Windows назначения восстанавливаются при первой готовности этой клавиатуры. Обновление, перезапуск приложения и автоматическая смена профилей их не перезаписывают. Ручное применение остаётся доступным.</value></data>
+  <data name="KeyboardMappingSaveToOnboard.Content" xml:space="preserve"><value>Сохранить назначения в выбранный слот</value></data>
+  <data name="KeyboardMappingOnboardHint.Text" xml:space="preserve"><value>Записать сохранённые назначения текущего профиля в выбранный встроенный слот и активировать его. Программные макросы и сочетания клавиш по-прежнему требуют работы OpenSynapse.</value></data>
+  <data name="KeyboardMappingSaveFirst" xml:space="preserve"><value>Сначала сохраните назначения в редакторе клавиш.</value></data>
+  <data name="KeyboardMappingOnboardSaved" xml:space="preserve"><value>Назначения сохранены в выбранный встроенный слот и проверены.</value></data>
 </root>

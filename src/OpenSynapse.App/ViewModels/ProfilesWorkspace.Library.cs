@@ -18,6 +18,7 @@ public sealed partial class ProfilesWorkspace
     private string _applicationStatus = string.Empty;
     private InfoBarSeverity _applicationSeverity;
     private bool _applicationPending;
+    internal bool IsApplicationPending => _applicationPending;
     internal Func<string, string> RuleSummary { get; set; } = _ => string.Empty;
     public IReadOnlyList<ProfileLibraryRow> Library => _getProfile().Profiles.Select(pair =>
         new ProfileLibraryRow(pair.Key,

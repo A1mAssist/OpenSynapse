@@ -60,6 +60,7 @@ public sealed partial class RazerHidWorkspace
             }
         }
         device.AttachMatrixLayout(_matrixLayoutLoader.LoadLayoutAsync, _dispatcherQueue);
+        device.KeyboardMappingPolicy = KeyboardMappingPolicy;
         device.Onboard.LocalMacroProvider = _localMacros;
         device.SoftwareMacroBinder = _softwareMacroBinder;
         device.SoftwareMacroClearer = _softwareMacroClearer;

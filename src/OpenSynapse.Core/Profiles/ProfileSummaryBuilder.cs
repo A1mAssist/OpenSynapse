@@ -347,6 +347,7 @@ public static class ProfileSummaryBuilder
             return;
         }
 
+        AddIf(group, settings.MappingOnboardProfileId, "ProfileSummary_Item_OnboardProfile", scope);
         AddIf(group, settings.PollingRateHertz, "ProfileSummary_Item_PollingRate", scope);
         AddIf(group, settings.GamingModeEnabled, "ProfileSummary_Item_GamingMode", scope);
         AddIf(group, settings.SwitchType, "ProfileSummary_Item_SwitchType", scope);

@@ -170,6 +170,7 @@ public sealed partial class ProfileDefinition
 
     private static KeyboardProfileSettings CloneKeyboard(KeyboardProfileSettings source) => new()
     {
+        MappingOnboardProfileId = source.MappingOnboardProfileId,
         PollingRateHertz = source.PollingRateHertz,
         FullscreenPollingRateHertz = source.FullscreenPollingRateHertz,
         GamingModeEnabled = source.GamingModeEnabled,

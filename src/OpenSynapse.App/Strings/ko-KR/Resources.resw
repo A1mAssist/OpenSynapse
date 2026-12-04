@@ -5284,4 +5284,10 @@
   <data name="LegacyMouseMappingDpiClutchLimit" xml:space="preserve"><value>{0} DPI 클러치 값은 어느 축에서도 {1} DPI를 초과할 수 없습니다.</value></data>
   <data name="LegacyMouseMappingKeepNative" xml:space="preserve"><value>장치의 원래 할당 유지</value></data>
   <data name="LegacyMouseMappingDefaultsRestored" xml:space="preserve"><value>기본 매핑 {0}개를 복원하고 버튼 {1}개의 원래 할당을 유지했습니다.</value></data>
+  <data name="KeyboardMappingStartupOnly.Header" xml:space="preserve"><value>로그인 후 키 매핑을 한 번만 복원</value></data>
+  <data name="KeyboardMappingStartupHint.Text" xml:space="preserve"><value>다음 Windows 로그인부터 이 키보드가 처음 준비되면 매핑을 한 번 복원합니다. 새로 고침, 앱 재실행 및 자동 프로필 전환 시에는 덮어쓰지 않습니다. 수동 적용은 계속 사용할 수 있습니다.</value></data>
+  <data name="KeyboardMappingSaveToOnboard.Content" xml:space="preserve"><value>선택한 슬롯에 매핑 저장</value></data>
+  <data name="KeyboardMappingOnboardHint.Text" xml:space="preserve"><value>현재 프로필에 저장된 매핑을 선택한 온보드 슬롯에 기록하고 활성화합니다. 소프트웨어 매크로와 바로 가기는 OpenSynapse가 실행 중이어야 합니다.</value></data>
+  <data name="KeyboardMappingSaveFirst" xml:space="preserve"><value>먼저 키 매핑 편집기에서 매핑을 저장하세요.</value></data>
+  <data name="KeyboardMappingOnboardSaved" xml:space="preserve"><value>선택한 온보드 슬롯에 매핑을 저장하고 확인했습니다.</value></data>
 </root>

@@ -1,0 +1,124 @@
+using Microsoft.UI.Xaml;
+using OpenSynapse.Core.Profiles;
+using OpenSynapse.Windows.Devices;
+
+namespace OpenSynapse.App.ViewModels;
+
+public sealed partial class RazerHidDeviceViewModel
+{
+    internal KeyboardMappingStartupPolicy? KeyboardMappingPolicy { get; set; }
+    private bool? _keyboardMappingStartupOnly;
+    private bool _keyboardMappingPolicyBusy;
+    private string _keyboardMappingPolicyStatus = string.Empty;
+
+    public Visibility KeyboardMappingPolicyVisibility => VisibleWhen(
+        IsKeyboard && !RazerHidDeviceService.UsesHostKeypadMapping(Connection) &&
+        Has(RazerHidBackendCapability.MappingWrite) && KeyboardMappingPolicy is not null);
+    public bool CanEditKeyboardMappingPolicy => !_keyboardMappingPolicyBusy && KeyboardMappingPolicy is not null;
+    public bool KeyboardMappingStartupOnly
+    {
+        get => _keyboardMappingStartupOnly ?? KeyboardMappingPolicy?.IsStartupOnly(InstanceId) == true;
+        set
+        {
+            if (KeyboardMappingStartupOnly == value) return;
+            _keyboardMappingStartupOnly = value;
+            OnPropertyChanged();
+        }
+    }
+    public string KeyboardMappingPolicyStatus => _keyboardMappingPolicyStatus;
+    public Visibility SaveKeyboardMappingVisibility => VisibleWhen(IsKeyboard &&
+        !RazerHidDeviceService.UsesHostKeypadMapping(Connection) &&
+        Has(RazerHidBackendCapability.MappingRead) && Has(RazerHidBackendCapability.MappingWrite) &&
+        Has(RazerHidBackendCapability.OnboardProfileRead) && Has(RazerHidBackendCapability.OnboardProfileWrite));
+    public bool CanSaveKeyboardMappingToOnboard => CanEditOnboardProfile &&
+        SaveKeyboardMappingVisibility == Visibility.Visible && SelectedOnboardProfileId != 0 &&
+        !IsMappingOperationActive && _mapping?.IsBusy != true;
+
+    public async Task SaveKeyboardMappingPolicyAsync(CancellationToken token = default)
+    {
+        if (!CanEditKeyboardMappingPolicy || KeyboardMappingPolicyVisibility != Visibility.Visible) return;
+        _keyboardMappingPolicyBusy = true;
+        OnPropertyChanged(nameof(CanEditKeyboardMappingPolicy));
+        try
+        {
+            await KeyboardMappingPolicy!.SetStartupOnlyAsync(InstanceId, KeyboardMappingStartupOnly, token);
+            _keyboardMappingStartupOnly = null;
+            _keyboardMappingPolicyStatus = AppStrings.Text("PresetEditorSaved");
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception exception)
+        {
+            _keyboardMappingStartupOnly = null;
+            _keyboardMappingPolicyStatus = AppStrings.FormatText("ProfileSaveError", exception.Message);
+        }
+        finally
+        {
+            _keyboardMappingPolicyBusy = false;
+            OnPropertyChanged(nameof(CanEditKeyboardMappingPolicy));
+            OnPropertyChanged(nameof(KeyboardMappingStartupOnly));
+            OnPropertyChanged(nameof(KeyboardMappingPolicyStatus));
+        }
+    }
+
+    private async Task RecordKeyboardMappingAppliedAsync(CancellationToken token)
+    {
+        if (KeyboardMappingPolicy is null) return;
+        try { await KeyboardMappingPolicy.MarkAppliedAsync(InstanceId, token); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (Exception exception)
+        {
+            _keyboardMappingPolicyStatus = AppStrings.FormatText("ProfileSaveError", exception.Message);
+            OnPropertyChanged(nameof(KeyboardMappingPolicyStatus));
+            _log?.Invoke($"keyboard mapping startup state was not saved: {exception.Message}");
+        }
+    }
+
+    public Task SaveKeyboardMappingToOnboardAsync(CancellationToken cancellationToken = default)
+    {
+        if (!CanSaveKeyboardMappingToOnboard) return Task.CompletedTask;
+        var target = SelectedOnboardProfileId;
+        return RunOnboardProfileWriteAsync("save-mapping",
+            () => IsOnboardProfileBusy, value => IsOnboardProfileBusy = value,
+            async () =>
+            {
+                var document = _getAutoApplyProfileDocument?.Invoke();
+                var mappings = document is null ? null : ProfileResolver.Resolve(
+                    document, Connection.ToDescriptor(), _powerStateProvider?.Invoke() ?? default).Keyboard.ButtonMappings;
+                if (mappings is not { Count: > 0 })
+                {
+                    SetOnboardProfileStatus(AppStrings.Text("KeyboardMappingSaveFirst"), isError: true);
+                    return;
+                }
+                var settings = ResolveDeviceProfileSettings();
+                if (settings is null || _saveProfileAsync is null)
+                    throw new IOException(AppStrings.Text("MacroSaveFailed"));
+                var previousMappings = settings.Keyboard.ButtonMappings;
+                var previousSlot = settings.Keyboard.MappingOnboardProfileId;
+                await _service.SaveKeyboardMappingProfileAsync(Connection, target, mappings, async token =>
+                {
+                    var saved = false;
+                    try
+                    {
+                        settings.Keyboard.ButtonMappings = mappings.Select(mapping => mapping.Clone()).ToList();
+                        settings.Keyboard.MappingOnboardProfileId = target;
+                        saved = await _saveProfileAsync(token);
+                        if (!saved) throw new IOException(AppStrings.Text("MacroSaveFailed"));
+                    }
+                    finally
+                    {
+                        if (!saved)
+                        {
+                            settings.Keyboard.ButtonMappings = previousMappings;
+                            settings.Keyboard.MappingOnboardProfileId = previousSlot;
+                        }
+                    }
+                }, cancellationToken);
+                ActiveOnboardProfileId = target;
+                _activeOnboardProfileKnown = true;
+                _service.ClearManualOnboardSelection(InstanceId);
+                await RecordKeyboardMappingAppliedAsync(cancellationToken);
+                InvalidateMapping();
+                SetOnboardProfileStatus(AppStrings.Text("KeyboardMappingOnboardSaved"), isError: false);
+            }, cancellationToken);
+    }
+}

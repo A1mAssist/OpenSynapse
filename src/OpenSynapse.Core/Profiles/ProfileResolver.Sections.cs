@@ -178,6 +178,8 @@ public static partial class ProfileResolver
         KeyboardProfileSettings? device,
         KeyboardProfileSettings? power) => new()
     {
+        MappingOnboardProfileId = power?.ButtonMappings is not null ? power.MappingOnboardProfileId :
+            device?.ButtonMappings is not null ? device.MappingOnboardProfileId : global?.MappingOnboardProfileId,
         PollingRateHertz = First(power?.PollingRateHertz, device?.PollingRateHertz, global?.PollingRateHertz),
         FullscreenPollingRateHertz = First(
             power?.FullscreenPollingRateHertz,

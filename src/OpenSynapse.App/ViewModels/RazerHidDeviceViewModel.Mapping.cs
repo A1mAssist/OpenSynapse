@@ -51,6 +51,8 @@ public sealed partial class RazerHidDeviceViewModel
         var mapping = _mappingFactory?.Invoke() ?? CreateDefaultMapping();
         mapping.PropertyChanged += (_, args) =>
         {
+            if (args.PropertyName == nameof(RazerHidMappingViewModel.IsBusy))
+                OnPropertyChanged(nameof(CanSaveKeyboardMappingToOnboard));
             if (args.PropertyName == nameof(RazerHidMappingViewModel.ReadErrorText))
             {
                 OnPropertyChanged(nameof(StatusText));
@@ -90,6 +92,7 @@ public sealed partial class RazerHidDeviceViewModel
                         ? new RazerKeyboardMappingActionCatalog(Connection.Definition.ProductId)
                         : null,
             mappingProfileSaver: PersistMappingProfileAsync,
+            afterApplyAsync: IsKeyboard ? RecordKeyboardMappingAppliedAsync : null,
             mappingCompletedAsync: MappingAppliedAsync,
             softwareMappingPreflightAsync: SoftwareMappingPreflightAsync,
             canWriteOnboardMacros:
@@ -200,8 +203,14 @@ public sealed partial class RazerHidDeviceViewModel
         if (IsKeyboard)
         {
             var previous = settings.Keyboard.ButtonMappings;
+            var previousSlot = settings.Keyboard.MappingOnboardProfileId;
+            var slot = Has(RazerHidBackendCapability.OnboardProfileRead)
+                ? await _service.GetActiveOnboardProfileIdAsync(Connection, cancellationToken)
+                : (int?)null;
+            if (slot == 0) throw new IOException("The active keyboard profile could not be confirmed.");
             settings.Keyboard.ButtonMappings = RazerHidMappingActions.MergeButtonMappings(
-                previous, mappings, mode);
+                previousSlot is null || previousSlot == slot ? previous : null, mappings, mode);
+            settings.Keyboard.MappingOnboardProfileId = slot;
             var saved = false;
             try
             {
@@ -210,7 +219,11 @@ public sealed partial class RazerHidDeviceViewModel
             }
             finally
             {
-                if (!saved) settings.Keyboard.ButtonMappings = previous;
+                if (!saved)
+                {
+                    settings.Keyboard.ButtonMappings = previous;
+                    settings.Keyboard.MappingOnboardProfileId = previousSlot;
+                }
             }
         }
         else

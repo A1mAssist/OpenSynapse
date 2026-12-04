@@ -5305,4 +5305,10 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="LegacyMouseMappingDpiClutchLimit" xml:space="preserve"><value>Die DPI-Kupplung von {0} darf auf keiner Achse {1} DPI überschreiten.</value></data>
   <data name="LegacyMouseMappingKeepNative" xml:space="preserve"><value>Ursprüngliche Gerätezuweisung beibehalten</value></data>
   <data name="LegacyMouseMappingDefaultsRestored" xml:space="preserve"><value>{0} Standardzuweisungen wiederhergestellt; ursprüngliche Zuweisungen für {1} Tasten beibehalten.</value></data>
+  <data name="KeyboardMappingStartupOnly.Header" xml:space="preserve"><value>Tastenbelegung nach Anmeldung einmal wiederherstellen</value></data>
+  <data name="KeyboardMappingStartupHint.Text" xml:space="preserve"><value>Ab der nächsten Windows-Anmeldung wird die Belegung wiederhergestellt, sobald diese Tastatur bereit ist. Aktualisieren, erneutes Öffnen und automatische Profilwechsel überschreiben sie nicht. Manuelles Anwenden bleibt möglich.</value></data>
+  <data name="KeyboardMappingSaveToOnboard.Content" xml:space="preserve"><value>Belegung im ausgewählten Speicherplatz speichern</value></data>
+  <data name="KeyboardMappingOnboardHint.Text" xml:space="preserve"><value>Die gespeicherte Belegung des aktuellen Profils in den ausgewählten Onboard-Speicherplatz schreiben und aktivieren. Softwaremakros und Software-Kurzbefehle benötigen weiterhin OpenSynapse.</value></data>
+  <data name="KeyboardMappingSaveFirst" xml:space="preserve"><value>Speichern Sie die Belegung zuerst im Tastenbelegungseditor.</value></data>
+  <data name="KeyboardMappingOnboardSaved" xml:space="preserve"><value>Die Belegung wurde im ausgewählten Onboard-Speicherplatz gespeichert und überprüft.</value></data>
 </root>

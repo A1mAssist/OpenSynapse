@@ -6248,4 +6248,10 @@
   <data name="LegacyMouseMappingDpiClutchLimit" xml:space="preserve"><value>{0} DPI clutch values cannot exceed {1} DPI on either axis.</value></data>
   <data name="LegacyMouseMappingKeepNative" xml:space="preserve"><value>Keep original device assignment</value></data>
   <data name="LegacyMouseMappingDefaultsRestored" xml:space="preserve"><value>Restored {0} default mappings; kept the original assignments for {1} buttons.</value></data>
+  <data name="KeyboardMappingStartupOnly.Header" xml:space="preserve"><value>Restore keyboard mappings once after sign-in</value></data>
+  <data name="KeyboardMappingStartupHint.Text" xml:space="preserve"><value>From your next Windows sign-in, restore mappings when this keyboard first becomes ready. Refreshing, reopening the app and automatic profile switches leave mappings unchanged. Manual Apply remains available.</value></data>
+  <data name="KeyboardMappingSaveToOnboard.Content" xml:space="preserve"><value>Save mappings to selected slot</value></data>
+  <data name="KeyboardMappingOnboardHint.Text" xml:space="preserve"><value>Write the current profile’s saved mappings to the selected onboard slot and activate it. Software macros and software shortcuts still require OpenSynapse to run.</value></data>
+  <data name="KeyboardMappingSaveFirst" xml:space="preserve"><value>Save your key mappings in the mapping editor first.</value></data>
+  <data name="KeyboardMappingOnboardSaved" xml:space="preserve"><value>Mappings were saved to the selected onboard slot and verified.</value></data>
 </root>

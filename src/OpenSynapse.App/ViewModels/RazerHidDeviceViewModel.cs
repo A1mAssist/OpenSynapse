@@ -896,14 +896,18 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
     public bool IsOnboardProfileBusy
     {
         get => _isOnboardProfileBusy;
-        private set => SetBusy(
-            ref _isOnboardProfileBusy,
-            value,
-            nameof(CanEditOnboardProfile),
-            nameof(CanApplyOnboardProfile),
-            nameof(CanCreateOnboardProfile),
-            nameof(CanDeleteOnboardProfile),
-            nameof(CanResetOnboardProfile));
+        private set
+        {
+            SetBusy(
+                ref _isOnboardProfileBusy,
+                value,
+                nameof(CanEditOnboardProfile),
+                nameof(CanApplyOnboardProfile),
+                nameof(CanCreateOnboardProfile),
+                nameof(CanDeleteOnboardProfile),
+                nameof(CanResetOnboardProfile));
+            OnPropertyChanged(nameof(CanSaveKeyboardMappingToOnboard));
+        }
     }
     public bool CanEditOnboardProfile =>
         CanUse(RazerHidBackendCapability.OnboardProfileWrite) && !IsOnboardProfileBusy;

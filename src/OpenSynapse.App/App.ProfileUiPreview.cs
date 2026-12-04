@@ -29,9 +29,11 @@ public partial class App
     {
         try
         {
-            if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_PROFILE_UI_PREVIEW") == "mapping")
+            if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_PROFILE_UI_PREVIEW") is "mapping" or "keyboard-mapping")
             {
-                var mappingPreview = await DevicesPage.CreateMappingPagePreviewAsync();
+                var mappingPreview = Environment.GetEnvironmentVariable("OPENSSYNAPSE_PROFILE_UI_PREVIEW") == "keyboard-mapping"
+                    ? await DevicesPage.CreateKeyboardMappingPreviewAsync()
+                    : await DevicesPage.CreateMappingPagePreviewAsync();
                 mappingPreview.RequestedTheme = ElementTheme.Dark;
                 Localized.RefreshTree(mappingPreview);
                 _profileUiPreview!.Content = new Border { Background = (Brush)Resources["CanvasBrush"], Child = mappingPreview };

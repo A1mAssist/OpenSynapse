@@ -28,6 +28,7 @@ public sealed record DeviceProfileApplyContext(
 
     /// <summary>A per-application rule owns lighting and must write despite a suspended effect.</summary>
     public bool ForceLighting { get; init; }
+    public bool IsAutomatic { get; init; }
 }
 
 public enum ProfileSettingApplyStatus
@@ -102,7 +103,8 @@ public sealed class DeviceProfileApplyCoordinator
         PowerSourceKind powerSource,
         CancellationToken cancellationToken = default,
         bool preserveOnboardSelection = false,
-        bool forceLighting = false)
+        bool forceLighting = false,
+        bool isAutomatic = false)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(devices);
@@ -120,7 +122,7 @@ public sealed class DeviceProfileApplyCoordinator
             try
             {
                 results[index] = await ApplyDeviceAsync(document, device, powerSource,
-                    cancellationToken, preserveOnboardSelection, forceLighting);
+                    cancellationToken, preserveOnboardSelection, forceLighting, isAutomatic);
             }
             finally
             {
@@ -143,7 +145,8 @@ public sealed class DeviceProfileApplyCoordinator
         PowerSourceKind powerSource,
         CancellationToken cancellationToken,
         bool preserveOnboardSelection,
-        bool forceLighting)
+        bool forceLighting,
+        bool isAutomatic)
     {
         var applier = _appliers.FirstOrDefault(candidate =>
             candidate.Categories.Contains(device.Category) && candidate.Accepts(device));
@@ -160,6 +163,7 @@ public sealed class DeviceProfileApplyCoordinator
                 {
                     PreserveOnboardSelection = preserveOnboardSelection,
                     ForceLighting = forceLighting,
+                    IsAutomatic = isAutomatic,
                 },
                 cancellationToken);
             return result with { DeviceId = device.Id };

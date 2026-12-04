@@ -202,6 +202,7 @@ public sealed class MouseProfileSettings
 
 public sealed class KeyboardProfileSettings
 {
+    public int? MappingOnboardProfileId { get; set; }
     public int? PollingRateHertz { get; set; }
     public int? FullscreenPollingRateHertz { get; set; }
     public bool? GamingModeEnabled { get; set; }
@@ -218,6 +219,7 @@ public sealed class KeyboardProfileSettings
 
     internal void ApplySafeDefaults()
     {
+        MouseProfileSettings.ValidateRange(MappingOnboardProfileId, 1, byte.MaxValue, nameof(MappingOnboardProfileId));
         if (PollingRateHertz is <= 0)
         {
             throw new InvalidDataException("Keyboard polling rate must be positive.");
