@@ -5311,4 +5311,8 @@
   <data name="KeyboardMappingOnboardHint.Text" xml:space="preserve"><value>現在のプロファイルに保存された割り当てを選択したオンボードスロットに書き込み、有効にします。ソフトウェアマクロとショートカットには OpenSynapse の実行が必要です。</value></data>
   <data name="KeyboardMappingSaveFirst" xml:space="preserve"><value>先にキー割り当てエディターで割り当てを保存してください。</value></data>
   <data name="KeyboardMappingOnboardSaved" xml:space="preserve"><value>選択したオンボードスロットへの割り当ての保存と確認が完了しました。</value></data>
+  <data name="MappingActuationTitle" xml:space="preserve"><value>作動点</value></data>
+  <data name="MappingActuationCurrent" xml:space="preserve"><value>現在：{0:0.0} mm</value></data>
+  <data name="MappingActuationApply" xml:space="preserve"><value>このキーに適用</value></data>
+  <data name="MappingActuationReadRequired" xml:space="preserve"><value>すべてのキーに適用する前に、すべてのアナログキーを読み取ってください。</value></data>
 </root>

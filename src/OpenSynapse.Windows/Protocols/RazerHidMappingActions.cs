@@ -495,13 +495,32 @@ public static partial class RazerHidMappingActions
     public static List<ButtonMappingProfile> MergeButtonMappings(
         IReadOnlyCollection<ButtonMappingProfile>? existing,
         IReadOnlyCollection<ButtonMappingProfile> updates,
-        byte mode)
+        byte mode,
+        ushort productId = 0)
     {
         var updated = updates.Where(m => (m.Mode ?? 0) == mode).Select(m => m.ButtonId).ToHashSet();
         var merged = existing?.Where(m => (m.Mode ?? 0) != mode || !updated.Contains(m.ButtonId))
             .Select(m => m.Clone()).ToList() ?? [];
-        merged.AddRange(updates.Where(mapping => (mapping.Mode ?? 0) == mode)
-            .Select(mapping => mapping.Clone()));
+        foreach (var update in updates.Where(mapping => (mapping.Mode ?? 0) == mode))
+        {
+            var copy = update.Clone();
+            var previous = existing?.FirstOrDefault(mapping => mapping.ButtonId == copy.ButtonId &&
+                (mapping.Mode ?? 0) == mode);
+            copy.AnalogActuationThreshold ??= previous?.AnalogActuationThreshold;
+            copy.AnalogReleaseThreshold ??= previous?.AnalogReleaseThreshold;
+            merged.Add(copy);
+            if (OpenSynapse.Core.Devices.RazerAnalogActuationCatalog.IsSupported(productId) &&
+                !OpenSynapse.Core.Devices.RazerAnalogActuationCatalog.IsFirstGeneration(productId) &&
+                copy.AnalogActuationThreshold.HasValue)
+            {
+                // V3 stores one actuation band per key, shared by both assignment layers.
+                foreach (var other in merged.Where(mapping => mapping.ButtonId == copy.ButtonId))
+                {
+                    other.AnalogActuationThreshold = copy.AnalogActuationThreshold;
+                    other.AnalogReleaseThreshold = copy.AnalogReleaseThreshold;
+                }
+            }
+        }
         return merged;
     }
 

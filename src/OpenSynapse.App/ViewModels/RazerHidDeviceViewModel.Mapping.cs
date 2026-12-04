@@ -209,7 +209,8 @@ public sealed partial class RazerHidDeviceViewModel
                 : (int?)null;
             if (slot == 0) throw new IOException("The active keyboard profile could not be confirmed.");
             settings.Keyboard.ButtonMappings = RazerHidMappingActions.MergeButtonMappings(
-                previousSlot is null || previousSlot == slot ? previous : null, mappings, mode);
+                previousSlot is null || previousSlot == slot ? previous : null, mappings, mode,
+                Connection.Definition.ProductId);
             settings.Keyboard.MappingOnboardProfileId = slot;
             var saved = false;
             try

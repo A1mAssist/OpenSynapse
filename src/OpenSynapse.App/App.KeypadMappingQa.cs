@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using OpenSynapse.App.ViewModels;
 using OpenSynapse.App.Views;
+using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Macros;
 using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Input;
@@ -43,7 +44,8 @@ public partial class App
         var toolbar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         root.Children.Add(toolbar);
         root.Children.Add(status);
-        root.Children.Add(new RazerMappingView { DataContext = mapping });
+        var mappingView = new RazerMappingView { DataContext = mapping };
+        root.Children.Add(mappingView);
 
         void Add(string id, string label, Func<Task> action)
         {
@@ -102,6 +104,31 @@ public partial class App
         });
 
         var scroll = new ScrollViewer { Content = root, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        if (productId == 0x0244) Add("QaActuationVerify", "Actuation / all keys / rollback", async () =>
+        {
+            await mapping.ReadAsync();
+            var row = mapping.Rows.First(item => RazerKeypadInputCatalog.IsAnalogButton(item.ButtonId));
+            mapping.SelectedRow = row;
+            row.ActuationMillimeters = 2.7;
+            await mapping.ApplyActuationAsync();
+            if (row.Actuation != new RazerAnalogActuation(189, 182) || mapping.ErrorText.Length > 0)
+                throw new InvalidOperationException("Per-key actuation was not saved.");
+            row.ActuationMillimeters = 2.0;
+            await mapping.ApplyActuationAsync(allKeys: true);
+            if (mapping.Rows.Count(item => item.Actuation == new RazerAnalogActuation(140, 133)) != 20)
+                throw new InvalidOperationException("Apply all did not update exactly twenty analog keys.");
+            failSave = true;
+            row.ActuationMillimeters = 3.0;
+            await mapping.ApplyActuationAsync(allKeys: true);
+            failSave = false;
+            if (mapping.Rows.Where(item => item.Actuation.HasValue).Any(item => item.Actuation != new RazerAnalogActuation(140, 133)))
+                throw new InvalidOperationException("Failed save did not restore all actuation points.");
+            await mapping.ReadAsync();
+            mapping.SelectedRow = mapping.Rows.First(item => item.ButtonId == row.ButtonId);
+            mappingView.ExpandEditor();
+            scroll.ChangeView(null, 590, null, disableAnimation: true);
+            status.Text = "PASS per-key actuation, all twenty keys and save rollback";
+        });
         Add("QaKeypadDetails", "Direction controls", () =>
         {
             scroll.ChangeView(null, 440, null, disableAnimation: true);
@@ -122,7 +149,7 @@ public partial class App
     private sealed class KeypadQaTransport(ushort productId) : IRazerMappingTransport
     {
         public RazerKeypadMappingRuntime? Runtime { get; } = RazerKeypadInputCatalog.UsesHostMapping(productId)
-            ? new("keypad-qa", new KeypadQaSink(), productId: productId) : null;
+            ? new("keypad-qa", new KeypadQaSink(), productId: productId, useAnalogInput: productId == 0x0244) : null;
         private readonly Dictionary<(byte Button, byte Mode), RazerMappingAssignment> _assignments = [];
         public bool FailRead { get; set; }
         public Task<IReadOnlyList<byte>> GetButtonIdsAsync(CancellationToken cancellationToken = default) =>
@@ -136,11 +163,18 @@ public partial class App
             if (Runtime is { } runtime)
             {
                 var assignment = runtime.GetAssignment(buttonId, mode);
-                return Task.FromResult(new RazerMappingAssignment(assignment.FunctionId, assignment.Data));
+                return Task.FromResult(new RazerMappingAssignment(assignment.FunctionId, assignment.Data)
+                {
+                    Actuation = productId == 0x0244 && RazerKeypadInputCatalog.IsAnalogButton(buttonId)
+                        ? assignment.Actuation ?? new RazerAnalogActuation(16, 16) : null,
+                });
             }
             return Task.FromResult(_assignments.GetValueOrDefault((buttonId, mode)) ??
                 new RazerMappingAssignment(RazerHidMappingFunctions.KeyCode, [0, 4]));
         }
+        public Task SetActuationAsync(byte button, byte mode, RazerAnalogActuation value,
+            CancellationToken cancellationToken = default) =>
+            Runtime!.SetActuationAsync(button, mode, value, cancellationToken);
         public Task SetAssignmentAsync(byte buttonId, byte mode, byte functionId, IReadOnlyList<byte> data,
             CancellationToken cancellationToken = default)
         {

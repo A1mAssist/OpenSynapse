@@ -107,10 +107,22 @@ public sealed partial class RazerHidDeviceService
             // Earlier versions invented five extra D-pad rows. Keep them on disk, but never execute them.
             .Where(mapping => !RazerKeypadInputCatalog.IsLegacy(productId) || mapping.ButtonId is not (>= 0xF4 and <= 0xF8))
             .Select(mapping => new RazerHidButtonAssignment(mapping.ButtonId, mapping.Mode ?? 0,
-                mapping.FunctionId!.Value, mapping.FunctionData?.ToArray() ?? [])).ToArray();
+                mapping.FunctionId!.Value, mapping.FunctionData?.ToArray() ?? [])
+            {
+                Actuation = mapping.AnalogActuationThreshold is { } press && mapping.AnalogReleaseThreshold is { } release
+                    ? new RazerAnalogActuation(press, release) : null,
+            }).ToArray();
         foreach (var assignment in assignments)
+        {
             if (RazerLegacyMouseMappingCatalog.Find(productId) is not null) RazerLegacyMouseMappingProtocol.ForProduct(productId).ValidateAssignment(assignment);
             else RazerKeypadInputCatalog.ValidateAssignment(assignment, productId);
+            if (assignment.Actuation is { } actuation)
+            {
+                if (productId != 0x0244 || !RazerKeypadInputCatalog.IsAnalogButton(assignment.ButtonId))
+                    throw new NotSupportedException("This input does not have an analog actuation point.");
+                RazerAnalogActuationCatalog.Validate(productId, actuation);
+            }
+        }
         if (assignments.Select(item => (item.ButtonId, item.Mode)).Distinct().Count() != assignments.Length)
             throw new ArgumentException("A keypad input has more than one assignment in the same layer.", nameof(mappings));
         return assignments;

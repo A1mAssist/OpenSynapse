@@ -10827,4 +10827,8 @@
   <data name="KeyboardMappingOnboardHint.Text" xml:space="preserve"><value>Записать сохранённые назначения текущего профиля в выбранный встроенный слот и активировать его. Программные макросы и сочетания клавиш по-прежнему требуют работы OpenSynapse.</value></data>
   <data name="KeyboardMappingSaveFirst" xml:space="preserve"><value>Сначала сохраните назначения в редакторе клавиш.</value></data>
   <data name="KeyboardMappingOnboardSaved" xml:space="preserve"><value>Назначения сохранены в выбранный встроенный слот и проверены.</value></data>
+  <data name="MappingActuationTitle" xml:space="preserve"><value>Точка срабатывания</value></data>
+  <data name="MappingActuationCurrent" xml:space="preserve"><value>Сейчас: {0:0.0} мм</value></data>
+  <data name="MappingActuationApply" xml:space="preserve"><value>Применить к этой клавише</value></data>
+  <data name="MappingActuationReadRequired" xml:space="preserve"><value>Перед применением ко всем клавишам считайте все аналоговые клавиши.</value></data>
 </root>

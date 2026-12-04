@@ -10,6 +10,28 @@
   <UserControl.Resources>
     <DataTemplate x:Key="MappingEditorTemplate">
       <StackPanel Spacing="6">
+        <Expander IsExpanded="True" Visibility="{Binding ActuationVisibility}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                  AutomationProperties.AutomationId="MappingActuationEditor" IsEnabled="{Binding CanEditActuation}">
+          <Expander.Header><TextBlock local:Localized.Uid="MappingActuationTitle" FontFamily="{StaticResource AppFontSemiBoldFamily}" /></Expander.Header>
+          <StackPanel Spacing="8" Padding="0,4,0,6">
+            <NumberBox local:Localized.Uid="AnalogKeyActuationMm" Value="{Binding ActuationMillimeters, Mode=TwoWay}"
+                       Minimum="{Binding ActuationMinimum}" Maximum="{Binding ActuationMaximum}" SmallChange="0.1"
+                       SpinButtonPlacementMode="Compact" AutomationProperties.AutomationId="MappingActuationMillimeters" />
+            <Slider Minimum="{Binding ActuationMinimum}" Maximum="{Binding ActuationMaximum}" StepFrequency="0.1"
+                    Value="{Binding ActuationMillimeters, Mode=TwoWay}" AutomationProperties.Name="{Binding ActuationLabel}" />
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="{Binding ActuationMinimum}" Foreground="{StaticResource MutedBrush}" />
+              <TextBlock Grid.Column="1" Text="{Binding ActuationMaximum}" Foreground="{StaticResource MutedBrush}" />
+            </Grid>
+            <TextBlock Text="{Binding ActuationCurrentText}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+              <Button local:Localized.Uid="MappingActuationApply" Click="ApplyActuationClick" HorizontalAlignment="Stretch"
+                      Style="{StaticResource PrimaryButtonStyle}" />
+              <Button Grid.Column="1" local:Localized.Uid="AnalogKeyApplyAll" Click="ApplyAllActuationsClick" HorizontalAlignment="Stretch"
+                      Style="{StaticResource SecondaryButtonStyle}" />
+            </Grid>
+          </StackPanel>
+        </Expander>
         <Expander IsExpanded="True" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
           <Expander.Header>
             <TextBlock local:Localized.Uid="RazerMappingActionSection" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
@@ -522,7 +544,8 @@
           <ItemsControl.ItemTemplate>
             <DataTemplate>
               <Grid ColumnDefinitions="110,1.2*,150,1.3*,*" ColumnSpacing="10" MinHeight="40" Padding="0,4">
-                <TextBlock Text="{Binding ButtonName}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                <Button Content="{Binding ButtonName}" Click="CalloutClick" VerticalAlignment="Center"
+                        Style="{StaticResource SecondaryButtonStyle}" />
                 <TextBlock Grid.Column="1" Text="{Binding CurrentActionText}" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
                 <ComboBox local:Localized.Uid="A11yTargetMappingType" Grid.Column="2" ItemsSource="{Binding GroupNames}" SelectedIndex="{Binding GroupOptionIndex, Mode=TwoWay}" HorizontalAlignment="Stretch" />
                 <ComboBox local:Localized.Uid="A11yTargetMappingAction" Grid.Column="3" ItemsSource="{Binding OptionNames}" SelectedIndex="{Binding OptionIndex, Mode=TwoWay}" Visibility="{Binding OptionVisibility}" IsEnabled="{Binding CanSelectAction}" HorizontalAlignment="Stretch" />

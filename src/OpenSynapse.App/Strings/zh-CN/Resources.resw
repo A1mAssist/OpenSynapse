@@ -6695,4 +6695,8 @@
   <data name="KeyboardMappingOnboardHint.Text" xml:space="preserve"><value>将当前配置已保存的按键映射写入所选板载槽位并启用。软件宏和软件快捷动作仍需 OpenSynapse 运行。</value></data>
   <data name="KeyboardMappingSaveFirst" xml:space="preserve"><value>请先在按键映射编辑器中保存映射。</value></data>
   <data name="KeyboardMappingOnboardSaved" xml:space="preserve"><value>映射已写入所选板载槽位并验证。</value></data>
+  <data name="MappingActuationTitle" xml:space="preserve"><value>触发行程</value></data>
+  <data name="MappingActuationCurrent" xml:space="preserve"><value>当前：{0:0.0} mm</value></data>
+  <data name="MappingActuationApply" xml:space="preserve"><value>应用到当前按键</value></data>
+  <data name="MappingActuationReadRequired" xml:space="preserve"><value>请先成功读取所有模拟按键，再应用到全部按键。</value></data>
 </root>

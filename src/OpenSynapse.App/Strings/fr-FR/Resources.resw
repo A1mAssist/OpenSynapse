@@ -5290,4 +5290,8 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="KeyboardMappingOnboardHint.Text" xml:space="preserve"><value>Écrit les affectations enregistrées du profil actuel dans le slot intégré sélectionné et l’active. Les macros et raccourcis logiciels nécessitent toujours OpenSynapse.</value></data>
   <data name="KeyboardMappingSaveFirst" xml:space="preserve"><value>Enregistrez d’abord les affectations dans l’éditeur de touches.</value></data>
   <data name="KeyboardMappingOnboardSaved" xml:space="preserve"><value>Les affectations ont été enregistrées et vérifiées dans le slot intégré sélectionné.</value></data>
+  <data name="MappingActuationTitle" xml:space="preserve"><value>Point d’activation</value></data>
+  <data name="MappingActuationCurrent" xml:space="preserve"><value>Actuel : {0:0.0} mm</value></data>
+  <data name="MappingActuationApply" xml:space="preserve"><value>Appliquer à cette touche</value></data>
+  <data name="MappingActuationReadRequired" xml:space="preserve"><value>Lisez toutes les touches analogiques avant de leur appliquer ce réglage.</value></data>
 </root>

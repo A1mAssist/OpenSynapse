@@ -29,7 +29,16 @@ public sealed partial class RazerHidDeviceService
                 !RazerHuntsmanV3ProKeys.TryResolveProfileButtonId(connection.Definition.ProductId,
                     copy.ButtonId, copy.Extra, out var button))
                 throw new InvalidDataException("The saved mapping has no supported firmware assignment.");
-            return new RazerHidButtonAssignment(button, copy.Mode ?? 0, function, copy.FunctionData?.ToArray() ?? []);
+            RazerAnalogActuation? actuation = null;
+            if (copy.AnalogActuationThreshold is { } press && copy.AnalogReleaseThreshold is { } release)
+            {
+                if (!IsAnalogMappingKey(connection.Definition.ProductId, button))
+                    throw new InvalidDataException("The saved key does not support an analog actuation point.");
+                actuation = new(press, release);
+                RazerAnalogActuationCatalog.Validate(connection.Definition.ProductId, actuation.Value);
+            }
+            return new RazerHidButtonAssignment(button, copy.Mode ?? 0, function, copy.FunctionData?.ToArray() ?? [])
+                { Actuation = actuation };
         }).ToArray();
         if (assignments.DistinctBy(item => (item.Mode, item.ButtonId)).Count() != assignments.Length)
             throw new InvalidDataException("The saved mappings contain duplicate keys.");
@@ -50,6 +59,9 @@ public sealed partial class RazerHidDeviceService
                     throw new InvalidOperationException("The keyboard did not select the requested onboard profile.");
                 await RunMappingModeSessionAsync(connection, async mappingToken =>
                 {
+                    var actuations = await GetMappingActuationsAsync(connection,
+                        assignments.Where(item => item.Actuation.HasValue).Select(item => item.ButtonId).ToArray(),
+                        mappingToken).ConfigureAwait(false);
                     var backups = new List<RazerHidButtonAssignment>();
                     foreach (var item in assignments)
                     {
@@ -59,20 +71,32 @@ public sealed partial class RazerHidDeviceService
                             connection.Definition.ProductId, item.ButtonId, out var dial) ? dial : item.ButtonId;
                         if (backup.ButtonId != expectedButton || backup.Mode != item.Mode)
                             throw new InvalidDataException("The keyboard returned a different key or layer to back up.");
-                        backups.Add(backup with { ButtonId = item.ButtonId });
+                        backup = backup with { ButtonId = item.ButtonId };
+                        if (item.Actuation.HasValue)
+                            backup = backup with { Actuation = UsesAnalogKeyAssignments(connection)
+                                ? new(backup.ThresholdL, backup.ThresholdH)
+                                : actuations.TryGetValue(item.ButtonId, out var band) ? band
+                                : throw new InvalidDataException("The original actuation point could not be read.") };
+                        backups.Add(backup);
                     }
-                    var attempted = new List<RazerHidButtonAssignment>();
+                    var attempted = new List<(RazerHidButtonAssignment Backup, bool Action, bool Actuation)>();
                     try
                     {
                         for (var index = 0; index < assignments.Length; index++)
                         {
                             var item = assignments[index];
                             var backup = backups[index];
-                            if (backup.FunctionId == item.FunctionId && backup.Data.SequenceEqual(item.Data)) continue;
+                            var actionChanged = backup.FunctionId != item.FunctionId || !backup.Data.SequenceEqual(item.Data);
+                            var actuationChanged = item.Actuation.HasValue && backup.Actuation != item.Actuation;
+                            if (!actionChanged && !actuationChanged) continue;
                             // A write may reach firmware even when its acknowledgement is lost.
-                            attempted.Add(backup);
-                            await SetButtonAssignmentAsync(connection, item.ButtonId, item.Mode,
-                                item.FunctionId, item.Data, mappingToken).ConfigureAwait(false);
+                            attempted.Add((backup, actionChanged, actuationChanged));
+                            if (actionChanged)
+                                await SetButtonAssignmentAsync(connection, item.ButtonId, item.Mode,
+                                    item.FunctionId, item.Data, mappingToken).ConfigureAwait(false);
+                            if (actuationChanged)
+                                await SetMappingActuationAsync(connection, item.ButtonId, item.Mode,
+                                    item.Actuation!.Value, mappingToken).ConfigureAwait(false);
                         }
                         if (saveProfileAsync is not null)
                             await RunOnContextAsync(context, () => saveProfileAsync(mappingToken)).ConfigureAwait(false);
@@ -80,15 +104,28 @@ public sealed partial class RazerHidDeviceService
                     catch (Exception failure)
                     {
                         var failures = new List<Exception> { failure };
-                        foreach (var backup in attempted.AsEnumerable().Reverse())
+                        foreach (var attempt in attempted.AsEnumerable().Reverse())
                         {
+                            var backup = attempt.Backup;
                             using var rollback = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-                            try
+                            if (attempt.Action)
                             {
-                                await SetButtonAssignmentAsync(connection, backup.ButtonId, backup.Mode,
-                                    backup.FunctionId, backup.Data, rollback.Token).ConfigureAwait(false);
+                                try
+                                {
+                                    await SetButtonAssignmentAsync(connection, backup.ButtonId, backup.Mode,
+                                        backup.FunctionId, backup.Data, rollback.Token).ConfigureAwait(false);
+                                }
+                                catch (Exception restoreFailure) { failures.Add(restoreFailure); }
                             }
-                            catch (Exception restoreFailure) { failures.Add(restoreFailure); }
+                            if (attempt.Actuation)
+                            {
+                                try
+                                {
+                                    await SetMappingActuationAsync(connection, backup.ButtonId, backup.Mode,
+                                        backup.Actuation!.Value, rollback.Token).ConfigureAwait(false);
+                                }
+                                catch (Exception restoreFailure) { failures.Add(restoreFailure); }
+                            }
                         }
                         if (failures.Count > 1)
                             throw new IOException("The onboard mapping failed and could not be completely restored.",

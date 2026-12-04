@@ -1,3 +1,5 @@
+using OpenSynapse.Core.Devices;
+
 namespace OpenSynapse.Windows.Devices;
 
 public sealed partial class RazerKeypadMappingRuntime
@@ -15,13 +17,37 @@ public sealed partial class RazerKeypadMappingRuntime
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             var next = _analogPressed;
+            var shiftOwners = _hyperShiftOwners;
+            for (var index = 0; index < _analogLevels.Length; index++)
+            {
+                var button = RazerKeypadInputCatalog.AnalogButton(index);
+                var level = report.Span[index + 1];
+                if ((_analogPressed & (1u << index)) != 0)
+                {
+                    if (level < _analogLevels[index] && level <= _analogHeldActuation[index].Release &&
+                        _pressed.TryGetValue(button, out var press) && press.HyperShift) shiftOwners--;
+                }
+                else if (GetAssignment(button, 0) is { FunctionId: RazerHidMappingFunctions.ModeButtonkey } shift &&
+                    level > _analogLevels[index] && level >= (shift.Actuation ?? LegacyActuation).Press)
+                    shiftOwners++;
+            }
             for (var index = 0; index < _analogLevels.Length; index++)
             {
                 var level = report.Span[index + 1];
                 var previous = _analogLevels[index];
                 var bit = 1u << index;
-                if (level > previous && level >= RazerKeypadInputCatalog.AnalogActuation) next |= bit;
-                else if (level < previous && level <= RazerKeypadInputCatalog.AnalogActuation) next &= ~bit;
+                var held = (_analogPressed & bit) != 0;
+                var button = RazerKeypadInputCatalog.AnalogButton(index);
+                var normal = GetAssignment(button, 0);
+                var actuation = held ? _analogHeldActuation[index] :
+                    (normal.FunctionId == RazerHidMappingFunctions.ModeButtonkey ? normal :
+                        GetAssignment(button, shiftOwners > 0 ? (byte)1 : (byte)0)).Actuation ?? LegacyActuation;
+                if (!held && level > previous && level >= actuation.Press)
+                {
+                    next |= bit;
+                    _analogHeldActuation[index] = actuation;
+                }
+                else if (held && level < previous && level <= actuation.Release) next &= ~bit;
                 _analogLevels[index] = level;
             }
             var released = _analogPressed & ~next;
@@ -57,6 +83,26 @@ public sealed partial class RazerKeypadMappingRuntime
                 throw;
             }
             return true;
+        }
+        finally { _gate.Release(); }
+    }
+
+    private static readonly RazerAnalogActuation LegacyActuation = new(
+        RazerKeypadInputCatalog.AnalogActuation, RazerKeypadInputCatalog.AnalogActuation);
+    private readonly RazerAnalogActuation[] _analogHeldActuation = new RazerAnalogActuation[RazerKeypadInputCatalog.AnalogKeyCount];
+
+    public async Task SetActuationAsync(byte button, byte mode, RazerAnalogActuation actuation,
+        CancellationToken cancellationToken = default)
+    {
+        if (!_useAnalogInput || !RazerKeypadInputCatalog.IsAnalogButton(button))
+            throw new NotSupportedException("This input does not have an analog actuation point.");
+        RazerAnalogActuationCatalog.Validate(ProductId, actuation);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            var assignment = GetAssignment(button, mode) with { Actuation = actuation };
+            _assignments = new(_assignments) { [(button, mode)] = assignment };
         }
         finally { _gate.Release(); }
     }

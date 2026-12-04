@@ -8,6 +8,8 @@ public sealed class ButtonMappingProfile
     public string? Group { get; set; }
     public byte? FunctionId { get; set; }
     public List<byte>? FunctionData { get; set; }
+    public ushort? AnalogActuationThreshold { get; set; }
+    public ushort? AnalogReleaseThreshold { get; set; }
     public int? OptionIndex { get; set; }
     public int? ModifierIndex { get; set; }
     public double? TurboRate { get; set; }
@@ -25,6 +27,9 @@ public sealed class ButtonMappingProfile
     {
         Group = string.IsNullOrWhiteSpace(Group) ? null : Group;
         MouseProfileSettings.ValidateRange(Mode, 0, 1, nameof(Mode));
+        if (AnalogActuationThreshold.HasValue != AnalogReleaseThreshold.HasValue ||
+            AnalogReleaseThreshold > AnalogActuationThreshold)
+            throw new InvalidDataException("Analog mappings need both a press and release threshold, with release at or below press.");
         if (FunctionData is { Count: > 5 })
         {
             throw new InvalidDataException("Function data must contain at most 5 bytes.");
@@ -62,6 +67,8 @@ public sealed class ButtonMappingProfile
             Group = Group,
             FunctionId = FunctionId,
             FunctionData = FunctionData?.ToList(),
+            AnalogActuationThreshold = AnalogActuationThreshold,
+            AnalogReleaseThreshold = AnalogReleaseThreshold,
             OptionIndex = OptionIndex,
             ModifierIndex = ModifierIndex,
             TurboRate = TurboRate,

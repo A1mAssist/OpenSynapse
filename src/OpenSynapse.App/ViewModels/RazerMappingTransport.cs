@@ -4,7 +4,10 @@ using OpenSynapse.Windows.Devices;
 namespace OpenSynapse.App.ViewModels;
 
 /// <summary>One button assignment as the shared mapping model sees it.</summary>
-public sealed record RazerMappingAssignment(byte FunctionId, IReadOnlyList<byte> Data);
+public sealed record RazerMappingAssignment(byte FunctionId, IReadOnlyList<byte> Data)
+{
+    public RazerAnalogActuation? Actuation { get; init; }
+}
 
 /// <summary>
 /// HID and BLE mapping share rows, actions and read-back rules; only the transport
@@ -13,6 +16,14 @@ public sealed record RazerMappingAssignment(byte FunctionId, IReadOnlyList<byte>
 public interface IRazerMappingTransport
 {
     bool SupportsHyperShift => true;
+
+    Task<IReadOnlyDictionary<byte, RazerAnalogActuation>> GetActuationsAsync(
+        IReadOnlyList<byte> buttons, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyDictionary<byte, RazerAnalogActuation>>(new Dictionary<byte, RazerAnalogActuation>());
+
+    Task SetActuationAsync(byte button, byte mode, RazerAnalogActuation actuation,
+        CancellationToken cancellationToken = default) =>
+        Task.FromException(new NotSupportedException("This transport has no analog actuation control."));
 
     Task<IReadOnlyList<byte>> GetButtonIdsAsync(CancellationToken cancellationToken = default);
 
@@ -78,8 +89,22 @@ public sealed class RazerHidMappingTransport(
     {
         var assignment = await service.GetButtonAssignmentAsync(
             connection, buttonId, mode, cancellationToken).ConfigureAwait(false);
-        return new(assignment.FunctionId, assignment.Data);
+        var actuation = RazerHidDeviceService.IsAnalogMappingKey(connection.Definition.ProductId, buttonId)
+            ? connection.Definition.ProductId == 0x0244
+                ? assignment.Actuation ?? new RazerAnalogActuation(16, 16)
+                : connection.Definition.ProductId is 0x0266 or 0x0282
+                    ? new RazerAnalogActuation(assignment.ThresholdL, assignment.ThresholdH) : (RazerAnalogActuation?)null
+            : null;
+        return new(assignment.FunctionId, assignment.Data) { Actuation = actuation };
     }
+
+    public Task<IReadOnlyDictionary<byte, RazerAnalogActuation>> GetActuationsAsync(
+        IReadOnlyList<byte> buttons, CancellationToken cancellationToken = default) =>
+        service.GetMappingActuationsAsync(connection, buttons, cancellationToken);
+
+    public Task SetActuationAsync(byte button, byte mode, RazerAnalogActuation actuation,
+        CancellationToken cancellationToken = default) =>
+        service.SetMappingActuationAsync(connection, button, mode, actuation, cancellationToken);
 
     public Task SetAssignmentAsync(
         byte buttonId,
@@ -207,6 +232,14 @@ public sealed class RazerViperMappingTransport(
 /// </summary>
 public sealed class RazerKeyboardMappingTransport(RazerKeyboardService service) : IRazerMappingTransport
 {
+    public Task<IReadOnlyDictionary<byte, RazerAnalogActuation>> GetActuationsAsync(
+        IReadOnlyList<byte> buttons, CancellationToken cancellationToken = default) =>
+        service.GetMappingActuationsAsync(buttons, cancellationToken);
+
+    public Task SetActuationAsync(byte button, byte mode, RazerAnalogActuation actuation,
+        CancellationToken cancellationToken = default) =>
+        service.SetMappingActuationAsync(button, mode, actuation, cancellationToken);
+
     public Task<IReadOnlyList<byte>> GetButtonIdsAsync(CancellationToken cancellationToken = default) =>
         service.GetMappingButtonIdsAsync(cancellationToken);
 

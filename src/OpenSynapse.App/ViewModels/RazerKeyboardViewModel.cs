@@ -293,7 +293,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
             localMacros: () => Onboard.LocalMacroProvider?.Invoke() ?? [],
             actionCatalog: new RazerKeyboardMappingActionCatalog(_connection.ProductId),
             mappingProfileSaver: PersistMappingProfileAsync,
-            productId: _connection.DisplayProductId,
+            productId: RazerProductAliases.Canonical(_connection.ProductId),
             deviceKind: RazerMappingDeviceKind.Keyboard,
             canWriteOnboardMacros:
                 RazerOnboardMacroDevices.Keyboards.Contains(_connection.ProductId),
@@ -336,20 +336,24 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
         device ??= new DeviceProfileSettings();
         var previous = device.Keyboard.ButtonMappings;
         device.Keyboard.ButtonMappings = RazerHidMappingActions.MergeButtonMappings(
-            previous, mappings, mappings[0].Mode ?? 0);
+            previous, mappings, mappings[0].Mode ?? 0, _connection.ProductId);
         if (created)
         {
             document.Devices[ProfileDeviceKey] = device;
         }
-        if (await _saveProfile(cancellationToken).ConfigureAwait(true))
+        var saved = false;
+        try
         {
-            return;
+            saved = await _saveProfile(cancellationToken).ConfigureAwait(true);
+            if (saved) return;
         }
-
-        device.Keyboard.ButtonMappings = previous;
-        if (created)
+        finally
         {
-            document.Devices.Remove(ProfileDeviceKey);
+            if (!saved)
+            {
+                device.Keyboard.ButtonMappings = previous;
+                if (created) document.Devices.Remove(ProfileDeviceKey);
+            }
         }
         throw new IOException("Keyboard mapping could not be saved to the profile.");
     }

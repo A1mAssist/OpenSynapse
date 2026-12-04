@@ -230,6 +230,12 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             ErrorText = string.Empty;
             await RefreshMacroContextAsync(cancellationToken).ConfigureAwait(true);
             var ids = await ReadButtonIdsAsync(mode, cancellationToken).ConfigureAwait(true);
+            IReadOnlyDictionary<byte, RazerAnalogActuation> actuations = new Dictionary<byte, RazerAnalogActuation>();
+            try { actuations = await _transport.GetActuationsAsync(ids, cancellationToken).ConfigureAwait(true); }
+            catch (Exception exception) when (IsExpected(exception))
+            {
+                _log?.Invoke($"mapping actuation read failed: {exception.Message}");
+            }
             var rows = new List<RazerHidMappingRowViewModel>(ids.Length);
             var defaults = _freeSlots.ToList();
             var unreadable = 0;
@@ -287,6 +293,8 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
 
                 if (assignment is { } readAssignment)
                 {
+                    row.ConfigureActuation(_productId, readAssignment.Actuation ??
+                        (actuations.TryGetValue(id, out var band) ? band : (RazerAnalogActuation?)null), _canWrite);
                     assignedSlot = MacroSlotOf(readAssignment.FunctionId, readAssignment.Data);
                     assignmentIsOff = readAssignment.FunctionId == RazerHidMappingFunctions.Off;
                     decoded = _catalog is RazerViperMappingActionCatalog

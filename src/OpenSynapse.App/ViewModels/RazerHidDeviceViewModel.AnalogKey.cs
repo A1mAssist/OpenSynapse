@@ -330,24 +330,14 @@ public sealed partial class RazerHidDeviceViewModel
                 var revision = _analogSelectionRevision;
                 var values = AnalogKeyValueSummary();
                 var profileId = await ResolveAnalogKeyProfileIdAsync(cancellationToken);
-                var actuation = RazerAnalogKeyProtocol.ToThreshold(draft.Actuation);
-                var release = RazerAnalogKeyProtocol.ToThreshold(
-                    Math.Max(0.1, draft.Actuation - 0.1));
                 var actuationKeys = keys
                     .Where(key => Math.Abs(key.ActuationMillimeters - draft.Actuation)
                         > AnalogKeyToleranceMillimeters)
                     .ToArray();
-                // Writes use the middleware's full batches; only the 02A7 read path
-                // is capped at five keys.
-                foreach (var batch in actuationKeys.Chunk(
-                    RazerAnalogKeyProtocol.MaxActuationPoints))
+                if (actuationKeys.Length > 0 && !await Mapping.ApplyActuationToKeysAsync(
+                    actuationKeys.Select(key => key.KeyId).ToArray(), 0, draft.Actuation, cancellationToken))
                 {
-                    await _service.SetAnalogKeyActuationPointsAsync(
-                        Connection,
-                        AnalogKeyDataType,
-                        profileId,
-                        batch.Select(key => new RazerAnalogActuationPoint(key.KeyId, release, actuation)).ToArray(),
-                        cancellationToken);
+                    throw new IOException(Mapping.ErrorText);
                 }
 
                 var sensitivity = RazerAnalogKeyProtocol.ToThreshold(

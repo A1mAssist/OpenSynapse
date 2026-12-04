@@ -80,7 +80,11 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
         try
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            _assignments = new(_assignments) { [(copy.ButtonId, copy.Mode)] = copy };
+            var previous = GetAssignment(copy.ButtonId, copy.Mode);
+            _assignments = new(_assignments)
+            {
+                [(copy.ButtonId, copy.Mode)] = copy with { Actuation = copy.Actuation ?? previous.Actuation },
+            };
         }
         finally
         {
@@ -441,6 +445,12 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(assignment.Data);
         var copy = Clone(assignment);
         _options.ValidateAssignment(copy);
+        if (copy.Actuation is { } actuation)
+        {
+            if (ProductId != 0x0244 || !RazerKeypadInputCatalog.IsAnalogButton(copy.ButtonId))
+                throw new NotSupportedException("This input does not have an analog actuation point.");
+            OpenSynapse.Core.Devices.RazerAnalogActuationCatalog.Validate(ProductId, actuation);
+        }
         return copy;
     }
 

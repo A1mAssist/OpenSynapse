@@ -5731,4 +5731,8 @@
   <data name="KeyboardMappingOnboardHint.Text" xml:space="preserve"><value>將目前設定檔已儲存的按鍵對應寫入所選內建插槽並啟用。軟體巨集和軟體快捷動作仍需 OpenSynapse 執行。</value></data>
   <data name="KeyboardMappingSaveFirst" xml:space="preserve"><value>請先在按鍵對應編輯器中儲存對應。</value></data>
   <data name="KeyboardMappingOnboardSaved" xml:space="preserve"><value>對應已寫入所選內建插槽並驗證。</value></data>
+  <data name="MappingActuationTitle" xml:space="preserve"><value>觸發行程</value></data>
+  <data name="MappingActuationCurrent" xml:space="preserve"><value>目前：{0:0.0} mm</value></data>
+  <data name="MappingActuationApply" xml:space="preserve"><value>套用至目前按鍵</value></data>
+  <data name="MappingActuationReadRequired" xml:space="preserve"><value>請先成功讀取所有類比按鍵，再套用至全部按鍵。</value></data>
 </root>

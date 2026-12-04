@@ -406,13 +406,13 @@ public sealed partial class RazerKeyboardViewModel
             {
                 var data = mapping.FunctionData?.ToArray() ?? [];
                 var current = await transport.GetAssignmentAsync(buttonId, mode, cancellationToken);
-                if (current.FunctionId == functionId && current.Data.SequenceEqual(data))
+                if (current.FunctionId != functionId || !current.Data.SequenceEqual(data))
                 {
-                    continue;
+                    await transport.SetAssignmentAsync(
+                        buttonId, mode, functionId, data, cancellationToken);
                 }
-
-                await transport.SetAssignmentAsync(
-                    buttonId, mode, functionId, data, cancellationToken);
+                if (mapping.AnalogActuationThreshold is { } press && mapping.AnalogReleaseThreshold is { } release)
+                    await transport.SetActuationAsync(buttonId, mode, new(press, release), cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {

@@ -503,14 +503,13 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                             var current = await _service.GetButtonAssignmentAsync(
                                 connection, buttonId, mode, token);
                             var data = mapping.FunctionData?.ToArray() ?? [];
-                            if (current.FunctionId == functionId && current.Data.SequenceEqual(data))
+                            if (current.FunctionId != functionId || !current.Data.SequenceEqual(data))
                             {
-                                results.Add(Applied(key));
-                                continue;
+                                await _service.SetButtonAssignmentAsync(
+                                    connection, buttonId, mode, functionId, data, token);
                             }
-
-                            await _service.SetButtonAssignmentAsync(
-                                connection, buttonId, mode, functionId, data, token);
+                            if (mapping.AnalogActuationThreshold is { } press && mapping.AnalogReleaseThreshold is { } release)
+                                await _service.SetMappingActuationAsync(connection, buttonId, mode, new(press, release), token);
                             results.Add(Applied(key));
                         }
                         catch (OperationCanceledException) when (token.IsCancellationRequested)

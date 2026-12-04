@@ -1,4 +1,5 @@
 using OpenSynapse.Core.Profiles;
+using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Protocols;
 
@@ -16,10 +17,14 @@ public sealed partial class RazerHidMappingViewModel
             {
                 var ids = await ReadButtonIdsAsync(mode, token).ConfigureAwait(true);
                 if (ids.Length == 0) throw new IOException("The device returned no mapping buttons to preserve.");
+                var actuations = await ReadOptionalActuationsAsync(ids, token).ConfigureAwait(true);
                 foreach (var id in ids)
                 {
                     var assignment = await _transport.GetAssignmentAsync(id, mode, token).ConfigureAwait(true);
-                    mappings.Add(ToProfileMapping(id, mode, assignment));
+                    mappings.Add(ToProfileMapping(id, mode, assignment with
+                    {
+                        Actuation = assignment.Actuation ?? (actuations.TryGetValue(id, out var value) ? value : (RazerAnalogActuation?)null),
+                    }));
                 }
             }
         }, cancellationToken).ConfigureAwait(true);
@@ -35,6 +40,8 @@ public sealed partial class RazerHidMappingViewModel
                 : _catalog.Decode(assignment.FunctionId, assignment.Data);
         var mapping = RazerHidMappingActions.ToProfileMapping(
             buttonId, mode, assignment.FunctionId, assignment.Data, decoded);
+        mapping.AnalogActuationThreshold = assignment.Actuation?.Press;
+        mapping.AnalogReleaseThreshold = assignment.Actuation?.Release;
         if (RazerHuntsmanV3ProKeys.UsesFirmwareKeyIds(_productId))
         {
             mapping.Extra ??= new Dictionary<string, string>(StringComparer.Ordinal);
@@ -75,6 +82,8 @@ public sealed partial class RazerHidMappingViewModel
     private async Task PersistMappingProfileAsync(CancellationToken cancellationToken, bool requireComplete = false)
     {
         var mappings = new List<ButtonMappingProfile>(Rows.Count);
+        var actuations = await ReadOptionalActuationsAsync(Rows.Select(row => row.ButtonId).ToArray(), cancellationToken)
+            .ConfigureAwait(true);
         foreach (var row in Rows)
         {
             try
@@ -88,7 +97,10 @@ public sealed partial class RazerHidMappingViewModel
                     !legacy.IsSupportedAction(assignment.FunctionId, assignment.Data))
                     throw new NotSupportedException(AppStrings.Text(
                         "RazerHidMappingUnsupportedAction"));
-                mappings.Add(ToProfileMapping(row.ButtonId, Mode, assignment));
+                mappings.Add(ToProfileMapping(row.ButtonId, Mode, assignment with
+                {
+                    Actuation = assignment.Actuation ?? (actuations.TryGetValue(row.ButtonId, out var value) ? value : row.Actuation),
+                }));
             }
             catch (Exception exception) when (IsExpected(exception))
             {
@@ -104,6 +116,18 @@ public sealed partial class RazerHidMappingViewModel
         if (mappings.Count > 0 || UsesLegacyMouseSoftwareMapping)
         {
             await _mappingProfileSaver!(mappings, cancellationToken).ConfigureAwait(true);
+        }
+    }
+
+    private async Task<IReadOnlyDictionary<byte, RazerAnalogActuation>> ReadOptionalActuationsAsync(
+        IReadOnlyList<byte> buttons, CancellationToken cancellationToken)
+    {
+        try { return await _transport.GetActuationsAsync(buttons, cancellationToken).ConfigureAwait(true); }
+        catch (Exception exception) when (IsExpected(exception))
+        {
+            // An optional analog read must not block existing mapping saves.
+            _log?.Invoke($"mapping actuation snapshot unavailable: {exception.Message}");
+            return new Dictionary<byte, RazerAnalogActuation>();
         }
     }
 }

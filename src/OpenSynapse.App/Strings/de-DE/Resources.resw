@@ -5311,4 +5311,8 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="KeyboardMappingOnboardHint.Text" xml:space="preserve"><value>Die gespeicherte Belegung des aktuellen Profils in den ausgewählten Onboard-Speicherplatz schreiben und aktivieren. Softwaremakros und Software-Kurzbefehle benötigen weiterhin OpenSynapse.</value></data>
   <data name="KeyboardMappingSaveFirst" xml:space="preserve"><value>Speichern Sie die Belegung zuerst im Tastenbelegungseditor.</value></data>
   <data name="KeyboardMappingOnboardSaved" xml:space="preserve"><value>Die Belegung wurde im ausgewählten Onboard-Speicherplatz gespeichert und überprüft.</value></data>
+  <data name="MappingActuationTitle" xml:space="preserve"><value>Auslösepunkt</value></data>
+  <data name="MappingActuationCurrent" xml:space="preserve"><value>Aktuell: {0:0.0} mm</value></data>
+  <data name="MappingActuationApply" xml:space="preserve"><value>Auf diese Taste anwenden</value></data>
+  <data name="MappingActuationReadRequired" xml:space="preserve"><value>Vor dem Anwenden auf alle Tasten müssen alle analogen Tasten erfolgreich gelesen werden.</value></data>
 </root>

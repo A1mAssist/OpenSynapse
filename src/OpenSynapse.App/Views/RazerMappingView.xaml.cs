@@ -35,6 +35,12 @@ public sealed partial class RazerMappingView : UserControl
     }
 
     private RazerHidMappingViewModel? Mapping => DataContext as RazerHidMappingViewModel;
+    private async void ApplyActuationClick(object sender, RoutedEventArgs e) =>
+        await (Mapping?.ApplyActuationAsync() ?? Task.CompletedTask);
+
+    private async void ApplyAllActuationsClick(object sender, RoutedEventArgs e) =>
+        await (Mapping?.ApplyActuationAsync(allKeys: true) ?? Task.CompletedTask);
+
     internal void ExpandEditor()
     {
         MappingBody.Visibility = Visibility.Visible;

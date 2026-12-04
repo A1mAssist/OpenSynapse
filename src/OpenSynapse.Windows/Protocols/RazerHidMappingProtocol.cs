@@ -1,4 +1,5 @@
 using OpenSynapse.Windows.Devices;
+using OpenSynapse.Core.Devices;
 
 namespace OpenSynapse.Windows.Protocols;
 
@@ -8,6 +9,7 @@ public sealed record RazerHidButtonAssignment(
     byte FunctionId,
     IReadOnlyList<byte> Data)
 {
+    public RazerAnalogActuation? Actuation { get; init; }
     /// <summary>Analog keyboards keep the actuation band that belonged to the key.</summary>
     public byte ThresholdL { get; init; }
 
