@@ -1,7 +1,17 @@
-name: SignPath test build
+name: SignPath signed build
+run-name: SignPath ${{ inputs.signing-policy }} (${{ github.ref_name }})
 
 "on":
   workflow_dispatch:
+    inputs:
+      signing-policy:
+        description: SignPath signing policy (release-signing requires an issued certificate and approval)
+        type: choice
+        required: true
+        default: test-signing
+        options:
+          - test-signing
+          - release-signing
 
 permissions:
   actions: read
@@ -16,7 +26,7 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: "true"
   SIGNPATH_ORG_ID: d2017a4e-c5e5-4095-b5e8-0378a0f86c58
   SIGNPATH_PROJECT: OpenSynapse
-  SIGNPATH_POLICY: test-signing
+  SIGNPATH_POLICY: ${{ inputs.signing-policy }}
 
 jobs:
   build-sign:
@@ -26,6 +36,16 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+
+      - name: Validate signing policy
+        shell: pwsh
+        run: |
+          if ($env:SIGNPATH_POLICY -notin @('test-signing', 'release-signing')) {
+              throw "Unsupported signing policy: $env:SIGNPATH_POLICY"
+          }
+          if ($env:SIGNPATH_POLICY -eq 'release-signing' -and $env:GITHUB_REF -ne 'refs/heads/main') {
+              throw 'Release signing must run from the main branch.'
+          }
 
       - name: Set up .NET
         uses: actions/setup-dotnet@v4
@@ -136,6 +156,12 @@ jobs:
               if ($signature.SignerCertificate.Subject -notmatch '(OpenSynapse \[OSS\]|SignPath Foundation)') {
                   throw "$file was signed by an unexpected certificate: $($signature.SignerCertificate.Subject)"
               }
+              if ($env:SIGNPATH_POLICY -eq 'release-signing' -and
+                  ($signature.Status -ne 'Valid' -or
+                   $signature.SignerCertificate.Subject -notmatch '(^|,\s*)CN=SignPath Foundation(,|$)' -or
+                   -not $signature.TimeStamperCertificate)) {
+                  throw "$file requires a trusted SignPath Foundation signature and timestamp for release signing."
+              }
           }
           Write-Host "Verified Authenticode signatures on $($expected.Count) payload files."
 
@@ -242,6 +268,12 @@ jobs:
               if ($signature.SignerCertificate.Subject -notmatch '(OpenSynapse \[OSS\]|SignPath Foundation)') {
                   throw "$name was signed by an unexpected certificate: $($signature.SignerCertificate.Subject)"
               }
+              if ($env:SIGNPATH_POLICY -eq 'release-signing' -and
+                  ($signature.Status -ne 'Valid' -or
+                   $signature.SignerCertificate.Subject -notmatch '(^|,\s*)CN=SignPath Foundation(,|$)' -or
+                   -not $signature.TimeStamperCertificate)) {
+                  throw "$name requires a trusted SignPath Foundation signature and timestamp for release signing."
+              }
               Copy-Item -LiteralPath $path -Destination (Join-Path $final $name) -Force
           }
 
@@ -273,6 +305,12 @@ jobs:
               $nupkgSignature.SignerCertificate.Subject -notmatch '(OpenSynapse \[OSS\]|SignPath Foundation)') {
               throw 'The nupkg contains an unsigned OpenSynapse.App.exe.'
           }
+          if ($env:SIGNPATH_POLICY -eq 'release-signing' -and
+              ($nupkgSignature.Status -ne 'Valid' -or
+               $nupkgSignature.SignerCertificate.Subject -notmatch '(^|,\s*)CN=SignPath Foundation(,|$)' -or
+               -not $nupkgSignature.TimeStamperCertificate)) {
+              throw 'The app inside the nupkg requires a trusted SignPath Foundation signature and timestamp for release signing.'
+          }
           Write-Host 'Verified the signed app inside the nupkg.'
 
           @"
@@ -285,7 +323,7 @@ jobs:
       - name: Upload signed package
         uses: actions/upload-artifact@v7
         with:
-          name: signed-opensynapse-${{ steps.version.outputs.version }}
+          name: signed-opensynapse-${{ steps.version.outputs.version }}-${{ env.SIGNPATH_POLICY }}
           path: artifacts/final
           if-no-files-found: error
           retention-days: 14
