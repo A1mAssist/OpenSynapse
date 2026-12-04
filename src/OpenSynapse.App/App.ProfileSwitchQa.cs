@@ -23,7 +23,7 @@ public partial class App
         var root = new StackPanel { Padding = new Thickness(24), Spacing = 12 };
         var result = new TextBlock { Text = "READY", TextWrapping = TextWrapping.Wrap };
         AutomationProperties.SetAutomationId(result, "ProfileSwitchQaResult");
-        foreach (var mode in new[] { "receiver", "empty", "direct", "edit-switch" })
+        foreach (var mode in new[] { "receiver", "empty", "direct", "edit-switch", "mapping", "mapping-rule" })
         {
             var button = new Button { Content = mode };
             AutomationProperties.SetAutomationId(button, "ProfileSwitchQa_" + mode);
@@ -42,13 +42,18 @@ public partial class App
         }
         root.Children.Add(result);
         _settingAutoApplyQaWindow = new Window { Title = "OpenSynapse Profile Switch QA", Content = root };
-        _settingAutoApplyQaWindow.AppWindow.Resize(new global::Windows.Graphics.SizeInt32(880, 500));
+        _settingAutoApplyQaWindow.AppWindow.Resize(new global::Windows.Graphics.SizeInt32(1100, 850));
         _settingAutoApplyQaWindow.Activate();
         return true;
     }
 
     private static async Task CheckProfileSwitchQaAsync(string mode)
     {
+        if (mode is "mapping" or "mapping-rule")
+        {
+            await CheckProfileMappingSwitchQaAsync(mode == "mapping-rule");
+            return;
+        }
         var transport = new ProfileSwitchQaTransport();
         var service = new RazerHidDeviceService(RazerHidDeviceCatalog.BuiltIn, transport);
         await using var main = new MainViewModel(
@@ -128,7 +133,9 @@ public partial class App
             await gate.WaitAsync();
             try
             {
-                var pending = cancelledEdit();
+                // A queued edit has its own async flow, otherwise this test re-enters the gate.
+                Task<string?> pending;
+                using (ExecutionContext.SuppressFlow()) pending = Task.Run(cancelledEdit);
                 cancellation.Cancel();
                 try { await pending; throw new InvalidOperationException("A cancelled queued edit ran."); }
                 catch (OperationCanceledException) { }
@@ -162,7 +169,7 @@ public partial class App
         {
             ProfileCatalog.Select(document, name);
             var applied = await (Task<ProfileApplyResult?>)apply.Invoke(main.Refresh,
-                [telemetry, PowerSourceKind.Battery, CancellationToken.None])!;
+                [telemetry, PowerSourceKind.Battery, CancellationToken.None, null])!;
             Require(applied is { Succeeded: true, AppliedCount: >= 3 }, "Profile replay missed the mouse or failed: " +
                 string.Join("; ", applied?.Errors ?? []));
             await main.RazerHid.RefreshSelectedStateAsync(CancellationToken.None);
@@ -195,6 +202,9 @@ public partial class App
 
     private sealed class ProfileSwitchQaTransport : IRazerFeatureTransport
     {
+        internal Dictionary<byte, (byte Function, byte[] Data)> Mappings { get; } = new()
+        { [0] = (RazerHidMappingFunctions.ButtonCode, [2]), [1] = (RazerHidMappingFunctions.KeyCode, [0, 4]) };
+        internal bool FailMappingRead;
         private byte _rate = 0x08;
         private int _idle = 60;
         private byte _threshold = 13;
@@ -219,6 +229,18 @@ public partial class App
             }
             switch (response[7], response[8])
             {
+                case (0x02, 0x84): response[9] = 1; response[10] = 2; break;
+                case (0x02, 0x0C):
+                    Mappings[response[11]] = (response[12], response.AsSpan(14, response[13]).ToArray());
+                    Writes++;
+                    break;
+                case (0x02, 0x8C):
+                    if (FailMappingRead) throw new IOException("QA mapping read unavailable");
+                    var assignment = Mappings[response[11]];
+                    response[12] = assignment.Function;
+                    response[13] = (byte)assignment.Data.Length;
+                    assignment.Data.CopyTo(response, 14);
+                    break;
                 case (0x00, 0xC0): response[10] = _rate; break;
                 case (0x00, 0x40): _rate = response[10]; Writes++; break;
                 case (0x07, 0x83): response[9] = (byte)(_idle >> 8); response[10] = (byte)_idle; break;

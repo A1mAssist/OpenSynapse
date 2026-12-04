@@ -243,7 +243,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         Profiles.ApplyMappingTransitionAsync = async (previous, change, save, token) =>
         {
             Macros.SetProfileTransitionActive(true);
-            try { await RazerHid.ApplyProfileMappingTransitionAsync(previous, change, save, token); }
+            try { await RazerHid.ApplyProfileMappingTransitionAsync(previous, Refresh!.GetMappingProfileName, change, save, token); }
             catch
             {
                 _profile = previous;

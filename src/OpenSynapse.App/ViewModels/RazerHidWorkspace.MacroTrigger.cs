@@ -105,11 +105,12 @@ public sealed partial class RazerHidWorkspace
             .ConfigureAwait(true);
     }
 
-    internal void InvalidateMappings()
+    internal void InvalidateMappings(string? instanceId = null)
     {
-        foreach (var row in Devices)
+        foreach (var device in Devices.Select(row => row.Detail).Append(SelectedDevice).OfType<RazerHidDeviceViewModel>().Distinct())
         {
-            row.Detail?.InvalidateMapping();
+            if (instanceId is null || StringComparer.OrdinalIgnoreCase.Equals(device.InstanceId, instanceId))
+                device.InvalidateMapping();
         }
     }
 

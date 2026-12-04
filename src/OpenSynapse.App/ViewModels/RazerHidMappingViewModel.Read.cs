@@ -179,6 +179,46 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         }
     }
 
+    private async Task<byte[]> ReadButtonIdsAsync(byte mode, CancellationToken cancellationToken)
+    {
+        var ids = (await _transport.GetButtonIdsAsync(cancellationToken).ConfigureAwait(true)).ToArray();
+        if (ids.Length > 0 && ids.Distinct().Count() != ids.Length)
+        {
+            _log?.Invoke(
+                $"mapping pid=0x{_productId:X4} returned duplicate key ids: " +
+                string.Join(",", ids.Select(id => id.ToString("X2", CultureInfo.InvariantCulture))));
+            ids = [];
+        }
+        if (ids.Length == 0)
+        {
+            // Razer's UI keeps these ids in the product bundle when the firmware returns no button list.
+            ids = IsLegacyMappingMouse
+                ? RazerLegacyMouseMappingProtocol.ForProduct(_productId).ButtonIds.ToArray()
+                : await _assetService.GetFallbackButtonIdsAsync(_productId, _deviceKind, cancellationToken)
+                    .ConfigureAwait(true);
+        }
+
+        // Media keys must survive incomplete firmware lists and analog-layout fallbacks.
+        if (_deviceKind == RazerMappingDeviceKind.Keyboard)
+        {
+            ids = ids.Concat(RazerKeypadKeyCatalog.ExtraButtonIds(_productId))
+                .Concat(RazerKeyboardExtraKeyCatalog.ExtraButtonIds(_productId))
+                .Distinct().Order().ToArray();
+        }
+
+        var additional = await _transport.GetAdditionalButtonIdsAsync(mode, cancellationToken)
+            .ConfigureAwait(true);
+        if (additional.Count > 0)
+        {
+            ids = ids.Concat(additional).Distinct().Order().ToArray();
+        }
+
+        _log?.Invoke(ids.Length == 0
+            ? $"mapping pid=0x{_productId:X4}: the device returned no button list"
+            : $"mapping pid=0x{_productId:X4} buttons: {string.Join(",", ids.Select(id => id.ToString("X2", CultureInfo.InvariantCulture)))}");
+        return ids.Where(id => id != 0).ToArray();
+    }
+
     private async Task ReadCoreAsync(CancellationToken cancellationToken, bool duringMappingOperation = false)
     {
         if (IsBusy && !duringMappingOperation) return;
@@ -189,42 +229,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             IsBusy = true;
             ErrorText = string.Empty;
             await RefreshMacroContextAsync(cancellationToken).ConfigureAwait(true);
-            var ids = (await _transport.GetButtonIdsAsync(cancellationToken).ConfigureAwait(true)).ToArray();
-            if (ids.Length > 0 && ids.Distinct().Count() != ids.Length)
-            {
-                _log?.Invoke(
-                    $"mapping pid=0x{_productId:X4} returned duplicate key ids: " +
-                    string.Join(",", ids.Select(id => id.ToString("X2", CultureInfo.InvariantCulture))));
-                ids = [];
-            }
-            if (ids.Length == 0)
-            {
-                // Razer's UI keeps these ids in the product bundle when the firmware returns no button list.
-                ids = IsLegacyMappingMouse
-                    ? RazerLegacyMouseMappingProtocol.ForProduct(_productId).ButtonIds.ToArray()
-                    : await _assetService.GetFallbackButtonIdsAsync(_productId, _deviceKind, cancellationToken)
-                        .ConfigureAwait(true);
-            }
-
-            // Media keys must survive incomplete firmware lists and analog-layout fallbacks.
-            if (_deviceKind == RazerMappingDeviceKind.Keyboard)
-            {
-                ids = ids.Concat(RazerKeypadKeyCatalog.ExtraButtonIds(_productId))
-                    .Concat(RazerKeyboardExtraKeyCatalog.ExtraButtonIds(_productId))
-                    .Distinct().Order().ToArray();
-            }
-
-            var additional = await _transport.GetAdditionalButtonIdsAsync(
-                    mode, cancellationToken)
-                .ConfigureAwait(true);
-            if (additional.Count > 0)
-            {
-                ids = ids.Concat(additional).Distinct().Order().ToArray();
-            }
-
-            _log?.Invoke(ids.Length == 0
-                ? $"mapping pid=0x{_productId:X4}: the device returned no button list"
-                : $"mapping pid=0x{_productId:X4} buttons: {string.Join(",", ids.Select(id => id.ToString("X2", CultureInfo.InvariantCulture)))}");
+            var ids = await ReadButtonIdsAsync(mode, cancellationToken).ConfigureAwait(true);
             var rows = new List<RazerHidMappingRowViewModel>(ids.Length);
             var defaults = _freeSlots.ToList();
             var unreadable = 0;

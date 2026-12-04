@@ -6,6 +6,44 @@ namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class RazerHidMappingViewModel
 {
+    internal async Task<IReadOnlyList<ButtonMappingProfile>> ReadProfileSnapshotAsync(
+        IReadOnlyList<byte> modes, CancellationToken cancellationToken)
+    {
+        var mappings = new List<ButtonMappingProfile>();
+        await _transport.RunInMappingModeAsync(async token =>
+        {
+            foreach (var mode in modes)
+            {
+                var ids = await ReadButtonIdsAsync(mode, token).ConfigureAwait(true);
+                if (ids.Length == 0) throw new IOException("The device returned no mapping buttons to preserve.");
+                foreach (var id in ids)
+                {
+                    var assignment = await _transport.GetAssignmentAsync(id, mode, token).ConfigureAwait(true);
+                    mappings.Add(ToProfileMapping(id, mode, assignment));
+                }
+            }
+        }, cancellationToken).ConfigureAwait(true);
+        return mappings;
+    }
+
+    private ButtonMappingProfile ToProfileMapping(byte buttonId, byte mode, RazerMappingAssignment assignment)
+    {
+        var decoded = UsesHostMappingTransaction
+            ? RazerHidMappingActions.Decode(assignment.FunctionId, assignment.Data)
+            : _catalog is RazerViperMappingActionCatalog
+                ? null
+                : _catalog.Decode(assignment.FunctionId, assignment.Data);
+        var mapping = RazerHidMappingActions.ToProfileMapping(
+            buttonId, mode, assignment.FunctionId, assignment.Data, decoded);
+        if (RazerHuntsmanV3ProKeys.UsesFirmwareKeyIds(_productId))
+        {
+            mapping.Extra ??= new Dictionary<string, string>(StringComparer.Ordinal);
+            mapping.Extra[RazerHuntsmanV3ProKeys.ProfileKeyIdMarker] =
+                RazerHuntsmanV3ProKeys.ProfileFirmwareKeyIds;
+        }
+        return mapping;
+    }
+
     private sealed record AssignmentBackup(
         RazerHidMappingRowViewModel Row,
         RazerMappingAssignment Assignment);
@@ -50,25 +88,7 @@ public sealed partial class RazerHidMappingViewModel
                     !legacy.IsSupportedAction(assignment.FunctionId, assignment.Data))
                     throw new NotSupportedException(AppStrings.Text(
                         "RazerHidMappingUnsupportedAction"));
-                var decoded = UsesHostMappingTransaction
-                    ? RazerHidMappingActions.Decode(assignment.FunctionId, assignment.Data)
-                    : _catalog is RazerViperMappingActionCatalog
-                    ? null
-                    : _catalog.Decode(assignment.FunctionId, assignment.Data);
-                var mapping = RazerHidMappingActions.ToProfileMapping(
-                    row.ButtonId,
-                    Mode,
-                    assignment.FunctionId,
-                    assignment.Data,
-                    decoded);
-                if (RazerHuntsmanV3ProKeys.UsesFirmwareKeyIds(_productId))
-                {
-                    mapping.Extra ??= new Dictionary<string, string>(StringComparer.Ordinal);
-                    mapping.Extra[RazerHuntsmanV3ProKeys.ProfileKeyIdMarker] =
-                        RazerHuntsmanV3ProKeys.ProfileFirmwareKeyIds;
-                }
-
-                mappings.Add(mapping);
+                mappings.Add(ToProfileMapping(row.ButtonId, Mode, assignment));
             }
             catch (Exception exception) when (IsExpected(exception))
             {

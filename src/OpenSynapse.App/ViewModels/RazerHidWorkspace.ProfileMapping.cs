@@ -9,7 +9,14 @@ public sealed partial class RazerHidWorkspace
     private readonly SemaphoreSlim _mouseModeSyncGate = new(1, 1);
     private volatile bool _profileMappingTransition;
 
+    internal Task<bool> CaptureMappingProfileAsync(RazerHidDeviceConnection connection,
+        string profileName, CancellationToken token) =>
+        _deviceService is null ? Task.FromResult(false) : RazerHidMappingProfileSnapshot.CaptureAsync(
+            _getProfile(), profileName, connection, _currentPowerSource(),
+            new RazerHidMappingTransport(_deviceService, connection), _saveProfileAsync, token);
+
     internal async Task ApplyProfileMappingTransitionAsync(ProfileDocument previous,
+        Func<RazerHidDeviceConnection, string> sourceProfileName,
         Func<Task> changeProfile, Func<Task> saveProfile, CancellationToken token)
     {
         if (_deviceService is null)
@@ -23,6 +30,12 @@ public sealed partial class RazerHidWorkspace
         await using var mappings = new RazerSoftwareBindingProfileTransition(_deviceService);
         try
         {
+            foreach (var device in CurrentConnections)
+            {
+                var name = sourceProfileName(device);
+                if (await CaptureMappingProfileAsync(device, name, token))
+                    previous.Profiles[name] = _getProfile().Clone().Profiles[name];
+            }
             // Drain outgoing host outputs before changing either the OBM table or its owner.
             await _privateKeyRuntime.SyncAsync([], token, PrepareMouseHostMappingAsync, StopMouseHostMappingAsync);
             if (CurrentConnections.Any(device => device.IsReady && _privateKeyRuntime.IsDriverMode(device.Definition.ProductId)))

@@ -115,10 +115,19 @@ public sealed partial class RefreshWorkspace
                     hadFailure = true;
                     continue;
                 }
+                try { await CaptureDeviceMappingProfileAsync(change.Device, token); }
+                catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
+                {
+                    switchErrors.Add(RuntimeErrors.Format(exception));
+                    hadFailure = true;
+                    _applicationSwitch.Complete(change.Device, change.ProfileName, change.RuleId, false);
+                    continue;
+                }
                 var selected = DeviceProfileSelection.For(Profile, change.ProfileName);
                 var result = await _razerHidProfileApplier.ApplyAsync(
                     selected, [device.Descriptor], _currentPowerSource(), token,
                     forceLighting: forceLighting);
+                _razerHid.InvalidateMappings(change.Device.InstanceId);
                 switchErrors.AddRange(result.Errors);
                 if (!result.Succeeded) hadFailure = true;
                 // A skipped device with a reason (an asleep wireless mouse) did not
@@ -282,12 +291,33 @@ public sealed partial class RefreshWorkspace
         try
         {
             var descriptor = row.Connection.ToDescriptor();
+            await CaptureDeviceMappingProfileAsync(new DeviceBindingKey(
+                descriptor.VendorId, descriptor.ProductId, row.Connection.InstanceId), token);
             var selected = DeviceProfileSelection.For(Profile, profileName);
             var result = await _razerHidProfileApplier.ApplyAsync(selected, [descriptor], _currentPowerSource(), token);
+            _razerHid.InvalidateMappings(row.Connection.InstanceId);
             _applicationSwitch.MarkManualOverride(new DeviceBindingKey(descriptor.VendorId, descriptor.ProductId, row.Connection.InstanceId));
             return result.Succeeded;
         }
         finally { _deviceOperationGate.Release(); }
+    }
+
+    [NotProfileScoped]
+    private async Task CaptureDeviceMappingProfileAsync(DeviceBindingKey device, CancellationToken token)
+    {
+        var connection = _razerHid.CurrentConnections.FirstOrDefault(item =>
+            StringComparer.OrdinalIgnoreCase.Equals(item.InstanceId, device.InstanceId));
+        if (connection is not null)
+            await _razerHid.CaptureMappingProfileAsync(connection, GetMappingProfileName(connection), token);
+    }
+
+    [NotProfileScoped]
+    internal string GetMappingProfileName(RazerHidDeviceConnection connection)
+    {
+        var key = $"{RazerHidDeviceDefinition.VendorId:X4}:{connection.Definition.ProductId:X4}:{connection.InstanceId.Trim()}";
+        _applicationSwitch.States.TryGetValue(key, out var state);
+        return state is { ActiveRuleId: not null, AppliedProfileName: { } name } && Profile.Profiles.ContainsKey(name)
+            ? name : Profile.ActiveProfileName;
     }
 
     [NotProfileScoped]
@@ -343,6 +373,9 @@ public sealed partial class RefreshWorkspace
             powerState,
             cancellationToken,
             preserveOnboardSelection: true);
+        foreach (var device in razerHidDevices.Where(device => razerHid.Devices.Any(result =>
+            result.DeviceId == device.Id && result.Status != ProfileDeviceApplyStatus.Skipped)))
+            _razerHid.InvalidateMappings(device.InstanceId);
         var applied = razerHid.Devices.Sum(device => device.Items.Count(item =>
             item.Status is ProfileSettingApplyStatus.Applied or ProfileSettingApplyStatus.AppliedUnverified));
         var unapplied = _profiles.SwitchNotificationPending
