@@ -7,7 +7,7 @@ namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class RazerHidMappingViewModel
 {
-    /// <summary>What a row needs when its target key is also bound to a host trigger.</summary>
+    /// <summary>What a row needs to emit a remapped target's native function.</summary>
     private sealed record HostRemapPlan(
         HostRemapOutcome Outcome,
         byte TargetButtonId,
@@ -26,7 +26,7 @@ public sealed partial class RazerHidMappingViewModel
         // RzUdd sources already inject their output directly through the mapping runtime.
         if (IsLegacyMappingMouse || _deviceKind != RazerMappingDeviceKind.Mouse ||
             row.Group != RazerHidMappingGroup.MouseButton ||
-            !RazerHidMappingActions.TryGetMouseButtonId(row.OptionIndex, out var targetButtonId))
+            row.CreateAction() is not { FunctionId: RazerHidMappingFunctions.ButtonCode, Data: [var targetButtonId] })
         {
             return new HostRemapPlan(HostRemapOutcome.FirmwareChain, 0, null, null, null);
         }
@@ -41,8 +41,14 @@ public sealed partial class RazerHidMappingViewModel
 
         var targetInput = ResolveSoftwareTrigger(targetButtonId);
         var owner = targetInput is null ? null : FindHostOwner(targetInput, LayerIndex == 1);
+        // Pending firmware assignments have no macro owner, but must not be followed either.
+        var targetRemapped = targetInput is { Kind: MacroInputKind.MouseButton, MouseButton: >= 1 and <= 5 } &&
+            Rows.Any(target => target.ButtonId == targetButtonId && target.CanApply &&
+                (target.Group != RazerHidMappingGroup.MouseButton ||
+                 target.CreateAction() is not { FunctionId: RazerHidMappingFunctions.ButtonCode, Data: [var mapped] } ||
+                 mapped != targetButtonId));
         var outcome = HostRemapPolicy.Decide(
-            row.ButtonId, targetButtonId, targetInput, owner is not null);
+            row.ButtonId, targetButtonId, targetInput, owner is not null || targetRemapped);
         return new HostRemapPlan(outcome, targetButtonId, targetInput, owner, null);
     }
 

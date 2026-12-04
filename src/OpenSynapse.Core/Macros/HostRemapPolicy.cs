@@ -1,6 +1,6 @@
 namespace OpenSynapse.Core.Macros;
 
-/// <summary>How a mapping whose target key is already owned by the host resolves.</summary>
+/// <summary>How a mapping whose target has its own assignment resolves.</summary>
 public enum HostRemapOutcome
 {
     /// <summary>Nothing changes: the firmware writes the target button id.</summary>
@@ -23,8 +23,8 @@ public static class HostRemapPolicy
 
     /// <summary>
     /// Razer Synapse resolves one level: a key mapped onto a target runs the target's
-    /// native function, never the macro the target itself is bound to. Writing the
-    /// target's button id into the firmware instead hands the press to that macro,
+    /// native function, never the action the target itself is bound to. Writing the
+    /// target's button id into the firmware can hand the press to that action,
     /// which is the nested behaviour users report.
     /// </summary>
     public static HostRemapOutcome Decide(
