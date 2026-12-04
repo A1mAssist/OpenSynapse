@@ -6,6 +6,28 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ## [Unreleased]
 
+## [1.7.6-beta3] - 2026-12-04
+
+### Added
+
+- **Per-key analog actuation**: edit the selected analog key's actuation point from the mapping diagram or input list, using the range supported by that model. Apply to one key or all analog keys, with readback, profile persistence and rollback on failure.
+- **Keyboard startup mapping policy**: optionally restore mappings once per Windows sign-in, when the keyboard first becomes ready. Refreshing, reopening OpenSynapse and automatic profile switches then preserve the live mappings; manual Apply remains available.
+- **Keyboard onboard mapping saves**: write the current profile's saved mappings to a selected onboard slot and activate it, with readback and rollback on failure. Software macros and shortcuts still require OpenSynapse to remain running.
+
+### Fixed
+
+- **Snap Tap compatibility**: select the device's single-pair or multi-pair protocol, show the actual group limit and use the active onboard profile when applying settings. Try the other read protocol only after an explicit unsupported response, and restore the previous settings if write verification fails.
+- **Software lighting stutter**: use high-resolution waits for short HID frame delays while retaining required hardware pacing, reducing avoidable pauses in effects such as Fire. Add output timing and failure diagnostics, and report runtime errors on the UI thread.
+- **Nested mouse assignments**: prevent a button remapped to an ordinary mouse click from triggering the macro assigned to that physical target button, including when both assignments are saved together.
+
+## [1.7.6-beta2] - 2026-12-04
+
+### Fixed
+
+- **Profile mapping preservation**: keep each profile's saved button assignments independent while switching profiles, and restore the editor from the selected profile instead of replacing it with another profile's live hardware state.
+- **Mouse Dock Pro reconnection**: retry incomplete dock-child discovery so paired mice can recover after the dock reconnects.
+- **Basilisk dynamic sensitivity**: hide dynamic sensitivity on Basilisk V3 35K and V3 Pro 35K variants whose product configuration does not declare support, even though shared protocol handlers are present.
+
 ## [1.7.6-beta1] - 2026-12-04
 
 ### Added
