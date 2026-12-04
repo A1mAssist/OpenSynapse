@@ -117,7 +117,8 @@ public sealed partial class RazerHidDeviceService
         CancellationToken cancellationToken = default)
     {
         var disconnected = connections.Where(connection =>
-            connection.EndpointState == RazerHidEndpointState.PairedButDisconnected).ToArray();
+            connection.EndpointState is RazerHidEndpointState.PairedButDisconnected or
+                RazerHidEndpointState.RecognizedButUnresolved).ToArray();
         if (disconnected.Length == 0) return false;
 
         foreach (var parent in connections.Where(connection => connection.IsReady &&
@@ -137,6 +138,29 @@ public sealed partial class RazerHidDeviceService
                 if (statuses.Any(status => status.Status == RazerPairingProtocol.WirelessLinkConnected &&
                         children.Contains(status.ProductId)))
                     return true;
+
+                if (parent.Definition.ProductId != MouseDockProProductId) continue;
+                foreach (var status in statuses.Where(status => status.Status == 0 && children.Contains(status.ProductId)))
+                {
+                    var definition = _catalog.Find(RazerHidDeviceDefinition.VendorId, status.ProductId);
+                    if (definition?.Category != DeviceCategory.Mouse ||
+                        !definition.Transactions.ContainsKey(LinkedBatteryProbe)) continue;
+                    try
+                    {
+                        var responseStatus = await ProbeLinkedDeviceAsync(definition, parent.DevicePath!,
+                            RazerHidMouseProtocol.GetBattery(definition), timeout.Token).ConfigureAwait(false);
+                        if (responseStatus != 0x02) continue;
+                        WriteDiagnostic(status.ProductId,
+                            "linked child answered battery while dock reports disconnected; rediscovering");
+                        return true;
+                    }
+                    catch (Exception exception) when (exception is Win32Exception or IOException or
+                        InvalidOperationException or NotSupportedException or InvalidDataException or TimeoutException or
+                        UnauthorizedAccessException)
+                    {
+                        // A paired mouse that is actually asleep still does not answer.
+                    }
+                }
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
@@ -250,9 +274,13 @@ public sealed partial class RazerHidDeviceService
         }
 
         var linkedDefinition = definition.WithDisplayName(LinkedDisplayName(definition.DisplayName));
-        // status 0 means paired but asleep or powered off. The link is gone, so probing
-        // would fail; keep the row so the pairing stays visible.
-        if (status.Status != RazerPairingProtocol.WirelessLinkConnected)
+        var connected = status.Status == RazerPairingProtocol.WirelessLinkConnected;
+        // A dock's status can lag behind its paired mouse; only a live child battery
+        // reply can override status 0. Other receivers keep their status semantics.
+        var probeDisconnectedDockMouse = status.Status == 0 && allowDockLinker &&
+            parentProductId == MouseDockProProductId && definition.Category == DeviceCategory.Mouse &&
+            definition.Transactions.ContainsKey(LinkedBatteryProbe);
+        if (!connected && !probeDisconnectedDockMouse)
         {
             return CreateConnection(
                 linkedDefinition,
@@ -263,6 +291,8 @@ public sealed partial class RazerHidDeviceService
         }
 
         var probes = BuildLinkedProbes(definition);
+        if (probeDisconnectedDockMouse)
+            probes = probes.Where(probe => probe.BuilderName == LinkedBatteryProbe).ToArray();
         if (probes.Count == 0)
         {
             return CreateConnection(
@@ -291,15 +321,9 @@ public sealed partial class RazerHidDeviceService
             {
                 try
                 {
-                    var response = await _transport.QueryPreparedForProductAsync(
-                        devicePath, productId, probe.Report, definition.DeviceWait, cancellationToken)
-                        .ConfigureAwait(false);
-                    if (!RazerFeatureReport.IsSuccessfulResponse(probe.Report, response, 2))
-                        throw new InvalidDataException("Linked child response did not match the request.");
-                    if (probe.BuilderName == LinkedBatteryProbe)
-                    {
-                        _ = RazerHidMouseProtocol.ParseBatteryPercent(response);
-                    }
+                    var responseStatus = await ProbeLinkedDeviceAsync(
+                        definition, devicePath, probe, cancellationToken).ConfigureAwait(false);
+                    if (probeDisconnectedDockMouse && responseStatus != 0x02) continue;
                     linkedPath = devicePath;
                     viaDockLinker = isDockLinker;
                     break;
@@ -322,11 +346,13 @@ public sealed partial class RazerHidDeviceService
                 linkedDefinition,
                 devicePaths.FirstOrDefault(),
                 $"{parentDeviceKey}#linked-{productId:X4}",
-                RazerHidEndpointState.RecognizedButUnresolved,
-                lastError ?? "The paired device did not answer a probe.");
+                connected ? RazerHidEndpointState.RecognizedButUnresolved : RazerHidEndpointState.PairedButDisconnected,
+                connected ? lastError ?? "The paired device did not answer a probe." : null);
         }
         WriteDiagnostic(productId,
             $"linked child resolved pid={productId:X4} path={RazerFeatureTransport.DescribeDevicePath(linkedPath)} viaDockLinker={viaDockLinker}");
+        if (!connected)
+            WriteDiagnostic(productId, "linked child answered battery while dock reports disconnected; using live endpoint");
 
         var extraCapabilities = viaDockLinker
             ? (await ProbeMiddlewareCapabilitiesAsync(
@@ -352,6 +378,21 @@ public sealed partial class RazerHidDeviceService
             RazerHidEndpointState.Resolved,
             null,
             extraCapabilities);
+    }
+
+    private async Task<byte> ProbeLinkedDeviceAsync(
+        RazerHidDeviceDefinition definition,
+        string devicePath,
+        RazerHidRequest probe,
+        CancellationToken cancellationToken)
+    {
+        var response = await _transport.QueryPreparedForProductAsync(
+            devicePath, definition.ProductId, probe.Report, definition.DeviceWait, cancellationToken).ConfigureAwait(false);
+        if (!RazerFeatureReport.IsSuccessfulResponse(probe.Report, response, 2))
+            throw new InvalidDataException("Linked child response did not match the request.");
+        if (probe.BuilderName == LinkedBatteryProbe)
+            _ = RazerHidMouseProtocol.ParseBatteryPercent(response);
+        return response[1];
     }
 
     private static IReadOnlyList<RazerHidRequest> BuildLinkedProbes(RazerHidDeviceDefinition definition)

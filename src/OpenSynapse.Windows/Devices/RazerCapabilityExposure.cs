@@ -19,8 +19,8 @@ public static class RazerCapabilityExposure
                 RazerProximitySensorProfiles.TryGet(productId, out _),
             RazerHidBackendCapability.DynamicSensitivityRead or
                 RazerHidBackendCapability.DynamicSensitivityWrite =>
-                // Pro Click Vertical ships shared commands without a product-level declaration.
-                productId is not (0x00C7 or 0x00C8) &&
+                // Pro Click Vertical and Basilisk 35K ship shared handlers, not a product-level declaration.
+                productId is not (0x00C7 or 0x00C8 or 0x00D6 or 0x00D7) &&
                 RazerHidDeviceService.SupportsDynamicSensitivity(productId),
             _ => false,
         };
