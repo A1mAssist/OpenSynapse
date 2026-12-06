@@ -11,6 +11,7 @@ public sealed class BladeAudioMuteSynchronizer : IAsyncDisposable
     private readonly IRazerFeatureSession? _session;
     private readonly IRazerFeatureTransport? _transport;
     private readonly string? _devicePath;
+    private readonly Func<BladeAudioMuteState, CancellationToken, Task>? _writeIndicator;
     private readonly Dictionary<BladeAudioMuteTarget, bool> _pending = [];
     private readonly object _sync = new();
     private readonly SemaphoreSlim _signal = new(0, 1);
@@ -34,6 +35,12 @@ public sealed class BladeAudioMuteSynchronizer : IAsyncDisposable
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
         ArgumentException.ThrowIfNullOrWhiteSpace(devicePath);
         _devicePath = devicePath;
+        _worker = Task.Run(WorkerAsync);
+    }
+
+    internal BladeAudioMuteSynchronizer(Func<BladeAudioMuteState, CancellationToken, Task> writeIndicator)
+    {
+        _writeIndicator = writeIndicator ?? throw new ArgumentNullException(nameof(writeIndicator));
         _worker = Task.Run(WorkerAsync);
     }
 
@@ -224,6 +231,13 @@ public sealed class BladeAudioMuteSynchronizer : IAsyncDisposable
         bool muted,
         CancellationToken cancellationToken)
     {
+        if (_writeIndicator is not null)
+        {
+            var state = new BladeAudioMuteState(target, muted);
+            await _writeIndicator(state, cancellationToken).ConfigureAwait(false);
+            return state;
+        }
+
         var request = BladeSynapsePolicyProtocol.CreateSetAudioMuteStatusRequest(
             target,
             muted,

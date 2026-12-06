@@ -7,24 +7,26 @@ namespace OpenSynapse.Windows.Protocols;
 /// </summary>
 public sealed class RazerKeyboardAudioMuteRuntime : IAsyncDisposable
 {
-    // The local Synapse bundles expose this method on a shared Blade module, but
-    // none of these keyboard products enables the matching function-lighting
-    // configuration. Do not send the Blade-only 0x18:0x04 command to them.
-    public static bool SupportsProductId(ushort productId) => false;
+    // 025A's product bootstrap registers the volume-dial LED overlay for both USB identities.
+    public static bool SupportsProductId(ushort productId) => productId is 0x025A or 0x025C;
 
-    private readonly IRazerFeatureTransport _transport;
-    private readonly string _devicePath;
+    private readonly Func<bool, CancellationToken, Task> _writeIndicator;
     private readonly WindowsCoreAudioMuteEventSource _source;
     private BladeAudioMuteSynchronizer? _synchronizer;
     private int _started;
     private int _disposed;
 
-    public RazerKeyboardAudioMuteRuntime(IRazerFeatureTransport transport, string devicePath)
+    internal RazerKeyboardAudioMuteRuntime(Func<bool, CancellationToken, Task> writeIndicator)
+        : this(writeIndicator, publish => new WindowsCoreAudioMuteEventSource(publish))
     {
-        _transport = transport ?? throw new ArgumentNullException(nameof(transport));
-        ArgumentException.ThrowIfNullOrWhiteSpace(devicePath);
-        _devicePath = devicePath;
-        _source = new WindowsCoreAudioMuteEventSource(Publish);
+    }
+
+    internal RazerKeyboardAudioMuteRuntime(
+        Func<bool, CancellationToken, Task> writeIndicator,
+        Func<Action<BladeAudioMuteState>, WindowsCoreAudioMuteEventSource> createSource)
+    {
+        _writeIndicator = writeIndicator ?? throw new ArgumentNullException(nameof(writeIndicator));
+        _source = createSource(Publish);
         _source.ReadFailed += NotifySynchronizationFailed;
     }
 
@@ -44,7 +46,8 @@ public sealed class RazerKeyboardAudioMuteRuntime : IAsyncDisposable
 
         try
         {
-            var synchronizer = new BladeAudioMuteSynchronizer(_transport, _devicePath);
+            var synchronizer = new BladeAudioMuteSynchronizer(
+                (state, token) => _writeIndicator(state.Muted, token));
             synchronizer.Synchronized += NotifySynchronized;
             synchronizer.SynchronizationFailed += NotifySynchronizationFailed;
             _synchronizer = synchronizer;
@@ -77,6 +80,7 @@ public sealed class RazerKeyboardAudioMuteRuntime : IAsyncDisposable
         if (synchronizer is not null)
         {
             await synchronizer.DisposeAsync().ConfigureAwait(false);
+            await _writeIndicator(false, CancellationToken.None).ConfigureAwait(false);
         }
     }
 
