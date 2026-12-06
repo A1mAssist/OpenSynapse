@@ -18,7 +18,7 @@ OpenSynapse reads connected devices first, then exposes only the controls resolv
 
 > Current release `v1.7.5` · Windows 11 x64
 
-Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+**[Code signing policy](CODE_SIGNING_POLICY.md)** — Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org). See the [Privacy policy](PRIVACY.md) for local data and network requests.
 
 See [CHANGELOG.md](CHANGELOG.md) for release history, or read it in [简体中文](CHANGELOG.zh-CN.md).
 
@@ -90,6 +90,13 @@ Profiles, logs, and device manifests live in `%LOCALAPPDATA%\A1mAssist\OpenSynap
 Exit Razer Synapse before scanning devices so both applications do not contend for the same HID endpoint. OpenSynapse reports access failures and does not terminate Synapse itself.
 
 The production certificate for [SignPath Foundation](https://signpath.org)'s open-source program is awaiting issuance. Version 1.7.5 is unsigned; Windows may show an unknown-publisher warning.
+
+### Uninstall
+
+- **MSI or per-user installation:** quit OpenSynapse from its tray menu, then open **Windows Settings → Apps → Installed apps → OpenSynapse → Uninstall**. Use the registered uninstaller rather than deleting installed files.
+- **Portable copy:** disable OpenSynapse's startup option if you enabled it, quit the application, and delete the extracted application folder.
+
+User profiles, macros, and logs remain in `%LOCALAPPDATA%\A1mAssist\OpenSynapse`. Back them up if needed; after uninstalling, delete that folder only if you want to erase the saved data. Separately installed drivers/components and exported files need separate removal. See the [Privacy policy](PRIVACY.md) for data locations and diagnostic sharing.
 
 ### Driver requirements
 

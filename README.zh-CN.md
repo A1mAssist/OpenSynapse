@@ -18,7 +18,7 @@ OpenSynapse 会先识别已经连接的设备，再按具体 USB 设备和 HID �
 
 > 当前版本 `v1.7.5` · Windows 11 x64
 
-代码签名由 [SignPath.io](https://signpath.io) 提供，证书由 [SignPath Foundation](https://signpath.org) 签发。
+**[代码签名政策（Code signing policy）](CODE_SIGNING_POLICY.md)** — 代码签名由 [SignPath.io](https://signpath.io) 免费提供，证书由 [SignPath Foundation](https://signpath.org) 签发。本机数据与联网请求说明见[隐私政策](PRIVACY.md)。
 
 完整版本记录见 [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)，英文版见 [CHANGELOG.md](CHANGELOG.md)。
 
@@ -90,6 +90,13 @@ MSI 服务以 `LocalSystem` 运行，使用 `Program Files` 内受保护的应�
 扫描设备前请先退出 Razer Synapse，避免两个程序争用同一个 HID 端点。OpenSynapse 会报告访问失败，不会自行结束雷云进程。
 
 [SignPath Foundation](https://signpath.org) 开源项目的正式证书仍待签发，1.7.5 暂未签名，Windows 可能显示未知发布者警告。
+
+### 卸载
+
+- **MSI 或当前用户安装：** 从托盘菜单退出 OpenSynapse，打开 **Windows 设置 → 应用 → 安装的应用 → OpenSynapse → 卸载**。使用已注册的卸载程序，不要直接删除安装目录。
+- **便携版：** 如果启用过 OpenSynapse 的开机启动，先关闭该选项，再退出应用并删除解压目录。
+
+用户配置、宏和日志保留在 `%LOCALAPPDATA%\A1mAssist\OpenSynapse`。如有需要请先备份；卸载后只有确定要清除保存的数据时，才删除该目录。单独安装的驱动／组件和导出的文件需要另行移除。数据位置与诊断分享说明见[隐私政策](PRIVACY.md)。
 
 ### 驱动要求
 
