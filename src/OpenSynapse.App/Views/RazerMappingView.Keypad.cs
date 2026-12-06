@@ -48,7 +48,7 @@ public sealed partial class RazerMappingView
         });
         button.SetBinding(ToolTipService.ToolTipProperty, new Binding
         {
-            Source = row, Path = new PropertyPath(nameof(RazerHidMappingRowViewModel.CurrentActionText)),
+            Source = row, Path = new PropertyPath(nameof(RazerHidMappingRowViewModel.SelectedActionText)),
         });
     }
 

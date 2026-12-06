@@ -165,8 +165,8 @@ public sealed partial class RazerMappingView
     private void NagaRowChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (sender is RazerHidMappingRowViewModel row &&
-            (string.IsNullOrEmpty(args.PropertyName) || args.PropertyName == nameof(row.CurrentActionText)))
-            NagaDiagram.UpdateDetail(row.ButtonId.ToString(CultureInfo.InvariantCulture), row.CurrentActionText);
+            (string.IsNullOrEmpty(args.PropertyName) || args.PropertyName == nameof(row.SelectedActionText)))
+            NagaDiagram.UpdateDetail(row.ButtonId.ToString(CultureInfo.InvariantCulture), row.SelectedActionText);
     }
 
     private async Task DrawNagaViewAsync()
@@ -203,7 +203,7 @@ public sealed partial class RazerMappingView
             var row = rows[key.ButtonId];
             var showLeader = geometry?.AnchorX is not null || geometry?.Outline is null;
             return new MappingDiagramHotspot(key.ButtonId.ToString(CultureInfo.InvariantCulture), showLeader ? row.ButtonName : key.Label,
-                key.X, key.Y, key.Width, key.Height, row.CurrentActionText, geometry?.Outline,
+                key.X, key.Y, key.Width, key.Height, row.SelectedActionText, geometry?.Outline,
                 geometry?.AnchorX, geometry?.AnchorY, geometry?.LabelOnLeft, geometry?.LabelOrder ?? 0, showLeader);
         }).ToArray();
         UpdateNagaSelection();

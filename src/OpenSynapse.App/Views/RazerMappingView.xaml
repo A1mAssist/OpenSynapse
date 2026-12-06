@@ -10,6 +10,8 @@
   <UserControl.Resources>
     <DataTemplate x:Key="MappingEditorTemplate">
       <StackPanel Spacing="6">
+        <TextBlock local:Localized.Uid="RazerHidMappingHelp" Foreground="{StaticResource MutedBrush}"
+                   FontSize="12" TextWrapping="Wrap" />
         <Expander IsExpanded="True" Visibility="{Binding ActuationVisibility}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                   AutomationProperties.AutomationId="MappingActuationEditor" IsEnabled="{Binding CanEditActuation}">
           <Expander.Header><TextBlock local:Localized.Uid="MappingActuationTitle" FontFamily="{StaticResource AppFontSemiBoldFamily}" /></Expander.Header>
@@ -178,7 +180,7 @@
               AutomationProperties.Name="{Binding ButtonName}">
         <StackPanel Spacing="2" HorizontalAlignment="Right">
           <TextBlock Text="{Binding ButtonName}" FontSize="13" FontWeight="SemiBold" TextAlignment="Right" TextWrapping="Wrap" />
-          <TextBlock Text="{Binding CurrentActionText}" Foreground="{StaticResource MutedBrush}" FontSize="11" TextAlignment="Right" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding SelectedActionText}" Foreground="{StaticResource MutedBrush}" FontSize="11" TextAlignment="Right" TextWrapping="Wrap" />
         </StackPanel>
       </Button>
     </DataTemplate>
@@ -195,7 +197,7 @@
               AutomationProperties.Name="{Binding ButtonName}">
         <StackPanel Spacing="2" HorizontalAlignment="Left">
           <TextBlock Text="{Binding ButtonName}" FontSize="13" FontWeight="SemiBold" TextAlignment="Left" TextWrapping="Wrap" />
-          <TextBlock Text="{Binding CurrentActionText}" Foreground="{StaticResource MutedBrush}" FontSize="11" TextAlignment="Left" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding SelectedActionText}" Foreground="{StaticResource MutedBrush}" FontSize="11" TextAlignment="Left" TextWrapping="Wrap" />
         </StackPanel>
       </Button>
     </DataTemplate>
@@ -203,7 +205,7 @@
     <DataTemplate x:Key="KeypadWidgetButtonTemplate">
       <StackPanel Spacing="1">
         <TextBlock Text="{Binding ButtonName}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-        <TextBlock Text="{Binding CurrentActionText}" FontSize="11" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+        <TextBlock Text="{Binding SelectedActionText}" FontSize="11" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" />
       </StackPanel>
     </DataTemplate>
 
@@ -315,7 +317,7 @@
               <StackPanel Spacing="2">
                 <TextBlock Text="{Binding SelectedButtonName}" AutomationProperties.AutomationId="NagaSelectedButton"
                            FontSize="17" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                <TextBlock Text="{Binding SelectedRow.CurrentActionText}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding SelectedRow.SelectedActionText}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
               </StackPanel>
               <Button local:Localized.Uid="A11yClose" Grid.Column="1" Content="✕" Click="CloseEditorClick"
                       Style="{StaticResource SecondaryButtonStyle}" VerticalAlignment="Top"
@@ -334,7 +336,7 @@
             <DataTemplate>
               <Grid ColumnDefinitions="*,*" ColumnSpacing="16" Padding="2,4">
                 <TextBlock Text="{Binding ButtonName}" TextWrapping="Wrap" />
-                <TextBlock Grid.Column="1" Text="{Binding CurrentActionText}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                <TextBlock Grid.Column="1" Text="{Binding SelectedActionText}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
               </Grid>
             </DataTemplate>
           </ListView.ItemTemplate>
@@ -522,7 +524,7 @@
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
           <StackPanel Spacing="2">
             <TextBlock Text="{Binding SelectedButtonName}" AutomationProperties.AutomationId="RazerMappingSelectedButton" FontSize="17" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
-            <TextBlock Text="{Binding SelectedRow.CurrentActionText}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding SelectedRow.SelectedActionText}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
           </StackPanel>
           <Button local:Localized.Uid="A11yClose" Grid.Column="1" Content="✕" Click="CloseEditorClick" Style="{StaticResource SecondaryButtonStyle}" VerticalAlignment="Top" />
         </Grid>
@@ -535,7 +537,7 @@
       <StackPanel Spacing="8">
         <Grid ColumnDefinitions="110,1.2*,150,1.3*,*" ColumnSpacing="10">
           <TextBlock local:Localized.Uid="RazerMappingButtonColumn" Style="{StaticResource MetricLabelStyle}" />
-          <TextBlock Grid.Column="1" local:Localized.Uid="RazerMappingCurrentColumn" Style="{StaticResource MetricLabelStyle}" />
+          <TextBlock Grid.Column="1" local:Localized.Uid="RazerMappingActionSection" Style="{StaticResource MetricLabelStyle}" />
           <TextBlock Grid.Column="2" local:Localized.Uid="RazerMappingTypeColumn" Style="{StaticResource MetricLabelStyle}" />
           <TextBlock Grid.Column="3" local:Localized.Uid="RazerMappingActionColumn" Style="{StaticResource MetricLabelStyle}" />
           <TextBlock Grid.Column="4" local:Localized.Uid="RazerMappingParameterColumn" Style="{StaticResource MetricLabelStyle}" />
@@ -546,7 +548,7 @@
               <Grid ColumnDefinitions="110,1.2*,150,1.3*,*" ColumnSpacing="10" MinHeight="40" Padding="0,4">
                 <Button Content="{Binding ButtonName}" Click="CalloutClick" VerticalAlignment="Center"
                         Style="{StaticResource SecondaryButtonStyle}" />
-                <TextBlock Grid.Column="1" Text="{Binding CurrentActionText}" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                <TextBlock Grid.Column="1" Text="{Binding SelectedActionText}" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
                 <ComboBox local:Localized.Uid="A11yTargetMappingType" Grid.Column="2" ItemsSource="{Binding GroupNames}" SelectedIndex="{Binding GroupOptionIndex, Mode=TwoWay}" HorizontalAlignment="Stretch" />
                 <ComboBox local:Localized.Uid="A11yTargetMappingAction" Grid.Column="3" ItemsSource="{Binding OptionNames}" SelectedIndex="{Binding OptionIndex, Mode=TwoWay}" Visibility="{Binding OptionVisibility}" IsEnabled="{Binding CanSelectAction}" HorizontalAlignment="Stretch" />
                 <StackPanel Grid.Column="4" Spacing="4" VerticalAlignment="Center">

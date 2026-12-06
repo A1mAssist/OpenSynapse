@@ -180,6 +180,37 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
         }
     }
 
+    public string SelectedActionText
+    {
+        get
+        {
+            if (Group == RazerHidMappingGroup.Keep) return CurrentActionText;
+            if (Group == RazerHidMappingGroup.SoftwareProfile)
+                return _softwareProfile is { } profile
+                    ? AppStrings.FormatText("RazerMappingSoftwareProfileApplied", profile)
+                    : CurrentActionText;
+            if (Group == RazerHidMappingGroup.Macro)
+            {
+                if (_optionIndex < 0 || _optionIndex >= _localMacros.Count) return CurrentActionText;
+                var name = _localMacros[_optionIndex].Name;
+                if (MacroTarget == MacroExecutionTarget.Software)
+                    return AppStrings.FormatText("RazerMappingMacroSoftwareApplied", name);
+                return (RazerHidMacroPlayback)_macroPlaybackIndex switch
+                {
+                    RazerHidMacroPlayback.Repeat =>
+                        AppStrings.FormatText("RazerMappingMacroCurrentRepeat", name, MacroRepeatCount),
+                    RazerHidMacroPlayback.Once => AppStrings.FormatText("RazerMappingMacroCurrentOnce", name),
+                    RazerHidMacroPlayback.Hold => AppStrings.FormatText("RazerMappingMacroCurrentHold", name),
+                    RazerHidMacroPlayback.Toggle => AppStrings.FormatText("RazerMappingMacroCurrentToggle", name),
+                    _ => AppStrings.FormatText("RazerMappingMacroCurrentSequence", name),
+                };
+            }
+            return CreateAction() is { } action
+                ? RazerMappingActionNames.Localize(_catalog.Describe(action.FunctionId, action.Data))
+                : CurrentActionText;
+        }
+    }
+
     public IReadOnlyList<string> OptionNames
     {
         get => _optionNames;
@@ -727,16 +758,23 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
 
     private static string FormatSlotName(byte id) => AppStrings.FormatText("RazerMappingMacroSlot", id);
 
-    private void OnPropertyChanged([CallerMemberName] string? name = null) =>
+    private void OnPropertyChanged([CallerMemberName] string? name = null)
+    {
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+        if (name is nameof(CurrentActionText) or nameof(GroupIndex) or nameof(OptionIndex) or
+            nameof(OptionNames) or nameof(ModifierIndex) or nameof(TurboRate) or nameof(ProfileId) or
+            nameof(DpiClutchX) or nameof(DpiClutchY) or nameof(MacroTargetIndex) or
+            nameof(MacroPlaybackIndex) or nameof(MacroRepeatCount))
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SelectedActionText)));
+    }
 
-    private void SetDpi(ref double field, double value)
+    private void SetDpi(ref double field, double value, [CallerMemberName] string? name = null)
     {
         var normalized = double.IsFinite(value)
             ? Math.Clamp(Math.Round(value / 50) * 50, 100, 30000)
             : field;
         if (field == normalized) return;
         field = normalized;
-        OnPropertyChanged();
+        OnPropertyChanged(name);
     }
 }
