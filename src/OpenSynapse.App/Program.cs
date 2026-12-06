@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using OpenSynapse.Core.Diagnostics;
 using OpenSynapse.Core.Storage;
 using OpenSynapse.Windows.Devices;
+using OpenSynapse.Windows.Displays;
 using OpenSynapse.Windows.Input;
 using OpenSynapse.Windows.Lifecycle;
 using OpenSynapse.Windows.Lighting;
@@ -73,6 +74,12 @@ public static class Program
 
         if (ElevatedMacroAgent.TryRun(args))
         {
+            return;
+        }
+
+        if (BladeDisplayColorHelper.TryRun(args) is int colorHelperExitCode)
+        {
+            Environment.Exit(colorHelperExitCode);
             return;
         }
 

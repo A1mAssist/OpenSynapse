@@ -5298,4 +5298,25 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="MacroElevatedInputUnavailable" xml:space="preserve"><value>Les macros dans les fenêtres administrateur sont indisponibles. Reconnectez-vous ; si le problème persiste, réparez l’installation d’OpenSynapse pour tous les utilisateurs.</value></data>
   <data name="MacroElevatedInputChecking" xml:space="preserve"><value>Vérification des macros dans les fenêtres administrateur…</value></data>
   <data name="MacroElevatedInputRepair.Content" xml:space="preserve"><value>Reconnecter</value></data>
+  <data name="BladeColorSettings.Header" xml:space="preserve"><value>Profil de couleur</value></data>
+  <data name="BladeColorDescription.Text" xml:space="preserve"><value>Change le mode couleur d’usine de l’écran interne ou un profil ICC Windows associé. La restauration de l’étalonnage conserve une sauvegarde des fichiers existants.</value></data>
+  <data name="BladeColorProfile.Header" xml:space="preserve"><value>Profil de couleur</value></data>
+  <data name="BladeColorApply.Content" xml:space="preserve"><value>Appliquer</value></data>
+  <data name="BladeColorRefresh.Content" xml:space="preserve"><value>Actualiser</value></data>
+  <data name="BladeColorInstall.Content" xml:space="preserve"><value>Installer / réparer le composant couleur</value></data>
+  <data name="BladeColorRestore.Content" xml:space="preserve"><value>Restaurer l’étalonnage d’usine</value></data>
+  <data name="BladeColorNotRead" xml:space="preserve"><value>Développez pour lire les profils de couleur.</value></data>
+  <data name="BladeColorReading" xml:space="preserve"><value>Lecture des profils de couleur…</value></data>
+  <data name="BladeColorCancelled" xml:space="preserve"><value>L’opération a été annulée.</value></data>
+  <data name="BladeColorReady" xml:space="preserve"><value>Les modes couleur d’usine sont disponibles.</value></data>
+  <data name="BladeColorIccOnly" xml:space="preserve"><value>Utilisation des profils ICC Windows de cet écran.</value></data>
+  <data name="BladeColorNoProfiles" xml:space="preserve"><value>Aucun profil ICC n’est associé à cet écran.</value></data>
+  <data name="BladeColorComponentMissing" xml:space="preserve"><value>Installez le composant Portrait pour utiliser les modes couleur d’usine.</value></data>
+  <data name="BladeColorCalibrationMissing" xml:space="preserve"><value>Les données d’étalonnage d’usine sont absentes. Restaurez-les si elles sont disponibles dans le micrologiciel.</value></data>
+  <data name="BladeColorHdrEnabled" xml:space="preserve"><value>Désactivez HDR dans Windows pour changer les profils de couleur SDR.</value></data>
+  <data name="BladeColorUnsupported" xml:space="preserve"><value>Portrait ne prend pas en charge cette dalle. Les profils ICC Windows associés restent disponibles.</value></data>
+  <data name="BladeColorNoInternalDisplay" xml:space="preserve"><value>Aucun écran interne actif n’est disponible.</value></data>
+  <data name="BladeColorFailed" xml:space="preserve"><value>Échec de l’opération couleur : {0}</value></data>
+  <data name="BladeColorEngineFailed" xml:space="preserve"><value>Impossible de lire le moteur couleur.</value></data>
+  <data name="BladeColorCurrent" xml:space="preserve"><value>Actuel : {0}</value></data>
 </root>
