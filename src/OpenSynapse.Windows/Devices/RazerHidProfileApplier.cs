@@ -1,5 +1,7 @@
 using OpenSynapse.Core.Devices;
+using OpenSynapse.Core.Macros;
 using OpenSynapse.Core.Profiles;
+using OpenSynapse.Windows.Input;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
@@ -146,7 +148,7 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
 
         if (context.Device.Category == DeviceCategory.Mouse)
         {
-            await ApplyMouseAsync(context.Profile.Viper, connection, results, cancellationToken);
+            await ApplyMouseAsync(context, connection, results, cancellationToken);
         }
         else
         {
@@ -173,11 +175,12 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
     }
 
     private async Task ApplyMouseAsync(
-        MouseProfileSettings profile,
+        DeviceProfileApplyContext context,
         RazerHidDeviceConnection connection,
         List<ProfileSettingApplyResult> results,
         CancellationToken cancellationToken)
     {
+        var profile = context.Profile.Viper;
         if (profile.DpiStages is { } stages)
         {
             var desired = new RazerHidDpiStages(
@@ -392,10 +395,31 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
             await ApplyHapticScrollAsync(connection, profile, results, cancellationToken);
         }
 
-        if (RazerLegacyMouseMappingCatalog.Find(connection.Definition.ProductId) is null &&
-            profile.ButtonMappings is { Count: > 0 } mappings)
+        if (RazerLegacyMouseMappingCatalog.Find(connection.Definition.ProductId) is null)
         {
-            await ApplyButtonMappingsAsync(connection, mappings, results, cancellationToken);
+            var mappings = profile.ButtonMappings?.ToList() ?? [];
+            var active = context.Document.Profiles[context.Document.ActiveProfileName];
+            foreach (var macro in active.Macros.Concat(active.SystemMacros).Where(macro => macro.Enabled))
+            foreach (var trigger in macro.AllTriggers.Where(trigger => trigger.Input.Kind == MacroInputKind.MouseWheel))
+            {
+                var binding = trigger.SoftwareBinding ?? (ReferenceEquals(trigger, macro.Trigger) ? macro.SoftwareBinding : null);
+                if (binding is null || string.IsNullOrWhiteSpace(binding.InstanceId) ||
+                    !StringComparer.OrdinalIgnoreCase.Equals(binding.InstanceId, connection.InstanceId) ||
+                    RazerProductAliases.Canonical(binding.ProductId) != RazerProductAliases.Canonical(connection.Definition.ProductId) ||
+                    RazerMouseMacroTriggerResolver.Resolve(connection.Definition.ProductId, binding.ButtonId,
+                        RazerNagaSideButtonResolver.SupportsDeviceScopedKeyboardInput(connection.Definition.ProductId))?.Kind != MacroInputKind.MouseWheel)
+                    continue;
+                // Older profiles saved the firmware turbo even for a once-only software shortcut.
+                mappings.RemoveAll(mapping => mapping.ButtonId == binding.ButtonId && (mapping.Mode ?? 0) == binding.Layer);
+                mappings.Add(new()
+                {
+                    ButtonId = binding.ButtonId, Mode = binding.Layer,
+                    FunctionId = RazerHidMappingFunctions.ButtonCode,
+                    FunctionData = [RazerSoftwareMacroAssignmentPolicy.SelfMappingButtonCode(trigger.Input, binding.ButtonId)],
+                });
+            }
+            if (mappings.Count > 0)
+                await ApplyButtonMappingsAsync(connection, mappings, results, cancellationToken);
         }
     }
 

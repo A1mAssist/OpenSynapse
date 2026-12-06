@@ -105,8 +105,9 @@ internal sealed class RazerSoftwareBindingProfileTransition(RazerHidDeviceServic
     {
         if (RazerSoftwareMacroAssignmentPolicy.NeedsOff(input))
             return new(binding.ButtonId, binding.Layer, RazerHidMappingFunctions.Off, []);
-        if (input.Kind == MacroInputKind.MouseButton)
-            return new(binding.ButtonId, binding.Layer, RazerHidMappingFunctions.ButtonCode, [binding.ButtonId]);
+        if (input.Kind is MacroInputKind.MouseButton or MacroInputKind.MouseWheel)
+            return new(binding.ButtonId, binding.Layer, RazerHidMappingFunctions.ButtonCode,
+                [RazerSoftwareMacroAssignmentPolicy.SelfMappingButtonCode(input, binding.ButtonId)]);
         if (input.Kind == MacroInputKind.Keyboard &&
             RazerHidMappingActions.NativeKeyboardAssignment(binding.ButtonId, binding.ProductId) is { } native)
             return new(binding.ButtonId, binding.Layer, native.FunctionId, native.Data);

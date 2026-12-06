@@ -51,6 +51,10 @@ internal sealed partial class MacroRuntime
             throw new ArgumentException("A device mapping input requires a valid button and device instance.", nameof(input));
         }
 
+        // The device runtime sends down/up for each wheel pulse; only down plays it.
+        // Ordinary wheel hooks use up-only events and still enter HandleInput directly.
+        if (input.Kind == MacroInputKind.MouseWheel && !isDown) return false;
+
         return HandleInput(new MacroInputEvent(input, isDown, Environment.TickCount64)
         {
             HyperShiftLayer = hyperShiftLayer,
