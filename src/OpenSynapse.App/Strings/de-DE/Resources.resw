@@ -5319,4 +5319,25 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="MacroElevatedInputUnavailable" xml:space="preserve"><value>Makros in Administratorfenstern sind nicht verfügbar. Erneut verbinden; falls dies fehlschlägt, die systemweite OpenSynapse-Installation reparieren.</value></data>
   <data name="MacroElevatedInputChecking" xml:space="preserve"><value>Makros in Administratorfenstern werden geprüft…</value></data>
   <data name="MacroElevatedInputRepair.Content" xml:space="preserve"><value>Erneut verbinden</value></data>
+  <data name="BladeColorSettings.Header" xml:space="preserve"><value>Farbprofil</value></data>
+  <data name="BladeColorDescription.Text" xml:space="preserve"><value>Wechselt den werkseitigen Farbmodus des internen Displays oder ein zugeordnetes Windows-ICC-Profil. Beim Wiederherstellen der Kalibrierung werden die bisherigen Dateien gesichert.</value></data>
+  <data name="BladeColorProfile.Header" xml:space="preserve"><value>Farbprofil</value></data>
+  <data name="BladeColorApply.Content" xml:space="preserve"><value>Anwenden</value></data>
+  <data name="BladeColorRefresh.Content" xml:space="preserve"><value>Aktualisieren</value></data>
+  <data name="BladeColorInstall.Content" xml:space="preserve"><value>Farbkomponente installieren / reparieren</value></data>
+  <data name="BladeColorRestore.Content" xml:space="preserve"><value>Werkskalibrierung wiederherstellen</value></data>
+  <data name="BladeColorNotRead" xml:space="preserve"><value>Zum Lesen der Farbprofile aufklappen.</value></data>
+  <data name="BladeColorReading" xml:space="preserve"><value>Farbprofile werden gelesen…</value></data>
+  <data name="BladeColorCancelled" xml:space="preserve"><value>Der Vorgang wurde abgebrochen.</value></data>
+  <data name="BladeColorReady" xml:space="preserve"><value>Werkseitige Farbmodi sind verfügbar.</value></data>
+  <data name="BladeColorIccOnly" xml:space="preserve"><value>Windows-ICC-Profile dieses Displays werden verwendet.</value></data>
+  <data name="BladeColorNoProfiles" xml:space="preserve"><value>Diesem Display sind keine ICC-Profile zugeordnet.</value></data>
+  <data name="BladeColorComponentMissing" xml:space="preserve"><value>Installieren Sie die Portrait-Farbkomponente für werkseitige Farbmodi.</value></data>
+  <data name="BladeColorCalibrationMissing" xml:space="preserve"><value>Die Werkskalibrierung fehlt. Falls in der Firmware vorhanden, kann sie wiederhergestellt werden.</value></data>
+  <data name="BladeColorHdrEnabled" xml:space="preserve"><value>Deaktivieren Sie HDR in Windows, um SDR-Farbprofile zu wechseln.</value></data>
+  <data name="BladeColorUnsupported" xml:space="preserve"><value>Portrait unterstützt dieses Panel nicht. Zugeordnete Windows-ICC-Profile bleiben verfügbar.</value></data>
+  <data name="BladeColorNoInternalDisplay" xml:space="preserve"><value>Kein aktives internes Display verfügbar.</value></data>
+  <data name="BladeColorFailed" xml:space="preserve"><value>Farbvorgang fehlgeschlagen: {0}</value></data>
+  <data name="BladeColorEngineFailed" xml:space="preserve"><value>Die Farbengine konnte nicht gelesen werden.</value></data>
+  <data name="BladeColorCurrent" xml:space="preserve"><value>Aktuell: {0}</value></data>
 </root>

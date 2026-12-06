@@ -60,6 +60,9 @@ public partial class App
                 case "mouse":
                     preview = DevicesPage.CreateGroupedMousePreview();
                     break;
+                case "blade-color":
+                    preview = DevicesPage.CreateDisplayColorPreview(model);
+                    break;
                 case "macros":
                     preview = new MacrosPage { DataContext = model };
                     preview.Loaded += (_, _) => DisablePreviewButtons(preview, "MacroNewButton");

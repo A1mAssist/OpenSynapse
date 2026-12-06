@@ -5739,4 +5739,25 @@
   <data name="MacroElevatedInputUnavailable" xml:space="preserve"><value>系統管理員視窗巨集無法使用。請重新連線；若仍失敗，請修復 OpenSynapse 全機安裝。</value></data>
   <data name="MacroElevatedInputChecking" xml:space="preserve"><value>正在檢查系統管理員視窗巨集…</value></data>
   <data name="MacroElevatedInputRepair.Content" xml:space="preserve"><value>重新連線</value></data>
+  <data name="BladeColorSettings.Header" xml:space="preserve"><value>色彩設定</value></data>
+  <data name="BladeColorDescription.Text" xml:space="preserve"><value>切換內建螢幕的原廠色彩模式或已關聯的 Windows ICC 設定。還原校準時會備份原有檔案。</value></data>
+  <data name="BladeColorProfile.Header" xml:space="preserve"><value>色彩設定</value></data>
+  <data name="BladeColorApply.Content" xml:space="preserve"><value>套用</value></data>
+  <data name="BladeColorRefresh.Content" xml:space="preserve"><value>重新整理</value></data>
+  <data name="BladeColorInstall.Content" xml:space="preserve"><value>安裝 / 修復色彩元件</value></data>
+  <data name="BladeColorRestore.Content" xml:space="preserve"><value>還原原機校準</value></data>
+  <data name="BladeColorNotRead" xml:space="preserve"><value>展開後讀取色彩設定。</value></data>
+  <data name="BladeColorReading" xml:space="preserve"><value>正在讀取色彩設定…</value></data>
+  <data name="BladeColorCancelled" xml:space="preserve"><value>操作已取消。</value></data>
+  <data name="BladeColorReady" xml:space="preserve"><value>原廠色彩模式可用。</value></data>
+  <data name="BladeColorIccOnly" xml:space="preserve"><value>使用此內建螢幕的 Windows ICC 設定。</value></data>
+  <data name="BladeColorNoProfiles" xml:space="preserve"><value>此內建螢幕沒有已關聯的 ICC 設定。</value></data>
+  <data name="BladeColorComponentMissing" xml:space="preserve"><value>安裝 Portrait 色彩元件後即可使用原廠色彩模式。</value></data>
+  <data name="BladeColorCalibrationMissing" xml:space="preserve"><value>缺少原機校準資料；韌體中有備份時可還原。</value></data>
+  <data name="BladeColorHdrEnabled" xml:space="preserve"><value>請先在 Windows 中關閉 HDR，再切換 SDR 色彩設定。</value></data>
+  <data name="BladeColorUnsupported" xml:space="preserve"><value>Portrait 不支援此面板；仍可使用已關聯的 Windows ICC 設定。</value></data>
+  <data name="BladeColorNoInternalDisplay" xml:space="preserve"><value>目前沒有可用的內建螢幕。</value></data>
+  <data name="BladeColorFailed" xml:space="preserve"><value>色彩操作失敗：{0}</value></data>
+  <data name="BladeColorEngineFailed" xml:space="preserve"><value>無法讀取色彩引擎。</value></data>
+  <data name="BladeColorCurrent" xml:space="preserve"><value>目前：{0}</value></data>
 </root>

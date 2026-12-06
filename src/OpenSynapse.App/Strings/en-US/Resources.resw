@@ -6262,4 +6262,25 @@
   <data name="MacroElevatedInputUnavailable" xml:space="preserve"><value>Macros in administrator windows are unavailable. Reconnect; if it still fails, repair the machine-wide OpenSynapse installation.</value></data>
   <data name="MacroElevatedInputChecking" xml:space="preserve"><value>Checking macros in administrator windows…</value></data>
   <data name="MacroElevatedInputRepair.Content" xml:space="preserve"><value>Reconnect</value></data>
+  <data name="BladeColorSettings.Header" xml:space="preserve"><value>Color profile</value></data>
+  <data name="BladeColorDescription.Text" xml:space="preserve"><value>Switch the internal panel’s factory color mode or an associated Windows ICC profile. Restoring calibration keeps a backup of the original files.</value></data>
+  <data name="BladeColorProfile.Header" xml:space="preserve"><value>Color profile</value></data>
+  <data name="BladeColorApply.Content" xml:space="preserve"><value>Apply</value></data>
+  <data name="BladeColorRefresh.Content" xml:space="preserve"><value>Refresh</value></data>
+  <data name="BladeColorInstall.Content" xml:space="preserve"><value>Install / repair color component</value></data>
+  <data name="BladeColorRestore.Content" xml:space="preserve"><value>Restore factory calibration</value></data>
+  <data name="BladeColorNotRead" xml:space="preserve"><value>Expand to read color profiles.</value></data>
+  <data name="BladeColorReading" xml:space="preserve"><value>Reading color profiles…</value></data>
+  <data name="BladeColorCancelled" xml:space="preserve"><value>The operation was cancelled.</value></data>
+  <data name="BladeColorReady" xml:space="preserve"><value>Factory color modes are available.</value></data>
+  <data name="BladeColorIccOnly" xml:space="preserve"><value>Using Windows ICC profiles for this panel.</value></data>
+  <data name="BladeColorNoProfiles" xml:space="preserve"><value>No ICC profiles are associated with this panel.</value></data>
+  <data name="BladeColorComponentMissing" xml:space="preserve"><value>Install the Portrait color component to use factory color modes.</value></data>
+  <data name="BladeColorCalibrationMissing" xml:space="preserve"><value>Factory calibration data is missing. Restore it from this machine’s firmware when available.</value></data>
+  <data name="BladeColorHdrEnabled" xml:space="preserve"><value>Turn off HDR in Windows to switch SDR color profiles.</value></data>
+  <data name="BladeColorUnsupported" xml:space="preserve"><value>Portrait does not support this panel. Associated Windows ICC profiles remain available.</value></data>
+  <data name="BladeColorNoInternalDisplay" xml:space="preserve"><value>No active internal panel is available.</value></data>
+  <data name="BladeColorFailed" xml:space="preserve"><value>Color operation failed: {0}</value></data>
+  <data name="BladeColorEngineFailed" xml:space="preserve"><value>The color engine could not be read.</value></data>
+  <data name="BladeColorCurrent" xml:space="preserve"><value>Current: {0}</value></data>
 </root>

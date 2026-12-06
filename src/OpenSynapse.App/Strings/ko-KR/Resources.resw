@@ -5298,4 +5298,25 @@
   <data name="MacroElevatedInputUnavailable" xml:space="preserve"><value>관리자 창 매크로를 사용할 수 없습니다. 다시 연결해도 실패하면 모든 사용자용 OpenSynapse 설치를 복구하세요.</value></data>
   <data name="MacroElevatedInputChecking" xml:space="preserve"><value>관리자 창 매크로 확인 중…</value></data>
   <data name="MacroElevatedInputRepair.Content" xml:space="preserve"><value>다시 연결</value></data>
+  <data name="BladeColorSettings.Header" xml:space="preserve"><value>색상 프로필</value></data>
+  <data name="BladeColorDescription.Text" xml:space="preserve"><value>내장 화면의 공장 색상 모드 또는 연결된 Windows ICC 프로필을 전환합니다. 보정 복원 시 기존 파일을 백업합니다.</value></data>
+  <data name="BladeColorProfile.Header" xml:space="preserve"><value>색상 프로필</value></data>
+  <data name="BladeColorApply.Content" xml:space="preserve"><value>적용</value></data>
+  <data name="BladeColorRefresh.Content" xml:space="preserve"><value>새로 고침</value></data>
+  <data name="BladeColorInstall.Content" xml:space="preserve"><value>색상 구성 요소 설치 / 복구</value></data>
+  <data name="BladeColorRestore.Content" xml:space="preserve"><value>공장 보정 복원</value></data>
+  <data name="BladeColorNotRead" xml:space="preserve"><value>펼치면 색상 프로필을 읽습니다.</value></data>
+  <data name="BladeColorReading" xml:space="preserve"><value>색상 프로필 읽는 중…</value></data>
+  <data name="BladeColorCancelled" xml:space="preserve"><value>작업이 취소되었습니다.</value></data>
+  <data name="BladeColorReady" xml:space="preserve"><value>공장 색상 모드를 사용할 수 있습니다.</value></data>
+  <data name="BladeColorIccOnly" xml:space="preserve"><value>이 화면의 Windows ICC 프로필을 사용합니다.</value></data>
+  <data name="BladeColorNoProfiles" xml:space="preserve"><value>이 화면에 연결된 ICC 프로필이 없습니다.</value></data>
+  <data name="BladeColorComponentMissing" xml:space="preserve"><value>공장 색상 모드를 사용하려면 Portrait 구성 요소를 설치하세요.</value></data>
+  <data name="BladeColorCalibrationMissing" xml:space="preserve"><value>공장 보정 데이터가 없습니다. 펌웨어에 저장되어 있으면 복원할 수 있습니다.</value></data>
+  <data name="BladeColorHdrEnabled" xml:space="preserve"><value>SDR 색상 프로필을 전환하려면 Windows에서 HDR을 끄세요.</value></data>
+  <data name="BladeColorUnsupported" xml:space="preserve"><value>Portrait는 이 패널을 지원하지 않습니다. 연결된 Windows ICC 프로필은 사용할 수 있습니다.</value></data>
+  <data name="BladeColorNoInternalDisplay" xml:space="preserve"><value>사용 가능한 내장 화면이 없습니다.</value></data>
+  <data name="BladeColorFailed" xml:space="preserve"><value>색상 작업 실패: {0}</value></data>
+  <data name="BladeColorEngineFailed" xml:space="preserve"><value>색상 엔진을 읽을 수 없습니다.</value></data>
+  <data name="BladeColorCurrent" xml:space="preserve"><value>현재: {0}</value></data>
 </root>
