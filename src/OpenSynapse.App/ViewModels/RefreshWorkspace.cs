@@ -70,6 +70,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
     private Action _rulesChanged;
     private PowerSourceKind? _lastPowerState;
     private RazerDeviceTelemetry? _lastTelemetry;
+    private readonly DeviceQueryStatus _deviceQueryStatus = new();
     private string _deviceFingerprint = string.Empty;
     private string _lastRefreshText = AppStrings.Text("Text_E19E170A");
     private string? _lastObservedForegroundExecutablePath;
@@ -352,6 +353,8 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
             return;
         }
 
+        var fullRead = DiagnosticsRebuildEnabled || _deviceQueryStatus.ShouldRetryFullRead(Environment.TickCount64);
+        var readingTelemetry = false;
         try
         {
             _display.ClearTransientDisplayError();
@@ -365,22 +368,30 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
             {
                 return;
             }
-            if (DiagnosticsRebuildEnabled)
+            if (fullRead)
             {
                 // The diagnostics page lists every capability, and this tick is the only
                 // thing that refreshes it: a scan that came back empty used to freeze the
                 // card until the user pressed 重新检查.
+                _deviceQueryStatus.FullReadStarted(Environment.TickCount64);
+                readingTelemetry = true;
                 var telemetry = RazerDeviceTelemetryMerge.KeepLastViperValues(
                     await _deviceTelemetryReader.ReadAsync(PeripheralDescriptors, cancellationToken),
                     _lastTelemetry);
                 _lastTelemetry = telemetry;
+                _deviceQueryStatus.TelemetryReadCompleted(telemetry.Errors, fullRead: true);
+                readingTelemetry = false;
                 _applyDeviceTelemetry(telemetry);
             }
             else
             {
+                readingTelemetry = true;
                 var live = await _deviceTelemetryReader.ReadLiveAsync(PeripheralDescriptors, cancellationToken);
+                _deviceQueryStatus.TelemetryReadCompleted(live.Errors, fullRead: false);
+                readingTelemetry = false;
                 _blade.ApplyLiveTelemetry(live);
             }
+            UpdateDeviceQueryError();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -388,6 +399,11 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         }
         catch (Exception exception) when (IsExpectedRuntimeException(exception))
         {
+            if (readingTelemetry)
+            {
+                _deviceQueryStatus.TelemetryReadCompleted([RuntimeErrors.Format(exception)], fullRead);
+                UpdateDeviceQueryError();
+            }
             LogReadoutFailure(exception);
         }
         finally
@@ -399,16 +415,18 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
     private async Task RefreshDevicesCoreAsync(
         DeviceSnapshot? knownSnapshot,
         CancellationToken cancellationToken,
-        bool applyDisplayProfile = false)
+        bool applyDisplayProfile = false,
+        bool discoveryPerformed = true)
     {
         if (!await TryEnterOperationAsync(cancellationToken))
         {
             return;
         }
-        _setDeviceQueryError(string.Empty);
         _setDeviceOperationError(string.Empty);
         var powerState = _lastPowerState ?? _currentPowerSource();
+        var discoveryCompleted = false;
         var telemetryApplied = false;
+        var readingTelemetry = false;
         _startupDeviceDiscoveryPending = true;
         try
         {
@@ -420,6 +438,9 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
                 return;
             }
             var snapshot = knownSnapshot ?? await _discovery.DiscoverAsync(cancellationToken);
+            discoveryCompleted = true;
+            if (discoveryPerformed) _deviceQueryStatus.DiscoveryCompleted(snapshot.ErrorMessage);
+            else snapshot = snapshot with { ErrorMessage = _deviceQueryStatus.DiscoveryError };
             // WindowsHidDiscovery reports a soft failure as an empty snapshot plus an
             // error instead of throwing. Keep the last known devices so a transient
             // enumeration failure cannot blank the Blade page.
@@ -462,10 +483,14 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
                 _blade.SetSerial(await _readSerialAsync(blade, cancellationToken));
             }
 
+            _deviceQueryStatus.FullReadStarted(Environment.TickCount64);
+            readingTelemetry = true;
             var telemetry = RazerDeviceTelemetryMerge.KeepLastViperValues(
                 await _deviceTelemetryReader.ReadAsync(PeripheralDescriptors, cancellationToken),
                 _lastTelemetry);
             _lastTelemetry = telemetry;
+            _deviceQueryStatus.TelemetryReadCompleted(telemetry.Errors, fullRead: true);
+            readingTelemetry = false;
             _applyDeviceTelemetry(telemetry);
             telemetryApplied = true;
             // A sleeping wireless mouse can hold endpoint probing for seconds. Read the
@@ -560,46 +585,38 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
             var lightingError = _liteMode || bladeRuleTargeted
                 ? null
                 : await _lighting.ApplyLoadedProfileAsync(blade, powerState, cancellationToken);
-            if (profileApply is { AppliedCount: > 0 } || fanApply.Changed)
-            {
-                telemetry = await _deviceTelemetryReader.ReadAsync(PeripheralDescriptors, cancellationToken);
-                _lastTelemetry = telemetry;
-                _applyDeviceTelemetry(telemetry);
-            }
-            var profileOperationErrors = profileApply?.Errors.ToArray() ?? [];
-            var profileOperationError = profileOperationErrors.Length == 0
-                ? string.Empty
-                : AppStrings.FormatText("ProfileApplyError",
-                    string.Join("; ", profileOperationErrors));
-            _setDeviceOperationError(string.Join(
-                Environment.NewLine,
-                new[]
-                {
-                    profileOperationError,
-                    viperMappingError,
-                }.Where(error => !string.IsNullOrWhiteSpace(error))));
-            _refreshDeviceSelector();
-            PopulateDeviceRows(snapshot.Devices, telemetry);
-
-            var errors = telemetry.Errors.ToList();
-            errors.AddRange(profileOutputErrors);
+            var operationErrors = profileOutputErrors.ToList();
             if (profileApply is { Errors.Count: > 0 })
             {
-                errors.AddRange(profileApply.Errors
+                operationErrors.AddRange(profileApply.Errors
                     .Select(error => AppStrings.FormatText("ProfileApplyError", error)));
             }
             if (!string.IsNullOrWhiteSpace(lightingError))
             {
-                errors.Add(AppStrings.FormatText("LightingError", lightingError));
+                operationErrors.Add(AppStrings.FormatText("LightingError", lightingError));
             }
             if (!string.IsNullOrWhiteSpace(fanApply.Error))
             {
-                errors.Add(AppStrings.FormatText("FanControlError", fanApply.Error));
+                operationErrors.Add(AppStrings.FormatText("FanControlError", fanApply.Error));
             }
             if (!string.IsNullOrWhiteSpace(viperMappingError))
             {
-                errors.Add(viperMappingError);
+                operationErrors.Add(viperMappingError);
             }
+            _setDeviceOperationError(string.Join(Environment.NewLine, operationErrors));
+            if (profileApply is { AppliedCount: > 0 } || fanApply.Changed)
+            {
+                _deviceQueryStatus.FullReadStarted(Environment.TickCount64);
+                readingTelemetry = true;
+                telemetry = await _deviceTelemetryReader.ReadAsync(PeripheralDescriptors, cancellationToken);
+                _lastTelemetry = telemetry;
+                _deviceQueryStatus.TelemetryReadCompleted(telemetry.Errors, fullRead: true);
+                readingTelemetry = false;
+                _applyDeviceTelemetry(telemetry);
+            }
+            _refreshDeviceSelector();
+            PopulateDeviceRows(snapshot.Devices, telemetry);
+            var errors = telemetry.Errors.Concat(operationErrors).ToList();
             if (!string.IsNullOrWhiteSpace(snapshot.ErrorMessage))
             {
                 errors.Insert(0, snapshot.ErrorMessage);
@@ -617,14 +634,10 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
             {
                 _rebuildDiagnostics(snapshot, telemetry, errors);
             }
-            var totalErrorCount = errors.Count + razerHidErrorCount + _accessoryErrorCount();
             if (razerHidErrorCount + _accessoryErrorCount() > 0)
                 errors.Add(AppStrings.FormatText("ProfileApplyDeviceIssues", razerHidErrorCount, _accessoryErrorCount()));
             _profiles.ApplicationFinished(errors, ActiveDescriptors.Count > 0 || _razerHid.CurrentConnections.Count > 0);
-            _setDeviceQueryError(totalErrorCount == 0
-                ? string.Empty
-                : AppStrings.FormatText("HardwareQueryFailureCount",
-                    totalErrorCount));
+            UpdateDeviceQueryError();
             LastRefreshText = AppStrings.FormatText("DeviceScanTime",
                 snapshot.CapturedAt.ToLocalTime());
             _notifyPropertyChanged(nameof(MainViewModel.EmptyStateText));
@@ -687,7 +700,11 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
             }
             _lastPowerState = powerState;
             _notifyPropertyChanged(nameof(MainViewModel.ActivePowerSourceText));
-            _setDeviceQueryError(error);
+            if (!discoveryCompleted) _deviceQueryStatus.DiscoveryCompleted(error);
+            else if (!telemetryApplied || readingTelemetry)
+                _deviceQueryStatus.TelemetryReadCompleted([error], fullRead: true);
+            else _setDeviceOperationError(error);
+            UpdateDeviceQueryError();
             LastRefreshText = AppStrings.Text("Text_F9E7EDEF");
             _notifyPropertyChanged(nameof(MainViewModel.EmptyStateText));
             _notifyPropertyChanged(nameof(MainViewModel.EmptyStateVisibility));
@@ -701,6 +718,19 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
 
     private DeviceOperationGate.TryAwaiter TryEnterOperationAsync(CancellationToken cancellationToken) =>
         _deviceOperationGate.TryEnterAsync(cancellationToken);
+
+    private void UpdateDeviceQueryError()
+    {
+        var queryCount = _deviceQueryStatus.FailureCount;
+        var hidCount = _razerHid.ErrorCount;
+        var accessoryCount = _accessoryErrorCount();
+        _setDeviceQueryError(string.Join(Environment.NewLine, new[]
+        {
+            queryCount == 0 ? null : AppStrings.FormatText("HardwareQueryFailureCount", queryCount),
+            hidCount + accessoryCount == 0 ? null :
+                AppStrings.FormatText("ProfileApplyDeviceIssues", hidCount, accessoryCount),
+        }.Where(error => !string.IsNullOrWhiteSpace(error))));
+    }
     private void RefreshDeviceRowsIfStale(RazerDeviceTelemetry telemetry)
     {
         var descriptors = PeripheralDescriptors;

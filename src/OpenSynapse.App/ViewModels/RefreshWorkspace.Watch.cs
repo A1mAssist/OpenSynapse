@@ -125,7 +125,8 @@ public sealed partial class RefreshWorkspace
                 await RefreshDevicesCoreAsync(
                     snapshot,
                     cancellationToken,
-                    applyDisplayProfile: powerChanged || profileChanged || displayProfileRequested);
+                    applyDisplayProfile: powerChanged || profileChanged || displayProfileRequested,
+                    discoveryPerformed: refreshRequested);
             }
             else
             {
