@@ -108,6 +108,9 @@ public static partial class RazerHidMappingActions
         ("KP 7", 95), ("KP 8", 96), ("KP 9", 97), ("KP 0", 98), ("KP .", 99),
         ("Left Ctrl", 224), ("Left Shift", 225), ("Left Alt", 226), ("Left Win", 227),
         ("Right Ctrl", 228), ("Right Shift", 229), ("Right Alt", 230), ("Right Win", 231),
+        // Append output keys: saved profiles also retain the existing option indices.
+        ("F13", 104), ("F14", 105), ("F15", 106), ("F16", 107), ("F17", 108), ("F18", 109),
+        ("F19", 110), ("F20", 111), ("F21", 112), ("F22", 113), ("F23", 114), ("F24", 115),
     ];
 
     private static readonly (string Name, byte Code)[] DpiActions =
