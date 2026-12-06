@@ -6,6 +6,26 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ## [Unreleased]
 
+## [1.7.6-beta5] - 2026-12-07
+
+### Added
+
+- **Blade display color**: select supported factory SDR color modes and installed ICC profiles, and recover factory calibration using this computer's own calibration data. Show component installation and recovery errors, and respect HDR restrictions.
+
+### Fixed
+
+- **Macro playback**: recover the elevated input agent for administrator windows, retain the current playback session's final key releases when its own action changes foreground, and report the actual stop or input failure. Hold-to-play still stops when its target loses focus.
+- **Input and lighting overhead**: install low-level hooks only while needed, reuse Raw Input buffers and subscriber snapshots, avoid blocking pointer recovery, and bound capture draining and pending lighting frames.
+- **Naga profile switching**: select and read back the incoming profile's saved onboard slot before replaying its mappings. Roll back slot changes and assignments in reverse order after a failure.
+- **Wheel shortcuts**: apply one input pulse per wheel action, remove stale firmware turbo assignments from saved software bindings, and avoid playing a device wheel binding again on release.
+- **Blade GPU transitions**: enable and verify the discrete GPU before changing the display MUX, retain restart-required state until a new Windows boot, and avoid disabling the GPU when the display route is temporarily unknown after wake.
+- **Blade 15 Advanced (2018)**: correct the supported fan target range and lighting dialect, probe live fan RPM only when firmware supports it, and preserve the matching Universal driver files during Fn driver repair.
+- **BlackShark V2 HyperSpeed EQ**: select and verify the correct EQ group and enabled state before writing, serialize device transactions, retry transient read failures and restore the previous settings on failure. Keep edited curves visible through background refreshes.
+- **BlackShark V2 Pro THX**: repair the matching installed component, refresh its audio endpoint and service, and require a fresh native read before reporting THX as ready.
+- **Mapping editor**: preview unsaved assignments on the selected key, support F13–F24 outputs, and keep the full keyboard input list available when saved mappings are incomplete.
+- **Device query warnings**: refresh query failures independently from profile-application errors and retry failed full reads in the background, so recovered devices no longer retain stale warnings.
+- **Keyboard indicators and device reads**: use the BlackWidow speaker-mute overlay and isolate optional haptic-scroll and wireless reads so a failed optional query does not hide otherwise usable controls.
+
 ## [1.7.6-beta3] - 2026-12-04
 
 ### Added

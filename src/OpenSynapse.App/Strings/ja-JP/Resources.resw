@@ -5322,21 +5322,26 @@
   <data name="MacroElevatedInputRepair.Content" xml:space="preserve"><value>再接続</value></data>
   <data name="RazerHeadsetThxInitializationFailed" xml:space="preserve"><value>THX オーディオを初期化できませんでした。インストールボタンでこのモデルの THX ドライバーとプリセットコンポーネントを修復し、Windows を再起動してください。</value></data>
   <data name="RazerHeadsetThxEndpointRefreshFailed" xml:space="preserve"><value>Windows がヘッドセットのオーディオエンドポイントを更新できませんでした。ヘッドセットを接続し直すか、Windows を再起動してから再試行してください。</value></data>
-  <data name="DisplayColorTitle.Text" xml:space="preserve"><value>色プロファイル（SDR）</value></data>
-  <data name="DisplayColorProfileLabel.Text" xml:space="preserve"><value>このPCのICC/ICMプロファイル</value></data>
-  <data name="DisplayColorApply.Content" xml:space="preserve"><value>適用</value></data>
-  <data name="DisplayColorRefresh.Content" xml:space="preserve"><value>更新</value></data>
   <data name="DisplayColorManage.Content" xml:space="preserve"><value>Windowsの色の管理</value></data>
-  <data name="DisplayColorRestoreFactory.Content" xml:space="preserve"><value>工場出荷時プロファイルを復元</value></data>
-  <data name="DisplayColorProfilesNotRead" xml:space="preserve"><value>更新して、この内蔵ディスプレイのローカル色プロファイルを読み取ります。</value></data>
-  <data name="DisplayColorFactoryRecoveryGuidance" xml:space="preserve"><value>工場出荷時プロファイルを復元すると、このPCの元の色設定を取り戻せます。</value></data>
-  <data name="DisplayColorFactoryFilesPresent" xml:space="preserve"><value>このPCのPortraitデータが見つかりました。復元ではローカルの純正コンポーネントでプロファイルを読み込み、現在の既定設定を維持します。</value></data>
-  <data name="DisplayColorFactoryFilesMissing" xml:space="preserve"><value>復元では、このPCのファームウェアから不足している元の校正データの取得を試みます。取得できない場合はRazerサポートにお問い合わせください。</value></data>
-  <data name="DisplayColorProfilesMissing" xml:space="preserve"><value>有効なローカルディスプレイ用ICC/ICMが見つかりません。このPCの工場出荷時プロファイルを復元してから更新してください。</value></data>
-  <data name="DisplayColorCurrentProfile" xml:space="preserve"><value>現在のWindows SDR既定：{0}</value></data>
-  <data name="DisplayColorWindowsDefault" xml:space="preserve"><value>Windowsの既定プロファイル</value></data>
-  <data name="DisplayColorProfileAssociated" xml:space="preserve"><value>{0}を、この内蔵ディスプレイのWindows SDR既定プロファイルに設定しました。</value></data>
-  <data name="DisplayColorNoInternalPanel" xml:space="preserve"><value>使用可能な内蔵ディスプレイがありません。内蔵ディスプレイを有効にしてから更新してください。</value></data>
-  <data name="DisplayColorOperationFailed" xml:space="preserve"><value>色プロファイルの操作が完了しませんでした：{0}</value></data>
-  <data name="DisplayColorFactoryRestored" xml:space="preserve"><value>工場出荷時プロファイルを復元しました。現在のWindows SDR既定：{0}。</value></data>
+  <data name="BladeColorSettings.Header" xml:space="preserve"><value>カラープロファイル</value></data>
+  <data name="BladeColorDescription.Text" xml:space="preserve"><value>内蔵画面の出荷時カラーモードまたは有効なローカル Windows ICC プロファイルを選択します。復元はこのPCのファームウェアから不足ファイルのみを補い、既存の校正を保持します。</value></data>
+  <data name="BladeColorProfile.Header" xml:space="preserve"><value>カラープロファイル</value></data>
+  <data name="BladeColorApply.Content" xml:space="preserve"><value>適用</value></data>
+  <data name="BladeColorRefresh.Content" xml:space="preserve"><value>更新</value></data>
+  <data name="BladeColorInstall.Content" xml:space="preserve"><value>色管理コンポーネントのインストール / 修復</value></data>
+  <data name="BladeColorRestore.Content" xml:space="preserve"><value>工場出荷時の校正を復元</value></data>
+  <data name="BladeColorNotRead" xml:space="preserve"><value>展開するとカラープロファイルを読み取ります。</value></data>
+  <data name="BladeColorReading" xml:space="preserve"><value>カラープロファイルを読み取り中…</value></data>
+  <data name="BladeColorCancelled" xml:space="preserve"><value>操作はキャンセルされました。</value></data>
+  <data name="BladeColorReady" xml:space="preserve"><value>工場出荷時カラーモードを使用できます。</value></data>
+  <data name="BladeColorIccOnly" xml:space="preserve"><value>この画面の Windows ICC プロファイルを使用します。</value></data>
+  <data name="BladeColorNoProfiles" xml:space="preserve"><value>有効なローカルディスプレイ用 ICC/ICM プロファイルが見つかりません。</value></data>
+  <data name="BladeColorComponentMissing" xml:space="preserve"><value>工場出荷時カラーモードには Portrait コンポーネントが必要です。</value></data>
+  <data name="BladeColorCalibrationMissing" xml:space="preserve"><value>工場出荷時の校正データがありません。ファームウェアに保存されていれば復元できます。</value></data>
+  <data name="BladeColorHdrEnabled" xml:space="preserve"><value>SDR カラープロファイルを切り替えるには、Windows で HDR をオフにしてください。</value></data>
+  <data name="BladeColorUnsupported" xml:space="preserve"><value>Portrait はこのパネルに対応していません。有効なローカル Windows ICC プロファイルは利用できます。</value></data>
+  <data name="BladeColorNoInternalDisplay" xml:space="preserve"><value>利用可能な内蔵画面がありません。</value></data>
+  <data name="BladeColorFailed" xml:space="preserve"><value>色設定の操作に失敗しました：{0}</value></data>
+  <data name="BladeColorEngineFailed" xml:space="preserve"><value>色管理エンジンを読み取れませんでした。</value></data>
+  <data name="BladeColorCurrent" xml:space="preserve"><value>現在：{0}</value></data>
 </root>

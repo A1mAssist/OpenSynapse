@@ -1464,7 +1464,7 @@
                   </Border>
                   <Border Style="{StaticResource CardStyle}" Padding="16" Tag="DeviceGroupKeys"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="16"><StackPanel Spacing="4"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Localized.Uid="Loc_6FF5FBA77A" FontSize="19" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /></StackPanel><TextBlock Text="{Binding Blade.TouchpadText}" Foreground="{StaticResource AccentBrush}" /><TextBlock local:Localized.Uid="Loc_C3B786E4F7" Foreground="{StaticResource MutedBrush}" FontSize="12" /></StackPanel><ToggleSwitch x:Name="TouchpadToggle" local:Localized.Uid="Loc_DA6DE4EFA4" Grid.Column="1" IsEnabled="{Binding Blade.CanSetTouchpad}" Toggled="ToggleTouchpadToggled" VerticalAlignment="Center" /></Grid></Border>
                    <Border x:Name="BladeInternalDisplayCard" Style="{StaticResource CardStyle}" Padding="16" Tag="DeviceGroupPerformance">
-                     <StackPanel Spacing="8">
+                     <StackPanel x:Name="BladeDisplaySettingsContent" Spacing="8">
                        <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Localized.Uid="Loc_A44CD62B33" FontSize="19" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /></StackPanel>
                        <TextBlock local:Localized.Uid="BladeRefreshRatePowerProfileLabel" Foreground="{StaticResource MutedBrush}" FontSize="11" />
                        <ComboBox ItemsSource="{Binding Blade.RefreshRatePowerProfileOptions}" SelectedIndex="{Binding Blade.RefreshRatePowerProfileIndex, Mode=TwoWay}" IsEnabled="{Binding Display.CanSetInternalDisplayRefreshRate}" HorizontalAlignment="Stretch" />
@@ -1477,23 +1477,23 @@
                        </Grid>
                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16"><StackPanel Spacing="4"><TextBlock Text="{Binding Display.InternalDisplayResolutionText}" FontFamily="Cascadia Mono,Consolas" /><TextBlock Text="{Binding Display.InternalDisplayRefreshRateText}" FontFamily="Cascadia Mono,Consolas" Foreground="{StaticResource GpuBrush}" /></StackPanel><ComboBox Grid.Column="1" Tag="refreshRate" ItemsSource="{Binding Display.InternalDisplayRefreshRateOptions}" SelectedIndex="{Binding Display.InternalDisplayRefreshRateIndex, Mode=TwoWay}" SelectionChanged="AutoApplyComboSelectionChanged" IsEnabled="{Binding Display.CanSetInternalDisplayRefreshRate}" HorizontalAlignment="Stretch" MinWidth="190" /></Grid>
                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16"><StackPanel Spacing="4"><TextBlock local:Localized.Uid="ScreenBrightnessLabel" Foreground="{StaticResource MutedBrush}" FontSize="11" /><TextBlock Text="{Binding Display.InternalDisplayBrightnessText}" FontFamily="Cascadia Mono,Consolas" Foreground="{StaticResource GpuBrush}" /></StackPanel><Slider Grid.Column="1" Minimum="0" Maximum="100" StepFrequency="1" Value="{Binding Display.InternalDisplayBrightnessPercent, Mode=OneWay}" ValueChanged="ScreenBrightnessValueChanged" IsThumbToolTipEnabled="False" IsEnabled="{Binding Display.CanSetInternalDisplayBrightness}" HorizontalAlignment="Stretch" MinWidth="190" VerticalAlignment="Center" /></Grid>
-                       <StackPanel Spacing="10" Margin="0,8,0,0" Visibility="{Binding Display.ColorCalibrationVisibility}">
-                         <Border Height="1" Background="{StaticResource LineBrush}" />
-                         <TextBlock local:Localized.Uid="DisplayColorTitle" FontSize="16" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
-                         <TextBlock Text="{Binding Display.ColorCalibrationStatusText}" TextWrapping="Wrap" AutomationProperties.AutomationId="DisplayColorStatus" />
-                         <TextBlock x:Name="DisplayColorProfileLabel" local:Localized.Uid="DisplayColorProfileLabel" Foreground="{StaticResource MutedBrush}" />
-                         <ComboBox ItemsSource="{Binding Display.ColorProfileOptions}" SelectedIndex="{Binding Display.ColorProfileIndex, Mode=TwoWay}" IsEnabled="{Binding Display.CanRefreshColorCalibration}" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="DisplayColorProfile" AutomationProperties.LabeledBy="{Binding ElementName=DisplayColorProfileLabel}" />
-                         <StackPanel Orientation="Horizontal" Spacing="8">
-                           <Button local:Localized.Uid="DisplayColorApply" Click="ApplyDisplayColorProfileClick" IsEnabled="{Binding Display.CanApplyColorProfile}" Style="{StaticResource PrimaryButtonStyle}" AutomationProperties.AutomationId="DisplayColorApply" />
-                           <Button local:Localized.Uid="DisplayColorRefresh" Click="RefreshDisplayColorProfilesClick" IsEnabled="{Binding Display.CanRefreshColorCalibration}" Style="{StaticResource SecondaryButtonStyle}" AutomationProperties.AutomationId="DisplayColorRefresh" />
-                         </StackPanel>
-                         <TextBlock Text="{Binding Display.FactoryColorRecoveryText}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
-                         <StackPanel Orientation="Horizontal" Spacing="8">
-                           <Button local:Localized.Uid="DisplayColorRestoreFactory" Click="RestoreFactoryColorProfilesClick" IsEnabled="{Binding Display.CanRefreshColorCalibration}" Style="{StaticResource SecondaryButtonStyle}" AutomationProperties.AutomationId="DisplayColorRestoreFactory" />
-                           <Button local:Localized.Uid="DisplayColorManage" Click="OpenWindowsColorManagementClick" Style="{StaticResource SecondaryButtonStyle}" />
-                         </StackPanel>
-                       </StackPanel>
                        <Border Height="1" Background="{StaticResource LineBrush}" />
+                       <Expander x:Name="BladeColorSettingsExpander" local:Localized.Uid="BladeColorSettings" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Expanding="BladeColorExpanding">
+                         <StackPanel Spacing="10">
+                           <TextBlock local:Localized.Uid="BladeColorDescription" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
+                           <ComboBox x:Name="BladeColorProfileComboBox" local:Localized.Uid="BladeColorProfile" ItemsSource="{Binding Display.ColorProfiles}" DisplayMemberPath="Name" SelectedIndex="{Binding Display.ColorProfileIndex, Mode=TwoWay}" IsEnabled="{Binding Display.CanChooseColor}" HorizontalAlignment="Stretch" />
+                           <TextBlock x:Name="BladeColorCurrentText" Text="{Binding Display.ColorCurrentProfileText}" FontSize="12" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                           <StackPanel Orientation="Horizontal" Spacing="8">
+                             <Button x:Name="BladeColorApplyButton" local:Localized.Uid="BladeColorApply" Click="BladeColorApplyClick" IsEnabled="{Binding Display.CanApplyColor}" Style="{StaticResource SecondaryButtonStyle}" />
+                             <Button x:Name="BladeColorRefreshButton" local:Localized.Uid="BladeColorRefresh" Click="BladeColorRefreshClick" IsEnabled="{Binding Display.CanRefreshColor}" Style="{StaticResource SecondaryButtonStyle}" />
+                             <ProgressRing Width="18" Height="18" IsActive="{Binding Display.IsColorBusy}" />
+                           </StackPanel>
+                           <TextBlock x:Name="BladeColorStatusText" Text="{Binding Display.ColorStatusText}" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
+                           <Button x:Name="BladeColorInstallButton" local:Localized.Uid="BladeColorInstall" Click="BladeColorInstallClick" IsEnabled="{Binding Display.CanInstallColor}" Visibility="{Binding Display.InstallColorVisibility}" HorizontalAlignment="Left" Style="{StaticResource SecondaryButtonStyle}" />
+                           <Button x:Name="BladeColorRestoreButton" local:Localized.Uid="BladeColorRestore" Click="BladeColorRestoreClick" IsEnabled="{Binding Display.CanRestoreColor}" Visibility="{Binding Display.RestoreColorVisibility}" HorizontalAlignment="Left" Style="{StaticResource SecondaryButtonStyle}" />
+                           <Button x:Name="BladeColorManageButton" local:Localized.Uid="DisplayColorManage" Click="OpenWindowsColorManagementClick" IsEnabled="{Binding Display.CanRefreshColor}" HorizontalAlignment="Left" Style="{StaticResource SecondaryButtonStyle}" />
+                         </StackPanel>
+                       </Expander>
                        <TextBlock local:Localized.Uid="Loc_6071B823E0" Foreground="{StaticResource MutedBrush}" FontSize="12" />
                      </StackPanel>
                    </Border>

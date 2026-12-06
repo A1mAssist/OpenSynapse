@@ -345,7 +345,8 @@ public sealed partial class RazerHidMappingViewModel
                 : throw new NotSupportedException(AppStrings.Text("RazerMappingSoftwareConnectionUnavailable"))
             : RazerSoftwareMacroAssignmentPolicy.NeedsOff(input)
             ? (RazerHidMappingFunctions.Off, [])
-            : NativeKeyboardAssignment(buttonId) ?? (RazerHidMappingFunctions.ButtonCode, [buttonId]);
+            : NativeKeyboardAssignment(buttonId) ?? (RazerHidMappingFunctions.ButtonCode,
+                [RazerSoftwareMacroAssignmentPolicy.SelfMappingButtonCode(input, buttonId)]);
 
     private async Task RefreshMappingOwnerAfterRollbackAsync()
     {

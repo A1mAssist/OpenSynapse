@@ -6265,21 +6265,26 @@
   <data name="MacroElevatedInputRepair.Content" xml:space="preserve"><value>Reconnect</value></data>
   <data name="RazerHeadsetThxInitializationFailed" xml:space="preserve"><value>THX audio initialization failed. Use the install button to repair this model’s THX driver and preset components, then restart Windows.</value></data>
   <data name="RazerHeadsetThxEndpointRefreshFailed" xml:space="preserve"><value>Windows could not refresh the headset audio endpoint. Reconnect the headset or restart Windows, then try again.</value></data>
-  <data name="DisplayColorTitle.Text" xml:space="preserve"><value>Color profiles (SDR)</value></data>
-  <data name="DisplayColorProfileLabel.Text" xml:space="preserve"><value>Local ICC/ICM profile</value></data>
-  <data name="DisplayColorApply.Content" xml:space="preserve"><value>Apply</value></data>
-  <data name="DisplayColorRefresh.Content" xml:space="preserve"><value>Refresh</value></data>
   <data name="DisplayColorManage.Content" xml:space="preserve"><value>Windows Color Management</value></data>
-  <data name="DisplayColorRestoreFactory.Content" xml:space="preserve"><value>Restore factory profiles</value></data>
-  <data name="DisplayColorProfilesNotRead" xml:space="preserve"><value>Refresh to read this internal display's local color profiles.</value></data>
-  <data name="DisplayColorFactoryRecoveryGuidance" xml:space="preserve"><value>Restore factory profiles to recover this machine’s original color options.</value></data>
-  <data name="DisplayColorFactoryFilesPresent" xml:space="preserve"><value>Local Portrait data was found. Recovery uses the local factory component to load profiles and keeps the current default.</value></data>
-  <data name="DisplayColorFactoryFilesMissing" xml:space="preserve"><value>Recovery will try to retrieve missing original calibration data from this machine’s firmware. Contact Razer Support if it cannot be retrieved.</value></data>
-  <data name="DisplayColorProfilesMissing" xml:space="preserve"><value>No valid local display ICC/ICM profiles were found. Restore this machine’s factory profiles, then refresh.</value></data>
-  <data name="DisplayColorCurrentProfile" xml:space="preserve"><value>Current Windows SDR default: {0}</value></data>
-  <data name="DisplayColorWindowsDefault" xml:space="preserve"><value>Windows default profile</value></data>
-  <data name="DisplayColorProfileAssociated" xml:space="preserve"><value>{0} is now this internal display’s Windows SDR default.</value></data>
-  <data name="DisplayColorNoInternalPanel" xml:space="preserve"><value>No active internal display is available. Enable the internal display, then refresh.</value></data>
-  <data name="DisplayColorOperationFailed" xml:space="preserve"><value>The color profile operation did not complete: {0}</value></data>
-  <data name="DisplayColorFactoryRestored" xml:space="preserve"><value>Factory profiles restored; current Windows SDR default: {0}.</value></data>
+  <data name="BladeColorSettings.Header" xml:space="preserve"><value>Color profile</value></data>
+  <data name="BladeColorDescription.Text" xml:space="preserve"><value>Switch the internal panel’s factory color mode or a valid local Windows ICC profile. Recovery fills missing files from this machine’s firmware and preserves existing calibration.</value></data>
+  <data name="BladeColorProfile.Header" xml:space="preserve"><value>Color profile</value></data>
+  <data name="BladeColorApply.Content" xml:space="preserve"><value>Apply</value></data>
+  <data name="BladeColorRefresh.Content" xml:space="preserve"><value>Refresh</value></data>
+  <data name="BladeColorInstall.Content" xml:space="preserve"><value>Install / repair color component</value></data>
+  <data name="BladeColorRestore.Content" xml:space="preserve"><value>Restore factory calibration</value></data>
+  <data name="BladeColorNotRead" xml:space="preserve"><value>Expand to read color profiles.</value></data>
+  <data name="BladeColorReading" xml:space="preserve"><value>Reading color profiles…</value></data>
+  <data name="BladeColorCancelled" xml:space="preserve"><value>The operation was cancelled.</value></data>
+  <data name="BladeColorReady" xml:space="preserve"><value>Factory color modes are available.</value></data>
+  <data name="BladeColorIccOnly" xml:space="preserve"><value>Using Windows ICC profiles for this panel.</value></data>
+  <data name="BladeColorNoProfiles" xml:space="preserve"><value>No valid local display ICC/ICM profiles were found.</value></data>
+  <data name="BladeColorComponentMissing" xml:space="preserve"><value>Install the Portrait color component to use factory color modes.</value></data>
+  <data name="BladeColorCalibrationMissing" xml:space="preserve"><value>Factory calibration data is missing. Restore it from this machine’s firmware when available.</value></data>
+  <data name="BladeColorHdrEnabled" xml:space="preserve"><value>Turn off HDR in Windows to switch SDR color profiles.</value></data>
+  <data name="BladeColorUnsupported" xml:space="preserve"><value>Portrait does not support this panel. Valid local Windows ICC profiles remain available.</value></data>
+  <data name="BladeColorNoInternalDisplay" xml:space="preserve"><value>No active internal panel is available.</value></data>
+  <data name="BladeColorFailed" xml:space="preserve"><value>Color operation failed: {0}</value></data>
+  <data name="BladeColorEngineFailed" xml:space="preserve"><value>The color engine could not be read.</value></data>
+  <data name="BladeColorCurrent" xml:space="preserve"><value>Current: {0}</value></data>
 </root>

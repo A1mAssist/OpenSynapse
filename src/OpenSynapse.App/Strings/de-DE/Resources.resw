@@ -5322,21 +5322,26 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="MacroElevatedInputRepair.Content" xml:space="preserve"><value>Erneut verbinden</value></data>
   <data name="RazerHeadsetThxInitializationFailed" xml:space="preserve"><value>THX-Audio konnte nicht initialisiert werden. Repariere über die Installationsschaltfläche den THX-Treiber und die Voreinstellungskomponenten dieses Modells und starte Windows neu.</value></data>
   <data name="RazerHeadsetThxEndpointRefreshFailed" xml:space="preserve"><value>Windows konnte den Audioendpunkt des Headsets nicht aktualisieren. Verbinde das Headset erneut oder starte Windows neu und versuche es noch einmal.</value></data>
-  <data name="DisplayColorTitle.Text" xml:space="preserve"><value>Farbprofile (SDR)</value></data>
-  <data name="DisplayColorProfileLabel.Text" xml:space="preserve"><value>Lokales ICC/ICM-Profil</value></data>
-  <data name="DisplayColorApply.Content" xml:space="preserve"><value>Anwenden</value></data>
-  <data name="DisplayColorRefresh.Content" xml:space="preserve"><value>Aktualisieren</value></data>
   <data name="DisplayColorManage.Content" xml:space="preserve"><value>Windows-Farbverwaltung</value></data>
-  <data name="DisplayColorRestoreFactory.Content" xml:space="preserve"><value>Werksprofile wiederherstellen</value></data>
-  <data name="DisplayColorProfilesNotRead" xml:space="preserve"><value>Aktualisiere, um die lokalen Farbprofile dieses internen Displays zu lesen.</value></data>
-  <data name="DisplayColorFactoryRecoveryGuidance" xml:space="preserve"><value>Stelle die Werksprofile wieder her, um die ursprünglichen Farboptionen dieses Geräts zurückzuerhalten.</value></data>
-  <data name="DisplayColorFactoryFilesPresent" xml:space="preserve"><value>Lokale Portrait-Daten wurden gefunden. Die Wiederherstellung lädt Profile mit der lokalen Herstellerkomponente und behält das aktuelle Standardprofil bei.</value></data>
-  <data name="DisplayColorFactoryFilesMissing" xml:space="preserve"><value>Die Wiederherstellung versucht, fehlende ursprüngliche Kalibrierungsdaten aus der Firmware dieses Geräts abzurufen. Falls dies nicht möglich ist, wende dich an den Razer-Support.</value></data>
-  <data name="DisplayColorProfilesMissing" xml:space="preserve"><value>Keine gültigen lokalen ICC/ICM-Displayprofile gefunden. Stelle die Werksprofile dieses Geräts wieder her und aktualisiere die Liste.</value></data>
-  <data name="DisplayColorCurrentProfile" xml:space="preserve"><value>Aktuelles Windows-SDR-Standardprofil: {0}</value></data>
-  <data name="DisplayColorWindowsDefault" xml:space="preserve"><value>Windows-Standardprofil</value></data>
-  <data name="DisplayColorProfileAssociated" xml:space="preserve"><value>{0} ist jetzt das Windows-SDR-Standardprofil dieses internen Displays.</value></data>
-  <data name="DisplayColorNoInternalPanel" xml:space="preserve"><value>Kein aktives internes Display verfügbar. Aktiviere das interne Display und aktualisiere anschließend.</value></data>
-  <data name="DisplayColorOperationFailed" xml:space="preserve"><value>Der Farbprofilvorgang wurde nicht abgeschlossen: {0}</value></data>
-  <data name="DisplayColorFactoryRestored" xml:space="preserve"><value>Werksprofile wiederhergestellt; aktuelles Windows-SDR-Standardprofil: {0}.</value></data>
+  <data name="BladeColorSettings.Header" xml:space="preserve"><value>Farbprofil</value></data>
+  <data name="BladeColorDescription.Text" xml:space="preserve"><value>Wähle einen Werksfarbmodus des internen Displays oder ein gültiges lokales Windows-ICC-Profil. Die Wiederherstellung ergänzt fehlende Dateien aus der Firmware dieses PCs und erhält vorhandene Kalibrierungen.</value></data>
+  <data name="BladeColorProfile.Header" xml:space="preserve"><value>Farbprofil</value></data>
+  <data name="BladeColorApply.Content" xml:space="preserve"><value>Anwenden</value></data>
+  <data name="BladeColorRefresh.Content" xml:space="preserve"><value>Aktualisieren</value></data>
+  <data name="BladeColorInstall.Content" xml:space="preserve"><value>Farbkomponente installieren / reparieren</value></data>
+  <data name="BladeColorRestore.Content" xml:space="preserve"><value>Werkskalibrierung wiederherstellen</value></data>
+  <data name="BladeColorNotRead" xml:space="preserve"><value>Zum Lesen der Farbprofile aufklappen.</value></data>
+  <data name="BladeColorReading" xml:space="preserve"><value>Farbprofile werden gelesen…</value></data>
+  <data name="BladeColorCancelled" xml:space="preserve"><value>Der Vorgang wurde abgebrochen.</value></data>
+  <data name="BladeColorReady" xml:space="preserve"><value>Werkseitige Farbmodi sind verfügbar.</value></data>
+  <data name="BladeColorIccOnly" xml:space="preserve"><value>Windows-ICC-Profile dieses Displays werden verwendet.</value></data>
+  <data name="BladeColorNoProfiles" xml:space="preserve"><value>Keine gültigen lokalen ICC/ICM-Displayprofile gefunden.</value></data>
+  <data name="BladeColorComponentMissing" xml:space="preserve"><value>Installieren Sie die Portrait-Farbkomponente für werkseitige Farbmodi.</value></data>
+  <data name="BladeColorCalibrationMissing" xml:space="preserve"><value>Die Werkskalibrierung fehlt. Falls in der Firmware vorhanden, kann sie wiederhergestellt werden.</value></data>
+  <data name="BladeColorHdrEnabled" xml:space="preserve"><value>Deaktivieren Sie HDR in Windows, um SDR-Farbprofile zu wechseln.</value></data>
+  <data name="BladeColorUnsupported" xml:space="preserve"><value>Portrait unterstützt dieses Display nicht. Gültige lokale Windows-ICC-Profile bleiben verfügbar.</value></data>
+  <data name="BladeColorNoInternalDisplay" xml:space="preserve"><value>Kein aktives internes Display verfügbar.</value></data>
+  <data name="BladeColorFailed" xml:space="preserve"><value>Farbvorgang fehlgeschlagen: {0}</value></data>
+  <data name="BladeColorEngineFailed" xml:space="preserve"><value>Die Farbengine konnte nicht gelesen werden.</value></data>
+  <data name="BladeColorCurrent" xml:space="preserve"><value>Aktuell: {0}</value></data>
 </root>

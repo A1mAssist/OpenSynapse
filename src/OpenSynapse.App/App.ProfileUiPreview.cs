@@ -64,6 +64,7 @@ public partial class App
                     preview = DevicesPage.CreateBladeFilterDriverPreview(model);
                     break;
                 case "display-color":
+                case "blade-color":
                     preview = DevicesPage.CreateDisplayColorPreview(model);
                     break;
                 case "mouse-power":

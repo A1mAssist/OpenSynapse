@@ -5301,21 +5301,26 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="MacroElevatedInputRepair.Content" xml:space="preserve"><value>Reconnecter</value></data>
   <data name="RazerHeadsetThxInitializationFailed" xml:space="preserve"><value>Échec de l’initialisation audio THX. Utilisez le bouton d’installation pour réparer le pilote THX et les composants des préréglages de ce modèle, puis redémarrez Windows.</value></data>
   <data name="RazerHeadsetThxEndpointRefreshFailed" xml:space="preserve"><value>Windows n’a pas pu actualiser le point de terminaison audio du casque. Rebranchez le casque ou redémarrez Windows, puis réessayez.</value></data>
-  <data name="DisplayColorTitle.Text" xml:space="preserve"><value>Profils de couleur (SDR)</value></data>
-  <data name="DisplayColorProfileLabel.Text" xml:space="preserve"><value>Profil ICC/ICM local</value></data>
-  <data name="DisplayColorApply.Content" xml:space="preserve"><value>Appliquer</value></data>
-  <data name="DisplayColorRefresh.Content" xml:space="preserve"><value>Actualiser</value></data>
   <data name="DisplayColorManage.Content" xml:space="preserve"><value>Gestion des couleurs Windows</value></data>
-  <data name="DisplayColorRestoreFactory.Content" xml:space="preserve"><value>Restaurer les profils d’usine</value></data>
-  <data name="DisplayColorProfilesNotRead" xml:space="preserve"><value>Actualisez pour lire les profils de couleur locaux de cet écran interne.</value></data>
-  <data name="DisplayColorFactoryRecoveryGuidance" xml:space="preserve"><value>Restaurez les profils d’usine pour retrouver les options de couleur d’origine de cet ordinateur.</value></data>
-  <data name="DisplayColorFactoryFilesPresent" xml:space="preserve"><value>Les données Portrait locales ont été trouvées. La restauration utilise le composant d’origine local pour charger les profils et conserve le profil par défaut actuel.</value></data>
-  <data name="DisplayColorFactoryFilesMissing" xml:space="preserve"><value>La restauration tentera de récupérer les données d’étalonnage d’origine manquantes dans le micrologiciel de cet ordinateur. Contactez l’assistance Razer si elles restent introuvables.</value></data>
-  <data name="DisplayColorProfilesMissing" xml:space="preserve"><value>Aucun profil d’écran ICC/ICM local valide n’a été trouvé. Restaurez les profils d’usine de cet ordinateur, puis actualisez.</value></data>
-  <data name="DisplayColorCurrentProfile" xml:space="preserve"><value>Profil SDR Windows actuel par défaut : {0}</value></data>
-  <data name="DisplayColorWindowsDefault" xml:space="preserve"><value>Profil Windows par défaut</value></data>
-  <data name="DisplayColorProfileAssociated" xml:space="preserve"><value>{0} est désormais le profil SDR Windows par défaut de cet écran interne.</value></data>
-  <data name="DisplayColorNoInternalPanel" xml:space="preserve"><value>Aucun écran interne actif n’est disponible. Activez l’écran interne, puis actualisez.</value></data>
-  <data name="DisplayColorOperationFailed" xml:space="preserve"><value>L’opération sur le profil de couleur n’a pas abouti : {0}</value></data>
-  <data name="DisplayColorFactoryRestored" xml:space="preserve"><value>Profils d’usine restaurés ; profil SDR Windows actuel par défaut : {0}.</value></data>
+  <data name="BladeColorSettings.Header" xml:space="preserve"><value>Profil de couleur</value></data>
+  <data name="BladeColorDescription.Text" xml:space="preserve"><value>Choisissez un mode couleur d’usine de l’écran interne ou un profil ICC Windows local valide. La restauration récupère uniquement les fichiers manquants dans le micrologiciel de ce PC et conserve l’étalonnage existant.</value></data>
+  <data name="BladeColorProfile.Header" xml:space="preserve"><value>Profil de couleur</value></data>
+  <data name="BladeColorApply.Content" xml:space="preserve"><value>Appliquer</value></data>
+  <data name="BladeColorRefresh.Content" xml:space="preserve"><value>Actualiser</value></data>
+  <data name="BladeColorInstall.Content" xml:space="preserve"><value>Installer / réparer le composant couleur</value></data>
+  <data name="BladeColorRestore.Content" xml:space="preserve"><value>Restaurer l’étalonnage d’usine</value></data>
+  <data name="BladeColorNotRead" xml:space="preserve"><value>Développez pour lire les profils de couleur.</value></data>
+  <data name="BladeColorReading" xml:space="preserve"><value>Lecture des profils de couleur…</value></data>
+  <data name="BladeColorCancelled" xml:space="preserve"><value>L’opération a été annulée.</value></data>
+  <data name="BladeColorReady" xml:space="preserve"><value>Les modes couleur d’usine sont disponibles.</value></data>
+  <data name="BladeColorIccOnly" xml:space="preserve"><value>Utilisation des profils ICC Windows de cet écran.</value></data>
+  <data name="BladeColorNoProfiles" xml:space="preserve"><value>Aucun profil d’écran ICC/ICM local valide n’a été trouvé.</value></data>
+  <data name="BladeColorComponentMissing" xml:space="preserve"><value>Installez le composant Portrait pour utiliser les modes couleur d’usine.</value></data>
+  <data name="BladeColorCalibrationMissing" xml:space="preserve"><value>Les données d’étalonnage d’usine sont absentes. Restaurez-les si elles sont disponibles dans le micrologiciel.</value></data>
+  <data name="BladeColorHdrEnabled" xml:space="preserve"><value>Désactivez HDR dans Windows pour changer les profils de couleur SDR.</value></data>
+  <data name="BladeColorUnsupported" xml:space="preserve"><value>Portrait ne prend pas en charge cet écran. Les profils ICC Windows locaux valides restent disponibles.</value></data>
+  <data name="BladeColorNoInternalDisplay" xml:space="preserve"><value>Aucun écran interne actif n’est disponible.</value></data>
+  <data name="BladeColorFailed" xml:space="preserve"><value>Échec de l’opération couleur : {0}</value></data>
+  <data name="BladeColorEngineFailed" xml:space="preserve"><value>Impossible de lire le moteur couleur.</value></data>
+  <data name="BladeColorCurrent" xml:space="preserve"><value>Actuel : {0}</value></data>
 </root>

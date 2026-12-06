@@ -10838,21 +10838,26 @@
   <data name="MacroElevatedInputRepair.Content" xml:space="preserve"><value>Подключить снова</value></data>
   <data name="RazerHeadsetThxInitializationFailed" xml:space="preserve"><value>Не удалось инициализировать звук THX. Кнопкой установки восстановите драйвер THX и компоненты предустановок для этой модели, затем перезапустите Windows.</value></data>
   <data name="RazerHeadsetThxEndpointRefreshFailed" xml:space="preserve"><value>Windows не удалось обновить аудиоустройство гарнитуры. Переподключите гарнитуру или перезапустите Windows и повторите попытку.</value></data>
-  <data name="DisplayColorTitle.Text" xml:space="preserve"><value>Цветовые профили (SDR)</value></data>
-  <data name="DisplayColorProfileLabel.Text" xml:space="preserve"><value>Локальный профиль ICC/ICM</value></data>
-  <data name="DisplayColorApply.Content" xml:space="preserve"><value>Применить</value></data>
-  <data name="DisplayColorRefresh.Content" xml:space="preserve"><value>Обновить</value></data>
   <data name="DisplayColorManage.Content" xml:space="preserve"><value>Управление цветом Windows</value></data>
-  <data name="DisplayColorRestoreFactory.Content" xml:space="preserve"><value>Восстановить заводские профили</value></data>
-  <data name="DisplayColorProfilesNotRead" xml:space="preserve"><value>Обновите список локальных цветовых профилей этого встроенного экрана.</value></data>
-  <data name="DisplayColorFactoryRecoveryGuidance" xml:space="preserve"><value>Восстановите заводские профили, чтобы вернуть исходные цветовые режимы этого компьютера.</value></data>
-  <data name="DisplayColorFactoryFilesPresent" xml:space="preserve"><value>Найдены локальные данные Portrait. Восстановление загружает профили с помощью локального компонента производителя и сохраняет текущий профиль по умолчанию.</value></data>
-  <data name="DisplayColorFactoryFilesMissing" xml:space="preserve"><value>Восстановление попытается получить недостающие исходные данные калибровки из прошивки этого компьютера. Если получить их не удастся, обратитесь в поддержку Razer.</value></data>
-  <data name="DisplayColorProfilesMissing" xml:space="preserve"><value>Допустимые локальные профили экрана ICC/ICM не найдены. Восстановите заводские профили этого компьютера и обновите список.</value></data>
-  <data name="DisplayColorCurrentProfile" xml:space="preserve"><value>Текущий профиль Windows SDR по умолчанию: {0}</value></data>
-  <data name="DisplayColorWindowsDefault" xml:space="preserve"><value>Стандартный профиль Windows</value></data>
-  <data name="DisplayColorProfileAssociated" xml:space="preserve"><value>{0} теперь используется как профиль Windows SDR по умолчанию для встроенного экрана.</value></data>
-  <data name="DisplayColorNoInternalPanel" xml:space="preserve"><value>Активный встроенный экран недоступен. Включите его и обновите список.</value></data>
-  <data name="DisplayColorOperationFailed" xml:space="preserve"><value>Операция с цветовым профилем не завершена: {0}</value></data>
-  <data name="DisplayColorFactoryRestored" xml:space="preserve"><value>Заводские профили восстановлены; текущий профиль Windows SDR по умолчанию: {0}.</value></data>
+  <data name="BladeColorSettings.Header" xml:space="preserve"><value>Цветовой профиль</value></data>
+  <data name="BladeColorDescription.Text" xml:space="preserve"><value>Выберите заводской цветовой режим встроенного экрана или допустимый локальный профиль Windows ICC. Восстановление добавляет только недостающие файлы из прошивки этого компьютера и сохраняет имеющуюся калибровку.</value></data>
+  <data name="BladeColorProfile.Header" xml:space="preserve"><value>Цветовой профиль</value></data>
+  <data name="BladeColorApply.Content" xml:space="preserve"><value>Применить</value></data>
+  <data name="BladeColorRefresh.Content" xml:space="preserve"><value>Обновить</value></data>
+  <data name="BladeColorInstall.Content" xml:space="preserve"><value>Установить / восстановить цветовой компонент</value></data>
+  <data name="BladeColorRestore.Content" xml:space="preserve"><value>Восстановить заводскую калибровку</value></data>
+  <data name="BladeColorNotRead" xml:space="preserve"><value>Разверните для чтения цветовых профилей.</value></data>
+  <data name="BladeColorReading" xml:space="preserve"><value>Чтение цветовых профилей…</value></data>
+  <data name="BladeColorCancelled" xml:space="preserve"><value>Операция отменена.</value></data>
+  <data name="BladeColorReady" xml:space="preserve"><value>Заводские цветовые режимы доступны.</value></data>
+  <data name="BladeColorIccOnly" xml:space="preserve"><value>Используются профили Windows ICC этого экрана.</value></data>
+  <data name="BladeColorNoProfiles" xml:space="preserve"><value>Допустимые локальные профили экрана ICC/ICM не найдены.</value></data>
+  <data name="BladeColorComponentMissing" xml:space="preserve"><value>Установите цветовой компонент Portrait для заводских режимов.</value></data>
+  <data name="BladeColorCalibrationMissing" xml:space="preserve"><value>Заводская калибровка отсутствует. Её можно восстановить, если данные есть в прошивке этого устройства.</value></data>
+  <data name="BladeColorHdrEnabled" xml:space="preserve"><value>Отключите HDR в Windows для переключения цветовых профилей SDR.</value></data>
+  <data name="BladeColorUnsupported" xml:space="preserve"><value>Portrait не поддерживает этот экран. Допустимые локальные профили Windows ICC остаются доступны.</value></data>
+  <data name="BladeColorNoInternalDisplay" xml:space="preserve"><value>Нет доступного встроенного экрана.</value></data>
+  <data name="BladeColorFailed" xml:space="preserve"><value>Ошибка операции с цветом: {0}</value></data>
+  <data name="BladeColorEngineFailed" xml:space="preserve"><value>Не удалось прочитать цветовой движок.</value></data>
+  <data name="BladeColorCurrent" xml:space="preserve"><value>Текущий: {0}</value></data>
 </root>

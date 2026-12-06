@@ -11,27 +11,6 @@ namespace OpenSynapse.App.Views;
 
 public sealed partial class DevicesPage
 {
-    internal static FrameworkElement CreateDisplayColorPreview(MainViewModel model)
-    {
-        model.Display.SetColorCalibrationPreviewState();
-        var page = new DevicesPage();
-        page.Shutdown();
-        var card = page.BladeInternalDisplayCard;
-        page.BladeDevicePanel.Children.Remove(card);
-        card.DataContext = model;
-        App.DisablePreviewButtons(card);
-        return new ScrollViewer { Content = new StackPanel
-        {
-            Padding = new Thickness(24), Spacing = 16,
-            Children =
-            {
-                new TextBlock { Text = "Razer Blade 16 · Display",
-                    Style = (Style)Application.Current.Resources["PageTitleStyle"] },
-                card,
-            },
-        } };
-    }
-
     internal static FrameworkElement CreateBladeFilterDriverPreview(MainViewModel model)
     {
         model.Blade.State._bladeProductId = 0x0233;

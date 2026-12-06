@@ -27,7 +27,7 @@ internal static partial class RazerDriverInstaller
         CancellationToken cancellationToken) =>
         ExtractPackageAsync(packagePath, outputDirectory, null, cancellationToken);
 
-    private static async Task<string?> ExtractPackageAsync(
+    internal static async Task<string?> ExtractPackageAsync(
         string packagePath,
         string outputDirectory,
         IReadOnlyList<string>? filePatterns,

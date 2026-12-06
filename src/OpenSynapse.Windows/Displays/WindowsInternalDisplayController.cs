@@ -25,6 +25,7 @@ public sealed class WindowsInternalDisplayController : IInternalDisplayControlle
     public InternalDisplaySnapshot Read() => Snapshot(Resolve());
 
     internal string ResolveSourceName() => Resolve().SourceName;
+    internal DisplayPathIdentity ResolveIdentity() => Resolve().Identity;
 
     public InternalDisplaySnapshot SetRefreshRate(int refreshRateHertz)
     {

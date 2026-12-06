@@ -13,22 +13,24 @@ public sealed partial class DevicesPage
         _colorCalibrationRead = true;
         try
         {
-            await model.Display.RefreshColorCalibrationAsync(Lifetime);
+            await model.Display.RefreshColorAsync(Lifetime);
         }
         catch (OperationCanceledException) when (Lifetime.IsCancellationRequested)
         {
         }
     }
 
-    private async void RefreshDisplayColorProfilesClick(object sender, RoutedEventArgs e) =>
-        await ViewModel.Display.RefreshColorCalibrationAsync(Lifetime);
-
-    private async void ApplyDisplayColorProfileClick(object sender, RoutedEventArgs e) =>
-        await ViewModel.Display.ApplyColorProfileAsync(Lifetime);
-
-    private async void RestoreFactoryColorProfilesClick(object sender, RoutedEventArgs e) =>
-        await ViewModel.Display.RestoreFactoryColorProfilesAsync(Lifetime);
-
-    private async void OpenWindowsColorManagementClick(object sender, RoutedEventArgs e) =>
-        await ViewModel.Display.OpenWindowsColorManagementAsync(Lifetime);
+    private void OpenWindowsColorManagementClick(object sender, RoutedEventArgs e)
+    {
+        if (!ViewModel.Display.CanRefreshColor) return;
+        try
+        {
+            using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                Path.Combine(Environment.SystemDirectory, "colorcpl.exe")) { UseShellExecute = true });
+        }
+        catch (Exception exception) when (OpenSynapse.Windows.Displays.BladeDisplayColorHelper.IsExpected(exception))
+        {
+            ViewModel.ReportApplicationError(AppStrings.FormatText("BladeColorFailed", exception.Message));
+        }
+    }
 }

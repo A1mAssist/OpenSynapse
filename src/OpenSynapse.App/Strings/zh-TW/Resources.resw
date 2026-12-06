@@ -5742,21 +5742,26 @@
   <data name="MacroElevatedInputRepair.Content" xml:space="preserve"><value>重新連線</value></data>
   <data name="RazerHeadsetThxInitializationFailed" xml:space="preserve"><value>THX 音訊初始化失敗。請使用安裝按鈕修復此型號的 THX 驅動程式及預設元件，然後重新啟動 Windows。</value></data>
   <data name="RazerHeadsetThxEndpointRefreshFailed" xml:space="preserve"><value>Windows 無法重新整理耳機音訊端點。請重新連接耳機或重新啟動 Windows 後再試。</value></data>
-  <data name="DisplayColorTitle.Text" xml:space="preserve"><value>色彩設定（SDR）</value></data>
-  <data name="DisplayColorProfileLabel.Text" xml:space="preserve"><value>本機 ICC/ICM</value></data>
-  <data name="DisplayColorApply.Content" xml:space="preserve"><value>套用</value></data>
-  <data name="DisplayColorRefresh.Content" xml:space="preserve"><value>重新整理</value></data>
   <data name="DisplayColorManage.Content" xml:space="preserve"><value>Windows 色彩管理</value></data>
-  <data name="DisplayColorRestoreFactory.Content" xml:space="preserve"><value>復原原廠設定檔</value></data>
-  <data name="DisplayColorProfilesNotRead" xml:space="preserve"><value>重新整理以讀取此內建螢幕的本機色彩設定檔。</value></data>
-  <data name="DisplayColorFactoryRecoveryGuidance" xml:space="preserve"><value>復原原廠設定檔可找回這台電腦的出廠色彩選項。</value></data>
-  <data name="DisplayColorFactoryFilesPresent" xml:space="preserve"><value>已找到本機 Portrait 資料。復原會使用本機原廠元件載入設定檔，並保留目前的預設值。</value></data>
-  <data name="DisplayColorFactoryFilesMissing" xml:space="preserve"><value>復原會嘗試從本機韌體補回缺少的原始校準資料。無法取回時請聯絡 Razer 支援。</value></data>
-  <data name="DisplayColorProfilesMissing" xml:space="preserve"><value>找不到有效的本機顯示 ICC/ICM。請復原本機原廠設定檔後重新整理。</value></data>
-  <data name="DisplayColorCurrentProfile" xml:space="preserve"><value>目前 Windows SDR 預設：{0}</value></data>
-  <data name="DisplayColorWindowsDefault" xml:space="preserve"><value>Windows 預設設定檔</value></data>
-  <data name="DisplayColorProfileAssociated" xml:space="preserve"><value>已將 {0} 設為此內建螢幕的 Windows SDR 預設設定檔。</value></data>
-  <data name="DisplayColorNoInternalPanel" xml:space="preserve"><value>沒有可用的作用中內建螢幕。啟用內建螢幕後重新整理。</value></data>
-  <data name="DisplayColorOperationFailed" xml:space="preserve"><value>色彩設定操作未完成：{0}</value></data>
-  <data name="DisplayColorFactoryRestored" xml:space="preserve"><value>原廠設定檔已復原；目前 Windows SDR 預設：{0}。</value></data>
+  <data name="BladeColorSettings.Header" xml:space="preserve"><value>色彩設定</value></data>
+  <data name="BladeColorDescription.Text" xml:space="preserve"><value>選擇內建螢幕原廠色彩模式或有效的本機 Windows ICC 設定檔。還原只從本機韌體補回缺少的檔案，保留既有校準。</value></data>
+  <data name="BladeColorProfile.Header" xml:space="preserve"><value>色彩設定</value></data>
+  <data name="BladeColorApply.Content" xml:space="preserve"><value>套用</value></data>
+  <data name="BladeColorRefresh.Content" xml:space="preserve"><value>重新整理</value></data>
+  <data name="BladeColorInstall.Content" xml:space="preserve"><value>安裝 / 修復色彩元件</value></data>
+  <data name="BladeColorRestore.Content" xml:space="preserve"><value>還原原機校準</value></data>
+  <data name="BladeColorNotRead" xml:space="preserve"><value>展開後讀取色彩設定。</value></data>
+  <data name="BladeColorReading" xml:space="preserve"><value>正在讀取色彩設定…</value></data>
+  <data name="BladeColorCancelled" xml:space="preserve"><value>操作已取消。</value></data>
+  <data name="BladeColorReady" xml:space="preserve"><value>原廠色彩模式可用。</value></data>
+  <data name="BladeColorIccOnly" xml:space="preserve"><value>使用此內建螢幕的 Windows ICC 設定。</value></data>
+  <data name="BladeColorNoProfiles" xml:space="preserve"><value>找不到有效的本機顯示 ICC/ICM 設定檔。</value></data>
+  <data name="BladeColorComponentMissing" xml:space="preserve"><value>安裝 Portrait 色彩元件後即可使用原廠色彩模式。</value></data>
+  <data name="BladeColorCalibrationMissing" xml:space="preserve"><value>缺少原機校準資料；韌體中有備份時可還原。</value></data>
+  <data name="BladeColorHdrEnabled" xml:space="preserve"><value>請先在 Windows 中關閉 HDR，再切換 SDR 色彩設定。</value></data>
+  <data name="BladeColorUnsupported" xml:space="preserve"><value>Portrait 不支援此面板；仍可選擇有效的本機 Windows ICC 設定檔。</value></data>
+  <data name="BladeColorNoInternalDisplay" xml:space="preserve"><value>目前沒有可用的內建螢幕。</value></data>
+  <data name="BladeColorFailed" xml:space="preserve"><value>色彩操作失敗：{0}</value></data>
+  <data name="BladeColorEngineFailed" xml:space="preserve"><value>無法讀取色彩引擎。</value></data>
+  <data name="BladeColorCurrent" xml:space="preserve"><value>目前：{0}</value></data>
 </root>
