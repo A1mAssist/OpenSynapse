@@ -25,14 +25,18 @@ public sealed class ElevatedMacroClient : IDisposable
 
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Func<CancellationToken, Task<Stream>> _connect;
+    private readonly Action<string>? _diagnostic;
     private bool _disposed;
 
-    public ElevatedMacroClient() : this(ConnectAsync)
+    public ElevatedMacroClient(Action<string>? diagnostic = null) : this(ConnectAsync, diagnostic)
     {
     }
 
-    internal ElevatedMacroClient(Func<CancellationToken, Task<Stream>> connect) =>
+    internal ElevatedMacroClient(Func<CancellationToken, Task<Stream>> connect, Action<string>? diagnostic = null)
+    {
         _connect = connect ?? throw new ArgumentNullException(nameof(connect));
+        _diagnostic = diagnostic;
+    }
 
     /// <summary>
     /// True when the agent answered a ping, so the caller knows the elevated
@@ -171,10 +175,19 @@ public sealed class ElevatedMacroClient : IDisposable
                 return null;
             }
 
-            return JsonSerializer.Deserialize<ElevatedMacroResponse>(line, SerializerOptions);
+            var response = JsonSerializer.Deserialize<ElevatedMacroResponse>(line, SerializerOptions);
+            if (response?.Version != ElevatedMacroProtocol.Version)
+            {
+                _diagnostic?.Invoke("The macro agent returned an incompatible protocol version.");
+                return null;
+            }
+            if (!response.Ok)
+                _diagnostic?.Invoke($"Macro agent {request.Kind} rejected: {response.Error}");
+            return response;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
+            _diagnostic?.Invoke($"Macro agent {request.Kind} timed out.");
             return null;
         }
         catch (OperationCanceledException)
@@ -185,6 +198,7 @@ public sealed class ElevatedMacroClient : IDisposable
             exception is IOException or TimeoutException or UnauthorizedAccessException or
                 InvalidOperationException or JsonException or ObjectDisposedException)
         {
+            _diagnostic?.Invoke($"Macro agent {request.Kind} failed: {exception.Message}");
             return null;
         }
         finally

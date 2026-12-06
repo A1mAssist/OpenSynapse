@@ -23,6 +23,7 @@ public partial class App
     {
         AppStrings.Enable();
 #if DEBUG
+        if (TryLaunchMacroAgentQa()) return;
         if (TryLaunchMacroPreviewQa()) return;
         if (TryLaunchTaskbarStartupQa()) return;
         if (TryLaunchProfileKeyQa()) return;
@@ -120,8 +121,10 @@ public partial class App
                 _window?.ForwardBladeMappingInput(input);
         }
         _thxAudioController = new WindowsThxAudioController();
-        _elevatedMacroClient = new ElevatedMacroClient();
-        _elevatedMacroSink = new ElevatedMacroInputSink(_elevatedMacroClient);
+        _elevatedMacroClient = new ElevatedMacroClient(
+            message => _diagnosticLog.TryWrite("macro", message));
+        _elevatedMacroSink = new ElevatedMacroInputSink(_elevatedMacroClient,
+            message => _diagnosticLog.TryWrite("macro", message));
         _razerFilterMacroSink = new RazerFilterMacroInputSink(
             _elevatedMacroSink,
             message => _diagnosticLog.TryWrite("macro", message));
@@ -154,6 +157,7 @@ public partial class App
             macroInputSink: _razerFilterMacroSink,
             liteMode: liteMode,
             persistStartup: SaveStartupIntent);
+        viewModel.Macros.SetElevatedInputSink(_elevatedMacroSink);
         _ = EnsureMacroAgentAsync();
         _audioMuteViewModel = viewModel;
         StartBladeAudioMuteWatchdog();
@@ -227,24 +231,7 @@ public partial class App
 
         try
         {
-            if (!await OpenSynapseServiceClient.TryEnsureMacroAgentAsync()
-                    .ConfigureAwait(false))
-            {
-                _diagnosticLog.TryWrite(
-                    "macro",
-                    "The elevated macro agent is unavailable; macros use the app's own input path.");
-                return;
-            }
-
-            if (!await _elevatedMacroSink.TryEnableAsync().ConfigureAwait(false))
-            {
-                _diagnosticLog.TryWrite(
-                    "macro",
-                    "The elevated macro agent did not answer; macros use the app's own input path.");
-                return;
-            }
-
-            _diagnosticLog.TryWrite("macro", "The elevated macro agent is active.");
+            await _elevatedMacroSink.TryEnableAsync().ConfigureAwait(false);
         }
         catch (Exception exception) when (
             exception is IOException or InvalidOperationException or

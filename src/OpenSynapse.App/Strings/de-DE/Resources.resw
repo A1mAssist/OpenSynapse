@@ -5315,4 +5315,8 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="MappingActuationCurrent" xml:space="preserve"><value>Aktuell: {0:0.0} mm</value></data>
   <data name="MappingActuationApply" xml:space="preserve"><value>Auf diese Taste anwenden</value></data>
   <data name="MappingActuationReadRequired" xml:space="preserve"><value>Vor dem Anwenden auf alle Tasten müssen alle analogen Tasten erfolgreich gelesen werden.</value></data>
+  <data name="MacroElevatedInputReady" xml:space="preserve"><value>Makros in Administratorfenstern: verfügbar</value></data>
+  <data name="MacroElevatedInputUnavailable" xml:space="preserve"><value>Makros in Administratorfenstern sind nicht verfügbar. Erneut verbinden; falls dies fehlschlägt, die systemweite OpenSynapse-Installation reparieren.</value></data>
+  <data name="MacroElevatedInputChecking" xml:space="preserve"><value>Makros in Administratorfenstern werden geprüft…</value></data>
+  <data name="MacroElevatedInputRepair.Content" xml:space="preserve"><value>Erneut verbinden</value></data>
 </root>

@@ -5294,4 +5294,8 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="MappingActuationCurrent" xml:space="preserve"><value>Actuel : {0:0.0} mm</value></data>
   <data name="MappingActuationApply" xml:space="preserve"><value>Appliquer à cette touche</value></data>
   <data name="MappingActuationReadRequired" xml:space="preserve"><value>Lisez toutes les touches analogiques avant de leur appliquer ce réglage.</value></data>
+  <data name="MacroElevatedInputReady" xml:space="preserve"><value>Macros dans les fenêtres administrateur : disponibles</value></data>
+  <data name="MacroElevatedInputUnavailable" xml:space="preserve"><value>Les macros dans les fenêtres administrateur sont indisponibles. Reconnectez-vous ; si le problème persiste, réparez l’installation d’OpenSynapse pour tous les utilisateurs.</value></data>
+  <data name="MacroElevatedInputChecking" xml:space="preserve"><value>Vérification des macros dans les fenêtres administrateur…</value></data>
+  <data name="MacroElevatedInputRepair.Content" xml:space="preserve"><value>Reconnecter</value></data>
 </root>

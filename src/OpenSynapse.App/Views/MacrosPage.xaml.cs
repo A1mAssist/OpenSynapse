@@ -26,6 +26,9 @@ public sealed partial class MacrosPage : UserControl
     private async void CreateMacroClick(object sender, RoutedEventArgs e) =>
         await ViewModel.Macros.CreateMacroAsync(Lifetime);
 
+    private async void RepairElevatedInputClick(object sender, RoutedEventArgs e) =>
+        await ViewModel.Macros.RepairElevatedInputAsync(Lifetime);
+
     private async void MacroRowEnabledToggled(object sender, RoutedEventArgs e)
     {
         if (sender is ToggleSwitch

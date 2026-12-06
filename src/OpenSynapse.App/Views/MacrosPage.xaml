@@ -15,6 +15,10 @@
                   <TextBlock local:Localized.Uid="MacroPageDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
                   <TextBlock local:Localized.Uid="MacroLibrarySharedHint" Foreground="{StaticResource MutedBrush}" FontSize="11" TextWrapping="Wrap" />
                 </StackPanel>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <TextBlock Text="{Binding Macros.ElevatedInputStatus}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.AutomationId="MacroElevatedInputStatus" />
+                  <Button Grid.Column="1" local:Localized.Uid="MacroElevatedInputRepair" Style="{StaticResource SecondaryButtonStyle}" Click="RepairElevatedInputClick" IsEnabled="{Binding Macros.CanRepairElevatedInput}" AutomationProperties.AutomationId="MacroElevatedInputRepair" />
+                </Grid>
                 <ContentControl IsEnabled="{Binding Macros.CanManageMacros}" HorizontalContentAlignment="Stretch">
                 <Grid x:Name="MacroBodyLayout" ColumnDefinitions="300,*" ColumnSpacing="16">
                   <Border x:Name="MacroListCard" Style="{StaticResource CardStyle}" Padding="0">

@@ -536,7 +536,12 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
         RefreshMacroState();
     }
 
-    internal void Dispose() => _macroRuntime.Dispose();
+    internal void Dispose()
+    {
+        if (_elevatedInputSink is not null)
+            _elevatedInputSink.AvailabilityChanged -= OnElevatedInputAvailabilityChanged;
+        _macroRuntime.Dispose();
+    }
 
     internal void SetMacroDispatcher(DispatcherQueue dispatcherQueue) =>
         _macroDispatcherQueue = dispatcherQueue;

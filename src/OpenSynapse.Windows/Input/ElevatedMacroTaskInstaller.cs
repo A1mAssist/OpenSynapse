@@ -93,9 +93,10 @@ public static class ElevatedMacroTaskInstaller
     /// triggered by an ordinary process, so the app does not need elevation
     /// to reach the agent.
     /// </summary>
-    public static bool TryStart()
+    public static bool TryStart(Action<string>? diagnostic = null)
     {
         var result = RunSchTasks("/run", "/tn", ElevatedMacroProtocol.TaskName);
+        if (result.ExitCode != 0) diagnostic?.Invoke($"The macro agent task could not start: {result.Output}");
         return result.ExitCode == 0;
     }
 
@@ -188,10 +189,15 @@ public static class ElevatedMacroTaskInstaller
         {
             using var process = Process.Start(startInfo)
                 ?? throw new InvalidOperationException("schtasks.exe could not be started.");
-            var output = process.StandardOutput.ReadToEnd();
-            var error = process.StandardError.ReadToEnd();
-            process.WaitForExit();
-            return new SchTasksResult(process.ExitCode, $"{output}{error}".Trim());
+            var output = process.StandardOutput.ReadToEndAsync();
+            var error = process.StandardError.ReadToEndAsync();
+            if (!process.WaitForExit(5_000))
+            {
+                process.Kill();
+                return new SchTasksResult(-1, "schtasks.exe timed out.");
+            }
+            return new SchTasksResult(process.ExitCode,
+                $"{output.GetAwaiter().GetResult()}{error.GetAwaiter().GetResult()}".Trim());
         }
         catch (Exception exception) when (
             exception is System.ComponentModel.Win32Exception or InvalidOperationException)

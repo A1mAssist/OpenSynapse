@@ -296,10 +296,10 @@ public sealed class WindowsMacroInputSink : IMacroInputSink
         }
     }
 
-    private static Win32Exception SendInputFailure(int error, string message)
+    internal static Win32Exception SendInputFailure(int error, string message)
     {
-        var hint = error == 5
-            ? " Access is denied; the target window may be running at a higher integrity level."
+        var hint = error is 0 or 5
+            ? " Windows may have blocked input to an elevated window. The elevated macro agent must be running; repair the OpenSynapse machine installation if it is unavailable."
             : string.Empty;
         return new Win32Exception(error, $"{message} (Win32 error {error}).{hint}");
     }

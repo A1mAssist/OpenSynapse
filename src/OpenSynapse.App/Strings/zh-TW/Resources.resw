@@ -5735,4 +5735,8 @@
   <data name="MappingActuationCurrent" xml:space="preserve"><value>目前：{0:0.0} mm</value></data>
   <data name="MappingActuationApply" xml:space="preserve"><value>套用至目前按鍵</value></data>
   <data name="MappingActuationReadRequired" xml:space="preserve"><value>請先成功讀取所有類比按鍵，再套用至全部按鍵。</value></data>
+  <data name="MacroElevatedInputReady" xml:space="preserve"><value>系統管理員視窗巨集：可用</value></data>
+  <data name="MacroElevatedInputUnavailable" xml:space="preserve"><value>系統管理員視窗巨集無法使用。請重新連線；若仍失敗，請修復 OpenSynapse 全機安裝。</value></data>
+  <data name="MacroElevatedInputChecking" xml:space="preserve"><value>正在檢查系統管理員視窗巨集…</value></data>
+  <data name="MacroElevatedInputRepair.Content" xml:space="preserve"><value>重新連線</value></data>
 </root>

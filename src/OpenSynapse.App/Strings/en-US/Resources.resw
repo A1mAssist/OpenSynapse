@@ -6258,4 +6258,8 @@
   <data name="MappingActuationCurrent" xml:space="preserve"><value>Current: {0:0.0} mm</value></data>
   <data name="MappingActuationApply" xml:space="preserve"><value>Apply to this key</value></data>
   <data name="MappingActuationReadRequired" xml:space="preserve"><value>Read all analog keys successfully before applying to every key.</value></data>
+  <data name="MacroElevatedInputReady" xml:space="preserve"><value>Macros in administrator windows: available</value></data>
+  <data name="MacroElevatedInputUnavailable" xml:space="preserve"><value>Macros in administrator windows are unavailable. Reconnect; if it still fails, repair the machine-wide OpenSynapse installation.</value></data>
+  <data name="MacroElevatedInputChecking" xml:space="preserve"><value>Checking macros in administrator windows…</value></data>
+  <data name="MacroElevatedInputRepair.Content" xml:space="preserve"><value>Reconnect</value></data>
 </root>

@@ -54,16 +54,19 @@ public static partial class OpenSynapseServiceClient
     /// session without any further prompt.
     /// </summary>
     public static async Task<bool> TryEnsureMacroAgentAsync(
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Action<string>? diagnostic = null)
     {
         var request = new OpenSynapseServiceRequest(
             OpenSynapseServiceProtocol.Version,
             OpenSynapseServiceProtocol.EnsureMacroAgentOperation,
             Enabled: null);
 
-        var response = await SendWithWakeupRetryAsync(request, cancellationToken)
+        var response = await SendForResponseAsync(request, cancellationToken)
             .ConfigureAwait(false);
-        return response?.Outcome == DedicatedGpuSwitchOutcome.Success;
+        if (response?.Outcome == DedicatedGpuSwitchOutcome.Success) return true;
+        diagnostic?.Invoke(response?.Error ?? "The OpenSynapse machine service is unavailable.");
+        return false;
     }
 
     /// <summary>

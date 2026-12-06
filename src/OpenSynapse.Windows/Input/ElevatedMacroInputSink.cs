@@ -1,4 +1,5 @@
 using OpenSynapse.Core.Macros;
+using OpenSynapse.Windows.Lifecycle;
 
 namespace OpenSynapse.Windows.Input;
 
@@ -15,45 +16,93 @@ public sealed class ElevatedMacroInputSink : IMacroInputSink
     private static readonly TimeSpan CleanupTimeout = TimeSpan.FromMilliseconds(500);
     private readonly IMacroInputSink _direct;
     private readonly ElevatedMacroClient _client;
+    private readonly Func<CancellationToken, Task<bool>>? _startAgent;
+    private readonly Action<string>? _diagnostic;
+    private readonly SemaphoreSlim _probeGate = new(1, 1);
     private bool _useElevated;
     private bool _agentReached;
     private bool _needsAgentRelease;
     private long _probedEpoch;
     private long _nextProbeAt;
 
-    public ElevatedMacroInputSink(ElevatedMacroClient client) : this(client, new WindowsMacroInputSink())
+    public ElevatedMacroInputSink(ElevatedMacroClient client, Action<string>? diagnostic = null)
+        : this(client, new WindowsMacroInputSink(),
+            token => StartAgentAsync(token, diagnostic), diagnostic)
     {
     }
 
-    internal ElevatedMacroInputSink(ElevatedMacroClient client, IMacroInputSink direct)
+    internal ElevatedMacroInputSink(ElevatedMacroClient client, IMacroInputSink direct,
+        Func<CancellationToken, Task<bool>>? startAgent = null, Action<string>? diagnostic = null)
     {
         _client = client ?? throw new ArgumentNullException(nameof(client));
         _direct = direct ?? throw new ArgumentNullException(nameof(direct));
+        _startAgent = startAgent;
+        _diagnostic = diagnostic;
     }
 
     /// <summary>
     /// True when events are currently routed through the elevated agent.
     /// </summary>
     public bool IsElevated => _useElevated;
+    public event Action<bool>? AvailabilityChanged;
+
+    private void SetElevated(bool value)
+    {
+        _useElevated = value;
+        AvailabilityChanged?.Invoke(value);
+    }
 
     /// <summary>
-    /// Probes the agent once. A failed probe keeps the direct path, so the
-    /// app never blocks on a missing agent.
+    /// Starts or repairs the agent when needed, while preserving direct input
+    /// on machines without an elevated installation.
     /// </summary>
     public Task<bool> TryEnableAsync(CancellationToken cancellationToken = default) =>
-        TryEnableCoreAsync(cancellationToken);
+        TryEnableCoreAsync(cancellationToken, force: true);
 
     private async Task<bool> TryEnableCoreAsync(
         CancellationToken cancellationToken,
-        TimeSpan? timeout = null)
+        TimeSpan? timeout = null,
+        bool force = false)
+    {
+        await _probeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_useElevated && !force) return true;
+            if (!force && Environment.TickCount64 < _nextProbeAt) return false;
+            return await EnableAgentAsync(cancellationToken, timeout).ConfigureAwait(false);
+        }
+        finally
+        {
+            _probeGate.Release();
+        }
+    }
+
+    private async Task<bool> EnableAgentAsync(CancellationToken cancellationToken, TimeSpan? timeout)
     {
         _probedEpoch = MacroPlaybackEpoch.Current;
-        var elevated = await _client.IsElevatedAsync(cancellationToken, timeout)
+        var elevated = await _client.IsElevatedAsync(cancellationToken, timeout ?? CleanupTimeout)
             .ConfigureAwait(false);
+        if (!elevated && _startAgent is not null)
+        {
+            try
+            {
+                _diagnostic?.Invoke("The elevated macro agent is not answering; starting it.");
+                elevated = await _startAgent(cancellationToken).ConfigureAwait(false) &&
+                    await _client.IsElevatedAsync(cancellationToken, TimeSpan.FromSeconds(5))
+                        .ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is IOException or InvalidOperationException or
+                UnauthorizedAccessException or TimeoutException or System.ComponentModel.Win32Exception or
+                System.ServiceProcess.TimeoutException)
+            {
+                _diagnostic?.Invoke($"The elevated macro agent could not be started: {exception.Message}");
+            }
+        }
         if (!elevated)
         {
-            _useElevated = false;
+            SetElevated(false);
             _nextProbeAt = Environment.TickCount64 + 30_000;
+            _diagnostic?.Invoke("No elevated macro agent is available; ordinary-window input remains enabled.");
             return false;
         }
 
@@ -66,7 +115,7 @@ public sealed class ElevatedMacroInputSink : IMacroInputSink
                 .ConfigureAwait(false);
             if (released?.Ok != true)
             {
-                _useElevated = false;
+                SetElevated(false);
                 _nextProbeAt = Environment.TickCount64 + 30_000;
                 return false;
             }
@@ -74,9 +123,35 @@ public sealed class ElevatedMacroInputSink : IMacroInputSink
             _needsAgentRelease = false;
         }
 
-        _useElevated = true;
+        SetElevated(true);
         _nextProbeAt = 0;
+        _diagnostic?.Invoke("The elevated macro agent is active.");
         return true;
+    }
+
+    private static async Task<bool> StartAgentAsync(CancellationToken cancellationToken, Action<string>? diagnostic)
+    {
+        using var serviceTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        serviceTimeout.CancelAfter(TimeSpan.FromSeconds(5));
+        try
+        {
+            if (await OpenSynapseServiceClient.TryEnsureMacroAgentAsync(serviceTimeout.Token, diagnostic)
+                    .ConfigureAwait(false)) return true;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            diagnostic?.Invoke("The macro agent service request timed out; trying the registered task.");
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or
+            UnauthorizedAccessException or TimeoutException or System.ComponentModel.Win32Exception or
+            System.ServiceProcess.TimeoutException)
+        {
+            diagnostic?.Invoke($"The macro agent service request failed: {exception.Message}");
+        }
+
+        // An existing highest-run-level task also works when the machine service is unavailable.
+        return await Task.Run(() => ElevatedMacroTaskInstaller.TryStart(diagnostic), cancellationToken)
+            .WaitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async Task SendAsync(MacroStep step, CancellationToken cancellationToken = default)
@@ -109,7 +184,7 @@ public sealed class ElevatedMacroInputSink : IMacroInputSink
             // The agent stopped answering. Release whatever it still holds
             // before the direct path takes over, because the request may have
             // executed without its response arriving.
-            _useElevated = false;
+            SetElevated(false);
             _needsAgentRelease = true;
             _nextProbeAt = 0;
             await ReleaseAgentStateAsync().ConfigureAwait(false);
@@ -130,7 +205,7 @@ public sealed class ElevatedMacroInputSink : IMacroInputSink
                 return;
             }
 
-            _useElevated = false;
+            SetElevated(false);
             _needsAgentRelease = true;
             _nextProbeAt = 0;
             await ReleaseAgentStateAsync().ConfigureAwait(false);
@@ -161,7 +236,7 @@ public sealed class ElevatedMacroInputSink : IMacroInputSink
                 return;
             }
 
-            _useElevated = false;
+            SetElevated(false);
             _needsAgentRelease = true;
             _nextProbeAt = 0;
             await ReleaseAgentStateAsync().ConfigureAwait(false);
@@ -192,7 +267,7 @@ public sealed class ElevatedMacroInputSink : IMacroInputSink
         }
         else
         {
-            _useElevated = false;
+            SetElevated(false);
             _needsAgentRelease = true;
             _nextProbeAt = 0;
         }
@@ -217,7 +292,7 @@ public sealed class ElevatedMacroInputSink : IMacroInputSink
     private async Task ProbeForPlaybackAsync(CancellationToken cancellationToken)
     {
         var epoch = MacroPlaybackEpoch.Current;
-        if (epoch == _probedEpoch)
+        if (epoch == _probedEpoch && _probeGate.CurrentCount != 0)
         {
             return;
         }
