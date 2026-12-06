@@ -283,7 +283,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         };
         Macros.MacrosChanged += OnLaylaMacrosChanged;
         // The hook runs on its own thread; the sync must not hold up a mouse move.
-        Macros.PointerActivity += () => _ = Task.Run(() => RazerHid.SyncPrivateKeyDriverModeAsync());
+        Macros.PointerActivity += () => _ = Task.Run(() =>
+            RazerHid.SyncPrivateKeyDriverModeAsync(waitForPendingSync: false));
         Macros.WirelessConnectionChanged += OnRazerWirelessConnectionChanged;
         Accessories = new UsbAccessoriesWorkspace(
             _diagnosticLog, RazerHid, Macros, () => _profile, SaveProfileAsync,

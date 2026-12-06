@@ -233,6 +233,8 @@ public static partial class BladeModelCapabilities
             [0x0233] = new(
                 MaxFan: false,
                 None,
+                MinimumFanTargetRpm: 3500,
+                MaximumFanTargetRpm: 5700,
                 ModeFanRanges: Ranges(
                     (BladePerformanceMode.Balanced, 3500, 5700, 4500),
                     (BladePerformanceMode.Performance, 4500, 5700, 5000)),

@@ -19,6 +19,7 @@ public sealed partial class RazerHeadsetAudioViewModel
         var previousIndex = ConfirmedAudioValue(HeadsetAudioSetting.EqPreset, SelectedEqPresetIndex);
         var previous = ActivePresets[previousIndex].Value;
         var preset = ActivePresets[SelectedEqPresetIndex].Value;
+        RazerValkyrieEqSelection? selection = null;
         var applied = _connection.Transport switch
         {
             RazerHeadsetAudioTransport.Jolie64 =>
@@ -33,7 +34,11 @@ public sealed partial class RazerHeadsetAudioViewModel
             RazerHeadsetAudioTransport.Gip60 =>
                 await RunMxicWriteAsync((service, token) => service.SetEqPresetAsync(preset, token), cancellationToken),
             RazerHeadsetAudioTransport.Valkyrie64 or RazerHeadsetAudioTransport.Billie64 =>
-                await RunValkyrieWriteAsync((service, token) => service.SetEqPresetAsync(preset, token), cancellationToken),
+                await RunValkyrieWriteAsync(async (service, token) =>
+                {
+                    selection = await service.ReadEqSelectionAsync(token);
+                    await service.SetEqPresetAsync(preset, token);
+                }, cancellationToken),
             _ => await RunWriteAsync(async (service, token) =>
             {
                 if (IsNommoV2Audio)
@@ -60,12 +65,16 @@ public sealed partial class RazerHeadsetAudioViewModel
                 SelectedEqPresetIndex = previousIndex;
                 if (IsJolie) ApplyJolietCurve(JolietCurveForPreset(previous));
             },
-            token => IsJolie
-                ? WriteCustomEqHardwareAsync(
-                    previous,
-                    JolietCurveForPreset(previous).Select(ToFirmwareBand).ToArray(),
-                    token)
-                : WriteEqPresetHardwareAsync(previous, token),
+            async token =>
+            {
+                try
+                {
+                    if (IsJolie) await WriteCustomEqHardwareAsync(
+                        previous, JolietCurveForPreset(previous).Select(ToFirmwareBand).ToArray(), token);
+                    else await WriteEqPresetHardwareAsync(previous, token);
+                }
+                finally { await RestoreValkyrieEqSelectionAsync(selection); }
+            },
             cancellationToken);
         if (!saved) return;
 

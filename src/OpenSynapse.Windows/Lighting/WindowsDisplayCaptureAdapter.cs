@@ -52,7 +52,10 @@ internal sealed record RawDisplayFrame(
     byte[] Bgra,
     int Width,
     int Height,
-    int Stride);
+    int Stride)
+{
+    public TimeSpan ReadbackDuration { get; init; }
+}
 
 internal interface IDisplayCaptureSession : IAsyncDisposable
 {
@@ -63,6 +66,14 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
 {
     private const double DefaultEdgeBandFraction = 0.08;
     internal static readonly TimeSpan CaptureInterval = TimeSpan.FromMilliseconds(40);
+
+    internal static TimeSpan IntervalForReadback(TimeSpan readbackDuration)
+    {
+        // Keep readback near 20% of a cycle; waiting for a new desktop frame is not GPU work.
+        var milliseconds = Math.Ceiling(readbackDuration.TotalMilliseconds * 5 / 10) * 10;
+        return TimeSpan.FromMilliseconds(Math.Clamp(milliseconds, CaptureInterval.TotalMilliseconds, 250));
+    }
+
     /// <summary>Coarse full-screen grid; screen effects average within this image.</summary>
     internal const int ScreenSampleColumns = 32;
     internal const int ScreenSampleRows = 18;
@@ -255,6 +266,7 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
         var previousHeight = 0;
         var lastRead = 0L;
         var lastSlowLog = 0L;
+        var captureInterval = CaptureInterval;
         var hasSessionFrame = false;
         var lastFrameActivity = _readCaptureActivity();
         try
@@ -267,19 +279,21 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
                     session ??= await _openSession(cancellationToken).ConfigureAwait(false);
                     if (lastRead != 0)
                     {
-                        var remaining = CaptureInterval - Stopwatch.GetElapsedTime(lastRead);
+                        var remaining = captureInterval - Stopwatch.GetElapsedTime(lastRead);
                         if (remaining > TimeSpan.Zero) await Task.Delay(remaining, cancellationToken).ConfigureAwait(false);
                     }
                     lastRead = Stopwatch.GetTimestamp();
                     var readStarted = lastRead;
                     raw = await ReadSessionFrameAsync(
                         session, hasSessionFrame, lastFrameActivity, cancellationToken).ConfigureAwait(false);
+                    captureInterval = IntervalForReadback(raw.ReadbackDuration);
                     var readMilliseconds = Stopwatch.GetElapsedTime(readStarted).TotalMilliseconds;
                     if (readMilliseconds > 150 &&
                         (lastSlowLog == 0 || Stopwatch.GetElapsedTime(lastSlowLog).TotalSeconds >= 5))
                     {
                         _log?.TryWrite("ambient-capture",
-                            $"Slow capture read: {readMilliseconds:0} ms at {raw.Width}x{raw.Height}.");
+                            $"Slow capture read: {readMilliseconds:0} ms at {raw.Width}x{raw.Height}; " +
+                            $"readback={raw.ReadbackDuration.TotalMilliseconds:0} ms, interval={captureInterval.TotalMilliseconds:0} ms.");
                         lastSlowLog = Stopwatch.GetTimestamp();
                     }
                     hasSessionFrame = true;
@@ -443,6 +457,7 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
 
     private sealed class WindowsGraphicsCaptureSession : IDisplayCaptureSession
     {
+        private const int FramePoolCapacity = 2;
         private const string GraphicsCaptureItemRuntimeClass = "Windows.Graphics.Capture.GraphicsCaptureItem";
         private const uint D3d11CreateDeviceBgraSupport = 0x20;
         private const uint D3d11SdkVersion = 7;
@@ -450,11 +465,14 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
         private static readonly Guid GraphicsCaptureItemInteropId = new("3628E81B-3CAC-4C60-B7F4-23CE0E0C3356");
         private static readonly Guid GraphicsCaptureItemId = new("79C3F95B-31F7-4EC2-A464-632EF5D30760");
         private static readonly Guid DxgiDeviceId = new("54EC77FA-1377-44E6-8C32-88FD5F44C84C");
+        private static readonly bool SupportsMinUpdateInterval = ApiInformation.IsPropertyPresent(
+            "Windows.Graphics.Capture.GraphicsCaptureSession", "MinUpdateInterval");
         private readonly IDirect3DDevice _device;
         private readonly GraphicsCaptureItem _item;
         private readonly Direct3D11CaptureFramePool _framePool;
         private readonly GraphicsCaptureSession _session;
         private readonly DisplayFrameReadback _readback;
+        private readonly Func<Direct3D11CaptureFrame?> _takeNextFrame;
         private readonly Channel<byte> _arrivals = Channel.CreateBounded<byte>(
             new BoundedChannelOptions(1)
             {
@@ -463,6 +481,7 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
                 SingleWriter = false,
             });
         private global::Windows.Graphics.SizeInt32 _size;
+        private TimeSpan _captureInterval = CaptureInterval;
         private int _disposed;
 
         private WindowsGraphicsCaptureSession(
@@ -476,6 +495,7 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
             _framePool = framePool;
             _session = session;
             _readback = new DisplayFrameReadback(device);
+            _takeNextFrame = framePool.TryGetNextFrame;
             _size = item.Size;
             _framePool.FrameArrived += OnFrameArrived;
             _item.Closed += OnItemClosed;
@@ -597,12 +617,11 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
                 framePool = Direct3D11CaptureFramePool.CreateFreeThreaded(
                     device,
                     DirectXPixelFormat.B8G8R8A8UIntNormalized,
-                    2,
+                    FramePoolCapacity,
                     item.Size);
                 session = framePool.CreateCaptureSession(item);
                 session.IsCursorCaptureEnabled = false;
-                if (ApiInformation.IsPropertyPresent(
-                    "Windows.Graphics.Capture.GraphicsCaptureSession", "MinUpdateInterval"))
+                if (SupportsMinUpdateInterval)
                 {
                     // Throttle the producer too: delaying reads alone still captures at the display refresh rate.
                     session.MinUpdateInterval = CaptureInterval;
@@ -675,12 +694,7 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
                         exception.InnerException ?? exception);
                 }
 
-                Direct3D11CaptureFrame? latest = null;
-                while (_framePool.TryGetNextFrame() is { } candidate)
-                {
-                    latest?.Dispose();
-                    latest = candidate;
-                }
+                var latest = DisplayCaptureFrameDrain.TakeLatest(_takeNextFrame, FramePoolCapacity);
                 if (latest is null)
                 {
                     continue;
@@ -700,9 +714,16 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
                     {
                         if (contentSize.Width == _size.Width && contentSize.Height == _size.Height)
                         {
-                            return await _readback.ReadAsync(
+                            var raw = await _readback.ReadAsync(
                                 latest.Surface, contentSize.Width, contentSize.Height, cancellationToken)
                                 .ConfigureAwait(false);
+                            var interval = IntervalForReadback(raw.ReadbackDuration);
+                            if (SupportsMinUpdateInterval && interval != _captureInterval)
+                            {
+                                _session.MinUpdateInterval = interval;
+                                _captureInterval = interval;
+                            }
+                            return raw;
                         }
                     }
                     catch (COMException exception)
@@ -716,7 +737,7 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
                     }
                 }
                 // A transition frame still owns an old-size surface; release it before recreating the pool.
-                _framePool.Recreate(_device, DirectXPixelFormat.B8G8R8A8UIntNormalized, 2, contentSize);
+                _framePool.Recreate(_device, DirectXPixelFormat.B8G8R8A8UIntNormalized, FramePoolCapacity, contentSize);
                 _size = contentSize;
             }
         }

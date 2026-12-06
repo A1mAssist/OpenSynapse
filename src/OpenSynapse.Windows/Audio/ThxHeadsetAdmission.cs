@@ -324,7 +324,8 @@ internal static partial class ThxHeadsetAdmission
                 startService: ServiceName,
                 extra: installPreset ? preset : null,
                 progress: progress,
-                diagnostic: diagnostic).ConfigureAwait(false);
+                diagnostic: diagnostic,
+                audioProductId: productId).ConfigureAwait(false);
             if (install.Error is not null)
             {
                 return new(ThxHeadsetAvailability.ServiceMissing, install.Error);

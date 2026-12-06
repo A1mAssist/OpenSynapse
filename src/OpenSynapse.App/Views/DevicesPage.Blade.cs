@@ -768,6 +768,9 @@ public sealed partial class DevicesPage : UserControl
         }
     }
 
+    private async void InstallFilterDriverClick(object sender, RoutedEventArgs e) =>
+        await ViewModel.Blade.InstallFilterDriverAsync(Lifetime);
+
     private async void ToggleTouchpadToggled(object sender, RoutedEventArgs e)
     {
         if (_touchpadToggleInFlight || _syncingTouchpadToggle || sender is not ToggleSwitch)

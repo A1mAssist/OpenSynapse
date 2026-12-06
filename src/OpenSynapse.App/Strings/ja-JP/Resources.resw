@@ -5315,8 +5315,28 @@
   <data name="MappingActuationCurrent" xml:space="preserve"><value>現在：{0:0.0} mm</value></data>
   <data name="MappingActuationApply" xml:space="preserve"><value>このキーに適用</value></data>
   <data name="MappingActuationReadRequired" xml:space="preserve"><value>すべてのキーに適用する前に、すべてのアナログキーを読み取ってください。</value></data>
+  <data name="RazerHidBatteryCurveProfileHint.Text" xml:space="preserve"><value>この設定はデバイスから読み取らず、プロファイルに保存します。電池を交換したら、対応する種類を選択してください。</value></data>
   <data name="MacroElevatedInputReady" xml:space="preserve"><value>管理者ウィンドウのマクロ：利用可能</value></data>
   <data name="MacroElevatedInputUnavailable" xml:space="preserve"><value>管理者ウィンドウのマクロを利用できません。再接続しても失敗する場合は、OpenSynapse の全ユーザー向けインストールを修復してください。</value></data>
   <data name="MacroElevatedInputChecking" xml:space="preserve"><value>管理者ウィンドウのマクロを確認中…</value></data>
   <data name="MacroElevatedInputRepair.Content" xml:space="preserve"><value>再接続</value></data>
+  <data name="RazerHeadsetThxInitializationFailed" xml:space="preserve"><value>THX オーディオを初期化できませんでした。インストールボタンでこのモデルの THX ドライバーとプリセットコンポーネントを修復し、Windows を再起動してください。</value></data>
+  <data name="RazerHeadsetThxEndpointRefreshFailed" xml:space="preserve"><value>Windows がヘッドセットのオーディオエンドポイントを更新できませんでした。ヘッドセットを接続し直すか、Windows を再起動してから再試行してください。</value></data>
+  <data name="DisplayColorTitle.Text" xml:space="preserve"><value>色プロファイル（SDR）</value></data>
+  <data name="DisplayColorProfileLabel.Text" xml:space="preserve"><value>このPCのICC/ICMプロファイル</value></data>
+  <data name="DisplayColorApply.Content" xml:space="preserve"><value>適用</value></data>
+  <data name="DisplayColorRefresh.Content" xml:space="preserve"><value>更新</value></data>
+  <data name="DisplayColorManage.Content" xml:space="preserve"><value>Windowsの色の管理</value></data>
+  <data name="DisplayColorRestoreFactory.Content" xml:space="preserve"><value>工場出荷時プロファイルを復元</value></data>
+  <data name="DisplayColorProfilesNotRead" xml:space="preserve"><value>更新して、この内蔵ディスプレイのローカル色プロファイルを読み取ります。</value></data>
+  <data name="DisplayColorFactoryRecoveryGuidance" xml:space="preserve"><value>工場出荷時プロファイルを復元すると、このPCの元の色設定を取り戻せます。</value></data>
+  <data name="DisplayColorFactoryFilesPresent" xml:space="preserve"><value>このPCのPortraitデータが見つかりました。復元ではローカルの純正コンポーネントでプロファイルを読み込み、現在の既定設定を維持します。</value></data>
+  <data name="DisplayColorFactoryFilesMissing" xml:space="preserve"><value>復元では、このPCのファームウェアから不足している元の校正データの取得を試みます。取得できない場合はRazerサポートにお問い合わせください。</value></data>
+  <data name="DisplayColorProfilesMissing" xml:space="preserve"><value>有効なローカルディスプレイ用ICC/ICMが見つかりません。このPCの工場出荷時プロファイルを復元してから更新してください。</value></data>
+  <data name="DisplayColorCurrentProfile" xml:space="preserve"><value>現在のWindows SDR既定：{0}</value></data>
+  <data name="DisplayColorWindowsDefault" xml:space="preserve"><value>Windowsの既定プロファイル</value></data>
+  <data name="DisplayColorProfileAssociated" xml:space="preserve"><value>{0}を、この内蔵ディスプレイのWindows SDR既定プロファイルに設定しました。</value></data>
+  <data name="DisplayColorNoInternalPanel" xml:space="preserve"><value>使用可能な内蔵ディスプレイがありません。内蔵ディスプレイを有効にしてから更新してください。</value></data>
+  <data name="DisplayColorOperationFailed" xml:space="preserve"><value>色プロファイルの操作が完了しませんでした：{0}</value></data>
+  <data name="DisplayColorFactoryRestored" xml:space="preserve"><value>工場出荷時プロファイルを復元しました。現在のWindows SDR既定：{0}。</value></data>
 </root>

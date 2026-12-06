@@ -86,15 +86,23 @@ public sealed partial class MacroInputHook : IDisposable
     private bool _hasPendingMouseMove;
     private int _pendingMouseMoveX;
     private int _pendingMouseMoveY;
-    private bool _started;
+    private volatile bool _started;
     private volatile bool _disposed;
 
     public MacroInputHook(Func<MacroInputEvent, bool> handler, Action<string>? log = null)
+        : this(handler, log, null, null)
+    {
+    }
+
+    internal MacroInputHook(Func<MacroInputEvent, bool> handler, Action<string>? log,
+        Func<int, nint>? installLowLevelHook, Action<nint>? removeLowLevelHook)
     {
         _handler = handler ?? throw new ArgumentNullException(nameof(handler));
         _log = log;
         _keyboardProc = KeyboardHook;
         _mouseProc = MouseHook;
+        _installLowLevelHook = installLowLevelHook ?? InstallLowLevelHook;
+        _removeLowLevelHook = removeLowLevelHook ?? (handle => { _ = UnhookWindowsHookEx(handle); });
     }
 
     private void Trace(string message)
@@ -158,6 +166,7 @@ public sealed partial class MacroInputHook : IDisposable
             }
 
             _started = true;
+            RequestHookUpdate();
         }
     }
 
@@ -181,7 +190,12 @@ public sealed partial class MacroInputHook : IDisposable
             }
         }
 
-        if (thread is null || thread == Thread.CurrentThread)
+        if (thread is null)
+        {
+            UnhookBoth();
+            return;
+        }
+        if (thread == Thread.CurrentThread)
         {
             return;
         }
@@ -195,8 +209,6 @@ public sealed partial class MacroInputHook : IDisposable
     private void HookThreadMain()
     {
         _threadId = GetCurrentThreadId();
-        nint keyboardHook = 0;
-        nint mouseHook = 0;
         try
         {
             // Force the message queue into existence so Dispose can post WM_QUIT before the loop starts.
@@ -228,25 +240,31 @@ public sealed partial class MacroInputHook : IDisposable
                 razerPrivateKeys.Dispose();
             }
 
-            var module = GetModuleHandle(null);
-            keyboardHook = SetWindowsHookEx(WhKeyboardLl, _keyboardProc, module, 0);
-            if (keyboardHook == 0)
+            try
             {
-                throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not install the keyboard macro hook.");
+                _pointerActivitySubscription = RawInputRouter.Subscribe(HandleRawPointerActivity, includeMouse: true);
+            }
+            catch (Exception exception)
+            {
+                ReportHookFailure($"Could not observe pointer activity: {exception.Message}");
             }
 
-            mouseHook = SetWindowsHookEx(WhMouseLl, _mouseProc, module, 0);
-            if (mouseHook == 0)
-            {
-                throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not install the mouse macro hook.");
-            }
-
-            _keyboardHook = keyboardHook;
-            _mouseHook = mouseHook;
+            ApplyLowLevelHookDemand();
             _ready.Set();
 
             while (GetMessage(out var message, 0, 0, 0) > 0)
             {
+                if (message.Window == 0 && message.Message == WmUpdateHooks)
+                {
+                    ApplyPendingHookUpdate();
+                    continue;
+                }
+                if (message.Window == 0 && message.Message == WmPointerActivity)
+                {
+                    try { Activity?.Invoke(); }
+                    catch (Exception exception) { ReportHookFailure(exception.Message); }
+                    continue;
+                }
                 if (message.Message == WmTimer && message.WParam == MouseMoveTimerId)
                 {
                     FlushMouseMove();
@@ -266,23 +284,21 @@ public sealed partial class MacroInputHook : IDisposable
         }
         finally
         {
+            _started = false;
+            lock (_demandGate)
+            {
+                _hookUpdateCompletion?.TrySetCanceled();
+                _hookUpdateCompletion = null;
+            }
+            _pointerActivitySubscription?.Dispose();
+            _pointerActivitySubscription = null;
             _razerDeviceButtons?.Dispose();
             _razerDeviceButtons = null;
             _razerPrivateKeys?.Dispose();
             _razerPrivateKeys = null;
             StopMouseMoveTimer();
             _hasPendingMouseMove = false;
-            if (keyboardHook != 0)
-            {
-                UnhookWindowsHookEx(keyboardHook);
-            }
-            if (mouseHook != 0)
-            {
-                UnhookWindowsHookEx(mouseHook);
-            }
-
-            _keyboardHook = 0;
-            _mouseHook = 0;
+            UnhookBoth();
         }
     }
 
@@ -291,13 +307,13 @@ public sealed partial class MacroInputHook : IDisposable
         var keyboardHook = Interlocked.Exchange(ref _keyboardHook, 0);
         if (keyboardHook != 0)
         {
-            UnhookWindowsHookEx(keyboardHook);
+            _removeLowLevelHook(keyboardHook);
         }
 
         var mouseHook = Interlocked.Exchange(ref _mouseHook, 0);
         if (mouseHook != 0)
         {
-            UnhookWindowsHookEx(mouseHook);
+            _removeLowLevelHook(mouseHook);
         }
     }
 
@@ -375,12 +391,7 @@ public sealed partial class MacroInputHook : IDisposable
             var message = unchecked((uint)wParam);
             if (message == WmMouseMove)
             {
-                var now = Environment.TickCount64;
-                if (now - _lastActivityTimestamp >= ActivityThrottleMilliseconds)
-                {
-                    _lastActivityTimestamp = now;
-                    Activity?.Invoke();
-                }
+                QueuePointerActivity();
                 return HandleMouseMove(code, wParam, lParam);
             }
 

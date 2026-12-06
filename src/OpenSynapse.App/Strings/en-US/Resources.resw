@@ -6258,8 +6258,28 @@
   <data name="MappingActuationCurrent" xml:space="preserve"><value>Current: {0:0.0} mm</value></data>
   <data name="MappingActuationApply" xml:space="preserve"><value>Apply to this key</value></data>
   <data name="MappingActuationReadRequired" xml:space="preserve"><value>Read all analog keys successfully before applying to every key.</value></data>
+  <data name="RazerHidBatteryCurveProfileHint.Text" xml:space="preserve"><value>This setting is saved in the profile without device readback. Choose the matching type after replacing the battery.</value></data>
   <data name="MacroElevatedInputReady" xml:space="preserve"><value>Macros in administrator windows: available</value></data>
   <data name="MacroElevatedInputUnavailable" xml:space="preserve"><value>Macros in administrator windows are unavailable. Reconnect; if it still fails, repair the machine-wide OpenSynapse installation.</value></data>
   <data name="MacroElevatedInputChecking" xml:space="preserve"><value>Checking macros in administrator windows…</value></data>
   <data name="MacroElevatedInputRepair.Content" xml:space="preserve"><value>Reconnect</value></data>
+  <data name="RazerHeadsetThxInitializationFailed" xml:space="preserve"><value>THX audio initialization failed. Use the install button to repair this model’s THX driver and preset components, then restart Windows.</value></data>
+  <data name="RazerHeadsetThxEndpointRefreshFailed" xml:space="preserve"><value>Windows could not refresh the headset audio endpoint. Reconnect the headset or restart Windows, then try again.</value></data>
+  <data name="DisplayColorTitle.Text" xml:space="preserve"><value>Color profiles (SDR)</value></data>
+  <data name="DisplayColorProfileLabel.Text" xml:space="preserve"><value>Local ICC/ICM profile</value></data>
+  <data name="DisplayColorApply.Content" xml:space="preserve"><value>Apply</value></data>
+  <data name="DisplayColorRefresh.Content" xml:space="preserve"><value>Refresh</value></data>
+  <data name="DisplayColorManage.Content" xml:space="preserve"><value>Windows Color Management</value></data>
+  <data name="DisplayColorRestoreFactory.Content" xml:space="preserve"><value>Restore factory profiles</value></data>
+  <data name="DisplayColorProfilesNotRead" xml:space="preserve"><value>Refresh to read this internal display's local color profiles.</value></data>
+  <data name="DisplayColorFactoryRecoveryGuidance" xml:space="preserve"><value>Restore factory profiles to recover this machine’s original color options.</value></data>
+  <data name="DisplayColorFactoryFilesPresent" xml:space="preserve"><value>Local Portrait data was found. Recovery uses the local factory component to load profiles and keeps the current default.</value></data>
+  <data name="DisplayColorFactoryFilesMissing" xml:space="preserve"><value>Recovery will try to retrieve missing original calibration data from this machine’s firmware. Contact Razer Support if it cannot be retrieved.</value></data>
+  <data name="DisplayColorProfilesMissing" xml:space="preserve"><value>No valid local display ICC/ICM profiles were found. Restore this machine’s factory profiles, then refresh.</value></data>
+  <data name="DisplayColorCurrentProfile" xml:space="preserve"><value>Current Windows SDR default: {0}</value></data>
+  <data name="DisplayColorWindowsDefault" xml:space="preserve"><value>Windows default profile</value></data>
+  <data name="DisplayColorProfileAssociated" xml:space="preserve"><value>{0} is now this internal display’s Windows SDR default.</value></data>
+  <data name="DisplayColorNoInternalPanel" xml:space="preserve"><value>No active internal display is available. Enable the internal display, then refresh.</value></data>
+  <data name="DisplayColorOperationFailed" xml:space="preserve"><value>The color profile operation did not complete: {0}</value></data>
+  <data name="DisplayColorFactoryRestored" xml:space="preserve"><value>Factory profiles restored; current Windows SDR default: {0}.</value></data>
 </root>

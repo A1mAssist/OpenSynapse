@@ -363,7 +363,8 @@ public sealed partial class RazerHeadsetAudioViewModel
         {
             _thxState = null;
             _diagnostic?.Invoke($"thx read failed error={exception.Message}");
-            _thxErrorText = AppStrings.Text("RazerHeadsetThxRejectedInstalled");
+            _thxStatus = new(ThxHeadsetAvailability.InstalledButInactive, "ThxNativeFailure");
+            _thxErrorText = ThxMessage(_thxStatus.ErrorCode);
             OperationStatusText = string.Empty;
             NotifyThxStatus();
         }
@@ -441,19 +442,17 @@ public sealed partial class RazerHeadsetAudioViewModel
                         ThxHeadsetAvailability.ServiceMissing,
                     "ThxServiceStopped" => ThxHeadsetAvailability.InstalledButInactive,
                     "ThxNativeMissing" => ThxHeadsetAvailability.NativeMissing,
-                    // The helper got past the file checks but the native stack refused
-                    // to initialize or write. The components are already installed;
-                    // showing the installer again only starts an install loop.
+                    // File checks cannot confirm the model APO is bound to this audio endpoint.
                     "ThxNativeFailure" or "ThxOperationRejected" =>
                         ThxHeadsetAvailability.InstalledButInactive,
                     _ when status.Error?.StartsWith(
                         "ThxOperationRejected:",
                         StringComparison.Ordinal) == true =>
                         ThxHeadsetAvailability.InstalledButInactive,
-                    _ => ThxHeadsetAvailability.Available,
+                    _ => ThxHeadsetAvailability.InstalledButInactive,
                 },
                 status.Error);
-            _thxErrorText = status.Error is "ThxNativeFailure" or "ThxOperationRejected" ||
+            _thxErrorText = status.Error == "ThxOperationRejected" ||
                 status.Error?.StartsWith("ThxOperationRejected:", StringComparison.Ordinal) == true
                 ? AppStrings.Text("RazerHeadsetThxRejectedInstalled")
                 : ThxMessage(status.Error);
@@ -527,7 +526,9 @@ public sealed partial class RazerHeadsetAudioViewModel
         "ThxContainerMissing" => AppStrings.Text("RazerHeadsetThxContainerMissing"),
         "ThxHelperMissing" or "ThxHelperStartFailed" or "ThxHelperExited" =>
             AppStrings.Text("RazerHeadsetThxHelperFailed"),
-        "ThxNativeFailure" => AppStrings.Text("RazerHeadsetThxRejectedInstalled"),
+        "ThxNativeFailure" => AppStrings.Text("RazerHeadsetThxInitializationFailed"),
+        "ThxAudioEndpointRefreshFailed" =>
+            AppStrings.Text("RazerHeadsetThxEndpointRefreshFailed"),
         "ThxOperationRejected" or "ThxInvalidRequest" =>
             AppStrings.Text("RazerHeadsetThxOperationRejected"),
         _ when error?.StartsWith("ThxOperationRejected:", StringComparison.Ordinal) == true =>

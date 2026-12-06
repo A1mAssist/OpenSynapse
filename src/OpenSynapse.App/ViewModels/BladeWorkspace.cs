@@ -212,7 +212,8 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
     public string ProtocolText => StatusText;
     public string IdentityText => _bladeRow()?.Identity ?? "VID_1532 / PID_02C6";
     public string StatusText { get => _blade._bladeStatusText; private set => SetField(ref _blade._bladeStatusText, value); }
-    public Visibility FilterDriverVisibility => _blade._bladeFilterDriverMissing
+    public Visibility FilterDriverVisibility => _blade._bladeFilterDriverMissing ||
+        _filterDriverInstalling || FilterDriverRestartPending
         ? Visibility.Visible
         : Visibility.Collapsed;
     public string FilterDriverDownloadUri =>
@@ -227,7 +228,7 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
         }
 
         _blade._bladeFilterDriverMissing = missing;
-        OnPropertyChanged(nameof(FilterDriverVisibility));
+        NotifyFilterDriverState();
     }
 
     public string BrightnessText { get => _blade._bladeBrightnessText; private set => SetField(ref _blade._bladeBrightnessText, value); }

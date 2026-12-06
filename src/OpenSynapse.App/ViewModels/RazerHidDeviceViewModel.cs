@@ -168,6 +168,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         _lightingSettingsApplier = lightingSettingsApplier ?? (static (apply, _) => apply());
         _localMacros = localMacros;
         _getActiveProfile = getActiveProfile;
+        SelectedBatteryCurveIndex = ReadProfile(settings => settings.Viper.BatteryChemistry) is { } chemistry ? chemistry : -1;
         _getAutoApplyProfileDocument = getProfileDocument;
         _saveProfileAsync = saveProfileAsync;
         _profileOperationGate = profileOperationGate;
@@ -262,6 +263,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
     public string OperationStatusText => _operationSucceeded
         ? _operationStatusOverride ?? AppStrings.Text("RazerHidOperationApplied")
         : string.Empty;
+    public Visibility OperationStatusVisibility => VisibleWhen(!string.IsNullOrEmpty(OperationStatusText));
     public bool IsReady => Connection.IsReady;
     public bool RequiresRescan { get => _requiresRescan; private set => SetField(ref _requiresRescan, value); }
     public bool CanWrite => IsReady && !RequiresRescan && _calibration?.IsSessionActive != true;
@@ -459,6 +461,10 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         RazerHidBackendCapability.IndicatorLedConfigurationV2Write,
         RazerHidBackendCapability.BatteryDischargeCurveRead,
         RazerHidBackendCapability.BatteryDischargeCurveWrite));
+    public Visibility PowerIdleVisibility => VisibleWhen(IdleVisibility == Visibility.Visible || LowBatteryVisibility == Visibility.Visible);
+    public Visibility PowerSleepVisibility => VisibleWhen(AutoSleepVisibility == Visibility.Visible || ChargeLimiterVisibility == Visibility.Visible);
+    public Visibility PowerIndicatorsVisibility => VisibleWhen(TimeToDimVisibility == Visibility.Visible ||
+        IndicatorLedVisibility == Visibility.Visible || IndicatorLedV2Visibility == Visibility.Visible);
     public Visibility IdleVisibility => VisibleWhen(HasAny(
         RazerHidBackendCapability.IdleTimeoutRead,
         RazerHidBackendCapability.IdleTimeoutWrite));

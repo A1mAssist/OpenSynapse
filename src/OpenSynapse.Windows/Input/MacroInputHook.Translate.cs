@@ -8,7 +8,12 @@ public sealed partial class MacroInputHook
     public bool CaptureMouseMoves
     {
         get => _captureMouseMoves;
-        set => _captureMouseMoves = value;
+        set
+        {
+            if (_captureMouseMoves == value) return;
+            _captureMouseMoves = value;
+            RequestHookUpdate();
+        }
     }
 
     public static bool SupportsPhysicalState(MacroInput input)
@@ -137,7 +142,7 @@ public sealed partial class MacroInputHook
         var windowTop = 0;
         var windowWidth = 0;
         var windowHeight = 0;
-        var window = GetForegroundWindow();
+        var window = isMouseMove ? GetForegroundWindow() : 0;
         if (window != 0)
         {
             var origin = default(Point);
@@ -168,7 +173,7 @@ public sealed partial class MacroInputHook
     {
         get
         {
-            var bits = _modifierBits;
+            var bits = Volatile.Read(ref _keyboardHook) == 0 ? ReadModifierBits() : _modifierBits;
             var modifiers = MacroModifierKeys.None;
             if ((bits & ShiftBits) != 0)
             {

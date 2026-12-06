@@ -36,7 +36,7 @@ internal sealed partial class MacroRuntime
 
         if (stopPlayback)
         {
-            StopPlayback();
+            StopPlayback("layer-changed");
         }
     }
 
@@ -58,6 +58,16 @@ internal sealed partial class MacroRuntime
     }
 
     private bool HandleInput(MacroInputEvent value)
+    {
+        var refreshHooks = false;
+        try { return HandleInputCore(value, ref refreshHooks); }
+        finally
+        {
+            if (refreshHooks) RefreshHookDemand(waitForDisposal: false);
+        }
+    }
+
+    private bool HandleInputCore(MacroInputEvent value, ref bool refreshHooks)
     {
         // Raw Input and the filter see the same side key; only its owning instance is deduplicated.
         if (value.HyperShiftLayer is null && value.Input.Kind == MacroInputKind.NagaSideButton &&
@@ -96,7 +106,11 @@ internal sealed partial class MacroRuntime
             MousePrivateInputHandler?.Invoke(value.Input, value.IsDown) == true) return true;
 
         // A profile reload may change shortcuts and triggers before this key comes back up.
-        if (TryHandleProfileSwitchInput(value)) return true;
+        if (TryHandleProfileSwitchInput(value))
+        {
+            refreshHooks = true;
+            return true;
+        }
 
         if (MacroInputTrace.Enabled)
         {
@@ -154,6 +168,24 @@ internal sealed partial class MacroRuntime
         // recording or capturing a key.
         lock (_gate)
         {
+            if (_disposed) return false;
+            // A mode change must not turn an earlier suppressed press into a recorded release.
+            var pendingKey = KeyOf(value.Input);
+            if (_suppressedInputs.TryGetValue(pendingKey, out var pendingRelease) &&
+                (!value.IsDown || pendingRelease.MacroId is null))
+            {
+                if (!value.IsDown)
+                {
+                    _suppressedInputs.Remove(pendingKey);
+                    _pendingProfileKeys.Remove(pendingKey);
+                    pendingRelease.HoldCancellation?.Cancel();
+                    if (_playbackStartShortcut?.Matches(value.Input) == true) _playbackStartHotkeyHeld = false;
+                    if (_playbackStopShortcut.Matches(value.Input)) _playbackStopHotkeyHeld = false;
+                    refreshHooks = true;
+                }
+                return true;
+            }
+
             var canUsePlaybackShortcuts =
                 _recording is null &&
                 _stepCapture is null &&
@@ -176,12 +208,14 @@ internal sealed partial class MacroRuntime
                     else if (matchesStop && _isPlaying)
                     {
                         _playbackStopHotkeyHeld = true;
+                        _suppressedInputs[KeyOf(value.Input)] = new SuppressedInput(MacroTriggerMode.Press, null);
                         stopPlayback = true;
                         playbackShortcutHandled = true;
                     }
                     else if (matchesStart)
                     {
                         _playbackStartHotkeyHeld = true;
+                        _suppressedInputs[KeyOf(value.Input)] = new SuppressedInput(MacroTriggerMode.Press, null);
                         startPlayback = !_isPlaying;
                         playbackShortcutHandled = true;
                     }
@@ -191,11 +225,15 @@ internal sealed partial class MacroRuntime
                     if (matchesStart && _playbackStartHotkeyHeld)
                     {
                         _playbackStartHotkeyHeld = false;
+                        _suppressedInputs.Remove(KeyOf(value.Input));
+                        refreshHooks = true;
                         playbackShortcutHandled = true;
                     }
                     if (matchesStop && _playbackStopHotkeyHeld)
                     {
                         _playbackStopHotkeyHeld = false;
+                        _suppressedInputs.Remove(KeyOf(value.Input));
+                        refreshHooks = true;
                         playbackShortcutHandled = true;
                     }
                 }
@@ -206,7 +244,7 @@ internal sealed partial class MacroRuntime
         {
             if (stopPlayback)
             {
-                StopPlayback();
+                StopPlayback("stop-shortcut");
             }
             if (startPlayback)
             {
@@ -232,6 +270,7 @@ internal sealed partial class MacroRuntime
                 if (!value.IsDown)
                 {
                     _recordingStopInput = null;
+                    refreshHooks = true;
                 }
                 return true;
             }
@@ -287,6 +326,7 @@ internal sealed partial class MacroRuntime
                 }
 
                 _stepCapture = null;
+                refreshHooks = true;
                 if (!isWheel)
                 {
                     _suppressedCapture = value.Input.Clone();
@@ -327,6 +367,7 @@ internal sealed partial class MacroRuntime
                     ? value.Modifiers
                     : MacroModifierKeys.None;
                 _triggerCapture = null;
+                refreshHooks = true;
                 _suppressedCapture = value.Input.Clone();
                 capture.TrySetResult(new MacroTrigger
                 {
@@ -348,6 +389,7 @@ internal sealed partial class MacroRuntime
                 if (!value.IsDown)
                 {
                     _suppressedCapture = null;
+                    refreshHooks = true;
                 }
                 return true;
             }
@@ -357,23 +399,6 @@ internal sealed partial class MacroRuntime
             {
                 if (ProfileSwitchActionCatalog.TargetOf(suppressed.MacroId) is not null)
                     return TryHandleProfileSwitchInput(value);
-                if (!value.IsDown)
-                {
-                    _suppressedInputs.Remove(key);
-                    _pendingProfileKeys.Remove(key);
-                    suppressed.HoldCancellation?.Cancel();
-                    if (suppressed.Mode is MacroTriggerMode.Hold or MacroTriggerMode.HoldRepeat &&
-                        StringComparer.Ordinal.Equals(
-                            _activePlaybackMacroId,
-                            suppressed.MacroId))
-                    {
-                        stopPlayback = true;
-                        _log?.Invoke(
-                            $"hold trigger released macro={suppressed.MacroId} " +
-                            "reason=trigger-up");
-                    }
-                    return true;
-                }
 
                 // A second down without an up is normal auto-repeat for the
                 // hold-family modes. Toggle needs it to reach the stop branch
@@ -396,6 +421,7 @@ internal sealed partial class MacroRuntime
                 }
 
                 _suppressedInputs.Remove(key);
+                refreshHooks = true;
                 suppressed.HoldCancellation?.Cancel();
             }
 
@@ -564,7 +590,7 @@ internal sealed partial class MacroRuntime
         }
         if (stopPlayback)
         {
-            StopPlayback();
+            StopPlayback("trigger-stop");
         }
         if (playMacro is not null)
         {

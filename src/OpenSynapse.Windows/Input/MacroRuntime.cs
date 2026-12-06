@@ -29,7 +29,7 @@ internal sealed partial class MacroRuntime : IDisposable
     private bool _triggerCaptureAllowsNagaSideButton;
     private bool _triggerCaptureAllowsDeviceButton;
     private Func<bool>? _isOwnWindowForeground;
-    private CancellationTokenSource? _playbackCancellation;
+    private PlaybackSession? _playback;
     private Task _playbackCompletion = Task.CompletedTask;
     private readonly SemaphoreSlim _outputGate = new(1, 1);
     private readonly Dictionary<InputKey, HashSet<object>> _outputOwners = [];
@@ -177,6 +177,7 @@ internal sealed partial class MacroRuntime : IDisposable
         {
             _recordingPending = pending;
         }
+        RefreshHookDemand();
     }
 
     public void UpdateMacros(IEnumerable<MacroDefinition> macros)
@@ -231,9 +232,10 @@ internal sealed partial class MacroRuntime : IDisposable
             _recordingPending = true;
         }
 
+        MacroRecordingSession? startedRecording = null;
         try
         {
-            StopPlayback();
+            StopPlayback("recording");
             lock (_gate)
             {
                 ObjectDisposedException.ThrowIf(_disposed, this);
@@ -243,15 +245,16 @@ internal sealed partial class MacroRuntime : IDisposable
                 }
 
                 _recordingOptions = options.Clone();
-                _recording = new MacroRecordingSession(_recordingOptions);
+                _recording = startedRecording = new MacroRecordingSession(_recordingOptions);
                 _recordingPending = false;
+                KeepSuppressedReleaseLocked(_recordingStopInput);
                 _recordingStopInput = null;
                 _triggerCapture?.TrySetResult(null);
                 _triggerCapture = null;
                 _stepCapture?.TrySetResult(null);
                 _stepCapture = null;
-                _suppressedInputs.Clear();
                 _pendingProfileKeys.Clear();
+                KeepSuppressedReleaseLocked(_suppressedCapture);
                 _suppressedCapture = null;
                 if (!EnsureHookLocked())
                 {
@@ -262,14 +265,20 @@ internal sealed partial class MacroRuntime : IDisposable
                 if (_hook is not null) _hook.CaptureMouseMoves =
                     _recordingOptions.MouseTrackingMode != MacroMouseTrackingMode.None;
             }
+            WaitForHookReadyAsync().GetAwaiter().GetResult();
         }
         catch
         {
             lock (_gate)
             {
                 _recordingPending = false;
+                if (startedRecording is not null && ReferenceEquals(_recording, startedRecording))
+                {
+                    _recording = null;
+                    if (_hook is not null) _hook.CaptureMouseMoves = false;
+                }
             }
-
+            RefreshHookDemand();
             throw;
         }
     }
@@ -290,6 +299,10 @@ internal sealed partial class MacroRuntime : IDisposable
             if (CanDetachHookLocked())
             {
                 hookToDispose = DetachHookLocked();
+            }
+            else
+            {
+                EnsureHookLocked();
             }
             steps = recording?.Snapshot() ?? [];
         }
@@ -332,6 +345,7 @@ internal sealed partial class MacroRuntime : IDisposable
                 TaskCreationOptions.RunContinuationsAsynchronously);
             _triggerCapture = completion;
             _pendingProfileKeys.Clear();
+            KeepSuppressedReleaseLocked(_suppressedCapture);
             _suppressedCapture = null;
             if (!EnsureHookLocked())
             {
@@ -343,6 +357,7 @@ internal sealed partial class MacroRuntime : IDisposable
         MacroInputHook? hookToDispose = null;
         try
         {
+            await WaitForHookReadyAsync(cancellationToken).ConfigureAwait(false);
             return await completion.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -358,6 +373,10 @@ internal sealed partial class MacroRuntime : IDisposable
                 if (CanDetachHookLocked())
                 {
                     hookToDispose = DetachHookLocked();
+                }
+                else
+                {
+                    EnsureHookLocked();
                 }
             }
 
@@ -378,6 +397,7 @@ internal sealed partial class MacroRuntime : IDisposable
                 TaskCreationOptions.RunContinuationsAsynchronously);
             _stepCapture = completion;
             _pendingProfileKeys.Clear();
+            KeepSuppressedReleaseLocked(_suppressedCapture);
             _suppressedCapture = null;
             if (!EnsureHookLocked())
             {
@@ -389,6 +409,7 @@ internal sealed partial class MacroRuntime : IDisposable
         MacroInputHook? hookToDispose = null;
         try
         {
+            await WaitForHookReadyAsync(cancellationToken).ConfigureAwait(false);
             return await completion.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -403,6 +424,10 @@ internal sealed partial class MacroRuntime : IDisposable
                 {
                     hookToDispose = DetachHookLocked();
                 }
+                else
+                {
+                    EnsureHookLocked();
+                }
             }
 
             DisposeHook(hookToDispose);
@@ -411,7 +436,7 @@ internal sealed partial class MacroRuntime : IDisposable
 
     public void Dispose()
     {
-        CancellationTokenSource? playback;
+        PlaybackSession? playback;
         MacroInputHook? hookToDispose;
         var heldInputs = 0;
         var pendingReleases = false;
@@ -433,18 +458,18 @@ internal sealed partial class MacroRuntime : IDisposable
             _isHolding = false;
             heldInputs = _heldInputs?.Count ?? 0;
             _heldInputs = null;
-            _playbackTarget = null;
             pendingReleases = _hasPendingOutputReleases;
             _resumePlayback?.TrySetResult();
             _resumePlayback = null;
-            playback = _playbackCancellation;
-            _playbackCancellation = null;
+            playback = _playback;
+            if (playback is not null) playback.StopReason ??= "disposed";
+            _playback = null;
             hookToDispose = DetachHookLocked();
         }
         StopAllTurbo();
         _profileSwitchCancellation.Cancel();
         _profileSwitchCancellation.Dispose();
-        try { playback?.Cancel(); } catch (ObjectDisposedException) { }
+        try { playback?.Cancellation.Cancel(); } catch (ObjectDisposedException) { }
         DisposeHook(hookToDispose);
         if (heldInputs > 0 || pendingReleases)
         {

@@ -260,10 +260,9 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
                     .All(pair => ConnectionMatches(pair.First.Connection, pair.Second)))
             {
                 var selectedInstanceId = SelectedDevice?.InstanceId;
-                _selectionCancellation?.Cancel();
-                _selectionCancellation?.Dispose();
-                _selectionCancellation = null;
-                var rows = connections.Select(connection => new RazerHidDeviceRowViewModel(
+                var rows = connections.Select(connection =>
+                    Devices.FirstOrDefault(row => ConnectionMatches(row.Connection, connection)) ??
+                    new RazerHidDeviceRowViewModel(
                     connection, Devices.FirstOrDefault(row => StringComparer.OrdinalIgnoreCase.Equals(
                         row.Connection.InstanceId, connection.InstanceId)))).ToArray();
                 Devices.Clear();
@@ -275,11 +274,21 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
                     StringComparer.OrdinalIgnoreCase.Equals(row.Connection.InstanceId, selectedInstanceId));
                 if (selectedRow is null)
                 {
+                    _selectionCancellation?.Cancel();
+                    _selectionCancellation?.Dispose();
+                    _selectionCancellation = null;
                     if (SelectedDevice is { } removedDevice)
                     {
                         await removedDevice.DisposeAsync().ConfigureAwait(true);
                     }
                     SelectedDevice = null;
+                }
+                else if (SelectedDevice is { } unchangedDevice &&
+                    ConnectionMatches(unchangedDevice.Connection, selectedRow.Connection))
+                {
+                    // Another device changing must not re-enter this keyboard's mapping mode.
+                    unchangedDevice.ClearRequiresRescan();
+                    selectedRow.AttachDetail(unchangedDevice);
                 }
                 else
                 {

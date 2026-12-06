@@ -541,8 +541,9 @@ public sealed class RazerDriverWorkspace : INotifyPropertyChanged
         };
     }
 
-    private static string DescribeFailure(RazerDriverInstallResult result) =>
-        result.Failure switch
+    internal static string DescribeFailure(RazerDriverInstallResult result)
+    {
+        var message = result.Failure switch
         {
             RazerDriverInstallFailure.Cancelled =>
                 AppStrings.Text("RazerDriverInstallCancelled"),
@@ -562,8 +563,14 @@ public sealed class RazerDriverWorkspace : INotifyPropertyChanged
                 AppStrings.Text("RazerDriverDownloadFailed"),
             RazerDriverInstallFailure.StartFailed =>
                 AppStrings.Text("RazerDriverInstallStartFailed"),
-            _ => AppStrings.FormatText("RazerDriverInstallFailed", string.Empty),
+            _ => AppStrings.FormatText("RazerDriverInstallFailed", result.Error ?? string.Empty),
         };
+        return result.Error is { Length: > 0 } detail && !IsCommonCabFailure(detail) &&
+            result.Failure is (RazerDriverInstallFailure.InvalidPackage or
+                RazerDriverInstallFailure.DownloadFailed or RazerDriverInstallFailure.StartFailed)
+            ? message + Environment.NewLine + detail
+            : message;
+    }
 
     private static bool IsCommonCabFailure(string? error) =>
         error is not null &&

@@ -1,5 +1,6 @@
 using OpenSynapse.Core.Displays;
 using OpenSynapse.Core.Sensors;
+using OpenSynapse.Windows.Displays;
 using OpenSynapse.Windows.Lifecycle;
 
 namespace OpenSynapse.App.ViewModels;
@@ -34,8 +35,7 @@ public sealed partial class BladeWorkspace
     internal async ValueTask<BladeGpuModeState> ReadGpuModeStateAsync(
         CancellationToken cancellationToken = default)
     {
-        var state = await _gpuMode.ReadStateAsync(_blade._bladeProductId, cancellationToken)
-            .ConfigureAwait(false);
+        var state = await _gpuMode.ReadStateAsync(_blade._bladeProductId, cancellationToken);
         SetGpuModeState(state);
         return state;
     }
@@ -66,8 +66,9 @@ public sealed partial class BladeWorkspace
         var result = new BladeGpuModeApplyResult(BladeGpuModeApplyOutcome.Failed, mode);
         await RunDeviceOperationAsync(AppStrings.Text("GpuModeTitle/Text"), async () =>
         {
-            result = await _gpuMode.ApplyAsync(
-                _blade._bladeProductId, mode, CurrentPowerSource, cancellationToken);
+            result = await BladeGpuModeTransition.ApplyAsync(
+                _gpuMode, _blade._bladeProductId, mode, CurrentPowerSource,
+                () => IsDisplayAvailable, cancellationToken);
             EnsureGpuModeApplied(result);
             if (!await SaveGpuModeAsync(mode == BladeGpuMode.Auto ? BladeGpuMode.Auto : null, cancellationToken))
             {
@@ -127,7 +128,7 @@ public sealed partial class BladeWorkspace
         PowerSourceKind powerState,
         CancellationToken cancellationToken = default)
     {
-        if (_blade._bladeProductId == 0)
+        if (_blade._bladeProductId == 0 || !IsDisplayAvailable)
         {
             return null;
         }
@@ -155,10 +156,12 @@ public sealed partial class BladeWorkspace
             return recovery;
         }
 
-        var applied = await _gpuMode.ApplyAsync(
+        var applied = await BladeGpuModeTransition.ApplyAsync(
+                _gpuMode,
                 _blade._bladeProductId,
                 BladeGpuMode.Auto,
                 powerState,
+                () => IsDisplayAvailable,
                 cancellationToken,
                 allowMuxChange: false)
             .ConfigureAwait(false);

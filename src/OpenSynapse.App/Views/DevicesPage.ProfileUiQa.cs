@@ -3,6 +3,7 @@ using System.Reflection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using OpenSynapse.App.ViewModels;
+using OpenSynapse.Core.Profiles;
 using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Protocols;
 
@@ -10,6 +11,42 @@ namespace OpenSynapse.App.Views;
 
 public sealed partial class DevicesPage
 {
+    internal static FrameworkElement CreateDisplayColorPreview(MainViewModel model)
+    {
+        model.Display.SetColorCalibrationPreviewState();
+        var page = new DevicesPage();
+        page.Shutdown();
+        var card = page.BladeInternalDisplayCard;
+        page.BladeDevicePanel.Children.Remove(card);
+        card.DataContext = model;
+        App.DisablePreviewButtons(card);
+        return new ScrollViewer { Content = new StackPanel
+        {
+            Padding = new Thickness(24), Spacing = 16,
+            Children =
+            {
+                new TextBlock { Text = "Razer Blade 16 · Display",
+                    Style = (Style)Application.Current.Resources["PageTitleStyle"] },
+                card,
+            },
+        } };
+    }
+
+    internal static FrameworkElement CreateBladeFilterDriverPreview(MainViewModel model)
+    {
+        model.Blade.State._bladeProductId = 0x0233;
+        model.Blade.SetFilterDriverMissing(true);
+        var page = new DevicesPage();
+        page.Shutdown();
+        var card = page.BladeFilterDriverCard;
+        page.BladeDevicePanel.Children.Remove(card);
+        card.DataContext = model;
+        App.DisablePreviewInputs(card);
+        var expander = new Expander { Header = "Razer Blade 15 (2018)", Content = card, HorizontalAlignment = HorizontalAlignment.Stretch };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(expander, "BladeFnPreview");
+        return new ScrollViewer { Content = new StackPanel { Padding = new Thickness(24), Children = { expander } } };
+    }
+
     internal static async Task VerifyDeviceSectionsAsync(MainViewModel model)
     {
         var page = new DevicesPage { DataContext = model };
@@ -53,14 +90,19 @@ public sealed partial class DevicesPage
             (element is Border { Child: FrameworkElement child } && Contains(child, target));
     }
 
-    internal static FrameworkElement CreateGroupedMousePreview()
+    internal static FrameworkElement CreateGroupedMousePreview(ushort productId = 0x00C5)
     {
-        var definition = RazerHidDeviceCatalog.BuiltIn.Find(0x1532, 0x00C5)!;
+        var definition = RazerHidDeviceCatalog.BuiltIn.Find(0x1532, productId)!;
         var service = new RazerHidDeviceService(RazerHidDeviceCatalog.BuiltIn,
             DispatchProxy.Create<IRazerFeatureTransport, ProfilesPage.ProfileUiNoIo>());
-        var mouse = new RazerHidDeviceViewModel(service, new RazerHidDeviceConnection(definition, "qa-only", "qa-only",
+        var connection = new RazerHidDeviceConnection(definition, "qa-only", "qa-only",
             RazerHidEndpointState.Resolved, RazerHidDeviceService.GetCapabilities(definition),
-            RazerHidDeviceService.GetLightingZoneCapabilities(definition), null));
+            RazerHidDeviceService.GetLightingZoneCapabilities(definition), null);
+        var profile = new ProfileDefinition();
+        if (productId == 0x00B8)
+            profile.Devices[ProfileResolver.GetDeviceKey(connection.ToDescriptor())] = new DeviceProfileSettings
+            { Viper = new MouseProfileSettings { BatteryChemistry = 1 } };
+        var mouse = new RazerHidDeviceViewModel(service, connection, getActiveProfile: () => profile);
         for (byte index = 1; index <= 5; index++)
             mouse.DpiStages.Add(new RazerHidDpiStageRowViewModel(index, index * 400, index * 400, 0, true));
         mouse.ActiveDpiStage = 2;
@@ -71,8 +113,25 @@ public sealed partial class DevicesPage
         panel.Visibility = Visibility.Visible;
         panel.DataContext = mouse;
         foreach (var card in panel.Children.OfType<FrameworkElement>()) App.DisablePreviewInputs(card);
-        var sections = new PageSections(panel, "DeviceGroupPerformance");
+        var sections = new PageSections(panel, productId == 0x00B8 ? "DeviceGroupPower" : "DeviceGroupPerformance");
         sections.SetContext("qa-only");
+        if (productId == 0x00B8)
+        {
+            var content = (StackPanel)page.PageScrollViewer.Content;
+            var header = content.Children[0];
+            var warning = content.Children[1];
+            content.Children.Clear();
+            content.Children.Add(header);
+            content.Children.Add(warning);
+            content.Children.Add(panel);
+            content.DataContext = new { HasDeviceError = false, CanPairNewDevice = false, CanRefresh = false };
+            page.DeviceEmptyHeader.Visibility = Visibility.Collapsed;
+            page.DeviceHeader.Visibility = Visibility.Visible;
+            page.DeviceHeader.DataContext = new RazerHidDeviceRowViewModel(connection);
+            page.DeviceHeader.BindStatus(mouse, nameof(mouse.StatusText));
+            page.Content = null;
+            return page.PageScrollViewer;
+        }
         var root = new StackPanel { Spacing = 16, Padding = new Thickness(24) };
         root.Children.Add(new TextBlock { Text = definition.DisplayName, Style = (Style)Application.Current.Resources["PageTitleStyle"] });
         root.Children.Add(panel);

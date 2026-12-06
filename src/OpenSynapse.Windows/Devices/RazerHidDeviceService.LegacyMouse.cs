@@ -47,7 +47,8 @@ public sealed partial class RazerHidDeviceService
         try { _keypadSessions.TryGetValue(connection.InstanceId, out session); }
         finally { _keypadGate.Release(); }
         static bool ReplaceMappings(ProfileDeviceApplyResult result) => !result.Items.Any(item =>
-            item.Key == "mouse.onboard-profile" && item.Status == ProfileSettingApplyStatus.Skipped);
+            item.Key == "mouse.onboard-profile" &&
+            item.Status is not (ProfileSettingApplyStatus.Applied or ProfileSettingApplyStatus.AppliedUnverified));
         if (session is not null)
             return await session.ApplyLegacyMouseProfileAsync(assignments,
                 applyHardware, ReplaceMappings, cancellationToken).ConfigureAwait(false);

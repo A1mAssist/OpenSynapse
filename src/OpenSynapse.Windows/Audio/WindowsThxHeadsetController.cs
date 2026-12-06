@@ -106,6 +106,7 @@ public sealed class WindowsThxHeadsetController : IThxAudioController, IAsyncDis
         ThxAudioEndpoint endpoint,
         CancellationToken cancellationToken = default)
     {
+        await _helper.ResetAsync().ConfigureAwait(false);
         var installed = await ThxHeadsetAdmission.InstallComponentsAsync(
             _productId,
             cancellationToken).ConfigureAwait(false);

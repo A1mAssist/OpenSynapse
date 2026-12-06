@@ -484,6 +484,9 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(CanWriteDpiStages));
         NotifyDpiStageModeChanged();
         OnPropertyChanged(nameof(PowerVisibility));
+        OnPropertyChanged(nameof(PowerIdleVisibility));
+        OnPropertyChanged(nameof(PowerSleepVisibility));
+        OnPropertyChanged(nameof(PowerIndicatorsVisibility));
         OnPropertyChanged(nameof(IdleVisibility));
         OnPropertyChanged(nameof(IdleWriteVisibility));
         OnPropertyChanged(nameof(LowBatteryVisibility));
@@ -632,8 +635,12 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         }
     }
 
-    private void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>
+    private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
+    {
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        if (propertyName == nameof(OperationStatusText))
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(OperationStatusVisibility)));
+    }
 
     /// <summary>
     /// Re-evaluates every binding after a low-frequency state change. High-frequency

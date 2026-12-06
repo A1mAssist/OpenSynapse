@@ -49,7 +49,7 @@ public partial class App
         var naga = RazerNagaSideButtons.TryGetMappingButtonIds(productId, out var nagaIds);
         var softwareNaga = RazerNagaSideButtonResolver.SupportsDeviceScopedKeyboardInput(productId);
         var ids = naga ? nagaIds : RazerKeyboardExtraKeyCatalog.ExtraButtonIds(productId);
-        var transport = new MappingReviewQaTransport(softwareNaga ? nagaIds : naga ? [] : new byte[] { 4, 5 });
+        var transport = new MappingReviewQaTransport(softwareNaga ? nagaIds : naga || productId == 0x02A7 ? [] : new byte[] { 4, 5 });
         IRazerMappingActionCatalog catalog = naga ? new RazerNagaMappingActionCatalog(productId)
             : new RazerKeyboardMappingActionCatalog(productId);
         var legacyTrigger = naga ? RazerNagaSideButtonResolver.ResolveFirmware(productId, 0x40) : null;
@@ -110,7 +110,7 @@ public partial class App
         { DeviceInstanceId = "mapping-review-qa" };
         var status = new TextBlock { Text = "READY", FontSize = 16 };
         AutomationProperties.SetAutomationId(status, "QaMappingResult");
-        if (naga) mapping.PropertyChanged += (_, args) =>
+        if (naga || productId == 0x02A7) mapping.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName == nameof(RazerHidMappingViewModel.SelectedRow))
                 status.Text = "SELECTED " + mapping.SelectedRow?.ButtonId;
@@ -344,6 +344,8 @@ public partial class App
             for (byte mode = 0; mode <= 1; mode++)
             {
                 await ReadLayer(mode);
+                if (productId == 0x02A7 && mapping.Rows.Count != 86)
+                    throw new InvalidOperationException($"Expected 86 editable inputs, got {mapping.Rows.Count}.");
                 foreach (var id in ids)
                 {
                     var row = mapping.Rows.Single(row => row.ButtonId == id);

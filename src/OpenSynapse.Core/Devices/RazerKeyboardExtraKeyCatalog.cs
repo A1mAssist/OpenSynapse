@@ -4,7 +4,7 @@ namespace OpenSynapse.Core.Devices;
 
 /// <summary>
 /// Keys a Razer keyboard exposes in its firmware key table but not in the product
-/// bundle's SVG hotspots. Only ids read back from real hardware belong here;
+/// bundle's SVG hotspots. Only ids verified in native mappings or on hardware belong here;
 /// the 0x8F/0x8D tables accept any byte without proving the key exists.
 /// </summary>
 public static class RazerKeyboardExtraKeyCatalog
@@ -65,7 +65,7 @@ public static class RazerKeyboardExtraKeyCatalog
             [0x02A3] = MediaWithVolumeOnly,
             [0x02A5] = [MuteOrDialClick],
             [0x02A6] = [MuteOrDialClick, PlayPause, Side2, Side3],
-            [0x02A7] = [MuteOrDialClick],
+            [0x02A7] = [MuteOrDialClick, PlayPause, Side2],
             [0x02CF] = MediaAndSides,
             [0x02D5] = [MuteOrDialClick],
             [0x02D7] = [MuteOrDialClick],
@@ -93,6 +93,8 @@ public static class RazerKeyboardExtraKeyCatalog
             (0x0287 or 0x028D, "selPause") => [PlayPause],
             (0x0287 or 0x028D, "selNext") => [Next],
             (0x0287 or 0x028D, "selMute") => [MuteOrDialClick],
+            (0x02A7, "selMedia") => [PlayPause, Side2],
+            (0x02A7, "selVolume") => [MuteOrDialClick],
             _ => [],
         };
 

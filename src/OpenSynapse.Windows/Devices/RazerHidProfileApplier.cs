@@ -96,7 +96,8 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
             mappingError = exception;
             result ??= await ApplyHardwareAsync();
         }
-        if (result!.Items.Any(item => item.Key == "mouse.onboard-profile" && item.Status == ProfileSettingApplyStatus.Skipped))
+        if (result!.Items.Any(item => item.Key == "mouse.onboard-profile" &&
+            item.Status is not (ProfileSettingApplyStatus.Applied or ProfileSettingApplyStatus.AppliedUnverified)))
             return result;
         var items = result.Items.ToList();
         items.Add(mappingError is null ? new("mapping", ProfileSettingApplyStatus.Applied) :
@@ -407,7 +408,7 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         var ids = await TryReadOnboardProfileIdsAsync(connection, cancellationToken);
         if (ids is { Count: > 0 } && !ids.Contains((byte)onboardProfile))
         {
-            results.Add(new("mouse.onboard-profile", ProfileSettingApplyStatus.Skipped,
+            results.Add(new("mouse.onboard-profile", ProfileSettingApplyStatus.Failed,
                 $"Onboard profile {onboardProfile} is not present on this device."));
             return false;
         }
@@ -419,6 +420,9 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
             (value, token) => _service.SetActiveOnboardProfileIdAsync(connection, value, token),
             (byte)onboardProfile, (left, right) => left == right, cancellationToken,
             writeConfirms: RazerHidDeviceService.ConfirmsProfileSwitch(connection.Definition.ProductId));
+        // A missing destination blocks the whole mouse profile, not an optional setting.
+        if (results[^1].Status == ProfileSettingApplyStatus.Skipped)
+            results[^1] = results[^1] with { Status = ProfileSettingApplyStatus.Failed };
         return results[^1].Status is ProfileSettingApplyStatus.Applied or ProfileSettingApplyStatus.AppliedUnverified;
     }
 

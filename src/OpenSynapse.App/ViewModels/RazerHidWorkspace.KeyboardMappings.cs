@@ -1,5 +1,5 @@
-using System.Security.Principal;
 using OpenSynapse.Core.Profiles;
+using OpenSynapse.Windows.Input;
 
 namespace OpenSynapse.App.ViewModels;
 
@@ -10,19 +10,12 @@ public sealed partial class RazerHidWorkspace
     internal KeyboardMappingStartupPolicy KeyboardMappingPolicy => _keyboardMappingPolicy ??= new(
         _getMachineSettings,
         token => SaveKeyboardMappingSettingsAsync(token),
-        ReadLogonId());
+        WindowsLogonSession.ReadId());
 
     private async Task<bool> SaveKeyboardMappingSettingsAsync(CancellationToken token)
     {
         var saved = false;
         await RunOnDispatcherAsync(async () => saved = await _saveMachineSettingsAsync(token));
         return saved;
-    }
-
-    private string? ReadLogonId()
-    {
-        using var identity = WindowsIdentity.GetCurrent();
-        return identity.Groups?.Select(group => group.Value)
-            .FirstOrDefault(value => value.StartsWith("S-1-5-5-", StringComparison.Ordinal));
     }
 }

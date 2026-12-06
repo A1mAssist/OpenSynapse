@@ -58,6 +58,19 @@ public sealed partial class RazerHeadsetAudioViewModel
         NotifyThxStatus();
     }
 
+    internal void VerifyThxRepairPreview()
+    {
+        ApplyThxStatus(new(ThxAudioAvailability.ComponentsUnavailable, "ThxOperationRejected", null));
+        if (CanInstallThx) throw new InvalidOperationException("A rejected operation offered component repair.");
+        ApplyThxStatus(new(ThxAudioAvailability.ComponentsUnavailable, "ThxHelperMissing", null));
+        if (_thxStatus?.Availability == ThxHeadsetAvailability.Available || _thxState is not null)
+            throw new InvalidOperationException("A failed native read was presented as an available THX device.");
+        ApplyThxStatus(new(ThxAudioAvailability.ComponentsUnavailable, "ThxNativeFailure", null));
+        if (!CanInstallThx || ThxInstallerVisibility != Visibility.Visible ||
+            ThxControlsVisibility != Visibility.Collapsed)
+            throw new InvalidOperationException("Native initialization failure did not offer repair with controls disabled.");
+    }
+
     internal Func<CancellationToken, Task<string?>>? PrepareAutoApplyProfileCheck(Action onWrite) =>
         PrepareAudioSetting(HeadsetAudioSetting.ThxSpatial, !ThxSpatialEnabled,
             value => ThxSpatialEnabled = value, _ => { onWrite(); return Task.CompletedTask; });

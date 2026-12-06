@@ -55,6 +55,8 @@ internal static class RawInputRouter
     private static Host? _host;
     private static int _nextId;
     private static int _mouseSubscriberCount;
+    private static Action<RawInputFrame>[] _handlers = [];
+    private static Action<RawInputFrame>[] _mouseHandlers = [];
 
     internal static RawInputDevice[] CreateRegistration(nint target, bool removing) =>
     [
@@ -106,6 +108,7 @@ internal static class RawInputRouter
                 MouseSubscribers.Add(id);
                 _mouseSubscriberCount = MouseSubscribers.Count;
             }
+            UpdateHandlers();
             return new Token(id);
         }
     }
@@ -127,6 +130,7 @@ internal static class RawInputRouter
             {
                 _mouseSubscriberCount = MouseSubscribers.Count;
             }
+            UpdateHandlers();
             if (Subscribers.Count == 0)
             {
                 host = _host;
@@ -138,14 +142,16 @@ internal static class RawInputRouter
         if (registrationError is not null) throw registrationError;
     }
 
+    private static void UpdateHandlers()
+    {
+        Volatile.Write(ref _handlers, Subscribers.Select(entry => entry.Handler).ToArray());
+        Volatile.Write(ref _mouseHandlers, Subscribers.Where(entry => MouseSubscribers.Contains(entry.Id))
+            .Select(entry => entry.Handler).ToArray());
+    }
+
     private static void Dispatch(RawInputFrame frame)
     {
-        Action<RawInputFrame>[] handlers;
-        lock (Gate)
-        {
-            handlers = Subscribers.Select(entry => entry.Handler).ToArray();
-        }
-
+        var handlers = frame.IsMouse ? Volatile.Read(ref _mouseHandlers) : Volatile.Read(ref _handlers);
         foreach (var handler in handlers)
         {
             try
@@ -186,6 +192,8 @@ internal static class RawInputRouter
         private uint _threadId;
         private Exception? _startupError;
         private int _disposed;
+        private nint _inputBuffer;
+        private int _inputBufferSize;
 
         private Host() => _windowProc = WindowProcedure;
 
@@ -290,6 +298,9 @@ internal static class RawInputRouter
 
                 _hid.ReleaseAll();
                 _devicePaths.Clear();
+                Marshal.FreeHGlobal(_inputBuffer);
+                _inputBuffer = 0;
+                _inputBufferSize = 0;
             }
         }
 
@@ -357,106 +368,105 @@ internal static class RawInputRouter
                 return;
             }
 
-            var buffer = Marshal.AllocHGlobal(checked((int)size));
-            try
+            var buffer = EnsureInputBuffer(checked((int)size));
+            if (GetRawInputData(handle, RidInput, buffer, ref size, headerSize) != size)
             {
-                if (GetRawInputData(handle, RidInput, buffer, ref size, headerSize) != size)
-                {
-                    return;
-                }
-
-                var header = Marshal.PtrToStructure<RawInputHeader>(buffer);
-                if (header.Type is not (RimTypeMouse or RimTypeKeyboard or RimTypeHid))
-                {
-                    return;
-                }
-
-                var devicePath = GetDevicePath(header.Device);
-                if (string.IsNullOrEmpty(devicePath))
-                {
-                    return;
-                }
-
-                if (header.Type == RimTypeMouse)
-                {
-                    if (Volatile.Read(ref _mouseSubscriberCount) == 0)
-                    {
-                        return;
-                    }
-
-                    var mouse = Marshal.PtrToStructure<RawMouse>(nint.Add(buffer, checked((int)headerSize)));
-                    // Absolute coordinates (tablets, remote sessions) carry no relative delta.
-                    if ((mouse.Flags & RiMouseMoveAbsolute) != 0 ||
-                        (mouse.ButtonFlags == 0 && mouse.LastX == 0 && mouse.LastY == 0))
-                    {
-                        return;
-                    }
-
-                    Dispatch(new RawInputFrame(
-                        devicePath,
-                        false,
-                        0,
-                        0,
-                        0,
-                        null,
-                        IsMouse: true,
-                        MouseFlags: mouse.ButtonFlags,
-                        DeltaX: mouse.LastX,
-                        DeltaY: mouse.LastY));
-                    return;
-                }
-
-                if (header.Type == RimTypeKeyboard)
-                {
-                    var keyboard = Marshal.PtrToStructure<RawKeyboard>(nint.Add(buffer, checked((int)headerSize)));
-                    Dispatch(new RawInputFrame(devicePath, false, keyboard.MakeCode, keyboard.Flags, keyboard.VirtualKey, null));
-                    return;
-                }
-
-                if (size < headerSize + 8)
-                {
-                    return;
-                }
-
-                var data = nint.Add(buffer, checked((int)headerSize));
-                var reportSize = Marshal.ReadInt32(data);
-                var reportCount = Marshal.ReadInt32(data, 4);
-                if (reportSize <= 0 || reportCount <= 0)
-                {
-                    return;
-                }
-
-                if (checked(reportSize * reportCount) > size - headerSize - 8)
-                {
-                    return;
-                }
-
-                for (var index = 0; index < reportCount; index++)
-                {
-                    var report = new byte[reportSize];
-                    Marshal.Copy(nint.Add(data, 8 + (index * reportSize)), report, 0, reportSize);
-                    var info = _hid.GetDeviceInfo(header.Device, devicePath);
-                    var extraButtons = info is { } known
-                        ? _hid.ReadExtraButtons(known, report)
-                        : null;
-                    Dispatch(new RawInputFrame(
-                        devicePath,
-                        true,
-                        0,
-                        0,
-                        0,
-                        report,
-                        info?.VendorId ?? 0,
-                        info?.ProductId ?? 0,
-                        info?.UsagePage ?? 0,
-                        info?.Usage ?? 0,
-                        extraButtons));
-                }
+                return;
             }
-            finally
+
+            var header = Marshal.PtrToStructure<RawInputHeader>(buffer);
+            if (header.Type is not (RimTypeMouse or RimTypeKeyboard or RimTypeHid) ||
+                header.Type == RimTypeMouse && Volatile.Read(ref _mouseSubscriberCount) == 0)
             {
-                Marshal.FreeHGlobal(buffer);
+                return;
             }
+
+            var devicePath = GetDevicePath(header.Device);
+            if (string.IsNullOrEmpty(devicePath))
+            {
+                return;
+            }
+
+            if (header.Type == RimTypeMouse)
+            {
+                var mouse = Marshal.PtrToStructure<RawMouse>(nint.Add(buffer, checked((int)headerSize)));
+                // Absolute coordinates (tablets, remote sessions) carry no relative delta.
+                if ((mouse.Flags & RiMouseMoveAbsolute) != 0 ||
+                    (mouse.ButtonFlags == 0 && mouse.LastX == 0 && mouse.LastY == 0))
+                {
+                    return;
+                }
+
+                Dispatch(new RawInputFrame(
+                    devicePath,
+                    false,
+                    0,
+                    0,
+                    0,
+                    null,
+                    IsMouse: true,
+                    MouseFlags: mouse.ButtonFlags,
+                    DeltaX: mouse.LastX,
+                    DeltaY: mouse.LastY));
+                return;
+            }
+
+            if (header.Type == RimTypeKeyboard)
+            {
+                var keyboard = Marshal.PtrToStructure<RawKeyboard>(nint.Add(buffer, checked((int)headerSize)));
+                Dispatch(new RawInputFrame(devicePath, false, keyboard.MakeCode, keyboard.Flags, keyboard.VirtualKey, null));
+                return;
+            }
+
+            if (size < headerSize + 8)
+            {
+                return;
+            }
+
+            var data = nint.Add(buffer, checked((int)headerSize));
+            var reportSize = Marshal.ReadInt32(data);
+            var reportCount = Marshal.ReadInt32(data, 4);
+            if (reportSize <= 0 || reportCount <= 0)
+            {
+                return;
+            }
+
+            if (checked(reportSize * reportCount) > size - headerSize - 8)
+            {
+                return;
+            }
+
+            var info = _hid.GetDeviceInfo(header.Device, devicePath);
+            for (var index = 0; index < reportCount; index++)
+            {
+                var report = new byte[reportSize];
+                Marshal.Copy(nint.Add(data, 8 + (index * reportSize)), report, 0, reportSize);
+                var extraButtons = info is { } known
+                    ? _hid.ReadExtraButtons(known, report)
+                    : null;
+                Dispatch(new RawInputFrame(
+                    devicePath,
+                    true,
+                    0,
+                    0,
+                    0,
+                    report,
+                    info?.VendorId ?? 0,
+                    info?.ProductId ?? 0,
+                    info?.UsagePage ?? 0,
+                    info?.Usage ?? 0,
+                    extraButtons));
+            }
+        }
+
+        private nint EnsureInputBuffer(int size)
+        {
+            if (size > _inputBufferSize)
+            {
+                _inputBuffer = Marshal.ReAllocHGlobal(_inputBuffer, size);
+                _inputBufferSize = size;
+            }
+            return _inputBuffer;
         }
 
         private string GetDevicePath(nint device)

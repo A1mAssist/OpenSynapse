@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Windows.Graphics.DirectX;
 using Windows.Graphics.DirectX.Direct3D11;
 using Windows.Graphics.Imaging;
@@ -43,6 +44,7 @@ internal sealed class DisplayFrameReadback(IDirect3DDevice device) : IDisposable
             _size = size;
         }
 
+        var readbackStarted = Stopwatch.GetTimestamp();
         using var source = VideoFrame.CreateWithDirect3D11Surface(surface);
         await source.CopyToAsync(_scaled,
                 new BitmapBounds { Width = (uint)width, Height = (uint)height },
@@ -52,7 +54,7 @@ internal sealed class DisplayFrameReadback(IDirect3DDevice device) : IDisposable
         var raw = WindowsDisplayCaptureAdapter.CopyPixels(
             _readback.SoftwareBitmap, size.Width, size.Height, _pixels);
         _pixels = raw.Bgra;
-        return raw;
+        return raw with { ReadbackDuration = Stopwatch.GetElapsedTime(readbackStarted) };
     }
 
     public void Dispose()

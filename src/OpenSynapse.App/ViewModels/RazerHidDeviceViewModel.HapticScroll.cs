@@ -259,6 +259,7 @@ public sealed partial class RazerHidDeviceViewModel
         var previous = settings.Viper.HapticScroll;
         var previousLevel = settings.Viper.HapticScrollLevel;
         settings.Viper.HapticScroll = state.Clone();
+        settings.Viper.HapticScroll.Custom ??= previous?.Custom?.Clone();
         settings.Viper.HapticScrollLevel = state.ActiveStage;
         try
         {

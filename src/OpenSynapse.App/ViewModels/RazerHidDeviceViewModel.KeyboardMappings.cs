@@ -1,6 +1,8 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Windows.Devices;
+using Windows.UI;
 
 namespace OpenSynapse.App.ViewModels;
 
@@ -10,6 +12,7 @@ public sealed partial class RazerHidDeviceViewModel
     private bool? _keyboardMappingStartupOnly;
     private bool _keyboardMappingPolicyBusy;
     private string _keyboardMappingPolicyStatus = string.Empty;
+    private bool _keyboardMappingPolicyStatusIsError;
 
     public Visibility KeyboardMappingPolicyVisibility => VisibleWhen(
         IsKeyboard && !RazerHidDeviceService.UsesHostKeypadMapping(Connection) &&
@@ -26,6 +29,9 @@ public sealed partial class RazerHidDeviceViewModel
         }
     }
     public string KeyboardMappingPolicyStatus => _keyboardMappingPolicyStatus;
+    public Brush KeyboardMappingPolicyStatusBrush => new SolidColorBrush(_keyboardMappingPolicyStatusIsError
+        ? Color.FromArgb(255, 255, 107, 107)
+        : Color.FromArgb(255, 160, 160, 160));
     public Visibility SaveKeyboardMappingVisibility => VisibleWhen(IsKeyboard &&
         !RazerHidDeviceService.UsesHostKeypadMapping(Connection) &&
         Has(RazerHidBackendCapability.MappingRead) && Has(RazerHidBackendCapability.MappingWrite) &&
@@ -44,12 +50,14 @@ public sealed partial class RazerHidDeviceViewModel
             await KeyboardMappingPolicy!.SetStartupOnlyAsync(InstanceId, KeyboardMappingStartupOnly, token);
             _keyboardMappingStartupOnly = null;
             _keyboardMappingPolicyStatus = AppStrings.Text("PresetEditorSaved");
+            _keyboardMappingPolicyStatusIsError = false;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception exception)
         {
             _keyboardMappingStartupOnly = null;
             _keyboardMappingPolicyStatus = AppStrings.FormatText("ProfileSaveError", exception.Message);
+            _keyboardMappingPolicyStatusIsError = true;
         }
         finally
         {
@@ -57,6 +65,7 @@ public sealed partial class RazerHidDeviceViewModel
             OnPropertyChanged(nameof(CanEditKeyboardMappingPolicy));
             OnPropertyChanged(nameof(KeyboardMappingStartupOnly));
             OnPropertyChanged(nameof(KeyboardMappingPolicyStatus));
+            OnPropertyChanged(nameof(KeyboardMappingPolicyStatusBrush));
         }
     }
 
@@ -68,7 +77,9 @@ public sealed partial class RazerHidDeviceViewModel
         catch (Exception exception)
         {
             _keyboardMappingPolicyStatus = AppStrings.FormatText("ProfileSaveError", exception.Message);
+            _keyboardMappingPolicyStatusIsError = true;
             OnPropertyChanged(nameof(KeyboardMappingPolicyStatus));
+            OnPropertyChanged(nameof(KeyboardMappingPolicyStatusBrush));
             _log?.Invoke($"keyboard mapping startup state was not saved: {exception.Message}");
         }
     }

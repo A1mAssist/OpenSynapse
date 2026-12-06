@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 
 namespace OpenSynapse.Windows.Lighting;
@@ -87,6 +88,7 @@ internal sealed class GdiDesktopCaptureSession : IDisplayCaptureSession
                 AmbientCaptureFailure.TopologyUnavailable,
                 "The desktop capture dimensions changed; the capture buffers must be recreated.");
         }
+        var readbackStarted = Stopwatch.GetTimestamp();
         if (!StretchBlt(
                 _memory,
                 0,
@@ -107,8 +109,9 @@ internal sealed class GdiDesktopCaptureSession : IDisplayCaptureSession
         }
 
         Marshal.Copy(_bits, _pixels, 0, _pixels.Length);
+        var readbackDuration = Stopwatch.GetElapsedTime(readbackStarted);
         await Task.Delay(WindowsDisplayCaptureAdapter.CaptureInterval, cancellationToken).ConfigureAwait(false);
-        return new RawDisplayFrame(_pixels, _width, _height, _stride);
+        return new RawDisplayFrame(_pixels, _width, _height, _stride) { ReadbackDuration = readbackDuration };
     }
 
     public ValueTask DisposeAsync()

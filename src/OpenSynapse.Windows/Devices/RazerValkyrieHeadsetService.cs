@@ -33,6 +33,8 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
         Action<string>? diagnostic = null)
         : this(new RazerHeadsetHidTransport(devicePath, diagnostic), productId, diagnostic)
     {
+        // Separate from the transport's per-command gate: an EQ edit spans several commands.
+        _eqGate = RazerFeatureTransport.EndpointGate($"AudioValkyrie EQ:{devicePath}");
     }
 
     internal RazerValkyrieHeadsetService(
@@ -93,6 +95,13 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
 
     public async Task<RazerHeadsetAudioState> ReadStateAsync(
         CancellationToken cancellationToken = default)
+    {
+        await _eqGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try { return await ReadStateCoreAsync(cancellationToken).ConfigureAwait(false); }
+        finally { _eqGate.Release(); }
+    }
+
+    private async Task<RazerHeadsetAudioState> ReadStateCoreAsync(CancellationToken cancellationToken)
     {
         var errors = new List<string>();
         var battery = await ProbeAsync(
@@ -376,9 +385,21 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
                 writeRequest(value), writeHeader, $"set {label}", cancellationToken).ConfigureAwait(false);
             for (var attempt = 0; attempt < 3; attempt++)
             {
-                var actual = parse(await QueryAsync(
-                    readRequest, readHeader, $"read back {label}", cancellationToken).ConfigureAwait(false));
-                if (matches(actual)) return;
+                try
+                {
+                    var actual = parse(await QueryAsync(
+                        readRequest, readHeader, $"read back {label}", cancellationToken).ConfigureAwait(false));
+                    if (label == "EQ bands" && value is byte[] requestedBands && actual is byte[] actualBands)
+                    {
+                        _diagnostic?.Invoke(
+                            $"{_profile} EQ bands readback {attempt + 1}/3: requested=[{string.Join(", ", requestedBands)}] actual=[{string.Join(", ", actualBands)}]");
+                    }
+                    if (matches(actual)) return;
+                }
+                catch (IOException exception) when (_usesRollingTransaction && attempt < 2)
+                {
+                    _diagnostic?.Invoke($"{_profile} {label} readback {attempt + 1}/3 settling: {exception.Message}");
+                }
                 if (attempt < 2) await Task.Delay(120, cancellationToken).ConfigureAwait(false);
             }
             throw new InvalidOperationException($"{label} readback did not match the requested value.");

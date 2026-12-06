@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Controls;
 using OpenSynapse.App.ViewModels;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Windows.Devices;
+using OpenSynapse.Windows.Input;
 using OpenSynapse.Windows.Protocols;
 #endif
 
@@ -46,7 +47,7 @@ public sealed partial class DevicesPage
             getProfileDocument: () => document)
         {
             KeyboardMappingPolicy = new(() => machine,
-                _ => { machineSaves++; Update(); return Task.FromResult(true); }, "preview-logon"),
+                _ => { machineSaves++; Update(); return Task.FromResult(true); }, WindowsLogonSession.ReadId()),
         };
         await viewModel.LoadOnboardProfilesAsync();
         var page = new DevicesPage();

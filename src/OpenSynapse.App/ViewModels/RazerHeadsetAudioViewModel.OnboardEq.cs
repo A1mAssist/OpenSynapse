@@ -34,8 +34,22 @@ public sealed partial class RazerHeadsetAudioViewModel
         var storedBands = settingsBefore?.EqBands;
         var storedBanks = settingsBefore?.EqBandsByPreset;
         RazerHeadsetEqSnapshot? snapshot = null;
+        RazerValkyrieEqSelection? selection = null;
         var applied = await RunWriteCoreAsync(
-            async token => snapshot = await WriteOnboardEqAsync(target, bands, token), cancellationToken);
+            async token =>
+            {
+#if DEBUG
+                if (_onboardEqQaWrite is { } preview) snapshot = await preview(target, bands, token);
+                else
+#endif
+                if (IsValkyrie)
+                {
+                    await using var service = OpenValkyrieService();
+                    selection = await service.ReadEqSelectionAsync(token);
+                    snapshot = await service.SetPresetEqAsync(target, bands, token);
+                }
+                else snapshot = await WriteOnboardEqAsync(target, bands, token);
+            }, cancellationToken);
         if (!applied || snapshot is null)
         {
             SelectedEqPresetIndex = previousIndex;
@@ -70,8 +84,12 @@ public sealed partial class RazerHeadsetAudioViewModel
             },
             async token =>
             {
-                try { await WriteOnboardEqAsync(snapshot.EditedPreset, snapshot.EditedBands, token); }
-                finally { await WriteEqPresetHardwareAsync(snapshot.SelectedPreset, token); }
+                try
+                {
+                    try { await WriteOnboardEqAsync(snapshot.EditedPreset, snapshot.EditedBands, token); }
+                    finally { await WriteEqPresetHardwareAsync(snapshot.SelectedPreset, token); }
+                }
+                finally { await RestoreValkyrieEqSelectionAsync(selection); }
             }, cancellationToken);
         if (!saved) return;
         RestoreAudioBands(EqBands, levels);
@@ -97,11 +115,30 @@ public sealed partial class RazerHeadsetAudioViewModel
         }
     }
 
+    private async Task RestoreValkyrieEqSelectionAsync(RazerValkyrieEqSelection? selection)
+    {
+        if (selection is null) return;
+        await using var service = OpenValkyrieService();
+        await service.RestoreEqSelectionAsync(selection, CancellationToken.None);
+    }
+
     private async Task ApplyPersistedOnboardEqAsync(HeadsetProfileSettings profile, CancellationToken token)
     {
         var custom = RazerHeadsetEqCatalog.EditTarget(_connection.ProductId, 0);
         var banks = profile.EqBandsByPreset ?? [];
         byte? previousPreset = null;
+        RazerValkyrieEqSelection? previousSelection = null;
+        if ((_connection.ProductId is 0x0565 or 0x056E) &&
+            (banks.Count > 0 || ReadBandLevels(profile.EqBands) is not null))
+        {
+#if DEBUG
+            if (_onboardEqQaWrite is null)
+#endif
+            {
+                await using var service = OpenValkyrieService();
+                previousSelection = await service.ReadEqSelectionAsync(token);
+            }
+        }
         try
         {
             // Old files stored only Custom, independently of the last selected preset.
@@ -122,8 +159,12 @@ public sealed partial class RazerHeadsetAudioViewModel
         finally
         {
             // The caller applies the saved selection last; cancellation must also leave the old selection intact.
-            if (previousPreset is { } previous)
-                await WriteEqPresetHardwareAsync(previous, CancellationToken.None);
+            try
+            {
+                if (previousPreset is { } previous)
+                    await WriteEqPresetHardwareAsync(previous, CancellationToken.None);
+            }
+            finally { await RestoreValkyrieEqSelectionAsync(previousSelection); }
         }
     }
 }

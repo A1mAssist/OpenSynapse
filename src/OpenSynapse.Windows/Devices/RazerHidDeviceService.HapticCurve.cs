@@ -9,7 +9,8 @@ public sealed partial class RazerHidDeviceService
 
     public Task<HapticScrollProfile> ReadHapticScrollProfileAsync(RazerHidDeviceConnection connection,
         byte profileId = 1, bool includeCustom = true, CancellationToken cancellationToken = default) =>
-        RunExclusiveAsync(connection, token => ReadHapticScrollProfileCoreAsync(connection, profileId, includeCustom, token), cancellationToken);
+        RunExclusiveAsync(connection, token => ReadHapticScrollProfileCoreAsync(
+            connection, profileId, includeCustom, token, requireCustom: false), cancellationToken);
 
     public Task<HapticScrollProfile> ApplyHapticScrollProfileAsync(RazerHidDeviceConnection connection,
         HapticScrollProfile desired, byte profileId = 1,
@@ -63,7 +64,7 @@ public sealed partial class RazerHidDeviceService
     }
 
     private async Task<HapticScrollProfile> ReadHapticScrollProfileCoreAsync(RazerHidDeviceConnection connection,
-        byte profileId, bool includeCustom, CancellationToken token)
+        byte profileId, bool includeCustom, CancellationToken token, bool requireCustom = true)
     {
         RequireHapticCurve(connection);
         var stages = await GetHapticScrollStagesAsync(connection, profileId, token);
@@ -75,6 +76,7 @@ public sealed partial class RazerHidDeviceService
             StageTypes = stages.StageTypes.Take(stages.MaxStage).Select(type => (byte)type).ToList(),
         };
         if (includeCustom)
+        try
         {
             var metadataRequest = RazerHapticoreScrollProtocol.CreateGetGeneratorCustomMetaDataRequest(MiddlewareTransactionId, profileId);
             var metadata = RazerHapticoreScrollProtocol.ParseGeneratorCustomMetaDataRaw(
@@ -92,6 +94,12 @@ public sealed partial class RazerHidDeviceService
                 Ccw = await ReadHapticTableAsync(connection, profileId, RazerHapticoreScrollTableClass.CcwTable, generator.CurrentTableSizeCcw, token),
                 Velocity = await ReadHapticTableAsync(connection, profileId, RazerHapticoreScrollTableClass.VelocityFactorTable, generator.VelocityFactorTableSize, token),
             };
+        }
+        catch (NotSupportedException exception) when (!requireCustom)
+        {
+            // A rejected custom snapshot must not hide the stages; writes still require it for rollback.
+            WriteDiagnostic(connection.Definition.ProductId,
+                $"Hapticore custom curve is unavailable; keeping the scroll stages: {exception.Message}");
         }
         result.Validate();
         return result;

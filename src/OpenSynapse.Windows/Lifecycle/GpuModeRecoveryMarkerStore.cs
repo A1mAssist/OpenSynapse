@@ -17,6 +17,10 @@ internal sealed class GpuModeRecoveryMarkerStore
     }
 
     internal bool Exists => File.Exists(_path);
+    internal bool PnpRestartRequired => TryRead() is { PnpRestartRequired: true };
+
+    internal bool TryMarkPnpRestartRequired() =>
+        TryRead() is { } marker && TrySave(marker with { PnpRestartRequired = true });
 
     internal bool TryWrite(in BladeGpuModeSnapshot snapshot)
     {
@@ -28,8 +32,8 @@ internal sealed class GpuModeRecoveryMarkerStore
     {
         if (_readBootId() is not { } bootId) return false;
         if (!Exists) return TrySave(new RecoveryMarker(null, null, DateTimeOffset.UtcNow, bootId));
-        // Recovery is itself a writer: stamp this boot before it can dispatch.
-        return TryRead() is { } marker && TrySave(marker with { BootId = bootId });
+        // Recovery is itself a writer; until it returns, its terminal state is unknown.
+        return TryRead() is { } marker && TrySave(marker with { BootId = bootId, PnpRestartRequired = false });
     }
 
     internal bool CanRecoverAfterRestart()
@@ -79,6 +83,8 @@ internal sealed class GpuModeRecoveryMarkerStore
 
     internal void Clear()
     {
+        // An enabled adapter does not prove that PnP's required reboot has happened.
+        if (PnpRestartRequired && !CanRecoverAfterRestart()) return;
         try
         {
             if (File.Exists(_path))
@@ -114,5 +120,5 @@ internal sealed class GpuModeRecoveryMarkerStore
     private sealed record RecoveryMarker(
         bool? PreviousDedicatedGpuEnabled,
         BladeDisplayMuxMode? PreviousMuxMode,
-        DateTimeOffset CreatedAt, uint? BootId = null);
+        DateTimeOffset CreatedAt, uint? BootId = null, bool PnpRestartRequired = false);
 }

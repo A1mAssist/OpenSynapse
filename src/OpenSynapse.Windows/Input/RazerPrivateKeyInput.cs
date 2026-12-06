@@ -392,6 +392,9 @@ internal sealed class RazerPrivateKeyInput : IDisposable
         // Tartarus Pro's report 6 is owned by its mapping session, including recovery.
         device.ProductId != RazerKeypadInputCatalog.ProductId &&
         device.InputReportByteLength > 0 &&
+        // Windows owns the keyboard alias; its input stays on Raw Input.
+        // Opening it for GenericRead fails on every scan even for a mouse PID.
+        !device.DevicePath.EndsWith(@"\kbd", StringComparison.OrdinalIgnoreCase) &&
         // The vendor key collection is Usage 0x0000/0x0080 under the
         // generic-desktop page (0x0001). Checking UsagePage skipped every
         // Razer mouse whose private keys live there. Mice also send the

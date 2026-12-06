@@ -61,11 +61,14 @@ public sealed partial class RazerHidDeviceViewModel
             true, () => CanWriteIndicatorLedV2,
             value => (IndicatorLed1Index, IndicatorLed2Index, IndicatorLed3Index) = value, ApplyIndicatorLedV2Async, token);
 
-    internal Func<Task<string?>>? PrepareBatteryChemistryAutoApply(CancellationToken token) =>
-        PrepareMouseApply(SelectedBatteryCurveIndex,
-            _basicState?.BatteryDischargeCurve is { } value ? Math.Clamp((int)value, 0, 2) : null,
-            SelectedBatteryCurveIndex is >= 0 and <= 2, () => CanWriteBatteryCurve,
-            value => SelectedBatteryCurveIndex = value, ApplyBatteryCurveAsync, token);
+    internal Func<Task<string?>>? PrepareBatteryChemistryAutoApply(CancellationToken token)
+    {
+        var draft = SelectedBatteryCurveIndex;
+        var confirmed = _basicState?.BatteryDischargeCurve ?? ReadProfile(settings => settings.Viper.BatteryChemistry);
+        return draft is < 0 or > 2 || draft == confirmed
+            ? null : CaptureMouseApply(() => CanWriteBatteryCurve,
+                () => SelectedBatteryCurveIndex = draft, ApplyBatteryCurveAsync, token);
+    }
 
     internal Func<Task<string?>>? PrepareDpiStagesAutoApply(CancellationToken token)
     {

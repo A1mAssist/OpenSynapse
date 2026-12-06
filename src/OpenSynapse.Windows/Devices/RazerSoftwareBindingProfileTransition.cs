@@ -10,7 +10,7 @@ namespace OpenSynapse.Windows.Devices;
 // A profile without mappings must give back the physical keys its predecessor borrowed.
 internal sealed class RazerSoftwareBindingProfileTransition(RazerHidDeviceService service) : IAsyncDisposable
 {
-    private readonly List<(RazerHidDeviceConnection Device, RazerHidButtonAssignment Assignment)> _undo = [];
+    private readonly List<(RazerHidDeviceConnection Device, RazerHidButtonAssignment? Assignment, byte? Profile)> _undo = [];
     private bool _committed;
 
     internal async Task ApplyAsync(ProfileDefinition previous, ProfileDocument target,
@@ -26,6 +26,18 @@ internal sealed class RazerSoftwareBindingProfileTransition(RazerHidDeviceServic
             if (owned is null || current.FunctionId != owned.FunctionId || !current.Data.SequenceEqual(owned.Data)) continue;
             await WriteAsync(device, new(binding.ButtonId, binding.Layer,
                 binding.OriginalFunctionId, binding.OriginalData), token);
+        }
+
+        // Outgoing bindings belong to the old slot. Select and verify the destination
+        // before incoming bindings or the caller's host runtime read its button table.
+        foreach (var device in connections.Where(device => device.IsReady &&
+                     device.Definition.Category == DeviceCategory.Mouse))
+        {
+            var profile = ProfileResolver.Resolve(target, device.ToDescriptor(), power).Viper;
+            if (profile.ActiveOnboardProfileId is not { } requested) continue;
+            if (requested is <= 0 or > byte.MaxValue)
+                throw new InvalidDataException($"Invalid onboard profile {requested}.");
+            await SelectProfileAsync(device, (byte)requested, token);
         }
 
         var incoming = Bindings(target.Profiles[target.ActiveProfileName], enabledOnly: true).ToArray();
@@ -47,14 +59,38 @@ internal sealed class RazerSoftwareBindingProfileTransition(RazerHidDeviceServic
                 await WriteAsync(device, assignment, token);
     }
 
-    private async Task WriteAsync(RazerHidDeviceConnection device, RazerHidButtonAssignment assignment, CancellationToken token)
+    private Task WriteAsync(RazerHidDeviceConnection device, RazerHidButtonAssignment assignment, CancellationToken token) =>
+        service.RunExclusiveAsync(device, async ct =>
+        {
+            var current = await service.GetButtonAssignmentAsync(device, assignment.ButtonId, assignment.Mode, ct);
+            if (current.FunctionId == assignment.FunctionId && current.Data.SequenceEqual(assignment.Data)) return;
+            // Record before writing: a failed readback can follow a successful hardware write.
+            _undo.Add((device, current, null));
+            await service.SetButtonAssignmentAsync(device, assignment.ButtonId, assignment.Mode,
+                assignment.FunctionId, assignment.Data, ct);
+        }, token);
+
+    private Task SelectProfileAsync(RazerHidDeviceConnection device, byte requested, CancellationToken token) =>
+        service.RunExclusiveAsync(device, async ct =>
+        {
+            if (!device.Capabilities.Contains(RazerHidBackendCapability.OnboardProfileRead) ||
+                !device.Capabilities.Contains(RazerHidBackendCapability.OnboardProfileWrite))
+                throw new NotSupportedException("The destination onboard profile cannot be read and selected.");
+            var previous = await service.GetActiveOnboardProfileIdAsync(device, ct);
+            if (previous == requested) return;
+            if (previous == 0)
+                throw new InvalidDataException("The current onboard profile is unavailable.");
+            // A write can land even when its readback fails. Save the old slot first.
+            _undo.Add((device, null, previous));
+            await SetAndVerifyProfileAsync(device, requested, ct);
+        }, token);
+
+    private async Task SetAndVerifyProfileAsync(RazerHidDeviceConnection device, byte requested, CancellationToken token)
     {
-        var current = await service.GetButtonAssignmentAsync(device, assignment.ButtonId, assignment.Mode, token);
-        if (current.FunctionId == assignment.FunctionId && current.Data.SequenceEqual(assignment.Data)) return;
-        // Record before writing: a failed readback can follow a successful hardware write.
-        _undo.Add((device, current));
-        await service.SetButtonAssignmentAsync(device, assignment.ButtonId, assignment.Mode,
-            assignment.FunctionId, assignment.Data, token);
+        await service.SetActiveOnboardProfileIdAsync(device, requested, token);
+        var actual = await service.GetActiveOnboardProfileIdAsync(device, token);
+        if (actual != requested)
+            throw new InvalidOperationException($"The device kept onboard profile {actual} instead of {requested}.");
     }
 
     internal void Commit() => _committed = true;
@@ -63,17 +99,28 @@ internal sealed class RazerSoftwareBindingProfileTransition(RazerHidDeviceServic
     {
         if (_committed) return;
         List<Exception> errors = [];
-        foreach (var (device, assignment) in _undo.AsEnumerable().Reverse())
+        var unavailableSlots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (device, assignment, profile) in _undo.AsEnumerable().Reverse())
         {
+            // A failed slot restore must not send the old slot's assignments to the new one.
+            if (unavailableSlots.Contains(device.InstanceId)) continue;
             try
             {
-                await service.SetButtonAssignmentAsync(device, assignment.ButtonId, assignment.Mode,
-                    assignment.FunctionId, assignment.Data, CancellationToken.None);
+                if (profile is { } previous)
+                    await service.RunExclusiveAsync(device, token =>
+                        SetAndVerifyProfileAsync(device, previous, token), CancellationToken.None);
+                else if (assignment is not null)
+                    await service.SetButtonAssignmentAsync(device, assignment.ButtonId, assignment.Mode,
+                        assignment.FunctionId, assignment.Data, CancellationToken.None);
             }
-            catch (Exception exception) { errors.Add(exception); }
+            catch (Exception exception)
+            {
+                errors.Add(exception);
+                if (profile is not null) unavailableSlots.Add(device.InstanceId);
+            }
         }
         _undo.Clear();
-        if (errors.Count > 0) throw new IOException("Could not restore the previous button assignments.", new AggregateException(errors));
+        if (errors.Count > 0) throw new IOException("Could not restore the previous onboard profile and button assignments.", new AggregateException(errors));
     }
 
     private static RazerHidDeviceConnection? Find(MacroSoftwareBinding binding,

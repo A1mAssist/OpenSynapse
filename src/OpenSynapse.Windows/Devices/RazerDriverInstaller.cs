@@ -404,7 +404,8 @@ internal static partial class RazerDriverInstaller
             Path.GetDirectoryName(packagePath)!,
             "extracted",
             productId.ToString("X4"));
-        var extracted = await ExtractLowerFiltersAsync(packagePath, extractRoot, cancellationToken)
+        var extracted = await ExtractLowerFiltersAsync(
+                packagePath, extractRoot, cancellationToken, keepFirstCopies: productId == 0x0233)
             .ConfigureAwait(false);
         if (extracted is null)
         {

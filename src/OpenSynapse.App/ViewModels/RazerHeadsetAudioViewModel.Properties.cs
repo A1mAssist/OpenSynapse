@@ -43,14 +43,13 @@ public sealed partial class RazerHeadsetAudioViewModel
         : Visibility.Collapsed;
 
     /// <summary>
-    /// A registered service that will not start is repairable. A native stack
-    /// that refuses to initialize is not: reinstalling there only loops.
+    /// A stopped service or failed native initialization can require model-component repair.
     /// </summary>
     private bool NeedsThxInstall =>
         _thxStatus.Availability is not (ThxHeadsetAvailability.Available or
             ThxHeadsetAvailability.InstalledButInactive) ||
         (_thxStatus.Availability == ThxHeadsetAvailability.InstalledButInactive &&
-            _thxStatus.ErrorCode == "ThxServiceStopped");
+            _thxStatus.ErrorCode is "ThxServiceStopped" or "ThxNativeFailure");
 
     public Visibility ThxInstallerVisibility =>
         NeedsThxInstall && !_thxStatus.RebootRequired
@@ -70,6 +69,7 @@ public sealed partial class RazerHeadsetAudioViewModel
             "ThxServiceBroken" => AppStrings.Text("RazerHeadsetThxServiceBroken"),
             "ThxServiceStopped" => AppStrings.Text("RazerHeadsetThxServiceMissing"),
             "ThxNativeMissing" => AppStrings.Text("RazerHeadsetThxNativeMissing"),
+            "ThxNativeFailure" => AppStrings.Text("RazerHeadsetThxInitializationFailed"),
             "ThxDownloadFailed" or "ThxDownloadVerificationFailed" =>
                 AppStrings.Text("RazerHeadsetThxDownloadFailed"),
             "ThxRebootRequired" => AppStrings.Text("RazerHeadsetThxRebootRequired"),

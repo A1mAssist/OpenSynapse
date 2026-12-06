@@ -19,7 +19,7 @@ public sealed partial class RazerHidDeviceViewModel
     private int _indicatorLed2Index;
     private int _indicatorLed3Index;
     private bool _isIndicatorLedV2Busy;
-    private int _selectedBatteryCurveIndex;
+    private int _selectedBatteryCurveIndex = -1;
     private bool _isBatteryCurveBusy;
     private bool _gpuCardDetectionEnabled;
     private bool _isGpuCardBusy;
@@ -143,6 +143,10 @@ public sealed partial class RazerHidDeviceViewModel
             RazerHidBackendCapability.BatteryDischargeCurveRead,
             RazerHidBackendCapability.BatteryDischargeCurveWrite));
     public Visibility BatteryCurveWriteVisibility => VisibleWhen(Has(RazerHidBackendCapability.BatteryDischargeCurveWrite));
+    public Visibility BatteryCurveReadVisibility => VisibleWhen(Has(RazerHidBackendCapability.BatteryDischargeCurveRead));
+    public Visibility BatteryCurveProfileVisibility => VisibleWhen(
+        Has(RazerHidBackendCapability.BatteryDischargeCurveWrite) && !Has(RazerHidBackendCapability.BatteryDischargeCurveRead));
+    public string BatteryCurvePlaceholder => AppStrings.Text("ViperBatteryChemistryInput.PlaceholderText");
     public IReadOnlyList<string> BatteryCurveOptions => [
         AppStrings.Text("Text_RazerHidBatteryAlkaline"),
         AppStrings.Text("Text_RazerHidBatteryNiMH"),
@@ -151,7 +155,7 @@ public sealed partial class RazerHidDeviceViewModel
     public int SelectedBatteryCurveIndex
     {
         get => _selectedBatteryCurveIndex;
-        set => SetField(ref _selectedBatteryCurveIndex, Math.Clamp(value, 0, 2));
+        set => SetField(ref _selectedBatteryCurveIndex, value is >= 0 and <= 2 ? value : -1);
     }
     public string BatteryCurveText => _basicState?.BatteryDischargeCurve is { } value && value <= 2
         ? BatteryCurveOptions[value]
@@ -330,11 +334,25 @@ public sealed partial class RazerHidDeviceViewModel
             () => IsBatteryCurveBusy, value => IsBatteryCurveBusy = value,
             async () =>
             {
+                if (SelectedBatteryCurveIndex is < 0 or > 2)
+                    throw new ArgumentOutOfRangeException(nameof(SelectedBatteryCurveIndex));
+                var previousProfile = ReadProfile(settings => settings.Viper.BatteryChemistry);
+                var previous = _basicState?.BatteryDischargeCurve ?? previousProfile;
                 var chemistry = checked((byte)SelectedBatteryCurveIndex);
                 await _service.SetBatteryDischargeCurveAsync(Connection, chemistry, cancellationToken);
                 if (Has(RazerHidBackendCapability.BatteryDischargeCurveRead))
-                    SelectedBatteryCurveIndex = await _service.GetBatteryDischargeCurveAsync(Connection, cancellationToken);
-                UpdateBasic(state => state with { BatteryDischargeCurve = checked((byte)SelectedBatteryCurveIndex) });
+                    chemistry = await _service.GetBatteryDischargeCurveAsync(Connection, cancellationToken);
+                await SaveProfileAsync(
+                    settings => settings.Viper.BatteryChemistry = chemistry,
+                    settings => settings.Viper.BatteryChemistry = previousProfile,
+                    () => SelectedBatteryCurveIndex = previous is { } value ? value : -1,
+                    token => previous is { } value
+                        ? _service.SetBatteryDischargeCurveAsync(Connection, value, token)
+                        : Task.FromException(new InvalidOperationException("Previous battery type is unknown.")),
+                    cancellationToken);
+                SelectedBatteryCurveIndex = chemistry;
+                if (Has(RazerHidBackendCapability.BatteryDischargeCurveRead))
+                    UpdateBasic(state => state with { BatteryDischargeCurve = chemistry });
             }, cancellationToken);
 
     public Task ApplyGpuCardAsync(CancellationToken cancellationToken = default) =>
@@ -444,6 +462,8 @@ public sealed partial class RazerHidDeviceViewModel
         if (state.IndicatorLedConfiguration is { } indicator) SetIndicatorLedSelection(indicator);
         if (state.IndicatorLedConfigurationV2 is { } indicatorV2) SetIndicatorLedV2(indicatorV2);
         if (state.BatteryDischargeCurve is { } curve) SelectedBatteryCurveIndex = curve;
+        else if (!Has(RazerHidBackendCapability.BatteryDischargeCurveRead))
+            SelectedBatteryCurveIndex = ReadProfile(settings => settings.Viper.BatteryChemistry) is { } saved ? saved : -1;
         if (state.GpuCardDetectionEnabled is { } gpu) GpuCardDetectionEnabled = gpu;
         if (state.ForceChromaCtrlEnabled is { } force) ForceChromaEnabled = force;
         if (state.ProfileDebounce is { } debounce) SetProfileDebounce(debounce);
@@ -476,6 +496,8 @@ public sealed partial class RazerHidDeviceViewModel
         OnPropertyChanged(nameof(CanWriteIndicatorLedV2));
         OnPropertyChanged(nameof(BatteryCurveVisibility));
         OnPropertyChanged(nameof(BatteryCurveWriteVisibility));
+        OnPropertyChanged(nameof(BatteryCurveReadVisibility));
+        OnPropertyChanged(nameof(BatteryCurveProfileVisibility));
         OnPropertyChanged(nameof(BatteryCurveText));
         OnPropertyChanged(nameof(CanWriteBatteryCurve));
         OnPropertyChanged(nameof(GpuCardVisibility));

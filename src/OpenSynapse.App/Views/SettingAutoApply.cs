@@ -24,7 +24,7 @@ internal sealed class SettingAutoApply
     private readonly DispatcherTimer _dismiss = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly TextBlock _status = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
     private readonly Button _retry = new() { Visibility = Visibility.Collapsed };
-    private readonly Grid _feedback = new() { ColumnSpacing = 8, MinHeight = 18 };
+    private readonly Grid _feedback = new() { ColumnSpacing = 8, MinHeight = 18, Visibility = Visibility.Collapsed };
     private object? _scheduledContext;
     private DependencyObject[] _scheduledInputs = [];
     private object? _retryContext;
@@ -71,7 +71,7 @@ internal sealed class SettingAutoApply
             _scheduledInputs = [];
             Commit(_scheduledContext, inputs, _scheduledUserEdit);
         };
-        _dismiss.Tick += (_, _) => { _dismiss.Stop(); _status.Text = string.Empty; };
+        _dismiss.Tick += (_, _) => { _dismiss.Stop(); _status.Text = string.Empty; _feedback.Visibility = Visibility.Collapsed; };
         _retry.Click += (_, _) =>
         {
             if (_retryApply is { } apply && Equals(_retryContext, _getContext()))
@@ -151,6 +151,7 @@ internal sealed class SettingAutoApply
         _pointerDown = false;
         _applying = false;
         _status.Text = string.Empty;
+        _feedback.Visibility = Visibility.Collapsed;
         _scheduledContext = null;
         _scheduledInputs = [];
         _retryContext = null;
@@ -474,6 +475,7 @@ internal sealed class SettingAutoApply
     {
         _dismiss.Stop();
         _status.Text = text;
+        _feedback.Visibility = string.IsNullOrEmpty(text) && !retry ? Visibility.Collapsed : Visibility.Visible;
         _status.Foreground = (Brush)Application.Current.Resources[retry ? "DangerBrush" : "MutedBrush"];
         _retry.Visibility = retry ? Visibility.Visible : Visibility.Collapsed;
     }

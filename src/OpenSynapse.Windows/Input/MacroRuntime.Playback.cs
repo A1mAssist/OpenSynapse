@@ -21,7 +21,15 @@ internal static class MacroPlaybackEpoch
 
 internal sealed partial class MacroRuntime
 {
-    private MacroPlaybackTarget? _playbackTarget;
+    private sealed class PlaybackSession(CancellationTokenSource cancellation)
+    {
+        internal CancellationTokenSource Cancellation { get; } = cancellation;
+        internal MacroPlaybackTarget? Target { get; set; }
+        internal string? StopReason { get; set; }
+        internal MacroPlaybackAction? Action { get; set; }
+        internal int ActionIndex { get; set; }
+        internal int CompletedActions { get; set; }
+    }
 
     internal Func<MacroPlaybackTarget>? PlaybackTargetProvider { get; set; }
 
@@ -99,8 +107,9 @@ internal sealed partial class MacroRuntime
                 "A held input can only be used by a single-playback macro outside a loop.");
         }
 
-        CancellationTokenSource playback;
+        PlaybackSession playback;
         Task previous;
+        bool hookStarted;
         var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (_gate)
         {
@@ -111,10 +120,15 @@ internal sealed partial class MacroRuntime
                     "A macro recording is in progress; playback cannot start.");
             }
 
-            _playbackCancellation?.Cancel();
+            if (_playback is { } replaced)
+            {
+                replaced.StopReason ??= "replaced";
+                replaced.Cancellation.Cancel();
+            }
             previous = _playbackCompletion;
-            playback = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            _playbackCancellation = playback;
+            playback = new PlaybackSession(
+                CancellationTokenSource.CreateLinkedTokenSource(cancellationToken));
+            _playback = playback;
             _playbackCompletion = completed.Task;
             _isPlaying = true;
             _isPaused = false;
@@ -126,35 +140,45 @@ internal sealed partial class MacroRuntime
             _activePlaybackUsesDeviceLayer = usesDeviceLayer;
             // Manual playback also needs the hook so the stop shortcut can
             // stop it even when no macro has a trigger.
-            EnsureHookLocked();
+            hookStarted = EnsureHookLocked();
         }
         IReadOnlyList<MacroInput> releasedModifiers = [];
         IReadOnlyList<MacroInput> heldInputs = [];
+        var result = "completed";
+        Exception? failure = null;
 
         try
         {
             // Even a cancelled replacement waits for the earlier owner's key-up.
             await previous.ConfigureAwait(false);
-            playback.Token.ThrowIfCancellationRequested();
-            MacroPlaybackEpoch.Advance();
-            await RetryPendingOutputReleasesAsync(playback.Token).ConfigureAwait(false);
-            lock (_gate)
+            playback.Cancellation.Token.ThrowIfCancellationRequested();
+            try
             {
-                if (ReferenceEquals(_playbackCancellation, playback))
-                {
-                    // Capture the target after probing and recovery so a slow
-                    // agent check cannot leave a stale window binding.
-                    _playbackTarget = ReadPlaybackTarget();
-                }
+                if (!hookStarted)
+                    throw new InvalidOperationException(
+                        "The macro input hook could not be started.");
+                await WaitForHookReadyAsync(playback.Cancellation.Token).ConfigureAwait(false);
             }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                playback.StopReason ??= "input-hook-failed";
+                throw;
+            }
+            MacroPlaybackEpoch.Advance();
+            await RetryPendingOutputReleasesAsync(playback.Cancellation.Token).ConfigureAwait(false);
+            playback.Target = ReadPlaybackTarget();
+            _log?.Invoke(
+                $"playback started id={macro.Id} actions={plan.Actions.Count} " +
+                $"kinds={string.Join(",", plan.Actions.Select(action => action.Kind).Distinct())} " +
+                $"window=0x{playback.Target.Value.Window:X} process={playback.Target.Value.ProcessId}");
 
             PlaybackStateChanged?.Invoke();
             PlaybackStarted?.Invoke(macro, trigger?.Mode, playbackMode);
             releasedModifiers = await ReleaseTriggerModifiersAsync(triggerModifiers).ConfigureAwait(false);
             do
             {
-                EnsurePlaybackTarget();
-                heldInputs = await ExecutePlanAsync(plan, playback, playback.Token).ConfigureAwait(false);
+                EnsurePlaybackTarget(playback);
+                heldInputs = await ExecutePlanAsync(plan, playback).ConfigureAwait(false);
                 if (heldInputs.Count > 0)
                 {
                     break;
@@ -167,7 +191,7 @@ internal sealed partial class MacroRuntime
 
                 // Yield between cycles so a macro with no delays cannot pin a
                 // core while still repeating immediately.
-                await Task.Delay(10, playback.Token).ConfigureAwait(false);
+                await Task.Delay(10, playback.Cancellation.Token).ConfigureAwait(false);
             }
             while (true);
 
@@ -178,7 +202,7 @@ internal sealed partial class MacroRuntime
                 // the key for as long as the user holds the trigger.
                 lock (_gate)
                 {
-                    if (ReferenceEquals(_playbackCancellation, playback))
+                    if (ReferenceEquals(_playback, playback))
                     {
                         _isHolding = true;
                         _heldInputs = heldInputs;
@@ -187,8 +211,30 @@ internal sealed partial class MacroRuntime
                 PlaybackStateChanged?.Invoke();
                 _log?.Invoke(
                     $"hold engaged macro={macro.Id} keys={heldInputs.Count}");
-                await Task.Delay(Timeout.Infinite, playback.Token).ConfigureAwait(false);
+                while (true)
+                {
+                    await Task.Delay(HoldReleaseCheckMilliseconds, playback.Cancellation.Token)
+                        .ConfigureAwait(false);
+                    EnsurePlaybackTarget(playback);
+                }
             }
+        }
+        catch (OperationCanceledException) when (playback.Cancellation.IsCancellationRequested)
+        {
+            result = playback.StopReason ??
+                (trigger?.Mode is MacroTriggerMode.Hold or MacroTriggerMode.HoldRepeat
+                    ? "trigger-released" : "cancelled");
+            throw;
+        }
+        catch (Exception exception)
+        {
+            failure = exception;
+            result = playback.StopReason ?? (playback.Action?.Kind is
+                MacroPlaybackActionKind.KeyDown or MacroPlaybackActionKind.KeyUp or
+                MacroPlaybackActionKind.MouseButtonDown or MacroPlaybackActionKind.MouseButtonUp or
+                MacroPlaybackActionKind.MouseWheel or MacroPlaybackActionKind.MouseMove or
+                MacroPlaybackActionKind.Text ? "input-failed" : "failed");
+            throw;
         }
         finally
         {
@@ -202,7 +248,7 @@ internal sealed partial class MacroRuntime
                     $"hold released macro={macro.Id} keys={heldInputs.Count}");
             }
 
-            if (playback.IsCancellationRequested)
+            if (playback.Cancellation.IsCancellationRequested)
             {
                 // Stop/cancel must not leave a failed key-up for the next
                 // playback. An ordinary playback failure keeps the existing
@@ -213,14 +259,13 @@ internal sealed partial class MacroRuntime
             MacroInputHook? hookToDispose = null;
             lock (_gate)
             {
-                if (ReferenceEquals(_playbackCancellation, playback))
+                if (ReferenceEquals(_playback, playback))
                 {
-                    _playbackCancellation = null;
+                    _playback = null;
                     _isPlaying = false;
                     _isPaused = false;
                     _isHolding = false;
                     _heldInputs = null;
-                    _playbackTarget = null;
                     _activePlaybackMacroId = null;
                     _activePlaybackUsesDeviceLayer = false;
                     _resumePlayback?.TrySetResult();
@@ -229,28 +274,44 @@ internal sealed partial class MacroRuntime
                     {
                         hookToDispose = DetachHookLocked();
                     }
+                    else
+                    {
+                        EnsureHookLocked();
+                    }
                 }
-                playback.Dispose();
+                playback.Cancellation.Dispose();
             }
             DisposeHook(hookToDispose);
             completed.TrySetResult();
+            var input = playback.Action?.Input;
+            _log?.Invoke(
+                $"playback finished id={macro.Id} result={result} " +
+                $"action={playback.ActionIndex}/{plan.Actions.Count} kind={playback.Action?.Kind} " +
+                $"completed={playback.CompletedActions} " +
+                $"vk=0x{input?.VirtualKey ?? 0:X2} scan=0x{input?.ScanCode ?? 0:X2} " +
+                $"mouse={input?.MouseButton ?? 0}" +
+                (failure is null ? string.Empty :
+                    $" error={failure.GetType().Name}: {failure.Message}"));
             PlaybackStateChanged?.Invoke();
         }
     }
 
-    public void StopPlayback()
+    public void StopPlayback() => StopPlayback("stop-requested");
+
+    private void StopPlayback(string reason)
     {
-        CancellationTokenSource? playback;
+        PlaybackSession? playback;
         var pendingReleases = false;
         lock (_gate)
         {
-            playback = _playbackCancellation;
+            playback = _playback;
+            if (playback is not null) playback.StopReason ??= reason;
             pendingReleases = _hasPendingOutputReleases;
             _isPaused = false;
             _resumePlayback?.TrySetResult();
             _resumePlayback = null;
         }
-        try { playback?.Cancel(); } catch (ObjectDisposedException) { }
+        try { playback?.Cancellation.Cancel(); } catch (ObjectDisposedException) { }
         if (pendingReleases)
         {
             _ = Task.Run(FlushPendingOutputReleasesAsync);
@@ -335,6 +396,7 @@ internal sealed partial class MacroRuntime
             await holdMonitor.ConfigureAwait(false);
             if (holdCancellation is not null)
             {
+                var removed = false;
                 lock (_gate)
                 {
                     foreach (var key in _suppressedInputs
@@ -345,9 +407,11 @@ internal sealed partial class MacroRuntime
                         .ToArray())
                     {
                         _suppressedInputs.Remove(key);
+                        removed = true;
                     }
                 }
                 holdCancellation.Dispose();
+                if (removed) RefreshHookDemand(waitForDisposal: false);
             }
         }
     }
@@ -385,20 +449,39 @@ internal sealed partial class MacroRuntime
 
     private async Task<List<MacroInput>> ExecutePlanAsync(
         MacroPlaybackPlan plan,
-        object owner,
-        CancellationToken cancellationToken)
+        PlaybackSession playback)
     {
+        var cancellationToken = playback.Cancellation.Token;
         var pressed = new List<MacroInput>();
+        var lastOutputIndex = -1;
+        for (var index = plan.Actions.Count - 1; index >= 0; index--)
+        {
+            if (plan.Actions[index].Kind is not (MacroPlaybackActionKind.Delay or
+                MacroPlaybackActionKind.KeyUp or MacroPlaybackActionKind.MouseButtonUp))
+            {
+                lastOutputIndex = index;
+                break;
+            }
+        }
         try
         {
-            foreach (var action in plan.Actions)
+            for (var index = 0; index < plan.Actions.Count; index++)
             {
+                var action = plan.Actions[index];
+                playback.Action = action;
+                playback.ActionIndex = index + 1;
+                // Focus-changing actions may finish their own releases; new output stays bound.
+                var releaseOnly = !plan.ContainsHeldInputs &&
+                    lastOutputIndex >= 0 && index > lastOutputIndex &&
+                    (action.Kind == MacroPlaybackActionKind.Delay ||
+                     action.Input is { } release && pressed.Any(input => input.Matches(release)));
                 await WaitWhilePausedAsync(cancellationToken).ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
-                EnsurePlaybackTarget();
+                if (!releaseOnly) EnsurePlaybackTarget(playback);
                 if (action.DelayMilliseconds > 0)
                 {
-                    await DelayWithPauseAsync(action.DelayMilliseconds, cancellationToken)
+                    await DelayWithPauseAsync(
+                        action.DelayMilliseconds, cancellationToken, releaseOnly ? playback : null)
                         .ConfigureAwait(false);
                 }
 
@@ -406,12 +489,12 @@ internal sealed partial class MacroRuntime
                 cancellationToken.ThrowIfCancellationRequested();
                 // Re-check after an action delay: the user can change focus
                 // while the delay is in progress, before the input is sent.
-                EnsurePlaybackTarget();
+                if (!releaseOnly) EnsurePlaybackTarget(playback);
                 switch (action.Kind)
                 {
                     case MacroPlaybackActionKind.KeyDown:
                     case MacroPlaybackActionKind.MouseButtonDown:
-                        await SendOwnedInputAsync(action.Input!, isDown: true, owner, cancellationToken)
+                        await SendOwnedInputAsync(action.Input!, isDown: true, playback, cancellationToken)
                             .ConfigureAwait(false);
                         if (action.Input is { } downInput)
                         {
@@ -422,7 +505,7 @@ internal sealed partial class MacroRuntime
 
                     case MacroPlaybackActionKind.KeyUp:
                     case MacroPlaybackActionKind.MouseButtonUp:
-                        await SendOwnedInputAsync(action.Input!, isDown: false, owner, cancellationToken)
+                        await SendOwnedInputAsync(action.Input!, isDown: false, playback, cancellationToken)
                             .ConfigureAwait(false);
                         if (action.Input is { } upInput)
                         {
@@ -436,7 +519,7 @@ internal sealed partial class MacroRuntime
                         break;
 
                     case MacroPlaybackActionKind.MouseMove:
-                        await SendMousePathAsync(action, cancellationToken).ConfigureAwait(false);
+                        await SendMousePathAsync(action, playback).ConfigureAwait(false);
                         break;
 
                     case MacroPlaybackActionKind.Text:
@@ -448,6 +531,7 @@ internal sealed partial class MacroRuntime
                         RunCommand(action);
                         break;
                 }
+                playback.CompletedActions++;
             }
 
             // Normal completion returns what is still down. Held inputs are
@@ -457,7 +541,7 @@ internal sealed partial class MacroRuntime
         catch
         {
             // An exception or a cancellation must never leave a key down.
-            await ReleaseInputsAsync(pressed, owner).ConfigureAwait(false);
+            await ReleaseInputsAsync(pressed, playback).ConfigureAwait(false);
             throw;
         }
     }
@@ -480,14 +564,15 @@ internal sealed partial class MacroRuntime
 
     private async Task SendMousePathAsync(
         MacroPlaybackAction action,
-        CancellationToken cancellationToken)
+        PlaybackSession playback)
     {
+        var cancellationToken = playback.Cancellation.Token;
         var previousOffset = 0;
         foreach (var point in action.MousePath)
         {
             await WaitWhilePausedAsync(cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
-            EnsurePlaybackTarget();
+            EnsurePlaybackTarget(playback);
             var delay = point.OffsetMilliseconds - previousOffset;
             if (delay > 0)
             {
@@ -496,7 +581,7 @@ internal sealed partial class MacroRuntime
             previousOffset = point.OffsetMilliseconds;
             // The delay can outlive the foreground window; do not send the
             // next mouse point into a different window.
-            EnsurePlaybackTarget();
+            EnsurePlaybackTarget(playback);
             await _sink.SendMouseMoveAsync(action.MouseMoveMode, point.X, point.Y, cancellationToken)
                 .ConfigureAwait(false);
         }
@@ -730,12 +815,16 @@ internal sealed partial class MacroRuntime
 
     private async Task DelayWithPauseAsync(
         int milliseconds,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        PlaybackSession? releaseTail = null)
     {
         var remaining = milliseconds;
         while (remaining > 0)
         {
             await WaitWhilePausedAsync(cancellationToken).ConfigureAwait(false);
+            if (releaseTail?.Target is { } target && target.Window != 0 &&
+                ReadPlaybackTarget() != target)
+                return;
             var slice = Math.Min(remaining, 50);
             await Task.Delay(slice, cancellationToken).ConfigureAwait(false);
             remaining -= slice;
@@ -791,26 +880,27 @@ internal sealed partial class MacroRuntime
         return new MacroPlaybackTarget(window, processId);
     }
 
-    private void EnsurePlaybackTarget()
+    private void EnsurePlaybackTarget(PlaybackSession playback)
     {
-        MacroPlaybackTarget target;
-        lock (_gate)
+        playback.Cancellation.Token.ThrowIfCancellationRequested();
+        if (playback.Target is not { } target || target.Window == 0)
         {
-            if (_playbackTarget is not { } captured || captured.Window == 0)
-            {
-                return;
-            }
-
-            target = captured;
+            return;
         }
 
         var current = ReadPlaybackTarget();
         if (current.Window != target.Window ||
             current.ProcessId != target.ProcessId)
         {
-            // Route this through the normal stop path so pending key releases
-            // are retried immediately and ReleaseAllAsync is used as fallback.
-            StopPlayback();
+            // Cancel this owner; its finally releases inputs and retries failed key-ups.
+            lock (_gate)
+            {
+                playback.StopReason ??= "foreground-window-changed";
+            }
+            playback.Cancellation.Cancel();
+            _log?.Invoke(
+                $"playback target changed expected=0x{target.Window:X}/{target.ProcessId} " +
+                $"current=0x{current.Window:X}/{current.ProcessId}");
             throw new InvalidOperationException(
                 "Playback stopped because the foreground window changed.");
         }

@@ -265,6 +265,7 @@ public sealed partial class DevicesPage : UserControl
         if (device == "blade")
         {
             RefreshDedicatedGpuMode();
+            _ = EnsureDisplayColorCalibrationAsync();
         }
     }
 

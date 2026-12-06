@@ -13,12 +13,13 @@ internal static partial class RazerDriverInstaller
     internal static Task<string?> ExtractLowerFiltersAsync(
         string packagePath,
         string outputDirectory,
-        CancellationToken cancellationToken) =>
+        CancellationToken cancellationToken,
+        bool keepFirstCopies = false) =>
         ExtractPackageAsync(
             packagePath,
-            outputDirectory,
-            [@"Drivers\x64\Lower\*", @"Drivers\x64\VCon\*"],
-            cancellationToken);
+            keepFirstCopies ? Path.Combine(outputDirectory, Guid.NewGuid().ToString("N")) : outputDirectory,
+            ["Drivers/x64/Lower/*", "Drivers/x64/VCon/*"],
+            cancellationToken, keepFirstCopies);
 
     private static Task<string?> ExtractDriverPackageAsync(
         string packagePath,
@@ -30,7 +31,8 @@ internal static partial class RazerDriverInstaller
         string packagePath,
         string outputDirectory,
         IReadOnlyList<string>? filePatterns,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool keepFirstCopies = false)
     {
         // 7za is the reduced standalone build and has no NSIS handler. The full
         // 7z.exe + 7z.dll pair is shipped next to it for Razer's self-extractors.
@@ -51,6 +53,12 @@ internal static partial class RazerDriverInstaller
         startInfo.ArgumentList.Add("x");
         startInfo.ArgumentList.Add(packagePath);
         startInfo.ArgumentList.Add($"-o{outputDirectory}");
+        if (keepFirstCopies)
+        {
+            // 0233 stores Universal then legacy SYS/CAT copies under identical paths.
+            // The DKM binder selects the Universal INF, so retain its matching first copies.
+            startInfo.ArgumentList.Add("-aos");
+        }
         if (filePatterns is not null)
         {
             foreach (var pattern in filePatterns)

@@ -15,8 +15,6 @@ public sealed partial class RazerHeadsetAudioViewModel
         var finished = false;
         var progress = new Progress<ThxInstallProgress>(update =>
         {
-            // IsBusy turns false before the post-install refresh, so a queued
-            // progress callback cannot put the card back into "downloading".
             if (finished || !IsBusy) return;
             if (update.Installing)
             {
@@ -59,10 +57,26 @@ public sealed partial class RazerHeadsetAudioViewModel
         try
         {
             OperationStatusText = AppStrings.Text("RazerHeadsetThxDownloading");
+            if (_thxController is { } controller)
+            {
+                _thxController = null;
+                await controller.DisposeAsync();
+            }
+            _thxState = null;
             _thxStatus = await install();
             _diagnostic?.Invoke(
                 $"thx install availability={_thxStatus.Availability} " +
                 $"error={_thxStatus.ErrorCode ?? "-"} reboot={_thxStatus.RebootRequired}");
+            if (_thxStatus.Availability == ThxHeadsetAvailability.Available || _thxStatus.RebootRequired)
+            {
+                // Endpoint re-enumeration can outlast the installer; retry only native startup.
+                for (var attempt = 0; attempt < 3; attempt++)
+                {
+                    await RefreshThxAsync(cancellationToken);
+                    if (_thxState is not null || _thxStatus.ErrorCode != "ThxNativeFailure" || attempt == 2) break;
+                    await Task.Delay(350, cancellationToken);
+                }
+            }
             ErrorText = _thxStatus.RebootRequired
                 ? AppStrings.Text("RazerHeadsetThxRebootRequired")
                 : _thxStatus.ErrorCode switch
@@ -75,6 +89,8 @@ public sealed partial class RazerHeadsetAudioViewModel
                         AppStrings.Text("RazerHeadsetThxInstallBusy"),
                     "ThxInstallerTimeout" =>
                         AppStrings.Text("RazerHeadsetThxInstallTimeout"),
+                    "ThxAudioEndpointRefreshFailed" =>
+                        AppStrings.Text("RazerHeadsetThxEndpointRefreshFailed"),
                     "ThxDownloadFailed" or "ThxDownloadVerificationFailed" =>
                         AppStrings.Text("RazerHeadsetThxDownloadFailed"),
                     var code when code?.StartsWith(
@@ -96,13 +112,14 @@ public sealed partial class RazerHeadsetAudioViewModel
             {
                 ErrorText = AppStrings.Text("RazerHeadsetThxIncomplete");
             }
-            OperationStatusText = _thxStatus.Availability == ThxHeadsetAvailability.Available
+            OperationStatusText = _thxStatus.Availability == ThxHeadsetAvailability.Available && _thxState is not null
                 ? AppStrings.Text("RazerHeadsetThxReady")
                 : string.Empty;
             NotifyThxStatus();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+            OperationStatusText = string.Empty;
         }
         catch (Exception exception)
         {
@@ -114,11 +131,6 @@ public sealed partial class RazerHeadsetAudioViewModel
         finally
         {
             IsBusy = false;
-        }
-
-        if (!cancellationToken.IsCancellationRequested && _thxStatus?.RebootRequired != true)
-        {
-            await RefreshThxAsync(cancellationToken);
         }
     }
 

@@ -546,9 +546,10 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
             {
                 var detail = readError ?? lastError ?? "No reply matched the request.";
                 diagnostic?.Invoke($"attempt {attempt}: response validation failed after {MaxReadAttempts} reads ({detail})");
-                // A stale reply can stay latched until the command is resent; Blade effect/row writes are idempotent.
+                // A stale reply can stay latched until resent; these effect/row setters are idempotent.
                 if (((request[8] & 0x80) != 0 ||
-                     request[7] == 0x03 && request[8] is 0x0A or 0x0B) &&
+                     request[7] == 0x03 && request[8] is 0x0A or 0x0B ||
+                     request[7] == 0x0F && request[8] == 0x02) &&
                     attempt < queryAttempts)
                 {
                     await WaitAsync(QueryRetryDelay, directIo, cancellationToken).ConfigureAwait(false);

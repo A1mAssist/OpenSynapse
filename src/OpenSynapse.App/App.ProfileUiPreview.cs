@@ -60,6 +60,16 @@ public partial class App
                 case "mouse":
                     preview = DevicesPage.CreateGroupedMousePreview();
                     break;
+                case "blade-fn-driver":
+                    preview = DevicesPage.CreateBladeFilterDriverPreview(model);
+                    break;
+                case "display-color":
+                    preview = DevicesPage.CreateDisplayColorPreview(model);
+                    break;
+                case "mouse-power":
+                    await RazerHidDeviceViewModel.VerifyBatteryCurveAsync();
+                    preview = DevicesPage.CreateGroupedMousePreview(0x00B8);
+                    break;
                 case "macros":
                     preview = new MacrosPage { DataContext = model };
                     preview.Loaded += (_, _) => DisablePreviewButtons(preview, "MacroNewButton");
@@ -80,6 +90,7 @@ public partial class App
                     preview = help;
                     break;
                 case "audio":
+                case "audio-thx-repair":
                     var audio = new RazerHeadsetAudioViewModel(new RazerHeadsetAudioConnection(
                         "qa-audio", 0x0555, "BlackShark V2 Pro", 64, Transport: RazerHeadsetAudioTransport.Mxic64));
                     audio.SetAutoApplyPreviewState(new(new Version(1, 1), 75, false, 0, new byte[10], null, false, 65, null, null, null, null, []),
@@ -87,6 +98,8 @@ public partial class App
                             new[] { 31, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000 }.Select(hz => new ThxAudioBand(hz, 0)).ToArray(),
                             new Dictionary<string, IReadOnlyList<double>>(), new(true, 40), new(false, 25), true,
                             new(false, 30), new(false, 25), new(false, 30), new(false, 25), new(false, 30), new(false, 25)));
+                    if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_PROFILE_UI_PREVIEW") == "audio-thx-repair")
+                        audio.VerifyThxRepairPreview();
                     var audioPanel = new HeadsetAudioPanel { DataContext = audio };
                     foreach (var card in ((StackPanel)audioPanel.Content).Children.OfType<FrameworkElement>()) DisablePreviewInputs(card);
                     preview = new ScrollViewer { Content = new StackPanel { Padding = new Thickness(24), Spacing = 16,
@@ -111,7 +124,7 @@ public partial class App
         }
     }
 
-    private static void DisablePreviewButtons(DependencyObject element, params string[] allowed)
+    internal static void DisablePreviewButtons(DependencyObject element, params string[] allowed)
     {
         if (element is Button button && !allowed.Contains(Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(button)))
             button.IsEnabled = false;

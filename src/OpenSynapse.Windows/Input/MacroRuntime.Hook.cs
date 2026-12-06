@@ -1,3 +1,5 @@
+using OpenSynapse.Core.Macros;
+
 namespace OpenSynapse.Windows.Input;
 
 internal sealed partial class MacroRuntime
@@ -14,27 +16,46 @@ internal sealed partial class MacroRuntime
     private bool EnsureHookLocked()
     {
         if (!_installInputHooks) return !_disposed;
-        if (_hook is not null)
-        {
-            return true;
-        }
         if (_disposed)
         {
             return false;
         }
 
+        MacroInputHook? created = null;
         try
         {
-            var hook = new MacroInputHook(HandleInput, _log);
+            var demand = GetLowLevelHookDemandLocked();
+            if (_hook is not null)
+            {
+                _hook.SetLowLevelHooks(demand);
+                return true;
+            }
+            var hook = created = new MacroInputHook(HandleInput, _log);
             hook.IsPlaybackActive = () => _isPlaying;
             hook.Activity = () => Activity?.Invoke();
             hook.WirelessConnectionChanged = () => WirelessConnectionChanged?.Invoke();
+            hook.Failure = message =>
+            {
+                var failed = Volatile.Read(ref _playback);
+                _ = Task.Run(() =>
+                {
+                    lock (_gate)
+                    {
+                        if (!ReferenceEquals(_hook, hook)) return;
+                        if (failed is not null) failed.StopReason ??= "input-hook-failed";
+                    }
+                    try { failed?.Cancellation.Cancel(); } catch (ObjectDisposedException) { }
+                    Error?.Invoke(message);
+                });
+            };
+            hook.SetLowLevelHooks(demand);
             hook.Start();
             _hook = hook;
             return true;
         }
         catch (Exception exception)
         {
+            if (created is not null) _ = Task.Run(created.Dispose);
             Error?.Invoke(exception.Message);
             return false;
         }
@@ -84,6 +105,68 @@ internal sealed partial class MacroRuntime
     // Outside _gate: Dispose joins a hook thread that may be waiting for that lock.
     private static void DisposeHook(MacroInputHook? hook) => hook?.Dispose();
 
+    private void RefreshHookDemand(bool waitForDisposal = true)
+    {
+        MacroInputHook? detached = null;
+        lock (_gate)
+        {
+            if (_disposed) return;
+            if (CanDetachHookLocked()) detached = DetachHookLocked();
+            else EnsureHookLocked();
+        }
+        if (detached is null) return;
+        if (waitForDisposal) DisposeHook(detached);
+        else _ = Task.Run(() => DisposeHook(detached));
+    }
+
+    private Task WaitForHookReadyAsync(CancellationToken cancellationToken = default)
+    {
+        MacroInputHook? hook;
+        lock (_gate) hook = _hook;
+        return hook?.WaitForLowLevelHooksAsync(cancellationToken) ?? Task.CompletedTask;
+    }
+
+    private void KeepSuppressedReleaseLocked(MacroInput? input)
+    {
+        if (input is not null)
+            _suppressedInputs[KeyOf(input)] = new SuppressedInput(MacroTriggerMode.Press, null);
+    }
+
+    private MacroLowLevelHooks GetLowLevelHookDemandLocked()
+    {
+        if (_recording is not null || _recordingPending ||
+            _triggerCapture is not null || _stepCapture is not null)
+            return MacroLowLevelHooks.Keyboard | MacroLowLevelHooks.Mouse;
+
+        var demand = _isPlaying ? MacroLowLevelHooks.Keyboard : MacroLowLevelHooks.None;
+        demand |= HooksForInput(_playbackStartShortcut);
+        if (_isPlaying || _playbackStopHotkeyHeld) demand |= HooksForInput(_playbackStopShortcut);
+        demand |= HooksForInput(_recordingStopInput) | HooksForInput(_suppressedCapture);
+        foreach (var key in _suppressedInputs.Keys)
+            demand |= HooksForInputKind(key.Kind, key.Code);
+        foreach (var macro in _macros)
+        {
+            if (!macro.Enabled || !CanRunMacro(macro)) continue;
+            foreach (var trigger in macro.AllTriggers)
+            {
+                // Even an unmodified private trigger must distinguish Ctrl+button from button.
+                demand |= MacroLowLevelHooks.Keyboard | HooksForInput(trigger.Input);
+            }
+        }
+        return demand;
+    }
+
+    private static MacroLowLevelHooks HooksForInput(MacroInput? input) => input is null
+        ? MacroLowLevelHooks.None : HooksForInputKind(input.Kind, input.MouseButton);
+
+    private static MacroLowLevelHooks HooksForInputKind(MacroInputKind kind, int mouseButton) => kind switch
+    {
+        MacroInputKind.Keyboard => MacroLowLevelHooks.Keyboard,
+        MacroInputKind.MouseButton when mouseButton is >= 1 and <= 5 => MacroLowLevelHooks.Mouse,
+        MacroInputKind.MouseWheel => MacroLowLevelHooks.Mouse,
+        _ => MacroLowLevelHooks.None,
+    };
+
     private bool CanDetachHookLocked() =>
         _unhandledRazerKeyHandler is null &&
         _recording is null &&
@@ -92,7 +175,8 @@ internal sealed partial class MacroRuntime
         _stepCapture is null &&
         !_isPlaying &&
         _playbackStartShortcut is null &&
-        !_suppressedInputs.Values.Any(input =>
-            OpenSynapse.Core.Macros.ProfileSwitchActionCatalog.TargetOf(input.MacroId) is not null) &&
+        !_playbackStartHotkeyHeld && !_playbackStopHotkeyHeld &&
+        _recordingStopInput is null && _suppressedCapture is null &&
+        _suppressedInputs.Count == 0 &&
         !HasTrigger(_macros);
 }

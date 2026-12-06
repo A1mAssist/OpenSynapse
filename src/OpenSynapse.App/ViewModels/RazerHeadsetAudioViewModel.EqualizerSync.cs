@@ -47,7 +47,9 @@ public sealed partial class RazerHeadsetAudioViewModel
 
     private async Task<RazerHeadsetEqualizerState> ReadEqualizerAsync(CancellationToken token)
     {
-        var bandCount = _hasEqBands ? EqBands.Count : 0;
+        // Odessa's main.js proves ten-band EQ even when the initial band read failed.
+        var bandCount = _hasEqBands ? EqBands.Count
+            : IsValkyrie && _connection.ProductId is 0x0565 or 0x056E ? 10 : 0;
         if (IsMxic)
         {
             return await Task.Run(async () =>
@@ -72,7 +74,7 @@ public sealed partial class RazerHeadsetAudioViewModel
             if (IsCarol) _carolPreset = preset;
         }
         if (state.Bands is { Count: 5 or 8 or 10 } bands &&
-            !EqBands.Select(band => ToFirmwareBand(band.Level)).SequenceEqual(bands))
+            (!_hasEqBands || !EqBands.Select(band => ToFirmwareBand(band.Level)).SequenceEqual(bands)))
         {
             ApplyEqBands(bands);
         }

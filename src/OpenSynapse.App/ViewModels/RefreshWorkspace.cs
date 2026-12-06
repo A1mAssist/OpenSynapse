@@ -499,7 +499,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
                     // telemetry and profile work that follows it.
                     _diagnosticLog.TryWrite(
                         "gpu-mode",
-                        $"refresh failed; keeping the last GPU state: {exception.GetType().Name}: {exception.Message}");
+                        $"refresh failed; keeping the last GPU state: {exception}");
                 }
             }
             _notifyPropertyChanged(nameof(MainViewModel.ActivePowerSourceText));
@@ -509,17 +509,25 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
                     powerState, applyDisplayProfile || applyEcoDisplay, cancellationToken);
             }
             var ruleTargets = ResolveRuleTargetInstanceIds();
+            var profileOutputErrors = new List<string>();
             if (applyDisplayProfile && StudioLightingActive?.Invoke() != true)
             {
-                await _razerHid.RestoreLightingAfterExternalAsync(cancellationToken);
-                if (_razerHid.SelectedDevice is { } selectedRazerHid &&
-                    !ruleTargets.Contains(selectedRazerHid.Connection.InstanceId))
+                try
                 {
-                    await selectedRazerHid.ApplyConfiguredLightingAsync(cancellationToken);
+                    await _razerHid.RestoreLightingAfterExternalAsync(cancellationToken);
+                    if (_razerHid.SelectedDevice is { } selectedRazerHid &&
+                        !ruleTargets.Contains(selectedRazerHid.Connection.InstanceId))
+                    {
+                        await selectedRazerHid.ApplyConfiguredLightingAsync(cancellationToken);
+                    }
+                }
+                catch (Exception exception) when (IsExpectedRuntimeException(exception))
+                {
+                    _diagnosticLog.TryWrite("lighting-restore", $"device refresh: {exception}");
+                    profileOutputErrors.Add(AppStrings.FormatText("LightingError", RuntimeErrors.Format(exception)));
                 }
             }
             _profiles.ApplicationStarted();
-            var profileOutputErrors = new List<string>();
             var profileApply = await ApplyLoadedProfileAsync(
                 telemetry,
                 powerState,

@@ -250,7 +250,9 @@ public sealed partial class RazerHidDeviceService
             $"{parentDeviceKey}#linked-{productId:X4}",
             RazerHidEndpointState.Resolved,
             null,
-            extraCapabilities);
+            extraCapabilities,
+            await ProbeIndicatorLedAsync(linkedDefinition, parentPath, cancellationToken).ConfigureAwait(false) == false
+                ? IndicatorLedCapabilities : null);
     }
 
     internal async Task<RazerHidDeviceConnection?> TryCreateLinkedConnectionAsync(
@@ -377,7 +379,9 @@ public sealed partial class RazerHidDeviceService
             $"{parentDeviceKey}#linked-{productId:X4}",
             RazerHidEndpointState.Resolved,
             null,
-            extraCapabilities);
+            extraCapabilities,
+            await ProbeIndicatorLedAsync(linkedDefinition, linkedPath, cancellationToken).ConfigureAwait(false) == false
+                ? IndicatorLedCapabilities : null);
     }
 
     private async Task<byte> ProbeLinkedDeviceAsync(

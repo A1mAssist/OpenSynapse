@@ -8,6 +8,14 @@ public sealed partial class RazerValkyrieHeadsetService
         int bandCount, CancellationToken cancellationToken = default)
     {
         if (bandCount is not (0 or 10)) throw new ArgumentOutOfRangeException(nameof(bandCount));
+        await _eqGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try { return await ReadEqualizerCoreAsync(bandCount, cancellationToken).ConfigureAwait(false); }
+        finally { _eqGate.Release(); }
+    }
+
+    private async Task<RazerHeadsetEqualizerState> ReadEqualizerCoreAsync(
+        int bandCount, CancellationToken cancellationToken)
+    {
         var preset = RazerValkyrieHeadsetProtocol.ReadEqPreset(await QueryAsync(
             RazerValkyrieHeadsetProtocol.CreateGetEqPreset(), RazerValkyrieHeadsetProtocol.EqPresetHeader,
             "EQ preset", cancellationToken).ConfigureAwait(false));
@@ -22,10 +30,16 @@ public sealed partial class RazerValkyrieHeadsetService
     private readonly SemaphoreSlim _eqGate = new(1, 1);
 
     public Task SetEqPresetAsync(byte preset, CancellationToken cancellationToken = default) =>
-        ExecuteEqAsync(token => SetEqPresetCoreAsync(preset, token), cancellationToken);
+        ExecuteEqAsync(token => ExecuteRoutedEqCoreAsync(
+            inner => SetEqPresetCoreAsync(preset, inner), token), cancellationToken);
 
-    public Task SetEqBandsAsync(IReadOnlyList<byte> bands, CancellationToken cancellationToken = default) =>
-        ExecuteEqAsync(token => SetEqBandsCoreAsync(bands, token), cancellationToken);
+    public Task SetEqBandsAsync(IReadOnlyList<byte> bands, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(bands);
+        if (bands.Count != 10) throw new ArgumentException("Invalid EQ band count.", nameof(bands));
+        return ExecuteEqAsync(token => ExecuteRoutedEqCoreAsync(
+            inner => SetEqBandsCoreAsync(bands, inner), token), cancellationToken);
+    }
 
     public Task SetCustomEqAsync(byte preset, IReadOnlyList<byte> bands, CancellationToken cancellationToken = default)
     {
@@ -79,15 +93,20 @@ public sealed partial class RazerValkyrieHeadsetService
         await _eqGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return await RazerHeadsetEqBankEdit.ApplyAsync(preset, requested,
-                async token => RazerValkyrieHeadsetProtocol.ReadEqPreset(await QueryAsync(
-                    RazerValkyrieHeadsetProtocol.CreateGetEqPreset(), RazerValkyrieHeadsetProtocol.EqPresetHeader, "EQ preset", token).ConfigureAwait(false)),
-                SetEqPresetCoreAsync,
-                async token => RazerValkyrieHeadsetProtocol.ReadEqBands(await QueryAsync(
-                    RazerValkyrieHeadsetProtocol.CreateGetEqBands(_eqBandsWithProfile),
-                    _eqBandsWithProfile ? RazerValkyrieHeadsetProtocol.EqBandsWithProfileHeader : RazerValkyrieHeadsetProtocol.EqBandsBareHeader,
-                    "EQ bank", token).ConfigureAwait(false), _eqBandsWithProfile),
-                (values, token) => SetEqBandsCoreAsync(values, token), cancellationToken).ConfigureAwait(false);
+            RazerHeadsetEqSnapshot? snapshot = null;
+            await ExecuteRoutedEqCoreAsync(async routedToken =>
+            {
+                snapshot = await RazerHeadsetEqBankEdit.ApplyAsync(preset, requested,
+                    async token => RazerValkyrieHeadsetProtocol.ReadEqPreset(await QueryAsync(
+                        RazerValkyrieHeadsetProtocol.CreateGetEqPreset(), RazerValkyrieHeadsetProtocol.EqPresetHeader, "EQ preset", token).ConfigureAwait(false)),
+                    SetEqPresetCoreAsync,
+                    async token => RazerValkyrieHeadsetProtocol.ReadEqBands(await QueryAsync(
+                        RazerValkyrieHeadsetProtocol.CreateGetEqBands(_eqBandsWithProfile),
+                        _eqBandsWithProfile ? RazerValkyrieHeadsetProtocol.EqBandsWithProfileHeader : RazerValkyrieHeadsetProtocol.EqBandsBareHeader,
+                        "EQ bank", token).ConfigureAwait(false), _eqBandsWithProfile),
+                    (values, token) => SetEqBandsCoreAsync(values, token), routedToken).ConfigureAwait(false);
+            }, cancellationToken).ConfigureAwait(false);
+            return snapshot!;
         }
         finally { _eqGate.Release(); }
     }

@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.Win32;
 using OpenSynapse.Core.Storage;
 using OpenSynapse.Windows.Devices;
 
@@ -45,7 +46,8 @@ internal static class ThxComponentInstaller
         string? startService = null,
         ThxInstallerPackage? extra = null,
         IProgress<ThxInstallProgress>? progress = null,
-        Action<string>? diagnostic = null)
+        Action<string>? diagnostic = null,
+        ushort? audioProductId = null)
     {
         if (package.Length <= 0 || package.Sha256.Length != 64)
         {
@@ -101,19 +103,26 @@ internal static class ThxComponentInstaller
             diagnostic?.Invoke("thx installer download done");
 
             token.ThrowIfCancellationRequested();
-            var arguments = repair ? $"/repair {package.Arguments}" : package.Arguments;
+            // The V3 download is an NSIS wrapper; /repair is not forwarded to its MSI.
+            var productCode = repair && audioProductId is not null
+                ? ReadApoProductCode(package) : null;
+            var executable = productCode is null ? temporary
+                : Path.Combine(Environment.SystemDirectory, "msiexec.exe");
+            var arguments = productCode is not null ? $"/famus {productCode} /qn /norestart"
+                : repair && audioProductId is null ? $"/repair {package.Arguments}" : package.Arguments;
             diagnostic?.Invoke($"thx installer start args={arguments} repair={repair}");
             var result = await RunAsync(
-                temporary,
+                executable,
                 arguments,
                 startService,
                 extraTemporary,
                 extra?.Arguments,
-                token).ConfigureAwait(false);
+                token,
+                audioProductId).ConfigureAwait(false);
             diagnostic?.Invoke(
                 $"thx installer exit error={result.Error ?? "-"} " +
                 $"reboot={result.RebootRequired} already={result.AlreadyInstalled}");
-            if (repair && result.Error is not null)
+            if (repair && ShouldRetryPlainInstall(result.Error, audioProductId, productCode))
             {
                 // A leftover service with no registered bundle cannot be repaired:
                 // retry the cached installer as a plain install.
@@ -124,7 +133,8 @@ internal static class ThxComponentInstaller
                     startService,
                     extraTemporary,
                     extra?.Arguments,
-                    token).ConfigureAwait(false);
+                    token,
+                    audioProductId).ConfigureAwait(false);
                 diagnostic?.Invoke(
                     $"thx installer exit error={result.Error ?? "-"} " +
                     $"reboot={result.RebootRequired} already={result.AlreadyInstalled}");
@@ -149,6 +159,10 @@ internal static class ThxComponentInstaller
             return new("ThxInstallerDownloadFailed");
         }
         catch (UnauthorizedAccessException)
+        {
+            return new("ThxInstallerWriteFailed");
+        }
+        catch (System.Security.SecurityException)
         {
             return new("ThxInstallerWriteFailed");
         }
@@ -224,13 +238,58 @@ internal static class ThxComponentInstaller
                 value.BytesPerSecond));
     }
 
+    internal static string? ApoProductName(string packageUri)
+    {
+        if (!Uri.TryCreate(packageUri, UriKind.Absolute, out var uri)) return null;
+        var match = System.Text.RegularExpressions.Regex.Match(Path.GetFileName(uri.AbsolutePath),
+            @"^THX-([0-9A-F]{4})-", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        return match.Success ? $"THX Spatial Audio USB 1532-{match.Groups[1].Value.ToUpperInvariant()}" : null;
+    }
+
+    internal static bool ShouldRetryPlainInstall(string? error, ushort? audioProductId, string? productCode) =>
+        error is not null && error != "ThxInstallerBusy" && error != "ThxAudioEndpointRefreshFailed" &&
+        (audioProductId is null || productCode is not null &&
+            error is "ThxInstallerExit1605" or "ThxInstallerExit1610" or "ThxInstallerExit1612");
+
+    private static string? ReadApoProductCode(ThxInstallerPackage package)
+    {
+        if (ApoProductName(package.Uri) is not { } expectedName) return null;
+        foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+        {
+            using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
+            using var uninstall = machine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall");
+            if (uninstall is null) continue;
+            foreach (var name in uninstall.GetSubKeyNames())
+            {
+                if (!Guid.TryParse(name, out var productCode)) continue;
+                using var product = uninstall.OpenSubKey(name);
+                if (product?.GetValue("WindowsInstaller") is int installer && installer == 1 &&
+                    string.Equals(product.GetValue("DisplayName") as string, expectedName, StringComparison.OrdinalIgnoreCase))
+                    return productCode.ToString("B");
+            }
+        }
+        return null;
+    }
+
+    internal static string AudioEndpointRefreshCommand(ushort productId) => new StringBuilder()
+        .AppendLine("if %RC%==1641 goto thx_service_start")
+        .AppendLine("if %RC%==3010 goto thx_service_start")
+        .AppendLine($"\"{Path.Combine(Environment.SystemDirectory, "pnputil.exe")}\" /restart-device /deviceid \"USB\\VID_1532&PID_{productId:X4}&MI_00\"")
+        .AppendLine("set AUDIO_RC=%ERRORLEVEL%")
+        .AppendLine("if %AUDIO_RC%==1641 set RC=3010")
+        .AppendLine("if %AUDIO_RC%==3010 set RC=3010")
+        .AppendLine("if not %AUDIO_RC%==0 if not %AUDIO_RC%==1641 if not %AUDIO_RC%==3010 exit /b 20001")
+        .AppendLine(":thx_service_start")
+        .ToString();
+
     private static async Task<ThxComponentInstallResult> RunAsync(
         string path,
         string arguments,
         string? startService,
         string? extraPath = null,
         string? extraArguments = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        ushort? audioProductId = null)
     {
         string? commandFile = null;
         Process? process = null;
@@ -238,18 +297,19 @@ internal static class ThxComponentInstaller
         {
             var fileName = path;
             var commandArguments = arguments;
-            if (startService is not null || extraPath is not null)
+            if (startService is not null || extraPath is not null || audioProductId is not null)
             {
                 // Run the installer and the service restart under the same elevated
                 // token, so a stopped or stale service does not force a second UAC
                 // prompt or a reboot.
                 commandFile = Path.Combine(
-                    Path.GetDirectoryName(path)!,
+                    Path.Combine(AppDataPaths.Combine("Temp"), "Thx"),
                     $"thx-{Guid.NewGuid():N}.cmd");
                 var script = new StringBuilder()
                     .AppendLine("@echo off")
                     .AppendLine($"\"{path}\" {arguments}")
                     .AppendLine("set RC=%ERRORLEVEL%")
+                    .AppendLine("if not %RC%==0 if not %RC%==3 if not %RC%==1638 if not %RC%==1641 if not %RC%==3010 exit /b %RC%")
                     .AppendLine("set REBOOT=0");
                 if (extraPath is not null)
                 {
@@ -263,7 +323,12 @@ internal static class ThxComponentInstaller
                 }
                 script
                     .AppendLine("if %REBOOT%==1 if %RC%==0 set RC=3010")
+                    .AppendLine("if %REBOOT%==1 if %RC%==3 set RC=3010")
                     .AppendLine("if %REBOOT%==1 if %RC%==1638 set RC=3010");
+                if (audioProductId is { } productId)
+                {
+                    script.Append(AudioEndpointRefreshCommand(productId));
+                }
                 if (startService is not null)
                 {
                     // The THX APO is bound per audio endpoint. A device that
@@ -328,6 +393,7 @@ internal static class ThxComponentInstaller
         // client is still staged by the caller.
         3 => new(null, AlreadyInstalled: true),
         1618 => new("ThxInstallerBusy"),
+        20001 => new("ThxAudioEndpointRefreshFailed"),
         _ => new($"ThxInstallerExit{exitCode}"),
     };
 }

@@ -104,16 +104,23 @@ internal sealed class ThxHelperProcess : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        await ResetAsync().ConfigureAwait(false);
+        _gate.Dispose();
+    }
+
+    internal async Task ResetAsync()
+    {
         CancelIdleStop();
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
+            // A request finishing while we waited may have scheduled a new idle stop.
+            CancelIdleStop();
             await StopHelperAsync().ConfigureAwait(false);
         }
         finally
         {
             _gate.Release();
-            _gate.Dispose();
         }
     }
 

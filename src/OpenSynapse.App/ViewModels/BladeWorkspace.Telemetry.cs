@@ -157,16 +157,10 @@ public sealed partial class BladeWorkspace
                 FanTargetRpmText = $"{targetRpm:N0} RPM";
             }
         }
-        if (telemetry.BladeCurrentFanCpuRpm is int cpuRpm)
-        {
-            CurrentFanCpuRpm = cpuRpm;
-            CurrentFanCpuRpmText = $"{cpuRpm:N0} RPM";
-        }
-        if (telemetry.BladeCurrentFanGpuRpm is int gpuRpm)
-        {
-            CurrentFanGpuRpm = gpuRpm;
-            CurrentFanGpuRpmText = $"{gpuRpm:N0} RPM";
-        }
+        CurrentFanCpuRpm = telemetry.BladeCurrentFanCpuRpm;
+        CurrentFanCpuRpmText = telemetry.BladeCurrentFanCpuRpm is int cpuRpm ? $"{cpuRpm:N0} RPM" : "--";
+        CurrentFanGpuRpm = telemetry.BladeCurrentFanGpuRpm;
+        CurrentFanGpuRpmText = telemetry.BladeCurrentFanGpuRpm is int gpuRpm ? $"{gpuRpm:N0} RPM" : "--";
         if (telemetry.BladeAdvancedFanCpuModeRaw is byte cpuFanMode)
         {
             AdvancedFanCpuModeRawText = FormatRawByte(cpuFanMode);
@@ -419,16 +413,10 @@ public sealed partial class BladeWorkspace
                     ? $"{targetRpm:N0} RPM"
                     : FanTargetRpmText;
         }
-        if (telemetry.BladeCurrentFanCpuRpm is int cpuRpm)
-        {
-            CurrentFanCpuRpm = cpuRpm;
-            CurrentFanCpuRpmText = $"{cpuRpm:N0} RPM";
-        }
-        if (telemetry.BladeCurrentFanGpuRpm is int gpuRpm)
-        {
-            CurrentFanGpuRpm = gpuRpm;
-            CurrentFanGpuRpmText = $"{gpuRpm:N0} RPM";
-        }
+        CurrentFanCpuRpm = telemetry.BladeCurrentFanCpuRpm;
+        CurrentFanCpuRpmText = telemetry.BladeCurrentFanCpuRpm is int cpuRpm ? $"{cpuRpm:N0} RPM" : "--";
+        CurrentFanGpuRpm = telemetry.BladeCurrentFanGpuRpm;
+        CurrentFanGpuRpmText = telemetry.BladeCurrentFanGpuRpm is int gpuRpm ? $"{gpuRpm:N0} RPM" : "--";
     }
 
     internal void ResetTelemetry()

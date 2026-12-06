@@ -16,10 +16,13 @@ public sealed partial class RazerHidWorkspace
     /// macro is bound to one of its private keys; otherwise the firmware keeps the
     /// key and nothing changes for the user.
     /// </summary>
-    internal async Task SyncPrivateKeyDriverModeAsync(CancellationToken cancellationToken = default)
+    internal async Task SyncPrivateKeyDriverModeAsync(CancellationToken cancellationToken = default,
+        bool waitForPendingSync = true)
     {
         if (_deviceService is null || _profileMappingTransition) return;
-        await _mouseModeSyncGate.WaitAsync(cancellationToken).ConfigureAwait(true);
+        // Pointer activity can arrive faster than a sleeping device answers.
+        if (!await _mouseModeSyncGate.WaitAsync(waitForPendingSync ? Timeout.Infinite : 0, cancellationToken)
+                .ConfigureAwait(true)) return;
         try
         {
             var editing = false;

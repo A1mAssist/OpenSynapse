@@ -57,6 +57,7 @@ public sealed class WindowsMacroInputSink : IMacroInputSink
         var input = CreateInput(step);
         lock (_gate)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var sent = SendInput(1, [input], Marshal.SizeOf<Input>());
             if (sent == 1)
             {
@@ -79,6 +80,7 @@ public sealed class WindowsMacroInputSink : IMacroInputSink
         {
             for (var offset = 0; offset < text.Length; offset += TextChunkLength)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var length = Math.Min(TextChunkLength, text.Length - offset);
                 var inputs = new Input[length * 2];
                 for (var index = 0; index < length; index++)
@@ -103,6 +105,7 @@ public sealed class WindowsMacroInputSink : IMacroInputSink
     {
         lock (_gate)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var (flags, moveX, moveY) = mode switch
             {
                 MacroMouseMoveMode.Absolute => (

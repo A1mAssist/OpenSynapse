@@ -106,7 +106,7 @@ internal sealed class BladeGpuModeController
         CancellationToken cancellationToken = default,
         bool allowMuxChange = true) =>
         RunOperationAsync(() => ApplyCoreAsync(productId, requested, powerSource, cancellationToken, allowMuxChange),
-            cancellationToken, UncertainResult(requested));
+            cancellationToken, UncertainResult(requested), RestartRequiredResult(requested));
 
     private async Task<BladeGpuModeApplyResult> ApplyCoreAsync(
         ushort productId, BladeGpuMode requested, PowerSourceKind powerSource,
@@ -149,7 +149,8 @@ internal sealed class BladeGpuModeController
     }
 
     internal Task<BladeGpuModeApplyResult> RestoreDedicatedGpuAsync(CancellationToken cancellationToken = default) =>
-        RunOperationAsync(() => RestoreDedicatedGpuCoreAsync(cancellationToken), cancellationToken, UncertainResult(BladeGpuMode.Standard));
+        RunOperationAsync(() => RestoreDedicatedGpuCoreAsync(cancellationToken), cancellationToken,
+            UncertainResult(BladeGpuMode.Standard), RestartRequiredResult(BladeGpuMode.Standard));
 
     private async Task<BladeGpuModeApplyResult> RestoreDedicatedGpuCoreAsync(CancellationToken cancellationToken)
     {
@@ -167,6 +168,8 @@ internal sealed class BladeGpuModeController
             {
                 return BladeGpuModeResultMapper.FromDedicated(BladeGpuMode.Standard, restart, status.BlockReason);
             }
+            if (restart.Outcome == DedicatedGpuSwitchOutcome.RestartRequired)
+                return RestartRequiredResult(BladeGpuMode.Standard);
 
             status = _getDedicatedStatus();
             if (status.DeviceState.IsFaulted())
@@ -191,6 +194,8 @@ internal sealed class BladeGpuModeController
         {
             return BladeGpuModeResultMapper.FromDedicated(BladeGpuMode.Standard, result, status.BlockReason);
         }
+        if (result.Outcome == DedicatedGpuSwitchOutcome.RestartRequired)
+            return RestartRequiredResult(BladeGpuMode.Standard);
 
         var verified = await WaitForAsync(() =>
         {
@@ -210,7 +215,8 @@ internal sealed class BladeGpuModeController
     }
 
     internal Task<BladeGpuModeApplyResult> RestoreDedicatedGpuSilentlyAsync(CancellationToken cancellationToken = default) =>
-        RunOperationAsync(() => RestoreDedicatedGpuSilentlyCoreAsync(cancellationToken), cancellationToken, UncertainResult(BladeGpuMode.Standard));
+        RunOperationAsync(() => RestoreDedicatedGpuSilentlyCoreAsync(cancellationToken), cancellationToken,
+            UncertainResult(BladeGpuMode.Standard), RestartRequiredResult(BladeGpuMode.Standard));
 
     private async Task<BladeGpuModeApplyResult> RestoreDedicatedGpuSilentlyCoreAsync(CancellationToken cancellationToken)
     {
@@ -230,7 +236,8 @@ internal sealed class BladeGpuModeController
     }
 
     internal Task<BladeGpuModeApplyResult> RestartDedicatedGpuAsync(CancellationToken cancellationToken = default) =>
-        RunOperationAsync(() => RestartDedicatedGpuCoreAsync(cancellationToken), cancellationToken, UncertainResult(BladeGpuMode.Standard));
+        RunOperationAsync(() => RestartDedicatedGpuCoreAsync(cancellationToken), cancellationToken,
+            UncertainResult(BladeGpuMode.Standard), RestartRequiredResult(BladeGpuMode.Standard));
 
     private async Task<BladeGpuModeApplyResult> RestartDedicatedGpuCoreAsync(CancellationToken cancellationToken)
     {
@@ -247,6 +254,7 @@ internal sealed class BladeGpuModeController
             return new(BladeGpuModeApplyOutcome.Blocked, BladeGpuMode.Standard, ErrorCode: 170);
         try
         {
+            if (IsPnpRestartPending()) return RestartRequiredResult(BladeGpuMode.Standard);
             // Recovery restarts the adapter only; it must not change a saved MUX route or an uncertain write.
             if (_operationUncertain || _recoveryMarker.Exists) return UncertainResult(BladeGpuMode.Standard);
             DedicatedGpuModeStatus status;
@@ -285,7 +293,7 @@ internal sealed class BladeGpuModeController
         ushort productId,
         CancellationToken cancellationToken = default) =>
         RunOperationAsync<BladeGpuModeApplyResult?>(() => ReconcileCoreAsync(productId, cancellationToken),
-            cancellationToken, UncertainResult(BladeGpuMode.Standard));
+            cancellationToken, UncertainResult(BladeGpuMode.Standard), RestartRequiredResult(BladeGpuMode.Standard));
 
     private async Task<BladeGpuModeApplyResult?> ReconcileCoreAsync(ushort productId, CancellationToken cancellationToken)
     {
@@ -310,9 +318,23 @@ internal sealed class BladeGpuModeController
             .ConfigureAwait(false));
     }
 
-    private static BladeGpuModeApplyResult SilentRestoreResult(bool restored) => new(
-        restored ? BladeGpuModeApplyOutcome.Success : BladeGpuModeApplyOutcome.Blocked,
-        BladeGpuMode.Standard, restored ? BladeGpuModeBlockReason.None : BladeGpuModeBlockReason.Unsupported);
+    private BladeGpuModeApplyResult SilentRestoreResult(bool restored) =>
+        _recoveryMarker.PnpRestartRequired ? RestartRequiredResult(BladeGpuMode.Standard) : new(
+            restored ? BladeGpuModeApplyOutcome.Success : BladeGpuModeApplyOutcome.Blocked,
+            BladeGpuMode.Standard, restored ? BladeGpuModeBlockReason.None : BladeGpuModeBlockReason.Unsupported);
+
+    private static BladeGpuModeApplyResult RestartRequiredResult(BladeGpuMode target) =>
+        new(BladeGpuModeApplyOutcome.RestartRequired, target);
+
+    private bool IsPnpRestartPending()
+    {
+        if (!_recoveryMarker.PnpRestartRequired) return false;
+        if (!_recoveryMarker.CanRecoverAfterRestart()) return true;
+        _recoveryMarker.Clear();
+        if (_recoveryMarker.Exists) return true;
+        _operationUncertain = false;
+        return false;
+    }
 
     private static BladeGpuModeApplyResult UncertainResult(BladeGpuMode target) =>
         new(BladeGpuModeApplyOutcome.RollbackFailed, target, BladeGpuModeBlockReason.Unsupported,
@@ -321,11 +343,17 @@ internal sealed class BladeGpuModeController
     private async Task<T> TrackWriteAsync<T>(Func<Task<T>> write)
     {
         var created = !_recoveryMarker.Exists;
+        var pnpRestartRequired = _recoveryMarker.PnpRestartRequired;
         if (!_recoveryMarker.TryPrepareWrite())
             throw new IOException("The GPU recovery record could not be saved; no operation was dispatched.");
         try
         {
             var result = await write().ConfigureAwait(false);
+            if (pnpRestartRequired && result is DedicatedGpuSwitchResult { Outcome: DedicatedGpuSwitchOutcome.Failed })
+                _operationUncertain = true;
+            else if ((pnpRestartRequired || result is DedicatedGpuSwitchResult { Outcome: DedicatedGpuSwitchOutcome.RestartRequired }) &&
+                !_recoveryMarker.TryMarkPnpRestartRequired())
+                throw new IOException("The PnP restart requirement could not be saved.");
             if (created && (result is null || result is DedicatedGpuSwitchResult
                 { Outcome: DedicatedGpuSwitchOutcome.Cancelled or DedicatedGpuSwitchOutcome.Blocked or
                     DedicatedGpuSwitchOutcome.NoDevice or DedicatedGpuSwitchOutcome.DeviceFaulted }))
@@ -334,6 +362,8 @@ internal sealed class BladeGpuModeController
         }
         catch (OperationCanceledException)
         {
+            if (pnpRestartRequired && !_recoveryMarker.TryMarkPnpRestartRequired())
+                throw new DedicatedGpuOperationUncertainException("The PnP restart requirement could not be saved.");
             if (created) _recoveryMarker.Clear();
             throw;
         }
@@ -344,11 +374,13 @@ internal sealed class BladeGpuModeController
         }
     }
 
-    private async Task<T> RunOperationAsync<T>(Func<Task<T>> operation, CancellationToken cancellationToken, T uncertainResult)
+    private async Task<T> RunOperationAsync<T>(Func<Task<T>> operation, CancellationToken cancellationToken,
+        T uncertainResult, T restartRequiredResult)
     {
         await _operationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            if (IsPnpRestartPending()) return restartRequiredResult;
             if (_operationUncertain && !_recoveryMarker.CanRecoverAfterRestart()) return uncertainResult;
             _operationUncertain = false;
             return await operation().ConfigureAwait(false);
@@ -423,7 +455,6 @@ internal sealed class BladeGpuModeController
     {
         var before = _readTopology();
         var dgpuWasDisabled = !state.Snapshot.DedicatedGpuEnabled;
-        var restartRequired = false;
 
         if (dgpuWasDisabled)
         {
@@ -434,7 +465,8 @@ internal sealed class BladeGpuModeController
                 return BladeGpuModeResultMapper.FromDedicated(target, enable, state.Dedicated.BlockReason);
             }
 
-            restartRequired = enable.Outcome == DedicatedGpuSwitchOutcome.RestartRequired;
+            if (enable.Outcome == DedicatedGpuSwitchOutcome.RestartRequired)
+                return RestartRequiredResult(target);
             bool verified;
             try
             {
@@ -464,9 +496,7 @@ internal sealed class BladeGpuModeController
             (target == BladeGpuMode.Discrete && mux.Mode == BladeDisplayMuxMode.Discrete))
         {
             _recoveryMarker.Clear();
-            return restartRequired
-                ? new BladeGpuModeApplyResult(BladeGpuModeApplyOutcome.RestartRequired, target)
-                : new BladeGpuModeApplyResult(BladeGpuModeApplyOutcome.Success, target);
+            return new BladeGpuModeApplyResult(BladeGpuModeApplyOutcome.Success, target);
         }
 
         BladeDisplayMuxMode? targetMux = target == BladeGpuMode.Standard
@@ -512,7 +542,7 @@ internal sealed class BladeGpuModeController
         }
 
         _recoveryMarker.Clear();
-        return restartRequired || muxResult.Outcome == BladeDisplayMuxSwitchOutcome.RestartRequired
+        return muxResult.Outcome == BladeDisplayMuxSwitchOutcome.RestartRequired
             ? new BladeGpuModeApplyResult(BladeGpuModeApplyOutcome.RestartRequired, target)
             : new BladeGpuModeApplyResult(BladeGpuModeApplyOutcome.Success, target);
     }

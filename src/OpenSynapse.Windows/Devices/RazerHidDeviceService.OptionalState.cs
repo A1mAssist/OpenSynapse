@@ -6,6 +6,13 @@ namespace OpenSynapse.Windows.Devices;
 
 public sealed partial class RazerHidDeviceService
 {
+    private static readonly IReadOnlySet<RazerHidBackendCapability> IndicatorLedCapabilities =
+        new HashSet<RazerHidBackendCapability>
+        {
+            RazerHidBackendCapability.IndicatorLedConfigurationRead,
+            RazerHidBackendCapability.IndicatorLedConfigurationWrite,
+        }.ToFrozenSet();
+
     private static readonly IReadOnlySet<RazerHidBackendCapability> OptionalStateCapabilities =
         new HashSet<RazerHidBackendCapability>
         {
@@ -109,22 +116,32 @@ public sealed partial class RazerHidDeviceService
             result.Add(RazerHidBackendCapability.TimeToDimWrite);
         }
 
-        if (definition.HasSourceCapability("get_indicator_led_configuration") &&
-            definition.Transactions.ContainsKey("razer_chroma_misc_get_indicator_led_configuration") &&
-            await ProbeMiddlewareAsync(definition.ProductId, devicePath, definition.DeviceWait,
-                "misc.indicatorLed",
-                RazerHidMouseProtocol.GetIndicatorLedConfiguration(definition).Report,
-                response =>
-                {
-                    _ = RazerHidMouseProtocol.ParseIndicatorLedConfiguration(response);
-                    return true;
-                }, cancellationToken).ConfigureAwait(false))
+        if (await ProbeIndicatorLedAsync(definition, devicePath, cancellationToken).ConfigureAwait(false) == true)
         {
-            result.Add(RazerHidBackendCapability.IndicatorLedConfigurationRead);
-            result.Add(RazerHidBackendCapability.IndicatorLedConfigurationWrite);
+            result.UnionWith(IndicatorLedCapabilities);
         }
 
         return result.ToFrozenSet();
+    }
+
+    private async Task<bool?> ProbeIndicatorLedAsync(
+        RazerHidDeviceDefinition definition, string devicePath, CancellationToken cancellationToken)
+    {
+        if (!definition.HasSourceCapability("get_indicator_led_configuration") ||
+            !definition.Transactions.ContainsKey("razer_chroma_misc_get_indicator_led_configuration"))
+            return null;
+
+        var rejected = false;
+        var supported = await ProbeMiddlewareAsync(definition.ProductId, devicePath, definition.DeviceWait,
+            "misc.indicatorLed",
+            RazerHidMouseProtocol.GetIndicatorLedConfiguration(definition).Report,
+            response =>
+            {
+                _ = RazerHidMouseProtocol.ParseIndicatorLedConfiguration(response);
+                return true;
+            }, cancellationToken, (_, error) => rejected = error is NotSupportedException).ConfigureAwait(false);
+        // An unanswered or busy probe must stay retryable rather than declaring the endpoint unsupported.
+        return supported ? true : rejected ? false : null;
     }
 
     private Task<bool> ProbeProximitySensorAsync(

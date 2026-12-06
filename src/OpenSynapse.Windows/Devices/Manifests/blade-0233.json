@@ -108,6 +108,13 @@
       "commandId": "81",
       "arguments": ""
     },
+    "current-fan-rpm.get": {
+      "transactionId": "03",
+      "dataSize": "03",
+      "commandClass": "0D",
+      "commandId": "88",
+      "arguments": ""
+    },
     "gpu-card-detection.get": {
       "transactionId": "03",
       "dataSize": "03",
@@ -207,5 +214,7 @@
       }
     }
   },
-  "lightingDialect": "Unknown"
+  "matrixRows": 6,
+  "matrixColumns": 16,
+  "lightingDialect": "LedMatrixBlade2"
 }
