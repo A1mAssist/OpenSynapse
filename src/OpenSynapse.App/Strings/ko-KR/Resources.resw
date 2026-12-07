@@ -5029,10 +5029,16 @@
     <value>키 {0}개에 할당됨</value>
   </data>
   <data name="MacroBindingManagedHint" xml:space="preserve">
-    <value>할당은 장치 키 할당에서 관리합니다.</value>
+    <value>여기서 F13–F24를 선택하거나 장치 페이지에서 키를 할당하세요.</value>
   </data>
   <data name="MacroBindingReadOnlyHint" xml:space="preserve">
-    <value>트리거 키는 장치 키 할당에서 지정하세요. 트리거와 재생 방식은 매크로 페이지에서 설정하세요.</value>
+    <value>F13–F24 트리거와 재생 방식은 매크로 페이지에서 설정하고, 장치 키는 장치 페이지에서 할당하세요.</value>
+  </data>
+  <data name="MacroVirtualTriggerShortcutConflict" xml:space="preserve">
+    <value>이 키는 이미 매크로 재생 단축키로 사용 중입니다. 먼저 편집기에서 해당 단축키를 변경하세요.</value>
+  </data>
+  <data name="MacroVirtualTriggers" xml:space="preserve">
+    <value>F13–F24 트리거</value>
   </data>
   <data name="MacroManageBinding" xml:space="preserve">
     <value>할당 관리</value>

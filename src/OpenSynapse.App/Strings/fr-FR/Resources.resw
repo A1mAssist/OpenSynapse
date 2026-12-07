@@ -5029,10 +5029,16 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
     <value>{0} touches attribuées</value>
   </data>
   <data name="MacroBindingManagedHint" xml:space="preserve">
-    <value>Les attributions se gèrent dans l'affectation des touches de l'appareil.</value>
+    <value>Choisissez F13–F24 ici ou attribuez une touche sur la page de l’appareil.</value>
   </data>
   <data name="MacroBindingReadOnlyHint" xml:space="preserve">
-    <value>Attribuez les touches dans l’affectation des touches de l’appareil. Réglez le déclenchement et la lecture sur la page Macros.</value>
+    <value>Gérez les déclencheurs F13–F24 et la lecture sur la page Macros ; attribuez les touches sur la page de l’appareil.</value>
+  </data>
+  <data name="MacroVirtualTriggerShortcutConflict" xml:space="preserve">
+    <value>Cette touche est déjà un raccourci de lecture de macro. Modifiez d’abord ce raccourci dans l’éditeur.</value>
+  </data>
+  <data name="MacroVirtualTriggers" xml:space="preserve">
+    <value>Déclencheurs F13–F24</value>
   </data>
   <data name="MacroManageBinding" xml:space="preserve">
     <value>Gérer les attributions</value>

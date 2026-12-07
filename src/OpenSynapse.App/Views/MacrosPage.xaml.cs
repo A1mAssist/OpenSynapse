@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using OpenSynapse.App.ViewModels;
 using OpenSynapse.Core.Macros;
@@ -194,6 +195,30 @@ public sealed partial class MacrosPage : UserControl
                 Add(device, device.Name, device.ProductId, device.Id);
         }
         return targets;
+    }
+
+    private void VirtualFunctionTriggersClick(object sender, RoutedEventArgs e)
+    {
+        var workspace = MacroExecutionAutoApply.DataContext as MacroWorkspace;
+        if (workspace is null || !workspace.CanEditMacro || workspace.SelectedMacro is not { } row) return;
+
+        var menu = new MenuFlyout();
+        foreach (var key in MacroKeyCatalog.ExtendedFunctionKeys)
+        {
+            var item = new ToggleMenuFlyoutItem
+            {
+                Text = key.Label,
+                IsChecked = row.Definition.FindTrigger(key.Input, MacroModifierKeys.None, hyperShiftLayer: false) is not null,
+            };
+            AutomationProperties.SetAutomationId(item, "MacroVirtualTrigger" + key.Label);
+            item.Click += async (_, _) =>
+            {
+                if (ReferenceEquals(row, workspace.SelectedMacro))
+                    await workspace.SetVirtualFunctionTriggerAsync(key, item.IsChecked, Lifetime);
+            };
+            menu.Items.Add(item);
+        }
+        menu.ShowAt((FrameworkElement)sender);
     }
 
     private void ManageMacroBindingClick(object sender, RoutedEventArgs e)

@@ -89,7 +89,13 @@
                             </ItemsControl.ItemTemplate>
                           </ItemsControl>
                           <TextBlock local:Localized.Uid="MacroBindingManagedHint" Foreground="{StaticResource MutedBrush}" FontSize="11" TextWrapping="Wrap" />
-                          <Button local:Localized.Uid="MacroManageBinding" Click="ManageMacroBindingClick" Style="{StaticResource SecondaryButtonStyle}" HorizontalAlignment="Left" Padding="10,0" MinHeight="28" FontSize="12" />
+                          <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button local:Localized.Uid="MacroManageBinding" Click="ManageMacroBindingClick" Style="{StaticResource SecondaryButtonStyle}" Padding="10,0" MinHeight="28" FontSize="12" />
+                            <Button local:Localized.Uid="MacroVirtualTriggers" Click="VirtualFunctionTriggersClick"
+                                    AutomationProperties.AutomationId="MacroVirtualTriggers"
+                                    IsEnabled="{Binding Macros.CanEditMacro}"
+                                    Style="{StaticResource SecondaryButtonStyle}" Padding="10,0" MinHeight="28" FontSize="12" />
+                          </StackPanel>
                         </StackPanel>
                         <StackPanel x:Name="MacroExecutionAutoApply" DataContext="{Binding Macros}" Spacing="8"
                                     Visibility="{Binding MacroEditorVisibility}">

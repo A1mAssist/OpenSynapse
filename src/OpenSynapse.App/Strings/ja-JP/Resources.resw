@@ -5029,10 +5029,16 @@
     <value>{0} 個のキーに割り当て済み</value>
   </data>
   <data name="MacroBindingManagedHint" xml:space="preserve">
-    <value>割り当てはデバイスのキー割り当てで管理します。</value>
+    <value>ここで F13–F24 を選択するか、デバイスページでキーを割り当てます。</value>
   </data>
   <data name="MacroBindingReadOnlyHint" xml:space="preserve">
-    <value>トリガーキーはデバイスのキー割り当てで指定します。トリガーと再生方法はマクロページで設定します。</value>
+    <value>F13–F24 のトリガーと再生方法はマクロページで設定します。デバイスのキーはデバイスページで割り当てます。</value>
+  </data>
+  <data name="MacroVirtualTriggerShortcutConflict" xml:space="preserve">
+    <value>このキーはマクロ再生のショートカットとして使用中です。先にエディターでショートカットを変更してください。</value>
+  </data>
+  <data name="MacroVirtualTriggers" xml:space="preserve">
+    <value>F13–F24 トリガー</value>
   </data>
   <data name="MacroManageBinding" xml:space="preserve">
     <value>割り当てを管理</value>

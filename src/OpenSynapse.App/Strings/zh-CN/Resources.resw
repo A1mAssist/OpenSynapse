@@ -5495,10 +5495,16 @@
     <value>已绑定 {0} 个按键</value>
   </data>
   <data name="MacroBindingManagedHint" xml:space="preserve">
-    <value>绑定由设备按键分配管理。</value>
+    <value>在此选择 F13–F24，或前往设备页分配按键。</value>
   </data>
   <data name="MacroBindingReadOnlyHint" xml:space="preserve">
-    <value>触发键请在设备按键分配中绑定；触发和执行方式在宏页面设置。</value>
+    <value>F13–F24 触发键及执行方式在宏页面设置；设备按键在设备页面分配。</value>
+  </data>
+  <data name="MacroVirtualTriggerShortcutConflict" xml:space="preserve">
+    <value>此按键已用作宏播放快捷键，请先在编辑器中更换该快捷键。</value>
+  </data>
+  <data name="MacroVirtualTriggers" xml:space="preserve">
+    <value>F13–F24 触发键</value>
   </data>
   <data name="MacroManageBinding" xml:space="preserve">
     <value>管理绑定</value>

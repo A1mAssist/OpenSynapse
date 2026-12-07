@@ -5470,10 +5470,16 @@
     <value>已綁定 {0} 個按鍵</value>
   </data>
   <data name="MacroBindingManagedHint" xml:space="preserve">
-    <value>綁定由裝置按鍵分配管理。</value>
+    <value>在此選擇 F13–F24，或前往裝置頁面分配按鍵。</value>
   </data>
   <data name="MacroBindingReadOnlyHint" xml:space="preserve">
-    <value>觸發鍵請在裝置按鍵分配中綁定；觸發與執行方式請在巨集頁面設定。</value>
+    <value>F13–F24 觸發鍵及執行方式在巨集頁面設定；裝置按鍵在裝置頁面分配。</value>
+  </data>
+  <data name="MacroVirtualTriggerShortcutConflict" xml:space="preserve">
+    <value>此按鍵已用作巨集播放快捷鍵，請先在編輯器中更換該快捷鍵。</value>
+  </data>
+  <data name="MacroVirtualTriggers" xml:space="preserve">
+    <value>F13–F24 觸發鍵</value>
   </data>
   <data name="MacroManageBinding" xml:space="preserve">
     <value>管理綁定</value>

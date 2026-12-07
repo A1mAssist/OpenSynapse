@@ -5054,10 +5054,16 @@
     <value>{0} keys bound</value>
   </data>
   <data name="MacroBindingManagedHint" xml:space="preserve">
-    <value>Bindings are managed in device key assignment.</value>
+    <value>Choose F13–F24 here, or assign a key on the device page.</value>
   </data>
   <data name="MacroBindingReadOnlyHint" xml:space="preserve">
-    <value>Assign trigger keys in device key assignment. Set trigger and playback behavior on the Macros page.</value>
+    <value>Manage F13–F24 triggers and playback on the Macros page; assign device keys on the device page.</value>
+  </data>
+  <data name="MacroVirtualTriggerShortcutConflict" xml:space="preserve">
+    <value>This key is already a macro playback shortcut. Change that shortcut in the editor first.</value>
+  </data>
+  <data name="MacroVirtualTriggers" xml:space="preserve">
+    <value>F13–F24 triggers</value>
   </data>
   <data name="MacroManageBinding" xml:space="preserve">
     <value>Manage bindings</value>

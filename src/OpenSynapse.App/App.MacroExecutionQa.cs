@@ -79,6 +79,11 @@ public partial class App
                     Localized.RefreshTree(card);
                     status.Text = "MAPPING";
                 });
+                AddButton("QaVirtualFunctionRegression", "F13–F24 回归", async () =>
+                {
+                    await VerifyVirtualFunctionTriggersAsync();
+                    status.Text = "PASS: F13–F24 binding, conflict, reload, rollback, picker and removal";
+                });
                 AddButton("QaMacroRegression", "运行回归", async () =>
                 {
                     await VerifyMacroExecutionRegressionAsync();

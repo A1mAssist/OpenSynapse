@@ -11,6 +11,79 @@ namespace OpenSynapse.App;
 
 public partial class App
 {
+    private static async Task VerifyVirtualFunctionTriggersAsync()
+    {
+        static void Require(bool valid, string message)
+        {
+            if (!valid) throw new InvalidOperationException(message);
+        }
+        var fixture = new MacroExecutionQaFixture();
+        await fixture.OpenAsync();
+        try
+        {
+            var physical = new MacroInput { Kind = MacroInputKind.RazerKey, DeviceId = 0x009C, RazerKeyCode = 33 };
+            var error = await fixture.Workspace.TryApplyMacroBindingAsync(fixture.Macro.Id, physical,
+                MacroTriggerMode.Press, MacroPlaybackMode.Once, 1, false,
+                new MacroSoftwareBinding { ProductId = 0x009C, ButtonId = 0x0C });
+            Require(error is null, error ?? string.Empty);
+            foreach (var key in MacroKeyCatalog.ExtendedFunctionKeys)
+                await fixture.Workspace.SetVirtualFunctionTriggerAsync(key, enabled: true);
+            Require(fixture.Macro.AllTriggers.Count() == 13 && fixture.Macro.Trigger!.Input.Matches(physical),
+                "Adding virtual keys replaced the device binding: " + fixture.Workspace.StatusText);
+
+            await fixture.ReloadAsync();
+            Require(fixture.Macro.AllTriggers.Count() == 13 &&
+                fixture.Macro.SoftwareBinding?.ButtonId == 0x0C, "Virtual triggers did not survive reload.");
+            foreach (var key in MacroKeyCatalog.ExtendedFunctionKeys)
+                Require(fixture.Macro.FindTrigger(key.Input, false) is not null, key.Label + " was lost on reload.");
+
+            await fixture.Workspace.CreateMacroAsync();
+            await fixture.Workspace.SetVirtualFunctionTriggerAsync(MacroKeyCatalog.ExtendedFunctionKeys[0], enabled: true);
+            Require(!fixture.Workspace.SelectedMacro!.Definition.AllTriggers.Any() &&
+                fixture.Workspace.StatusText.Contains(fixture.Macro.Name, StringComparison.Ordinal),
+                "A conflicting virtual trigger was accepted.");
+            fixture.Workspace.SelectedMacro = fixture.Workspace.Items.Single(row => row.Id == fixture.Macro.Id);
+            var last = MacroKeyCatalog.ExtendedFunctionKeys[^1];
+            fixture.FailNextSave = true;
+            await fixture.Workspace.SetVirtualFunctionTriggerAsync(last, enabled: false);
+            Require(fixture.Macro.AllTriggers.Count() == 13, "Failed removal lost a virtual trigger.");
+            await fixture.Workspace.SetVirtualFunctionTriggerAsync(last, enabled: false);
+            Require(fixture.Macro.AllTriggers.Count() == 12, "A virtual trigger could not be removed.");
+            fixture.FailNextSave = true;
+            await fixture.Workspace.SetVirtualFunctionTriggerAsync(last, enabled: true);
+            Require(fixture.Macro.AllTriggers.Count() == 12, "Failed save kept a new virtual trigger.");
+            fixture.Profile.Shortcuts.MacroPlaybackStart = last.Input.Clone();
+            await fixture.Workspace.SetVirtualFunctionTriggerAsync(last, enabled: true);
+            Require(fixture.Macro.AllTriggers.Count() == 12 &&
+                fixture.Workspace.StatusText == AppStrings.Text("MacroVirtualTriggerShortcutConflict"),
+                "A virtual trigger hid the playback shortcut.");
+            fixture.Profile.Shortcuts.MacroPlaybackStart = null;
+            fixture.Profile.Shortcuts.MacroPlaybackStop = last.Input.Clone();
+            await fixture.Workspace.SetVirtualFunctionTriggerAsync(last, enabled: true);
+            Require(fixture.Macro.AllTriggers.Count() == 12, "A virtual trigger hid the stop shortcut.");
+            fixture.Profile.Shortcuts.MacroPlaybackStop = null;
+            await fixture.Workspace.SetVirtualFunctionTriggerAsync(last, enabled: true);
+
+            foreach (var key in MacroKeyCatalog.ExtendedFunctionKeys)
+            {
+                fixture.Workspace.KeyPicker.Selected = new MacroKeyOptionViewModel(key);
+                fixture.Workspace.SelectedStep = null;
+                await fixture.Workspace.AddMacroStepFromPickerAsync();
+            }
+            Require(await fixture.Workspace.SaveMacroDraftsAsync(), fixture.Workspace.StatusText);
+            await fixture.ReloadAsync();
+            Require(fixture.Macro.Steps.Where(step => step.Input is not null)
+                .Select(step => step.Input!.VirtualKey).SequenceEqual(Enumerable.Range(0x7C, 12)),
+                "The picker did not persist all twelve function keys.");
+            foreach (var key in MacroKeyCatalog.ExtendedFunctionKeys)
+                await fixture.Workspace.SetVirtualFunctionTriggerAsync(key, enabled: false);
+            await fixture.ReloadAsync();
+            Require(fixture.Macro.AllTriggers.Count() == 1 && fixture.Macro.Trigger!.Input.Matches(physical) &&
+                fixture.Macro.SoftwareBinding?.ButtonId == 0x0C, "Removing virtual keys changed the device binding.");
+        }
+        finally { fixture.Workspace.Dispose(); }
+    }
+
     private static async Task VerifySoftwareMacroBindingRegressionAsync()
     {
         static void Require(bool condition, string message)

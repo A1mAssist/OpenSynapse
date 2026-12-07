@@ -67,6 +67,11 @@ public static class MacroInputFormatter
             return "Key ?";
         }
 
+        if (input.VirtualKey is >= 0x7C and <= 0x87)
+        {
+            return $"F{input.VirtualKey - 0x6F}";
+        }
+
         var scanCode = input.ScanCode;
         if (scanCode <= 0)
         {

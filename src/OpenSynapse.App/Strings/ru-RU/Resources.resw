@@ -10566,10 +10566,16 @@
     <value>Назначено клавиш: {0}</value>
   </data>
   <data name="MacroBindingManagedHint" xml:space="preserve">
-    <value>Привязки управляются в назначении клавиш устройства.</value>
+    <value>Выберите F13–F24 здесь или назначьте клавишу на странице устройства.</value>
   </data>
   <data name="MacroBindingReadOnlyHint" xml:space="preserve">
-    <value>Назначьте клавиши в настройках устройства. Настройте запуск и воспроизведение на странице макросов.</value>
+    <value>Настройте триггеры F13–F24 и воспроизведение на странице макросов, а клавиши устройства — на странице устройства.</value>
+  </data>
+  <data name="MacroVirtualTriggerShortcutConflict" xml:space="preserve">
+    <value>Эта клавиша уже используется для управления воспроизведением макросов. Сначала измените сочетание в редакторе.</value>
+  </data>
+  <data name="MacroVirtualTriggers" xml:space="preserve">
+    <value>Триггеры F13–F24</value>
   </data>
   <data name="MacroManageBinding" xml:space="preserve">
     <value>Управлять привязками</value>

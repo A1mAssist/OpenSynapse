@@ -63,8 +63,7 @@ public sealed class MacroRowViewModel : INotifyPropertyChanged
         HasTrigger ? Visibility.Collapsed : Visibility.Visible;
 
     /// <summary>
-    /// Triggers are written by the device mapping page. These read-only views
-    /// exist so the macro pages can show what the device page bound.
+    /// Shows device assignments and virtual function keys bound on the macro page.
     /// </summary>
     public int BindingCount => Definition.AllTriggers.Count();
 

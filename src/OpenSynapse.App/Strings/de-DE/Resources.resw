@@ -5029,10 +5029,16 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
     <value>{0} Tasten zugewiesen</value>
   </data>
   <data name="MacroBindingManagedHint" xml:space="preserve">
-    <value>Zuweisungen werden in der Gerätetastenbelegung verwaltet.</value>
+    <value>F13–F24 hier auswählen oder Tasten auf der Geräteseite zuweisen.</value>
   </data>
   <data name="MacroBindingReadOnlyHint" xml:space="preserve">
-    <value>Auslösertasten in der Gerätetastenbelegung zuweisen. Auslöser und Wiedergabe auf der Makroseite einstellen.</value>
+    <value>F13–F24-Auslöser und Wiedergabe auf der Makroseite verwalten; Gerätetasten auf der Geräteseite zuweisen.</value>
+  </data>
+  <data name="MacroVirtualTriggerShortcutConflict" xml:space="preserve">
+    <value>Diese Taste wird bereits als Makro-Wiedergabe-Tastenkürzel verwendet. Ändern Sie zuerst das Kürzel im Editor.</value>
+  </data>
+  <data name="MacroVirtualTriggers" xml:space="preserve">
+    <value>F13–F24-Auslöser</value>
   </data>
   <data name="MacroManageBinding" xml:space="preserve">
     <value>Zuweisungen verwalten</value>

@@ -5,6 +5,30 @@ namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class MacroWorkspace
 {
+    public async Task SetVirtualFunctionTriggerAsync(
+        MacroKeyChoice key,
+        bool enabled,
+        CancellationToken cancellationToken = default)
+    {
+        if (!CanEditMacro || SelectedMacro is not { } row) return;
+
+        var shortcuts = _getActiveProfile().Shortcuts;
+        if (enabled && (shortcuts.MacroPlaybackStart?.Matches(key.Input) == true ||
+            shortcuts.MacroPlaybackStop?.Matches(key.Input) == true))
+        {
+            StatusText = AppStrings.Text("MacroVirtualTriggerShortcutConflict");
+            return;
+        }
+
+        var error = enabled
+            ? await TryApplyMacroBindingAsync(row.Id, key.Input,
+                _executionDraft.Trigger, _executionDraft.Playback, _executionDraft.Repeat,
+                hyperShiftLayer: false, softwareBinding: null, cancellationToken)
+            : await TryClearMacroTriggerAsync(row.Id, key.Input, hyperShiftLayer: false, cancellationToken);
+        if (error is not null) StatusText = error;
+        else if (!enabled) StatusText = string.Empty;
+    }
+
     /// <summary>
     /// Binds a trigger to a named macro without selecting it in the macro editor.
     /// Returns null on success, or the user-facing error when the profile was not changed.

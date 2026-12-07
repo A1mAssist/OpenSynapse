@@ -72,6 +72,7 @@ public sealed partial class MacroEditorWindow : Window
         ApplyTitleBarColors();
         PositionOnOwnerDisplay(workArea, scale);
         BuildMacroKeyboard();
+        BuildMacroExtendedFunctionKeys();
         BuildMacroMediaKeys();
         InitializeMacroMouse();
         RefreshLocalization();
@@ -262,6 +263,19 @@ public sealed partial class MacroEditorWindow : Window
             {
                 button.FontSize = Math.Round(12 * scale, 1);
             }
+        }
+    }
+
+    private void BuildMacroExtendedFunctionKeys()
+    {
+        foreach (var key in MacroKeyCatalog.ExtendedFunctionKeys)
+        {
+            var column = MacroExtendedFunctionKeyHost.ColumnDefinitions.Count;
+            MacroExtendedFunctionKeyHost.ColumnDefinitions.Add(new ColumnDefinition());
+            var button = CreateMacroKeyButton(new MacroKeyOptionViewModel(key));
+            AutomationProperties.SetAutomationId(button, "MacroPicker" + key.Label);
+            Grid.SetColumn(button, column);
+            MacroExtendedFunctionKeyHost.Children.Add(button);
         }
     }
 
