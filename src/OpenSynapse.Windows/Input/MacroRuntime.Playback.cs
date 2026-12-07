@@ -24,7 +24,6 @@ internal sealed partial class MacroRuntime
     private sealed class PlaybackSession(CancellationTokenSource cancellation)
     {
         internal CancellationTokenSource Cancellation { get; } = cancellation;
-        internal MacroPlaybackTarget? Target { get; set; }
         internal string? StopReason { get; set; }
         internal MacroPlaybackAction? Action { get; set; }
         internal int ActionIndex { get; set; }
@@ -166,18 +165,19 @@ internal sealed partial class MacroRuntime
             }
             MacroPlaybackEpoch.Advance();
             await RetryPendingOutputReleasesAsync(playback.Cancellation.Token).ConfigureAwait(false);
-            playback.Target = ReadPlaybackTarget();
+            // Macros are global; the foreground snapshot is diagnostic, not a window binding.
+            var foreground = ReadPlaybackTarget();
             _log?.Invoke(
                 $"playback started id={macro.Id} actions={plan.Actions.Count} " +
                 $"kinds={string.Join(",", plan.Actions.Select(action => action.Kind).Distinct())} " +
-                $"window=0x{playback.Target.Value.Window:X} process={playback.Target.Value.ProcessId}");
+                $"window=0x{foreground.Window:X} process={foreground.ProcessId}");
 
             PlaybackStateChanged?.Invoke();
             PlaybackStarted?.Invoke(macro, trigger?.Mode, playbackMode);
             releasedModifiers = await ReleaseTriggerModifiersAsync(triggerModifiers).ConfigureAwait(false);
             do
             {
-                EnsurePlaybackTarget(playback);
+                playback.Cancellation.Token.ThrowIfCancellationRequested();
                 heldInputs = await ExecutePlanAsync(plan, playback).ConfigureAwait(false);
                 if (heldInputs.Count > 0)
                 {
@@ -215,7 +215,6 @@ internal sealed partial class MacroRuntime
                 {
                     await Task.Delay(HoldReleaseCheckMilliseconds, playback.Cancellation.Token)
                         .ConfigureAwait(false);
-                    EnsurePlaybackTarget(playback);
                 }
             }
         }
@@ -453,16 +452,6 @@ internal sealed partial class MacroRuntime
     {
         var cancellationToken = playback.Cancellation.Token;
         var pressed = new List<MacroInput>();
-        var lastOutputIndex = -1;
-        for (var index = plan.Actions.Count - 1; index >= 0; index--)
-        {
-            if (plan.Actions[index].Kind is not (MacroPlaybackActionKind.Delay or
-                MacroPlaybackActionKind.KeyUp or MacroPlaybackActionKind.MouseButtonUp))
-            {
-                lastOutputIndex = index;
-                break;
-            }
-        }
         try
         {
             for (var index = 0; index < plan.Actions.Count; index++)
@@ -470,26 +459,16 @@ internal sealed partial class MacroRuntime
                 var action = plan.Actions[index];
                 playback.Action = action;
                 playback.ActionIndex = index + 1;
-                // Focus-changing actions may finish their own releases; new output stays bound.
-                var releaseOnly = !plan.ContainsHeldInputs &&
-                    lastOutputIndex >= 0 && index > lastOutputIndex &&
-                    (action.Kind == MacroPlaybackActionKind.Delay ||
-                     action.Input is { } release && pressed.Any(input => input.Matches(release)));
                 await WaitWhilePausedAsync(cancellationToken).ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
-                if (!releaseOnly) EnsurePlaybackTarget(playback);
                 if (action.DelayMilliseconds > 0)
                 {
-                    await DelayWithPauseAsync(
-                        action.DelayMilliseconds, cancellationToken, releaseOnly ? playback : null)
+                    await DelayWithPauseAsync(action.DelayMilliseconds, cancellationToken)
                         .ConfigureAwait(false);
                 }
 
                 await WaitWhilePausedAsync(cancellationToken).ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
-                // Re-check after an action delay: the user can change focus
-                // while the delay is in progress, before the input is sent.
-                if (!releaseOnly) EnsurePlaybackTarget(playback);
                 switch (action.Kind)
                 {
                     case MacroPlaybackActionKind.KeyDown:
@@ -572,16 +551,13 @@ internal sealed partial class MacroRuntime
         {
             await WaitWhilePausedAsync(cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
-            EnsurePlaybackTarget(playback);
             var delay = point.OffsetMilliseconds - previousOffset;
             if (delay > 0)
             {
                 await DelayWithPauseAsync(delay, cancellationToken).ConfigureAwait(false);
             }
             previousOffset = point.OffsetMilliseconds;
-            // The delay can outlive the foreground window; do not send the
-            // next mouse point into a different window.
-            EnsurePlaybackTarget(playback);
+            cancellationToken.ThrowIfCancellationRequested();
             await _sink.SendMouseMoveAsync(action.MouseMoveMode, point.X, point.Y, cancellationToken)
                 .ConfigureAwait(false);
         }
@@ -815,16 +791,12 @@ internal sealed partial class MacroRuntime
 
     private async Task DelayWithPauseAsync(
         int milliseconds,
-        CancellationToken cancellationToken,
-        PlaybackSession? releaseTail = null)
+        CancellationToken cancellationToken)
     {
         var remaining = milliseconds;
         while (remaining > 0)
         {
             await WaitWhilePausedAsync(cancellationToken).ConfigureAwait(false);
-            if (releaseTail?.Target is { } target && target.Window != 0 &&
-                ReadPlaybackTarget() != target)
-                return;
             var slice = Math.Min(remaining, 50);
             await Task.Delay(slice, cancellationToken).ConfigureAwait(false);
             remaining -= slice;
@@ -878,32 +850,6 @@ internal sealed partial class MacroRuntime
         var window = GetForegroundWindow();
         _ = GetWindowThreadProcessId(window, out var processId);
         return new MacroPlaybackTarget(window, processId);
-    }
-
-    private void EnsurePlaybackTarget(PlaybackSession playback)
-    {
-        playback.Cancellation.Token.ThrowIfCancellationRequested();
-        if (playback.Target is not { } target || target.Window == 0)
-        {
-            return;
-        }
-
-        var current = ReadPlaybackTarget();
-        if (current.Window != target.Window ||
-            current.ProcessId != target.ProcessId)
-        {
-            // Cancel this owner; its finally releases inputs and retries failed key-ups.
-            lock (_gate)
-            {
-                playback.StopReason ??= "foreground-window-changed";
-            }
-            playback.Cancellation.Cancel();
-            _log?.Invoke(
-                $"playback target changed expected=0x{target.Window:X}/{target.ProcessId} " +
-                $"current=0x{current.Window:X}/{current.ProcessId}");
-            throw new InvalidOperationException(
-                "Playback stopped because the foreground window changed.");
-        }
     }
 
     [DllImport("user32.dll")]
