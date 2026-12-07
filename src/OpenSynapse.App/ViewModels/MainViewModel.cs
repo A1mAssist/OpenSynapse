@@ -150,7 +150,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             () => _deviceDescriptors,
             _diagnosticLog,
             () => Volatile.Read(ref _disposed) != 0);
-        Display.AttachBrightnessProfile(() => Blade.EditablePlatformProfile);
         Profiles = new ProfilesWorkspace(
             _profileStore,
             () => _profile,

@@ -265,7 +265,6 @@ public static class ProfileSummaryBuilder
         }
         AddIf(group, settings.LightingEnabled, "ProfileSummary_Item_LightingSwitch", scope);
         AddIf(group, settings.ChromaOverrideEnabled, "ProfileSummary_Item_ChromaOverride", scope);
-        AddIf(group, settings.DisplayBrightnessPercent, "ProfileSummary_Item_DisplayBrightness", scope);
         AddIf(group, settings.StartupAnimationEnabled, "ProfileSummary_Item_StartupAnimation", scope);
         AddIf(group, settings.AutoSleepSeconds, "ProfileSummary_Item_AutoSleep", scope);
         AddIf(group, settings.TimeToDimSeconds, "ProfileSummary_Item_TimeToDim", scope);

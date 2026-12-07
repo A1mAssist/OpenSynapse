@@ -28,6 +28,7 @@ public sealed class BladeProfileSettings
     // Per-effect color memory so switching away and back keeps the user's palette.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, string>? LightingColorMemory { get; set; }
+    // Legacy profile data; screen brightness now follows the user's Windows setting.
     public int? DisplayBrightnessPercent { get; set; }
     public bool? StartupAnimationEnabled { get; set; }
     public int? AutoSleepSeconds { get; set; }

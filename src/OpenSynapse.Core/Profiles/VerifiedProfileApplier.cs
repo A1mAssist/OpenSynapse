@@ -16,6 +16,7 @@ public sealed record ProfileApplyResult(
 /// Applies only settings whose current-device readback is already verified.
 /// The profile itself remains the source of requested values; this class never
 /// treats a successful method call as confirmation without the reader's readback.
+/// Screen brightness follows the user's Windows setting and is never replayed.
 /// </summary>
 public sealed class VerifiedProfileApplier
 {
@@ -325,39 +326,6 @@ public sealed class VerifiedProfileApplier
                 catch (Exception exception) when (IsExpectedHardwareException(exception))
                 {
                     bladeErrors.Add($"Blade tuning: {exception.Message}");
-                }
-            }
-
-            if (displayController is not null &&
-                profile.Blade.DisplayBrightnessPercent is int displayBrightness)
-            {
-                try
-                {
-                    var current = displayController.Read().BrightnessLevel;
-                    if (current is not double currentLevel)
-                    {
-                        bladeErrors.Add("Blade display brightness was not read back successfully; profile application was skipped.");
-                    }
-                    else if (Math.Abs(currentLevel * 100 - displayBrightness) >= 0.5)
-                    {
-                        await displayController.SetBrightnessAsync(
-                            displayBrightness / 100d,
-                            cancellationToken);
-                        applied++;
-                    }
-                }
-                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-                {
-                    throw;
-                }
-                catch (NoActiveInternalDisplayException)
-                {
-                    // Startup can race the panel path; the display workspace already
-                    // reports this as unavailable, and the next pass retries it.
-                }
-                catch (Exception exception) when (IsExpectedHardwareException(exception))
-                {
-                    bladeErrors.Add($"Blade display brightness: {exception.Message}");
                 }
             }
 

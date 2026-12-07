@@ -15,7 +15,6 @@ internal static partial class ProfileSettingsRegistration
         ProfileSettingCatalog.Register(new("blade.native-display-mode", DeviceCategory.Laptop, true));
         ProfileSettingCatalog.Register(new("blade.local-dimming", DeviceCategory.Laptop, true));
         ProfileSettingCatalog.Register(new("blade.cpu-power-boost", DeviceCategory.Laptop, true));
-        ProfileSettingCatalog.Register(new("blade.display-brightness", DeviceCategory.Laptop, true));
         ProfileSettingCatalog.Register(new("blade.cpu-power-limit", DeviceCategory.Laptop, true));
         ProfileSettingCatalog.Register(new("blade.cpu-curve", DeviceCategory.Laptop, true));
         ProfileSettingCatalog.Register(new("blade.gpu-clock-offset", DeviceCategory.Laptop, true));

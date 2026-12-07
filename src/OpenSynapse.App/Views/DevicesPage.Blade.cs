@@ -529,7 +529,7 @@ public sealed partial class DevicesPage : UserControl
 
     private async void ScreenBrightnessValueChanged(object sender, RangeBaseValueChangedEventArgs e)
     {
-        if (sender is Slider)
+        if (sender is Slider { IsLoaded: true, FocusState: not FocusState.Unfocused })
         {
             await ViewModel.Display.QueueInternalDisplayBrightnessAsync(e.NewValue, Lifetime);
         }
