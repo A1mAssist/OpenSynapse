@@ -39,7 +39,8 @@ public sealed partial class HeadsetAudioProfileApplier
             if (state is null)
             {
                 results.Add(new ProfileSettingApplyResult(
-                    "headset.thx", ProfileSettingApplyStatus.Skipped, status.Error));
+                    "headset.thx", ProfileSettingApplyStatus.Skipped, status.Error ?? "THX state is unavailable."));
+                _thxReadback?.Invoke(status);
                 return;
             }
         }
@@ -178,9 +179,22 @@ public sealed partial class HeadsetAudioProfileApplier
             ThxAudioEnhancementKind.CaptureVoiceGate,
             profile.ThxCaptureVoiceGateEnabled, profile.ThxCaptureVoiceGateLevel,
             results, cancellationToken);
+
+        if (_thxReadback is not null)
+        {
+            // Replay changes more than EQ; publish a full readback from the same controller.
+            try
+            {
+                _thxReadback(await controller.ReadAsync(ThxAudioEndpoint.Headphones, cancellationToken));
+            }
+            catch (Exception exception) when (IsExpected(exception))
+            {
+                results.Add(new("headset.thx.readback", ProfileSettingApplyStatus.Skipped, exception.Message));
+            }
+        }
     }
 
-    private async Task ApplyThxEnhancementAsync(
+    internal static async Task ApplyThxEnhancementAsync(
         IThxAudioController controller,
         ThxAudioEnhancement? current,
         string key,

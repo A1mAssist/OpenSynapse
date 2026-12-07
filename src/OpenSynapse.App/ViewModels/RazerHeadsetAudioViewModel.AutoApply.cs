@@ -201,8 +201,9 @@ public sealed partial class RazerHeadsetAudioViewModel
             return null;
 
         var profile = _getActiveProfile?.Invoke();
-        var profileName = profile?.ActiveProfileName;
-        bool IsCurrentProfile() => ReferenceEquals(profile, _getActiveProfile?.Invoke()) && profileName == profile?.ActiveProfileName;
+        var profileName = ProfileNameOverride?.Invoke() ?? profile?.ActiveProfileName;
+        bool IsCurrentProfile() => ReferenceEquals(profile, _getActiveProfile?.Invoke()) &&
+            profileName == (ProfileNameOverride?.Invoke() ?? profile?.ActiveProfileName);
         var attempted = false;
         return async token =>
         {

@@ -223,6 +223,38 @@ public sealed partial class UsbAccessoriesWorkspace
         return completed && result;
     }
 
+    internal IReadOnlyList<DeviceApplicationSwitchDevice> HeadsetRuleDevices =>
+        HeadsetAudioConnections
+            .Where(connection => connection.HasControlInterface &&
+                connection.Transport == RazerHeadsetAudioTransport.Feature91 &&
+                RazerHeadsetAudioService.GetCategory(connection.ProductId) == DeviceCategory.Headset)
+            .Select(connection => new DeviceApplicationSwitchDevice(
+                new DeviceBindingKey(0x1532, connection.ProductId, connection.DevicePath),
+                RazerHeadsetAudioViewModel.CreateProfileDescriptor(connection)))
+            .ToArray();
+
+    [NotProfileScoped]
+    internal async Task<ProfileDeviceApplyResult> ApplyHeadsetRuleProfileAsync(
+        DeviceBindingKey target,
+        ProfileDocument document,
+        PowerSourceKind powerSource,
+        CancellationToken cancellationToken)
+    {
+        ProfileDeviceApplyResult? result = null;
+        var connection = HeadsetAudioConnections.FirstOrDefault(connection =>
+            connection.ProductId == target.ProductId &&
+            StringComparer.OrdinalIgnoreCase.Equals(connection.DevicePath, target.InstanceId));
+        if (connection is not null && await WithHeadsetAsync(connection, async (headset, token) =>
+            {
+                result = await headset.ApplyProfileAsync(document, powerSource, token);
+                return true;
+            }, cancellationToken))
+            return result!;
+        return new ProfileDeviceApplyResult(target.InstanceId, ProfileDeviceApplyStatus.Failed,
+            [new("device", ProfileSettingApplyStatus.Failed,
+                AppStrings.FormatText("RazerHidDeviceNotReady", connection?.Name ?? target.InstanceId))]);
+    }
+
     [NotProfileScoped]
     internal Task ApplyHeadsetProfileAsync(
         RazerHeadsetAudioConnection connection,

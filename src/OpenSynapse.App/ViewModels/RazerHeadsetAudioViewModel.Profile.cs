@@ -14,13 +14,28 @@ public sealed partial class RazerHeadsetAudioViewModel
     private Func<CancellationToken, Task<bool>>? _saveProfileAsync;
 
     private string HeadsetProfileKey => $"1532:{_connection.ProductId:X4}";
+    private IDeviceProfileApplier? _profileApplier;
+    internal Func<string?>? ProfileNameOverride { get; set; }
+
+    private ProfileDocument? CurrentHeadsetProfile()
+    {
+        var document = _getActiveProfile?.Invoke();
+        return document is not null && ProfileNameOverride?.Invoke() is { } name &&
+            document.Profiles.ContainsKey(name) && name != document.ActiveProfileName
+                ? DeviceProfileSelection.For(document, name) : document;
+    }
+
+    internal static DeviceDescriptor CreateProfileDescriptor(RazerHeadsetAudioConnection connection) =>
+        new($"1532:{connection.ProductId:X4}", connection.Name, 0x1532, connection.ProductId,
+            DeviceAccessState.Available, DeviceCapabilityState.PendingValidation,
+            connection.FeatureReportByteLength, 1, 2, "headset-audio", DeviceCategory.Headset);
 
     [NotProfileScoped]
     public async Task ApplyPersistedProfileAsync(
         PowerSourceKind powerSource,
         CancellationToken cancellationToken = default)
     {
-        if (_getActiveProfile?.Invoke() is not { } document)
+        if (CurrentHeadsetProfile() is not { } document)
         {
             return;
         }
@@ -46,18 +61,7 @@ public sealed partial class RazerHeadsetAudioViewModel
             await lighting.ApplyPersistedProfileAsync(powerSource, cancellationToken);
         }
 
-        var descriptor = new DeviceDescriptor(
-            HeadsetProfileKey,
-            _connection.Name,
-            0x1532,
-            _connection.ProductId,
-            DeviceAccessState.Available,
-            DeviceCapabilityState.PendingValidation,
-            _connection.FeatureReportByteLength,
-            1,
-            2,
-            "headset-audio",
-            DeviceCategory.Headset);
+        var descriptor = CreateProfileDescriptor(_connection);
         var resolved = ProfileResolver.Resolve(document, descriptor, powerSource);
         if (IsSeirenMini)
         {
@@ -68,7 +72,7 @@ public sealed partial class RazerHeadsetAudioViewModel
         {
             // THX is a Windows-side component, so it replays through the applier even
             // when the device settings themselves use a 37/64-byte transport.
-            var thxApplier = new HeadsetAudioProfileApplier(_ => _connection);
+            var thxApplier = new HeadsetAudioProfileApplier(_ => _connection, ApplyThxStatus);
             await thxApplier.ApplyAsync(
                 new DeviceProfileApplyContext(document, descriptor, powerSource, resolved),
                 cancellationToken);
@@ -81,7 +85,18 @@ public sealed partial class RazerHeadsetAudioViewModel
             return;
         }
 
-        var applier = new HeadsetAudioProfileApplier(_ => _connection);
+        await ApplyProfileAsync(document, powerSource, cancellationToken);
+    }
+
+    [NotProfileScoped]
+    internal async Task<ProfileDeviceApplyResult> ApplyProfileAsync(
+        ProfileDocument document,
+        PowerSourceKind powerSource,
+        CancellationToken cancellationToken)
+    {
+        var descriptor = CreateProfileDescriptor(_connection);
+        var resolved = ProfileResolver.Resolve(document, descriptor, powerSource);
+        var applier = _profileApplier ??= new HeadsetAudioProfileApplier(_ => _connection, ApplyThxStatus);
         var result = await applier.ApplyAsync(
             new DeviceProfileApplyContext(document, descriptor, powerSource, resolved),
             cancellationToken);
@@ -90,6 +105,7 @@ public sealed partial class RazerHeadsetAudioViewModel
         {
             ApplyState(await OpenService().ReadStateAsync(cancellationToken));
         }
+        return result;
     }
 
     // The Feature91 applier cannot talk to the 64-byte Mxic/Valkyrie/KrakenBase
@@ -527,7 +543,7 @@ public sealed partial class RazerHeadsetAudioViewModel
             return null;
         }
 
-        var active = _getActiveProfile();
+        var active = CurrentHeadsetProfile()!;
         if (!active.Devices.TryGetValue(HeadsetProfileKey, out var settings))
         {
             settings = new DeviceProfileSettings();

@@ -18,9 +18,10 @@ internal static class AccessoryProfileReplay
             viewModel.CoolingPad.ApplyPersistedProfileAsync(powerSource, cancellationToken));
         Add(viewModel.Kiyo.IsConnected, () =>
             viewModel.Kiyo.ApplyPersistedProfileAsync(powerSource, cancellationToken));
+        var ruleTargets = viewModel.Refresh.ResolveRuleTargetInstanceIds();
         foreach (var connection in viewModel.Accessories.HeadsetAudioConnections)
         {
-            Add(connection.HasControlInterface, () =>
+            Add(connection.HasControlInterface && !ruleTargets.Contains(connection.DevicePath), () =>
                 viewModel.Accessories.ApplyHeadsetProfileAsync(connection, powerSource, cancellationToken));
         }
         Add(viewModel.SelectedAwBleHeadset is not null, () =>

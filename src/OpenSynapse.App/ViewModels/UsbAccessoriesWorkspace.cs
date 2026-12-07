@@ -58,6 +58,7 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
     public ObservableCollection<RazerHeadsetAudioDeviceRowViewModel> HeadsetAudioDevices { get; } = new();
     internal IReadOnlyList<RazerHeadsetAudioConnection> HeadsetAudioConnections =>
         Volatile.Read(ref _headsetConnections);
+    internal Func<RazerHeadsetAudioConnection, string>? HeadsetRuleProfileName { get; set; }
 
     public RazerHeadsetAudioViewModel? SelectedHeadsetAudio
     {
@@ -166,7 +167,8 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
         {
             _headsetSessions[connection.DevicePath] = new HeadsetAudioSession(new RazerHeadsetAudioViewModel(
                 connection, message => _diagnosticLog.TryWrite("headset-audio", message),
-                _razerHid.CreateKrakenLighting(connection), _getProfile, _saveProfile));
+                _razerHid.CreateKrakenLighting(connection), _getProfile, _saveProfile)
+                { ProfileNameOverride = () => HeadsetRuleProfileName?.Invoke(connection) });
             row = new RazerHeadsetAudioDeviceRowViewModel(connection);
             HeadsetAudioDevices.Add(row);
             Volatile.Write(ref _headsetConnections, HeadsetAudioDevices.Select(item => item.Connection).ToArray());

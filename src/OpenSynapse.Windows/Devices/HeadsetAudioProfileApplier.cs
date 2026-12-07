@@ -26,10 +26,13 @@ public sealed partial class HeadsetAudioProfileApplier : IDeviceProfileApplier
     private readonly IRazerFeatureTransport _transport;
     private readonly TimeSpan _deviceWait;
     private readonly Func<RazerHeadsetAudioConnection, ISeirenMiniAudioController> _seirenMini;
+    private readonly Action<ThxAudioStatus>? _thxReadback;
 
     public HeadsetAudioProfileApplier(
-        Func<DeviceDescriptor, RazerHeadsetAudioConnection?> resolveConnection)
-        : this(resolveConnection, new RazerFeatureTransport(), TimeSpan.FromMilliseconds(20))
+        Func<DeviceDescriptor, RazerHeadsetAudioConnection?> resolveConnection,
+        Action<ThxAudioStatus>? thxReadback = null)
+        : this(resolveConnection, new RazerFeatureTransport(), TimeSpan.FromMilliseconds(20),
+            thxReadback: thxReadback)
     {
     }
 
@@ -37,12 +40,14 @@ public sealed partial class HeadsetAudioProfileApplier : IDeviceProfileApplier
         Func<DeviceDescriptor, RazerHeadsetAudioConnection?> resolveConnection,
         IRazerFeatureTransport transport,
         TimeSpan deviceWait,
-        Func<RazerHeadsetAudioConnection, ISeirenMiniAudioController>? seirenMini = null)
+        Func<RazerHeadsetAudioConnection, ISeirenMiniAudioController>? seirenMini = null,
+        Action<ThxAudioStatus>? thxReadback = null)
     {
         _resolveConnection = resolveConnection ?? throw new ArgumentNullException(nameof(resolveConnection));
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
         _deviceWait = deviceWait;
         _seirenMini = seirenMini ?? (connection => new WindowsSeirenMiniController(connection.ContainerId));
+        _thxReadback = thxReadback;
     }
 
     public IReadOnlyCollection<DeviceCategory> Categories => SupportedCategories;

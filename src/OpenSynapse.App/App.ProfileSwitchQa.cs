@@ -23,7 +23,7 @@ public partial class App
         var root = new StackPanel { Padding = new Thickness(24), Spacing = 12 };
         var result = new TextBlock { Text = "READY", TextWrapping = TextWrapping.Wrap };
         AutomationProperties.SetAutomationId(result, "ProfileSwitchQaResult");
-        foreach (var mode in new[] { "receiver", "empty", "direct", "edit-switch", "mapping", "mapping-rule" })
+        foreach (var mode in new[] { "receiver", "empty", "direct", "edit-switch", "mapping", "mapping-rule", "headset-rule" })
         {
             var button = new Button { Content = mode };
             AutomationProperties.SetAutomationId(button, "ProfileSwitchQa_" + mode);
@@ -49,6 +49,11 @@ public partial class App
 
     private static async Task CheckProfileSwitchQaAsync(string mode)
     {
+        if (mode == "headset-rule")
+        {
+            await CheckHeadsetProfileSwitchQaAsync();
+            return;
+        }
         if (mode is "mapping" or "mapping-rule")
         {
             await CheckProfileMappingSwitchQaAsync(mode == "mapping-rule");

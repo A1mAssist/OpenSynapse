@@ -28,10 +28,8 @@ public sealed partial class RefreshWorkspace
     }
 
     [NotProfileScoped]
-    private async Task ApplyDeviceApplicationRulesCoreAsync(string? executablePath, CancellationToken token, List<string>? errors = null)
-    {
-        if (!IsDisplayAvailable) return;
-        var connections = _razerHid.CurrentConnections
+    private DeviceApplicationSwitchDevice[] GetApplicationRuleDevices() =>
+        _razerHid.CurrentConnections
             .Where(connection => connection.Definition.Category is DeviceCategory.Mouse or DeviceCategory.Keyboard)
             .Select(connection => new DeviceApplicationSwitchDevice(
                 new DeviceBindingKey(RazerHidDeviceDefinition.VendorId, connection.Definition.ProductId, connection.InstanceId),
@@ -41,7 +39,14 @@ public sealed partial class RefreshWorkspace
                     device.Access == DeviceAccessState.Available)
                 .Select(device => new DeviceApplicationSwitchDevice(
                     new DeviceBindingKey(device.VendorId, device.ProductId, device.Id), device)))
+            .Concat(_accessories?.HeadsetRuleDevices ?? [])
             .ToArray();
+
+    [NotProfileScoped]
+    private async Task ApplyDeviceApplicationRulesCoreAsync(string? executablePath, CancellationToken token, List<string>? errors = null)
+    {
+        if (!IsDisplayAvailable) return;
+        var connections = GetApplicationRuleDevices();
         var foregroundChanged = !StringComparer.OrdinalIgnoreCase.Equals(_lastObservedForegroundExecutablePath, executablePath);
         if (foregroundChanged) ResetRuleLightingOverride?.Invoke();
         var rules = _rulesDocument();
@@ -96,6 +101,31 @@ public sealed partial class RefreshWorkspace
                 var forceLighting = IsRuleLightingActive?.Invoke() == true &&
                     (change.RuleId is null || lightingRuleIds.Contains(change.RuleId));
                 var device = connections.Single(item => item.Binding.Equals(change.Device));
+                if (device.Descriptor.Category == DeviceCategory.Headset && _accessories is not null)
+                {
+                    var headsetProfile = DeviceProfileSelection.For(Profile, change.ProfileName);
+                    var succeeded = false;
+                    try
+                    {
+                        var headsetResult = await _accessories.ApplyHeadsetRuleProfileAsync(
+                            change.Device, headsetProfile, _currentPowerSource(), token);
+                        succeeded = headsetResult.Status != ProfileDeviceApplyStatus.Failed &&
+                            headsetResult.Items.All(item => item.Error is null);
+                        switchErrors.AddRange(headsetResult.Items.Select(item => item.Error).OfType<string>());
+                    }
+                    catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
+                    {
+                        switchErrors.Add(RuntimeErrors.Format(exception));
+                    }
+                    if (!succeeded)
+                    {
+                        hadFailure = true;
+                        if (switchErrors.Count == 0)
+                            switchErrors.Add(AppStrings.Text("ProfileRuleState_ApplyFailed"));
+                    }
+                    _applicationSwitch.Complete(change.Device, change.ProfileName, change.RuleId, succeeded);
+                    continue;
+                }
                 if (DeviceProtocolFamilies.IsBlade(device.Descriptor.ProtocolFamily))
                 {
                     var (succeeded, error) = await ApplyBladeRuleProfileAsync(
@@ -233,11 +263,11 @@ public sealed partial class RefreshWorkspace
     }
 
     /// <summary>
-    /// Instance ids whose lighting/mapping is owned by an active foreground rule.
+    /// Instance ids whose settings are owned by an active foreground rule.
     /// The ordinary profile pass must not write the base profile over them first.
     /// </summary>
     [NotProfileScoped]
-    private HashSet<string> ResolveRuleTargetInstanceIds()
+    internal HashSet<string> ResolveRuleTargetInstanceIds()
     {
         var rules = _rulesDocument();
         if (!rules.Enabled) return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -256,26 +286,11 @@ public sealed partial class RefreshWorkspace
             .Select(pair => pair.Key)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var targets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var connection in _razerHid.CurrentConnections
-                     .Where(connection => connection.Definition.Category is
-                         DeviceCategory.Mouse or DeviceCategory.Keyboard))
+        foreach (var device in GetApplicationRuleDevices())
         {
-            var binding = new DeviceBindingKey(
-                RazerHidDeviceDefinition.VendorId, connection.Definition.ProductId, connection.InstanceId);
-            if (ruleApplies || activeRuleKeys.Contains(Key(binding)))
+            if (ruleApplies || activeRuleKeys.Contains(Key(device.Binding)))
             {
-                targets.Add(connection.InstanceId);
-            }
-        }
-
-        foreach (var descriptor in ActiveDescriptors.Where(device =>
-                     DeviceProtocolFamilies.IsBlade(device.ProtocolFamily) &&
-                     device.Access == DeviceAccessState.Available))
-        {
-            var binding = new DeviceBindingKey(descriptor.VendorId, descriptor.ProductId, descriptor.Id);
-            if (ruleApplies || activeRuleKeys.Contains(Key(binding)))
-            {
-                targets.Add(descriptor.Id);
+                targets.Add(device.Binding.InstanceId);
             }
         }
 
@@ -314,11 +329,15 @@ public sealed partial class RefreshWorkspace
     }
 
     [NotProfileScoped]
-    internal string GetMappingProfileName(RazerHidDeviceConnection connection)
+    internal string GetMappingProfileName(RazerHidDeviceConnection connection) =>
+        GetDeviceProfileName(new DeviceBindingKey(
+            RazerHidDeviceDefinition.VendorId, connection.Definition.ProductId, connection.InstanceId));
+
+    internal string GetDeviceProfileName(DeviceBindingKey device)
     {
-        var key = $"{RazerHidDeviceDefinition.VendorId:X4}:{connection.Definition.ProductId:X4}:{connection.InstanceId.Trim()}";
+        var key = $"{device.VendorId:X4}:{device.ProductId:X4}:{device.InstanceId.Trim()}";
         _applicationSwitch.States.TryGetValue(key, out var state);
-        return state is { ActiveRuleId: not null, AppliedProfileName: { } name } && Profile.Profiles.ContainsKey(name)
+        return state is { ActiveRuleId: not null, HasManualOverride: false, AppliedProfileName: { } name } && Profile.Profiles.ContainsKey(name)
             ? name : Profile.ActiveProfileName;
     }
 
