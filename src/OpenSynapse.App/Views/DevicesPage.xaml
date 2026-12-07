@@ -1204,7 +1204,7 @@
                     <StackPanel Spacing="8">
                       <TextBlock local:Localized.Uid="BladeSensorPromptTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" />
                       <TextBlock local:Localized.Uid="BladeSensorPromptDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
-                      <Button local:Localized.Uid="BladeSensorPromptInstall" Click="CpuPowerLimitInstallPawnIoClick" HorizontalAlignment="Left" Style="{StaticResource RazerHidSaveButtonStyle}" />
+                      <Button local:Localized.Uid="CpuPowerLimitPawnIoInstall" Click="CpuPowerLimitInstallPawnIoClick" HorizontalAlignment="Left" Style="{StaticResource SecondaryButtonStyle}" />
                     </StackPanel>
                   </Border>
                   <Border x:Name="BladeFilterDriverCard" Visibility="{Binding Blade.FilterDriverVisibility}" Style="{StaticResource CardStyle}" Padding="16">
