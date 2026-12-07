@@ -61,6 +61,7 @@ public sealed partial class PerformanceOverlayCard : UserControl
     internal void UpdateOptions(PerformanceOverlaySettings options)
     {
         _options = options;
+        CardBackground.Opacity = 1 - options.BackgroundTransparencyPercent / 100d;
         ModeHeader.Visibility = options.Shows(PerformanceOverlayMetric.PerformanceMode) ? Visibility.Visible : Visibility.Collapsed;
         GraphPanel.Visibility = options.ShowGraph ? Visibility.Visible : Visibility.Collapsed;
         GraphLabel.Text = AppStrings.Text("PerformanceOverlayGraphLabel");

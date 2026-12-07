@@ -6287,4 +6287,7 @@
   <data name="BladeColorFailed" xml:space="preserve"><value>Color operation failed: {0}</value></data>
   <data name="BladeColorEngineFailed" xml:space="preserve"><value>The color engine could not be read.</value></data>
   <data name="BladeColorCurrent" xml:space="preserve"><value>Current: {0}</value></data>
+  <data name="PerformanceOverlayBackgroundTransparency" xml:space="preserve"><value>Background transparency</value></data>
+  <data name="PerformanceOverlayBackgroundTransparencyPercent" xml:space="preserve"><value>Background transparency: {0}%</value></data>
+  <data name="PerformanceOverlayResize" xml:space="preserve"><value>Drag the bottom-right corner to resize; use arrow keys to adjust</value></data>
 </root>

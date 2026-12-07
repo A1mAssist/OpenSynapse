@@ -5323,4 +5323,7 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="BladeColorFailed" xml:space="preserve"><value>Échec de l’opération couleur : {0}</value></data>
   <data name="BladeColorEngineFailed" xml:space="preserve"><value>Impossible de lire le moteur couleur.</value></data>
   <data name="BladeColorCurrent" xml:space="preserve"><value>Actuel : {0}</value></data>
+  <data name="PerformanceOverlayBackgroundTransparency" xml:space="preserve"><value>Transparence de l’arrière-plan</value></data>
+  <data name="PerformanceOverlayBackgroundTransparencyPercent" xml:space="preserve"><value>Transparence de l’arrière-plan : {0} %</value></data>
+  <data name="PerformanceOverlayResize" xml:space="preserve"><value>Faites glisser le coin inférieur droit pour redimensionner ; utilisez les flèches pour ajuster</value></data>
 </root>

@@ -10860,4 +10860,7 @@
   <data name="BladeColorFailed" xml:space="preserve"><value>Ошибка операции с цветом: {0}</value></data>
   <data name="BladeColorEngineFailed" xml:space="preserve"><value>Не удалось прочитать цветовой движок.</value></data>
   <data name="BladeColorCurrent" xml:space="preserve"><value>Текущий: {0}</value></data>
+  <data name="PerformanceOverlayBackgroundTransparency" xml:space="preserve"><value>Прозрачность фона</value></data>
+  <data name="PerformanceOverlayBackgroundTransparencyPercent" xml:space="preserve"><value>Прозрачность фона: {0}%</value></data>
+  <data name="PerformanceOverlayResize" xml:space="preserve"><value>Перетащите правый нижний угол для изменения размера; используйте клавиши со стрелками</value></data>
 </root>

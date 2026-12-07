@@ -5344,4 +5344,7 @@
   <data name="BladeColorFailed" xml:space="preserve"><value>色設定の操作に失敗しました：{0}</value></data>
   <data name="BladeColorEngineFailed" xml:space="preserve"><value>色管理エンジンを読み取れませんでした。</value></data>
   <data name="BladeColorCurrent" xml:space="preserve"><value>現在：{0}</value></data>
+  <data name="PerformanceOverlayBackgroundTransparency" xml:space="preserve"><value>背景の透明度</value></data>
+  <data name="PerformanceOverlayBackgroundTransparencyPercent" xml:space="preserve"><value>背景の透明度：{0}%</value></data>
+  <data name="PerformanceOverlayResize" xml:space="preserve"><value>右下の隅をドラッグしてサイズ変更。矢印キーで微調整</value></data>
 </root>

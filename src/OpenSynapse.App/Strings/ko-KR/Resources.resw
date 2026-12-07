@@ -5323,4 +5323,7 @@
   <data name="BladeColorFailed" xml:space="preserve"><value>색상 작업 실패: {0}</value></data>
   <data name="BladeColorEngineFailed" xml:space="preserve"><value>색상 엔진을 읽을 수 없습니다.</value></data>
   <data name="BladeColorCurrent" xml:space="preserve"><value>현재: {0}</value></data>
+  <data name="PerformanceOverlayBackgroundTransparency" xml:space="preserve"><value>배경 투명도</value></data>
+  <data name="PerformanceOverlayBackgroundTransparencyPercent" xml:space="preserve"><value>배경 투명도: {0}%</value></data>
+  <data name="PerformanceOverlayResize" xml:space="preserve"><value>오른쪽 아래 모서리를 드래그하여 크기 변경; 방향키로 미세 조정</value></data>
 </root>

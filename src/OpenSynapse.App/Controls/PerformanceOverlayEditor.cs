@@ -21,6 +21,11 @@ internal sealed class PerformanceOverlayEditor : UserControl
         StepFrequency = 5, TickFrequency = 10, IsThumbToolTipEnabled = true,
     };
     private readonly TextBlock _scaleLabel = new();
+    private readonly Slider _transparency = new()
+    {
+        Minimum = 0, Maximum = 100, StepFrequency = 1, TickFrequency = 10, IsThumbToolTipEnabled = true,
+    };
+    private readonly TextBlock _transparencyLabel = new();
     private readonly TextBlock _error = new() { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
     private readonly PerformanceOverlayCard _preview = new();
     private readonly Viewbox _previewScale = new() { Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left };
@@ -102,6 +107,11 @@ internal sealed class PerformanceOverlayEditor : UserControl
         AutomationProperties.SetName(_scale, AppStrings.Text("PerformanceOverlayScale"));
         _scale.ValueChanged += ScaleChanged;
         content.Children.Add(_scale);
+        content.Children.Add(_transparencyLabel);
+        AutomationProperties.SetAutomationId(_transparency, "OverlayBackgroundTransparency");
+        AutomationProperties.SetName(_transparency, AppStrings.Text("PerformanceOverlayBackgroundTransparency"));
+        _transparency.ValueChanged += ScaleChanged;
+        content.Children.Add(_transparency);
         content.Children.Add(Text("PerformanceOverlayPreview", 16));
         content.Children.Add(new ScrollViewer
         {
@@ -132,6 +142,7 @@ internal sealed class PerformanceOverlayEditor : UserControl
             item.Choice.IsChecked = options.Batteries.Any(battery => StringComparer.OrdinalIgnoreCase.Equals(battery.Key, key));
         _graph.IsChecked = options.ShowGraph;
         _scale.Value = options.ScalePercent;
+        _transparency.Value = options.BackgroundTransparencyPercent;
         UpdatePreset();
         _updating = false;
         UpdatePreview();
@@ -145,9 +156,10 @@ internal sealed class PerformanceOverlayEditor : UserControl
         if (_updating) return;
         var metrics = PerformanceOverlayMetric.None;
         foreach (var (metric, choice) in _metrics) if (choice.IsChecked == true) metrics |= metric;
-        Options = new PerformanceOverlaySettings
+        Options = Options with
         {
             Metrics = metrics, ShowGraph = _graph.IsChecked == true, ScalePercent = (int)Math.Round(_scale.Value),
+            BackgroundTransparencyPercent = (int)Math.Round(_transparency.Value),
             Batteries = _batteries.Where(item => item.Value.Choice.IsChecked == true)
                 .Select(item => new PerformanceOverlayBatteryPreference(item.Key, item.Value.Name)).ToList(),
         };
@@ -162,6 +174,7 @@ internal sealed class PerformanceOverlayEditor : UserControl
     private void UpdatePreview()
     {
         _scaleLabel.Text = AppStrings.FormatText("PerformanceOverlayScalePercent", Options.ScalePercent);
+        _transparencyLabel.Text = AppStrings.FormatText("PerformanceOverlayBackgroundTransparencyPercent", Options.BackgroundTransparencyPercent);
         _preview.UpdateOptions(Options);
         _preview.Measure(new global::Windows.Foundation.Size(PerformanceOverlayCard.CardWidth, double.PositiveInfinity));
         _previewScale.Width = PerformanceOverlayCard.CardWidth * Options.ScalePercent / 100d;

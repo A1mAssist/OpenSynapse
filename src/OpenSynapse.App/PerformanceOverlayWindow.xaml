@@ -1,6 +1,7 @@
 <Window x:Class="OpenSynapse.App.PerformanceOverlayWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:OpenSynapse.App"
     xmlns:controls="using:OpenSynapse.App.Controls">
   <Grid x:Name="DragRegion" Background="Transparent"
         PointerPressed="DragRegionPointerPressed" PointerMoved="DragRegionPointerMoved"
@@ -24,5 +25,26 @@
         <controls:PerformanceOverlayCard x:Name="OverlayCard" />
       </Viewbox>
     </ScrollViewer>
+    <local:PerformanceOverlayResizeThumb x:Name="ResizeGrip" Width="24" Height="24"
+        HorizontalAlignment="Right" VerticalAlignment="Bottom"
+        AutomationProperties.AutomationId="PerformanceOverlayResizeGrip"
+        KeyDown="ResizeGripKeyDown">
+      <local:PerformanceOverlayResizeThumb.Template>
+        <ControlTemplate TargetType="local:PerformanceOverlayResizeThumb">
+          <Grid>
+            <Thumb DragStarted="ResizeGripDragStarted" DragDelta="ResizeGripDragDelta" DragCompleted="ResizeGripDragCompleted">
+              <Thumb.Template>
+                <ControlTemplate TargetType="Thumb">
+                  <Grid Background="Transparent">
+                    <Path Data="M 12,21 L 21,12 M 17,21 L 21,17"
+                          Stroke="{StaticResource MutedBrush}" StrokeThickness="1.4" IsHitTestVisible="False" />
+                  </Grid>
+                </ControlTemplate>
+              </Thumb.Template>
+            </Thumb>
+          </Grid>
+        </ControlTemplate>
+      </local:PerformanceOverlayResizeThumb.Template>
+    </local:PerformanceOverlayResizeThumb>
   </Grid>
 </Window>

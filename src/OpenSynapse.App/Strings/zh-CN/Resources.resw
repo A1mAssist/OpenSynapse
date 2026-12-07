@@ -6728,4 +6728,7 @@
   <data name="BladeColorFailed" xml:space="preserve"><value>色彩操作失败：{0}</value></data>
   <data name="BladeColorEngineFailed" xml:space="preserve"><value>无法读取色彩引擎。</value></data>
   <data name="BladeColorCurrent" xml:space="preserve"><value>当前：{0}</value></data>
+  <data name="PerformanceOverlayBackgroundTransparency" xml:space="preserve"><value>背景透明度</value></data>
+  <data name="PerformanceOverlayBackgroundTransparencyPercent" xml:space="preserve"><value>背景透明度：{0}%</value></data>
+  <data name="PerformanceOverlayResize" xml:space="preserve"><value>拖动右下角调整大小；方向键微调</value></data>
 </root>

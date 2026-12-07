@@ -5344,4 +5344,7 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="BladeColorFailed" xml:space="preserve"><value>Farbvorgang fehlgeschlagen: {0}</value></data>
   <data name="BladeColorEngineFailed" xml:space="preserve"><value>Die Farbengine konnte nicht gelesen werden.</value></data>
   <data name="BladeColorCurrent" xml:space="preserve"><value>Aktuell: {0}</value></data>
+  <data name="PerformanceOverlayBackgroundTransparency" xml:space="preserve"><value>Hintergrundtransparenz</value></data>
+  <data name="PerformanceOverlayBackgroundTransparencyPercent" xml:space="preserve"><value>Hintergrundtransparenz: {0}%</value></data>
+  <data name="PerformanceOverlayResize" xml:space="preserve"><value>Zum Skalieren die rechte untere Ecke ziehen; mit Pfeiltasten anpassen</value></data>
 </root>

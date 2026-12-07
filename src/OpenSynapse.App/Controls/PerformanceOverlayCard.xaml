@@ -3,9 +3,9 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" IsTabStop="False">
   <Border Width="340" Padding="12" CornerRadius="12">
     <Border.Background>
-      <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-        <GradientStop Color="#F014191D" Offset="0" />
-        <GradientStop Color="#E80B0E11" Offset="1" />
+      <LinearGradientBrush x:Name="CardBackground" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#FF14191D" Offset="0" />
+        <GradientStop Color="#FF0B0E11" Offset="1" />
       </LinearGradientBrush>
     </Border.Background>
     <StackPanel Spacing="8">

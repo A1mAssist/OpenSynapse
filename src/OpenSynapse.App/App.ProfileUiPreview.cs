@@ -21,7 +21,10 @@ public partial class App
         var width = int.TryParse(Environment.GetEnvironmentVariable("OPENSSYNAPSE_PROFILE_UI_WIDTH"), out var requestedWidth)
             ? Math.Clamp(requestedWidth, 800, 1800) : 1440;
         _profileUiPreview.AppWindow.Resize(new global::Windows.Graphics.SizeInt32(width, 1050));
-        _profileUiPreview.Activate();
+        if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_PROFILE_UI_PREVIEW") == "performance-overlay")
+            _profileUiPreview.AppWindow.Show(false);
+        else
+            _profileUiPreview.Activate();
         LoadProfileUiPreview();
         return true;
     }
@@ -44,6 +47,9 @@ public partial class App
             FrameworkElement preview = page;
             switch (Environment.GetEnvironmentVariable("OPENSSYNAPSE_PROFILE_UI_PREVIEW"))
             {
+                case "performance-overlay":
+                    preview = CreatePerformanceOverlayPreview(model);
+                    break;
                 case "power-modes":
                     var powerModes = new BladePowerModesPanel();
                     powerModes.InitializePreview();

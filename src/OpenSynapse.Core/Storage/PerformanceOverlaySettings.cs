@@ -35,6 +35,7 @@ public sealed record PerformanceOverlaySettings
     public PerformanceOverlayMetric Metrics { get; init; } = CompactMetrics;
     public bool ShowGraph { get; init; }
     public int ScalePercent { get; init; } = 100;
+    public int BackgroundTransparencyPercent { get; init; } = 10;
     public List<PerformanceOverlayBatteryPreference> Batteries { get; init; } = [];
 
     private const PerformanceOverlayMetric CompactMetrics = BladeMetrics |
@@ -58,6 +59,7 @@ public sealed record PerformanceOverlaySettings
     {
         Metrics = Metrics & PerformanceOverlayMetric.All,
         ScalePercent = Math.Clamp(ScalePercent, MinimumScale, MaximumScale),
+        BackgroundTransparencyPercent = Math.Clamp(BackgroundTransparencyPercent, 0, 100),
         Batteries = (Batteries ?? []).OfType<PerformanceOverlayBatteryPreference>()
             .Where(item => !string.IsNullOrWhiteSpace(item.Key))
             .Select(item => new PerformanceOverlayBatteryPreference(

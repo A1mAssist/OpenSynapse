@@ -2,11 +2,16 @@ using System.Runtime.InteropServices;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using OpenSynapse.App.Controls;
 using OpenSynapse.App.ViewModels;
 using OpenSynapse.Core.Storage;
 using Windows.Graphics;
+using Windows.System;
+using WinRT;
 
 namespace OpenSynapse.App;
 
@@ -17,7 +22,6 @@ public sealed partial class PerformanceOverlayWindow : Window
     private const long WsDlgFrame = 0x00400000;
     private const long WsBorder = 0x00800000;
     private const long WsExToolWindow = 0x00000080;
-    private const long WsExLayer = 0x00080000;
     private const long WsExWindowEdge = 0x00000100;
     private const long WsExStaticEdge = 0x00020000;
     private const uint SwpNoSize = 0x0001;
@@ -29,8 +33,6 @@ public sealed partial class PerformanceOverlayWindow : Window
     private const int DwmWindowCornerRound = 2;
     private const int DwmBorderColor = 34;
     private const int DwmBorderColorDark = 0x001A1A1A;
-    private const uint LwaAlpha = 0x00000002;
-    private const byte OverlayAlpha = 232;
     private const double ScreenMarginDip = 16;
     private const int DragThresholdPixels = 3;
     private readonly MainViewModel _viewModel;
@@ -44,6 +46,15 @@ public sealed partial class PerformanceOverlayWindow : Window
     private bool _dragMoved;
     private NativePoint _dragStartCursor;
     private PointInt32 _dragStartWindow;
+    private static global::Windows.System.DispatcherQueueController? _systemDispatcherController;
+    private readonly global::Windows.UI.Composition.Compositor _backdropCompositor;
+    private readonly global::Windows.UI.Composition.CompositionColorBrush _transparentBackdrop;
+    private readonly SubclassProcedure _backdropProcedure;
+    private int _resizeStartScale;
+    private double _resizeStartWidth;
+    private double _resizeStartHeight;
+    private double _resizeDeltaX;
+    private double _resizeDeltaY;
 
     public event Action? CustomizeRequested;
     public event Action? SettingsRequested;
@@ -69,7 +80,7 @@ public sealed partial class PerformanceOverlayWindow : Window
         _windowHandle = WinRT.Interop.WindowNative.GetWindowHandle(this);
         var extendedStyle = GetWindowLongPtr(_windowHandle, GwlExStyle).ToInt64();
         extendedStyle &= ~(WsExWindowEdge | WsExStaticEdge);
-        SetWindowLongPtr(_windowHandle, GwlExStyle, new IntPtr(extendedStyle | WsExToolWindow | WsExLayer));
+        SetWindowLongPtr(_windowHandle, GwlExStyle, new IntPtr(extendedStyle | WsExToolWindow));
         var style = GetWindowLongPtr(_windowHandle, GwlStyle).ToInt64();
         style &= ~(WsDlgFrame | WsBorder);
         SetWindowLongPtr(_windowHandle, GwlStyle, new IntPtr(style));
@@ -81,7 +92,20 @@ public sealed partial class PerformanceOverlayWindow : Window
             0,
             0,
             SwpNoMove | SwpNoSize | SwpNoZOrder | SwpNoActivate | SwpFrameChanged);
-        _ = SetLayeredWindowAttributes(_windowHandle, 0, OverlayAlpha, LwaAlpha);
+        EnsureSystemDispatcherQueue();
+        _backdropCompositor = new();
+        _transparentBackdrop = _backdropCompositor.CreateColorBrush(Microsoft.UI.Colors.Transparent);
+        _backdropProcedure = HandleBackdropMessage;
+        if (!SetWindowSubclass(_windowHandle, _backdropProcedure, 0x4F534F, 0))
+            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        ConfigureTransparentBackdrop();
+        this.As<Microsoft.UI.Composition.ICompositionSupportsSystemBackdrop>().SystemBackdrop = _transparentBackdrop;
+        var dc = GetDC(_windowHandle);
+        if (dc != IntPtr.Zero)
+        {
+            try { ClearNativeBackground(_windowHandle, dc); }
+            finally { _ = ReleaseDC(_windowHandle, dc); }
+        }
         var round = DwmWindowCornerRound;
         _ = DwmSetWindowAttribute(_windowHandle, DwmWindowCornerPreference, ref round, sizeof(int));
         var borderColor = DwmBorderColorDark;
@@ -100,6 +124,7 @@ public sealed partial class PerformanceOverlayWindow : Window
         _previewOptions = preview;
         CustomizeMenuItem.IsEnabled = !editing;
         DetailedModeMenuItem.IsEnabled = !editing;
+        ResizeGrip.IsEnabled = !editing;
         ApplyLayout();
     }
 
@@ -123,6 +148,9 @@ public sealed partial class PerformanceOverlayWindow : Window
         SettingsMenuItem.Text = AppStrings.Text("PerformanceOverlayMenuSettings");
         CloseMenuItem.Text = AppStrings.Text("PerformanceOverlayMenuClose");
         AutomationProperties.SetName(DragRegion, Title);
+        var resize = AppStrings.Text("PerformanceOverlayResize");
+        AutomationProperties.SetName(ResizeGrip, resize);
+        ToolTipService.SetToolTip(ResizeGrip, resize);
         ApplyLayout();
     }
 
@@ -138,10 +166,54 @@ public sealed partial class PerformanceOverlayWindow : Window
         OverlayCard.UpdateOptions(options);
         DetailedModeMenuItem.IsChecked = options.Metrics == PerformanceOverlayMetric.All && options.ShowGraph;
         OverlayCard.Measure(new global::Windows.Foundation.Size(PerformanceOverlayCard.CardWidth, double.PositiveInfinity));
-        var scale = options.ScalePercent / 100d;
+        ApplySize();
+    }
+
+    private void ApplySize()
+    {
+        var scale = Options.ScalePercent / 100d;
         ScaleBox.Width = PerformanceOverlayCard.CardWidth * scale;
         ScaleBox.Height = Math.Ceiling(OverlayCard.DesiredSize.Height * scale);
         PositionOnDisplay();
+    }
+
+    private static void EnsureSystemDispatcherQueue()
+    {
+        if (global::Windows.System.DispatcherQueue.GetForCurrentThread() is not null) return;
+        var options = new DispatcherQueueOptions { Size = Marshal.SizeOf<DispatcherQueueOptions>(), ThreadType = 2, ApartmentType = 2 };
+        Marshal.ThrowExceptionForHR(CreateDispatcherQueueController(options, out var controller));
+        try { _systemDispatcherController = MarshalInspectable<global::Windows.System.DispatcherQueueController>.FromAbi(controller); }
+        finally { Marshal.Release(controller); }
+        Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().ShutdownStarting += async (_, args) =>
+        {
+            var deferral = args.GetDeferral();
+            try { await _systemDispatcherController.ShutdownQueueAsync(); }
+            finally { deferral.Complete(); }
+        };
+    }
+
+    private void ConfigureTransparentBackdrop()
+    {
+        var margins = new NativeMargins();
+        _ = DwmExtendFrameIntoClientArea(_windowHandle, ref margins);
+        var region = CreateRectRgn(-2, -2, -1, -1);
+        try
+        {
+            var blur = new DwmBlurBehind { Flags = 3, Enable = true, Region = region };
+            _ = DwmEnableBlurBehindWindow(_windowHandle, ref blur);
+        }
+        finally { _ = DeleteObject(region); }
+    }
+
+    private static bool ClearNativeBackground(IntPtr window, IntPtr dc) =>
+        GetClientRect(window, out var rect) && FillRect(dc, ref rect, GetStockObject(4)) != 0;
+
+    private IntPtr HandleBackdropMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam, nuint subclassId, nuint referenceData)
+    {
+        // Erase the opaque native client background so DWM can compose the XAML alpha.
+        if (message == 0x0014 && ClearNativeBackground(window, wParam)) return new IntPtr(1);
+        if (message == 0x031E) ConfigureTransparentBackdrop();
+        return DefSubclassProc(window, message, wParam, lParam);
     }
 
     private void OnXamlRootChanged(XamlRoot sender, XamlRootChangedEventArgs args)
@@ -186,6 +258,8 @@ public sealed partial class PerformanceOverlayWindow : Window
 
     private void DragRegionPointerPressed(object sender, PointerRoutedEventArgs e)
     {
+        for (var source = e.OriginalSource as DependencyObject; source is not null; source = VisualTreeHelper.GetParent(source))
+            if (ReferenceEquals(source, ResizeGrip)) return;
         if (!e.GetCurrentPoint(DragRegion).Properties.IsLeftButtonPressed) return;
         if (!GetCursorPos(out var cursor)) return;
         _dragStartCursor = cursor;
@@ -247,6 +321,65 @@ public sealed partial class PerformanceOverlayWindow : Window
         SavePosition();
     }
 
+    private void ResizeGripDragStarted(object sender, DragStartedEventArgs args) => BeginResize();
+
+    private void BeginResize()
+    {
+        _settings.PerformanceOverlayX = AppWindow.Position.X;
+        _settings.PerformanceOverlayY = AppWindow.Position.Y;
+        _resizeStartScale = Options.ScalePercent;
+        _resizeStartWidth = ScaleBox.Width;
+        _resizeStartHeight = ScaleBox.Height;
+        _resizeDeltaX = _resizeDeltaY = 0;
+    }
+
+    private void ResizeGripDragDelta(object sender, DragDeltaEventArgs args) =>
+        ResizeFromDelta(args.HorizontalChange, args.VerticalChange);
+
+    private void ResizeFromDelta(double horizontal, double vertical)
+    {
+        _resizeDeltaX += horizontal;
+        _resizeDeltaY += vertical;
+        var widthChange = _resizeDeltaX / _resizeStartWidth;
+        var heightChange = _resizeDeltaY / _resizeStartHeight;
+        var change = Math.Abs(widthChange) >= Math.Abs(heightChange) ? widthChange : heightChange;
+        SetScale((int)Math.Round(_resizeStartScale * (1 + change)));
+    }
+
+    private void SetScale(int scale)
+    {
+        scale = Math.Clamp(scale, PerformanceOverlaySettings.MinimumScale, PerformanceOverlaySettings.MaximumScale);
+        var options = _settings.GetPerformanceOverlay();
+        if (options.ScalePercent == scale) return;
+        _settings.PerformanceOverlay = options with { ScalePercent = scale };
+        ApplySize();
+    }
+
+    private void ResizeGripDragCompleted(object sender, DragCompletedEventArgs args) => FinishResize(args.Canceled);
+
+    private void FinishResize(bool canceled)
+    {
+        if (canceled || !SaveSettings()) SetScale(_resizeStartScale);
+        SettingsChanged?.Invoke();
+    }
+
+    private void ResizeGripKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        var scale = e.Key switch
+        {
+            VirtualKey.Left or VirtualKey.Down => Options.ScalePercent - 5,
+            VirtualKey.Right or VirtualKey.Up => Options.ScalePercent + 5,
+            VirtualKey.Home => PerformanceOverlaySettings.MinimumScale,
+            VirtualKey.End => PerformanceOverlaySettings.MaximumScale,
+            _ => -1,
+        };
+        if (scale < 0) return;
+        BeginResize();
+        SetScale(scale);
+        FinishResize(canceled: false);
+        e.Handled = true;
+    }
+
     private void DetailedModeMenuItemClick(object sender, RoutedEventArgs e)
     {
         var detailed = DetailedModeMenuItem.IsChecked;
@@ -293,6 +426,10 @@ public sealed partial class PerformanceOverlayWindow : Window
         if (DragRegion.XamlRoot is { } root) root.Changed -= OnXamlRootChanged;
         OverlayCard.Stop();
         SavePosition();
+        _ = RemoveWindowSubclass(_windowHandle, _backdropProcedure, 0x4F534F);
+        this.As<Microsoft.UI.Composition.ICompositionSupportsSystemBackdrop>().SystemBackdrop = null;
+        _transparentBackdrop.Dispose();
+        _backdropCompositor.Dispose();
     }
 
     private void SavePosition()
@@ -346,6 +483,71 @@ public sealed partial class PerformanceOverlayWindow : Window
         public int Y;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DwmBlurBehind
+    {
+        public uint Flags;
+        [MarshalAs(UnmanagedType.Bool)] public bool Enable;
+        public IntPtr Region;
+        [MarshalAs(UnmanagedType.Bool)] public bool TransitionOnMaximized;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeMargins
+    {
+        public int Left, Right, Top, Bottom;
+    }
+
+    private delegate IntPtr SubclassProcedure(IntPtr window, uint message, IntPtr wParam, IntPtr lParam, nuint subclassId, nuint referenceData);
+
+    [DllImport("comctl32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowSubclass(IntPtr window, SubclassProcedure procedure, nuint subclassId, nuint referenceData);
+
+    [DllImport("comctl32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool RemoveWindowSubclass(IntPtr window, SubclassProcedure procedure, nuint subclassId);
+
+    [DllImport("comctl32.dll")]
+    private static extern IntPtr DefSubclassProc(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetDC(IntPtr window);
+
+    [DllImport("user32.dll")]
+    private static extern int ReleaseDC(IntPtr window, IntPtr dc);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetClientRect(IntPtr window, out NativeRect rect);
+
+    [DllImport("user32.dll")]
+    private static extern int FillRect(IntPtr dc, ref NativeRect rect, IntPtr brush);
+
+    [DllImport("gdi32.dll")]
+    private static extern IntPtr GetStockObject(int objectIndex);
+
+    [DllImport("gdi32.dll")]
+    private static extern IntPtr CreateRectRgn(int left, int top, int right, int bottom);
+
+    [DllImport("gdi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DeleteObject(IntPtr value);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmExtendFrameIntoClientArea(IntPtr window, ref NativeMargins margins);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DispatcherQueueOptions
+    {
+        public int Size;
+        public int ThreadType;
+        public int ApartmentType;
+    }
+
+    [DllImport("CoreMessaging.dll")]
+    private static extern int CreateDispatcherQueueController(DispatcherQueueOptions options, out IntPtr controller);
+
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
     private static extern IntPtr GetWindowLongPtr(IntPtr window, int index);
 
@@ -374,13 +576,8 @@ public sealed partial class PerformanceOverlayWindow : Window
         int height,
         uint flags);
 
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool SetLayeredWindowAttributes(
-        IntPtr window,
-        uint colorKey,
-        byte alpha,
-        uint flags);
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmEnableBlurBehindWindow(IntPtr window, ref DwmBlurBehind blur);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
