@@ -38,6 +38,7 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
     private readonly Func<string, int> _countProfileReferences;
     private readonly Func<IEnumerable<string>, int> _countMissingProfileReferences;
     private readonly Action<bool, bool>? _persistStartup;
+    private readonly bool _liteMode;
     private string _profileStatusText = AppStrings.Text("Text_A9AE645B");
     private string _activeProfileName = ProfileCatalog.DefaultProfileName;
     private string _profileNameInput = string.Empty;
@@ -67,7 +68,8 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
         Func<string, string, CancellationToken, Task>? renameProfileReferences = null,
         Action<bool, bool>? persistStartup = null,
         Func<string, int>? countProfileReferences = null,
-        Func<IEnumerable<string>, int>? countMissingProfileReferences = null)
+        Func<IEnumerable<string>, int>? countMissingProfileReferences = null,
+        bool liteMode = false)
     {
         _profileStore = profileStore;
         _getProfile = getProfile;
@@ -92,6 +94,7 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
         _countProfileReferences = countProfileReferences ?? (_ => 0);
         _countMissingProfileReferences = countMissingProfileReferences ?? (_ => 0);
         _persistStartup = persistStartup;
+        _liteMode = liteMode;
         CpuPowerEditor = new CpuPowerLimitProfileEditor(
             () => _getProfile().Profiles.TryGetValue(BrowsedProfileName, out var profile)
                 ? profile.Global.Blade
@@ -110,6 +113,8 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
     public ObservableCollection<string> ProfileNames { get; } = new();
     public ObservableCollection<ApplicationBindingRowViewModel> ApplicationBindings { get; } = new();
     public CpuPowerLimitProfileEditor CpuPowerEditor { get; }
+    public Microsoft.UI.Xaml.Visibility CpuPowerVisibility => _liteMode
+        ? Microsoft.UI.Xaml.Visibility.Collapsed : Microsoft.UI.Xaml.Visibility.Visible;
 
     internal void AttachCpuPower(CpuPowerLimitWorkspace cpuPower)
     {
@@ -651,6 +656,7 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
 
     private bool EnsureActiveProfileExtensions()
     {
+        if (_liteMode) return false;
         var profile = _getActiveProfile();
         var changed = false;
         if (profile.Shortcuts.PerformanceCycleModes is null)

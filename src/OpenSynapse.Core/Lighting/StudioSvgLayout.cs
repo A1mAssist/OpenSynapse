@@ -169,12 +169,31 @@ public static class StudioSvgLayoutParser
                     inherited.Transform.Multiply(SvgMatrix.Parse(reader.GetAttribute("transform"))),
                     ReadInt(reader.GetAttribute("data-row")) ?? inherited.Row,
                     ReadInt(reader.GetAttribute("data-col")) ?? inherited.Col,
-                    reader.GetAttribute("data-assumed-key-name") ?? inherited.KeyName,
+                    ReadKeyName(reader.GetAttribute("data-assumed-key-name")) ?? inherited.KeyName,
                     reader.GetAttribute("data-selection-group") ?? inherited.SelectionGroup));
             }
             else if (IsDrawable(reader.LocalName))
             {
                 if (CreatePath(reader, inherited, rules) is { } path) paths.Add(path);
+            }
+        }
+
+        // Some manifests name only one of the two shapes at a key's grid cell.
+        var namesByCell = paths
+            .Where(path => path.Role is StudioSvgRole.Led or StudioSvgRole.Selection &&
+                path.Row is not null && path.Col is not null && path.KeyName is not null)
+            .GroupBy(path => (path.Row, path.Col))
+            .Select(group => (group.Key, Names: group.Select(path => path.KeyName!)
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray()))
+            .Where(group => group.Names.Length == 1)
+            .ToDictionary(group => group.Key, group => group.Names[0]);
+        for (var index = 0; index < paths.Count; index++)
+        {
+            var path = paths[index];
+            if (path.Role is StudioSvgRole.Led or StudioSvgRole.Selection && path.KeyName is null &&
+                namesByCell.TryGetValue((path.Row, path.Col), out var name))
+            {
+                paths[index] = path with { KeyName = name };
             }
         }
 
@@ -248,7 +267,7 @@ public static class StudioSvgLayoutParser
             role,
             row,
             col,
-            reader.GetAttribute("data-assumed-key-name") ?? inherited.KeyName,
+            ReadKeyName(reader.GetAttribute("data-assumed-key-name")) ?? inherited.KeyName,
             reader.GetAttribute("data-selection-group") ?? inherited.SelectionGroup);
     }
 
@@ -358,6 +377,8 @@ public static class StudioSvgLayoutParser
 
     private static int? ReadInt(string? value) =>
         int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) ? parsed : null;
+
+    private static string? ReadKeyName(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
 
     private static XmlReader CreateReader(string text)
     {

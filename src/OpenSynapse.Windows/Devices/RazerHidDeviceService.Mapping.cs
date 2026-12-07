@@ -104,11 +104,25 @@ public sealed partial class RazerHidDeviceService
         var profileId = await ResolveMappingProfileIdAsync(connection, cancellationToken).ConfigureAwait(false);
         if (UsesMultiKeyAssignments(connection))
         {
-            return RazerHidMappingProtocol.ParseMultiKeyAssignment(
-                await ExecuteAsync(connection,
-                    RazerHidMappingProtocol.GetMultiKeyAssignment(profileId, buttonId, mode),
-                    cancellationToken).ConfigureAwait(false),
-                buttonId, mode);
+            try
+            {
+                return RazerHidMappingProtocol.ParseMultiKeyAssignment(
+                    await ExecuteAsync(connection,
+                        RazerHidMappingProtocol.GetMultiKeyAssignment(profileId, buttonId, mode),
+                        cancellationToken).ConfigureAwait(false),
+                    buttonId, mode);
+            }
+            catch (NotSupportedException) when (connection.Definition.ProductId == 0x02A7 && buttonId == 0xD0)
+            {
+                // This TKL macro button can reject 0x9E; read the single-key table paired with its 0x0D write.
+                var single = RazerHidMappingProtocol.ParseAssignment(await ExecuteAsync(connection,
+                    RazerHidMappingProtocol.GetKeyAssignment(profileId, buttonId, mode),
+                    cancellationToken).ConfigureAwait(false));
+                if (single.ButtonId != buttonId || single.Mode != mode)
+                    throw new InvalidDataException(
+                        $"RazerHid did not return key 0x{buttonId:X2} layer {mode} in the single-key assignment table.");
+                return single;
+            }
         }
 
         if (UsesAnalogKeyAssignments(connection))

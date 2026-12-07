@@ -11,6 +11,7 @@ public sealed partial class RazerBleDeviceViewModel
     private RazerBlePowerState? _confirmedMousePower;
     private int? _confirmedMousePowerPlan;
     private int? _confirmedMouseChemistry;
+    internal DeviceOperationGate? ProfileOperationGate { private get; set; }
 
     internal Func<Task<string?>>? PreparePollingAutoApply(CancellationToken token)
     {
@@ -38,8 +39,9 @@ public sealed partial class RazerBleDeviceViewModel
             ActiveDpiStage < 1 || ActiveDpiStage > DpiStages.Count ||
             DpiStages.Any(row => !ValidMouseNumber(row.X, 1, 65535) || !ValidMouseNumber(row.Y, 1, 65535))) return null;
         var value = CaptureMouseDpiStages();
+        var remembered = _rememberedMouseDpiStages;
         return value.ActiveStage == confirmed.ActiveStage && value.Stages.SequenceEqual(confirmed.Stages)
-            ? null : CaptureMouseApply(() => ApplyDpiStagesAsync(value, token));
+            ? null : CaptureMouseApply(() => ApplyDpiStagesAsync(value, remembered, token));
     }
 
     private RazerBlePowerState CaptureMousePower() => new(
@@ -86,12 +88,17 @@ public sealed partial class RazerBleDeviceViewModel
         var onboardProfile = service.MappingProfileId;
         return async () =>
         {
-            if (!CanEdit || !ReferenceEquals(service, _service) || !ReferenceEquals(profile, _getProfile?.Invoke()))
-                return AppStrings.Text("SettingAutoApplyCancelled");
-            if (profileName != _getProfile?.Invoke().ActiveProfileName || onboardProfile != service.MappingProfileId)
-                return AppStrings.Text("SettingAutoApplyCancelled");
-            return await apply() ? null : string.IsNullOrEmpty(ErrorText)
-                ? AppStrings.Text("SettingAutoApplyCancelled") : ErrorText;
+            if (ProfileOperationGate is not null) await ProfileOperationGate.WaitAsync();
+            try
+            {
+                if (!CanEdit || !ReferenceEquals(service, _service) || !ReferenceEquals(profile, _getProfile?.Invoke()))
+                    return AppStrings.Text("SettingAutoApplyCancelled");
+                if (profileName != _getProfile?.Invoke().ActiveProfileName || onboardProfile != service.MappingProfileId)
+                    return AppStrings.Text("SettingAutoApplyCancelled");
+                return await apply() ? null : string.IsNullOrEmpty(ErrorText)
+                    ? AppStrings.Text("SettingAutoApplyCancelled") : ErrorText;
+            }
+            finally { ProfileOperationGate?.Release(); }
         };
     }
 

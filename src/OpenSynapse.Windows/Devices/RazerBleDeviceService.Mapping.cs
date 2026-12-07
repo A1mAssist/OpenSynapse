@@ -19,6 +19,7 @@ public sealed partial class RazerBleDeviceService
     private async Task<T> RunMappingModeSessionAsync<T>(Func<CancellationToken, Task<T>> action,
         CancellationToken cancellationToken)
     {
+        using var maintenance = _session.EnterOperation();
         // Preserve the caller's UI context for the shared mapping view model's callback.
         if ((!_requiresMappingMode && !IsKeyboard) || _mappingSessionProfile.Value.HasValue)
             return await action(cancellationToken).ConfigureAwait(true);

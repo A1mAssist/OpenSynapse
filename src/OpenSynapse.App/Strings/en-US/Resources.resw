@@ -1124,14 +1124,17 @@
   <data name="RazerHidMappingNoButtons" xml:space="preserve">
     <value>Device reported no mapping buttons</value>
   </data>
+  <data name="RazerMappingTklInputCountHint.Text" xml:space="preserve">
+    <value>This model has 87 physical keys/buttons. Fn keeps its factory function; the other 86 editable inputs include the top buttons and dial press.</value>
+  </data>
   <data name="RazerHidMappingReadCount" xml:space="preserve">
-    <value>Read {0} buttons</value>
+    <value>Read {0} editable inputs</value>
   </data>
   <data name="RazerHidMappingReadCountWithMacros" xml:space="preserve">
-    <value>Read {0} buttons · {1} macros</value>
+    <value>Read {0} editable inputs · {1} macros</value>
   </data>
   <data name="RazerHidMappingReadCountPartial" xml:space="preserve">
-    <value>Read {0} of {1} buttons; {2} failed</value>
+    <value>Read {0}/{1} editable inputs; {2} failed</value>
   </data>
   <data name="RazerHidMappingMacroName" xml:space="preserve">
     <value>Macro {0}</value>
@@ -2104,8 +2107,8 @@
   <data name="FirmwareEcLabel" xml:space="preserve"><value>EC</value></data>
   <data name="FirmwareMcuLabel" xml:space="preserve"><value>MCU</value></data>
   <data name="FirmwareVbiosLabel" xml:space="preserve"><value>vBIOS</value></data>
-  <data name="FirmwareUpdateChecking" xml:space="preserve"><value>Checking Razer's official support page…</value></data>
-  <data name="FirmwareUpdateCurrent" xml:space="preserve"><value>Firmware is up to date.</value></data>
+  <data name="FirmwareUpdateChecking" xml:space="preserve"><value>Checking the official firmware manifest and support information…</value></data>
+  <data name="FirmwareUpdateCurrent" xml:space="preserve"><value>The current version is at least as recent as the version in the official published information.</value></data>
   <data name="FirmwareUpdateAvailable" xml:space="preserve"><value>Update available: {0}.</value></data>
   <data name="FirmwareUpdateFailed" xml:space="preserve"><value>Check failed: {0}</value></data>
   <data name="FirmwareUpdateSupportPageUnavailable" xml:space="preserve"><value>Razer's support site has no automatic firmware update entry for this device. Check mysupport.razer.com manually.</value></data>
@@ -2118,7 +2121,7 @@
   <data name="FirmwareUpdateCancelled" xml:space="preserve"><value>Cancelled.</value></data>
   <data name="FirmwareSupportPageButton" xml:space="preserve"><value>Open official support page</value></data>
   <data name="FirmwareInstallConfirmTitle" xml:space="preserve"><value>Install firmware update?</value></data>
-  <data name="FirmwareInstallConfirmBody" xml:space="preserve"><value>The Razer official updater will download and run. Keep the device connected; it may disconnect briefly during the update.</value></data>
+  <data name="FirmwareInstallConfirmBody" xml:space="preserve"><value>The official Razer updater will be downloaded and its signature verified before it starts. Keep the device connected as its instructions require. Follow upgrade progress in the official window, then return to OpenSynapse to end maintenance and check the device version.</value></data>
   <data name="ApBleWearingOn" xml:space="preserve"><value>Wearing</value></data>
   <data name="ApBleWearingOff" xml:space="preserve"><value>Not worn</value></data>
   <data name="BladeFnKeyLabel" xml:space="preserve"><value>Fn row behavior</value></data>
@@ -5151,7 +5154,7 @@
   <data name="Help_getting_started_first_launch_Step3" xml:space="preserve"><value>Change something easy to observe, such as lighting brightness. Use Apply or Save where provided; for controls that apply automatically, wait for the completion message and check the device.</value></data>
   <data name="Help_getting_started_first_launch_Step4" xml:space="preserve"><value>In Settings, enable startup and silent startup if needed. Before importing an existing profile backup, export the current profile document from Profiles.</value></data>
   <data name="Help_getting_started_first_launch_Check" xml:space="preserve"><value>You should be able to reopen the device page and read its settings without an outstanding error. If a device is missing or a control is disabled, use Diagnostics → Recheck.</value></data>
-  <data name="Help_getting_started_first_launch_Note1" xml:space="preserve"><value>Local settings and logs live in %LOCALAPPDATA%\A1mAssist\OpenSynapse. Application updates are separate from device firmware; firmware updates, Razer accounts, and cloud sync are not provided.</value></data>
+  <data name="Help_getting_started_first_launch_Note1" xml:space="preserve"><value>Local settings and logs live in %LOCALAPPDATA%\A1mAssist\OpenSynapse. Application updates and device firmware updates are separate. Supported peripheral firmware can be checked and downloaded here; flashing uses the official updater. Razer accounts and cloud sync are not provided.</value></data>
   <data name="Help_getting_started_first_launch_Faq1Q" xml:space="preserve"><value>Must I always run as administrator?</value></data>
   <data name="Help_getting_started_first_launch_Faq1A" xml:space="preserve"><value>Ordinary peripheral control does not require a permanently elevated session. Follow the relevant prompt when an operation such as GPU switching or THX installation needs permission.</value></data>
   <data name="Help_getting_started_first_launch_Faq2Q" xml:space="preserve"><value>Do I need Synapse?</value></data>
@@ -5225,7 +5228,7 @@
   <data name="Help_devices_overview_Faq2Q" xml:space="preserve"><value>Why is a recognized model not editable?</value></data>
   <data name="Help_devices_overview_Faq2A" xml:space="preserve"><value>A read may have failed, another app may hold the endpoint, or this connection may only provide information. Inspect the error and rescan.</value></data>
   <data name="Help_devices_overview_Faq3Q" xml:space="preserve"><value>Can I update device firmware here?</value></data>
-  <data name="Help_devices_overview_Faq3A" xml:space="preserve"><value>Firmware information is for identification and troubleshooting. Firmware updates are not provided; Settings updates OpenSynapse itself.</value></data>
+  <data name="Help_devices_overview_Faq3A" xml:space="preserve"><value>The device’s firmware panel shows official version information, release notes and upgrade steps when available. OpenSynapse downloads and verifies the official updater, then starts it to perform the upgrade. After it finishes, end maintenance and recheck the device version. Blade BIOS/EC updates use their separate workflow; Settings updates OpenSynapse itself.</value></data>
   <data name="Help_devices_blade_Title" xml:space="preserve"><value>Get started with Blade controls</value></data>
   <data name="Help_devices_blade_Summary" xml:space="preserve"><value>Find performance, cooling, display, and keyboard-lighting controls, and check the power source.</value></data>
   <data name="Help_devices_blade_Keywords" xml:space="preserve"><value>Blade notebook laptop performance cooling display refresh rate charging lighting Fn Lite blade razer fan rpm curve temperature battery charge limit mux hybrid discrete keyboard telemetry</value></data>
@@ -6290,4 +6293,39 @@
   <data name="PerformanceOverlayBackgroundTransparency" xml:space="preserve"><value>Background transparency</value></data>
   <data name="PerformanceOverlayBackgroundTransparencyPercent" xml:space="preserve"><value>Background transparency: {0}%</value></data>
   <data name="PerformanceOverlayResize" xml:space="preserve"><value>Drag the bottom-right corner to resize; use arrow keys to adjust</value></data>
+  <data name="RazerHidDpiStageAdd.Content" xml:space="preserve"><value>Add stage</value></data>
+  <data name="RazerHidDpiStageRemoveLabel" xml:space="preserve"><value>Remove stage {0}</value></data>
+  <data name="PeripheralFirmwareUnknown" xml:space="preserve"><value>Unknown</value></data>
+  <data name="PeripheralFirmwareCheckedAt" xml:space="preserve"><value>Last successful check: {0}</value></data>
+  <data name="PeripheralFirmwareCached" xml:space="preserve"><value>Showing details from the last successful check. This online check failed; the time below belongs to the cached result.</value></data>
+  <data name="PeripheralFirmwareNoPackage" xml:space="preserve"><value>Version information is available, but the official source provides no executable updater to download.</value></data>
+  <data name="PeripheralFirmwareDraining" xml:space="preserve"><value>Waiting for this device’s operations to finish before starting the official updater…</value></data>
+  <data name="PeripheralFirmwareStarted" xml:space="preserve"><value>The official updater has started. Normal controls for this device are paused. Follow progress in the official window; when it has finished, return here to end maintenance and recheck.</value></data>
+  <data name="PeripheralFirmwareDetecting" xml:space="preserve"><value>Detecting the device again and reading its firmware version…</value></data>
+  <data name="PeripheralFirmwareComplete" xml:space="preserve"><value>Upgrade complete: the version read from the device meets or exceeds the target version.</value></data>
+  <data name="PeripheralFirmwareUnchanged" xml:space="preserve"><value>The device’s firmware version is unchanged. Check the official updater’s result before trying again.</value></data>
+  <data name="PeripheralFirmwareTargetNotReached" xml:space="preserve"><value>The device’s firmware is still below the target version. Check the official updater’s result.</value></data>
+  <data name="PeripheralFirmwareDisconnected" xml:space="preserve"><value>No firmware version could be read. Check that the device has reconnected, then detect it again.</value></data>
+  <data name="PeripheralFirmwareCannotCompare" xml:space="preserve"><value>The current and target versions cannot be compared. Check the device and component information.</value></data>
+  <data name="PeripheralFirmwareFailed" xml:space="preserve"><value>The operation failed. Review the error and retry.</value></data>
+  <data name="PeripheralFirmwareCachedStatus" xml:space="preserve"><value>Showing cached firmware information; this online check failed.</value></data>
+  <data name="PeripheralFirmwareAvailable" xml:space="preserve"><value>A newer firmware version is available.</value></data>
+  <data name="PeripheralFirmwareNoMetadata" xml:space="preserve"><value>No official firmware information was found for this model. You can retry later.</value></data>
+  <data name="PeripheralFirmwareNotChecked" xml:space="preserve"><value>Firmware information has not been checked yet.</value></data>
+  <data name="PeripheralFirmwareTitle.Text" xml:space="preserve"><value>Peripheral firmware</value></data>
+  <data name="PeripheralFirmwareCurrent.Text" xml:space="preserve"><value>Current version</value></data>
+  <data name="PeripheralFirmwareTarget.Text" xml:space="preserve"><value>Target version</value></data>
+  <data name="PeripheralFirmwareDate.Text" xml:space="preserve"><value>Release date</value></data>
+  <data name="PeripheralFirmwareSize.Text" xml:space="preserve"><value>Download size</value></data>
+  <data name="PeripheralFirmwareNotes.Text" xml:space="preserve"><value>Release notes</value></data>
+  <data name="PeripheralFirmwareRequirements.Text" xml:space="preserve"><value>Connection requirements</value></data>
+  <data name="PeripheralFirmwareSteps.Text" xml:space="preserve"><value>Upgrade steps</value></data>
+  <data name="PeripheralFirmwareSource.Text" xml:space="preserve"><value>Official source</value></data>
+  <data name="PeripheralFirmwareDownload.Content" xml:space="preserve"><value>Download and upgrade</value></data>
+  <data name="PeripheralFirmwareCancel.Content" xml:space="preserve"><value>Cancel download</value></data>
+  <data name="PeripheralFirmwareDetect.Content" xml:space="preserve"><value>End maintenance / recheck</value></data>
+  <data name="PeripheralFirmwareConfirmTarget" xml:space="preserve"><value>Device: {0} · Target firmware: {1}</value></data>
+  <data name="PeripheralFirmwareEndTitle" xml:space="preserve"><value>Has the official updater finished?</value></data>
+  <data name="PeripheralFirmwareEndBody" xml:space="preserve"><value>Confirm that the official tool has finished and is no longer updating this device. OpenSynapse will end maintenance, restore normal device access and read the firmware version again.</value></data>
+  <data name="PeripheralFirmwareEndConfirm" xml:space="preserve"><value>Tool finished — recheck</value></data>
 </root>

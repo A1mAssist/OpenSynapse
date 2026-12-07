@@ -237,22 +237,24 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
                 .ToArray();
             connections = RazerHidDeviceConnectionSiblings.Collapse(connections);
             _connectionSnapshot = connections;
+            var operational = connections.Where(connection => !RazerPeripheralFirmwareMaintenance.IsMaintained(
+                connection.Definition.ProductId, connection.InstanceId)).ToArray();
             // Arm private-key input before restoring a connected mouse's driver mode.
             ConnectionsChanged?.Invoke();
-            await RestoreCalibrationsAsync(connections, cancellationToken).ConfigureAwait(true);
+            await RestoreCalibrationsAsync(operational, cancellationToken).ConfigureAwait(true);
             await MigrateProfileInstanceKeysAsync(connections, cancellationToken).ConfigureAwait(true);
             if (MigrateKeypadMacroTriggersAsync is { } migrateKeypadMacros &&
-                !await migrateKeypadMacros(connections.Where(connection => connection.IsReady &&
+                !await migrateKeypadMacros(operational.Where(connection => connection.IsReady &&
                     RazerKeypadInputCatalog.UsesHostMapping(connection.Definition.ProductId))
                     .Select(connection => (connection.Definition.ProductId, connection.InstanceId)).ToArray(), cancellationToken).ConfigureAwait(true))
             {
                 _setDeviceOperationError(AppStrings.Text("MacroSaveFailed"));
             }
-            await RestoreDeviceModesAsync(connections, cancellationToken);
-            await _deviceService.SyncKeypadMappingsAsync(connections, cancellationToken).ConfigureAwait(true);
-            await RestoreAnalogJoystickModesAsync(connections, cancellationToken);
+            await RestoreDeviceModesAsync(operational, cancellationToken);
+            await _deviceService.SyncKeypadMappingsAsync(operational, cancellationToken).ConfigureAwait(true);
+            await RestoreAnalogJoystickModesAsync(operational, cancellationToken);
             await SyncPrivateKeyDriverModeAsync(cancellationToken);
-            await RestoreInitialLightingAsync(connections, cancellationToken).ConfigureAwait(true);
+            await RestoreInitialLightingAsync(operational, cancellationToken).ConfigureAwait(true);
             // Rebuild bound collections and keep the refresh loop's UI context.
             await _softwareLightingOwner.PruneAsync(connections, cancellationToken).ConfigureAwait(true);
             if (Devices.Count != connections.Length ||
@@ -362,7 +364,8 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
 
     internal async Task RefreshSelectedStateAsync(CancellationToken cancellationToken)
     {
-        if (SelectedDevice is not { } selectedDevice) return;
+        if (SelectedDevice is not { } selectedDevice || RazerPeripheralFirmwareMaintenance.IsMaintained(
+            selectedDevice.Connection.Definition.ProductId, selectedDevice.InstanceId)) return;
 
         // Read after profile replay so cached controls show the settings now on the device.
         await selectedDevice.LoadBasicStateAsync(cancellationToken);

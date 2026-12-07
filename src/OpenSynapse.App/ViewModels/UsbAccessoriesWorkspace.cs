@@ -490,6 +490,7 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
         if (connections.Count == 0)
         {
             if (KeyboardDevices.Count == 0 && SelectedKeyboard is null) return;
+            foreach (var row in KeyboardDevices) row.Detail.DisposeFirmware();
             KeyboardDevices.Clear();
             _selectedKeyboardDevice = null;
             SelectedKeyboard = null;
@@ -506,6 +507,7 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
         }
 
         var selectedPath = _selectedKeyboardDevice?.Connection.DevicePath;
+        foreach (var row in KeyboardDevices) row.Detail.DisposeFirmware();
         KeyboardDevices.Clear();
         foreach (var connection in connections)
         {
@@ -527,6 +529,7 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
         {
             SelectedKeyboard = null;
         }
+        else SelectedKeyboard = _selectedKeyboardDevice.Detail;
     }
 
     public async Task SelectKeyboardAsync(
@@ -647,6 +650,7 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
 
     public async ValueTask DisposeAsync()
     {
+        foreach (var row in KeyboardDevices) row.Detail.DisposeFirmware();
         _headsetsDisposed = true;
         _headsetSelectionVersion++;
         _selectedHeadsetAudioDevice = null;

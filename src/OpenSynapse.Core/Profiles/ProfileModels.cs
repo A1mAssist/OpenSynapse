@@ -756,6 +756,7 @@ public sealed class ViperButtonAssignmentProfile
 public sealed class ViperDpiStagesProfile
 {
     public byte ActiveStage { get; set; }
+    public bool SynchronizeActiveDpi { get; set; }
     public List<ViperDpiStageProfile> Stages { get; set; } = [];
     public byte RememberedActiveStage { get; set; }
     public List<ViperDpiStageProfile> RememberedStages { get; set; } = [];
@@ -772,6 +773,7 @@ public sealed class ViperDpiStagesProfile
         return new ViperDpiStagesProfile
         {
             ActiveStage = ActiveStage,
+            SynchronizeActiveDpi = SynchronizeActiveDpi,
             Stages = Stages.Select(stage => stage.Clone()).ToList(),
             RememberedActiveStage = RememberedActiveStage,
             RememberedStages = RememberedStages.Select(stage => stage.Clone()).ToList(),
@@ -784,8 +786,9 @@ public sealed class ViperDpiStageProfile
     public byte Number { get; set; }
     public int X { get; set; }
     public int Y { get; set; }
+    public int Z { get; set; }
 
-    internal ViperDpiStageProfile Clone() => new() { Number = Number, X = X, Y = Y };
+    internal ViperDpiStageProfile Clone() => new() { Number = Number, X = X, Y = Y, Z = Z };
 }
 
 public sealed class LightingProfile

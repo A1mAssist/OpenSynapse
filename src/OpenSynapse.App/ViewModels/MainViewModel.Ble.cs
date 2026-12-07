@@ -111,6 +111,7 @@ public sealed partial class MainViewModel
             Macros.TryApplyMacroBindingAsync,
             Macros.TryClearMacroTriggerAsync,
             () => SystemMacroCatalog.Bindings(GetActiveProfile().SystemMacros));
+        viewModel.ProfileOperationGate = _deviceOperationGate;
         SelectedBle = viewModel;
         await viewModel.LoadAsync(cancellationToken);
         if (Volatile.Read(ref _disposed) == 0 && version == _bleSelectionVersion && !viewModel.IsDisposed &&

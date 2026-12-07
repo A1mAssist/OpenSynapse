@@ -41,19 +41,51 @@ public sealed partial class DevicesPage
         }
         card.Child = group;
         card.DataContext = fixture.Vm;
-        SettingAutoApply.Attach(group, new SettingApplyQueue(), () => fixture.Vm.KeyboardAutoApplyContext,
+        SettingAutoApply.Attach(dpiGroup, page._mouseApplyQueue, () => fixture.Vm.KeyboardAutoApplyContext,
+            () => fixture.Vm.PrepareDpiAutoApply(default));
+        page._hidDpiStagesApply = SettingAutoApply.Attach(group, page._mouseApplyQueue, () => fixture.Vm.KeyboardAutoApplyContext,
             () => fixture.Vm.PrepareDpiStagesAutoApply(default));
+        var bleFixture = new RazerBleDeviceViewModel.DpiStagesQaFixture();
+        await bleFixture.OpenAsync();
+        var bleCard = page.BlePanel.Children.OfType<Border>()
+            .Single(border => ReferenceEquals(border.Child, page.BleDpiStagesAutoApply));
+        page.BlePanel.Children.Remove(bleCard);
+        var bleGroup = new StackPanel { Spacing = page.BleDpiStagesAutoApply.Spacing };
+        foreach (var child in page.BleDpiStagesAutoApply.Children.ToArray()[..^1])
+        {
+            page.BleDpiStagesAutoApply.Children.Remove(child);
+            bleGroup.Children.Add(child);
+        }
+        bleCard.Child = bleGroup;
+        bleCard.DataContext = bleFixture.Vm;
+        bleCard.Visibility = Visibility.Collapsed;
+        page._bleDpiStagesApply = SettingAutoApply.Attach(bleGroup, page._mouseApplyQueue, () => bleFixture.Vm,
+            () => bleFixture.Vm.PrepareDpiStagesAutoApply(default));
+        var showBle = false;
         var root = new StackPanel { Padding = new Thickness(24), Spacing = 16 };
-        root.Children.Add(new TextBlock { Text = "Razer Viper V2 Pro · DPI", FontSize = 24 });
+        var title = new TextBlock { Text = "HID · Razer Viper V2 Pro · DPI", FontSize = 24 };
+        root.Children.Add(title);
         root.Children.Add(dpiCard);
         root.Children.Add(card);
+        root.Children.Add(bleCard);
         var status = new TextBlock { Text = "READY", TextWrapping = TextWrapping.Wrap };
         AutomationProperties.SetAutomationId(status, "QaDpiResult");
         root.Children.Add(status);
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        root.Children.Add(buttons);
-        Button("QaDpiRead", "检查当前状态", () =>
+        var buttonRows = new StackPanel { Spacing = 8 };
+        root.Children.Add(buttonRows);
+        StackPanel? buttons = null;
+        Button("QaDpiRead", "检查当前状态", async () =>
         {
+            await page._mouseApplyQueue.WhenIdle;
+            if (showBle)
+            {
+                Check(bleFixture.Vm.DpiStages.Count == bleFixture.Transport.Stages.Stages.Count &&
+                    bleFixture.Vm.ActiveDpiStage == bleFixture.Transport.Stages.ActiveStage &&
+                    bleFixture.Vm.DpiX == bleFixture.Transport.X && bleFixture.Vm.DpiY == bleFixture.Transport.Y,
+                    "BLE UI/device state");
+                status.Text = $"STATE BLE stages={bleFixture.Vm.DpiStages.Count} active={bleFixture.Vm.ActiveDpiStage} dpi={bleFixture.Transport.X}x{bleFixture.Transport.Y} writes={bleFixture.Transport.Writes}";
+                return;
+            }
             Check(fixture.Vm.DpiStages.Count == fixture.Transport.Stages.Stages.Count, "UI/device stage count");
             var liveInputs = DpiQaDescendants(dpiGroup).OfType<NumberBox>().ToArray();
             Check(dpiCard.Visibility == Visibility.Visible && liveInputs.Length == 2 &&
@@ -74,11 +106,17 @@ public sealed partial class DevicesPage
                         inputs[index].Value == (index % 2 == 0 ? row.X : row.Y), "rendered DPI input must match its row");
                 }
             }
-            status.Text = $"STATE stages={fixture.Vm.DpiStages.Count} dpi={fixture.Transport.X}x{fixture.Transport.Y} writes={fixture.Transport.Writes}";
-            return Task.CompletedTask;
+            status.Text = $"STATE HID stages={fixture.Vm.DpiStages.Count} active={fixture.Vm.ActiveDpiStage} dpi={fixture.Transport.X}x{fixture.Transport.Y} writes={fixture.Transport.Writes}";
         });
         Button("QaDpiReopen", "重新打开", async () =>
         {
+            if (showBle)
+            {
+                await bleFixture.OpenAsync();
+                bleCard.DataContext = bleFixture.Vm;
+                status.Text = "REOPENED BLE";
+                return;
+            }
             await fixture.ReloadAsync();
             dpiCard.DataContext = fixture.Vm;
             card.DataContext = fixture.Vm;
@@ -94,6 +132,16 @@ public sealed partial class DevicesPage
         });
         Button("QaDpiRescan", "模拟需要重新检测", async () =>
         {
+            if (showBle)
+            {
+                bleFixture.FailSave = bleFixture.FailRollback = true;
+                bleFixture.Vm.DpiStages[0].X += 100;
+                Check(await bleFixture.Vm.PrepareDpiStagesAutoApply(default)!() is not null &&
+                    bleFixture.Vm.DpiRequiresRescan && !bleFixture.Vm.CanToggleDpiStages, "BLE failed rollback disables writes");
+                bleFixture.FailSave = bleFixture.FailRollback = false;
+                status.Text = "RESCAN REQUIRED BLE";
+                return;
+            }
             fixture.FailSave = fixture.FailRollback = true;
             fixture.Vm.DpiStages[0].X += 100;
             Check(await fixture.Vm.PrepareDpiStagesAutoApply(default)!() is not null && fixture.Vm.RequiresRescan &&
@@ -104,14 +152,33 @@ public sealed partial class DevicesPage
         Button("QaDpiRegression", "运行回归", async () =>
         {
             status.Text = "RUNNING";
-            foreach (var pid in new ushort[] { 0x00A5, 0x00A6, 0x00D7 }) await VerifyDpiStagesAsync(pid);
-            status.Text = "PASS 00A5 / 00A6 / 00D7: enable, disable, persistence, profile isolation, rollback, retry";
+            foreach (var pid in new ushort[] { 0x00A5, 0x00A6, 0x00D7 })
+            {
+                await VerifyDpiStageEditsAsync(pid);
+                await VerifyDpiStagesAsync(pid);
+            }
+            await RazerBleDeviceViewModel.VerifyDpiStageEditsAsync();
+            status.Text = "PASS HID 00A5 / 00A6 / 00D7 + BLE: add/remove, active DPI, metadata, memory, isolation, rollback, retry";
+        });
+        Button("QaDpiTransport", "切换 HID / BLE", async () =>
+        {
+            await page._mouseApplyQueue.WhenIdle;
+            showBle = !showBle;
+            dpiCard.Visibility = card.Visibility = showBle ? Visibility.Collapsed : Visibility.Visible;
+            bleCard.Visibility = showBle ? Visibility.Visible : Visibility.Collapsed;
+            title.Text = showBle ? "BLE · Protocol 30 · DPI" : "HID · Razer Viper V2 Pro · DPI";
+            status.Text = showBle ? "READY BLE" : "READY HID";
         });
         Localized.RefreshTree(root);
         return root;
 
         void Button(string id, string text, Func<Task> action)
         {
+            if (buttons is null || buttons.Children.Count == 3)
+            {
+                buttons = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
+                buttonRows.Children.Add(buttons);
+            }
             var button = new Button { Content = text, Style = (Style)Application.Current.Resources["SecondaryButtonStyle"] };
             AutomationProperties.SetAutomationId(button, id);
             button.Click += async (_, _) =>
@@ -122,6 +189,51 @@ public sealed partial class DevicesPage
                 finally { button.IsEnabled = true; }
             };
             buttons.Children.Add(button);
+        }
+    }
+
+    private static async Task VerifyDpiStageEditsAsync(ushort pid)
+    {
+        var fixture = new DpiStagesQaFixture(pid);
+        await fixture.OpenAsync();
+        while (fixture.Vm.DpiStages.Count < 5)
+        {
+            Check(fixture.Vm.AddDpiStage(), "add stage");
+            await ApplyAsync();
+            Check(fixture.Transport.X == 400 && fixture.Vm.ActiveDpiStage == 1, "adding must keep active DPI");
+        }
+        Check(!fixture.Vm.CanAddDpiStage && !fixture.Vm.AddDpiStage(), "sixth stage rejected");
+        for (var index = 0; index < 5; index++)
+        {
+            fixture.Vm.DpiStages[index].X = (index + 1) * 400;
+            fixture.Vm.DpiStages[index].Y = (index + 1) * 400 + 50;
+        }
+        fixture.Vm.ActiveDpiStage = 3;
+        await ApplyAsync();
+        Check(fixture.Vm.RemoveDpiStage(fixture.Vm.DpiStages[0]), "remove preceding stage");
+        await ApplyAsync();
+        Check(fixture.Vm.ActiveDpiStage == 2 && fixture.Transport.X == 1200, "removing an earlier stage keeps sensitivity");
+        Check(fixture.Vm.RemoveDpiStage(fixture.Vm.DpiStages[^1]), "remove later stage");
+        await ApplyAsync();
+        Check(fixture.Vm.ActiveDpiStage == 2 && fixture.Transport.X == 1200, "removing a later stage keeps sensitivity");
+        Check(fixture.Vm.RemoveDpiStage(fixture.Vm.DpiStages[1]), "remove active stage");
+        await ApplyAsync();
+        Check(fixture.Vm.ActiveDpiStage == 1 && fixture.Transport.X == 800, "active deletion chooses previous");
+        Check(fixture.Vm.RemoveDpiStage(fixture.Vm.DpiStages[0]), "remove first active stage");
+        await ApplyAsync();
+        Check(fixture.Vm.ActiveDpiStage == 1 && fixture.Transport.X == 1600 &&
+            !fixture.Vm.CanRemoveDpiStage && !fixture.Vm.RemoveDpiStage(fixture.Vm.DpiStages[0]),
+            "first active deletion chooses next and last stage cannot be deleted");
+        await fixture.Vm.DisposeAsync();
+
+        async Task ApplyAsync()
+        {
+            Check(await fixture.Vm.PrepareDpiStagesAutoApply(default)!() is null, "edit stage apply");
+            Check(fixture.Saved.ActiveStage == fixture.Transport.Stages.ActiveStage &&
+                fixture.Saved.Stages.Select(stage => (stage.Number, stage.X, stage.Y, stage.Z))
+                .SequenceEqual(fixture.Transport.Stages.Stages.Select(stage => (stage.Number, stage.X, stage.Y, stage.Z))) &&
+                fixture.Saved.Stages.Select(stage => (int)stage.Number).SequenceEqual(Enumerable.Range(1, fixture.Saved.Stages.Count)) &&
+                fixture.Saved.Stages.All(stage => stage.Z == 71), "saved indices and metadata");
         }
     }
 
@@ -272,7 +384,7 @@ public sealed partial class DevicesPage
 
     private sealed class DpiStagesQaTransport : IRazerFeatureTransport
     {
-        internal RazerHidDpiStages Stages = new(1, [new(1, 400, 400)]);
+        internal RazerHidDpiStages Stages = new(1, [new(1, 400, 400, 71)]);
         internal int X = 400, Y = 400, Writes;
         internal string? FailNext;
         public Task<byte[]> QueryAsync(string devicePath, byte transactionId, byte dataSize, byte commandClass,

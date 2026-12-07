@@ -55,12 +55,35 @@ public sealed class RazerBleDpiStageRowViewModel(byte index, int x, int y, int z
 {
     private double _x = x;
     private double _y = y;
+    private bool _canRemove;
+    private bool _isActive;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public byte Index { get; } = index;
-    public string Label => $"Stage {Index}";
+    public string Label => AppStrings.FormatText("RazerHidDpiStageLabel", Index);
+    public string RemoveLabel => AppStrings.FormatText("RazerHidDpiStageRemoveLabel", Index);
+    public string RemoveAutomationId => $"BleDpiStageRemove{Index}";
+    public string SelectAutomationId => $"BleDpiStageSelect{Index}";
+    public bool CanRemove => _canRemove;
+    public bool IsActive => _isActive;
     public int Z { get; } = z;
+
+    internal void SetState(bool active, bool canRemove)
+    {
+        if (_isActive != active)
+        {
+            _isActive = active;
+            PropertyChanged?.Invoke(this, new(nameof(IsActive)));
+        }
+        if (_canRemove != canRemove)
+        {
+            _canRemove = canRemove;
+            PropertyChanged?.Invoke(this, new(nameof(CanRemove)));
+        }
+    }
+
+    internal void RefreshLocalization() => PropertyChanged?.Invoke(this, new(string.Empty));
 
     public double X
     {
@@ -192,7 +215,7 @@ public sealed partial class RazerBleDeviceViewModel : INotifyPropertyChanged, IA
     public string Identity => AppStrings.Text("BleIdentity");
     public string DeviceId => _device.Id;
     public string ProfileDeviceKey => $"ble:{_device.Id}";
-    public bool CanEdit => !IsBusy && (IsLayla || !IsDisposed && _service is not null);
+    public bool CanEdit => !IsBusy && !DpiRequiresRescan && !IsFirmwareMaintained && (IsLayla || !IsDisposed && _service is not null);
 
     public string FirmwareText => _firmware ?? "—";
     public string SerialText => string.IsNullOrWhiteSpace(_serial) ? "—" : _serial;
@@ -254,6 +277,7 @@ public sealed partial class RazerBleDeviceViewModel : INotifyPropertyChanged, IA
             if (SetField(ref _activeDpiStage, Math.Clamp(value, 1, Math.Max(1, DpiStages.Count))))
             {
                 OnPropertyChanged(nameof(ActiveDpiStageValue));
+                NotifyDpiStageModeChanged();
             }
         }
     }
@@ -513,7 +537,11 @@ public sealed partial class RazerBleDeviceViewModel : INotifyPropertyChanged, IA
         get => _isBusy;
         private set
         {
-            if (SetField(ref _isBusy, value)) OnPropertyChanged(nameof(CanEdit));
+            if (SetField(ref _isBusy, value))
+            {
+                OnPropertyChanged(nameof(CanEdit));
+                NotifyDpiStageModeChanged();
+            }
         }
     }
 
@@ -534,7 +562,12 @@ public sealed partial class RazerBleDeviceViewModel : INotifyPropertyChanged, IA
         private set => SetField(ref _operationStatusText, value);
     }
 
-    public void RefreshLocalization() => OnPropertyChanged(string.Empty);
+    public void RefreshLocalization()
+    {
+        _firmwareInfo?.RefreshLocalization();
+        foreach (var row in DpiStages) row.RefreshLocalization();
+        OnPropertyChanged(string.Empty);
+    }
 
     /// <summary>The raw percentage behind <see cref="BatteryText"/>.</summary>
     public int? BatteryPercent => _batteryPercent;

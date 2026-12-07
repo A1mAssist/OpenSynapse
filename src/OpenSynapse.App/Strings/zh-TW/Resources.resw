@@ -1439,17 +1439,20 @@
     <value>裝置未報告任何對映按鍵</value>
     <comment>设备未报告任何映射按键</comment>
   </data>
+  <data name="RazerMappingTklInputCountHint.Text" xml:space="preserve">
+    <value>此型號共有 87 個實體按鍵/按鈕；Fn 保留原廠功能，其餘 86 個可編輯輸入包含頂部按鈕和旋鈕按壓。</value>
+  </data>
   <data name="RazerHidMappingReadCount" xml:space="preserve">
-    <value>已讀取 {0} 個按鍵</value>
-    <comment>已读取 {0} 个按键</comment>
+    <value>已讀取 {0} 個可編輯輸入</value>
+    <comment>已讀取 {0} 個可編輯輸入</comment>
   </data>
   <data name="RazerHidMappingReadCountWithMacros" xml:space="preserve">
-    <value>已讀取 {0} 個按鍵 · {1} 個宏</value>
-    <comment>已读取 {0} 个按键 · {1} 个宏</comment>
+    <value>已讀取 {0} 個可編輯輸入 · {1} 個巨集</value>
+    <comment>已讀取 {0} 個可編輯輸入 · {1} 個巨集</comment>
   </data>
   <data name="RazerHidMappingReadCountPartial" xml:space="preserve">
-    <value>已讀取 {0}/{1} 個按鍵，{2} 個讀取失敗</value>
-    <comment>已读取 {0}/{1} 个按键，{2} 个读取失败</comment>
+    <value>已讀取 {0}/{1} 個可編輯輸入，{2} 個讀取失敗</value>
+    <comment>已讀取 {0}/{1} 個可編輯輸入，{2} 個讀取失敗</comment>
   </data>
   <data name="RazerHidMappingMacroName" xml:space="preserve">
     <value>宏 {0}</value>
@@ -2472,8 +2475,8 @@
   <data name="FirmwareEcLabel" xml:space="preserve"><value>EC</value></data>
   <data name="FirmwareMcuLabel" xml:space="preserve"><value>MCU</value></data>
   <data name="FirmwareVbiosLabel" xml:space="preserve"><value>vBIOS</value></data>
-  <data name="FirmwareUpdateChecking" xml:space="preserve"><value>正在檢查 Razer 官方支援頁…</value></data>
-  <data name="FirmwareUpdateCurrent" xml:space="preserve"><value>已是最新版本。</value></data>
+  <data name="FirmwareUpdateChecking" xml:space="preserve"><value>正在查詢官方韌體清單與支援資料…</value></data>
+  <data name="FirmwareUpdateCurrent" xml:space="preserve"><value>目前版本不低於官方資料中的已發行版本。</value></data>
   <data name="FirmwareUpdateAvailable" xml:space="preserve"><value>有可用更新：{0}。</value></data>
   <data name="FirmwareUpdateFailed" xml:space="preserve"><value>檢查失敗：{0}</value></data>
   <data name="FirmwareUpdateSupportPageUnavailable" xml:space="preserve"><value>Razer 官方支援頁沒有這款裝置的自動更新入口，請手動前往 mysupport.razer.com 檢查韌體更新。</value></data>
@@ -2486,7 +2489,7 @@
   <data name="FirmwareUpdateCancelled" xml:space="preserve"><value>已取消。</value></data>
   <data name="FirmwareSupportPageButton" xml:space="preserve"><value>開啟官方支援頁</value></data>
   <data name="FirmwareInstallConfirmTitle" xml:space="preserve"><value>安裝韌體更新？</value></data>
-  <data name="FirmwareInstallConfirmBody" xml:space="preserve"><value>將下載並執行 Razer 官方更新程式。更新期間請保持裝置連線，裝置可能會短暫中斷。</value></data>
+  <data name="FirmwareInstallConfirmBody" xml:space="preserve"><value>將下載 Razer 官方更新程式，驗證簽章後再啟動。請依工具要求保持裝置連線，在官方視窗查看升級進度；工具結束後，返回 OpenSynapse 結束維護並檢查裝置版本。</value></data>
   <data name="ApBleWearingOn" xml:space="preserve"><value>配戴中</value></data>
   <data name="ApBleWearingOff" xml:space="preserve"><value>未配戴</value></data>
   <data name="BladeFnKeyLabel" xml:space="preserve"><value>Fn 行行為</value></data>
@@ -5767,4 +5770,41 @@
   <data name="PerformanceOverlayBackgroundTransparency" xml:space="preserve"><value>背景透明度</value></data>
   <data name="PerformanceOverlayBackgroundTransparencyPercent" xml:space="preserve"><value>背景透明度：{0}%</value></data>
   <data name="PerformanceOverlayResize" xml:space="preserve"><value>拖動右下角調整大小；方向鍵微調</value></data>
+  <data name="RazerHidDpiStageAdd.Content" xml:space="preserve"><value>新增檔位</value></data>
+  <data name="RazerHidDpiStageRemoveLabel" xml:space="preserve"><value>刪除檔位 {0}</value></data>
+  <data name="PeripheralFirmwareUnknown" xml:space="preserve"><value>未知</value></data>
+  <data name="PeripheralFirmwareCheckedAt" xml:space="preserve"><value>上次成功檢查：{0}</value></data>
+  <data name="PeripheralFirmwareCached" xml:space="preserve"><value>正在顯示上次成功檢查的快取資料。本次線上檢查失敗，下方時間為快取的檢查時間。</value></data>
+  <data name="PeripheralFirmwareNoPackage" xml:space="preserve"><value>已取得版本資訊，但官方資料未提供可執行更新程式，暫時無法下載升級。</value></data>
+  <data name="PeripheralFirmwareDraining" xml:space="preserve"><value>正在等待目前裝置的操作結束，隨後啟動官方更新程式…</value></data>
+  <data name="PeripheralFirmwareStarted" xml:space="preserve"><value>官方更新程式已啟動，目前裝置的一般控制已暫停。請在官方視窗查看寫入進度；工具結束後，返回這裡結束維護並重新偵測。</value></data>
+  <data name="PeripheralFirmwareDetecting" xml:space="preserve"><value>正在重新偵測裝置並讀取韌體版本…</value></data>
+  <data name="PeripheralFirmwareComplete" xml:space="preserve"><value>升級完成：從裝置讀回的版本已達到或高於目標版本。</value></data>
+  <data name="PeripheralFirmwareUnchanged" xml:space="preserve"><value>裝置韌體版本未變更。請檢查官方更新程式的結果後再重試。</value></data>
+  <data name="PeripheralFirmwareTargetNotReached" xml:space="preserve"><value>裝置韌體版本仍低於目標版本。請檢查官方更新程式的結果。</value></data>
+  <data name="PeripheralFirmwareDisconnected" xml:space="preserve"><value>未讀到裝置韌體版本。請確認裝置已重新連線，然後再次偵測。</value></data>
+  <data name="PeripheralFirmwareCannotCompare" xml:space="preserve"><value>無法比較目前版本與目標版本，請核對裝置及元件資訊。</value></data>
+  <data name="PeripheralFirmwareFailed" xml:space="preserve"><value>操作失敗，請查看錯誤並重試。</value></data>
+  <data name="PeripheralFirmwareCachedStatus" xml:space="preserve"><value>正在顯示快取韌體資料，本次線上檢查失敗。</value></data>
+  <data name="PeripheralFirmwareAvailable" xml:space="preserve"><value>有更新的韌體版本可用。</value></data>
+  <data name="PeripheralFirmwareNoMetadata" xml:space="preserve"><value>未取得此型號的官方韌體資料，可稍後重試。</value></data>
+  <data name="PeripheralFirmwareNotChecked" xml:space="preserve"><value>尚未檢查韌體資料。</value></data>
+  <data name="PeripheralFirmwareTitle.Text" xml:space="preserve"><value>周邊裝置韌體</value></data>
+  <data name="PeripheralFirmwareCurrent.Text" xml:space="preserve"><value>目前版本</value></data>
+  <data name="PeripheralFirmwareTarget.Text" xml:space="preserve"><value>目標版本</value></data>
+  <data name="PeripheralFirmwareDate.Text" xml:space="preserve"><value>發行日期</value></data>
+  <data name="PeripheralFirmwareSize.Text" xml:space="preserve"><value>下載大小</value></data>
+  <data name="PeripheralFirmwareNotes.Text" xml:space="preserve"><value>更新說明</value></data>
+  <data name="PeripheralFirmwareRequirements.Text" xml:space="preserve"><value>連線需求</value></data>
+  <data name="PeripheralFirmwareSteps.Text" xml:space="preserve"><value>升級步驟</value></data>
+  <data name="PeripheralFirmwareSource.Text" xml:space="preserve"><value>官方來源</value></data>
+  <data name="PeripheralFirmwareDownload.Content" xml:space="preserve"><value>下載並升級</value></data>
+  <data name="PeripheralFirmwareCancel.Content" xml:space="preserve"><value>取消下載</value></data>
+  <data name="PeripheralFirmwareDetect.Content" xml:space="preserve"><value>結束維護 / 重新偵測</value></data>
+  <data name="PeripheralFirmwareConfirmTarget" xml:space="preserve"><value>裝置：{0} · 目標韌體：{1}</value></data>
+  <data name="PeripheralFirmwareEndTitle" xml:space="preserve"><value>官方更新程式已結束嗎？</value></data>
+  <data name="PeripheralFirmwareEndBody" xml:space="preserve"><value>請確認官方工具已結束，且不再更新此裝置。OpenSynapse 將結束維護、恢復裝置的一般存取，並重新讀取韌體版本。</value></data>
+  <data name="PeripheralFirmwareEndConfirm" xml:space="preserve"><value>工具已結束，重新偵測</value></data>
+  <data name="Help_getting_started_first_launch_Note1" xml:space="preserve"><value>本機設定和記錄位於 %LOCALAPPDATA%\A1mAssist\OpenSynapse。應用程式更新與裝置韌體更新分別處理。支援的周邊裝置可在軟體內檢查並下載韌體，寫入由官方更新程式執行。目前不提供 Razer 帳號登入或雲端同步。</value></data>
+  <data name="Help_devices_overview_Faq3A" xml:space="preserve"><value>裝置的韌體面板會顯示可用的官方版本、更新說明和升級步驟。OpenSynapse 下載並驗證官方更新程式，再啟動它執行升級；工具結束後，請結束維護並重新偵測裝置版本。Blade BIOS／EC 使用獨立流程，設定頁的應用程式更新針對 OpenSynapse 本身。</value></data>
 </root>

@@ -44,11 +44,14 @@ public sealed partial class ProfilesWorkspace
             if (!document.Profiles.TryGetValue(BrowsedProfileName, out var profile)) return [];
             var general = new ProfileDefinition { Global = profile.Global, PluggedIn = profile.PluggedIn,
                 LowPowerAdapter = profile.LowPowerAdapter, OnBattery = profile.OnBattery };
-            var groups = ProfileSummaryBuilder.Build(document, general).Select(group => new ProfileDetailGroup(
+            var groups = ProfileSummaryBuilder.Build(document, general, includeLaptopSettings: !_liteMode).Select(group => new ProfileDetailGroup(
                 AppStrings.Text(group.TitleKey), group.Items.Select(DescribeSetting).ToArray())).ToList();
             foreach (var (key, settings) in profile.Devices)
             {
                 var device = new ProfileDefinition { Devices = new(StringComparer.OrdinalIgnoreCase) { [key] = settings } };
+                var items = ProfileSummaryBuilder.Build(document, device, includeLaptopSettings: !_liteMode)
+                    .SelectMany(group => group.Items).Select(DescribeSetting).ToArray();
+                if (items.Length == 0) continue;
                 var name = key;
                 var parts = key.Split(':', 3);
                 if (parts.Length >= 2 && ushort.TryParse(parts[0], System.Globalization.NumberStyles.HexNumber, null, out var vid) &&
@@ -56,8 +59,7 @@ public sealed partial class ProfilesWorkspace
                     name = OpenSynapse.Windows.Devices.RazerHidDeviceCatalog.BuiltIn.Find(vid, pid)?.DisplayName
                         ?? (vid == 0x1532 ? OpenSynapse.Windows.Devices.RazerHeadsetAudioService.Products.GetValueOrDefault(pid) : null)
                         ?? key;
-                groups.Add(new ProfileDetailGroup(name, ProfileSummaryBuilder.Build(document, device)
-                    .SelectMany(group => group.Items).Select(DescribeSetting).ToArray()));
+                groups.Add(new ProfileDetailGroup(name, items));
             }
             var macros = profile.Macros.Where(macro => macro.AllTriggers.Any()).Select(macro => macro.Name).ToArray();
             if (macros.Length > 0) groups.Add(new ProfileDetailGroup(AppStrings.Text("ProfileMacrosGroup"), macros));

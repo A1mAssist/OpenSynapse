@@ -33,6 +33,7 @@ public sealed partial class RazerBleDeviceViewModel
             if (layla.State is { } state)
             {
                 _firmware = state.Firmware; _serial = state.Serial; _batteryPercent = state.BatteryPercent;
+                _firmwareInfo?.RefreshCurrentVersion(_firmware);
             }
             ErrorText = layla.ErrorText;
             OnPropertyChanged(string.Empty);

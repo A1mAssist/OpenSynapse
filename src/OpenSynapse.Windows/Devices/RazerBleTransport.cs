@@ -46,9 +46,13 @@ public static class RazerBleDiscovery
     public static async Task<IReadOnlyList<RazerBleDevice>> FindAsync(CancellationToken cancellationToken = default)
     {
         var selector = GattDeviceService.GetDeviceSelectorFromUuid(RazerBleProtocol30.ServiceUuid);
-        var found = await DeviceInformation.FindAllAsync(selector).AsTask(cancellationToken).ConfigureAwait(false);
+        var found = await DeviceInformation.FindAllAsync(selector, new[] { "System.Devices.ContainerId" })
+            .AsTask(cancellationToken).ConfigureAwait(false);
         var mice = found
-            .Select(item => new RazerBleDevice(item.Id, item.Name, RazerBleDevice.ParseProductId(item.Id)))
+            .Select(item => new RazerBleDevice(item.Id, item.Name, RazerBleDevice.ParseProductId(item.Id))
+            {
+                ContainerId = item.Properties.TryGetValue("System.Devices.ContainerId", out var id) ? id?.ToString() : null,
+            })
             // AP-BLE audio shares the 52401523 service but speaks a different frame;
             // leaving it here would open a protocol-30 session against a headset.
             .Where(device => RazerHeadsetChannelCatalog.Resolve(device.ProductId)
@@ -58,11 +62,15 @@ public static class RazerBleDiscovery
         var pods = await DeviceInformation.FindAllAsync(
             GattDeviceService.GetDeviceSelectorFromUuid(RazerLaylaProtocol.ServiceUuid),
             new[] { "System.Devices.ContainerId" }).AsTask(cancellationToken).ConfigureAwait(false);
-        return mice.Concat(pods.Where(item => RazerBleDevice.ParseProductId(item.Id) == RazerLaylaProtocol.ProductId)
+        var devices = mice.Concat(pods.Where(item => RazerBleDevice.ParseProductId(item.Id) == RazerLaylaProtocol.ProductId)
             .Select(item => new RazerBleDevice(item.Id, item.Name, RazerLaylaProtocol.ProductId)
             {
                 ContainerId = item.Properties.TryGetValue("System.Devices.ContainerId", out var id) ? id?.ToString() : null,
             })).ToArray();
+        foreach (var device in devices)
+            if (Guid.TryParse(device.ContainerId, out var container) && container != Guid.Empty)
+                RazerPeripheralFirmwareMaintenance.RegisterEndpoint(device.ProductId, device.Id, $"container:{container:D}");
+        return devices;
     }
 }
 

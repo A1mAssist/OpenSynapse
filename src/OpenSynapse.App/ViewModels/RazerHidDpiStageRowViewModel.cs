@@ -11,6 +11,7 @@ public sealed class RazerHidDpiStageRowViewModel : INotifyPropertyChanged
     private int _y;
     private bool _isEditable;
     private bool _isActive;
+    private bool _canRemove;
 
     public RazerHidDpiStageRowViewModel(byte number, int x, int y, bool isEditable)
         : this(number, x, y, 0, isEditable)
@@ -32,7 +33,11 @@ public sealed class RazerHidDpiStageRowViewModel : INotifyPropertyChanged
     public int Z { get; }
     public bool IsEditable => _isEditable;
     public bool IsActive => _isActive;
+    public bool CanRemove => _canRemove;
     public string Label => AppStrings.FormatText("RazerHidDpiStageLabel", Number);
+    public string RemoveLabel => AppStrings.FormatText("RazerHidDpiStageRemoveLabel", Number);
+    public string RemoveAutomationId => $"HidDpiStageRemove{Number}";
+    public string SelectAutomationId => $"HidDpiStageSelect{Number}";
     // Synapse marks stages 1..5 red, green, blue, cyan and yellow.
     public SolidColorBrush StageBrush { get; }
     public int X { get => _x; set => SetField(ref _x, value); }
@@ -52,6 +57,13 @@ public sealed class RazerHidDpiStageRowViewModel : INotifyPropertyChanged
         if (_isActive == value) return;
         _isActive = value;
         PropertyChanged?.Invoke(this, new(nameof(IsActive)));
+    }
+
+    public void SetRemovable(bool value)
+    {
+        if (_canRemove == value) return;
+        _canRemove = value;
+        PropertyChanged?.Invoke(this, new(nameof(CanRemove)));
     }
 
     private void SetField(ref int field, int value, [CallerMemberName] string? name = null)

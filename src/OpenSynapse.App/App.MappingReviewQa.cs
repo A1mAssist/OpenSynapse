@@ -49,7 +49,7 @@ public partial class App
         var naga = RazerNagaSideButtons.TryGetMappingButtonIds(productId, out var nagaIds);
         var softwareNaga = RazerNagaSideButtonResolver.SupportsDeviceScopedKeyboardInput(productId);
         var ids = naga ? nagaIds : RazerKeyboardExtraKeyCatalog.ExtraButtonIds(productId);
-        var transport = new MappingReviewQaTransport(softwareNaga ? nagaIds : naga || productId == 0x02A7 ? [] : new byte[] { 4, 5 });
+        var transport = new MappingReviewQaTransport(softwareNaga ? nagaIds : naga || productId is 0x02A7 or 0x02BA ? [] : new byte[] { 4, 5 });
         IRazerMappingActionCatalog catalog = naga ? new RazerNagaMappingActionCatalog(productId)
             : new RazerKeyboardMappingActionCatalog(productId);
         var legacyTrigger = naga ? RazerNagaSideButtonResolver.ResolveFirmware(productId, 0x40) : null;
@@ -332,6 +332,59 @@ public partial class App
             mapping.SelectedRow = mapping.Rows.Single(row => row.ButtonId == second.ButtonId);
             status.Text = "PASS macro edit, selection, removal, onboard readback and layer isolation";
         });
+        if (productId == 0x02BA)
+        {
+            async Task VerifyBracketColors(bool highlight)
+            {
+                await ReadLayer(0);
+                for (var attempt = 0; mapping.KeyboardLayout is null && attempt < 100; attempt++)
+                    await Task.Delay(50);
+                var layout = mapping.KeyboardLayout ?? throw new InvalidOperationException("Keyboard art did not load.");
+                var canvas = (Canvas)mappingView.FindName("KeyboardCanvas");
+                Microsoft.UI.Xaml.Shapes.Path Key(string name) => canvas.Children
+                    .OfType<Microsoft.UI.Xaml.Shapes.Path>().Single(path => Equals(path.Tag, name));
+                static byte Alpha(Microsoft.UI.Xaml.Shapes.Path path) => ((SolidColorBrush)path.Fill).Color.A;
+                static void Require(bool condition, string message)
+                {
+                    if (!condition) throw new InvalidOperationException(message);
+                }
+                var first = mapping.Rows.Single(row => row.ButtonId == layout.ButtonIdsByKeyName["StartSquareBracket"]);
+                var second = mapping.Rows.Single(row => row.ButtonId == layout.ButtonIdsByKeyName["EndSquareBracket"]);
+                var left = Key("StartSquareBracket");
+                var right = Key("EndSquareBracket");
+                mapping.SelectedRow = null;
+                Require(Alpha(left) == 0 && Alpha(right) == 0, "Unassigned brackets are tinted.");
+                Require(!canvas.Children.OfType<Microsoft.UI.Xaml.Shapes.Path>().Any(path =>
+                    path.Fill is SolidColorBrush { Color: { A: > 0, R: 255, G: 0, B: 255 } }),
+                    "A factory magenta fill remains on the mapping diagram.");
+                Require(left.IsHitTestVisible && right.IsHitTestVisible &&
+                    layout.Visual.Paths.Any(path => path.Role == OpenSynapse.Core.Lighting.StudioSvgRole.Lettering),
+                    "Bracket interaction or keyboard lettering is missing.");
+                if (highlight)
+                {
+                    first.GroupIndex = (int)RazerHidMappingGroup.Macro;
+                    first.OptionIndex = 0;
+                    Require(Alpha(left) > 0 && Alpha(right) == 0, "Bracket macro marker is missing.");
+                    var macroAlpha = Alpha(left);
+                    mapping.SelectedRow = second;
+                    Require(Alpha(left) == macroAlpha && Alpha(right) > macroAlpha &&
+                        right.StrokeThickness > left.StrokeThickness, "Bracket selection lost the macro marker.");
+                    mapping.SelectedRow = null;
+                    first.GroupIndex = (int)RazerHidMappingGroup.KeyboardKey;
+                    Require(Alpha(left) == 0 && Alpha(right) == 0, "Removing a bracket macro left its marker.");
+                    first.GroupIndex = (int)RazerHidMappingGroup.Macro;
+                    first.OptionIndex = 0;
+                    mapping.SelectedRow = second;
+                }
+                Require(transport.Writes == 0, "Rendering checks wrote a mapping.");
+                scroll.ChangeView(null, 0, null, disableAnimation: true);
+                status.Text = highlight
+                    ? "PASS bracket macro, selection, removal; lettering retained; no factory magenta"
+                    : "PASS brackets neutral; both keys interactive; lettering retained; no factory magenta";
+            }
+            Add("QaMappingBracketNeutral", "Show neutral brackets", () => VerifyBracketColors(false));
+            Add("QaMappingBracketColors", "Verify bracket colors", () => VerifyBracketColors(true));
+        }
         Add("QaMappingVerify", "Verify mappings", async () =>
         {
             if (naga)
@@ -376,8 +429,26 @@ public partial class App
             var after = await transport.GetAssignmentAsync(target.ButtonId, 0);
             if (!after.Data.SequenceEqual(before.Data)) throw new InvalidOperationException("Rollback changed the assignment.");
             await ReadLayer(0);
+            if (productId == 0x02A7)
+            {
+                var writes = transport.Writes;
+                var snapshot = await mapping.ReadProfileSnapshotAsync([0, 1], CancellationToken.None);
+                foreach (byte mode in new byte[] { 0, 1 })
+                    if (snapshot.Count(item => (item.Mode ?? 0) == mode) != 86 ||
+                        !snapshot.Any(item => item.ButtonId == 0xD0 && (item.Mode ?? 0) == mode &&
+                            item.Extra?[RazerHuntsmanV3ProKeys.ProfileKeyIdMarker] == RazerHuntsmanV3ProKeys.ProfileFirmwareKeyIds))
+                        throw new InvalidOperationException("TKL snapshot lost a key, layer or firmware id marker.");
+                transport.Unreadable = 0xD0;
+                var rejected = false;
+                try { await mapping.ReadProfileSnapshotAsync([0, 1], CancellationToken.None); }
+                catch (NotSupportedException) { rejected = true; }
+                finally { transport.Unreadable = null; }
+                if (!rejected || transport.Writes != writes)
+                    throw new InvalidOperationException("An unreadable TKL key did not block the snapshot without writes.");
+            }
             status.Text = $"PASS {ids.Count} inputs; both layers and rollback" +
-                (naga ? "; legacy bindings, shared claims, final clear and supported host remaps" : string.Empty);
+                (naga ? "; legacy bindings, shared claims, final clear and supported host remaps" :
+                    productId == 0x02A7 ? "; 86-key snapshots preserve both layers and block unreadable input" : string.Empty);
         });
         Add("QaMappingDetails", "Show controls", () =>
         {

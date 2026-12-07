@@ -1,4 +1,6 @@
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using OpenSynapse.App.Controls;
 using OpenSynapse.App.ViewModels;
 
@@ -7,13 +9,15 @@ namespace OpenSynapse.App.Views;
 public sealed partial class DevicesPage : UserControl
 {
     private readonly SettingApplyQueue _mouseApplyQueue = new();
+    private SettingAutoApply _hidDpiStagesApply = null!;
+    private SettingAutoApply _bleDpiStagesApply = null!;
 
     private void InitializeMouseAutoApply()
     {
         AttachHid(HidChromaFrameRateAutoApply, device => device.PrepareChromaFrameRateAutoApply(Host?.LifetimeToken ?? default));
         AttachHid(HidPollingAutoApply, device => device.PreparePollingAutoApply(Lifetime));
         AttachHid(HidDpiAutoApply, device => device.PrepareDpiAutoApply(Lifetime));
-        AttachHid(HidDpiStagesAutoApply, device => device.PrepareDpiStagesAutoApply(Lifetime));
+        _hidDpiStagesApply = AttachHid(HidDpiStagesAutoApply, device => device.PrepareDpiStagesAutoApply(Lifetime));
         AttachHid(HidDynamicSensitivityAutoApply, device => device.PrepareDynamicSensitivityAutoApply(Lifetime));
         AttachHid(HidIdleAutoApply, device => device.PrepareIdleAutoApply(Lifetime));
         AttachHid(HidLowBatteryAutoApply, device => device.PrepareLowBatteryAutoApply(Lifetime));
@@ -26,19 +30,61 @@ public sealed partial class DevicesPage : UserControl
 
         AttachBle(BlePollingAutoApply, device => device.PreparePollingAutoApply(Lifetime));
         AttachBle(BleDpiAutoApply, device => device.PrepareDpiAutoApply(Lifetime));
-        AttachBle(BleDpiStagesAutoApply, device => device.PrepareDpiStagesAutoApply(Lifetime));
+        _bleDpiStagesApply = AttachBle(BleDpiStagesAutoApply, device => device.PrepareDpiStagesAutoApply(Lifetime));
         AttachBle(BlePowerAutoApply, device => device.PreparePowerAutoApply(Lifetime));
         AttachBle(BlePowerPlanAutoApply, device => device.PreparePowerPlanAutoApply(Lifetime));
         AttachBle(BleBatteryChemistryAutoApply, device => device.PrepareBatteryChemistryAutoApply(Lifetime));
     }
 
-    private void AttachHid(StackPanel group, Func<RazerHidDeviceViewModel, Func<Task<string?>>?> prepare) =>
+    private SettingAutoApply AttachHid(StackPanel group, Func<RazerHidDeviceViewModel, Func<Task<string?>>?> prepare) =>
         SettingAutoApply.Attach(group, _mouseApplyQueue, () => (group.DataContext as RazerHidDeviceViewModel)?.KeyboardAutoApplyContext,
             () => group.DataContext is RazerHidDeviceViewModel device ? prepare(device) : null);
 
-    private void AttachBle(StackPanel group, Func<RazerBleDeviceViewModel, Func<Task<string?>>?> prepare) =>
+    private SettingAutoApply AttachBle(StackPanel group, Func<RazerBleDeviceViewModel, Func<Task<string?>>?> prepare) =>
         SettingAutoApply.Attach(group, _mouseApplyQueue, () => group.DataContext as RazerBleDeviceViewModel,
             () => group.DataContext is RazerBleDeviceViewModel device ? prepare(device) : null);
+
+    private void RazerHidAddDpiStageClick(object sender, RoutedEventArgs e)
+    {
+        if (DpiDeviceContext<RazerHidDeviceViewModel>(sender)?.AddDpiStage() == true)
+            _hidDpiStagesApply.CommitEdit();
+    }
+
+    private void RazerHidRemoveDpiStageClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: RazerHidDpiStageRowViewModel row } &&
+            DpiDeviceContext<RazerHidDeviceViewModel>(sender)?.RemoveDpiStage(row) == true)
+            _hidDpiStagesApply.CommitEdit();
+    }
+
+    private void BleAddDpiStageClick(object sender, RoutedEventArgs e)
+    {
+        if (DpiDeviceContext<RazerBleDeviceViewModel>(sender)?.AddDpiStage() == true)
+            _bleDpiStagesApply.CommitEdit();
+    }
+
+    private void BleRemoveDpiStageClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: RazerBleDpiStageRowViewModel row } &&
+            DpiDeviceContext<RazerBleDeviceViewModel>(sender)?.RemoveDpiStage(row) == true)
+            _bleDpiStagesApply.CommitEdit();
+    }
+
+    private void BleSwitchDpiStageClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: RazerBleDpiStageRowViewModel row } ||
+            DpiDeviceContext<RazerBleDeviceViewModel>(sender) is not { CanToggleDpiStages: true } device ||
+            !device.DpiStages.Contains(row)) return;
+        device.ActiveDpiStage = row.Index;
+        _bleDpiStagesApply.CommitEdit();
+    }
+
+    private static T? DpiDeviceContext<T>(object sender) where T : class
+    {
+        for (var current = sender as DependencyObject; current is not null; current = VisualTreeHelper.GetParent(current))
+            if (current is FrameworkElement { DataContext: T device }) return device;
+        return null;
+    }
 
     private async void DynamicSensitivityReloadClick(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
     {

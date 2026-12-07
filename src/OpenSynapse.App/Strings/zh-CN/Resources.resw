@@ -1452,17 +1452,20 @@
     <value>设备未报告任何映射按键</value>
     <comment>设备未报告任何映射按键</comment>
   </data>
+  <data name="RazerMappingTklInputCountHint.Text" xml:space="preserve">
+    <value>此型号共有 87 个实体按键/按钮；Fn 保留原厂功能，其余 86 个可编辑输入包含顶部按钮和旋钮按压。</value>
+  </data>
   <data name="RazerHidMappingReadCount" xml:space="preserve">
-    <value>已读取 {0} 个按键</value>
-    <comment>已读取 {0} 个按键</comment>
+    <value>已读取 {0} 个可编辑输入</value>
+    <comment>已读取 {0} 个可编辑输入</comment>
   </data>
   <data name="RazerHidMappingReadCountWithMacros" xml:space="preserve">
-    <value>已读取 {0} 个按键 · {1} 个宏</value>
-    <comment>已读取 {0} 个按键 · {1} 个宏</comment>
+    <value>已读取 {0} 个可编辑输入 · {1} 个宏</value>
+    <comment>已读取 {0} 个可编辑输入 · {1} 个宏</comment>
   </data>
   <data name="RazerHidMappingReadCountPartial" xml:space="preserve">
-    <value>已读取 {0}/{1} 个按键，{2} 个读取失败</value>
-    <comment>已读取 {0}/{1} 个按键，{2} 个读取失败</comment>
+    <value>已读取 {0}/{1} 个可编辑输入，{2} 个读取失败</value>
+    <comment>已读取 {0}/{1} 个可编辑输入，{2} 个读取失败</comment>
   </data>
   <data name="RazerHidMappingMacroName" xml:space="preserve">
     <value>宏 {0}</value>
@@ -2491,8 +2494,8 @@
   <data name="FirmwareEcLabel" xml:space="preserve"><value>EC</value></data>
   <data name="FirmwareMcuLabel" xml:space="preserve"><value>MCU</value></data>
   <data name="FirmwareVbiosLabel" xml:space="preserve"><value>vBIOS</value></data>
-  <data name="FirmwareUpdateChecking" xml:space="preserve"><value>正在检查 Razer 官方支持页…</value></data>
-  <data name="FirmwareUpdateCurrent" xml:space="preserve"><value>已是最新版本。</value></data>
+  <data name="FirmwareUpdateChecking" xml:space="preserve"><value>正在查询官方固件清单与支持资料…</value></data>
+  <data name="FirmwareUpdateCurrent" xml:space="preserve"><value>当前版本不低于官方资料中的已发布版本。</value></data>
   <data name="FirmwareUpdateAvailable" xml:space="preserve"><value>有可用更新：{0}。</value></data>
   <data name="FirmwareUpdateFailed" xml:space="preserve"><value>检查失败：{0}</value></data>
   <data name="FirmwareUpdateSupportPageUnavailable" xml:space="preserve"><value>Razer 官方支持页没有这款设备的自动更新入口，请手动访问 mysupport.razer.com 检查固件更新。</value></data>
@@ -2505,7 +2508,7 @@
   <data name="FirmwareUpdateCancelled" xml:space="preserve"><value>已取消。</value></data>
   <data name="FirmwareSupportPageButton" xml:space="preserve"><value>打开官方支持页</value></data>
   <data name="FirmwareInstallConfirmTitle" xml:space="preserve"><value>安装固件更新？</value></data>
-  <data name="FirmwareInstallConfirmBody" xml:space="preserve"><value>将下载并运行 Razer 官方更新程序。更新期间请保持设备连接，设备可能会短暂断开。</value></data>
+  <data name="FirmwareInstallConfirmBody" xml:space="preserve"><value>将下载 Razer 官方更新器，验证签名后再启动。请按工具要求保持设备连接，在官方窗口查看升级进度；工具结束后，返回 OpenSynapse 结束维护并检查设备版本。</value></data>
   <data name="ApBleWearingOn" xml:space="preserve"><value>佩戴中</value></data>
   <data name="ApBleWearingOff" xml:space="preserve"><value>未佩戴</value></data>
   <data name="BladeFnKeyLabel" xml:space="preserve"><value>Fn 行行为</value></data>
@@ -5592,7 +5595,7 @@
   <data name="Help_getting_started_first_launch_Step3" xml:space="preserve"><value>选择一个容易观察的设置，例如灯光亮度；在卡片有“应用”或“保存”时点击它，自动应用的控件则等待完成提示，再观察设备。</value></data>
   <data name="Help_getting_started_first_launch_Step4" xml:space="preserve"><value>打开“设置”按需开启开机启动和静默启动。需要迁移已有配置时，先在“配置”导出当前文件，再导入备份。</value></data>
   <data name="Help_getting_started_first_launch_Check" xml:space="preserve"><value>完成后应能重新打开设备页读到设置，且状态区没有待处理错误。设备缺失或控件灰色时，从“诊断 → 重新检查”查看原因。</value></data>
-  <data name="Help_getting_started_first_launch_Note1" xml:space="preserve"><value>本地配置和日志位于 %LOCALAPPDATA%\A1mAssist\OpenSynapse。应用更新与设备固件更新不同；当前不提供设备固件更新、Razer 账号登录或云同步。</value></data>
+  <data name="Help_getting_started_first_launch_Note1" xml:space="preserve"><value>本地配置和日志位于 %LOCALAPPDATA%\A1mAssist\OpenSynapse。应用更新与设备固件更新分别处理。支持的外设可在软件内检查并下载固件，刷写由官方更新器执行。当前不提供 Razer 账号登录或云同步。</value></data>
   <data name="Help_getting_started_first_launch_Faq1Q" xml:space="preserve"><value>必须一直用管理员身份运行吗？</value></data>
   <data name="Help_getting_started_first_launch_Faq1A" xml:space="preserve"><value>普通外设控制不要求长期提升权限。GPU 切换或安装 THX 等组件需要时，使用对应入口的权限提示。</value></data>
   <data name="Help_getting_started_first_launch_Faq2Q" xml:space="preserve"><value>需要先安装雷云吗？</value></data>
@@ -5666,7 +5669,7 @@
   <data name="Help_devices_overview_Faq2Q" xml:space="preserve"><value>识别到型号却不能修改？</value></data>
   <data name="Help_devices_overview_Faq2A" xml:space="preserve"><value>读取可能失败、端点被其他程序占用，或当前连接只提供信息读取。先查看错误并重新扫描，不要把识别成功当作写入能力。</value></data>
   <data name="Help_devices_overview_Faq3Q" xml:space="preserve"><value>这里能升级设备固件吗？</value></data>
-  <data name="Help_devices_overview_Faq3A" xml:space="preserve"><value>当前显示固件信息用于识别和排错，不提供设备固件更新。设置页的更新针对 OpenSynapse 本身。</value></data>
+  <data name="Help_devices_overview_Faq3A" xml:space="preserve"><value>设备的固件面板会显示可用的官方版本、更新说明和升级步骤。OpenSynapse 下载并验证官方更新器，再启动它执行升级；工具结束后，请结束维护并重新检测设备版本。Blade BIOS／EC 使用独立流程，设置页的应用更新针对 OpenSynapse 本身。</value></data>
   <data name="Help_devices_blade_Title" xml:space="preserve"><value>Blade 笔记本控制入门</value></data>
   <data name="Help_devices_blade_Summary" xml:space="preserve"><value>找到性能、散热、显示和键盘灯光入口，并核对插电与电池状态。</value></data>
   <data name="Help_devices_blade_Keywords" xml:space="preserve"><value>Blade 笔记本 性能 散热 显示 刷新率 充电 灯光 Fn Lite 雷蛇 风扇 转速 曲线 温度 电池 充电上限 MUX 独显 混合 键盘灯光 遥测</value></data>
@@ -6731,4 +6734,39 @@
   <data name="PerformanceOverlayBackgroundTransparency" xml:space="preserve"><value>背景透明度</value></data>
   <data name="PerformanceOverlayBackgroundTransparencyPercent" xml:space="preserve"><value>背景透明度：{0}%</value></data>
   <data name="PerformanceOverlayResize" xml:space="preserve"><value>拖动右下角调整大小；方向键微调</value></data>
+  <data name="RazerHidDpiStageAdd.Content" xml:space="preserve"><value>添加档位</value></data>
+  <data name="RazerHidDpiStageRemoveLabel" xml:space="preserve"><value>删除档位 {0}</value></data>
+  <data name="PeripheralFirmwareUnknown" xml:space="preserve"><value>未知</value></data>
+  <data name="PeripheralFirmwareCheckedAt" xml:space="preserve"><value>上次成功检查：{0}</value></data>
+  <data name="PeripheralFirmwareCached" xml:space="preserve"><value>正在显示上次成功检查的缓存资料。本次在线检查失败，下方时间为缓存的检查时间。</value></data>
+  <data name="PeripheralFirmwareNoPackage" xml:space="preserve"><value>已取得版本信息，但官方资料未提供可执行升级包，暂时无法下载升级。</value></data>
+  <data name="PeripheralFirmwareDraining" xml:space="preserve"><value>正在等待当前设备的操作结束，随后启动官方更新器…</value></data>
+  <data name="PeripheralFirmwareStarted" xml:space="preserve"><value>官方更新器已启动，当前设备的常规控制已暂停。请在官方窗口查看刷写进度；工具结束后，返回这里结束维护并重新检测。</value></data>
+  <data name="PeripheralFirmwareDetecting" xml:space="preserve"><value>正在重新检测设备并读取固件版本…</value></data>
+  <data name="PeripheralFirmwareComplete" xml:space="preserve"><value>升级完成：设备回读版本已达到或高于目标版本。</value></data>
+  <data name="PeripheralFirmwareUnchanged" xml:space="preserve"><value>设备固件版本未变化。请检查官方更新器的结果后再重试。</value></data>
+  <data name="PeripheralFirmwareTargetNotReached" xml:space="preserve"><value>设备固件版本仍低于目标版本。请检查官方更新器的结果。</value></data>
+  <data name="PeripheralFirmwareDisconnected" xml:space="preserve"><value>未读到设备固件版本。请确认设备已重新连接，然后再次检测。</value></data>
+  <data name="PeripheralFirmwareCannotCompare" xml:space="preserve"><value>无法比较当前版本与目标版本，请核对设备及组件信息。</value></data>
+  <data name="PeripheralFirmwareFailed" xml:space="preserve"><value>操作失败，请查看错误并重试。</value></data>
+  <data name="PeripheralFirmwareCachedStatus" xml:space="preserve"><value>正在显示缓存固件资料，本次在线检查失败。</value></data>
+  <data name="PeripheralFirmwareAvailable" xml:space="preserve"><value>有更新的固件版本可用。</value></data>
+  <data name="PeripheralFirmwareNoMetadata" xml:space="preserve"><value>未取得此型号的官方固件资料，可稍后重试。</value></data>
+  <data name="PeripheralFirmwareNotChecked" xml:space="preserve"><value>尚未检查固件资料。</value></data>
+  <data name="PeripheralFirmwareTitle.Text" xml:space="preserve"><value>外设固件</value></data>
+  <data name="PeripheralFirmwareCurrent.Text" xml:space="preserve"><value>当前版本</value></data>
+  <data name="PeripheralFirmwareTarget.Text" xml:space="preserve"><value>目标版本</value></data>
+  <data name="PeripheralFirmwareDate.Text" xml:space="preserve"><value>发布日期</value></data>
+  <data name="PeripheralFirmwareSize.Text" xml:space="preserve"><value>下载大小</value></data>
+  <data name="PeripheralFirmwareNotes.Text" xml:space="preserve"><value>更新说明</value></data>
+  <data name="PeripheralFirmwareRequirements.Text" xml:space="preserve"><value>连接要求</value></data>
+  <data name="PeripheralFirmwareSteps.Text" xml:space="preserve"><value>升级步骤</value></data>
+  <data name="PeripheralFirmwareSource.Text" xml:space="preserve"><value>官方来源</value></data>
+  <data name="PeripheralFirmwareDownload.Content" xml:space="preserve"><value>下载并升级</value></data>
+  <data name="PeripheralFirmwareCancel.Content" xml:space="preserve"><value>取消下载</value></data>
+  <data name="PeripheralFirmwareDetect.Content" xml:space="preserve"><value>结束维护 / 重新检测</value></data>
+  <data name="PeripheralFirmwareConfirmTarget" xml:space="preserve"><value>设备：{0} · 目标固件：{1}</value></data>
+  <data name="PeripheralFirmwareEndTitle" xml:space="preserve"><value>官方更新器已结束吗？</value></data>
+  <data name="PeripheralFirmwareEndBody" xml:space="preserve"><value>请确认官方工具已结束，且不再更新此设备。OpenSynapse 将结束维护、恢复设备常规访问，并重新读取固件版本。</value></data>
+  <data name="PeripheralFirmwareEndConfirm" xml:space="preserve"><value>工具已结束，重新检测</value></data>
 </root>

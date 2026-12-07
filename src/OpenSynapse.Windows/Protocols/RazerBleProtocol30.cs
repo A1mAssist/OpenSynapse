@@ -236,7 +236,9 @@ public static partial class RazerBleProtocol30
                 $"Protocol 30 DPI stage reply carried {payload.Length} bytes, expected at least 2.");
         }
 
-        var count = Math.Min((int)payload[1], 5);
+        var count = (int)payload[1];
+        if (count is < 1 or > 5 || payload[0] < 1 || payload[0] > count || payload.Length < 2 + count * 7)
+            throw new InvalidOperationException("Protocol 30 DPI stage reply contained an invalid header or incomplete table.");
         var stages = new List<RazerBleDpiStage>(count);
         for (var offset = 2; offset + 7 <= payload.Length && stages.Count < count; offset += 7)
         {

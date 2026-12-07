@@ -75,7 +75,7 @@ public static class RazerKeyboardExtraKeyCatalog
     public static IReadOnlyList<byte> DialButtonIds { get; } = [DialLeft, DialRight];
 
     public static IReadOnlyList<byte> ExtraButtonIds(ushort productId) =>
-        ExtraKeys.TryGetValue(productId, out var ids) ? ids : [];
+        ExtraKeys.TryGetValue(RazerProductAliases.Canonical(productId), out var ids) ? ids : [];
 
     // Chroma's selection shapes sometimes cover all three media keys as one lighting zone.
     public static IReadOnlyList<byte> MediaButtonsForShape(ushort productId, string shapeId) =>
@@ -104,6 +104,7 @@ public static class RazerKeyboardExtraKeyCatalog
     /// </summary>
     public static string? DescribeResourceKey(ushort productId, byte id)
     {
+        productId = RazerProductAliases.Canonical(productId);
         if (TryGetDialProtocolId(productId, id, out _))
         {
             return id == DialLeft ? "RazerMappingDialLeft" : "RazerMappingDialRight";

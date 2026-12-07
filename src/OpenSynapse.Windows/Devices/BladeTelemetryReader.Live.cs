@@ -17,7 +17,8 @@ internal sealed partial class BladeTelemetryReader
 
     public async ValueTask<BladeLiveTelemetryReadResult> ReadLiveAsync(
         ResolvedRazerDevice blade,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool readCurrentFanSpeeds = true)
     {
         ArgumentNullException.ThrowIfNull(blade);
         var errors = new List<string>();
@@ -42,7 +43,7 @@ internal sealed partial class BladeTelemetryReader
 
         int? currentFanCpuRpm = null;
         int? currentFanGpuRpm = null;
-        if (blade.Owns(CapabilityIds.CurrentFanRpmGet))
+        if (readCurrentFanSpeeds && blade.Owns(CapabilityIds.CurrentFanRpmGet))
         {
             try
             {

@@ -9,6 +9,7 @@ public sealed partial class RazerBleDeviceService
 
     public async Task<(byte Active, byte Max)> ReadHapticStageAsync(byte profileId = 1, CancellationToken cancellationToken = default)
     {
+        using var maintenance = _session.EnterOperation();
         await _hapticGate.WaitAsync(cancellationToken);
         try { return await ReadHapticStageCoreAsync(profileId, cancellationToken).ConfigureAwait(false); }
         finally { _hapticGate.Release(); }
@@ -36,6 +37,7 @@ public sealed partial class RazerBleDeviceService
     public async Task<byte> ApplyHapticStageAsync(byte stage, byte profileId,
         Func<byte, CancellationToken, Task>? persist, CancellationToken cancellationToken = default)
     {
+        using var maintenance = _session.EnterOperation();
         _ = RazerBleProtocol30.CreateSetHapticActiveStage(0, profileId, stage);
         await _hapticGate.WaitAsync(cancellationToken);
         try

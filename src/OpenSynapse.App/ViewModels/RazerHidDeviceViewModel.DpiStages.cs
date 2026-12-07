@@ -11,6 +11,8 @@ public sealed partial class RazerHidDeviceViewModel
 
     public bool CanToggleDpiStages => CanWriteDpiStages && CanWriteDpi && !IsDpiStagesLoading &&
         _confirmedMouseDpiStages is not null && _basicState is { DpiX: not null, DpiY: not null } && CanEditDpiStages && CanEditDpi;
+    public bool CanAddDpiStage => CanToggleDpiStages && DpiStages.Count < 5;
+    public bool CanRemoveDpiStage => CanToggleDpiStages && DpiStages.Count > 1;
     public Visibility DpiStageRowsVisibility => VisibleWhen(DpiStagesEnabled ||
         !Connection.Capabilities.Contains(RazerHidBackendCapability.DpiStagesWrite) ||
         !Connection.Capabilities.Contains(RazerHidBackendCapability.DpiWrite) ||
@@ -22,7 +24,8 @@ public sealed partial class RazerHidDeviceViewModel
         set
         {
             if (value == DpiStagesEnabled || !CanToggleDpiStages) return;
-            var current = new RazerHidDpiStage(1, DpiX, DpiY);
+            var current = new RazerHidDpiStage(1, _basicState!.DpiX!.Value, _basicState.DpiY!.Value,
+                DpiStages[ActiveDpiStage - 1].Z);
             if (!value)
             {
                 _rememberedMouseDpiStages = new(ActiveDpiStage,
@@ -47,6 +50,28 @@ public sealed partial class RazerHidDeviceViewModel
         }
     }
 
+    internal bool AddDpiStage()
+    {
+        if (!CanAddDpiStage) return false;
+        var stages = DpiStages.Select(row => new RazerHidDpiStage(row.Number, row.X, row.Y, row.Z)).ToList();
+        stages.Add(new((byte)(stages.Count + 1), _basicState!.DpiX!.Value, _basicState.DpiY!.Value,
+            stages[ActiveDpiStage - 1].Z));
+        ReplaceDpiStages(new(ActiveDpiStage, stages), confirm: false);
+        return true;
+    }
+
+    internal bool RemoveDpiStage(RazerHidDpiStageRowViewModel row)
+    {
+        if (!CanRemoveDpiStage || !DpiStages.Contains(row)) return false;
+        var removed = DpiStages.IndexOf(row);
+        var active = ActiveDpiStage - 1;
+        if (removed <= active) active = Math.Max(0, active - 1);
+        var stages = DpiStages.Where(candidate => !ReferenceEquals(candidate, row))
+            .Select((candidate, index) => new RazerHidDpiStage((byte)(index + 1), candidate.X, candidate.Y, candidate.Z)).ToArray();
+        ReplaceDpiStages(new((byte)(active + 1), stages), confirm: false);
+        return true;
+    }
+
     private RazerHidDpiStages? ReadRememberedDpiStages()
     {
         var profile = ReadProfile(settings => settings.Viper.DpiStages);
@@ -55,7 +80,7 @@ public sealed partial class RazerHidDeviceViewModel
             stages.Where((stage, index) => stage.Number != index + 1 ||
                 stage.X < 100 || stage.Y < 100 || stage.X > MaximumDpi || stage.Y > MaximumDpi).Any()) return null;
         return new(profile.RememberedActiveStage,
-            stages.Select(stage => new RazerHidDpiStage(stage.Number, stage.X, stage.Y)).ToArray());
+            stages.Select(stage => new RazerHidDpiStage(stage.Number, stage.X, stage.Y, stage.Z)).ToArray());
     }
 
     private void NotifyDpiStageModeChanged()
@@ -63,11 +88,14 @@ public sealed partial class RazerHidDeviceViewModel
         OnPropertyChanged(nameof(DpiStagesEnabled));
         OnPropertyChanged(nameof(DpiStageRowsVisibility));
         OnPropertyChanged(nameof(CanToggleDpiStages));
+        OnPropertyChanged(nameof(CanAddDpiStage));
+        OnPropertyChanged(nameof(CanRemoveDpiStage));
+        foreach (var row in DpiStages) row.SetRemovable(CanRemoveDpiStage);
     }
 
     private static List<ViperDpiStageProfile> ToDpiStageProfiles(RazerHidDpiStages? state) =>
         state?.Stages.Select(stage => new ViperDpiStageProfile
-            { Number = stage.Number, X = stage.X, Y = stage.Y }).ToList() ?? [];
+            { Number = stage.Number, X = stage.X, Y = stage.Y, Z = stage.Z }).ToList() ?? [];
 
     private async Task WriteDpiStagesAndDpiAsync(RazerHidDpiStages state, int x, int y, CancellationToken token)
     {

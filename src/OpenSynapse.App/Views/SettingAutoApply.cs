@@ -42,7 +42,12 @@ internal sealed class SettingAutoApply
         Func<object?> getContext, Func<Func<Task<string?>>?> prepareApply) =>
         new(group, queue, getContext, prepareApply);
 
-    internal void CommitEdit() => Schedule(TimeSpan.Zero, userEdit: true);
+    internal void CommitEdit()
+    {
+        // Explicit actions can change a draft without changing a hooked input.
+        _submittedValues = null;
+        Schedule(TimeSpan.Zero, userEdit: true);
+    }
 
     private SettingAutoApply(StackPanel group, SettingApplyQueue queue,
         Func<object?> getContext, Func<Func<Task<string?>>?> prepareApply)

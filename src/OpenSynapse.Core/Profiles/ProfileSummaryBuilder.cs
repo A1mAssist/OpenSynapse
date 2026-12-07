@@ -35,7 +35,8 @@ public static class ProfileSummaryBuilder
 
     public static IReadOnlyList<ProfileSummaryGroup> Build(
         ProfileDocument document,
-        ProfileDefinition profile)
+        ProfileDefinition profile,
+        bool includeLaptopSettings = true)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(profile);
@@ -97,6 +98,7 @@ public static class ProfileSummaryBuilder
                 blade, mouse, keyboard, headset, coolingPad, gamepad, mixer, kiyo, display, lighting,
             }
             .Where(group => group.Items.Count > 0)
+            .Where(group => includeLaptopSettings || (group != blade && group != display))
             .Select(group => group.ToGroup())
             .ToArray();
     }

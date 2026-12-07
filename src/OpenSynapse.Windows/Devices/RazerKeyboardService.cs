@@ -207,6 +207,9 @@ public sealed partial class RazerKeyboardService
         WindowsHidDiscovery.HidInterfaceDescriptor descriptor)
     {
         var canonical = RazerProductAliases.Canonical(descriptor.ProductId);
+        RazerPeripheralFirmwareMaintenance.RegisterEndpoint(descriptor.ProductId, descriptor.DevicePath,
+            string.IsNullOrWhiteSpace(descriptor.PhysicalDeviceKey)
+                ? WindowsHidDiscovery.GetPhysicalDeviceKey(descriptor.DevicePath) : descriptor.PhysicalDeviceKey);
         return new RazerKeyboardConnection(
             descriptor.DevicePath,
             canonical,
@@ -218,6 +221,7 @@ public sealed partial class RazerKeyboardService
 
     public async Task<RazerKeyboardState> ReadStateAsync(CancellationToken cancellationToken = default)
     {
+        using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(_devicePath);
         var errors = new List<string>();
         var firmware = await ProbeAsync(
             "firmware", RazerKeyboardProtocol.GetExtendedFirmware, RazerKeyboardProtocol.ReadFirmware,
@@ -283,6 +287,7 @@ public sealed partial class RazerKeyboardService
 
     public async Task SetPollingRateAsync(int hertz, CancellationToken cancellationToken = default)
     {
+        using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(_devicePath);
         var code = RazerKeyboardProtocol.PollingCode(hertz)
             ?? throw new ArgumentOutOfRangeException(nameof(hertz), "Unsupported polling rate.");
         _profileId = await TryReadActiveProfileAsync(cancellationToken).ConfigureAwait(false);
@@ -328,6 +333,7 @@ public sealed partial class RazerKeyboardService
 
     public async Task<int?> GetPollingRateAsync(CancellationToken cancellationToken = default)
     {
+        using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(_devicePath);
         _profileId = await TryReadActiveProfileAsync(cancellationToken).ConfigureAwait(false);
         var profileId = _profileId;
         return RazerKeyboardProtocol.ReadPollingRate(
@@ -479,6 +485,7 @@ public sealed partial class RazerKeyboardService
         ReadOnlyMemory<byte> data,
         CancellationToken cancellationToken = default)
     {
+        using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(_devicePath);
         if (_mappingProtocol is null)
         {
             _ = await GetMappingButtonIdsAsync(cancellationToken).ConfigureAwait(false);
@@ -647,6 +654,7 @@ public sealed partial class RazerKeyboardService
         string label,
         CancellationToken cancellationToken)
     {
+        using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(_devicePath);
         _diagnostic?.Invoke(
             $"keyboard {label}: size={report[6]}, class=0x{report[7]:X2}, command=0x{report[8]:X2}");
         return await _transport.QueryPreparedAsync(

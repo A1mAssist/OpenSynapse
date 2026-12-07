@@ -1,0 +1,76 @@
+<UserControl
+    x:Class="OpenSynapse.App.Views.DevicePanels.PeripheralFirmwarePanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:OpenSynapse.App"
+    Loaded="PanelLoaded" Unloaded="PanelUnloaded" DataContextChanged="PanelDataContextChanged">
+  <UserControl.Resources>
+    <local:BoolToVisibilityConverter x:Key="BooleanVisibility" />
+  </UserControl.Resources>
+  <Border Style="{StaticResource CardStyle}" Padding="20">
+    <StackPanel Spacing="14">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <TextBlock local:Localized.Uid="PeripheralFirmwareTitle" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
+        <Button Grid.Column="1" local:Localized.Uid="FirmwareCheckButton" Click="CheckClick" IsEnabled="{Binding CanCheck}"
+                Style="{StaticResource SecondaryButtonStyle}" AutomationProperties.AutomationId="FirmwareCheck" />
+      </Grid>
+      <Grid ColumnDefinitions="*,*" ColumnSpacing="24">
+        <StackPanel Spacing="4">
+          <TextBlock local:Localized.Uid="PeripheralFirmwareCurrent" Style="{StaticResource MetricLabelStyle}" />
+          <TextBlock Text="{Binding CurrentVersionText}" FontSize="20" FontFamily="Cascadia Mono,Consolas"
+                     IsTextSelectionEnabled="True" TextWrapping="Wrap" AutomationProperties.AutomationId="FirmwareCurrentVersion" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Spacing="4">
+          <TextBlock local:Localized.Uid="PeripheralFirmwareTarget" Style="{StaticResource MetricLabelStyle}" />
+          <TextBlock Text="{Binding TargetVersionText}" FontSize="20" FontFamily="Cascadia Mono,Consolas"
+                     IsTextSelectionEnabled="True" TextWrapping="Wrap" AutomationProperties.AutomationId="FirmwareTargetVersion" />
+        </StackPanel>
+      </Grid>
+      <TextBlock Text="{Binding StatusText}" Foreground="{StaticResource AccentBrush}" TextWrapping="Wrap"
+                 AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="FirmwareStatus" />
+      <InfoBar IsOpen="{Binding HasError}" Visibility="{Binding HasError, Converter={StaticResource BooleanVisibility}}"
+               IsClosable="False" Severity="Warning" Message="{Binding ErrorText}"
+               AutomationProperties.AutomationId="FirmwareError" />
+      <InfoBar IsOpen="{Binding HasCache}" Visibility="{Binding HasCache, Converter={StaticResource BooleanVisibility}}"
+               IsClosable="False" Severity="Informational" Message="{Binding CacheText}"
+               AutomationProperties.AutomationId="FirmwareCache" />
+      <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="16" RowSpacing="6">
+        <TextBlock local:Localized.Uid="PeripheralFirmwareDate" Foreground="{StaticResource MutedBrush}" Visibility="{Binding HasReleaseDate, Converter={StaticResource BooleanVisibility}}" />
+        <TextBlock Grid.Column="1" Text="{Binding ReleaseDateText}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+        <TextBlock Grid.Row="1" local:Localized.Uid="PeripheralFirmwareSize" Foreground="{StaticResource MutedBrush}" Visibility="{Binding HasFileSize, Converter={StaticResource BooleanVisibility}}" />
+        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding FileSizeText}" TextWrapping="Wrap" />
+      </Grid>
+      <TextBlock Text="{Binding ComponentsText}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                 Visibility="{Binding HasComponents, Converter={StaticResource BooleanVisibility}}" />
+      <StackPanel Spacing="6" Visibility="{Binding HasNotes, Converter={StaticResource BooleanVisibility}}">
+        <TextBlock local:Localized.Uid="PeripheralFirmwareNotes" FontWeight="SemiBold" />
+        <TextBlock Text="{Binding NotesText}" TextWrapping="Wrap" IsTextSelectionEnabled="True" AutomationProperties.AutomationId="FirmwareNotes" />
+      </StackPanel>
+      <StackPanel Spacing="6" Visibility="{Binding HasRequirements, Converter={StaticResource BooleanVisibility}}">
+        <TextBlock local:Localized.Uid="PeripheralFirmwareRequirements" FontWeight="SemiBold" />
+        <TextBlock Text="{Binding RequirementsText}" TextWrapping="Wrap" IsTextSelectionEnabled="True" AutomationProperties.AutomationId="FirmwareRequirements" />
+      </StackPanel>
+      <StackPanel Spacing="6" Visibility="{Binding HasSteps, Converter={StaticResource BooleanVisibility}}">
+        <TextBlock local:Localized.Uid="PeripheralFirmwareSteps" FontWeight="SemiBold" />
+        <TextBlock Text="{Binding StepsText}" TextWrapping="Wrap" IsTextSelectionEnabled="True" AutomationProperties.AutomationId="FirmwareSteps" />
+      </StackPanel>
+      <TextBlock Text="{Binding PackageText}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+      <ProgressBar Value="{Binding DownloadPercent}" Minimum="0" Maximum="100"
+                   Visibility="{Binding IsDownloading, Converter={StaticResource BooleanVisibility}}" AutomationProperties.AutomationId="FirmwareDownloadProgress" />
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button local:Localized.Uid="PeripheralFirmwareDownload" Click="DownloadClick" IsEnabled="{Binding CanDownload}"
+                Visibility="{Binding ShowDownload, Converter={StaticResource BooleanVisibility}}" Style="{StaticResource PrimaryButtonStyle}" AutomationProperties.AutomationId="FirmwareDownload" />
+        <Button local:Localized.Uid="PeripheralFirmwareCancel" Click="CancelClick" IsEnabled="{Binding CanCancel}"
+                Visibility="{Binding CanCancel, Converter={StaticResource BooleanVisibility}}" Style="{StaticResource SecondaryButtonStyle}" AutomationProperties.AutomationId="FirmwareCancel" />
+        <Button local:Localized.Uid="PeripheralFirmwareDetect" Click="DetectClick" IsEnabled="{Binding CanDetect}"
+                Visibility="{Binding ShowDetect, Converter={StaticResource BooleanVisibility}}" Style="{StaticResource SecondaryButtonStyle}" AutomationProperties.AutomationId="FirmwareDetect" />
+      </StackPanel>
+      <TextBlock Text="{Binding CheckedAtText}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
+                 Visibility="{Binding HasCheckedAt, Converter={StaticResource BooleanVisibility}}" AutomationProperties.AutomationId="FirmwareCheckedAt" />
+      <StackPanel Spacing="4" Visibility="{Binding HasSource, Converter={StaticResource BooleanVisibility}}">
+        <TextBlock local:Localized.Uid="PeripheralFirmwareSource" Foreground="{StaticResource MutedBrush}" />
+        <TextBlock Text="{Binding SourceText}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</UserControl>

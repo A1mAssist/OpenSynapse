@@ -175,9 +175,10 @@
                   <InfoBar IsOpen="{Binding HasError}" IsClosable="False" Severity="Warning" Message="{Binding ErrorText}" />
                   <TextBlock Text="{Binding OperationStatusText}" Visibility="{Binding OperationStatusVisibility}" Foreground="{StaticResource AccentBrush}" TextWrapping="Wrap" />
                   <Grid ColumnDefinitions="*,*" ColumnSpacing="16" Tag="DeviceGroupOther">
-                    <Border Style="{StaticResource CardStyle}" Padding="16"><StackPanel Spacing="8"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Localized.Uid="RazerKeyboardIdentityTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /></StackPanel><Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="6"><TextBlock local:Localized.Uid="RazerHeadsetFirmwareLabel" Foreground="{StaticResource MutedBrush}" /><TextBlock Grid.Column="1" Text="{Binding FirmwareText}" FontFamily="Cascadia Mono,Consolas" /><TextBlock Grid.Row="1" local:Localized.Uid="RazerHidSerialLabel" Foreground="{StaticResource MutedBrush}" /><TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SerialText}" FontFamily="Cascadia Mono,Consolas" TextWrapping="Wrap" /><views:CopyTextButton Grid.Row="1" Grid.Column="2" Text="{Binding SerialText}" /></Grid><Grid ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="8"><Button local:Localized.Uid="FirmwareCheckButton" Click="KeyboardCheckFirmwareClick" IsEnabled="{Binding CanCheckFirmwareUpdate}" Style="{StaticResource SecondaryButtonStyle}" /><Button Grid.Column="1" local:Localized.Uid="FirmwareDownloadAndRunButton" Click="KeyboardInstallFirmwareClick" Visibility="{Binding FirmwareUpdateDownloadVisibility}" Style="{StaticResource SecondaryButtonStyle}" /><Button Grid.Column="2" local:Localized.Uid="FirmwareSupportPageButton" Click="KeyboardOpenFirmwareSupportClick" Visibility="{Binding FirmwareUpdateGuideVisibility}" Style="{StaticResource SecondaryButtonStyle}" /><TextBlock Grid.Column="3" Text="{Binding FirmwareUpdateStatusText}" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" /></Grid></StackPanel></Border>
+                    <Border Style="{StaticResource CardStyle}" Padding="16"><StackPanel Spacing="8"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Localized.Uid="RazerKeyboardIdentityTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /></StackPanel><Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="6"><TextBlock local:Localized.Uid="RazerHeadsetFirmwareLabel" Foreground="{StaticResource MutedBrush}" /><TextBlock Grid.Column="1" Text="{Binding FirmwareText}" FontFamily="Cascadia Mono,Consolas" /><TextBlock Grid.Row="1" local:Localized.Uid="RazerHidSerialLabel" Foreground="{StaticResource MutedBrush}" /><TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SerialText}" FontFamily="Cascadia Mono,Consolas" TextWrapping="Wrap" /><views:CopyTextButton Grid.Row="1" Grid.Column="2" Text="{Binding SerialText}" /></Grid></StackPanel></Border>
                     <Border Grid.Column="1" Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding BatteryVisibility}"><StackPanel Spacing="8"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Localized.Uid="RazerHeadsetStatusTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /></StackPanel><Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="6"><TextBlock local:Localized.Uid="RazerHeadsetBatteryLabel" Foreground="{StaticResource MutedBrush}" /><TextBlock Grid.Column="1" Text="{Binding BatteryText}" FontFamily="Cascadia Mono,Consolas" /><TextBlock Grid.Row="1" local:Localized.Uid="RazerHeadsetChargingLabel" Foreground="{StaticResource MutedBrush}" /><TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding ChargingText}" FontFamily="Cascadia Mono,Consolas" /></Grid></StackPanel></Border>
                   </Grid>
+                  <DevicePanels:PeripheralFirmwarePanel DataContext="{Binding Firmware}" Tag="DeviceGroupOther" />
                   <Grid x:Name="KeyboardControlsGrid" ColumnDefinitions="*,*" ColumnSpacing="16" Tag="DeviceGroupKeys">
                     <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding GameModeVisibility}"><StackPanel x:Name="KeyboardGameModeAutoApply" Spacing="8"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Localized.Uid="RazerKeyboardGameModeTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /></StackPanel><ToggleSwitch local:Localized.Uid="RazerKeyboardGameModeToggle" IsOn="{Binding GameModeEnabled, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" /></StackPanel></Border>
                     <Border Grid.Column="1" Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding PollingVisibility}"><StackPanel Spacing="8"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Localized.Uid="RazerKeyboardPollingTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /></StackPanel><StackPanel x:Name="KeyboardPollingAutoApply" Spacing="8"><ComboBox ItemsSource="{Binding PollingOptions}" SelectedIndex="{Binding SelectedPollingIndex, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" HorizontalAlignment="Stretch" /><TextBlock Text="{Binding PollingRateText}" FontFamily="Cascadia Mono,Consolas" Foreground="{StaticResource MutedBrush}" /></StackPanel><StackPanel Spacing="6"><TextBlock local:Localized.Uid="FullscreenPollingTitle" FontSize="14" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /><ToggleSwitch local:Localized.Uid="FullscreenPollingToggle" IsOn="{Binding FullscreenPollingEnabled, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" Toggled="KeyboardFullscreenPollingToggled" /><ComboBox local:Localized.Uid="FullscreenPollingRateLabel" ItemsSource="{Binding FullscreenPollingOptions}" SelectedIndex="{Binding SelectedFullscreenPollingIndex, Mode=TwoWay}" IsEnabled="{Binding FullscreenPollingEnabled}" SelectionChanged="KeyboardFullscreenPollingRateChanged" HorizontalAlignment="Stretch" /><TextBlock local:Localized.Uid="FullscreenPollingDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" FontSize="12" /></StackPanel></StackPanel></Border>
@@ -611,6 +612,7 @@
                       </StackPanel>
                     </StackPanel>
                   </Border>
+                  <DevicePanels:PeripheralFirmwarePanel DataContext="{Binding Firmware}" Tag="DeviceGroupOther" />
                   <DevicePanels:RazerLaylaPanel DataContext="{Binding Layla}" Visibility="{Binding DataContext.LaylaVisibility, ElementName=BlePanel}" Tag="DeviceGroupPerformance" />
                   <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding CalibrationConnectionVisibility}" Tag="DeviceGroupPerformance">
                     <StackPanel Spacing="8">
@@ -657,19 +659,32 @@
                   <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding DpiStagesVisibility}" Tag="DeviceGroupDpi">
                     <StackPanel x:Name="BleDpiStagesAutoApply" Spacing="10">
                       <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Localized.Uid="RazerHidDpiStagesTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /></StackPanel>
-                      <NumberBox local:Localized.Uid="RazerHidActiveDpiStage" Value="{Binding ActiveDpiStageValue, Mode=TwoWay}" Minimum="1" Maximum="5" SmallChange="1" SpinButtonPlacementMode="Compact" IsEnabled="{Binding CanEdit}" />
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                        <ToggleSwitch local:Localized.Uid="RazerHidDpiStagesEnabled" AutomationProperties.AutomationId="BleDpiStagesEnabled" IsOn="{Binding DpiStagesEnabled, Mode=TwoWay}" IsEnabled="{Binding CanToggleDpiStages}" OnContent="" OffContent="" />
+                        <Button Grid.Column="1" local:Localized.Uid="RazerHidDpiStageAdd" AutomationProperties.AutomationId="BleDpiStageAdd" Click="BleAddDpiStageClick" IsEnabled="{Binding CanAddDpiStage}" Style="{StaticResource SecondaryButtonStyle}" VerticalAlignment="Center" />
+                      </Grid>
+                      <StackPanel Spacing="10" Visibility="{Binding DpiStageRowsVisibility}">
+                      <ItemsControl ItemsSource="{Binding DpiStages}" IsEnabled="{Binding CanToggleDpiStages}">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate><RadioButton Content="{Binding Index}" GroupName="RazerBleDpiStagePick" IsChecked="{Binding IsActive, Mode=OneWay}" AutomationProperties.AutomationId="{Binding SelectAutomationId}" AutomationProperties.Name="{Binding Label}" ToolTipService.ToolTip="{Binding Label}" Click="BleSwitchDpiStageClick" MinWidth="44" /></DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <ContentControl IsEnabled="{Binding CanEdit}" Padding="0">
                       <ItemsControl ItemsSource="{Binding DpiStages}">
                         <ItemsControl.ItemTemplate>
                           <DataTemplate x:DataType="viewModels:RazerBleDpiStageRowViewModel">
-                            <Grid ColumnDefinitions="90,*,*" ColumnSpacing="10" Padding="0,4">
+                            <Grid ColumnDefinitions="90,*,*,Auto" ColumnSpacing="10" Padding="0,4">
                               <TextBlock Text="{Binding Label}" VerticalAlignment="Center" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
                               <NumberBox Grid.Column="1" Header="X" Value="{Binding X, Mode=TwoWay}" Minimum="1" Maximum="65535" SmallChange="50" SpinButtonPlacementMode="Compact" />
                               <NumberBox Grid.Column="2" Header="Y" Value="{Binding Y, Mode=TwoWay}" Minimum="1" Maximum="65535" SmallChange="50" SpinButtonPlacementMode="Compact" />
+                              <Button Grid.Column="3" Click="BleRemoveDpiStageClick" IsEnabled="{Binding CanRemove}" AutomationProperties.AutomationId="{Binding RemoveAutomationId}" AutomationProperties.Name="{Binding RemoveLabel}" ToolTipService.ToolTip="{Binding RemoveLabel}" Style="{StaticResource SecondaryButtonStyle}" VerticalAlignment="Bottom"><FontIcon Glyph="&#xE74D;" FontSize="14" /></Button>
                             </Grid>
                           </DataTemplate>
                         </ItemsControl.ItemTemplate>
                       </ItemsControl>
-
+                      </ContentControl>
+                      </StackPanel>
                       <TextBlock Text="{Binding DpiStagesStatusText}" Foreground="{StaticResource AccentBrush}" TextWrapping="Wrap" />
                     </StackPanel>
                   </Border>
@@ -792,9 +807,9 @@
                         <StackPanel Visibility="{Binding SoftwareModeVisibility}"><TextBlock local:Localized.Uid="RazerHidModeLabel" Style="{StaticResource MetricLabelStyle}" /><TextBlock Text="{Binding SoftwareModeText}" /></StackPanel>
                         <StackPanel Visibility="{Binding BatteryBasicVisibility}"><TextBlock local:Localized.Uid="RazerHidBatteryLabel" Style="{StaticResource MetricLabelStyle}" /><StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="{Binding BatteryText}" Visibility="{Binding BatteryPercentVisibility}" FontFamily="Cascadia Mono,Consolas" /><TextBlock Text="{Binding ChargingText}" Visibility="{Binding ChargingVisibility}" Foreground="{StaticResource MutedBrush}" /></StackPanel></StackPanel>
                       </StackPanel>
-                      <Grid ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="8" Visibility="{Binding FirmwareVisibility}"><Button local:Localized.Uid="FirmwareCheckButton" Click="RazerHidCheckFirmwareClick" IsEnabled="{Binding CanCheckFirmwareUpdate}" Style="{StaticResource SecondaryButtonStyle}" /><Button Grid.Column="1" local:Localized.Uid="FirmwareDownloadAndRunButton" Click="RazerHidInstallFirmwareClick" Visibility="{Binding FirmwareUpdateDownloadVisibility}" Style="{StaticResource SecondaryButtonStyle}" /><Button Grid.Column="2" local:Localized.Uid="FirmwareSupportPageButton" Click="RazerHidOpenFirmwareSupportClick" Visibility="{Binding FirmwareUpdateGuideVisibility}" Style="{StaticResource SecondaryButtonStyle}" /><TextBlock Grid.Column="3" Text="{Binding FirmwareUpdateStatusText}" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" /></Grid>
                     </StackPanel>
                   </Border>
+                  <DevicePanels:PeripheralFirmwarePanel DataContext="{Binding Firmware}" Tag="DeviceGroupOther" />
                   <Grid Visibility="{Binding SpeakerVisibility}" Tag="DeviceGroupAudio"><DevicePanels:NommoAudioPanel DataContext="{Binding Speaker}" /></Grid>
                   <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding SoundbarVisibility}" Tag="DeviceGroupAudio">
                     <StackPanel Spacing="14" DataContext="{Binding Soundbar}">
@@ -899,7 +914,10 @@
                   <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding DpiStagesVisibility}" Tag="DeviceGroupDpi">
                     <StackPanel x:Name="HidDpiStagesAutoApply" Spacing="12">
                       <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Localized.Uid="RazerHidDpiStagesTitle" FontSize="19" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /></StackPanel>
-                      <ToggleSwitch local:Localized.Uid="RazerHidDpiStagesEnabled" AutomationProperties.AutomationId="HidDpiStagesEnabled" IsOn="{Binding DpiStagesEnabled, Mode=TwoWay}" IsEnabled="{Binding CanToggleDpiStages}" OnContent="" OffContent="" Visibility="{Binding DpiStagesWriteVisibility}" />
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" Visibility="{Binding DpiStagesWriteVisibility}">
+                        <ToggleSwitch local:Localized.Uid="RazerHidDpiStagesEnabled" AutomationProperties.AutomationId="HidDpiStagesEnabled" IsOn="{Binding DpiStagesEnabled, Mode=TwoWay}" IsEnabled="{Binding CanToggleDpiStages}" OnContent="" OffContent="" />
+                        <Button Grid.Column="1" local:Localized.Uid="RazerHidDpiStageAdd" AutomationProperties.AutomationId="HidDpiStageAdd" Click="RazerHidAddDpiStageClick" IsEnabled="{Binding CanAddDpiStage}" Style="{StaticResource SecondaryButtonStyle}" VerticalAlignment="Center" />
+                      </Grid>
                       <ProgressRing Width="20" Height="20" HorizontalAlignment="Left" IsActive="{Binding IsDpiStagesLoading}" Visibility="{Binding DpiStagesLoadingVisibility}" />
                       <StackPanel Spacing="12" Visibility="{Binding DpiStageRowsVisibility}">
                       <StackPanel Orientation="Horizontal" Spacing="10" Visibility="{Binding DpiStagesWriteVisibility}">
@@ -909,7 +927,7 @@
                           </ItemsControl.ItemsPanel>
                           <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                              <RadioButton Content="{Binding Number}" GroupName="RazerHidDpiStagePick" IsChecked="{Binding IsActive, Mode=OneWay}" IsEnabled="{Binding IsEditable}" Click="RazerHidSwitchDpiStageClick" MinWidth="44" ToolTipService.ToolTip="{Binding Label}" AutomationProperties.Name="{Binding Label}" />
+                              <RadioButton Content="{Binding Number}" GroupName="RazerHidDpiStagePick" IsChecked="{Binding IsActive, Mode=OneWay}" IsEnabled="{Binding IsEditable}" Click="RazerHidSwitchDpiStageClick" MinWidth="44" ToolTipService.ToolTip="{Binding Label}" AutomationProperties.Name="{Binding Label}" AutomationProperties.AutomationId="{Binding SelectAutomationId}" />
                             </DataTemplate>
                           </ItemsControl.ItemTemplate>
                         </ItemsControl>
@@ -923,13 +941,14 @@
                         <ItemsControl ItemsSource="{Binding DpiStages}">
                           <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                               <Grid ColumnDefinitions="76,200,200" ColumnSpacing="10" MinHeight="34" Margin="0,0,0,6">
+                               <Grid ColumnDefinitions="76,200,200,Auto" ColumnSpacing="10" MinHeight="34" Margin="0,0,0,6">
                                 <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                   <Border Width="10" Height="10" CornerRadius="5" Background="{Binding StageBrush}" />
                                   <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
                                 </StackPanel>
                                  <NumberBox Grid.Column="1" Width="200" Minimum="100" Maximum="100000" SmallChange="100" SpinButtonPlacementMode="Inline" Value="{Binding X, Mode=TwoWay}" Height="34" IsEnabled="{Binding IsEditable}" />
                                  <NumberBox Grid.Column="2" Width="200" Minimum="100" Maximum="100000" SmallChange="100" SpinButtonPlacementMode="Inline" Value="{Binding Y, Mode=TwoWay}" Height="34" IsEnabled="{Binding IsEditable}" />
+                                 <Button Grid.Column="3" Click="RazerHidRemoveDpiStageClick" IsEnabled="{Binding CanRemove}" AutomationProperties.AutomationId="{Binding RemoveAutomationId}" AutomationProperties.Name="{Binding RemoveLabel}" ToolTipService.ToolTip="{Binding RemoveLabel}" Style="{StaticResource SecondaryButtonStyle}"><FontIcon Glyph="&#xE74D;" FontSize="14" /></Button>
                               </Grid>
                             </DataTemplate>
                           </ItemsControl.ItemTemplate>

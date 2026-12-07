@@ -177,7 +177,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             countProfileReferences: profileName =>
                 RequireDeviceRules().CountProfileReferences(profileName),
             countMissingProfileReferences: profileNames =>
-                RequireDeviceRules().CountMissingProfileReferences(profileNames));
+                RequireDeviceRules().CountMissingProfileReferences(profileNames),
+            liteMode: liteMode);
         Macros.SetProfileSwitchHandler(Profiles.SelectProfileAsync);
         Fan = new FanWorkspace(
             deviceTelemetryReader,

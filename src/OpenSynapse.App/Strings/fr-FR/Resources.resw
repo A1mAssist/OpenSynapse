@@ -1114,14 +1114,17 @@
   <data name="RazerHidMappingNoButtons" xml:space="preserve">
     <value>L’appareil n’a signalé aucun bouton attribuable</value>
   </data>
+  <data name="RazerMappingTklInputCountHint.Text" xml:space="preserve">
+    <value>Ce modèle possède 87 touches/boutons physiques. Fn conserve sa fonction d’origine ; les 86 entrées modifiables incluent les boutons supérieurs et la pression sur la molette.</value>
+  </data>
   <data name="RazerHidMappingReadCount" xml:space="preserve">
-    <value>Lire {0} boutons</value>
+    <value>{0} entrées modifiables lues</value>
   </data>
   <data name="RazerHidMappingReadCountWithMacros" xml:space="preserve">
-    <value>Lire {0} boutons · {1} macros</value>
+    <value>{0} entrées modifiables lues · {1} macros</value>
   </data>
   <data name="RazerHidMappingReadCountPartial" xml:space="preserve">
-    <value>Lire {0} boutons sur {1} ; {2} ont échoué</value>
+    <value>{0}/{1} entrées modifiables lues ; {2} échecs</value>
   </data>
   <data name="RazerHidMappingMacroName" xml:space="preserve">
     <value>Macro {0}</value>
@@ -2090,8 +2093,8 @@
   <data name="FirmwareEcLabel" xml:space="preserve"><value>EC</value></data>
   <data name="FirmwareMcuLabel" xml:space="preserve"><value>MCU</value></data>
   <data name="FirmwareVbiosLabel" xml:space="preserve"><value>vBIOS</value></data>
-  <data name="FirmwareUpdateChecking" xml:space="preserve"><value>Vérification de la page d’assistance officielle de Razer…</value></data>
-  <data name="FirmwareUpdateCurrent" xml:space="preserve"><value>Le micrologiciel est à jour.</value></data>
+  <data name="FirmwareUpdateChecking" xml:space="preserve"><value>Vérification du catalogue officiel des micrologiciels et des informations d’assistance…</value></data>
+  <data name="FirmwareUpdateCurrent" xml:space="preserve"><value>La version actuelle est au moins aussi récente que celle des informations officielles publiées.</value></data>
   <data name="FirmwareUpdateAvailable" xml:space="preserve"><value>Mise à jour disponible : {0}.</value></data>
   <data name="FirmwareUpdateFailed" xml:space="preserve"><value>Échec de la vérification : {0}</value></data>
   <data name="FirmwareUpdateSupportPageUnavailable" xml:space="preserve"><value>Le site d’assistance de Razer n’a pas d’entrée de mise à jour automatique pour cet appareil. Vérifiez les mises à jour de firmware manuellement sur mysupport.razer.com.</value></data>
@@ -2104,7 +2107,7 @@
   <data name="FirmwareUpdateCancelled" xml:space="preserve"><value>Annulé.</value></data>
   <data name="FirmwareSupportPageButton" xml:space="preserve"><value>Ouvrir la page d'assistance officielle</value></data>
   <data name="FirmwareInstallConfirmTitle" xml:space="preserve"><value>Installer la mise à jour du firmware ?</value></data>
-  <data name="FirmwareInstallConfirmBody" xml:space="preserve"><value>Le programme de mise à jour officiel Razer va être téléchargé et lancé. Gardez l'appareil connecté ; il peut se déconnecter brièvement pendant la mise à jour.</value></data>
+  <data name="FirmwareInstallConfirmBody" xml:space="preserve"><value>L’outil officiel Razer sera téléchargé et sa signature vérifiée avant son lancement. Gardez l’appareil connecté selon ses instructions. Suivez la progression dans la fenêtre officielle, puis revenez dans OpenSynapse pour terminer la maintenance et vérifier la version de l’appareil.</value></data>
   <data name="ApBleWearingOn" xml:space="preserve"><value>Porté</value></data>
   <data name="ApBleWearingOff" xml:space="preserve"><value>Non porté</value></data>
   <data name="BladeFnKeyLabel" xml:space="preserve"><value>Comportement de la rangée Fn</value></data>
@@ -5326,4 +5329,41 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="PerformanceOverlayBackgroundTransparency" xml:space="preserve"><value>Transparence de l’arrière-plan</value></data>
   <data name="PerformanceOverlayBackgroundTransparencyPercent" xml:space="preserve"><value>Transparence de l’arrière-plan : {0} %</value></data>
   <data name="PerformanceOverlayResize" xml:space="preserve"><value>Faites glisser le coin inférieur droit pour redimensionner ; utilisez les flèches pour ajuster</value></data>
+  <data name="RazerHidDpiStageAdd.Content" xml:space="preserve"><value>Ajouter un palier</value></data>
+  <data name="RazerHidDpiStageRemoveLabel" xml:space="preserve"><value>Supprimer le palier {0}</value></data>
+  <data name="PeripheralFirmwareUnknown" xml:space="preserve"><value>Inconnue</value></data>
+  <data name="PeripheralFirmwareCheckedAt" xml:space="preserve"><value>Dernière vérification réussie : {0}</value></data>
+  <data name="PeripheralFirmwareCached" xml:space="preserve"><value>Les informations de la dernière vérification réussie sont affichées depuis le cache. La vérification en ligne actuelle a échoué ; la date ci-dessous est celle du cache.</value></data>
+  <data name="PeripheralFirmwareNoPackage" xml:space="preserve"><value>Les informations de version sont disponibles, mais la source officielle ne fournit pas de programme de mise à jour exécutable à télécharger.</value></data>
+  <data name="PeripheralFirmwareDraining" xml:space="preserve"><value>Attente de la fin des opérations de cet appareil avant de lancer l’outil officiel…</value></data>
+  <data name="PeripheralFirmwareStarted" xml:space="preserve"><value>L’outil officiel de mise à jour a démarré. Les commandes habituelles de cet appareil sont suspendues. Suivez la progression dans la fenêtre officielle ; à la fin, revenez ici pour terminer la maintenance et vérifier l’appareil.</value></data>
+  <data name="PeripheralFirmwareDetecting" xml:space="preserve"><value>Nouvelle détection de l’appareil et lecture de sa version du micrologiciel…</value></data>
+  <data name="PeripheralFirmwareComplete" xml:space="preserve"><value>Mise à jour terminée : la version lue sur l’appareil est égale ou supérieure à la version cible.</value></data>
+  <data name="PeripheralFirmwareUnchanged" xml:space="preserve"><value>La version du micrologiciel de l’appareil n’a pas changé. Vérifiez le résultat de l’outil officiel avant de réessayer.</value></data>
+  <data name="PeripheralFirmwareTargetNotReached" xml:space="preserve"><value>Le micrologiciel de l’appareil reste antérieur à la version cible. Vérifiez le résultat de l’outil officiel.</value></data>
+  <data name="PeripheralFirmwareDisconnected" xml:space="preserve"><value>La version du micrologiciel n’a pas pu être lue. Vérifiez que l’appareil s’est reconnecté, puis relancez la détection.</value></data>
+  <data name="PeripheralFirmwareCannotCompare" xml:space="preserve"><value>Impossible de comparer les versions actuelle et cible. Vérifiez les informations sur l’appareil et ses composants.</value></data>
+  <data name="PeripheralFirmwareFailed" xml:space="preserve"><value>L’opération a échoué. Consultez l’erreur et réessayez.</value></data>
+  <data name="PeripheralFirmwareCachedStatus" xml:space="preserve"><value>Informations du micrologiciel en cache ; la vérification en ligne actuelle a échoué.</value></data>
+  <data name="PeripheralFirmwareAvailable" xml:space="preserve"><value>Une version plus récente du micrologiciel est disponible.</value></data>
+  <data name="PeripheralFirmwareNoMetadata" xml:space="preserve"><value>Aucune information officielle sur le micrologiciel de ce modèle n’a été trouvée. Vous pouvez réessayer plus tard.</value></data>
+  <data name="PeripheralFirmwareNotChecked" xml:space="preserve"><value>Les informations du micrologiciel n’ont pas encore été vérifiées.</value></data>
+  <data name="PeripheralFirmwareTitle.Text" xml:space="preserve"><value>Micrologiciel du périphérique</value></data>
+  <data name="PeripheralFirmwareCurrent.Text" xml:space="preserve"><value>Version actuelle</value></data>
+  <data name="PeripheralFirmwareTarget.Text" xml:space="preserve"><value>Version cible</value></data>
+  <data name="PeripheralFirmwareDate.Text" xml:space="preserve"><value>Date de publication</value></data>
+  <data name="PeripheralFirmwareSize.Text" xml:space="preserve"><value>Taille du téléchargement</value></data>
+  <data name="PeripheralFirmwareNotes.Text" xml:space="preserve"><value>Notes de version</value></data>
+  <data name="PeripheralFirmwareRequirements.Text" xml:space="preserve"><value>Conditions de connexion</value></data>
+  <data name="PeripheralFirmwareSteps.Text" xml:space="preserve"><value>Étapes de mise à jour</value></data>
+  <data name="PeripheralFirmwareSource.Text" xml:space="preserve"><value>Source officielle</value></data>
+  <data name="PeripheralFirmwareDownload.Content" xml:space="preserve"><value>Télécharger et mettre à jour</value></data>
+  <data name="PeripheralFirmwareCancel.Content" xml:space="preserve"><value>Annuler le téléchargement</value></data>
+  <data name="PeripheralFirmwareDetect.Content" xml:space="preserve"><value>Terminer la maintenance / vérifier</value></data>
+  <data name="PeripheralFirmwareConfirmTarget" xml:space="preserve"><value>Appareil : {0} · Micrologiciel cible : {1}</value></data>
+  <data name="PeripheralFirmwareEndTitle" xml:space="preserve"><value>L’outil officiel a-t-il terminé ?</value></data>
+  <data name="PeripheralFirmwareEndBody" xml:space="preserve"><value>Confirmez que l’outil officiel a terminé et ne met plus cet appareil à jour. OpenSynapse terminera la maintenance, rétablira l’accès habituel à l’appareil et relira la version du micrologiciel.</value></data>
+  <data name="PeripheralFirmwareEndConfirm" xml:space="preserve"><value>Outil terminé — vérifier</value></data>
+  <data name="Help_getting_started_first_launch_Note1" xml:space="preserve"><value>Les paramètres et journaux locaux se trouvent dans %LOCALAPPDATA%\A1mAssist\OpenSynapse. Les mises à jour de l’application et du micrologiciel sont distinctes. Les périphériques pris en charge peuvent être vérifiés ici ; le micrologiciel est téléchargé et installé par l’outil officiel. Les comptes Razer et la synchronisation cloud ne sont pas proposés.</value></data>
+  <data name="Help_devices_overview_Faq3A" xml:space="preserve"><value>Le panneau du micrologiciel de l’appareil affiche les versions officielles, notes de version et étapes disponibles. OpenSynapse télécharge et vérifie l’outil officiel, puis le lance pour effectuer la mise à jour. Terminez ensuite la maintenance et vérifiez à nouveau la version de l’appareil. Les mises à jour BIOS/EC des Blade ont leur propre procédure ; la mise à jour dans les paramètres concerne OpenSynapse lui-même.</value></data>
 </root>

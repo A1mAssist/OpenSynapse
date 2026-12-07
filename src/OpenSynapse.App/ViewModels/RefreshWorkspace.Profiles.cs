@@ -377,7 +377,7 @@ public sealed partial class RefreshWorkspace
             preserveOnboardSelection: true,
             isAutomatic: !_profiles.IsApplicationPending);
         foreach (var device in razerHidDevices.Where(device => razerHid.Devices.Any(result =>
-            result.DeviceId == device.Id && result.Status != ProfileDeviceApplyStatus.Skipped)))
+            result.DeviceId == device.Id && RazerHidProfileApplier.ShouldRefreshMappings(result))))
             _razerHid.InvalidateMappings(device.InstanceId);
         var applied = razerHid.Devices.Sum(device => device.Items.Count(item =>
             item.Status is ProfileSettingApplyStatus.Applied or ProfileSettingApplyStatus.AppliedUnverified));

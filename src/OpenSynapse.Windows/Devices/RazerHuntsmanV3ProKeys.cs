@@ -147,7 +147,7 @@ public static class RazerHuntsmanV3ProKeys
     ];
 
     public static bool UsesFirmwareKeyIds(ushort productId) =>
-        KnownFirmwareKeyIdProducts.Contains(productId);
+        KnownFirmwareKeyIdProducts.Contains(RazerProductAliases.Canonical(productId));
 
     public static bool TryGetFirmwareKeyId(byte hid, out byte firmwareKeyId) =>
         FirmwareKeyIdsByHid.TryGetValue(hid, out firmwareKeyId);

@@ -13,6 +13,8 @@ public sealed class RazerBleSession : IDisposable
     private readonly TimeSpan _retryDelay;
     private readonly Action<string>? _diagnostic;
     private readonly bool _layla;
+    private readonly ushort _productId;
+    private readonly string? _instanceId;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private byte _transactionId;
 
@@ -21,14 +23,21 @@ public sealed class RazerBleSession : IDisposable
         TimeSpan? timeout = null,
         TimeSpan? retryDelay = null,
         Action<string>? diagnostic = null,
-        bool layla = false)
+        bool layla = false,
+        ushort productId = 0,
+        string? instanceId = null)
     {
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
         _timeout = timeout ?? TimeSpan.FromMilliseconds(500);
         _retryDelay = retryDelay ?? TimeSpan.FromMilliseconds(30);
         _diagnostic = diagnostic;
         _layla = layla;
+        _productId = productId;
+        _instanceId = instanceId;
     }
+
+    internal IDisposable? EnterOperation() => string.IsNullOrWhiteSpace(_instanceId) ? null :
+        RazerPeripheralFirmwareMaintenance.EnterOperation(_productId, _instanceId);
 
     public async Task<RazerBleResponse> SendAsync(
         Func<byte, byte[]> createFrame,
@@ -37,6 +46,7 @@ public sealed class RazerBleSession : IDisposable
     {
         ArgumentNullException.ThrowIfNull(createFrame);
 
+        using var maintenance = EnterOperation();
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {

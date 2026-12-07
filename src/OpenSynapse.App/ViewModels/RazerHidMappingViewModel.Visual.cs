@@ -15,6 +15,9 @@ public sealed partial class RazerHidMappingViewModel
 
     internal ushort ProductId => _productId;
 
+    public Visibility TklInputCountHintVisibility =>
+        _productId == 0x02A7 ? Visibility.Visible : Visibility.Collapsed;
+
     public ImageSource? KeyboardBackgroundImage
     {
         get => _keyboardBackgroundImage;

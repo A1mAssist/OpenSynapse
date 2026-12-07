@@ -53,11 +53,14 @@ public sealed partial class MainViewModel
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
         await Profiles.LoadAsync(cancellationToken);
-        await Telemetry.RefreshBatteryHealthAsync(cancellationToken);
+        if (!IsLiteMode) await Telemetry.RefreshBatteryHealthAsync(cancellationToken);
         await Refresh.RefreshDevicesAsync(cancellationToken);
-        Firmware.RefreshVersions();
-        await Blade.InitializeAsync(cancellationToken);
-        if (Telemetry.IsSamplingEnabled)
+        if (!IsLiteMode)
+        {
+            Firmware.RefreshVersions();
+            await Blade.InitializeAsync(cancellationToken);
+        }
+        if (!IsLiteMode && Telemetry.IsSamplingEnabled)
         {
             await Telemetry.RefreshPerformanceAsync(cancellationToken);
         }

@@ -74,6 +74,7 @@ public sealed partial class RazerFeatureTransport
             }
 
             var report = request.ToArray();
+            using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(devicePath);
             await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
@@ -108,6 +109,7 @@ public sealed partial class RazerFeatureTransport
                 throw new ArgumentException("A Razer feature report batch must contain at least one 91-byte report.", nameof(requests));
             }
 
+            using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(devicePath);
             foreach (var request in requests)
             {
                 await QueryAsync(
@@ -190,6 +192,7 @@ public sealed partial class RazerFeatureTransport
             // A timed-out native call can still own these buffers after the pump returns.
             requests = requests.Select(request => request.ToArray()).ToArray();
 
+            using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(devicePath);
             await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
@@ -252,6 +255,7 @@ public sealed partial class RazerFeatureTransport
             bool allowRemainingPacketsMismatch,
             bool directIo)
         {
+            using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(devicePath);
             await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {

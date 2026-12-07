@@ -1,153 +1,70 @@
-using System.Net;
+using System.ComponentModel;
 using Microsoft.UI.Xaml;
+using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Devices;
 
 namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class RazerHidDeviceViewModel
 {
-    private string _firmwareUpdateStatus = string.Empty;
-    private string _firmwareUpdateUrl = string.Empty;
-    private string _firmwareUpdateGuideUrl = string.Empty;
-    private bool _isFirmwareUpdateBusy;
-
-    public string FirmwareUpdateStatusText
+    private PeripheralFirmwareViewModel? _firmware;
+    private bool _firmwareWasMaintained;
+    private string? _firmwareSerial;
+    public bool IsFirmwareMaintained => RazerPeripheralFirmwareMaintenance.IsMaintained(
+        Connection.Definition.ProductId, InstanceId);
+    public PeripheralFirmwareViewModel Firmware
     {
-        get => _firmwareUpdateStatus;
-        private set => SetField(ref _firmwareUpdateStatus, value);
-    }
-
-    public string FirmwareUpdateUrl
-    {
-        get => _firmwareUpdateUrl;
-        private set
+        get
         {
-            if (SetField(ref _firmwareUpdateUrl, value))
-            {
-                OnPropertyChanged(nameof(FirmwareUpdateDownloadVisibility));
-            }
+            if (_firmware is not null) return _firmware;
+            _firmwareSerial = _basicState?.Serial;
+            _firmware = new(Connection.Definition.ProductId, InstanceId, Name, FirmwareText, ReadFirmwareAfterUpdateAsync);
+            _firmwareWasMaintained = IsFirmwareMaintained;
+            _firmware.PropertyChanged += FirmwareChanged;
+            return _firmware;
         }
     }
+    public string FirmwareUpdateStatusText => Firmware.StatusText;
+    public string FirmwareUpdateUrl => Firmware.Check?.TargetUrl ?? string.Empty;
+    public string FirmwareUpdateGuideUrl => Firmware.Check?.GuideUrl ?? string.Empty;
+    public Visibility FirmwareUpdateDownloadVisibility => Firmware.ShowDownload ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility FirmwareUpdateGuideVisibility => Visibility.Collapsed;
+    public bool CanCheckFirmwareUpdate => Firmware.CanCheck;
+    public Task CheckFirmwareUpdateAsync(CancellationToken cancellationToken = default) => Firmware.CheckAsync(cancellationToken);
+    public Task InstallFirmwareUpdateAsync(CancellationToken cancellationToken = default) => Firmware.DownloadAndStartAsync(cancellationToken);
 
-    public Visibility FirmwareUpdateDownloadVisibility =>
-        string.IsNullOrWhiteSpace(FirmwareUpdateUrl) ? Visibility.Collapsed : Visibility.Visible;
-
-    public string FirmwareUpdateGuideUrl
+    private void FirmwareChanged(object? sender, PropertyChangedEventArgs args)
     {
-        get => _firmwareUpdateGuideUrl;
-        private set
-        {
-            if (SetField(ref _firmwareUpdateGuideUrl, value))
-            {
-                OnPropertyChanged(nameof(FirmwareUpdateGuideVisibility));
-            }
-        }
-    }
-
-    public Visibility FirmwareUpdateGuideVisibility =>
-        string.IsNullOrWhiteSpace(FirmwareUpdateGuideUrl) ? Visibility.Collapsed : Visibility.Visible;
-
-    public bool CanCheckFirmwareUpdate =>
-        !_isFirmwareUpdateBusy && FirmwareText is not (null or "" or "--");
-
-    public async Task CheckFirmwareUpdateAsync(CancellationToken cancellationToken = default)
-    {
-        if (!CanCheckFirmwareUpdate)
-        {
-            return;
-        }
-
-        _isFirmwareUpdateBusy = true;
-        FirmwareUpdateUrl = string.Empty;
-        FirmwareUpdateGuideUrl = string.Empty;
         OnPropertyChanged(nameof(CanCheckFirmwareUpdate));
-        FirmwareUpdateStatusText = AppStrings.Text("FirmwareUpdateChecking");
-        try
-        {
-            var check = await RazerPeripheralFirmwareClient.CheckAsync(
-                Connection.Definition.ProductId, FirmwareText, Name, cancellationToken);
-            if (check is null)
-            {
-                FirmwareUpdateGuideUrl = RazerPeripheralFirmwareClient.SupportSearchUrl(Name);
-                FirmwareUpdateStatusText = AppStrings.Text("FirmwareUpdateSupportPageUnavailable");
-            }
-            else if (check.HasUpdate)
-            {
-                FirmwareUpdateStatusText =
-                    AppStrings.FormatText("FirmwareUpdateAvailable", $"v{check.LatestVersion}");
-                FirmwareUpdateUrl = check.TargetUrl ?? string.Empty;
-            }
-            else
-            {
-                FirmwareUpdateStatusText = AppStrings.Text("FirmwareUpdateCurrent");
-            }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (HttpRequestException exception) when (
-            exception.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
-        {
-            FirmwareUpdateGuideUrl = RazerPeripheralFirmwareClient.SupportSearchUrl(Name);
-            FirmwareUpdateStatusText = AppStrings.Text("FirmwareUpdateSupportPageUnavailable");
-        }
-        catch (Exception exception) when (
-            exception is HttpRequestException or IOException or InvalidOperationException or
-            TaskCanceledException or UriFormatException)
-        {
-            FirmwareUpdateGuideUrl = RazerPeripheralFirmwareClient.SupportSearchUrl(Name);
-            FirmwareUpdateStatusText = AppStrings.FormatText("FirmwareUpdateFailed", exception.Message);
-        }
-        finally
-        {
-            _isFirmwareUpdateBusy = false;
-            OnPropertyChanged(nameof(CanCheckFirmwareUpdate));
-        }
+        OnPropertyChanged(nameof(FirmwareUpdateStatusText));
+        OnPropertyChanged(nameof(FirmwareUpdateUrl));
+        OnPropertyChanged(nameof(FirmwareUpdateDownloadVisibility));
+        if (_firmwareWasMaintained == IsFirmwareMaintained) return;
+        _firmwareWasMaintained = IsFirmwareMaintained;
+        OnPropertyChanged(nameof(IsFirmwareMaintained));
+        OnPropertyChanged(nameof(IsReady));
+        OnCapabilityChanged();
     }
 
-    public async Task InstallFirmwareUpdateAsync(CancellationToken cancellationToken = default)
+    private async Task<string?> ReadFirmwareAfterUpdateAsync(CancellationToken token)
     {
-        if (_isFirmwareUpdateBusy || string.IsNullOrWhiteSpace(FirmwareUpdateUrl))
+        _service.InvalidateUnresolvedEndpointCache();
+        var candidates = (await _service.DiscoverAsync(token)).Where(candidate => candidate.IsReady &&
+            RazerProductAliases.Canonical(candidate.Definition.ProductId) ==
+            RazerProductAliases.Canonical(Connection.Definition.ProductId)).ToArray();
+        var target = candidates.FirstOrDefault(candidate => StringComparer.OrdinalIgnoreCase.Equals(candidate.InstanceId, InstanceId));
+        if (target is null && WindowsHidDiscovery.IsUsableSerial(_firmwareSerial))
         {
-            return;
-        }
-
-        _isFirmwareUpdateBusy = true;
-        OnPropertyChanged(nameof(CanCheckFirmwareUpdate));
-        FirmwareUpdateStatusText = AppStrings.Text("FirmwareUpdateDownloading");
-        try
-        {
-            var progress = new Progress<int>(percent =>
-                FirmwareUpdateStatusText =
-                    $"{AppStrings.Text("FirmwareUpdateDownloading")} {percent}%");
-            var result = await RazerPeripheralFirmwareClient.DownloadAndLaunchConfirmedAsync(
-                FirmwareUpdateUrl, progress, cancellationToken);
-            FirmwareUpdateStatusText = result.Failure switch
+            foreach (var candidate in candidates)
             {
-                RazerFirmwareInstallFailure.None =>
-                    AppStrings.Text("FirmwareUpdateInstallerStarted"),
-                RazerFirmwareInstallFailure.InvalidPackage =>
-                    AppStrings.Text("FirmwareUpdateSignatureFailed"),
-                RazerFirmwareInstallFailure.Cancelled =>
-                    AppStrings.Text("FirmwareUpdateCancelled"),
-                _ => AppStrings.FormatText("FirmwareUpdateLaunchFailed", result.Error ?? string.Empty),
-            };
+                var serial = await _service.GetSerialAsync(candidate, token);
+                if (StringComparer.OrdinalIgnoreCase.Equals(serial, _firmwareSerial)) { target = candidate; break; }
+            }
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception exception) when (
-            exception is HttpRequestException or IOException or InvalidOperationException or
-            TaskCanceledException or UriFormatException)
-        {
-            FirmwareUpdateStatusText = AppStrings.FormatText("FirmwareUpdateLaunchFailed", exception.Message);
-        }
-        finally
-        {
-            _isFirmwareUpdateBusy = false;
-            OnPropertyChanged(nameof(CanCheckFirmwareUpdate));
-        }
+        if (target is null) return null;
+        var firmware = await _service.GetFirmwareAsync(target, token);
+        if (_basicState is not null) _basicState = _basicState with { Firmware = firmware };
+        OnPropertyChanged(nameof(FirmwareText));
+        return firmware.ToString();
     }
 }

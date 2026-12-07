@@ -36,6 +36,13 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
     public bool Accepts(DeviceDescriptor device) =>
         !device.Id.StartsWith("ble:", StringComparison.OrdinalIgnoreCase);
 
+    // Refreshing the table enters keyboard driver mode; unrelated settings keep its cache.
+    internal static bool ShouldRefreshMappings(ProfileDeviceApplyResult result) =>
+        result.Status != ProfileDeviceApplyStatus.Skipped &&
+        result.Items.Any(item => item.Status != ProfileSettingApplyStatus.Skipped &&
+            (item.Key == "mapping" || item.Key.StartsWith("mapping.", StringComparison.Ordinal) ||
+             item.Key is "mouse.onboard-profile" or "keyboard.gamepad-remap"));
+
     public async Task<ProfileDeviceApplyResult> ApplyAsync(
         DeviceProfileApplyContext context,
         CancellationToken cancellationToken)
@@ -47,7 +54,8 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         }
 
         var connection = _resolveConnection(context.Device);
-        if (connection is null || !connection.IsReady)
+        if (connection is null || !connection.IsReady ||
+            RazerPeripheralFirmwareMaintenance.IsMaintained(connection.Definition.ProductId, connection.InstanceId))
         {
             // A wireless mouse that is asleep keeps its receiver enumerated. That is
             // an idle device, not a failed profile: telemetry already treats it the
@@ -59,6 +67,11 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                     "The RazerHid connection is not ready; the saved profile will apply when it reconnects.")]);
         }
 
+        using var maintenance = RazerPeripheralFirmwareMaintenance.TryEnterOperation(
+            connection.Definition.ProductId, connection.InstanceId);
+        if (maintenance is null)
+            return new(context.Device.Id, ProfileDeviceApplyStatus.Skipped,
+                [new("device", ProfileSettingApplyStatus.Skipped, "The device is paused for its official firmware updater.")]);
         ProfileDeviceApplyResult? result = null;
         var hardwareStarted = false;
         async Task<ProfileDeviceApplyResult> ApplyHardwareAsync()
@@ -187,7 +200,7 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
             var desired = new RazerHidDpiStages(
                 stages.ActiveStage,
                 stages.Stages.Select(stage => new RazerHidDpiStage(
-                    stage.Number, stage.X, stage.Y)).ToArray());
+                    stage.Number, stage.X, stage.Y, stage.Z)).ToArray());
             await ApplySettingAsync(
                 results, "mouse.dpi-stages", connection,
                 RazerHidBackendCapability.DpiStagesRead,
@@ -196,7 +209,8 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                 (value, token) => _service.SetDpiStagesAsync(connection, value, token),
                 desired, SameDpiStages, cancellationToken);
         }
-        else if (profile.DpiX is { } x && profile.DpiY is { } y)
+        if ((profile.DpiStages is null || profile.DpiStages.SynchronizeActiveDpi) &&
+            profile.DpiX is { } x && profile.DpiY is { } y)
         {
             await ApplySettingAsync(
                 results, "mouse.dpi", connection,

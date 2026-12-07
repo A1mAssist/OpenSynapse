@@ -249,7 +249,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
         }
     }
 
-    public bool CanEdit => !IsBusy;
+    public bool CanEdit => !IsBusy && !IsFirmwareMaintained;
     public string ErrorText { get => _errorText; private set => SetField(ref _errorText, value); }
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorText);
 
@@ -462,7 +462,11 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
             cancellationToken);
     }
 
-    public void RefreshLocalization() => OnPropertyChanged(string.Empty);
+    public void RefreshLocalization()
+    {
+        _firmware?.RefreshLocalization();
+        OnPropertyChanged(string.Empty);
+    }
 
     private RazerChromaStandardService OpenChromaService() =>
         new(
@@ -546,6 +550,9 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
         if (!BeginOperation()) return false;
         try
         {
+            using var maintenance = RazerPeripheralFirmwareMaintenance.EnterOperation(
+                _connection.DisplayProductId,
+                RazerPeripheralFirmwareMaintenance.GetInstanceId(_connection.DisplayProductId, DevicePath));
             await write(OpenService(), cancellationToken);
             ErrorText = string.Empty;
             OperationStatusText = AppStrings.Text("BlackSharkSaved");
@@ -573,9 +580,11 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(GameModeVisibility));
         OnPropertyChanged(nameof(PollingVisibility));
         FirmwareText = state.Firmware?.ToString() ?? "--";
+        _firmware?.RefreshCurrentVersion(FirmwareText);
         OnPropertyChanged(nameof(CanCheckFirmwareUpdate));
         _hasFirmware = state.Firmware is not null;
         SerialText = string.IsNullOrWhiteSpace(state.Serial) ? "--" : state.Serial;
+        if (WindowsHidDiscovery.IsUsableSerial(state.Serial)) _firmwareSerial = state.Serial;
         _hasSerial = !string.IsNullOrWhiteSpace(state.Serial);
         if (state.BatteryPercent is byte battery)
         {
@@ -608,7 +617,8 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
 
     private bool BeginOperation()
     {
-        if (IsBusy) return false;
+        if (IsBusy || RazerPeripheralFirmwareMaintenance.IsMaintained(_connection.DisplayProductId,
+            RazerPeripheralFirmwareMaintenance.GetInstanceId(_connection.DisplayProductId, DevicePath))) return false;
         ErrorText = string.Empty;
         OperationStatusText = string.Empty;
         IsBusy = true;

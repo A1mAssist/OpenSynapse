@@ -318,13 +318,17 @@ public sealed partial class RazerMappingView : UserControl
                 element.StrokeThickness = 1;
             }
 
+            if (source.Role is StudioSvgRole.Led or StudioSvgRole.Selection)
+            {
+                element.Fill = new SolidColorBrush(Color.FromArgb(0, 0, 0, 0));
+                element.Stroke = Application.Current.Resources["LineStrongBrush"] as Brush;
+                element.StrokeThickness = 0.6;
+            }
+
             if (source.Role is StudioSvgRole.Led or StudioSvgRole.Selection &&
                 source.KeyName is { Length: > 0 } keyName)
             {
                 element.IsHitTestVisible = true;
-                element.Fill = new SolidColorBrush(Color.FromArgb(0, 0, 0, 0));
-                element.Stroke = Application.Current.Resources["LineStrongBrush"] as Brush;
-                element.StrokeThickness = 0.6;
                 element.Tag = keyName;
                 element.PointerPressed += KeyboardKeyPressed;
                 AutomationProperties.SetName(element, keyName);

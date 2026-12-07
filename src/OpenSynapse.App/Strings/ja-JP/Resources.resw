@@ -1114,14 +1114,17 @@
   <data name="RazerHidMappingNoButtons" xml:space="preserve">
     <value>デバイスからマッピング ボタンが報告されませんでした</value>
   </data>
+  <data name="RazerMappingTklInputCountHint.Text" xml:space="preserve">
+    <value>このモデルには物理キー/ボタンが 87 個あります。Fn は工場設定の機能を保持し、編集可能な 86 個の入力には上部ボタンとダイヤルの押下が含まれます。</value>
+  </data>
   <data name="RazerHidMappingReadCount" xml:space="preserve">
-    <value>ボタンを {0} 個読み取りました</value>
+    <value>編集可能な入力を {0} 個読み取りました</value>
   </data>
   <data name="RazerHidMappingReadCountWithMacros" xml:space="preserve">
-    <value>ボタン {0} 個とマクロ {1} 個を読み取りました</value>
+    <value>編集可能な入力を {0} 個読み取りました · マクロ {1} 個</value>
   </data>
   <data name="RazerHidMappingReadCountPartial" xml:space="preserve">
-    <value>{0} / {1} 個のボタンを読み取り、{2} 個失敗しました</value>
+    <value>編集可能な入力を {0}/{1} 個読み取りました（{2} 個失敗）</value>
   </data>
   <data name="RazerHidMappingMacroName" xml:space="preserve">
     <value>マクロ {0}</value>
@@ -2090,8 +2093,8 @@
   <data name="FirmwareEcLabel" xml:space="preserve"><value>EC</value></data>
   <data name="FirmwareMcuLabel" xml:space="preserve"><value>MCU</value></data>
   <data name="FirmwareVbiosLabel" xml:space="preserve"><value>vBIOS</value></data>
-  <data name="FirmwareUpdateChecking" xml:space="preserve"><value>Razer 公式サポート ページを確認しています...</value></data>
-  <data name="FirmwareUpdateCurrent" xml:space="preserve"><value>ファームウェアは最新です。</value></data>
+  <data name="FirmwareUpdateChecking" xml:space="preserve"><value>公式ファームウェア一覧とサポート情報を確認しています…</value></data>
+  <data name="FirmwareUpdateCurrent" xml:space="preserve"><value>現在のバージョンは、公式情報の公開バージョンと同じか、それより新しいバージョンです。</value></data>
   <data name="FirmwareUpdateAvailable" xml:space="preserve"><value>アップデートがあります: {0}。</value></data>
   <data name="FirmwareUpdateFailed" xml:space="preserve"><value>確認に失敗しました: {0}</value></data>
   <data name="FirmwareUpdateSupportPageUnavailable" xml:space="preserve"><value>Razer のサポート サイトには、このデバイス用の自動更新ページがありません。mysupport.razer.com でファームウェア更新を手動で確認してください。</value></data>
@@ -2104,7 +2107,7 @@
   <data name="FirmwareUpdateCancelled" xml:space="preserve"><value>キャンセルしました。</value></data>
   <data name="FirmwareSupportPageButton" xml:space="preserve"><value>公式サポートページを開く</value></data>
   <data name="FirmwareInstallConfirmTitle" xml:space="preserve"><value>ファームウェアを更新しますか？</value></data>
-  <data name="FirmwareInstallConfirmBody" xml:space="preserve"><value>Razer 公式アップデーターをダウンロードして実行します。更新中はデバイスを接続したままにしてください。更新中に一時的に切断される場合があります。</value></data>
+  <data name="FirmwareInstallConfirmBody" xml:space="preserve"><value>Razer 公式アップデーターをダウンロードし、署名を検証してから起動します。ツールの指示に従って接続を維持してください。進行状況は公式ウィンドウで確認し、終了後に OpenSynapse でメンテナンスを終了してバージョンを再確認してください。</value></data>
   <data name="ApBleWearingOn" xml:space="preserve"><value>装着中</value></data>
   <data name="ApBleWearingOff" xml:space="preserve"><value>未装着</value></data>
   <data name="BladeFnKeyLabel" xml:space="preserve"><value>Fn 行の動作</value></data>
@@ -5347,4 +5350,41 @@
   <data name="PerformanceOverlayBackgroundTransparency" xml:space="preserve"><value>背景の透明度</value></data>
   <data name="PerformanceOverlayBackgroundTransparencyPercent" xml:space="preserve"><value>背景の透明度：{0}%</value></data>
   <data name="PerformanceOverlayResize" xml:space="preserve"><value>右下の隅をドラッグしてサイズ変更。矢印キーで微調整</value></data>
+  <data name="RazerHidDpiStageAdd.Content" xml:space="preserve"><value>ステージを追加</value></data>
+  <data name="RazerHidDpiStageRemoveLabel" xml:space="preserve"><value>ステージ {0} を削除</value></data>
+  <data name="PeripheralFirmwareUnknown" xml:space="preserve"><value>不明</value></data>
+  <data name="PeripheralFirmwareCheckedAt" xml:space="preserve"><value>前回の確認成功日時：{0}</value></data>
+  <data name="PeripheralFirmwareCached" xml:space="preserve"><value>前回の確認に成功したときのキャッシュを表示しています。今回のオンライン確認は失敗しました。下の日時はキャッシュの確認日時です。</value></data>
+  <data name="PeripheralFirmwareNoPackage" xml:space="preserve"><value>バージョン情報は取得できましたが、公式情報に実行可能なアップデーターがなく、ダウンロードできません。</value></data>
+  <data name="PeripheralFirmwareDraining" xml:space="preserve"><value>このデバイスで実行中の操作が終わるのを待ってから、公式アップデーターを起動します…</value></data>
+  <data name="PeripheralFirmwareStarted" xml:space="preserve"><value>公式アップデーターを起動しました。このデバイスの通常の操作は一時停止中です。進行状況は公式ツールのウィンドウで確認してください。終了後、ここでメンテナンスを終了して再検出してください。</value></data>
+  <data name="PeripheralFirmwareDetecting" xml:space="preserve"><value>デバイスを再検出し、ファームウェアのバージョンを読み取っています…</value></data>
+  <data name="PeripheralFirmwareComplete" xml:space="preserve"><value>更新完了：デバイスから読み取ったバージョンが対象バージョン以上であることを確認しました。</value></data>
+  <data name="PeripheralFirmwareUnchanged" xml:space="preserve"><value>デバイスのファームウェアバージョンは変わっていません。公式アップデーターの結果を確認してから再試行してください。</value></data>
+  <data name="PeripheralFirmwareTargetNotReached" xml:space="preserve"><value>デバイスのファームウェアは対象バージョンより古いままです。公式アップデーターの結果を確認してください。</value></data>
+  <data name="PeripheralFirmwareDisconnected" xml:space="preserve"><value>ファームウェアのバージョンを読み取れませんでした。デバイスの再接続を確認して、再検出してください。</value></data>
+  <data name="PeripheralFirmwareCannotCompare" xml:space="preserve"><value>現在と対象のバージョンを比較できません。デバイスとコンポーネントの情報を確認してください。</value></data>
+  <data name="PeripheralFirmwareFailed" xml:space="preserve"><value>操作に失敗しました。エラーを確認して再試行してください。</value></data>
+  <data name="PeripheralFirmwareCachedStatus" xml:space="preserve"><value>キャッシュされた情報を表示しています。今回のオンライン確認は失敗しました。</value></data>
+  <data name="PeripheralFirmwareAvailable" xml:space="preserve"><value>新しいファームウェアが利用できます。</value></data>
+  <data name="PeripheralFirmwareNoMetadata" xml:space="preserve"><value>このモデルの公式ファームウェア情報を取得できませんでした。後で再試行できます。</value></data>
+  <data name="PeripheralFirmwareNotChecked" xml:space="preserve"><value>ファームウェア情報はまだ確認されていません。</value></data>
+  <data name="PeripheralFirmwareTitle.Text" xml:space="preserve"><value>周辺機器のファームウェア</value></data>
+  <data name="PeripheralFirmwareCurrent.Text" xml:space="preserve"><value>現在のバージョン</value></data>
+  <data name="PeripheralFirmwareTarget.Text" xml:space="preserve"><value>対象バージョン</value></data>
+  <data name="PeripheralFirmwareDate.Text" xml:space="preserve"><value>公開日</value></data>
+  <data name="PeripheralFirmwareSize.Text" xml:space="preserve"><value>ダウンロードサイズ</value></data>
+  <data name="PeripheralFirmwareNotes.Text" xml:space="preserve"><value>更新内容</value></data>
+  <data name="PeripheralFirmwareRequirements.Text" xml:space="preserve"><value>接続要件</value></data>
+  <data name="PeripheralFirmwareSteps.Text" xml:space="preserve"><value>更新手順</value></data>
+  <data name="PeripheralFirmwareSource.Text" xml:space="preserve"><value>公式の情報源</value></data>
+  <data name="PeripheralFirmwareDownload.Content" xml:space="preserve"><value>ダウンロードして更新</value></data>
+  <data name="PeripheralFirmwareCancel.Content" xml:space="preserve"><value>ダウンロードを中止</value></data>
+  <data name="PeripheralFirmwareDetect.Content" xml:space="preserve"><value>メンテナンス終了 / 再検出</value></data>
+  <data name="PeripheralFirmwareConfirmTarget" xml:space="preserve"><value>デバイス：{0} · 対象ファームウェア：{1}</value></data>
+  <data name="PeripheralFirmwareEndTitle" xml:space="preserve"><value>公式アップデーターは終了しましたか？</value></data>
+  <data name="PeripheralFirmwareEndBody" xml:space="preserve"><value>公式ツールが終了し、このデバイスを更新していないことを確認してください。OpenSynapse はメンテナンスを終了し、通常のアクセスを再開してファームウェアのバージョンを読み取ります。</value></data>
+  <data name="PeripheralFirmwareEndConfirm" xml:space="preserve"><value>ツール終了を確認して再検出</value></data>
+  <data name="Help_getting_started_first_launch_Note1" xml:space="preserve"><value>ローカル設定とログは %LOCALAPPDATA%\A1mAssist\OpenSynapse に保存されます。アプリとデバイスのファームウェアは別々に更新します。対応する周辺機器のファームウェアはアプリ内で確認・ダウンロードでき、書き込みは公式アップデーターが行います。Razer アカウントへのログインとクラウド同期は提供していません。</value></data>
+  <data name="Help_devices_overview_Faq3A" xml:space="preserve"><value>デバイスのファームウェアパネルには、取得できた公式バージョン、更新内容、更新手順が表示されます。OpenSynapse は公式アップデーターをダウンロード・検証し、起動して更新を実行します。ツールの終了後はメンテナンスを終了し、デバイスのバージョンを再確認してください。Blade BIOS/EC は専用の手順で更新します。設定画面のアプリ更新は OpenSynapse 自体を更新します。</value></data>
 </root>

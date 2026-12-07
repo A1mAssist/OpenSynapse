@@ -131,7 +131,6 @@ public sealed partial class RazerHidDeviceViewModel
             var errors = _basicState?.Errors.ToDictionary(pair => pair.Key, pair => pair.Value)
                 ?? new Dictionary<string, string>(StringComparer.Ordinal);
             errors[nameof(RazerHidBackendCapability.MappingRead)] = mapping.ReadErrorText;
-            errors[nameof(RazerHidBackendCapability.MappingWrite)] = mapping.ReadErrorText;
             return errors;
         }
     }

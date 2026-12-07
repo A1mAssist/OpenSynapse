@@ -52,7 +52,12 @@ internal sealed class RazerSoftwareBindingProfileTransition(RazerHidDeviceServic
                 ? resolved.Viper.ButtonMappings : resolved.Keyboard.ButtonMappings;
             foreach (var mapping in mappings ?? [])
                 if (mapping.FunctionId is { } function)
-                    await WriteAsync(device, new(mapping.ButtonId, mapping.Mode ?? 0, function, mapping.FunctionData ?? []), token);
+                {
+                    if (!RazerHuntsmanV3ProKeys.TryResolveProfileButtonId(device.Definition.ProductId,
+                            mapping.ButtonId, mapping.Extra, out var buttonId))
+                        throw new InvalidDataException("The saved mapping has no supported firmware key.");
+                    await WriteAsync(device, new(buttonId, mapping.Mode ?? 0, function, mapping.FunctionData ?? []), token);
+                }
         }
         foreach (var (input, binding) in incoming)
             if (Find(binding, connections) is { } device && Assignment(input, binding) is { } assignment)

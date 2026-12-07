@@ -114,6 +114,7 @@ internal sealed class RazerHidChromaFrameSink
             foreach (var connection in _connections())
             {
                 if (connection.IsReady &&
+                    !RazerPeripheralFirmwareMaintenance.IsMaintained(connection.Definition.ProductId, connection.InstanceId) &&
                     connection.Definition.MatrixDimensions is not null &&
                     connection.Capabilities.Contains(RazerHidBackendCapability.MatrixFrameWrite) &&
                     _lightingEnabled(connection) &&
@@ -171,6 +172,9 @@ internal sealed class RazerHidChromaFrameSink
                 }
                 writes.Add(queue.Publish(async token =>
                 {
+                    using var maintenance = RazerPeripheralFirmwareMaintenance.TryEnterOperation(
+                        target.Definition.ProductId, target.InstanceId);
+                    if (maintenance is null) return false;
                     if (!_lightingEnabled(target) || !_chromaOverrideEnabled(target)) return false;
                     if (!_connections().Any(current => current.IsReady && current.IsSameEndpoint(target))) return false;
                     if (_lastFrames.TryGetValue(target.InstanceId, out var previous) &&
@@ -228,6 +232,9 @@ internal sealed class RazerHidChromaFrameSink
                     candidate.IsReady &&
                     StringComparer.OrdinalIgnoreCase.Equals(candidate.InstanceId, instanceId));
                 if (connection is null) continue;
+                using var maintenance = RazerPeripheralFirmwareMaintenance.TryEnterOperation(
+                    connection.Definition.ProductId, connection.InstanceId);
+                if (maintenance is null) continue;
                 try
                 {
                     if (baseline is null)

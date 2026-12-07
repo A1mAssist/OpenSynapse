@@ -33,6 +33,12 @@ public static class RazerProductAliases
             // Razer BlackWidow V4 Pro 75%
             [0x02B4] = 0x02B3,
             [0x02B5] = 0x02B3,
+            // Razer BlackWidow V4 Mini HyperSpeed
+            [0x02BA] = 0x02B9,
+            [0x02BB] = 0x02B9,
+            // Razer BlackWidow V4 Tenkeyless HyperSpeed
+            [0x02D5] = 0x02D7,
+            [0x02D6] = 0x02D7,
             // Razer Pro Type Ergo
             [0x02C2] = 0x02C4,
             [0x02C3] = 0x02C4,
@@ -94,7 +100,7 @@ public static class RazerProductAliases
     // These siblings expose the protocol-30 BLE page, not the 91-byte protocol-25 keyboard path.
     private static readonly IReadOnlySet<ushort> BleProductIds = new HashSet<ushort>
     {
-        0x02CA, 0x02D3, 0x02B5, 0x02C3, 0x02F6,
+        0x02CA, 0x02D3, 0x02B5, 0x02BB, 0x02D6, 0x02C3, 0x02F6,
     };
 
     /// <summary>The wired PID that owns the model's capabilities, or the PID itself.</summary>

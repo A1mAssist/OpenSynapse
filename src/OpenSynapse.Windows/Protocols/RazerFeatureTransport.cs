@@ -258,6 +258,7 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(devicePath);
+        using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(devicePath);
         ThrowIfNativeCallPending(devicePath);
         var handle = await OpenHandleAsync(devicePath, cancellationToken).ConfigureAwait(false);
         var gate = _gates.GetOrAdd(devicePath, static _ => new SemaphoreSlim(1, 1));
@@ -315,6 +316,8 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         if (requests.Any(request => request.Length != RazerFeatureReport.Length))
             throw new ArgumentException("Every HID report in the batch must be 91 bytes.", nameof(requests));
 
+        using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(devicePath);
+
         // Every report is answered. Leaving the replies queued makes the next query
         // decode the wrong report, so a batch must consume each response in order.
         foreach (var request in requests)
@@ -351,6 +354,7 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         bool allowRemainingPacketsMismatch,
         ushort? logicalProductId = null)
     {
+        using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(devicePath);
         // ponytail: paths are bounded by locally attached HID collections; prune only if
         // long-running hot-plug churn ever makes this cache measurably large.
         var gate = _gates.GetOrAdd(devicePath, static _ => new SemaphoreSlim(1, 1));
@@ -414,10 +418,12 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
 
     internal static void TrackPendingCall(string devicePath, Task task)
     {
+        var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(devicePath);
         _pendingCalls[devicePath] = task;
         _ = task.ContinueWith(completed =>
         {
             _pendingCalls.TryRemove(new KeyValuePair<string, Task>(devicePath, completed));
+            maintenance.Dispose();
         }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
 

@@ -15,6 +15,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
 {
     public void RefreshLocalization()
     {
+        _firmware?.RefreshLocalization();
         _dynamicSensitivityModeOptions = null;
         foreach (var row in DpiStages) row.RefreshLocalization();
         foreach (var cell in MatrixCells) cell.RefreshLocalization();
@@ -36,10 +37,11 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         foreach (var stage in state.Stages)
         {
             var row = new RazerHidDpiStageRowViewModel(stage.Number, stage.X, stage.Y, stage.Z, CanWriteDpiStages);
-            row.PropertyChanged += (_, _) =>
+            row.PropertyChanged += (_, args) =>
             {
+                if (args.PropertyName is not (nameof(row.X) or nameof(row.Y))) return;
                 OnPropertyChanged(nameof(CanEditDpiStages));
-                OnPropertyChanged(nameof(CanToggleDpiStages));
+                NotifyDpiStageModeChanged();
             };
             DpiStages.Add(row);
         }
@@ -108,6 +110,8 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(OperationStatusText));
         try
         {
+            using var maintenance = RazerPeripheralFirmwareMaintenance.EnterOperation(
+                Connection.Definition.ProductId, InstanceId);
             await operation();
             ErrorText = string.Empty;
             _operationSucceeded = true;
@@ -144,6 +148,8 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(OperationStatusText));
         try
         {
+            using var maintenance = RazerPeripheralFirmwareMaintenance.EnterOperation(
+                Connection.Definition.ProductId, InstanceId);
             await operation();
             ErrorText = string.Empty;
             _operationSucceeded = true;
@@ -203,6 +209,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
 
     private void HandleFailure(Exception exception, RazerHidBackendCapability? capability = null)
     {
+        if (exception is RazerPeripheralFirmwareMaintenanceException) return;
         _log?.Invoke(
             $"device failure ({capability?.ToString() ?? "device"}): " +
             $"{exception.GetType().Name}: {exception.Message}");
@@ -262,6 +269,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
     /// </summary>
     private void HandleOptionalFailure(Exception exception, RazerHidBackendCapability capability)
     {
+        if (exception is RazerPeripheralFirmwareMaintenanceException) return;
         _log?.Invoke(
             $"optional {capability} failed: {exception.GetType().Name}: {exception.Message}");
         if (exception is OperationCanceledException)
@@ -331,6 +339,8 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(BatteryPollingVisibility));
         OnPropertyChanged(nameof(SerialVisibility));
         OnPropertyChanged(nameof(FirmwareText));
+        if (_basicState is { Serial: { } serial } && WindowsHidDiscovery.IsUsableSerial(serial)) _firmwareSerial = serial;
+        _firmware?.RefreshCurrentVersion(FirmwareText);
         OnPropertyChanged(nameof(CanCheckFirmwareUpdate));
         OnPropertyChanged(nameof(SerialText));
         OnPropertyChanged(nameof(SoftwareModeText));
@@ -341,7 +351,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(SelectedFullscreenPollingRateIndex));
         OnPropertyChanged(nameof(PollingRateText));
         OnPropertyChanged(nameof(DpiText));
-        OnPropertyChanged(nameof(CanToggleDpiStages));
+        NotifyDpiStageModeChanged();
         OnPropertyChanged(nameof(IdleTimeoutText));
         OnPropertyChanged(nameof(LowBatteryThresholdText));
         OnPropertyChanged(nameof(AutoSleepText));

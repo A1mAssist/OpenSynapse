@@ -1,5 +1,8 @@
 ﻿using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
 using Microsoft.Win32;
 
 namespace OpenSynapse.Windows.Devices;
@@ -15,6 +18,8 @@ internal sealed record RazerFilterBindResult(RazerFilterBindStatus Status, strin
 {
     internal bool Applied => Status == RazerFilterBindStatus.Applied;
 }
+
+internal readonly record struct RazerPnpUtilResult(int ExitCode, string StandardOutput, string StandardError);
 
 internal readonly record struct RazerFilterAttachmentState(
     bool AnyAttached,
@@ -222,7 +227,8 @@ internal static partial class RazerFilterInfBinder
     internal static async Task<RazerFilterBindResult> ApplyDirectAsync(
         ushort productId,
         CancellationToken cancellationToken,
-        string? infDirectory = null)
+        string? infDirectory = null,
+        Func<string, bool, CancellationToken, Task<RazerPnpUtilResult>>? runPnpUtil = null)
     {
         var infs = FindStagedInfs(productId, infDirectory ?? WindowsInfDirectory)
             .Where(static inf => !IsVirtualConsumerInf(inf))
@@ -233,43 +239,40 @@ internal static partial class RazerFilterInfBinder
         }
 
         var requiresRestart = false;
+        runPnpUtil ??= RunPnpUtilWithOutputAsync;
         try
         {
             var exitCodes = new List<string>(infs.Length);
             var succeeded = true;
             foreach (var inf in infs)
             {
-                // pnputil refuses /install while the inbox driver still owns the
-                // collection, so register the package before binding it.
-                var addCode = await RunPnpUtilAsync(inf, install: false, cancellationToken)
+                var add = await runPnpUtil(inf, false, cancellationToken)
                     .ConfigureAwait(false);
-                requiresRestart |= addCode is 3010 or 1641;
-                if (!RazerDriverInstaller.IsSuccessfulExitCode(addCode))
+                exitCodes.Add(DescribePnpUtilResult(inf, install: false, add));
+                requiresRestart |= add.ExitCode is 3010 or 1641;
+                if (!RazerDriverInstaller.IsSuccessfulExitCode(add.ExitCode))
                 {
-                    exitCodes.Add($"{DescribeInf(inf)} returned {addCode}");
                     succeeded = false;
                     continue;
                 }
 
-                var exitCode = await RunPnpUtilAsync(inf, install: true, cancellationToken).ConfigureAwait(false);
-                var description = DescribeInf(inf);
-                for (var attempt = 0; exitCode == 259 && attempt < 3; attempt++)
+                var install = await runPnpUtil(inf, true, cancellationToken).ConfigureAwait(false);
+                for (var attempt = 0; install.ExitCode == 259 && attempt < 3; attempt++)
                 {
-                    // Installing a filter re-enumerates the HID children. A device
-                    // that is still coming back reports ERROR_PENDING; wait for it
-                    // instead of failing the whole bind after one short retry.
+                    // A filter install can re-enumerate the HID children; retry
+                    // ERROR_NO_MORE_ITEMS without treating it as success.
                     await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken).ConfigureAwait(false);
-                    exitCode = await RunPnpUtilAsync(inf, install: true, cancellationToken).ConfigureAwait(false);
+                    install = await runPnpUtil(inf, true, cancellationToken).ConfigureAwait(false);
                 }
-                exitCodes.Add($"{description} returned {exitCode}");
-                requiresRestart |= exitCode is 3010 or 1641;
+                exitCodes.Add(DescribePnpUtilResult(inf, install: true, install));
+                requiresRestart |= install.ExitCode is 3010 or 1641;
 
-                succeeded &= RazerDriverInstaller.IsSuccessfulExitCode(exitCode);
+                succeeded &= RazerDriverInstaller.IsSuccessfulExitCode(install.ExitCode);
             }
 
             return succeeded
                 ? new(RazerFilterBindStatus.Applied, null, requiresRestart)
-                : new(RazerFilterBindStatus.Failed, string.Join("; ", exitCodes), requiresRestart);
+                : new(RazerFilterBindStatus.Failed, ClipOutput(string.Join("; ", exitCodes), 3500), requiresRestart);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -286,13 +289,24 @@ internal static partial class RazerFilterInfBinder
     private static async Task<int> RunPnpUtilAsync(
         string inf,
         bool install,
+        CancellationToken cancellationToken) =>
+        (await RunPnpUtilWithOutputAsync(inf, install, cancellationToken).ConfigureAwait(false)).ExitCode;
+
+    private static async Task<RazerPnpUtilResult> RunPnpUtilWithOutputAsync(
+        string inf,
+        bool install,
         CancellationToken cancellationToken)
     {
+        var outputEncoding = PnpUtilOutputEncoding;
         var startInfo = new ProcessStartInfo
         {
             FileName = Path.Combine(Environment.SystemDirectory, "pnputil.exe"),
             UseShellExecute = false,
             CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = outputEncoding,
+            StandardErrorEncoding = outputEncoding,
             WindowStyle = ProcessWindowStyle.Hidden,
         };
         startInfo.ArgumentList.Add("/add-driver");
@@ -304,8 +318,44 @@ internal static partial class RazerFilterInfBinder
 
         using var process = Process.Start(startInfo)
             ?? throw new InvalidOperationException("The driver binder did not start.");
+        var output = process.StandardOutput.ReadToEndAsync(cancellationToken);
+        var error = process.StandardError.ReadToEndAsync(cancellationToken);
         await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-        return process.ExitCode;
+        return new(process.ExitCode, await output.ConfigureAwait(false), await error.ConfigureAwait(false));
+    }
+
+    internal static Encoding PnpUtilOutputEncoding
+    {
+        get
+        {
+            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+            return Encoding.GetEncoding((int)GetOEMCP());
+        }
+    }
+
+    [DllImport("kernel32.dll", ExactSpelling = true)]
+    private static extern uint GetOEMCP();
+
+    private static string DescribePnpUtilResult(string inf, bool install, RazerPnpUtilResult result)
+    {
+        var description = $"{DescribeInf(inf)} /add-driver{(install ? " /install" : "")} returned {result.ExitCode}";
+        if (RazerDriverInstaller.IsSuccessfulExitCode(result.ExitCode)) return description;
+        return $"{description}; stdout={ClipOutput(result.StandardOutput.Trim(), 256)}; stderr={ClipOutput(result.StandardError.Trim(), 256)}";
+    }
+
+    // The service's 4096-character limit includes JSON escapes for localized output.
+    private static string ClipOutput(string value, int length)
+    {
+        var low = 0;
+        var high = Math.Min(value.Length, length);
+        while (low < high)
+        {
+            var middle = (low + high + 1) / 2;
+            if (JsonEncodedText.Encode(value.AsSpan(0, middle)).EncodedUtf8Bytes.Length <= length)
+                low = middle;
+            else high = middle - 1;
+        }
+        return low == value.Length ? value : value[..low] + "…";
     }
 
     /// <summary>

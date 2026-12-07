@@ -37,8 +37,12 @@ public sealed partial class RazerBleDeviceViewModel
     public Task ApplyDpiAsync(CancellationToken cancellationToken = default) =>
         ApplyDpiAsync(((int)Math.Round(DpiX), (int)Math.Round(DpiY)), cancellationToken);
 
-    private Task<bool> ApplyDpiAsync((int X, int Y) draft, CancellationToken cancellationToken) =>
-        RunWriteAsync(
+    private Task<bool> ApplyDpiAsync((int X, int Y) draft, CancellationToken cancellationToken)
+    {
+        if (_confirmedMouseDpiStages is { Stages.Count: 1 } single)
+            return ApplyDpiStagesAsync(new(1, [single.Stages[0] with { X = draft.X, Y = draft.Y }]),
+                _rememberedMouseDpiStages, cancellationToken);
+        return RunWriteAsync(
             (service, token) => service.SetDpiAsync(draft.X, draft.Y, token),
             applied =>
             {
@@ -58,6 +62,7 @@ public sealed partial class RazerBleDeviceViewModel
                 : throw new InvalidOperationException("The device did not report DPI."),
             (previous, token) => _service!.SetDpiAsync(previous.X, previous.Y, token),
             cancellationToken);
+    }
 
     public Task LoadLightingAsync(CancellationToken cancellationToken = default) =>
         _lifetime.RunAsync(LoadLightingCoreAsync, cancellationToken);
@@ -209,7 +214,12 @@ public sealed partial class RazerBleDeviceViewModel
         if (_service is null || !BeginOperation()) return;
         try
         {
-            ApplyDpiStages(await _service.ReadDpiStagesAsync(cancellationToken));
+            var stages = await _service.ReadDpiStagesAsync(cancellationToken);
+            var dpi = await _service.ReadDpiAsync(cancellationToken);
+            _confirmedMouseDpi = (dpi.X, dpi.Y);
+            (DpiX, DpiY) = (dpi.X, dpi.Y);
+            DpiRequiresRescan = false;
+            ApplyDpiStages(stages);
             DpiStagesStatusText = string.Empty;
             DpiStagesVisibility = Visibility.Visible;
         }
@@ -232,25 +242,7 @@ public sealed partial class RazerBleDeviceViewModel
 
     [ProfileSetting("ble.dpi-stages", DeviceCategory.Mouse)]
     public Task ApplyDpiStagesAsync(CancellationToken cancellationToken = default) =>
-        ApplyDpiStagesAsync(CaptureMouseDpiStages(), cancellationToken);
-
-    private Task<bool> ApplyDpiStagesAsync(RazerBleDpiStages draft, CancellationToken cancellationToken) =>
-        RunWriteAsync(
-            (service, token) => service.SetDpiStagesAsync(draft, token),
-            state =>
-            {
-                ApplyDpiStages(state);
-            },
-            async (state, token) =>
-            {
-                var saved = await PersistMouseAsync(
-                    mouse => ApplyDpiStagesToProfile(mouse, state), token);
-                DpiStagesStatusText = saved ? AppStrings.Text("BlackSharkSaved") : string.Empty;
-                return saved;
-            },
-            token => _service!.ReadDpiStagesAsync(token),
-            (previous, token) => _service!.SetDpiStagesAsync(previous, token),
-            cancellationToken);
+        ApplyDpiStagesAsync(CaptureMouseDpiStages(), _rememberedMouseDpiStages, cancellationToken);
 
     public Task LoadScrollAsync(CancellationToken cancellationToken = default) =>
         _lifetime.RunAsync(LoadScrollCoreAsync, cancellationToken);

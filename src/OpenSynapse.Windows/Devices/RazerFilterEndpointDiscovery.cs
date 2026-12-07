@@ -267,6 +267,8 @@ public static class RazerFilterEndpointDiscovery
                 return null;
             }
 
+            if (containerId != Guid.Empty)
+                RazerPeripheralFirmwareMaintenance.RegisterEndpoint(0, path, $"container:{containerId:D}");
             return new RazerFilterEndpointCandidate(path, containerId);
         }
         finally

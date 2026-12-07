@@ -1164,14 +1164,17 @@
   <data name="RazerHidMappingNoButtons" xml:space="preserve">
     <value>Устройство сообщило об отсутствии кнопок сопоставления</value>
   </data>
+  <data name="RazerMappingTklInputCountHint.Text" xml:space="preserve">
+    <value>У этой модели 87 физических клавиш/кнопок. Fn сохраняет заводскую функцию; 86 настраиваемых входов включают верхние кнопки и нажатие регулятора.</value>
+  </data>
   <data name="RazerHidMappingReadCount" xml:space="preserve">
-    <value>Чтение кнопок {0}</value>
+    <value>Прочитано настраиваемых входов: {0}</value>
   </data>
   <data name="RazerHidMappingReadCountWithMacros" xml:space="preserve">
-    <value>Чтение кнопок {0} · Макросы {1}</value>
+    <value>Прочитано настраиваемых входов: {0} · Макросов: {1}</value>
   </data>
   <data name="RazerHidMappingReadCountPartial" xml:space="preserve">
-    <value>Прочитано кнопок: {0} из {1}. Ошибок: {2}.</value>
+    <value>Прочитано настраиваемых входов: {0}/{1}; ошибок: {2}</value>
   </data>
   <data name="RazerHidMappingMacroName" xml:space="preserve">
     <value>Макрос {0}</value>
@@ -3716,10 +3719,10 @@
     <value>vBIOS</value>
   </data>
   <data name="FirmwareUpdateChecking" xml:space="preserve">
-    <value>Проверяем официальную страницу поддержки Razer…</value>
+    <value>Проверка официального списка прошивок и справочных сведений…</value>
   </data>
   <data name="FirmwareUpdateCurrent" xml:space="preserve">
-    <value>Прошивка актуальная.</value>
+    <value>Текущая версия не ниже версии в опубликованных официальных сведениях.</value>
   </data>
   <data name="FirmwareUpdateAvailable" xml:space="preserve">
     <value>Доступно обновление: {0}.</value>
@@ -3753,7 +3756,7 @@
   </data>
   <data name="FirmwareSupportPageButton" xml:space="preserve"><value>Открыть официальную страницу поддержки</value></data>
   <data name="FirmwareInstallConfirmTitle" xml:space="preserve"><value>Установить обновление прошивки?</value></data>
-  <data name="FirmwareInstallConfirmBody" xml:space="preserve"><value>Будет загружено и запущено официальное средство обновления Razer. Не отключайте устройство; во время обновления связь может кратковременно прерываться.</value></data>
+  <data name="FirmwareInstallConfirmBody" xml:space="preserve"><value>Официальная программа обновления Razer будет загружена, а её подпись проверена перед запуском. Поддерживайте подключение устройства согласно её указаниям. Следите за ходом обновления в официальном окне, затем вернитесь в OpenSynapse, завершите обслуживание и проверьте версию устройства.</value></data>
   <data name="ApBleWearingOn" xml:space="preserve"><value>Надето</value></data>
   <data name="ApBleWearingOff" xml:space="preserve"><value>Не надето</value></data>
   <data name="BladeFnKeyLabel" xml:space="preserve">
@@ -10863,4 +10866,41 @@
   <data name="PerformanceOverlayBackgroundTransparency" xml:space="preserve"><value>Прозрачность фона</value></data>
   <data name="PerformanceOverlayBackgroundTransparencyPercent" xml:space="preserve"><value>Прозрачность фона: {0}%</value></data>
   <data name="PerformanceOverlayResize" xml:space="preserve"><value>Перетащите правый нижний угол для изменения размера; используйте клавиши со стрелками</value></data>
+  <data name="RazerHidDpiStageAdd.Content" xml:space="preserve"><value>Добавить ступень</value></data>
+  <data name="RazerHidDpiStageRemoveLabel" xml:space="preserve"><value>Удалить ступень {0}</value></data>
+  <data name="PeripheralFirmwareUnknown" xml:space="preserve"><value>Неизвестна</value></data>
+  <data name="PeripheralFirmwareCheckedAt" xml:space="preserve"><value>Последняя успешная проверка: {0}</value></data>
+  <data name="PeripheralFirmwareCached" xml:space="preserve"><value>Показаны сохранённые данные последней успешной проверки. Текущая онлайн-проверка не удалась; ниже указано время сохранённых данных.</value></data>
+  <data name="PeripheralFirmwareNoPackage" xml:space="preserve"><value>Сведения о версии доступны, но официальный источник не содержит исполняемой программы обновления для загрузки.</value></data>
+  <data name="PeripheralFirmwareDraining" xml:space="preserve"><value>Ожидание завершения операций этого устройства перед запуском официальной программы обновления…</value></data>
+  <data name="PeripheralFirmwareStarted" xml:space="preserve"><value>Официальная программа обновления запущена. Обычное управление этим устройством приостановлено. Следите за ходом обновления в официальном окне; после завершения вернитесь сюда, завершите обслуживание и повторите проверку.</value></data>
+  <data name="PeripheralFirmwareDetecting" xml:space="preserve"><value>Повторное обнаружение устройства и чтение версии прошивки…</value></data>
+  <data name="PeripheralFirmwareComplete" xml:space="preserve"><value>Обновление завершено: считанная с устройства версия не ниже целевой.</value></data>
+  <data name="PeripheralFirmwareUnchanged" xml:space="preserve"><value>Версия прошивки устройства не изменилась. Перед повторной попыткой проверьте результат официальной программы обновления.</value></data>
+  <data name="PeripheralFirmwareTargetNotReached" xml:space="preserve"><value>Прошивка устройства всё ещё ниже целевой версии. Проверьте результат официальной программы обновления.</value></data>
+  <data name="PeripheralFirmwareDisconnected" xml:space="preserve"><value>Не удалось прочитать версию прошивки. Убедитесь, что устройство снова подключено, и повторите обнаружение.</value></data>
+  <data name="PeripheralFirmwareCannotCompare" xml:space="preserve"><value>Невозможно сравнить текущую и целевую версии. Проверьте сведения об устройстве и компонентах.</value></data>
+  <data name="PeripheralFirmwareFailed" xml:space="preserve"><value>Операция не удалась. Проверьте ошибку и повторите попытку.</value></data>
+  <data name="PeripheralFirmwareCachedStatus" xml:space="preserve"><value>Показаны сохранённые сведения о прошивке; текущая онлайн-проверка не удалась.</value></data>
+  <data name="PeripheralFirmwareAvailable" xml:space="preserve"><value>Доступна более новая версия прошивки.</value></data>
+  <data name="PeripheralFirmwareNoMetadata" xml:space="preserve"><value>Официальные сведения о прошивке этой модели не найдены. Можно повторить попытку позже.</value></data>
+  <data name="PeripheralFirmwareNotChecked" xml:space="preserve"><value>Сведения о прошивке ещё не проверены.</value></data>
+  <data name="PeripheralFirmwareTitle.Text" xml:space="preserve"><value>Прошивка периферийного устройства</value></data>
+  <data name="PeripheralFirmwareCurrent.Text" xml:space="preserve"><value>Текущая версия</value></data>
+  <data name="PeripheralFirmwareTarget.Text" xml:space="preserve"><value>Целевая версия</value></data>
+  <data name="PeripheralFirmwareDate.Text" xml:space="preserve"><value>Дата выпуска</value></data>
+  <data name="PeripheralFirmwareSize.Text" xml:space="preserve"><value>Размер загрузки</value></data>
+  <data name="PeripheralFirmwareNotes.Text" xml:space="preserve"><value>Изменения</value></data>
+  <data name="PeripheralFirmwareRequirements.Text" xml:space="preserve"><value>Требования к подключению</value></data>
+  <data name="PeripheralFirmwareSteps.Text" xml:space="preserve"><value>Порядок обновления</value></data>
+  <data name="PeripheralFirmwareSource.Text" xml:space="preserve"><value>Официальный источник</value></data>
+  <data name="PeripheralFirmwareDownload.Content" xml:space="preserve"><value>Загрузить и обновить</value></data>
+  <data name="PeripheralFirmwareCancel.Content" xml:space="preserve"><value>Отменить загрузку</value></data>
+  <data name="PeripheralFirmwareDetect.Content" xml:space="preserve"><value>Завершить обслуживание / проверить</value></data>
+  <data name="PeripheralFirmwareConfirmTarget" xml:space="preserve"><value>Устройство: {0} · Целевая прошивка: {1}</value></data>
+  <data name="PeripheralFirmwareEndTitle" xml:space="preserve"><value>Официальная программа завершила работу?</value></data>
+  <data name="PeripheralFirmwareEndBody" xml:space="preserve"><value>Подтвердите, что официальная программа завершила работу и больше не обновляет это устройство. OpenSynapse завершит обслуживание, восстановит обычный доступ к устройству и снова прочитает версию прошивки.</value></data>
+  <data name="PeripheralFirmwareEndConfirm" xml:space="preserve"><value>Программа завершена — проверить</value></data>
+  <data name="Help_getting_started_first_launch_Note1" xml:space="preserve"><value>Локальные настройки и журналы хранятся в %LOCALAPPDATA%\A1mAssist\OpenSynapse. Обновления приложения и прошивки устройства выполняются отдельно. Здесь можно проверить и загрузить прошивку поддерживаемых периферийных устройств; запись выполняет официальная программа. Учётные записи Razer и облачная синхронизация не предоставляются.</value></data>
+  <data name="Help_devices_overview_Faq3A" xml:space="preserve"><value>Панель прошивки устройства показывает доступные официальные версии, изменения и порядок обновления. OpenSynapse загружает и проверяет официальную программу, затем запускает её для обновления. После её завершения завершите обслуживание и снова проверьте версию устройства. Для BIOS/EC ноутбуков Blade используется отдельный процесс; обновление в настройках обновляет само приложение OpenSynapse.</value></data>
 </root>

@@ -92,8 +92,10 @@ public sealed partial class RazerBleDeviceViewModel
         T? previous = default;
         var hasPrevious = false;
         var appliedHardware = false;
+        IDisposable? maintenance = null;
         try
         {
+            maintenance = RazerPeripheralFirmwareMaintenance.EnterOperation(_device.ProductId, _device.Id);
             if (persist is not null && readPrevious is not null)
             {
                 try
@@ -142,6 +144,7 @@ public sealed partial class RazerBleDeviceViewModel
         }
         finally
         {
+            maintenance?.Dispose();
             EndOperation();
         }
 
@@ -245,21 +248,27 @@ public sealed partial class RazerBleDeviceViewModel
             cancellationToken);
     }
 
-    private static void ApplyDpiStagesToProfile(MouseProfileSettings mouse, RazerBleDpiStages state)
+    private static void ApplyDpiStagesToProfile(MouseProfileSettings mouse, RazerBleDpiStages state,
+        RazerBleDpiStages? remembered)
     {
         mouse.DpiStages = new ViperDpiStagesProfile
         {
             ActiveStage = state.ActiveStage,
+            SynchronizeActiveDpi = true,
             Stages = state.Stages
                 .Select(stage => new ViperDpiStageProfile
                 {
                     Number = stage.Index,
                     X = stage.X,
                     Y = stage.Y,
+                    Z = stage.Z,
                 })
                 .ToList(),
+            RememberedActiveStage = remembered?.ActiveStage ?? 0,
+            RememberedStages = remembered?.Stages.Select(stage => new ViperDpiStageProfile
+                { Number = stage.Index, X = stage.X, Y = stage.Y, Z = stage.Z }).ToList() ?? [],
         };
-        var active = state.Stages.FirstOrDefault(stage => stage.Index == state.ActiveStage);
+        var active = state.Stages.ElementAtOrDefault(state.ActiveStage - 1);
         if (active is not null)
         {
             mouse.DpiX = active.X;

@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
+using OpenSynapse.Windows.Devices;
 
 namespace OpenSynapse.Windows.Protocols;
 
@@ -29,6 +30,7 @@ internal sealed class RazerHidHidReportTransport
             throw new ArgumentException("The HID report cannot be empty.", nameof(report));
         }
 
+        using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(devicePath);
         var gate = RazerFeatureTransport.EndpointGate(devicePath);
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -78,6 +80,7 @@ internal sealed class RazerHidHidReportTransport
             throw new ArgumentException("The HID report cannot be empty.", nameof(report));
         }
 
+        using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(devicePath);
         var gate = RazerFeatureTransport.EndpointGate(devicePath);
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -153,6 +156,7 @@ internal sealed class RazerHidHidReportTransport
             throw new ArgumentException("The HID report cannot be empty.", nameof(report));
         }
 
+        using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(devicePath);
         var gate = RazerFeatureTransport.EndpointGate(devicePath);
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -218,6 +222,7 @@ internal sealed class RazerHidHidReportTransport
             throw new ArgumentException("The HID report cannot be empty.", nameof(report));
         }
 
+        using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(devicePath);
         var gate = RazerFeatureTransport.EndpointGate(devicePath);
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -266,6 +271,7 @@ internal sealed class RazerHidHidReportTransport
             throw new ArgumentException("The HID report cannot be empty.", nameof(report));
         }
 
+        using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(devicePath);
         var gate = RazerFeatureTransport.EndpointGate(devicePath);
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try

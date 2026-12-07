@@ -43,6 +43,10 @@ internal sealed class RazerHidRequestExecutor
         CancellationToken cancellationToken)
     {
         RequireReady(connection);
+        RazerPeripheralFirmwareMaintenance.RegisterEndpoint(
+            connection.Definition.ProductId, connection.DevicePath!, connection.InstanceId);
+        using var maintenance = RazerPeripheralFirmwareMaintenance.EnterOperation(
+            connection.Definition.ProductId, connection.InstanceId);
         // The transport log only records a request once it reaches the HID layer, so a
         // command dropped before that point would be invisible. This application-side
         // trace is opt-in: at 60 Hz it would append to disk for every frame row.

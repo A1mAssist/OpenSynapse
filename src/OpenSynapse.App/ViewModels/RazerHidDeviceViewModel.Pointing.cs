@@ -233,6 +233,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                 var applied = new ViperDpiStagesProfile
                 {
                     ActiveStage = state.ActiveStage,
+                    SynchronizeActiveDpi = true,
                     Stages = ToDpiStageProfiles(state),
                     RememberedActiveStage = remembered?.ActiveStage ?? 0,
                     RememberedStages = ToDpiStageProfiles(remembered),
@@ -276,6 +277,8 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                     catch (Exception rollbackException)
                     {
                         _confirmedMouseDpiStages = null;
+                        RequiresRescan = true;
+                        OnCapabilityChanged();
                         throw new IOException("DPI stages could not be restored after a failed update.",
                             new AggregateException(exception, rollbackException));
                     }

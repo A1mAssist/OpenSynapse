@@ -76,16 +76,28 @@ public sealed partial class RazerBleDeviceViewModel
         };
     }
 
-    private void ApplyDpiStages(RazerBleDpiStages state)
+    private void ApplyDpiStages(RazerBleDpiStages state, bool confirm = true)
     {
-        _confirmedMouseDpiStages = state;
+        if (confirm)
+        {
+            _confirmedMouseDpiStages = state;
+            _dpiStagesProfileDocument = _getProfile?.Invoke();
+            _dpiStagesProfileName = _dpiStagesProfileDocument?.ActiveProfileName;
+            _rememberedMouseDpiStages = state.Stages.Count > 1 ? state : ReadRememberedDpiStages();
+        }
         DpiStages.Clear();
         foreach (var stage in state.Stages)
         {
-            DpiStages.Add(new RazerBleDpiStageRowViewModel(stage.Index, stage.X, stage.Y, stage.Z));
+            var row = new RazerBleDpiStageRowViewModel(stage.Index, stage.X, stage.Y, stage.Z);
+            row.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName is nameof(row.X) or nameof(row.Y)) NotifyDpiStageModeChanged();
+            };
+            DpiStages.Add(row);
         }
 
         ActiveDpiStage = state.ActiveStage;
+        NotifyDpiStageModeChanged();
     }
 
     private void ApplyScroll(RazerBleScrollState state)
@@ -170,6 +182,7 @@ public sealed partial class RazerBleDeviceViewModel
         _confirmedMousePolling = state.PollingHertz is { } polling && PollingRates.Contains(polling) ? polling : null;
         _confirmedMouseDpi = state.Dpi is { } confirmedDpi ? (confirmedDpi.X, confirmedDpi.Y) : null;
         _firmware = state.Firmware?.ToVersionString();
+        _firmwareInfo?.RefreshCurrentVersion(_firmware);
         _serial = state.SerialNumber;
         _batteryPercent = state.BatteryPercent;
         _chargingStatus = state.ChargingStatus;
@@ -194,7 +207,7 @@ public sealed partial class RazerBleDeviceViewModel
 
     private bool BeginOperation()
     {
-        if (IsBusy) return false;
+        if (IsBusy || RazerPeripheralFirmwareMaintenance.IsMaintained(_device.ProductId, _device.Id)) return false;
         ErrorText = string.Empty;
         OperationStatusText = string.Empty;
         IsBusy = true;

@@ -1,11 +1,9 @@
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Storage;
 
 namespace OpenSynapse.Windows.Devices;
@@ -24,9 +22,25 @@ public sealed record RazerPeripheralFirmwareCheck(
 {
     public bool HasUpdate => Comparison > 0;
 
-    public string? TargetUrl =>
-        string.IsNullOrWhiteSpace(DownloadUrl) ? GuideUrl : DownloadUrl;
+    public string? TargetUrl => RazerPeripheralFirmwareClient.IsUpdaterUrl(DownloadUrl) ? DownloadUrl : null;
+    public IReadOnlyList<string> InstallationSteps { get; init; } = [];
+    public IReadOnlyList<string> ConnectionRequirements { get; init; } = [];
+    public IReadOnlyList<RazerPeripheralFirmwareComponent> Components { get; init; } = [];
+    public string? SourceUrl { get; init; }
+    public DateTimeOffset? CheckedAt { get; init; }
+    public string? MetadataError { get; init; }
+    public bool CanCompareDeviceVersion { get; init; } = true;
 }
+
+public sealed record RazerPeripheralFirmwareComponent(string Name, string Version);
+
+public sealed record RazerPeripheralFirmwareQuery(
+    RazerPeripheralFirmwareCheck? Check, bool IsCached = false, string? Error = null);
+
+public sealed record RazerFirmwareDownloadResult(
+    bool Success, string? Path = null,
+    RazerFirmwareInstallFailure Failure = RazerFirmwareInstallFailure.None,
+    string? Error = null, string? SourceUrl = null, long? FileSize = null);
 
 public enum RazerFirmwareInstallFailure
 {
@@ -47,7 +61,7 @@ public sealed record RazerFirmwareInstallResult(
 /// fwsdk.razersynapse.com; older models only have a support article, whose
 /// search index carries the version and the official updater link.
 /// </summary>
-public static class RazerPeripheralFirmwareClient
+public static partial class RazerPeripheralFirmwareClient
 {
     private const string ManifestRoot = "https://fwsdk.razersynapse.com/FW-releases/";
 
@@ -59,12 +73,12 @@ public static class RazerPeripheralFirmwareClient
         "?x-algolia-application-id=W236KITOIH&x-algolia-api-key=d85b74c0a72a5ff70854bf5cc6ea5caf";
 
     private static readonly Regex FirmwareVersionPattern = new(
-        @"(?:Firmware(?:\s+(?:updater|update|version))?|FW)\s+v?([0-9]+(?:\.[0-9]+)+)(?:_r[0-9]+)?",
+        @"(?:(?<component>Mouse|Dongle|Receiver|Keyboard|Headset)\s+)?(?:Firmware(?:\s+(?:updater|update|version))?|FW)\s+v?(?<version>[0-9]+(?:\.[0-9]+)+)(?:_r[0-9]+)?",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly Regex DownloadLinkPattern = new(
-        @"https://rzr\.to/[A-Za-z0-9]+",
-        RegexOptions.CultureInvariant);
+        """https://(?:rzr\.to/[A-Za-z0-9]+|(?:dl\.razerzone\.com|cdn\.razersynapse\.com)/[^\s"'<>]+\.exe(?:\?[^\s"'<>]*)?)""",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly HttpClient Client = new()
     {
@@ -90,43 +104,15 @@ public static class RazerPeripheralFirmwareClient
             : $"https://mysupport.razer.com/app/answers/list/kw/{Uri.EscapeDataString(name)}";
     }
 
-    public static async Task<RazerPeripheralFirmwareCheck?> CheckAsync(
+    public static Task<RazerPeripheralFirmwareCheck?> CheckAsync(
         ushort productId,
         string? currentVersion,
         string? deviceName = null,
         CancellationToken cancellationToken = default)
-    {
-        var manifestProductId = RazerProductAliases.Canonical(productId);
-        var configJson = await TryReadAsync(
-            $"{ManifestRoot}{manifestProductId}/deviceConfig.json", cancellationToken).ConfigureAwait(false);
-        if (configJson is null)
-        {
-            return string.IsNullOrWhiteSpace(deviceName)
-                ? null
-                : await CheckSupportAsync(productId, currentVersion, deviceName, cancellationToken)
-                    .ConfigureAwait(false);
-        }
+        => CheckOnlineAsync(productId, currentVersion, deviceName, Client, cancellationToken);
 
-        var latestVersion = (string?)ParseObject(configJson)?["lastVersion"];
-        if (string.IsNullOrWhiteSpace(latestVersion))
-        {
-            return string.IsNullOrWhiteSpace(deviceName)
-                ? null
-                : await CheckSupportAsync(productId, currentVersion, deviceName, cancellationToken)
-                    .ConfigureAwait(false);
-        }
-
-        string? releaseJson = null;
-        if (RazerFirmwareUpdateClient.CompareVersions(currentVersion, latestVersion) > 0)
-        {
-            releaseJson = await TryReadAsync(
-                $"{ManifestRoot}{manifestProductId}/{Uri.EscapeDataString(latestVersion)}.json",
-                cancellationToken).ConfigureAwait(false);
-        }
-
-        return Parse(configJson, releaseJson, currentVersion,
-            CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
-    }
+    public static int? CompareVersions(string? currentVersion, string? targetVersion) =>
+        RazerFirmwareUpdateClient.CompareVersions(currentVersion, targetVersion);
 
     /// <summary>
     /// Resolves the Razer short link, downloads the official updater, verifies
@@ -139,69 +125,96 @@ public static class RazerPeripheralFirmwareClient
         IProgress<int>? progress = null,
         CancellationToken cancellationToken = default)
     {
-        if (!Uri.TryCreate(downloadUrl, UriKind.Absolute, out var uri) ||
-            uri.Scheme != Uri.UriSchemeHttps)
+        var download = await DownloadUpdaterAsync(downloadUrl, progress, cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        return download.Success && download.Path is { } path
+            ? LaunchVerifiedUpdater(path)
+            : new(false, download.Failure, download.Error);
+    }
+
+    public static Task<RazerFirmwareDownloadResult> DownloadUpdaterAsync(
+        string downloadUrl, IProgress<int>? progress = null, CancellationToken cancellationToken = default) =>
+        DownloadUpdaterCoreAsync(downloadUrl, DownloadClient, FirmwareCacheDirectory,
+            path => RazerDriverInstaller.VerifyPackage(path), progress, cancellationToken);
+
+    internal static async Task<RazerFirmwareDownloadResult> DownloadUpdaterCoreAsync(
+        string downloadUrl, HttpClient client, string directory, Action<string> verifyPackage,
+        IProgress<int>? progress = null, CancellationToken cancellationToken = default)
+    {
+        if (!IsUpdaterUrl(downloadUrl) || !Uri.TryCreate(downloadUrl, UriKind.Absolute, out var uri))
         {
-            return new(false, RazerFirmwareInstallFailure.DownloadFailed,
-                "The updater link is not an HTTPS URL.");
+            return new(false, Failure: RazerFirmwareInstallFailure.DownloadFailed,
+                Error: "The updater link is not an official HTTPS package URL.");
         }
 
+        string? path = null;
+        var verified = false;
         try
         {
-            using var response = await DownloadClient.GetAsync(
+            using var response = await client.GetAsync(
                 uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
             var finalUri = response.RequestMessage?.RequestUri;
-            if (finalUri is null ||
+            if (finalUri is null || finalUri.Scheme != Uri.UriSchemeHttps ||
+                !finalUri.IsDefaultPort || finalUri.UserInfo.Length != 0 ||
                 !IsAllowedInstallerHost(finalUri.Host) ||
                 !finalUri.AbsolutePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
             {
-                return new(false, RazerFirmwareInstallFailure.DownloadFailed,
-                    "Razer returned an unexpected updater location.");
+                return new(false, Failure: RazerFirmwareInstallFailure.DownloadFailed,
+                    Error: "Razer returned an unexpected updater location.");
             }
 
             if (!IsUpdaterSizeAllowed(response.Content.Headers.ContentLength))
             {
-                return new(false, RazerFirmwareInstallFailure.DownloadFailed,
-                    $"The updater is larger than the {MaxUpdaterBytes / (1024 * 1024)} MB limit.");
+                return new(false, Failure: RazerFirmwareInstallFailure.DownloadFailed,
+                    Error: $"The updater is larger than the {MaxUpdaterBytes / (1024 * 1024)} MB limit.");
             }
 
-            Directory.CreateDirectory(FirmwareCacheDirectory);
-            PruneCache();
-            var path = Path.Combine(
-                FirmwareCacheDirectory, Path.GetFileName(finalUri.AbsolutePath));
-            if (!File.Exists(path) || !IsVerified(path))
+            Directory.CreateDirectory(directory);
+            PruneCache(directory);
+            path = Path.Combine(directory, $"updater-{Guid.NewGuid():N}.exe");
+            await DownloadAsync(response, path, progress, cancellationToken).ConfigureAwait(false);
+            try
             {
-                if (!await DownloadAsync(response, path, progress, cancellationToken).ConfigureAwait(false))
-                {
-                    return new(false, RazerFirmwareInstallFailure.DownloadFailed,
-                        "The updater download did not complete.");
-                }
+                cancellationToken.ThrowIfCancellationRequested();
+                verifyPackage(path);
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+            catch (Exception exception) when (exception is InvalidDataException or IOException or UnauthorizedAccessException)
+            {
+                return new(false, Failure: RazerFirmwareInstallFailure.InvalidPackage, Error: exception.Message);
             }
 
+            var size = new FileInfo(path).Length;
             progress?.Report(100);
-            return Launch(path);
+            cancellationToken.ThrowIfCancellationRequested();
+            verified = true;
+            return new(true, path, SourceUrl: finalUri.AbsoluteUri, FileSize: size);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return new(false, RazerFirmwareInstallFailure.DownloadFailed,
-                "The firmware download timed out.");
+            return new(false, Failure: RazerFirmwareInstallFailure.DownloadFailed,
+                Error: "The firmware download timed out.");
         }
         catch (HttpRequestException exception)
         {
-            return new(false, RazerFirmwareInstallFailure.DownloadFailed, exception.Message);
+            return new(false, Failure: RazerFirmwareInstallFailure.DownloadFailed, Error: exception.Message);
         }
         catch (IOException exception)
         {
-            return new(false, RazerFirmwareInstallFailure.DownloadFailed, exception.Message);
+            return new(false, Failure: RazerFirmwareInstallFailure.DownloadFailed, Error: exception.Message);
         }
         catch (UnauthorizedAccessException exception)
         {
-            return new(false, RazerFirmwareInstallFailure.DownloadFailed, exception.Message);
+            return new(false, Failure: RazerFirmwareInstallFailure.DownloadFailed, Error: exception.Message);
+        }
+        finally
+        {
+            if (!verified && path is not null) TryDelete(path);
         }
     }
 
-    private static async Task<bool> DownloadAsync(
+    private static async Task DownloadAsync(
         HttpResponseMessage response,
         string path,
         IProgress<int>? progress,
@@ -237,7 +250,7 @@ public static class RazerPeripheralFirmwareClient
 
                 if (length > 0)
                 {
-                    var percent = (int)(total * 100 / length.Value);
+                    var percent = (int)Math.Min(99, total * 100 / length.Value);
                     if (percent != lastPercent)
                     {
                         lastPercent = percent;
@@ -248,25 +261,32 @@ public static class RazerPeripheralFirmwareClient
 
             await target.FlushAsync(cancellationToken).ConfigureAwait(false);
             target.Close();
+            if (total == 0 || length is { } expected && total != expected)
+                throw new IOException("The updater download length does not match the server response.");
+            File.Move(temporary, path, overwrite: true);
         }
         catch
         {
+            target.Close();
             TryDelete(temporary);
             throw;
         }
 
-        File.Move(temporary, path, overwrite: true);
-        return true;
     }
 
-    private static RazerFirmwareInstallResult Launch(string path)
+    public static RazerFirmwareInstallResult LaunchVerifiedUpdater(string path) =>
+        LaunchVerifiedUpdaterCore(path, candidate => RazerDriverInstaller.VerifyPackage(candidate),
+            startInfo => Process.Start(startInfo) is not null);
+
+    internal static RazerFirmwareInstallResult LaunchVerifiedUpdaterCore(
+        string path, Action<string> verifyPackage, Func<ProcessStartInfo, bool> start)
     {
         try
         {
             // Re-verify at the elevation boundary: the cache directory is user-writable.
-            RazerDriverInstaller.VerifyPackage(path);
+            verifyPackage(path);
         }
-        catch (InvalidDataException exception)
+        catch (Exception exception) when (exception is InvalidDataException or IOException or UnauthorizedAccessException)
         {
             TryDelete(path);
             return new(false, RazerFirmwareInstallFailure.InvalidPackage, exception.Message);
@@ -282,7 +302,7 @@ public static class RazerPeripheralFirmwareClient
 
         try
         {
-            return Process.Start(startInfo) is null
+            return !start(startInfo)
                 ? new(false, RazerFirmwareInstallFailure.LaunchFailed, "The updater did not start.")
                 : new(true);
         }
@@ -307,24 +327,11 @@ public static class RazerPeripheralFirmwareClient
     internal static bool IsUpdaterSizeAllowed(long? contentLength) =>
         contentLength is not > MaxUpdaterBytes;
 
-    private static bool IsVerified(string path)
+    private static void PruneCache(string directory)
     {
         try
         {
-            RazerDriverInstaller.VerifyPackage(path);
-            return true;
-        }
-        catch (InvalidDataException)
-        {
-            return false;
-        }
-    }
-
-    private static void PruneCache()
-    {
-        try
-        {
-            foreach (var file in Directory.EnumerateFiles(FirmwareCacheDirectory))
+            foreach (var file in Directory.EnumerateFiles(directory, "*.exe"))
             {
                 if (File.GetLastWriteTimeUtc(file) < DateTime.UtcNow.AddDays(-30))
                 {
@@ -358,6 +365,7 @@ public static class RazerPeripheralFirmwareClient
         ushort productId,
         string? currentVersion,
         string deviceName,
+        HttpClient client,
         CancellationToken cancellationToken)
     {
         var query = new JsonObject
@@ -372,7 +380,9 @@ public static class RazerPeripheralFirmwareClient
         request.Headers.Referrer = new Uri("https://mysupport.razer.com/");
         request.Headers.TryAddWithoutValidation("Origin", "https://mysupport.razer.com");
 
-        using var response = await Client.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        using var response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        ValidateMetadataLocation(response, new Uri(SupportSearchEndpoint));
+        if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound) return null;
         response.EnsureSuccessStatusCode();
         var payload = ParseObject(
             await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));
@@ -393,36 +403,63 @@ public static class RazerPeripheralFirmwareClient
         var modelKey = ModelKey(deviceName);
         foreach (var hit in hits.OfType<JsonObject>())
         {
-            var title = (string?)hit["Title_en_us"];
-            var answer = (string?)hit["Answer_en_us"];
+            var title = Text(hit["Title_en_us"]);
+            var answer = Text(hit["Answer_en_us"]);
             if (title is null || answer is null || !TitleMatches(title, modelKey))
             {
                 continue;
             }
 
-            var version = FirmwareVersionPattern.Match(answer);
-            var link = DownloadLinkPattern.Match(answer);
-            if (!version.Success || !link.Success)
+            var rawAnswer = answer;
+            answer = CleanHtml(answer);
+            var versions = FirmwareVersionPattern.Matches(answer).Cast<Match>().ToArray();
+            var receiver = deviceName.Contains("dongle", StringComparison.OrdinalIgnoreCase) ||
+                deviceName.Contains("receiver", StringComparison.OrdinalIgnoreCase);
+            var version = versions.FirstOrDefault(match =>
+                receiver == IsReceiverComponent(match.Groups["component"].Value)) ?? versions.FirstOrDefault();
+            var link = DownloadLinkPattern.Matches(WebUtility.HtmlDecode(rawAnswer)).Cast<Match>()
+                .FirstOrDefault(match => IsUpdaterUrl(match.Value));
+            if (version is null)
             {
                 continue;
             }
 
-            var latestVersion = version.Groups[1].Value;
+            var latestVersion = version.Groups["version"].Value;
+            var receiverVersion = IsReceiverComponent(version.Groups["component"].Value);
+            var guide = Text(hit["URL_en_us"]);
             return new RazerPeripheralFirmwareCheck(
                 productId,
                 deviceName,
                 currentVersion,
                 latestVersion,
-                RazerFirmwareUpdateClient.CompareVersions(currentVersion, latestVersion),
-                link.Value,
-                (string?)hit["URL_en_us"],
+                receiver == receiverVersion ? RazerFirmwareUpdateClient.CompareVersions(currentVersion, latestVersion) : null,
+                link?.Value,
+                IsSupportUrl(guide) ? guide : null,
                 null,
                 null,
-                ReleaseNotes(answer));
+                ReleaseNotes(answer))
+            {
+                SourceUrl = IsSupportUrl(guide) ? guide : "https://mysupport.razer.com/",
+                CanCompareDeviceVersion = receiver == receiverVersion,
+                Components = versions.Select(match => new RazerPeripheralFirmwareComponent(
+                    match.Groups["component"].Value is { Length: > 0 } name ? name : "Device",
+                    match.Groups["version"].Value)).Distinct().ToArray(),
+                InstallationSteps = ReadSection(answer, ["Installation Instructions", "Step-by-step Process"],
+                    ["Is this answer helpful", "Email this page", "Print"]),
+                ConnectionRequirements = ReadSection(answer, ["Connection requirements", "Requirements"],
+                    ["Installation Instructions", "Step-by-step Process", "Release notes"]),
+                ReleaseDate = Regex.Match(answer,
+                    @"\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},\s+\d{4}\b",
+                    RegexOptions.IgnoreCase).Value is { Length: > 0 } date ? date : null,
+            };
         }
 
         return null;
     }
+
+    private static bool IsReceiverComponent(string name) =>
+        name.Equals("Dongle", StringComparison.OrdinalIgnoreCase) ||
+        name.Equals("Receiver", StringComparison.OrdinalIgnoreCase);
 
     private static bool TitleMatches(string title, string modelKey)
     {
@@ -446,32 +483,9 @@ public static class RazerPeripheralFirmwareClient
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static IReadOnlyList<string> ReleaseNotes(string answer)
-    {
-        var start = answer.IndexOf("Release notes", StringComparison.OrdinalIgnoreCase);
-        if (start < 0)
-        {
-            return [];
-        }
-
-        start += "Release notes".Length;
-        var end = answer.Length;
-        foreach (var marker in new[]
-                 {
-                     "Follow the detailed instructions",
-                     "Installation Instructions",
-                     "Step-by-step Process",
-                 })
-        {
-            var index = answer.IndexOf(marker, start, StringComparison.OrdinalIgnoreCase);
-            if (index >= 0 && index < end)
-            {
-                end = index;
-            }
-        }
-
-        var notes = answer[start..end].Trim();
-        return notes.Length == 0 ? [] : [notes];
-    }
+        => ReadSection(answer, ["Release notes"],
+            ["Follow the detailed instructions", "Connection requirements", "Requirements",
+             "Installation Instructions", "Step-by-step Process"]);
 
     internal static RazerPeripheralFirmwareCheck? Parse(
         string configJson,
@@ -484,48 +498,42 @@ public static class RazerPeripheralFirmwareClient
             return null;
         }
 
-        var latestVersion = (string?)config["lastVersion"];
-        if (string.IsNullOrWhiteSpace(latestVersion))
+        var latestVersion = Text(config["lastVersion"]);
+        if (string.IsNullOrWhiteSpace(latestVersion) || ReadProductId(config["productId"]) is not { } productId)
         {
             return null;
         }
 
         var release = releaseJson is null ? null : ParseObject(releaseJson);
-        var notes = release?["notes"] is JsonObject notesByLanguage
-            ? notesByLanguage[language] ?? notesByLanguage["en"] ?? notesByLanguage["zh"]
-            : null;
+        if (release is not null &&
+            (release.ContainsKey("productId") && ReadProductId(release["productId"]) != productId ||
+             release.ContainsKey("version") &&
+             RazerFirmwareUpdateClient.CompareVersions(latestVersion, Text(release["version"])) != 0)) return null;
 
         return new RazerPeripheralFirmwareCheck(
-            ushort.TryParse((string?)config["productId"], out var productId) ? productId : (ushort)0,
-            (string?)config["name"],
+            productId,
+            Text(config["name"]),
             currentVersion,
             latestVersion,
             RazerFirmwareUpdateClient.CompareVersions(currentVersion, latestVersion),
-            (string?)release?["cfuDownloadUrl"],
-            (string?)release?["guideUrl"],
-            (string?)release?["fileSize"],
-            (string?)release?["releaseDate"],
-            notes is JsonArray array
-                ? array
-                    .OfType<JsonValue>()
-                    .Select(value => value.TryGetValue<string>(out var text) ? text : null)
-                    .Where(text => !string.IsNullOrWhiteSpace(text))
-                    .Cast<string>()
-                    .ToArray()
-                : []);
-    }
-
-    private static async Task<string?> TryReadAsync(string url, CancellationToken cancellationToken)
-    {
-        using var response = await Client.GetAsync(url, cancellationToken).ConfigureAwait(false);
-        if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden)
+            Text(release?["cfuDownloadUrl"]),
+            IsSupportUrl(Text(release?["guideUrl"])) ? Text(release?["guideUrl"]) : null,
+            Text(release?["fileSize"]),
+            Text(release?["releaseDate"]),
+            ReadLines(release?["notes"], language))
         {
-            return null;
-        }
-
-        response.EnsureSuccessStatusCode();
-        return await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            InstallationSteps = ReadLines(release?["installationSteps"], language),
+            ConnectionRequirements = ReadLines(release?["connectionRequirements"], language),
+            Components = [new("Device", latestVersion)],
+        };
     }
+
+    public static bool IsUpdaterUrl(string? value) =>
+        Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps &&
+        uri.IsDefaultPort && uri.UserInfo.Length == 0 &&
+        (uri.Host.Equals("rzr.to", StringComparison.OrdinalIgnoreCase) &&
+         Regex.IsMatch(uri.AbsolutePath, @"^/[A-Za-z0-9]+$") ||
+         IsAllowedInstallerHost(uri.Host) && uri.AbsolutePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
 
     private static JsonObject? ParseObject(string json)
     {

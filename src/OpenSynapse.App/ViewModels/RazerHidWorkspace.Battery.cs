@@ -46,7 +46,8 @@ public sealed partial class RazerHidWorkspace
         bool retainLastValue = true)
     {
         var connection = row.BatteryReadConnection;
-        if (_deviceService is null || !connection.IsReady) return retainLastValue ? row.BatteryPercent : null;
+        if (_deviceService is null || !connection.IsReady || RazerPeripheralFirmwareMaintenance.IsMaintained(
+            connection.Definition.ProductId, connection.InstanceId)) return retainLastValue ? row.BatteryPercent : null;
         var state = _batteryReads.GetOrCreateValue(row);
         await state.Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try

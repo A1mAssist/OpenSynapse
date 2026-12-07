@@ -10,7 +10,7 @@ using OpenSynapse.Windows.Devices;
 namespace OpenSynapse.App.Views;
 public sealed partial class ProfilesPage
 {
-    internal static async Task<ProfilesPage> CreateProfileQaAsync()
+    internal static async Task<ProfilesPage> CreateProfileQaAsync(bool liteMode = true)
     {
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENSSYNAPSE_UI_TEST_INSTANCE")))
             throw new InvalidOperationException("Profile QA requires isolated storage.");
@@ -25,10 +25,16 @@ public sealed partial class ProfilesPage
             profile.Global.Viper.PollingRateHertz = name == "竞技游戏" ? 8000 : 1000;
             profile.Global.Viper.IdleSeconds = 300;
             profile.Global.Keyboard.GamingModeEnabled = name == "竞技游戏";
+            profile.Global.Blade.PerformanceMode = 1;
+            profile.Global.Display.BrightnessPercent = 70;
             profile.Global.Lighting.Effect = name == "夜间工作" ? "Static" : "Spectrum";
             profile.Devices["1532:0529"] = new DeviceProfileSettings
             {
                 Headset = new HeadsetProfileSettings { ThxSpatialEnabled = false, ThxPreset = "Acoustic" },
+            };
+            profile.Devices["1532:027B"] = new DeviceProfileSettings
+            {
+                Blade = new BladeProfileSettings { PerformanceMode = 2 },
             };
         }
         await store.SaveAsync(document);
@@ -39,7 +45,7 @@ public sealed partial class ProfilesPage
             profileStore: store,
             razerHidDeviceService: new RazerHidDeviceService(RazerHidDeviceCatalog.BuiltIn,
                 DispatchProxy.Create<OpenSynapse.Windows.Protocols.IRazerFeatureTransport, ProfileUiNoIo>()),
-            liteMode: true);
+            liteMode: liteMode);
         await model.Profiles.LoadAsync(default);
         await model.DeviceRules.AddAsync(
             @"C:\Games\Counter-Strike 2\game\bin\win64\cs2.exe", "竞技游戏", default);

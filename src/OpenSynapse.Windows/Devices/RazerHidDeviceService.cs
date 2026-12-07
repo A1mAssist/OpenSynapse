@@ -94,6 +94,8 @@ public sealed partial class RazerHidDeviceService
         IReadOnlySet<RazerHidBackendCapability>? excludedCapabilities = null)
     {
         RequireReady(connection);
+        using var maintenance = RazerPeripheralFirmwareMaintenance.EnterOperation(
+            connection.Definition.ProductId, connection.InstanceId);
         Version? firmware = null;
         string? serial = null;
         bool? softwareMode = null;

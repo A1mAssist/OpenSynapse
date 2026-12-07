@@ -83,7 +83,8 @@
                       Click="EditDevicesClick" IsEnabled="{Binding CanRefresh}" Style="{StaticResource SecondaryButtonStyle}" />
             </StackPanel>
             <TextBlock Text="{Binding Profiles.ProfileStatusText}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" MinHeight="20" MaxHeight="60" />
-            <views:CpuPowerLimitEditor x:Name="CpuPowerEditor" Editor="{Binding Profiles.CpuPowerEditor}" />
+            <views:CpuPowerLimitEditor x:Name="CpuPowerEditor" Editor="{Binding Profiles.CpuPowerEditor}"
+                                       Visibility="{Binding Profiles.CpuPowerVisibility, FallbackValue=Collapsed}" />
             <Border Height="1" Background="{StaticResource LineBrush}" />
             <TextBlock local:Localized.Uid="ProfileEmptyContents" Visibility="{Binding Profiles.EmptyDetailsVisibility}"
                        Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />

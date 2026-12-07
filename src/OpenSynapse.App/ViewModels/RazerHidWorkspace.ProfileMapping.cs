@@ -28,23 +28,28 @@ public sealed partial class RazerHidWorkspace
         await _mouseModeSyncGate.WaitAsync(token).ConfigureAwait(true);
         _profileMappingTransition = true;
         await using var mappings = new RazerSoftwareBindingProfileTransition(_deviceService);
+        var connections = CurrentConnections.Where(device => !RazerPeripheralFirmwareMaintenance.IsMaintained(
+            device.Definition.ProductId, device.InstanceId)).ToArray();
+        List<IDisposable> maintenanceOperations = [];
         try
         {
-            foreach (var device in CurrentConnections)
+            foreach (var device in connections)
             {
+                maintenanceOperations.Add(RazerPeripheralFirmwareMaintenance.EnterOperation(
+                    device.Definition.ProductId, device.InstanceId));
                 var name = sourceProfileName(device);
                 if (await CaptureMappingProfileAsync(device, name, token))
                     previous.Profiles[name] = _getProfile().Clone().Profiles[name];
             }
             // Drain outgoing host outputs before changing either the OBM table or its owner.
             await _privateKeyRuntime.SyncAsync([], token, PrepareMouseHostMappingAsync, StopMouseHostMappingAsync);
-            if (CurrentConnections.Any(device => device.IsReady && _privateKeyRuntime.IsDriverMode(device.Definition.ProductId)))
+            if (connections.Any(device => device.IsReady && _privateKeyRuntime.IsDriverMode(device.Definition.ProductId)))
                 throw new IOException("Could not release the previous mouse mapping mode.");
             await changeProfile();
             await mappings.ApplyAsync(previous.Profiles[previous.ActiveProfileName], _getProfile(),
-                CurrentConnections, _currentPowerSource(), token);
+                connections, _currentPowerSource(), token);
             await SyncPrivateKeyDriverModeCoreAsync(token);
-            foreach (var device in CurrentConnections.Where(device => device.IsReady && device.Definition.Category == DeviceCategory.Mouse))
+            foreach (var device in connections.Where(device => device.IsReady && device.Definition.Category == DeviceCategory.Mouse))
                 ValidateMouseHostMapping(device.Definition.ProductId);
             await saveProfile();
             mappings.Commit();
@@ -62,6 +67,7 @@ public sealed partial class RazerHidWorkspace
         }
         finally
         {
+            foreach (var operation in maintenanceOperations.AsEnumerable().Reverse()) operation.Dispose();
             _profileMappingTransition = false;
             _mouseModeSyncGate.Release();
         }

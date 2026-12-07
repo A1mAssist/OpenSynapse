@@ -47,6 +47,7 @@ public sealed partial class RazerBleDeviceService
         byte profileId = BleProfileId,
         CancellationToken cancellationToken = default)
     {
+        using var maintenance = _session.EnterOperation();
         var current = await ReadSnapTapAsync(profileId, cancellationToken).ConfigureAwait(false);
         var response = await _session.SendAsync(
             transaction => RazerBleProtocol30.CreateSetSnapTap(transaction, profileId, enabled, current.Pairs),
@@ -88,6 +89,7 @@ public sealed partial class RazerBleDeviceService
         RazerBleDebounceState state,
         CancellationToken cancellationToken = default)
     {
+        using var maintenance = _session.EnterOperation();
         var current = await ReadDebounceAsync(cancellationToken).ConfigureAwait(false);
         var response = await _session.SendAsync(
             transaction => RazerBleProtocol30.CreateSetDebounce(transaction, state),
@@ -129,6 +131,7 @@ public sealed partial class RazerBleDeviceService
         RazerBleBatteryChemistry chemistry,
         CancellationToken cancellationToken = default)
     {
+        using var maintenance = _session.EnterOperation();
         var current = await ReadBatteryChemistryAsync(cancellationToken).ConfigureAwait(false);
         var response = await _session.SendAsync(
             transaction => RazerBleProtocol30.CreateSetBatteryDischargeCurve(transaction, (byte)chemistry),
@@ -172,6 +175,7 @@ public sealed partial class RazerBleDeviceService
         byte profileId = SmartIlluminationProfileId,
         CancellationToken cancellationToken = default)
     {
+        using var maintenance = _session.EnterOperation();
         var current = await ReadSmartIlluminationAsync(profileId, cancellationToken).ConfigureAwait(false);
         var response = await _session.SendAsync(
             transaction => RazerBleProtocol30.CreateSetSmartIllumination(transaction, profileId, status, mode),
@@ -210,6 +214,7 @@ public sealed partial class RazerBleDeviceService
 
     public async Task<byte> SetScrollMaskingTimeAsync(byte milliseconds, CancellationToken cancellationToken = default)
     {
+        using var maintenance = _session.EnterOperation();
         var current = await ReadScrollMaskingTimeAsync(cancellationToken).ConfigureAwait(false);
         var response = await _session.SendAsync(
             transaction => RazerBleProtocol30.CreateSetScrollMaskingTime(transaction, milliseconds),
@@ -247,6 +252,7 @@ public sealed partial class RazerBleDeviceService
 
     public async Task<byte> SetScrollAccelerationLevelAsync(byte level, CancellationToken cancellationToken = default)
     {
+        using var maintenance = _session.EnterOperation();
         var current = await ReadScrollAccelerationLevelAsync(cancellationToken).ConfigureAwait(false);
         var response = await _session.SendAsync(
             transaction => RazerBleProtocol30.CreateSetScrollAccelerationLevel(transaction, level),
@@ -286,6 +292,7 @@ public sealed partial class RazerBleDeviceService
         RazerBleScrollTactileMode mode,
         CancellationToken cancellationToken = default)
     {
+        using var maintenance = _session.EnterOperation();
         var current = await ReadScrollTactileModeAsync(cancellationToken).ConfigureAwait(false);
         var response = await _session.SendAsync(
             transaction => RazerBleProtocol30.CreateSetScrollTactileMode(transaction, mode, MappingProfileId),
@@ -329,6 +336,7 @@ public sealed partial class RazerBleDeviceService
         byte profileId = BleProfileId,
         CancellationToken cancellationToken = default)
     {
+        using var maintenance = _session.EnterOperation();
         var current = await ReadPowerPlanAsync(profileId, cancellationToken).ConfigureAwait(false);
         var response = await _session.SendAsync(
             transaction => RazerBleProtocol30.CreateSetPowerPlan(transaction, plan, profileId),

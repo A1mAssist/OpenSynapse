@@ -505,7 +505,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
                 telemetry.BladeAdapterPower);
             var powerChanged = _lastPowerState != powerState;
             applyDisplayProfile |= powerChanged;
-            if (powerChanged)
+            if (powerChanged && !_liteMode)
             {
                 await _telemetry.RefreshBatteryHealthAsync(cancellationToken);
             }

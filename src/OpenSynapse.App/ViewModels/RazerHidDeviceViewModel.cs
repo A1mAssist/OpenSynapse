@@ -202,6 +202,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
             return;
         }
 
+        _firmware?.Dispose();
         DisposeMatrixEditor(); CancelRotationCalibration();
         if (_calibration is not null) await _calibration.DisposeAsync().ConfigureAwait(false);
         try
@@ -264,7 +265,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         ? _operationStatusOverride ?? AppStrings.Text("RazerHidOperationApplied")
         : string.Empty;
     public Visibility OperationStatusVisibility => VisibleWhen(!string.IsNullOrEmpty(OperationStatusText));
-    public bool IsReady => Connection.IsReady;
+    public bool IsReady => Connection.IsReady && !IsFirmwareMaintained;
     public bool RequiresRescan { get => _requiresRescan; private set => SetField(ref _requiresRescan, value); }
     public bool CanWrite => IsReady && !RequiresRescan && _calibration?.IsSessionActive != true;
 
@@ -366,7 +367,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
             if (SetField(ref _dpiX, value))
             {
                 OnPropertyChanged(nameof(CanEditDpi));
-                OnPropertyChanged(nameof(CanToggleDpiStages));
+                NotifyDpiStageModeChanged();
             }
         }
     }
@@ -378,7 +379,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
             if (SetField(ref _dpiY, value))
             {
                 OnPropertyChanged(nameof(CanEditDpi));
-                OnPropertyChanged(nameof(CanToggleDpiStages));
+                NotifyDpiStageModeChanged();
             }
         }
     }
@@ -390,7 +391,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         private set
         {
             SetBusy(ref _isDpiBusy, value, nameof(CanEditDpi), nameof(CanWriteDpi));
-            OnPropertyChanged(nameof(CanToggleDpiStages));
+            NotifyDpiStageModeChanged();
         }
     }
     public bool CanWriteDpi => CanUse(RazerHidBackendCapability.DpiWrite) && !IsDpiBusy;
@@ -419,7 +420,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
             if (SetField(ref _isDpiStagesLoading, value))
             {
                 OnPropertyChanged(nameof(DpiStagesLoadingVisibility));
-                OnPropertyChanged(nameof(CanToggleDpiStages));
+                NotifyDpiStageModeChanged();
             }
         }
     }
@@ -432,7 +433,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
             if (!SetField(ref _isDpiStagesBusy, value)) return;
             OnPropertyChanged(nameof(CanEditDpiStages));
             OnPropertyChanged(nameof(CanWriteDpiStages));
-            OnPropertyChanged(nameof(CanToggleDpiStages));
+            NotifyDpiStageModeChanged();
             foreach (var row in DpiStages) row.SetEditable(CanWriteDpiStages);
         }
     }

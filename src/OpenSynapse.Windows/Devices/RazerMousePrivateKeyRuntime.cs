@@ -142,6 +142,10 @@ internal sealed class RazerMousePrivateKeyRuntime
         foreach (var productId in targets)
         {
             if (_pendingRecovery.ContainsKey(productId)) continue;
+            var paths = await ResolvePathsAsync(productId, cancellationToken).ConfigureAwait(false);
+            using var maintenance = paths.Count == 0 ? null :
+                RazerPeripheralFirmwareMaintenance.TryEnterOperation(productId, paths[0]);
+            if (paths.Count > 0 && maintenance is null) continue;
             using var calibrationExclusion = RazerSurfaceCalibrationOperations.TryAcquireDeviceMode(productId);
             if (calibrationExclusion is null) continue;
             var enable = wanted.Contains(productId);
@@ -839,6 +843,8 @@ internal sealed class RazerMousePrivateKeyRuntime
         {
             // Sampling owns this mouse's mode; do not fall through to another same-model mouse.
             if (RazerSurfaceCalibrationSession.IsActivePath(path)) return null;
+            using var maintenance = RazerPeripheralFirmwareMaintenance.TryEnterOperation(productId, path);
+            if (maintenance is null) return null;
             try
             {
                 var response = await _transport
@@ -884,6 +890,10 @@ internal sealed class RazerMousePrivateKeyRuntime
                 item.FeatureReportByteLength == RazerFeatureReport.Length &&
                 item.Access == DeviceAccessState.Available)
             .ToArray();
+        foreach (var candidate in candidates)
+            RazerPeripheralFirmwareMaintenance.RegisterEndpoint(productId, candidate.DevicePath,
+                string.IsNullOrWhiteSpace(candidate.PhysicalDeviceKey)
+                    ? WindowsHidDiscovery.GetPhysicalDeviceKey(candidate.DevicePath) : candidate.PhysicalDeviceKey);
         // The ownership journal is keyed by PID. Never guess between same-model mice.
         if (candidates.Select(item => item.PhysicalDeviceKey)
                 .Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1) return [];

@@ -42,7 +42,8 @@ public partial class App
                 _profileUiPreview!.Content = new Border { Background = (Brush)Resources["CanvasBrush"], Child = mappingPreview };
                 return;
             }
-            var page = await ProfilesPage.CreateProfileQaAsync();
+            var page = await ProfilesPage.CreateProfileQaAsync(
+                liteMode: Environment.GetEnvironmentVariable("OPENSSYNAPSE_PROFILE_UI_PREVIEW") != "profiles-full");
             var model = (MainViewModel)page.DataContext;
             FrameworkElement preview = page;
             switch (Environment.GetEnvironmentVariable("OPENSSYNAPSE_PROFILE_UI_PREVIEW"))
@@ -56,7 +57,13 @@ public partial class App
                     preview = new ScrollViewer { Content = new StackPanel { Padding = new Thickness(24), Children = { powerModes } } };
                     break;
                 case "settings":
+                case "settings-lite":
                     var settings = new SettingsPage { DataContext = page.DataContext };
+                    if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_PROFILE_UI_PREVIEW") == "settings-lite")
+                    {
+                        ((FrameworkElement)settings.FindName("BladePerformanceCompatibilityCard")).Visibility = Visibility.Visible;
+                        settings.SetLiteMode(true);
+                    }
                     var root = (StackPanel)((ScrollViewer)settings.Content).Content;
                     var language = (ComboBox)settings.FindName("AppLanguageComboBox");
                     language.SelectedItem = language.Items.OfType<ComboBoxItem>().First(item => Equals(item.Tag, "zh-CN"));

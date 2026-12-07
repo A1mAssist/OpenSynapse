@@ -61,6 +61,7 @@ public sealed partial class RazerBleDeviceViewModel
 
     public async ValueTask DisposeAsync()
     {
+        _firmwareInfo?.Dispose();
         if (IsLayla)
         {
             StopLaylaOperations();

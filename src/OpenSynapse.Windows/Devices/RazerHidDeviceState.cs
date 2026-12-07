@@ -217,6 +217,8 @@ public sealed class RazerHidDeviceConnection
         Definition = definition;
         DevicePath = devicePath;
         InstanceId = ResolveInstanceId(definition, devicePath, physicalDeviceKey);
+        if (!string.IsNullOrWhiteSpace(devicePath))
+            RazerPeripheralFirmwareMaintenance.RegisterEndpoint(definition.ProductId, devicePath, InstanceId);
         EndpointState = endpointState;
         Capabilities = capabilities;
         LightingZones = lightingZones;

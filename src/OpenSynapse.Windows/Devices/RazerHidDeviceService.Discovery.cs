@@ -29,6 +29,10 @@ public sealed partial class RazerHidDeviceService
     {
         var results = new List<RazerHidDeviceConnection>();
         var presentParentKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var descriptor in interfaces)
+            RazerPeripheralFirmwareMaintenance.RegisterEndpoint(descriptor.ProductId, descriptor.DevicePath,
+                string.IsNullOrWhiteSpace(descriptor.PhysicalDeviceKey)
+                    ? WindowsHidDiscovery.GetPhysicalDeviceKey(descriptor.DevicePath) : descriptor.PhysicalDeviceKey);
         foreach (var group in interfaces
             // A locally admitted Blade manifest owns the laptop controls and matrix path;
             // discovering it twice would show one physical device as two cards.
@@ -67,6 +71,17 @@ public sealed partial class RazerHidDeviceService
                     legacyMouse is not null ? DeviceCategory.Mouse : InferCategory(candidates));
             var restartPending = RazerDriverRestartState.IsPending(definition.ProductId) ||
                 candidates.Any(candidate => candidate.RequiresRestart);
+            using var maintenance = RazerPeripheralFirmwareMaintenance.TryEnterOperation(
+                definition.ProductId, group.Key.PhysicalDeviceKey);
+            if (maintenance is null)
+            {
+                // Keep OS presence changes visible without probing or replaying settings during an update.
+                var path = controlCollections.FirstOrDefault(candidate => candidate.Access == DeviceAccessState.Available)?.DevicePath;
+                results.Add(CreateConnection(definition, path, group.Key.PhysicalDeviceKey,
+                    path is null ? RazerHidEndpointState.BusyOrUnavailable : RazerHidEndpointState.Resolved, null));
+                AddRememberedLinkedConnections(results, definition, group.Key.PhysicalDeviceKey);
+                continue;
+            }
             WriteDiagnostic(definition.ProductId,
                 $"scan found {candidates.Length} HID collection(s), {controlCollections.Length} with 91-byte feature reports");
             if (controlCollections.Length == 0)

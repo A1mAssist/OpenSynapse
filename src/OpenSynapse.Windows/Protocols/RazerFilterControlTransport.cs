@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
+using OpenSynapse.Windows.Devices;
 
 namespace OpenSynapse.Windows.Protocols;
 
@@ -46,6 +47,7 @@ internal static class RazerFilterControlTransport
 
     private static async Task<T> RunAsync<T>(string path, Func<CancellationToken, T> call, CancellationToken cancellationToken)
     {
+        using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(path);
         var gate = RazerFeatureTransport.EndpointGate(path);
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -60,6 +62,7 @@ internal static class RazerFilterControlTransport
     internal static byte[] Transfer(string controlDevicePath, byte[] input, int outputLength,
         uint controlCode)
     {
+        using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(controlDevicePath);
         using var handle = CreateFile(controlDevicePath, 0, ShareReadWrite, 0, OpenExisting, 0, 0);
         if (handle.IsInvalid)
         {

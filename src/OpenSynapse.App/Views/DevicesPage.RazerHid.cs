@@ -249,12 +249,14 @@ public sealed partial class DevicesPage : UserControl
         SelectedRazerHidDevice?.BeginRotationCalibration();
 
 
-    private async void RazerHidSwitchDpiStageClick(object sender, RoutedEventArgs e)
+    private void RazerHidSwitchDpiStageClick(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { DataContext: RazerHidDpiStageRowViewModel row } &&
-            SelectedRazerHidDevice is { } device)
+            DpiDeviceContext<RazerHidDeviceViewModel>(sender) is { CanToggleDpiStages: true } device &&
+            device.DpiStages.Contains(row))
         {
-            await device.SwitchDpiStageAsync(row.Number, Lifetime);
+            device.ActiveDpiStage = row.Number;
+            _hidDpiStagesApply.CommitEdit();
         }
     }
 

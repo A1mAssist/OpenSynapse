@@ -47,6 +47,15 @@ public sealed partial class RazerBleProfileApplier : IDeviceProfileApplier
             return Failed(context.Device.Id, "The BLE device is not connected.");
         }
 
+        if (RazerPeripheralFirmwareMaintenance.IsMaintained(device.ProductId, device.Id))
+            return new(context.Device.Id, ProfileDeviceApplyStatus.Skipped,
+                [new("device", ProfileSettingApplyStatus.Skipped,
+                    "The BLE device is paused for its official firmware updater.")]);
+        using var maintenance = RazerPeripheralFirmwareMaintenance.TryEnterOperation(device.ProductId, device.Id);
+        if (maintenance is null)
+            return new(context.Device.Id, ProfileDeviceApplyStatus.Skipped,
+                [new("device", ProfileSettingApplyStatus.Skipped, "The device is paused for its official firmware updater.")]);
+
         var service = await _resolveService(device, cancellationToken);
         if (service is null)
         {
@@ -116,14 +125,14 @@ public sealed partial class RazerBleProfileApplier : IDeviceProfileApplier
             var desired = new RazerBleDpiStages(
                 stages.ActiveStage,
                 stages.Stages
-                    .Select(stage => new RazerBleDpiStage(stage.Number, stage.X, stage.Y, 0))
+                    .Select(stage => new RazerBleDpiStage(stage.Number, stage.X, stage.Y, stage.Z))
                     .ToArray());
             await ApplySettingAsync(
                 results, "ble.dpi-stages",
                 token => service.ReadDpiStagesAsync(token),
                 (value, token) => service.SetDpiStagesAsync(value, token),
                 desired, DpiStagesEqual, cancellationToken);
-            return;
+            if (!stages.SynchronizeActiveDpi) return;
         }
 
         if (settings.DpiX is { } x && settings.DpiY is { } y)

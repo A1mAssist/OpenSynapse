@@ -27,6 +27,8 @@ public sealed partial class RazerHidDeviceService
         bool reserveMouseMapping)
     {
         RequireReady(connection);
+        using var maintenance = RazerPeripheralFirmwareMaintenance.EnterOperation(
+            connection.Definition.ProductId, connection.InstanceId);
         var context = SynchronizationContext.Current;
         // An outer transaction may write mappings; reserve before it can block the read page's next row.
         var forWrite = CurrentMouseMappingAccess(connection) ?? true;
