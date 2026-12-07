@@ -323,6 +323,7 @@ public partial class App
 
     private void StartBladeAudioMuteWatchdog()
     {
+        if (_behaviorSettings.LiteModeEnabled) return;
         _bladeAudioMuteWatchdog ??= WatchBladeAudioMuteRuntimeAsync(
             _bladeAudioMuteWatchdogStop.Token);
     }

@@ -697,7 +697,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         await InitializeDeviceHomeAsync(cancellationToken);
         _machineSettings = await _machineSettingsStore.LoadAsync(cancellationToken);
         Macros.InitializeMacroRuntime();
-        Firmware.RefreshVersions();
+        if (!IsLiteMode) Firmware.RefreshVersions();
     }
 
     /// <summary>
