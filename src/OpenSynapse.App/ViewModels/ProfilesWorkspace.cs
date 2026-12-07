@@ -559,7 +559,7 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
         }
         finally { IsRefreshingProfiles = false; }
         var shortcuts = _getActiveProfile().Shortcuts;
-        var cycleModes = shortcuts.PerformanceCycleModes!
+        var cycleModes = (shortcuts.PerformanceCycleModes ?? [])
             .Where(_bladePerformanceModes().Contains)
             .ToHashSet();
         if (cycleModes.Count == 0)
