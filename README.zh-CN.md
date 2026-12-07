@@ -16,19 +16,20 @@
 
 OpenSynapse 会先识别已经连接的设备，再按具体 USB 设备和 HID 端点显示能够确认的控制项。当前可识别 389 个设备 ID，覆盖鼠标、键盘、笔记本、耳机、音箱、麦克风、鼠标垫、显示器、配件和网络灯光。
 
-> 当前版本 `v1.7.5` · Windows 11 x64
+> 当前版本 `v1.7.6` · Windows 11 x64
 
 **[代码签名政策（Code signing policy）](CODE_SIGNING_POLICY.md)** — 代码签名由 [SignPath.io](https://signpath.io) 免费提供，证书由 [SignPath Foundation](https://signpath.org) 签发。本机数据与联网请求说明见[隐私政策](PRIVACY.md)。
 
 完整版本记录见 [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)，英文版见 [CHANGELOG.md](CHANGELOG.md)。
 
-### 1.7.5 主要更新
+### 1.7.6 主要更新
 
-- 灵刃性能模式与 Windows 电源模式可双向联动，并支持自定义全局切换快捷键。
-- 管理软件配置与程序灯效规则，提供紧凑的宏预览，以及受支持设备按键的软件配置切换。
-- 为支持的黑鲨 V3 Pro 型号提供十段硬件 EQ，并恢复保存的耳机设置。
-- 启动后在后台恢复键盘灯效，无需点进灯光页；改进按键映射、共享接收器发现及后台资源占用。
-- MSI 支持覆盖此前 beta，修复首次安装失败、重试才能成功的问题。
+- 模式与配置切换改用右下角品牌 OSD，支持紧凑样式与显示时长；性能悬浮面板可选择指标、电量与缩放。
+- Naga、手柄及 Wireless Control Pod 使用设备示意图编辑映射；补齐 Win 组合键、F13–F24 和未保存分配预览。
+- 支持逐键模拟触发点、键盘启动映射策略与保存到板载槽位；接入受支持旧款鼠标映射及 Naga V2 HyperSpeed 侧键软件动作。
+- 灵刃新增原厂 SDR 色彩模式、ICC 选择与本机校准恢复，改进显卡切换及 2018 款风扇、灯效与 Fn 驱动处理。
+- 修复宏播放、Naga 配置槽切换、黑鲨 V2 HyperSpeed EQ 与 V2 Pro THX 恢复，减少输入钩子与灯效捕获的后台开销。
+- 改进 Snap Tap 协议兼容、无线重连、键盘静音指示灯与设备读取提示；MSI 可覆盖此前 1.7.6 beta。
 
 ## 支持范围
 
@@ -81,7 +82,7 @@ OpenSynapse 会先识别已经连接的设备，再按具体 USB 设备和 HID �
 
 进阶用途：`OpenSynapse-<version>-win-AutoUpdate-PerUser.exe` 是当前用户安装包。**普通安装不要下载，请用 MSI 或 Portable。** 它只安装到当前用户目录，不安装机器级服务，切换“仅核显”仍会逐次请求 UAC；只有明确需要当前用户安装时才用它。MSI 同样支持应用内更新，更新由安装时注册的 OpenSynapse 服务执行，不再请求 UAC。
 
-`<version>` 是发布版本号，例如 `1.7.5`。
+`<version>` 是发布版本号，例如 `1.7.6`。
 
 MSI 服务以 `LocalSystem` 运行，使用 `Program Files` 内受保护的应用程序，接受固定的状态查询、GPU 启用／禁用／重启、CPU 功耗／Curve Optimizer、GPU 时钟操作、固定宏代理启动请求及校验后的更新执行。控制管道允许配置的安装用户 SID、本机 Administrators 和 SYSTEM，并拒绝网络登录；各控制项仍受型号、驱动和协议准入限制。注册失败时仍可能需要既有 UAC 后备路径。
 
@@ -89,7 +90,7 @@ MSI 服务以 `LocalSystem` 运行，使用 `Program Files` 内受保护的应�
 
 扫描设备前请先退出 Razer Synapse，避免两个程序争用同一个 HID 端点。OpenSynapse 会报告访问失败，不会自行结束雷云进程。
 
-[SignPath Foundation](https://signpath.org) 开源项目的正式证书仍待签发，1.7.5 暂未签名，Windows 可能显示未知发布者警告。
+[SignPath Foundation](https://signpath.org) 开源项目的正式证书仍待签发，1.7.6 暂未签名，Windows 可能显示未知发布者警告。
 
 ### 卸载
 

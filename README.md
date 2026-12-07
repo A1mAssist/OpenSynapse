@@ -16,19 +16,20 @@
 
 OpenSynapse reads connected devices first, then exposes only the controls resolved for that exact USB device and HID endpoint. It recognizes 389 device IDs across mice, keyboards, laptops, headsets, speakers, microphones, mouse pads, monitors, accessories, and network lighting.
 
-> Current release `v1.7.5` · Windows 11 x64
+> Current release `v1.7.6` · Windows 11 x64
 
 **[Code signing policy](CODE_SIGNING_POLICY.md)** — Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org). See the [Privacy policy](PRIVACY.md) for local data and network requests.
 
 See [CHANGELOG.md](CHANGELOG.md) for release history, or read it in [简体中文](CHANGELOG.zh-CN.md).
 
-### Highlights in 1.7.5
+### Highlights in 1.7.6
 
-- Link Blade performance modes with Windows power modes in both directions, and switch modes with custom global hotkeys.
-- Manage software profiles and per-application lighting rules; use compact macro previews and supported device-button profile shortcuts.
-- Adjust ten-band hardware EQ on supported BlackShark V3 Pro models and restore saved headset settings.
-- Recover saved keyboard lighting in the background after startup, without opening the lighting page; improve mappings, shared-receiver discovery and background resource use.
-- Upgrade from earlier beta builds with the MSI, including fixes for first-attempt installation failures.
+- Use a branded bottom-right OSD for mode and profile changes, with compact cards and adjustable duration; customize performance-overlay metrics, batteries and scale.
+- Edit Naga, controller and Wireless Control Pod mappings on device diagrams, with Win combinations, F13–F24 outputs and previews of unsaved assignments.
+- Set per-key analog actuation, choose a keyboard startup mapping policy and save mappings to onboard slots; use supported legacy mouse mappings and Naga V2 HyperSpeed software side-button actions.
+- Select supported Blade factory SDR color modes and ICC profiles, recover this computer's calibration, and use improved GPU transitions and 2018 Blade fan, lighting and Fn driver handling.
+- Recover macro playback, Naga profile-slot switching, BlackShark V2 HyperSpeed EQ and V2 Pro THX, with lower background overhead from input hooks and lighting capture.
+- Improve Snap Tap protocol compatibility, wireless reconnection, keyboard mute indicators and device query warnings; upgrade from earlier 1.7.6 betas with the MSI.
 
 ## What it supports
 
@@ -81,7 +82,7 @@ Download one of these files from [GitHub Releases](https://github.com/A1mAssist/
 
 Advanced: `OpenSynapse-<version>-win-AutoUpdate-PerUser.exe` is the per-user package. Do not download it for a normal install; use the MSI or Portable. It installs for the current user only and does not install the machine-wide service; use it only when you specifically need a per-user install. The MSI also supports in-app updates through the service registered at install time, without a UAC prompt.
 
-`<version>` is the release version, for example `1.7.5`.
+`<version>` is the release version, for example `1.7.6`.
 
 The MSI service runs as `LocalSystem` and uses the protected executable under `Program Files`. It accepts fixed status, GPU enable/disable/restart, CPU power/Curve Optimizer and GPU clock operations, the fixed macro-agent launch request, and verified update execution. The control pipe allows the configured installation-user SID, local Administrators and SYSTEM, and denies network logons. Available controls remain subject to model, driver and protocol admission; failed registration can still require the existing UAC fallback.
 
@@ -89,7 +90,7 @@ Profiles, logs, and device manifests live in `%LOCALAPPDATA%\A1mAssist\OpenSynap
 
 Exit Razer Synapse before scanning devices so both applications do not contend for the same HID endpoint. OpenSynapse reports access failures and does not terminate Synapse itself.
 
-The production certificate for [SignPath Foundation](https://signpath.org)'s open-source program is awaiting issuance. Version 1.7.5 is unsigned; Windows may show an unknown-publisher warning.
+The production certificate for [SignPath Foundation](https://signpath.org)'s open-source program is awaiting issuance. Version 1.7.6 is unsigned; Windows may show an unknown-publisher warning.
 
 ### Uninstall
 

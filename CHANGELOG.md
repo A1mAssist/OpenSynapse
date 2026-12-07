@@ -6,6 +6,34 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ## [Unreleased]
 
+## [1.7.6] - 2026-12-07
+
+### Added and improved
+
+- **OSD and performance overlay**: use a branded bottom-right OSD for mode changes, profile results, low-battery alerts and continuous-macro notices, with compact cards and adjustable duration. Choose performance metrics, device batteries, load graphs and scale.
+- **Mapping editor**: use device artwork and selectable hotspots for Naga top/side plates, supported controllers and Wireless Control Pod. Preview unsaved assignments and use Win with Ctrl/Shift/Alt combinations or F13–F24 outputs.
+- **Analog keyboards and onboard profiles**: edit per-key actuation, apply to all analog keys, restore mappings once per Windows sign-in, and write saved assignments to a selected onboard slot.
+- **Mouse software mappings**: support 25 legacy mouse and dock product IDs through shared RzUdd transport, and device-scoped side-button macros and software shortcuts for the Naga V2 HyperSpeed USB receiver.
+- **Blade display color and recovery**: select supported factory SDR color modes and installed ICC profiles, recover calibration from this computer's own data, and use manual NVIDIA recovery or an optional global recovery shortcut that is off by default.
+- **Surface calibration library**: delete saved custom surfaces while keeping the mouse's active calibration.
+
+### Fixed
+
+- **Macros and input**: recover elevated input for administrator windows and complete final key releases when a macro changes foreground. Prevent remapped clicks from invoking the physical target button's macro, repeated wheel shortcuts and incorrect dedicated-key triggers.
+- **Profile switching**: preserve independent saved mappings. Select and read back the target Naga onboard slot before applying assignments, roll back in reverse order on failure, and report actual profile-application results.
+- **Lighting and background overhead**: improve short HID frame waits and mismatched-reply recovery, install input hooks only when needed, reuse Raw Input buffers and bound capture and pending output frames.
+- **Snap Tap and indicators**: select the model's single-pair or multi-pair protocol, use the active onboard slot and roll back failed writes. Use the BlackWidow speaker-mute indicator overlay.
+- **Blade GPU and older models**: enable and verify the discrete GPU before switching the MUX, persist pending-restart state across process restarts, and keep the GPU enabled when the route is unknown after wake. Correct 2018 Advanced fan targets, lighting dialect and Fn driver extraction.
+- **BlackShark audio**: use the correct V2 HyperSpeed EQ group and enabled state, serialize reads and writes, retry transient failures and roll back failed transactions. Repair the matching V2 Pro THX component and refresh its endpoint, service and native state.
+- **Headsets and cameras**: recover Barracuda X Chroma lighting endpoints, correct Noa and MXIC audio discovery and split replies, and improve Kiyo native-component discovery and load errors.
+- **Device recovery and capability display**: retry startup and dock reconnection discovery, clear recovered query warnings, isolate optional wheel/wireless query failures, and hide dynamic sensitivity on products that do not declare support.
+- **Installation and public policies**: increase file versions for upgrades from 1.7.6 betas, and publish code-signing, privacy and uninstall information.
+
+### Usage requirements
+
+- Software macros and host mappings require OpenSynapse to remain running. Legacy mouse mappings also require the matching Synapse 2 rzudd driver; that path does not support HyperShift or onboard macros.
+- This release includes code fixes for reported device issues. Reporter confirmation is still pending for 2026 Blade black-screen/wake behavior, factory color, Naga profile switching, EQ/THX and sustained input smoothness. The production signing certificate is awaiting issuance; these downloads are unsigned.
+
 ## [1.7.6-beta5] - 2026-12-07
 
 ### Added
