@@ -100,6 +100,9 @@ untouched, then launch the exact packaged executable from its deployed
 
 ### Local beta installers
 
+Create packages only when the user explicitly requests packaging. Code fixes,
+builds, commits, and pushes do not authorize creating installers or portable packages.
+
 For a local test-package request, deliver the MSI using the existing installer
 workflow. Increment both `Version` and `FileVersion` in `src/Directory.Build.props`
 for each new beta delivery, and pass that same `Version` to `vpk --packVersion`.
