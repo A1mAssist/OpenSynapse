@@ -254,9 +254,8 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
             await _deviceService.SyncKeypadMappingsAsync(operational, cancellationToken).ConfigureAwait(true);
             await RestoreAnalogJoystickModesAsync(operational, cancellationToken);
             await SyncPrivateKeyDriverModeAsync(cancellationToken);
-            await RestoreInitialLightingAsync(operational, cancellationToken).ConfigureAwait(true);
-            // Rebuild bound collections and keep the refresh loop's UI context.
-            await _softwareLightingOwner.PruneAsync(connections, cancellationToken).ConfigureAwait(true);
+            // Rebuild bound collections before lighting writes so a slow device
+            // cannot hide the other device rows during startup or refresh.
             if (Devices.Count != connections.Length ||
                 !Devices.Zip(connections)
                     .All(pair => ConnectionMatches(pair.First.Connection, pair.Second)))
@@ -304,6 +303,8 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
                 // so the rescan the user just asked for can actually recover.
                 selectedDevice.ClearRequiresRescan();
             }
+            await RestoreInitialLightingAsync(operational, cancellationToken).ConfigureAwait(true);
+            await _softwareLightingOwner.PruneAsync(connections, cancellationToken).ConfigureAwait(true);
         }
 
         await SyncKeyboardAudioMuteRuntimesAsync(_connectionSnapshot, cancellationToken)
@@ -405,7 +406,8 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         _selectionCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var selectionToken = _selectionCancellation.Token;
         var previous = SelectedDevice;
-        if (previous is not null)
+        if (previous is not null &&
+            !await _softwareLightingOwner.RetainIfRunningAsync(previous, _connectionSnapshot))
         {
             await previous.DisposeAsync();
         }
@@ -437,7 +439,8 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         _selectionCancellation?.Cancel();
         _selectionCancellation?.Dispose();
         _selectionCancellation = null;
-        if (SelectedDevice is { } previous)
+        if (SelectedDevice is { } previous &&
+            !await _softwareLightingOwner.RetainIfRunningAsync(previous, _connectionSnapshot))
         {
             await previous.DisposeAsync().ConfigureAwait(true);
         }

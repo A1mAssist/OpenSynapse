@@ -1472,6 +1472,7 @@
       "get_auto_sleep",
       "get_battery_charge_limiter",
       "get_device_type_keyboard",
+      "get_firmware",
       "get_game_mode",
       "get_keyboard_layout",
       "get_macro_effect",

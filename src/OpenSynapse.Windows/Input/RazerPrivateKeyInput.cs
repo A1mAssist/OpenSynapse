@@ -50,6 +50,7 @@ internal sealed class RazerPrivateKeyInput : IDisposable
     private Task? _completion;
     private bool _started;
     private bool _disposed;
+    internal TimeSpan ReaderReadTimeout { get; set; } = TimeSpan.FromMinutes(5);
 
     internal RazerPrivateKeyInput(Action<MacroInput, bool> handler, Action<string>? log = null,
         Action<MacroInput>? cancelled = null,
@@ -260,11 +261,25 @@ internal sealed class RazerPrivateKeyInput : IDisposable
     {
         var buffer = new byte[Math.Max(16, (int)device.InputReportByteLength)];
         var keys = new HashSet<byte>();
+        using var readTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        readTimeout.CancelAfter(ReaderReadTimeout);
         try
         {
             while (!cancellationToken.IsCancellationRequested)
             {
-                var length = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+                int length;
+                try
+                {
+                    length = await stream.ReadAsync(buffer, readTimeout.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (
+                    !cancellationToken.IsCancellationRequested && readTimeout.IsCancellationRequested)
+                {
+                    throw new TimeoutException(
+                        $"No private HID report arrived within {ReaderReadTimeout}.");
+                }
+                readTimeout.CancelAfter(ReaderReadTimeout);
+
                 if (length == 0)
                 {
                     throw new EndOfStreamException("The private HID collection was disconnected.");

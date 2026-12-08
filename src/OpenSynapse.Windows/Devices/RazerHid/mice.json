@@ -813,6 +813,7 @@
       "get_battery",
       "get_battery_charge_limiter",
       "get_device_type_mouse",
+      "get_firmware",
       "get_dpi_stages",
       "get_dpi_xy",
       "get_idle_time",

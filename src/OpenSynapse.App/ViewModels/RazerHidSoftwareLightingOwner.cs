@@ -19,6 +19,27 @@ internal sealed class RazerHidSoftwareLightingOwner : IAsyncDisposable
     internal RazerHidDeviceViewModel? Take(string instanceId) =>
         _devices.Remove(instanceId, out var device) ? device : null;
 
+    internal async Task<bool> RetainIfRunningAsync(
+        RazerHidDeviceViewModel device, IReadOnlyList<RazerHidDeviceConnection> connections)
+    {
+        if (!device.HasRunningSoftwareLighting ||
+            !connections.Any(connection => connection.IsReady &&
+                connection.IsSameEndpoint(device.Connection)))
+        {
+            return false;
+        }
+
+        if (_devices.TryGetValue(device.InstanceId, out var retained) &&
+            !ReferenceEquals(retained, device))
+        {
+            _devices.Remove(device.InstanceId);
+            await retained.DisposeAsync().ConfigureAwait(true);
+        }
+
+        _devices[device.InstanceId] = device;
+        return true;
+    }
+
     internal bool HasRunning(string instanceId) =>
         _devices.TryGetValue(instanceId, out var device) && device.HasRunningSoftwareLighting;
 
@@ -30,6 +51,7 @@ internal sealed class RazerHidSoftwareLightingOwner : IAsyncDisposable
         bool requireRestore = false)
     {
         var failed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var work = new List<(RazerHidDeviceConnection Connection, RazerHidDeviceViewModel Device)>();
         foreach (var connection in connections)
         {
             if (!connection.IsReady ||
@@ -64,28 +86,49 @@ internal sealed class RazerHidSoftwareLightingOwner : IAsyncDisposable
             // A failed Chroma write may have raised this flag; the connection is
             // still current, so give the saved profile one chance to land.
             device.ClearRequiresRescan();
+            work.Add((connection, device));
+        }
+
+        var results = await Task.WhenAll(work.Select(async item =>
+        {
             try
             {
-                if (!await (requireRestore
-                        ? device.RestoreConfiguredLightingAfterExternalAsync(cancellationToken)
-                        : device.ApplyConfiguredLightingAsync(cancellationToken)).ConfigureAwait(true))
-                {
-                    failed.Add(connection.InstanceId);
-                }
+                var applied = await (requireRestore
+                        ? item.Device.RestoreConfiguredLightingAfterExternalAsync(cancellationToken)
+                        : item.Device.ApplyConfiguredLightingAsync(cancellationToken)).ConfigureAwait(true);
+                return (Item: item, Applied: applied, Error: (Exception?)null);
             }
-            finally
+            catch (Exception exception)
             {
-                if (!ReferenceEquals(device, selected))
+                return (Item: item, Applied: false, Error: exception);
+            }
+        })).ConfigureAwait(true);
+
+        Exception? restoreError = null;
+        foreach (var result in results)
+        {
+            restoreError ??= result.Error;
+            if (result.Error is null && !result.Applied)
+            {
+                failed.Add(result.Item.Connection.InstanceId);
+            }
+
+            var device = result.Item.Device;
+            if (!ReferenceEquals(device, selected))
+            {
+                if (device.HasRunningSoftwareLighting)
+                    _devices[result.Item.Connection.InstanceId] = device;
+                else
                 {
-                    if (device.HasRunningSoftwareLighting)
-                        _devices[connection.InstanceId] = device;
-                    else
-                    {
-                        _devices.Remove(connection.InstanceId);
-                        await device.DisposeAsync().ConfigureAwait(true);
-                    }
+                    _devices.Remove(result.Item.Connection.InstanceId);
+                    await device.DisposeAsync().ConfigureAwait(true);
                 }
             }
+        }
+
+        if (restoreError is not null)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(restoreError).Throw();
         }
 
         await PruneAsync(connections, cancellationToken, instanceIds).ConfigureAwait(false);
