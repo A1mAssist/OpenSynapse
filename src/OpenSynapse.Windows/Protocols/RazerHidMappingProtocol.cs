@@ -264,9 +264,10 @@ internal static class RazerHidMappingProtocol
         var size = (int)arguments[4];
         if (size == 1 && arguments.Length > 5)
         {
-            // Some mouse firmware reports size 1 for compound actions; Synapse reads their fixed data fields.
+            // Some mouse firmware reports size 1 for fixed-width actions; Synapse reads their full data fields.
             size = arguments[3] switch
             {
+                RazerHidMappingFunctions.KeyCode => 2,
                 RazerHidMappingFunctions.TurboModeKey => 4,
                 RazerHidMappingFunctions.TurboModeButton => 3,
                 RazerHidMappingFunctions.Dpi when arguments[5] == 5 => 5,
