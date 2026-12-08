@@ -312,11 +312,23 @@ public sealed partial class RazerFeatureTransport
         }
 
         var isHost = RazerDualDongleCatalog.CanHost(productId);
-        if (logicalProductId is { } keyboardProductId &&
-            StudioKeyboardCatalog.TryGet(RazerProductAliases.Canonical(keyboardProductId), out _))
+        var canonicalLogicalProductId = logicalProductId is { } requestedProductId
+            ? RazerProductAliases.Canonical(requestedProductId)
+            : (ushort?)null;
+        var transactionProductId = canonicalLogicalProductId;
+        if (transactionProductId is null &&
+            DeviceIdParser.TryParse(devicePath, out var pathVendorId, out var pathProductId) &&
+            pathVendorId == RazerHidDeviceDefinition.VendorId)
         {
-            // Share the settings channel's rolling transaction counter across frame sessions.
-            PrepareStandardTransaction(devicePath, request, logicalProductId);
+            transactionProductId = RazerProductAliases.Canonical(pathProductId);
+        }
+        if (transactionProductId is { } keyboardProductId &&
+            (StudioKeyboardCatalog.TryGet(keyboardProductId, out _) ||
+             RazerHidDeviceCatalog.BuiltIn.Find(RazerHidDeviceDefinition.VendorId, keyboardProductId)
+                 ?.UsesDynamicTransactions == true))
+        {
+            // Keep batch frames on the same rolling sequence as single-command writes.
+            PrepareStandardTransaction(devicePath, request, logicalProductId ?? keyboardProductId);
         }
         else if (isHost && logicalProductId is { } childProductId && childProductId != productId)
         {

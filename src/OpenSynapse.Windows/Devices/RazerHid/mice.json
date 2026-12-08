@@ -4352,6 +4352,7 @@
         3
       ],
       "waitMicroseconds": 600,
+      "dynamicTransactions": true,
       "transactions": {
         "razer_chroma_standard_get_firmware_version": "00",
         "razer_chroma_standard_get_serial": "00",
