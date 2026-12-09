@@ -424,8 +424,12 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
             return new(await StopAsync("device-unavailable"), Changed: true);
         }
 
-        // The 597 family is read-only until its fan and thermal setters are exercised.
-        if (blade.ProtocolFamily == "blade-597")
+        // Most of the 597 family is read-only until its fan and thermal setters are
+        // exercised. 0255 has an admitted fixed target and a verified 0D:01/0D:81
+        // path, so only the models without that admission stay read-only.
+        if (blade.ProtocolFamily == "blade-597" &&
+            !BladeModelCapabilities.SupportsFixedFan(blade.ProductId) &&
+            !BladeModelCapabilities.SupportsFanCurve(blade.ProductId))
         {
             var controlled = _bladeFanRuntime.IsRunning || _bladeFanControlFingerprint.Length > 0;
             return new(await StopAsync("read-only-device"), Changed: controlled);
