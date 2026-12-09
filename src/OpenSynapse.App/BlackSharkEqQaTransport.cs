@@ -28,7 +28,8 @@ internal sealed class BlackSharkEqQaTransport : IRazerHeadsetHidTransport
         var position = frame[13];
         var reply = new byte[64];
         reply[0] = 2; reply[1] = 2; reply[2] = frame[2]; reply[10] = frame[10]; reply[11] = 1;
-        if (frame[10] >= 128) Writes.Add(frame.ToArray());
+        if (frame[10] is 0x95 or 0xE0 or 0xE1 or 0x9E or 0x99 or 0x92 or 0xE4)
+            Writes.Add(frame.ToArray());
         switch (frame[10])
         {
             case 0x00: System.Text.Encoding.ASCII.GetBytes(Serial).CopyTo(reply, 13); break;
@@ -43,7 +44,7 @@ internal sealed class BlackSharkEqQaTransport : IRazerHeadsetHidTransport
             case 0x1E: reply[13] = FirmwareEnabled; break;
             case 0x9E: FirmwareEnabled = position; break;
             case 0x21: reply[13] = 77; break;
-            case 0x2A: case 0x19: case 0x12: case 0x5C: break;
+            case 0x2A: case 0x19: case 0x12: case 0xE5: case 0xE4: break;
             default: throw new InvalidOperationException($"Unexpected QA command 0x{frame[10]:X2}.");
         }
         return Task.FromResult<byte[]?>(isMatch(reply) ? reply : null);

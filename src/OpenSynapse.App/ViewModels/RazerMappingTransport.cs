@@ -41,6 +41,16 @@ public interface IRazerMappingTransport
         byte mode,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Reads a whole layer at once when the device supports a batched table.
+    /// Null means the caller keeps its per-key reads.
+    /// </summary>
+    Task<IReadOnlyDictionary<byte, RazerMappingAssignment>?> GetAssignmentsAsync(
+        IReadOnlyList<byte> buttonIds,
+        byte mode,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyDictionary<byte, RazerMappingAssignment>?>(null);
+
     Task SetAssignmentAsync(
         byte buttonId,
         byte mode,
@@ -86,9 +96,23 @@ public sealed class RazerHidMappingTransport(
         byte buttonId,
         byte mode,
         CancellationToken cancellationToken = default)
+        => Describe(await service.GetButtonAssignmentAsync(
+            connection, buttonId, mode, cancellationToken).ConfigureAwait(false));
+
+    public async Task<IReadOnlyDictionary<byte, RazerMappingAssignment>?> GetAssignmentsAsync(
+        IReadOnlyList<byte> buttonIds,
+        byte mode,
+        CancellationToken cancellationToken = default)
     {
-        var assignment = await service.GetButtonAssignmentAsync(
-            connection, buttonId, mode, cancellationToken).ConfigureAwait(false);
+        var assignments = await service.GetButtonAssignmentsAsync(
+            connection, buttonIds, mode, cancellationToken).ConfigureAwait(false);
+        return assignments?.ToDictionary(pair => pair.Key, pair => Describe(pair.Value));
+    }
+
+    private RazerMappingAssignment Describe(
+        OpenSynapse.Windows.Protocols.RazerHidButtonAssignment assignment)
+    {
+        var buttonId = assignment.ButtonId;
         var actuation = RazerHidDeviceService.IsAnalogMappingKey(connection.Definition.ProductId, buttonId)
             ? connection.Definition.ProductId == 0x0244
                 ? assignment.Actuation ?? new RazerAnalogActuation(16, 16)

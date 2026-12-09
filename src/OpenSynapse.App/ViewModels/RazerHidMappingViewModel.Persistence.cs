@@ -18,9 +18,22 @@ public sealed partial class RazerHidMappingViewModel
                 var ids = await ReadButtonIdsAsync(mode, token).ConfigureAwait(true);
                 if (ids.Length == 0) throw new IOException("The device returned no mapping buttons to preserve.");
                 var actuations = await ReadOptionalActuationsAsync(ids, token).ConfigureAwait(true);
+                IReadOnlyDictionary<byte, RazerMappingAssignment>? preloaded = null;
+                try
+                {
+                    preloaded = await _transport.GetAssignmentsAsync(
+                        ids.Where(id => !IsFixedSideKey(_productId, id)).ToArray(), mode, token).ConfigureAwait(true);
+                }
+                catch (Exception exception) when (IsExpected(exception))
+                {
+                    _log?.Invoke($"mapping snapshot batch read failed: {exception.Message}");
+                }
                 foreach (var id in ids)
                 {
-                    var assignment = await _transport.GetAssignmentAsync(id, mode, token).ConfigureAwait(true);
+                    if (IsFixedSideKey(_productId, id)) continue;
+                    var assignment = preloaded?.TryGetValue(id, out var batched) == true
+                        ? batched
+                        : await _transport.GetAssignmentAsync(id, mode, token).ConfigureAwait(true);
                     mappings.Add(ToProfileMapping(id, mode, assignment with
                     {
                         Actuation = assignment.Actuation ?? (actuations.TryGetValue(id, out var value) ? value : (RazerAnalogActuation?)null),
@@ -86,6 +99,7 @@ public sealed partial class RazerHidMappingViewModel
             .ConfigureAwait(true);
         foreach (var row in Rows)
         {
+            if (IsFixedSideKey(_productId, row.ButtonId)) continue;
             try
             {
                 var assignment = await _transport.GetAssignmentAsync(

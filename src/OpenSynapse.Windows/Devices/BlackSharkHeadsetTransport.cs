@@ -44,5 +44,26 @@ internal sealed class BlackSharkHeadsetTransport : IAsyncDisposable
             throw new IOException($"BlackShark command 0x{report[10]:X2} timed out waiting for acknowledgement.");
     }
 
+    internal async Task<byte?> ReadDeviceModeAsync(CancellationToken cancellationToken)
+    {
+        var report = BlackSharkV3ProProtocol.CreateGetDeviceMode();
+        var data = await _transport.QueryAsync(
+            report,
+            candidate => BlackSharkV3ProProtocol.TryReadDeviceModeFor(report, candidate, out _),
+            cancellationToken).ConfigureAwait(false);
+        return data is not null &&
+            BlackSharkV3ProProtocol.TryReadDeviceModeFor(report, data, out var mode) ? mode : null;
+    }
+
+    internal async Task<bool> SetDeviceModeAsync(byte mode, CancellationToken cancellationToken)
+    {
+        var report = BlackSharkV3ProProtocol.CreateSetDeviceMode(mode);
+        var data = await _transport.QueryAsync(
+            report,
+            candidate => BlackSharkV3ProProtocol.IsSuccessfulClassIdResponseFor(report, candidate),
+            cancellationToken).ConfigureAwait(false);
+        return data is not null;
+    }
+
     public ValueTask DisposeAsync() => _transport.DisposeAsync();
 }

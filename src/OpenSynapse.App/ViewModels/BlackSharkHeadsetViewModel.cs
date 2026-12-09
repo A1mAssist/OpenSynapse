@@ -32,6 +32,7 @@ public sealed partial class BlackSharkHeadsetViewModel : INotifyPropertyChanged
     private bool _hasThx;
     private bool _hasAnc;
     private bool _hasGameChat;
+    private bool? _linkConnected;
     private double _sidetoneLevel;
     private bool _thxEnabled;
     private int _selectedAncModeIndex;
@@ -60,7 +61,9 @@ public sealed partial class BlackSharkHeadsetViewModel : INotifyPropertyChanged
     public string Identity => $"VID_1532 / PID_{_connection.ProductId:X4}";
     public string DevicePath => _connection.DevicePath;
     internal bool NeedsHardwareRefresh { get; private set; } = true;
-    public string StatusText => AppStrings.Text("BlackSharkStatusConnected");
+    public string StatusText => _linkConnected is false
+        ? AppStrings.Text("BlackSharkStatusReceiverOnly")
+        : AppStrings.Text("BlackSharkStatusConnected");
     public int ProtocolTotalCount => HasSpeakerEq ? 7 : 6;
     public int ProtocolAvailableCount =>
         (_hasBattery ? 1 : 0) +
@@ -197,7 +200,9 @@ public sealed partial class BlackSharkHeadsetViewModel : INotifyPropertyChanged
             if (!state.HasHardwareResponse)
             {
                 NeedsHardwareRefresh = true;
-                AddReadError(AppStrings.Text("BlackSharkReadFailed"));
+                AddReadError(state.LinkConnected is false
+                    ? AppStrings.Text("BlackSharkLinkDisconnected")
+                    : AppStrings.Text("BlackSharkReadFailed"));
             }
             await ReadPlaybackIntoUiAsync(service, state.HasHardwareResponse, cancellationToken);
         }
@@ -431,6 +436,8 @@ public sealed partial class BlackSharkHeadsetViewModel : INotifyPropertyChanged
         _hasSidetone = state.Sidetone is not null;
         _hasAnc = state.AncMode is not null && state.AncLevel is not null;
         _hasGameChat = state.GameChatBalance is not null;
+        _linkConnected = state.LinkConnected;
+        OnPropertyChanged(nameof(StatusText));
         OnPropertyChanged(nameof(BatteryText));
         OnPropertyChanged(nameof(BatteryPercent));
         OnPropertyChanged(nameof(ChargingText));

@@ -2854,6 +2854,8 @@
   </data>
   <data name="BlackSharkHeadsetCategory" xml:space="preserve"><value>遊戲耳機</value></data>
   <data name="BlackSharkStatusConnected" xml:space="preserve"><value>已連線</value></data>
+  <data name="BlackSharkStatusReceiverOnly" xml:space="preserve"><value>接收器已連線，耳機未連線</value></data>
+  <data name="BlackSharkLinkDisconnected" xml:space="preserve"><value>耳機沒有連線到接收器。請開啟耳機或重新配對後再讀取。</value></data>
   <data name="BlackSharkCharging" xml:space="preserve"><value>充電中</value></data>
   <data name="BlackSharkNotCharging" xml:space="preserve"><value>未充電</value></data>
   <data name="BlackSharkReadFailed" xml:space="preserve"><value>無法讀取耳機狀態。可重試讀取或匯出診斷記錄。</value></data>

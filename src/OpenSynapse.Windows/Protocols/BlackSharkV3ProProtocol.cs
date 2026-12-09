@@ -44,8 +44,15 @@ public static class BlackSharkV3ProProtocol
     private const byte SidetoneSetClass = 0x99;
     private const byte AncReadClass = 0x12;
     private const byte AncSetClass = 0x92;
-    private const byte GameChatReadClass = 0x5C;
-    private const byte GameChatSetClass = 0xDC;
+    private const byte GameChatReadClass = 0xE5;
+    private const byte GameChatSetClass = 0xE4;
+    private const byte WirelessStatusClass = 0x20;
+    private const byte DeviceModeClass = 0x00;
+    private const byte DeviceModeGetCommand = 0x84;
+    private const byte DeviceModeSetCommand = 0x04;
+
+    public const byte DeviceModeNormal = 0;
+    public const byte DeviceModeDriver = 3;
 
     internal const byte GetEqCurve = 0x15, SetEqCurve = 0x95;
     internal const byte GetSerial = 0x00;
@@ -75,13 +82,20 @@ public static class BlackSharkV3ProProtocol
     public static byte[] CreateGetBattery(bool wireless = true) =>
         Create(BatteryClass, 0x00, wireless);
 
-    /// <summary>Wireless wake sequence observed in Synapse before the first query.</summary>
-    public static IReadOnlyList<byte[]> CreateWakeSequence() =>
-    [
-        CreateForDirection(0x02, 0x00, 0x00),
-        CreateForDirection(0x2A, 0x00, 0x00),
-        CreateForDirection(0x2A, 0x00, 0x80),
-    ];
+    /// <summary>Connect packet from Synapse; a headset left in normal mode may not answer it.</summary>
+    public static byte[] CreateConnect() =>
+        CreateForDirection(0x02, 0x00, 0x00);
+
+    /// <summary>Dongle-level wireless link status; 1 means the headset is linked.</summary>
+    public static byte[] CreateGetWirelessConnectionStatus() =>
+        CreateForDirection(WirelessStatusClass, 0x00, 0x00);
+
+    /// <summary>Synapse reads the mode before every session and sets driver mode on connect.</summary>
+    public static byte[] CreateGetDeviceMode() =>
+        CreateClassId(DeviceModeClass, DeviceModeGetCommand);
+
+    public static byte[] CreateSetDeviceMode(byte mode) =>
+        CreateClassId(DeviceModeClass, DeviceModeSetCommand, mode);
 
     public static byte[] CreateGetCharging(bool wireless = true) =>
         Create(ChargingClass, 0x00, wireless);
@@ -160,6 +174,44 @@ public static class BlackSharkV3ProProtocol
              response.Arguments[0] == request[13] || (request[10] == GetEqOrder && response.Arguments[0] == 0xFF));
     }
 
+    /// <summary>
+    /// Class/id replies echo the request at bytes 7/8 instead of the data class at byte 10.
+    /// </summary>
+    public static bool TryReadClassIdStatusFor(
+        ReadOnlySpan<byte> request, ReadOnlySpan<byte> report, out byte status)
+    {
+        status = 0;
+        if (request.Length < ReportLength || report.Length < ReportLength ||
+            report[0] != ReportId || report[2] != TransactionId ||
+            report[7] != request[7] || report[8] != request[8])
+        {
+            return false;
+        }
+
+        status = report[1];
+        return true;
+    }
+
+    public static bool TryReadDeviceModeFor(
+        ReadOnlySpan<byte> request, ReadOnlySpan<byte> report, out byte mode)
+    {
+        mode = 0;
+        if (!TryReadClassIdStatusFor(request, report, out var status) || status != StatusOk)
+        {
+            return false;
+        }
+
+        // Synapse's wired reader takes byte 10; its dongle reader takes data[0] (byte 12).
+        // A class/id reply puts a length at byte 10 and the first data byte at 12, so prefer
+        // byte 12 when byte 10 looks like a length.
+        mode = report[12] <= 9 && report[10] is 1 or 2 ? report[12] : report[10];
+        return true;
+    }
+
+    public static bool IsSuccessfulClassIdResponseFor(
+        ReadOnlySpan<byte> request, ReadOnlySpan<byte> report) =>
+        TryReadClassIdStatusFor(request, report, out var status) && status == StatusOk;
+
     // Reply lengths come from the 0576 bundle's command table, not response byte 12.
     private static int ResponseDataLength(byte command) => command switch
     {
@@ -167,6 +219,7 @@ public static class BlackSharkV3ProProtocol
         0x02 => 24,
         GetEqOrder => 6,
         GetEqCurve => 11,
+        WirelessStatusClass => 1,
         SetEqCurve or SetEqOrder or EqBatch or GetSpeakerEqEnabled or SetSpeakerEqEnabled => 1,
         AncReadClass or AncSetClass => 2,
         BatteryClass or ChargingClass or SidetoneReadClass or SidetoneSetClass or
@@ -227,6 +280,33 @@ public static class BlackSharkV3ProProtocol
         report[11] = 0x00;
         report[12] = commandId;
         arguments.CopyTo(report, 13);
+
+        byte crc = 0;
+        for (var index = 0; index < 62; index++)
+        {
+            crc ^= report[index];
+        }
+
+        report[62] = crc;
+        return report;
+    }
+
+    private static byte[] CreateClassId(byte commandClass, byte commandId, params byte[] arguments)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        if (arguments.Length > ReportLength - 12)
+        {
+            throw new ArgumentOutOfRangeException(nameof(arguments), "BlackShark class/id arguments exceed the report size.");
+        }
+
+        var report = new byte[ReportLength];
+        report[0] = ReportId;
+        report[2] = TransactionId;
+        report[6] = checked((byte)(arguments.Length + 1));
+        report[7] = commandClass;
+        report[8] = commandId;
+        report[9] = 0x00;
+        arguments.CopyTo(report, 10);
 
         byte crc = 0;
         for (var index = 0; index < 62; index++)

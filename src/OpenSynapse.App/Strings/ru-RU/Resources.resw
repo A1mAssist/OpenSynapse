@@ -4113,6 +4113,8 @@
   <data name="BlackSharkStatusConnected" xml:space="preserve">
     <value>Подключено</value>
   </data>
+  <data name="BlackSharkStatusReceiverOnly" xml:space="preserve"><value>Приёмник подключён, гарнитура не подключена</value></data>
+  <data name="BlackSharkLinkDisconnected" xml:space="preserve"><value>Гарнитура не подключена к приёмнику. Включите её или выполните сопряжение заново и повторите попытку.</value></data>
   <data name="BlackSharkCharging" xml:space="preserve">
     <value>Заряжается</value>
   </data>

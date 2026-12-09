@@ -77,6 +77,81 @@ public sealed partial class RazerHidDeviceService
             () => GetButtonAssignmentCoreAsync(connection, buttonId, mode, cancellationToken),
             cancellationToken, forWrite: false), cancellationToken, reserveMouseMapping: false);
 
+    /// <summary>
+    /// Multi-key keyboards read up to eight {keyId, mode} slots per 0x9E request,
+    /// as Synapse does; per-key 0x9E reads hold the HID channel for ~5s and starve
+    /// software lighting. Returns null when this device uses another mapping table.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<byte, RazerHidButtonAssignment>?> GetButtonAssignmentsAsync(
+        RazerHidDeviceConnection connection,
+        IReadOnlyList<byte> buttonIds,
+        byte mode,
+        CancellationToken cancellationToken = default)
+    {
+        RequireReady(connection);
+        if (!UsesMultiKeyAssignments(connection) || buttonIds.Count == 0)
+            return null;
+        return await RunExclusiveCoreAsync(connection, _ => WithMappingModeAsync(connection,
+            () => GetButtonAssignmentsCoreAsync(connection, buttonIds, mode, cancellationToken),
+            cancellationToken, forWrite: false), cancellationToken, reserveMouseMapping: false)
+            .ConfigureAwait(false);
+    }
+
+    private async Task<IReadOnlyDictionary<byte, RazerHidButtonAssignment>> GetButtonAssignmentsCoreAsync(
+        RazerHidDeviceConnection connection,
+        IReadOnlyList<byte> buttonIds,
+        byte mode,
+        CancellationToken cancellationToken)
+    {
+        var profileId = await ResolveMappingProfileIdAsync(connection, cancellationToken).ConfigureAwait(false);
+        var requested = buttonIds.Where(id => id != 0).Distinct().ToArray();
+        var assignments = new Dictionary<byte, RazerHidButtonAssignment>(requested.Length);
+        // Dial ids live in the single-assignment table, so the batch skips them and
+        // the per-key pass below reads them through their own command.
+        var batchable = requested.Where(id =>
+            !RazerKeyboardExtraKeyCatalog.TryGetDialProtocolId(connection.Definition.ProductId, id, out _)).ToArray();
+        for (var start = 0; start < batchable.Length; start += 8)
+        {
+            var batch = batchable.Skip(start).Take(8).ToArray();
+            try
+            {
+                var response = await ExecuteAsync(connection,
+                    RazerHidMappingProtocol.GetMultiKeyAssignments(profileId, batch, mode),
+                    cancellationToken).ConfigureAwait(false);
+                foreach (var assignment in
+                    RazerHidMappingProtocol.ParseMultiKeyAssignments(response, batch, mode))
+                {
+                    assignments[assignment.Key] = assignment.Value;
+                }
+            }
+            catch (Exception exception) when (exception is InvalidDataException or NotSupportedException or
+                InvalidOperationException)
+            {
+                // A rejected batch is retried as single-key reads below; one key the
+                // firmware refuses must not hide the other seven.
+                WriteDiagnostic(connection.Definition.ProductId,
+                    $"mapping.multiKey batch failed: {exception.Message}");
+            }
+        }
+
+        foreach (var id in requested.Where(id => !assignments.ContainsKey(id)))
+        {
+            try
+            {
+                assignments[id] = await GetButtonAssignmentCoreAsync(
+                    connection, id, mode, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is InvalidDataException or NotSupportedException or
+                InvalidOperationException)
+            {
+                // The page reports the key as unreadable, exactly as a single read would.
+                WriteDiagnostic(connection.Definition.ProductId,
+                    $"mapping.multiKey fallback 0x{id:X2} failed: {exception.Message}");
+            }
+        }
+        return assignments;
+    }
+
     private async Task<RazerHidButtonAssignment> GetButtonAssignmentCoreAsync(
         RazerHidDeviceConnection connection,
         byte buttonId,

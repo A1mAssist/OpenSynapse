@@ -95,6 +95,32 @@ internal static class RazerHidMappingProtocol
                 GetMultiKeyAssignmentCommand, arguments));
     }
 
+    /// <summary>
+    /// Synapse reads the multi-key table in batches of eight {keyId, mode} slots,
+    /// declaring 1 + 9 * count bytes. One request instead of eight keeps the HID
+    /// channel free enough for software lighting while the page loads.
+    /// </summary>
+    internal static RazerHidRequest GetMultiKeyAssignments(
+        byte profileId,
+        IReadOnlyList<byte> keyIds,
+        byte mode)
+    {
+        if (keyIds.Count is 0 or > 8)
+            throw new ArgumentOutOfRangeException(nameof(keyIds));
+        var arguments = new byte[1 + MultiKeyAssignmentStride * keyIds.Count];
+        arguments[0] = profileId;
+        for (var index = 0; index < keyIds.Count; index++)
+        {
+            arguments[1 + MultiKeyAssignmentStride * index] = keyIds[index];
+            arguments[2 + MultiKeyAssignmentStride * index] = mode;
+        }
+        return new RazerHidRequest(
+            "mapping.getMultiKeyAssignments",
+            RazerFeatureReport.CreateRequest(
+                TransactionId, (byte)arguments.Length, MappingClass,
+                GetMultiKeyAssignmentCommand, arguments));
+    }
+
     internal static RazerHidRequest GetAnalogKeyAssignment(
         byte profileId,
         byte keyId,
@@ -291,27 +317,42 @@ internal static class RazerHidMappingProtocol
         byte keyId,
         byte mode)
     {
+        var assignments = ParseMultiKeyAssignments(response, [keyId], mode);
+        return assignments.TryGetValue(keyId, out var assignment)
+            ? assignment
+            : throw new InvalidDataException(
+                $"RazerHid did not return key 0x{keyId:X2} layer {mode} in the multi-key assignment table.");
+    }
+
+    /// <summary>
+    /// The reply is [classId, {keyId, mode, functionId, dataSize, data[5]} x n].
+    /// Firmware may omit a key; callers fall back to a single-key read for those.
+    /// </summary>
+    internal static IReadOnlyDictionary<byte, RazerHidButtonAssignment> ParseMultiKeyAssignments(
+        ReadOnlySpan<byte> response,
+        IReadOnlyList<byte> keyIds,
+        byte mode)
+    {
         var arguments = RazerHidStandardProtocol.Arguments(response, 10);
+        var requested = keyIds.ToHashSet();
+        var assignments = new Dictionary<byte, RazerHidButtonAssignment>(keyIds.Count);
         for (var offset = 1; offset + MultiKeyAssignmentStride <= arguments.Length;
              offset += MultiKeyAssignmentStride)
         {
-            if (arguments[offset] != keyId || arguments[offset + 1] != mode)
-            {
+            var keyId = arguments[offset];
+            if (arguments[offset + 1] != mode || !requested.Contains(keyId))
                 continue;
-            }
 
             var size = arguments[offset + 3];
             if (size > 5)
                 throw new InvalidDataException("RazerHid returned an invalid key assignment data length.");
-            return new RazerHidButtonAssignment(
-                arguments[offset],
+            assignments[keyId] = new RazerHidButtonAssignment(
+                keyId,
                 arguments[offset + 1],
                 arguments[offset + 2],
                 arguments.Slice(offset + 4, size).ToArray());
         }
-
-        throw new InvalidDataException(
-            $"RazerHid did not return key 0x{keyId:X2} layer {mode} in the multi-key assignment table.");
+        return assignments;
     }
 
     internal static RazerHidButtonAssignment ParseAnalogAssignment(ReadOnlySpan<byte> response)

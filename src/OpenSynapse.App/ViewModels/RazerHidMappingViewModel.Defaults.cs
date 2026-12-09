@@ -34,6 +34,7 @@ public sealed partial class RazerHidMappingViewModel
         var unavailable = new List<string>();
         foreach (var row in Rows)
         {
+            if (IsFixedSideKey(_productId, row.ButtonId)) continue;
             var assignment = UsesLegacyMouseSoftwareMapping &&
                 _catalog is RazerLegacyMouseMappingActionCatalog legacy
                 ? legacy.DefaultAssignment(row.ButtonId, Mode)

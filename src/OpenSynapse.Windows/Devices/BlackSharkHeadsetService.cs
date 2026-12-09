@@ -21,7 +21,8 @@ public sealed record BlackSharkHeadsetState(
     bool? Thx,
     BlackSharkAncMode? AncMode,
     int? AncLevel,
-    int? GameChatBalance)
+    int? GameChatBalance,
+    bool? LinkConnected = null)
 {
     public bool HasHardwareResponse => BatteryPercent is not null || Charging is not null ||
         Sidetone is not null || AncMode is not null || GameChatBalance is not null;
@@ -33,16 +34,18 @@ public sealed partial class BlackSharkHeadsetService : IAsyncDisposable
     private readonly BlackSharkHeadsetTransport _transport;
     private readonly Action<string>? _diagnostic;
     private readonly IThxAudioController? _speakerThx;
+    private readonly bool? _linkConnected;
 
     private BlackSharkHeadsetService(
         BlackSharkHeadsetConnection connection,
         BlackSharkHeadsetTransport transport,
-        Action<string>? diagnostic, IThxAudioController? speakerThx)
+        Action<string>? diagnostic, IThxAudioController? speakerThx, bool? linkConnected = null)
     {
         _connection = connection;
         _transport = transport;
         _diagnostic = diagnostic;
         _speakerThx = speakerThx;
+        _linkConnected = linkConnected;
     }
 
     public BlackSharkHeadsetConnection Connection => _connection;
@@ -144,17 +147,42 @@ public sealed partial class BlackSharkHeadsetService : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(connection);
         var transport = new BlackSharkHeadsetTransport(connection.DevicePath, connection.InputReportLength, diagnostic);
+        bool? linkConnected = null;
         try
         {
-            foreach (var report in BlackSharkV3ProProtocol.CreateWakeSequence())
+            try
+            {
+                await transport.WriteAsync(BlackSharkV3ProProtocol.CreateConnect(), cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is IOException or InvalidDataException)
+            {
+                diagnostic?.Invoke($"BlackShark connect query: {exception.Message}");
+            }
+
+            // Synapse switches the headset to driver mode before any state read. A unit left in
+            // normal mode ignores the 64-byte command channel, so every query would time out.
+            var mode = await transport.ReadDeviceModeAsync(cancellationToken).ConfigureAwait(false);
+            diagnostic?.Invoke($"BlackShark device mode: {(mode is null ? "no response" : mode.Value.ToString())}");
+            if (mode != BlackSharkV3ProProtocol.DeviceModeDriver)
+            {
+                var set = await transport.SetDeviceModeAsync(
+                    BlackSharkV3ProProtocol.DeviceModeDriver, cancellationToken).ConfigureAwait(false);
+                diagnostic?.Invoke($"BlackShark driver mode set: {set}");
+            }
+
+            if (connection.Wireless)
             {
                 try
                 {
-                    await transport.SendAsync(report, cancellationToken).ConfigureAwait(false);
+                    var link = await transport.SendAsync(
+                        BlackSharkV3ProProtocol.CreateGetWirelessConnectionStatus(), cancellationToken).ConfigureAwait(false);
+                    if (link is { Status: BlackSharkV3ProProtocol.StatusOk, Arguments.Length: > 0 })
+                        linkConnected = link.Arguments[0] == 1;
+                    diagnostic?.Invoke($"BlackShark wireless link: {linkConnected?.ToString() ?? "no response"}");
                 }
                 catch (Exception exception) when (exception is IOException or InvalidDataException)
                 {
-                    diagnostic?.Invoke($"BlackShark initialization query 0x{report[10]:X2}: {exception.Message}");
+                    diagnostic?.Invoke($"BlackShark wireless link query: {exception.Message}");
                 }
             }
         }
@@ -166,11 +194,17 @@ public sealed partial class BlackSharkHeadsetService : IAsyncDisposable
 
         return new BlackSharkHeadsetService(connection, transport, diagnostic,
             BlackSharkV3ProProtocol.SupportsSpeakerEq(connection.ProductId)
-                ? new WindowsThxHeadsetController(connection.ProductId, connection.ContainerId) : null);
+                ? new WindowsThxHeadsetController(connection.ProductId, connection.ContainerId) : null,
+            linkConnected);
     }
 
     public async Task<BlackSharkHeadsetState> ReadStateAsync(CancellationToken cancellationToken = default)
     {
+        if (_linkConnected is false)
+        {
+            return new BlackSharkHeadsetState(null, null, null, null, null, null, null, false);
+        }
+
         var battery = await ReadValueAsync(
             BlackSharkV3ProProtocol.CreateGetBattery(_connection.Wireless),
             0x21,
@@ -196,12 +230,15 @@ public sealed partial class BlackSharkHeadsetService : IAsyncDisposable
             null, // THX Spatial belongs to the native audio component, not the preset-EQ HID command.
             anc.Mode,
             anc.Level,
-            gameChat);
+            gameChat,
+            _linkConnected);
     }
 
     /// <summary>Reads only the battery level for the tray poll.</summary>
     public async Task<int?> TryReadBatteryPercentAsync(CancellationToken cancellationToken = default)
     {
+        if (_linkConnected is false) return null;
+
         try
         {
             return await ReadValueAsync(

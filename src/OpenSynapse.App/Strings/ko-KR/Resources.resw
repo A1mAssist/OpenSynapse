@@ -2418,6 +2418,8 @@
   </data>
   <data name="BlackSharkHeadsetCategory" xml:space="preserve"><value>게임용 헤드셋</value></data>
   <data name="BlackSharkStatusConnected" xml:space="preserve"><value>연결됨</value></data>
+  <data name="BlackSharkStatusReceiverOnly" xml:space="preserve"><value>수신기 연결됨, 헤드셋 연결 안 됨</value></data>
+  <data name="BlackSharkLinkDisconnected" xml:space="preserve"><value>헤드셋이 수신기에 연결되어 있지 않습니다. 헤드셋 전원을 켜거나 다시 페어링한 후 다시 시도하세요.</value></data>
   <data name="BlackSharkCharging" xml:space="preserve"><value>충전 중</value></data>
   <data name="BlackSharkNotCharging" xml:space="preserve"><value>충전 중 아님</value></data>
   <data name="BlackSharkReadFailed" xml:space="preserve"><value>헤드셋 상태를 읽지 못했습니다. 다시 읽거나 진단 로그를 내보내세요.</value></data>

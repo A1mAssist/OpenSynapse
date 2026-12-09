@@ -2873,6 +2873,8 @@
   </data>
   <data name="BlackSharkHeadsetCategory" xml:space="preserve"><value>游戏耳机</value></data>
   <data name="BlackSharkStatusConnected" xml:space="preserve"><value>已连接</value></data>
+  <data name="BlackSharkStatusReceiverOnly" xml:space="preserve"><value>接收器已连接，耳机未连接</value></data>
+  <data name="BlackSharkLinkDisconnected" xml:space="preserve"><value>耳机没有连接到接收器。请打开耳机或重新配对后再读取。</value></data>
   <data name="BlackSharkCharging" xml:space="preserve"><value>充电中</value></data>
   <data name="BlackSharkNotCharging" xml:space="preserve"><value>未充电</value></data>
   <data name="BlackSharkReadFailed" xml:space="preserve"><value>未能读取耳机状态。可重试读取或导出诊断日志。</value></data>

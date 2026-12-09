@@ -2418,6 +2418,8 @@
   </data>
   <data name="BlackSharkHeadsetCategory" xml:space="preserve"><value>Casque de jeu</value></data>
   <data name="BlackSharkStatusConnected" xml:space="preserve"><value>Connecté</value></data>
+  <data name="BlackSharkStatusReceiverOnly" xml:space="preserve"><value>Récepteur connecté, casque non connecté</value></data>
+  <data name="BlackSharkLinkDisconnected" xml:space="preserve"><value>Le casque n'est pas connecté à son récepteur. Allumez-le ou réappairez-le, puis réessayez.</value></data>
   <data name="BlackSharkCharging" xml:space="preserve"><value>En charge</value></data>
   <data name="BlackSharkNotCharging" xml:space="preserve"><value>Pas en charge</value></data>
   <data name="BlackSharkReadFailed" xml:space="preserve"><value>Impossible de lire l’état du casque. Réessayez ou exportez les journaux de diagnostic.</value></data>

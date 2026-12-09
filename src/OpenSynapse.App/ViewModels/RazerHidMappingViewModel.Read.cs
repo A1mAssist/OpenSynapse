@@ -115,6 +115,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
 
     private bool _readQueued;
     private int _readStarting;
+    private byte _readingMode;
     private bool _hasReadAnyLayer;
     private byte? _requestedButton;
 
@@ -145,10 +146,13 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         // read, interleaving two mode sessions.
         if (IsBusy || Interlocked.CompareExchange(ref _readStarting, 1, 0) != 0)
         {
-            _readQueued = true;
+            // The view raises DataContextChanged and Loaded for the same layer; queue a
+            // second read only when the requested layer actually changed.
+            if (Mode != _readingMode) _readQueued = true;
             return;
         }
 
+        _readingMode = Mode;
         try
         {
             await _transport.RunInMappingModeAsync(async token =>
@@ -156,6 +160,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 do
                 {
                     _readQueued = false;
+                    _readingMode = Mode;
                     await ReadCoreAsync(token).ConfigureAwait(true);
                 } while (_readQueued && !token.IsCancellationRequested);
             }, cancellationToken).ConfigureAwait(true);
@@ -230,6 +235,22 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             ErrorText = string.Empty;
             await RefreshMacroContextAsync(cancellationToken).ConfigureAwait(true);
             var ids = await ReadButtonIdsAsync(mode, cancellationToken).ConfigureAwait(true);
+            IReadOnlyDictionary<byte, RazerMappingAssignment>? preloaded = null;
+            if (ids.Length > 1)
+            {
+                try
+                {
+                    // Multi-key firmware reads eight keys per request; the per-key path
+                    // below is the fallback for any key the batch leaves out.
+                    preloaded = await _transport.GetAssignmentsAsync(
+                            ids.Where(id => !IsFixedSideKey(_productId, id)).ToArray(), mode, cancellationToken)
+                        .ConfigureAwait(true);
+                }
+                catch (Exception exception) when (IsExpected(exception))
+                {
+                    _log?.Invoke($"mapping batch read failed: {exception.Message}");
+                }
+            }
             IReadOnlyDictionary<byte, RazerAnalogActuation> actuations = new Dictionary<byte, RazerAnalogActuation>();
             try { actuations = await _transport.GetActuationsAsync(ids, cancellationToken).ConfigureAwait(true); }
             catch (Exception exception) when (IsExpected(exception))
@@ -267,27 +288,35 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 RazerHidDecodedMapping? decoded = null;
                 RazerMappingAssignment? assignment = null;
                 Exception? readError = null;
-                for (var attempt = 0; attempt < 3; attempt++)
+                var fixedTklSideKey = IsFixedSideKey(_productId, id);
+                if (!fixedTklSideKey && preloaded?.TryGetValue(id, out var batched) == true)
                 {
-                    try
+                    assignment = batched;
+                }
+                else
+                {
+                    for (var attempt = 0; attempt < (fixedTklSideKey ? 0 : 3); attempt++)
                     {
-                        assignment = await _transport.GetAssignmentAsync(id, mode, cancellationToken)
-                            .ConfigureAwait(true);
-                        readError = null;
-                        break;
-                    }
-                    catch (Exception exception) when (IsExpected(exception))
-                    {
-                        readError = exception;
-                        if (!IsRetryableMappingRead(exception) || attempt == 2)
+                        try
                         {
+                            assignment = await _transport.GetAssignmentAsync(id, mode, cancellationToken)
+                                .ConfigureAwait(true);
+                            readError = null;
                             break;
                         }
+                        catch (Exception exception) when (IsExpected(exception))
+                        {
+                            readError = exception;
+                            if (!IsRetryableMappingRead(exception) || attempt == 2)
+                            {
+                                break;
+                            }
 
-                        await Task.Delay(
-                                TimeSpan.FromMilliseconds(40 * (attempt + 1)),
-                                cancellationToken)
-                            .ConfigureAwait(true);
+                            await Task.Delay(
+                                    TimeSpan.FromMilliseconds(40 * (attempt + 1)),
+                                    cancellationToken)
+                                .ConfigureAwait(true);
+                        }
                     }
                 }
 
@@ -303,6 +332,13 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                     row.CurrentActionText = DescribeAssignment(
                         readAssignment.FunctionId,
                         readAssignment.Data);
+                }
+                else if (fixedTklSideKey)
+                {
+                    row.SetAssignmentReadable(false);
+                    row.CurrentActionText =
+                        $"{DescribeAssignment(RazerHidMappingFunctions.Win8ShortcutsKey, [100])} · " +
+                        AppStrings.Text("Loc_AAABCC9222.Text");
                 }
                 else
                 {
@@ -494,4 +530,9 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(CanApply));
         }
     }
+
+    // Razer's 02A7 bundle marks the side key unRemappable ("Xbox Game Bar") and the
+    // firmware rejects both 0x9E and 0x8D for id 0xD0, so it is a constant, not a row.
+    internal static bool IsFixedSideKey(ushort productId, byte buttonId) =>
+        productId == 0x02A7 && buttonId == 0xD0;
 }

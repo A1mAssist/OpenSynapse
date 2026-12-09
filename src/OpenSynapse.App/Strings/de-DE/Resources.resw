@@ -2418,6 +2418,8 @@
   </data>
   <data name="BlackSharkHeadsetCategory" xml:space="preserve"><value>Gaming-Headset</value></data>
   <data name="BlackSharkStatusConnected" xml:space="preserve"><value>Verbunden</value></data>
+  <data name="BlackSharkStatusReceiverOnly" xml:space="preserve"><value>Empfänger verbunden, Headset nicht verbunden</value></data>
+  <data name="BlackSharkLinkDisconnected" xml:space="preserve"><value>Das Headset ist nicht mit seinem Empfänger verbunden. Schalte es ein oder koppel es erneut und versuche es dann noch einmal.</value></data>
   <data name="BlackSharkCharging" xml:space="preserve"><value>Wird geladen</value></data>
   <data name="BlackSharkNotCharging" xml:space="preserve"><value>Wird nicht geladen</value></data>
   <data name="BlackSharkReadFailed" xml:space="preserve"><value>Der Headset-Status konnte nicht gelesen werden. Erneut lesen oder die Diagnoseprotokolle exportieren.</value></data>

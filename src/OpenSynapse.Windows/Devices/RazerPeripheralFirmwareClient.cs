@@ -70,7 +70,7 @@ public static partial class RazerPeripheralFirmwareClient
     // Public search widget credentials published by mysupport.razer.com.
     private const string SupportSearchEndpoint =
         "https://W236KITOIH-dsn.algolia.net/1/indexes/razerCSAlgoliaSupportIndex/query" +
-        "?x-algolia-application-id=W236KITOIH&x-algolia-api-key=d85b74c0a72a5ff70854bf5cc6ea5caf";
+        "?x-algolia-application-id=W236KITOIH&x-algolia-api-key=308a94f97f8f983711edc77ac7da1373";
 
     private static readonly Regex FirmwareVersionPattern = new(
         @"(?:(?<component>Mouse|Dongle|Receiver|Keyboard|Headset)\s+)?(?:Firmware(?:\s+(?:updater|update|version))?|FW)\s+v?(?<version>[0-9]+(?:\.[0-9]+)+)(?:_r[0-9]+)?",
@@ -475,12 +475,19 @@ public static partial class RazerPeripheralFirmwareClient
         return new string(text.Where(char.IsLetterOrDigit).ToArray());
     }
 
-    internal static string SearchName(string value) =>
-        Regex.Replace(
+    internal static string SearchName(string value)
+    {
+        var normalized = Regex.Replace(
             value,
             @"\s*\((?:wired|wireless|bluetooth|2\.4\s*ghz)\)\s*$",
             string.Empty,
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        // Razer's support article calls the 02A7 TKL the "Huntsman V3 Pro Tenkeyless 8KHz".
+        return normalized.Contains("Huntsman V3 Pro TKL", StringComparison.OrdinalIgnoreCase)
+            ? Regex.Replace(normalized, @"\bTKL\b", "Tenkeyless 8KHz",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+            : normalized;
+    }
 
     private static IReadOnlyList<string> ReleaseNotes(string answer)
         => ReadSection(answer, ["Release notes"],
