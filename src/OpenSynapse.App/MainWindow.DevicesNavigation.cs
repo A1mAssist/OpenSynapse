@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using OpenSynapse.App.ViewModels;
@@ -83,7 +84,6 @@ public sealed partial class MainWindow
                     },
                 };
                 AutomationProperties.SetAutomationId(item, $"DeviceNavigation_{key}");
-                ConfigureDeviceNavigationReorder(item);
             }
             item.Tag = row;
             var label = item.Content as TextBlock ?? new TextBlock
@@ -91,9 +91,11 @@ public sealed partial class MainWindow
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 MaxLines = 1,
             };
+            var configureReorder = item.Content is not TextBlock;
             label.Text = row.Name.StartsWith("Razer ", StringComparison.Ordinal)
                 ? row.Name[6..] : row.Name;
             item.Content = label;
+            if (configureReorder) ConfigureDeviceNavigationReorder(item, label);
             AutomationProperties.SetName(item, row.Name);
             ToolTipService.SetToolTip(item, row.Name);
             desired.Add(item);
@@ -145,7 +147,7 @@ public sealed partial class MainWindow
         DevicesNavigationItem.IsExpanded = expanded;
     }
 
-    private void ConfigureDeviceNavigationReorder(NavigationViewItem item)
+    private void ConfigureDeviceNavigationReorder(NavigationViewItem item, TextBlock label)
     {
         var flyout = new MenuFlyout();
         var moveUp = new MenuFlyoutItem { Text = AppStrings.Text("LightingStudioMoveUp") };
@@ -158,17 +160,40 @@ public sealed partial class MainWindow
         flyout.Items.Add(moveDown);
         item.ContextFlyout = flyout;
 
-        item.CanDrag = true;
+        // NavigationViewItem handles its own pointer input and swallows both drag
+        // gestures and context-flyout requests, so start the drag from the label
+        // and open the menu explicitly from RightTapped.
+        item.CanDrag = false;
         item.AllowDrop = true;
-        item.DragStarting += DeviceNavigationDragStarting;
+        item.DragOver -= DeviceNavigationDragOver;
         item.DragOver += DeviceNavigationDragOver;
+        item.Drop -= DeviceNavigationDrop;
         item.Drop += DeviceNavigationDrop;
-        item.DropCompleted += (_, _) => _draggingDeviceSource = null;
+        item.DropCompleted -= DeviceNavigationDropCompleted;
+        item.DropCompleted += DeviceNavigationDropCompleted;
+        RightTappedEventHandler rightTapped = DeviceNavigationRightTapped;
+        item.RemoveHandler(UIElement.RightTappedEvent, rightTapped);
+        item.AddHandler(UIElement.RightTappedEvent, rightTapped, true);
+
+        label.CanDrag = true;
+        label.DragStarting -= DeviceNavigationDragStarting;
+        label.DragStarting += DeviceNavigationDragStarting;
+    }
+
+    private static NavigationViewItem? FindDeviceNavigationAncestor(DependencyObject? element)
+    {
+        while (element is not null)
+        {
+            if (element is NavigationViewItem item) return item;
+            element = VisualTreeHelper.GetParent(element);
+        }
+
+        return null;
     }
 
     private void DeviceNavigationDragStarting(UIElement sender, DragStartingEventArgs args)
     {
-        if (sender is NavigationViewItem { Tag: ConnectedDeviceRowViewModel row })
+        if (FindDeviceNavigationAncestor(sender) is { Tag: ConnectedDeviceRowViewModel row })
         {
             _draggingDeviceSource = row.Source;
             args.Data.RequestedOperation = DataPackageOperation.Move;
@@ -178,6 +203,22 @@ public sealed partial class MainWindow
         _draggingDeviceSource = null;
         args.Cancel = true;
     }
+
+    private void DeviceNavigationRightTapped(object sender, RightTappedRoutedEventArgs args)
+    {
+        var item = FindDeviceNavigationAncestor(args.OriginalSource as DependencyObject)
+            ?? sender as NavigationViewItem;
+        if (item?.ContextFlyout is not MenuFlyout flyout || flyout.IsOpen) return;
+        args.Handled = true;
+        flyout.ShowAt(item, new FlyoutShowOptions
+        {
+            Position = args.GetPosition(item),
+            ShowMode = FlyoutShowMode.Standard,
+        });
+    }
+
+    private void DeviceNavigationDropCompleted(UIElement sender, DropCompletedEventArgs args) =>
+        _draggingDeviceSource = null;
 
     private void DeviceNavigationDragOver(object sender, DragEventArgs args)
     {
@@ -255,6 +296,24 @@ public sealed partial class MainWindow
             InvalidOperationException or System.Security.SecurityException)
         {
             _diagnosticLog.TryWrite("navigation", $"Device order was not saved: {exception.Message}");
+        }
+
+        // Reordering existing menu items is a UI-only move; apply it immediately
+        // even while a device selection is awaiting, otherwise a drag looks dead.
+        var itemsByRow = DevicesNavigationItem.MenuItems.OfType<NavigationViewItem>()
+            .Where(item => item.Tag is ConnectedDeviceRowViewModel)
+            .GroupBy(item => (ConnectedDeviceRowViewModel)item.Tag)
+            .ToDictionary(group => group.Key, group => group.First());
+        if (itemsByRow.Count == rows.Count && rows.All(row => itemsByRow.ContainsKey(row)))
+        {
+            _syncingDeviceNavigation = true;
+            try
+            {
+                var selected = RootNavigationView.SelectedItem;
+                SetDeviceNavigationItems(rows.Select(row => itemsByRow[row]).ToList());
+                if (selected is not null) RootNavigationView.SelectedItem = selected;
+            }
+            finally { _syncingDeviceNavigation = false; }
         }
 
         RefreshDeviceNavigation();

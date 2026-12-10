@@ -80,18 +80,28 @@ public sealed partial class MainWindow
                 };
                 checks.Children.Add(button);
             }
-            void SetDevices(bool connected)
+            void SetDevices(bool connected, bool two = false)
             {
-                var definition = RazerHidDeviceCatalog.BuiltIn.Find(0x1532, 0x00C5)!;
-                var row = new RazerHidDeviceRowViewModel(new(definition, "qa-navigation", "qa-navigation",
-                    RazerHidEndpointState.RecognizedButUnresolved, RazerHidDeviceService.GetCapabilities(definition),
-                    RazerHidDeviceService.GetLightingZoneCapabilities(definition), null));
+                var definitions = RazerHidDeviceCatalog.BuiltIn.Devices
+                    .Where(definition => definition.Category == DeviceCategory.Keyboard)
+                    .Take(two ? 2 : 1)
+                    .ToArray();
+                var rows = connected
+                    ? definitions.Select(definition => new ConnectedDeviceRowViewModel(
+                        new RazerHidDeviceRowViewModel(new(definition,
+                            $"qa-{definition.ProductId:X4}", $"qa-{definition.ProductId:X4}",
+                            RazerHidEndpointState.RecognizedButUnresolved,
+                            RazerHidDeviceService.GetCapabilities(definition),
+                            RazerHidDeviceService.GetLightingZoneCapabilities(definition), null)))).ToArray()
+                    : [];
                 typeof(MainViewModel).GetField("_connectedDevicesCache", BindingFlags.Instance | BindingFlags.NonPublic)!
-                    .SetValue(_viewModel, connected ? new[] { new ConnectedDeviceRowViewModel(row) } : []);
+                    .SetValue(_viewModel, rows);
                 RefreshDeviceNavigation();
+                DevicesNavigationItem.IsExpanded = rows.Length > 0;
             }
             AddCheck("ConnectDevice", () => SetDevices(true));
             AddCheck("DisconnectDevices", () => SetDevices(false));
+            AddCheck("ConnectTwoDevices", () => SetDevices(true, two: true));
             AddCheck("CheckDeviceNavigation", () =>
             {
                 var empty = DevicesNavigationItem.MenuItems.Count == 0;
@@ -102,6 +112,54 @@ public sealed partial class MainWindow
                         : _devicesPage.CurrentDeviceRoute() != "razer-hid" ||
                           !ReferenceEquals(RootNavigationView.SelectedItem, DevicesNavigationItem.MenuItems[0])))
                     throw new InvalidOperationException("Navigation did not settle on the expected device state.");
+            });
+            AddCheck("CheckReorderControls", () =>
+            {
+                var items = DevicesNavigationItem.MenuItems.OfType<NavigationViewItem>().ToList();
+                if (items.Count != 2) throw new InvalidOperationException($"Expected two devices, found {items.Count}.");
+                foreach (var item in items)
+                {
+                    if (item.CanDrag || !item.AllowDrop || item.ContextFlyout is not MenuFlyout ||
+                        item.Content is not TextBlock label || !label.CanDrag)
+                        throw new InvalidOperationException("Reorder input is not attached to the label.");
+                }
+            });
+            AddCheck("CheckReorderMenuOpen", () =>
+            {
+                var item = DevicesNavigationItem.MenuItems.OfType<NavigationViewItem>().FirstOrDefault()
+                    ?? throw new InvalidOperationException("Expected a device item.");
+                if (item.ContextFlyout is not MenuFlyout flyout || flyout.Items.Count != 2)
+                    throw new InvalidOperationException("Device context menu is missing.");
+                flyout.ShowAt(item);
+                if (!flyout.IsOpen) throw new InvalidOperationException("Device context menu did not open.");
+                flyout.Hide();
+            });
+            AddCheck("CheckReorderDrag", () =>
+            {
+                var items = DevicesNavigationItem.MenuItems.OfType<NavigationViewItem>().ToList();
+                if (items.Count != 2) throw new InvalidOperationException("Need two connected devices.");
+                var first = (ConnectedDeviceRowViewModel)items[0].Tag;
+                var second = (ConnectedDeviceRowViewModel)items[1].Tag;
+                ReorderDeviceNavigation(first.Source, second.Source, after: true);
+                var reordered = DevicesNavigationItem.MenuItems.OfType<NavigationViewItem>().ToList();
+                if (!ReferenceEquals(reordered[0].Tag, second) || !ReferenceEquals(reordered[1].Tag, first))
+                    throw new InvalidOperationException("Drag reorder did not move the first device after the second.");
+                var keys = reordered.Select(item => DeviceOrderKey((ConnectedDeviceRowViewModel)item.Tag)).ToList();
+                if (!_behaviorSettings.DeviceNavigationOrder.Take(2).SequenceEqual(keys))
+                    throw new InvalidOperationException("Drag reorder was not persisted.");
+            });
+            AddCheck("CheckReorderMenu", () =>
+            {
+                var items = DevicesNavigationItem.MenuItems.OfType<NavigationViewItem>().ToList();
+                if (items.Count != 2) throw new InvalidOperationException("Need two connected devices.");
+                var top = (ConnectedDeviceRowViewModel)items[0].Tag;
+                MoveDeviceNavigationStep(top.Source, 1);
+                var reordered = DevicesNavigationItem.MenuItems.OfType<NavigationViewItem>().ToList();
+                if (!ReferenceEquals(reordered[1].Tag, top))
+                    throw new InvalidOperationException("Move down did not reorder the menu item.");
+                var keys = reordered.Select(item => DeviceOrderKey((ConnectedDeviceRowViewModel)item.Tag)).ToList();
+                if (!_behaviorSettings.DeviceNavigationOrder.Take(2).SequenceEqual(keys))
+                    throw new InvalidOperationException("Move down was not persisted.");
             });
             RootLayout.Loaded += (_, _) => AppWindow.Resize(new global::Windows.Graphics.SizeInt32(1280, 850));
             Closed += async (_, _) =>
