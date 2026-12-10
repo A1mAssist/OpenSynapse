@@ -469,7 +469,8 @@ internal sealed partial class BladeTelemetryReader
             canWriteIndicatorLed,
             canWriteGpuCardDetection,
             errors,
-            bladeFanRange);
+            bladeFanRange,
+            _client.IsContended(blade.Descriptor.Id));
     }
 
     public void ResetValidation() => _validation.Reset();

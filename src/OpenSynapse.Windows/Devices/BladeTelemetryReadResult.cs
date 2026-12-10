@@ -37,4 +37,5 @@ internal sealed record BladeTelemetryReadResult(
     bool BladeIndicatorLedWritable,
     bool BladeGpuCardDetectionWritable,
     IReadOnlyList<string> Errors,
-    BladeFanTargetRange? BladeFanRange = null);
+    BladeFanTargetRange? BladeFanRange = null,
+    bool EndpointContended = false);

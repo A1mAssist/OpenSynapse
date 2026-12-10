@@ -112,6 +112,33 @@ public static partial class BladeModelCapabilities
     }
 
     /// <summary>
+    /// A live fan range is parsed from a shared HID channel. Another program polling
+    /// the same EC can cross a reply into that read and produce a floor below the
+    /// curve domain, so never hand an out-of-domain range to the editor.
+    /// </summary>
+    public static BladeFanTargetRange NormalizeCurveTargetRange(
+        BladeFanTargetRange range,
+        BladeFanTargetRange fallback)
+    {
+        static bool Valid(BladeFanTargetRange value) =>
+            value.MinimumRpm >= BladeFanCurve.MinimumPointFanSpeedRpm &&
+            value.MaximumRpm <= BladeFanCurve.MaximumPointFanSpeedRpm &&
+            value.MinimumRpm <= value.MaximumRpm;
+
+        if (!Valid(range))
+        {
+            range = Valid(fallback)
+                ? fallback
+                : new BladeFanTargetRange(
+                    BladeFanCurve.MinimumPointFanSpeedRpm,
+                    BladeFanCurve.MaximumPointFanSpeedRpm,
+                    BladeFanCurve.DefaultMinimumFanSpeedRpm);
+        }
+
+        return range with { DefaultRpm = Math.Clamp(range.DefaultRpm, range.MinimumRpm, range.MaximumRpm) };
+    }
+
+    /// <summary>
     /// True where a fixed target is only acted on in Custom performance mode. The 028C
     /// EC stores a target in Balanced/Silent but keeps following its own curve.
     /// </summary>

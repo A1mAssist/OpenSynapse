@@ -38,11 +38,12 @@ public sealed class BladeFanCurve
     /// </summary>
     public const int MinimumPointFanSpeedRpm = 1600;
     /// <summary>
-    /// Highest speed any supported curve point may carry. 5600 is the highest write
-    /// ceiling published by a supported Blade contract; per-model and per-mode limits
-    /// are applied by BladeModelCapabilities before a curve is written.
+    /// Highest speed any supported curve point may carry. 5700 is the highest write
+    /// ceiling published by a supported Blade contract (the 0233/0240 bundles);
+    /// per-model and per-mode limits are applied by BladeModelCapabilities before a
+    /// curve is written.
     /// </summary>
-    public const int MaximumPointFanSpeedRpm = 5600;
+    public const int MaximumPointFanSpeedRpm = 5700;
     private const int MaximumPoints = 32;
 
     public BladeFanCurve(
@@ -271,9 +272,15 @@ public sealed class BladeFanCurve
     /// </summary>
     public BladeFanCurve ClampFanSpeedRange(int minimumRpm, int maximumRpm)
     {
-        if (minimumRpm < MinimumPointFanSpeedRpm ||
-            maximumRpm > MaximumPointFanSpeedRpm ||
-            minimumRpm > maximumRpm)
+        if (minimumRpm < MinimumPointFanSpeedRpm)
+        {
+            throw new ArgumentOutOfRangeException(nameof(minimumRpm));
+        }
+        if (maximumRpm > MaximumPointFanSpeedRpm)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maximumRpm));
+        }
+        if (minimumRpm > maximumRpm)
         {
             throw new ArgumentOutOfRangeException(nameof(minimumRpm));
         }

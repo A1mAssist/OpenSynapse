@@ -13,10 +13,14 @@ public sealed class DeviceRowViewModel : INotifyPropertyChanged, IDeviceBatteryR
     private readonly int _successful;
     private readonly int _total;
     private readonly bool _telemetryPending;
+    private readonly bool _bladeHidContended;
 
     public DeviceRowViewModel(DeviceDescriptor descriptor, RazerDeviceTelemetry telemetry, bool telemetryPending = false)
     {
         _telemetryPending = telemetryPending;
+        _bladeHidContended = telemetry.BladeHidContended &&
+            descriptor.Access == DeviceAccessState.Available &&
+            DeviceProtocolFamilies.IsBlade(descriptor.ProtocolFamily);
         ProtocolFamily = descriptor.ProtocolFamily;
         Id = descriptor.Id;
         HardwareCategory = descriptor.Category;
@@ -49,6 +53,11 @@ public sealed class DeviceRowViewModel : INotifyPropertyChanged, IDeviceBatteryR
         {
             _capabilityState = 4;
             StatusBrush = new SolidColorBrush(Color.FromArgb(255, 68, 214, 44));
+        }
+        else if (_bladeHidContended)
+        {
+            _capabilityState = 5;
+            StatusBrush = new SolidColorBrush(Color.FromArgb(255, 255, 181, 71));
         }
         else if (descriptor.Access != DeviceAccessState.Available ||
             descriptor.Capability != DeviceCapabilityState.PendingValidation)
@@ -95,6 +104,7 @@ public sealed class DeviceRowViewModel : INotifyPropertyChanged, IDeviceBatteryR
         1 => AppStrings.FormatText("ProtocolAvailableCount", _successful, _total),
         2 => AppStrings.FormatText("ProtocolPartiallyAvailableCount", _successful, _total),
         4 => AppStrings.Text("Text_95979F99"),
+        5 => AppStrings.Text("BladeHidChannelBusyStatus"),
         _ => AppStrings.Text("Text_FB278D95"),
     };
     public string ReportInfo { get; }

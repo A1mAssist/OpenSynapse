@@ -71,6 +71,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
     private Action _rulesChanged;
     private PowerSourceKind? _lastPowerState;
     private RazerDeviceTelemetry? _lastTelemetry;
+    private bool _bladeHidContended;
     private readonly DeviceQueryStatus _deviceQueryStatus = new();
     private string _deviceFingerprint = string.Empty;
     private string _lastRefreshText = AppStrings.Text("Text_E19E170A");
@@ -378,9 +379,8 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
                 // card until the user pressed 重新检查.
                 _deviceQueryStatus.FullReadStarted(Environment.TickCount64);
                 readingTelemetry = true;
-                var telemetry = RazerDeviceTelemetryMerge.KeepLastViperValues(
-                    await _deviceTelemetryReader.ReadAsync(PeripheralDescriptors, cancellationToken),
-                    _lastTelemetry);
+                var telemetry = MergeReadoutTelemetry(
+                    await _deviceTelemetryReader.ReadAsync(PeripheralDescriptors, cancellationToken));
                 _lastTelemetry = telemetry;
                 _deviceQueryStatus.TelemetryReadCompleted(telemetry.Errors, fullRead: true);
                 readingTelemetry = false;
@@ -488,9 +488,8 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
 
             _deviceQueryStatus.FullReadStarted(Environment.TickCount64);
             readingTelemetry = true;
-            var telemetry = RazerDeviceTelemetryMerge.KeepLastViperValues(
-                await _deviceTelemetryReader.ReadAsync(PeripheralDescriptors, cancellationToken),
-                _lastTelemetry);
+            var telemetry = MergeReadoutTelemetry(
+                await _deviceTelemetryReader.ReadAsync(PeripheralDescriptors, cancellationToken));
             _lastTelemetry = telemetry;
             _deviceQueryStatus.TelemetryReadCompleted(telemetry.Errors, fullRead: true);
             readingTelemetry = false;
@@ -666,7 +665,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         catch (Exception exception) when (IsExpectedRuntimeException(exception))
         {
             var hadBlade = ActiveDescriptors.Any(device => DeviceProtocolFamilies.IsBlade(device.ProtocolFamily));
-            var error = RuntimeErrors.Format(exception) is { Length: > 0 } formatted
+            var error = DeviceErrorPresenter.Format(exception) is { Length: > 0 } formatted
                 ? formatted
                 : exception.GetType().Name;
             _profiles.ApplicationFinished([error], hasDevices: true);
@@ -737,10 +736,26 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         var accessoryCount = _accessoryErrorCount();
         _setDeviceQueryError(string.Join(Environment.NewLine, new[]
         {
-            queryCount == 0 ? null : AppStrings.FormatText("HardwareQueryFailureCount", queryCount),
+            _bladeHidContended
+                ? AppStrings.Text("BladeHidChannelBusy")
+                : queryCount == 0
+                    ? null
+                    : AppStrings.FormatText("HardwareQueryFailureCount", queryCount),
             hidCount + accessoryCount == 0 ? null :
                 AppStrings.FormatText("ProfileApplyDeviceIssues", hidCount, accessoryCount),
         }.Where(error => !string.IsNullOrWhiteSpace(error))));
+    }
+
+    private RazerDeviceTelemetry MergeReadoutTelemetry(RazerDeviceTelemetry telemetry)
+    {
+        _bladeHidContended = telemetry.BladeHidContended;
+        var merged = RazerDeviceTelemetryMerge.KeepLastBladeValues(telemetry, _lastTelemetry);
+        merged = RazerDeviceTelemetryMerge.KeepLastViperValues(merged, _lastTelemetry);
+        return telemetry.BladeHidContended
+            ? RazerDeviceTelemetryMerge.RecalculateCapabilitySummaries(
+                merged,
+                PeripheralDescriptors)
+            : merged;
     }
     private void RefreshDeviceRowsIfStale(RazerDeviceTelemetry telemetry)
     {

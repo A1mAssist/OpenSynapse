@@ -35,6 +35,25 @@ public static partial class RazerHidMappingActions
         new(shortcut.Name, shortcut.FunctionId, shortcut.Data.ToArray());
 
     /// <summary>
+    /// The preset as a plain firmware chord, for keys that can play it themselves.
+    /// The Win8 ids and any chord that holds the Windows key stay in software:
+    /// the firmware leaves Win down after those.
+    /// </summary>
+    public static RazerHidMappingAction? FirmwareShortcut(int optionIndex)
+    {
+        if (optionIndex < 0 || optionIndex >= WindowsShortcuts.Length)
+        {
+            return null;
+        }
+
+        var shortcut = WindowsShortcuts[optionIndex];
+        return shortcut.FunctionId == RazerHidMappingFunctions.KeyCode &&
+            (shortcut.Data[0] & 0x88) == 0
+            ? CreateWindowsShortcut(shortcut)
+            : null;
+    }
+
+    /// <summary>
     /// The assignment that puts a keyboard key back to its own key code. A key
     /// left on a firmware shortcut never reaches the low-level hook, so a
     /// software binding for it would never fire.

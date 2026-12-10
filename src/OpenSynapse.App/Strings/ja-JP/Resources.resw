@@ -883,7 +883,16 @@
     <value>ハードウェア クエリ {0:HH:mm:ss}</value>
   </data>
   <data name="HardwareQueryFailureCount" xml:space="preserve">
-    <value>ハードウェア クエリが {0} 件失敗しました。読み戻せないコントロールは無効になっています。詳細は診断を参照してください。</value>
+    <value>{0} 件の設定を現在読み取れません。多くの場合、Razer Synapse など別の Razer アプリがデバイスを使用しています。そのアプリを終了してから「再確認」を選んでください。技術的な詳細は診断ページにあります。</value>
+  </data>
+  <data name="DeviceChannelBusyForUser" xml:space="preserve">
+    <value>別の Razer アプリがこのデバイスを使用しているため、変更は適用されませんでした。Razer Synapse など使用中のアプリを終了してから再確認してください。技術的な詳細は診断ページにあります。</value>
+  </data>
+  <data name="BladeHidChannelBusy" xml:space="preserve">
+    <value>Blade の HID チャネルを別の照明アプリ（通常は Razer Synapse）が継続的に書き込んでいます。そのアプリの Blade キーボード照明または Chroma 出力を停止してから再検査してください。表示値は前回正常に読み取れた値の可能性があります。</value>
+  </data>
+  <data name="BladeHidChannelBusyStatus" xml:space="preserve">
+    <value>HID チャネルがビジー</value>
   </data>
   <data name="DeviceOperationSucceeded" xml:space="preserve">
     <value>{0} {1} {2:HH:mm:ss}</value>

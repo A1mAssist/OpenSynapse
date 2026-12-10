@@ -883,7 +883,16 @@
     <value>Interrogation matérielle {0:HH:mm:ss}</value>
   </data>
   <data name="HardwareQueryFailureCount" xml:space="preserve">
-    <value>{0} interrogations matérielles ont échoué. Les commandes sans relecture sont désactivées. Consultez Diagnostics pour plus de détails.</value>
+    <value>{0} réglages n’ont pas pu être lus pour le moment. Une autre application Razer, souvent Razer Synapse, utilise probablement l’appareil ; fermez-la, puis choisissez « Vérifier à nouveau ». Les détails techniques se trouvent dans Diagnostics.</value>
+  </data>
+  <data name="DeviceChannelBusyForUser" xml:space="preserve">
+    <value>Une autre application Razer utilise cet appareil ; la modification n’a pas été appliquée. Fermez Razer Synapse ou l’autre application, puis vérifiez à nouveau. Les détails techniques se trouvent dans Diagnostics.</value>
+  </data>
+  <data name="BladeHidChannelBusy" xml:space="preserve">
+    <value>Le canal HID du Blade est occupé par une autre application d’éclairage (généralement Razer Synapse). Désactivez l’éclairage du clavier Blade ou la sortie Chroma de cette application, puis actualisez. Les valeurs affichées peuvent provenir de la dernière lecture réussie.</value>
+  </data>
+  <data name="BladeHidChannelBusyStatus" xml:space="preserve">
+    <value>Canal HID occupé</value>
   </data>
   <data name="DeviceOperationSucceeded" xml:space="preserve">
     <value>{0} {1} {2:HH:mm:ss}</value>

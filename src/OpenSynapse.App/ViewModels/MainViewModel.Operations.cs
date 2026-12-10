@@ -39,19 +39,25 @@ public sealed partial class MainViewModel
             restoreSelection?.Invoke();
             if (!cancellationToken.IsCancellationRequested)
             {
+                _diagnosticLog.TryWrite(
+                    "device-operation",
+                    $"{label} failed: {RuntimeErrors.Format(exception)}");
                 SetDeviceOperationError(AppStrings.FormatText("DeviceOperationFailed",
                     label,
                     failureVerb,
-                    FormatOperationException(exception)));
+                    DeviceErrorPresenter.Format(exception)));
             }
         }
         catch (Exception exception) when (exception is Win32Exception or IOException or InvalidDataException or InvalidOperationException or NotSupportedException or ArgumentOutOfRangeException or OverflowException or AggregateException or ObjectDisposedException or COMException)
         {
             restoreSelection?.Invoke();
+            _diagnosticLog.TryWrite(
+                "device-operation",
+                $"{label} failed: {RuntimeErrors.Format(exception)}");
             SetDeviceOperationError(AppStrings.FormatText("DeviceOperationFailed",
                 label,
                 failureVerb,
-                FormatOperationException(exception)));
+                DeviceErrorPresenter.Format(exception)));
         }
         finally
         {

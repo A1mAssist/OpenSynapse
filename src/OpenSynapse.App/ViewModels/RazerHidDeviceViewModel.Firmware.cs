@@ -63,6 +63,7 @@ public sealed partial class RazerHidDeviceViewModel
         }
         if (target is null) return null;
         var firmware = await _service.GetFirmwareAsync(target, token);
+        if (firmware is null) return null;
         if (_basicState is not null) _basicState = _basicState with { Firmware = firmware };
         OnPropertyChanged(nameof(FirmwareText));
         return firmware.ToString();

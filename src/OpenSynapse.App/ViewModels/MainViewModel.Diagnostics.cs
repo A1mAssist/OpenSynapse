@@ -7,18 +7,6 @@ namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class MainViewModel
 {
-    private static string FormatOperationException(Exception exception)
-    {
-        var exceptions = exception is AggregateException aggregate
-            ? aggregate.Flatten().InnerExceptions
-            : [exception];
-        return string.Join(
-            "; ",
-            exceptions
-                .Select(error => error.Message)
-                .Where(message => !string.IsNullOrWhiteSpace(message)));
-    }
-
     private static string FormatDeviceStatus(DeviceDescriptor? device) => device switch
     {
         null => AppStrings.Text("Text_DB0974DC"),
@@ -72,9 +60,19 @@ public sealed partial class MainViewModel
 
     private void UpdateDeviceErrorText()
     {
+        var operation = _deviceOperationErrorText;
+        // The query banner already explains a shared-channel conflict; repeating the
+        // same sentence under it only makes the overview look more broken.
+        if (!string.IsNullOrWhiteSpace(_deviceQueryErrorText) &&
+            StringComparer.Ordinal.Equals(
+                operation.Trim(), AppStrings.Text("DeviceChannelBusyForUser").Trim()))
+        {
+            operation = string.Empty;
+        }
+
         DeviceErrorText = string.Join(
             Environment.NewLine,
-            new[] { _deviceQueryErrorText, _deviceOperationErrorText }.Where(error => !string.IsNullOrWhiteSpace(error)));
+            new[] { _deviceQueryErrorText, operation }.Where(error => !string.IsNullOrWhiteSpace(error)));
     }
 
     public void ReportApplicationError(string message)

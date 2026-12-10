@@ -42,6 +42,20 @@ public sealed partial class RazerHidMappingViewModel
     private static bool IsBuiltInAction(RazerHidMappingRowViewModel row) =>
         row.Group is RazerHidMappingGroup.WindowsShortcut or RazerHidMappingGroup.SoftwareProfile;
 
+    /// <summary>
+    /// A mouse preset made of a plain Ctrl/Alt chord is written to the firmware,
+    /// using the same bytes the keyboard row writes. The software path needs the
+    /// host to observe the press and replay the chord, which fails when the
+    /// button never reaches the hook or the target app blocks SendInput. Win
+    /// chords stay in software because the firmware leaves the Windows key held.
+    /// </summary>
+    private bool UsesFirmwareShortcut(RazerHidMappingRowViewModel row) =>
+        _canWrite &&
+        _deviceKind == RazerMappingDeviceKind.Mouse &&
+        !row.IsHostOnly &&
+        row.Group == RazerHidMappingGroup.WindowsShortcut &&
+        RazerHidMappingActions.FirmwareShortcut(row.OptionIndex) is not null;
+
     private static MacroDefinition? BuiltInAction(RazerHidMappingRowViewModel row) => row.Group switch
     {
         RazerHidMappingGroup.SoftwareProfile when row.HasSoftwareProfileTarget =>
@@ -348,7 +362,8 @@ public sealed partial class RazerHidMappingViewModel
                     macro.Id, input, LayerIndex == 1));
             }
         }
-        foreach (var row in Rows.Where(IsBuiltInAction))
+        foreach (var row in Rows.Where(row => IsBuiltInAction(row) &&
+                     !(pending.Contains(row) && UsesFirmwareShortcut(row))))
         {
             if (BuiltInAction(row) is { } action && ResolveSoftwareTrigger(row.ButtonId) is { } input)
             {

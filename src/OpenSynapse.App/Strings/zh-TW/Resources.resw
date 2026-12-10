@@ -1158,8 +1158,17 @@
     <comment>硬件查询 {0:HH:mm:ss}</comment>
   </data>
   <data name="HardwareQueryFailureCount" xml:space="preserve">
-    <value>{0} 項硬體查詢失敗，未成功讀回的控制已停用。請在“診斷”頁檢視詳情。</value>
-    <comment>{0} 项硬件查询失败，未成功读回的控制已停用。请在“诊断”页查看详情。</comment>
+    <value>{0} 項設定目前讀取不到。通常是 Razer Synapse 等其它 Razer 軟體正在佔用裝置；關閉後請按「重新檢查」。技術細節請見「診斷」頁。</value>
+    <comment>{0} 項設定目前讀取不到；通常是其它 Razer 軟體佔用裝置。</comment>
+  </data>
+  <data name="DeviceChannelBusyForUser" xml:space="preserve">
+    <value>裝置正被其它 Razer 軟體佔用，這次操作沒有生效。請結束 Razer Synapse 等佔用裝置的程式，然後重新檢查；技術細節請見「診斷」頁。</value>
+  </data>
+  <data name="BladeHidChannelBusy" xml:space="preserve">
+    <value>Blade 的 HID 通道正被其他燈效程式（通常是 Razer Synapse）持續寫入。請關閉該程式的 Blade 鍵盤燈效或 Chroma 輸出後重新檢查；目前顯示可能是上次成功讀取的值。</value>
+  </data>
+  <data name="BladeHidChannelBusyStatus" xml:space="preserve">
+    <value>HID 通道被佔用</value>
   </data>
   <data name="DeviceOperationSucceeded" xml:space="preserve">
     <value>{0}已{1} {2:HH:mm:ss}</value>

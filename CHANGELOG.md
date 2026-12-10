@@ -6,6 +6,25 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ## [Unreleased]
 
+### Added and improved
+
+- **Device order**: the sidebar device list can be reordered by dragging, or with Move up / Move down from the context menu. The order is saved per device model and survives restarts and reconnects; the Blade stays pinned first.
+
+### Fixed
+
+- **Device messages**: when another Razer app holds the HID channel, the overview now shows one actionable sentence instead of a protocol dump with transaction bytes. Raw details stay in the log and on the Diagnostics page, and the duplicate channel-busy line is shown once.
+- **Blade fan curve**: normalize the live fan range before it reaches the curve editor. Another program polling the same EC can cross a reply into the range read and produce a floor below the curve domain, which crashed the app with `minimumRpm` when a performance mode was applied; an invalid range now falls back to the model contract.
+- **Peripheral firmware**: devices that declare no firmware-version transaction, such as the Viper V3 HyperSpeed, no longer crash the app when firmware detection is started; the version is reported as unavailable instead.
+- **Software lighting**: re-arm the custom-frame effect while streaming. Firmware can leave that mode on its own after idling, a display power change or re-enumeration, after which matrix rows are accepted but ignored and the device falls back to a static colour; streaming now recovers without reopening the device page.
+- **Blade fans and status reads**: correct the curve-range validation for 5700 RPM models such as the Blade 15 (2018), so device monitoring no longer aborts on an out-of-range `minimumRpm`; when another lighting process keeps overwriting the Blade HID channel, fail fast, keep the last confirmed telemetry, and tell the user to stop that app's Blade keyboard lighting or Chroma output instead of marking every capability as unreadable.
+
+## [1.7.8-beta1] - 2026-12-10
+
+### Fixed
+
+- **Mouse shortcut presets**: Copy, Paste, Cut, Task Manager, Close app and Switch apps now write the ordinary Ctrl/Alt chord to the mouse firmware instead of a software macro that needed the host to observe the button and replay it. Win-based shortcuts stay in software, and re-saving a mapped chord no longer turns it back into a macro.
+- **Dynamic sensitivity**: choosing Custom from a built-in curve now opens the 250-point editor with a neutral 1.0 curve; the mode was previously unreachable until a custom curve already existed on the device. An active custom curve whose read failed stays locked so its stored table is not overwritten.
+
 ## [1.7.6] - 2026-12-07
 
 ### Added and improved

@@ -421,7 +421,8 @@ public sealed record RazerDeviceTelemetry(
     bool BladeGpuCardDetectionWritable = false,
     IReadOnlyDictionary<string, IReadOnlySet<string>>? DeclaredCapabilities = null,
     bool ViperWirelessLinkDown = false,
-    BladeFanTargetRange? BladeFanRange = null);
+    BladeFanTargetRange? BladeFanRange = null,
+    bool BladeHidContended = false);
 
 public partial interface IRazerDeviceTelemetryReader
 {

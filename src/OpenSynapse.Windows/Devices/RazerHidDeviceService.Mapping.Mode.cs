@@ -13,6 +13,8 @@ public sealed partial class RazerHidDeviceService
         new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, MappingModeState> _mappingModes =
         new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, bool> _mappingModeRestorePending =
+        new(StringComparer.OrdinalIgnoreCase);
     private readonly AsyncLocal<Dictionary<string, bool>?> _mouseMappingAccess = new();
 
     private bool? CurrentMouseMappingAccess(RazerHidDeviceConnection connection) =>
@@ -356,6 +358,11 @@ public sealed partial class RazerHidDeviceService
         // A device left in driver mode by an earlier crash must be restored, but a
         // mode the private-key runtime is holding must stay in driver mode.
         var onExit = (Restore: switched || original == RazerHidStandardProtocol.DriverDeviceMode, Verify: !blind);
+        if (onExit.Restore)
+        {
+            RememberKeyboardMode(connection);
+        }
+
         if (switched)
         {
             try
@@ -384,18 +391,34 @@ public sealed partial class RazerHidDeviceService
         RazerHidDeviceConnection connection, (bool Restore, bool Verify) onExit)
     {
         if (!onExit.Restore || RazerDeviceModeOwnership.IsDriverModeHeld(connection.Definition.ProductId))
+        {
+            ForgetKeyboardMode(connection);
             return;
+        }
 
+        var restored = false;
         try
         {
-            await SetMappingDeviceModeAsync(connection, RazerHidStandardProtocol.NormalDeviceMode,
-                CancellationToken.None, verify: onExit.Verify).ConfigureAwait(false);
+            restored = await TryRestoreNormalModeAsync(
+                connection, onExit.Verify, CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             WriteDiagnostic(connection.Definition.ProductId,
                 $"mapping device mode restore failed: {exception.Message}");
         }
+
+        if (restored)
+        {
+            ForgetKeyboardMode(connection);
+            return;
+        }
+
+        // Keep the marker for the next refresh/startup: a blind keyboard cannot be
+        // repaired by reading 00:84 after a lost normal-mode write.
+        _mappingModeRestorePending[connection.InstanceId] = true;
+        WriteDiagnostic(connection.Definition.ProductId,
+            "mapping device mode restore failed after retries; keeping the keyboard recovery marker");
     }
 
     private async Task<bool> SetMappingDeviceModeAsync(
@@ -403,15 +426,18 @@ public sealed partial class RazerHidDeviceService
         byte mode,
         CancellationToken cancellationToken,
         bool verify = true,
-        byte parameter = RazerHidStandardProtocol.NoStore)
+        byte parameter = RazerHidStandardProtocol.NoStore,
+        bool timeoutIsSuccess = true)
     {
         var request = RazerHidStandardProtocol.SetDeviceMode(connection.Definition, mode, parameter);
+        var writeFailed = false;
         try
         {
             await ExecuteWithoutResultAsync(connection, request, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is RazerDeviceTimeoutException or NotSupportedException)
         {
+            writeFailed = true;
             // Some firmware applies driver mode without acknowledging 00:04; Synapse
             // ignores the same timeout. The read-back decides whether it took. A firmware
             // that rejects 00:04 still gets the mapping attempt in its current mode.
@@ -421,13 +447,116 @@ public sealed partial class RazerHidDeviceService
         {
             WriteDiagnostic(connection.Definition.ProductId,
                 $"mapping device mode 0x{mode:X2} requested without read-back");
-            return true;
+            return !writeFailed || timeoutIsSuccess;
         }
 
         var after = await ReadMappingDeviceModeAsync(connection, cancellationToken).ConfigureAwait(false);
         WriteDiagnostic(connection.Definition.ProductId,
             $"mapping device mode 0x{mode:X2} requested, now 0x{after:X2}");
         return after == mode;
+    }
+
+    private async Task<bool> TryRestoreNormalModeAsync(
+        RazerHidDeviceConnection connection,
+        bool verify,
+        CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; attempt <= 3; attempt++)
+        {
+            try
+            {
+                if (await SetMappingDeviceModeAsync(
+                        connection, RazerHidStandardProtocol.NormalDeviceMode,
+                        cancellationToken, verify: verify, timeoutIsSuccess: false)
+                        .ConfigureAwait(false))
+                {
+                    if (attempt > 1)
+                    {
+                        WriteDiagnostic(connection.Definition.ProductId,
+                            $"mapping device mode normal restored on attempt {attempt}");
+                    }
+
+                    return true;
+                }
+            }
+            catch (Exception exception) when (
+                exception is not OperationCanceledException &&
+                exception is RazerDeviceTimeoutException or RazerCommandRejectedException or
+                    RazerReportMismatchException or NotSupportedException or
+                    InvalidOperationException or IOException or InvalidDataException or
+                    System.ComponentModel.Win32Exception)
+            {
+                WriteDiagnostic(connection.Definition.ProductId,
+                    $"mapping device mode normal restore attempt {attempt} failed: {exception.Message}");
+            }
+
+            if (attempt < 3)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(50 * attempt), cancellationToken)
+                    .ConfigureAwait(false);
+            }
+        }
+
+        return false;
+    }
+
+    private async Task<bool> RestoreBlindKeyboardNormalModeAsync(
+        RazerHidDeviceConnection connection,
+        CancellationToken cancellationToken)
+    {
+        var restored = await TryRestoreNormalModeAsync(
+            connection, verify: false, cancellationToken).ConfigureAwait(false);
+        if (restored)
+        {
+            WriteDiagnostic(connection.Definition.ProductId,
+                $"keyboard normal mode restored blind for 1532:{connection.Definition.ProductId:X4}");
+            ForgetKeyboardMode(connection);
+            return true;
+        }
+
+        _mappingModeRestorePending[connection.InstanceId] = true;
+        WriteDiagnostic(connection.Definition.ProductId,
+            "keyboard normal mode blind restore failed; keeping the recovery marker");
+        return false;
+    }
+
+    private void RememberKeyboardMode(RazerHidDeviceConnection connection)
+    {
+        if (connection.Definition.Category != DeviceCategory.Keyboard ||
+            RazerDeviceModeOwnership.IsDriverModeHeld(connection.Definition.ProductId))
+        {
+            return;
+        }
+
+        try
+        {
+            _keyboardModeStore?.Save(
+                connection.Definition.ProductId, RazerHidStandardProtocol.NormalDeviceMode);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            WriteDiagnostic(connection.Definition.ProductId,
+                $"keyboard mapping mode recovery marker could not be saved: {exception.Message}");
+        }
+    }
+
+    private void ForgetKeyboardMode(RazerHidDeviceConnection connection)
+    {
+        if (connection.Definition.Category != DeviceCategory.Keyboard)
+        {
+            return;
+        }
+
+        _mappingModeRestorePending.TryRemove(connection.InstanceId, out _);
+        try
+        {
+            _keyboardModeStore?.Remove(connection.Definition.ProductId);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            WriteDiagnostic(connection.Definition.ProductId,
+                $"keyboard mapping mode recovery marker could not be cleared: {exception.Message}");
+        }
     }
 
     private async Task<byte> ReadMappingDeviceModeAsync(

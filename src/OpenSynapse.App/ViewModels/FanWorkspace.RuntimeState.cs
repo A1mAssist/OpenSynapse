@@ -34,7 +34,14 @@ public sealed partial class FanWorkspace
     }
 
     /// <summary>Prefer the range the EC publishes for its current mode over the static contract.</summary>
-    private BladeFanTargetRange CurrentBladeFanCurveRange =>
-        _blade._bladeFanRange ??
-        BladeModelCapabilities.FanCurveTargetRangeFor(_blade._bladeProductId, CurrentBladePerformanceMode);
+    private BladeFanTargetRange CurrentBladeFanCurveRange
+    {
+        get
+        {
+            var fallback = BladeModelCapabilities.FanCurveTargetRangeFor(
+                _blade._bladeProductId, CurrentBladePerformanceMode);
+            return BladeModelCapabilities.NormalizeCurveTargetRange(
+                _blade._bladeFanRange ?? fallback, fallback);
+        }
+    }
 }

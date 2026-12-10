@@ -65,6 +65,8 @@ public sealed class AppBehaviorSettings
     public int WindowHeight { get; set; }
     public int NavigationPaneWidth { get; set; } = 224;
     public bool NavigationPaneWidthCustomized { get; set; }
+    /// <summary>Device navigation order, stored as stable category/product/name keys.</summary>
+    public List<string> DeviceNavigationOrder { get; set; } = [];
     public Dictionary<string, int> LowBatteryNotifiedLevels { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public HashSet<string> ChromaBlockedSources { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public bool ExperimentalChromaRestEnabled { get; set; } = true;
@@ -120,6 +122,13 @@ public sealed class AppBehaviorSettings
                 settings.RefreshRateCycleHertz = null;
             }
             settings.TaskbarAppearance = (settings.TaskbarAppearance ?? new()).Normalize();
+            settings.DeviceNavigationOrder = (settings.DeviceNavigationOrder ?? [])
+                .Where(key => !string.IsNullOrWhiteSpace(key))
+                .Select(key => key.Trim())
+                .Where(key => key.Length <= 96)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Take(64)
+                .ToList();
             settings.PerformanceOverlay = settings.GetPerformanceOverlay().Normalize();
             if (settings.PerformanceOverlay.IsEmpty)
                 settings.PerformanceOverlay = PerformanceOverlaySettings.Preset(settings.PerformanceOverlayDetailed);

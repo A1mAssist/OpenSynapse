@@ -53,7 +53,7 @@ public sealed partial class BladeWorkspace
                     $"game mode indicator startup sync failed: {exception}");
                 SetDeviceOperationError(AppStrings.FormatText("LabeledError",
                     AppStrings.Text("Text_BF98AC8A"),
-                    exception.Message));
+                    DeviceErrorPresenter.Format(exception.Message)));
             }
         }
 

@@ -77,7 +77,8 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             // Mouse write sessions can enter driver mode before invoking their callback.
             var deviceScopedInput = defaults is null ? Rows.Where(row => row.CanApply &&
                     (row.Group == RazerHidMappingGroup.Macro && row.MacroTarget == MacroExecutionTarget.Software ||
-                     IsBuiltInAction(row) || PreviewHostRemap(row).Outcome == HostRemapOutcome.HostInject))
+                     IsBuiltInAction(row) && !UsesFirmwareShortcut(row) ||
+                     PreviewHostRemap(row).Outcome == HostRemapOutcome.HostInject))
                 .Select(row => ResolveSoftwareTrigger(row.ButtonId))
                 .FirstOrDefault(input => input is not null &&
                     (UsesLegacyMouseSoftwareMapping || input.Kind == MacroInputKind.NagaSideButton)) : null;
@@ -111,11 +112,17 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             var shortcutRows = pending
                 .Where(row => defaults is null && IsBuiltInAction(row))
                 .ToArray();
+            // A preset that is a plain Ctrl/Alt chord goes to the firmware on a
+            // mouse; only the Win chords and software profiles need the host.
+            var firmwareShortcutRows = shortcutRows.Where(UsesFirmwareShortcut).ToHashSet();
+            var softwareShortcutRows = shortcutRows
+                .Where(row => !firmwareShortcutRows.Contains(row))
+                .ToArray();
             var assignmentRows = defaults is not null ? pending : pending
                 .Where(row => !row.IsHostOnly &&
                               (row.Group != RazerHidMappingGroup.Macro ||
                                row.MacroTarget == MacroExecutionTarget.Onboard) &&
-                              !IsBuiltInAction(row))
+                              (!IsBuiltInAction(row) || firmwareShortcutRows.Contains(row)))
                 .ToArray();
             // A target key that already runs a host trigger must keep that trigger;
             // the source key is rewritten to call the target's native function once.
@@ -203,7 +210,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 (_softwareTriggerClearer is null || _softwareTriggerBinder is null))
                 throw new InvalidOperationException(AppStrings.Text("RazerMappingMacroSoftwareUnavailable"));
 
-            foreach (var row in shortcutRows)
+            foreach (var row in softwareShortcutRows)
             {
                 if (_softwareTriggerBinder is null ||
                     _softwareTriggerResolver?.Invoke(row.ButtonId) is not { } input ||
@@ -229,7 +236,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 .ToArray();
             // A shortcut row may still carry the firmware action a previous build
             // wrote; its current assignment is what tells us to take the key back.
-            var shortcutAssignmentRows = shortcutRows
+            var shortcutAssignmentRows = softwareShortcutRows
                 .Where(row => !row.IsHostOnly)
                 .ToArray();
 
@@ -247,7 +254,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             {
                 if (_mappingProfileSaver is null ||
                     _keypadMacroTransactionFactory is null &&
-                    (clears.Length > 0 || softwareModeRows.Count > 0 || shortcutRows.Length > 0))
+                    (clears.Length > 0 || softwareModeRows.Count > 0 || softwareShortcutRows.Length > 0))
                 {
                     throw new InvalidOperationException(AppStrings.Text("MacroSaveFailed"));
                 }
@@ -380,7 +387,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 applied++;
             }
 
-            foreach (var row in shortcutRows)
+            foreach (var row in softwareShortcutRows)
             {
                 await WriteShortcutRowAsync(row, backups, clears, cancellationToken)
                     .ConfigureAwait(true);

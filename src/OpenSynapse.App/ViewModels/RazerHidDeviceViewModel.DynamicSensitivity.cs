@@ -54,7 +54,15 @@ public sealed partial class RazerHidDeviceViewModel
             if (value < 0 || value >= DynamicSensitivityModeOptions.Count) return;
             if (value == RazerDynamicSensitivityProtocol.CustomMode &&
                 _dynamicSensitivityCurve is not { Length: RazerDynamicSensitivityProtocol.CustomCurvePointCount })
-                return;
+            {
+                // The device only returns the curve while that mode is active, so a
+                // key that has never used it has nothing to read. Start from a
+                // neutral 1.0 curve; an active custom mode whose curve failed to
+                // read stays locked so its stored table is not overwritten.
+                if (_confirmedDynamicSensitivity is { Mode: RazerDynamicSensitivityProtocol.CustomMode })
+                    return;
+                _dynamicSensitivityCurve = NeutralCustomCurve();
+            }
             if (SetField(ref _dynamicSensitivityMode, value)) NotifyDynamicSensitivityChanged();
         }
     }
@@ -93,6 +101,17 @@ public sealed partial class RazerHidDeviceViewModel
         }
         _dynamicSensitivityCurve = copy;
         NotifyDynamicSensitivityChanged();
+    }
+
+    /// <summary>
+    /// A flat 1.0 table: output speed equals input speed until the user drags the
+    /// curve, so choosing Custom does not change the feel of the mouse by itself.
+    /// </summary>
+    private static float[] NeutralCustomCurve()
+    {
+        var curve = new float[RazerDynamicSensitivityProtocol.CustomCurvePointCount];
+        Array.Fill(curve, RazerDynamicSensitivityProtocol.CurveMinimumRatio);
+        return curve;
     }
 
     public async Task ApplyDynamicSensitivityCurveAsync(CancellationToken cancellationToken = default)

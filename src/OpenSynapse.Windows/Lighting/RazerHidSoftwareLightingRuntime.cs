@@ -39,6 +39,11 @@ internal readonly record struct RazerHidSoftwareLightingFrame
 /// </summary>
 internal sealed class RazerHidSoftwareLightingRuntime : IAsyncDisposable
 {
+    // Extended-matrix firmware can leave the custom-frame effect on its own
+    // (idle, display power, re-enumeration) and then silently ignore row writes.
+    // Re-arm the effect periodically so streaming recovers without a re-apply.
+    private const long CustomEffectRefreshIntervalMs = 5_000;
+
     private readonly RazerHidDeviceService _service;
     private readonly Func<IReadOnlyList<RazerHidDeviceConnection>> _connections;
     private readonly Func<RazerHidDeviceConnection, bool> _isEnabled;
@@ -48,6 +53,7 @@ internal sealed class RazerHidSoftwareLightingRuntime : IAsyncDisposable
     private readonly Action<string>? _diagnostic;
     private readonly SemaphoreSlim _applyGate = new(1, 1);
     private readonly ConcurrentDictionary<string, AppliedFrame> _lastFrames = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, long> _customEffectPreparedAt = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, DeviceLightingFrameQueue> _frameQueues = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _lifecycleGate = new();
     private CancellationTokenSource? _runCancellation;
@@ -234,15 +240,29 @@ internal sealed class RazerHidSoftwareLightingRuntime : IAsyncDisposable
                 {
                     if (!_isEnabled(target) || !_isOverrideEnabled(target)) return false;
                     if (!_connections().Any(current => current.IsReady && current.IsSameEndpoint(target))) return false;
-                    if (_lastFrames.TryGetValue(target.InstanceId, out var previous) &&
+                    _lastFrames.TryGetValue(target.InstanceId, out var previous);
+                    var now = Environment.TickCount64;
+                    // Extended-frame devices need an explicit effect switch before
+                    // their rows are visible; a firmware-side drop is invisible to
+                    // the write path, so refresh the latch instead of trusting it.
+                    var rearmEffect =
+                        !RazerHidLightingProtocol.RequiresCustomFrameLatch(target.Definition) &&
+                        (previous is null ||
+                         !previous.Connection.IsSameEndpoint(target) ||
+                         now - _customEffectPreparedAt.GetValueOrDefault(target.InstanceId, long.MinValue) >=
+                             CustomEffectRefreshIntervalMs);
+                    if (!rearmEffect &&
+                        previous is not null &&
                         previous.Connection.IsSameEndpoint(target) &&
                         previous.Frame.AsSpan().SequenceEqual(frame) &&
-                        Environment.TickCount64 - previous.Timestamp < 2000) return false;
+                        now - previous.Timestamp < 2000) return false;
                     try
                     {
-                        if (!RazerHidLightingProtocol.RequiresCustomFrameLatch(target.Definition) &&
-                            (previous is null || !previous.Connection.IsSameEndpoint(target)))
+                        if (rearmEffect)
+                        {
                             await _service.SetCustomFrameEffectAsync(target, token).ConfigureAwait(false);
+                            _customEffectPreparedAt[target.InstanceId] = now;
+                        }
                         await _service.SetCustomFrameAsync(target, frame, token, prepareEffect: false).ConfigureAwait(false);
                         _lastFrames[target.InstanceId] = new AppliedFrame(target, frame, Environment.TickCount64);
                         return true;
@@ -250,6 +270,7 @@ internal sealed class RazerHidSoftwareLightingRuntime : IAsyncDisposable
                     catch
                     {
                         _lastFrames.TryRemove(target.InstanceId, out _);
+                        _customEffectPreparedAt.TryRemove(target.InstanceId, out _);
                         throw;
                     }
                 }, cancellationToken));
@@ -323,6 +344,7 @@ internal sealed class RazerHidSoftwareLightingRuntime : IAsyncDisposable
             await Task.WhenAll(_frameQueues.Values.Select(queue => queue.StopAsync())).ConfigureAwait(false);
             _frameQueues.Clear();
             _lastFrames.Clear();
+            _customEffectPreparedAt.Clear();
         }
         finally { _applyGate.Release(); }
     }

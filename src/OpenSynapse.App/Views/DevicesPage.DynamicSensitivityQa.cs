@@ -104,6 +104,13 @@ public sealed partial class DevicesPage
             await ApplyAsync();
             Check(fixture.Transport.Mode == mode && fixture.Saved.Mode == mode, "preset applies and saves");
         }
+        fixture.Vm.SelectedDynamicSensitivityModeIndex = RazerDynamicSensitivityProtocol.CustomMode;
+        Check(fixture.Vm.DynamicSensitivityCurvePoints is { Count: RazerDynamicSensitivityProtocol.CustomCurvePointCount } &&
+            fixture.Vm.DynamicSensitivityCurvePoints.All(point => point == RazerDynamicSensitivityProtocol.CurveMinimumRatio),
+            "custom starts from a neutral curve when the device has none");
+        await ApplyAsync();
+        Check(fixture.Transport.Mode == RazerDynamicSensitivityProtocol.CustomMode && fixture.Transport.Enabled,
+            "custom mode applies from a built-in curve");
         fixture.Transport.IgnoreNextWrite = true;
         fixture.Vm.DynamicSensitivityEnabled = false;
         var retry = fixture.Vm.PrepareDynamicSensitivityAutoApply(default)!;

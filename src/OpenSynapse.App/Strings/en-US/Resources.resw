@@ -883,7 +883,16 @@
     <value>Hardware query {0:HH:mm:ss}</value>
   </data>
   <data name="HardwareQueryFailureCount" xml:space="preserve">
-    <value>{0} hardware queries failed. Controls without readback are disabled. See Diagnostics for details.</value>
+    <value>{0} settings could not be read right now. Another Razer app, usually Razer Synapse, is likely using the device; close that app, then choose Check again. Technical details are on the Diagnostics page.</value>
+  </data>
+  <data name="DeviceChannelBusyForUser" xml:space="preserve">
+    <value>Another Razer app is using this device, so the change was not applied. Close Razer Synapse or the other app holding it, then check again. Technical details are on the Diagnostics page.</value>
+  </data>
+  <data name="BladeHidChannelBusy" xml:space="preserve">
+    <value>The Blade HID channel is busy because another lighting app, usually Razer Synapse, is writing keyboard frames. Turn off that app's Blade keyboard lighting or Chroma output, then refresh. Values shown may be from the last successful read.</value>
+  </data>
+  <data name="BladeHidChannelBusyStatus" xml:space="preserve">
+    <value>HID channel busy</value>
   </data>
   <data name="DeviceOperationSucceeded" xml:space="preserve">
     <value>{0} {1} {2:HH:mm:ss}</value>

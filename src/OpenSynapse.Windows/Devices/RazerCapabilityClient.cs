@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.ComponentModel;
 using OpenSynapse.Windows.Protocols;
 
@@ -9,8 +10,11 @@ namespace OpenSynapse.Windows.Devices;
 /// </summary>
 internal sealed class RazerCapabilityClient(IRazerFeatureTransport transport)
 {
+    private const long ContentionCooldownMilliseconds = 15_000;
     private readonly IRazerFeatureTransport _transport =
         transport ?? throw new ArgumentNullException(nameof(transport));
+    private readonly ConcurrentDictionary<string, (long Until, string Message)> _contention =
+        new(StringComparer.OrdinalIgnoreCase);
 
     public Task<byte[]> QueryAsync(
         ResolvedRazerDevice device,
@@ -37,7 +41,7 @@ internal sealed class RazerCapabilityClient(IRazerFeatureTransport transport)
                 $"Dynamic arguments for capability '{capabilityId}' exceed the manifest limit.");
         }
 
-        return _transport.QueryAsync(
+        return QueryTransportAsync(
             device.Descriptor.Id,
             request.TransactionId,
             actualDataSize,
@@ -80,7 +84,7 @@ internal sealed class RazerCapabilityClient(IRazerFeatureTransport transport)
                 $"Dynamic arguments for capability '{capabilityId}' exceed the manifest limit.");
         }
 
-        return _transport.QueryAsync(
+        return QueryTransportAsync(
             device.Descriptor.Id,
             request.TransactionId,
             actualDataSize,
@@ -91,6 +95,56 @@ internal sealed class RazerCapabilityClient(IRazerFeatureTransport transport)
             cancellationToken,
             request.AllowRemainingPacketsMismatch);
     }
+
+    private async Task<byte[]> QueryTransportAsync(
+        string deviceId,
+        byte transactionId,
+        byte dataSize,
+        byte commandClass,
+        byte commandId,
+        ReadOnlyMemory<byte> arguments,
+        TimeSpan deviceWait,
+        CancellationToken cancellationToken,
+        bool allowRemainingPacketsMismatch)
+    {
+        if (_contention.TryGetValue(deviceId, out var blocked) &&
+            Environment.TickCount64 < blocked.Until)
+        {
+            throw new RazerEndpointContentionException(blocked.Message);
+        }
+        if (blocked.Message is not null)
+        {
+            _contention.TryRemove(deviceId, out _);
+        }
+
+        try
+        {
+            return await _transport.QueryAsync(
+                deviceId,
+                transactionId,
+                dataSize,
+                commandClass,
+                commandId,
+                arguments,
+                deviceWait,
+                cancellationToken,
+                allowRemainingPacketsMismatch).ConfigureAwait(false);
+        }
+        catch (RazerEndpointContentionException exception)
+        {
+            // A full read probes several capabilities. Once the shared feature report is
+            // being overwritten by a lighting pump, the rest fail the same way; fail them
+            // fast instead of spending another full retry window on HID reads.
+            _contention[deviceId] = (
+                Environment.TickCount64 + ContentionCooldownMilliseconds,
+                exception.Message);
+            throw;
+        }
+    }
+
+    internal bool IsContended(string deviceId) =>
+        _contention.TryGetValue(deviceId, out var blocked) &&
+        Environment.TickCount64 < blocked.Until;
 
     public static byte[] CreateRequest(ResolvedRazerDevice device, string capabilityId) =>
         device.GetCapability(capabilityId).CreateRequest();

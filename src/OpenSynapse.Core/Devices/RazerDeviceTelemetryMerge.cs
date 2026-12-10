@@ -22,4 +22,121 @@ public static class RazerDeviceTelemetryMerge
                     telemetry.ViperLowBatteryThresholdRaw ?? previous.ViperLowBatteryThresholdRaw,
             }
             : telemetry;
+
+    /// <summary>
+    /// A lighting pump in another process can own the Blade feature-report slot for
+    /// minutes. The page must not turn every confirmed value into "not read" on
+    /// each retry; keep the last successful Blade read and surface the contention
+    /// through the error list instead.
+    /// </summary>
+    public static RazerDeviceTelemetry KeepLastBladeValues(
+        RazerDeviceTelemetry telemetry,
+        RazerDeviceTelemetry? previous) =>
+        telemetry.BladeHidContended && previous is not null
+            ? telemetry with
+            {
+                BladeKeyboardBrightness =
+                    telemetry.BladeKeyboardBrightness ?? previous.BladeKeyboardBrightness,
+                BladePerformanceMode =
+                    telemetry.BladePerformanceMode ?? previous.BladePerformanceMode,
+                BladeFanMode = telemetry.BladeFanMode ?? previous.BladeFanMode,
+                BladeFanTargetRpm =
+                    telemetry.BladeFanTargetRpm ?? previous.BladeFanTargetRpm,
+                BladeChargeLimitPercent =
+                    telemetry.BladeChargeLimitPercent ?? previous.BladeChargeLimitPercent,
+                BladeCpuBoostMode =
+                    telemetry.BladeCpuBoostMode ?? previous.BladeCpuBoostMode,
+                BladeGpuBoostMode =
+                    telemetry.BladeGpuBoostMode ?? previous.BladeGpuBoostMode,
+                BladeMaxFanMode =
+                    telemetry.BladeMaxFanMode ?? previous.BladeMaxFanMode,
+                BladeCurrentFanCpuRpm =
+                    telemetry.BladeCurrentFanCpuRpm ?? previous.BladeCurrentFanCpuRpm,
+                BladeCurrentFanGpuRpm =
+                    telemetry.BladeCurrentFanGpuRpm ?? previous.BladeCurrentFanGpuRpm,
+                BladeAdvancedFanCpuModeRaw =
+                    telemetry.BladeAdvancedFanCpuModeRaw ?? previous.BladeAdvancedFanCpuModeRaw,
+                BladeAdvancedFanGpuModeRaw =
+                    telemetry.BladeAdvancedFanGpuModeRaw ?? previous.BladeAdvancedFanGpuModeRaw,
+                BladeLogoMode =
+                    telemetry.BladeLogoMode ?? previous.BladeLogoMode,
+                BladeLogoEffectRaw =
+                    telemetry.BladeLogoEffectRaw ?? previous.BladeLogoEffectRaw,
+                BladeGameMode =
+                    telemetry.BladeGameMode ?? previous.BladeGameMode,
+                BladeGamingModeWritable =
+                    telemetry.BladeGamingModeWritable || previous.BladeGamingModeWritable,
+                BladeStartupAnimationEnabled =
+                    telemetry.BladeStartupAnimationEnabled ?? previous.BladeStartupAnimationEnabled,
+                BladeNativeDisplayMode =
+                    telemetry.BladeNativeDisplayMode ?? previous.BladeNativeDisplayMode,
+                BladeSkuHardwareConfiguration =
+                    telemetry.BladeSkuHardwareConfiguration ?? previous.BladeSkuHardwareConfiguration,
+                BladeOneTimeFullChargeEnabled =
+                    telemetry.BladeOneTimeFullChargeEnabled ?? previous.BladeOneTimeFullChargeEnabled,
+                BladeLocalDimmingEnabled =
+                    telemetry.BladeLocalDimmingEnabled ?? previous.BladeLocalDimmingEnabled,
+                BladeCpuPowerBoostEnabled =
+                    telemetry.BladeCpuPowerBoostEnabled ?? previous.BladeCpuPowerBoostEnabled,
+                BladeKeyboardEffect =
+                    telemetry.BladeKeyboardEffect ?? previous.BladeKeyboardEffect,
+                BladeFnKeyMultimediaPrimary =
+                    telemetry.BladeFnKeyMultimediaPrimary ?? previous.BladeFnKeyMultimediaPrimary,
+                BladeMcuVersion =
+                    telemetry.BladeMcuVersion ?? previous.BladeMcuVersion,
+                BladeAdapterPower =
+                    telemetry.BladeAdapterPower ?? previous.BladeAdapterPower,
+                BladeAutoSleepEnabled =
+                    telemetry.BladeAutoSleepEnabled ?? previous.BladeAutoSleepEnabled,
+                BladeTimeToDim =
+                    telemetry.BladeTimeToDim ?? previous.BladeTimeToDim,
+                BladeIndicatorLedEnabled =
+                    telemetry.BladeIndicatorLedEnabled ?? previous.BladeIndicatorLedEnabled,
+                BladeGpuCardDetection =
+                    telemetry.BladeGpuCardDetection ?? previous.BladeGpuCardDetection,
+                BladeAutoSleepWritable =
+                    telemetry.BladeAutoSleepWritable || previous.BladeAutoSleepWritable,
+                BladeTimeToDimWritable =
+                    telemetry.BladeTimeToDimWritable || previous.BladeTimeToDimWritable,
+                BladeIndicatorLedWritable =
+                    telemetry.BladeIndicatorLedWritable || previous.BladeIndicatorLedWritable,
+                BladeGpuCardDetectionWritable =
+                    telemetry.BladeGpuCardDetectionWritable || previous.BladeGpuCardDetectionWritable,
+                BladeFanRange =
+                    telemetry.BladeFanRange ?? previous.BladeFanRange,
+            }
+            : telemetry;
+
+    /// <summary>
+    /// Recompute the per-device availability counters after values were carried
+    /// over. The descriptors stay in the application layer; this only consumes them.
+    /// </summary>
+    public static RazerDeviceTelemetry RecalculateCapabilitySummaries(
+        RazerDeviceTelemetry telemetry,
+        IReadOnlyList<DeviceDescriptor> descriptors)
+    {
+        ArgumentNullException.ThrowIfNull(telemetry);
+        ArgumentNullException.ThrowIfNull(descriptors);
+        if (telemetry.CapabilitySummaries is null)
+        {
+            return telemetry;
+        }
+
+        var summaries = new Dictionary<string, DeviceCapabilitySummary>(
+            telemetry.CapabilitySummaries,
+            StringComparer.OrdinalIgnoreCase);
+        foreach (var descriptor in descriptors)
+        {
+            if (!summaries.ContainsKey(descriptor.Id))
+            {
+                continue;
+            }
+
+            var declared = telemetry.DeclaredCapabilities?.GetValueOrDefault(descriptor.Id);
+            summaries[descriptor.Id] =
+                DeviceCapabilitySummaryCalculator.Calculate(descriptor, telemetry, declared);
+        }
+
+        return telemetry with { CapabilitySummaries = summaries };
+    }
 }

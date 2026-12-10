@@ -187,6 +187,12 @@ internal sealed class RazerDeviceTimeoutException(
 /// <summary>A reply did not match the request's transaction id, command, length or checksum.</summary>
 internal sealed class RazerReportMismatchException(string message) : InvalidOperationException(message);
 
+/// <summary>
+/// Another process is continuously overwriting the shared HID feature report with
+/// lighting frames, so this request's reply never survives long enough to be read.
+/// </summary>
+public sealed class RazerEndpointContentionException(string message) : InvalidOperationException(message);
+
 internal enum RazerResponseMatch
 {
     Matched,
@@ -210,9 +216,13 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         new(StringComparer.OrdinalIgnoreCase);
     private const int MaxQueryAttempts = 5;
     private const int MaxReadAttempts = 10;
+    // Six matrix rows plus the latch are one frame. Two frames are enough to
+    // distinguish a continuous writer from a single in-flight frame.
+    private const int MaxForeignLightingReads = 16;
     private const int ErrorTimeout = 1460;
     private static readonly TimeSpan NativeCallTimeout = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan ReadRetryDelay = TimeSpan.FromMilliseconds(5);
+    private static readonly TimeSpan ForeignLightingReadDelay = TimeSpan.Zero;
     private static readonly TimeSpan QueryRetryDelay = TimeSpan.FromMilliseconds(10);
 
     public RazerFeatureTransport(LocalDiagnosticLog? diagnosticLog = null)
@@ -410,6 +420,32 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
     internal static SemaphoreSlim EndpointGate(string devicePath) =>
         _gates.GetOrAdd(devicePath, static _ => new SemaphoreSlim(1, 1));
 
+    /// <summary>
+    /// A 03:0A/03:0B reply that does not belong to the current request. Blade matrix
+    /// lighting writes six or seven of these per frame, so they are the signature of a
+    /// competing lighting owner rather than a corrupt reply to a fan or capability query.
+    /// </summary>
+    internal static bool IsForeignLightingResponse(
+        ReadOnlySpan<byte> request,
+        ReadOnlySpan<byte> candidate)
+    {
+        if (request.Length != RazerFeatureReport.Length ||
+            candidate.Length != RazerFeatureReport.Length)
+        {
+            return false;
+        }
+        if (request[7] == 0x03 && (request[8] is 0x0A or 0x0B))
+        {
+            return false;
+        }
+        // The transaction is fixed at 0x3F by the Chroma/matrix writer. The
+        // status byte is not part of the signature: a zeroed or busy receipt
+        // can still carry the same command and must not trigger a full retry.
+        return candidate[2] == 0x3F &&
+            candidate[7] == 0x03 &&
+            (candidate[8] is 0x0A or 0x0B);
+    }
+
     internal static void ThrowIfNativeCallPending(string devicePath)
     {
         if (_pendingCalls.TryGetValue(devicePath, out var pending) && !pending.IsCompleted)
@@ -480,6 +516,8 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         var rejectedResponses = 0;
         var silentResponses = 0;
         var busyResponses = 0;
+        var foreignLightingResponses = 0;
+        var maxReads = MaxReadAttempts;
         var queryAttempts = GetQueryAttempts(request);
         for (var attempt = 1; attempt <= queryAttempts; attempt++)
         {
@@ -500,11 +538,14 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
             await WaitAsync(deviceWait, directIo, cancellationToken).ConfigureAwait(false);
             byte[]? response = null;
             string? readError = null;
-            for (var readAttempt = 1; readAttempt <= MaxReadAttempts; readAttempt++)
+            for (var readAttempt = 1; readAttempt <= maxReads; readAttempt++)
             {
                 if (readAttempt > 1)
                 {
-                    await WaitAsync(ReadRetryDelay, directIo, cancellationToken).ConfigureAwait(false);
+                    await WaitAsync(
+                        foreignLightingResponses > 0 ? ForeignLightingReadDelay : ReadRetryDelay,
+                        directIo,
+                        cancellationToken).ConfigureAwait(false);
                 }
 
                 var candidate = new byte[RazerFeatureReport.Length];
@@ -517,6 +558,28 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
                         throw new RazerDeviceTimeoutException(
                             "The HID feature read did not complete; the endpoint is not answering.");
                     throw new Win32Exception(getResult.Error, "Razer feature response could not be read.");
+                }
+
+                if (IsForeignLightingResponse(request, candidate))
+                {
+                    // The EC has one feature-report slot per report id. A lighting pump in
+                    // another process (Razer Synapse or a Chroma app) can keep overwriting
+                    // it between our write and read, so the reply never becomes visible.
+                    // Drain faster for a short bounded window before reporting contention
+                    // instead of re-sending the query five times behind the same traffic.
+                    foreignLightingResponses++;
+                    maxReads = MaxForeignLightingReads;
+                    readError = $"status=0x{candidate[1]:X2}, txn=0x{candidate[2]:X2}, class=0x{candidate[7]:X2}, command=0x{candidate[8]:X2}, len={candidate[6]}";
+                    if (foreignLightingResponses >= MaxForeignLightingReads)
+                    {
+                        diagnostic?.Invoke(
+                            $"attempt {attempt}: foreign lighting writer held the feature report for {foreignLightingResponses} reads ({readError})");
+                        throw new RazerEndpointContentionException(
+                            "The Blade HID feature channel is being overwritten by another lighting process. " +
+                            "Close Razer Synapse or stop its keyboard lighting/Chroma output, then retry. " +
+                            $"Last foreign reply: {readError}.");
+                    }
+                    continue;
                 }
 
                 var classification = ClassifyResponse(request, candidate, responseReportId,

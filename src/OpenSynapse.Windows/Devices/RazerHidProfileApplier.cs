@@ -36,10 +36,12 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
     public bool Accepts(DeviceDescriptor device) =>
         !device.Id.StartsWith("ble:", StringComparison.OrdinalIgnoreCase);
 
-    // Refreshing the table enters keyboard driver mode; unrelated settings keep its cache.
+    // Refreshing the table enters keyboard driver mode; unrelated or unchanged
+    // settings keep its cache.
     internal static bool ShouldRefreshMappings(ProfileDeviceApplyResult result) =>
         result.Status != ProfileDeviceApplyStatus.Skipped &&
-        result.Items.Any(item => item.Status != ProfileSettingApplyStatus.Skipped &&
+        result.Items.Any(item => item.Changed &&
+            item.Status != ProfileSettingApplyStatus.Skipped &&
             (item.Key == "mapping" || item.Key.StartsWith("mapping.", StringComparison.Ordinal) ||
              item.Key is "mouse.onboard-profile" or "keyboard.gamepad-remap"));
 
@@ -515,6 +517,8 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                 connection,
                 async token =>
                 {
+                    var resolved = new List<(byte ButtonId, byte Mode, string Key,
+                        byte FunctionId, byte[] Data, RazerAnalogActuation? Actuation)>();
                     foreach (var mapping in mappings)
                     {
                         if (!RazerHuntsmanV3ProKeys.TryResolveProfileButtonId(
@@ -540,19 +544,58 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                             continue;
                         }
 
+                        RazerAnalogActuation? actuation = null;
+                        if (mapping.AnalogActuationThreshold is { } press &&
+                            mapping.AnalogReleaseThreshold is { } release)
+                        {
+                            actuation = new RazerAnalogActuation(press, release);
+                        }
+                        resolved.Add((buttonId, mode, key, functionId,
+                            mapping.FunctionData?.ToArray() ?? [], actuation));
+                    }
+
+                    if (resolved.Count == 0) return;
+
+                    var currentAssignments = await ReadCurrentAssignmentsAsync(
+                        connection, resolved.Select(item => (item.Mode, item.ButtonId)).ToArray(), token)
+                        .ConfigureAwait(false);
+                    var currentActuations = await ReadCurrentActuationsAsync(
+                        connection,
+                        resolved.Where(item => item.Actuation.HasValue)
+                            .Select(item => item.ButtonId).ToArray(),
+                        token).ConfigureAwait(false);
+
+                    foreach (var item in resolved)
+                    {
                         try
                         {
-                            var current = await _service.GetButtonAssignmentAsync(
-                                connection, buttonId, mode, token);
-                            var data = mapping.FunctionData?.ToArray() ?? [];
-                            if (current.FunctionId != functionId || !current.Data.SequenceEqual(data))
+                            var current = currentAssignments.TryGetValue(
+                                (item.Mode, item.ButtonId), out var preloaded)
+                                ? preloaded
+                                : await _service.GetButtonAssignmentAsync(
+                                    connection, item.ButtonId, item.Mode, token).ConfigureAwait(false);
+                            var actionChanged = current.FunctionId != item.FunctionId ||
+                                !current.Data.SequenceEqual(item.Data);
+                            var actuationChanged = item.Actuation is { } desired &&
+                                (!currentActuations.TryGetValue(item.ButtonId, out var actual) ||
+                                 actual != desired);
+
+                            if (actionChanged)
                             {
                                 await _service.SetButtonAssignmentAsync(
-                                    connection, buttonId, mode, functionId, data, token);
+                                    connection, item.ButtonId, item.Mode, item.FunctionId, item.Data, token)
+                                    .ConfigureAwait(false);
                             }
-                            if (mapping.AnalogActuationThreshold is { } press && mapping.AnalogReleaseThreshold is { } release)
-                                await _service.SetMappingActuationAsync(connection, buttonId, mode, new(press, release), token);
-                            results.Add(Applied(key));
+                            if (actuationChanged)
+                            {
+                                await _service.SetMappingActuationAsync(
+                                    connection, item.ButtonId, item.Mode, item.Actuation!.Value, token)
+                                    .ConfigureAwait(false);
+                            }
+
+                            results.Add(actionChanged || actuationChanged
+                                ? Applied(item.Key)
+                                : Applied(item.Key) with { Changed = false });
                         }
                         catch (OperationCanceledException) when (token.IsCancellationRequested)
                         {
@@ -560,7 +603,7 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                         }
                         catch (Exception exception)
                         {
-                            results.Add(Failed(key, exception));
+                            results.Add(Failed(item.Key, exception));
                         }
                     }
                 },
@@ -574,6 +617,72 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         catch (Exception exception)
         {
             results.Add(Failed("mapping", exception));
+        }
+    }
+
+    private async Task<Dictionary<(byte Mode, byte ButtonId), RazerHidButtonAssignment>>
+        ReadCurrentAssignmentsAsync(
+            RazerHidDeviceConnection connection,
+            IReadOnlyList<(byte Mode, byte ButtonId)> requested,
+            CancellationToken cancellationToken)
+    {
+        var assignments = new Dictionary<(byte Mode, byte ButtonId), RazerHidButtonAssignment>();
+        foreach (var group in requested.GroupBy(item => item.Mode))
+        {
+            try
+            {
+                var batch = await _service.GetButtonAssignmentsAsync(
+                    connection,
+                    group.Select(item => item.ButtonId).Distinct().ToArray(),
+                    group.Key,
+                    cancellationToken).ConfigureAwait(false);
+                if (batch is null) continue;
+                foreach (var (buttonId, assignment) in batch)
+                {
+                    assignments[(group.Key, buttonId)] = assignment;
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception) when (
+                exception is RazerDeviceTimeoutException or RazerCommandRejectedException or
+                    RazerReportMismatchException or NotSupportedException or
+                    InvalidOperationException or IOException or InvalidDataException)
+            {
+                // Multi-key reads are an optimization. A firmware that rejects
+                // them falls back to the per-key path below.
+            }
+        }
+
+        return assignments;
+    }
+
+    private async Task<Dictionary<byte, RazerAnalogActuation>> ReadCurrentActuationsAsync(
+        RazerHidDeviceConnection connection,
+        IReadOnlyList<byte> buttons,
+        CancellationToken cancellationToken)
+    {
+        if (buttons.Count == 0) return [];
+
+        try
+        {
+            var actuations = await _service.GetMappingActuationsAsync(
+                connection, buttons.Distinct().ToArray(), cancellationToken).ConfigureAwait(false);
+            return actuations.ToDictionary(pair => pair.Key, pair => pair.Value);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception) when (
+            exception is RazerDeviceTimeoutException or RazerCommandRejectedException or
+                RazerReportMismatchException or NotSupportedException or
+                InvalidOperationException or IOException or InvalidDataException)
+        {
+            // Without a read-back the safe choice is to write the requested band.
+            return [];
         }
     }
 

@@ -42,7 +42,11 @@ public enum ProfileSettingApplyStatus
 public sealed record ProfileSettingApplyResult(
     string Key,
     ProfileSettingApplyStatus Status,
-    string? Error = null);
+    string? Error = null)
+{
+    /// <summary>False when the value already matched and no hardware write was needed.</summary>
+    public bool Changed { get; init; } = true;
+}
 
 public enum ProfileDeviceApplyStatus
 {

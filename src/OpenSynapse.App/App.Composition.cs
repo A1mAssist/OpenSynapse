@@ -130,7 +130,9 @@ public partial class App
             message => _diagnosticLog.TryWrite("macro", message));
         // Share the Razer transport so RazerHid requests and telemetry serialize on one gate.
         _razerHidDeviceService = new RazerHidDeviceService(
-            RazerHidDeviceCatalog.BuiltIn, razerTransport, _diagnosticLog);
+            RazerHidDeviceCatalog.BuiltIn, razerTransport, _diagnosticLog,
+            new FileDriverModeOwnershipStore(
+                AppDataPaths.Combine("keyboard-mapping-mode-armed.json")));
         _razerHidDeviceService.BatteryObserved += OnPeripheralBatteryObserved;
         var viewModel = new MainViewModel(
             new WindowsHidDiscovery(

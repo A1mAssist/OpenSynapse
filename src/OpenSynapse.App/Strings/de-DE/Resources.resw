@@ -883,7 +883,16 @@
     <value>Hardwareabfrage {0:HH:mm:ss}</value>
   </data>
   <data name="HardwareQueryFailureCount" xml:space="preserve">
-    <value>{0} Hardwareabfragen fehlgeschlagen. Steuerelemente ohne Rückmeldung sind deaktiviert. Details finden Sie unter „Diagnose“.</value>
+    <value>{0} Einstellungen konnten gerade nicht gelesen werden. Wahrscheinlich verwendet eine andere Razer-App, meist Razer Synapse, das Gerät; schließen Sie sie und wählen Sie dann „Erneut prüfen“. Technische Details stehen unter „Diagnose“.</value>
+  </data>
+  <data name="DeviceChannelBusyForUser" xml:space="preserve">
+    <value>Ein anderes Razer-Programm verwendet dieses Gerät, daher wurde die Änderung nicht übernommen. Schließen Sie Razer Synapse oder das andere Programm und prüfen Sie erneut. Technische Details stehen unter „Diagnose“.</value>
+  </data>
+  <data name="BladeHidChannelBusy" xml:space="preserve">
+    <value>Der Blade-HID-Kanal wird von einer anderen Beleuchtungs-App (meist Razer Synapse) beschrieben. Schalten Sie deren Blade-Tastaturbeleuchtung bzw. Chroma-Ausgabe aus und laden Sie die Geräte neu. Angezeigte Werte können aus dem letzten erfolgreichen Lesevorgang stammen.</value>
+  </data>
+  <data name="BladeHidChannelBusyStatus" xml:space="preserve">
+    <value>HID-Kanal belegt</value>
   </data>
   <data name="DeviceOperationSucceeded" xml:space="preserve">
     <value>{0} {1} {2:HH:mm:ss}</value>

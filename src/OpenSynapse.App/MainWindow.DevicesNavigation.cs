@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using OpenSynapse.App.ViewModels;
 using OpenSynapse.Core.Devices;
+using Windows.ApplicationModel.DataTransfer;
 
 namespace OpenSynapse.App;
 
@@ -18,9 +19,27 @@ public sealed partial class MainWindow
     private string? _selectedDeviceKey;
     private string? _requestedDeviceKey;
     private object? _displayedDeviceSource;
+    private object? _draggingDeviceSource;
 
     private static string DeviceNavigationKey(object source) =>
         $"{source.GetType().Name}:{MainViewModel.DeviceSourceIdentity(source, source.GetType().Name)}";
+
+    // Instance ids and HID paths change on re-enumeration, so persist the order
+    // against the model rather than the current endpoint.
+    private static string DeviceOrderKey(ConnectedDeviceRowViewModel row) =>
+        $"{row.Category}|{row.ProductId:X4}|{row.Name}";
+
+    private IEnumerable<ConnectedDeviceRowViewModel> OrderedDeviceRows()
+    {
+        var rows = _viewModel.ConnectedDevices
+            .Where(row => !(_viewModel.IsLiteMode && row.Category == DeviceCategory.Laptop));
+        // The laptop owns the Blade page and stays on top regardless of the saved order.
+        return DeviceNavigationOrder.Apply(
+            rows,
+            _behaviorSettings.DeviceNavigationOrder,
+            DeviceOrderKey,
+            row => row.Category == DeviceCategory.Laptop);
+    }
 
     private ConnectedDeviceRowViewModel? DefaultNavigationDevice() =>
         DevicesNavigationItem.MenuItems.OfType<NavigationViewItem>()
@@ -48,9 +67,8 @@ public sealed partial class MainWindow
             .ToDictionary(item => DeviceNavigationKey(((ConnectedDeviceRowViewModel)item.Tag).Source),
                 StringComparer.OrdinalIgnoreCase);
         var desired = new List<NavigationViewItem>();
-        foreach (var row in _viewModel.ConnectedDevices)
+        foreach (var row in OrderedDeviceRows())
         {
-            if (_viewModel.IsLiteMode && row.Category == DeviceCategory.Laptop) continue;
             var key = DeviceNavigationKey(row.Source);
             if (!existing.TryGetValue(key, out var item))
             {
@@ -65,6 +83,7 @@ public sealed partial class MainWindow
                     },
                 };
                 AutomationProperties.SetAutomationId(item, $"DeviceNavigation_{key}");
+                ConfigureDeviceNavigationReorder(item);
             }
             item.Tag = row;
             var label = item.Content as TextBlock ?? new TextBlock
@@ -124,6 +143,121 @@ public sealed partial class MainWindow
         DevicesNavigationItem.MenuItems.Clear();
         foreach (var item in items) DevicesNavigationItem.MenuItems.Add(item);
         DevicesNavigationItem.IsExpanded = expanded;
+    }
+
+    private void ConfigureDeviceNavigationReorder(NavigationViewItem item)
+    {
+        var flyout = new MenuFlyout();
+        var moveUp = new MenuFlyoutItem { Text = AppStrings.Text("LightingStudioMoveUp") };
+        moveUp.Click += (_, _) =>
+            MoveDeviceNavigationStep((item.Tag as ConnectedDeviceRowViewModel)?.Source, -1);
+        var moveDown = new MenuFlyoutItem { Text = AppStrings.Text("LightingStudioMoveDown") };
+        moveDown.Click += (_, _) =>
+            MoveDeviceNavigationStep((item.Tag as ConnectedDeviceRowViewModel)?.Source, 1);
+        flyout.Items.Add(moveUp);
+        flyout.Items.Add(moveDown);
+        item.ContextFlyout = flyout;
+
+        item.CanDrag = true;
+        item.AllowDrop = true;
+        item.DragStarting += DeviceNavigationDragStarting;
+        item.DragOver += DeviceNavigationDragOver;
+        item.Drop += DeviceNavigationDrop;
+        item.DropCompleted += (_, _) => _draggingDeviceSource = null;
+    }
+
+    private void DeviceNavigationDragStarting(UIElement sender, DragStartingEventArgs args)
+    {
+        if (sender is NavigationViewItem { Tag: ConnectedDeviceRowViewModel row })
+        {
+            _draggingDeviceSource = row.Source;
+            args.Data.RequestedOperation = DataPackageOperation.Move;
+            return;
+        }
+
+        _draggingDeviceSource = null;
+        args.Cancel = true;
+    }
+
+    private void DeviceNavigationDragOver(object sender, DragEventArgs args)
+    {
+        if (_draggingDeviceSource is null) return;
+        args.AcceptedOperation = DataPackageOperation.Move;
+        if (args.DragUIOverride is { } preview)
+        {
+            preview.IsCaptionVisible = false;
+        }
+        args.Handled = true;
+    }
+
+    private void DeviceNavigationDrop(object sender, DragEventArgs args)
+    {
+        if (sender is not NavigationViewItem item ||
+            item.Tag is not ConnectedDeviceRowViewModel target ||
+            _draggingDeviceSource is not { } source)
+        {
+            return;
+        }
+
+        var after = args.GetPosition(item).Y > item.ActualHeight / 2;
+        ReorderDeviceNavigation(source, target.Source, after);
+        _draggingDeviceSource = null;
+        args.Handled = true;
+    }
+
+    private void MoveDeviceNavigationStep(object? source, int delta)
+    {
+        if (source is null) return;
+        var rows = OrderedDeviceRows().ToList();
+        var index = rows.FindIndex(row => ReferenceEquals(row.Source, source));
+        var target = index + delta;
+        if (index < 0 || target < 0 || target >= rows.Count) return;
+        if (rows[index].Category == DeviceCategory.Laptop || rows[target].Category == DeviceCategory.Laptop)
+        {
+            return;
+        }
+
+        (rows[index], rows[target]) = (rows[target], rows[index]);
+        PersistDeviceNavigationOrder(rows);
+    }
+
+    private void ReorderDeviceNavigation(object draggedSource, object targetSource, bool after)
+    {
+        if (ReferenceEquals(draggedSource, targetSource)) return;
+        var rows = OrderedDeviceRows().ToList();
+        var from = rows.FindIndex(row => ReferenceEquals(row.Source, draggedSource));
+        var to = rows.FindIndex(row => ReferenceEquals(row.Source, targetSource));
+        if (from < 0 || to < 0) return;
+        if (rows[from].Category == DeviceCategory.Laptop || rows[to].Category == DeviceCategory.Laptop)
+        {
+            return;
+        }
+
+        var moved = rows[from];
+        rows.RemoveAt(from);
+        var targetIndex = rows.FindIndex(row => ReferenceEquals(row.Source, targetSource));
+        rows.Insert(after ? targetIndex + 1 : targetIndex, moved);
+        PersistDeviceNavigationOrder(rows);
+    }
+
+    private void PersistDeviceNavigationOrder(IReadOnlyList<ConnectedDeviceRowViewModel> rows)
+    {
+        // Keep offline devices at their old relative position instead of appending
+        // them whenever the visible list changes.
+        _behaviorSettings.DeviceNavigationOrder = DeviceNavigationOrder.Merge(
+            _behaviorSettings.DeviceNavigationOrder,
+            rows.Select(DeviceOrderKey).ToList());
+        try
+        {
+            _behaviorSettings.Save();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
+            InvalidOperationException or System.Security.SecurityException)
+        {
+            _diagnosticLog.TryWrite("navigation", $"Device order was not saved: {exception.Message}");
+        }
+
+        RefreshDeviceNavigation();
     }
 
     private async Task SelectDeviceNavigationAsync(object source)

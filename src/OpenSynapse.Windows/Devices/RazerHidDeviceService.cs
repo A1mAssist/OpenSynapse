@@ -25,6 +25,7 @@ public sealed partial class RazerHidDeviceService
     private readonly RazerHidDeviceCatalog _catalog;
     private readonly IRazerFeatureTransport _transport;
     private readonly LocalDiagnosticLog? _diagnosticLog;
+    private readonly IDriverModeOwnershipStore? _keyboardModeStore;
     private readonly ConcurrentDictionary<string, string> _endpointCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly RazerHidRequestExecutor _executor;
     private readonly ConcurrentDictionary<(string DevicePath, ushort ProductId, string Probe), DateTimeOffset>
@@ -66,11 +67,13 @@ public sealed partial class RazerHidDeviceService
     internal RazerHidDeviceService(
         RazerHidDeviceCatalog catalog,
         IRazerFeatureTransport transport,
-        LocalDiagnosticLog? diagnosticLog = null)
+        LocalDiagnosticLog? diagnosticLog = null,
+        IDriverModeOwnershipStore? keyboardModeStore = null)
     {
         _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
         _diagnosticLog = diagnosticLog;
+        _keyboardModeStore = keyboardModeStore;
         _executor = new RazerHidRequestExecutor(transport, _endpointCache, WriteDiagnostic);
     }
 
@@ -301,7 +304,8 @@ public sealed partial class RazerHidDeviceService
             unsupported.ToFrozenSet(), indicatorLedConfigurationV2, sensorRotation, dynamicSensitivity);
     }
 
-    public async Task<Version> GetFirmwareAsync(RazerHidDeviceConnection connection, CancellationToken cancellationToken = default)
+    /// <summary>Null when the device declares no firmware-version transaction at all.</summary>
+    public async Task<Version?> GetFirmwareAsync(RazerHidDeviceConnection connection, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -313,8 +317,20 @@ public sealed partial class RazerHidDeviceService
         {
             WriteDiagnostic(connection.Definition.ProductId,
                 $"firmware fallback after {DescribeProbeFailure(exception)}");
-            return RazerHidStandardProtocol.ParseFirmware(await ExecuteAsync(connection,
-                RazerHidStandardProtocol.GetFirmwareFallback(connection.Definition), cancellationToken).ConfigureAwait(false));
+            try
+            {
+                return RazerHidStandardProtocol.ParseFirmware(await ExecuteAsync(connection,
+                    RazerHidStandardProtocol.GetFirmwareFallback(connection.Definition), cancellationToken).ConfigureAwait(false));
+            }
+            catch (Exception fallback) when (fallback is NotSupportedException or RazerDeviceTimeoutException or
+                RazerCommandRejectedException or RazerReportMismatchException)
+            {
+                // Some middleware devices publish no firmware builder; the version is
+                // optional and must not surface as an unhandled UI exception.
+                WriteDiagnostic(connection.Definition.ProductId,
+                    $"firmware unavailable after fallback: {DescribeProbeFailure(fallback)}");
+                return null;
+            }
         }
     }
 
@@ -405,6 +421,20 @@ public sealed partial class RazerHidDeviceService
         CancellationToken cancellationToken = default)
     {
         RequireReady(connection);
+
+        // A blind keyboard cannot report 00:84, so the normal read-first path can never
+        // repair it. Only trust the persisted marker this app wrote before entering
+        // driver mode; an unmarked device still belongs to its current owner.
+        var journaled = connection.Definition.Category == DeviceCategory.Keyboard &&
+            _keyboardModeStore?.Load().ContainsKey(connection.Definition.ProductId) == true;
+        if ((journaled || _mappingModeRestorePending.ContainsKey(connection.InstanceId)) &&
+            UsesBlindMappingDriverMode(connection) &&
+            !RazerDeviceModeOwnership.IsDriverModeHeld(connection.Definition.ProductId))
+        {
+            return await RestoreBlindKeyboardNormalModeAsync(connection, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
         var before = await TryReadDeviceModeAsync(connection, cancellationToken).ConfigureAwait(false);
         if (before is not { } mode)
         {
@@ -412,35 +442,25 @@ public sealed partial class RazerHidDeviceService
         }
         if (mode != RazerHidStandardProtocol.DriverDeviceMode)
         {
-            return mode == RazerHidStandardProtocol.NormalDeviceMode;
+            if (mode == RazerHidStandardProtocol.NormalDeviceMode)
+            {
+                ForgetKeyboardMode(connection);
+                return true;
+            }
+
+            return false;
         }
 
         WriteDiagnostic(connection.Definition.ProductId,
             $"device mode was 0x{mode:X2}; restoring normal mode");
-        try
+        var restored = await TryRestoreNormalModeAsync(connection, verify: true, cancellationToken)
+            .ConfigureAwait(false);
+        if (restored)
         {
-            await ExecuteWithoutResultAsync(connection,
-                RazerHidStandardProtocol.SetDeviceMode(
-                    connection.Definition, RazerHidStandardProtocol.NormalDeviceMode),
-                cancellationToken)
-                .ConfigureAwait(false);
-        }
-        catch (Exception exception) when (
-            exception is RazerCommandRejectedException or RazerDeviceTimeoutException or
-                NotSupportedException)
-        {
-            WriteDiagnostic(connection.Definition.ProductId,
-                $"normal mode restore rejected: {exception.Message}");
-            return false;
+            ForgetKeyboardMode(connection);
         }
 
-        var after = await TryReadDeviceModeAsync(connection, cancellationToken).ConfigureAwait(false);
-        if (after is not { } restored)
-        {
-            return false;
-        }
-        WriteDiagnostic(connection.Definition.ProductId, $"device mode is now 0x{restored:X2}");
-        return restored == RazerHidStandardProtocol.NormalDeviceMode;
+        return restored;
     }
 
     /// <summary>

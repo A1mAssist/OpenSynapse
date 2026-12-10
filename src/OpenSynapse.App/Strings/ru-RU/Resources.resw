@@ -933,7 +933,16 @@
     <value>Аппаратный запрос {0:HH:mm:ss}</value>
   </data>
   <data name="HardwareQueryFailureCount" xml:space="preserve">
-    <value>Запросы оборудования {0} не удались. Элементы управления без считывания отключены. Подробности см. в разделе Диагностика.</value>
+    <value>Не удалось прочитать параметры: {0}. Скорее всего, устройство использует другое приложение Razer, обычно Razer Synapse. Закройте его и выберите «Проверить снова». Технические подробности — в разделе «Диагностика».</value>
+  </data>
+  <data name="DeviceChannelBusyForUser" xml:space="preserve">
+    <value>Другое приложение Razer использует это устройство, поэтому изменение не применилось. Закройте Razer Synapse или другое приложение и проверьте снова. Технические подробности — в разделе «Диагностика».</value>
+  </data>
+  <data name="BladeHidChannelBusy" xml:space="preserve">
+    <value>Канал HID Blade занят другим приложением подсветки (обычно Razer Synapse). Отключите подсветку клавиатуры Blade или вывод Chroma в этом приложении и повторите проверку. Показанные значения могут быть получены при последнем успешном чтении.</value>
+  </data>
+  <data name="BladeHidChannelBusyStatus" xml:space="preserve">
+    <value>Канал HID занят</value>
   </data>
   <data name="DeviceOperationSucceeded" xml:space="preserve">
     <value>{0} {1} {2:HH:mm:ss}</value>

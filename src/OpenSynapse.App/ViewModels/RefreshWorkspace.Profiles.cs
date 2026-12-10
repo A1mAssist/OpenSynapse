@@ -157,7 +157,9 @@ public sealed partial class RefreshWorkspace
                 var result = await _razerHidProfileApplier.ApplyAsync(
                     selected, [device.Descriptor], _currentPowerSource(), token,
                     forceLighting: forceLighting, isAutomatic: true);
-                _razerHid.InvalidateMappings(change.Device.InstanceId);
+                if (result.Devices.Any(deviceResult =>
+                        RazerHidProfileApplier.ShouldRefreshMappings(deviceResult)))
+                    _razerHid.InvalidateMappings(change.Device.InstanceId);
                 switchErrors.AddRange(result.Errors);
                 if (!result.Succeeded) hadFailure = true;
                 // A skipped device with a reason (an asleep wireless mouse) did not
@@ -310,7 +312,9 @@ public sealed partial class RefreshWorkspace
                 descriptor.VendorId, descriptor.ProductId, row.Connection.InstanceId), token);
             var selected = DeviceProfileSelection.For(Profile, profileName);
             var result = await _razerHidProfileApplier.ApplyAsync(selected, [descriptor], _currentPowerSource(), token);
-            _razerHid.InvalidateMappings(row.Connection.InstanceId);
+            if (result.Devices.Any(deviceResult =>
+                    RazerHidProfileApplier.ShouldRefreshMappings(deviceResult)))
+                _razerHid.InvalidateMappings(row.Connection.InstanceId);
             _applicationSwitch.MarkManualOverride(new DeviceBindingKey(descriptor.VendorId, descriptor.ProductId, row.Connection.InstanceId));
             return result.Succeeded;
         }
