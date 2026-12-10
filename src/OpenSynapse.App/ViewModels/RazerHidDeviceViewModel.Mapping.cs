@@ -247,7 +247,9 @@ public sealed partial class RazerHidDeviceViewModel
         throw new IOException("RazerHid mapping could not be saved to the profile.");
     }
 
-    public Visibility MappingVisibility => VisibleWhen(Has(RazerHidBackendCapability.MappingRead));
+    public Visibility MappingVisibility => VisibleWhen(
+        Connection.Definition.Category is DeviceCategory.Mouse or DeviceCategory.Keyboard &&
+        Has(RazerHidBackendCapability.MappingRead));
 
     public Task LoadMappingAsync(CancellationToken cancellationToken = default) =>
         Mapping.ReadAsync(cancellationToken);

@@ -141,7 +141,9 @@ public sealed partial class RazerMappingView : UserControl
 
     private async Task EnsureMappingLoadedAsync()
     {
-        if (Mapping is not { } mapping) return;
+        // The card stays in the visual tree while collapsed for a non-mapping
+        // device; loading it would probe a device that has no button table.
+        if (!IsInVisibleTree() || Mapping is not { } mapping) return;
         try
         {
             await mapping.EnsureLoadedAsync();
@@ -154,6 +156,17 @@ public sealed partial class RazerMappingView : UserControl
             // The mapping view model owns the user-facing error; a canceled
             // selection or a device rejection must not escape the view event.
         }
+    }
+
+    private bool IsInVisibleTree()
+    {
+        for (DependencyObject? element = this; element is not null;
+            element = VisualTreeHelper.GetParent(element))
+        {
+            if (element is UIElement { Visibility: Visibility.Collapsed }) return false;
+        }
+
+        return true;
     }
 
     private void MappingUnloaded(object sender, RoutedEventArgs e)
