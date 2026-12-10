@@ -27,9 +27,13 @@ public sealed partial class ProfilesWorkspace
     }
 
     internal void NotifyAutomaticSwitchResult(
-        IReadOnlyList<DeviceApplicationSwitchChange> changes, IReadOnlyList<string> errors, bool transition)
+        IReadOnlyList<DeviceApplicationSwitchChange> changes, IReadOnlyList<string> errors, bool transition,
+        bool waitingForDevice = false)
     {
         if (!transition || changes.Count == 0 || SwitchNotificationPending) return;
+        // A rule waiting for a sleeping device will retry; announcing a switch here
+        // would either claim success early or repeat an error the user cannot fix.
+        if (waitingForDevice && errors.Count == 0) return;
         NotifySwitchResult(string.Join(", ", changes.Select(change => change.ProfileName)
             .Distinct(StringComparer.OrdinalIgnoreCase)), errors);
     }

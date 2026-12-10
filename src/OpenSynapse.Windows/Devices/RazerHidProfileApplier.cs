@@ -12,6 +12,9 @@ namespace OpenSynapse.Windows.Devices;
 /// </summary>
 public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
 {
+    internal const string ConnectionNotReadyMessage =
+        "The RazerHid connection is not ready; the saved profile will apply when it reconnects.";
+
     private static readonly DeviceCategory[] SupportedCategories =
         [DeviceCategory.Mouse, DeviceCategory.Keyboard];
     private readonly Func<DeviceDescriptor, RazerHidDeviceConnection?> _resolveConnection;
@@ -66,7 +69,7 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                 context.Device.Id,
                 ProfileDeviceApplyStatus.Skipped,
                 [new ProfileSettingApplyResult("device", ProfileSettingApplyStatus.Skipped,
-                    "The RazerHid connection is not ready; the saved profile will apply when it reconnects.")]);
+                    ConnectionNotReadyMessage)]);
         }
 
         using var maintenance = RazerPeripheralFirmwareMaintenance.TryEnterOperation(

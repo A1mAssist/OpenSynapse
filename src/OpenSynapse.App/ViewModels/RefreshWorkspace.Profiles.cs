@@ -78,6 +78,7 @@ public sealed partial class RefreshWorkspace
         _lastRuleDevices = deviceSet;
         var switchErrors = errors ?? [];
         var hadFailure = false;
+        var waitingForDevice = false;
         try
         {
             var lightingTargets = changes
@@ -172,9 +173,20 @@ public sealed partial class RefreshWorkspace
                 {
                     var reasons = result.Devices.SelectMany(item => item.Items)
                         .Select(item => item.Error).Where(error => !string.IsNullOrWhiteSpace(error)).ToArray();
-                    switchErrors.Add(reasons.Length > 0 ? string.Join("; ", reasons)
-                        : AppStrings.Text("ProfileRuleState_ApplyFailed"));
-                    hadFailure = true;
+                    var actionable = reasons.Where(reason =>
+                        !StringComparer.Ordinal.Equals(reason, RazerHidProfileApplier.ConnectionNotReadyMessage))
+                        .ToArray();
+                    if (actionable.Length == 0)
+                    {
+                        // A sleeping wireless device is an expected idle state. The rule
+                        // stays pending and retries on wake-up; do not report a failure.
+                        waitingForDevice = true;
+                    }
+                    else
+                    {
+                        switchErrors.Add(string.Join("; ", actionable));
+                        hadFailure = true;
+                    }
                 }
                 _applicationSwitch.Complete(change.Device, change.ProfileName, change.RuleId, applied);
             }
@@ -200,10 +212,10 @@ public sealed partial class RefreshWorkspace
             exception is OperationCanceledException && token.IsCancellationRequested)
         {
             switchErrors.Add(RuntimeErrors.Format(exception));
-            _profiles.NotifyAutomaticSwitchResult(changes, switchErrors, notifySwitch);
+            _profiles.NotifyAutomaticSwitchResult(changes, switchErrors, notifySwitch, waitingForDevice);
             throw;
         }
-        _profiles.NotifyAutomaticSwitchResult(changes, switchErrors, notifySwitch);
+        _profiles.NotifyAutomaticSwitchResult(changes, switchErrors, notifySwitch, waitingForDevice);
 
         // The watch loop calls this every second. Rebuilding the rules page for an
         // unchanged document/device set was the per-second UI cost.
