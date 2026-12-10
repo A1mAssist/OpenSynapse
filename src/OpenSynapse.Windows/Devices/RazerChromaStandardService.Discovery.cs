@@ -41,6 +41,9 @@ public sealed partial class RazerChromaStandardService
         IEnumerable<WindowsHidDiscovery.HidInterfaceDescriptor> interfaces) =>
         interfaces
             .Where(item => !IsIotProduct(item.ProductId) && item.ProductId != 0x030A)
+            // The cooling pad owns its 0F:8x lighting card; standard 10:8x reads
+            // are rejected with status 0x05, so a second Chroma row only errors.
+            .Where(item => item.ProductId != RazerCoolingPadProtocol.ProductId)
             .Where(item => item.ProductId == 0x0F35
                 ? RazerThermalAccessoryService.IsElsaInterface(item)
                 : item.FeatureReportByteLength == RazerFeatureReport.Length)

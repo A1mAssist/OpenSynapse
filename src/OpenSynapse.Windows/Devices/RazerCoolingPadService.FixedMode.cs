@@ -36,14 +36,16 @@ public sealed partial class RazerCoolingPadService
     public Task<RazerCoolingPadCoolingMode> SetSmartModeAsync(
         RazerCoolingPadSmartMode mode,
         CancellationToken cancellationToken = default) =>
-        SetCoolingModeCoreAsync((byte)mode, 0, 0, $"smart mode {mode}", cancellationToken);
+        SetCoolingModeCoreAsync(
+            (byte)mode, 0, 0, $"smart mode {mode}", cancellationToken, verifySpeedUnits: false);
 
     private async Task<RazerCoolingPadCoolingMode> SetCoolingModeCoreAsync(
         byte modeId,
         byte source,
         byte speedUnits,
         string label,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool verifySpeedUnits = true)
     {
         // Validate the frame before reading the device.
         _ = RazerCoolingPadProtocol.CreateSetCoolingModeRequest(modeId, source, speedUnits);
@@ -65,7 +67,10 @@ public sealed partial class RazerCoolingPadService
                 label,
                 cancellationToken).ConfigureAwait(false);
             var actual = await ReadCoolingModeAsync(cancellationToken).ConfigureAwait(false);
-            if (actual.ModeId != modeId || actual.SpeedUnits != speedUnits)
+            // Smart modes let the firmware own the speed, so 0D:90 reports the live
+            // value rather than the zero written with the mode.
+            if (actual.ModeId != modeId ||
+                (verifySpeedUnits && actual.SpeedUnits != speedUnits))
             {
                 throw new InvalidOperationException(
                     $"Cooling pad {label} readback mismatch: wrote mode {modeId}/{speedUnits} units, " +
@@ -78,7 +83,9 @@ public sealed partial class RazerCoolingPadService
         catch (Exception exception) when (IsExpected(exception))
         {
             if (original is { } restore &&
-                (restore.ModeId != modeId || restore.Source != source || restore.SpeedUnits != speedUnits))
+                (restore.ModeId != modeId ||
+                 restore.Source != source ||
+                 (verifySpeedUnits && restore.SpeedUnits != speedUnits)))
             {
                 try
                 {
