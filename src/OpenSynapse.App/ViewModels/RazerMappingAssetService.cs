@@ -51,7 +51,8 @@ public sealed partial class RazerMappingAssetService
         _studio = new StudioManifestService(
             Http,
             AppDataPaths.Combine("mapping", "lighting-manifests"),
-            TimeSpan.FromMinutes(10));
+            TimeSpan.FromMinutes(10),
+            Path.Combine(AppContext.BaseDirectory, "Assets", "LightingLayouts", "studio-manifests.zip"));
     }
 
     public static RazerMappingAssetService Shared { get; } = new();

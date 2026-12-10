@@ -118,6 +118,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
     private byte _readingMode;
     private bool _hasReadAnyLayer;
     private byte? _requestedButton;
+    private byte[]? _layoutButtonIds;
 
     internal async Task FocusButtonAsync(byte layer, byte button, CancellationToken token)
     {
@@ -155,6 +156,16 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         _readingMode = Mode;
         try
         {
+            // Load the product layout before entering mapping mode: the manifest is
+            // shared with the page art, and downloading it inside the HID session
+            // would keep the device in driver mode for the whole transfer.
+            if (_deviceKind == RazerMappingDeviceKind.Keyboard && _layoutButtonIds is null)
+            {
+                _layoutButtonIds = await _assetService
+                    .GetFallbackButtonIdsAsync(_productId, _deviceKind, cancellationToken)
+                    .ConfigureAwait(true);
+            }
+
             await _transport.RunInMappingModeAsync(async token =>
             {
                 do
@@ -201,6 +212,23 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 ? RazerLegacyMouseMappingProtocol.ForProduct(_productId).ButtonIds.ToArray()
                 : await _assetService.GetFallbackButtonIdsAsync(_productId, _deviceKind, cancellationToken)
                     .ConfigureAwait(true);
+        }
+
+        // 0x8F answers in one 80-byte report, so a full-size key table cannot fit:
+        // 0295 lists 104 keys but at most 78 ids fit. Merge the product layout so
+        // the tail of the table stays editable instead of silently disappearing.
+        if (_deviceKind == RazerMappingDeviceKind.Keyboard && ids.Length > 0 &&
+            _layoutButtonIds is { Length: > 0 } layoutIds)
+        {
+            var merged = ids.Concat(layoutIds).Distinct().Order().ToArray();
+            if (merged.Length > ids.Length)
+            {
+                _log?.Invoke(
+                    $"mapping pid=0x{_productId:X4} firmware list carried {ids.Length} keys; " +
+                    $"layout restored {merged.Length - ids.Length}");
+            }
+
+            ids = merged;
         }
 
         // Media keys must survive incomplete firmware lists and analog-layout fallbacks.

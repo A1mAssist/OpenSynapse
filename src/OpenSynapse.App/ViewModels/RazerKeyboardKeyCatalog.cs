@@ -54,6 +54,8 @@ internal static class RazerKeyboardKeyCatalog
             ["Dash"] = 45,
             ["Equal"] = 46,
             ["Backspace"] = 42,
+            // 02B9/02BA/02BB ship "Balkspace" in their studio SVG.
+            ["Balkspace"] = 42,
             ["Tab"] = 43,
             ["StartSquareBracket"] = 47,
             ["EndSquareBracket"] = 48,
