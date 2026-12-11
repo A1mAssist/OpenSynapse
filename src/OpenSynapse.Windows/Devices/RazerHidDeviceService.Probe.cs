@@ -210,12 +210,24 @@ public sealed partial class RazerHidDeviceService
     /// rescans do not re-send it. Shared by every protocol family that has no RazerHid
     /// capability of its own to gate on.
     /// </summary>
-    private async Task<bool> ProbeMiddlewareAsync(
+    private Task<bool> ProbeMiddlewareAsync(
         ushort productId,
         string devicePath,
         TimeSpan deviceWait,
         string probe,
         byte[] request,
+        Func<byte[], bool> accepts,
+        CancellationToken cancellationToken,
+        Action<byte[]?, Exception?>? observed = null) =>
+        ProbeMiddlewareAsync(productId, devicePath, deviceWait, probe,
+            _ => Task.FromResult(request), accepts, cancellationToken, observed);
+
+    private async Task<bool> ProbeMiddlewareAsync(
+        ushort productId,
+        string devicePath,
+        TimeSpan deviceWait,
+        string probe,
+        Func<CancellationToken, Task<byte[]>> createRequest,
         Func<byte[], bool> accepts,
         CancellationToken cancellationToken,
         Action<byte[]?, Exception?>? observed = null)
@@ -232,6 +244,7 @@ public sealed partial class RazerHidDeviceService
         Exception? error = null;
         try
         {
+            var request = await createRequest(cancellationToken).ConfigureAwait(false);
             response = await _transport.QueryPreparedForProductAsync(
                 devicePath, productId, request, deviceWait, cancellationToken).ConfigureAwait(false);
             supported = accepts(response);
@@ -304,9 +317,16 @@ public sealed partial class RazerHidDeviceService
             return;
         }
 
-        var request = RazerHidMouseProtocol.GetDpiStages(definition);
         var answered = await ProbeMiddlewareAsync(definition.ProductId, devicePath, definition.DeviceWait,
-            "dpi.stages", request.Report, response =>
+            "dpi.stages", async token =>
+            {
+                var connection = new RazerHidDeviceConnection(definition, devicePath, null,
+                    RazerHidEndpointState.Resolved, result.ToFrozenSet(),
+                    FrozenDictionary<RazerHidLedZone, RazerHidLightingZoneCapabilities>.Empty, null);
+                var storage = await ResolveDpiStageStorageAsync(
+                    connection, "razer_chroma_misc_get_dpi_stages", token).ConfigureAwait(false);
+                return RazerHidMouseProtocol.GetDpiStages(definition, storage).Report;
+            }, response =>
             {
                 _ = RazerHidMouseProtocol.ParseDpiStages(definition, response);
                 return true;

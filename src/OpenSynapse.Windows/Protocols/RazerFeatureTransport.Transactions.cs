@@ -99,6 +99,9 @@ public sealed partial class RazerFeatureTransport
         // rzDevice25 wraps before 31; 0x1F is not part of its rolling sequence.
         if (manifestKeyboard)
             return NextDockTransactionId(ref sequence);
+        // 007C/007D use rzDevice25._getTransactionId, including the DPI table's FF builders.
+        if (parsed && vendorId == 0x1532 && (logicalProductId ?? pathProductId) is 0x007C or 0x007D)
+            return NextDockTransactionId(ref sequence);
         if (requested == 0xFF)
         {
             // Only the devices that opt in rotate the wildcard. Everyone else keeps

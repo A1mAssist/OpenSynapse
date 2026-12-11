@@ -323,7 +323,8 @@ public sealed partial class RazerFeatureTransport
             transactionProductId = RazerProductAliases.Canonical(pathProductId);
         }
         if (transactionProductId is { } keyboardProductId &&
-            (StudioKeyboardCatalog.TryGet(keyboardProductId, out _) ||
+            (keyboardProductId is 0x007C or 0x007D ||
+             StudioKeyboardCatalog.TryGet(keyboardProductId, out _) ||
              RazerHidDeviceCatalog.BuiltIn.Find(RazerHidDeviceDefinition.VendorId, keyboardProductId)
                  ?.UsesDynamicTransactions == true))
         {
