@@ -37,6 +37,7 @@ internal sealed class RazerPrivateKeyInput : IDisposable
     private readonly SemaphoreSlim _scanGate = new(1, 1);
     private readonly Func<CancellationToken, Task<IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor>>> _findInterfaces;
     private readonly Func<WindowsHidDiscovery.HidInterfaceDescriptor, Stream> _openStream;
+    private readonly Func<bool>? _suspended;
     private readonly Dictionary<string, HashSet<int>> _pressed =
         new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (WindowsHidDiscovery.HidInterfaceDescriptor Device, Stream Stream, Task Completion)> _readers =
@@ -56,7 +57,8 @@ internal sealed class RazerPrivateKeyInput : IDisposable
         Action<MacroInput>? cancelled = null,
         Func<CancellationToken, Task<IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor>>>? findInterfaces = null,
         Func<WindowsHidDiscovery.HidInterfaceDescriptor, Stream>? openStream = null,
-        Action? wirelessConnectionChanged = null)
+        Action? wirelessConnectionChanged = null,
+        Func<bool>? suspended = null)
     {
         _handler = handler ?? throw new ArgumentNullException(nameof(handler));
         _log = log;
@@ -65,6 +67,7 @@ internal sealed class RazerPrivateKeyInput : IDisposable
         _lifetimeToken = _stop.Token;
         _findInterfaces = findInterfaces ?? (token => WindowsHidDiscovery.FindVendorInterfacesAsync(RazerVendorId, token));
         _openStream = openStream ?? OpenReadStream;
+        _suspended = suspended;
     }
 
     // The returned task is the selected reader's lifetime, not just the discovery attempt.
@@ -123,6 +126,18 @@ internal sealed class RazerPrivateKeyInput : IDisposable
     {
         while (!cancellationToken.IsCancellationRequested)
         {
+            if (_suspended?.Invoke() == true)
+            {
+                try
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    break;
+                }
+                continue;
+            }
             try
             {
                 // Readers now live across scans, so clearing held keys here

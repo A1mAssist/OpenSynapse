@@ -10,6 +10,7 @@ internal sealed partial class MacroRuntime : IDisposable
     private readonly object _gate = new();
     private readonly IMacroInputSink _sink;
     private readonly bool _installInputHooks;
+    private readonly Func<bool>? _suspendRazerReaders;
     private readonly Action<string>? _log;
     private readonly Func<MacroInput, bool> _isPhysicallyDown;
     private readonly Dictionary<InputKey, SuppressedInput> _suppressedInputs = [];
@@ -53,12 +54,14 @@ internal sealed partial class MacroRuntime : IDisposable
     internal MacroRuntime(
         Func<MacroInput, bool>? isPhysicallyDown = null,
         IMacroInputSink? sink = null, bool installInputHooks = true,
-        Action<string>? log = null)
+        Action<string>? log = null,
+        Func<bool>? suspendRazerReaders = null)
     {
         _isPhysicallyDown = isPhysicallyDown ?? MacroInputHook.IsPhysicallyDown;
         _sink = sink ?? new WindowsMacroInputSink();
         _installInputHooks = installInputHooks;
         _log = log;
+        _suspendRazerReaders = suspendRazerReaders;
     }
 
     public event Action<string>? Error;

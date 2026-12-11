@@ -89,6 +89,7 @@ public sealed partial class RazerHidWorkspace
 
     private void ValidateMouseHostMapping(ushort productId)
     {
+        if (IsDeviceIoPaused) return;
         if (RazerMousePrivateKeyRuntime.OwnsItsOwnMode(productId) ||
             _privateKeyRuntime.IsNormalModeRestoreRequested(productId)) return;
         var connections = CurrentConnections.Where(connection => connection.Definition.ProductId == productId).ToArray();
@@ -105,6 +106,38 @@ public sealed partial class RazerHidWorkspace
 
     internal Task KeepAliveDriverModeAsync(CancellationToken cancellationToken) =>
         SyncPrivateKeyDriverModeAsync(cancellationToken);
+
+    private int _deviceIoPaused;
+    internal bool IsDeviceIoPaused => Volatile.Read(ref _deviceIoPaused) != 0;
+
+    /// <summary>
+    /// Lock-screen and long idle periods must not keep a wireless mouse or the
+    /// filter driver busy. Releasing every applied mode also disposes the host
+    /// sessions, so no private HID read or injected mapping traffic remains.
+    /// </summary>
+    internal async Task PauseDeviceIoAsync(CancellationToken cancellationToken)
+    {
+        if (Interlocked.Exchange(ref _deviceIoPaused, 1) != 0) return;
+        _diagnosticLog.TryWrite("device-watch", "paused Razer device I/O (session lock or idle)");
+        try
+        {
+            await _privateKeyRuntime.SyncAsync(
+                [], cancellationToken, PrepareMouseHostMappingAsync, StopMouseHostMappingAsync).ConfigureAwait(true);
+        }
+        catch (Exception exception) when (
+            exception is System.ComponentModel.Win32Exception or IOException or
+                InvalidOperationException or OperationCanceledException)
+        {
+            _diagnosticLog.TryWrite("device-watch", $"pause failed: {exception.Message}");
+        }
+    }
+
+    internal async Task ResumeDeviceIoAsync(CancellationToken cancellationToken)
+    {
+        if (Interlocked.Exchange(ref _deviceIoPaused, 0) == 0) return;
+        _diagnosticLog.TryWrite("device-watch", "resumed Razer device I/O");
+        await SyncPrivateKeyDriverModeAsync(cancellationToken).ConfigureAwait(true);
+    }
 
     internal Task<bool> RestoreMouseNormalModeAsync(ushort productId, CancellationToken cancellationToken) =>
         _privateKeyRuntime.RestoreNormalModeAsync(productId, cancellationToken);
@@ -125,6 +158,9 @@ public sealed partial class RazerHidWorkspace
     // Invoked under the private-key runtime's gate, before it writes driver mode.
     private async Task<bool> PrepareMouseHostMappingAsync(ushort productId, CancellationToken cancellationToken)
     {
+        // A pause that won the race after the caller captured its wanted set
+        // must not re-enter driver mode or start a host session.
+        if (IsDeviceIoPaused) return false;
         var matches = CurrentConnections.Where(connection =>
             connection.Definition.Category == DeviceCategory.Mouse &&
             connection.Definition.ProductId == productId && connection.IsReady &&

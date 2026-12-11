@@ -34,6 +34,7 @@ internal sealed partial class MacroRuntime
             hook.IsPlaybackActive = () => _isPlaying;
             hook.Activity = () => Activity?.Invoke();
             hook.WirelessConnectionChanged = () => WirelessConnectionChanged?.Invoke();
+            hook.SuspendRazerReaders = _suspendRazerReaders;
             hook.Failure = message =>
             {
                 var failed = Volatile.Read(ref _playback);

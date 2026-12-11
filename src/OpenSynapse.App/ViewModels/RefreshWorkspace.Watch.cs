@@ -23,9 +23,11 @@ public sealed partial class RefreshWorkspace
                 var active = Volatile.Read(ref _deviceWatchActive) != 0 && IsDisplayAvailable;
                 // Keep a slow heartbeat while the window is hidden: a mouse that slept
                 // or re-paired loses driver mode, and only this loop re-arms it.
-                var interval = active
-                    ? LiteModePolicy.DeviceReadoutInterval(_liteMode)
-                    : TimeSpan.FromSeconds(10);
+                var interval = _razerHid.IsDeviceIoPaused
+                    ? TimeSpan.FromSeconds(5)
+                    : active
+                        ? LiteModePolicy.DeviceReadoutInterval(_liteMode)
+                        : TimeSpan.FromSeconds(10);
                 if (IsDisplayAvailable && startupRecovery.GetDelay(DateTimeOffset.UtcNow) is { } retryDelay &&
                     retryDelay < interval)
                     interval = retryDelay;
@@ -73,6 +75,10 @@ public sealed partial class RefreshWorkspace
         try
         {
             if (!IsDisplayAvailable) return;
+            if (await UpdateDeviceIoPauseAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return;
+            }
             var active = Volatile.Read(ref _deviceWatchActive) != 0;
             var powerState = _currentPowerSource();
             var readyRazerHidIds = CaptureReadyRazerHidIds();

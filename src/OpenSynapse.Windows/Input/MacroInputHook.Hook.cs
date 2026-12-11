@@ -97,6 +97,12 @@ public sealed partial class MacroInputHook : IDisposable
     /// </summary>
     internal bool SkipRazerDeviceReaders { get; set; }
 
+    /// <summary>
+    /// Device power policy can pause private-key scans while the session is
+    /// locked or the user is idle. Open readers keep their pending reports.
+    /// </summary>
+    internal Func<bool>? SuspendRazerReaders { get; set; }
+
     public MacroInputHook(Func<MacroInputEvent, bool> handler, Action<string>? log = null)
         : this(handler, log, null, null)
     {
@@ -219,6 +225,7 @@ public sealed partial class MacroInputHook : IDisposable
         _threadId = GetCurrentThreadId();
         try
         {
+            PhysicalInputTracker.Enter();
             // Force the message queue into existence so Dispose can post WM_QUIT before the loop starts.
             PeekMessage(out _, 0, 0, 0, 0);
             _modifierBits = ReadModifierBits();
@@ -239,7 +246,8 @@ public sealed partial class MacroInputHook : IDisposable
 
                 var razerPrivateKeys = new RazerPrivateKeyInput(HandleRazerDeviceButton, _log,
                     input => _ = _handler(CreateEvent(input, isDown: false) with { IsCancellation = true }),
-                    wirelessConnectionChanged: () => WirelessConnectionChanged?.Invoke());
+                    wirelessConnectionChanged: () => WirelessConnectionChanged?.Invoke(),
+                    suspended: () => SuspendRazerReaders?.Invoke() == true);
                 try
                 {
                     razerPrivateKeys.Start();
@@ -295,6 +303,7 @@ public sealed partial class MacroInputHook : IDisposable
         }
         finally
         {
+            PhysicalInputTracker.Exit();
             _started = false;
             lock (_demandGate)
             {
@@ -356,6 +365,10 @@ public sealed partial class MacroInputHook : IDisposable
                 }
                 return CallNextHookEx(0, code, wParam, lParam);
             }
+            if (!injected)
+            {
+                PhysicalInputTracker.Note();
+            }
 
             var message = unchecked((uint)wParam);
             var isDown = message is WmKeyDown or WmSysKeyDown;
@@ -402,6 +415,11 @@ public sealed partial class MacroInputHook : IDisposable
             var message = unchecked((uint)wParam);
             if (message == WmMouseMove)
             {
+                var moveData = Marshal.PtrToStructure<MsLlHookStruct>(lParam);
+                if ((moveData.Flags & LlMhInjected) == 0)
+                {
+                    PhysicalInputTracker.Note();
+                }
                 QueuePointerActivity();
                 return HandleMouseMove(code, wParam, lParam);
             }
@@ -419,6 +437,10 @@ public sealed partial class MacroInputHook : IDisposable
                         $"data=0x{data.MouseData:X}");
                 }
                 return CallNextHookEx(0, code, wParam, lParam);
+            }
+            if ((data.Flags & LlMhInjected) == 0)
+            {
+                PhysicalInputTracker.Note();
             }
 
             if (message is WmMouseWheel or WmMouseHWheel)

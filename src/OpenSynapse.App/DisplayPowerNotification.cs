@@ -12,6 +12,9 @@ internal sealed class DisplayPowerNotification
     private const uint WmDisplayChange = 0x007E;
     private const uint WmPowerBroadcast = 0x0218;
     private const uint WmEndSession = 0x0016;
+    private const uint WmWtsSessionChange = 0x02B1;
+    private const int WtsSessionLock = 1;
+    private const int WtsSessionUnlock = 2;
     private const nuint DbtDeviceArrival = 0x8000;
     private const nuint DbtDeviceRemoveComplete = 0x8004;
     private const nuint DbtDevNodesChanged = 0x0007;
@@ -69,6 +72,11 @@ internal sealed class DisplayPowerNotification
             _diagnostic?.Invoke("Could not subclass the main window for power notifications.");
             return;
         }
+        if (!WTSRegisterSessionNotification(windowHandle, 0))
+        {
+            _diagnostic?.Invoke(
+                $"WTSRegisterSessionNotification failed: 0x{Marshal.GetLastWin32Error():X8}.");
+        }
         _displayStateCallback = HandleDisplayStateNotification;
         var guid = ConsoleDisplayStateGuid;
         var displayParameters = new DeviceNotifySubscribeParameters
@@ -107,6 +115,7 @@ internal sealed class DisplayPowerNotification
     internal void Dispose()
     {
         var windowHandle = WinRT.Interop.WindowNative.GetWindowHandle(_window);
+        WTSUnRegisterSessionNotification(windowHandle);
         if (_powerNotificationHandle != 0)
         {
             PowerSettingUnregisterNotification(_powerNotificationHandle);
@@ -148,6 +157,19 @@ internal sealed class DisplayPowerNotification
             // Monitor hotplug and resolution/refresh changes update the GPU modes,
             // the internal-display options, and the driver topology.
             _viewModel.Refresh.RequestDeviceRefresh("display-change");
+        }
+
+        if (message == WmWtsSessionChange)
+        {
+            switch (unchecked((int)wParam.ToInt64()))
+            {
+                case WtsSessionLock:
+                    _viewModel.SetSessionLocked(true);
+                    break;
+                case WtsSessionUnlock:
+                    _viewModel.SetSessionLocked(false);
+                    break;
+            }
         }
 
         if (message == WmPowerBroadcast)
@@ -404,4 +426,8 @@ internal sealed class DisplayPowerNotification
     [return: MarshalAs(UnmanagedType.Bool)] private static extern bool RemoveWindowSubclass(nint windowHandle, SubclassProcedure subclassProcedure, nuint subclassId);
     [DllImport("comctl32.dll")]
     private static extern nint DefSubclassProc(nint windowHandle, uint message, nint wParam, nint lParam);
+    [DllImport("wtsapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)] private static extern bool WTSRegisterSessionNotification(nint windowHandle, uint flags);
+    [DllImport("wtsapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)] private static extern bool WTSUnRegisterSessionNotification(nint windowHandle);
 }

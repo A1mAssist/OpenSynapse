@@ -39,6 +39,12 @@ public sealed partial class RazerHidWorkspace
 
     private async Task SyncPrivateKeyDriverModeCoreAsync(CancellationToken cancellationToken)
     {
+        if (IsDeviceIoPaused)
+        {
+            await _privateKeyRuntime.SyncAsync(
+                [], cancellationToken, PrepareMouseHostMappingAsync, StopMouseHostMappingAsync).ConfigureAwait(true);
+            return;
+        }
         var wanted = new HashSet<ushort>();
         await RunOnDispatcherAsync(() =>
         {

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Diagnostics;
 using OpenSynapse.Core.Profiles;
@@ -84,9 +85,11 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
     private int _diagnosticsRebuildEnabled = 1;
     private int _deviceWatchActive = 1;
     private int _displayAvailable = 1;
+    private int _sessionLocked;
     private int _displayBrightnessRestorePending;
     private long _lastReadoutLogTimestamp;
     private bool _startupDeviceDiscoveryPending = true;
+    private const long DeviceIdleSuspendMilliseconds = 120_000;
     internal RefreshWorkspace(
         IDeviceDiscovery discovery,
         IRazerDeviceTelemetryReader deviceTelemetryReader,
@@ -251,6 +254,62 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
     internal void SetDiagnosticsRebuildEnabled(bool enabled) =>
         Interlocked.Exchange(ref _diagnosticsRebuildEnabled, enabled ? 1 : 0);
     internal bool DiagnosticsRebuildEnabled => Volatile.Read(ref _diagnosticsRebuildEnabled) != 0;
+    internal bool IsDeviceIoPaused => _razerHid.IsDeviceIoPaused;
+
+    /// <summary>
+    /// A locked session must stop touching Razer devices immediately: the
+    /// wireless link and the filter driver otherwise keep the display awake
+    /// for the whole lock-screen timeout.
+    /// </summary>
+    internal void SetSessionLocked(bool locked)
+    {
+        Volatile.Write(ref _sessionLocked, locked ? 1 : 0);
+        SignalDeviceWatch();
+        if (!locked)
+        {
+            RequestDeviceRefresh("session-unlock");
+        }
+    }
+
+    private static long ReadSystemIdleMilliseconds()
+    {
+        var info = new LastInputInfo { Size = (uint)Marshal.SizeOf<LastInputInfo>() };
+        if (!GetLastInputInfo(ref info))
+        {
+            return 0;
+        }
+        return unchecked((uint)Environment.TickCount - info.Tick);
+    }
+
+    private async Task<bool> UpdateDeviceIoPauseAsync(CancellationToken cancellationToken)
+    {
+        var locked = Volatile.Read(ref _sessionLocked) != 0;
+        var idle = locked ||
+            (OpenSynapse.Windows.Input.PhysicalInputTracker.IsTracking
+                ? OpenSynapse.Windows.Input.PhysicalInputTracker.IdleFor.TotalMilliseconds >= DeviceIdleSuspendMilliseconds
+                : ReadSystemIdleMilliseconds() >= DeviceIdleSuspendMilliseconds);
+        if (idle && !_razerHid.IsDeviceIoPaused)
+        {
+            await _razerHid.PauseDeviceIoAsync(cancellationToken).ConfigureAwait(false);
+        }
+        else if (!idle && _razerHid.IsDeviceIoPaused)
+        {
+            await _razerHid.ResumeDeviceIoAsync(cancellationToken).ConfigureAwait(false);
+            RequestDeviceRefresh("device-io-resumed");
+        }
+        return idle;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LastInputInfo
+    {
+        internal uint Size;
+        internal uint Tick;
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetLastInputInfo(ref LastInputInfo info);
 
     internal void RequestProfileApply()
     {
