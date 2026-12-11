@@ -40,6 +40,8 @@ public static class OpenSynapseServiceProtocol
     public const string BindFilterOperation = "bind-filter";
     public const string StartDriverServiceOperation = "start-driver-service";
     public const string ApplyUpdateOperation = "apply-update";
+    public const string KeyboardGamepadStatusOperation = "keyboard-gamepad-status";
+    public const string SetKeyboardGamepadOperation = "set-keyboard-gamepad";
 
     /// <summary>
     /// The services the privileged host will start. They are fixed here so a local
@@ -198,6 +200,12 @@ public enum OpenSynapseServiceAction
     /// <summary>Apply a downloaded Velopack update through the machine service.</summary>
     ApplyUpdate,
 
+    /// <summary>Report whether a Razer analog keyboard exposes a game-controller node.</summary>
+    KeyboardGamepadStatus,
+
+    /// <summary>Disable or re-enable the game-controller node of Razer analog keyboards.</summary>
+    SetKeyboardGamepad,
+
     /// <summary>
     /// Download, verify, and install the WHQL Razer Common driver. The service
     /// owns the package URL, so the caller supplies no path.
@@ -235,7 +243,9 @@ public sealed record OpenSynapseServiceResponse(
     int? ClockLimitMhz = null,
     CpuPowerLimitReport? PowerLimit = null,
     bool? CurveOptimizerAvailable = null,
-    double? CpuTemperatureCelsius = null);
+    double? CpuTemperatureCelsius = null,
+    bool? KeyboardGamepadPresent = null,
+    bool? KeyboardGamepadDisabled = null);
 
 /// <summary>
 /// The service's answer to an update request. ViaService separates "the service
@@ -452,6 +462,21 @@ public static class OpenSynapseServiceRequestParser
             request.WaitProcessId is > 0)
         {
             return OpenSynapseServiceAction.ApplyUpdate;
+        }
+
+        if (StringComparer.Ordinal.Equals(
+                request.Operation,
+                OpenSynapseServiceProtocol.KeyboardGamepadStatusOperation))
+        {
+            return OpenSynapseServiceAction.KeyboardGamepadStatus;
+        }
+
+        if (StringComparer.Ordinal.Equals(
+                request.Operation,
+                OpenSynapseServiceProtocol.SetKeyboardGamepadOperation) &&
+            request.Enabled is bool)
+        {
+            return OpenSynapseServiceAction.SetKeyboardGamepad;
         }
 
         if (StringComparer.Ordinal.Equals(

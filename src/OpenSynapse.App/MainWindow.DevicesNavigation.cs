@@ -6,7 +6,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using OpenSynapse.App.ViewModels;
 using OpenSynapse.Core.Devices;
-using Windows.ApplicationModel.DataTransfer;
+using Windows.Foundation;
 
 namespace OpenSynapse.App;
 
@@ -20,7 +20,13 @@ public sealed partial class MainWindow
     private string? _selectedDeviceKey;
     private string? _requestedDeviceKey;
     private object? _displayedDeviceSource;
-    private object? _draggingDeviceSource;
+    private NavigationViewItem? _deviceDragItem;
+    private object? _deviceDragSource;
+    private Point _deviceDragOrigin;
+    private uint _deviceDragPointerId;
+    private bool _deviceDragStarted;
+    private bool _deviceNavigationPointerDragInitialized;
+    private bool _suppressDeviceNavigationInvoke;
 
     private static string DeviceNavigationKey(object source) =>
         $"{source.GetType().Name}:{MainViewModel.DeviceSourceIdentity(source, source.GetType().Name)}";
@@ -94,8 +100,11 @@ public sealed partial class MainWindow
             var configureReorder = item.Content is not TextBlock;
             label.Text = row.Name.StartsWith("Razer ", StringComparison.Ordinal)
                 ? row.Name[6..] : row.Name;
+            // Keep the label hit-testable so a click on the device name reaches
+            // the child NavigationViewItem; blank space still hits the row.
+            label.IsHitTestVisible = true;
             item.Content = label;
-            if (configureReorder) ConfigureDeviceNavigationReorder(item, label);
+            if (configureReorder) ConfigureDeviceNavigationReorder(item);
             AutomationProperties.SetName(item, row.Name);
             ToolTipService.SetToolTip(item, row.Name);
             desired.Add(item);
@@ -147,7 +156,7 @@ public sealed partial class MainWindow
         DevicesNavigationItem.IsExpanded = expanded;
     }
 
-    private void ConfigureDeviceNavigationReorder(NavigationViewItem item, TextBlock label)
+    private void ConfigureDeviceNavigationReorder(NavigationViewItem item)
     {
         var flyout = new MenuFlyout();
         var moveUp = new MenuFlyoutItem { Text = AppStrings.Text("LightingStudioMoveUp") };
@@ -160,24 +169,33 @@ public sealed partial class MainWindow
         flyout.Items.Add(moveDown);
         item.ContextFlyout = flyout;
 
-        // NavigationViewItem handles its own pointer input and swallows both drag
-        // gestures and context-flyout requests, so start the drag from the label
-        // and open the menu explicitly from RightTapped.
-        item.CanDrag = false;
-        item.AllowDrop = true;
-        item.DragOver -= DeviceNavigationDragOver;
-        item.DragOver += DeviceNavigationDragOver;
-        item.Drop -= DeviceNavigationDrop;
-        item.Drop += DeviceNavigationDrop;
-        item.DropCompleted -= DeviceNavigationDropCompleted;
-        item.DropCompleted += DeviceNavigationDropCompleted;
+        // NavigationViewItem swallows the XAML drag gesture and context-flyout
+        // request. Keep the menu on the item for keyboard access and open it
+        // explicitly from RightTapped; the reorder gesture is handled from the
+        // group's pointer input.
         RightTappedEventHandler rightTapped = DeviceNavigationRightTapped;
         item.RemoveHandler(UIElement.RightTappedEvent, rightTapped);
         item.AddHandler(UIElement.RightTappedEvent, rightTapped, true);
 
-        label.CanDrag = true;
-        label.DragStarting -= DeviceNavigationDragStarting;
-        label.DragStarting += DeviceNavigationDragStarting;
+        // Also listen on the row itself: in compact mode the children live in
+        // a flyout, outside the group's visual tree.
+        PointerEventHandler pressed = DeviceNavigationPointerPressed;
+        item.RemoveHandler(UIElement.PointerPressedEvent, pressed);
+        item.AddHandler(UIElement.PointerPressedEvent, pressed, true);
+        PointerEventHandler moved = DeviceNavigationPointerMoved;
+        item.RemoveHandler(UIElement.PointerMovedEvent, moved);
+        item.AddHandler(UIElement.PointerMovedEvent, moved, true);
+        PointerEventHandler released = DeviceNavigationPointerReleased;
+        item.RemoveHandler(UIElement.PointerReleasedEvent, released);
+        item.AddHandler(UIElement.PointerReleasedEvent, released, true);
+        PointerEventHandler canceled = DeviceNavigationPointerCanceled;
+        item.RemoveHandler(UIElement.PointerCanceledEvent, canceled);
+        item.AddHandler(UIElement.PointerCanceledEvent, canceled, true);
+        item.RemoveHandler(UIElement.PointerCaptureLostEvent, canceled);
+        item.AddHandler(UIElement.PointerCaptureLostEvent, canceled, true);
+        TappedEventHandler tapped = DeviceNavigationTapped;
+        item.RemoveHandler(UIElement.TappedEvent, tapped);
+        item.AddHandler(UIElement.TappedEvent, tapped, true);
     }
 
     private static NavigationViewItem? FindDeviceNavigationAncestor(DependencyObject? element)
@@ -189,19 +207,6 @@ public sealed partial class MainWindow
         }
 
         return null;
-    }
-
-    private void DeviceNavigationDragStarting(UIElement sender, DragStartingEventArgs args)
-    {
-        if (FindDeviceNavigationAncestor(sender) is { Tag: ConnectedDeviceRowViewModel row })
-        {
-            _draggingDeviceSource = row.Source;
-            args.Data.RequestedOperation = DataPackageOperation.Move;
-            return;
-        }
-
-        _draggingDeviceSource = null;
-        args.Cancel = true;
     }
 
     private void DeviceNavigationRightTapped(object sender, RightTappedRoutedEventArgs args)
@@ -217,33 +222,153 @@ public sealed partial class MainWindow
         });
     }
 
-    private void DeviceNavigationDropCompleted(UIElement sender, DropCompletedEventArgs args) =>
-        _draggingDeviceSource = null;
-
-    private void DeviceNavigationDragOver(object sender, DragEventArgs args)
+    private void DeviceNavigationTapped(object sender, TappedRoutedEventArgs args)
     {
-        if (_draggingDeviceSource is null) return;
-        args.AcceptedOperation = DataPackageOperation.Move;
-        if (args.DragUIOverride is { } preview)
-        {
-            preview.IsCaptionVisible = false;
-        }
+        // A drag ends with a release that can also raise Tapped; the reorder
+        // path owns that gesture and must not switch devices.
+        if (_suppressDeviceNavigationInvoke || _syncingDeviceNavigation) return;
+        var item = FindDeviceNavigationAncestor(args.OriginalSource as DependencyObject);
+        if (item is null || !DevicesNavigationItem.MenuItems.Contains(item) ||
+            item.Tag is not ConnectedDeviceRowViewModel row) return;
         args.Handled = true;
+        if (!ReferenceEquals(RootNavigationView.SelectedItem, item))
+            RootNavigationView.SelectedItem = item;
+        _ = SelectDeviceNavigationAsync(row.Source);
     }
 
-    private void DeviceNavigationDrop(object sender, DragEventArgs args)
+    private void InitializeDeviceNavigationPointerDrag()
     {
-        if (sender is not NavigationViewItem item ||
-            item.Tag is not ConnectedDeviceRowViewModel target ||
-            _draggingDeviceSource is not { } source)
+        if (_deviceNavigationPointerDragInitialized) return;
+        _deviceNavigationPointerDragInitialized = true;
+        // The group is the closest common ancestor of every device row. Listen
+        // there so a move that crosses into another row still reaches us, then
+        // capture on the group for the rest of the gesture.
+        DevicesNavigationItem.AddHandler(UIElement.PointerPressedEvent,
+            new PointerEventHandler(DeviceNavigationPointerPressed), true);
+        DevicesNavigationItem.AddHandler(UIElement.PointerMovedEvent,
+            new PointerEventHandler(DeviceNavigationPointerMoved), true);
+        DevicesNavigationItem.AddHandler(UIElement.PointerReleasedEvent,
+            new PointerEventHandler(DeviceNavigationPointerReleased), true);
+        DevicesNavigationItem.AddHandler(UIElement.PointerCanceledEvent,
+            new PointerEventHandler(DeviceNavigationPointerCanceled), true);
+        DevicesNavigationItem.AddHandler(UIElement.PointerCaptureLostEvent,
+            new PointerEventHandler(DeviceNavigationPointerCanceled), true);
+    }
+
+    private void DeviceNavigationPointerPressed(object sender, PointerRoutedEventArgs args)
+    {
+        var item = FindDeviceNavigationAncestor(args.OriginalSource as DependencyObject);
+        if (item is null || !DevicesNavigationItem.MenuItems.Contains(item) ||
+            item.Tag is not ConnectedDeviceRowViewModel row) return;
+        var point = args.GetCurrentPoint(RootNavigationView);
+        if (point.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Mouse
+                ? !point.Properties.IsLeftButtonPressed
+                : !point.IsInContact) return;
+
+        _deviceDragItem = item;
+        _deviceDragSource = row.Source;
+        _deviceDragOrigin = point.Position;
+        _deviceDragPointerId = point.PointerId;
+        _deviceDragStarted = false;
+    }
+
+    private void DeviceNavigationPointerMoved(object sender, PointerRoutedEventArgs args)
+    {
+        if (_deviceDragItem is null) return;
+        var point = args.GetCurrentPoint(RootNavigationView);
+        if (point.PointerId != _deviceDragPointerId)
         {
             return;
         }
+        if (point.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Mouse
+                ? !point.Properties.IsLeftButtonPressed
+                : !point.IsInContact)
+        {
+            ResetDeviceNavigationDrag(releaseCapture: true);
+            return;
+        }
 
-        var after = args.GetPosition(item).Y > item.ActualHeight / 2;
-        ReorderDeviceNavigation(source, target.Source, after);
-        _draggingDeviceSource = null;
+        if (!_deviceDragStarted)
+        {
+            var dx = point.Position.X - _deviceDragOrigin.X;
+            var dy = point.Position.Y - _deviceDragOrigin.Y;
+            // A click must still select the device; only a real move starts
+            // the reorder.
+            if (dx * dx + dy * dy < 36) return;
+            _deviceDragStarted = true;
+            _deviceDragItem.Opacity = 0.55;
+            if (!DevicesNavigationItem.CapturePointer(args.Pointer))
+            {
+                _deviceDragItem.CapturePointer(args.Pointer);
+            }
+        }
+
         args.Handled = true;
+    }
+
+    private void DeviceNavigationPointerReleased(object sender, PointerRoutedEventArgs args)
+    {
+        if (_deviceDragItem is null) return;
+        var point = args.GetCurrentPoint(RootNavigationView);
+        if (point.PointerId != _deviceDragPointerId) return;
+
+        var started = _deviceDragStarted;
+        var source = _deviceDragSource;
+        var target = started ? FindDeviceNavigationDropTarget(point.Position) : null;
+        var after = target is not null && IsBelowDeviceNavigationMidpoint(target, point.Position);
+        ResetDeviceNavigationDrag(releaseCapture: started);
+        if (!started) return;
+
+        args.Handled = true;
+        _suppressDeviceNavigationInvoke = true;
+        _dispatcherQueue.TryEnqueue(() => _suppressDeviceNavigationInvoke = false);
+        if (source is not null && target?.Tag is ConnectedDeviceRowViewModel targetRow)
+        {
+            ReorderDeviceNavigation(source, targetRow.Source, after);
+        }
+    }
+
+    private void DeviceNavigationPointerCanceled(object sender, PointerRoutedEventArgs args)
+    {
+        if (_deviceDragItem is null) return;
+        ResetDeviceNavigationDrag(releaseCapture: false);
+    }
+
+    private NavigationViewItem? FindDeviceNavigationDropTarget(Point position)
+    {
+        foreach (var item in DevicesNavigationItem.MenuItems.OfType<NavigationViewItem>())
+        {
+            if (item.Tag is not ConnectedDeviceRowViewModel) continue;
+            var origin = item.TransformToVisual(RootNavigationView).TransformPoint(new Point(0, 0));
+            if (position.X >= origin.X && position.X <= origin.X + item.ActualWidth &&
+                position.Y >= origin.Y && position.Y <= origin.Y + item.ActualHeight)
+            {
+                return item;
+            }
+        }
+
+        return null;
+    }
+
+    private bool IsBelowDeviceNavigationMidpoint(NavigationViewItem item, Point position)
+    {
+        var origin = item.TransformToVisual(RootNavigationView).TransformPoint(new Point(0, 0));
+        return position.Y > origin.Y + item.ActualHeight / 2;
+    }
+
+    private void ResetDeviceNavigationDrag(bool releaseCapture)
+    {
+        var item = _deviceDragItem;
+        if (item is not null) item.Opacity = 1;
+        _deviceDragItem = null;
+        _deviceDragSource = null;
+        _deviceDragPointerId = 0;
+        _deviceDragStarted = false;
+        if (releaseCapture)
+        {
+            DevicesNavigationItem.ReleasePointerCaptures();
+            item?.ReleasePointerCaptures();
+        }
     }
 
     private void MoveDeviceNavigationStep(object? source, int delta)

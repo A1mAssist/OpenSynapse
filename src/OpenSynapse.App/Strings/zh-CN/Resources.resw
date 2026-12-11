@@ -901,6 +901,7 @@
   <data name="DiagnosticProtocolAvailable" xml:space="preserve"><value>已读取</value></data>
   <data name="DiagnosticProtocolUnavailable" xml:space="preserve"><value>未读取</value></data>
   <data name="DiagnosticProtocolFailedStatus" xml:space="preserve"><value>读取失败</value></data>
+  <data name="DiagnosticProtocolSuspended" xml:space="preserve"><value>已暂停（屏幕关闭）</value></data>
   <data name="DiagnosticProtocolEnabled" xml:space="preserve"><value>开启</value></data>
   <data name="RazerHidFailedReadsDetail" xml:space="preserve"><value>失败的读取项：{0}</value></data>
   <data name="DiagnosticProtocolDisabled" xml:space="preserve"><value>关闭</value></data>
@@ -4696,6 +4697,16 @@
   <data name="A11yDeletePathPoint.Content" xml:space="preserve"><value>×</value></data>
   <data name="LiteModeTitle.Text" xml:space="preserve"><value>Lite 模式（仅外设控制）</value></data>
   <data name="LiteModeDescription.Text" xml:space="preserve"><value>隐藏笔记本控制、性能面板和高级设置；切换后需要重启。</value></data>
+  <data name="KeyboardGamepadTitle.Text" xml:space="preserve"><value>禁用键盘模拟手柄</value></data>
+  <data name="KeyboardGamepadDescription.Text" xml:space="preserve"><value>雷蛇模拟键盘会向 Windows 暴露一个手柄设备，部分老游戏会把它识别成手柄。开启后会禁用该设备，键盘输入不受影响。</value></data>
+  <data name="KeyboardGamepadEnabled" xml:space="preserve"><value>模拟手柄已启用</value></data>
+  <data name="KeyboardGamepadDisabled" xml:space="preserve"><value>模拟手柄已禁用</value></data>
+  <data name="KeyboardGamepadApplying" xml:space="preserve"><value>正在应用…</value></data>
+  <data name="KeyboardGamepadChecking" xml:space="preserve"><value>正在读取设备状态…</value></data>
+  <data name="KeyboardGamepadNotFound" xml:space="preserve"><value>未检测到支持模拟手柄的雷蛇键盘。</value></data>
+  <data name="KeyboardGamepadServiceUnavailable" xml:space="preserve"><value>需要安装并运行 OpenSynapse 服务后才能修改此设置。</value></data>
+  <data name="KeyboardGamepadFailed" xml:space="preserve"><value>Windows 拒绝修改该设备，请确认 OpenSynapse 服务正在运行。</value></data>
+  <data name="KeyboardGamepadError" xml:space="preserve"><value>操作失败：{0}</value></data>
   <data name="LiteModeToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Lite 模式</value></data>
   <data name="LiteModeRestartTitle.Text" xml:space="preserve"><value>切换 Lite 模式</value></data>
   <data name="LiteModeRestartPrompt.Text" xml:space="preserve"><value>切换 Lite 模式需要重启 OpenSynapse。&#10;未保存的宏编辑会丢失。</value></data>

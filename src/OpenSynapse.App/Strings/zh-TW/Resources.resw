@@ -901,6 +901,7 @@
   <data name="DiagnosticProtocolAvailable" xml:space="preserve"><value>已讀取</value></data>
   <data name="DiagnosticProtocolUnavailable" xml:space="preserve"><value>未讀取</value></data>
   <data name="DiagnosticProtocolFailedStatus" xml:space="preserve"><value>讀取失敗</value></data>
+  <data name="DiagnosticProtocolSuspended" xml:space="preserve"><value>已暫停（螢幕關閉）</value></data>
   <data name="DiagnosticProtocolEnabled" xml:space="preserve"><value>開啟</value></data>
   <data name="RazerHidFailedReadsDetail" xml:space="preserve"><value>失敗的讀取項：{0}</value></data>
   <data name="DiagnosticProtocolDisabled" xml:space="preserve"><value>關閉</value></data>
@@ -4674,6 +4675,16 @@
   <data name="A11yDeletePathPoint.Content" xml:space="preserve"><value>×</value></data>
   <data name="LiteModeTitle.Text" xml:space="preserve"><value>Lite 模式（僅外設控制）</value></data>
   <data name="LiteModeDescription.Text" xml:space="preserve"><value>隱藏筆記本控制、效能面板和高階設定；切換後需要重啟。</value></data>
+  <data name="KeyboardGamepadTitle.Text" xml:space="preserve"><value>停用鍵盤模擬手把</value></data>
+  <data name="KeyboardGamepadDescription.Text" xml:space="preserve"><value>Razer 模擬鍵盤會向 Windows 暴露一個手把裝置，部分舊遊戲會把它辨識成手把。開啟後會停用該裝置，鍵盤輸入不受影響。</value></data>
+  <data name="KeyboardGamepadEnabled" xml:space="preserve"><value>模擬手把已啟用</value></data>
+  <data name="KeyboardGamepadDisabled" xml:space="preserve"><value>模擬手把已停用</value></data>
+  <data name="KeyboardGamepadApplying" xml:space="preserve"><value>正在套用…</value></data>
+  <data name="KeyboardGamepadChecking" xml:space="preserve"><value>正在讀取裝置狀態…</value></data>
+  <data name="KeyboardGamepadNotFound" xml:space="preserve"><value>未偵測到支援模擬手把的 Razer 鍵盤。</value></data>
+  <data name="KeyboardGamepadServiceUnavailable" xml:space="preserve"><value>需要安裝並執行 OpenSynapse 服務後才能修改此設定。</value></data>
+  <data name="KeyboardGamepadFailed" xml:space="preserve"><value>Windows 拒絕修改該裝置，請確認 OpenSynapse 服務正在執行。</value></data>
+  <data name="KeyboardGamepadError" xml:space="preserve"><value>操作失敗：{0}</value></data>
   <data name="LiteModeToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Lite 模式</value></data>
   <data name="LiteModeRestartTitle.Text" xml:space="preserve"><value>切換 Lite 模式</value></data>
   <data name="LiteModeRestartPrompt.Text" xml:space="preserve"><value>切換 Lite 模式需要重啟 OpenSynapse。

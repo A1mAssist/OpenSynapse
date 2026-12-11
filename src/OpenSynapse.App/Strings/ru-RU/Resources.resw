@@ -721,6 +721,9 @@
   <data name="DiagnosticProtocolFailedStatus" xml:space="preserve">
     <value>Чтение не удалось</value>
   </data>
+  <data name="DiagnosticProtocolSuspended" xml:space="preserve">
+    <value>Приостановлено (экран выключен)</value>
+  </data>
   <data name="DiagnosticProtocolEnabled" xml:space="preserve">
     <value>Вкл.</value>
   </data>

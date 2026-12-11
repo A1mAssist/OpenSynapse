@@ -40,10 +40,30 @@ public static class NativeMouseButtonCatalog
         var action = ActionOf(stored.Id) ?? throw new InvalidOperationException(
             $"Macro '{stored.Id}' is not a native mouse button.");
         var fresh = action.CreateMacro();
-        fresh.Trigger = stored.Trigger;
-        fresh.AdditionalTriggers = stored.AdditionalTriggers;
+        // Native buttons before 1.7.8-beta3 were saved as a Press pair
+        // (down + up). The current sequence holds the button down, so every
+        // saved trigger has to follow the trigger-up release.
+        fresh.Trigger = AsHold(stored.Trigger);
+        fresh.AdditionalTriggers = (stored.AdditionalTriggers ?? [])
+            .Where(trigger => trigger is not null)
+            .Select(trigger => AsHold(trigger)!)
+            .ToList();
         fresh.SoftwareBinding = stored.SoftwareBinding;
         return fresh;
+    }
+
+    private static MacroTrigger? AsHold(MacroTrigger? trigger)
+    {
+        if (trigger is null)
+        {
+            return null;
+        }
+
+        var hold = trigger.Clone();
+        hold.Mode = MacroTriggerMode.Hold;
+        hold.PlaybackMode = null;
+        hold.RepeatCount = null;
+        return hold;
     }
 
     public static IReadOnlyList<MacroDefinition> Bindings(IEnumerable<MacroDefinition> stored) =>
@@ -59,19 +79,20 @@ public sealed record NativeMouseButtonAction(int Button)
         Id = MacroId,
         Name = FormattableString.Invariant($"Mouse button {Button}"),
         Enabled = true,
+        DefaultTriggerMode = MacroTriggerMode.Hold,
         PlaybackMode = MacroPlaybackMode.Once,
         RepeatCount = 1,
-        Steps = [Step(isDown: true), Step(isDown: false)],
+        Steps = [Step()],
     };
 
-    private MacroStep Step(bool isDown) => new()
+    private MacroStep Step() => new()
     {
         Kind = MacroStepKind.Input,
-        IsDown = isDown,
-        // Both halves are spelled out; an auto release would close the press
-        // before the injected press reaches the target window.
+        IsDown = true,
+        // The runtime releases this press when the bound key is released, so
+        // a mapped mouse button can drag instead of only clicking.
         AutoRelease = false,
-        DelayMilliseconds = isDown ? 0 : 10,
+        DelayMilliseconds = 0,
         Input = new MacroInput
         {
             Kind = MacroInputKind.MouseButton,

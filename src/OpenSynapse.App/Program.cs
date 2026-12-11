@@ -89,6 +89,12 @@ public static class Program
             return;
         }
 
+        if (RazerKeyboardGamepadDevice.TryRunElevatedCommand(args) is int keyboardGamepadExitCode)
+        {
+            Environment.Exit(keyboardGamepadExitCode);
+            return;
+        }
+
         VelopackApp.Build()
             .SetAutoApplyOnStartup(false)
             .OnAfterInstallFastCallback(_ =>

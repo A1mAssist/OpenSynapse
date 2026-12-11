@@ -173,7 +173,19 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
                 tryHandleInput: onInput,
                 heldOutputsChanged: keys => recovery.UpdateSyntheticKeys(keys.Select(RazerKeypadMappingSession.ToRecoveryKey).ToArray()),
                 nativeAction: nativeAction);
-            host = new RazerFilterInputHost(endpoint, keyboardHooks, input => Dispatch(runtime, input), mouseHooks: MouseHooks);
+            var loggedHorizontalDirections = new HashSet<byte>();
+            host = new RazerFilterInputHost(endpoint, keyboardHooks, input =>
+            {
+                var button = ResolveInputButton(productId, input);
+                if (input.Kind == BladeMappingInputKind.MouseWheel && input.Extended &&
+                    button is 0x34 or 0x35 && loggedHorizontalDirections.Add(button))
+                {
+                    var assignment = assignments.GetValueOrDefault((button, (byte)0));
+                    log?.Invoke($"horizontal wheel received: direction={(button == 0x34 ? "left" : "right")}, delta={input.Code}, " +
+                        $"action=0x{assignment?.FunctionId ?? 0:X2}, data={Convert.ToHexString(assignment?.Data.ToArray() ?? [])}");
+                }
+                Dispatch(runtime, input);
+            }, mouseHooks: MouseHooks);
             if (recovery.Completion.IsCompleted) throw new IOException("Mouse recovery host stopped before input hooks were enabled.");
             await host.StartAsync(cancellationToken).ConfigureAwait(false);
             session = new RazerMouseHostMappingSession(featurePath, productId, profileMappings, assignments, host, runtime, sink, recovery, privateInputCompletion, log);

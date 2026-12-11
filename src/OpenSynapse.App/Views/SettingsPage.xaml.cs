@@ -89,6 +89,7 @@ public sealed partial class SettingsPage : UserControl
         _behaviorUiReady = true;
         InitializeTaskbarBatteryUi();
         InitializeTaskbarAppearanceUi();
+        _ = RefreshKeyboardGamepadUiAsync();
     }
 
     internal void InitializeUpdateUi()

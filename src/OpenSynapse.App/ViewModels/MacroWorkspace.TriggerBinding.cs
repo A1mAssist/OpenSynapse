@@ -323,19 +323,25 @@ public sealed partial class MacroWorkspace
         var previousAdditional = CloneTriggers(stored.AdditionalTriggers);
         var previousBinding = stored.SoftwareBinding?.Clone();
         var trigger = stored.FindTrigger(input, MacroModifierKeys.None, hyperShiftLayer);
+        // A native mouse button is a press-and-hold primitive; a shortcut or
+        // profile switch runs once on press.
+        var triggerMode = NativeMouseButtonCatalog.ActionOf(prototype.Id) is null
+            ? MacroTriggerMode.Press
+            : MacroTriggerMode.Hold;
         if (trigger is null)
         {
             trigger = new MacroTrigger
             {
                 Input = input.Clone(),
-                Mode = MacroTriggerMode.Press,
+                Mode = triggerMode,
                 HyperShiftLayer = hyperShiftLayer,
             };
             stored.AdditionalTriggers.Add(trigger);
         }
 
-        trigger.Mode = MacroTriggerMode.Press;
+        trigger.Mode = triggerMode;
         trigger.SoftwareBinding = softwareBinding?.Clone();
+        stored.DefaultTriggerMode = triggerMode;
         stored.PlaybackMode = MacroPlaybackMode.Once;
         stored.RepeatCount = 1;
         if (added)

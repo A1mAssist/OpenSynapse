@@ -687,6 +687,7 @@
   <data name="DiagnosticProtocolAvailable" xml:space="preserve"><value>읽음</value></data>
   <data name="DiagnosticProtocolUnavailable" xml:space="preserve"><value>읽지 않음</value></data>
   <data name="DiagnosticProtocolFailedStatus" xml:space="preserve"><value>읽기 실패</value></data>
+  <data name="DiagnosticProtocolSuspended" xml:space="preserve"><value>일시 중지됨 (화면 꺼짐)</value></data>
   <data name="DiagnosticProtocolEnabled" xml:space="preserve"><value>켜짐</value></data>
   <data name="RazerHidFailedReadsDetail" xml:space="preserve"><value>읽기 실패: {0}</value></data>
   <data name="DiagnosticProtocolDisabled" xml:space="preserve"><value>꺼짐</value></data>

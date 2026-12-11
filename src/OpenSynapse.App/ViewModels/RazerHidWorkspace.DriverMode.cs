@@ -71,7 +71,8 @@ public sealed partial class RazerHidWorkspace
 
     private void ValidateMouseHostMapping(ushort productId)
     {
-        if (RazerMousePrivateKeyRuntime.OwnsItsOwnMode(productId)) return;
+        if (RazerMousePrivateKeyRuntime.OwnsItsOwnMode(productId) ||
+            _privateKeyRuntime.IsNormalModeRestoreRequested(productId)) return;
         var connections = CurrentConnections.Where(connection => connection.Definition.ProductId == productId).ToArray();
         var required = _getActiveProfile().Macros.Concat(_getActiveProfile().SystemMacros).Any(macro => macro.Enabled &&
             macro.AllTriggers.Any(trigger => connections.Any(connection => RequiresMouseHostMapping(trigger.Input, connection))));

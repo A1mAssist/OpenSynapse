@@ -687,6 +687,7 @@
   <data name="DiagnosticProtocolAvailable" xml:space="preserve"><value>読み取り</value></data>
   <data name="DiagnosticProtocolUnavailable" xml:space="preserve"><value>未読み取り</value></data>
   <data name="DiagnosticProtocolFailedStatus" xml:space="preserve"><value>読み取りに失敗</value></data>
+  <data name="DiagnosticProtocolSuspended" xml:space="preserve"><value>一時停止（画面オフ）</value></data>
   <data name="DiagnosticProtocolEnabled" xml:space="preserve"><value>オン</value></data>
   <data name="RazerHidFailedReadsDetail" xml:space="preserve"><value>読み取り失敗: {0}</value></data>
   <data name="DiagnosticProtocolDisabled" xml:space="preserve"><value>オフ</value></data>

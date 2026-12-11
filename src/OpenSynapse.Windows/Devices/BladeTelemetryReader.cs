@@ -28,7 +28,8 @@ internal sealed partial class BladeTelemetryReader
 
     public async ValueTask<BladeTelemetryReadResult> ReadAsync(
         ResolvedRazerDevice blade,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool readLighting = true)
     {
         ResetValidation();
         byte? bladeBrightness = null;
@@ -65,12 +66,14 @@ internal sealed partial class BladeTelemetryReader
         // Capabilities absent from this model's manifest are not attempted, so a
         // Blade family that never owned a report never logs a phantom error.
         var owns = blade.Owns;
+        var lightingSuspended = !readLighting &&
+            (owns(CapabilityIds.KeyboardBrightnessGet) || owns(CapabilityIds.KeyboardEffectGet));
         var canWriteAutoSleep = owns(CapabilityIds.AutoSleepSet) && blade.AllowsControlWrites;
         var canWriteTimeToDim = owns(CapabilityIds.TimeToDimSet) && blade.AllowsControlWrites;
         var canWriteIndicatorLed = owns(CapabilityIds.IndicatorLedSet) && blade.AllowsControlWrites;
         var canWriteGpuCardDetection = owns(CapabilityIds.GpuCardDetectionSet) && blade.AllowsControlWrites;
         var bladeThermalReadSucceeded = false;
-        if (owns(CapabilityIds.KeyboardBrightnessGet))
+        if (readLighting && owns(CapabilityIds.KeyboardBrightnessGet))
         {
             try
             {
@@ -81,11 +84,15 @@ internal sealed partial class BladeTelemetryReader
             }
             catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
             {
+                if (IsUnsupportedBrightness(exception))
+                {
+                    _unsupportedBrightnessDevicePath = blade.Descriptor.Id;
+                }
                 errors.Add($"Keyboard brightness: {exception.Message}");
             }
         }
 
-        if (owns(CapabilityIds.KeyboardEffectGet))
+        if (readLighting && owns(CapabilityIds.KeyboardEffectGet))
         {
             try
             {
@@ -470,7 +477,8 @@ internal sealed partial class BladeTelemetryReader
             canWriteGpuCardDetection,
             errors,
             bladeFanRange,
-            _client.IsContended(blade.Descriptor.Id));
+            _client.IsContended(blade.Descriptor.Id),
+            lightingSuspended);
     }
 
     public void ResetValidation() => _validation.Reset();

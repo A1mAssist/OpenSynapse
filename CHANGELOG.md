@@ -6,6 +6,28 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ## [Unreleased]
 
+## [1.7.8-beta4] - 2026-12-11
+
+### Fixed
+
+- **Device switching**: clicking a device in the sidebar now always opens that device; the group fallback no longer snaps the selection back to the first device, and the device name remains clickable.
+- **Tray menu**: clicking the tray icon while its window is not initialized no longer crashes the app.
+
+## [1.7.8-beta3] - 2026-12-10
+
+### Added
+
+- **Disable keyboard virtual controller**: a new Settings switch turns off the HID game-controller device that Razer analog keyboards expose to Windows. Older games no longer mistake the keyboard for a gamepad, and keyboard input is unaffected; turning it off restores the device.
+
+### Fixed
+
+- **Traditional Chinese button labels**: a button whose resource only defines a `Text` key no longer renders as `OpenSynapse.App.ViewModels.MainViewModel`; the PawnIO download button reads 下載 PawnIO again.
+- **Mouse button mapping**: a key mapped to the left mouse button now stays pressed while the key is held, so dragging works; previously it injected a single click. Existing mappings migrate automatically when loaded.
+- **Device order**: right-clicking a device reliably opens the Move up / Move down menu; the whole row can be dragged to reorder, a click still selects the device, and the drag starts only after the pointer moves past a small threshold.
+- **Automatic profile switching**: a sleeping or otherwise not-ready wireless device no longer turns an automatic switch into a "profile not fully applied" notification; the rule stays pending and applies when the device reconnects.
+- **Accessory mapping**: accessory devices such as the Laptop Stand Chroma no longer expose or probe button mapping.
+- **Blade lid close**: closing the lid no longer makes the keyboard lighting rows look like failed reads; the device stays fully available, the hardware query banner stays clear, and the lights still turn off as designed.
+
 ## [1.7.8-beta2] - 2026-12-10
 
 ### Added and improved

@@ -6,14 +6,28 @@ internal sealed class DeviceQueryStatus
     private IReadOnlyList<string> _fullTelemetryErrors = [];
     private IReadOnlyList<string> _liveTelemetryErrors = [];
     private long _lastFullReadMilliseconds;
+    private bool _lightingSuspended;
 
     internal int FailureCount =>
         (string.IsNullOrWhiteSpace(DiscoveryError) ? 0 : 1) +
-        _fullTelemetryErrors.Concat(_liveTelemetryErrors).Distinct(StringComparer.Ordinal).Count();
+        CountedErrors.Count();
 
     internal bool ShouldRetryFullRead(long nowMilliseconds) =>
-        (_fullTelemetryErrors.Count > 0 || _liveTelemetryErrors.Count > 0) &&
+        CountedErrors.Any() &&
         nowMilliseconds - _lastFullReadMilliseconds >= 10_000;
+
+    private IEnumerable<string> CountedErrors =>
+        _fullTelemetryErrors.Concat(_liveTelemetryErrors)
+            .Where(error => !_lightingSuspended || !IsLightingError(error))
+            .Distinct(StringComparer.Ordinal);
+
+    internal void SetLightingSuspended(bool suspended) => _lightingSuspended = suspended;
+
+    internal void ClearLightingErrors()
+    {
+        _fullTelemetryErrors = _fullTelemetryErrors.Where(error => !IsLightingError(error)).ToArray();
+        _liveTelemetryErrors = _liveTelemetryErrors.Where(error => !IsLightingError(error)).ToArray();
+    }
 
     internal void DiscoveryCompleted(string? error) => DiscoveryError = error;
 
@@ -32,4 +46,8 @@ internal sealed class DeviceQueryStatus
             _liveTelemetryErrors = errors.ToArray();
         }
     }
+
+    private static bool IsLightingError(string error) =>
+        error.StartsWith("Keyboard brightness:", StringComparison.OrdinalIgnoreCase) ||
+        error.StartsWith("Keyboard effect:", StringComparison.OrdinalIgnoreCase);
 }

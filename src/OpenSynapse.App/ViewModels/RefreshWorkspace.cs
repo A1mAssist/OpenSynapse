@@ -290,6 +290,12 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         {
             _telemetry.NotifySamplingStateChanged();
         }
+        _deviceQueryStatus.SetLightingSuspended(!available);
+        if (available)
+        {
+            _deviceQueryStatus.ClearLightingErrors();
+        }
+        UpdateDeviceQueryError();
         Interlocked.Exchange(ref _displayBrightnessRestorePending, 1);
         if (!available && !_liteMode)
         {
@@ -380,7 +386,8 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
                 _deviceQueryStatus.FullReadStarted(Environment.TickCount64);
                 readingTelemetry = true;
                 var telemetry = MergeReadoutTelemetry(
-                    await _deviceTelemetryReader.ReadAsync(PeripheralDescriptors, cancellationToken));
+                    await _deviceTelemetryReader.ReadAsync(
+                        PeripheralDescriptors, cancellationToken, readLighting: IsDisplayAvailable));
                 _lastTelemetry = telemetry;
                 _deviceQueryStatus.TelemetryReadCompleted(telemetry.Errors, fullRead: true);
                 readingTelemetry = false;
@@ -389,7 +396,8 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
             else
             {
                 readingTelemetry = true;
-                var live = await _deviceTelemetryReader.ReadLiveAsync(PeripheralDescriptors, cancellationToken);
+                var live = await _deviceTelemetryReader.ReadLiveAsync(
+                    PeripheralDescriptors, cancellationToken, readLighting: IsDisplayAvailable);
                 _deviceQueryStatus.TelemetryReadCompleted(live.Errors, fullRead: false);
                 readingTelemetry = false;
                 _blade.ApplyLiveTelemetry(live);
@@ -489,7 +497,8 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
             _deviceQueryStatus.FullReadStarted(Environment.TickCount64);
             readingTelemetry = true;
             var telemetry = MergeReadoutTelemetry(
-                await _deviceTelemetryReader.ReadAsync(PeripheralDescriptors, cancellationToken));
+                await _deviceTelemetryReader.ReadAsync(
+                    PeripheralDescriptors, cancellationToken, readLighting: IsDisplayAvailable));
             _lastTelemetry = telemetry;
             _deviceQueryStatus.TelemetryReadCompleted(telemetry.Errors, fullRead: true);
             readingTelemetry = false;
@@ -618,7 +627,8 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
             {
                 _deviceQueryStatus.FullReadStarted(Environment.TickCount64);
                 readingTelemetry = true;
-                telemetry = await _deviceTelemetryReader.ReadAsync(PeripheralDescriptors, cancellationToken);
+                telemetry = await _deviceTelemetryReader.ReadAsync(
+                    PeripheralDescriptors, cancellationToken, readLighting: IsDisplayAvailable);
                 _lastTelemetry = telemetry;
                 _deviceQueryStatus.TelemetryReadCompleted(telemetry.Errors, fullRead: true);
                 readingTelemetry = false;
@@ -750,6 +760,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
     {
         _bladeHidContended = telemetry.BladeHidContended;
         var merged = RazerDeviceTelemetryMerge.KeepLastBladeValues(telemetry, _lastTelemetry);
+        merged = RazerDeviceTelemetryMerge.KeepSuspendedBladeLighting(merged, _lastTelemetry);
         merged = RazerDeviceTelemetryMerge.KeepLastViperValues(merged, _lastTelemetry);
         return telemetry.BladeHidContended
             ? RazerDeviceTelemetryMerge.RecalculateCapabilitySummaries(

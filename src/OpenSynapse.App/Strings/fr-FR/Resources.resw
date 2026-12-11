@@ -687,6 +687,7 @@
   <data name="DiagnosticProtocolAvailable" xml:space="preserve"><value>Lire</value></data>
   <data name="DiagnosticProtocolUnavailable" xml:space="preserve"><value>Non lu</value></data>
   <data name="DiagnosticProtocolFailedStatus" xml:space="preserve"><value>Échec de la lecture</value></data>
+  <data name="DiagnosticProtocolSuspended" xml:space="preserve"><value>En pause (écran éteint)</value></data>
   <data name="DiagnosticProtocolEnabled" xml:space="preserve"><value>Activé</value></data>
   <data name="RazerHidFailedReadsDetail" xml:space="preserve"><value>Lectures échouées : {0}</value></data>
   <data name="DiagnosticProtocolDisabled" xml:space="preserve"><value>Désactivé</value></data>
