@@ -245,8 +245,12 @@ public sealed partial class RazerHidDeviceViewModel
             capability,
             () => IsScrollWheelModeBusy,
             value => IsScrollWheelModeBusy = value,
-            async () =>
+            () => _service.RunExclusiveAsync(Connection, async _ =>
             {
+                byte? tactileProfileId = null;
+                if (HasTactileScrollMode)
+                    tactileProfileId = await _service.ResolveActiveProfileIdAsync(
+                        Connection, allowFallback: false, cancellationToken: cancellationToken);
                 var previousProfile = ReadProfile(settings => (
                     settings.Viper.ScrollMode,
                     settings.Viper.ScrollFreeNotched,
@@ -264,7 +268,7 @@ public sealed partial class RazerHidDeviceViewModel
                     {
                         await _service.SetScrollTactileModeAsync(
                             Connection, RazerScrollTactileMode.Tactile,
-                            await _service.ResolveActiveProfileIdAsync(Connection, cancellationToken),
+                            tactileProfileId!.Value,
                             cancellationToken);
                     }
                     else if (Has(RazerHidBackendCapability.ScrollFreeNotchedModeWrite))
@@ -288,7 +292,7 @@ public sealed partial class RazerHidDeviceViewModel
                     {
                         await _service.SetScrollTactileModeAsync(
                             Connection, (RazerScrollTactileMode)ScrollModeForPreset(choice.Kind),
-                            await _service.ResolveActiveProfileIdAsync(Connection, cancellationToken),
+                            tactileProfileId!.Value,
                             cancellationToken);
                     }
                     else if (Has(RazerHidBackendCapability.ScrollModeWrite))
@@ -328,7 +332,7 @@ public sealed partial class RazerHidDeviceViewModel
                     {
                         ScrollTactileMode = (byte)await _service.GetScrollTactileModeAsync(
                             Connection,
-                            await _service.ResolveActiveProfileIdAsync(Connection, cancellationToken),
+                            tactileProfileId!.Value,
                             cancellationToken);
                     });
                 }
@@ -395,7 +399,7 @@ public sealed partial class RazerHidDeviceViewModel
                     null,
                     cancellationToken);
                 ScrollWheelModeStatusText = AppStrings.Text("RazerHidScrollModeApplied");
-            },
+            }, cancellationToken),
             cancellationToken);
     }
 

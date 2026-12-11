@@ -109,19 +109,24 @@ public sealed partial class RazerHidDeviceService
         }
 
         byte? reportMode = null;
+        result.Remove(RazerHidBackendCapability.AnalogJoystickWrite);
         var request = RazerAnalogJoystickProtocol.CreateGetReportModeRequest(MiddlewareTransactionId);
         if (await ProbeMiddlewareAsync(definition.ProductId, devicePath, definition.DeviceWait,
                 "keyboard.analogJoystickMode", request, response =>
                 {
                     reportMode = RazerAnalogJoystickProtocol.ParseReportMode(response);
                     return true;
-                }, cancellationToken).ConfigureAwait(false))
+                }, cancellationToken, cacheSuccess: false).ConfigureAwait(false))
         {
             result.Add(RazerHidBackendCapability.AnalogJoystickRead);
             if (reportMode is 0 or 1)
             {
                 result.Add(RazerHidBackendCapability.AnalogJoystickWrite);
             }
+        }
+        else
+        {
+            result.Remove(RazerHidBackendCapability.AnalogJoystickRead);
         }
     }
 

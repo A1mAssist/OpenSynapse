@@ -181,6 +181,7 @@ public sealed partial class RazerBleDeviceViewModel
     {
         _confirmedMousePolling = state.PollingHertz is { } polling && PollingRates.Contains(polling) ? polling : null;
         _confirmedMouseDpi = state.Dpi is { } confirmedDpi ? (confirmedDpi.X, confirmedDpi.Y) : null;
+        _confirmedMouseDpiProfileId = state.Dpi is not null ? _service?.DpiProfileId : null;
         _firmware = state.Firmware?.ToVersionString();
         _firmwareInfo?.RefreshCurrentVersion(_firmware);
         _serial = state.SerialNumber;

@@ -227,12 +227,16 @@ public sealed partial class RazerHidDeviceService
                 $"hyperpolling child polling ladder={string.Join(",", linkedDefinition.PollingRates)}");
         }
         // Mapping is discovered at runtime, including on a mouse behind this bridge.
-        var supportsMapping = await ProbeMappingAsync(
-            linkedDefinition, parentPath, cancellationToken).ConfigureAwait(false);
-        var extraCapabilities = supportsMapping
-            ? MappingCapabilities.Where(capability => capability != RazerHidBackendCapability.MappingWrite ||
-                !RazerHidDeviceCatalog.IsMiddlewareMouseReadOnly(productId)).ToHashSet()
-            : new HashSet<RazerHidBackendCapability>();
+        var extraCapabilities = new HashSet<RazerHidBackendCapability>();
+        await ProbeOnboardProfileAsync(
+            linkedDefinition, parentPath, extraCapabilities, cancellationToken).ConfigureAwait(false);
+        if (await ProbeMappingAsync(
+                linkedDefinition, parentPath, extraCapabilities, cancellationToken).ConfigureAwait(false))
+        {
+            extraCapabilities.UnionWith(MappingCapabilities.Where(
+                capability => capability != RazerHidBackendCapability.MappingWrite ||
+                    !RazerHidDeviceCatalog.IsMiddlewareMouseReadOnly(productId)));
+        }
         var dynamicSensitivityProbeSucceeded = await ProbeDynamicSensitivityAsync(
                 linkedDefinition, parentPath, cancellationToken)
             .ConfigureAwait(false);

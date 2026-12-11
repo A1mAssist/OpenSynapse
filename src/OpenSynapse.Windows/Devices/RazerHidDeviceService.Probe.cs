@@ -99,7 +99,9 @@ public sealed partial class RazerHidDeviceService
         var result = new HashSet<RazerHidBackendCapability>();
         var isProbeDefinition =
             definition.SourceCapabilities.Count == 0 && definition.Transactions.Count == 0;
-        if (await ProbeMappingAsync(definition, devicePath, cancellationToken).ConfigureAwait(false))
+        if (!isProbeDefinition)
+            await ProbeOnboardProfileAsync(definition, devicePath, result, cancellationToken).ConfigureAwait(false);
+        if (await ProbeMappingAsync(definition, devicePath, result, cancellationToken).ConfigureAwait(false))
         {
             result.UnionWith(MappingCapabilities);
         }
@@ -123,13 +125,17 @@ public sealed partial class RazerHidDeviceService
                 result.Add(RazerHidBackendCapability.ScrollFreeNotchedModeWrite);
             }
 
-            // Profile 1 is the standard OBM slot; reads and writes resolve the active slot.
-            var tactileMode = RazerScrollWheelProtocol.CreateGetScrollTactileModeRequest(
-                MiddlewareTransactionId, RazerHidMappingProtocol.ProfileId);
+            byte[]? tactileMode = null;
             if (await ProbeMiddlewareAsync(definition.ProductId, devicePath, definition.DeviceWait,
-                    "scroll.tactileMode", tactileMode, response =>
+                    "scroll.tactileMode", async token =>
                 {
-                    _ = RazerScrollWheelProtocol.ParseScrollTactileMode(response, tactileMode);
+                    var profileId = await ResolveProbeProfileIdAsync(
+                        definition, devicePath, result, token).ConfigureAwait(false);
+                    return tactileMode = RazerScrollWheelProtocol.CreateGetScrollTactileModeRequest(
+                        MiddlewareTransactionId, profileId);
+                }, response =>
+                {
+                    _ = RazerScrollWheelProtocol.ParseScrollTactileMode(response, tactileMode!);
                     return true;
                 }, cancellationToken).ConfigureAwait(false))
             {
@@ -152,7 +158,6 @@ public sealed partial class RazerHidDeviceService
 
         }
 
-        await ProbeOnboardProfileAsync(definition, devicePath, result, cancellationToken).ConfigureAwait(false);
         await ProbeWirelessPairingAsync(definition, devicePath, result, cancellationToken).ConfigureAwait(false);
         await ProbeKnobAsync(definition, devicePath, result, cancellationToken).ConfigureAwait(false);
         await ProbeAnalogKeyAsync(definition, devicePath, result, cancellationToken).ConfigureAwait(false);
@@ -168,7 +173,8 @@ public sealed partial class RazerHidDeviceService
     }
 
     private async Task<bool> ProbeMappingAsync(
-        RazerHidDeviceDefinition definition, string devicePath, CancellationToken cancellationToken)
+        RazerHidDeviceDefinition definition, string devicePath,
+        IReadOnlySet<RazerHidBackendCapability> capabilities, CancellationToken cancellationToken)
     {
         // Legacy mouse assignments use rzudd notifications, independently of modern HID/OBM capabilities.
         if (RazerLegacyMouseMappingCatalog.Find(definition.ProductId) is not null) return true;
@@ -195,15 +201,27 @@ public sealed partial class RazerHidDeviceService
         }
 
         // OBM mice can answer assignments even when the button-list GET is silent.
-        var assignment = RazerHidMappingProtocol.GetAssignment(
-            RazerHidMappingProtocol.ProfileId, 0x01, RazerHidMappingProtocol.NormalMode);
         return await ProbeMiddlewareAsync(definition.ProductId, devicePath, definition.DeviceWait,
-            "mapping.assignment", assignment.Report, response =>
+            "mapping.assignment", async token =>
+            {
+                var profileId = await ResolveProbeProfileIdAsync(
+                    definition, devicePath, capabilities, token).ConfigureAwait(false);
+                return RazerHidMappingProtocol.GetAssignment(
+                    profileId, 0x01, RazerHidMappingProtocol.NormalMode).Report;
+            }, response =>
             {
                 _ = RazerHidMappingProtocol.ParseAssignment(response);
                 return true;
             }, cancellationToken).ConfigureAwait(false);
     }
+
+    private Task<byte> ResolveProbeProfileIdAsync(
+        RazerHidDeviceDefinition definition, string devicePath,
+        IEnumerable<RazerHidBackendCapability> capabilities, CancellationToken cancellationToken) =>
+        ResolveActiveProfileIdAsync(new RazerHidDeviceConnection(
+                definition, devicePath, null, RazerHidEndpointState.Resolved, capabilities.ToFrozenSet(),
+                FrozenDictionary<RazerHidLedZone, RazerHidLightingZoneCapabilities>.Empty, null),
+            allowFallback: false, cancellationToken: cancellationToken);
 
     /// <summary>
     /// Sends one middleware GET and caches whether the firmware answered, so device-watch
@@ -218,9 +236,10 @@ public sealed partial class RazerHidDeviceService
         byte[] request,
         Func<byte[], bool> accepts,
         CancellationToken cancellationToken,
-        Action<byte[]?, Exception?>? observed = null) =>
+        Action<byte[]?, Exception?>? observed = null,
+        bool cacheSuccess = true) =>
         ProbeMiddlewareAsync(productId, devicePath, deviceWait, probe,
-            _ => Task.FromResult(request), accepts, cancellationToken, observed);
+            _ => Task.FromResult(request), accepts, cancellationToken, observed, cacheSuccess);
 
     private async Task<bool> ProbeMiddlewareAsync(
         ushort productId,
@@ -230,11 +249,13 @@ public sealed partial class RazerHidDeviceService
         Func<CancellationToken, Task<byte[]>> createRequest,
         Func<byte[], bool> accepts,
         CancellationToken cancellationToken,
-        Action<byte[]?, Exception?>? observed = null)
+        Action<byte[]?, Exception?>? observed = null,
+        bool cacheSuccess = true)
     {
         var now = DateTimeOffset.UtcNow;
         var key = (devicePath.ToUpperInvariant(), productId, probe);
-        if (_middlewareProbeCache.TryGetValue(key, out var expiresAt) && expiresAt > now)
+        // Value-bearing probes must re-read firmware state; a cached capability has no payload.
+        if (cacheSuccess && _middlewareProbeCache.TryGetValue(key, out var expiresAt) && expiresAt > now)
         {
             return true;
         }
@@ -258,7 +279,7 @@ public sealed partial class RazerHidDeviceService
         }
 
         observed?.Invoke(response, error);
-        if (supported)
+        if (supported && cacheSuccess)
         {
             _middlewareProbeCache[key] = now + MiddlewareProbePositiveTtl;
         }

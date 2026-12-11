@@ -34,12 +34,10 @@ public sealed class RazerHidHapticScrollStageRowViewModel(byte id, string name, 
 
 public sealed partial class RazerHidDeviceViewModel
 {
-    // The middleware writes profile 1 by default; the UI never offers a profile picker.
-    private const byte HapticScrollProfileId = 0x01;
-
     private bool _isHapticScrollBusy;
     private byte _selectedHapticScrollStageType = RazerHidHapticScrollStageIds.Standard;
     private HapticScrollProfile? _confirmedHapticScroll;
+    private byte? _confirmedHapticScrollProfileId;
     private bool _hapticCurveEdited;
     private bool _hapticCurvesLinked;
     private bool _loadingHapticCurve;
@@ -108,8 +106,15 @@ public sealed partial class RazerHidDeviceViewModel
         IsHapticScrollBusy = true;
         try
         {
-            var state = await _service.ReadHapticScrollProfileAsync(Connection, HapticScrollProfileId, cancellationToken: cancellationToken);
-            ApplyHapticProfileState(state);
+            var connection = Connection;
+            var snapshot = await _service.RunExclusiveAsync(connection, async token =>
+            {
+                var profileId = await _service.ResolveActiveProfileIdAsync(connection, allowFallback: false, cancellationToken: token);
+                var state = await _service.ReadHapticScrollProfileAsync(connection, profileId, cancellationToken: token);
+                return (ProfileId: profileId, State: state);
+            }, cancellationToken);
+            if (_disposed != 0 || !ReferenceEquals(connection, Connection)) return;
+            ApplyHapticProfileState(snapshot.State, snapshot.ProfileId);
             ErrorText = string.Empty;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -130,19 +135,26 @@ public sealed partial class RazerHidDeviceViewModel
         ApplyHapticScrollDraftAsync(null, cancellationToken);
 
     [NotProfileScoped]
-    private Task ApplyHapticScrollDraftAsync(HapticScrollProfile? captured, CancellationToken cancellationToken) =>
-        RunHapticWriteAsync(
-            async () =>
+    private Task ApplyHapticScrollDraftAsync(HapticScrollProfile? captured, CancellationToken cancellationToken,
+        byte? expectedProfileId = null)
+    {
+        expectedProfileId ??= _confirmedHapticScrollProfileId;
+        return RunHapticWriteAsync(
+            async (operation, token) =>
             {
+                if (expectedProfileId != operation.ProfileId)
+                    throw new InvalidOperationException(AppStrings.Text("HapticCurveReadFirst"));
                 var draft = captured ?? CaptureHapticProfile();
-                var applied = await _service.ApplyHapticScrollProfileAsync(Connection, draft, HapticScrollProfileId,
-                    PersistHapticProfileAsync, cancellationToken);
-                ApplyHapticProfileState(applied);
+                var applied = await _service.ApplyHapticScrollProfileAsync(operation.Connection, draft, operation.ProfileId,
+                    (state, ct) => PersistHapticProfileAsync(operation, state, ct), token);
+                ApplyHapticProfileState(applied, operation.ProfileId);
             }, cancellationToken);
+    }
 
     private HapticScrollProfile CaptureHapticProfile()
     {
-        if (_confirmedHapticScroll is null) throw new InvalidOperationException(AppStrings.Text("HapticCurveReadFirst"));
+        if (_confirmedHapticScroll is null || _confirmedHapticScrollProfileId is not { } profileId)
+            throw new InvalidOperationException(AppStrings.Text("HapticCurveReadFirst"));
         var draft = new HapticScrollProfile
         {
             ActiveStage = (byte)(SelectedHapticScrollStageIndex + 1),
@@ -151,14 +163,15 @@ public sealed partial class RazerHidDeviceViewModel
         };
         if (_hapticCurveEdited && HapticCurveUp is not null && HapticCurveDown is not null)
             draft.Custom = new HapticScrollCurve { Linked = HapticCurvesLinked, Up = HapticCurveUp.Capture(),
-                Down = HapticCurvesLinked ? HapticCurveUp.Capture() : HapticCurveDown.Capture() }.Generate(HapticScrollProfileId);
+                Down = HapticCurvesLinked ? HapticCurveUp.Capture() : HapticCurveDown.Capture() }.Generate(profileId);
         draft.Validate();
         return draft;
     }
 
-    private void ApplyHapticProfileState(HapticScrollProfile state)
+    private void ApplyHapticProfileState(HapticScrollProfile state, byte profileId)
     {
         _confirmedHapticScroll = state.Clone();
+        _confirmedHapticScrollProfileId = profileId;
         var definitions = StageDefinitions();
         HapticScrollStages.Clear();
         foreach (var id in state.StageTypes.Concat(definitions.Select(s => s.Id).Except(state.StageTypes)))
@@ -211,21 +224,60 @@ public sealed partial class RazerHidDeviceViewModel
     }
 
     public Task RestoreSavedHapticCurveAsync(CancellationToken token = default) =>
-        RunHapticWriteAsync(async () =>
+        RunHapticWriteAsync(async (operation, ct) =>
             {
-                if (ReadProfile(s => s.Viper.HapticScroll)?.Clone() is not { } saved) return;
-                ApplyHapticProfileState(await _service.ApplyHapticScrollProfileAsync(Connection, saved, HapticScrollProfileId, cancellationToken: token));
+                var key = ProfileResolver.GetDeviceKey(operation.Connection.ToDescriptor());
+                if (operation.Profile?.Devices.GetValueOrDefault(key)?.Viper.HapticScroll?.Clone() is not { } saved) return;
+                var applied = await _service.ApplyHapticScrollProfileAsync(operation.Connection, saved, operation.ProfileId,
+                    persist: (_, _) =>
+                    {
+                        RequireHapticContext(operation);
+                        return Task.CompletedTask;
+                    }, cancellationToken: ct);
+                ApplyHapticProfileState(applied, operation.ProfileId);
             }, token);
 
-    private async Task RunHapticWriteAsync(Func<Task> action, CancellationToken token)
+    private sealed record HapticScrollOperation(RazerHidDeviceConnection Connection, byte ProfileId,
+        ProfileDefinition? Profile, Func<bool> IsCurrent);
+
+    private static void RequireHapticContext(HapticScrollOperation operation)
+    {
+        if (!operation.IsCurrent())
+            throw new InvalidOperationException(AppStrings.Text("SettingAutoApplyCancelled"));
+    }
+
+    private async Task RunHapticWriteAsync(
+        Func<HapticScrollOperation, CancellationToken, Task> action, CancellationToken token)
     {
         if (!CanApplyHapticScroll) return;
+        var connection = Connection;
+        var profile = _getActiveProfile?.Invoke();
+        var document = _getAutoApplyProfileDocument?.Invoke();
+        var profileName = document?.ActiveProfileName;
+        var powerSource = _powerStateProvider?.Invoke();
+        bool IsCurrent() => _disposed == 0 && ReferenceEquals(connection, Connection) &&
+            ReferenceEquals(profile, _getActiveProfile?.Invoke()) &&
+            ReferenceEquals(document, _getAutoApplyProfileDocument?.Invoke()) &&
+            profileName == document?.ActiveProfileName && powerSource == _powerStateProvider?.Invoke();
         IsHapticScrollBusy = true;
         _operationSucceeded = false;
         _operationStatusOverride = null;
         try
         {
-            await action();
+            // Keep profile replay's lock order through the hardware write, save and rollback.
+            if (_profileOperationGate is not null) await _profileOperationGate.WaitAsync(token);
+            try
+            {
+                await _service.RunExclusiveAsync(connection, async ct =>
+                {
+                    if (!IsCurrent()) throw new InvalidOperationException(AppStrings.Text("SettingAutoApplyCancelled"));
+                    var profileId = await _service.ResolveActiveProfileIdAsync(connection, allowFallback: false, cancellationToken: ct);
+                    var operation = new HapticScrollOperation(connection, profileId, profile, IsCurrent);
+                    RequireHapticContext(operation);
+                    await action(operation, ct);
+                }, token);
+            }
+            finally { _profileOperationGate?.Release(); }
             ErrorText = string.Empty;
             _operationSucceeded = true;
         }
@@ -241,29 +293,32 @@ public sealed partial class RazerHidDeviceViewModel
     internal Func<Task<string?>>? PrepareHapticAutoApply(CancellationToken token)
     {
         if (!CanEditHapticScroll) return null;
+        var profileId = _confirmedHapticScrollProfileId;
         HapticScrollProfile draft;
         try { draft = CaptureHapticProfile(); }
         catch (Exception exception) when (exception is InvalidDataException or InvalidOperationException)
         { return () => Task.FromResult<string?>(exception.Message); }
         if (_confirmedHapticScroll!.ContentEquals(draft)) return null;
-        return CaptureMouseApply(() => CanApplyHapticScroll, () => { }, ct => ApplyHapticScrollDraftAsync(draft, ct), token);
+        return CaptureMouseApply(() => CanApplyHapticScroll, () => { }, ct => ApplyHapticScrollDraftAsync(draft, ct, profileId), token);
     }
 
-    private async Task PersistHapticProfileAsync(HapticScrollProfile state, CancellationToken token)
+    private async Task PersistHapticProfileAsync(HapticScrollOperation operation, HapticScrollProfile state, CancellationToken token)
     {
-        if (_getActiveProfile is null || _saveProfileAsync is null) return;
-        var profile = _getActiveProfile();
-        var key = ProfileResolver.GetDeviceKey(Connection.ToDescriptor());
-        var created = !profile.Devices.ContainsKey(key);
-        var settings = ResolveDeviceProfileSettings()!;
-        var previous = settings.Viper.HapticScroll;
+        RequireHapticContext(operation);
+        if (operation.Profile is not { } profile || _saveProfileAsync is null) return;
+        var key = ProfileResolver.GetDeviceKey(operation.Connection.ToDescriptor());
+        var created = !profile.Devices.TryGetValue(key, out var settings);
+        if (created) profile.Devices[key] = settings = new DeviceProfileSettings();
+        var previous = settings!.Viper.HapticScroll;
         var previousLevel = settings.Viper.HapticScrollLevel;
         settings.Viper.HapticScroll = state.Clone();
         settings.Viper.HapticScroll.Custom ??= previous?.Custom?.Clone();
+        if (settings.Viper.HapticScroll.Custom is { } custom) custom.Metadata[0] = operation.ProfileId;
         settings.Viper.HapticScrollLevel = state.ActiveStage;
         try
         {
             if (!await _saveProfileAsync(token)) throw new IOException(AppStrings.Text("ViperSettingAppliedProfileSaveFailed"));
+            RequireHapticContext(operation);
         }
         catch
         {

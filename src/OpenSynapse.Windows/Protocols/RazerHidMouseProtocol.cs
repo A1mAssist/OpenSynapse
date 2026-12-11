@@ -42,10 +42,6 @@ internal static partial class RazerHidMouseProtocol
     // overrides it per call with 7*stageCount+3.
     internal const byte MiddlewareDpiStageFrameSize = 0x50;
 
-    // 007C's Synapse Ke/taskRunnerSetDPI writes 0..n-1 and checks readback at 1..n.
-    private static bool UsesZeroBasedDpiStageNumbers(RazerHidDeviceDefinition device) =>
-        device.ProductId is 0x007C or 0x007D or ViperProduct184Protocol.ProductId;
-
     internal static RazerHidRequest GetBattery(RazerHidDeviceDefinition device) =>
         RazerHidStandardProtocol.Create(device, "razer_chroma_misc_get_battery_level", 0x02, 0x07, 0x80, []);
 
@@ -128,7 +124,6 @@ internal static partial class RazerHidMouseProtocol
             ?? device.GetFixedArgumentOrNull("razer_chroma_misc_set_dpi_stages", 0)
             ?? RazerHidStandardProtocol.VariableStore;
         var viper = device.ProductId == ViperProduct184Protocol.ProductId;
-        var zeroBasedNumbers = UsesZeroBasedDpiStageNumbers(device);
         var arguments = new byte[3 + (state.Stages.Count * 7)];
         arguments[0] = effectiveStorage;
         arguments[1] = state.ActiveStage;
@@ -136,10 +131,16 @@ internal static partial class RazerHidMouseProtocol
         for (var index = 0; index < state.Stages.Count; index++)
         {
             var stage = state.Stages[index];
+            if (stage.Number != index + 1 || stage.Z is < 0 or > ushort.MaxValue)
+            {
+                throw new ArgumentOutOfRangeException(nameof(state),
+                    "DPI stages must use consecutive one-based numbers and 16-bit metadata.");
+            }
             ValidateDpi(device, stage.X, nameof(state));
             ValidateDpi(device, stage.Y, nameof(state));
             var offset = 3 + (index * 7);
-            arguments[offset] = zeroBasedNumbers ? checked((byte)(stage.Number - 1)) : stage.Number;
+            // Synapse's normal settings write zero-based records; UI and saved tables stay one-based.
+            arguments[offset] = checked((byte)index);
             arguments[offset + 1] = High(stage.X);
             arguments[offset + 2] = Low(stage.X);
             arguments[offset + 3] = High(stage.Y);

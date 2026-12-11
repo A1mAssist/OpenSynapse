@@ -39,29 +39,54 @@ public sealed partial class RazerBleDeviceViewModel
 
     private Task<bool> ApplyDpiAsync((int X, int Y) draft, CancellationToken cancellationToken)
     {
-        if (_confirmedMouseDpiStages is { Stages.Count: 1 } single)
+        if (_service is not { } service) return Task.FromResult(false);
+        if (_confirmedMouseDpiProfileId is { } confirmedProfile && confirmedProfile != service.DpiProfileId)
+            return Task.FromResult(false);
+        byte? profileId = null;
+        var document = _getProfile?.Invoke();
+        var profileName = document?.ActiveProfileName;
+        if (_dpiStagesOnboardProfileId == service.DpiProfileId && _confirmedMouseDpiStages is { Stages.Count: 1 } single)
             return ApplyDpiStagesAsync(new(1, [single.Stages[0] with { X = draft.X, Y = draft.Y }]),
                 _rememberedMouseDpiStages, cancellationToken);
         return RunWriteAsync(
-            (service, token) => service.SetDpiAsync(draft.X, draft.Y, token),
+            async (_, token) =>
+            {
+                profileId ??= await service.ResolveDpiProfileIdAsync(token);
+                if (!TargetMatches()) throw new OperationCanceledException();
+                return await service.SetDpiAsync(draft.X, draft.Y, profileId.Value, token);
+            },
             applied =>
             {
+                if (!TargetMatches())
+                {
+                    _confirmedMouseDpi = null;
+                    _confirmedMouseDpiProfileId = null;
+                    return;
+                }
                 _confirmedMouseDpi = applied;
+                _confirmedMouseDpiProfileId = profileId;
                 DpiX = applied.X;
                 DpiY = applied.Y;
             },
-            (applied, token) => PersistMouseAsync(
+            (applied, token) => !TargetMatches()
+                ? throw new OperationCanceledException() : PersistMouseAsync(
                 mouse =>
                 {
                     mouse.DpiX = applied.X;
                     mouse.DpiY = applied.Y;
                 },
                 token),
-            async token => (await _service!.ReadStateAsync(token)).Dpi is { } dpi
-                ? (dpi.X, dpi.Y)
-                : throw new InvalidOperationException("The device did not report DPI."),
-            (previous, token) => _service!.SetDpiAsync(previous.X, previous.Y, token),
+            async token =>
+            {
+                profileId = await service.ResolveDpiProfileIdAsync(token);
+                var dpi = await service.ReadDpiAsync(profileId.Value, token);
+                return (dpi.X, dpi.Y);
+            },
+            (previous, token) => service.SetDpiAsync(previous.X, previous.Y, profileId!.Value, token),
             cancellationToken);
+
+        bool TargetMatches() => ReferenceEquals(service, _service) && service.DpiProfileId == profileId &&
+            ReferenceEquals(document, _getProfile?.Invoke()) && profileName == document?.ActiveProfileName;
     }
 
     public Task LoadLightingAsync(CancellationToken cancellationToken = default) =>
@@ -214,8 +239,16 @@ public sealed partial class RazerBleDeviceViewModel
         if (_service is null || !BeginOperation()) return;
         try
         {
-            var stages = await _service.ReadDpiStagesAsync(cancellationToken);
-            var dpi = await _service.ReadDpiAsync(cancellationToken);
+            var service = _service;
+            var document = _getProfile?.Invoke();
+            var profileName = document?.ActiveProfileName;
+            var profileId = await service.ResolveDpiProfileIdAsync(cancellationToken);
+            var stages = await service.ReadDpiStagesAsync(profileId, cancellationToken);
+            var dpi = await service.ReadDpiAsync(profileId, cancellationToken);
+            if (!ReferenceEquals(service, _service) || service.DpiProfileId != profileId ||
+                !ReferenceEquals(document, _getProfile?.Invoke()) || profileName != document?.ActiveProfileName)
+                throw new OperationCanceledException();
+            _dpiStagesOnboardProfileId = _confirmedMouseDpiProfileId = profileId;
             _confirmedMouseDpi = (dpi.X, dpi.Y);
             (DpiX, DpiY) = (dpi.X, dpi.Y);
             DpiRequiresRescan = false;

@@ -22,21 +22,22 @@ public sealed partial class RazerHidDeviceService
     /// </summary>
     private async Task<byte> ResolveMappingProfileIdAsync(
         RazerHidDeviceConnection connection,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool allowFallback = true)
     {
         // The active profile is firmware state: keys, Synapse or another host can
         // change it between calls, so every read/write resolves it again.
         var profileId = RazerHidMappingProtocol.ProfileId;
         if (connection.Capabilities.Contains(RazerHidBackendCapability.OnboardProfileRead) &&
-            !_mappingProfileReadUnavailable.ContainsKey(connection.InstanceId))
+            (!allowFallback || !_mappingProfileReadUnavailable.ContainsKey(connection.InstanceId)))
         {
             try
             {
                 profileId = await GetActiveOnboardProfileIdAsync(connection, cancellationToken)
                     .ConfigureAwait(false);
             }
-            catch (Exception exception) when (exception is RazerDeviceTimeoutException or
-                RazerCommandRejectedException or NotSupportedException or InvalidOperationException)
+            catch (Exception exception) when (allowFallback && exception is (RazerDeviceTimeoutException or
+                RazerCommandRejectedException or NotSupportedException or InvalidOperationException))
             {
                 // A rejected optional query must not consume every row's rollback budget.
                 // Only suppress it for this session; a later mode/connection may answer it.
@@ -51,6 +52,8 @@ public sealed partial class RazerHidDeviceService
         // Profile ids are one-based; a zero answer means the read did not resolve a table.
         if (profileId == 0)
         {
+            if (!allowFallback)
+                throw new InvalidDataException("The device did not report an active onboard profile.");
             profileId = RazerHidMappingProtocol.ProfileId;
         }
 
@@ -58,13 +61,20 @@ public sealed partial class RazerHidDeviceService
     }
 
     /// <summary>
-    /// Exposes the cached active profile to the analog-key short commands, which
+    /// Resolves the live active profile for the analog-key short commands, which
     /// use the same profile slot as the mapping table.
     /// </summary>
     public Task<byte> ResolveActiveProfileIdAsync(
         RazerHidDeviceConnection connection,
         CancellationToken cancellationToken = default) =>
         ResolveMappingProfileIdAsync(connection, cancellationToken);
+
+    /// <summary>Disables the optional fallback when a write must target a verified active slot.</summary>
+    public Task<byte> ResolveActiveProfileIdAsync(
+        RazerHidDeviceConnection connection,
+        bool allowFallback,
+        CancellationToken cancellationToken = default) =>
+        ResolveMappingProfileIdAsync(connection, cancellationToken, allowFallback);
 
     public Task<RazerHidButtonAssignment> GetButtonAssignmentAsync(
         RazerHidDeviceConnection connection,
@@ -394,7 +404,7 @@ public sealed partial class RazerHidDeviceService
             {
                 activeProfile = RazerOnboardProfileProtocol.ParseProfileId(response, activeRequest);
                 return true;
-            }, cancellationToken).ConfigureAwait(false);
+            }, cancellationToken, cacheSuccess: false).ConfigureAwait(false);
         byte[] profileIds = activeProfile != 0 && activeProfile != RazerHidMappingProtocol.ProfileId
             ? [activeProfile, RazerHidMappingProtocol.ProfileId]
             : [RazerHidMappingProtocol.ProfileId];

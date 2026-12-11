@@ -18,9 +18,8 @@ internal static partial class RazerHidMouseProtocol
         }
 
         var stages = new RazerHidDpiStage[count];
-        var normalizeNumbers = UsesZeroBasedDpiStageNumbers(device);
-        var numberBase = normalizeNumbers ? arguments[3] : (byte)1;
-        if (normalizeNumbers && numberBase is not (0 or 1))
+        var numberBase = arguments[3];
+        if (numberBase is not (0 or 1))
         {
             throw new InvalidDataException("Device returned an unknown DPI stage number base.");
         }
@@ -28,11 +27,11 @@ internal static partial class RazerHidMouseProtocol
         {
             var offset = 3 + (index * 7);
             var rawNumber = arguments[offset];
-            if (normalizeNumbers && rawNumber != (byte)(numberBase + index))
+            if (rawNumber != numberBase + index)
             {
                 throw new InvalidDataException("DPI stage numbers are not contiguous.");
             }
-            var number = normalizeNumbers ? (byte)(index + 1) : rawNumber;
+            var number = (byte)(index + 1);
             var x = (arguments[offset + 1] << 8) | arguments[offset + 2];
             var y = (arguments[offset + 3] << 8) | arguments[offset + 4];
             var z = (arguments[offset + 5] << 8) | arguments[offset + 6];

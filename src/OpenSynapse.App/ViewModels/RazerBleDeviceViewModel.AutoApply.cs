@@ -7,6 +7,7 @@ public sealed partial class RazerBleDeviceViewModel
 {
     private int? _confirmedMousePolling;
     private (int X, int Y)? _confirmedMouseDpi;
+    private byte? _confirmedMouseDpiProfileId;
     private RazerBleDpiStages? _confirmedMouseDpiStages;
     private RazerBlePowerState? _confirmedMousePower;
     private int? _confirmedMousePowerPlan;
@@ -25,8 +26,8 @@ public sealed partial class RazerBleDeviceViewModel
     {
         if (!ValidMouseNumber(DpiX, 1, 65535) || !ValidMouseNumber(DpiY, 1, 65535)) return null;
         var value = ((int)Math.Round(DpiX), (int)Math.Round(DpiY));
-        return _confirmedMouseDpi is null || value == _confirmedMouseDpi
-            ? null : CaptureMouseApply(() => ApplyDpiAsync(value, token));
+        return _confirmedMouseDpi is null || _confirmedMouseDpiProfileId != _service?.DpiProfileId || value == _confirmedMouseDpi
+            ? null : CaptureMouseApply(() => ApplyDpiAsync(value, token), dpi: true);
     }
 
     private RazerBleDpiStages CaptureMouseDpiStages() => new((byte)ActiveDpiStage,
@@ -35,13 +36,14 @@ public sealed partial class RazerBleDeviceViewModel
 
     internal Func<Task<string?>>? PrepareDpiStagesAutoApply(CancellationToken token)
     {
-        if (_confirmedMouseDpiStages is not { } confirmed || DpiStages.Count is < 1 or > 5 ||
+        if (_confirmedMouseDpiStages is not { } confirmed || _dpiStagesOnboardProfileId != _service?.DpiProfileId ||
+            DpiStages.Count is < 1 or > 5 ||
             ActiveDpiStage < 1 || ActiveDpiStage > DpiStages.Count ||
             DpiStages.Any(row => !ValidMouseNumber(row.X, 1, 65535) || !ValidMouseNumber(row.Y, 1, 65535))) return null;
         var value = CaptureMouseDpiStages();
         var remembered = _rememberedMouseDpiStages;
         return value.ActiveStage == confirmed.ActiveStage && value.Stages.SequenceEqual(confirmed.Stages)
-            ? null : CaptureMouseApply(() => ApplyDpiStagesAsync(value, remembered, token));
+            ? null : CaptureMouseApply(() => ApplyDpiStagesAsync(value, remembered, token), dpi: true);
     }
 
     private RazerBlePowerState CaptureMousePower() => new(
@@ -80,12 +82,12 @@ public sealed partial class RazerBleDeviceViewModel
             ? null : CaptureMouseApply(() => ApplyBatteryChemistryAsync(value, token));
     }
 
-    private Func<Task<string?>>? CaptureMouseApply(Func<Task<bool>> apply)
+    private Func<Task<string?>>? CaptureMouseApply(Func<Task<bool>> apply, bool dpi = false)
     {
         if (_service is not { } service) return null;
         var profile = _getProfile?.Invoke();
         var profileName = profile?.ActiveProfileName;
-        var onboardProfile = service.MappingProfileId;
+        var onboardProfile = dpi ? service.DpiProfileId : service.MappingProfileId;
         return async () =>
         {
             if (ProfileOperationGate is not null) await ProfileOperationGate.WaitAsync();
@@ -93,7 +95,8 @@ public sealed partial class RazerBleDeviceViewModel
             {
                 if (!CanEdit || !ReferenceEquals(service, _service) || !ReferenceEquals(profile, _getProfile?.Invoke()))
                     return AppStrings.Text("SettingAutoApplyCancelled");
-                if (profileName != _getProfile?.Invoke().ActiveProfileName || onboardProfile != service.MappingProfileId)
+                if (profileName != _getProfile?.Invoke().ActiveProfileName ||
+                    onboardProfile != (dpi ? service.DpiProfileId : service.MappingProfileId))
                     return AppStrings.Text("SettingAutoApplyCancelled");
                 return await apply() ? null : string.IsNullOrEmpty(ErrorText)
                     ? AppStrings.Text("SettingAutoApplyCancelled") : ErrorText;

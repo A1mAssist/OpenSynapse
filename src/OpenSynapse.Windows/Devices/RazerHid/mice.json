@@ -8565,12 +8565,6 @@
         ],
         "razer_chroma_misc_set_dpi_xy": [
           "00"
-        ],
-        "razer_chroma_misc_get_dpi_stages": [
-          "00"
-        ],
-        "razer_chroma_misc_set_dpi_stages": [
-          "00"
         ]
       },
       "defaultStorage": "01",
@@ -8658,12 +8652,6 @@
           "00"
         ],
         "razer_chroma_misc_set_dpi_xy": [
-          "00"
-        ],
-        "razer_chroma_misc_get_dpi_stages": [
-          "00"
-        ],
-        "razer_chroma_misc_set_dpi_stages": [
           "00"
         ]
       },

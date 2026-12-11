@@ -97,17 +97,18 @@ public sealed partial class RazerHidDeviceViewModel
         state?.Stages.Select(stage => new ViperDpiStageProfile
             { Number = stage.Number, X = stage.X, Y = stage.Y, Z = stage.Z }).ToList() ?? [];
 
-    private async Task WriteDpiStagesAndDpiAsync(RazerHidDpiStages state, int x, int y, CancellationToken token)
+    private async Task WriteDpiStagesAndDpiAsync(
+        RazerHidDpiStages state, int x, int y, byte profileId, CancellationToken token)
     {
-        await _service.SetDpiStagesAsync(Connection, state, token);
-        var reported = await _service.GetDpiStagesAsync(Connection, token);
+        await _service.SetDpiStagesAsync(Connection, state, token, profileId);
+        var reported = await _service.GetDpiStagesAsync(Connection, token, profileId: profileId);
         // Firmware metadata in each stage can change; compare the settings the user controls.
         if (reported.ActiveStage != state.ActiveStage ||
             !reported.Stages.Select(stage => (stage.X, stage.Y)).SequenceEqual(state.Stages.Select(stage => (stage.X, stage.Y))))
             throw new RazerReportMismatchException("DPI stage readback differs from the requested table.");
 
         // The table alone does not move the pointer on every model.
-        var dpi = await _service.SetDpiAsync(Connection, x, y, token);
+        var dpi = await _service.SetDpiAsync(Connection, x, y, token, profileId);
         if (dpi is null && Has(RazerHidBackendCapability.DpiRead) ||
             dpi is { } value && (value.X != x || value.Y != (Connection.Definition.SupportsIndependentDpi ? y : x)))
             throw new RazerReportMismatchException("Active DPI readback differs from the requested sensitivity.");
