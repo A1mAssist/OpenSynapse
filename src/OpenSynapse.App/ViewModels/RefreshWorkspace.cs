@@ -552,7 +552,8 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
                 {
                     await _razerHid.RestoreLightingAfterExternalAsync(cancellationToken);
                     if (_razerHid.SelectedDevice is { } selectedRazerHid &&
-                        !ruleTargets.Contains(selectedRazerHid.Connection.InstanceId))
+                        !ruleTargets.Contains(selectedRazerHid.Connection.InstanceId) &&
+                        !selectedRazerHid.HasRunningSoftwareLighting)
                     {
                         await selectedRazerHid.ApplyConfiguredLightingAsync(cancellationToken);
                     }

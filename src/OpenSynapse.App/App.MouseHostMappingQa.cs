@@ -57,6 +57,10 @@ public partial class App
             { (0x00B9, 0x39, 89), (0x0091, 0x60, 82), (0x0078, 0x60, 82), (0x008F, 0x0B, 32) })
             Require(RazerSpecialKeyMap.TryResolve(pid, button, out var actual) && actual == code,
                 $"Related mouse {pid:X4} private key changed.");
+        foreach (var pid in new ushort[] { 0x0089, 0x00B9, 0x00D3, 0x00D4 })
+            Require(RazerPrivateKeyCatalog.CanObserveHyperShift(pid) &&
+                RazerPrivateKeyCatalog.IsHyperShift(pid, 89),
+                $"Mouse {pid:X4} HyperShift key was not recognized from its Synapse bundle.");
         Require(RazerMappingAssetService.GetFallbackButtonIds(0xFFFF, RazerMappingDeviceKind.Mouse,
             RazerMappingVisual.Empty).Length == 0, "An unknown mouse invented a button table.");
         Require((await RazerMappingAssetService.Shared.GetFallbackButtonIdsAsync(0x008F,

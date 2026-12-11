@@ -89,6 +89,14 @@ public sealed partial class MacroInputHook : IDisposable
     private volatile bool _started;
     private volatile bool _disposed;
 
+    /// <summary>
+    /// Host mapping installs a second low-level hook only for its wheel fallback.
+    /// The primary runtime already owns the Raw Input and private HID readers;
+    /// opening them here would steal side-button and private-key reports from it.
+    /// Set before Start().
+    /// </summary>
+    internal bool SkipRazerDeviceReaders { get; set; }
+
     public MacroInputHook(Func<MacroInputEvent, bool> handler, Action<string>? log = null)
         : this(handler, log, null, null)
     {
@@ -214,39 +222,42 @@ public sealed partial class MacroInputHook : IDisposable
             // Force the message queue into existence so Dispose can post WM_QUIT before the loop starts.
             PeekMessage(out _, 0, 0, 0, 0);
             _modifierBits = ReadModifierBits();
-            var razerDeviceButtons = new RazerDeviceButtonInput(HandleRazerDeviceButton, _log);
-            try
+            if (!SkipRazerDeviceReaders)
             {
-                razerDeviceButtons.Start();
-                _razerDeviceButtons = razerDeviceButtons;
-            }
-            catch
-            {
-                // Raw Input only adds device-scoped triggers. A failure here must
-                // not disable the keyboard and mouse hooks that already work.
-                razerDeviceButtons.Dispose();
-            }
+                var razerDeviceButtons = new RazerDeviceButtonInput(HandleRazerDeviceButton, _log);
+                try
+                {
+                    razerDeviceButtons.Start();
+                    _razerDeviceButtons = razerDeviceButtons;
+                }
+                catch
+                {
+                    // Raw Input only adds device-scoped triggers. A failure here must
+                    // not disable the keyboard and mouse hooks that already work.
+                    razerDeviceButtons.Dispose();
+                }
 
-            var razerPrivateKeys = new RazerPrivateKeyInput(HandleRazerDeviceButton, _log,
-                input => _ = _handler(CreateEvent(input, isDown: false) with { IsCancellation = true }),
-                wirelessConnectionChanged: () => WirelessConnectionChanged?.Invoke());
-            try
-            {
-                razerPrivateKeys.Start();
-                _razerPrivateKeys = razerPrivateKeys;
-            }
-            catch
-            {
-                razerPrivateKeys.Dispose();
-            }
+                var razerPrivateKeys = new RazerPrivateKeyInput(HandleRazerDeviceButton, _log,
+                    input => _ = _handler(CreateEvent(input, isDown: false) with { IsCancellation = true }),
+                    wirelessConnectionChanged: () => WirelessConnectionChanged?.Invoke());
+                try
+                {
+                    razerPrivateKeys.Start();
+                    _razerPrivateKeys = razerPrivateKeys;
+                }
+                catch
+                {
+                    razerPrivateKeys.Dispose();
+                }
 
-            try
-            {
-                _pointerActivitySubscription = RawInputRouter.Subscribe(HandleRawPointerActivity, includeMouse: true);
-            }
-            catch (Exception exception)
-            {
-                ReportHookFailure($"Could not observe pointer activity: {exception.Message}");
+                try
+                {
+                    _pointerActivitySubscription = RawInputRouter.Subscribe(HandleRawPointerActivity, includeMouse: true);
+                }
+                catch (Exception exception)
+                {
+                    ReportHookFailure($"Could not observe pointer activity: {exception.Message}");
+                }
             }
 
             ApplyLowLevelHookDemand();

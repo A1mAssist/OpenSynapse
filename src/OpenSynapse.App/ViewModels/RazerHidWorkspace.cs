@@ -423,7 +423,12 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
             await selected.LoadSoundbarAsync(selectionToken);
             await selected.LoadDpiStagesAsync(selectionToken);
             await selected.LoadCalibrationAsync(selectionToken);
-            await selected.ApplyConfiguredLightingAsync(selectionToken);
+            // Re-entering the page must not replace a live software effect with
+            // the saved static profile; the pump already owns these LEDs.
+            if (!selected.HasRunningSoftwareLighting)
+            {
+                await selected.ApplyConfiguredLightingAsync(selectionToken);
+            }
             NotifyDeviceOverview();
         }
         catch (OperationCanceledException) when (selectionToken.IsCancellationRequested)
@@ -522,6 +527,14 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
                 await selected.StopLightingRuntimeAsync(CancellationToken.None, restore: false);
             await _softwareLightingOwner.StopAllAsync(CancellationToken.None, restore: false, instanceIds: ids);
         });
+
+    /// <summary>
+    /// A device-page software effect can outlive the selected row. Background
+    /// profile restores must not mistake that live pump for an unapplied profile.
+    /// </summary>
+    internal bool HasRunningSoftwareLighting =>
+        _softwareLightingOwner.HasAnyRunning ||
+        SelectedDevice?.HasRunningSoftwareLighting == true;
 
     internal async Task SuspendLightingForChromaAsync()
     {

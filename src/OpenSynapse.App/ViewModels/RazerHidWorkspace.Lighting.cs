@@ -35,7 +35,8 @@ public sealed partial class RazerHidWorkspace
         var pending = connections
             .Where(connection => connection.IsReady &&
                 excludedInstanceIds?.Contains(connection.InstanceId) != true &&
-                !_restoredLightingEndpoints.Contains(EndpointKey(connection)))
+                !_restoredLightingEndpoints.Contains(EndpointKey(connection)) &&
+                !IsSoftwareLightingRunning(connection))
             .ToArray();
         if (pending.Length == 0)
         {
@@ -97,6 +98,12 @@ public sealed partial class RazerHidWorkspace
 
     private static string EndpointKey(RazerHidDeviceConnection connection) =>
         $"{connection.InstanceId}|{connection.DevicePath}";
+
+    private bool IsSoftwareLightingRunning(RazerHidDeviceConnection connection) =>
+        _softwareLightingOwner.HasRunning(connection.InstanceId) ||
+        SelectedDevice is { } selected &&
+        StringComparer.OrdinalIgnoreCase.Equals(selected.InstanceId, connection.InstanceId) &&
+        selected.HasRunningSoftwareLighting;
 
     private async Task<bool> SaveLightingAsync(
         RazerHidDeviceConnection connection,

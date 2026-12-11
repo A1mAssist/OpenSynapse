@@ -50,7 +50,7 @@ public sealed partial class RazerHidWorkspace
                 {
                     // Binding identities may be BLE aliases; only the actual USB connection selects a mode.
                     foreach (var connection in CurrentConnections.Where(connection =>
-                        RequiresMouseHostMapping(trigger.Input, connection)))
+                        RequiresMouseHostMapping(macro, trigger, connection)))
                         wanted.Add(connection.Definition.ProductId);
                 }
             }

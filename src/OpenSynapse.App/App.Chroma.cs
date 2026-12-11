@@ -72,7 +72,7 @@ public partial class App
             () => RestoreChromaAsync(viewModel),
             () => _behaviorSettings.ExperimentalChromaRestEnabled && Volatile.Read(ref _closing) == 0,
             () => viewModel.StudioLightingActive?.Invoke() == true ||
-                viewModel.RazerHid.SelectedDevice?.HasRunningSoftwareLighting == true,
+                viewModel.RazerHid.HasRunningSoftwareLighting,
             channel => HasChromaTargets(viewModel, (ChromaDeviceKind)channel));
         viewModel.SetChromaRuleBlocked = blocked => _chromaLightingSession is { } session
             ? session.SetRuleBlockedAsync(blocked,

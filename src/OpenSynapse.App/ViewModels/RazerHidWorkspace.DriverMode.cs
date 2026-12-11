@@ -23,9 +23,12 @@ public sealed partial class RazerHidWorkspace
         RazerNagaSideButtonResolver.SupportsDeviceScopedKeyboardInput(session.ProductId) &&
         RazerNagaSideButtons.MatchesDevice(input.DeviceId, input.InstanceId, session.ProductId, input.InstanceId);
 
-    private static bool RequiresMouseHostMapping(MacroInput input, RazerHidDeviceConnection connection) =>
+    private static bool IsHostMappableMouse(RazerHidDeviceConnection connection) =>
         connection.IsReady && connection.Definition.Category == DeviceCategory.Mouse &&
-        RazerLegacyMouseMappingCatalog.Find(connection.Definition.ProductId) is null &&
+        RazerLegacyMouseMappingCatalog.Find(connection.Definition.ProductId) is null;
+
+    private static bool RequiresMouseHostMapping(MacroInput input, RazerHidDeviceConnection connection) =>
+        IsHostMappableMouse(connection) &&
         (input.Kind == MacroInputKind.NagaSideButton
             ? RazerNagaSideButtonResolver.SupportsDeviceScopedKeyboardInput(connection.Definition.ProductId) &&
               RazerNagaSideButtons.MatchesDevice(input.DeviceId, input.InstanceId,
@@ -33,6 +36,21 @@ public sealed partial class RazerHidWorkspace
             : input.Kind == MacroInputKind.RazerKey && input.DeviceId == connection.Definition.ProductId &&
               (string.IsNullOrWhiteSpace(input.InstanceId) ||
                StringComparer.OrdinalIgnoreCase.Equals(input.InstanceId, connection.InstanceId)));
+
+    // A HyperShift binding on a plain mouse button carries no device id in its
+    // input, so the binding records the owning mouse instead. The host session is
+    // the only source of the layer state for mice without a private shift key.
+    private static bool RequiresMouseHostMapping(
+        MacroDefinition macro, MacroTrigger trigger, RazerHidDeviceConnection connection) =>
+        RequiresMouseHostMapping(trigger.Input, connection) ||
+        trigger.HyperShiftLayer &&
+        (trigger.SoftwareBinding ??
+         (ReferenceEquals(trigger, macro.Trigger) ? macro.SoftwareBinding : null)) is { } binding &&
+        binding.ProductId == connection.Definition.ProductId &&
+        IsHostMappableMouse(connection) &&
+        RazerMouseHostMappingSession.IsEnabled(connection.Definition.ProductId) &&
+        (string.IsNullOrWhiteSpace(binding.InstanceId) ||
+         StringComparer.OrdinalIgnoreCase.Equals(binding.InstanceId, connection.InstanceId));
 
     private async Task ValidateMouseHostPrerequisitesAsync(
         RazerHidDeviceConnection requested, CancellationToken cancellationToken)
@@ -75,7 +93,8 @@ public sealed partial class RazerHidWorkspace
             _privateKeyRuntime.IsNormalModeRestoreRequested(productId)) return;
         var connections = CurrentConnections.Where(connection => connection.Definition.ProductId == productId).ToArray();
         var required = _getActiveProfile().Macros.Concat(_getActiveProfile().SystemMacros).Any(macro => macro.Enabled &&
-            macro.AllTriggers.Any(trigger => connections.Any(connection => RequiresMouseHostMapping(trigger.Input, connection))));
+            macro.AllTriggers.Any(trigger => connections.Any(connection =>
+                RequiresMouseHostMapping(macro, trigger, connection))));
         if (!required || _privateKeyRuntime.IsDriverMode(productId) &&
             connections.Any(connection => _mouseHostSessions.TryGetValue(connection.InstanceId, out var session) && session.IsRunning)) return;
         var name = CurrentConnections.FirstOrDefault(connection => connection.Definition.ProductId == productId)?.Definition.DisplayName
