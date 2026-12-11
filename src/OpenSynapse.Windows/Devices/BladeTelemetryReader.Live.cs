@@ -13,13 +13,18 @@ internal sealed partial class BladeTelemetryReader
         int? CurrentFanGpuRpm,
         BladeGameModeTelemetry? GameMode,
         byte? Brightness,
-        IReadOnlyList<string> Errors);
+        IReadOnlyList<string> Errors,
+        bool LightingSuspended = false);
+
+    private string? _unsupportedBrightnessDevicePath;
 
     public async ValueTask<BladeLiveTelemetryReadResult> ReadLiveAsync(
         ResolvedRazerDevice blade,
         CancellationToken cancellationToken = default,
-        bool readCurrentFanSpeeds = true)
+        bool readCurrentFanSpeeds = true,
+        bool readLighting = true)
     {
+        readLighting &= !LightingHardwareControlDisabled;
         ArgumentNullException.ThrowIfNull(blade);
         var errors = new List<string>();
         var thermal = await ReadThermalStateAsync(
@@ -83,7 +88,10 @@ internal sealed partial class BladeTelemetryReader
         }
 
         byte? brightness = null;
-        if (blade.Owns(CapabilityIds.KeyboardBrightnessGet))
+        var lightingSuspended = !readLighting && blade.Owns(CapabilityIds.KeyboardBrightnessGet);
+        if (readLighting && blade.Owns(CapabilityIds.KeyboardBrightnessGet) &&
+            !StringComparer.OrdinalIgnoreCase.Equals(
+                _unsupportedBrightnessDevicePath, blade.Descriptor.Id))
         {
             try
             {
@@ -91,7 +99,14 @@ internal sealed partial class BladeTelemetryReader
             }
             catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
             {
-                errors.Add($"Keyboard brightness: {exception.Message}");
+                if (IsUnsupportedBrightness(exception))
+                {
+                    _unsupportedBrightnessDevicePath = blade.Descriptor.Id;
+                }
+                else
+                {
+                    errors.Add($"Keyboard brightness: {exception.Message}");
+                }
             }
         }
 
@@ -103,8 +118,13 @@ internal sealed partial class BladeTelemetryReader
             currentFanGpuRpm,
             gameMode,
             brightness,
-            errors);
+            errors,
+            lightingSuspended);
     }
+
+    private static bool IsUnsupportedBrightness(Exception exception) =>
+        exception is NotSupportedException ||
+        exception.Message.Contains("does not support this command", StringComparison.OrdinalIgnoreCase);
 
     private async ValueTask<ThermalState> ReadThermalStateAsync(
         ResolvedRazerDevice blade,

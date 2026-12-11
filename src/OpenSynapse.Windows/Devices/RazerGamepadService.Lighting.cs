@@ -16,11 +16,19 @@ public sealed record RazerGamepadLightingState(
 
 public sealed partial class RazerGamepadService
 {
+    private static bool LightingHardwareControlDisabled =>
+        OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled;
+
     public static bool SupportsLighting(ushort productId) => RazerProductAliases.Canonical(productId) is 0x0A4C or 0x1013;
 
     public async Task<RazerGamepadLightingState> ReadLightingAsync(
         CancellationToken cancellationToken = default)
     {
+        if (LightingHardwareControlDisabled)
+        {
+            return new(_profileId, [], []);
+        }
+
         if (!SupportsLighting(_productId))
         {
             return new(_profileId, [], []);
@@ -118,6 +126,11 @@ public sealed partial class RazerGamepadService
         IReadOnlyList<RazerRgb> colors,
         CancellationToken cancellationToken = default)
     {
+        if (LightingHardwareControlDisabled)
+        {
+            return;
+        }
+
         if (!SupportsLighting(_productId))
         {
             throw new NotSupportedException("This gamepad does not expose Chroma lighting.");
@@ -206,6 +219,11 @@ public sealed partial class RazerGamepadService
         byte percent,
         CancellationToken cancellationToken = default)
     {
+        if (LightingHardwareControlDisabled)
+        {
+            return;
+        }
+
         if (!SupportsLighting(_productId))
         {
             throw new NotSupportedException("This gamepad does not expose Chroma lighting.");

@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.UI.Xaml;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Profiles;
+using OpenSynapse.Core.Storage;
 using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Protocols;
 using Windows.UI;
@@ -13,6 +14,10 @@ public sealed partial class RazerHeadsetAudioViewModel
     [ProfileSetting("headset.lighting.brightness", DeviceCategory.Headset, powerScoped: true)]
     public async Task ApplyMatrixBrightnessAsync(CancellationToken cancellationToken = default)
     {
+        if (LightingHardwareControlPolicy.IsDisabled)
+        {
+            return;
+        }
         if (IsAvnera65)
         {
             var previousBrightness = Brightness;
@@ -55,6 +60,10 @@ public sealed partial class RazerHeadsetAudioViewModel
     [ProfileSetting("headset.lighting.effect", DeviceCategory.Headset, powerScoped: true)]
     public async Task ApplyMatrixLightingAsync(CancellationToken cancellationToken = default)
     {
+        if (LightingHardwareControlPolicy.IsDisabled)
+        {
+            return;
+        }
         if (IsAvnera65)
         {
             var previousAvneraIndex = SelectedLightingEffectIndex;
@@ -260,6 +269,10 @@ public sealed partial class RazerHeadsetAudioViewModel
     internal async Task<bool> TurnOffLightingForShutdownAsync(
         CancellationToken cancellationToken = default, bool fadeOut = true)
     {
+        if (LightingHardwareControlPolicy.IsDisabled)
+        {
+            return false;
+        }
         // Mako X keeps the 0x0F Chroma channel on the audio HID collection, not
         // the RazerHid catalogue, so the RazerHid shutdown sweep never sees it.
         if (!IsJolie)
@@ -285,6 +298,10 @@ public sealed partial class RazerHeadsetAudioViewModel
         HeadsetProfileSettings profile,
         CancellationToken cancellationToken)
     {
+        if (LightingHardwareControlPolicy.IsDisabled)
+        {
+            return;
+        }
         var restoreSoftwareEffect = false;
         if (!string.IsNullOrWhiteSpace(profile.ChromaEffect) &&
             Enum.TryParse<RazerChromaEffect>(profile.ChromaEffect, ignoreCase: true, out var effect) &&

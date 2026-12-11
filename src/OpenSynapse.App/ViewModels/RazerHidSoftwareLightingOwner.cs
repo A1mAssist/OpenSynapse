@@ -43,6 +43,9 @@ internal sealed class RazerHidSoftwareLightingOwner : IAsyncDisposable
     internal bool HasRunning(string instanceId) =>
         _devices.TryGetValue(instanceId, out var device) && device.HasRunningSoftwareLighting;
 
+    internal bool HasAnyRunning =>
+        _devices.Values.Any(device => device.HasRunningSoftwareLighting);
+
     internal async Task<IReadOnlySet<string>> RestoreAsync(
         IReadOnlyList<RazerHidDeviceConnection> connections,
         RazerHidDeviceViewModel? selected,
@@ -60,12 +63,29 @@ internal sealed class RazerHidSoftwareLightingOwner : IAsyncDisposable
                 continue;
             }
 
-            RazerHidDeviceViewModel device;
-            if (selected is { } current &&
+            var selectedMatches = selected is { } current &&
                 StringComparer.OrdinalIgnoreCase.Equals(current.InstanceId, connection.InstanceId) &&
-                StringComparer.OrdinalIgnoreCase.Equals(current.Connection.DevicePath, connection.DevicePath))
+                StringComparer.OrdinalIgnoreCase.Equals(current.Connection.DevicePath, connection.DevicePath);
+            // A software frame pump owns these LEDs until the user stops it or the
+            // device disconnects. Every caller of this method is a background replay
+            // (startup, window/display refresh, Chroma or rule hand-back); an explicit
+            // apply/stop goes straight to the device view model, so it must not be
+            // replaced here by the saved static profile.
+            if (selectedMatches && selected!.HasRunningSoftwareLighting)
             {
-                device = current;
+                continue;
+            }
+            if (_devices.TryGetValue(connection.InstanceId, out var retained) &&
+                StringComparer.OrdinalIgnoreCase.Equals(retained.Connection.DevicePath, connection.DevicePath) &&
+                retained.HasRunningSoftwareLighting)
+            {
+                continue;
+            }
+
+            RazerHidDeviceViewModel device;
+            if (selectedMatches)
+            {
+                device = selected!;
                 if (_devices.Remove(connection.InstanceId, out var duplicate))
                 {
                     await duplicate.DisposeAsync().ConfigureAwait(true);

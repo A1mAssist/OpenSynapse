@@ -12,6 +12,10 @@ public sealed partial class UsbAccessoriesWorkspace
     /// </summary>
     internal void TurnOffChromaLightingForShutdown(TimeSpan timeout)
     {
+        if (OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled)
+        {
+            return;
+        }
         var connections = ChromaDevices.Select(row => row.Connection).ToArray();
         if (connections.Length == 0)
         {

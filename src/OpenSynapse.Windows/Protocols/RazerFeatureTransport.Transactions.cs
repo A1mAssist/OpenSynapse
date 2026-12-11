@@ -45,8 +45,9 @@ public sealed partial class RazerFeatureTransport
         var parsed = DeviceIdParser.TryParse(devicePath, out var vendorId, out var pathProductId);
         var isHost = parsed && vendorId == 0x1532 &&
             RazerDualDongleCatalog.CanHost(pathProductId);
+        var transactionProductId = RazerProductAliases.Canonical(logicalProductId ?? pathProductId);
         var manifestKeyboard = parsed && vendorId == 0x1532 &&
-            StudioKeyboardCatalog.TryGet(RazerProductAliases.Canonical(logicalProductId ?? pathProductId), out _);
+            StudioKeyboardCatalog.TryGet(transactionProductId, out _);
 
         if (isHost && logicalProductId is { } linkedChildId &&
             RazerProductAliases.Canonical(linkedChildId) != RazerProductAliases.Canonical(pathProductId))
@@ -64,9 +65,10 @@ public sealed partial class RazerFeatureTransport
                 : NextDockTransactionId(ref sequence);
         }
 
-        if (parsed && vendorId == 0x1532 && pathProductId is 0x00CF or 0x00F1)
+        if (parsed && vendorId == 0x1532 && pathProductId is 0x00B3 or 0x00CF or 0x00F1)
         {
-            // LinkerMultiDevices routes all host commands through E0, including lighting.
+            // LinkerUma and LinkerMultiDevices use E0 even for firmware/serial; only
+            // Scan/Pair clear the high bits, and each fresh HID handle restarts at zero.
             if (freshDockHandle) sequence = -1;
             var next = NextDockTransactionId(ref sequence);
             return commandClass == 0 && commandId is 0x41 or 0x46 ? next : (byte)(0xE0 | next);
@@ -87,27 +89,39 @@ public sealed partial class RazerFeatureTransport
             // commands through the DualLinkKeyboard bank.
             return (byte)(0x80 | NextTransactionId(ref sequence));
         }
-        if (isHost && (IsLinkerCommand(commandClass, commandId) ||
-            pathProductId == 0x00B3 && commandClass == 0x07 && commandId is 0x10 or 0x90))
+        if (parsed && vendorId == 0x1532 && UsesDualLinkMouseTransactions(transactionProductId))
         {
-            // 00B3's rzDevice25LinkerUma sends its indicator configuration to the E0 bank.
-            // rzDevice25Linker* restarts its E0 counter after every HID open.
-            if (freshDockHandle)
-                sequence = -1;
+            // DualLinkMouse keeps ordinary commands low and adds 80 only for Scan/Pair.
+            var next = NextDockTransactionId(ref sequence);
+            return commandClass == 0x00 && commandId is 0x41 or 0x46 ? (byte)(0x80 | next) : next;
+        }
+        if (isHost && IsLinkerCommand(commandClass, commandId))
+        {
+            // Missing actual classes keep their existing host routing until verified.
+            if (freshDockHandle) sequence = -1;
             return (byte)(0xE0 | NextDockTransactionId(ref sequence));
         }
+        // 026D main selects LedMatrixBladeWattage -> LedMatrixBlade -> LedMatrix
+        // -> rzDevice25; the inherited counter also wraps before 31.
+        if (parsed && vendorId == 0x1532 && transactionProductId == 0x026D)
+            return NextDockTransactionId(ref sequence);
         // rzDevice25 wraps before 31; 0x1F is not part of its rolling sequence.
         if (manifestKeyboard)
             return NextDockTransactionId(ref sequence);
+        // These products' actual middleware classes rotate every request, including
+        // DPI builders whose catalog transaction is the OpenRazer FF wildcard.
+        if (parsed && vendorId == 0x1532 && UsesMiddlewareMouseTransactions(transactionProductId))
+            return NextDockTransactionId(ref sequence);
         if (requested == 0xFF)
         {
-            // Only the devices that opt in rotate the wildcard. Everyone else keeps
-            // 0xFF because their firmware uses it as "accept any echoed transaction".
-            return DeviceIdParser.TryParse(devicePath, out var wildcardVendorId, out var dynamicProductId) &&
-                wildcardVendorId == 0x1532 &&
-                RazerHidDeviceCatalog.BuiltIn.Find(wildcardVendorId, dynamicProductId)?.UsesDynamicTransactions == true
-                    ? NextTransactionId(ref sequence)
-                    : requested;
+            // Preserve the wildcard for unverified classes and pinned compatibility
+            // families; a catalog FF alone does not establish a rolling contract.
+            var definition = parsed ? RazerHidDeviceCatalog.BuiltIn.Find(vendorId, transactionProductId) : null;
+            return definition?.UsesDynamicTransactions == true
+                ? definition.Category == DeviceCategory.Mouse
+                    ? NextDockTransactionId(ref sequence)
+                    : NextTransactionId(ref sequence)
+                : requested;
         }
         if (TryGetKnownWirelessTransaction(devicePath, commandClass, commandId, out var known))
         {
@@ -124,7 +138,9 @@ public sealed partial class RazerFeatureTransport
             // OpenRazer; revisit if a real capture shows 00.
             return requested == 0x00 ? (byte)0x1F : requested;
         }
-        return NextTransactionId(ref sequence);
+        return parsed && RazerHidDeviceCatalog.BuiltIn.Find(vendorId, transactionProductId)?.Category == DeviceCategory.Mouse
+            ? NextDockTransactionId(ref sequence)
+            : NextTransactionId(ref sequence);
     }
 
     private static bool TryGetKnownWirelessTransaction(
@@ -153,7 +169,7 @@ public sealed partial class RazerFeatureTransport
     private static byte NextDockTransactionId(ref int sequence) =>
         (byte)(unchecked((uint)Interlocked.Increment(ref sequence)) % 31);
 
-    private static void PrepareStandardTransaction(
+    internal static void PrepareStandardTransaction(
         string devicePath, byte[] request, ushort? logicalProductId = null, bool freshDockHandle = false)
     {
         // A linked child keeps its own rolling counter. Sharing the host's key would

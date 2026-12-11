@@ -165,14 +165,14 @@ public sealed partial class PerformanceOverlayWindow : Window
         var options = Options;
         OverlayCard.UpdateOptions(options);
         DetailedModeMenuItem.IsChecked = options.Metrics == PerformanceOverlayMetric.All && options.ShowGraph;
-        OverlayCard.Measure(new global::Windows.Foundation.Size(PerformanceOverlayCard.CardWidth, double.PositiveInfinity));
+        OverlayCard.Measure(new global::Windows.Foundation.Size(PerformanceOverlayCard.CardWidthFor(options), double.PositiveInfinity));
         ApplySize();
     }
 
     private void ApplySize()
     {
         var scale = Options.ScalePercent / 100d;
-        ScaleBox.Width = PerformanceOverlayCard.CardWidth * scale;
+        ScaleBox.Width = PerformanceOverlayCard.CardWidthFor(Options) * scale;
         ScaleBox.Height = Math.Ceiling(OverlayCard.DesiredSize.Height * scale);
         PositionOnDisplay();
     }

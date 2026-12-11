@@ -4,11 +4,19 @@ namespace OpenSynapse.Windows.Devices;
 
 public sealed partial class RazerCoolingPadService
 {
+    private static bool LightingHardwareControlDisabled =>
+        OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled;
+
     private RazerCoolingPadLightingState? _lightingState;
 
     public async Task<RazerCoolingPadLightingState?> ReadLightingAsync(
         CancellationToken cancellationToken = default)
     {
+        if (LightingHardwareControlDisabled)
+        {
+            return null;
+        }
+
         try
         {
             var regions = RazerCoolingPadProtocol.ParseLightingRegions(
@@ -68,6 +76,12 @@ public sealed partial class RazerCoolingPadService
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(colors);
+        if (LightingHardwareControlDisabled)
+        {
+            return _lightingState ?? new RazerCoolingPadLightingState(
+                0, brightnessPercent, effectId, flags, rate, colors.ToArray(), []);
+        }
+
         if (colors.Count % 3 != 0)
         {
             throw new ArgumentException("RGB colors must be triples.", nameof(colors));

@@ -146,7 +146,8 @@ public sealed class DeviceRowViewModel : INotifyPropertyChanged, IDeviceBatteryR
             string resourceKey,
             object? value,
             string? formattedValue = null,
-            string? capability = null)
+            string? capability = null,
+            bool suspended = false)
         {
             if (capability is not null && declaredCapabilities is not null &&
                 !declaredCapabilities.Contains(capability))
@@ -156,16 +157,23 @@ public sealed class DeviceRowViewModel : INotifyPropertyChanged, IDeviceBatteryR
             details.Add(new DeviceProtocolDetailViewModel(
                 resourceKey,
                 value is not null,
-                formattedValue ?? FormatProtocolValue(value)));
+                // The status cell already explains the pause; a missing value must not
+                // read as "Not read" in the detail cell.
+                suspended && value is null ? "—" : formattedValue ?? FormatProtocolValue(value),
+                suspended: suspended));
         }
 
         void AddBladeDetails()
         {
+            var lightingSuspended =
+                telemetry.BladeLightingSuspended || telemetry.BladeLightingHardwareControlDisabled;
             Add("Text_5F0C27DB", telemetry.BladeKeyboardBrightness,
                 telemetry.BladeKeyboardBrightness is byte brightness ? $"{brightness}/255" : null,
-                CapabilityIds.KeyboardBrightnessGet);
+                CapabilityIds.KeyboardBrightnessGet,
+                lightingSuspended);
             Add("DiagnosticKeyboardEffect", telemetry.BladeKeyboardEffect,
-                capability: CapabilityIds.KeyboardEffectGet);
+                capability: CapabilityIds.KeyboardEffectGet,
+                suspended: lightingSuspended);
             Add("DiagnosticPowerModeControl", telemetry.BladePerformanceMode,
                 capability: CapabilityIds.ThermalStateGet);
             Add("Text_DEE979FD", telemetry.BladeChargeLimitPercent,
@@ -185,7 +193,8 @@ public sealed class DeviceRowViewModel : INotifyPropertyChanged, IDeviceBatteryR
                 telemetry.BladeLogoEffectRaw is byte rawLogoMode
                     ? AppStrings.FormatText("BladeLogoUnsupportedMode", $"0x{rawLogoMode:X2}")
                     : null,
-                CapabilityIds.LogoModeGet);
+                CapabilityIds.LogoModeGet,
+                lightingSuspended);
             Add("DiagnosticPerformanceFan", telemetry.BladeFanMode,
                 capability: CapabilityIds.ThermalStateGet);
             Add("BladeFanTargetRpmLabel", telemetry.BladeFanTargetRpm,
@@ -204,7 +213,8 @@ public sealed class DeviceRowViewModel : INotifyPropertyChanged, IDeviceBatteryR
                 telemetry.BladeAdvancedFanGpuModeRaw is byte gpuMode ? FormatRawByte(gpuMode) : null,
                 CapabilityIds.AdvancedFanModeGet);
             Add("Text_AA91A1FF", telemetry.BladeStartupAnimationEnabled,
-                capability: CapabilityIds.StartupAnimationGet);
+                capability: CapabilityIds.StartupAnimationGet,
+                suspended: lightingSuspended);
             Add("DiagnosticOneTimeCharge", telemetry.BladeOneTimeFullChargeEnabled,
                 capability: CapabilityIds.PowerModeGet);
             Add("Text_9D1351CB", telemetry.BladeSkuHardwareConfiguration,
@@ -230,7 +240,8 @@ public sealed class DeviceRowViewModel : INotifyPropertyChanged, IDeviceBatteryR
                 telemetry.BladeTimeToDim is { } dim ? $"{dim.Seconds}s · {dim.Percentage}%" : null,
                 CapabilityIds.TimeToDimGet);
             Add("BladeIndicatorLedTitle/Text", telemetry.BladeIndicatorLedEnabled,
-                capability: CapabilityIds.IndicatorLedGet);
+                capability: CapabilityIds.IndicatorLedGet,
+                suspended: lightingSuspended);
             Add("BladeGpuCardDetectionTitle/Text", telemetry.BladeGpuCardDetection,
                 telemetry.BladeGpuCardDetection is { } gpuCard
                     ? $"{(gpuCard.Enabled ? AppStrings.Text("DiagnosticProtocolEnabled") : AppStrings.Text("DiagnosticProtocolDisabled"))} · 0x{gpuCard.LedClassId:X2}"
@@ -303,24 +314,34 @@ public sealed class DeviceRowViewModel : INotifyPropertyChanged, IDeviceBatteryR
 
 public sealed class DeviceProtocolDetailViewModel : INotifyPropertyChanged
 {
+    // A display-off pause is an expected state, so it reads neutral instead of amber.
+    private static readonly Color SuspendedColor = Color.FromArgb(255, 160, 160, 160);
+
     private readonly string _capabilityResourceKey;
     private string _detail;
     private readonly bool _capabilityIsLiteral;
     private bool _failed;
+    private bool _suspended;
 
     public DeviceProtocolDetailViewModel(
         string capabilityResourceKey,
         bool isAvailable,
         string detail,
         bool capabilityIsLiteral = false,
-        bool failed = false)
+        bool failed = false,
+        bool suspended = false)
     {
         _capabilityResourceKey = capabilityResourceKey;
         _detail = detail;
         _capabilityIsLiteral = capabilityIsLiteral;
         _failed = failed;
-        IsAvailable = isAvailable;
-        StatusBrush = new SolidColorBrush(failed
+        _suspended = suspended;
+        // Paused rows are intentional, not failures; counting them as available keeps
+        // capability totals and issue filters from treating them as missing.
+        IsAvailable = isAvailable || suspended;
+        StatusBrush = new SolidColorBrush(suspended
+            ? SuspendedColor
+            : failed
             ? Color.FromArgb(255, 255, 107, 107)
             : isAvailable
             ? Color.FromArgb(255, 68, 214, 44)
@@ -333,23 +354,29 @@ public sealed class DeviceProtocolDetailViewModel : INotifyPropertyChanged
     public bool IsPresent { get; }
     internal string CapabilityKey => _capabilityResourceKey;
     public string Capability => _capabilityIsLiteral ? _capabilityResourceKey : AppStrings.Text(_capabilityResourceKey);
-    public string Status => AppStrings.Text(_failed
-        ? "DiagnosticProtocolFailedStatus"
-        : IsAvailable ? "DiagnosticProtocolAvailable" : "DiagnosticProtocolUnavailable");
+    public string Status => AppStrings.Text(_suspended
+        ? "DiagnosticProtocolSuspended"
+        : _failed
+            ? "DiagnosticProtocolFailedStatus"
+            : IsAvailable ? "DiagnosticProtocolAvailable" : "DiagnosticProtocolUnavailable");
     public string Detail => _detail;
     public Brush StatusBrush { get; private set; }
 
     internal void UpdateFrom(DeviceProtocolDetailViewModel other)
     {
-        if (IsAvailable == other.IsAvailable && _detail == other.Detail && _failed == other._failed) return;
+        if (IsAvailable == other.IsAvailable && _detail == other.Detail &&
+            _failed == other._failed && _suspended == other._suspended) return;
         IsAvailable = other.IsAvailable;
         _detail = other.Detail;
         _failed = other._failed;
-        StatusBrush = new SolidColorBrush(_failed
-            ? Color.FromArgb(255, 255, 107, 107)
-            : IsAvailable
-                ? Color.FromArgb(255, 68, 214, 44)
-                : Color.FromArgb(255, 255, 181, 71));
+        _suspended = other._suspended;
+        StatusBrush = new SolidColorBrush(_suspended
+            ? SuspendedColor
+            : _failed
+                ? Color.FromArgb(255, 255, 107, 107)
+                : IsAvailable
+                    ? Color.FromArgb(255, 68, 214, 44)
+                    : Color.FromArgb(255, 255, 181, 71));
         PropertyChanged?.Invoke(this, new(string.Empty));
     }
 

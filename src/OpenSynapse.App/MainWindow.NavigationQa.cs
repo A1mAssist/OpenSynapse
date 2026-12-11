@@ -29,7 +29,17 @@ public partial class App
             DispatchProxy.Create<IPerformanceMonitor, ProfileSwitchQaNoIo>(),
             profileStore: new ProfileStore(), macroInputSink: new KeypadQaSink()) : null;
         _navigationPaneQaWindow = new MainWindow(AppBehaviorSettings.Load(), model);
-        _navigationPaneQaWindow.Activate();
+        if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_QA_NO_FOREGROUND") == "1")
+        {
+            // Keep the verification window off-screen and out of the taskbar.
+            _navigationPaneQaWindow.AppWindow.IsShownInSwitchers = false;
+            _navigationPaneQaWindow.AppWindow.Move(new global::Windows.Graphics.PointInt32(-20000, -20000));
+            _navigationPaneQaWindow.AppWindow.Show(false);
+        }
+        else
+        {
+            _navigationPaneQaWindow.Activate();
+        }
         return true;
     }
 }
@@ -48,6 +58,7 @@ public sealed partial class MainWindow
         _syncingDeviceNavigation = true;
         InitializeComponent();
         InitializeNavigationPaneResize();
+        InitializeDeviceNavigationPointerDrag();
         Title = "OpenSynapse Navigation QA";
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
@@ -117,11 +128,13 @@ public sealed partial class MainWindow
             {
                 var items = DevicesNavigationItem.MenuItems.OfType<NavigationViewItem>().ToList();
                 if (items.Count != 2) throw new InvalidOperationException($"Expected two devices, found {items.Count}.");
+                if (!_deviceNavigationPointerDragInitialized)
+                    throw new InvalidOperationException("The row drag gesture is not attached.");
                 foreach (var item in items)
                 {
-                    if (item.CanDrag || !item.AllowDrop || item.ContextFlyout is not MenuFlyout ||
-                        item.Content is not TextBlock label || !label.CanDrag)
-                        throw new InvalidOperationException("Reorder input is not attached to the label.");
+                    if (item.CanDrag || item.AllowDrop || item.ContextFlyout is not MenuFlyout ||
+                        item.Content is not TextBlock label || !label.IsHitTestVisible)
+                        throw new InvalidOperationException("Reorder input is not attached to the row.");
                 }
             });
             AddCheck("CheckReorderMenuOpen", () =>

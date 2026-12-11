@@ -123,11 +123,12 @@ public sealed partial class RazerHidDeviceService
         }
     }
 
-    public async Task<(int X, int Y)> GetDpiAsync(RazerHidDeviceConnection connection, CancellationToken cancellationToken = default)
+    public async Task<(int X, int Y)> GetDpiAsync(
+        RazerHidDeviceConnection connection, CancellationToken cancellationToken = default, byte? profileId = null)
     {
         var definition = connection.Definition;
         var storage = await ResolveDpiStorageAsync(
-            connection, cancellationToken).ConfigureAwait(false);
+            connection, cancellationToken, profileId).ConfigureAwait(false);
         WriteDiagnostic(connection.Definition.ProductId, $"dpi read storage=0x{storage:X2}");
         return await GetDpiAsync(connection, definition, storage, cancellationToken).ConfigureAwait(false);
     }
@@ -152,14 +153,16 @@ public sealed partial class RazerHidDeviceService
     /// can tell a stored setting from a write the device ignored.
     /// </summary>
     /// <returns>The reported DPI, or null when the device cannot be read back.</returns>
-    public async Task<(int X, int Y)?> SetDpiAsync(RazerHidDeviceConnection connection, int x, int y, CancellationToken cancellationToken = default)
+    public async Task<(int X, int Y)?> SetDpiAsync(
+        RazerHidDeviceConnection connection, int x, int y,
+        CancellationToken cancellationToken = default, byte? profileId = null)
     {
         if (!connection.Definition.SupportsIndependentDpi)
         {
             y = x;
         }
         var storage = await ResolveDpiStorageAsync(
-            connection, cancellationToken).ConfigureAwait(false);
+            connection, cancellationToken, profileId).ConfigureAwait(false);
         WriteDiagnostic(connection.Definition.ProductId, $"dpi write storage=0x{storage:X2}");
         await ExecuteWithoutResultAsync(connection,
             RazerHidMouseProtocol.SetDpi(connection.Definition, x, y, storage), cancellationToken).ConfigureAwait(false);
@@ -184,10 +187,11 @@ public sealed partial class RazerHidDeviceService
     public async Task SetDpiStagesAsync(
         RazerHidDeviceConnection connection,
         RazerHidDpiStages state,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        byte? profileId = null)
     {
         var storage = await ResolveDpiStageStorageAsync(
-            connection, "razer_chroma_misc_set_dpi_stages", cancellationToken).ConfigureAwait(false);
+            connection, "razer_chroma_misc_set_dpi_stages", cancellationToken, profileId).ConfigureAwait(false);
         WriteDiagnostic(connection.Definition.ProductId,
             $"dpi.stages write storage=0x{storage:X2}");
         await ExecuteWithoutResultAsync(connection,
@@ -198,10 +202,11 @@ public sealed partial class RazerHidDeviceService
     public async Task<RazerHidDpiStages> GetDpiStagesAsync(
         RazerHidDeviceConnection connection,
         CancellationToken cancellationToken = default,
-        bool log = true)
+        bool log = true,
+        byte? profileId = null)
     {
         var storage = await ResolveDpiStageStorageAsync(
-            connection, "razer_chroma_misc_get_dpi_stages", cancellationToken).ConfigureAwait(false);
+            connection, "razer_chroma_misc_get_dpi_stages", cancellationToken, profileId).ConfigureAwait(false);
         if (log)
         {
             WriteDiagnostic(connection.Definition.ProductId,
@@ -228,13 +233,14 @@ public sealed partial class RazerHidDeviceService
     private async Task<byte> ResolveDpiStageStorageAsync(
         RazerHidDeviceConnection connection,
         string builderName,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        byte? profileId = null)
     {
         if (connection.Definition.GetFixedArgumentOrNull(builderName, 0) is byte fixedStorage)
         {
             return fixedStorage;
         }
-        return await ResolveActiveProfileIdAsync(connection, cancellationToken).ConfigureAwait(false);
+        return profileId ?? await ResolveActiveProfileIdAsync(connection, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -246,8 +252,11 @@ public sealed partial class RazerHidDeviceService
     /// </summary>
     private Task<byte> ResolveDpiStorageAsync(
         RazerHidDeviceConnection connection,
-        CancellationToken cancellationToken) =>
+        CancellationToken cancellationToken,
+        byte? profileId = null) =>
         connection.Definition.ProductId == ViperProduct184Protocol.ProductId
             ? Task.FromResult<byte>(0)
-            : ResolveActiveProfileIdAsync(connection, cancellationToken);
+            : profileId is byte selected
+                ? Task.FromResult(selected)
+                : ResolveActiveProfileIdAsync(connection, cancellationToken);
 }

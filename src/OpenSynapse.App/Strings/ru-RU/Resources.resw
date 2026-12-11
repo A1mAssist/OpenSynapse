@@ -721,6 +721,9 @@
   <data name="DiagnosticProtocolFailedStatus" xml:space="preserve">
     <value>Чтение не удалось</value>
   </data>
+  <data name="DiagnosticProtocolSuspended" xml:space="preserve">
+    <value>Приостановлено (экран выключен)</value>
+  </data>
   <data name="DiagnosticProtocolEnabled" xml:space="preserve">
     <value>Вкл.</value>
   </data>
@@ -3024,6 +3027,24 @@
   </data>
   <data name="TaskbarBatteryCurrentPercent" xml:space="preserve">
     <value>{0}%</value>
+  </data>
+  <data name="LightingHardwareControlTitle" xml:space="preserve">
+    <value>Отключить аппаратное управление подсветкой</value>
+  </data>
+  <data name="LightingHardwareControlDescription.Text" xml:space="preserve">
+    <value>OpenSynapse прекратит вывод подсветки и запись в HID подсветки Razer. Вентиляторы, режимы производительности, DPI, назначение кнопок и функции аккумулятора останутся доступными. Используйте этот параметр, если подсветкой должна управлять Razer Synapse или другое приложение. Требуется перезапуск.</value>
+  </data>
+  <data name="LightingHardwareControlToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Отключить аппаратное управление подсветкой</value>
+  </data>
+  <data name="LightingHardwareControlRestartTitle" xml:space="preserve">
+    <value>Отключить аппаратное управление подсветкой</value>
+  </data>
+  <data name="LightingHardwareControlRestartPrompt" xml:space="preserve">
+    <value>Изменение этого параметра перезапустит OpenSynapse. После перезапуска OpenSynapse не будет использовать HID подсветки; остальные функции останутся доступными.</value>
+  </data>
+  <data name="LightingHardwareControlRestartConfirm" xml:space="preserve">
+    <value>Перезапустить и применить</value>
   </data>
   <data name="ShutdownLightingTitle.Text" xml:space="preserve">
     <value>Выключать подсветку устройств при завершении работы</value>
@@ -10737,6 +10758,9 @@
   <data name="PerformanceOverlayPresetCompact" xml:space="preserve"><value>Компактный</value></data>
   <data name="PerformanceOverlayPresetDetailed" xml:space="preserve"><value>Подробный</value></data>
   <data name="PerformanceOverlayPresetLabel" xml:space="preserve"><value>Набор</value></data>
+  <data name="PerformanceOverlayLayoutLabel" xml:space="preserve"><value>Макет</value></data>
+  <data name="PerformanceOverlayLayoutCompactGrid" xml:space="preserve"><value>Компактная сетка</value></data>
+  <data name="PerformanceOverlayLayoutHorizontalLongBar" xml:space="preserve"><value>Длинная горизонтальная панель</value></data>
   <data name="PerformanceOverlayShowGraph" xml:space="preserve"><value>Показывать график загрузки CPU / GPU</value></data>
   <data name="PerformanceOverlayBatteryLabel" xml:space="preserve"><value>Батареи устройств</value></data>
   <data name="PerformanceOverlayNoBatteries" xml:space="preserve"><value>Нет устройств с доступным уровнем заряда.</value></data>

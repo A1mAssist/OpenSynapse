@@ -87,12 +87,19 @@ public sealed partial class RazerHidDeviceService
             return;
         }
 
-        var request = RazerHapticoreScrollProtocol.CreateGetActiveStageRequest(
-            MiddlewareTransactionId, 0x01);
+        byte[]? request = null;
         if (await ProbeMiddlewareAsync(definition.ProductId, devicePath, definition.DeviceWait,
-                "mouse.hapticScroll", request, response =>
+                "mouse.hapticScroll", async token =>
                 {
-                    _ = RazerHapticoreScrollProtocol.ParseActiveStage(response, request);
+                    var profileId = await ResolveProbeProfileIdAsync(
+                        definition, devicePath, result, token).ConfigureAwait(false);
+                    return request = RazerHapticoreScrollProtocol.CreateGetActiveStageRequest(
+                        MiddlewareTransactionId, profileId);
+                }, response =>
+                {
+                    var active = RazerHapticoreScrollProtocol.ParseActiveStage(response, request!);
+                    if (active.ProfileId != request![RazerFeatureReport.ArgumentsOffset])
+                        throw new InvalidDataException("Hapticore returned a different onboard profile.");
                     return true;
                 }, cancellationToken).ConfigureAwait(false))
         {

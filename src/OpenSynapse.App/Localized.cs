@@ -86,7 +86,9 @@ public sealed class Localized : DependencyObject
         }
 
         if (element is ContentControl contentControl && element is not Expander &&
-            (AppStrings.TryGet($"{uid}/Content") ?? primary) is { } content)
+            (AppStrings.TryGet($"{uid}/Content") ??
+             AppStrings.TryGet($"{uid}/Text") ??
+             primary) is { } content)
         {
             contentControl.Content = content;
         }

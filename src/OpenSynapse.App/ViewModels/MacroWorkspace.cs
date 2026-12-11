@@ -51,7 +51,8 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
         Func<CancellationToken, Task<bool>> saveProfileAsync,
         LocalDiagnosticLog diagnosticLog,
         IMacroInputSink? macroInputSink = null,
-        Func<ProfileDocument?>? getDocument = null)
+        Func<ProfileDocument?>? getDocument = null,
+        Func<bool>? suspendRazerReaders = null)
     {
         _getActiveProfile = getActiveProfile;
         _saveProfileAsync = saveProfileAsync;
@@ -59,7 +60,8 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
         _getDocument = getDocument;
         _macroRuntime = new MacroRuntime(
             sink: macroInputSink,
-            log: message => _diagnosticLog.TryWrite("macro-input", message));
+            log: message => _diagnosticLog.TryWrite("macro-input", message),
+            suspendRazerReaders: suspendRazerReaders);
         _macroRuntime.Error += SetMacroRuntimeError;
     }
 

@@ -130,8 +130,9 @@ public sealed partial class RazerHidMappingViewModel
                 AppStrings.Text("RazerMappingMacroSoftwareUnavailable"));
         }
 
-        // The key reports itself so the hook sees the press, then the host injects
-        // the target's native button once. The target's macro never sees this press.
+        // The key reports itself so the hook sees the press, then the host holds
+        // the target's native button until the key is released. The target's
+        // macro never sees this press.
         var (functionId, data) = BindingAssignment(sourceInput, row.ButtonId);
         await _transport.SetAssignmentAsync(row.ButtonId, Mode, functionId, data, cancellationToken)
             .ConfigureAwait(true);
@@ -139,7 +140,7 @@ public sealed partial class RazerHidMappingViewModel
         var error = await BindSoftwareTriggerAsync(
                 NativeMouseButtonCatalog.MacroId(plan.TargetButtonId),
                 sourceInput,
-                MacroTriggerMode.Press,
+                MacroTriggerMode.Hold,
                 MacroPlaybackMode.Once,
                 1,
                 LayerIndex == 1,

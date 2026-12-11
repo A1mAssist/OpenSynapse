@@ -156,6 +156,11 @@ public sealed partial class RazerHidDeviceService
         byte status,
         CancellationToken cancellationToken = default)
     {
+        if (LightingHardwareControlDisabled)
+        {
+            return Task.CompletedTask;
+        }
+
         RequireReady(connection);
         return ExecuteWithoutResultAsync(connection,
             new RazerHidRequest("razer_oled_set_chroma_brightness_status",

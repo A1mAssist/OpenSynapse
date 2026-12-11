@@ -78,14 +78,16 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         }
         return RunWriteAsync(RazerHidBackendCapability.DpiWrite,
             () => IsDpiBusy, value => IsDpiBusy = value,
-            async () =>
+            () => _service.RunExclusiveAsync(Connection, async operationToken =>
             {
+                var profileId = await _service.ResolveActiveProfileIdAsync(
+                    Connection, allowFallback: false, cancellationToken: operationToken);
                 var requestedX = DpiX;
                 var requestedY = DpiY;
                 var previousX = _basicState?.DpiX ?? requestedX;
                 var previousY = _basicState?.DpiY ?? requestedY;
                 var previousProfile = ReadProfile(settings => (settings.Viper.DpiX, settings.Viper.DpiY));
-                var reported = await _service.SetDpiAsync(Connection, DpiX, DpiY, cancellationToken);
+                var reported = await _service.SetDpiAsync(Connection, DpiX, DpiY, operationToken, profileId);
                 if (reported is not { } dpi)
                 {
                     // The device could not be read back, so the state keeps the values it
@@ -110,14 +112,14 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                         (DpiX, DpiY) = (previousX, previousY);
                         UpdateBasic(state => state with { DpiX = previousX, DpiY = previousY });
                     },
-                    async token => _ = await _service.SetDpiAsync(Connection, previousX, previousY, token),
-                    cancellationToken);
+                    async token => _ = await _service.SetDpiAsync(Connection, previousX, previousY, token, profileId),
+                    operationToken);
                 if (dpi.X != requestedX || dpi.Y != requestedY)
                 {
                     _operationStatusOverride = AppStrings.FormatText("RazerHidDpiMismatch", requestedX, requestedY, dpi.X, dpi.Y);
                     OnPropertyChanged(nameof(OperationStatusText));
                 }
-            }, cancellationToken);
+            }, cancellationToken), cancellationToken);
     }
 
     public async Task LoadDpiStagesAsync(CancellationToken cancellationToken = default)
@@ -213,8 +215,11 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
     private Task ApplyDpiStagesAsync(byte? targetStage, CancellationToken cancellationToken) =>
         RunWriteAsync(RazerHidBackendCapability.DpiStagesWrite,
             () => IsDpiStagesBusy, value => IsDpiStagesBusy = value,
-            async () =>
+            () => _service.RunExclusiveAsync(Connection, async token =>
             {
+                // Keep write, readback and recovery on the same onboard profile.
+                var profileId = await _service.ResolveActiveProfileIdAsync(
+                    Connection, allowFallback: false, cancellationToken: token);
                 var rows = DpiStages
                     .Select(stage => new RazerHidDpiStage(stage.Number, stage.X, stage.Y, stage.Z))
                     .ToArray();
@@ -240,7 +245,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                 };
                 try
                 {
-                    await WriteDpiStagesAndDpiAsync(state, active.X, active.Y, cancellationToken);
+                    await WriteDpiStagesAndDpiAsync(state, active.X, active.Y, profileId, token);
                     await SaveProfileAsync(
                         settings =>
                         {
@@ -249,8 +254,9 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                             settings.Viper.DpiY = active.Y;
                         },
                         RevertProfile, RevertUi,
-                        token => WriteDpiStagesAndDpiAsync(previousState, previousDpi.X, previousDpi.Y, token),
-                        cancellationToken);
+                        rollbackToken => WriteDpiStagesAndDpiAsync(
+                            previousState, previousDpi.X, previousDpi.Y, profileId, rollbackToken),
+                        token);
                     ReplaceDpiStages(state);
                     _rememberedMouseDpiStages = remembered;
                     (DpiX, DpiY) = (active.X, active.Y);
@@ -272,7 +278,8 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                     RevertUi();
                     try
                     {
-                        await WriteDpiStagesAndDpiAsync(previousState, previousDpi.X, previousDpi.Y, CancellationToken.None);
+                        await WriteDpiStagesAndDpiAsync(
+                            previousState, previousDpi.X, previousDpi.Y, profileId, CancellationToken.None);
                     }
                     catch (Exception rollbackException)
                     {
@@ -298,7 +305,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                     (DpiX, DpiY) = previousDpi;
                     UpdateBasic(basic => basic with { DpiX = previousDpi.X, DpiY = previousDpi.Y });
                 }
-            }, cancellationToken);
+            }, cancellationToken), cancellationToken);
 
     [ProfileSetting("mouse.idle-timeout", DeviceCategory.Mouse, powerScoped: true)]
     public Task ApplyIdleTimeoutAsync(CancellationToken cancellationToken = default) =>

@@ -109,7 +109,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             },
             _diagnosticLog,
             macroInputSink,
-            () => _profile);
+            () => _profile,
+            () => Refresh?.IsDeviceIoPaused == true);
         Blade = new BladeWorkspace(
             deviceTelemetryReader,
             bladeLightingController,
@@ -411,6 +412,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     public UsbAccessoriesWorkspace Accessories { get; }
     public ThxAudioViewModel ThxAudio { get; }
     public MacroWorkspace Macros { get; }
+    internal void SetSessionLocked(bool locked) => Refresh.SetSessionLocked(locked);
     public RazerDriverWorkspace RazerDrivers { get; }
     public RazerHidWorkspace RazerHid { get; }
     internal FullscreenPollingRateService FullscreenPolling { get; }

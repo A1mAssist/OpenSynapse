@@ -10,6 +10,7 @@ public sealed partial class RazerBleDeviceViewModel
     private RazerBleDpiStages? _rememberedMouseDpiStages;
     private ProfileDocument? _dpiStagesProfileDocument;
     private string? _dpiStagesProfileName;
+    private byte? _dpiStagesOnboardProfileId;
     private bool _dpiRequiresRescan;
 
     public bool DpiRequiresRescan
@@ -24,6 +25,8 @@ public sealed partial class RazerBleDeviceViewModel
     }
 
     public bool CanToggleDpiStages => CanEdit && _confirmedMouseDpiStages is not null &&
+        _dpiStagesOnboardProfileId == _service?.DpiProfileId &&
+        _confirmedMouseDpiProfileId == _dpiStagesOnboardProfileId &&
         _confirmedMouseDpi is { X: >= 1 and <= 65535, Y: >= 1 and <= 65535 } &&
         DpiStages.Count is >= 1 and <= 5 && ActiveDpiStage >= 1 && ActiveDpiStage <= DpiStages.Count &&
         DpiStages.All(row => ValidMouseNumber(row.X, 1, 65535) && ValidMouseNumber(row.Y, 1, 65535)) &&
@@ -116,11 +119,13 @@ public sealed partial class RazerBleDeviceViewModel
         var document = _getProfile?.Invoke();
         var profileName = document?.ActiveProfileName;
         var service = _service;
-        var onboard = service?.MappingProfileId;
+        var onboard = service?.DpiProfileId;
         if (ProfileOperationGate is not null) await ProfileOperationGate.WaitAsync(token);
         try
         {
-            if (!CanEdit || service is null || !TargetMatches() || !BeginOperation()) return false;
+            if (!CanEdit || service is null || _dpiStagesOnboardProfileId != onboard ||
+                !ReferenceEquals(_dpiStagesProfileDocument, document) || _dpiStagesProfileName != profileName ||
+                !TargetMatches() || !BeginOperation()) return false;
             RazerBleDpiStages? previous = null;
             (int X, int Y, int Z) previousDpi = default;
             var previousMemory = ReadRememberedDpiStages();
@@ -128,14 +133,14 @@ public sealed partial class RazerBleDeviceViewModel
             try
             {
                 // Validate before issuing the first write, including wire metadata.
-                _ = RazerBleProtocol30.CreateSetDpiStages(0, 0, draft);
+                _ = RazerBleProtocol30.CreateSetDpiStages(0, onboard!.Value, draft);
                 if (draft.Stages.Any(stage => stage.X < 1 || stage.Y < 1))
                     throw new ArgumentOutOfRangeException(nameof(draft));
-                previous = await service.ReadDpiStagesAsync(token);
-                previousDpi = await service.ReadDpiAsync(token);
+                previous = await service.ReadDpiStagesAsync(onboard.Value, token);
+                previousDpi = await service.ReadDpiAsync(onboard.Value, token);
                 if (!TargetMatches()) throw new OperationCanceledException();
                 writeStarted = true;
-                await WriteDpiStagesAndDpiAsync(service, draft, draft.Stages[draft.ActiveStage - 1].X,
+                await WriteDpiStagesAndDpiAsync(service, onboard.Value, draft, draft.Stages[draft.ActiveStage - 1].X,
                     draft.Stages[draft.ActiveStage - 1].Y, token);
                 if (!TargetMatches()) throw new OperationCanceledException();
                 var memory = draft.Stages.Count > 1 ? draft : remembered;
@@ -163,7 +168,7 @@ public sealed partial class RazerBleDeviceViewModel
                 {
                     try
                     {
-                        await WriteDpiStagesAndDpiAsync(service, previous, previousDpi.X, previousDpi.Y, CancellationToken.None);
+                        await WriteDpiStagesAndDpiAsync(service, onboard!.Value, previous, previousDpi.X, previousDpi.Y, CancellationToken.None);
                         if (TargetMatches())
                         {
                             ApplyDpiStages(previous);
@@ -184,6 +189,8 @@ public sealed partial class RazerBleDeviceViewModel
                 {
                     _confirmedMouseDpiStages = null;
                     _rememberedMouseDpiStages = null;
+                    _confirmedMouseDpi = null;
+                    _confirmedMouseDpiProfileId = _dpiStagesOnboardProfileId = null;
                 }
                 DpiStagesStatusText = OperationStatusText = string.Empty;
                 return false;
@@ -194,16 +201,16 @@ public sealed partial class RazerBleDeviceViewModel
 
         bool TargetMatches() => ReferenceEquals(service, _service) &&
             ReferenceEquals(document, _getProfile?.Invoke()) && profileName == _getProfile?.Invoke().ActiveProfileName &&
-            onboard == service?.MappingProfileId;
+            onboard == service?.DpiProfileId;
     }
 
-    private static async Task WriteDpiStagesAndDpiAsync(RazerBleDeviceService service, RazerBleDpiStages stages,
+    private static async Task WriteDpiStagesAndDpiAsync(RazerBleDeviceService service, byte profileId, RazerBleDpiStages stages,
         int x, int y, CancellationToken token)
     {
-        var applied = await service.SetDpiStagesAsync(stages, token);
+        var applied = await service.SetDpiStagesAsync(stages, profileId, token);
         if (applied.ActiveStage != stages.ActiveStage || !applied.Stages.SequenceEqual(stages.Stages))
             throw new InvalidOperationException("DPI stage readback differs from the requested table.");
-        var dpi = await service.SetDpiAsync(x, y, token);
+        var dpi = await service.SetDpiAsync(x, y, profileId, token);
         if (dpi.X != x || dpi.Y != y)
             throw new InvalidOperationException("Active DPI readback differs from the requested sensitivity.");
     }

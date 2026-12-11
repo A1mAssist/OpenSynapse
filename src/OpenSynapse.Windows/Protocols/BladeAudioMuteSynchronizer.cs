@@ -7,6 +7,9 @@ namespace OpenSynapse.Windows.Protocols;
 /// </summary>
 public sealed class BladeAudioMuteSynchronizer : IAsyncDisposable
 {
+    private static bool LightingHardwareControlDisabled =>
+        OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled;
+
     private static readonly TimeSpan DeviceWait = TimeSpan.FromMilliseconds(5);
     private readonly IRazerFeatureSession? _session;
     private readonly IRazerFeatureTransport? _transport;
@@ -51,6 +54,11 @@ public sealed class BladeAudioMuteSynchronizer : IAsyncDisposable
 
     public bool Publish(BladeAudioMuteState state)
     {
+        if (LightingHardwareControlDisabled)
+        {
+            return false;
+        }
+
         if (!Enum.IsDefined(state.Target))
         {
             throw new ArgumentOutOfRangeException(nameof(state));
@@ -85,6 +93,11 @@ public sealed class BladeAudioMuteSynchronizer : IAsyncDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             _displayAvailable = available;
+            if (LightingHardwareControlDisabled)
+            {
+                _pending.Clear();
+                return Task.CompletedTask;
+            }
             if (available)
             {
                 return Task.CompletedTask;

@@ -43,7 +43,8 @@ public partial class App
             settings.Save();
             overlay.RefreshLayout();
             var loaded = AppBehaviorSettings.Load().GetPerformanceOverlay();
-            if (loaded.ScalePercent != editor.Options.ScalePercent ||
+            if (loaded.Layout != editor.Options.Layout ||
+                loaded.ScalePercent != editor.Options.ScalePercent ||
                 loaded.BackgroundTransparencyPercent != editor.Options.BackgroundTransparencyPercent)
                 throw new InvalidOperationException("Appearance did not survive reload.");
             overlay.VerifyBackgroundTransparency(loaded.BackgroundTransparencyPercent);

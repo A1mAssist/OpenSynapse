@@ -98,6 +98,9 @@ public sealed class RazerHidSpecialLightingConnection
 
 public sealed partial class RazerHidSpecialLightingService
 {
+    private static bool LightingHardwareControlDisabled =>
+        OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled;
+
     public Task<string?> TryReadSerialAsync(
         RazerHidSpecialLightingConnection connection,
         CancellationToken cancellationToken = default) => connection.DevicePath is { } path
@@ -375,7 +378,16 @@ public sealed partial class RazerHidSpecialLightingService
         RazerHidSpecialLightingConnection connection,
         byte channel,
         IReadOnlyList<RazerHidColor> colors,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        LightingHardwareControlDisabled
+            ? Task.CompletedTask
+            : SetArgbFrameCoreAsync(connection, channel, colors, cancellationToken);
+
+    private Task SetArgbFrameCoreAsync(
+        RazerHidSpecialLightingConnection connection,
+        byte channel,
+        IReadOnlyList<RazerHidColor> colors,
+        CancellationToken cancellationToken)
     {
         RequireReady(connection, RazerHidSpecialLightingKind.Argb320);
         var frame = RazerHidArgbFrame.Create(channel, colors);
@@ -392,6 +404,10 @@ public sealed partial class RazerHidSpecialLightingService
         RazerHidSpecialLightingConnection connection,
         CancellationToken cancellationToken = default)
     {
+        if (LightingHardwareControlDisabled)
+        {
+            return;
+        }
         RequireReady(connection, RazerHidSpecialLightingKind.Argb320);
         if (connection.FeatureDevicePath is not { } path)
         {
@@ -551,8 +567,11 @@ public sealed partial class RazerHidSpecialLightingService
         {
             // AudioMabelT3CDongle answers the force-chroma command but not the
             // brightness or effect frames; waiting on those only stalls the write.
-            var waitForEffectResponse =
-                !devicePath.Contains("pid_0574", StringComparison.OrdinalIgnoreCase);
+            // Its force-chroma reply is also intermittent, so silence there must
+            // not abort the effect write the user actually asked for.
+            var isBarracudaXChroma =
+                devicePath.Contains("pid_0574", StringComparison.OrdinalIgnoreCase);
+            var waitForEffectResponse = !isBarracudaXChroma;
             // 0574 has no connect frame, so its first report is force-chroma and
             // must still have its reply drained.
             var firstIsConnect = reports.Count > 0 &&
@@ -570,7 +589,9 @@ public sealed partial class RazerHidSpecialLightingService
                 }
 
                 await SendKrakenV4ReportAsync(
-                        transport, report, waitForEffectResponse, cancellationToken)
+                        transport, report, waitForEffectResponse,
+                        tolerateSilentHandshake: isBarracudaXChroma,
+                        cancellationToken)
                     .ConfigureAwait(false);
                 await Task.Delay(TimeSpan.FromMilliseconds(10), cancellationToken).ConfigureAwait(false);
             }
@@ -584,7 +605,9 @@ public sealed partial class RazerHidSpecialLightingService
                 foreach (var report in reports.Skip(Math.Max(0, reports.Count - 2)))
                 {
                     await SendKrakenV4ReportAsync(
-                            transport, report, waitForEffectResponse, cancellationToken)
+                            transport, report, waitForEffectResponse,
+                            tolerateSilentHandshake: isBarracudaXChroma,
+                            cancellationToken)
                         .ConfigureAwait(false);
                 }
             }
@@ -605,6 +628,7 @@ public sealed partial class RazerHidSpecialLightingService
         RazerMxicHeadsetTransport transport,
         byte[] report,
         bool waitForEffectResponse,
+        bool tolerateSilentHandshake,
         CancellationToken cancellationToken)
     {
         if (RazerHidKrakenV4Protocol.ExpectsResponse(report) &&
@@ -613,14 +637,22 @@ public sealed partial class RazerHidSpecialLightingService
             var response = await transport.QueryRawAsync(
                 report, data => RazerHidKrakenV4Protocol.IsCommandResponse(report, data), cancellationToken)
                 .ConfigureAwait(false);
-            _diagnostic?.Invoke(response is null
-                ? "kraken lighting response=none"
-                : $"kraken lighting response status=0x{response[1]:X2} report=[{Convert.ToHexString(response)}]");
             if (response is null)
             {
+                if (tolerateSilentHandshake && report[10] == 0xE8)
+                {
+                    // AudioMabelT3CDongle replies to the force-chroma frame only
+                    // intermittently. Silence leaves takeover unconfirmed, not
+                    // rejected; write the effect frames instead of aborting.
+                    _diagnostic?.Invoke("kraken lighting response=none (continuing)");
+                    return;
+                }
+                _diagnostic?.Invoke("kraken lighting response=none");
                 throw new RazerDeviceTimeoutException(
                     "The headset did not answer the lighting command.");
             }
+            _diagnostic?.Invoke(
+                $"kraken lighting response status=0x{response[1]:X2} report=[{Convert.ToHexString(response)}]");
             if (response[1] != 0x02)
             {
                 throw new RazerDeviceTimeoutException(

@@ -8,6 +8,7 @@ using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Macros;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Core.Sensors;
+using OpenSynapse.Core.Storage;
 using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Input;
 using OpenSynapse.Windows.Protocols;
@@ -303,7 +304,8 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
                 // so the rescan the user just asked for can actually recover.
                 selectedDevice.ClearRequiresRescan();
             }
-            await RestoreInitialLightingAsync(operational, cancellationToken).ConfigureAwait(true);
+            await RestoreInitialLightingAsync(
+                operational, cancellationToken, powerSource: _currentPowerSource()).ConfigureAwait(true);
             await _softwareLightingOwner.PruneAsync(connections, cancellationToken).ConfigureAwait(true);
         }
 
@@ -423,7 +425,12 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
             await selected.LoadSoundbarAsync(selectionToken);
             await selected.LoadDpiStagesAsync(selectionToken);
             await selected.LoadCalibrationAsync(selectionToken);
-            await selected.ApplyConfiguredLightingAsync(selectionToken);
+            // Re-entering the page must not replace a live software effect with
+            // the saved static profile; the pump already owns these LEDs.
+            if (!selected.HasRunningSoftwareLighting)
+            {
+                await selected.ApplyConfiguredLightingAsync(selectionToken);
+            }
             NotifyDeviceOverview();
         }
         catch (OperationCanceledException) when (selectionToken.IsCancellationRequested)
@@ -523,8 +530,20 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
             await _softwareLightingOwner.StopAllAsync(CancellationToken.None, restore: false, instanceIds: ids);
         });
 
+    /// <summary>
+    /// A device-page software effect can outlive the selected row. Background
+    /// profile restores must not mistake that live pump for an unapplied profile.
+    /// </summary>
+    internal bool HasRunningSoftwareLighting =>
+        _softwareLightingOwner.HasAnyRunning ||
+        SelectedDevice?.HasRunningSoftwareLighting == true;
+
     internal async Task SuspendLightingForChromaAsync()
     {
+        if (LightingHardwareControlPolicy.IsDisabled)
+        {
+            return;
+        }
         if (SelectedDevice is { } selected)
             await selected.StopLightingRuntimeAsync(CancellationToken.None, restore: false);
         await _softwareLightingOwner.StopAllAsync(CancellationToken.None, restore: false);
@@ -534,6 +553,10 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
     internal Task SuspendLightingForRulesAsync(IReadOnlyCollection<string> instanceIds) =>
         RunOnDispatcherAsync(async () =>
         {
+            if (LightingHardwareControlPolicy.IsDisabled)
+            {
+                return;
+            }
             var ids = new HashSet<string>(instanceIds, StringComparer.OrdinalIgnoreCase);
             if (ids.Count == 0) return;
             if (SelectedDevice is { } selected && ids.Contains(selected.InstanceId))
@@ -546,6 +569,10 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         CancellationToken cancellationToken = default,
         IReadOnlyCollection<string>? instanceIds = null)
     {
+        if (LightingHardwareControlPolicy.IsDisabled)
+        {
+            return;
+        }
         if (!_displayLightingAvailable) return;
         var targets = instanceIds?.ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (targets is { Count: 0 }) return;
@@ -579,7 +606,9 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
 
     /// <summary>A Chroma session ended; hand back the keyboards it left on custom frames.</summary>
     internal Task RestoreChromaFrameSinkAsync(CancellationToken cancellationToken = default, bool restoreLighting = true) =>
-        _chromaFrameSink?.RestoreAsync(cancellationToken, restoreLighting) ?? Task.CompletedTask;
+        LightingHardwareControlPolicy.IsDisabled
+            ? Task.CompletedTask
+            : _chromaFrameSink?.RestoreAsync(cancellationToken, restoreLighting) ?? Task.CompletedTask;
 
     /// <summary>
     /// Session ending runs on the UI thread, so the HID writes happen on a worker
@@ -587,6 +616,10 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
     /// </summary>
     internal void TurnOffLightingForShutdown(TimeSpan timeout)
     {
+        if (LightingHardwareControlPolicy.IsDisabled)
+        {
+            return;
+        }
         if (_deviceService is null)
         {
             return;

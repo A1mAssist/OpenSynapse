@@ -22,6 +22,8 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
     private Task? _disposeTask;
     private readonly IReadOnlyList<ButtonMappingProfile> _mappings;
     private readonly IReadOnlyDictionary<(byte Button, byte Mode), RazerHidButtonAssignment> _assignments;
+    private MacroInputHook? _horizontalWheelHook;
+    private long _lastHorizontalTick;
 
     private RazerMouseHostMappingSession(string featurePath, ushort productId,
         IReadOnlyList<ButtonMappingProfile> mappings,
@@ -173,13 +175,24 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
                 tryHandleInput: onInput,
                 heldOutputsChanged: keys => recovery.UpdateSyntheticKeys(keys.Select(RazerKeypadMappingSession.ToRecoveryKey).ToArray()),
                 nativeAction: nativeAction);
-            host = new RazerFilterInputHost(endpoint, keyboardHooks, input => Dispatch(runtime, input), mouseHooks: MouseHooks);
+            host = new RazerFilterInputHost(endpoint, keyboardHooks, input =>
+            {
+                if (input.Kind == BladeMappingInputKind.MouseWheel && input.Extended)
+                {
+                    if (session?.TryDispatchHorizontal(input.Code, "filter") == true) return;
+                }
+                Dispatch(runtime, input);
+            }, mouseHooks: MouseHooks);
             if (recovery.Completion.IsCompleted) throw new IOException("Mouse recovery host stopped before input hooks were enabled.");
             await host.StartAsync(cancellationToken).ConfigureAwait(false);
             session = new RazerMouseHostMappingSession(featurePath, productId, profileMappings, assignments, host, runtime, sink, recovery, privateInputCompletion, log);
             if (!session.IsRunning) throw new IOException("Mouse input channel stopped during startup.");
+            session.StartHorizontalWheelFallback();
             _ = session.SuperviseAsync();
-            log?.Invoke($"1532:{productId:X4} mouse host mapping ready for {instanceId}");
+            log?.Invoke(
+                $"1532:{productId:X4} mouse host mapping ready for {instanceId}; " +
+                $"mouse hooks={string.Join(", ", MouseHooks.Select(static hook => $"0x{hook:X8}"))}; " +
+                $"horizontal wheel fallback={(session.HorizontalWheelFallbackActive ? "enabled" : "disabled")}");
             return session;
         }
         catch
@@ -217,6 +230,70 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
         _ => 0,
     };
 
+    /// <summary>
+    /// The Naga's tilt is a horizontal wheel in the official bundle
+    /// (ButtonFlags 0x0800, data +/-120). Some filter-driver revisions stop
+    /// reporting it once driver mode owns the device, so a low-level wheel hook
+    /// is kept as a fallback. Both paths deduplicate the same physical notch.
+    /// 00B4's private-key table has no 0x34/0x35 codes; report 5 is the
+    /// hardware-event stream (calibration/wireless notifications), so there is
+    /// no private-input path here.
+    /// </summary>
+    internal bool TryDispatchHorizontal(int delta, string source)
+    {
+        if (!IsRunning || delta == 0) return false;
+        var button = delta > 0 ? (byte)0x35 : (byte)0x34;
+        if (!_assignments.Keys.Any(key => key.Button == button)) return false;
+
+        var now = Environment.TickCount64;
+        var previous = Interlocked.Read(ref _lastHorizontalTick);
+        var dispatched = now - previous >= 150 &&
+            Interlocked.CompareExchange(ref _lastHorizontalTick, now, previous) == previous;
+        var mode = _runtime.IsHyperShiftHeld ? (byte)1 : (byte)0;
+        var assignment = _assignments.GetValueOrDefault((button, mode));
+        _log?.Invoke(
+            $"horizontal wheel received: source={source}, direction={(button == 0x34 ? "left" : "right")}, " +
+            $"delta={delta}, dispatched={dispatched}, action=0x{assignment?.FunctionId ?? 0:X2}, " +
+            $"data={Convert.ToHexString(assignment?.Data.ToArray() ?? [])}");
+        if (!dispatched) return true;
+
+        _runtime.ProcessButtonAsync(button, isDown: true).GetAwaiter().GetResult();
+        return true;
+    }
+
+    internal bool HorizontalWheelFallbackActive => _horizontalWheelHook is not null;
+
+    private void StartHorizontalWheelFallback()
+    {
+        if (!_assignments.Keys.Any(key => key.Button is 0x34 or 0x35))
+        {
+            _log?.Invoke("horizontal wheel fallback not required: no 0x34/0x35 assignment");
+            return;
+        }
+
+        try
+        {
+            _horizontalWheelHook = new MacroInputHook(evt =>
+            {
+                if (evt.Input.Kind != MacroInputKind.MouseWheel ||
+                    !evt.Input.WheelHorizontal) return false;
+                return TryDispatchHorizontal(evt.Input.WheelDelta, "low-level");
+            }, _log)
+            {
+                SkipRazerDeviceReaders = true,
+            };
+            _horizontalWheelHook.SetLowLevelHooks(MacroLowLevelHooks.Mouse);
+            _horizontalWheelHook.Start();
+            _log?.Invoke("horizontal wheel fallback active (low-level; Razer HID readers skipped)");
+        }
+        catch (Exception exception)
+        {
+            _log?.Invoke($"horizontal wheel fallback unavailable: {exception.Message}");
+            _horizontalWheelHook?.Dispose();
+            _horizontalWheelHook = null;
+        }
+    }
+
     private static void Dispatch(RazerKeypadMappingRuntime runtime, BladeMappingInputEvent input)
     {
         var button = ResolveInputButton(runtime.ProductId, input);
@@ -245,6 +322,8 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
     private async Task DisposeCoreAsync()
     {
         var errors = new List<Exception>();
+        _horizontalWheelHook?.Dispose();
+        _horizontalWheelHook = null;
         try { await _host.DisposeAsync().ConfigureAwait(false); }
         catch (Exception exception) { errors.Add(exception); }
         try { await _runtime.DisposeAsync().ConfigureAwait(false); }

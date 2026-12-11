@@ -51,23 +51,31 @@ public static partial class ProfileResolver
             PowerSourceKind.Battery => active.OnBattery,
             _ => null,
         };
+        var lightingFallback = ResolveLightingFallback(active, powerSource);
 
         return new ResolvedProfile(
-            ResolveBlade(global?.Blade, deviceSettings?.Blade, powerSettings?.Blade),
+            ResolveBlade(global?.Blade, deviceSettings?.Blade, powerSettings?.Blade, lightingFallback),
             ResolveMouse(global?.Viper, deviceSettings?.Viper, powerSettings?.Viper),
-            ResolveLighting(global?.Lighting, deviceSettings?.Lighting, powerSettings?.Lighting),
-            ResolveKeyboard(global?.Keyboard, deviceSettings?.Keyboard, powerSettings?.Keyboard),
-            ResolveHeadset(global?.Headset, deviceSettings?.Headset, powerSettings?.Headset),
-            ResolveCoolingPad(global?.CoolingPad, deviceSettings?.CoolingPad, powerSettings?.CoolingPad),
-            ResolveGamepad(global?.Gamepad, deviceSettings?.Gamepad, powerSettings?.Gamepad),
-            ResolveChroma(global?.Chroma, deviceSettings?.Chroma, powerSettings?.Chroma),
+            ResolveLighting(
+                global?.Lighting, deviceSettings?.Lighting, powerSettings?.Lighting, lightingFallback.Lighting),
+            ResolveKeyboard(
+                global?.Keyboard, deviceSettings?.Keyboard, powerSettings?.Keyboard, lightingFallback),
+            ResolveHeadset(
+                global?.Headset, deviceSettings?.Headset, powerSettings?.Headset, lightingFallback),
+            ResolveCoolingPad(
+                global?.CoolingPad, deviceSettings?.CoolingPad, powerSettings?.CoolingPad, lightingFallback),
+            ResolveGamepad(
+                global?.Gamepad, deviceSettings?.Gamepad, powerSettings?.Gamepad, lightingFallback),
+            ResolveChroma(
+                global?.Chroma, deviceSettings?.Chroma, powerSettings?.Chroma, lightingFallback.Chroma),
             ResolveMixer(global?.Mixer, deviceSettings?.Mixer, powerSettings?.Mixer),
             ResolveKiyo(global?.Kiyo, deviceSettings?.Kiyo, powerSettings?.Kiyo),
             ResolveDisplay(global?.Display, deviceSettings?.Display, powerSettings?.Display),
             ResolveLightingZones(
                 global?.LightingZones,
                 deviceSettings?.LightingZones,
-                powerSettings?.LightingZones));
+                powerSettings?.LightingZones,
+                lightingFallback.LightingZones));
     }
 
     public static string GetDeviceKey(DeviceDescriptor device)
@@ -101,7 +109,8 @@ public static partial class ProfileResolver
         return ResolveHeadset(
             active.Global.Headset,
             FindDeviceSettings(active.Devices, deviceKey)?.Headset,
-            powerSettings?.Headset);
+            powerSettings?.Headset,
+            ResolveLightingFallback(active, powerSource));
     }
 
     public static LightingProfile? ResolveRazerHidLighting(
@@ -127,22 +136,20 @@ public static partial class ProfileResolver
         var key = GetDeviceKey(device);
         var globalLighting = active.Global.Lighting;
         var deviceLighting = FindDeviceSettings(active.Devices, key)?.Lighting;
-        var powerLighting = powerSource switch
+        var powerSettings = powerSource switch
         {
-            PowerSourceKind.FullPowerAdapter => FindLighting(active.PluggedIn.RazerHidLighting, key),
-            PowerSourceKind.LowPowerAdapter => FindLighting(active.LowPowerAdapter.RazerHidLighting, key),
-            PowerSourceKind.Battery => FindLighting(active.OnBattery.RazerHidLighting, key),
+            PowerSourceKind.FullPowerAdapter => active.PluggedIn,
+            PowerSourceKind.LowPowerAdapter => active.LowPowerAdapter,
+            PowerSourceKind.Battery => active.OnBattery,
             _ => null,
         };
+        var powerLighting = FindLighting(powerSettings?.RazerHidLighting, key);
+        var fallbackLighting = FindLighting(
+            ResolveLightingFallback(active, powerSource).RazerHidLighting, key);
 
-        if (!HasLightingSettings(globalLighting) &&
-            !HasLightingSettings(deviceLighting) &&
-            !HasLightingSettings(powerLighting))
-        {
-            return null;
-        }
-
-        return MergeLighting(globalLighting, deviceLighting, powerLighting);
+        var resolved = MergeLightingWithFallback(
+            fallbackLighting, globalLighting, deviceLighting, powerLighting);
+        return HasLightingSettings(resolved) ? resolved : null;
     }
 
     /// <summary>
@@ -172,6 +179,7 @@ public static partial class ProfileResolver
             PowerSourceKind.Battery => active.OnBattery,
             _ => null,
         };
+        var lightingFallback = ResolveLightingFallback(active, powerSource);
 
         IReadOnlyDictionary<string, LightingProfile>? powerZones = null;
         if (powerSettings is not null &&
@@ -183,19 +191,22 @@ public static partial class ProfileResolver
         var globalZone = FindLighting(active.Global.LightingZones, zoneKey);
         var deviceZone = FindLighting(deviceSettings?.LightingZones, zoneKey);
         var powerZone = FindLighting(powerZones, zoneKey);
-        if (HasLightingSettings(globalZone) || HasLightingSettings(deviceZone) || HasLightingSettings(powerZone))
+        var fallbackZone = FindLighting(
+            lightingFallback.RazerHidLightingZones.TryGetValue(key, out var fallbackZones)
+                ? fallbackZones
+                : null,
+            zoneKey);
+        var resolvedZone = MergeLightingWithFallback(
+            fallbackZone, globalZone, deviceZone, powerZone);
+        if (HasLightingSettings(resolvedZone))
         {
-            return MergeLighting(globalZone, deviceZone, powerZone);
+            return resolvedZone;
         }
 
         // Use the raw layer entry for the zone parameter: MergeLighting clears
         // parameters for an "off" profile, which would otherwise lose the zone
         // that the old single-zone format stored.
-        LightingProfile? legacySource = null;
-        if (powerSettings is not null)
-        {
-            legacySource = FindLighting(powerSettings.RazerHidLighting, key);
-        }
+        LightingProfile? legacySource = FindLighting(powerSettings?.RazerHidLighting, key);
         if (!HasLightingSettings(legacySource) && HasLightingSettings(deviceSettings?.Lighting))
         {
             legacySource = deviceSettings!.Lighting;
@@ -203,6 +214,10 @@ public static partial class ProfileResolver
         if (!HasLightingSettings(legacySource) && HasLightingSettings(active.Global.Lighting))
         {
             legacySource = active.Global.Lighting;
+        }
+        if (!HasLightingSettings(legacySource))
+        {
+            legacySource = FindLighting(lightingFallback.RazerHidLighting, key);
         }
         if (!HasLightingSettings(legacySource))
         {
@@ -224,8 +239,22 @@ public static partial class ProfileResolver
     private static HeadsetProfileSettings ResolveHeadset(
         HeadsetProfileSettings? global,
         HeadsetProfileSettings? device,
-        HeadsetProfileSettings? power) => new()
+        HeadsetProfileSettings? power,
+        PowerProfileOverrides? lightingFallback = null) => new()
     {
+        ChromaBrightness = power?.ChromaBrightness ??
+            device?.ChromaBrightness ??
+            global?.ChromaBrightness ??
+            lightingFallback?.Headset.ChromaBrightness,
+        ChromaEffect = power?.ChromaEffect ??
+            device?.ChromaEffect ??
+            global?.ChromaEffect ??
+            lightingFallback?.Headset.ChromaEffect,
+        ChromaParameters = CloneMap(
+            power?.ChromaParameters ??
+            device?.ChromaParameters ??
+            global?.ChromaParameters ??
+            lightingFallback?.Headset.ChromaParameters),
         VolumePercent = First(power?.VolumePercent, device?.VolumePercent, global?.VolumePercent),
         SpeakerMute = First(power?.SpeakerMute, device?.SpeakerMute, global?.SpeakerMute),
         SideTone = First(power?.SideTone, device?.SideTone, global?.SideTone),
@@ -415,9 +444,6 @@ public static partial class ProfileResolver
             global?.AutoSleepEnabled),
         Dnd = First(power?.Dnd, device?.Dnd, global?.Dnd),
         GestureControl = First(power?.GestureControl, device?.GestureControl, global?.GestureControl),
-        ChromaBrightness = First(power?.ChromaBrightness, device?.ChromaBrightness, global?.ChromaBrightness),
-        ChromaEffect = power?.ChromaEffect ?? device?.ChromaEffect ?? global?.ChromaEffect,
-        ChromaParameters = CloneMap(power?.ChromaParameters ?? device?.ChromaParameters ?? global?.ChromaParameters),
     };
 
     private static HeadsetProfileSettings? FirstEqBandSource(
@@ -433,15 +459,25 @@ public static partial class ProfileResolver
     private static CoolingPadProfileSettings ResolveCoolingPad(
         CoolingPadProfileSettings? global,
         CoolingPadProfileSettings? device,
-        CoolingPadProfileSettings? power) => new()
+        CoolingPadProfileSettings? power,
+        PowerProfileOverrides? lightingFallback = null) => new()
     {
         FanMode = power?.FanMode ?? device?.FanMode ?? global?.FanMode,
         FanTargetRpm = First(power?.FanTargetRpm, device?.FanTargetRpm, global?.FanTargetRpm),
         FanCurve = (power?.FanCurve ?? device?.FanCurve ?? global?.FanCurve)?.Clone(),
-        LightingEnabled = First(power?.LightingEnabled, device?.LightingEnabled, global?.LightingEnabled),
-        LightingEffect = power?.LightingEffect ?? device?.LightingEffect ?? global?.LightingEffect,
+        LightingEnabled = power?.LightingEnabled ??
+            device?.LightingEnabled ??
+            global?.LightingEnabled ??
+            lightingFallback?.CoolingPad.LightingEnabled,
+        LightingEffect = power?.LightingEffect ??
+            device?.LightingEffect ??
+            global?.LightingEffect ??
+            lightingFallback?.CoolingPad.LightingEffect,
         LightingParameters = CloneMap(
-            power?.LightingParameters ?? device?.LightingParameters ?? global?.LightingParameters),
+            power?.LightingParameters ??
+            device?.LightingParameters ??
+            global?.LightingParameters ??
+            lightingFallback?.CoolingPad.LightingParameters),
     };
 
     private static DisplayProfileSettings ResolveDisplay(
@@ -464,9 +500,11 @@ public static partial class ProfileResolver
     private static Dictionary<string, LightingProfile> ResolveLightingZones(
         IReadOnlyDictionary<string, LightingProfile>? global,
         IReadOnlyDictionary<string, LightingProfile>? device,
-        IReadOnlyDictionary<string, LightingProfile>? power)
+        IReadOnlyDictionary<string, LightingProfile>? power,
+        IReadOnlyDictionary<string, LightingProfile>? fallback = null)
     {
         var result = new Dictionary<string, LightingProfile>(StringComparer.OrdinalIgnoreCase);
+        MergeLightingZones(result, fallback);
         MergeLightingZones(result, global);
         MergeLightingZones(result, device);
         MergeLightingZones(result, power);
@@ -497,11 +535,36 @@ public static partial class ProfileResolver
     private static LightingProfile ResolveLighting(
         LightingProfile? global,
         LightingProfile? device,
-        LightingProfile? power)
+        LightingProfile? power,
+        LightingProfile? fallback = null)
     {
         // An empty layer means "inherit". Do not turn the absence of a lighting
         // setting into an explicit off command; only a stored "off" should do that.
-        return MergeLighting(global, device, power);
+        return MergeLightingWithFallback(fallback, global, device, power);
+    }
+
+    /// <summary>
+    /// Fills lighting fields that the exact power state, the device and the
+    /// global layer all leave empty from the other power buckets. The fallback
+    /// is applied first so an explicit value in any normal layer still wins,
+    /// including an explicit "off".
+    /// </summary>
+    private static LightingProfile MergeLightingWithFallback(
+        LightingProfile? fallback,
+        LightingProfile? global,
+        LightingProfile? device,
+        LightingProfile? power)
+    {
+        var result = MergeLighting(null, fallback, null);
+        ApplyLightingLayer(result, global);
+        ApplyLightingLayer(result, device);
+        ApplyLightingLayer(result, power);
+        if (StringComparer.OrdinalIgnoreCase.Equals(result.Effect, "off"))
+        {
+            result.Parameters.Clear();
+        }
+
+        return result;
     }
 
     private static bool HasLightingOverride(LightingProfile? lighting) =>

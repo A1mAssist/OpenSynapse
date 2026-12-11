@@ -249,7 +249,7 @@ internal sealed class TaskbarStatusPresenter : IDisposable
     private void RequestBatteryReadIfDue()
     {
         if (!BatteryMonitoringEnabled || _disposed || _batteryReadCancellation is not null ||
-            !_viewModel.Refresh.IsDisplayAvailable) return;
+            !_viewModel.Refresh.IsDisplayAvailable || _viewModel.Refresh.IsDeviceIoPaused) return;
         var now = DateTimeOffset.UtcNow;
         if (!_batteryReadRequested && now - _lastBatteryReadAt < BatteryReadInterval) return;
         _batteryReadRequested = false;
@@ -261,7 +261,8 @@ internal sealed class TaskbarStatusPresenter : IDisposable
 
     private void RetryMissingBatteriesIfDue(IReadOnlyList<PeripheralBattery> batteries)
     {
-        if (_disposed || _batteryReadCancellation is not null || !_viewModel.Refresh.IsDisplayAvailable)
+        if (_disposed || _batteryReadCancellation is not null || !_viewModel.Refresh.IsDisplayAvailable ||
+            _viewModel.Refresh.IsDeviceIoPaused)
             return;
         var withValue = batteries
             .Where(battery => battery.Percent is not null)
@@ -310,6 +311,7 @@ internal sealed class TaskbarStatusPresenter : IDisposable
 
     private async Task ProbeMissingBatteryAsync(string key)
     {
+        if (_viewModel.Refresh.IsDeviceIoPaused) return;
         if (_batteryReadCancellation is not null) return;
         if (!_missingBatteryProbes.TryAdd(key, 0)) return;
         try

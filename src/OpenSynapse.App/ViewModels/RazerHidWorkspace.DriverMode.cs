@@ -23,9 +23,12 @@ public sealed partial class RazerHidWorkspace
         RazerNagaSideButtonResolver.SupportsDeviceScopedKeyboardInput(session.ProductId) &&
         RazerNagaSideButtons.MatchesDevice(input.DeviceId, input.InstanceId, session.ProductId, input.InstanceId);
 
-    private static bool RequiresMouseHostMapping(MacroInput input, RazerHidDeviceConnection connection) =>
+    private static bool IsHostMappableMouse(RazerHidDeviceConnection connection) =>
         connection.IsReady && connection.Definition.Category == DeviceCategory.Mouse &&
-        RazerLegacyMouseMappingCatalog.Find(connection.Definition.ProductId) is null &&
+        RazerLegacyMouseMappingCatalog.Find(connection.Definition.ProductId) is null;
+
+    private static bool RequiresMouseHostMapping(MacroInput input, RazerHidDeviceConnection connection) =>
+        IsHostMappableMouse(connection) &&
         (input.Kind == MacroInputKind.NagaSideButton
             ? RazerNagaSideButtonResolver.SupportsDeviceScopedKeyboardInput(connection.Definition.ProductId) &&
               RazerNagaSideButtons.MatchesDevice(input.DeviceId, input.InstanceId,
@@ -33,6 +36,21 @@ public sealed partial class RazerHidWorkspace
             : input.Kind == MacroInputKind.RazerKey && input.DeviceId == connection.Definition.ProductId &&
               (string.IsNullOrWhiteSpace(input.InstanceId) ||
                StringComparer.OrdinalIgnoreCase.Equals(input.InstanceId, connection.InstanceId)));
+
+    // A HyperShift binding on a plain mouse button carries no device id in its
+    // input, so the binding records the owning mouse instead. The host session is
+    // the only source of the layer state for mice without a private shift key.
+    private static bool RequiresMouseHostMapping(
+        MacroDefinition macro, MacroTrigger trigger, RazerHidDeviceConnection connection) =>
+        RequiresMouseHostMapping(trigger.Input, connection) ||
+        trigger.HyperShiftLayer &&
+        (trigger.SoftwareBinding ??
+         (ReferenceEquals(trigger, macro.Trigger) ? macro.SoftwareBinding : null)) is { } binding &&
+        binding.ProductId == connection.Definition.ProductId &&
+        IsHostMappableMouse(connection) &&
+        RazerMouseHostMappingSession.IsEnabled(connection.Definition.ProductId) &&
+        (string.IsNullOrWhiteSpace(binding.InstanceId) ||
+         StringComparer.OrdinalIgnoreCase.Equals(binding.InstanceId, connection.InstanceId));
 
     private async Task ValidateMouseHostPrerequisitesAsync(
         RazerHidDeviceConnection requested, CancellationToken cancellationToken)
@@ -71,10 +89,13 @@ public sealed partial class RazerHidWorkspace
 
     private void ValidateMouseHostMapping(ushort productId)
     {
-        if (RazerMousePrivateKeyRuntime.OwnsItsOwnMode(productId)) return;
+        if (IsDeviceIoPaused) return;
+        if (RazerMousePrivateKeyRuntime.OwnsItsOwnMode(productId) ||
+            _privateKeyRuntime.IsNormalModeRestoreRequested(productId)) return;
         var connections = CurrentConnections.Where(connection => connection.Definition.ProductId == productId).ToArray();
         var required = _getActiveProfile().Macros.Concat(_getActiveProfile().SystemMacros).Any(macro => macro.Enabled &&
-            macro.AllTriggers.Any(trigger => connections.Any(connection => RequiresMouseHostMapping(trigger.Input, connection))));
+            macro.AllTriggers.Any(trigger => connections.Any(connection =>
+                RequiresMouseHostMapping(macro, trigger, connection))));
         if (!required || _privateKeyRuntime.IsDriverMode(productId) &&
             connections.Any(connection => _mouseHostSessions.TryGetValue(connection.InstanceId, out var session) && session.IsRunning)) return;
         var name = CurrentConnections.FirstOrDefault(connection => connection.Definition.ProductId == productId)?.Definition.DisplayName
@@ -85,6 +106,38 @@ public sealed partial class RazerHidWorkspace
 
     internal Task KeepAliveDriverModeAsync(CancellationToken cancellationToken) =>
         SyncPrivateKeyDriverModeAsync(cancellationToken);
+
+    private int _deviceIoPaused;
+    internal bool IsDeviceIoPaused => Volatile.Read(ref _deviceIoPaused) != 0;
+
+    /// <summary>
+    /// Lock-screen and long idle periods must not keep a wireless mouse or the
+    /// filter driver busy. Releasing every applied mode also disposes the host
+    /// sessions, so no private HID read or injected mapping traffic remains.
+    /// </summary>
+    internal async Task PauseDeviceIoAsync(CancellationToken cancellationToken)
+    {
+        if (Interlocked.Exchange(ref _deviceIoPaused, 1) != 0) return;
+        _diagnosticLog.TryWrite("device-watch", "paused Razer device I/O (session lock or idle)");
+        try
+        {
+            await _privateKeyRuntime.SyncAsync(
+                [], cancellationToken, PrepareMouseHostMappingAsync, StopMouseHostMappingAsync).ConfigureAwait(true);
+        }
+        catch (Exception exception) when (
+            exception is System.ComponentModel.Win32Exception or IOException or
+                InvalidOperationException or OperationCanceledException)
+        {
+            _diagnosticLog.TryWrite("device-watch", $"pause failed: {exception.Message}");
+        }
+    }
+
+    internal async Task ResumeDeviceIoAsync(CancellationToken cancellationToken)
+    {
+        if (Interlocked.Exchange(ref _deviceIoPaused, 0) == 0) return;
+        _diagnosticLog.TryWrite("device-watch", "resumed Razer device I/O");
+        await SyncPrivateKeyDriverModeAsync(cancellationToken).ConfigureAwait(true);
+    }
 
     internal Task<bool> RestoreMouseNormalModeAsync(ushort productId, CancellationToken cancellationToken) =>
         _privateKeyRuntime.RestoreNormalModeAsync(productId, cancellationToken);
@@ -105,6 +158,9 @@ public sealed partial class RazerHidWorkspace
     // Invoked under the private-key runtime's gate, before it writes driver mode.
     private async Task<bool> PrepareMouseHostMappingAsync(ushort productId, CancellationToken cancellationToken)
     {
+        // A pause that won the race after the caller captured its wanted set
+        // must not re-enter driver mode or start a host session.
+        if (IsDeviceIoPaused) return false;
         var matches = CurrentConnections.Where(connection =>
             connection.Definition.Category == DeviceCategory.Mouse &&
             connection.Definition.ProductId == productId && connection.IsReady &&

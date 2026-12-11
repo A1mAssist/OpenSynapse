@@ -60,6 +60,9 @@ public enum RazerChromaChannel
 /// </summary>
 public sealed partial class RazerChromaStandardService : IRazerHeadsetLightingService
 {
+    private static bool LightingHardwareControlDisabled =>
+        OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled;
+
     private readonly IRazerFeatureTransport _transport;
     private readonly string _devicePath;
     private readonly TimeSpan _deviceWait;
@@ -169,7 +172,8 @@ public sealed partial class RazerChromaStandardService : IRazerHeadsetLightingSe
             return new(null, null, [], null, null, null, null, []);
         var errors = new List<string>();
         byte? brightness = null;
-        if (_channel is RazerChromaChannel.Standard or RazerChromaChannel.LegacyPerLed or
+        if (!LightingHardwareControlDisabled &&
+            _channel is RazerChromaChannel.Standard or RazerChromaChannel.LegacyPerLed or
             RazerChromaChannel.LegacyBrightness or RazerChromaChannel.LedMatrix)
         {
             try
@@ -193,38 +197,41 @@ public sealed partial class RazerChromaStandardService : IRazerHeadsetLightingSe
 
         RazerChromaEffect? effect = null;
         IReadOnlyList<byte> colors = [];
-        try
+        if (!LightingHardwareControlDisabled)
         {
-            if (_channel == RazerChromaChannel.LedMatrix)
+            try
             {
-                // FiverV2 exposes a matrix effect setter without a matching getter.
+                if (_channel == RazerChromaChannel.LedMatrix)
+                {
+                    // FiverV2 exposes a matrix effect setter without a matching getter.
+                }
+                else if (_channel is RazerChromaChannel.Legacy or RazerChromaChannel.LegacyPerLed or
+                    RazerChromaChannel.LegacyBrightness)
+                {
+                    var legacy = RazerLegacyChromaProtocol.ReadEffect(
+                        await QueryAsync(RazerLegacyChromaProtocol.GetEffect, "read effect", cancellationToken)
+                            .ConfigureAwait(false));
+                    // Class 0x0F and 0x10 share the Kw effect ids; 4 is Wave, while
+                    // AudioMeter is 10 and is not part of the legacy UI set.
+                    effect = Enum.IsDefined((RazerChromaEffect)legacy.EffectId)
+                        ? (RazerChromaEffect)legacy.EffectId
+                        : null;
+                    colors = legacy.Colors;
+                }
+                else
+                {
+                    var current = RazerChromaStandardProtocol.ReadEffect(
+                        await QueryAsync(RazerChromaStandardProtocol.GetEffect, "read effect", cancellationToken)
+                            .ConfigureAwait(false));
+                    effect = current.Effect;
+                    colors = current.Colors;
+                }
             }
-            else if (_channel is RazerChromaChannel.Legacy or RazerChromaChannel.LegacyPerLed or
-                RazerChromaChannel.LegacyBrightness)
+            catch (Exception exception) when (IsExpected(exception))
             {
-                var legacy = RazerLegacyChromaProtocol.ReadEffect(
-                    await QueryAsync(RazerLegacyChromaProtocol.GetEffect, "read effect", cancellationToken)
-                        .ConfigureAwait(false));
-                // Class 0x0F and 0x10 share the Kw effect ids; 4 is Wave, while
-                // AudioMeter is 10 and is not part of the legacy UI set.
-                effect = Enum.IsDefined((RazerChromaEffect)legacy.EffectId)
-                    ? (RazerChromaEffect)legacy.EffectId
-                    : null;
-                colors = legacy.Colors;
+                errors.Add($"effect: {exception.Message}");
+                _diagnostic?.Invoke($"chroma effect read failed: {exception.Message}");
             }
-            else
-            {
-                var current = RazerChromaStandardProtocol.ReadEffect(
-                    await QueryAsync(RazerChromaStandardProtocol.GetEffect, "read effect", cancellationToken)
-                        .ConfigureAwait(false));
-                effect = current.Effect;
-                colors = current.Colors;
-            }
-        }
-        catch (Exception exception) when (IsExpected(exception))
-        {
-            errors.Add($"effect: {exception.Message}");
-            _diagnostic?.Invoke($"chroma effect read failed: {exception.Message}");
         }
 
         System.Version? firmware = null;
@@ -268,6 +275,10 @@ public sealed partial class RazerChromaStandardService : IRazerHeadsetLightingSe
 
     public async Task SetBrightnessAsync(byte percent, CancellationToken cancellationToken = default)
     {
+        if (LightingHardwareControlDisabled)
+        {
+            return;
+        }
         if (_channel == RazerChromaChannel.None) throw new NotSupportedException("Lighting is not implemented for this device.");
         if (_channel == RazerChromaChannel.Legacy)
         {
@@ -356,6 +367,10 @@ public sealed partial class RazerChromaStandardService : IRazerHeadsetLightingSe
         IReadOnlyList<byte> colors,
         CancellationToken cancellationToken = default)
     {
+        if (LightingHardwareControlDisabled)
+        {
+            return;
+        }
         ArgumentNullException.ThrowIfNull(colors);
         if (!Enum.IsDefined(effect))
         {
@@ -449,6 +464,10 @@ public sealed partial class RazerChromaStandardService : IRazerHeadsetLightingSe
     /// </summary>
     public async Task SetCustomFrameModeAsync(CancellationToken cancellationToken = default)
     {
+        if (LightingHardwareControlDisabled)
+        {
+            return;
+        }
         if (_channel != RazerChromaChannel.Standard) return;
         await QueryAsync(
             _ => RazerLegacyChromaProtocol.SetCustomFrameMode(0x3F),

@@ -503,7 +503,7 @@ public partial class App
         {
             if (available)
             {
-                if (_audioMuteRuntime is not null)
+                if (!LightingHardwareControlPolicy.IsDisabled && _audioMuteRuntime is not null)
                 {
                     var error = await _audioMuteRuntime
                         .ReassertSessionModeAsync()
@@ -520,7 +520,7 @@ public partial class App
                     await _bladeFnRuntime.ReassertFunctionRowAsync().ConfigureAwait(false);
             }
 
-            if (_audioMuteRuntime is not null)
+            if (!LightingHardwareControlPolicy.IsDisabled && _audioMuteRuntime is not null)
                 await _audioMuteRuntime.SetDisplayAvailableAsync(available).ConfigureAwait(false);
         }
         catch (Exception exception)

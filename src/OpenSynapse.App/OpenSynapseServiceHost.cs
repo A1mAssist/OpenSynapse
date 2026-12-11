@@ -299,6 +299,38 @@ internal static partial class OpenSynapseServiceHost
                     return await ApplyUpdateAsync(request, authorizedUser, CancellationToken.None)
                         .ConfigureAwait(false);
 
+                case OpenSynapseServiceAction.KeyboardGamepadStatus:
+                    var keyboardGamepad = RazerKeyboardGamepadDevice.GetStatus();
+                    return new OpenSynapseServiceResponse(
+                        OpenSynapseServiceProtocol.Version,
+                        Handled: true,
+                        keyboardGamepad.Error is null
+                            ? DedicatedGpuSwitchOutcome.Success
+                            : DedicatedGpuSwitchOutcome.Failed,
+                        ExitCode: keyboardGamepad.Error is null ? 0 : 1,
+                        Status: null,
+                        Error: keyboardGamepad.Error,
+                        KeyboardGamepadPresent: keyboardGamepad.Present,
+                        KeyboardGamepadDisabled: keyboardGamepad.Disabled);
+
+                case OpenSynapseServiceAction.SetKeyboardGamepad:
+                    var keyboardGamepadResult = await RazerKeyboardGamepadDevice
+                        .SetEnabledAsync(request.Enabled!.Value, CancellationToken.None)
+                        .ConfigureAwait(false);
+                    var keyboardGamepadApplied = keyboardGamepadResult.Error is null &&
+                        keyboardGamepadResult.Disabled == !request.Enabled.Value;
+                    return new OpenSynapseServiceResponse(
+                        OpenSynapseServiceProtocol.Version,
+                        Handled: true,
+                        keyboardGamepadApplied
+                            ? DedicatedGpuSwitchOutcome.Success
+                            : DedicatedGpuSwitchOutcome.Failed,
+                        ExitCode: keyboardGamepadApplied ? 0 : 1,
+                        Status: null,
+                        Error: keyboardGamepadResult.Error,
+                        KeyboardGamepadPresent: keyboardGamepadResult.Present,
+                        KeyboardGamepadDisabled: keyboardGamepadResult.Disabled);
+
                 case OpenSynapseServiceAction.GpuClockOffsetStatus:
                     var clockRead = NvApiGpuClockOffset.TryRead(
                         out var clockCore, out var clockMemory, out var clockReadError);

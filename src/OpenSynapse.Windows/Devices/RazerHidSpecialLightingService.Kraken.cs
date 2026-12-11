@@ -19,6 +19,10 @@ public sealed partial class RazerHidSpecialLightingService
         byte? brightness = null,
         CancellationToken cancellationToken = default)
     {
+        if (LightingHardwareControlDisabled)
+        {
+            return;
+        }
         ArgumentNullException.ThrowIfNull(settings);
         switch (connection.Kind)
         {

@@ -108,6 +108,33 @@ public static class RazerDeviceTelemetryMerge
             : telemetry;
 
     /// <summary>
+    /// While the display is off the lighting rows are deliberately not read.
+    /// Keep the last confirmed values for the detail text; the suspended flag
+    /// still controls the neutral status.
+    /// </summary>
+    public static RazerDeviceTelemetry KeepSuspendedBladeLighting(
+        RazerDeviceTelemetry telemetry,
+        RazerDeviceTelemetry? previous) =>
+        (telemetry.BladeLightingSuspended || telemetry.BladeLightingHardwareControlDisabled) &&
+        previous is not null
+            ? telemetry with
+            {
+                BladeKeyboardBrightness =
+                    telemetry.BladeKeyboardBrightness ?? previous.BladeKeyboardBrightness,
+                BladeKeyboardEffect =
+                    telemetry.BladeKeyboardEffect ?? previous.BladeKeyboardEffect,
+                BladeLogoMode =
+                    telemetry.BladeLogoMode ?? previous.BladeLogoMode,
+                BladeLogoEffectRaw =
+                    telemetry.BladeLogoEffectRaw ?? previous.BladeLogoEffectRaw,
+                BladeStartupAnimationEnabled =
+                    telemetry.BladeStartupAnimationEnabled ?? previous.BladeStartupAnimationEnabled,
+                BladeIndicatorLedEnabled =
+                    telemetry.BladeIndicatorLedEnabled ?? previous.BladeIndicatorLedEnabled,
+            }
+            : telemetry;
+
+    /// <summary>
     /// Recompute the per-device availability counters after values were carried
     /// over. The descriptors stay in the application layer; this only consumes them.
     /// </summary>

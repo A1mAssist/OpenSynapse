@@ -11,4 +11,5 @@ public sealed record RazerDeviceLiveTelemetry(
     int? ViperBatteryPercent,
     bool ViperWirelessLinkDown,
     IReadOnlyList<string> Errors,
-    DateTimeOffset CapturedAt);
+    DateTimeOffset CapturedAt,
+    bool BladeLightingSuspended = false);

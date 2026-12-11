@@ -38,4 +38,6 @@ internal sealed record BladeTelemetryReadResult(
     bool BladeGpuCardDetectionWritable,
     IReadOnlyList<string> Errors,
     BladeFanTargetRange? BladeFanRange = null,
-    bool EndpointContended = false);
+    bool EndpointContended = false,
+    bool BladeLightingSuspended = false,
+    bool BladeLightingHardwareControlDisabled = false);

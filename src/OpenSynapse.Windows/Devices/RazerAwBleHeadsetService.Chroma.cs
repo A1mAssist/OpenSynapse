@@ -56,6 +56,11 @@ public sealed partial class RazerAwBleHeadsetService
         byte[] secondaryColor,
         CancellationToken cancellationToken = default)
     {
+        if (OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled)
+        {
+            return new RazerAwChromaState(effect, primaryColor, secondaryColor);
+        }
+
         ArgumentNullException.ThrowIfNull(primaryColor);
         ArgumentNullException.ThrowIfNull(secondaryColor);
         if (effect is not (RazerAwChromaEffect.Off or RazerAwChromaEffect.Spectrum or

@@ -112,10 +112,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         _productId = productId;
         _deviceKind = deviceKind;
         _canObserveHyperShiftLayer = canObserveHyperShiftLayer &&
-            RazerLegacyMouseMappingCatalog.Find(productId) is null &&
-            (RazerKeypadInputCatalog.UsesHostMapping(productId) ||
-             RazerNagaSideButtonResolver.SupportsDeviceScopedKeyboardInput(productId) ||
-             RazerPrivateKeyCatalog.CanObserveHyperShift(productId));
+            CanObserveHyperShiftLayer(productId);
         _assetService = assetService ?? RazerMappingAssetService.Shared;
         _isHostMapped = isHostMapped;
         _restoreNormalMode = restoreNormalMode;
@@ -247,6 +244,13 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             IOException or TimeoutException or UnauthorizedAccessException or
             System.ComponentModel.Win32Exception ||
         exception is AggregateException aggregate && aggregate.InnerExceptions.All(IsExpected);
+
+    internal static bool CanObserveHyperShiftLayer(ushort productId) =>
+        RazerLegacyMouseMappingCatalog.Find(productId) is null &&
+        (RazerKeypadInputCatalog.UsesHostMapping(productId) ||
+         RazerMouseHostMappingSession.IsEnabled(productId) ||
+         RazerNagaSideButtonResolver.SupportsDeviceScopedKeyboardInput(productId) ||
+         RazerPrivateKeyCatalog.CanObserveHyperShift(productId));
 
     private static string MappingErrorText(Exception exception) => exception switch
     {

@@ -687,6 +687,7 @@
   <data name="DiagnosticProtocolAvailable" xml:space="preserve"><value>Read</value></data>
   <data name="DiagnosticProtocolUnavailable" xml:space="preserve"><value>Not read</value></data>
   <data name="DiagnosticProtocolFailedStatus" xml:space="preserve"><value>Read failed</value></data>
+  <data name="DiagnosticProtocolSuspended" xml:space="preserve"><value>Paused (display off)</value></data>
   <data name="DiagnosticProtocolEnabled" xml:space="preserve"><value>On</value></data>
   <data name="RazerHidFailedReadsDetail" xml:space="preserve"><value>Failed reads: {0}</value></data>
   <data name="DiagnosticProtocolDisabled" xml:space="preserve"><value>Off</value></data>
@@ -1882,6 +1883,12 @@
   <data name="TaskbarBatterySelectionDescription.Text" xml:space="preserve"><value>Choose up to three devices. When none are selected, the lowest battery is shown.</value></data>
   <data name="TaskbarBatteryDisconnected" xml:space="preserve"><value>Not connected</value></data>
   <data name="TaskbarBatteryCurrentPercent" xml:space="preserve"><value>{0}%</value></data>
+  <data name="LightingHardwareControlTitle" xml:space="preserve"><value>Disable lighting hardware control</value></data>
+  <data name="LightingHardwareControlDescription.Text" xml:space="preserve"><value>OpenSynapse stops lighting output and Razer lighting HID writes. Fans, performance modes, DPI, button mapping, and battery features stay available. Use this when Razer Synapse or another lighting app should own lighting. A restart is required.</value></data>
+  <data name="LightingHardwareControlToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Disable lighting hardware control</value></data>
+  <data name="LightingHardwareControlRestartTitle" xml:space="preserve"><value>Disable lighting hardware control</value></data>
+  <data name="LightingHardwareControlRestartPrompt" xml:space="preserve"><value>Changing this setting restarts OpenSynapse. After the restart, OpenSynapse will not use lighting HID; other features stay available.</value></data>
+  <data name="LightingHardwareControlRestartConfirm" xml:space="preserve"><value>Restart and apply</value></data>
   <data name="ShutdownLightingTitle.Text" xml:space="preserve"><value>Turn off peripheral lighting on shutdown</value></data>
   <data name="ShutdownLightingDescription.Text" xml:space="preserve"><value>Before Windows shuts down or signs out, send Off to Razer peripherals that support lighting writes. Restore the saved lighting after the next launch.</value></data>
   <data name="ShutdownLightingToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Turn off peripheral lighting on shutdown</value></data>
@@ -4255,6 +4262,16 @@
   <data name="A11yDeletePathPoint.Content" xml:space="preserve"><value>×</value></data>
   <data name="LiteModeTitle.Text" xml:space="preserve"><value>Lite mode (peripherals only)</value></data>
   <data name="LiteModeDescription.Text" xml:space="preserve"><value>Hides laptop controls, performance panels, and advanced settings. Restart required after switching.</value></data>
+  <data name="KeyboardGamepadTitle.Text" xml:space="preserve"><value>Disable keyboard virtual controller</value></data>
+  <data name="KeyboardGamepadDescription.Text" xml:space="preserve"><value>Razer analog keyboards expose a controller device to Windows, and some older games treat it as a gamepad. Turning this on disables that device without affecting keyboard input.</value></data>
+  <data name="KeyboardGamepadEnabled" xml:space="preserve"><value>Virtual controller is enabled</value></data>
+  <data name="KeyboardGamepadDisabled" xml:space="preserve"><value>Virtual controller is disabled</value></data>
+  <data name="KeyboardGamepadApplying" xml:space="preserve"><value>Applying…</value></data>
+  <data name="KeyboardGamepadChecking" xml:space="preserve"><value>Reading the device state…</value></data>
+  <data name="KeyboardGamepadNotFound" xml:space="preserve"><value>No Razer keyboard with a virtual controller was detected.</value></data>
+  <data name="KeyboardGamepadServiceUnavailable" xml:space="preserve"><value>The OpenSynapse service is required to change this setting. Install or start it first.</value></data>
+  <data name="KeyboardGamepadFailed" xml:space="preserve"><value>Windows refused the device change. Make sure the OpenSynapse service is running.</value></data>
+  <data name="KeyboardGamepadError" xml:space="preserve"><value>Could not change the setting: {0}</value></data>
   <data name="LiteModeToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Lite mode</value></data>
   <data name="LiteModeRestartTitle.Text" xml:space="preserve"><value>Switch to Lite mode</value></data>
   <data name="LiteModeRestartPrompt.Text" xml:space="preserve"><value>Switching Lite mode restarts OpenSynapse.&#10;Unsaved macro edits will be lost.</value></data>
@@ -6164,6 +6181,9 @@
   <data name="PerformanceOverlayPresetCompact" xml:space="preserve"><value>Compact</value></data>
   <data name="PerformanceOverlayPresetDetailed" xml:space="preserve"><value>Detailed</value></data>
   <data name="PerformanceOverlayPresetLabel" xml:space="preserve"><value>Preset</value></data>
+  <data name="PerformanceOverlayLayoutLabel" xml:space="preserve"><value>Layout</value></data>
+  <data name="PerformanceOverlayLayoutCompactGrid" xml:space="preserve"><value>Compact grid</value></data>
+  <data name="PerformanceOverlayLayoutHorizontalLongBar" xml:space="preserve"><value>Horizontal long bar</value></data>
   <data name="PerformanceOverlayShowGraph" xml:space="preserve"><value>Show CPU / GPU load chart</value></data>
   <data name="PerformanceOverlayBatteryLabel" xml:space="preserve"><value>Device batteries</value></data>
   <data name="PerformanceOverlayNoBatteries" xml:space="preserve"><value>No devices with battery reporting are currently available.</value></data>

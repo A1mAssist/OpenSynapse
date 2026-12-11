@@ -687,6 +687,7 @@
   <data name="DiagnosticProtocolAvailable" xml:space="preserve"><value>Lire</value></data>
   <data name="DiagnosticProtocolUnavailable" xml:space="preserve"><value>Non lu</value></data>
   <data name="DiagnosticProtocolFailedStatus" xml:space="preserve"><value>Échec de la lecture</value></data>
+  <data name="DiagnosticProtocolSuspended" xml:space="preserve"><value>En pause (écran éteint)</value></data>
   <data name="DiagnosticProtocolEnabled" xml:space="preserve"><value>Activé</value></data>
   <data name="RazerHidFailedReadsDetail" xml:space="preserve"><value>Lectures échouées : {0}</value></data>
   <data name="DiagnosticProtocolDisabled" xml:space="preserve"><value>Désactivé</value></data>
@@ -1868,6 +1869,12 @@
   <data name="TaskbarBatterySelectionDescription.Text" xml:space="preserve"><value>Choisissez jusqu’à trois appareils. Si aucun n’est sélectionné, la batterie la plus faible est affichée.</value></data>
   <data name="TaskbarBatteryDisconnected" xml:space="preserve"><value>Non connecté</value></data>
   <data name="TaskbarBatteryCurrentPercent" xml:space="preserve"><value>{0} %</value></data>
+  <data name="LightingHardwareControlTitle" xml:space="preserve"><value>Désactiver le contrôle matériel de l’éclairage</value></data>
+  <data name="LightingHardwareControlDescription.Text" xml:space="preserve"><value>OpenSynapse arrête la sortie d’éclairage et les écritures sur le HID d’éclairage Razer. Les ventilateurs, les modes de performance, le DPI, le mappage des boutons et la batterie restent disponibles. Utilisez cette option lorsque Razer Synapse ou une autre application d’éclairage doit gérer l’éclairage. Un redémarrage est nécessaire.</value></data>
+  <data name="LightingHardwareControlToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Désactiver le contrôle matériel de l’éclairage</value></data>
+  <data name="LightingHardwareControlRestartTitle" xml:space="preserve"><value>Désactiver le contrôle matériel de l’éclairage</value></data>
+  <data name="LightingHardwareControlRestartPrompt" xml:space="preserve"><value>La modification de ce paramètre redémarre OpenSynapse. Après le redémarrage, OpenSynapse n’utilisera plus le HID d’éclairage ; les autres fonctions restent disponibles.</value></data>
+  <data name="LightingHardwareControlRestartConfirm" xml:space="preserve"><value>Redémarrer et appliquer</value></data>
   <data name="ShutdownLightingTitle.Text" xml:space="preserve"><value>Éteindre l’éclairage des périphériques à l’arrêt</value></data>
   <data name="ShutdownLightingDescription.Text" xml:space="preserve"><value>Avant l’arrêt ou la déconnexion de Windows, envoyez l’extinction aux périphériques Razer qui prennent en charge l’écriture de l’éclairage. Restaurez l’éclairage enregistré au prochain lancement.</value></data>
   <data name="ShutdownLightingToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Éteindre l’éclairage des périphériques à l’arrêt</value></data>
@@ -5200,6 +5207,9 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="PerformanceOverlayPresetCompact" xml:space="preserve"><value>Compact</value></data>
   <data name="PerformanceOverlayPresetDetailed" xml:space="preserve"><value>Détaillé</value></data>
   <data name="PerformanceOverlayPresetLabel" xml:space="preserve"><value>Préréglage</value></data>
+  <data name="PerformanceOverlayLayoutLabel" xml:space="preserve"><value>Disposition</value></data>
+  <data name="PerformanceOverlayLayoutCompactGrid" xml:space="preserve"><value>Grille compacte</value></data>
+  <data name="PerformanceOverlayLayoutHorizontalLongBar" xml:space="preserve"><value>Barre horizontale</value></data>
   <data name="PerformanceOverlayShowGraph" xml:space="preserve"><value>Afficher le graphique de charge CPU / GPU</value></data>
   <data name="PerformanceOverlayBatteryLabel" xml:space="preserve"><value>Batteries des appareils</value></data>
   <data name="PerformanceOverlayNoBatteries" xml:space="preserve"><value>Aucun appareil avec suivi de batterie n’est disponible.</value></data>

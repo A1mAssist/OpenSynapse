@@ -22,18 +22,29 @@ public sealed class WindowsTrayIcon : IDisposable
     private const int TrayIconPixelSize = 32;
     private const int IdiApplication = 32512;
     private const uint RetryTimerId = 2;
-    private const int MaxReAddAttempts = 3;
+    private const int FastRetryIntervalMilliseconds = 500;
+    private const int SlowRetryIntervalMilliseconds = 5000;
+    // Explorer re-creates the tray after sign-in, unlock, wake and shell restarts.
+    // Keep trying through that window instead of giving up after a moment.
+    private const int FastRetryBudget = 120;
 
     private readonly IntPtr _windowHandle;
     private readonly SubclassProcedure _subclassProcedure;
     private readonly uint _taskbarCreatedMessage;
+    private readonly Action<string>? _log;
     private IntPtr _iconHandle;
     private bool _ownsIcon;
     private int _reAddAttempts;
+    private long _lastAddFailureLog;
+    private bool _slowRetry;
     private bool _unavailable;
     private bool _disposed;
 
-    public WindowsTrayIcon(IntPtr windowHandle, string toolTip, string? iconPath = null)
+    public WindowsTrayIcon(
+        IntPtr windowHandle,
+        string toolTip,
+        string? iconPath = null,
+        Action<string>? log = null)
     {
         if (windowHandle == IntPtr.Zero)
         {
@@ -42,6 +53,7 @@ public sealed class WindowsTrayIcon : IDisposable
 
         ArgumentException.ThrowIfNullOrWhiteSpace(toolTip);
         _windowHandle = windowHandle;
+        _log = log;
         ToolTip = toolTip.Length > 127 ? toolTip[..127] : toolTip;
         _subclassProcedure = WindowProcedure;
         _taskbarCreatedMessage = RegisterWindowMessageW("TaskbarCreated");
@@ -78,7 +90,7 @@ public sealed class WindowsTrayIcon : IDisposable
             throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not register the tray window message.");
         }
 
-        if (!AddIcon())
+        if (!AddIcon() && !StartRetryTimer(FastRetryIntervalMilliseconds))
         {
             RemoveWindowSubclass(_windowHandle, _subclassProcedure, IconId);
             ReleaseOwnedIcon();
@@ -114,7 +126,15 @@ public sealed class WindowsTrayIcon : IDisposable
     private bool AddIcon()
     {
         var data = CreateIconData();
-        return ShellNotifyIconW(NimAdd, ref data);
+        if (ShellNotifyIconW(NimAdd, ref data)) return true;
+        var now = Environment.TickCount64;
+        if (now - _lastAddFailureLog >= SlowRetryIntervalMilliseconds)
+        {
+            _lastAddFailureLog = now;
+            _log?.Invoke(
+                $"tray icon add failed: attempt={_reAddAttempts + 1}, error=0x{Marshal.GetLastWin32Error():X8}");
+        }
+        return false;
     }
 
     private NotifyIconData CreateIconData() => new()
@@ -167,43 +187,63 @@ public sealed class WindowsTrayIcon : IDisposable
 
     private void ReAddIcon()
     {
-        if (_disposed || _unavailable)
+        if (_disposed)
         {
             return;
         }
 
         KillTimer(_windowHandle, new UIntPtr(RetryTimerId));
-        _reAddAttempts = 1;
+        _unavailable = false;
+        _slowRetry = false;
+        _reAddAttempts = 0;
         if (AddIcon())
         {
+            _log?.Invoke("tray icon restored after the Explorer notification");
             return;
         }
 
-        if (SetTimer(_windowHandle, new UIntPtr(RetryTimerId), 500, IntPtr.Zero) == UIntPtr.Zero)
-        {
-            MarkUnavailable();
-        }
+        StartRetryTimer(FastRetryIntervalMilliseconds);
     }
 
     private void RetryAddIcon()
     {
-        if (AddIcon())
+        if (_disposed || AddIcon())
         {
-            KillTimer(_windowHandle, new UIntPtr(RetryTimerId));
+            if (!_disposed)
+            {
+                KillTimer(_windowHandle, new UIntPtr(RetryTimerId));
+                _reAddAttempts = 0;
+                _slowRetry = false;
+                _unavailable = false;
+                _log?.Invoke("tray icon restored");
+            }
             return;
         }
 
         _reAddAttempts++;
-        if (_reAddAttempts >= MaxReAddAttempts)
+        if (_slowRetry || _reAddAttempts < FastRetryBudget) return;
+        _slowRetry = true;
+        _log?.Invoke("tray icon still unavailable after 60 seconds; retrying every 5 seconds");
+        StartRetryTimer(SlowRetryIntervalMilliseconds);
+    }
+
+    private bool StartRetryTimer(int intervalMilliseconds)
+    {
+        if (SetTimer(_windowHandle, new UIntPtr(RetryTimerId), (uint)intervalMilliseconds, IntPtr.Zero) != UIntPtr.Zero)
         {
-            MarkUnavailable();
+            return true;
         }
+
+        MarkUnavailable();
+        return false;
     }
 
     private void MarkUnavailable()
     {
-        KillTimer(_windowHandle, new UIntPtr(RetryTimerId));
+        if (_unavailable) return;
         _unavailable = true;
+        KillTimer(_windowHandle, new UIntPtr(RetryTimerId));
+        _log?.Invoke("tray icon retry timer could not be created; waiting for the next Explorer notification");
         Unavailable?.Invoke();
     }
 

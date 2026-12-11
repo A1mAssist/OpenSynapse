@@ -43,6 +43,10 @@ public sealed class ChromaProfileApplier : IDeviceProfileApplier
         {
             return new ProfileDeviceApplyResult(context.Device.Id, ProfileDeviceApplyStatus.Skipped, []);
         }
+        if (OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled)
+        {
+            return new ProfileDeviceApplyResult(context.Device.Id, ProfileDeviceApplyStatus.Skipped, []);
+        }
 
         var service = await _connect(context.Device, cancellationToken);
         if (service is null)

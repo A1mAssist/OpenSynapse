@@ -19,6 +19,9 @@ public enum RazerHidKeyswitchOptimization
 
 public sealed partial class RazerHidDeviceService
 {
+    private static bool LightingHardwareControlDisabled =>
+        OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled;
+
     // The middleware writes the LK scroll wheel mode for the base profile.
     private const byte LkScrollProfileId = 0x01;
 
@@ -282,8 +285,12 @@ public sealed partial class RazerHidDeviceService
             () => GetMacroStorageInfoAsync(connection, cancellationToken), value => macroStorageInfo = value);
         await ReadAsync(RazerHidBackendCapability.LkScrollWheelModeRead, "lkScrollWheelMode",
             () => GetLkScrollWheelModeAsync(connection, cancellationToken), value => lkScrollWheelModeMask = value.ModeMask);
-        await ReadAsync(RazerHidBackendCapability.BrightnessRead, "brightness",
-            () => GetBrightnessAsync(connection, cancellationToken: cancellationToken), value => brightness = value);
+        if (!LightingHardwareControlDisabled)
+        {
+            await ReadAsync(RazerHidBackendCapability.BrightnessRead, "brightness",
+                () => GetBrightnessAsync(connection, cancellationToken: cancellationToken),
+                value => brightness = value);
+        }
 
         if (charging is not null ||
             (battery is not null && !errors.ContainsKey(nameof(RazerHidBackendCapability.ChargingRead))))
@@ -527,9 +534,11 @@ public sealed partial class RazerHidDeviceService
         byte tapMode,
         byte functionId,
         CancellationToken cancellationToken = default) =>
-        ExecuteWithoutResultAsync(connection,
-            RazerHidMouseProtocol.SetChromaTap(connection.Definition, 0, status, tapMode, functionId),
-            cancellationToken);
+        LightingHardwareControlDisabled
+            ? Task.CompletedTask
+            : ExecuteWithoutResultAsync(connection,
+                RazerHidMouseProtocol.SetChromaTap(connection.Definition, 0, status, tapMode, functionId),
+                cancellationToken);
 
     public async Task<RazerHidMacroStorageInfo> GetMacroStorageInfoAsync(
         RazerHidDeviceConnection connection, CancellationToken cancellationToken = default) =>

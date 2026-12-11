@@ -18,6 +18,9 @@ public sealed record RazerBleDeviceState(
 /// </summary>
 public sealed partial class RazerBleDeviceService : IDisposable
 {
+    private static bool LightingHardwareControlDisabled =>
+        OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled;
+
     private const byte BleProfileId = 0;
     private const byte BatteryId = 0;
     private readonly RazerBleSession _session;
@@ -100,8 +103,7 @@ public sealed partial class RazerBleDeviceService : IDisposable
 
         var dpi = await TryStructAsync(
             "dpi",
-            async () => RazerBleProtocol30.ReadDpi(await _session.SendAsync(
-                transaction => RazerBleProtocol30.CreateGetDpi(transaction), "get dpi", cancellationToken).ConfigureAwait(false)),
+            () => ReadDpiAsync(cancellationToken),
             errors, cancellationToken).ConfigureAwait(false);
 
         return new RazerBleDeviceState(firmware, serial, battery, charging, polling, dpi, errors);
@@ -129,6 +131,11 @@ public sealed partial class RazerBleDeviceService : IDisposable
 
     public async Task<int> SetBrightnessAsync(int percent, CancellationToken cancellationToken = default)
     {
+        if (LightingHardwareControlDisabled)
+        {
+            return percent;
+        }
+
         using var maintenance = _session.EnterOperation();
         var regionId = await GetRegionIdAsync(cancellationToken).ConfigureAwait(false);
         var response = await _session.SendAsync(
@@ -150,6 +157,12 @@ public sealed partial class RazerBleDeviceService : IDisposable
         ReadOnlyMemory<byte> colors,
         CancellationToken cancellationToken = default)
     {
+        if (LightingHardwareControlDisabled)
+        {
+            return new RazerBleLightingState(
+                0, 0, (byte)effect, flags, rate, colors.ToArray());
+        }
+
         using var maintenance = _session.EnterOperation();
         var regionId = await GetRegionIdAsync(cancellationToken).ConfigureAwait(false);
         var response = await _session.SendAsync(
@@ -320,81 +333,6 @@ public sealed partial class RazerBleDeviceService : IDisposable
             "restore polling",
             cancellationToken).ConfigureAwait(false);
         throw new InvalidOperationException($"The device kept {applied} Hz instead of {hertz} Hz; the previous rate was restored.");
-    }
-
-    public async Task<(int X, int Y, int Z)> ReadDpiAsync(CancellationToken cancellationToken = default)
-    {
-        var response = await _session.SendAsync(
-            transaction => RazerBleProtocol30.CreateGetDpi(transaction), "get dpi", cancellationToken).ConfigureAwait(false);
-        EnsureSuccess(response, "get dpi");
-        return RazerBleProtocol30.ReadDpi(response);
-    }
-
-    public async Task<(int X, int Y)> SetDpiAsync(int x, int y, CancellationToken cancellationToken = default)
-    {
-        using var maintenance = _session.EnterOperation();
-        var current = RazerBleProtocol30.ReadDpi(await _session.SendAsync(
-            transaction => RazerBleProtocol30.CreateGetDpi(transaction), "get dpi", cancellationToken).ConfigureAwait(false));
-
-        await _session.SendAsync(
-            transaction => RazerBleProtocol30.CreateSetDpi(transaction, x, y),
-            "set dpi",
-            cancellationToken).ConfigureAwait(false);
-
-        var applied = RazerBleProtocol30.ReadDpi(await _session.SendAsync(
-            transaction => RazerBleProtocol30.CreateGetDpi(transaction), "verify dpi", cancellationToken).ConfigureAwait(false));
-        if (applied.X == x && applied.Y == y)
-        {
-            return (applied.X, applied.Y);
-        }
-
-        _diagnostic?.Invoke(
-            $"ble dpi read back {applied.X}x{applied.Y} after writing {x}x{y}, restoring {current.X}x{current.Y}");
-        await _session.SendAsync(
-            transaction => RazerBleProtocol30.CreateSetDpi(transaction, current.X, current.Y),
-            "restore dpi",
-            cancellationToken).ConfigureAwait(false);
-        throw new InvalidOperationException(
-            $"The device kept {applied.X}x{applied.Y} instead of {x}x{y}; the previous DPI was restored.");
-    }
-
-    public async Task<RazerBleDpiStages> ReadDpiStagesAsync(CancellationToken cancellationToken = default)
-    {
-        var response = await _session.SendAsync(
-            transaction => RazerBleProtocol30.CreateGetDpiStages(transaction, BleProfileId),
-            "get dpi stages",
-            cancellationToken).ConfigureAwait(false);
-        EnsureSuccess(response, "get dpi stages");
-        return RazerBleProtocol30.ReadDpiStages(response);
-    }
-
-    public async Task<RazerBleDpiStages> SetDpiStagesAsync(
-        RazerBleDpiStages state,
-        CancellationToken cancellationToken = default)
-    {
-        using var maintenance = _session.EnterOperation();
-        ArgumentNullException.ThrowIfNull(state);
-        var current = await ReadDpiStagesAsync(cancellationToken).ConfigureAwait(false);
-
-        var response = await _session.SendAsync(
-            transaction => RazerBleProtocol30.CreateSetDpiStages(transaction, BleProfileId, state),
-            "set dpi stages",
-            cancellationToken).ConfigureAwait(false);
-        EnsureSuccess(response, "set dpi stages");
-
-        var applied = await ReadDpiStagesAsync(cancellationToken).ConfigureAwait(false);
-        if (DpiStagesEqual(applied, state))
-        {
-            return applied;
-        }
-
-        _diagnostic?.Invoke("ble dpi stages did not read back as written; restoring the previous stages");
-        await _session.SendAsync(
-            transaction => RazerBleProtocol30.CreateSetDpiStages(transaction, BleProfileId, current),
-            "restore dpi stages",
-            cancellationToken).ConfigureAwait(false);
-        throw new InvalidOperationException(
-            "The device kept a different DPI stage table; the previous stages were restored.");
     }
 
     public async Task<RazerBleScrollState> ReadScrollAsync(CancellationToken cancellationToken = default)
@@ -709,6 +647,7 @@ public sealed partial class RazerBleDeviceService : IDisposable
         var applied = await ReadProfilesAsync(cancellationToken).ConfigureAwait(false);
         if (applied.ActiveId == profileId)
         {
+            _activeDpiProfileId = profileId;
             return;
         }
 

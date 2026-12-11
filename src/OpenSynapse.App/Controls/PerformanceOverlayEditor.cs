@@ -14,6 +14,7 @@ internal sealed class PerformanceOverlayEditor : UserControl
     private readonly Dictionary<PerformanceOverlayMetric, CheckBox> _metrics = [];
     private readonly Dictionary<string, (string Name, CheckBox Choice)> _batteries = new(StringComparer.OrdinalIgnoreCase);
     private readonly ComboBox _preset = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
+    private readonly ComboBox _layout = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly CheckBox _graph = new();
     private readonly Slider _scale = new()
     {
@@ -55,6 +56,13 @@ internal sealed class PerformanceOverlayEditor : UserControl
             OptionsChanged?.Invoke(Options);
         };
         content.Children.Add(_preset);
+        _layout.Items.Add(AppStrings.Text("PerformanceOverlayLayoutCompactGrid"));
+        _layout.Items.Add(AppStrings.Text("PerformanceOverlayLayoutHorizontalLongBar"));
+        _layout.Header = AppStrings.Text("PerformanceOverlayLayoutLabel");
+        AutomationProperties.SetAutomationId(_layout, "OverlayLayout");
+        AutomationProperties.SetName(_layout, AppStrings.Text("PerformanceOverlayLayoutLabel"));
+        _layout.SelectionChanged += ChoiceChanged;
+        content.Children.Add(_layout);
         var grid = new Grid { ColumnSpacing = 12, RowSpacing = 2 };
         grid.ColumnDefinitions.Add(new ColumnDefinition());
         grid.ColumnDefinitions.Add(new ColumnDefinition());
@@ -115,7 +123,8 @@ internal sealed class PerformanceOverlayEditor : UserControl
         content.Children.Add(Text("PerformanceOverlayPreview", 16));
         content.Children.Add(new ScrollViewer
         {
-            Content = _previewScale, MaxHeight = 250, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Content = _previewScale, MaxHeight = 250, HorizontalScrollMode = ScrollMode.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
         });
         _error.Foreground = (Brush)Application.Current.Resources["WarningBrush"];
         AutomationProperties.SetLiveSetting(_error, AutomationLiveSetting.Polite);
@@ -141,6 +150,7 @@ internal sealed class PerformanceOverlayEditor : UserControl
         foreach (var (key, item) in _batteries)
             item.Choice.IsChecked = options.Batteries.Any(battery => StringComparer.OrdinalIgnoreCase.Equals(battery.Key, key));
         _graph.IsChecked = options.ShowGraph;
+        _layout.SelectedIndex = (int)options.Layout;
         _scale.Value = options.ScalePercent;
         _transparency.Value = options.BackgroundTransparencyPercent;
         UpdatePreset();
@@ -158,7 +168,8 @@ internal sealed class PerformanceOverlayEditor : UserControl
         foreach (var (metric, choice) in _metrics) if (choice.IsChecked == true) metrics |= metric;
         Options = Options with
         {
-            Metrics = metrics, ShowGraph = _graph.IsChecked == true, ScalePercent = (int)Math.Round(_scale.Value),
+            Metrics = metrics, Layout = (PerformanceOverlayLayout)Math.Max(0, _layout.SelectedIndex),
+            ShowGraph = _graph.IsChecked == true, ScalePercent = (int)Math.Round(_scale.Value),
             BackgroundTransparencyPercent = (int)Math.Round(_transparency.Value),
             Batteries = _batteries.Where(item => item.Value.Choice.IsChecked == true)
                 .Select(item => new PerformanceOverlayBatteryPreference(item.Key, item.Value.Name)).ToList(),
@@ -176,9 +187,10 @@ internal sealed class PerformanceOverlayEditor : UserControl
         _scaleLabel.Text = AppStrings.FormatText("PerformanceOverlayScalePercent", Options.ScalePercent);
         _transparencyLabel.Text = AppStrings.FormatText("PerformanceOverlayBackgroundTransparencyPercent", Options.BackgroundTransparencyPercent);
         _preview.UpdateOptions(Options);
-        _preview.Measure(new global::Windows.Foundation.Size(PerformanceOverlayCard.CardWidth, double.PositiveInfinity));
-        _previewScale.Width = PerformanceOverlayCard.CardWidth * Options.ScalePercent / 100d;
-        _previewScale.Height = _preview.DesiredSize.Height * Options.ScalePercent / 100d;
+        var width = PerformanceOverlayCard.CardWidthFor(Options);
+        _preview.Measure(new global::Windows.Foundation.Size(width, double.PositiveInfinity));
+        _previewScale.Width = width * Options.ScalePercent / 100d;
+        _previewScale.Height = Math.Ceiling(_preview.DesiredSize.Height * Options.ScalePercent / 100d);
     }
 
     private void UpdatePreset() => _preset.SelectedIndex =

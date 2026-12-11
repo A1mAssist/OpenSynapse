@@ -169,14 +169,32 @@ public sealed class HeadsetPeripheralProfileApplier : IDeviceProfileApplier
 
         if (settings.ChromaBrightness is { } brightness)
         {
-            await ApplySettingAsync(
-                results, "headset.chroma-brightness",
-                async token => (int)await service.ReadChromaBrightnessAsync(token),
-                async (value, token) => _ = await service.SetChromaBrightnessAsync(value, token),
-                brightness, (left, right) => left == right, cancellationToken);
+            if (OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled)
+            {
+                results.Add(new ProfileSettingApplyResult(
+                    "headset.chroma-brightness", ProfileSettingApplyStatus.Skipped));
+            }
+            else
+            {
+                await ApplySettingAsync(
+                    results, "headset.chroma-brightness",
+                    async token => (int)await service.ReadChromaBrightnessAsync(token),
+                    async (value, token) => _ = await service.SetChromaBrightnessAsync(value, token),
+                    brightness, (left, right) => left == right, cancellationToken);
+            }
         }
 
-        await ApplyChromaEffectAsync(service, settings, results, cancellationToken);
+        if (OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled)
+        {
+            if (!string.IsNullOrWhiteSpace(settings.ChromaEffect))
+                results.Add(new ProfileSettingApplyResult(
+                    "headset.chroma-effect", ProfileSettingApplyStatus.Skipped));
+        }
+        else
+        {
+            await ApplyChromaEffectAsync(service, settings, results, cancellationToken);
+        }
+
         return Summary(context.Device.Id, results);
     }
 
@@ -299,6 +317,15 @@ public sealed class HeadsetPeripheralProfileApplier : IDeviceProfileApplier
         {
             return new ProfileDeviceApplyResult(
                 context.Device.Id, ProfileDeviceApplyStatus.Skipped, []);
+        }
+
+        if (OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled)
+        {
+            return new ProfileDeviceApplyResult(
+                context.Device.Id,
+                ProfileDeviceApplyStatus.Skipped,
+                [new ProfileSettingApplyResult(
+                    "headset.chroma-effect", ProfileSettingApplyStatus.Skipped)]);
         }
 
         if (!TryBuildKrakenLighting(settings, out var lighting, out var intensity, out var brightness, out var error))

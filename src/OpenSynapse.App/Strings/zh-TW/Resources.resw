@@ -901,6 +901,7 @@
   <data name="DiagnosticProtocolAvailable" xml:space="preserve"><value>已讀取</value></data>
   <data name="DiagnosticProtocolUnavailable" xml:space="preserve"><value>未讀取</value></data>
   <data name="DiagnosticProtocolFailedStatus" xml:space="preserve"><value>讀取失敗</value></data>
+  <data name="DiagnosticProtocolSuspended" xml:space="preserve"><value>已暫停（螢幕關閉）</value></data>
   <data name="DiagnosticProtocolEnabled" xml:space="preserve"><value>開啟</value></data>
   <data name="RazerHidFailedReadsDetail" xml:space="preserve"><value>失敗的讀取項：{0}</value></data>
   <data name="DiagnosticProtocolDisabled" xml:space="preserve"><value>關閉</value></data>
@@ -2250,6 +2251,12 @@
   <data name="TaskbarBatterySelectionDescription.Text" xml:space="preserve"><value>最多選擇 3 臺裝置；未選擇時自動顯示電量最低的裝置。</value></data>
   <data name="TaskbarBatteryDisconnected" xml:space="preserve"><value>未連線</value></data>
   <data name="TaskbarBatteryCurrentPercent" xml:space="preserve"><value>{0}%</value></data>
+  <data name="LightingHardwareControlTitle" xml:space="preserve"><value>關閉燈光硬體控制</value></data>
+  <data name="LightingHardwareControlDescription.Text" xml:space="preserve"><value>開啟後，OpenSynapse 停止燈效輸出和 Razer 燈光 HID 寫入；風扇、效能模式、DPI、按鍵映射和電量等功能維持可用。適合與雷雲或其他燈光軟體同時使用。變更後需要重新啟動。</value></data>
+  <data name="LightingHardwareControlToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>關閉燈光硬體控制</value></data>
+  <data name="LightingHardwareControlRestartTitle" xml:space="preserve"><value>關閉燈光硬體控制</value></data>
+  <data name="LightingHardwareControlRestartPrompt" xml:space="preserve"><value>變更此設定需要重新啟動 OpenSynapse。重新啟動後 OpenSynapse 將不再佔用燈光 HID，其他功能維持可用。</value></data>
+  <data name="LightingHardwareControlRestartConfirm" xml:space="preserve"><value>重新啟動並套用</value></data>
   <data name="ShutdownLightingTitle.Text" xml:space="preserve"><value>關機時關閉外設燈光</value></data>
   <data name="ShutdownLightingDescription.Text" xml:space="preserve"><value>Windows 關機或登出前，向 OpenSynapse 支援燈效寫入的 Razer 外設傳送 Off；下次啟動後按已儲存的燈光設定恢復。</value></data>
   <data name="ShutdownLightingToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>關機時關閉外設燈光</value></data>
@@ -4674,6 +4681,16 @@
   <data name="A11yDeletePathPoint.Content" xml:space="preserve"><value>×</value></data>
   <data name="LiteModeTitle.Text" xml:space="preserve"><value>Lite 模式（僅外設控制）</value></data>
   <data name="LiteModeDescription.Text" xml:space="preserve"><value>隱藏筆記本控制、效能面板和高階設定；切換後需要重啟。</value></data>
+  <data name="KeyboardGamepadTitle.Text" xml:space="preserve"><value>停用鍵盤模擬手把</value></data>
+  <data name="KeyboardGamepadDescription.Text" xml:space="preserve"><value>Razer 模擬鍵盤會向 Windows 暴露一個手把裝置，部分舊遊戲會把它辨識成手把。開啟後會停用該裝置，鍵盤輸入不受影響。</value></data>
+  <data name="KeyboardGamepadEnabled" xml:space="preserve"><value>模擬手把已啟用</value></data>
+  <data name="KeyboardGamepadDisabled" xml:space="preserve"><value>模擬手把已停用</value></data>
+  <data name="KeyboardGamepadApplying" xml:space="preserve"><value>正在套用…</value></data>
+  <data name="KeyboardGamepadChecking" xml:space="preserve"><value>正在讀取裝置狀態…</value></data>
+  <data name="KeyboardGamepadNotFound" xml:space="preserve"><value>未偵測到支援模擬手把的 Razer 鍵盤。</value></data>
+  <data name="KeyboardGamepadServiceUnavailable" xml:space="preserve"><value>需要安裝並執行 OpenSynapse 服務後才能修改此設定。</value></data>
+  <data name="KeyboardGamepadFailed" xml:space="preserve"><value>Windows 拒絕修改該裝置，請確認 OpenSynapse 服務正在執行。</value></data>
+  <data name="KeyboardGamepadError" xml:space="preserve"><value>操作失敗：{0}</value></data>
   <data name="LiteModeToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Lite 模式</value></data>
   <data name="LiteModeRestartTitle.Text" xml:space="preserve"><value>切換 Lite 模式</value></data>
   <data name="LiteModeRestartPrompt.Text" xml:space="preserve"><value>切換 Lite 模式需要重啟 OpenSynapse。
@@ -5641,6 +5658,9 @@
   <data name="PerformanceOverlayPresetCompact" xml:space="preserve"><value>精簡</value></data>
   <data name="PerformanceOverlayPresetDetailed" xml:space="preserve"><value>詳細</value></data>
   <data name="PerformanceOverlayPresetLabel" xml:space="preserve"><value>預設</value></data>
+  <data name="PerformanceOverlayLayoutLabel" xml:space="preserve"><value>版面配置</value></data>
+  <data name="PerformanceOverlayLayoutCompactGrid" xml:space="preserve"><value>精簡網格</value></data>
+  <data name="PerformanceOverlayLayoutHorizontalLongBar" xml:space="preserve"><value>橫向長條</value></data>
   <data name="PerformanceOverlayShowGraph" xml:space="preserve"><value>顯示 CPU / GPU 負載折線圖</value></data>
   <data name="PerformanceOverlayBatteryLabel" xml:space="preserve"><value>裝置電量</value></data>
   <data name="PerformanceOverlayNoBatteries" xml:space="preserve"><value>目前沒有支援電量讀取的裝置。</value></data>

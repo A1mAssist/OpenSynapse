@@ -199,6 +199,15 @@ public sealed partial class HeadsetAudioProfileApplier : IDeviceProfileApplier
             return;
         }
 
+        if (OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled)
+        {
+            if (profile.ChromaBrightness is not null)
+                results.Add(Skipped("headset.lighting.brightness"));
+            if (profile.ChromaEffect is { Length: > 0 })
+                results.Add(Skipped("headset.lighting.effect"));
+            return;
+        }
+
         var service = new RazerChromaStandardService(
             _transport, connection.DevicePath, _deviceWait);
         RazerChromaStandardState? state = null;

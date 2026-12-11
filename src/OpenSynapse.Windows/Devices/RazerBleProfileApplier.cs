@@ -114,39 +114,6 @@ public sealed partial class RazerBleProfileApplier : IDeviceProfileApplier
         return new ProfileDeviceApplyResult(context.Device.Id, status, results);
     }
 
-    private static async Task ApplyDpiAsync(
-        RazerBleDeviceService service,
-        MouseProfileSettings settings,
-        List<ProfileSettingApplyResult> results,
-        CancellationToken cancellationToken)
-    {
-        if (settings.DpiStages is { Stages.Count: > 0 } stages)
-        {
-            var desired = new RazerBleDpiStages(
-                stages.ActiveStage,
-                stages.Stages
-                    .Select(stage => new RazerBleDpiStage(stage.Number, stage.X, stage.Y, stage.Z))
-                    .ToArray());
-            await ApplySettingAsync(
-                results, "ble.dpi-stages",
-                token => service.ReadDpiStagesAsync(token),
-                (value, token) => service.SetDpiStagesAsync(value, token),
-                desired, DpiStagesEqual, cancellationToken);
-            if (!stages.SynchronizeActiveDpi) return;
-        }
-
-        if (settings.DpiX is { } x && settings.DpiY is { } y)
-        {
-            (int X, int Y) desired = (x, y);
-            await ApplySettingAsync(
-                results, "ble.dpi",
-                async token => (await service.ReadStateAsync(token)).Dpi is { } dpi
-                    ? (dpi.X, dpi.Y)
-                    : throw new InvalidOperationException("The device did not report DPI."),
-                async (value, token) => _ = await service.SetDpiAsync(value.X, value.Y, token),
-                desired, (left, right) => left == right, cancellationToken);
-        }
-    }
 
     private static Task ApplyPollingAsync(
         RazerBleDeviceService service,
@@ -454,6 +421,12 @@ public sealed partial class RazerBleProfileApplier : IDeviceProfileApplier
         }
 
         const string key = "ble.lighting";
+        if (OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled)
+        {
+            results.Add(new ProfileSettingApplyResult(key, ProfileSettingApplyStatus.Skipped));
+            return;
+        }
+
         try
         {
             var current = await service.ReadLightingAsync(cancellationToken);
@@ -584,13 +557,6 @@ public sealed partial class RazerBleProfileApplier : IDeviceProfileApplier
         }
     }
 
-    private static bool DpiStagesEqual(RazerBleDpiStages left, RazerBleDpiStages right) =>
-        left.ActiveStage == right.ActiveStage &&
-        left.Stages.Count == right.Stages.Count &&
-        left.Stages.Zip(right.Stages).All(pair =>
-            pair.First.Index == pair.Second.Index &&
-            pair.First.X == pair.Second.X &&
-            pair.First.Y == pair.Second.Y);
 
     private static string BleKey(string id) =>
         id.StartsWith("ble:", StringComparison.OrdinalIgnoreCase) ? id : "ble:" + id;

@@ -6,6 +6,9 @@ namespace OpenSynapse.Windows.Devices;
 
 internal sealed partial class BladeTelemetryReader
 {
+    private static bool LightingHardwareControlDisabled =>
+        OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled;
+
     private readonly RazerDeviceResolver _resolver;
     private readonly RazerCapabilityClient _client;
     private readonly BladeValidationState _validation = new();
@@ -28,8 +31,10 @@ internal sealed partial class BladeTelemetryReader
 
     public async ValueTask<BladeTelemetryReadResult> ReadAsync(
         ResolvedRazerDevice blade,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool readLighting = true)
     {
+        readLighting &= !LightingHardwareControlDisabled;
         ResetValidation();
         byte? bladeBrightness = null;
         BladePerformanceMode? bladePerformanceMode = null;
@@ -65,12 +70,14 @@ internal sealed partial class BladeTelemetryReader
         // Capabilities absent from this model's manifest are not attempted, so a
         // Blade family that never owned a report never logs a phantom error.
         var owns = blade.Owns;
+        var lightingSuspended = !readLighting &&
+            (owns(CapabilityIds.KeyboardBrightnessGet) || owns(CapabilityIds.KeyboardEffectGet));
         var canWriteAutoSleep = owns(CapabilityIds.AutoSleepSet) && blade.AllowsControlWrites;
         var canWriteTimeToDim = owns(CapabilityIds.TimeToDimSet) && blade.AllowsControlWrites;
         var canWriteIndicatorLed = owns(CapabilityIds.IndicatorLedSet) && blade.AllowsControlWrites;
         var canWriteGpuCardDetection = owns(CapabilityIds.GpuCardDetectionSet) && blade.AllowsControlWrites;
         var bladeThermalReadSucceeded = false;
-        if (owns(CapabilityIds.KeyboardBrightnessGet))
+        if (readLighting && owns(CapabilityIds.KeyboardBrightnessGet))
         {
             try
             {
@@ -81,11 +88,15 @@ internal sealed partial class BladeTelemetryReader
             }
             catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
             {
+                if (IsUnsupportedBrightness(exception))
+                {
+                    _unsupportedBrightnessDevicePath = blade.Descriptor.Id;
+                }
                 errors.Add($"Keyboard brightness: {exception.Message}");
             }
         }
 
-        if (owns(CapabilityIds.KeyboardEffectGet))
+        if (readLighting && owns(CapabilityIds.KeyboardEffectGet))
         {
             try
             {
@@ -256,7 +267,7 @@ internal sealed partial class BladeTelemetryReader
             }
         }
 
-        if (owns(CapabilityIds.StartupAnimationGet))
+        if (!LightingHardwareControlDisabled && owns(CapabilityIds.StartupAnimationGet))
         {
             try
             {
@@ -349,7 +360,7 @@ internal sealed partial class BladeTelemetryReader
             }
         }
 
-        if (owns(CapabilityIds.IndicatorLedGet))
+        if (!LightingHardwareControlDisabled && owns(CapabilityIds.IndicatorLedGet))
         {
             try
             {
@@ -421,7 +432,7 @@ internal sealed partial class BladeTelemetryReader
 
         try
         {
-            if (owns(CapabilityIds.LogoPowerGet))
+            if (!LightingHardwareControlDisabled && owns(CapabilityIds.LogoPowerGet))
             {
                 var logo = await _display.ReadLogoStateAsync(blade, cancellationToken);
                 bladeLogoMode = logo.CombinedMode;
@@ -470,7 +481,9 @@ internal sealed partial class BladeTelemetryReader
             canWriteGpuCardDetection,
             errors,
             bladeFanRange,
-            _client.IsContended(blade.Descriptor.Id));
+            _client.IsContended(blade.Descriptor.Id),
+            lightingSuspended,
+            LightingHardwareControlDisabled);
     }
 
     public void ResetValidation() => _validation.Reset();
@@ -479,20 +492,41 @@ internal sealed partial class BladeTelemetryReader
         IReadOnlyList<DeviceDescriptor> devices,
         byte brightness,
         CancellationToken cancellationToken = default,
-        bool verifyReadback = true) =>
-        _display.SetBladeKeyboardBrightnessAsync(
+        bool verifyReadback = true)
+    {
+        if (LightingHardwareControlDisabled)
+        {
+            return ValueTask.FromResult(brightness);
+        }
+
+        return _display.SetBladeKeyboardBrightnessAsync(
             devices, brightness, cancellationToken, verifyReadback);
+    }
 
     public ValueTask<byte> ReadBladeKeyboardBrightnessAsync(
         IReadOnlyList<DeviceDescriptor> devices,
-        CancellationToken cancellationToken = default) =>
-        _display.ReadBladeKeyboardBrightnessAsync(devices, cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        if (LightingHardwareControlDisabled)
+        {
+            return ValueTask.FromResult<byte>(0);
+        }
+
+        return _display.ReadBladeKeyboardBrightnessAsync(devices, cancellationToken);
+    }
 
     public ValueTask<BladeLighting2023Effect> SetBlade2023KeyboardEffectAsync(
         IReadOnlyList<DeviceDescriptor> devices,
         BladeLighting2023Effect effect,
-        CancellationToken cancellationToken = default) =>
-        _display.SetBlade2023KeyboardEffectAsync(devices, effect, cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        if (LightingHardwareControlDisabled)
+        {
+            return ValueTask.FromResult(effect);
+        }
+
+        return _display.SetBlade2023KeyboardEffectAsync(devices, effect, cancellationToken);
+    }
 
     public ValueTask<BladePerformanceMode> SetBladePerformanceModeAsync(
         IReadOnlyList<DeviceDescriptor> devices,
@@ -588,8 +622,15 @@ internal sealed partial class BladeTelemetryReader
     public ValueTask<bool> SetBladeStartupAnimationAsync(
         IReadOnlyList<DeviceDescriptor> devices,
         bool enabled,
-        CancellationToken cancellationToken = default) =>
-        _display.SetBladeStartupAnimationAsync(devices, enabled, cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        if (LightingHardwareControlDisabled)
+        {
+            return ValueTask.FromResult(enabled);
+        }
+
+        return _display.SetBladeStartupAnimationAsync(devices, enabled, cancellationToken);
+    }
 
     public ValueTask<BladeNativeDisplayMode> SetBladeNativeDisplayModeAsync(
         IReadOnlyList<DeviceDescriptor> devices,
@@ -617,8 +658,15 @@ internal sealed partial class BladeTelemetryReader
     public ValueTask<BladeLogoMode> SetBladeLogoModeAsync(
         IReadOnlyList<DeviceDescriptor> devices,
         BladeLogoMode mode,
-        CancellationToken cancellationToken = default) =>
-        _display.SetBladeLogoModeAsync(devices, mode, cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        if (LightingHardwareControlDisabled)
+        {
+            return ValueTask.FromResult(mode);
+        }
+
+        return _display.SetBladeLogoModeAsync(devices, mode, cancellationToken);
+    }
 
     internal static BladePerformanceMode ParseBladePerformanceMode(byte value) =>
         BladeFanTelemetryReader.ParsePerformanceMode(value);

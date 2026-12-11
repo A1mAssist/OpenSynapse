@@ -45,6 +45,19 @@
                     <ToggleSwitch local:Localized.Uid="LiteModeToggle" x:Name="LiteModeToggle" Grid.Column="1" Toggled="LiteModeToggled" OnContent="" OffContent="" MinWidth="44" VerticalAlignment="Center" />
                   </Grid>
                 </Border>
+                <Border x:Name="KeyboardGamepadCard" Style="{StaticResource CardStyle}" Padding="16" Tag="SettingsGroupGeneral">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                    <StackPanel Spacing="4">
+                      <TextBlock local:Localized.Uid="KeyboardGamepadTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
+                      <TextBlock local:Localized.Uid="KeyboardGamepadDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                      <TextBlock x:Name="KeyboardGamepadStatusText" local:Localized.Uid="KeyboardGamepadChecking" Style="{StaticResource MetricLabelStyle}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ToggleSwitch x:Name="KeyboardGamepadToggle" Grid.Column="1" Toggled="KeyboardGamepadToggled"
+                                  OnContent="" OffContent="" MinWidth="44" VerticalAlignment="Center"
+                                  IsEnabled="False"
+                                  AutomationProperties.AutomationId="KeyboardGamepadToggle" />
+                  </Grid>
+                </Border>
                 <Border x:Name="AdvancedFeaturesCard" Style="{StaticResource CardStyle}" Padding="16" Tag="SettingsGroupAdvanced">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                     <StackPanel Spacing="4">
@@ -221,6 +234,14 @@
                 </Border>
                 <Border Style="{StaticResource CardStyle}" Padding="16" Tag="SettingsGroupLighting">
                   <StackPanel Spacing="16">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                    <StackPanel Spacing="4">
+                      <TextBlock local:Localized.Uid="LightingHardwareControlTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
+                      <TextBlock local:Localized.Uid="LightingHardwareControlDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ToggleSwitch local:Localized.Uid="LightingHardwareControlToggle" x:Name="LightingHardwareControlToggle" Grid.Column="1" Toggled="LightingHardwareControlToggled" OnContent="" OffContent="" MinWidth="44" VerticalAlignment="Center" />
+                  </Grid>
+                  <Border Height="1" Background="{StaticResource LineBrush}" />
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                     <StackPanel Spacing="4">
                       <TextBlock local:Localized.Uid="ShutdownLightingTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />

@@ -5,14 +5,18 @@ public static partial class ProfileResolver
     private static BladeProfileSettings ResolveBlade(
         BladeProfileSettings? global,
         BladeProfileSettings? device,
-        BladeProfileSettings? power)
+        BladeProfileSettings? power,
+        PowerProfileOverrides? lightingFallback = null)
     {
         var cpuPower = CpuPowerLimitProfile.Read(power)
             ?? CpuPowerLimitProfile.Read(device)
             ?? CpuPowerLimitProfile.Read(global);
         return new BladeProfileSettings
         {
-            KeyboardBrightness = First(power?.KeyboardBrightness, device?.KeyboardBrightness, global?.KeyboardBrightness),
+            KeyboardBrightness = power?.KeyboardBrightness ??
+                device?.KeyboardBrightness ??
+                global?.KeyboardBrightness ??
+                lightingFallback?.Blade.KeyboardBrightness,
             PerformanceMode = First(power?.PerformanceMode, device?.PerformanceMode, global?.PerformanceMode),
             FanControlMode = First(power?.FanControlMode, device?.FanControlMode, global?.FanControlMode),
             FanMode = First(power?.FanMode, device?.FanMode, global?.FanMode),
@@ -23,18 +27,24 @@ public static partial class ProfileResolver
             MaxFanMode = First(power?.MaxFanMode, device?.MaxFanMode, global?.MaxFanMode),
             CpuBoostMode = First(power?.CpuBoostMode, device?.CpuBoostMode, global?.CpuBoostMode),
             GpuBoostMode = First(power?.GpuBoostMode, device?.GpuBoostMode, global?.GpuBoostMode),
-            LogoMode = First(power?.LogoMode, device?.LogoMode, global?.LogoMode),
+            LogoMode = power?.LogoMode ??
+                device?.LogoMode ??
+                global?.LogoMode ??
+                lightingFallback?.Blade.LogoMode,
             GamingModeEnabled = First(
                 power?.GamingModeEnabled,
                 device?.GamingModeEnabled,
                 global?.GamingModeEnabled),
             SnapTapEnabled = First(power?.SnapTapEnabled, device?.SnapTapEnabled, global?.SnapTapEnabled),
             MappingPreset = power?.MappingPreset ?? device?.MappingPreset ?? global?.MappingPreset,
-            LightingEnabled = First(power?.LightingEnabled, device?.LightingEnabled, global?.LightingEnabled),
-            ChromaOverrideEnabled = First(
-                power?.ChromaOverrideEnabled,
-                device?.ChromaOverrideEnabled,
-                global?.ChromaOverrideEnabled),
+            LightingEnabled = power?.LightingEnabled ??
+                device?.LightingEnabled ??
+                global?.LightingEnabled ??
+                lightingFallback?.Blade.LightingEnabled,
+            ChromaOverrideEnabled = power?.ChromaOverrideEnabled ??
+                device?.ChromaOverrideEnabled ??
+                global?.ChromaOverrideEnabled ??
+                lightingFallback?.Blade.ChromaOverrideEnabled,
             DisplayBrightnessPercent = First(
                 power?.DisplayBrightnessPercent,
                 device?.DisplayBrightnessPercent,
@@ -176,7 +186,8 @@ public static partial class ProfileResolver
     private static KeyboardProfileSettings ResolveKeyboard(
         KeyboardProfileSettings? global,
         KeyboardProfileSettings? device,
-        KeyboardProfileSettings? power) => new()
+        KeyboardProfileSettings? power,
+        PowerProfileOverrides? lightingFallback = null) => new()
     {
         MappingOnboardProfileId = power?.ButtonMappings is not null ? power.MappingOnboardProfileId :
             device?.ButtonMappings is not null ? device.MappingOnboardProfileId : global?.MappingOnboardProfileId,
@@ -200,10 +211,10 @@ public static partial class ProfileResolver
         OledBrightness = First(power?.OledBrightness, device?.OledBrightness, global?.OledBrightness),
         OledLanguage = power?.OledLanguage ?? device?.OledLanguage ?? global?.OledLanguage,
         KnobMode = First(power?.KnobMode, device?.KnobMode, global?.KnobMode),
-        WristRestLightingEnabled = First(
-            power?.WristRestLightingEnabled,
-            device?.WristRestLightingEnabled,
-            global?.WristRestLightingEnabled),
+        WristRestLightingEnabled = power?.WristRestLightingEnabled ??
+            device?.WristRestLightingEnabled ??
+            global?.WristRestLightingEnabled ??
+            lightingFallback?.Keyboard.WristRestLightingEnabled,
         ButtonMappings = CloneMappings(power?.ButtonMappings ?? device?.ButtonMappings ?? global?.ButtonMappings),
     };
 }

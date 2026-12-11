@@ -200,6 +200,15 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         CancellationToken cancellationToken)
     {
         var profile = context.Profile.Viper;
+        byte? dpiProfileId = null;
+        async Task<byte> DpiProfileAsync(CancellationToken token)
+        {
+            if (dpiProfileId is byte selected) return selected;
+            var resolved = await _service.ResolveActiveProfileIdAsync(
+                connection, allowFallback: false, cancellationToken: token);
+            dpiProfileId = resolved;
+            return resolved;
+        }
         if (profile.DpiStages is { } stages)
         {
             var desired = new RazerHidDpiStages(
@@ -210,8 +219,12 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                 results, "mouse.dpi-stages", connection,
                 RazerHidBackendCapability.DpiStagesRead,
                 RazerHidBackendCapability.DpiStagesWrite,
-                token => _service.GetDpiStagesAsync(connection, token),
-                (value, token) => _service.SetDpiStagesAsync(connection, value, token),
+                async token => await _service.GetDpiStagesAsync(
+                    connection, token, profileId: connection.Definition.GetFixedArgumentOrNull(
+                        "razer_chroma_misc_get_dpi_stages", 0) ?? await DpiProfileAsync(token)),
+                async (value, token) => await _service.SetDpiStagesAsync(
+                    connection, value, token, connection.Definition.GetFixedArgumentOrNull(
+                        "razer_chroma_misc_set_dpi_stages", 0) ?? await DpiProfileAsync(token)),
                 desired, SameDpiStages, cancellationToken);
         }
         if ((profile.DpiStages is null || profile.DpiStages.SynchronizeActiveDpi) &&
@@ -221,8 +234,9 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                 results, "mouse.dpi", connection,
                 RazerHidBackendCapability.DpiRead,
                 RazerHidBackendCapability.DpiWrite,
-                token => _service.GetDpiAsync(connection, token),
-                async (value, token) => _ = await _service.SetDpiAsync(connection, value.X, value.Y, token),
+                async token => await _service.GetDpiAsync(connection, token, await DpiProfileAsync(token)),
+                async (value, token) => _ = await _service.SetDpiAsync(
+                    connection, value.X, value.Y, token, await DpiProfileAsync(token)),
                 (X: x, Y: y), (left, right) => left == right, cancellationToken);
         }
 
@@ -318,21 +332,25 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         }
         else if (hasTactileModeWrite && (profile.ScrollFreeNotched is not null || parsedScrollMode))
         {
-            var profileId = profile.ActiveOnboardProfileId is { } onboard
-                ? (byte)onboard
-                : RazerHidMappingProtocol.ProfileId;
             var tactileMode = parsedScrollMode
                 ? (RazerScrollTactileMode)scrollMode
                 : profile.ScrollFreeNotched == true
                     ? RazerScrollTactileMode.FreeSpin
                     : RazerScrollTactileMode.Tactile;
-            await ApplySettingAsync(
-                results, "mouse.scroll-mode", connection,
-                RazerHidBackendCapability.ScrollTactileModeRead,
-                RazerHidBackendCapability.ScrollTactileModeWrite,
-                token => _service.GetScrollTactileModeAsync(connection, profileId, token),
-                (value, token) => _service.SetScrollTactileModeAsync(connection, value, profileId, token),
-                tactileMode, (left, right) => left == right, cancellationToken);
+            try
+            {
+                var profileId = await _service.ResolveActiveProfileIdAsync(
+                    connection, allowFallback: false, cancellationToken: cancellationToken);
+                await ApplySettingAsync(
+                    results, "mouse.scroll-mode", connection,
+                    RazerHidBackendCapability.ScrollTactileModeRead,
+                    RazerHidBackendCapability.ScrollTactileModeWrite,
+                    token => _service.GetScrollTactileModeAsync(connection, profileId, token),
+                    (value, token) => _service.SetScrollTactileModeAsync(connection, value, profileId, token),
+                    tactileMode, (left, right) => left == right, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+            catch (Exception exception) { results.Add(Failed("mouse.scroll-mode", exception)); }
         }
         else if (hasFreeNotchedWrite && (profile.ScrollFreeNotched is not null || parsedScrollMode))
         {
@@ -712,10 +730,12 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         {
             await _service.RunExclusiveAsync(connection, async token =>
             {
+                var profileId = await _service.ResolveActiveProfileIdAsync(
+                    connection, allowFallback: false, cancellationToken: token);
                 var desired = profile.HapticScroll?.Clone() ??
-                    await _service.ReadHapticScrollProfileAsync(connection, ProfileId, includeCustom: false, cancellationToken: token);
+                    await _service.ReadHapticScrollProfileAsync(connection, profileId, includeCustom: false, cancellationToken: token);
                 if (profile.HapticScroll is null) desired.ActiveStage = checked((byte)profile.HapticScrollLevel!.Value);
-                await _service.ApplyHapticScrollProfileAsync(connection, desired, ProfileId, cancellationToken: token);
+                await _service.ApplyHapticScrollProfileAsync(connection, desired, profileId, cancellationToken: token);
             }, cancellationToken);
             results.Add(Applied(key));
         }

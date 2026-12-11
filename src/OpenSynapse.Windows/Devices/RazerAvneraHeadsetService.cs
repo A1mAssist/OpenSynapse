@@ -243,25 +243,31 @@ public sealed class RazerAvneraHeadsetService : IAsyncDisposable
         byte green,
         byte blue,
         CancellationToken cancellationToken = default) =>
-        _transport.SendAsync(
-            RazerAvnera65Protocol.CreateSetChromaEffectRequest(effect, red, green, blue),
-            cancellationToken);
+        OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled
+            ? Task.CompletedTask
+            : _transport.SendAsync(
+                RazerAvnera65Protocol.CreateSetChromaEffectRequest(effect, red, green, blue),
+                cancellationToken);
 
     public Task SetChromaBrightnessAsync(
         byte percent,
         CancellationToken cancellationToken = default) =>
-        _transport.SendAsync(
-            RazerAvnera65Protocol.CreateSetChromaBrightnessRequest(percent),
-            cancellationToken);
+        OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled
+            ? Task.CompletedTask
+            : _transport.SendAsync(
+                RazerAvnera65Protocol.CreateSetChromaBrightnessRequest(percent),
+                cancellationToken);
 
     public Task SetChromaFrameAsync(
         byte red,
         byte green,
         byte blue,
         CancellationToken cancellationToken = default) =>
-        _transport.SendAsync(
-            RazerAvnera65Protocol.CreateSetChromaFrameRequest(red, green, blue),
-            cancellationToken);
+        OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled
+            ? Task.CompletedTask
+            : _transport.SendAsync(
+                RazerAvnera65Protocol.CreateSetChromaFrameRequest(red, green, blue),
+                cancellationToken);
 
     private async Task<(bool Ok, T Value)> ProbeAsync<T>(
         string label,

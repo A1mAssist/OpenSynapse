@@ -467,7 +467,7 @@ public sealed partial class TrayMenuWindow : Window
         _batteryRead?.Cancel();
         RemoveHooks();
         SetLayeredWindowAttributes(_windowHandle, 0, 0, LwaAlpha);
-        AppWindow.Hide();
+        AppWindow?.Hide();
     }
 
     private void DisableDwmFrame()

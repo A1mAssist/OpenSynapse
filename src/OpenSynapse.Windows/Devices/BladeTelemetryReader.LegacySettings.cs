@@ -69,6 +69,11 @@ internal sealed partial class BladeTelemetryReader
         bool enabled,
         CancellationToken cancellationToken = default)
     {
+        if (LightingHardwareControlDisabled)
+        {
+            return enabled;
+        }
+
         var blade = FindWritableBlade(devices, CapabilityIds.IndicatorLedSet, "indicator LED");
         var original = await ReadIndicatorLedAsync(blade, cancellationToken);
         if (original == enabled)

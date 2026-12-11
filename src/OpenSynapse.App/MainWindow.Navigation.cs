@@ -230,6 +230,7 @@ public sealed partial class MainWindow
 
     private void NavigationChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
+        if (_suppressDeviceNavigationInvoke) return;
         if (_syncingDeviceNavigation) return;
         var selected = args.SelectedItemContainer as NavigationViewItem;
         var device = selected?.Tag as ConnectedDeviceRowViewModel;
@@ -307,6 +308,7 @@ public sealed partial class MainWindow
     // Select a child after the native toggle, without reopening a group the user just collapsed.
     private void NavigationItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
     {
+        if (_suppressDeviceNavigationInvoke) return;
         if (_syncingDeviceNavigation) return;
         if (ReferenceEquals(args.InvokedItemContainer, HelpNavigationItem) &&
             IsPageCurrent("help"))
@@ -315,12 +317,16 @@ public sealed partial class MainWindow
             return;
         }
 
+        // A child click can bubble a second ItemInvoked for the group. Never let
+        // that fallback replace the child the user actually selected.
         if (!ReferenceEquals(args.InvokedItemContainer, DevicesNavigationItem) ||
             DevicesNavigationItem.SelectsOnInvoked) return;
         _dispatcherQueue.TryEnqueue(() =>
         {
             if (_lifetime.IsCancellationRequested) return;
             if (!DevicesNavigationItem.IsExpanded) return;
+            if (RootNavigationView.SelectedItem is NavigationViewItem selected &&
+                DevicesNavigationItem.MenuItems.Contains(selected)) return;
             if (DevicesNavigationItem.MenuItems.OfType<NavigationViewItem>().FirstOrDefault() is { } first)
                 RootNavigationView.SelectedItem = first;
         });

@@ -90,6 +90,11 @@ internal sealed class RazerMousePrivateKeyRuntime
         }
     }
 
+    internal bool IsNormalModeRestoreRequested(ushort productId)
+    {
+        lock (_gate) return _restoreRequested.Contains(productId);
+    }
+
     /// <summary>
     /// Brings the mice that carry a private-key binding into driver mode. A mode
     /// that this run did not write - Razer Synapse holding the same mouse, or a

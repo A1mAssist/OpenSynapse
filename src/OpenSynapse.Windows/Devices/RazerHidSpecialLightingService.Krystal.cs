@@ -15,6 +15,10 @@ public sealed partial class RazerHidSpecialLightingService
         RazerHidLightingSettings settings,
         CancellationToken cancellationToken)
     {
+        if (LightingHardwareControlDisabled)
+        {
+            return;
+        }
         RequireReady(connection, RazerHidSpecialLightingKind.KrystalT2);
         if (!connection.SupportedEffects.Contains(settings.Effect))
         {
@@ -86,6 +90,10 @@ public sealed partial class RazerHidSpecialLightingService
         RazerHidColor color,
         CancellationToken cancellationToken = default)
     {
+        if (LightingHardwareControlDisabled)
+        {
+            return;
+        }
         RequireReady(connection, RazerHidSpecialLightingKind.KrystalT2);
         var path = connection.DevicePath!;
         var gate = _gates.GetOrAdd(connection.InstanceId, static _ => new SemaphoreSlim(1, 1));

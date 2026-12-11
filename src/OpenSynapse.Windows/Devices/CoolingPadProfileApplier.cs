@@ -158,6 +158,12 @@ public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
         }
 
         const string key = "coolingpad.lighting";
+        if (OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled)
+        {
+            results.Add(new(key, ProfileSettingApplyStatus.Skipped));
+            return;
+        }
+
         if (!TryReadLighting(profile, out var desired, out var error))
         {
             results.Add(new(key, ProfileSettingApplyStatus.Failed, error));

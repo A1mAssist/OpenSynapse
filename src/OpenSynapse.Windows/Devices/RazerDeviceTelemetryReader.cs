@@ -42,7 +42,8 @@ public sealed partial class RazerDeviceTelemetryReader : IRazerDeviceTelemetryRe
 
     public async ValueTask<RazerDeviceTelemetry> ReadAsync(
         IReadOnlyList<DeviceDescriptor> devices,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool readLighting = true)
     {
         ArgumentNullException.ThrowIfNull(devices);
         _bladeReader.ResetValidation();
@@ -53,7 +54,7 @@ public sealed partial class RazerDeviceTelemetryReader : IRazerDeviceTelemetryRe
         var mouse = _resolver.FindReadyDevice(devices, "viper-184");
         var bladeResult = blade is null
             ? null
-            : await _bladeReader.ReadAsync(blade, cancellationToken);
+            : await _bladeReader.ReadAsync(blade, cancellationToken, readLighting);
         var mouseResult = mouse is null
             ? null
             : await _razerHidReader.ReadAsync(mouse, cancellationToken);
@@ -130,7 +131,10 @@ public sealed partial class RazerDeviceTelemetryReader : IRazerDeviceTelemetryRe
             BladeGpuCardDetectionWritable: bladeResult?.BladeGpuCardDetectionWritable ?? false,
             ViperWirelessLinkDown: mouseResult?.WirelessLinkDown ?? false,
             BladeFanRange: bladeResult?.BladeFanRange,
-            BladeHidContended: bladeResult?.EndpointContended ?? false);
+            BladeHidContended: bladeResult?.EndpointContended ?? false,
+            BladeLightingSuspended: bladeResult?.BladeLightingSuspended ?? false,
+            BladeLightingHardwareControlDisabled:
+                bladeResult?.BladeLightingHardwareControlDisabled ?? false);
 
         var capabilitySummaries = new Dictionary<string, DeviceCapabilitySummary>(
             StringComparer.OrdinalIgnoreCase);
@@ -162,7 +166,8 @@ public sealed partial class RazerDeviceTelemetryReader : IRazerDeviceTelemetryRe
 
     public async ValueTask<RazerDeviceLiveTelemetry> ReadLiveAsync(
         IReadOnlyList<DeviceDescriptor> devices,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool readLighting = true)
     {
         ArgumentNullException.ThrowIfNull(devices);
         var blade = _resolver.FindReadyBlade(devices);
@@ -172,7 +177,9 @@ public sealed partial class RazerDeviceTelemetryReader : IRazerDeviceTelemetryRe
         var bladeResult = blade is null
             ? null
             : await _bladeReader.ReadLiveAsync(
-                blade, cancellationToken, readCurrentFanSpeeds: _unsupportedCurrentFanDevicePath is null);
+                blade, cancellationToken,
+                readCurrentFanSpeeds: _unsupportedCurrentFanDevicePath is null,
+                readLighting: readLighting);
         var mouseResult = mouse is null
             ? null
             : await _razerHidReader.ReadLiveAsync(mouse, cancellationToken);
@@ -202,7 +209,8 @@ public sealed partial class RazerDeviceTelemetryReader : IRazerDeviceTelemetryRe
             mouseResult?.BatteryPercent,
             mouseResult?.WirelessLinkDown ?? false,
             errors,
-            DateTimeOffset.UtcNow);
+            DateTimeOffset.UtcNow,
+            bladeResult?.LightingSuspended ?? false);
     }
 
     private static bool BothCurrentFanSpeedsUnsupported(IReadOnlyList<string>? errors) =>

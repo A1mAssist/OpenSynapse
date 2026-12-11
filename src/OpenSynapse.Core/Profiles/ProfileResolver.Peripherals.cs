@@ -5,16 +5,19 @@ public static partial class ProfileResolver
     private static ChromaProfileSettings ResolveChroma(
         ChromaProfileSettings? global,
         ChromaProfileSettings? device,
-        ChromaProfileSettings? power) => new()
+        ChromaProfileSettings? power,
+        ChromaProfileSettings? fallback = null) => new()
     {
-        BrightnessPercent = First(
-            power?.BrightnessPercent,
-            device?.BrightnessPercent,
-            global?.BrightnessPercent),
-        Effect = power?.Effect ?? device?.Effect ?? global?.Effect,
-        PrimaryColor = power?.PrimaryColor ?? device?.PrimaryColor ?? global?.PrimaryColor,
-        SecondaryColor = power?.SecondaryColor ?? device?.SecondaryColor ?? global?.SecondaryColor,
-        ArgbFrames = CloneMap(power?.ArgbFrames ?? device?.ArgbFrames ?? global?.ArgbFrames),
+        BrightnessPercent = power?.BrightnessPercent ??
+            device?.BrightnessPercent ??
+            global?.BrightnessPercent ??
+            fallback?.BrightnessPercent,
+        Effect = power?.Effect ?? device?.Effect ?? global?.Effect ?? fallback?.Effect,
+        PrimaryColor = power?.PrimaryColor ?? device?.PrimaryColor ?? global?.PrimaryColor ?? fallback?.PrimaryColor,
+        SecondaryColor = power?.SecondaryColor ?? device?.SecondaryColor ??
+            global?.SecondaryColor ?? fallback?.SecondaryColor,
+        ArgbFrames = CloneMap(
+            power?.ArgbFrames ?? device?.ArgbFrames ?? global?.ArgbFrames ?? fallback?.ArgbFrames),
     };
 
     private static MixerProfileSettings ResolveMixer(
@@ -48,7 +51,8 @@ public static partial class ProfileResolver
     private static GamepadProfileSettings ResolveGamepad(
         GamepadProfileSettings? global,
         GamepadProfileSettings? device,
-        GamepadProfileSettings? power) => new()
+        GamepadProfileSettings? power,
+        PowerProfileOverrides? lightingFallback = null) => new()
     {
         PollingRateHertz = First(power?.PollingRateHertz, device?.PollingRateHertz, global?.PollingRateHertz),
         VibrationStrengthPercent = First(
@@ -93,9 +97,18 @@ public static partial class ProfileResolver
                 global?.ButtonAssignments)
             ?.Select(assignment => assignment.Clone())
             .ToList(),
-        LightingEnabled = First(power?.LightingEnabled, device?.LightingEnabled, global?.LightingEnabled),
-        LightingEffect = power?.LightingEffect ?? device?.LightingEffect ?? global?.LightingEffect,
+        LightingEnabled = power?.LightingEnabled ??
+            device?.LightingEnabled ??
+            global?.LightingEnabled ??
+            lightingFallback?.Gamepad.LightingEnabled,
+        LightingEffect = power?.LightingEffect ??
+            device?.LightingEffect ??
+            global?.LightingEffect ??
+            lightingFallback?.Gamepad.LightingEffect,
         LightingParameters = CloneMap(
-            power?.LightingParameters ?? device?.LightingParameters ?? global?.LightingParameters),
+            power?.LightingParameters ??
+            device?.LightingParameters ??
+            global?.LightingParameters ??
+            lightingFallback?.Gamepad.LightingParameters),
     };
 }

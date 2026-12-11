@@ -99,6 +99,12 @@ public sealed partial class RazerHidProfileApplier
         }
 
         var key = $"lighting.{ZoneKey(zone)}";
+        if (OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled)
+        {
+            results.Add(new ProfileSettingApplyResult(key, ProfileSettingApplyStatus.Skipped));
+            return;
+        }
+
         if (!TryParseEffect(profile.Effect, out var effect))
         {
             results.Add(new ProfileSettingApplyResult(

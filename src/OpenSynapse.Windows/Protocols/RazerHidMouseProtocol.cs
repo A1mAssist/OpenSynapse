@@ -123,8 +123,6 @@ internal static partial class RazerHidMouseProtocol
         var effectiveStorage = storage
             ?? device.GetFixedArgumentOrNull("razer_chroma_misc_set_dpi_stages", 0)
             ?? RazerHidStandardProtocol.VariableStore;
-        // 00B8 numbers stage records from zero and leaves the two trailing bytes at
-        // zero; its own builder does the same.
         var viper = device.ProductId == ViperProduct184Protocol.ProductId;
         var arguments = new byte[3 + (state.Stages.Count * 7)];
         arguments[0] = effectiveStorage;
@@ -133,10 +131,16 @@ internal static partial class RazerHidMouseProtocol
         for (var index = 0; index < state.Stages.Count; index++)
         {
             var stage = state.Stages[index];
+            if (stage.Number != index + 1 || stage.Z is < 0 or > ushort.MaxValue)
+            {
+                throw new ArgumentOutOfRangeException(nameof(state),
+                    "DPI stages must use consecutive one-based numbers and 16-bit metadata.");
+            }
             ValidateDpi(device, stage.X, nameof(state));
             ValidateDpi(device, stage.Y, nameof(state));
             var offset = 3 + (index * 7);
-            arguments[offset] = viper ? checked((byte)(stage.Number - 1)) : stage.Number;
+            // Synapse's normal settings write zero-based records; UI and saved tables stay one-based.
+            arguments[offset] = checked((byte)index);
             arguments[offset + 1] = High(stage.X);
             arguments[offset + 2] = Low(stage.X);
             arguments[offset + 3] = High(stage.Y);

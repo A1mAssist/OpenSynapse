@@ -77,6 +77,10 @@ public partial class App
         }
 
         LoadBehaviorSettings();
+        // Set before any lighting controller, Chroma host or device view model is
+        // created so this process never opens a lighting HID channel when disabled.
+        LightingHardwareControlPolicy.SetDisabled(
+            _behaviorSettings.LightingHardwareControlDisabled);
         _startupArguments = Environment.GetCommandLineArgs().Skip(1).ToArray();
         var liteMode = _behaviorSettings.LiteModeEnabled;
         LogLiteModeState(liteMode);
@@ -111,7 +115,8 @@ public partial class App
         {
             _diagnosticLog.TryWrite("device-manifest", error);
         }
-        if (LiteModePolicy.ShouldCreateBladeLighting(liteMode))
+        if (!LightingHardwareControlPolicy.IsDisabled &&
+            LiteModePolicy.ShouldCreateBladeLighting(liteMode))
         {
             _bladeLightingController = new BladeLightingController(
                 razerTransport,

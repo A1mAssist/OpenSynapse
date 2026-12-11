@@ -312,30 +312,21 @@ public sealed partial class RazerFeatureTransport
         }
 
         var isHost = RazerDualDongleCatalog.CanHost(productId);
-        var canonicalLogicalProductId = logicalProductId is { } requestedProductId
-            ? RazerProductAliases.Canonical(requestedProductId)
-            : (ushort?)null;
-        var transactionProductId = canonicalLogicalProductId;
-        if (transactionProductId is null &&
-            DeviceIdParser.TryParse(devicePath, out var pathVendorId, out var pathProductId) &&
-            pathVendorId == RazerHidDeviceDefinition.VendorId)
-        {
-            transactionProductId = RazerProductAliases.Canonical(pathProductId);
-        }
-        if (transactionProductId is { } keyboardProductId &&
-            (StudioKeyboardCatalog.TryGet(keyboardProductId, out _) ||
-             RazerHidDeviceCatalog.BuiltIn.Find(RazerHidDeviceDefinition.VendorId, keyboardProductId)
-                 ?.UsesDynamicTransactions == true))
+        var transactionProductId = RazerProductAliases.Canonical(logicalProductId ?? productId);
+        var definition = RazerHidDeviceCatalog.BuiltIn.Find(vendorId, transactionProductId);
+        if (StudioKeyboardCatalog.TryGet(transactionProductId, out _) ||
+            definition?.UsesDynamicTransactions == true ||
+            definition?.Category == DeviceCategory.Mouse)
         {
             // Keep batch frames on the same rolling sequence as single-command writes.
-            PrepareStandardTransaction(devicePath, request, logicalProductId ?? keyboardProductId);
+            PrepareStandardTransaction(devicePath, request, logicalProductId ?? transactionProductId);
         }
         else if (isHost && logicalProductId is { } childProductId && childProductId != productId)
         {
             // Linked children share their rolling counter with single queries across HID opens.
             PrepareStandardTransaction(devicePath, request, childProductId);
         }
-        else if (productId is 0x00A4 or 0x00CF or 0x00F1 or 0x02DA || isHost && IsLinkerCommand(request[7], request[8]))
+        else if (productId is 0x00A4 or 0x00B3 or 0x00CF or 0x00F1 or 0x02DA || isHost && IsLinkerCommand(request[7], request[8]))
         {
             request[2] = PrepareTransactionId(
                 devicePath, request[2], request[7], request[8], ref sequence, logicalProductId);

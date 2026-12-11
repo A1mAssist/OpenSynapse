@@ -39,6 +39,12 @@ public sealed partial class RazerHidWorkspace
 
     private async Task SyncPrivateKeyDriverModeCoreAsync(CancellationToken cancellationToken)
     {
+        if (IsDeviceIoPaused)
+        {
+            await _privateKeyRuntime.SyncAsync(
+                [], cancellationToken, PrepareMouseHostMappingAsync, StopMouseHostMappingAsync).ConfigureAwait(true);
+            return;
+        }
         var wanted = new HashSet<ushort>();
         await RunOnDispatcherAsync(() =>
         {
@@ -50,7 +56,7 @@ public sealed partial class RazerHidWorkspace
                 {
                     // Binding identities may be BLE aliases; only the actual USB connection selects a mode.
                     foreach (var connection in CurrentConnections.Where(connection =>
-                        RequiresMouseHostMapping(trigger.Input, connection)))
+                        RequiresMouseHostMapping(macro, trigger, connection)))
                         wanted.Add(connection.Definition.ProductId);
                 }
             }

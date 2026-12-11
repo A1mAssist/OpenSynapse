@@ -201,8 +201,8 @@ public static class DeviceCapabilitySummaryCalculator
             // 02C6 matrix lighting and panel reports are not.
             return new(
                 Count(
-                    telemetry.BladeKeyboardBrightness,
-                    telemetry.BladeKeyboardEffect,
+                    Counted(telemetry.BladeKeyboardBrightness, telemetry.BladeLightingSuspended),
+                    Counted(telemetry.BladeKeyboardEffect, telemetry.BladeLightingSuspended),
                     telemetry.BladePerformanceMode,
                     telemetry.BladeChargeLimitPercent,
                     telemetry.BladeCpuBoostMode,
@@ -219,7 +219,7 @@ public static class DeviceCapabilitySummaryCalculator
         {
             "blade-710" or "blade-710-chroma" => new(
                 Count(
-                    telemetry.BladeKeyboardBrightness,
+                    Counted(telemetry.BladeKeyboardBrightness, telemetry.BladeLightingSuspended),
                     telemetry.BladePerformanceMode,
                     telemetry.BladeChargeLimitPercent,
                     telemetry.BladeCpuBoostMode,
@@ -241,7 +241,7 @@ public static class DeviceCapabilitySummaryCalculator
                 (supportsMaxFan ? 1 : 0) + (supportsLocalDimming ? 1 : 0)),
             "blade-597" => new(
                 Count(
-                    telemetry.BladeKeyboardBrightness,
+                    Counted(telemetry.BladeKeyboardBrightness, telemetry.BladeLightingSuspended),
                     telemetry.BladePerformanceMode,
                     telemetry.BladeChargeLimitPercent,
                     telemetry.BladeFanMode),
@@ -272,7 +272,7 @@ public static class DeviceCapabilitySummaryCalculator
         var available = 0;
         var supported = 0;
 
-        void Row(bool owns, object? value)
+        void Row(bool owns, object? value, bool suspended = false)
         {
             if (!owns)
             {
@@ -280,7 +280,7 @@ public static class DeviceCapabilitySummaryCalculator
             }
 
             supported++;
-            if (value is not null)
+            if (value is not null || suspended)
             {
                 available++;
             }
@@ -290,8 +290,12 @@ public static class DeviceCapabilitySummaryCalculator
 
         var powerMode = Owns(CapabilityIds.PowerModeGet);
         var sku = Owns(CapabilityIds.SkuHardwareConfigurationGet);
-        Row(Owns(CapabilityIds.KeyboardBrightnessGet), telemetry.BladeKeyboardBrightness);
-        Row(Owns(CapabilityIds.KeyboardEffectGet), telemetry.BladeKeyboardEffect);
+        var lightingSuspended =
+            telemetry.BladeLightingSuspended || telemetry.BladeLightingHardwareControlDisabled;
+        Row(Owns(CapabilityIds.KeyboardBrightnessGet), telemetry.BladeKeyboardBrightness,
+            lightingSuspended);
+        Row(Owns(CapabilityIds.KeyboardEffectGet), telemetry.BladeKeyboardEffect,
+            lightingSuspended);
         Row(Owns(CapabilityIds.ThermalStateGet), telemetry.BladePerformanceMode);
         Row(Owns(CapabilityIds.ThermalStateGet), telemetry.BladeFanMode);
         Row(Owns(CapabilityIds.FanTargetGet), telemetry.BladeFanTargetRpm);
@@ -312,9 +316,11 @@ public static class DeviceCapabilitySummaryCalculator
             BladeModelCapabilities.SupportsLocalDimming(descriptor.ProductId),
             telemetry.BladeLocalDimmingEnabled);
         Row(Owns(CapabilityIds.LogoModeGet),
-            telemetry.BladeLogoMode ?? (object?)telemetry.BladeLogoEffectRaw);
+            telemetry.BladeLogoMode ?? (object?)telemetry.BladeLogoEffectRaw,
+            lightingSuspended);
         Row(Owns(CapabilityIds.GamingModeGet), telemetry.BladeGameMode);
-        Row(Owns(CapabilityIds.StartupAnimationGet), telemetry.BladeStartupAnimationEnabled);
+        Row(Owns(CapabilityIds.StartupAnimationGet), telemetry.BladeStartupAnimationEnabled,
+            lightingSuspended);
         Row(Owns(CapabilityIds.NativeDisplayModeGet) &&
             BladeModelCapabilities.SupportsNativeDisplayMode(
                 descriptor.ProductId, telemetry.BladeSkuHardwareConfiguration),
@@ -326,10 +332,16 @@ public static class DeviceCapabilitySummaryCalculator
         Row(Owns(CapabilityIds.McuVersionGet), telemetry.BladeMcuVersion);
         Row(Owns(CapabilityIds.AutoSleepGet), telemetry.BladeAutoSleepEnabled);
         Row(Owns(CapabilityIds.TimeToDimGet), telemetry.BladeTimeToDim);
-        Row(Owns(CapabilityIds.IndicatorLedGet), telemetry.BladeIndicatorLedEnabled);
+        Row(Owns(CapabilityIds.IndicatorLedGet), telemetry.BladeIndicatorLedEnabled,
+            lightingSuspended);
         Row(Owns(CapabilityIds.GpuCardDetectionGet), telemetry.BladeGpuCardDetection);
         return new(available, supported);
     }
+
+    private static readonly object SuspendedValue = new();
+
+    private static object? Counted(object? value, bool suspended) =>
+        value ?? (suspended ? SuspendedValue : null);
 
     private static int Count(params object?[] values) => values.Count(value => value is not null);
 }
@@ -422,13 +434,16 @@ public sealed record RazerDeviceTelemetry(
     IReadOnlyDictionary<string, IReadOnlySet<string>>? DeclaredCapabilities = null,
     bool ViperWirelessLinkDown = false,
     BladeFanTargetRange? BladeFanRange = null,
-    bool BladeHidContended = false);
+    bool BladeHidContended = false,
+    bool BladeLightingSuspended = false,
+    bool BladeLightingHardwareControlDisabled = false);
 
 public partial interface IRazerDeviceTelemetryReader
 {
     ValueTask<RazerDeviceTelemetry> ReadAsync(
         IReadOnlyList<DeviceDescriptor> devices,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        bool readLighting = true);
 
     ValueTask<byte> SetBladeKeyboardBrightnessAsync(
         IReadOnlyList<DeviceDescriptor> devices,
