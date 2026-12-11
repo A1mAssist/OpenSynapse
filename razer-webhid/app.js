@@ -1,6 +1,36 @@
 import { RazerHidDevice, RAZER_VENDOR_ID } from "./razer.js";
 import { resolveDeviceImage } from "./images.js";
 
+const DPI_MIN = 100;
+const DPI_MAX = 45000;
+
+const CATEGORY_LABEL = {
+  mouse: "鼠标",
+  keyboard: "键盘",
+  system: "整机",
+};
+
+// Outlined glyphs keep the 42px sidebar slot legible; product photos stay in the device header.
+const CATEGORY_GLYPH = {
+  mouse:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="5"/><path d="M12 6.5v4"/></svg>',
+  keyboard:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M6 14h.01M9.5 14h5M18 14h.01"/></svg>',
+  system:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4.5" width="16" height="11" rx="1.5"/><path d="M2.5 19h19"/></svg>',
+};
+
+function categoryGlyph(category) {
+  return CATEGORY_GLYPH[category] || CATEGORY_GLYPH.mouse;
+}
+
+function dpiPosition(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number) || number <= 0) return 0;
+  const ratio = Math.log(number / DPI_MIN) / Math.log(DPI_MAX / DPI_MIN);
+  return Math.min(1, Math.max(0, ratio));
+}
+
 const $ = (id) => document.getElementById(id);
 
 const dom = {
@@ -14,10 +44,15 @@ const dom = {
   emptyState: $("emptyState"),
   deviceView: $("deviceView"),
   deviceName: $("deviceName"),
-  deviceThumb: $("deviceThumb"),
+  deviceArt: $("deviceArt"),
+  deviceState: $("deviceState"),
   deviceMeta: $("deviceMeta"),
   deviceCategory: $("deviceCategory"),
   deviceError: $("deviceError"),
+  deviceErrorTitle: $("deviceErrorTitle"),
+  deviceErrorText: $("deviceErrorText"),
+  deviceErrorHints: $("deviceErrorHints"),
+  consoleRoot: document.querySelector(".console"),
   diagnoseBtn: $("diagnoseBtn"),
   infoFirmware: $("infoFirmware"),
   infoSerial: $("infoSerial"),
@@ -30,6 +65,9 @@ const dom = {
   dpiY: $("dpiY"),
   dpiXReadout: $("dpiXReadout"),
   dpiYReadout: $("dpiYReadout"),
+  dpiPending: $("dpiPending"),
+  dpiScale: document.querySelector(".dpi-scale"),
+  dpiScaleMark: $("dpiScaleMark"),
   dpiReadBtn: $("dpiReadBtn"),
   dpiApplyBtn: $("dpiApplyBtn"),
   pollingCard: $("pollingCard"),
@@ -40,6 +78,7 @@ const dom = {
   lightingZone: $("lightingZone"),
   lightingEffect: $("lightingEffect"),
   lightingColor: $("lightingColor"),
+  lightingColorValue: $("lightingColorValue"),
   lightingBrightness: $("lightingBrightness"),
   lightingBrightnessValue: $("lightingBrightnessValue"),
   lightPreview: $("lightPreview"),
@@ -75,49 +114,30 @@ function displayName(entry) {
   return entry.razer.manifest.name || entry.razer.name;
 }
 
-function initialFrom(name) {
-  const trimmed = (name || "").trim();
-  return trimmed ? trimmed[0].toUpperCase() : "?";
-}
-
-function applyDeviceThumb(container, entry) {
+function applyDeviceArt(container, entry) {
   const key = String(entry.hid.productId);
-  if (container.dataset.thumbKey === key && container.dataset.thumbState) return;
+  if (container.dataset.artKey === key) return;
 
-  container.dataset.thumbKey = key;
-  container.dataset.thumbState = "loading";
-  container.dataset.category = entry.razer.category || "";
-  delete container.dataset.kind;
-  container.classList.remove("has-image");
+  container.dataset.artKey = key;
+  container.dataset.category = entry.razer.category || "mouse";
   container.replaceChildren();
 
   const fallback = document.createElement("span");
-  fallback.className = "device-thumb-fallback";
-  fallback.textContent = initialFrom(displayName(entry));
+  fallback.className = "device-art-fallback";
+  fallback.innerHTML = categoryGlyph(entry.razer.category);
   container.appendChild(fallback);
 
   const coverId = Number(manifestFor(entry.hid.productId).coverId) || entry.hid.productId;
   resolveDeviceImage(entry.hid.productId, coverId, entry.razer.category).then((image) => {
-    if (!image) {
-      if (container.dataset.thumbKey === key) container.dataset.thumbState = "failed";
-      return;
-    }
-    if (!container.isConnected || container.dataset.thumbKey !== key) return;
+    if (!image || !container.isConnected || container.dataset.artKey !== key) return;
 
-    container.dataset.kind = image.kind;
     const img = document.createElement("img");
-    img.className = "device-thumb-img";
     img.alt = "";
     img.referrerPolicy = "no-referrer";
     img.decoding = "async";
     img.onload = () => {
-      if (!container.isConnected || container.dataset.thumbKey !== key) return;
-      container.dataset.thumbState = "loaded";
+      if (!container.isConnected || container.dataset.artKey !== key) return;
       container.replaceChildren(img);
-      container.classList.add("has-image");
-    };
-    img.onerror = () => {
-      if (container.dataset.thumbKey === key) container.dataset.thumbState = "failed";
     };
     img.src = image.url;
   });
@@ -215,7 +235,8 @@ function checkSupport() {
   dom.supportBadge.textContent = "WebHID 就绪";
   dom.supportBadge.className = "badge ok";
   dom.browserWarning.textContent =
-    "纯网页模式仅支持 Chrome / Edge。雷云可能覆盖网页写入，部分雷蛇控制接口会被 Chromium 的保护规则拦截。";
+    "需要 Chrome 或 Edge，并从 HTTPS / localhost 打开。雷云可能覆盖网页写入，部分雷蛇接口会被 Chromium 拦截。";
+  dom.browserWarning.className = "banner warn";
   dom.browserWarning.classList.remove("hidden");
 }
 
@@ -274,11 +295,11 @@ function renderDeviceList() {
     meta.textContent = `PID 0x${entry.hid.productId.toString(16).padStart(4, "0")} · ${entry.razer.category}`;
 
     const thumb = document.createElement("span");
-    thumb.className = "device-thumb";
+    thumb.className = "device-glyph";
     thumb.setAttribute("aria-hidden", "true");
+    thumb.innerHTML = categoryGlyph(entry.razer.category);
 
     button.append(thumb, top, meta);
-    applyDeviceThumb(thumb, entry);
     dom.deviceList.appendChild(button);
   }
 }
@@ -289,11 +310,74 @@ function show(element, visible) {
 
 function zoneName(zone) {
   return {
-    0: "All / default",
-    1: "Scroll wheel",
-    4: "Logo",
-    5: "Backlight",
+    0: "全部",
+    1: "滚轮",
+    4: "标志灯",
+    5: "背光",
   }[zone] || "--";
+}
+
+// Browser errors reach the UI in English. Map the ones users actually hit to Chinese.
+function describeError(message) {
+  const text = String(message || "");
+  if (/NotAllowedError|Failed to open|permission|blocked/i.test(text)) {
+    return {
+      title: "浏览器拒绝了这次连接",
+      text: "当前 HID 接口没有读写权限，或者被 Chromium 的保护规则拦截。",
+      hints: [
+        "点「连接设备」重新授权，在弹窗里选另一个雷蛇接口。",
+        "退出雷云（Synapse）后再试，它会占用控制接口。",
+        "拔掉设备重新插上，再刷新已授权。",
+      ],
+    };
+  }
+  if (/No Razer control response|no control response/i.test(text)) {
+    return {
+      title: "设备没有回应控制命令",
+      text: "这个接口可能只是普通的鼠标或键盘通道，不接受雷蛇的 90 字节报文。",
+      hints: [
+        "同一台设备通常有多个 HID 接口，换一个再试。",
+        "确认设备型号在支持范围内。",
+      ],
+    };
+  }
+  if (/buffer too long|report is too long|rejected the 90-byte/i.test(text)) {
+    return {
+      title: "这个接口不接受 90 字节报文",
+      text: "部分接口只暴露 5 字节的 feature report，无法承载控制命令。",
+      hints: ["换一个雷蛇接口，不要修改报文长度。"],
+    };
+  }
+  if (/busy/i.test(text)) {
+    return {
+      title: "设备正忙",
+      text: "上一个命令还没处理完，稍等一秒再试。",
+      hints: ["如果一直卡住，退出雷云后重新连接设备。"],
+    };
+  }
+  return {
+    title: "连接失败",
+    text: text || "未知错误。",
+    hints: ["打开浏览器控制台查看完整报文，或点「诊断」把接口信息写入日志。"],
+  };
+}
+
+function renderError(message) {
+  if (!message) {
+    show(dom.deviceError, false);
+    return;
+  }
+  const info = describeError(message);
+  dom.deviceErrorTitle.textContent = info.title;
+  dom.deviceErrorText.textContent = info.text;
+  dom.deviceErrorHints.replaceChildren(
+    ...info.hints.map((hint) => {
+      const item = document.createElement("li");
+      item.textContent = hint;
+      return item;
+    }),
+  );
+  show(dom.deviceError, true);
 }
 
 function maskSerial(serial) {
@@ -317,8 +401,26 @@ function hexToRgb(hex) {
 }
 
 function syncDpiReadout() {
-  dom.dpiXReadout.textContent = dom.dpiX.value || "--";
-  dom.dpiYReadout.textContent = dom.dpiY.value || "--";
+  const current = state.selected?.info?.dpi;
+  if (current) {
+    dom.dpiXReadout.textContent = String(current.x);
+    dom.dpiYReadout.textContent = String(current.y);
+    dom.dpiScaleMark.style.setProperty("--dpi-pos", dpiPosition(current.x).toFixed(4));
+  } else {
+    dom.dpiXReadout.textContent = "--";
+    dom.dpiYReadout.textContent = "--";
+    dom.dpiScaleMark.style.setProperty("--dpi-pos", "0");
+  }
+
+  const pendingX = Number(dom.dpiX.value);
+  const pendingY = Number(dom.dpiY.value);
+  const differs = !current || pendingX !== current.x || pendingY !== current.y;
+  dom.dpiPending.textContent = differs ? `待写入 ${pendingX || "--"} × ${pendingY || "--"}` : "";
+
+  for (const chip of document.querySelectorAll("[data-dpi]")) {
+    const value = Number(chip.getAttribute("data-dpi"));
+    chip.classList.toggle("is-active", pendingX === value && pendingY === value);
+  }
 }
 
 function syncLightPreview() {
@@ -326,6 +428,7 @@ function syncLightPreview() {
   const brightness = Number(dom.lightingBrightness.value) || 0;
   const off = dom.lightingEffect.value === "off";
   dom.lightPreview.style.setProperty("--light-color", color);
+  dom.lightingColorValue.textContent = color.toUpperCase();
   dom.lightPreview.style.opacity = String(off ? 0.08 : 0.14 + (brightness / 255) * 0.86);
 }
 
@@ -346,20 +449,18 @@ function renderDevice() {
 
   dom.deviceName.textContent = displayName(entry);
   dom.deviceName.title = displayName(entry);
-  applyDeviceThumb(dom.deviceThumb, entry);
+  applyDeviceArt(dom.deviceArt, entry);
   dom.deviceMeta.textContent =
     `VID 0x${entry.hid.vendorId.toString(16).padStart(4, "0")} · ` +
     `PID 0x${entry.hid.productId.toString(16).padStart(4, "0")} · ` +
     `${collections.length} 个 HID 集合`;
-  dom.deviceCategory.textContent = entry.razer.category;
+  dom.deviceCategory.textContent = CATEGORY_LABEL[entry.razer.category] || entry.razer.category;
 
-  if (entry.error) {
-    dom.deviceError.textContent = entry.error;
-    show(dom.deviceError, true);
-  } else {
-    dom.deviceError.textContent = "";
-    show(dom.deviceError, false);
-  }
+  const stateKey = entry.error ? "bad" : entry.busy || !entry.probed ? "busy" : "ok";
+  dom.deviceState.textContent = { bad: "连接失败", busy: "探测中", ok: "已连接" }[stateKey];
+  dom.deviceState.dataset.state = stateKey;
+  dom.consoleRoot.classList.toggle("is-error", Boolean(entry.error));
+  renderError(entry.error);
 
   dom.infoFirmware.textContent = info.firmware?.text || "--";
   dom.infoSerial.textContent = maskSerial(info.serial);
@@ -410,9 +511,10 @@ function renderDevice() {
   syncLightPreview();
 
   if (isSystem) {
-    dom.deviceError.textContent = "Blade 整机控制没有在浏览器版实现；当前页面只处理外设 HID。";
-    show(dom.deviceError, true);
+    renderError("Blade 整机控制没有在浏览器版实现；当前页面只处理外设 HID。");
   }
+
+  syncDpiReadout();
 }
 
 function render() {
@@ -540,10 +642,9 @@ async function runAction(button, action) {
   }
 
   state.busy = true;
-  const previous = button ? button.textContent : null;
   if (button) {
     button.disabled = true;
-    button.textContent = "处理中…";
+    button.classList.add("is-busy");
   }
 
   try {
@@ -557,7 +658,7 @@ async function runAction(button, action) {
     state.busy = false;
     if (button) {
       button.disabled = false;
-      button.textContent = previous;
+      button.classList.remove("is-busy");
     }
   }
 }
