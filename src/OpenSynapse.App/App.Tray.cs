@@ -135,7 +135,11 @@ public partial class App
         {
             var windowHandle = WinRT.Interop.WindowNative.GetWindowHandle(window);
             var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "OpenSynapse.ico");
-            _trayIcon = new WindowsTrayIcon(windowHandle, "OpenSynapse", iconPath);
+            _trayIcon = new WindowsTrayIcon(
+                windowHandle,
+                "OpenSynapse",
+                iconPath,
+                message => _diagnosticLog.TryWrite("tray", message));
             _trayMenuWindow = new TrayMenuWindow();
             _trayIcon.ShowRequested += window.RequestActivation;
             _trayIcon.MenuRequested += _trayMenuWindow.ShowAt;
@@ -170,8 +174,12 @@ public partial class App
             _trayMenuWindow.ExitRequested += window.RequestExit;
             _trayIcon.Unavailable += () =>
             {
-                viewModel.ReportApplicationError(AppStrings.Text("Text_57D50118"));
-                window.DisableTrayLifecycle();
+                // Explorer can refuse tray additions for a while after a shell
+                // restart. Keep the background lifecycle instead of popping the
+                // window and turning the tray icon off for good.
+                _diagnosticLog.TryWrite(
+                    "tray",
+                    "tray icon is temporarily unavailable; keeping background lifecycle and waiting for the next Explorer notification");
             };
             window.EnableTrayLifecycle();
         }
