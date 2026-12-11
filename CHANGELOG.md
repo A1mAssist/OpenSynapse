@@ -6,6 +6,12 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ## [Unreleased]
 
+## [1.7.8-beta5] - 2026-12-11
+
+### Fixed
+
+- **Display sleep after lock or idle**: while the session is locked, and after two minutes without real user input, OpenSynapse now pauses Razer HID reads, driver mode and battery polling, then resumes mappings, DPI stages and macros when input returns. The device link previously kept the display awake through the lock-screen timeout and the 10-minute idle timeout.
+
 ## [1.7.8-beta4] - 2026-12-11
 
 ### Fixed
