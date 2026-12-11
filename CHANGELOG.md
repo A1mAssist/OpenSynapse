@@ -6,6 +6,14 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **Lighting hardware control switch**: Settings → Lighting can now stop all OpenSynapse lighting hardware output, including Razer lighting HID writes, Blade keyboard effects, Chroma and peripheral lighting. Fans, performance modes, DPI, button mapping and battery features stay available, so Razer Synapse or another lighting application can own lighting. A restart is required.
+
+### Fixed
+
+- **Tray icon disappearing after sign-in or Explorer restart**: when Windows temporarily refuses a tray icon, OpenSynapse keeps the background lifecycle and retries instead of disabling tray mode and showing the window.
+
 ## [1.7.8-beta5] - 2026-12-11
 
 ### Fixed
