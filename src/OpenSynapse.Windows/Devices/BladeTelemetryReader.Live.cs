@@ -24,6 +24,7 @@ internal sealed partial class BladeTelemetryReader
         bool readCurrentFanSpeeds = true,
         bool readLighting = true)
     {
+        readLighting &= !LightingHardwareControlDisabled;
         ArgumentNullException.ThrowIfNull(blade);
         var errors = new List<string>();
         var thermal = await ReadThermalStateAsync(

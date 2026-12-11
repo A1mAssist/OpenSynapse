@@ -8,6 +8,7 @@ using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Lighting;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Core.Sensors;
+using OpenSynapse.Core.Storage;
 using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Lighting;
 using OpenSynapse.Windows.Protocols;
@@ -22,6 +23,11 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
 
     public async Task LoadLightingAsync(CancellationToken cancellationToken = default)
     {
+        if (LightingHardwareControlPolicy.IsDisabled)
+        {
+            await ApplyConfiguredLightingAsync(cancellationToken).ConfigureAwait(true);
+            return;
+        }
         if (!IsReady || RequiresRescan || IsLightingLoading || SelectedZoneCapabilities is null)
         {
             return;
@@ -95,6 +101,18 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
     /// </summary>
     public async Task<bool> ApplyConfiguredLightingAsync(CancellationToken cancellationToken = default)
     {
+        if (LightingHardwareControlPolicy.IsDisabled)
+        {
+            if (_lightingProfileResolver is not null && IsReady && !RequiresRescan)
+            {
+                var saved = _lightingProfileResolver(SelectedLightingPowerState, SelectedLightingZone);
+                if (saved is not null)
+                {
+                    ApplyLightingProfileToEditor(saved);
+                }
+            }
+            return true;
+        }
         if (_lightingProfileResolver is null || !IsReady || RequiresRescan)
         {
             return true;
@@ -155,6 +173,13 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                 throw new RazerHidProfileSaveException("RazerHid lighting settings could not be saved.");
             }
 
+            if (LightingHardwareControlPolicy.IsDisabled)
+            {
+                _operationSucceeded = true;
+                OnPropertyChanged(nameof(OperationStatusText));
+                return;
+            }
+
             if (preserveStudio)
             {
                 _operationSucceeded = true;
@@ -193,6 +218,10 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
 
     public Task ApplyLedStateAsync(CancellationToken cancellationToken = default)
     {
+        if (LightingHardwareControlPolicy.IsDisabled)
+        {
+            return Task.CompletedTask;
+        }
         var zone = SelectedLightingZone;
         var enabled = LedEnabled;
         return RunZoneWriteAsync(
@@ -217,6 +246,8 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
     }
 
     public Task TriggerReactiveAsync(CancellationToken cancellationToken = default) =>
+        LightingHardwareControlPolicy.IsDisabled
+            ? Task.CompletedTask :
         RunWriteAsync(RazerHidBackendCapability.ReactiveTriggerWrite,
             () => IsLightingBusy, value => IsLightingBusy = value,
             () => _service.TriggerReactiveAsync(Connection, cancellationToken), cancellationToken);
@@ -224,6 +255,10 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
     private async Task DisableLightingAsync(CancellationToken cancellationToken)
     {
         await StopSoftwareLightingAsync(cancellationToken).ConfigureAwait(true);
+        if (LightingHardwareControlPolicy.IsDisabled)
+        {
+            return;
+        }
         var zone = SelectedLightingZone;
         var capabilities = SelectedZoneCapabilities;
         if (capabilities?.CanWriteState == true && !_unsupportedLedStateWrites.Contains(zone))
@@ -260,6 +295,27 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
 
     public async Task ApplyLightingAsync(CancellationToken cancellationToken = default)
     {
+        if (LightingHardwareControlPolicy.IsDisabled)
+        {
+            try
+            {
+                await SaveLightingProfileAsync(cancellationToken).ConfigureAwait(true);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception exception)
+            {
+                HandleFailure(exception);
+                return;
+            }
+
+            _operationSucceeded = true;
+            OnPropertyChanged(nameof(OperationStatusText));
+            return;
+        }
+
         var zone = SelectedLightingZone;
         var effect = SelectedLightingEffect;
         if (LightingEnabled && IsSoftwareLightingEffect(effect))
@@ -325,6 +381,10 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         RazerHidLightingEffect effect,
         CancellationToken cancellationToken)
     {
+        if (LightingHardwareControlPolicy.IsDisabled)
+        {
+            return;
+        }
         if (_softwareLightingRuntime is null || !SupportsSoftwareLighting || !LightingEnabled)
         {
             await StopSoftwareLightingAsync(cancellationToken);

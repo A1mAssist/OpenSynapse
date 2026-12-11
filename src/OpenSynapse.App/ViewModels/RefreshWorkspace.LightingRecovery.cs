@@ -16,7 +16,8 @@ public sealed partial class RefreshWorkspace
         {
             var ruleTargets = ResolveRuleTargetInstanceIds();
             await _razerHid.RestoreInitialLightingAsync(
-                _razerHid.CurrentConnections, cancellationToken, ruleTargets);
+                _razerHid.CurrentConnections, cancellationToken, ruleTargets,
+                powerSource: _currentPowerSource());
             var blade = _liteMode ? null : ActiveDescriptors.FirstOrDefault(device =>
                 DeviceProtocolFamilies.IsBlade(device.ProtocolFamily));
             if (blade is not null && !ruleTargets.Contains(blade.Id))

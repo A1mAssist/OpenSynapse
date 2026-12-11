@@ -2251,6 +2251,12 @@
   <data name="TaskbarBatterySelectionDescription.Text" xml:space="preserve"><value>最多選擇 3 臺裝置；未選擇時自動顯示電量最低的裝置。</value></data>
   <data name="TaskbarBatteryDisconnected" xml:space="preserve"><value>未連線</value></data>
   <data name="TaskbarBatteryCurrentPercent" xml:space="preserve"><value>{0}%</value></data>
+  <data name="LightingHardwareControlTitle" xml:space="preserve"><value>關閉燈光硬體控制</value></data>
+  <data name="LightingHardwareControlDescription.Text" xml:space="preserve"><value>開啟後，OpenSynapse 停止燈效輸出和 Razer 燈光 HID 寫入；風扇、效能模式、DPI、按鍵映射和電量等功能維持可用。適合與雷雲或其他燈光軟體同時使用。變更後需要重新啟動。</value></data>
+  <data name="LightingHardwareControlToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>關閉燈光硬體控制</value></data>
+  <data name="LightingHardwareControlRestartTitle" xml:space="preserve"><value>關閉燈光硬體控制</value></data>
+  <data name="LightingHardwareControlRestartPrompt" xml:space="preserve"><value>變更此設定需要重新啟動 OpenSynapse。重新啟動後 OpenSynapse 將不再佔用燈光 HID，其他功能維持可用。</value></data>
+  <data name="LightingHardwareControlRestartConfirm" xml:space="preserve"><value>重新啟動並套用</value></data>
   <data name="ShutdownLightingTitle.Text" xml:space="preserve"><value>關機時關閉外設燈光</value></data>
   <data name="ShutdownLightingDescription.Text" xml:space="preserve"><value>Windows 關機或登出前，向 OpenSynapse 支援燈效寫入的 Razer 外設傳送 Off；下次啟動後按已儲存的燈光設定恢復。</value></data>
   <data name="ShutdownLightingToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>關機時關閉外設燈光</value></data>

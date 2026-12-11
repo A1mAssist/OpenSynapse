@@ -5,6 +5,7 @@ using OpenSynapse.App.ViewModels;
 using OpenSynapse.ChromaSdk.Protocol;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Lighting;
+using OpenSynapse.Core.Storage;
 using OpenSynapse.Windows.Lifecycle;
 using OpenSynapse.Windows.Lighting;
 
@@ -32,6 +33,10 @@ public partial class App
     internal async Task SetChromaRestEnabledAsync(bool enabled)
     {
         _behaviorSettings.ExperimentalChromaRestEnabled = enabled;
+        if (LightingHardwareControlPolicy.IsDisabled)
+        {
+            return;
+        }
         if (_audioMuteViewModel is null)
         {
             return;
@@ -56,6 +61,10 @@ public partial class App
 
     private void StartChromaHosts(MainViewModel viewModel)
     {
+        if (LightingHardwareControlPolicy.IsDisabled)
+        {
+            return;
+        }
         if (!OpenSynapse.Core.Storage.LiteModePolicy.ShouldStartChromaRest(
                 _behaviorSettings.LiteModeEnabled))
         {
@@ -183,6 +192,10 @@ public partial class App
 
     private void StartChromaRestHost(MainViewModel viewModel)
     {
+        if (LightingHardwareControlPolicy.IsDisabled)
+        {
+            return;
+        }
         if (!_behaviorSettings.ExperimentalChromaRestEnabled ||
             _chromaRestHost is not null ||
             _bladeLightingController is null)
@@ -216,6 +229,10 @@ public partial class App
 
     private void StartChromaBroker(MainViewModel viewModel)
     {
+        if (LightingHardwareControlPolicy.IsDisabled)
+        {
+            return;
+        }
         if (!_behaviorSettings.ExperimentalChromaRestEnabled || _chromaBrokerHost is not null)
         {
             return;

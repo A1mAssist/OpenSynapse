@@ -115,13 +115,22 @@ public static class RazerDeviceTelemetryMerge
     public static RazerDeviceTelemetry KeepSuspendedBladeLighting(
         RazerDeviceTelemetry telemetry,
         RazerDeviceTelemetry? previous) =>
-        telemetry.BladeLightingSuspended && previous is not null
+        (telemetry.BladeLightingSuspended || telemetry.BladeLightingHardwareControlDisabled) &&
+        previous is not null
             ? telemetry with
             {
                 BladeKeyboardBrightness =
                     telemetry.BladeKeyboardBrightness ?? previous.BladeKeyboardBrightness,
                 BladeKeyboardEffect =
                     telemetry.BladeKeyboardEffect ?? previous.BladeKeyboardEffect,
+                BladeLogoMode =
+                    telemetry.BladeLogoMode ?? previous.BladeLogoMode,
+                BladeLogoEffectRaw =
+                    telemetry.BladeLogoEffectRaw ?? previous.BladeLogoEffectRaw,
+                BladeStartupAnimationEnabled =
+                    telemetry.BladeStartupAnimationEnabled ?? previous.BladeStartupAnimationEnabled,
+                BladeIndicatorLedEnabled =
+                    telemetry.BladeIndicatorLedEnabled ?? previous.BladeIndicatorLedEnabled,
             }
             : telemetry;
 

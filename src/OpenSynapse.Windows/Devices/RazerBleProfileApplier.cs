@@ -421,6 +421,12 @@ public sealed partial class RazerBleProfileApplier : IDeviceProfileApplier
         }
 
         const string key = "ble.lighting";
+        if (OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled)
+        {
+            results.Add(new ProfileSettingApplyResult(key, ProfileSettingApplyStatus.Skipped));
+            return;
+        }
+
         try
         {
             var current = await service.ReadLightingAsync(cancellationToken);

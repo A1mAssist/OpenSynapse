@@ -8,6 +8,10 @@ public sealed partial class LightingWorkspace
     public async Task SetDisplayAvailableAsync(bool available)
     {
         _setDisplayAvailable(available);
+        if (OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled)
+        {
+            return;
+        }
         if (!available && UsesFirmwareKeyboardLighting)
         {
             await ForceFirmwareBladeLightingOffAsync().ConfigureAwait(false);

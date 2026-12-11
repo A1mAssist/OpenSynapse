@@ -77,8 +77,14 @@ public sealed partial class SettingsPage : UserControl
         TaskbarStatusToggle.IsOn = settings.TaskbarStatusEnabled;
         TaskbarStatusClickToggle.IsOn = settings.TaskbarStatusClickOpensApp;
         TaskbarStatusClickToggle.IsEnabled = settings.TaskbarStatusEnabled;
+        LightingHardwareControlToggle.IsOn = settings.LightingHardwareControlDisabled;
         ShutdownLightingToggle.IsOn = settings.TurnOffPeripheralLightingOnShutdown;
+        ShutdownLightingToggle.IsEnabled = !settings.LightingHardwareControlDisabled;
         DisplayOffLightingToggle.IsOn = settings.TurnOffPeripheralLightingOnDisplayOff;
+        DisplayOffLightingToggle.IsEnabled = !settings.LightingHardwareControlDisabled;
+        ChromaRestCard.Visibility = settings.LightingHardwareControlDisabled
+            ? Visibility.Collapsed
+            : Visibility.Visible;
         PerformanceOverlayToggle.IsOn = settings.PerformanceOverlayEnabled;
         PerformanceOverlayTopmostToggle.IsOn = settings.PerformanceOverlayAlwaysOnTop;
         ChromaRestToggle.IsOn = settings.ExperimentalChromaRestEnabled;

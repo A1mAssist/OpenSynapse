@@ -10,6 +10,10 @@ public sealed partial class RazerHidDeviceService
         RazerHidLedZone? ledId = null,
         CancellationToken cancellationToken = default)
     {
+        if (LightingHardwareControlDisabled)
+        {
+            return 0;
+        }
         var selectedZone = ledId ?? (storage is null || storage == connection.Definition.DefaultStorage
             ? GetDefaultBrightnessZone(connection, write: false) : null);
         var zone = RazerHidLightingProtocol.ResolveBrightnessZone(connection.Definition, write: false,
@@ -79,6 +83,10 @@ public sealed partial class RazerHidDeviceService
         RazerHidLedZone? ledId = null,
         CancellationToken cancellationToken = default)
     {
+        if (LightingHardwareControlDisabled)
+        {
+            return;
+        }
         var selectedZone = ledId ?? (storage is null || storage == connection.Definition.DefaultStorage
             ? GetDefaultBrightnessZone(connection, write: true) : null);
         var zone = RazerHidLightingProtocol.ResolveBrightnessZone(connection.Definition, write: true,
@@ -103,6 +111,10 @@ public sealed partial class RazerHidDeviceService
         RazerHidLightingSettings settings,
         CancellationToken cancellationToken = default)
     {
+        if (LightingHardwareControlDisabled)
+        {
+            return;
+        }
         ArgumentNullException.ThrowIfNull(settings);
         if (connection.Definition.ProductId == LeviathanV2XProtocol.ProductId)
         {
@@ -170,8 +182,10 @@ public sealed partial class RazerHidDeviceService
         byte startColumn,
         IReadOnlyList<RazerHidColor> colors,
         CancellationToken cancellationToken = default) =>
-        ExecuteOnceWithoutResultAsync(connection,
-            RazerHidLightingProtocol.SetCustomRow(connection.Definition, row, startColumn, colors), cancellationToken);
+        LightingHardwareControlDisabled
+            ? Task.CompletedTask
+            : ExecuteOnceWithoutResultAsync(connection,
+                RazerHidLightingProtocol.SetCustomRow(connection.Definition, row, startColumn, colors), cancellationToken);
 
     /// <summary>
     /// Matrix rows only display while the device is on its custom-frame effect.
@@ -181,6 +195,10 @@ public sealed partial class RazerHidDeviceService
         RazerHidDeviceConnection connection,
         CancellationToken cancellationToken = default)
     {
+        if (LightingHardwareControlDisabled)
+        {
+            return;
+        }
         ArgumentNullException.ThrowIfNull(connection);
         if (RazerHidLightingProtocol.TryCreateCustomEffectRequest(connection) is not { } request) return;
 
@@ -194,6 +212,10 @@ public sealed partial class RazerHidDeviceService
 
     public Task SetLedStateAsync(RazerHidDeviceConnection connection, RazerHidStorage storage, RazerHidLedZone ledId, bool enabled, CancellationToken cancellationToken = default)
     {
+        if (LightingHardwareControlDisabled)
+        {
+            return Task.CompletedTask;
+        }
         RequireLightingZone(connection, ledId, capability => capability.CanWriteState, "LED state write");
         if (!SupportsStorageAndZone(connection.Definition,
             "razer_chroma_standard_set_led_state", storage, ledId))
@@ -211,6 +233,10 @@ public sealed partial class RazerHidDeviceService
         RazerHidLedZone ledId,
         CancellationToken cancellationToken = default)
     {
+        if (LightingHardwareControlDisabled)
+        {
+            return false;
+        }
         RequireClassicLedOperation(connection, storage, ledId,
             capability => capability.CanReadState, "LED state read",
             "razer_chroma_standard_get_led_state");
@@ -225,6 +251,10 @@ public sealed partial class RazerHidDeviceService
         RazerHidLedZone ledId,
         CancellationToken cancellationToken = default)
     {
+        if (LightingHardwareControlDisabled)
+        {
+            return null;
+        }
         if (connection.Definition.ProductId == LeviathanV2XProtocol.ProductId)
         {
             var region = await GetLeviathanRegionAsync(connection, cancellationToken).ConfigureAwait(false);
@@ -263,7 +293,17 @@ public sealed partial class RazerHidDeviceService
         RazerHidStorage storage,
         RazerHidLedZone ledId,
         RazerHidClassicLedEffect effect,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        LightingHardwareControlDisabled
+            ? Task.CompletedTask
+            : SetLedEffectCoreAsync(connection, storage, ledId, effect, cancellationToken);
+
+    private Task SetLedEffectCoreAsync(
+        RazerHidDeviceConnection connection,
+        RazerHidStorage storage,
+        RazerHidLedZone ledId,
+        RazerHidClassicLedEffect effect,
+        CancellationToken cancellationToken)
     {
         RequireClassicLedOperation(connection, storage, ledId,
             capability => capability.CanWriteEffect, "classic LED effect write",
@@ -279,6 +319,10 @@ public sealed partial class RazerHidDeviceService
         RazerHidLedZone ledId,
         CancellationToken cancellationToken = default)
     {
+        if (LightingHardwareControlDisabled)
+        {
+            return default;
+        }
         RequireClassicLedOperation(connection, storage, ledId,
             capability => capability.CanReadColor, "LED color read",
             "razer_chroma_standard_get_led_rgb");
@@ -292,7 +336,17 @@ public sealed partial class RazerHidDeviceService
         RazerHidStorage storage,
         RazerHidLedZone ledId,
         RazerHidColor color,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        LightingHardwareControlDisabled
+            ? Task.CompletedTask
+            : SetLedColorCoreAsync(connection, storage, ledId, color, cancellationToken);
+
+    private Task SetLedColorCoreAsync(
+        RazerHidDeviceConnection connection,
+        RazerHidStorage storage,
+        RazerHidLedZone ledId,
+        RazerHidColor color,
+        CancellationToken cancellationToken)
     {
         RequireClassicLedOperation(connection, storage, ledId,
             capability => capability.CanWriteColor, "LED color write",
@@ -306,7 +360,16 @@ public sealed partial class RazerHidDeviceService
         RazerHidDeviceConnection connection,
         RazerHidStorage storage,
         RazerHidLedZone ledId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        LightingHardwareControlDisabled
+            ? Task.CompletedTask
+            : SetLedBlinkingCoreAsync(connection, storage, ledId, cancellationToken);
+
+    private Task SetLedBlinkingCoreAsync(
+        RazerHidDeviceConnection connection,
+        RazerHidStorage storage,
+        RazerHidLedZone ledId,
+        CancellationToken cancellationToken)
     {
         RequireClassicLedOperation(connection, storage, ledId,
             capability => capability.CanWriteBlinking, "LED blinking write",
@@ -317,9 +380,11 @@ public sealed partial class RazerHidDeviceService
     }
 
     public Task TriggerReactiveAsync(RazerHidDeviceConnection connection, CancellationToken cancellationToken = default) =>
-        ExecuteOnceWithoutResultAsync(connection, RazerHidStandardProtocol.Create(connection.Definition,
-            "razer_chroma_misc_matrix_reactive_trigger", 0x05, 0x03, 0x0A,
-            [0x02, 0x00, 0x00, 0x00, 0x00]), cancellationToken);
+        LightingHardwareControlDisabled
+            ? Task.CompletedTask
+            : ExecuteOnceWithoutResultAsync(connection, RazerHidStandardProtocol.Create(connection.Definition,
+                "razer_chroma_misc_matrix_reactive_trigger", 0x05, 0x03, 0x0A,
+                [0x02, 0x00, 0x00, 0x00, 0x00]), cancellationToken);
 
     private static void RequireLightingZone(
         RazerHidDeviceConnection connection,

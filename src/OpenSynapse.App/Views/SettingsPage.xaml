@@ -236,6 +236,14 @@
                   <StackPanel Spacing="16">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                     <StackPanel Spacing="4">
+                      <TextBlock local:Localized.Uid="LightingHardwareControlTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
+                      <TextBlock local:Localized.Uid="LightingHardwareControlDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ToggleSwitch local:Localized.Uid="LightingHardwareControlToggle" x:Name="LightingHardwareControlToggle" Grid.Column="1" Toggled="LightingHardwareControlToggled" OnContent="" OffContent="" MinWidth="44" VerticalAlignment="Center" />
+                  </Grid>
+                  <Border Height="1" Background="{StaticResource LineBrush}" />
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                    <StackPanel Spacing="4">
                       <TextBlock local:Localized.Uid="ShutdownLightingTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
                       <TextBlock local:Localized.Uid="ShutdownLightingDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
                     </StackPanel>

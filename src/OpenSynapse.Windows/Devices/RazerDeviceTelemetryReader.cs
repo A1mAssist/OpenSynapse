@@ -132,7 +132,9 @@ public sealed partial class RazerDeviceTelemetryReader : IRazerDeviceTelemetryRe
             ViperWirelessLinkDown: mouseResult?.WirelessLinkDown ?? false,
             BladeFanRange: bladeResult?.BladeFanRange,
             BladeHidContended: bladeResult?.EndpointContended ?? false,
-            BladeLightingSuspended: bladeResult?.BladeLightingSuspended ?? false);
+            BladeLightingSuspended: bladeResult?.BladeLightingSuspended ?? false,
+            BladeLightingHardwareControlDisabled:
+                bladeResult?.BladeLightingHardwareControlDisabled ?? false);
 
         var capabilitySummaries = new Dictionary<string, DeviceCapabilitySummary>(
             StringComparer.OrdinalIgnoreCase);

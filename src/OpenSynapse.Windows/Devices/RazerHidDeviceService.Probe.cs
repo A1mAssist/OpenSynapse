@@ -577,20 +577,23 @@ public sealed partial class RazerHidDeviceService
         AddIfResolved("razer_chroma_misc_get_dpi_xy_byte", () => RazerHidMouseProtocol.GetDpi(definition));
         AddIfResolved("razer_chroma_misc_get_polling_rate2", () => RazerHidMouseProtocol.GetPollingRate(definition));
         AddIfResolved("razer_chroma_misc_get_polling_rate", () => RazerHidMouseProtocol.GetPollingRate(definition));
-        // The soundbar has no All region: the firmware only answers a real region id, so
-        // probing with region 0 fails on every unit. Its brightness path reads the region
-        // list first, and the firmware probe above is enough to open the channel.
-        if (!RazerHidDeviceCatalog.IsLeviathanV2X(definition.ProductId))
+        if (!LightingHardwareControlDisabled)
         {
-            AddIfResolved("razer_chroma_extended_matrix_get_brightness", () =>
+            // The soundbar has no All region: the firmware only answers a real region id, so
+            // probing with region 0 fails on every unit. Its brightness path reads the region
+            // list first, and the firmware probe above is enough to open the channel.
+            if (!RazerHidDeviceCatalog.IsLeviathanV2X(definition.ProductId))
+            {
+                AddIfResolved("razer_chroma_extended_matrix_get_brightness", () =>
+                    RazerHidLightingProtocol.GetBrightness(definition, null, null));
+            }
+            AddIfResolved("razer_chroma_standard_get_led_brightness", () =>
+                RazerHidLightingProtocol.GetBrightness(definition, null, null));
+            AddIfResolved("razer_chroma_misc_get_blade_brightness", () =>
+                RazerHidLightingProtocol.GetBrightness(definition, null, null));
+            AddIfResolved("razer_chroma_misc_get_dock_brightness", () =>
                 RazerHidLightingProtocol.GetBrightness(definition, null, null));
         }
-        AddIfResolved("razer_chroma_standard_get_led_brightness", () =>
-            RazerHidLightingProtocol.GetBrightness(definition, null, null));
-        AddIfResolved("razer_chroma_misc_get_blade_brightness", () =>
-            RazerHidLightingProtocol.GetBrightness(definition, null, null));
-        AddIfResolved("razer_chroma_misc_get_dock_brightness", () =>
-            RazerHidLightingProtocol.GetBrightness(definition, null, null));
         return probes;
 
         void AddIfResolved(string builder, Func<RazerHidRequest> create)

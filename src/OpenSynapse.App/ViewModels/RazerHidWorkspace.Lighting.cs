@@ -1,6 +1,7 @@
 using System.Globalization;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Core.Sensors;
+using OpenSynapse.Core.Storage;
 using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Protocols;
 
@@ -17,8 +18,13 @@ public sealed partial class RazerHidWorkspace
     internal async Task RestoreInitialLightingAsync(
         IReadOnlyList<RazerHidDeviceConnection> connections,
         CancellationToken cancellationToken,
-        IReadOnlySet<string>? excludedInstanceIds = null)
+        IReadOnlySet<string>? excludedInstanceIds = null,
+        PowerSourceKind? powerSource = null)
     {
+        if (LightingHardwareControlPolicy.IsDisabled)
+        {
+            return;
+        }
         // Boot can enumerate the dock and the wireless mouse at different times.
         // Remember each endpoint instead of treating the first discovery as final,
         // otherwise a device that appears one refresh later never gets its profile.
@@ -60,7 +66,8 @@ public sealed partial class RazerHidWorkspace
             _diagnosticLog.TryWrite(
                 "razer-hid",
                 $"initial lighting restore for {pending.Length} new device(s): " +
-                string.Join(",", pending.Select(connection => $"{connection.Definition.ProductId:X4}")));
+                string.Join(",", pending.Select(connection => $"{connection.Definition.ProductId:X4}")) +
+                $"; power={powerSource?.ToString() ?? "unknown"}");
             var failedInstanceIds = await _softwareLightingOwner.RestoreAsync(
                 connections, SelectedDevice, cancellationToken, pendingInstanceIds).ConfigureAwait(true);
             if (failedInstanceIds.Count > 0)

@@ -23,6 +23,10 @@ public sealed partial class RazerHidDeviceService
         CancellationToken cancellationToken = default,
         bool prepareEffect = true)
     {
+        if (LightingHardwareControlDisabled)
+        {
+            return;
+        }
         ArgumentNullException.ThrowIfNull(frame);
         var dimensions = connection.Definition.MatrixDimensions ??
             throw new NotSupportedException("The RazerHid device does not expose matrix dimensions.");

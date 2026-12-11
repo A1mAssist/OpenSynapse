@@ -98,6 +98,9 @@ public sealed class RazerHidSpecialLightingConnection
 
 public sealed partial class RazerHidSpecialLightingService
 {
+    private static bool LightingHardwareControlDisabled =>
+        OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled;
+
     public Task<string?> TryReadSerialAsync(
         RazerHidSpecialLightingConnection connection,
         CancellationToken cancellationToken = default) => connection.DevicePath is { } path
@@ -375,7 +378,16 @@ public sealed partial class RazerHidSpecialLightingService
         RazerHidSpecialLightingConnection connection,
         byte channel,
         IReadOnlyList<RazerHidColor> colors,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        LightingHardwareControlDisabled
+            ? Task.CompletedTask
+            : SetArgbFrameCoreAsync(connection, channel, colors, cancellationToken);
+
+    private Task SetArgbFrameCoreAsync(
+        RazerHidSpecialLightingConnection connection,
+        byte channel,
+        IReadOnlyList<RazerHidColor> colors,
+        CancellationToken cancellationToken)
     {
         RequireReady(connection, RazerHidSpecialLightingKind.Argb320);
         var frame = RazerHidArgbFrame.Create(channel, colors);
@@ -392,6 +404,10 @@ public sealed partial class RazerHidSpecialLightingService
         RazerHidSpecialLightingConnection connection,
         CancellationToken cancellationToken = default)
     {
+        if (LightingHardwareControlDisabled)
+        {
+            return;
+        }
         RequireReady(connection, RazerHidSpecialLightingKind.Argb320);
         if (connection.FeatureDevicePath is not { } path)
         {

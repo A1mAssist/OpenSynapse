@@ -18,6 +18,9 @@ public sealed record RazerBleDeviceState(
 /// </summary>
 public sealed partial class RazerBleDeviceService : IDisposable
 {
+    private static bool LightingHardwareControlDisabled =>
+        OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled;
+
     private const byte BleProfileId = 0;
     private const byte BatteryId = 0;
     private readonly RazerBleSession _session;
@@ -128,6 +131,11 @@ public sealed partial class RazerBleDeviceService : IDisposable
 
     public async Task<int> SetBrightnessAsync(int percent, CancellationToken cancellationToken = default)
     {
+        if (LightingHardwareControlDisabled)
+        {
+            return percent;
+        }
+
         using var maintenance = _session.EnterOperation();
         var regionId = await GetRegionIdAsync(cancellationToken).ConfigureAwait(false);
         var response = await _session.SendAsync(
@@ -149,6 +157,12 @@ public sealed partial class RazerBleDeviceService : IDisposable
         ReadOnlyMemory<byte> colors,
         CancellationToken cancellationToken = default)
     {
+        if (LightingHardwareControlDisabled)
+        {
+            return new RazerBleLightingState(
+                0, 0, (byte)effect, flags, rate, colors.ToArray());
+        }
+
         using var maintenance = _session.EnterOperation();
         var regionId = await GetRegionIdAsync(cancellationToken).ConfigureAwait(false);
         var response = await _session.SendAsync(

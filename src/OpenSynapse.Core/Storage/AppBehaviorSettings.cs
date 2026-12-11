@@ -52,6 +52,11 @@ public sealed class AppBehaviorSettings
     public List<TaskbarBatteryPreference> TaskbarBatteryDisplay { get; set; } = [];
     public bool TurnOffPeripheralLightingOnShutdown { get; set; }
     public bool TurnOffPeripheralLightingOnDisplayOff { get; set; }
+    /// <summary>
+    /// Stops every lighting read/write so another lighting application can own
+    /// the Razer HID channels. Requires a restart so all pumps start cleanly.
+    /// </summary>
+    public bool LightingHardwareControlDisabled { get; set; }
     public bool LiteModeEnabled { get; set; }
     public bool PerformanceOverlayEnabled { get; set; }
     public bool PerformanceOverlayDetailed { get; set; }

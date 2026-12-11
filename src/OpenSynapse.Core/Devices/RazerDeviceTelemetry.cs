@@ -290,10 +290,12 @@ public static class DeviceCapabilitySummaryCalculator
 
         var powerMode = Owns(CapabilityIds.PowerModeGet);
         var sku = Owns(CapabilityIds.SkuHardwareConfigurationGet);
+        var lightingSuspended =
+            telemetry.BladeLightingSuspended || telemetry.BladeLightingHardwareControlDisabled;
         Row(Owns(CapabilityIds.KeyboardBrightnessGet), telemetry.BladeKeyboardBrightness,
-            telemetry.BladeLightingSuspended);
+            lightingSuspended);
         Row(Owns(CapabilityIds.KeyboardEffectGet), telemetry.BladeKeyboardEffect,
-            telemetry.BladeLightingSuspended);
+            lightingSuspended);
         Row(Owns(CapabilityIds.ThermalStateGet), telemetry.BladePerformanceMode);
         Row(Owns(CapabilityIds.ThermalStateGet), telemetry.BladeFanMode);
         Row(Owns(CapabilityIds.FanTargetGet), telemetry.BladeFanTargetRpm);
@@ -314,9 +316,11 @@ public static class DeviceCapabilitySummaryCalculator
             BladeModelCapabilities.SupportsLocalDimming(descriptor.ProductId),
             telemetry.BladeLocalDimmingEnabled);
         Row(Owns(CapabilityIds.LogoModeGet),
-            telemetry.BladeLogoMode ?? (object?)telemetry.BladeLogoEffectRaw);
+            telemetry.BladeLogoMode ?? (object?)telemetry.BladeLogoEffectRaw,
+            lightingSuspended);
         Row(Owns(CapabilityIds.GamingModeGet), telemetry.BladeGameMode);
-        Row(Owns(CapabilityIds.StartupAnimationGet), telemetry.BladeStartupAnimationEnabled);
+        Row(Owns(CapabilityIds.StartupAnimationGet), telemetry.BladeStartupAnimationEnabled,
+            lightingSuspended);
         Row(Owns(CapabilityIds.NativeDisplayModeGet) &&
             BladeModelCapabilities.SupportsNativeDisplayMode(
                 descriptor.ProductId, telemetry.BladeSkuHardwareConfiguration),
@@ -328,7 +332,8 @@ public static class DeviceCapabilitySummaryCalculator
         Row(Owns(CapabilityIds.McuVersionGet), telemetry.BladeMcuVersion);
         Row(Owns(CapabilityIds.AutoSleepGet), telemetry.BladeAutoSleepEnabled);
         Row(Owns(CapabilityIds.TimeToDimGet), telemetry.BladeTimeToDim);
-        Row(Owns(CapabilityIds.IndicatorLedGet), telemetry.BladeIndicatorLedEnabled);
+        Row(Owns(CapabilityIds.IndicatorLedGet), telemetry.BladeIndicatorLedEnabled,
+            lightingSuspended);
         Row(Owns(CapabilityIds.GpuCardDetectionGet), telemetry.BladeGpuCardDetection);
         return new(available, supported);
     }
@@ -430,7 +435,8 @@ public sealed record RazerDeviceTelemetry(
     bool ViperWirelessLinkDown = false,
     BladeFanTargetRange? BladeFanRange = null,
     bool BladeHidContended = false,
-    bool BladeLightingSuspended = false);
+    bool BladeLightingSuspended = false,
+    bool BladeLightingHardwareControlDisabled = false);
 
 public partial interface IRazerDeviceTelemetryReader
 {

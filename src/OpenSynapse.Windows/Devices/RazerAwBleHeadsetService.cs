@@ -391,6 +391,11 @@ public sealed partial class RazerAwBleHeadsetService : IDisposable
         int percent,
         CancellationToken cancellationToken = default)
     {
+        if (OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled)
+        {
+            return (byte)Math.Clamp(percent, 0, 100);
+        }
+
         var applied = await WriteControlAsync(
             RazerAwBleProtocol.ChromaBrightnessGetCommand,
             RazerAwBleProtocol.ChromaBrightnessSetCommand,

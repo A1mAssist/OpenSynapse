@@ -8,6 +8,8 @@ public sealed partial class RazerHidDeviceService
         RazerHidDeviceConnection connection,
         RazerHidColor color,
         CancellationToken cancellationToken = default) =>
-        ExecuteWithoutResultAsync(connection,
-            RazerHidWristRestProtocol.CreateSetColorRequest(connection.Definition, color), cancellationToken);
+        LightingHardwareControlDisabled
+            ? Task.CompletedTask
+            : ExecuteWithoutResultAsync(connection,
+                RazerHidWristRestProtocol.CreateSetColorRequest(connection.Definition, color), cancellationToken);
 }

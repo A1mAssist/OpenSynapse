@@ -1,4 +1,5 @@
 using OpenSynapse.Core.Devices;
+using OpenSynapse.Core.Storage;
 using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Protocols;
 
@@ -22,6 +23,12 @@ public sealed partial class RazerHidWorkspace
 
     internal async Task SetDisplayLightingAvailableAsync(bool available)
     {
+        if (LightingHardwareControlPolicy.IsDisabled)
+        {
+            _displayLightingAvailable = available;
+            _displayLightingSnapshots.Clear();
+            return;
+        }
         await _displayLightingGate.WaitAsync().ConfigureAwait(true);
         try
         {

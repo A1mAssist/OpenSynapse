@@ -20,6 +20,9 @@ public sealed record RazerMixer053EState(
 /// </summary>
 public sealed partial class RazerMixer053EService : IAsyncDisposable
 {
+    private static bool LightingHardwareControlDisabled =>
+        OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled;
+
     private static readonly TimeSpan ReadbackDelay = TimeSpan.FromMilliseconds(20);
     private static readonly TimeSpan BrightnessFrameDelay = TimeSpan.FromMilliseconds(5);
     private const int ReadbackAttempts = 3;
@@ -277,6 +280,11 @@ public sealed partial class RazerMixer053EService : IAsyncDisposable
         byte regionId = 0,
         CancellationToken cancellationToken = default)
     {
+        if (LightingHardwareControlDisabled)
+        {
+            return;
+        }
+
         var previous = await ReadBrightnessCoreAsync(profileId, regionId, cancellationToken).ConfigureAwait(false);
         if (previous == brightness)
         {

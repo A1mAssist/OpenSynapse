@@ -3028,6 +3028,24 @@
   <data name="TaskbarBatteryCurrentPercent" xml:space="preserve">
     <value>{0}%</value>
   </data>
+  <data name="LightingHardwareControlTitle" xml:space="preserve">
+    <value>Отключить аппаратное управление подсветкой</value>
+  </data>
+  <data name="LightingHardwareControlDescription.Text" xml:space="preserve">
+    <value>OpenSynapse прекратит вывод подсветки и запись в HID подсветки Razer. Вентиляторы, режимы производительности, DPI, назначение кнопок и функции аккумулятора останутся доступными. Используйте этот параметр, если подсветкой должна управлять Razer Synapse или другое приложение. Требуется перезапуск.</value>
+  </data>
+  <data name="LightingHardwareControlToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Отключить аппаратное управление подсветкой</value>
+  </data>
+  <data name="LightingHardwareControlRestartTitle" xml:space="preserve">
+    <value>Отключить аппаратное управление подсветкой</value>
+  </data>
+  <data name="LightingHardwareControlRestartPrompt" xml:space="preserve">
+    <value>Изменение этого параметра перезапустит OpenSynapse. После перезапуска OpenSynapse не будет использовать HID подсветки; остальные функции останутся доступными.</value>
+  </data>
+  <data name="LightingHardwareControlRestartConfirm" xml:space="preserve">
+    <value>Перезапустить и применить</value>
+  </data>
   <data name="ShutdownLightingTitle.Text" xml:space="preserve">
     <value>Выключать подсветку устройств при завершении работы</value>
   </data>

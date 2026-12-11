@@ -464,21 +464,25 @@ public sealed partial class RazerApBleHeadsetService : IDisposable
     public Task SetChromaBrightnessAsync(
         int percent,
         CancellationToken cancellationToken = default) =>
-        WriteAsync(
-            RazerApBleProtocol.ChromaBrightnessSet,
-            RazerApBleProtocol.CreateChromaBrightnessPayload(_profile, percent),
-            "Chroma brightness",
-            cancellationToken);
+        OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled
+            ? Task.CompletedTask
+            : WriteAsync(
+                RazerApBleProtocol.ChromaBrightnessSet,
+                RazerApBleProtocol.CreateChromaBrightnessPayload(_profile, percent),
+                "Chroma brightness",
+                cancellationToken);
 
     public Task SetChromaEffectAsync(
         RazerApBleEffectRequest effect,
         CancellationToken cancellationToken = default) =>
-        WriteAsync(
-            RazerApBleProtocol.ChromaModeSet,
-            RazerApBleProtocol.CreateChromaEffectPayload(
-                _profile, effect.Effect, effect.Pattern, effect.DirectionSpeed, effect.Colors),
-            "Chroma effect",
-            cancellationToken);
+        OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled
+            ? Task.CompletedTask
+            : WriteAsync(
+                RazerApBleProtocol.ChromaModeSet,
+                RazerApBleProtocol.CreateChromaEffectPayload(
+                    _profile, effect.Effect, effect.Pattern, effect.DirectionSpeed, effect.Colors),
+                "Chroma effect",
+                cancellationToken);
 
     public Task SetAutoPowerOffAsync(
         int seconds,

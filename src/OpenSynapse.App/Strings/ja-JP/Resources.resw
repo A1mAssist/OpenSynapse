@@ -1869,6 +1869,12 @@
   <data name="TaskbarBatterySelectionDescription.Text" xml:space="preserve"><value>最大 3 つのデバイスを選択します。選択されていない場合は、バッテリー残量が最も少ないデバイスが表示されます。</value></data>
   <data name="TaskbarBatteryDisconnected" xml:space="preserve"><value>接続されていません</value></data>
   <data name="TaskbarBatteryCurrentPercent" xml:space="preserve"><value>{0}%</value></data>
+  <data name="LightingHardwareControlTitle" xml:space="preserve"><value>ライティングのハードウェア制御を無効にする</value></data>
+  <data name="LightingHardwareControlDescription.Text" xml:space="preserve"><value>OpenSynapse はライティング出力と Razer ライティング HID への書き込みを停止します。ファン、パフォーマンスモード、DPI、ボタン割り当て、バッテリー機能は引き続き使用できます。Razer Synapse などのライティングアプリにライティングを任せる場合に使用します。変更には再起動が必要です。</value></data>
+  <data name="LightingHardwareControlToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>ライティングのハードウェア制御を無効にする</value></data>
+  <data name="LightingHardwareControlRestartTitle" xml:space="preserve"><value>ライティングのハードウェア制御を無効にする</value></data>
+  <data name="LightingHardwareControlRestartPrompt" xml:space="preserve"><value>この設定を変更すると OpenSynapse が再起動します。再起動後、OpenSynapse はライティング HID を使用しません。その他の機能は引き続き使用できます。</value></data>
+  <data name="LightingHardwareControlRestartConfirm" xml:space="preserve"><value>再起動して適用</value></data>
   <data name="ShutdownLightingTitle.Text" xml:space="preserve"><value>シャットダウン時に周辺デバイスのライティングをオフにする</value></data>
   <data name="ShutdownLightingDescription.Text" xml:space="preserve"><value>Windows のシャットダウンまたはサインアウト前に、ライティング書き込みに対応する Razer 周辺デバイスへオフを送信します。次回起動時に保存済みのライティングを復元します。</value></data>
   <data name="ShutdownLightingToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>シャットダウン時に周辺デバイスのライティングをオフにする</value></data>

@@ -39,4 +39,5 @@ internal sealed record BladeTelemetryReadResult(
     IReadOnlyList<string> Errors,
     BladeFanTargetRange? BladeFanRange = null,
     bool EndpointContended = false,
-    bool BladeLightingSuspended = false);
+    bool BladeLightingSuspended = false,
+    bool BladeLightingHardwareControlDisabled = false);

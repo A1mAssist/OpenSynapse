@@ -1,5 +1,6 @@
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Profiles;
+using OpenSynapse.Core.Storage;
 using OpenSynapse.Windows.Lighting;
 using OpenSynapse.Windows.Protocols;
 using Windows.UI;
@@ -15,7 +16,7 @@ public sealed partial class BladeWorkspace
         BladeLightingColorMemoryEntry? colorMemory = null)
     {
         if (!CanSetLighting ||
-            _bladeLightingController is null)
+            (_bladeLightingController is null && !LightingHardwareControlPolicy.IsDisabled))
         {
             return;
         }
@@ -45,7 +46,8 @@ public sealed partial class BladeWorkspace
                 BladeLightingColorMemory.Remember(targetBlade, effect.Mode, memory);
             }
         }
-        if (!IsSelectedLightingPowerActive || !IsDisplayAvailable)
+        if (!IsSelectedLightingPowerActive || !IsDisplayAvailable ||
+            LightingHardwareControlPolicy.IsDisabled)
         {
             ApplyToProfile();
             if (!await SaveProfileAsync(cancellationToken))
@@ -318,7 +320,8 @@ public sealed partial class BladeWorkspace
                     }
                 }
 
-                if (!preserveStudio && IsSelectedLightingPowerActive && IsDisplayAvailable)
+                if (!preserveStudio && !LightingHardwareControlPolicy.IsDisabled &&
+                    IsSelectedLightingPowerActive && IsDisplayAvailable)
                 {
                     _lighting().ShadowFingerprint = string.Empty;
                     var blade = ActiveDescriptors.FirstOrDefault(device =>

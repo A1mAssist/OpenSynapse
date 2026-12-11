@@ -46,6 +46,11 @@ public sealed partial class RazerApBleHeadsetService
 
     public async Task<byte[]> SetChromaPayloadAsync(byte[] requested, CancellationToken token = default)
     {
+        if (OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled)
+        {
+            return requested;
+        }
+
         ValidateChroma(requested);
         await _controlGate.WaitAsync(token).ConfigureAwait(false);
         try

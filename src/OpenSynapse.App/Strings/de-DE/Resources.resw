@@ -1869,6 +1869,12 @@
   <data name="TaskbarBatterySelectionDescription.Text" xml:space="preserve"><value>Wählen Sie bis zu drei Geräte aus. Wenn keine ausgewählt sind, wird der niedrigste Akkustand angezeigt.</value></data>
   <data name="TaskbarBatteryDisconnected" xml:space="preserve"><value>Nicht verbunden</value></data>
   <data name="TaskbarBatteryCurrentPercent" xml:space="preserve"><value>{0} %</value></data>
+  <data name="LightingHardwareControlTitle" xml:space="preserve"><value>Beleuchtungs-Hardwaresteuerung deaktivieren</value></data>
+  <data name="LightingHardwareControlDescription.Text" xml:space="preserve"><value>OpenSynapse stoppt die Beleuchtungsausgabe und Schreibvorgänge auf die Razer-Beleuchtungs-HID. Lüfter, Leistungsmodi, DPI, Tastenzuordnung und Akkufunktionen bleiben verfügbar. Verwenden Sie dies, wenn Razer Synapse oder eine andere Beleuchtungs-App die Beleuchtung übernehmen soll. Ein Neustart ist erforderlich.</value></data>
+  <data name="LightingHardwareControlToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Beleuchtungs-Hardwaresteuerung deaktivieren</value></data>
+  <data name="LightingHardwareControlRestartTitle" xml:space="preserve"><value>Beleuchtungs-Hardwaresteuerung deaktivieren</value></data>
+  <data name="LightingHardwareControlRestartPrompt" xml:space="preserve"><value>Das Ändern dieser Einstellung startet OpenSynapse neu. Nach dem Neustart verwendet OpenSynapse keine Beleuchtungs-HID; andere Funktionen bleiben verfügbar.</value></data>
+  <data name="LightingHardwareControlRestartConfirm" xml:space="preserve"><value>Neu starten und anwenden</value></data>
   <data name="ShutdownLightingTitle.Text" xml:space="preserve"><value>Peripheriebeleuchtung beim Herunterfahren ausschalten</value></data>
   <data name="ShutdownLightingDescription.Text" xml:space="preserve"><value>Bevor Windows heruntergefahren wird oder Sie sich abmelden, senden Sie „Aus“ an Razer-Peripheriegeräte, die Beleuchtungsschreibvorgänge unterstützen. Stellen Sie die gespeicherte Beleuchtung beim nächsten Start wieder her.</value></data>
   <data name="ShutdownLightingToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Peripheriebeleuchtung beim Herunterfahren ausschalten</value></data>

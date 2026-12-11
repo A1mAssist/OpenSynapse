@@ -13,6 +13,9 @@ namespace OpenSynapse.Windows.Devices;
 internal sealed class RazerMakoXChromaService : IRazerHeadsetLightingService, IAsyncDisposable
 {
     internal const int LedCount = 10;
+    private static bool LightingHardwareControlDisabled =>
+        OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled;
+
     private readonly string _devicePath;
     private readonly Action<string>? _diagnostic;
     private readonly bool _keepOpen;
@@ -31,6 +34,11 @@ internal sealed class RazerMakoXChromaService : IRazerHeadsetLightingService, IA
     public async Task<RazerChromaStandardState> ReadStateAsync(
         CancellationToken cancellationToken = default)
     {
+        if (LightingHardwareControlDisabled)
+        {
+            return new(null, null, [], null, null, null, null, []);
+        }
+
         byte? brightness = null;
         RazerChromaEffect? effect = null;
         var colors = new List<byte>();
@@ -73,6 +81,11 @@ internal sealed class RazerMakoXChromaService : IRazerHeadsetLightingService, IA
 
     public Task SetBrightnessAsync(byte percent, CancellationToken cancellationToken = default)
     {
+        if (LightingHardwareControlDisabled)
+        {
+            return Task.CompletedTask;
+        }
+
         var scaled = (byte)(Math.Min(percent, (byte)100) * 255 / 100);
         return SendAsync(Create(0x04, [0x00, 0x00, scaled]), "set brightness", cancellationToken);
     }
@@ -82,6 +95,11 @@ internal sealed class RazerMakoXChromaService : IRazerHeadsetLightingService, IA
         IReadOnlyList<byte> colors,
         CancellationToken cancellationToken = default)
     {
+        if (LightingHardwareControlDisabled)
+        {
+            return Task.CompletedTask;
+        }
+
         ArgumentNullException.ThrowIfNull(colors);
         if (!Enum.IsDefined(effect)) throw new ArgumentOutOfRangeException(nameof(effect));
         if (!IsFirmwareEffect(effect))
@@ -115,6 +133,11 @@ internal sealed class RazerMakoXChromaService : IRazerHeadsetLightingService, IA
         byte rate,
         CancellationToken cancellationToken = default)
     {
+        if (LightingHardwareControlDisabled)
+        {
+            return Task.CompletedTask;
+        }
+
         var payload = CreateEffectPayload(effect, colors, flags, rate);
         return SendAsync(Create(0x02, payload), "set effect", cancellationToken);
     }
@@ -124,6 +147,11 @@ internal sealed class RazerMakoXChromaService : IRazerHeadsetLightingService, IA
 
     internal Task SetFrameAsync(IReadOnlyList<byte> colors, CancellationToken cancellationToken = default)
     {
+        if (LightingHardwareControlDisabled)
+        {
+            return Task.CompletedTask;
+        }
+
         var payload = CreateFramePayload(colors);
         // A 25 fps effect pump would otherwise write one log line per frame, and
         // a missed ACK must not stop the pump, so frames are fire-and-forget.

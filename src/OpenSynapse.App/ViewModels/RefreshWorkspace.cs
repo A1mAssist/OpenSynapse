@@ -349,8 +349,10 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         {
             _telemetry.NotifySamplingStateChanged();
         }
-        _deviceQueryStatus.SetLightingSuspended(!available);
-        if (available)
+        var lightingHardwareControlDisabled =
+            OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled;
+        _deviceQueryStatus.SetLightingSuspended(!available || lightingHardwareControlDisabled);
+        if (available && !lightingHardwareControlDisabled)
         {
             _deviceQueryStatus.ClearLightingErrors();
         }

@@ -165,13 +165,15 @@ public sealed class DeviceRowViewModel : INotifyPropertyChanged, IDeviceBatteryR
 
         void AddBladeDetails()
         {
+            var lightingSuspended =
+                telemetry.BladeLightingSuspended || telemetry.BladeLightingHardwareControlDisabled;
             Add("Text_5F0C27DB", telemetry.BladeKeyboardBrightness,
                 telemetry.BladeKeyboardBrightness is byte brightness ? $"{brightness}/255" : null,
                 CapabilityIds.KeyboardBrightnessGet,
-                telemetry.BladeLightingSuspended);
+                lightingSuspended);
             Add("DiagnosticKeyboardEffect", telemetry.BladeKeyboardEffect,
                 capability: CapabilityIds.KeyboardEffectGet,
-                suspended: telemetry.BladeLightingSuspended);
+                suspended: lightingSuspended);
             Add("DiagnosticPowerModeControl", telemetry.BladePerformanceMode,
                 capability: CapabilityIds.ThermalStateGet);
             Add("Text_DEE979FD", telemetry.BladeChargeLimitPercent,
@@ -191,7 +193,8 @@ public sealed class DeviceRowViewModel : INotifyPropertyChanged, IDeviceBatteryR
                 telemetry.BladeLogoEffectRaw is byte rawLogoMode
                     ? AppStrings.FormatText("BladeLogoUnsupportedMode", $"0x{rawLogoMode:X2}")
                     : null,
-                CapabilityIds.LogoModeGet);
+                CapabilityIds.LogoModeGet,
+                lightingSuspended);
             Add("DiagnosticPerformanceFan", telemetry.BladeFanMode,
                 capability: CapabilityIds.ThermalStateGet);
             Add("BladeFanTargetRpmLabel", telemetry.BladeFanTargetRpm,
@@ -210,7 +213,8 @@ public sealed class DeviceRowViewModel : INotifyPropertyChanged, IDeviceBatteryR
                 telemetry.BladeAdvancedFanGpuModeRaw is byte gpuMode ? FormatRawByte(gpuMode) : null,
                 CapabilityIds.AdvancedFanModeGet);
             Add("Text_AA91A1FF", telemetry.BladeStartupAnimationEnabled,
-                capability: CapabilityIds.StartupAnimationGet);
+                capability: CapabilityIds.StartupAnimationGet,
+                suspended: lightingSuspended);
             Add("DiagnosticOneTimeCharge", telemetry.BladeOneTimeFullChargeEnabled,
                 capability: CapabilityIds.PowerModeGet);
             Add("Text_9D1351CB", telemetry.BladeSkuHardwareConfiguration,
@@ -236,7 +240,8 @@ public sealed class DeviceRowViewModel : INotifyPropertyChanged, IDeviceBatteryR
                 telemetry.BladeTimeToDim is { } dim ? $"{dim.Seconds}s · {dim.Percentage}%" : null,
                 CapabilityIds.TimeToDimGet);
             Add("BladeIndicatorLedTitle/Text", telemetry.BladeIndicatorLedEnabled,
-                capability: CapabilityIds.IndicatorLedGet);
+                capability: CapabilityIds.IndicatorLedGet,
+                suspended: lightingSuspended);
             Add("BladeGpuCardDetectionTitle/Text", telemetry.BladeGpuCardDetection,
                 telemetry.BladeGpuCardDetection is { } gpuCard
                     ? $"{(gpuCard.Enabled ? AppStrings.Text("DiagnosticProtocolEnabled") : AppStrings.Text("DiagnosticProtocolDisabled"))} · 0x{gpuCard.LedClassId:X2}"

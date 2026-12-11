@@ -1883,6 +1883,12 @@
   <data name="TaskbarBatterySelectionDescription.Text" xml:space="preserve"><value>Choose up to three devices. When none are selected, the lowest battery is shown.</value></data>
   <data name="TaskbarBatteryDisconnected" xml:space="preserve"><value>Not connected</value></data>
   <data name="TaskbarBatteryCurrentPercent" xml:space="preserve"><value>{0}%</value></data>
+  <data name="LightingHardwareControlTitle" xml:space="preserve"><value>Disable lighting hardware control</value></data>
+  <data name="LightingHardwareControlDescription.Text" xml:space="preserve"><value>OpenSynapse stops lighting output and Razer lighting HID writes. Fans, performance modes, DPI, button mapping, and battery features stay available. Use this when Razer Synapse or another lighting app should own lighting. A restart is required.</value></data>
+  <data name="LightingHardwareControlToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Disable lighting hardware control</value></data>
+  <data name="LightingHardwareControlRestartTitle" xml:space="preserve"><value>Disable lighting hardware control</value></data>
+  <data name="LightingHardwareControlRestartPrompt" xml:space="preserve"><value>Changing this setting restarts OpenSynapse. After the restart, OpenSynapse will not use lighting HID; other features stay available.</value></data>
+  <data name="LightingHardwareControlRestartConfirm" xml:space="preserve"><value>Restart and apply</value></data>
   <data name="ShutdownLightingTitle.Text" xml:space="preserve"><value>Turn off peripheral lighting on shutdown</value></data>
   <data name="ShutdownLightingDescription.Text" xml:space="preserve"><value>Before Windows shuts down or signs out, send Off to Razer peripherals that support lighting writes. Restore the saved lighting after the next launch.</value></data>
   <data name="ShutdownLightingToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Turn off peripheral lighting on shutdown</value></data>

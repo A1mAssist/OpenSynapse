@@ -12,7 +12,10 @@ public sealed partial class SettingsPage
         HomeLayoutCard.Visibility = visibility;
         AdvancedFeaturesCard.Visibility = visibility;
         PerformanceOverlayCard.Visibility = visibility;
-        ChromaRestCard.Visibility = visibility;
+        ChromaRestCard.Visibility = liteMode ||
+            Host?.BehaviorSettings.LightingHardwareControlDisabled == true
+            ? Visibility.Collapsed
+            : Visibility.Visible;
         if (liteMode) BladePerformanceCompatibilityCard.Visibility = Visibility.Collapsed;
         // The taskbar strip is a peripheral feature and Lite mode is peripherals only,
         // so its switch stays reachable; the presenter already follows that switch.
