@@ -5201,6 +5201,9 @@
   <data name="PerformanceOverlayPresetCompact" xml:space="preserve"><value>간략히</value></data>
   <data name="PerformanceOverlayPresetDetailed" xml:space="preserve"><value>자세히</value></data>
   <data name="PerformanceOverlayPresetLabel" xml:space="preserve"><value>프리셋</value></data>
+  <data name="PerformanceOverlayLayoutLabel" xml:space="preserve"><value>레이아웃</value></data>
+  <data name="PerformanceOverlayLayoutCompactGrid" xml:space="preserve"><value>컴팩트 그리드</value></data>
+  <data name="PerformanceOverlayLayoutHorizontalLongBar" xml:space="preserve"><value>가로형 긴 바</value></data>
   <data name="PerformanceOverlayShowGraph" xml:space="preserve"><value>CPU / GPU 부하 그래프 표시</value></data>
   <data name="PerformanceOverlayBatteryLabel" xml:space="preserve"><value>기기 배터리</value></data>
   <data name="PerformanceOverlayNoBatteries" xml:space="preserve"><value>현재 배터리 잔량을 읽을 수 있는 기기가 없습니다.</value></data>

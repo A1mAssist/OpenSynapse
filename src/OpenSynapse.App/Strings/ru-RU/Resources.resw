@@ -10740,6 +10740,9 @@
   <data name="PerformanceOverlayPresetCompact" xml:space="preserve"><value>Компактный</value></data>
   <data name="PerformanceOverlayPresetDetailed" xml:space="preserve"><value>Подробный</value></data>
   <data name="PerformanceOverlayPresetLabel" xml:space="preserve"><value>Набор</value></data>
+  <data name="PerformanceOverlayLayoutLabel" xml:space="preserve"><value>Макет</value></data>
+  <data name="PerformanceOverlayLayoutCompactGrid" xml:space="preserve"><value>Компактная сетка</value></data>
+  <data name="PerformanceOverlayLayoutHorizontalLongBar" xml:space="preserve"><value>Длинная горизонтальная панель</value></data>
   <data name="PerformanceOverlayShowGraph" xml:space="preserve"><value>Показывать график загрузки CPU / GPU</value></data>
   <data name="PerformanceOverlayBatteryLabel" xml:space="preserve"><value>Батареи устройств</value></data>
   <data name="PerformanceOverlayNoBatteries" xml:space="preserve"><value>Нет устройств с доступным уровнем заряда.</value></data>

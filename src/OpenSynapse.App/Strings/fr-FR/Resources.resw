@@ -5201,6 +5201,9 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="PerformanceOverlayPresetCompact" xml:space="preserve"><value>Compact</value></data>
   <data name="PerformanceOverlayPresetDetailed" xml:space="preserve"><value>Détaillé</value></data>
   <data name="PerformanceOverlayPresetLabel" xml:space="preserve"><value>Préréglage</value></data>
+  <data name="PerformanceOverlayLayoutLabel" xml:space="preserve"><value>Disposition</value></data>
+  <data name="PerformanceOverlayLayoutCompactGrid" xml:space="preserve"><value>Grille compacte</value></data>
+  <data name="PerformanceOverlayLayoutHorizontalLongBar" xml:space="preserve"><value>Barre horizontale</value></data>
   <data name="PerformanceOverlayShowGraph" xml:space="preserve"><value>Afficher le graphique de charge CPU / GPU</value></data>
   <data name="PerformanceOverlayBatteryLabel" xml:space="preserve"><value>Batteries des appareils</value></data>
   <data name="PerformanceOverlayNoBatteries" xml:space="preserve"><value>Aucun appareil avec suivi de batterie n’est disponible.</value></data>

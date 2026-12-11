@@ -6616,6 +6616,9 @@
   <data name="PerformanceOverlayPresetCompact" xml:space="preserve"><value>精简</value></data>
   <data name="PerformanceOverlayPresetDetailed" xml:space="preserve"><value>详细</value></data>
   <data name="PerformanceOverlayPresetLabel" xml:space="preserve"><value>预设</value></data>
+  <data name="PerformanceOverlayLayoutLabel" xml:space="preserve"><value>布局</value></data>
+  <data name="PerformanceOverlayLayoutCompactGrid" xml:space="preserve"><value>紧凑网格</value></data>
+  <data name="PerformanceOverlayLayoutHorizontalLongBar" xml:space="preserve"><value>横向长条</value></data>
   <data name="PerformanceOverlayShowGraph" xml:space="preserve"><value>显示 CPU / GPU 负载折线图</value></data>
   <data name="PerformanceOverlayBatteryLabel" xml:space="preserve"><value>设备电量</value></data>
   <data name="PerformanceOverlayNoBatteries" xml:space="preserve"><value>当前没有支持电量读取的设备。</value></data>

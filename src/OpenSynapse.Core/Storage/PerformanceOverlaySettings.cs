@@ -23,6 +23,12 @@ public enum PerformanceOverlayMetric
     All = (1 << 14) - 1,
 }
 
+public enum PerformanceOverlayLayout
+{
+    CompactGrid,
+    HorizontalLongBar,
+}
+
 public sealed record PerformanceOverlayBatteryPreference(string Key, string Name);
 
 public sealed record PerformanceOverlaySettings
@@ -33,6 +39,7 @@ public sealed record PerformanceOverlaySettings
         PerformanceOverlayMetric.CpuFan | PerformanceOverlayMetric.GpuFan;
 
     public PerformanceOverlayMetric Metrics { get; init; } = CompactMetrics;
+    public PerformanceOverlayLayout Layout { get; init; } = PerformanceOverlayLayout.CompactGrid;
     public bool ShowGraph { get; init; }
     public int ScalePercent { get; init; } = 100;
     public int BackgroundTransparencyPercent { get; init; } = 10;
@@ -58,6 +65,7 @@ public sealed record PerformanceOverlaySettings
     public PerformanceOverlaySettings Normalize() => this with
     {
         Metrics = Metrics & PerformanceOverlayMetric.All,
+        Layout = Enum.IsDefined(Layout) ? Layout : PerformanceOverlayLayout.CompactGrid,
         ScalePercent = Math.Clamp(ScalePercent, MinimumScale, MaximumScale),
         BackgroundTransparencyPercent = Math.Clamp(BackgroundTransparencyPercent, 0, 100),
         Batteries = (Batteries ?? []).OfType<PerformanceOverlayBatteryPreference>()

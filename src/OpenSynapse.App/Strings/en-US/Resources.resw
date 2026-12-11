@@ -6175,6 +6175,9 @@
   <data name="PerformanceOverlayPresetCompact" xml:space="preserve"><value>Compact</value></data>
   <data name="PerformanceOverlayPresetDetailed" xml:space="preserve"><value>Detailed</value></data>
   <data name="PerformanceOverlayPresetLabel" xml:space="preserve"><value>Preset</value></data>
+  <data name="PerformanceOverlayLayoutLabel" xml:space="preserve"><value>Layout</value></data>
+  <data name="PerformanceOverlayLayoutCompactGrid" xml:space="preserve"><value>Compact grid</value></data>
+  <data name="PerformanceOverlayLayoutHorizontalLongBar" xml:space="preserve"><value>Horizontal long bar</value></data>
   <data name="PerformanceOverlayShowGraph" xml:space="preserve"><value>Show CPU / GPU load chart</value></data>
   <data name="PerformanceOverlayBatteryLabel" xml:space="preserve"><value>Device batteries</value></data>
   <data name="PerformanceOverlayNoBatteries" xml:space="preserve"><value>No devices with battery reporting are currently available.</value></data>

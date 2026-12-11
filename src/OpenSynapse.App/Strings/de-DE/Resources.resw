@@ -5222,6 +5222,9 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="PerformanceOverlayPresetCompact" xml:space="preserve"><value>Kompakt</value></data>
   <data name="PerformanceOverlayPresetDetailed" xml:space="preserve"><value>Detailliert</value></data>
   <data name="PerformanceOverlayPresetLabel" xml:space="preserve"><value>Vorlage</value></data>
+  <data name="PerformanceOverlayLayoutLabel" xml:space="preserve"><value>Layout</value></data>
+  <data name="PerformanceOverlayLayoutCompactGrid" xml:space="preserve"><value>Kompaktes Raster</value></data>
+  <data name="PerformanceOverlayLayoutHorizontalLongBar" xml:space="preserve"><value>Horizontaler Balken</value></data>
   <data name="PerformanceOverlayShowGraph" xml:space="preserve"><value>CPU-/GPU-Auslastungsdiagramm anzeigen</value></data>
   <data name="PerformanceOverlayBatteryLabel" xml:space="preserve"><value>Geräteakkus</value></data>
   <data name="PerformanceOverlayNoBatteries" xml:space="preserve"><value>Derzeit sind keine Geräte mit Akkuanzeige verfügbar.</value></data>

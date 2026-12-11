@@ -5222,6 +5222,9 @@
   <data name="PerformanceOverlayPresetCompact" xml:space="preserve"><value>コンパクト</value></data>
   <data name="PerformanceOverlayPresetDetailed" xml:space="preserve"><value>詳細</value></data>
   <data name="PerformanceOverlayPresetLabel" xml:space="preserve"><value>プリセット</value></data>
+  <data name="PerformanceOverlayLayoutLabel" xml:space="preserve"><value>レイアウト</value></data>
+  <data name="PerformanceOverlayLayoutCompactGrid" xml:space="preserve"><value>コンパクトグリッド</value></data>
+  <data name="PerformanceOverlayLayoutHorizontalLongBar" xml:space="preserve"><value>横長バー</value></data>
   <data name="PerformanceOverlayShowGraph" xml:space="preserve"><value>CPU / GPU の負荷グラフを表示</value></data>
   <data name="PerformanceOverlayBatteryLabel" xml:space="preserve"><value>デバイスのバッテリー</value></data>
   <data name="PerformanceOverlayNoBatteries" xml:space="preserve"><value>バッテリー残量を取得できるデバイスがありません。</value></data>

@@ -13,6 +13,7 @@ namespace OpenSynapse.App.Controls;
 public sealed partial class PerformanceOverlayCard : UserControl
 {
     internal const double CardWidth = 340;
+    internal const double HorizontalCardWidth = 960;
     private const int HistoryLength = 24;
     private readonly Queue<double> _cpuHistory = new();
     private readonly Queue<double> _gpuHistory = new();
@@ -21,6 +22,9 @@ public sealed partial class PerformanceOverlayCard : UserControl
     private MainViewModel? _model;
     private PerformanceOverlaySettings _options = new();
     private bool _observing;
+
+    internal static double CardWidthFor(PerformanceOverlaySettings options) =>
+        options.Layout == PerformanceOverlayLayout.HorizontalLongBar ? HorizontalCardWidth : CardWidth;
 
     internal static readonly (PerformanceOverlayMetric Metric, string Path)[] MetricBindings =
     [
@@ -61,6 +65,7 @@ public sealed partial class PerformanceOverlayCard : UserControl
     internal void UpdateOptions(PerformanceOverlaySettings options)
     {
         _options = options;
+        CardBorder.Width = CardWidthFor(options);
         CardBackground.Opacity = 1 - options.BackgroundTransparencyPercent / 100d;
         ModeHeader.Visibility = options.Shows(PerformanceOverlayMetric.PerformanceMode) ? Visibility.Visible : Visibility.Collapsed;
         GraphPanel.Visibility = options.ShowGraph ? Visibility.Visible : Visibility.Collapsed;
@@ -69,26 +74,51 @@ public sealed partial class PerformanceOverlayCard : UserControl
         EmptyHint.Visibility = options.IsEmpty ? Visibility.Visible : Visibility.Collapsed;
         MetricsGrid.Children.Clear();
         MetricsGrid.RowDefinitions.Clear();
+        HorizontalMetricsRow.Children.Clear();
+        var horizontal = options.Layout == PerformanceOverlayLayout.HorizontalLongBar;
+        MetricsGrid.Visibility = horizontal ? Visibility.Collapsed : Visibility.Visible;
+        HorizontalMetricsScroll.Visibility = horizontal ? Visibility.Visible : Visibility.Collapsed;
         var index = 0;
         foreach (var (metric, path) in MetricBindings.Where(item => options.Shows(item.Metric)))
         {
             if (index % 2 == 0) MetricsGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var cell = Row();
             var label = Label(AppStrings.Text("PerformanceOverlayMetric" + metric), 11.5);
             label.Opacity = .75;
             var value = Label(string.Empty, 14);
             value.FontFamily = (FontFamily)Application.Current.Resources["AppFontSemiBoldFamily"];
             value.SetBinding(TextBlock.TextProperty, new Binding { Path = new PropertyPath(path), Mode = BindingMode.OneWay });
             AutomationProperties.SetAutomationId(value, "OverlayValue" + metric);
-            Grid.SetColumn(value, 1);
-            cell.Children.Add(label);
-            cell.Children.Add(value);
-            Grid.SetRow(cell, index / 2);
-            Grid.SetColumn(cell, index % 2);
-            MetricsGrid.Children.Add(cell);
+            if (horizontal)
+            {
+                var cell = HorizontalCell();
+                cell.Children.Add(label);
+                cell.Children.Add(value);
+                HorizontalMetricsRow.Children.Add(cell);
+            }
+            else
+            {
+                var cell = Row();
+                Grid.SetColumn(value, 1);
+                cell.Children.Add(label);
+                cell.Children.Add(value);
+                Grid.SetRow(cell, index / 2);
+                Grid.SetColumn(cell, index % 2);
+                MetricsGrid.Children.Add(cell);
+            }
             index++;
         }
-        MetricsGrid.Visibility = index > 0 ? Visibility.Visible : Visibility.Collapsed;
+        MetricsGrid.Visibility = !horizontal && index > 0 ? Visibility.Visible : Visibility.Collapsed;
+        HorizontalMetricsScroll.Visibility = horizontal && index > 0 ? Visibility.Visible : Visibility.Collapsed;
+        var graphWidth = horizontal ? HorizontalCardWidth - 40 : 300;
+        GraphCanvas.Width = graphWidth;
+        GraphLineTop.X2 = graphWidth;
+        GraphLineMiddle.X2 = graphWidth;
+        GraphLineBottom.X2 = graphWidth;
+        if (options.ShowGraph && _cpuHistory.Count > 0)
+        {
+            CpuSparkline.Points = Points(_cpuHistory, graphWidth);
+            GpuSparkline.Points = Points(_gpuHistory, graphWidth);
+        }
         BatteryPanel.Children.Clear();
         _batteryValues.Clear();
         foreach (var battery in options.Batteries)
@@ -124,6 +154,12 @@ public sealed partial class PerformanceOverlayCard : UserControl
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         return row;
+    }
+
+    private static StackPanel HorizontalCell()
+    {
+        var cell = new StackPanel { Width = 96, Spacing = 2 };
+        return cell;
     }
 
     private static TextBlock Label(string text, double size)
@@ -195,8 +231,8 @@ public sealed partial class PerformanceOverlayCard : UserControl
         if (_model is null) return;
         Add(_cpuHistory, _model.Telemetry.CpuPercent);
         Add(_gpuHistory, _model.Telemetry.GpuPercent);
-        CpuSparkline.Points = Points(_cpuHistory);
-        GpuSparkline.Points = Points(_gpuHistory);
+        CpuSparkline.Points = Points(_cpuHistory, GraphCanvas.Width);
+        GpuSparkline.Points = Points(_gpuHistory, GraphCanvas.Width);
     }
 
     private static void Add(Queue<double> history, double value)
@@ -205,11 +241,11 @@ public sealed partial class PerformanceOverlayCard : UserControl
         while (history.Count > HistoryLength) history.Dequeue();
     }
 
-    private static PointCollection Points(IEnumerable<double> history)
+    private static PointCollection Points(IEnumerable<double> history, double width)
     {
         var points = new PointCollection();
         var index = 0;
-        foreach (var value in history) points.Add(new global::Windows.Foundation.Point(index++ * 300d / (HistoryLength - 1), 70 - value * .7));
+        foreach (var value in history) points.Add(new global::Windows.Foundation.Point(index++ * width / (HistoryLength - 1), 70 - value * .7));
         return points;
     }
 }
