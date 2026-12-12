@@ -118,7 +118,8 @@ internal static class ThxComponentInstaller
                 extraTemporary,
                 extra?.Arguments,
                 token,
-                audioProductId).ConfigureAwait(false);
+                audioProductId,
+                diagnostic).ConfigureAwait(false);
             diagnostic?.Invoke(
                 $"thx installer exit error={result.Error ?? "-"} " +
                 $"reboot={result.RebootRequired} already={result.AlreadyInstalled}");
@@ -134,7 +135,8 @@ internal static class ThxComponentInstaller
                     extraTemporary,
                     extra?.Arguments,
                     token,
-                    audioProductId).ConfigureAwait(false);
+                    audioProductId,
+                    diagnostic).ConfigureAwait(false);
                 diagnostic?.Invoke(
                     $"thx installer exit error={result.Error ?? "-"} " +
                     $"reboot={result.RebootRequired} already={result.AlreadyInstalled}");
@@ -192,6 +194,22 @@ internal static class ThxComponentInstaller
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
+        }
+    }
+
+    internal static void KillTimedOutProcess(Process process, Action<string>? diagnostic)
+    {
+        try
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+                diagnostic?.Invoke("thx installer process tree killed after timeout");
+            }
+        }
+        catch (Exception exception)
+        {
+            diagnostic?.Invoke($"thx installer kill failed: {exception.Message}");
         }
     }
 
@@ -289,7 +307,8 @@ internal static class ThxComponentInstaller
         string? extraPath = null,
         string? extraArguments = null,
         CancellationToken cancellationToken = default,
-        ushort? audioProductId = null)
+        ushort? audioProductId = null,
+        Action<string>? diagnostic = null)
     {
         string? commandFile = null;
         Process? process = null;
@@ -361,13 +380,24 @@ internal static class ThxComponentInstaller
                 return new("ThxInstallerStartFailed");
             }
 
-            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-            return ClassifyExitCode(process.ExitCode);
+            try
+            {
+                await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+                return ClassifyExitCode(process.ExitCode);
+            }
+            catch (OperationCanceledException)
+            {
+                // A timed-out MSI keeps msiexec and pnputil alive. Leaving that
+                // tree behind holds the Windows Installer mutex and makes every
+                // later attempt fail with 1618.
+                KillTimedOutProcess(process, diagnostic);
+                throw;
+            }
         }
         finally
         {
-            // On timeout the elevated cmd.exe is still using the batch file.
-            // Leave it alone; deleting it would abort the remaining install steps.
+            // The timed-out tree is killed above; only delete a batch file that is
+            // no longer in use.
             if (commandFile is not null && (process is null || process.HasExited))
             {
                 try

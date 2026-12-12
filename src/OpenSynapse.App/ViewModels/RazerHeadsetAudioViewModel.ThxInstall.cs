@@ -29,7 +29,7 @@ public sealed partial class RazerHeadsetAudioViewModel
             }
             var percent = (int)Math.Round(update.Fraction * 100d);
             OperationStatusText = update.Installing
-                ? AppStrings.Text("RazerHeadsetThxDownloading")
+                ? AppStrings.Text("RazerHeadsetThxInstalling")
                 : $"{AppStrings.Text("RazerHeadsetThxDownloading")} {percent}%";
         });
         ThxProgress.Reset();

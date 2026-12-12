@@ -529,7 +529,8 @@ public sealed partial class RazerHidSpecialLightingService
 
     /// <summary>
     /// Synapse's AudioBillie and AudioMabel classes write with hid.write and read
-    /// the reply with hid.read. Keep that session open and drain its replies.
+    /// the reply with hid.read. Keep that session open and drain its replies,
+    /// except for 0574, which shares the collection with the audio page.
     /// </summary>
     private async Task SendKrakenV4Async(
         string devicePath,
@@ -537,10 +538,31 @@ public sealed partial class RazerHidSpecialLightingService
         bool sendHandshake,
         CancellationToken cancellationToken)
     {
+        var isBarracudaXChroma =
+            devicePath.Contains("pid_0574", StringComparison.OrdinalIgnoreCase);
+        RazerMxicHeadsetTransport transport;
+        RazerMxicHeadsetTransport? temporaryTransport = null;
         // Synapse keeps one HID handle open for the lighting session. 056B drops
         // host control when that handle closes, so a handle per click makes later
         // effects no-ops even though the firmware still ACKs them.
-        if (!_krakenV4Transports.TryGetValue(devicePath, out var transport))
+        if (isBarracudaXChroma)
+        {
+            // AudioMabelT3C shares this collection with the audio page. A
+            // persistent lighting handle stops the headset from answering the
+            // audio reader's per-read handle, so keep this one only for the write.
+            temporaryTransport = new RazerMxicHeadsetTransport(
+                devicePath,
+                RazerHidKrakenV4Protocol.ReportLength,
+                useControlStatusReport: false);
+            transport = temporaryTransport;
+            _diagnostic?.Invoke("kraken lighting session=temporary");
+        }
+        else if (_krakenV4Transports.TryGetValue(devicePath, out var existingTransport))
+        {
+            transport = existingTransport;
+            _diagnostic?.Invoke("kraken lighting session=reuse");
+        }
+        else
         {
             var created = new RazerMxicHeadsetTransport(
                 devicePath,
@@ -558,10 +580,6 @@ public sealed partial class RazerHidSpecialLightingService
                 _diagnostic?.Invoke("kraken lighting session=reuse");
             }
         }
-        else
-        {
-            _diagnostic?.Invoke("kraken lighting session=reuse");
-        }
 
         try
         {
@@ -569,8 +587,6 @@ public sealed partial class RazerHidSpecialLightingService
             // brightness or effect frames; waiting on those only stalls the write.
             // Its force-chroma reply is also intermittent, so silence there must
             // not abort the effect write the user actually asked for.
-            var isBarracudaXChroma =
-                devicePath.Contains("pid_0574", StringComparison.OrdinalIgnoreCase);
             var waitForEffectResponse = !isBarracudaXChroma;
             // 0574 has no connect frame, so its first report is force-chroma and
             // must still have its reply drained.
@@ -596,7 +612,7 @@ public sealed partial class RazerHidSpecialLightingService
                 await Task.Delay(TimeSpan.FromMilliseconds(10), cancellationToken).ConfigureAwait(false);
             }
 
-            if (sendHandshake)
+            if (sendHandshake && !isBarracudaXChroma)
             {
                 // The takeover animation drops the first effect; repeat the frame
                 // and effect pair on the same session so the first click sticks.
@@ -614,13 +630,21 @@ public sealed partial class RazerHidSpecialLightingService
         }
         catch
         {
-            if (_krakenV4Transports.TryRemove(devicePath, out var stale))
+            if (!isBarracudaXChroma && _krakenV4Transports.TryRemove(devicePath, out var stale))
             {
                 _diagnostic?.Invoke("kraken lighting session=reset");
                 await stale.DisposeAsync().ConfigureAwait(false);
             }
 
             throw;
+        }
+        finally
+        {
+            if (temporaryTransport is not null)
+            {
+                await temporaryTransport.DisposeAsync().ConfigureAwait(false);
+                _diagnostic?.Invoke("kraken lighting session=closed");
+            }
         }
     }
 
