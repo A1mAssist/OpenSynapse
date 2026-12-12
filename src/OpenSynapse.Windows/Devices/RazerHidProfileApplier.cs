@@ -230,6 +230,10 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         if ((profile.DpiStages is null || profile.DpiStages.SynchronizeActiveDpi) &&
             profile.DpiX is { } x && profile.DpiY is { } y)
         {
+            // Razer's taskRunner applies a profile DPI with setDpiLevel and does not verify
+            // it through the legacy current-DPI query. Newer middleware firmware rejects
+            // that query outright (Viper V4 Pro 00E5/00E6), and the stage table may lag a
+            // direct DPI write, so the write is reported as applied but unverified.
             await ApplySettingAsync(
                 results, "mouse.dpi", connection,
                 RazerHidBackendCapability.DpiRead,
@@ -237,7 +241,8 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                 async token => await _service.GetDpiAsync(connection, token, await DpiProfileAsync(token)),
                 async (value, token) => _ = await _service.SetDpiAsync(
                     connection, value.X, value.Y, token, await DpiProfileAsync(token)),
-                (X: x, Y: y), (left, right) => left == right, cancellationToken);
+                (X: x, Y: y), (left, right) => left == right, cancellationToken,
+                hasRead: false);
         }
 
         if (profile.DynamicSensitivity is { } dynamicSensitivity)
@@ -793,16 +798,30 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         try
         {
             await writeAsync(desired, cancellationToken);
-            if (!canRead || writeConfirms)
-            {
-                results.Add(new ProfileSettingApplyResult(
-                    key,
-                    writeConfirms
-                        ? ProfileSettingApplyStatus.Applied
-                        : ProfileSettingApplyStatus.AppliedUnverified));
-                return;
-            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            // A rejected or failed write is a real failure and must not be masked.
+            results.Add(Failed(key, exception));
+            return;
+        }
 
+        if (!canRead || writeConfirms)
+        {
+            results.Add(new ProfileSettingApplyResult(
+                key,
+                writeConfirms
+                    ? ProfileSettingApplyStatus.Applied
+                    : ProfileSettingApplyStatus.AppliedUnverified));
+            return;
+        }
+
+        try
+        {
             var applied = await readAsync(cancellationToken);
             results.Add(equals(applied, desired)
                 ? Applied(key)
@@ -811,6 +830,13 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
+        }
+        catch (Exception exception) when (exception is RazerCommandRejectedException or NotSupportedException)
+        {
+            // The write landed, but this firmware refuses the read-back query. Report the
+            // setting as written but unverified instead of failing the whole profile.
+            results.Add(new ProfileSettingApplyResult(
+                key, ProfileSettingApplyStatus.AppliedUnverified));
         }
         catch (Exception exception)
         {

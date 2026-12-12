@@ -109,8 +109,9 @@ public sealed partial class RazerHidDeviceViewModel
 
         // The table alone does not move the pointer on every model.
         var dpi = await _service.SetDpiAsync(Connection, x, y, token, profileId);
-        if (dpi is null && Has(RazerHidBackendCapability.DpiRead) ||
-            dpi is { } value && (value.X != x || value.Y != (Connection.Definition.SupportsIndependentDpi ? y : x)))
+        // null means the firmware refuses the legacy current-DPI read-back. The stage
+        // table above already confirmed the write, so an unreadable DPI is not a mismatch.
+        if (dpi is { } value && (value.X != x || value.Y != (Connection.Definition.SupportsIndependentDpi ? y : x)))
             throw new RazerReportMismatchException("Active DPI readback differs from the requested sensitivity.");
     }
 }

@@ -12,12 +12,18 @@ public sealed partial class RazerHidDeviceCatalog
         int[] pollingRates)
     {
         var allowedWrites = GetMiddlewareMouseWriteEvidence(productId);
+        // Razer's profile runner reads and verifies DPI through the stage table. Newer
+        // middleware firmware rejects the legacy current-DPI GET (07:85) that the older
+        // sibling declares, so do not inherit that read when a stage table is available.
+        var supportsDpiStages = sibling.SourceCapabilities.Contains("get_dpi_stages");
         var sourceCapabilities = sibling.SourceCapabilities.Where(capability =>
             !ExcludeLighting(capability) &&
+            !(supportsDpiStages && IsCurrentDpiReadCapability(capability)) &&
             (!IsWriteCapability(capability) || allowedWrites.Any(group => Matches(group, capability))))
             .ToFrozenSet(StringComparer.Ordinal);
         var transactions = sibling.Transactions.Where(item =>
                 !ExcludeLighting(item.Key) &&
+                !(supportsDpiStages && IsCurrentDpiReadBuilder(item.Key)) &&
                 (!IsWriteBuilder(item.Key) || allowedWrites.Any(group => Matches(group, item.Key))))
             .ToFrozenDictionary(StringComparer.Ordinal);
         var prefixes = sibling.BuilderArgumentPrefixes.Where(item => transactions.ContainsKey(item.Key))
@@ -49,6 +55,12 @@ public sealed partial class RazerHidDeviceCatalog
             (name.Contains("brightness", StringComparison.Ordinal) || name.Contains("effect", StringComparison.Ordinal) ||
              name.Contains("led", StringComparison.Ordinal) || name.Contains("matrix", StringComparison.Ordinal) ||
              name == "set_key_row");
+
+        static bool IsCurrentDpiReadCapability(string name) =>
+            name is "get_dpi_xy" or "get_dpi_xy_byte";
+
+        static bool IsCurrentDpiReadBuilder(string name) =>
+            name is "razer_chroma_misc_get_dpi_xy" or "razer_chroma_misc_get_dpi_xy_byte";
     }
 
     private static FrozenSet<string> GetMiddlewareMouseWriteEvidence(ushort productId) => (productId switch

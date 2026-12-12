@@ -71,7 +71,8 @@ public sealed partial class RazerHidDeviceService
         {
             return await GetPollingRateAsync(connection, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception exception) when (exception is RazerDeviceTimeoutException or InvalidDataException)
+        catch (Exception exception) when (exception is RazerDeviceTimeoutException or InvalidDataException or
+            RazerCommandRejectedException)
         {
             // The write already landed. A device that cannot answer the read-back must not
             // turn a completed write into a failure.
