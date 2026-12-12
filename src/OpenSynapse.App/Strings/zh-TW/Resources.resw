@@ -2252,6 +2252,7 @@
   <data name="TaskbarBatteryDisconnected" xml:space="preserve"><value>未連線</value></data>
   <data name="TaskbarBatteryCurrentPercent" xml:space="preserve"><value>{0}%</value></data>
   <data name="LightingHardwareControlTitle" xml:space="preserve"><value>關閉燈光硬體控制</value></data>
+  <data name="LightingHardwareControlDisabledStatus" xml:space="preserve"><value>燈光硬體控制已關閉</value></data>
   <data name="LightingHardwareControlDescription.Text" xml:space="preserve"><value>開啟後，OpenSynapse 停止燈效輸出和 Razer 燈光 HID 寫入；風扇、效能模式、DPI、按鍵映射和電量等功能維持可用。適合與雷雲或其他燈光軟體同時使用。變更後需要重新啟動。</value></data>
   <data name="LightingHardwareControlToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>關閉燈光硬體控制</value></data>
   <data name="LightingHardwareControlRestartTitle" xml:space="preserve"><value>關閉燈光硬體控制</value></data>
@@ -3266,12 +3267,13 @@
   <data name="RazerHeadsetThxServiceBroken" xml:space="preserve"><value>THX 服務登錄已損壞（VSSrv.exe 缺失）。點下方按鈕修復。</value></data>
   <data name="RazerHeadsetThxNativeMissing" xml:space="preserve"><value>THX 服務已就緒，但缺少控制元件。點下方按鈕安裝。</value></data>
   <data name="RazerHeadsetThxDownloading" xml:space="preserve"><value>正在下載並安裝 THX 元件…</value></data>
+  <data name="RazerHeadsetThxInstalling" xml:space="preserve"><value>正在安裝 THX 元件…（可能需要幾分鐘）</value></data>
   <data name="RazerHeadsetThxDownloadFailed" xml:space="preserve"><value>THX 元件下載、校驗或安裝失敗，請檢查網路連線並確認允許管理員權限後重試。</value></data>
   <data name="RazerHeadsetThxManifestUnavailable" xml:space="preserve"><value>無法取得 Razer THX 元件清單，請檢查網路連線或代理後重試。</value></data>
   <data name="RazerHeadsetThxInstallCancelled" xml:space="preserve"><value>已取消 THX 安裝：沒有授予管理員權限。需要安裝時請點按鈕並在 UAC 提示中選“是”。</value></data>
   <data name="RazerHeadsetThxInstallBusy" xml:space="preserve"><value>另一個安裝程式正在執行，THX 元件暫時無法安裝。等它結束後再試。</value></data>
   <data name="RazerHeadsetThxInstallerExited" xml:space="preserve"><value>THX 安裝程式異常結束（程式碼 {0}）。如果元件已存在，重啟 Windows 後再試；否則重新點“下載並安裝 THX 元件”重試。</value></data>
-  <data name="RazerHeadsetThxInstallTimeout" xml:space="preserve"><value>THX 元件安裝逾時。請檢查網路後重試；如果安裝程式仍在執行，請等它結束後再試。</value></data>
+  <data name="RazerHeadsetThxInstallTimeout" xml:space="preserve"><value>安裝程式沒有回應，已停止等待。請重新啟動後再試。</value></data>
   <data name="RazerHeadsetThxIncomplete" xml:space="preserve"><value>安裝程式已結束，但 THX 服務仍未就緒。請重啟後重試；仍然失敗就重新點“下載並安裝 THX 元件”。</value></data>
   <data name="RazerHeadsetThxRebootRequired" xml:space="preserve"><value>THX 元件已安裝，需要重啟電腦後生效。</value></data>
   <data name="RazerHeadsetThxInstallerLinkButton.Content" xml:space="preserve"><value>手動下載 THX 安裝包</value></data>

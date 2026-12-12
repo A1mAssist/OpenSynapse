@@ -3031,6 +3031,9 @@
   <data name="LightingHardwareControlTitle" xml:space="preserve">
     <value>Отключить аппаратное управление подсветкой</value>
   </data>
+  <data name="LightingHardwareControlDisabledStatus" xml:space="preserve">
+    <value>Управление подсветкой отключено</value>
+  </data>
   <data name="LightingHardwareControlDescription.Text" xml:space="preserve">
     <value>OpenSynapse прекратит вывод подсветки и запись в HID подсветки Razer. Вентиляторы, режимы производительности, DPI, назначение кнопок и функции аккумулятора останутся доступными. Используйте этот параметр, если подсветкой должна управлять Razer Synapse или другое приложение. Требуется перезапуск.</value>
   </data>
@@ -5327,6 +5330,9 @@
   <data name="RazerHeadsetThxDownloading" xml:space="preserve">
     <value>Загрузка и установка компонентов THX...</value>
   </data>
+  <data name="RazerHeadsetThxInstalling" xml:space="preserve">
+    <value>Установка компонентов THX… (может занять несколько минут)</value>
+  </data>
   <data name="RazerHeadsetThxDownloadFailed" xml:space="preserve">
     <value>Компоненты THX не удалось загрузить, проверить или установить. Разрешите права администратора и повторите попытку.</value>
   </data>
@@ -5343,7 +5349,7 @@
     <value>Программа установки THX неожиданно завершила работу (код {0}). Если компоненты уже присутствуют, перезагрузите Windows и повторите попытку; в противном случае снова нажмите кнопку «Загрузите и установите компоненты THX».</value>
   </data>
   <data name="RazerHeadsetThxInstallTimeout" xml:space="preserve">
-    <value>Время установки компонентов THX истекло. Проверьте сеть и повторите попытку; если установщик всё ещё работает, дождитесь его завершения.</value>
+    <value>Установщик не отвечает. Ожидание остановлено; перезапустите систему и повторите попытку.</value>
   </data>
   <data name="RazerHeadsetThxIncomplete" xml:space="preserve">
     <value>Установщик завершил работу, но служба THX все еще не готова. Перезапустите и повторите попытку; если это не поможет, снова нажмите кнопку «Загрузите и установите компоненты THX».</value>

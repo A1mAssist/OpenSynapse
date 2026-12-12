@@ -1870,6 +1870,7 @@
   <data name="TaskbarBatteryDisconnected" xml:space="preserve"><value>接続されていません</value></data>
   <data name="TaskbarBatteryCurrentPercent" xml:space="preserve"><value>{0}%</value></data>
   <data name="LightingHardwareControlTitle" xml:space="preserve"><value>ライティングのハードウェア制御を無効にする</value></data>
+  <data name="LightingHardwareControlDisabledStatus" xml:space="preserve"><value>ライティングのハードウェア制御はオフ</value></data>
   <data name="LightingHardwareControlDescription.Text" xml:space="preserve"><value>OpenSynapse はライティング出力と Razer ライティング HID への書き込みを停止します。ファン、パフォーマンスモード、DPI、ボタン割り当て、バッテリー機能は引き続き使用できます。Razer Synapse などのライティングアプリにライティングを任せる場合に使用します。変更には再起動が必要です。</value></data>
   <data name="LightingHardwareControlToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>ライティングのハードウェア制御を無効にする</value></data>
   <data name="LightingHardwareControlRestartTitle" xml:space="preserve"><value>ライティングのハードウェア制御を無効にする</value></data>
@@ -2830,12 +2831,13 @@
   <data name="RazerHeadsetThxServiceBroken" xml:space="preserve"><value>THX サービスの登録が破損しています（VSSrv.exe が見つかりません）。下のボタンから修復してください。</value></data>
   <data name="RazerHeadsetThxNativeMissing" xml:space="preserve"><value>THX サービスは準備できていますが、コントロール コンポーネントがありません。下のボタンからインストールしてください。</value></data>
   <data name="RazerHeadsetThxDownloading" xml:space="preserve"><value>THX コンポーネントをダウンロードしてインストールしています...</value></data>
+  <data name="RazerHeadsetThxInstalling" xml:space="preserve"><value>THX コンポーネントをインストールしています…（数分かかる場合があります）</value></data>
   <data name="RazerHeadsetThxDownloadFailed" xml:space="preserve"><value>THX コンポーネントをダウンロード、検証、またはインストールできませんでした。ネットワーク接続を確認し、管理者権限を許可して再試行してください。</value></data>
   <data name="RazerHeadsetThxManifestUnavailable" xml:space="preserve"><value>Razer THX コンポーネントの一覧を取得できませんでした。ネットワークまたはプロキシを確認して再試行してください。</value></data>
   <data name="RazerHeadsetThxInstallCancelled" xml:space="preserve"><value>管理者権限が付与されなかったため、THX のインストールはキャンセルされました。UAC プロンプトで「はい」を選択して再試行してください。</value></data>
   <data name="RazerHeadsetThxInstallBusy" xml:space="preserve"><value>別のインストーラーが実行中のため、現在 THX コンポーネントをインストールできません。完了を待って再試行してください。</value></data>
   <data name="RazerHeadsetThxInstallerExited" xml:space="preserve"><value>THX インストーラーが予期せず終了しました（コード {0}）。コンポーネントが既に存在する場合は Windows を再起動して再試行してください。存在しない場合は、「THX コンポーネントをダウンロードしてインストール」をもう一度クリックしてください。</value></data>
-  <data name="RazerHeadsetThxInstallTimeout" xml:space="preserve"><value>THX コンポーネントのインストールがタイムアウトしました。ネットワークを確認して再試行してください。インストーラーがまだ実行中の場合は、終了を待ってから再試行してください。</value></data>
+  <data name="RazerHeadsetThxInstallTimeout" xml:space="preserve"><value>インストーラーが応答していません。待機を停止しました。再起動してから再試行してください。</value></data>
   <data name="RazerHeadsetThxIncomplete" xml:space="preserve"><value>インストーラーは完了しましたが、THX サービスはまだ準備できていません。再起動して再試行してください。それでも失敗する場合は、「THX コンポーネントをダウンロードしてインストール」をもう一度クリックしてください。</value></data>
   <data name="RazerHeadsetThxRebootRequired" xml:space="preserve"><value>THX コンポーネントがインストールされました。完了するには Windows を再起動してください。</value></data>
   <data name="RazerHeadsetThxInstallerLinkButton.Content" xml:space="preserve"><value>THX インストーラーをダウンロード</value></data>
