@@ -371,19 +371,25 @@ End If
         $view.GetType().InvokeMember('Close', 'InvokeMethod', $null, $view, $null)
     }
 
+    # A fresh install has no OpenSynapse process to close. Running the VBScript
+    # there only adds a dependency on the script engine and WMI; on machines where
+    # that is unavailable the MSI fails with 1723 before InstallValidate.
     $insertCloseSequence = "INSERT INTO ``InstallExecuteSequence`` (``Action``, ``Condition``, ``Sequence``) " +
-        "VALUES ('CloseOpenSynapseApp', '', 1399)"
+        "VALUES ('CloseOpenSynapseApp', 'Installed OR WIX_UPGRADE_DETECTED', 1399)"
     $view = Open-View $insertCloseSequence
     $view.GetType().InvokeMember('Close', 'InvokeMethod', $null, $view, $null)
 
-    $view = Open-View 'SELECT `Sequence` FROM `InstallExecuteSequence` WHERE `Action` = ''CloseOpenSynapseApp'''
+    $view = Open-View 'SELECT `Sequence`, `Condition` FROM `InstallExecuteSequence` WHERE `Action` = ''CloseOpenSynapseApp'''
     $closeRecord = $view.GetType().InvokeMember('Fetch', 'InvokeMethod', $null, $view, $null)
     $closeSequence = if ($null -eq $closeRecord) { 0 } else {
         [int]$closeRecord.GetType().InvokeMember('IntegerData', 'GetProperty', $null, $closeRecord, @(1))
     }
+    $closeCondition = if ($null -eq $closeRecord) { '' } else {
+        $closeRecord.GetType().InvokeMember('StringData', 'GetProperty', $null, $closeRecord, @(2))
+    }
     $view.GetType().InvokeMember('Close', 'InvokeMethod', $null, $view, $null)
-    if ($closeSequence -ne 1399) {
-        throw 'The close-application custom action was not scheduled.'
+    if ($closeSequence -ne 1399 -or $closeCondition -ne 'Installed OR WIX_UPGRADE_DETECTED') {
+        throw "The close-application custom action is scheduled at $closeSequence with condition '$closeCondition'."
     }
 
     # Type 38 carries the script in Target; type 6 would need a Binary stream in
@@ -411,7 +417,7 @@ End If
     }
 
     Write-Output ("Patched {0}: {1}" -f $resolved, ($values -join ' | '))
-    Write-Output 'Scheduled CloseOpenSynapseApp (type 38) at 1399, before InstallValidate/RemoveExistingProducts.'
+    Write-Output 'Scheduled CloseOpenSynapseApp (type 38) at 1399 for upgrades/repairs; fresh installs skip it.'
     $database.GetType().InvokeMember('Commit', 'InvokeMethod', $null, $database, $null)
 }
 finally {
