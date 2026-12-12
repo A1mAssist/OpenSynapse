@@ -28,7 +28,10 @@ public sealed partial class RazerHidDeviceService
         // The active profile is firmware state: keys, Synapse or another host can
         // change it between calls, so every read/write resolves it again.
         var profileId = RazerHidMappingProtocol.ProfileId;
-        if (connection.Capabilities.Contains(RazerHidBackendCapability.OnboardProfileRead) &&
+        // A single onboard profile is always id 1. Reading it only risks a
+        // rejection such as the Naga V2 HyperSpeed's 05:84 response.
+        if (!SingleOnboardProfileProducts.Contains(connection.Definition.ProductId) &&
+            connection.Capabilities.Contains(RazerHidBackendCapability.OnboardProfileRead) &&
             (!allowFallback || !_mappingProfileReadUnavailable.ContainsKey(connection.InstanceId)))
         {
             try

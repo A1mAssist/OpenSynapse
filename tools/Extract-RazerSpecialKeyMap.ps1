@@ -107,6 +107,13 @@ foreach ($definition in $definitions | Where-Object { $_.category -eq 'mouse' -a
             $keys[$keyId] = [ordered]@{ code = $code; label = $mapping.Label }
         }
     }
+    if ($definition.productId -eq '00B4') {
+        # Naga V2 HyperSpeed's tilt is a private-key report (fwID 52/53),
+        # not a standard WM_MOUSEHWHEEL once the firmware is in driver mode.
+        # RepeatScrollLeft/Right are the same input's turbo ids (104/105).
+        $keys['34'] = [ordered]@{ code = 52; label = 'ScrollLeft'; aliases = @(104) }
+        $keys['35'] = [ordered]@{ code = 53; label = 'ScrollRight'; aliases = @(105) }
+    }
 
     if ($keys.Count -eq 0) { continue }
 
@@ -156,6 +163,8 @@ Assert-Key '00C1' '60' 82
 Assert-Key '00BF' '60' 82
 Assert-Key '00AB' '60' 82
 Assert-Key '00AB' '6A' 84
+Assert-Key '00B4' '34' 52
+Assert-Key '00B4' '35' 53
 foreach ($basiliskPid in @('0099', '00CB', '00AA', '00AB', '00AC', '00CC', '00CD', '00CE', '00D6', '00D7', '00D8')) {
     Assert-Key $basiliskPid '60' 82
     Assert-Key $basiliskPid '52' 82

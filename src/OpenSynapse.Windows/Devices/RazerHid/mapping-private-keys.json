@@ -1112,6 +1112,20 @@
       "60": {
         "code": 82,
         "label": "CycleUpSensitivityStages"
+      },
+      "34": {
+        "code": 52,
+        "label": "ScrollLeft",
+        "aliases": [
+          104
+        ]
+      },
+      "35": {
+        "code": 53,
+        "label": "ScrollRight",
+        "aliases": [
+          105
+        ]
       }
     }
   },
@@ -1130,6 +1144,20 @@
       "60": {
         "code": 82,
         "label": "CycleUpSensitivityStages"
+      },
+      "34": {
+        "code": 52,
+        "label": "ScrollLeft",
+        "aliases": [
+          104
+        ]
+      },
+      "35": {
+        "code": 53,
+        "label": "ScrollRight",
+        "aliases": [
+          105
+        ]
       }
     }
   },

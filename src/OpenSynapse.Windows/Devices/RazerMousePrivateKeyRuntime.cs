@@ -17,6 +17,7 @@ internal sealed class RazerMousePrivateKeyRuntime
     // Razer's own protocol-25 bundle sends for them.
     private const byte TransactionId = 0x1F;
     private const byte DpiStorage = 0x01;
+    private const byte RzDevice30DpiStageDataSize = 0x50;
     private const byte DriverDeviceMode = 0x03;
     private const byte NormalDeviceMode = 0x00;
     private const byte DefaultModeTransaction = 0x00;
@@ -559,16 +560,8 @@ internal sealed class RazerMousePrivateKeyRuntime
             return false;
         }
 
-        var request = table.ToArray();
-        request[1] = nextStage;
-        var sent = await ExchangeAsync(
-            productId,
-            (byte)request.Length,
-            0x04,
-            0x06,
-            request,
-            cancellationToken).ConfigureAwait(false);
-        if (sent is null)
+        table[1] = nextStage;
+        if (!await WriteStagesAsync(productId, table, cancellationToken).ConfigureAwait(false))
         {
             return false;
         }
@@ -614,6 +607,71 @@ internal sealed class RazerMousePrivateKeyRuntime
 
         var step = keyCode == DpiStageDownKey ? -1 : 1;
         return table[3 + ((((index + step) % count) + count) % count) * 7];
+    }
+
+    private static bool UsesRzDevice30DpiStages(ushort productId) =>
+        productId is 0x00E5 or 0x00E6;
+
+    /// <summary>
+    /// The Viper V4 Pro belongs to the rzDevice30 class-0B DPI family. Its
+    /// response starts with [activeStage, count] and uses one-based stage ids;
+    /// the write records are zero-based, matching the vendor task runner.
+    /// </summary>
+    internal static byte[]? ParseRzDevice30DpiStages(
+        ReadOnlySpan<byte> response,
+        byte storage = DpiStorage)
+    {
+        if (response.Length < RazerFeatureReport.ArgumentsOffset + 2)
+        {
+            return null;
+        }
+
+        var arguments = response[RazerFeatureReport.ArgumentsOffset..];
+        var count = arguments[1];
+        var used = 2 + (count * 7);
+        if (count is < 1 or > 5 || arguments.Length < used)
+        {
+            return null;
+        }
+
+        var table = new byte[used + 1];
+        table[0] = storage;
+        arguments[..used].CopyTo(table.AsSpan(1));
+        return table;
+    }
+
+    internal static byte[]? BuildRzDevice30DpiStageWrite(byte[] table)
+    {
+        if (table.Length < 10)
+        {
+            return null;
+        }
+
+        var count = table[2];
+        var used = 3 + (count * 7);
+        if (count is < 1 or > 5 || table.Length < used)
+        {
+            return null;
+        }
+
+        var request = new byte[used - 1];
+        request[0] = table[1];
+        request[1] = count;
+        for (var stage = 0; stage < count; stage++)
+        {
+            var source = 3 + (stage * 7);
+            var destination = 2 + (stage * 7);
+            var number = table[source];
+            if (number == 0)
+            {
+                return null;
+            }
+
+            request[destination] = (byte)(number - 1);
+            table.AsSpan(source + 1, 6).CopyTo(request.AsSpan(destination + 1, 6));
+        }
+
+        return request;
     }
 
     private async Task<byte?> ReadModeAsync(ushort productId, CancellationToken cancellationToken)
@@ -810,6 +868,18 @@ internal sealed class RazerMousePrivateKeyRuntime
 
     private async Task<byte[]?> ReadStagesAsync(ushort productId, CancellationToken cancellationToken)
     {
+        if (UsesRzDevice30DpiStages(productId))
+        {
+            var classDpiResponse = await ExchangeAsync(
+                productId,
+                RzDevice30DpiStageDataSize,
+                0x0B,
+                0x84,
+                new byte[] { DpiStorage },
+                cancellationToken).ConfigureAwait(false);
+            return classDpiResponse is null ? null : ParseRzDevice30DpiStages(classDpiResponse);
+        }
+
         var response = await ExchangeAsync(
             productId,
             0x50,
@@ -832,6 +902,37 @@ internal sealed class RazerMousePrivateKeyRuntime
         var table = new byte[length];
         Array.Copy(response, RazerFeatureReport.ArgumentsOffset, table, 0, length);
         return table;
+    }
+
+    private async Task<bool> WriteStagesAsync(
+        ushort productId,
+        byte[] table,
+        CancellationToken cancellationToken)
+    {
+        if (UsesRzDevice30DpiStages(productId))
+        {
+            var request = BuildRzDevice30DpiStageWrite(table);
+            if (request is null)
+            {
+                return false;
+            }
+
+            return await ExchangeAsync(
+                productId,
+                checked((byte)request.Length),
+                0x0B,
+                0x04,
+                request,
+                cancellationToken).ConfigureAwait(false) is not null;
+        }
+
+        return await ExchangeAsync(
+            productId,
+            checked((byte)table.Length),
+            0x04,
+            0x06,
+            table,
+            cancellationToken).ConfigureAwait(false) is not null;
     }
 
     private async Task<byte[]?> ExchangeAsync(

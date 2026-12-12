@@ -53,7 +53,10 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
         !_recovery.Completion.IsCompleted && !_runtime.Completion.IsCompleted && _privateInputCompletion?.IsCompleted != true;
     // 00B5 shares configuration identity with 00B4, but not its USB filter channel.
     internal static bool IsEnabled(ushort productId) =>
-        productId != 0x00B5 &&
+        // The Viper V4 Pro's only private mouse key is the DPI/power button.
+        // Driver mode suppresses the firmware long-press power-off path, and the
+        // official bundle exposes no host command that can reproduce it.
+        productId is not (0x00B5 or 0x00E5 or 0x00E6) &&
         RazerHidDeviceCatalog.BuiltIn.Find(0x1532, RazerProductAliases.Canonical(productId))?.Category == DeviceCategory.Mouse &&
         (RazerNagaSideButtonResolver.SupportsDeviceScopedKeyboardInput(productId) ||
          RazerSpecialKeyMap.TryGetEmbeddedSource(productId, out _));
@@ -122,6 +125,10 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
         if (input.RazerKeyCode is < 0 or > byte.MaxValue ||
             !RazerSpecialKeyMap.TryResolveButtonId(ProductId, (byte)input.RazerKeyCode, out var button) ||
             !_assignments.Keys.Any(key => key.Button == button)) return false;
+        if (button is 0x34 or 0x35)
+            _log?.Invoke(
+                $"horizontal wheel received: source=private-key, key={input.RazerKeyCode}, " +
+                $"direction={(button == 0x34 ? "left" : "right")}, down={isDown}");
         try { _runtime.ProcessButtonAsync(button, isDown).GetAwaiter().GetResult(); }
         catch
         {
@@ -181,7 +188,7 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
                 {
                     if (session?.TryDispatchHorizontal(input.Code, "filter") == true) return;
                 }
-                Dispatch(runtime, input);
+                Dispatch(runtime, input, log);
             }, mouseHooks: MouseHooks);
             if (recovery.Completion.IsCompleted) throw new IOException("Mouse recovery host stopped before input hooks were enabled.");
             await host.StartAsync(cancellationToken).ConfigureAwait(false);
@@ -227,17 +234,25 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
         BladeMappingInputKind.MouseWheel when input.Extended => input.Code > 0 ? (byte)0x35 : (byte)0x34,
         BladeMappingInputKind.MouseWheel when input.Code > 0 => 0x09,
         BladeMappingInputKind.MouseWheel when input.Code < 0 => 0x0A,
+        BladeMappingInputKind.RazerKey => ResolveRazerKeyButton(productId, input.Code),
         _ => 0,
     };
+
+    // The filter driver forwards report 4 key bytes as RazerKey frames. The
+    // mapping page ids are derived from the same private-key table.
+    private static byte ResolveRazerKeyButton(ushort productId, int code) =>
+        code is >= 0 and <= byte.MaxValue &&
+        RazerSpecialKeyMap.TryResolveButtonId(productId, (byte)code, out var button)
+            ? button
+            : (byte)0;
 
     /// <summary>
     /// The Naga's tilt is a horizontal wheel in the official bundle
     /// (ButtonFlags 0x0800, data +/-120). Some filter-driver revisions stop
-    /// reporting it once driver mode owns the device, so a low-level wheel hook
-    /// is kept as a fallback. Both paths deduplicate the same physical notch.
-    /// 00B4's private-key table has no 0x34/0x35 codes; report 5 is the
-    /// hardware-event stream (calibration/wireless notifications), so there is
-    /// no private-input path here.
+    /// reporting it once driver mode owns the device; there the firmware sends
+    /// the same inputs as private keys 52/53, which mapping-private-keys.json
+    /// resolves to buttons 0x34/0x35. A low-level wheel hook stays as a
+    /// fallback, and repeated notches from one source are deduplicated.
     /// </summary>
     internal bool TryDispatchHorizontal(int delta, string source)
     {
@@ -294,10 +309,22 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
         }
     }
 
-    private static void Dispatch(RazerKeypadMappingRuntime runtime, BladeMappingInputEvent input)
+    private static void Dispatch(
+        RazerKeypadMappingRuntime runtime,
+        BladeMappingInputEvent input,
+        Action<string>? log)
     {
         var button = ResolveInputButton(runtime.ProductId, input);
-        if (button == 0) return;
+        if (button == 0)
+        {
+            if (input.Kind == BladeMappingInputKind.RazerKey && input.Code != 0)
+                log?.Invoke($"unmapped razer key: source=filter, code={input.Code}, down={input.IsDown}");
+            return;
+        }
+        if (input.Kind == BladeMappingInputKind.RazerKey && button is 0x34 or 0x35)
+            log?.Invoke(
+                $"horizontal wheel received: source=filter, key={input.Code}, " +
+                $"direction={(button == 0x34 ? "left" : "right")}, down={input.IsDown}");
         var count = input.Kind == BladeMappingInputKind.MouseWheel ? Math.Max(1, Math.Abs((long)input.Code) / 120) : 1;
         for (long tick = 0; tick < count; tick++)
             runtime.ProcessButtonAsync(button, input.IsDown).GetAwaiter().GetResult();

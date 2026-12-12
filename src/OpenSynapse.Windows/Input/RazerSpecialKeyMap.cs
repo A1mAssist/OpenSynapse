@@ -30,13 +30,31 @@ internal static class RazerSpecialKeyMap
     // Bundle anchors carry the private-key code (32 = DPI+) while the profile
     // reports the mapping button id (0x0B). The JSON proves the pair.
     private static readonly FrozenDictionary<ushort, IReadOnlyDictionary<byte, byte>> ButtonIdsByCode =
-        Maps.ToFrozenDictionary(
-            item => item.Key,
-            item => (IReadOnlyDictionary<byte, byte>)item.Value
-                .GroupBy(pair => pair.Value)
-                .ToFrozenDictionary(group => group.Key, group => group
-                    .OrderBy(pair => pair.Key is >= 1 and <= 5 ? 1 : 0)
-                    .ThenBy(pair => pair.Key == pair.Value ? 1 : 0).ThenBy(pair => pair.Key).First().Key));
+        Entries.ToFrozenDictionary(
+            pair => pair.Key,
+            pair => (IReadOnlyDictionary<byte, byte>)BuildButtonIds(pair.Value));
+
+    private static Dictionary<byte, byte> BuildButtonIds(Entry entry)
+    {
+        var pairs = new List<(byte Button, byte Code)>();
+        foreach (var (key, value) in entry.Keys)
+        {
+            var button = Convert.ToByte(key, 16);
+            if (value.Code is >= 0 and <= byte.MaxValue)
+                pairs.Add((button, (byte)value.Code));
+            foreach (var alias in value.Aliases ?? [])
+                if (alias is >= 0 and <= byte.MaxValue)
+                    pairs.Add((button, (byte)alias));
+        }
+
+        return pairs
+            .GroupBy(pair => pair.Code)
+            .ToDictionary(group => group.Key, group => group
+                .OrderBy(pair => pair.Button is >= 1 and <= 5 ? 1 : 0)
+                .ThenBy(pair => pair.Button == pair.Code ? 1 : 0)
+                .ThenBy(pair => pair.Button)
+                .First().Button);
+    }
 
     internal static bool TryResolve(ushort productId, byte mappingButtonId, out byte razerKeyCode)
     {
@@ -93,5 +111,5 @@ internal static class RazerSpecialKeyMap
     }
 
     private sealed record Entry(string? Source, Dictionary<string, KeyEntry> Keys, string? CatalogPid);
-    private sealed record KeyEntry(int Code, string? Label);
+    private sealed record KeyEntry(int Code, string? Label, int[]? Aliases = null);
 }

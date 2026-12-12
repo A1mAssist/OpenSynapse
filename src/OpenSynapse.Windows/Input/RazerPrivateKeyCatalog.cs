@@ -119,6 +119,8 @@ internal static class RazerPrivateKeyCatalog
         "Razer Hypershift" => "HyperShift",
         "MultiFunctionTrigger" => "Multi-function Trigger",
         "BossKey" => "Boss Key",
+        "ScrollLeft" => "Scroll left",
+        "ScrollRight" => "Scroll right",
         "LEFT_BUTTON_01" => "Side Key 1",
         "LEFT_BUTTON_02" => "Side Key 2",
         "LEFT_BUTTON_03" => "Side Key 3",

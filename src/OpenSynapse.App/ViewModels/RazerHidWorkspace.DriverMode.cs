@@ -29,6 +29,9 @@ public sealed partial class RazerHidWorkspace
 
     private static bool RequiresMouseHostMapping(MacroInput input, RazerHidDeviceConnection connection) =>
         IsHostMappableMouse(connection) &&
+        // Not every host-mappable mouse may enter driver mode: the Viper V4 Pro
+        // must keep the firmware's DPI/long-press power handling.
+        RazerMouseHostMappingSession.IsEnabled(connection.Definition.ProductId) &&
         (input.Kind == MacroInputKind.NagaSideButton
             ? RazerNagaSideButtonResolver.SupportsDeviceScopedKeyboardInput(connection.Definition.ProductId) &&
               RazerNagaSideButtons.MatchesDevice(input.DeviceId, input.InstanceId,
