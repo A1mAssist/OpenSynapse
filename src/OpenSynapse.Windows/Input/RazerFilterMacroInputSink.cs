@@ -241,6 +241,15 @@ public sealed class RazerFilterMacroInputSink : IMacroInputSink, IAsyncDisposabl
         MacroInput input,
         CancellationToken cancellationToken)
     {
+        // The mouse endpoint acknowledges a horizontal MOUSE_INPUT_DATA frame but
+        // never delivers it to the desktop; Synapse's filter only forwards tilt in
+        // driver mode. Horizontal scroll therefore goes through SendInput, whose
+        // injection tag keeps the low-level mapping hook from re-consuming it.
+        if (input.WheelHorizontal)
+        {
+            return false;
+        }
+
         // Non-multiple deltas must reach the fallback unchanged; splitting them
         // would round ±60 up to ±120 and truncate ±180.
         if (input.WheelDelta == 0 ||

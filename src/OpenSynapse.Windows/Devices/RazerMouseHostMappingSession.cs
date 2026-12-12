@@ -10,8 +10,12 @@ namespace OpenSynapse.Windows.Devices;
 /// <summary>Device-scoped mouse mappings installed before entering driver mode.</summary>
 internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
 {
-    private static readonly uint[] MouseHooks =
-        [0x0003, 0x000C, 0x0030, 0x00C0, 0x0300, 0x00780400, 0xFF880400, 0x00780800, 0xFF880800];
+    // Horizontal tilt stays unhooked. The filter driver consumes 0x0800 while the
+    // device is not in driver mode and never forwards it, so hooking it here turns
+    // the tilt into a dead input. The low-level wheel fallback owns the tilt
+    // instead, and SubmitInput's horizontal frame is dropped by the same endpoint.
+    internal static readonly uint[] MouseHooks =
+        [0x0003, 0x000C, 0x0030, 0x00C0, 0x0300, 0x00780400, 0xFF880400];
     private readonly RazerFilterInputHost _host;
     private readonly RazerKeypadMappingRuntime _runtime;
     private readonly RazerFilterMacroInputSink _sink;
