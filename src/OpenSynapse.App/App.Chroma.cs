@@ -30,6 +30,43 @@ public partial class App
             ? "127.0.0.1:54235 · Ready"
             : "Disabled";
 
+    /// <summary>
+    /// The broker lives under the Windows service so it survives a UI restart.
+    /// When lighting hardware control is turned off, the broker left by the
+    /// previous session must be stopped too, or it keeps writing the very
+    /// channels this setting was meant to release.
+    /// </summary>
+    internal async Task StopChromaBrokerForDisabledLightingAsync()
+    {
+        if (!LightingHardwareControlPolicy.IsDisabled)
+        {
+            return;
+        }
+
+        try
+        {
+            if (await OpenSynapseServiceClient.TryStopChromaBrokerAsync().ConfigureAwait(false))
+            {
+                _diagnosticLog.TryWrite(
+                    "chroma-broker",
+                    "stopped because lighting hardware control is disabled.");
+            }
+            else
+            {
+                _diagnosticLog.TryWrite(
+                    "chroma-broker",
+                    "stop failed while lighting hardware control is disabled.");
+            }
+        }
+        catch (Exception exception) when (
+            exception is IOException or InvalidOperationException or TimeoutException)
+        {
+            _diagnosticLog.TryWrite(
+                "chroma-broker",
+                $"stop failed while lighting hardware control is disabled: {exception.Message}");
+        }
+    }
+
     internal async Task SetChromaRestEnabledAsync(bool enabled)
     {
         _behaviorSettings.ExperimentalChromaRestEnabled = enabled;

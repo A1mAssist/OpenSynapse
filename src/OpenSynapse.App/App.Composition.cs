@@ -81,6 +81,15 @@ public partial class App
         // created so this process never opens a lighting HID channel when disabled.
         LightingHardwareControlPolicy.SetDisabled(
             _behaviorSettings.LightingHardwareControlDisabled);
+        _diagnosticLog.TryWrite(
+            "lighting-hardware",
+            LightingHardwareControlPolicy.IsDisabled
+                ? "disabled; OpenSynapse will not open lighting HID channels."
+                : "enabled.");
+        if (LightingHardwareControlPolicy.IsDisabled)
+        {
+            _ = StopChromaBrokerForDisabledLightingAsync();
+        }
         _startupArguments = Environment.GetCommandLineArgs().Skip(1).ToArray();
         var liteMode = _behaviorSettings.LiteModeEnabled;
         LogLiteModeState(liteMode);
