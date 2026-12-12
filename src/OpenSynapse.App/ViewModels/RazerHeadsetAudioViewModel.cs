@@ -588,7 +588,10 @@ public sealed partial class RazerHeadsetAudioViewModel : INotifyPropertyChanged,
         if (state.Haptics is { } haptics)
         {
             HapticsEnabled = haptics.Enabled;
-            HapticsStrength = haptics.Strength;
+            // Avnera reports the raw 0..65535 gain; the UI shows percent like Synapse.
+            HapticsStrength = IsAvnera65
+                ? haptics.Strength * 100d / ushort.MaxValue
+                : haptics.Strength;
             _hasHaptics = IsAvnera65 || IsNxp;
             OnPropertyChanged(nameof(HapticsVisibility));
         }

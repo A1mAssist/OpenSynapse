@@ -161,7 +161,8 @@ public sealed partial class RazerHeadsetAudioViewModel
         HeadsetAudioSetting.EqPreset => !IsKrakenBase &&
             (!IsGip || RazerGipHeadsetProtocol.SupportsEqPreset(_connection.ProductId)) && EqPresetVisibility == Visibility.Visible,
         HeadsetAudioSetting.EqBands => !IsNommoV2Audio && EqBands.Count is 5 or 8 or 10 && EqBandsVisibility == Visibility.Visible,
-        HeadsetAudioSetting.MicEqBands => (IsValkyrie || IsGip) && MicEqBands.Count is 5 or 10 && MicEqBandsVisibility == Visibility.Visible,
+        HeadsetAudioSetting.MicEqBands => (IsValkyrie || IsGip || _thxState is not null) &&
+            MicEqBands.Count is 5 or 10 && MicEqBandsVisibility == Visibility.Visible,
         HeadsetAudioSetting.GipMicPreset => GipMicPresetVisibility == Visibility.Visible,
         HeadsetAudioSetting.Bass => (IsFeature91 || IsProtocol25 || IsJolie) && BassVisibility == Visibility.Visible,
         HeadsetAudioSetting.Microphone => !IsJolie && !IsGip && !IsNxp && MicCardVisibility == Visibility.Visible,

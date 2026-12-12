@@ -47,6 +47,7 @@ internal sealed class ThxHeadsetHelperSession
                 "setEqualizer" => SetEqualizer(profile, request.Enabled),
                 "selectPreset" => SelectPreset(profile, request.ContainerId, request),
                 "setGains" => SetGains(profile, request.ContainerId, request),
+                "setCaptureGains" => SetCaptureGains(profile, request.ContainerId, request),
                 "setEnhancement" => SetEnhancement(profile, request.ContainerId, request),
                 _ => false,
             };
@@ -195,6 +196,30 @@ internal sealed class ThxHeadsetHelperSession
             throw new ArgumentException("The THX equalizer gains are invalid.");
         }
         return _v3!.SetEqGains(containerId, JsonSerializer.Serialize(gains));
+    }
+
+    private bool SetCaptureGains(ThxHeadsetProfile profile, string? containerId, ThxAudioHelperRequest request)
+    {
+        if (request.GainsDb is not { } gains)
+        {
+            throw new ArgumentException("The THX microphone equalizer gains are missing.");
+        }
+        if (profile.NativeVersion != ThxNativeVersion.V3)
+        {
+            throw new ArgumentException("The THX microphone equalizer is available only on V3.");
+        }
+        var v3 = _v3 ?? throw new InvalidOperationException("The THX V3 client is not initialized.");
+        if (gains.Length != 10 || !ValidGains(gains) || !v3.HasCaptureEq)
+        {
+            throw new ArgumentException("The THX microphone equalizer gains are invalid.");
+        }
+        // Synapse has no separate switch for the headset microphone EQ; a curve
+        // that was left disabled by another tool must not swallow the write.
+        if (!v3.GetCaptureEqEnabled(containerId!))
+        {
+            v3.SetCaptureEqEnabled(containerId!, true);
+        }
+        return v3.SetCaptureEqGains(containerId!, JsonSerializer.Serialize(gains));
     }
 
     private bool SetV4Gains(IReadOnlyList<double> gains)
@@ -458,7 +483,24 @@ internal sealed class ThxHeadsetHelperSession
                 () => v3.GetCaptureNoiseReductionLevel(containerId)),
             CaptureVoiceGate: TryReadVoiceGateEnhancement(
                 () => v3.GetCaptureVoiceGate(containerId),
-                () => v3.GetCaptureVoiceGateLevel(containerId)));
+                () => v3.GetCaptureVoiceGateLevel(containerId)),
+            CaptureEqualizerBands: TryReadCaptureEqBands(v3, containerId),
+            CaptureEqualizerEnabled: v3.HasCaptureEq ? v3.GetCaptureEqEnabled(containerId) : null);
+    }
+
+    private static IReadOnlyList<ThxAudioBand>? TryReadCaptureEqBands(
+        ThxV3NativeClient v3,
+        string containerId)
+    {
+        if (!v3.HasCaptureEq)
+        {
+            return null;
+        }
+
+        var gains = TryRead(() => v3.GetCaptureEqGains(containerId) is { } json
+            ? ThxVendorJson.ParseGains(json)
+            : null);
+        return gains is { Count: 10 } ? ToBands(gains) : null;
     }
 
     /// <summary>null means this device or component cannot report the enhancement.</summary>

@@ -74,6 +74,12 @@ public sealed class WindowsThxHeadsetController : IThxAudioController, IAsyncDis
         CancellationToken cancellationToken = default) =>
         SendAsync("setGains", endpoint, cancellationToken, gainsDb: gainsDb.ToArray());
 
+    public Task<ThxAudioStatus> SetCaptureGainsAsync(
+        ThxAudioEndpoint endpoint,
+        IReadOnlyList<double> gainsDb,
+        CancellationToken cancellationToken = default) =>
+        SendAsync("setCaptureGains", endpoint, cancellationToken, gainsDb: gainsDb.ToArray());
+
     public Task<ThxAudioStatus> SetEnhancementAsync(
         ThxAudioEndpoint endpoint,
         ThxAudioEnhancementKind kind,

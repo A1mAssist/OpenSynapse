@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Microsoft.UI.Xaml;
+using OpenSynapse.Core.Audio;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Windows.Devices;
@@ -19,7 +20,8 @@ public sealed partial class RazerHeadsetAudioViewModel
     [ProfileSetting("headset.mic.eq-bands", DeviceCategory.Headset, powerScoped: true)]
     public async Task ApplyMicEqBandsAsync(CancellationToken cancellationToken = default)
     {
-        if ((!IsValkyrie && !IsGip) || MicEqBands.Count != (IsGip ? RazerGipHeadsetProtocol.EqBandCount(_connection.ProductId) : 10))
+        if ((!IsValkyrie && !IsGip && _thxState is null) ||
+            MicEqBands.Count != (IsGip ? RazerGipHeadsetProtocol.EqBandCount(_connection.ProductId) : 10))
         {
             return;
         }
@@ -79,6 +81,39 @@ public sealed partial class RazerHeadsetAudioViewModel
         if (IsGip && state.GipMicPreset is { } preset) SelectGipMicPreset(preset);
     }
 
+    private void ApplyThxMicEqBands(IReadOnlyList<ThxAudioBand> bands)
+    {
+        if (MicEqBands.Count == bands.Count)
+        {
+            for (var index = 0; index < bands.Count; index++)
+            {
+                MicEqBands[index].Level = bands[index].GainDb;
+            }
+        }
+        else
+        {
+            MicEqBands.Clear();
+            foreach (var band in bands)
+            {
+                MicEqBands.Add(new RazerHeadsetEqBandViewModel(
+                    $"{band.FrequencyHertz} Hz",
+                    -12d,
+                    12d,
+                    1d,
+                    decibels: true)
+                {
+                    Level = band.GainDb,
+                });
+            }
+        }
+
+        _hasMicEqBands = true;
+        OnPropertyChanged(nameof(MicEqBandsVisibility));
+        ConfirmAudioSetting(
+            HeadsetAudioSetting.MicEqBands,
+            MicEqBands.Select(band => band.Level).ToArray());
+    }
+
     private async Task WriteMicEqAsync(byte? preset, double[]? levels, CancellationToken token)
     {
         if (IsGip)
@@ -90,10 +125,23 @@ public sealed partial class RazerHeadsetAudioViewModel
             ApplyMicEqBands(new RazerHeadsetAudioState(null, null, null, null, null, null, null, null, null, null, null, null, [])
             { MicBands = actual.Bands, GipMicPreset = actual.Preset });
         }
-        else
+        else if (IsValkyrie)
         {
             await using var service = OpenValkyrieService();
             await service.SetMicBandsAsync(levels!.Select(ToFirmwareBand).ToArray(), token);
+        }
+        else
+        {
+            var status = await ThxController.SetCaptureGainsAsync(
+                ThxAudioEndpoint.Headphones,
+                levels!,
+                token);
+            if (status.State is not { } state)
+            {
+                throw new IOException(
+                    $"The THX microphone equalizer did not accept the change ({status.Error ?? "no state"}).");
+            }
+            ApplyThxState(state);
         }
     }
 

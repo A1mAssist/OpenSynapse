@@ -55,7 +55,9 @@ public sealed record ThxAudioState(
     ThxAudioEnhancement? CaptureNormalization = null,
     ThxAudioEnhancement? CaptureVocalClarity = null,
     ThxAudioEnhancement? CaptureNoiseReduction = null,
-    ThxAudioEnhancement? CaptureVoiceGate = null);
+    ThxAudioEnhancement? CaptureVoiceGate = null,
+    IReadOnlyList<ThxAudioBand>? CaptureEqualizerBands = null,
+    bool? CaptureEqualizerEnabled = null);
 
 public sealed record ThxAudioStatus(
     ThxAudioAvailability Availability,

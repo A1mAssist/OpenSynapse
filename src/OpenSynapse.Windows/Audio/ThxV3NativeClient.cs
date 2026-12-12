@@ -58,6 +58,10 @@ internal sealed class ThxV3NativeClient : IDisposable
     private readonly ContainerPointerCall _getEqGains;
     private readonly ContainerSetStringCall _setEqGains;
     private readonly ContainerBoolCall _resetEqGains;
+    private readonly ContainerPointerCall? _getCaptureEqGains;
+    private readonly ContainerSetStringCall? _setCaptureEqGains;
+    private readonly ContainerBoolCall? _getCaptureEqEnabled;
+    private readonly ContainerSetBoolCall? _setCaptureEqEnabled;
     private readonly ContainerBoolCall? _getNormalization;
     private readonly ContainerSetBoolCall? _setNormalization;
     private readonly ContainerIntCall? _getNormalizationLevel;
@@ -117,6 +121,10 @@ internal sealed class ThxV3NativeClient : IDisposable
         _getEqGains = GetExport<ContainerPointerCall>("GetRenderEQGains");
         _setEqGains = GetExport<ContainerSetStringCall>("SetRenderEQGains");
         _resetEqGains = GetExport<ContainerBoolCall>("ResetRenderEQGains");
+        _getCaptureEqGains = TryGetExport<ContainerPointerCall>("GetCaptureEQGains");
+        _setCaptureEqGains = TryGetExport<ContainerSetStringCall>("SetCaptureEQGains");
+        _getCaptureEqEnabled = TryGetExport<ContainerBoolCall>("GetCaptureEQ");
+        _setCaptureEqEnabled = TryGetExport<ContainerSetBoolCall>("SetCaptureEQ");
         _getNormalization = TryGetExport<ContainerBoolCall>("GetRenderNormalization");
         _setNormalization = TryGetExport<ContainerSetBoolCall>("SetRenderNormalization");
         _getNormalizationLevel = TryGetExport<ContainerIntCall>("GetRenderNormalizationLevel");
@@ -178,6 +186,15 @@ internal sealed class ThxV3NativeClient : IDisposable
     internal bool SetPreset(string containerId, string preset) => CallSetString(containerId, _setPreset, preset);
     internal bool SetEqGains(string containerId, string gainsJson) => CallSetString(containerId, _setEqGains, gainsJson);
     internal bool ResetEqGains(string containerId) => CallBool(containerId, _resetEqGains);
+    internal bool HasCaptureEq => _getCaptureEqGains is not null && _setCaptureEqGains is not null;
+    internal string? GetCaptureEqGains(string containerId) =>
+        _getCaptureEqGains is { } call ? GetJson(containerId, call) : null;
+    internal bool SetCaptureEqGains(string containerId, string gainsJson) =>
+        _setCaptureEqGains is { } call && CallSetString(containerId, call, gainsJson);
+    internal bool GetCaptureEqEnabled(string containerId) =>
+        _getCaptureEqEnabled is not { } call || CallBool(containerId, call);
+    internal bool SetCaptureEqEnabled(string containerId, bool enabled) =>
+        _setCaptureEqEnabled is not { } call || CallSetBool(containerId, call, enabled);
     internal bool GetNormalization(string containerId) =>
         CallBool(containerId, Required(_getNormalization, "GetRenderNormalization"));
     internal bool SetNormalization(string containerId, bool enabled) =>

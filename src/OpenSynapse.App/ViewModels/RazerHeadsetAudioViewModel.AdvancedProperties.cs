@@ -109,7 +109,9 @@ public sealed partial class RazerHeadsetAudioViewModel
 
     public bool HapticsEnabled { get => _hapticsEnabled; set => SetField(ref _hapticsEnabled, value); }
 
-    public double HapticsStrengthMaximum => IsNxp ? byte.MaxValue : ushort.MaxValue;
+    // Avnera reports the raw 0..65535 gain, while Synapse and the slider use
+    // percent. Keep NXP and the 91-byte headsets on their firmware scale.
+    public double HapticsStrengthMaximum => IsNxp ? byte.MaxValue : IsAvnera65 ? 100 : ushort.MaxValue;
 
     public double HapticsStrength
     {

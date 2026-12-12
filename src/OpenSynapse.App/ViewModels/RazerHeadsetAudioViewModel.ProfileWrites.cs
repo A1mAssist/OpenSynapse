@@ -362,7 +362,9 @@ public sealed partial class RazerHeadsetAudioViewModel
             : IsAvnera65
             ? RunAvneraWriteAsync(
                 (service, token) => service.SetHapticsAsync(
-                    HapticsEnabled, (ushort)Math.Round(HapticsStrength), token),
+                    HapticsEnabled,
+                    (ushort)Math.Round(HapticsStrength / 100d * ushort.MaxValue),
+                    token),
                 cancellationToken)
             : !IsFeature91
             ? Task.CompletedTask
