@@ -160,8 +160,7 @@ public sealed partial class RazerCoolingPadService
     }
 
     private static bool CanRestore(int rpm) =>
-        rpm is >= RazerCoolingPadProtocol.MinimumRpm and <= RazerCoolingPadProtocol.MaximumRpm &&
-        rpm % RazerCoolingPadProtocol.RpmPerUnit == 0;
+        rpm is >= RazerCoolingPadProtocol.MinimumRpm and <= RazerCoolingPadProtocol.MaximumRpm;
 
     private static bool IsExpected(Exception exception) =>
         exception is IOException or InvalidDataException or InvalidOperationException or

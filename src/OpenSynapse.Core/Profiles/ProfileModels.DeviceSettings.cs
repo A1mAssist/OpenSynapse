@@ -285,10 +285,9 @@ public sealed class CoolingPadProfileSettings
     public Dictionary<string, string>? LightingParameters { get; set; }
     internal void ApplySafeDefaults()
     {
-        if (FanTargetRpm is < 0 or > 2600 || (FanTargetRpm is > 0 and < 150) ||
-            (FanTargetRpm is > 0 && FanTargetRpm % 50 != 0))
+        if (FanTargetRpm is < 500 or > 2700)
         {
-            throw new InvalidDataException("Cooling pad fan target must be 0 or 150-2600 RPM in 50 RPM steps.");
+            throw new InvalidDataException("Cooling pad fan target must be 500-2700 RPM.");
         }
         FanCurve?.ApplySafeDefaults();
         LightingParameters = LightingParameters is null

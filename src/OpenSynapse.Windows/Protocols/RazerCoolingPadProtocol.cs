@@ -2,21 +2,22 @@ namespace OpenSynapse.Windows.Protocols;
 
 /// <summary>
 /// Razer Laptop Cooling Pad (1532:0F43) fan control using the generic
-/// <c>rzDevice25</c> thermal class.
+/// <c>rzDevice25</c> thermal class, matching the Retriever/Fiver firmware.
 ///
 /// This is deliberately separate from the 0F3C Razer PWM PC Fan Controller,
 /// which exposes its own fan-info and max-speed commands.
 /// <list type="bullet">
 /// <item>set speed: class 0x0D, command 0x01, dataSize 6,
-/// arguments <c>[classId, thermalId, speedUnits]</c></item>
+/// arguments <c>[classId, thermalId, speedHigh, speedLow]</c></item>
 /// <item>get speed: class 0x0D, command 0x81, dataSize 6,
 /// arguments <c>[classId, thermalId]</c></item>
 /// <item>fan information: class 0x0D, command 0x83, dataSize 8,
 /// arguments <c>[classId]</c></item>
 /// </list>
-/// The set-speed byte is the fan's 50-RPM unit, as in
-/// rzDevice25PWMPCFanController. The get-speed reply and fan-information pairs
-/// are big-endian 16-bit values.
+/// The speed argument is a big-endian 16-bit RPM value, as sent by the
+/// bundle's rzDevice25FiverV2 class. The reply carries the target in
+/// arguments 2-3 and the measured speed in arguments 4-5. Fixed presets use
+/// the separate 0D:10 cooling-mode command with 50-RPM units.
 /// </summary>
 public static partial class RazerCoolingPadProtocol
 {
@@ -29,28 +30,23 @@ public static partial class RazerCoolingPadProtocol
     /// <summary>Thermal id for Fan1.</summary>
     public const byte ThermalId = 0x05;
 
-    /// <summary>RPM represented by one protocol unit (middleware FACTOR=50).</summary>
+    /// <summary>
+    /// The bundle's smart-curve tables use 500..2700 RPM and the fixed presets
+    /// use 1600..2700. The 0D:01 field itself is a 16-bit RPM value.
+    /// </summary>
+    public const int MinimumRpm = 500;
+
+    /// <summary>
+    /// Highest speed the bundle writes, used by the performance curve and the
+    /// High fixed preset.
+    /// </summary>
+    public const int MaximumRpm = 2700;
+
+    /// <summary>Slider step exposed by the UI; the wire format accepts any RPM.</summary>
+    public const int RpmStep = 50;
+
+    /// <summary>RPM represented by one unit in the 0D:10 cooling-mode presets.</summary>
     public const int RpmPerUnit = 50;
-
-    /// <summary>
-    /// Highest speed the pad's own firmware runs. The middleware hard-codes 125 and
-    /// 2600 RPM as the fan's min and max, below the 12750 RPM the 8-bit protocol
-    /// field could express.
-    /// </summary>
-    public const int MaximumRpm = 2600;
-
-    /// <summary>
-    /// Lowest speed the protocol can express for a moving fan. The middleware's own
-    /// lower bound is 125 RPM, which the 50 RPM unit cannot represent exactly, so the
-    /// first addressable running speed is 150 RPM.
-    /// </summary>
-    public const int MinimumRpm = 150;
-
-    /// <summary>Lowest speed in the bundle's smart-curve tables (quiet, 30 C).</summary>
-    public const int MinimumCurveRpm = 500;
-
-    /// <summary>Highest speed in the bundle's smart-curve tables (performance).</summary>
-    public const int MaximumCurveRpm = 2700;
 
     private const byte TransactionId = 0x1F;
     private const byte CommandClass = 0x0D;
@@ -61,8 +57,8 @@ public static partial class RazerCoolingPadProtocol
     private const byte GetCoolingModeCommandId = 0x90;
     private const byte CoolingModeSourceFirmware = 0x00;
     private const byte CoolingModeSourceSynapse = 0x01;
-    private const byte SetSpeedDataSize = 0x03;
-    private const byte GetSpeedDataSize = 0x03;
+    private const byte SetSpeedDataSize = 0x06;
+    private const byte GetSpeedDataSize = 0x06;
     private const byte GetFanInformationDataSize = 0x0C;
     private const byte CoolingModeDataSize = 0x03;
 
@@ -76,34 +72,29 @@ public static partial class RazerCoolingPadProtocol
 
     public static byte[] CreateSetSpeedRequest(int rpm)
     {
-        return CreateSpeedRequest(ToUnits(rpm));
-    }
-
-    /// <summary>
-    /// Writes a smart-curve target. The curve tables top out at 2700 RPM, above the
-    /// manual slider's 2600 ceiling, so this path validates against the table range
-    /// instead of <see cref="ToUnits"/>.
-    /// </summary>
-    public static byte[] CreateSetCurveSpeedRequest(int rpm)
-    {
-        if (rpm is < MinimumCurveRpm or > MaximumCurveRpm || rpm % RpmPerUnit != 0)
+        if (rpm is < MinimumRpm or > MaximumRpm)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(rpm),
                 rpm,
-                $"Cooling pad curve speed must be {MinimumCurveRpm}..{MaximumCurveRpm} RPM in {RpmPerUnit} RPM steps.");
+                $"Cooling pad speed must be {MinimumRpm}..{MaximumRpm} RPM.");
         }
 
-        return CreateSpeedRequest(rpm / RpmPerUnit);
+        return CreateSpeedRequest(rpm);
     }
 
-    private static byte[] CreateSpeedRequest(int units) =>
+    /// <summary>
+    /// Writes a smart-curve target through the same 16-bit speed command.
+    /// </summary>
+    public static byte[] CreateSetCurveSpeedRequest(int rpm) => CreateSetSpeedRequest(rpm);
+
+    private static byte[] CreateSpeedRequest(int rpm) =>
         RazerFeatureReport.CreateRequest(
             TransactionId,
             SetSpeedDataSize,
             CommandClass,
             SetSpeedCommandId,
-            new[] { ClassId, ThermalId, checked((byte)units) });
+            new[] { ClassId, ThermalId, (byte)(rpm >> 8), (byte)(rpm & 0xFF) });
 
     public static byte[] CreateGetFanInformationRequest() =>
         RazerFeatureReport.CreateRequest(
@@ -190,11 +181,11 @@ public static partial class RazerCoolingPadProtocol
     }
 
     /// <summary>
-    /// Reads the fan speed in 50 RPM units at data[2].
+    /// Reads the target speed from the big-endian 16-bit value at data[2..3].
     /// </summary>
     public static int ParseSpeedRpm(ReadOnlySpan<byte> response)
     {
-        ValidateResponse(response, CreateGetSpeedRequest(), expectedArguments: 3);
+        ValidateResponse(response, CreateGetSpeedRequest(), expectedArguments: 4);
         var arguments = response[RazerFeatureReport.ArgumentsOffset..];
         if (arguments[0] != ClassId || arguments[1] != ThermalId)
         {
@@ -202,7 +193,7 @@ public static partial class RazerCoolingPadProtocol
                 "Cooling pad returned an unexpected thermal object; expected class 1, Fan1 (thermal id 5).");
         }
 
-        return arguments[2] * RpmPerUnit;
+        return (arguments[2] << 8) | arguments[3];
     }
 
     /// <summary>
@@ -225,17 +216,9 @@ public static partial class RazerCoolingPadProtocol
             ReadBigEndianUInt16(arguments, 6));
     }
 
-    /// <summary>Converts an RPM target into the protocol's 8-bit 50 RPM units.</summary>
+    /// <summary>Converts an RPM target into the cooling-mode command's 50 RPM units.</summary>
     public static int ToUnits(int rpm)
     {
-        if (rpm is < MinimumRpm or > MaximumRpm)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(rpm),
-                rpm,
-                $"Cooling pad speed must be {MinimumRpm}..{MaximumRpm} RPM.");
-        }
-
         var units = rpm / RpmPerUnit;
         if (units * RpmPerUnit != rpm)
         {
@@ -245,7 +228,7 @@ public static partial class RazerCoolingPadProtocol
                 $"Cooling pad speed must be a multiple of {RpmPerUnit} RPM.");
         }
 
-        return units;
+        return checked((byte)units);
     }
 
     private static int ReadBigEndianUInt16(ReadOnlySpan<byte> source, int offset) =>

@@ -345,6 +345,23 @@
                       <TextBlock local:Localized.Uid="CoolingPadCurveDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
                       <ComboBox local:Localized.Uid="CoolingPadCurveModeHeader" ItemsSource="{Binding CurveModeOptions}" SelectedIndex="{Binding SelectedCurveModeIndex, Mode=TwoWay}" HorizontalAlignment="Stretch" IsEnabled="{Binding CanApplyCurve}" />
                       <ComboBox local:Localized.Uid="CoolingPadCurveSourceHeader" ItemsSource="{Binding CurveSourceOptions}" SelectedIndex="{Binding SelectedCurveSourceIndex, Mode=TwoWay}" HorizontalAlignment="Stretch" IsEnabled="{Binding CanApplyCurve}" />
+                      <StackPanel Spacing="8" Visibility="{Binding CustomCurveVisibility}">
+                        <TextBlock local:Localized.Uid="CoolingPadCurveCustomHint" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                          <TextBlock local:Localized.Uid="CoolingPadCurveCustomTemperature" Style="{StaticResource MetricLabelStyle}" />
+                          <TextBlock Grid.Column="1" local:Localized.Uid="CoolingPadCurveCustomRpm" Style="{StaticResource MetricLabelStyle}" />
+                        </Grid>
+                        <ItemsControl ItemsSource="{Binding CustomCurvePoints}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                              <Grid ColumnDefinitions="*,*" ColumnSpacing="12" Margin="0,0,0,6">
+                                <NumberBox Value="{Binding Celsius, Mode=TwoWay}" Minimum="0" Maximum="120" SmallChange="1" SpinButtonPlacementMode="Compact" />
+                                <NumberBox Grid.Column="1" Value="{Binding Rpm, Mode=TwoWay}" Minimum="500" Maximum="2700" SmallChange="50" SpinButtonPlacementMode="Compact" />
+                              </Grid>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
                       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                         <TextBlock Text="{Binding CurveStatusText}" Foreground="{StaticResource AccentBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
                         <Button Grid.Column="1" local:Localized.Uid="CoolingPadCurveApplyButton" Click="CoolingPadApplyCurveClick" IsEnabled="{Binding CanApplyCurve}" Style="{StaticResource RazerHidSaveButtonStyle}" />

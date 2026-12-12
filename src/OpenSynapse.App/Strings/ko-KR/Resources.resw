@@ -3210,6 +3210,12 @@
   <data name="CoolingPadCurveManualStatus/Text" xml:space="preserve"><value>수동으로 전환됨</value></data>
   <data name="CoolingPadCurveTemperatureUnavailable/Text" xml:space="preserve"><value>온도를 사용할 수 없어 이 주기를 건너뜀</value></data>
   <data name="CoolingPadCurveError/Text" xml:space="preserve"><value>곡선 쓰기 실패: {0}</value></data>
+  <data name="CoolingPadCurveCustom/Text" xml:space="preserve"><value>사용자 지정</value></data>
+  <data name="CoolingPadCurveCustomHint/Text" xml:space="preserve"><value>500–2700 RPM 범위에서 2–5개의 기준점을 입력하세요. 0°C 행은 무시됩니다.</value></data>
+  <data name="CoolingPadCurveCustomTemperature/Text" xml:space="preserve"><value>온도 °C</value></data>
+  <data name="CoolingPadCurveCustomRpm/Text" xml:space="preserve"><value>속도 RPM</value></data>
+  <data name="CoolingPadCurveCustomTooFew/Text" xml:space="preserve"><value>사용자 지정 곡선에는 기준점이 2개 이상 필요합니다.</value></data>
+  <data name="CoolingPadCurveCustomDuplicate/Text" xml:space="preserve"><value>사용자 지정 곡선의 온도는 중복될 수 없습니다.</value></data>
   <data name="KiyoCategory" xml:space="preserve"><value>카메라</value></data>
   <data name="KiyoStatusConnected" xml:space="preserve"><value>연결됨</value></data>
   <data name="KiyoStatusNotConnected" xml:space="preserve"><value>연결되지 않음</value></data>

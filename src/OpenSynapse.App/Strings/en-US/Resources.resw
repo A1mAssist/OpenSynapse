@@ -3225,6 +3225,12 @@
   <data name="CoolingPadCurveManualStatus/Text" xml:space="preserve"><value>Switched to manual</value></data>
   <data name="CoolingPadCurveTemperatureUnavailable/Text" xml:space="preserve"><value>Temperature unavailable; skipped this cycle</value></data>
   <data name="CoolingPadCurveError/Text" xml:space="preserve"><value>Curve write failed: {0}</value></data>
+  <data name="CoolingPadCurveCustom/Text" xml:space="preserve"><value>Custom</value></data>
+  <data name="CoolingPadCurveCustomHint/Text" xml:space="preserve"><value>Fill 2–5 breakpoints between 500 and 2700 RPM; rows with 0 °C are ignored.</value></data>
+  <data name="CoolingPadCurveCustomTemperature/Text" xml:space="preserve"><value>Temperature °C</value></data>
+  <data name="CoolingPadCurveCustomRpm/Text" xml:space="preserve"><value>Speed RPM</value></data>
+  <data name="CoolingPadCurveCustomTooFew/Text" xml:space="preserve"><value>A custom curve needs at least 2 breakpoints.</value></data>
+  <data name="CoolingPadCurveCustomDuplicate/Text" xml:space="preserve"><value>Custom curve temperatures must be unique.</value></data>
   <data name="KiyoCategory" xml:space="preserve"><value>Camera</value></data>
   <data name="KiyoStatusConnected" xml:space="preserve"><value>Connected</value></data>
   <data name="KiyoStatusNotConnected" xml:space="preserve"><value>Not connected</value></data>

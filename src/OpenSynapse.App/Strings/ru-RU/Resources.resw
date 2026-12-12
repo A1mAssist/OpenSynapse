@@ -6473,6 +6473,24 @@
   <data name="CoolingPadCurveError/Text" xml:space="preserve">
     <value>Ошибка записи кривой: {0}</value>
   </data>
+  <data name="CoolingPadCurveCustom/Text" xml:space="preserve">
+    <value>Пользовательская</value>
+  </data>
+  <data name="CoolingPadCurveCustomHint/Text" xml:space="preserve">
+    <value>Задайте 2–5 точек в диапазоне 500–2700 об/мин; строки с 0 °C игнорируются.</value>
+  </data>
+  <data name="CoolingPadCurveCustomTemperature/Text" xml:space="preserve">
+    <value>Температура °C</value>
+  </data>
+  <data name="CoolingPadCurveCustomRpm/Text" xml:space="preserve">
+    <value>Скорость об/мин</value>
+  </data>
+  <data name="CoolingPadCurveCustomTooFew/Text" xml:space="preserve">
+    <value>Пользовательской кривой нужно не менее 2 точек.</value>
+  </data>
+  <data name="CoolingPadCurveCustomDuplicate/Text" xml:space="preserve">
+    <value>Температуры пользовательской кривой не должны повторяться.</value>
+  </data>
   <data name="KiyoCategory" xml:space="preserve">
     <value>Камера</value>
   </data>

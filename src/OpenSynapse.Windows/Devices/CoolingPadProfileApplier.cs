@@ -69,6 +69,14 @@ public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
         }
 
         const string key = "coolingpad.fan";
+        // A custom curve has no firmware mode: the cooling-pad view model drives it
+        // through the one-second ticker after the profile is loaded.
+        if (string.Equals(profile.FanMode, "Custom", StringComparison.OrdinalIgnoreCase))
+        {
+            results.Add(new(key, ProfileSettingApplyStatus.Skipped));
+            return;
+        }
+
         RazerCoolingPadCoolingMode? current = null;
         try
         {

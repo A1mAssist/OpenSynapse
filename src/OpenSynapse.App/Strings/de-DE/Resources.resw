@@ -3210,6 +3210,12 @@
   <data name="CoolingPadCurveManualStatus/Text" xml:space="preserve"><value>Auf manuell umgeschaltet</value></data>
   <data name="CoolingPadCurveTemperatureUnavailable/Text" xml:space="preserve"><value>Temperatur nicht verfügbar; dieser Zyklus wurde übersprungen</value></data>
   <data name="CoolingPadCurveError/Text" xml:space="preserve"><value>Kurve konnte nicht geschrieben werden: {0}</value></data>
+  <data name="CoolingPadCurveCustom/Text" xml:space="preserve"><value>Benutzerdefiniert</value></data>
+  <data name="CoolingPadCurveCustomHint/Text" xml:space="preserve"><value>2–5 Stützpunkte zwischen 500 und 2700 U/min eintragen; Zeilen mit 0 °C werden ignoriert.</value></data>
+  <data name="CoolingPadCurveCustomTemperature/Text" xml:space="preserve"><value>Temperatur °C</value></data>
+  <data name="CoolingPadCurveCustomRpm/Text" xml:space="preserve"><value>Drehzahl U/min</value></data>
+  <data name="CoolingPadCurveCustomTooFew/Text" xml:space="preserve"><value>Eine benutzerdefinierte Kurve braucht mindestens 2 Stützpunkte.</value></data>
+  <data name="CoolingPadCurveCustomDuplicate/Text" xml:space="preserve"><value>Temperaturen der benutzerdefinierten Kurve müssen eindeutig sein.</value></data>
   <data name="KiyoCategory" xml:space="preserve"><value>Kamera</value></data>
   <data name="KiyoStatusConnected" xml:space="preserve"><value>Verbunden</value></data>
   <data name="KiyoStatusNotConnected" xml:space="preserve"><value>Nicht verbunden</value></data>

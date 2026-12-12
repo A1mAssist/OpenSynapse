@@ -74,7 +74,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
     public bool IsReady => _isReady;
     public int MinimumRpm => RazerCoolingPadProtocol.MinimumRpm;
     public int MaximumRpm => RazerCoolingPadProtocol.MaximumRpm;
-    public int RpmStep => RazerCoolingPadProtocol.RpmPerUnit;
+    public int RpmStep => RazerCoolingPadProtocol.RpmStep;
     public string CurrentRpmText => _currentRpmText;
     public string OperationStatusText => _operationStatusText;
 
@@ -303,6 +303,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         {
             _targetRpm = NormalizeTarget(rpm);
             _hasInitialTarget = true;
+            RestoreCustomCurveFromProfile();
             OnPropertyChanged(nameof(TargetRpm));
         }
 
@@ -366,8 +367,8 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
             RazerCoolingPadProtocol.MinimumRpm,
             RazerCoolingPadProtocol.MaximumRpm);
         return (int)Math.Round(
-            clamped / (double)RazerCoolingPadProtocol.RpmPerUnit,
-            MidpointRounding.AwayFromZero) * RazerCoolingPadProtocol.RpmPerUnit;
+            clamped / (double)RazerCoolingPadProtocol.RpmStep,
+            MidpointRounding.AwayFromZero) * RazerCoolingPadProtocol.RpmStep;
     }
 
     private static bool IsExpected(Exception exception) =>

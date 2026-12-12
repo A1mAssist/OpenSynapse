@@ -3210,6 +3210,12 @@
   <data name="CoolingPadCurveManualStatus/Text" xml:space="preserve"><value>手動に切り替えました</value></data>
   <data name="CoolingPadCurveTemperatureUnavailable/Text" xml:space="preserve"><value>温度を利用できません。このサイクルをスキップしました</value></data>
   <data name="CoolingPadCurveError/Text" xml:space="preserve"><value>カーブの書き込みに失敗しました: {0}</value></data>
+  <data name="CoolingPadCurveCustom/Text" xml:space="preserve"><value>カスタム</value></data>
+  <data name="CoolingPadCurveCustomHint/Text" xml:space="preserve"><value>500～2700 RPM の範囲で 2～5 個のブレークポイントを入力します。0 °C の行は無視されます。</value></data>
+  <data name="CoolingPadCurveCustomTemperature/Text" xml:space="preserve"><value>温度 °C</value></data>
+  <data name="CoolingPadCurveCustomRpm/Text" xml:space="preserve"><value>回転数 RPM</value></data>
+  <data name="CoolingPadCurveCustomTooFew/Text" xml:space="preserve"><value>カスタムカーブには 2 つ以上のブレークポイントが必要です。</value></data>
+  <data name="CoolingPadCurveCustomDuplicate/Text" xml:space="preserve"><value>カスタムカーブの温度は重複できません。</value></data>
   <data name="KiyoCategory" xml:space="preserve"><value>カメラ</value></data>
   <data name="KiyoStatusConnected" xml:space="preserve"><value>接続済み</value></data>
   <data name="KiyoStatusNotConnected" xml:space="preserve"><value>接続されていません</value></data>

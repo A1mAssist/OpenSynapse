@@ -3646,6 +3646,12 @@
   <data name="CoolingPadCurveManualStatus/Text" xml:space="preserve"><value>已切回手動</value></data>
   <data name="CoolingPadCurveTemperatureUnavailable/Text" xml:space="preserve"><value>溫度不可用，本輪不寫入</value></data>
   <data name="CoolingPadCurveError/Text" xml:space="preserve"><value>曲線寫入失敗：{0}</value></data>
+  <data name="CoolingPadCurveCustom/Text" xml:space="preserve"><value>自訂</value></data>
+  <data name="CoolingPadCurveCustomHint/Text" xml:space="preserve"><value>依溫度填寫 2–5 個斷點，轉速 500–2700 RPM；溫度為 0 的列會忽略。</value></data>
+  <data name="CoolingPadCurveCustomTemperature/Text" xml:space="preserve"><value>溫度 °C</value></data>
+  <data name="CoolingPadCurveCustomRpm/Text" xml:space="preserve"><value>轉速 RPM</value></data>
+  <data name="CoolingPadCurveCustomTooFew/Text" xml:space="preserve"><value>自訂曲線至少需要 2 個有效斷點</value></data>
+  <data name="CoolingPadCurveCustomDuplicate/Text" xml:space="preserve"><value>自訂曲線的溫度不能重複</value></data>
   <data name="KiyoCategory" xml:space="preserve"><value>相機</value></data>
   <data name="KiyoStatusConnected" xml:space="preserve"><value>已連線</value></data>
   <data name="KiyoStatusNotConnected" xml:space="preserve"><value>未連線</value></data>
