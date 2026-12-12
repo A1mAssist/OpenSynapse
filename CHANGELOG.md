@@ -9,10 +9,22 @@ All notable user-visible changes to OpenSynapse are documented here.
 ### Added
 
 - **Lighting hardware control switch**: Settings → Lighting can now stop all OpenSynapse lighting hardware output, including Razer lighting HID writes, Blade keyboard effects, Chroma and peripheral lighting. Fans, performance modes, DPI, button mapping and battery features stay available, so Razer Synapse or another lighting application can own lighting. A restart is required.
+- **Blade fixed fan speed**: 14 Blade models now expose fixed fan control (0233, 023B, 0240, 0246, 024A, 024B, 024D, 0253, 0256, 0268, 026D, 026E, 026F, 0279). Slider bounds follow each official bundle's per-mode range; writes verify both fan zones and the mode and roll back on mismatch. Models without a live tachometer show only the target speed.
 
 ### Fixed
 
 - **Tray icon disappearing after sign-in or Explorer restart**: when Windows temporarily refuses a tray icon, OpenSynapse keeps the background lifecycle and retries instead of disabling tray mode and showing the window.
+- **Blade 15 (2018) keyboard lighting**: 0233 was still behind an obsolete read-only gate, so applying or turning off lighting changed the profile without writing the keyboard. The effect now reaches the device; if Razer Synapse or another app still owns the lighting channel, the UI reports the contention instead of failing silently.
+- **Blade 15 (2018) fan speed query**: the model does not answer the live tachometer report, so OpenSynapse no longer sends it and no longer reports a query failure on device refresh.
+- **Blade lid close**: after the display turns off, a keyboard effect that was intentionally turned off no longer reads as "not read"; the device row and the top query notice stay clear and recover when the lid opens. Keyboard brightness polling also stops while the display is off.
+- **Barracuda X lighting**: when the force-Chroma frame goes unanswered, the requested Off or effect is still written instead of aborting.
+- **Lighting hardware control off**: switching it off now also stops the Chroma broker left by the previous session; contended Blade rows show "Paused" and the top banner no longer reports a query failure.
+- **Naga V2 HyperSpeed horizontal tilt**: once host mapping owned the mouse, the filter driver forwarded the tilt as report 4 private keys, but the mouse session had no RazerKey path and dropped them. Both the 52/53 input codes and the 104/105 repeat codes now resolve to the scroll-left/right buttons and run their assigned action; the low-level wheel fallback stays for filter revisions that still emit the standard horizontal wheel.
+- **Naga V2 HyperSpeed profile apply**: single-profile mice no longer query the active-profile command they reject (`05:84`), so applying DPI stages no longer leaves a hardware query failure banner.
+- **Viper V4 Pro DPI button**: host mapping no longer takes the Viper V4 Pro (wired 00E5, wireless 00E6) into driver mode. The firmware keeps the native DPI-stage switch and the DPI button's long-press power-off; previously the host owned that key, so the mouse could neither switch stages nor power off.
+- **Barracuda X Chroma status query**: the lighting session kept a second HID handle open on the same collection as the audio page, so battery and EQ reads timed out right after startup and the device showed "query failed". The 0574 lighting handle now closes after each write and skips the 1.5 s takeover retry, which this model has no connect frame for; other Kraken V4 headsets keep the persistent session.
+- **THX component install (Nari Ultimate)**: when the THX service is already running and only the app's native client is missing, OpenSynapse now installs that file and stops instead of running the official MSI repair, whose `pnputil` custom action can block indefinitely on a busy audio device. A timed-out installer now has its whole process tree terminated, so the next attempt no longer fails immediately with Windows Installer error 1618. The card shows a separate "installing" phase and the timeout message now tells the user to restart and retry.
+- **Installer failing with 1723 on a fresh install**: the VBScript action that closes an older build also ran on a fresh install, where it depends on the script engine and WMI; on some Windows 10 machines those are unavailable and the install failed with 1723 before copying any files. The action now runs only for upgrades, repairs and uninstalls, while a running older build is still closed first.
 
 ## [1.7.8-beta5] - 2026-12-11
 
