@@ -445,6 +445,13 @@ internal sealed partial class BladeTelemetryReader
             errors.Add($"Blade Logo: {exception.Message}");
         }
 
+        var contended = _client.IsContended(blade.Descriptor.Id);
+        // When the user hands lighting HID to another app, a contended Blade
+        // feature channel is expected. Do not turn that choice into a page full
+        // of per-setting failures; the row reports the suspension instead.
+        var effectiveErrors = LightingHardwareControlDisabled && contended
+            ? Array.Empty<string>()
+            : (IReadOnlyList<string>)errors;
         return new BladeTelemetryReadResult(
             bladeBrightness,
             bladePerformanceMode,
@@ -479,9 +486,9 @@ internal sealed partial class BladeTelemetryReader
             canWriteTimeToDim,
             canWriteIndicatorLed,
             canWriteGpuCardDetection,
-            errors,
+            effectiveErrors,
             bladeFanRange,
-            _client.IsContended(blade.Descriptor.Id),
+            contended,
             lightingSuspended,
             LightingHardwareControlDisabled);
     }

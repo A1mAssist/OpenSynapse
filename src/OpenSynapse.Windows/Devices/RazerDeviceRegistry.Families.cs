@@ -115,12 +115,13 @@ internal sealed partial class RazerDeviceRegistry
             },
             // 0255 answers only 0D thermal, Chroma brightness and 07:92 charge; its
             // middleware declares no hasGPUmode or SKU report and the other reports fail.
+            // 0233 returns status 0x05 for 0D:88, so no blade-597 model admits the
+            // current-speed report.
             ["blade-597"] = new Dictionary<string, CapabilityContract>(StringComparer.Ordinal)
             {
                 [CapabilityIds.ThermalStateGet] = new(0x04, 0x0D, 0x82, ""),
                 [CapabilityIds.ThermalStateSet] = new(0x04, 0x0D, 0x02, ""),
                 [CapabilityIds.FanTargetGet] = new(0x03, 0x0D, 0x81, ""),
-                [CapabilityIds.CurrentFanRpmGet] = new(0x03, 0x0D, 0x88, ""),
                 [CapabilityIds.BoostGet] = new(0x03, 0x0D, 0x87, ""),
                 [CapabilityIds.BoostSet] = new(0x03, 0x0D, 0x07, ""),
                 [CapabilityIds.AdapterPowerGet] = new(0x02, 0x07, 0x8C, "0000", true, true),

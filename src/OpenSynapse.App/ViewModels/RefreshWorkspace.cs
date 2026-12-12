@@ -808,7 +808,8 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         var accessoryCount = _accessoryErrorCount();
         _setDeviceQueryError(string.Join(Environment.NewLine, new[]
         {
-            _bladeHidContended
+            _bladeHidContended &&
+            !OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled
                 ? AppStrings.Text("BladeHidChannelBusy")
                 : queryCount == 0
                     ? null

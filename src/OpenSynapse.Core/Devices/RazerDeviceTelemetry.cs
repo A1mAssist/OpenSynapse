@@ -271,6 +271,11 @@ public static class DeviceCapabilitySummaryCalculator
     {
         var available = 0;
         var supported = 0;
+        // The user disabled lighting hardware control and another lighting app
+        // owns the shared Blade feature channel. Every row on that channel is
+        // suspended by choice, not failed.
+        var channelSuspended =
+            telemetry.BladeLightingHardwareControlDisabled && telemetry.BladeHidContended;
 
         void Row(bool owns, object? value, bool suspended = false)
         {
@@ -280,7 +285,7 @@ public static class DeviceCapabilitySummaryCalculator
             }
 
             supported++;
-            if (value is not null || suspended)
+            if (value is not null || suspended || channelSuspended)
             {
                 available++;
             }

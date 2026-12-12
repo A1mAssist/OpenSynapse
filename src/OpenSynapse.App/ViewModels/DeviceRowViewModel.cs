@@ -54,6 +54,11 @@ public sealed class DeviceRowViewModel : INotifyPropertyChanged, IDeviceBatteryR
             _capabilityState = 4;
             StatusBrush = new SolidColorBrush(Color.FromArgb(255, 68, 214, 44));
         }
+        else if (_bladeHidContended && telemetry.BladeLightingHardwareControlDisabled)
+        {
+            _capabilityState = 6;
+            StatusBrush = new SolidColorBrush(Color.FromArgb(255, 160, 160, 160));
+        }
         else if (_bladeHidContended)
         {
             _capabilityState = 5;
@@ -105,6 +110,7 @@ public sealed class DeviceRowViewModel : INotifyPropertyChanged, IDeviceBatteryR
         2 => AppStrings.FormatText("ProtocolPartiallyAvailableCount", _successful, _total),
         4 => AppStrings.Text("Text_95979F99"),
         5 => AppStrings.Text("BladeHidChannelBusyStatus"),
+        6 => AppStrings.Text("LightingHardwareControlDisabledStatus"),
         _ => AppStrings.Text("Text_FB278D95"),
     };
     public string ReportInfo { get; }
@@ -141,6 +147,10 @@ public sealed class DeviceRowViewModel : INotifyPropertyChanged, IDeviceBatteryR
         IReadOnlySet<string>? declaredCapabilities)
     {
         var details = new List<DeviceProtocolDetailViewModel>();
+        // A contended Blade channel is expected while lighting hardware control
+        // is disabled for another app. Mark every row on that channel as paused
+        // instead of repeating "Not read" for each setting.
+        var suspendBladeRows = false;
 
         void Add(
             string resourceKey,
@@ -159,8 +169,10 @@ public sealed class DeviceRowViewModel : INotifyPropertyChanged, IDeviceBatteryR
                 value is not null,
                 // The status cell already explains the pause; a missing value must not
                 // read as "Not read" in the detail cell.
-                suspended && value is null ? "—" : formattedValue ?? FormatProtocolValue(value),
-                suspended: suspended));
+                (suspended || suspendBladeRows) && value is null
+                    ? "—"
+                    : formattedValue ?? FormatProtocolValue(value),
+                suspended: suspended || suspendBladeRows));
         }
 
         void AddBladeDetails()
@@ -275,7 +287,10 @@ public sealed class DeviceRowViewModel : INotifyPropertyChanged, IDeviceBatteryR
             case "blade-671":
             case "blade-710":
             case "blade-710-chroma":
+                suspendBladeRows =
+                    telemetry.BladeLightingHardwareControlDisabled && telemetry.BladeHidContended;
                 AddBladeDetails();
+                suspendBladeRows = false;
                 break;
 
             case "viper-184":

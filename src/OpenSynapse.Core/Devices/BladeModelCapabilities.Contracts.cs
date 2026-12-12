@@ -226,13 +226,15 @@ public static partial class BladeModelCapabilities
                     (BladePerformanceMode.Hyperboost, 3400, 5200, 4100)),
                 Modes: Modes02B7),
 
-            // The remaining rzDevice25LedMatrixBladeWattage bundles publish RPM ranges and
-            // speak the same RPM/100 target, but no hardware capture has confirmed the
-            // write on 0233/0240/024A yet. Keep fixed RPM closed there until it does.
-            // 0245 is the exception because its 0x35 readback is 5300 RPM.
+            // Every rzDevice25LedMatrixBladeWattage bundle below publishes a fixed-speed
+            // slider with the same RPM/100 target, so fixed RPM follows the bundle. The
+            // write path verifies both fan zones and the mode, and rolls back on mismatch;
+            // 0240/024A do not publish a tachometer, but target readback is still checked.
+            // 0245 is admitted because its 0x35 readback is 5300 RPM.
             [0x0233] = new(
                 MaxFan: false,
                 None,
+                FixedFan: true,
                 MinimumFanTargetRpm: 3500,
                 MaximumFanTargetRpm: 5700,
                 ModeFanRanges: Ranges(
@@ -243,6 +245,9 @@ public static partial class BladeModelCapabilities
             [0x023B] = new(
                 MaxFan: false,
                 None,
+                FixedFan: true,
+                MinimumFanTargetRpm: 3700,
+                MaximumFanTargetRpm: 5300,
                 ModeFanRanges: Ranges(
                     (BladePerformanceMode.Balanced, 3700, 5300, 4500),
                     (BladePerformanceMode.Gaming, 4000, 5300, 4600)),
@@ -251,6 +256,9 @@ public static partial class BladeModelCapabilities
             [0x0240] = new(
                 MaxFan: false,
                 None,
+                FixedFan: true,
+                MinimumFanTargetRpm: 3500,
+                MaximumFanTargetRpm: 5700,
                 ModeFanRanges: Ranges(
                     (BladePerformanceMode.Balanced, 3500, 5700, 4500),
                     (BladePerformanceMode.Performance, 4500, 5700, 5000)),
@@ -259,6 +267,9 @@ public static partial class BladeModelCapabilities
             [0x0246] = new(
                 MaxFan: false,
                 None,
+                FixedFan: true,
+                MinimumFanTargetRpm: 3500,
+                MaximumFanTargetRpm: 5500,
                 ModeFanRanges: Ranges(
                     (BladePerformanceMode.Balanced, 3500, 5500, 4200),
                     (BladePerformanceMode.Performance, 3900, 5500, 4500),
@@ -268,6 +279,9 @@ public static partial class BladeModelCapabilities
             [0x024A] = new(
                 MaxFan: false,
                 None,
+                FixedFan: true,
+                MinimumFanTargetRpm: 2500,
+                MaximumFanTargetRpm: 5500,
                 ModeFanRanges: Ranges(
                     (BladePerformanceMode.Balanced, 2500, 5500, 4000),
                     (BladePerformanceMode.BatterySaver, 2500, 5500, 4000),
@@ -277,6 +291,9 @@ public static partial class BladeModelCapabilities
             [0x024B] = new(
                 MaxFan: false,
                 LowMediumHigh,
+                FixedFan: true,
+                MinimumFanTargetRpm: 3700,
+                MaximumFanTargetRpm: 5300,
                 ModeFanRanges: Ranges(
                     (BladePerformanceMode.Balanced, 3700, 5300, 4500),
                     (BladePerformanceMode.Custom, 4000, 5300, 4600)),
@@ -296,6 +313,9 @@ public static partial class BladeModelCapabilities
             [0x024D] = new(
                 MaxFan: false,
                 LowMediumHigh,
+                FixedFan: true,
+                MinimumFanTargetRpm: 3700,
+                MaximumFanTargetRpm: 5300,
                 ModeFanRanges: Ranges(
                     (BladePerformanceMode.Balanced, 3700, 5300, 4500),
                     (BladePerformanceMode.Custom, 4000, 5300, 4600)),
@@ -304,6 +324,9 @@ public static partial class BladeModelCapabilities
             [0x0253] = new(
                 MaxFan: false,
                 LowMediumHigh,
+                FixedFan: true,
+                MinimumFanTargetRpm: 3700,
+                MaximumFanTargetRpm: 5300,
                 ModeFanRanges: Ranges(
                     (BladePerformanceMode.Balanced, 3700, 5300, 4500),
                     (BladePerformanceMode.Custom, 4000, 5300, 4600)),
@@ -312,6 +335,9 @@ public static partial class BladeModelCapabilities
             [0x0256] = new(
                 MaxFan: false,
                 LowMediumHigh,
+                FixedFan: true,
+                MinimumFanTargetRpm: 2300,
+                MaximumFanTargetRpm: 4300,
                 ModeFanRanges: Ranges(
                     (BladePerformanceMode.Balanced, 2300, 4300, 2900),
                     (BladePerformanceMode.Custom, 2300, 4300, 2900)),
@@ -320,6 +346,9 @@ public static partial class BladeModelCapabilities
             [0x0268] = new(
                 MaxFan: false,
                 None,
+                FixedFan: true,
+                MinimumFanTargetRpm: 3600,
+                MaximumFanTargetRpm: 5200,
                 ModeFanRanges: Ranges(
                     (BladePerformanceMode.Balanced, 3600, 5200, 4300),
                     (BladePerformanceMode.Performance, 3600, 5200, 4300),
@@ -329,6 +358,9 @@ public static partial class BladeModelCapabilities
             [0x026D] = new(
                 MaxFan: false,
                 LowMediumHigh,
+                FixedFan: true,
+                MinimumFanTargetRpm: 3700,
+                MaximumFanTargetRpm: 5300,
                 ModeFanRanges: Ranges(
                     (BladePerformanceMode.Balanced, 3700, 5300, 4500),
                     (BladePerformanceMode.Custom, 4000, 5300, 4600)),
@@ -337,6 +369,9 @@ public static partial class BladeModelCapabilities
             [0x026E] = new(
                 MaxFan: false,
                 LowMediumHigh,
+                FixedFan: true,
+                MinimumFanTargetRpm: 2300,
+                MaximumFanTargetRpm: 4300,
                 ModeFanRanges: Ranges(
                     (BladePerformanceMode.Balanced, 2300, 4300, 2900),
                     (BladePerformanceMode.Custom, 2300, 4300, 2900)),
@@ -345,6 +380,9 @@ public static partial class BladeModelCapabilities
             [0x026F] = new(
                 MaxFan: false,
                 None,
+                FixedFan: true,
+                MinimumFanTargetRpm: 4200,
+                MaximumFanTargetRpm: 5400,
                 ModeFanRanges: Ranges(
                     (BladePerformanceMode.Balanced, 4200, 5400, 4800),
                     (BladePerformanceMode.Performance, 4200, 5400, 4800),
@@ -370,6 +408,9 @@ public static partial class BladeModelCapabilities
             [0x0279] = new(
                 MaxFan: false,
                 LowMediumHigh,
+                FixedFan: true,
+                MinimumFanTargetRpm: 2300,
+                MaximumFanTargetRpm: 4300,
                 ModeFanRanges: Ranges(
                     (BladePerformanceMode.Balanced, 2300, 4300, 2900),
                     (BladePerformanceMode.Custom, 2300, 4300, 2900)),

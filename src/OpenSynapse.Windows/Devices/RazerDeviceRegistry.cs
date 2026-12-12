@@ -507,13 +507,6 @@ internal sealed partial class RazerDeviceRegistry
                     $"Protocol family '{source.ProtocolFamily}' does not permit capability '{capabilityId}'.");
             }
 
-            if (source.ProtocolFamily == "blade-597" && capabilityId == CapabilityIds.CurrentFanRpmGet &&
-                (vendorId != 0x1532 || productIds.Any(productId => productId != 0x0233)))
-            {
-                throw new InvalidOperationException(
-                    $"Capability '{capabilityId}' is permitted only for VID/PID 1532:0233 in protocol family 'blade-597'.");
-            }
-
             if (request is null)
             {
                 throw new InvalidOperationException(

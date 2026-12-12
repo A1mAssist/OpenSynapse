@@ -167,12 +167,6 @@ public sealed partial class LightingWorkspace : INotifyPropertyChanged
             return null;
         }
 
-        // The 597 family is read-only until its keyboard write path is exercised.
-        if (blade.ProtocolFamily == "blade-597")
-        {
-            return null;
-        }
-
         IReadOnlyList<DeviceDescriptor> devices = restoreFromStudio || bladeOnly
             ? [blade]
             : _deviceDescriptors();
@@ -389,7 +383,7 @@ public sealed partial class LightingWorkspace : INotifyPropertyChanged
                 device.Access == DeviceAccessState.Available &&
                 (instanceId is null || StringComparer.OrdinalIgnoreCase.Equals(device.Id, instanceId)));
             if (instanceId is not null &&
-                (blade is null || !CanApplyLightingEffects || blade.ProtocolFamily == "blade-597"))
+                (blade is null || !CanApplyLightingEffects))
                 throw new InvalidOperationException($"Blade lighting instance {instanceId} is offline or unavailable.");
             if (instanceId is not null && _bladeLightingDevicePath.Length > 0 &&
                 !StringComparer.OrdinalIgnoreCase.Equals(_bladeLightingDevicePath, instanceId))
