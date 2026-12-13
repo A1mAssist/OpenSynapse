@@ -225,6 +225,7 @@ public sealed partial class BladeWorkspace
         {
             _blade._bladeNativeDisplayMode = nativeDisplayMode;
             NativeDisplayModeIndex = (int)nativeDisplayMode;
+            OnPropertyChanged(nameof(CanShowNativeDisplayMode));
             OnPropertyChanged(nameof(CanSetNativeDisplayMode));
             OnPropertyChanged(nameof(CanApplyNativeDisplayMode));
             OnPropertyChanged(nameof(NativeDisplayModeVisibility));
@@ -233,6 +234,7 @@ public sealed partial class BladeWorkspace
         {
             _blade._bladeNativeDisplayMode = null;
             NativeDisplayModeIndex = -1;
+            OnPropertyChanged(nameof(CanShowNativeDisplayMode));
             OnPropertyChanged(nameof(CanSetNativeDisplayMode));
             OnPropertyChanged(nameof(CanApplyNativeDisplayMode));
             OnPropertyChanged(nameof(NativeDisplayModeVisibility));

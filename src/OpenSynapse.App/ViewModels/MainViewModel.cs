@@ -131,6 +131,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             () => Volatile.Read(ref _disposed) != 0,
             SetDeviceOperationError,
             () => Refresh!.RequestDeviceRefresh(),
+            descriptor => Refresh!.GetDeviceProfileName(new DeviceBindingKey(
+                descriptor.VendorId, descriptor.ProductId, descriptor.Id)),
             rate => InternalDisplayRefreshRateChangedByUser?.Invoke(rate),
             Firmware.ApplyMcuVersion,
             () => Display!,

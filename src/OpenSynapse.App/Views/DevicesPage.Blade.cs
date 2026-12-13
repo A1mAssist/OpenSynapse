@@ -247,6 +247,9 @@ public sealed partial class DevicesPage : UserControl
                 break;
             case "nativeDisplayMode":
             {
+                if (!ViewModel.Blade.CanApplyNativeDisplayMode)
+                    break;
+
                 var target = combo.SelectedIndex;
                 await ViewModel.Blade.ApplyNativeDisplayModeAsync(Lifetime);
                 // Razer's own panel-mode write is followed by a system restart; the

@@ -25,7 +25,17 @@ public static partial class ProfileResolver
         ProfileDocument document,
         DeviceDescriptor device,
         PowerSourceKind powerSource)
-        => ResolveWithDeviceKey(document, device, powerSource, GetDeviceKey(device));
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        return Resolve(document, device, powerSource, document.ActiveProfileName);
+    }
+
+    public static ResolvedProfile Resolve(
+        ProfileDocument document,
+        DeviceDescriptor device,
+        PowerSourceKind powerSource,
+        string profileName)
+        => ResolveWithDeviceKey(document, device, powerSource, GetDeviceKey(device), profileName);
 
     /// <summary>
     /// Resolves a peripheral that stores its settings under a transport identity
@@ -35,13 +45,18 @@ public static partial class ProfileResolver
         ProfileDocument document,
         DeviceDescriptor device,
         PowerSourceKind powerSource,
-        string deviceKey)
+        string deviceKey,
+        string? profileName = null)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(device);
         ArgumentException.ThrowIfNullOrWhiteSpace(deviceKey);
 
-        var active = document.GetActiveProfileDefinition();
+        var selectedProfileName = profileName ?? document.ActiveProfileName;
+        if (!document.Profiles.TryGetValue(selectedProfileName, out var active) || active is null)
+        {
+            throw new KeyNotFoundException($"Profile '{selectedProfileName}' does not exist.");
+        }
         var global = active.Global;
         var deviceSettings = FindDeviceSettings(active.Devices, deviceKey);
         var powerSettings = powerSource switch

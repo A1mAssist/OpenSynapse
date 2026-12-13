@@ -42,6 +42,7 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
     private readonly Func<bool> _isDisposed;
     private readonly Action<string> _setDeviceOperationError;
     private readonly Action _requestDeviceRefresh;
+    private readonly Func<DeviceDescriptor, string> _getDeviceProfileName;
     private readonly Action<int> _internalDisplayRefreshRateChangedByUser;
     private readonly Action<string?> _applyFirmwareMcuVersion;
     private readonly Func<DisplayWorkspace> _display;
@@ -100,6 +101,7 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
         Func<bool> isDisposed,
         Action<string> setDeviceOperationError,
         Action requestDeviceRefresh,
+        Func<DeviceDescriptor, string> getDeviceProfileName,
         Action<int> internalDisplayRefreshRateChangedByUser,
         Action<string?> applyFirmwareMcuVersion,
         Func<DisplayWorkspace> display,
@@ -129,6 +131,7 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
         _isDisposed = isDisposed;
         _setDeviceOperationError = setDeviceOperationError;
         _requestDeviceRefresh = requestDeviceRefresh;
+        _getDeviceProfileName = getDeviceProfileName;
         _internalDisplayRefreshRateChangedByUser = internalDisplayRefreshRateChangedByUser;
         _applyFirmwareMcuVersion = applyFirmwareMcuVersion;
         _display = display;
@@ -176,6 +179,26 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
 
     private void RequestDeviceRefresh() => _requestDeviceRefresh();
     private void SetDeviceOperationError(string error) => _setDeviceOperationError(error);
+
+    private DeviceDescriptor? BladeDescriptor => ActiveDescriptors.FirstOrDefault(device =>
+        DeviceProtocolFamilies.IsBlade(device.ProtocolFamily));
+
+    private string GetLightingProfileName()
+    {
+        var blade = BladeDescriptor;
+        return blade is null ? Profile.ActiveProfileName : _getDeviceProfileName(blade);
+    }
+
+    private ProfileDefinition GetLightingProfileDefinition()
+    {
+        var profileName = GetLightingProfileName();
+        return Profile.Profiles.TryGetValue(profileName, out var profile)
+            ? profile
+            : throw new InvalidOperationException($"Profile '{profileName}' is missing from the profile catalog.");
+    }
+
+    private BladeLightingProfileEdit CaptureLightingEdit(PowerSourceKind powerSource) =>
+        new(Profile, GetLightingProfileName(), powerSource);
 
     private ProfileDefinition GetActiveProfile() =>
         Profile.Profiles.TryGetValue(Profile.ActiveProfileName, out var profile)
@@ -508,16 +531,19 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
             }
         }
     }
-    public bool CanSetNativeDisplayMode =>
+    public bool CanShowNativeDisplayMode =>
         _blade._bladeNativeDisplayMode is not null &&
         BladeModelCapabilities.SupportsNativeDisplayMode(
             _blade._bladeProductId, _blade._bladeSkuHardwareConfiguration);
+    public bool CanSetNativeDisplayMode =>
+        CanShowNativeDisplayMode &&
+        BladeModelCapabilities.AllowsNativeDisplayModeWrite(_blade._bladeProductId);
     public bool CanApplyNativeDisplayMode =>
         CanSetNativeDisplayMode &&
         NativeDisplayModeIndex is >= 0 and <= 1 &&
         NativeDisplayModeIndex != (int)_blade._bladeNativeDisplayMode!.Value;
     public Visibility NativeDisplayModeVisibility =>
-        CanSetNativeDisplayMode ? Visibility.Visible : Visibility.Collapsed;
+        CanShowNativeDisplayMode ? Visibility.Visible : Visibility.Collapsed;
     public string FnKeyText { get => _blade._bladeFnKeyText; private set => SetField(ref _blade._bladeFnKeyText, value); }
     public bool FnKeyMultimediaPrimary
     {
@@ -746,9 +772,6 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
     private PowerSourceKind SelectedLogoPowerState =>
         SelectedPowerSource(_bladeLogoPowerProfileIndex);
 
-    private bool IsSelectedLightingPowerActive =>
-        _bladeLightingPowerProfileIndex == 0 || SelectedLightingPowerState == CurrentPowerSource;
-
     internal bool IsSelectedPerformancePowerActive =>
         _bladePerformancePowerProfileIndex == 0 || SelectedPerformancePowerState == CurrentPowerSource;
 
@@ -758,8 +781,26 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
     private bool IsSelectedLogoPowerActive =>
         _bladeLogoPowerProfileIndex == 0 || SelectedLogoPowerState == CurrentPowerSource;
 
-    private PowerProfileOverrides? SelectedLightingPowerOverrides =>
-        SelectedPowerOverrides(_bladeLightingPowerProfileIndex);
+    private PowerProfileOverrides? SelectedLightingPowerOverrides
+    {
+        get
+        {
+            var profile = GetLightingProfileDefinition();
+            return _bladeLightingPowerProfileIndex switch
+            {
+                1 => profile.PluggedIn,
+                2 => profile.LowPowerAdapter,
+                3 => profile.OnBattery,
+                _ => CurrentPowerSource switch
+                {
+                    PowerSourceKind.FullPowerAdapter => profile.PluggedIn,
+                    PowerSourceKind.LowPowerAdapter => profile.LowPowerAdapter,
+                    PowerSourceKind.Battery => profile.OnBattery,
+                    _ => null,
+                },
+            };
+        }
+    }
     private PowerProfileOverrides? SelectedPerformancePowerOverrides =>
         SelectedPowerOverrides(_bladePerformancePowerProfileIndex);
     private PowerProfileOverrides? SelectedRefreshRatePowerOverrides =>
@@ -776,7 +817,7 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
     };
 
     private BladeProfileSettings EditableLightingBladeProfile =>
-        SelectedLightingPowerOverrides?.Blade ?? GetActiveProfile().Global.Blade;
+        SelectedLightingPowerOverrides?.Blade ?? GetLightingProfileDefinition().Global.Blade;
 
     internal BladeProfileSettings EditablePerformanceProfile =>
         SelectedPerformancePowerOverrides?.Blade ?? GetActiveProfile().Global.Blade;
@@ -788,7 +829,7 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
         SelectedLogoPowerOverrides?.Blade ?? GetActiveProfile().Global.Blade;
 
     private LightingProfile EditableLightingProfile =>
-        SelectedLightingPowerOverrides?.Lighting ?? GetActiveProfile().Global.Lighting;
+        SelectedLightingPowerOverrides?.Lighting ?? GetLightingProfileDefinition().Global.Lighting;
 
     internal bool IsLightingColorFlyoutOpen { get; set; }
 

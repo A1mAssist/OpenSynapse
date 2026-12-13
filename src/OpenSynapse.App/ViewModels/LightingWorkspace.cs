@@ -136,7 +136,8 @@ public sealed partial class LightingWorkspace : INotifyPropertyChanged
         CancellationToken cancellationToken,
         bool restoreFromStudio = false,
         ProfileDocument? document = null,
-        bool bladeOnly = false)
+        bool bladeOnly = false,
+        string? profileName = null)
     {
         if (_bladeLightingController is null && !UsesFirmwareKeyboardLighting)
         {
@@ -206,7 +207,9 @@ public sealed partial class LightingWorkspace : INotifyPropertyChanged
             }
         }
 
-        var resolved = ProfileResolver.Resolve(document ?? _getProfile(), blade, powerState);
+        var profileDocument = document ?? _getProfile();
+        var resolved = ProfileResolver.Resolve(
+            profileDocument, blade, powerState, profileName ?? profileDocument.ActiveProfileName);
         var profile = resolved.Lighting;
         var lightingEnabled = resolved.Blade.LightingEnabled ?? true;
         var chromaOverrideEnabled = resolved.Blade.ChromaOverrideEnabled ?? true;
@@ -235,7 +238,8 @@ public sealed partial class LightingWorkspace : INotifyPropertyChanged
                 blade.Id,
                 powerState,
                 lightingEnabled,
-                chromaOverrideEnabled);
+                chromaOverrideEnabled,
+                profileName ?? profileDocument.ActiveProfileName);
         }
         catch (InvalidOperationException exception)
         {
@@ -363,8 +367,9 @@ public sealed partial class LightingWorkspace : INotifyPropertyChanged
         string devicePath,
         PowerSourceKind powerState,
         bool lightingEnabled = true,
-        bool chromaOverrideEnabled = true) =>
-        $"{_getProfile().ActiveProfileName}\n{powerState}\n{lightingEnabled}\n{chromaOverrideEnabled}\n{BladeLightingProfileCodec.Fingerprint(profile, devicePath)}";
+        bool chromaOverrideEnabled = true,
+        string? profileName = null) =>
+        $"{profileName ?? _getProfile().ActiveProfileName}\n{powerState}\n{lightingEnabled}\n{chromaOverrideEnabled}\n{BladeLightingProfileCodec.Fingerprint(profile, devicePath)}";
 
     internal async Task RestoreBladeLightingAfterExternalAsync(string? instanceId = null)
     {

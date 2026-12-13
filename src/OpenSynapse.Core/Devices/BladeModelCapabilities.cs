@@ -230,6 +230,10 @@ public static partial class BladeModelCapabilities
         productId is 0x029F or 0x02A0 or 0x02B6 or 0x02B7 or 0x02B8 or
             0x02C5 or 0x02C6 or 0x02C7 or 0x02E0 or 0x02E1;
 
+    /// <summary>Blade 18 (02C7) reports the mode for telemetry, but must not be switched by software.</summary>
+    public static bool AllowsNativeDisplayModeWrite(ushort productId) =>
+        SupportsNativeDisplayMode(productId) && productId != 0x02C7;
+
     /// <summary>
     /// True when the model publishes the selector and the panel reports the dual-mode
     /// bit. Blade 18 (02C7) is the exception: its 0D:8F byte can report 0x01 without

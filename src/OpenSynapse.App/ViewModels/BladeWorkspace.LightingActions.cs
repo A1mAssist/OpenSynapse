@@ -21,54 +21,53 @@ public sealed partial class BladeWorkspace
             return;
         }
 
+        var edit = CaptureLightingEdit(SelectedLightingPowerState);
+        var lightingEnabled = LightingEnabled;
+
         await RunDeviceOperationAsync(
             AppStrings.Text("Text_09707A2C"),
-            () => ApplyLightingEffectCoreAsync(effect, cancellationToken, colorMemory),
+            () => ApplyLightingEffectCoreAsync(
+                effect, edit, lightingEnabled, cancellationToken, colorMemory),
             cancellationToken,
             successVerb: AppStrings.Text("Text_945C2E42"));
     }
 
     private async Task ApplyLightingEffectCoreAsync(
         BladeLightingEffect effect,
+        BladeLightingProfileEdit edit,
+        bool lightingEnabled,
         CancellationToken cancellationToken,
         BladeLightingColorMemoryEntry? colorMemory = null)
     {
-        var previousProfile = Profile.Clone();
         var encoded = BladeLightingProfileCodec.Create(effect);
-        var targetLighting = EditableLightingProfile;
-        var targetBlade = EditableLightingBladeProfile;
-        void ApplyToProfile()
+        var targetBlade = edit.Blade;
+        var previousColorMemory = colorMemory is null || targetBlade.LightingColorMemory is null
+            ? null
+            : new Dictionary<string, string>(targetBlade.LightingColorMemory, StringComparer.OrdinalIgnoreCase);
+        async Task SaveEffectAsync(string failureMessage)
         {
-            targetLighting.Effect = encoded.Effect;
-            targetLighting.Parameters = encoded.Parameters;
             if (colorMemory is { } memory)
             {
                 BladeLightingColorMemory.Remember(targetBlade, effect.Mode, memory);
             }
-        }
-        if (!IsSelectedLightingPowerActive || !IsDisplayAvailable ||
-            LightingHardwareControlPolicy.IsDisabled)
-        {
-            ApplyToProfile();
-            if (!await SaveProfileAsync(cancellationToken))
+            try
             {
-                Profile = previousProfile;
-                throw new InvalidOperationException(AppStrings.Text("Text_9A87CD0C"));
+                await edit.SaveEffectAsync(
+                    Profile, encoded, SaveProfileAsync, cancellationToken, failureMessage);
             }
-
-            RefreshLightingEditor();
-            return;
-        }
-
-        if (!LightingEnabled)
-        {
-            ApplyToProfile();
-            if (!await SaveProfileAsync(cancellationToken))
+            catch
             {
-                Profile = previousProfile;
-                throw new InvalidOperationException(AppStrings.Text("Text_9A87CD0C"));
+                if (colorMemory is not null)
+                    targetBlade.LightingColorMemory = previousColorMemory;
+                throw;
             }
-
+        }
+        var writesHardware = edit.CanWriteEffect(
+            Profile, GetLightingProfileName(), CurrentPowerSource, IsDisplayAvailable, lightingEnabled) &&
+            !LightingHardwareControlPolicy.IsDisabled;
+        if (!writesHardware)
+        {
+            await SaveEffectAsync(AppStrings.Text("Text_9A87CD0C"));
             RefreshLightingEditor();
             return;
         }
@@ -83,12 +82,14 @@ public sealed partial class BladeWorkspace
             NotifyLightingDialectChangedIfDowngraded();
             throw;
         }
-        ApplyToProfile();
-        if (!await SaveProfileAsync(cancellationToken))
+        try
         {
-            Profile = previousProfile;
+            await SaveEffectAsync(AppStrings.Text("Text_C7D0CD75"));
+        }
+        catch
+        {
             _lighting().ShadowFingerprint = string.Empty;
-            throw new InvalidOperationException(AppStrings.Text("Text_C7D0CD75"));
+            throw;
         }
 
         var blade = ActiveDescriptors.FirstOrDefault(device =>
@@ -99,14 +100,16 @@ public sealed partial class BladeWorkspace
             var resolved = ProfileResolver.Resolve(
                 Profile,
                 blade,
-                CurrentPowerSource);
+                CurrentPowerSource,
+                edit.ProfileName);
             _lighting().LightingDevicePath = blade.Id;
             _lighting().ShadowFingerprint = _lighting().CreateFingerprint(
                 resolved.Lighting,
                 blade.Id,
                 CurrentPowerSource,
                 resolved.Blade.LightingEnabled ?? true,
-                resolved.Blade.ChromaOverrideEnabled ?? true);
+                resolved.Blade.ChromaOverrideEnabled ?? true,
+                edit.ProfileName);
         }
         _ = _lighting().ObserveRuntime(
             _bladeLightingController!.RuntimeCompletion);
@@ -177,6 +180,8 @@ public sealed partial class BladeWorkspace
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         var previousMode = LightingModeIndex;
         var previousAnimation = _blade._bladeChromaAnimation;
+        var edit = CaptureLightingEdit(SelectedLightingPowerState);
+        var lightingEnabled = LightingEnabled;
         await RunDeviceOperationAsync(
             AppStrings.Text("BladeImportChromaButton/Content"),
             async () =>
@@ -205,6 +210,8 @@ public sealed partial class BladeWorkspace
                     SetChromaAnimation(null);
                     await ApplyLightingEffectCoreAsync(
                         new BladeLightingEffect(BladeLightingMode.Static, animation.UniformColor),
+                        edit,
+                        lightingEnabled,
                         cancellationToken);
                     LightingModeIndex = Array.IndexOf(
                         ActiveBladeLightingModes.ToArray(),
@@ -223,6 +230,8 @@ public sealed partial class BladeWorkspace
                     new BladeLightingEffect(
                         BladeLightingMode.ChromaFile,
                         ChromaAnimation: animation),
+                    edit,
+                    lightingEnabled,
                     cancellationToken);
                 LightingModeIndex = Array.IndexOf(
                     ActiveBladeLightingModes.ToArray(),
@@ -255,13 +264,14 @@ public sealed partial class BladeWorkspace
         }
 
         var effect = BladeLighting2023Admitted.ToWireEffect(mode);
-        var edit = new BladeLightingProfileEdit(Profile, SelectedLightingPowerState);
+        var edit = CaptureLightingEdit(SelectedLightingPowerState);
         var enabled = LightingEnabled;
         var descriptors = ActiveDescriptors.ToArray();
 
         await RunDeviceOperationAsync("Keyboard effect", async () =>
         {
-            if (edit.CanWriteEffect(Profile, CurrentPowerSource, IsDisplayAvailable, enabled))
+            if (edit.CanWriteEffect(
+                    Profile, GetLightingProfileName(), CurrentPowerSource, IsDisplayAvailable, enabled))
             {
                 try
                 {
@@ -295,15 +305,19 @@ public sealed partial class BladeWorkspace
             return;
         }
 
+        var edit = CaptureLightingEdit(SelectedLightingPowerState);
+        var lightingEnabled = LightingEnabled;
+        var chromaOverrideEnabled = ChromaOverrideEnabled;
+
         await RunDeviceOperationAsync(
             AppStrings.Text("Text_09707A2C"),
             async () =>
             {
-                var target = EditableLightingBladeProfile;
+                var target = edit.Blade;
                 var previousLightingEnabled = target.LightingEnabled;
                 var previousChromaOverrideEnabled = target.ChromaOverrideEnabled;
-                target.LightingEnabled = LightingEnabled;
-                target.ChromaOverrideEnabled = ChromaOverrideEnabled;
+                target.LightingEnabled = lightingEnabled;
+                target.ChromaOverrideEnabled = chromaOverrideEnabled;
                 var saved = false;
                 try
                 {
@@ -321,7 +335,8 @@ public sealed partial class BladeWorkspace
                 }
 
                 if (!preserveStudio && !LightingHardwareControlPolicy.IsDisabled &&
-                    IsSelectedLightingPowerActive && IsDisplayAvailable)
+                    edit.CanWriteHardware(
+                        Profile, GetLightingProfileName(), CurrentPowerSource, IsDisplayAvailable))
                 {
                     _lighting().ShadowFingerprint = string.Empty;
                     var blade = ActiveDescriptors.FirstOrDefault(device =>
@@ -331,7 +346,8 @@ public sealed partial class BladeWorkspace
                         blade,
                         CurrentPowerSource,
                         cancellationToken,
-                        restoreFromStudio: true);
+                        restoreFromStudio: true,
+                        profileName: edit.ProfileName);
                     if (error is not null)
                         throw new InvalidOperationException(error);
                 }
@@ -374,10 +390,11 @@ public sealed partial class BladeWorkspace
 
         var blade = ActiveDescriptors.FirstOrDefault(device =>
             DeviceProtocolFamilies.IsBlade(device.ProtocolFamily));
+        var profileName = GetLightingProfileName();
         var powerState = SelectedLightingPowerState;
         var resolved = blade is null
             ? null
-            : ProfileResolver.Resolve(Profile, blade, powerState);
+            : ProfileResolver.Resolve(Profile, blade, powerState, profileName);
         var lighting = resolved?.Lighting ?? EditableLightingProfile;
         var bladeProfile = resolved?.Blade ?? EditableLightingBladeProfile;
         LightingEnabled = bladeProfile.LightingEnabled ?? true;

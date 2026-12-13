@@ -14,9 +14,10 @@ public sealed partial class BladeWorkspace
             return;
         }
 
+        var request = CaptureBrightness(ToBladeBrightness(BrightnessPercent), SelectedLightingPowerState);
         await RunDeviceOperationAsync(
             AppStrings.Text("Text_5F0C27DB"),
-            () => ApplyBrightnessCoreAsync(cancellationToken),
+            () => ApplyBrightnessCoreAsync(request, cancellationToken),
             cancellationToken,
             () => BrightnessPercent = _blade._confirmedBladeBrightnessPercent);
     }
@@ -25,14 +26,16 @@ public sealed partial class BladeWorkspace
         BladeLightingProfileEdit Edit, byte Value, IReadOnlyList<DeviceDescriptor> Devices, long Generation);
 
     private BladeBrightnessRequest CaptureBrightness(byte value, PowerSourceKind power) => new(
-        new BladeLightingProfileEdit(Profile, power), value, ActiveDescriptors.ToArray(),
+        CaptureLightingEdit(power), value, ActiveDescriptors.ToArray(),
         Interlocked.Increment(ref _bladeBrightnessVerificationGeneration));
 
-    private async Task ApplyBrightnessCoreAsync(CancellationToken cancellationToken)
+    private async Task ApplyBrightnessCoreAsync(
+        BladeBrightnessRequest request,
+        CancellationToken cancellationToken)
     {
-        var request = CaptureBrightness(ToBladeBrightness(BrightnessPercent), SelectedLightingPowerState);
         var actual = request.Value;
-        if (request.Edit.CanWriteHardware(Profile, CurrentPowerSource, IsDisplayAvailable))
+        if (request.Edit.CanWriteHardware(
+                Profile, GetLightingProfileName(), CurrentPowerSource, IsDisplayAvailable))
         {
             actual = await _deviceTelemetryReader.SetBladeKeyboardBrightnessAsync(
                 request.Devices, actual, cancellationToken);
@@ -56,7 +59,7 @@ public sealed partial class BladeWorkspace
         if (!_blade._canSetBladeBrightness)
             throw new InvalidOperationException(AppStrings.Text("Text_F00EAF88"));
         // Fn changes the actual power profile, not the power tab currently being edited.
-        var edit = new BladeLightingProfileEdit(Profile, CurrentPowerSource);
+        var edit = CaptureLightingEdit(CurrentPowerSource);
         lock (_bladeBrightnessGate)
         {
             var pending = _bladeBrightnessRequests.LastOrDefault(item => ReferenceEquals(item.Edit.Blade, edit.Blade))
@@ -122,7 +125,8 @@ public sealed partial class BladeWorkspace
             var applied = false;
             await RunDeviceOperationAsync(AppStrings.Text("Text_5F0C27DB"), async () =>
             {
-                var writesHardware = request.Edit.CanWriteHardware(Profile, CurrentPowerSource, IsDisplayAvailable);
+                var writesHardware = request.Edit.CanWriteHardware(
+                    Profile, GetLightingProfileName(), CurrentPowerSource, IsDisplayAvailable);
                 var original = ToBladeBrightness(_blade._confirmedBladeBrightnessPercent);
                 if (writesHardware)
                 {
@@ -162,7 +166,8 @@ public sealed partial class BladeWorkspace
 
     private bool CanVerifyBrightness(BladeBrightnessRequest request) =>
         request.Generation == Volatile.Read(ref _bladeBrightnessVerificationGeneration) && !IsDisposed &&
-        request.Edit.CanWriteHardware(Profile, CurrentPowerSource, IsDisplayAvailable);
+        request.Edit.CanWriteHardware(
+            Profile, GetLightingProfileName(), CurrentPowerSource, IsDisplayAvailable);
 
     private async Task VerifyBladeBrightnessAfterIdleAsync(BladeBrightnessRequest request)
     {

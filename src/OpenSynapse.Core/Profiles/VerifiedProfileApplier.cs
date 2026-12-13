@@ -266,7 +266,7 @@ public sealed class VerifiedProfileApplier
                     telemetry.BladeGpuCardDetection?.Enabled,
                     SetGpuCardDetectionAsync);
             }
-            if (profile.Blade.NativeDisplayModeEnabled is bool nativeFullHd)
+            if (profile.Blade.NativeDisplayModeEnabled is bool nativeFullHd && blade.ProductId != 0x02C7)
             {
                 await ApplyValueAsync(
                     bladeErrors,
