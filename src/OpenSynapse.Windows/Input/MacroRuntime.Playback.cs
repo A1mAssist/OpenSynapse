@@ -21,6 +21,9 @@ internal static class MacroPlaybackEpoch
 
 internal sealed partial class MacroRuntime
 {
+    private Task _systemShortcutPlaybackTail = Task.CompletedTask;
+    private long _systemShortcutPlaybackGeneration;
+
     private sealed class PlaybackSession(CancellationTokenSource cancellation)
     {
         internal CancellationTokenSource Cancellation { get; } = cancellation;
@@ -63,6 +66,48 @@ internal sealed partial class MacroRuntime
         CancellationToken cancellationToken = default,
         MacroTrigger? trigger = null,
         bool usesDeviceLayer = false)
+    {
+        ArgumentNullException.ThrowIfNull(macro);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (SoftwareShortcutCatalog.ActionOf(macro.Id) is null)
+        {
+            await PlayCoreAsync(
+                macro, triggerModifiers, cancellationToken, trigger, usesDeviceLayer,
+                shortcutGeneration: null).ConfigureAwait(false);
+            return;
+        }
+
+        Task previous;
+        TaskCompletionSource queued = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        long generation;
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            previous = _systemShortcutPlaybackTail;
+            _systemShortcutPlaybackTail = queued.Task;
+            generation = _systemShortcutPlaybackGeneration;
+        }
+
+        try
+        {
+            await previous.WaitAsync(cancellationToken).ConfigureAwait(false);
+            await PlayCoreAsync(
+                macro, triggerModifiers, cancellationToken, trigger, usesDeviceLayer,
+                generation).ConfigureAwait(false);
+        }
+        finally
+        {
+            queued.TrySetResult();
+        }
+    }
+
+    private async Task PlayCoreAsync(
+        MacroDefinition macro,
+        MacroModifierKeys triggerModifiers,
+        CancellationToken cancellationToken,
+        MacroTrigger? trigger,
+        bool usesDeviceLayer,
+        long? shortcutGeneration)
     {
         ArgumentNullException.ThrowIfNull(macro);
         cancellationToken.ThrowIfCancellationRequested();
@@ -117,6 +162,20 @@ internal sealed partial class MacroRuntime
             {
                 throw new InvalidOperationException(
                     "A macro recording is in progress; playback cannot start.");
+            }
+
+            if (shortcutGeneration is long expectedGeneration)
+            {
+                if (expectedGeneration != _systemShortcutPlaybackGeneration)
+                {
+                    return;
+                }
+            }
+            else
+            {
+                // A regular macro keeps the existing replace behavior and invalidates
+                // system shortcuts that were queued behind the previous playback.
+                _systemShortcutPlaybackGeneration++;
             }
 
             if (_playback is { } replaced)
@@ -303,6 +362,7 @@ internal sealed partial class MacroRuntime
         var pendingReleases = false;
         lock (_gate)
         {
+            _systemShortcutPlaybackGeneration++;
             playback = _playback;
             if (playback is not null) playback.StopReason ??= reason;
             pendingReleases = _hasPendingOutputReleases;
