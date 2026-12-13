@@ -3507,13 +3507,13 @@
   <data name="CoolingPadCategory" xml:space="preserve"><value>散热垫</value></data>
   <data name="CoolingPadStatusConnected" xml:space="preserve"><value>已连接</value></data>
   <data name="CoolingPadStatusNotConnected" xml:space="preserve"><value>未连接</value></data>
-  <data name="CoolingPadStatusRead" xml:space="preserve"><value>当前 {0} RPM</value></data>
+  <data name="CoolingPadStatusRead" xml:space="preserve"><value>设备目标 {0} RPM</value></data>
   <data name="CoolingPadStatusApplied" xml:space="preserve"><value>已写入 {0} RPM，回读 {1} RPM</value></data>
   <data name="CoolingPadErrorRead" xml:space="preserve"><value>读取风扇转速失败：{0}</value></data>
   <data name="CoolingPadErrorApply" xml:space="preserve"><value>设置风扇转速失败：{0}</value></data>
   <data name="CoolingPadFanTitle/Text" xml:space="preserve"><value>风扇</value></data>
-  <data name="CoolingPadDescription/Text" xml:space="preserve"><value>读取当前转速，或设置目标转速；写入后会回读确认。</value></data>
-  <data name="CoolingPadCurrentLabel/Text" xml:space="preserve"><value>当前转速</value></data>
+  <data name="CoolingPadDescription/Text" xml:space="preserve"><value>读取设备目标转速，或设置目标转速；写入后会回读确认。</value></data>
+  <data name="CoolingPadCurrentLabel/Text" xml:space="preserve"><value>设备目标转速</value></data>
   <data name="CoolingPadTargetLabel/Text" xml:space="preserve"><value>目标转速</value></data>
   <data name="CoolingPadRefreshButton/Content" xml:space="preserve"><value>刷新</value></data>
   <data name="CoolingPadApplyButton/Content" xml:space="preserve"><value>应用</value></data>  <data name="CoolingPadFixedModeTitle/Text" xml:space="preserve"><value>固定档</value></data>

@@ -304,18 +304,19 @@ public sealed partial class RazerCoolingPadViewModel
                 return;
             }
 
-            if (_lastCurveRpm == rpm)
+            var targetRpm = RazerCoolingPadProtocol.QuantizeTargetRpm(rpm);
+            if (_lastCurveRpm == targetRpm)
             {
                 return;
             }
 
             await _service.SetCurveSpeedAsync(rpm, cancellationToken);
             if (_disposed || generation != _curveGeneration) return;
-            _lastCurveRpm = rpm;
+            _lastCurveRpm = targetRpm;
             SetCurveStatus(AppStrings.FormatText(
                 "CoolingPadCurveActive",
                 CurveModeOptions[SelectedCurveModeIndex],
-                rpm));
+                targetRpm));
         }
         catch (OperationCanceledException)
         {
@@ -374,12 +375,15 @@ public sealed partial class RazerCoolingPadViewModel
         }
 
         var rpm = HyperBoostFanTables.SelectRpm(table, cpu, gpu, _hyperBoostLastRpm);
-        if (rpm > 0 && rpm != _hyperBoostLastRpm)
+        var targetRpm = rpm > 0
+            ? RazerCoolingPadProtocol.QuantizeTargetRpm(rpm)
+            : 0;
+        if (targetRpm > 0 && targetRpm != _hyperBoostLastRpm)
         {
             await _service.SetCurveSpeedAsync(rpm, cancellationToken);
             if (!_hyperBoostActive) return;
-            _hyperBoostLastRpm = rpm;
-            SetCurveStatus(AppStrings.FormatText("CoolingPadCurveActive", "HyperBoost", rpm));
+            _hyperBoostLastRpm = targetRpm;
+            SetCurveStatus(AppStrings.FormatText("CoolingPadCurveActive", "HyperBoost", targetRpm));
         }
     }
 

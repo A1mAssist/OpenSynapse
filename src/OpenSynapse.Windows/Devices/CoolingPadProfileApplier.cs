@@ -92,16 +92,16 @@ public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
             if (string.Equals(profile.FanMode, "Manual", StringComparison.OrdinalIgnoreCase) ||
                 (string.IsNullOrWhiteSpace(profile.FanMode) && profile.FanTargetRpm is not null))
             {
-                var target = profile.FanTargetRpm ?? current?.Rpm ?? 0;
-                if (target == 0)
+                if (profile.FanTargetRpm is not { } savedTarget)
                 {
                     results.Add(new(key, ProfileSettingApplyStatus.Failed,
                         "A manual fan target is required."));
                     return;
                 }
 
-                if (current is { ModeId: <= 2 or 6 } mode &&
-                    await service.ReadSpeedRpmAsync(cancellationToken) == target)
+                var target = RazerCoolingPadProtocol.QuantizeTargetRpm(savedTarget);
+                if (current is { ModeId: <= 2 } &&
+                    await service.ReadTargetRpmAsync(cancellationToken) == target)
                 {
                     results.Add(new(key, ProfileSettingApplyStatus.Skipped));
                     return;
@@ -117,8 +117,7 @@ public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
             {
                 if (current is { } fixedState &&
                     fixedState.ModeId == (byte)fixedMode &&
-                    (fixedMode == RazerCoolingPadFixedMode.Off ||
-                     fixedState.SpeedUnits == RazerCoolingPadProtocol.UnitsFor(fixedMode)))
+                    fixedState.SpeedUnits == RazerCoolingPadProtocol.UnitsFor(fixedMode))
                 {
                     results.Add(new(key, ProfileSettingApplyStatus.Skipped));
                     return;

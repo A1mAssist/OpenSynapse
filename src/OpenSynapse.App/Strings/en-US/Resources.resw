@@ -3066,13 +3066,13 @@
   <data name="CoolingPadCategory" xml:space="preserve"><value>Cooling pad</value></data>
   <data name="CoolingPadStatusConnected" xml:space="preserve"><value>Connected</value></data>
   <data name="CoolingPadStatusNotConnected" xml:space="preserve"><value>Not connected</value></data>
-  <data name="CoolingPadStatusRead" xml:space="preserve"><value>Current speed {0} RPM</value></data>
+  <data name="CoolingPadStatusRead" xml:space="preserve"><value>Device target {0} RPM</value></data>
   <data name="CoolingPadStatusApplied" xml:space="preserve"><value>Set to {0} RPM; read back {1} RPM</value></data>
   <data name="CoolingPadErrorRead" xml:space="preserve"><value>Fan speed read failed: {0}</value></data>
   <data name="CoolingPadErrorApply" xml:space="preserve"><value>Fan speed update failed: {0}</value></data>
   <data name="CoolingPadFanTitle/Text" xml:space="preserve"><value>Fan</value></data>
-  <data name="CoolingPadDescription/Text" xml:space="preserve"><value>Read the current speed or set a target; writes are verified by reading back.</value></data>
-  <data name="CoolingPadCurrentLabel/Text" xml:space="preserve"><value>Current speed</value></data>
+  <data name="CoolingPadDescription/Text" xml:space="preserve"><value>Read the device target or set a target; writes are verified by reading it back.</value></data>
+  <data name="CoolingPadCurrentLabel/Text" xml:space="preserve"><value>Device target</value></data>
   <data name="CoolingPadTargetLabel/Text" xml:space="preserve"><value>Target speed</value></data>
   <data name="CoolingPadRefreshButton/Content" xml:space="preserve"><value>Refresh</value></data>
   <data name="CoolingPadApplyButton/Content" xml:space="preserve"><value>Apply</value></data>  <data name="CoolingPadFixedModeTitle/Text" xml:space="preserve"><value>Fixed presets</value></data>

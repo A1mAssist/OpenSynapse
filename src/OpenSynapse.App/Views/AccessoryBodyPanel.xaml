@@ -286,7 +286,7 @@
                   <StackPanel Spacing="4">
                     <TextBlock Text="{Binding Name}" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
                     <StackPanel Orientation="Horizontal" Spacing="12">
-                      <TextBlock Text="{Binding CurrentRpmText}" FontFamily="Cascadia Mono,Consolas" />
+                      <TextBlock Text="{Binding DeviceTargetRpmText}" FontFamily="Cascadia Mono,Consolas" />
                       <TextBlock Text="{Binding ModeText}" Foreground="{StaticResource MutedBrush}" />
                     </StackPanel>
                     <TextBlock Text="{Binding StatusText}" Foreground="{StaticResource AccentBrush}" TextWrapping="Wrap" />

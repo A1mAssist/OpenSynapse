@@ -5982,7 +5982,7 @@
     <value>Не подключено</value>
   </data>
   <data name="CoolingPadStatusRead" xml:space="preserve">
-    <value>Текущая скорость {0} об/мин</value>
+    <value>Целевая скорость устройства: {0} об/мин</value>
   </data>
   <data name="CoolingPadStatusApplied" xml:space="preserve">
     <value>Установите значение {0} об/мин; прочитать обратно {1} RPM</value>
@@ -5997,10 +5997,10 @@
     <value>Вентилятор</value>
   </data>
   <data name="CoolingPadDescription/Text" xml:space="preserve">
-    <value>Прочитайте текущую скорость или установите цель; записи проверяются путем обратного чтения.</value>
+    <value>Прочитайте целевую скорость устройства или установите цель; записи проверяются путем обратного чтения.</value>
   </data>
   <data name="CoolingPadCurrentLabel/Text" xml:space="preserve">
-    <value>Текущая скорость</value>
+    <value>Целевая скорость устройства</value>
   </data>
   <data name="CoolingPadTargetLabel/Text" xml:space="preserve">
     <value>Целевая скорость</value>

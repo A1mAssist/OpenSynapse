@@ -4,24 +4,17 @@ namespace OpenSynapse.Windows.Devices;
 
 public sealed partial class RazerCoolingPadService
 {
-    /// <summary>Writes one smart-curve target and verifies it with the normal speed read.</summary>
+    /// <summary>Smart curves and HyperBoost verify the target after conversion to 50 RPM steps.</summary>
     public async Task<int> SetCurveSpeedAsync(int rpm, CancellationToken cancellationToken = default)
     {
-        _ = RazerCoolingPadProtocol.CreateSetCurveSpeedRequest(rpm);
+        var target = RazerCoolingPadProtocol.QuantizeTargetRpm(rpm);
         try
         {
-            await QueryAsync(
-                RazerCoolingPadProtocol.CreateSetCurveSpeedRequest(rpm),
+            return await WriteAndVerifyTargetAsync(
+                RazerCoolingPadProtocol.CreateSetSpeedRequest(target),
+                target,
                 "set curve speed",
                 cancellationToken).ConfigureAwait(false);
-            var actual = await ReadSpeedRpmAsync(cancellationToken).ConfigureAwait(false);
-            if (actual != rpm)
-            {
-                throw new InvalidOperationException(
-                    $"Cooling pad curve speed readback mismatch: wrote {rpm}, read {actual} RPM.");
-            }
-
-            return actual;
         }
         catch (Exception exception) when (IsExpected(exception))
         {

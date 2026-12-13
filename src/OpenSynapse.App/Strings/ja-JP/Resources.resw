@@ -3051,13 +3051,13 @@
   <data name="CoolingPadCategory" xml:space="preserve"><value>冷却パッド</value></data>
   <data name="CoolingPadStatusConnected" xml:space="preserve"><value>接続済み</value></data>
   <data name="CoolingPadStatusNotConnected" xml:space="preserve"><value>接続されていません</value></data>
-  <data name="CoolingPadStatusRead" xml:space="preserve"><value>現在の速度 {0} RPM</value></data>
+  <data name="CoolingPadStatusRead" xml:space="preserve"><value>デバイス目標速度 {0} RPM</value></data>
   <data name="CoolingPadStatusApplied" xml:space="preserve"><value>{0} RPM に設定し、{1} RPM を読み戻しました</value></data>
   <data name="CoolingPadErrorRead" xml:space="preserve"><value>ファン速度の読み取りに失敗しました: {0}</value></data>
   <data name="CoolingPadErrorApply" xml:space="preserve"><value>ファン速度の更新に失敗しました: {0}</value></data>
   <data name="CoolingPadFanTitle/Text" xml:space="preserve"><value>ファン</value></data>
-  <data name="CoolingPadDescription/Text" xml:space="preserve"><value>現在の速度を読み取るか、目標速度を設定します。書き込みは読み戻しによって検証されます。</value></data>
-  <data name="CoolingPadCurrentLabel/Text" xml:space="preserve"><value>現在の速度</value></data>
+  <data name="CoolingPadDescription/Text" xml:space="preserve"><value>デバイスの目標速度を読み取るか、目標速度を設定します。書き込みは読み戻しによって検証されます。</value></data>
+  <data name="CoolingPadCurrentLabel/Text" xml:space="preserve"><value>デバイス目標速度</value></data>
   <data name="CoolingPadTargetLabel/Text" xml:space="preserve"><value>目標速度</value></data>
   <data name="CoolingPadRefreshButton/Content" xml:space="preserve"><value>更新</value></data>
   <data name="CoolingPadApplyButton/Content" xml:space="preserve"><value>適用</value></data>  <data name="CoolingPadFixedModeTitle/Text" xml:space="preserve"><value>固定プリセット</value></data>

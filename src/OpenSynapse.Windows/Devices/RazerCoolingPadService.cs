@@ -41,55 +41,48 @@ public sealed partial class RazerCoolingPadService
 
     public ushort ProductId => RazerCoolingPadProtocol.ProductId;
 
-    public async Task<int> ReadSpeedRpmAsync(CancellationToken cancellationToken = default)
+    /// <summary>Compatibility entry point. 0D:81 reads the target, not fan rotation.</summary>
+    public Task<int> ReadSpeedRpmAsync(CancellationToken cancellationToken = default) =>
+        ReadTargetRpmAsync(cancellationToken);
+
+    public async Task<int> ReadTargetRpmAsync(CancellationToken cancellationToken = default)
     {
         try
         {
             var response = await QueryAsync(
                 RazerCoolingPadProtocol.CreateGetSpeedRequest(),
-                "read speed",
+                "read target",
                 cancellationToken).ConfigureAwait(false);
-            return RazerCoolingPadProtocol.ParseSpeedRpm(response);
+            return RazerCoolingPadProtocol.ParseTargetRpm(response);
         }
         catch (Exception exception) when (IsExpected(exception))
         {
-            throw new InvalidOperationException($"Cooling pad speed read failed: {exception.Message}", exception);
+            throw new InvalidOperationException($"Cooling pad target read failed: {exception.Message}", exception);
         }
     }
 
     public async Task<int> SetSpeedRpmAsync(int rpm, CancellationToken cancellationToken = default)
     {
         // Validate the target before reading the device so an invalid value touches nothing.
-        _ = RazerCoolingPadProtocol.CreateSetSpeedRequest(rpm);
+        var request = RazerCoolingPadProtocol.CreateSetSpeedRequest(rpm);
         int? original = null;
         try
         {
-            original = await ReadSpeedRpmAsync(cancellationToken).ConfigureAwait(false);
-            await QueryAsync(
-                RazerCoolingPadProtocol.CreateSetSpeedRequest(rpm),
-                "set speed",
-                cancellationToken).ConfigureAwait(false);
-            var actual = await ReadSpeedRpmAsync(cancellationToken).ConfigureAwait(false);
-            if (actual != rpm)
-            {
-                throw new InvalidOperationException(
-                    $"Cooling pad speed readback mismatch: wrote {rpm}, read {actual} RPM.");
-            }
-
-            _diagnostic?.Invoke($"cooling pad speed set to {rpm} RPM (readback {actual})");
-            return actual;
+            original = await ReadTargetRpmAsync(cancellationToken).ConfigureAwait(false);
+            return await WriteAndVerifyTargetAsync(request, rpm, "set speed", cancellationToken)
+                .ConfigureAwait(false);
         }
         catch (Exception exception) when (IsExpected(exception))
         {
-            if (original is { } restore && restore != rpm && CanRestore(restore))
+            if (original is > 0 and int restore && restore != rpm)
             {
                 try
                 {
-                    await QueryAsync(
+                    await WriteAndVerifyTargetAsync(
                         RazerCoolingPadProtocol.CreateSetSpeedRequest(restore),
+                        restore,
                         "restore speed",
-                        cancellationToken).ConfigureAwait(false);
-                    _diagnostic?.Invoke($"cooling pad speed restored to {restore} RPM after a failed update");
+                        CancellationToken.None).ConfigureAwait(false);
                 }
                 catch (Exception restoreException) when (IsExpected(restoreException))
                 {
@@ -99,6 +92,21 @@ public sealed partial class RazerCoolingPadService
 
             throw new InvalidOperationException($"Cooling pad speed update failed: {exception.Message}", exception);
         }
+    }
+
+    private async Task<int> WriteAndVerifyTargetAsync(
+        byte[] request, int targetRpm, string label, CancellationToken cancellationToken)
+    {
+        await QueryAsync(request, label, cancellationToken).ConfigureAwait(false);
+        var readback = await ReadTargetRpmAsync(cancellationToken).ConfigureAwait(false);
+        if (readback != targetRpm)
+        {
+            throw new InvalidOperationException(
+                $"Cooling pad target readback mismatch: wrote {targetRpm}, read {readback} RPM.");
+        }
+
+        _diagnostic?.Invoke($"cooling pad {label}: verified target {readback} RPM");
+        return readback;
     }
 
     public static async Task<RazerCoolingPadConnection?> FindAsync(
@@ -158,9 +166,6 @@ public sealed partial class RazerCoolingPadService
             _deviceWait,
             cancellationToken).ConfigureAwait(false);
     }
-
-    private static bool CanRestore(int rpm) =>
-        rpm is >= RazerCoolingPadProtocol.MinimumRpm and <= RazerCoolingPadProtocol.MaximumRpm;
 
     private static bool IsExpected(Exception exception) =>
         exception is IOException or InvalidDataException or InvalidOperationException or

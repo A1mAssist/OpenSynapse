@@ -3051,13 +3051,13 @@
   <data name="CoolingPadCategory" xml:space="preserve"><value>Cooling Pad</value></data>
   <data name="CoolingPadStatusConnected" xml:space="preserve"><value>Verbunden</value></data>
   <data name="CoolingPadStatusNotConnected" xml:space="preserve"><value>Nicht verbunden</value></data>
-  <data name="CoolingPadStatusRead" xml:space="preserve"><value>Aktuelle Drehzahl {0} RPM</value></data>
+  <data name="CoolingPadStatusRead" xml:space="preserve"><value>Gerätezieldrehzahl {0} RPM</value></data>
   <data name="CoolingPadStatusApplied" xml:space="preserve"><value>Auf {0} RPM gesetzt; zurückgelesen: {1} RPM</value></data>
   <data name="CoolingPadErrorRead" xml:space="preserve"><value>Lüfterdrehzahl konnte nicht gelesen werden: {0}</value></data>
   <data name="CoolingPadErrorApply" xml:space="preserve"><value>Lüfterdrehzahl konnte nicht aktualisiert werden: {0}</value></data>
   <data name="CoolingPadFanTitle/Text" xml:space="preserve"><value>Lüfter</value></data>
-  <data name="CoolingPadDescription/Text" xml:space="preserve"><value>Lesen Sie die aktuelle Drehzahl oder legen Sie eine Zieldrehzahl fest; Schreibvorgänge werden durch Zurücklesen überprüft.</value></data>
-  <data name="CoolingPadCurrentLabel/Text" xml:space="preserve"><value>Aktuelle Drehzahl</value></data>
+  <data name="CoolingPadDescription/Text" xml:space="preserve"><value>Lesen Sie die Gerätezieldrehzahl oder legen Sie eine Zieldrehzahl fest; Schreibvorgänge werden durch Zurücklesen überprüft.</value></data>
+  <data name="CoolingPadCurrentLabel/Text" xml:space="preserve"><value>Gerätezieldrehzahl</value></data>
   <data name="CoolingPadTargetLabel/Text" xml:space="preserve"><value>Zieldrehzahl</value></data>
   <data name="CoolingPadRefreshButton/Content" xml:space="preserve"><value>Aktualisieren</value></data>
   <data name="CoolingPadApplyButton/Content" xml:space="preserve"><value>Anwenden</value></data>  <data name="CoolingPadFixedModeTitle/Text" xml:space="preserve"><value>Feste Voreinstellungen</value></data>

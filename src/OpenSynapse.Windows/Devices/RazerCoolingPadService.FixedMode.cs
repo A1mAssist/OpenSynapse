@@ -67,8 +67,8 @@ public sealed partial class RazerCoolingPadService
                 label,
                 cancellationToken).ConfigureAwait(false);
             var actual = await ReadCoolingModeAsync(cancellationToken).ConfigureAwait(false);
-            // Smart modes let the firmware own the speed, so 0D:90 reports the live
-            // value rather than the zero written with the mode.
+            // Firmware owns the target in smart modes. It can change immediately
+            // after the mode write, so only fixed presets verify the speed byte.
             if (actual.ModeId != modeId ||
                 (verifySpeedUnits && actual.SpeedUnits != speedUnits))
             {

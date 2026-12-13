@@ -320,7 +320,7 @@
                       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                         <StackPanel Spacing="4">
                           <TextBlock local:Localized.Uid="CoolingPadCurrentLabel" Style="{StaticResource MetricLabelStyle}" />
-                          <TextBlock Text="{Binding CurrentRpmText}" Style="{StaticResource MetricValueStyle}" />
+                          <TextBlock Text="{Binding DeviceTargetRpmText}" Style="{StaticResource MetricValueStyle}" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Spacing="4">
                           <TextBlock local:Localized.Uid="CoolingPadTargetLabel" Style="{StaticResource MetricLabelStyle}" />

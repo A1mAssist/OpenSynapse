@@ -3051,13 +3051,13 @@
   <data name="CoolingPadCategory" xml:space="preserve"><value>Tapis de refroidissement</value></data>
   <data name="CoolingPadStatusConnected" xml:space="preserve"><value>Connecté</value></data>
   <data name="CoolingPadStatusNotConnected" xml:space="preserve"><value>Non connecté</value></data>
-  <data name="CoolingPadStatusRead" xml:space="preserve"><value>Vitesse actuelle {0} RPM</value></data>
+  <data name="CoolingPadStatusRead" xml:space="preserve"><value>Vitesse cible de l’appareil : {0} RPM</value></data>
   <data name="CoolingPadStatusApplied" xml:space="preserve"><value>Défini sur {0} RPM ; relecture {1} RPM</value></data>
   <data name="CoolingPadErrorRead" xml:space="preserve"><value>Échec de la lecture de la vitesse du ventilateur : {0}</value></data>
   <data name="CoolingPadErrorApply" xml:space="preserve"><value>Échec de la mise à jour de la vitesse du ventilateur : {0}</value></data>
   <data name="CoolingPadFanTitle/Text" xml:space="preserve"><value>Ventilateur</value></data>
-  <data name="CoolingPadDescription/Text" xml:space="preserve"><value>Lisez la vitesse actuelle ou définissez une cible ; les écritures sont vérifiées par relecture.</value></data>
-  <data name="CoolingPadCurrentLabel/Text" xml:space="preserve"><value>Vitesse actuelle</value></data>
+  <data name="CoolingPadDescription/Text" xml:space="preserve"><value>Lisez la vitesse cible de l’appareil ou définissez une cible ; les écritures sont vérifiées par relecture.</value></data>
+  <data name="CoolingPadCurrentLabel/Text" xml:space="preserve"><value>Vitesse cible de l’appareil</value></data>
   <data name="CoolingPadTargetLabel/Text" xml:space="preserve"><value>Vitesse cible</value></data>
   <data name="CoolingPadRefreshButton/Content" xml:space="preserve"><value>Actualiser</value></data>
   <data name="CoolingPadApplyButton/Content" xml:space="preserve"><value>Appliquer</value></data>  <data name="CoolingPadFixedModeTitle/Text" xml:space="preserve"><value>Préréglages fixes</value></data>

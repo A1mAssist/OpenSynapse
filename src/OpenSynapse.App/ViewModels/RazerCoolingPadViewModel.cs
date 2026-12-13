@@ -11,8 +11,8 @@ using Windows.UI;
 namespace OpenSynapse.App.ViewModels;
 
 /// <summary>
-/// The standalone cooling-pad page. Loading only reads the current speed; the target
-/// is written only when the user presses Apply, and the service verifies the read-back.
+    /// The standalone cooling-pad page. 0D:81 is a target report, not a tachometer
+    /// sample; the target is written only when the user presses Apply.
 /// </summary>
 public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, IDisposable
 {
@@ -26,7 +26,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
     private bool _isBusy;
     private bool _hasInitialTarget;
     private double _targetRpm = RazerCoolingPadProtocol.MinimumRpm;
-    private string _currentRpmText = "--";
+    private string _deviceTargetRpmText = "--";
     private string _operationStatusText = string.Empty;
     private string _errorText = string.Empty;
     private readonly Func<BladePerformanceMode?>? _getBladePerformanceMode;
@@ -75,7 +75,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
     public int MinimumRpm => RazerCoolingPadProtocol.MinimumRpm;
     public int MaximumRpm => RazerCoolingPadProtocol.MaximumRpm;
     public int RpmStep => RazerCoolingPadProtocol.RpmStep;
-    public string CurrentRpmText => _currentRpmText;
+    public string DeviceTargetRpmText => _deviceTargetRpmText;
     public string OperationStatusText => _operationStatusText;
 
     public double TargetRpm
@@ -168,12 +168,12 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
             _service = null;
             _hasInitialTarget = false;
             SetConnected(false);
-            _currentRpmText = "--";
+            _deviceTargetRpmText = "--";
             _operationStatusText = string.Empty;
             SetError(connectionError is null
                 ? string.Empty
                 : AppStrings.FormatText("CoolingPadErrorRead", connectionError));
-            OnPropertyChanged(nameof(CurrentRpmText));
+            OnPropertyChanged(nameof(DeviceTargetRpmText));
             OnPropertyChanged(nameof(OperationStatusText));
             return;
         }
@@ -271,10 +271,10 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
                 return;
             }
 
-            _currentRpmText = $"{actual} RPM";
+            _deviceTargetRpmText = $"{actual} RPM";
             _operationStatusText = AppStrings.FormatText("CoolingPadStatusApplied", target, actual);
             SetError(string.Empty);
-            OnPropertyChanged(nameof(CurrentRpmText));
+            OnPropertyChanged(nameof(DeviceTargetRpmText));
             OnPropertyChanged(nameof(OperationStatusText));
         }
         catch (Exception exception) when (IsExpected(exception))
@@ -294,10 +294,10 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
     private async Task ReadCurrentAsync(CancellationToken cancellationToken)
     {
         var service = _service ?? throw new InvalidOperationException("The cooling pad is not connected.");
-        var rpm = await service.ReadSpeedRpmAsync(cancellationToken);
+        var rpm = await service.ReadTargetRpmAsync(cancellationToken);
         await LoadLightingCoreAsync(cancellationToken);
         await LoadFixedModeCoreAsync(cancellationToken);
-        _currentRpmText = $"{rpm} RPM";
+        _deviceTargetRpmText = $"{rpm} RPM";
         _operationStatusText = AppStrings.FormatText("CoolingPadStatusRead", rpm);
         if (!_hasInitialTarget)
         {
@@ -308,7 +308,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         }
 
         SetError(string.Empty);
-        OnPropertyChanged(nameof(CurrentRpmText));
+        OnPropertyChanged(nameof(DeviceTargetRpmText));
         OnPropertyChanged(nameof(OperationStatusText));
     }
 
