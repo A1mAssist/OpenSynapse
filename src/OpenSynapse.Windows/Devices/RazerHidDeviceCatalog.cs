@@ -191,6 +191,11 @@ public sealed partial class RazerHidDeviceCatalog
 
     internal static bool IsLeviathanV2X(ushort productId) => productId == LeviathanV2XProtocol.ProductId;
 
+    // 00C4 main*.js selects rzDevice25 DualLinkMouse for product 196 and dongle 197.
+    // Its 6120 chunk reads the mouse with 00:87, separately from the dock version.
+    internal static bool UsesExtendedFirmwareVersion(ushort productId) =>
+        RazerProductAliases.Canonical(productId) == 0x00C4;
+
     /// <summary>
     /// Known middleware mapping products. This is a hint for diagnostics and tests; the
     /// runtime button-list probe decides whether the mapping page is exposed.
@@ -287,6 +292,8 @@ public sealed partial class RazerHidDeviceCatalog
             {
                 throw new InvalidOperationException($"RazerHid catalog '{sourceName}' contains invalid capabilities.");
             }
+            if (UsesExtendedFirmwareVersion(productId))
+                capabilitySet = capabilitySet.Append("get_firmware").ToFrozenSet(StringComparer.Ordinal);
 
             var transactions = new Dictionary<string, byte>(StringComparer.Ordinal);
             foreach (var (builder, value) in device.Transactions)

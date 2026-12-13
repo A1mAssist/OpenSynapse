@@ -88,7 +88,7 @@ public static partial class RazerPeripheralFirmwareClient
         {
             CurrentVersion = currentVersion,
             Comparison = cached.CanCompareDeviceVersion
-                ? RazerFirmwareUpdateClient.CompareVersions(currentVersion, cached.LatestVersion) : null,
+                ? CompareVersions(productId, currentVersion, cached.LatestVersion) : null,
         };
     }
 

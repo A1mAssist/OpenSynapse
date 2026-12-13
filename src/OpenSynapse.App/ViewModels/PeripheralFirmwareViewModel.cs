@@ -11,6 +11,7 @@ public enum PeripheralFirmwarePhase
 
 public sealed class PeripheralFirmwareViewModel : INotifyPropertyChanged, IDisposable
 {
+    private readonly ushort _productId;
     private readonly Func<CancellationToken, Task<RazerPeripheralFirmwareQuery>> _query;
     private readonly Func<string, IProgress<int>, CancellationToken, Task<RazerFirmwareDownloadResult>> _download;
     private readonly Func<string, RazerFirmwareInstallResult> _launch;
@@ -39,6 +40,7 @@ public sealed class PeripheralFirmwareViewModel : INotifyPropertyChanged, IDispo
         Func<CancellationToken, Task<RazerPeripheralFirmwareMaintenance.Session>>? beginMaintenance = null)
     {
         DeviceName = name;
+        _productId = productId;
         _currentVersion = KnownVersion(currentVersion);
         _readVersion = readVersion;
         _query = query ?? (token => RazerPeripheralFirmwareClient.CheckWithCacheAsync(
@@ -130,7 +132,7 @@ public sealed class PeripheralFirmwareViewModel : INotifyPropertyChanged, IDispo
         {
             CurrentVersion = _currentVersion,
             Comparison = check.CanCompareDeviceVersion
-                ? RazerPeripheralFirmwareClient.CompareVersions(_currentVersion, check.LatestVersion) : null,
+                ? RazerPeripheralFirmwareClient.CompareVersions(_productId, _currentVersion, check.LatestVersion) : null,
         };
         Notify();
     }
@@ -236,7 +238,7 @@ public sealed class PeripheralFirmwareViewModel : INotifyPropertyChanged, IDispo
             var version = KnownVersion(await _readVersion(token));
             RefreshCurrentVersion(version);
             var comparison = _canCompareUpgradeVersion
-                ? RazerPeripheralFirmwareClient.CompareVersions(version, _targetVersion) : null;
+                ? RazerPeripheralFirmwareClient.CompareVersions(_productId, version, _targetVersion) : null;
             SetPhase(version is null ? PeripheralFirmwarePhase.NotReconnected
                 : comparison <= 0 ? PeripheralFirmwarePhase.Complete
                 : comparison is null ? PeripheralFirmwarePhase.Uncomparable

@@ -33,15 +33,15 @@ internal static class RazerHidStandardProtocol
             device.UsesLegacyInfo ? (byte)0x04 : (byte)0x02, 0x00,
             FirmwareCommand(device, fallback: false), []);
 
-    /// <summary>
-    /// Synapse 2 lists 00:93/00:87 ahead of 00:91/00:81 for Info firmware. The
-    /// alternate is used only after the first read fails, so devices that answer
-    /// the primary read still take the fast path. Modern devices keep the
-    /// existing 00/81 primary and 00/87 fallback pair.
-    /// </summary>
+    internal static RazerHidRequest GetExtendedFirmware(RazerHidDeviceDefinition device) =>
+        Create(device, "razer_chroma_standard_get_firmware_version", 0x04, 0x00, 0x87, []);
+
+    // Endpoint discovery still tries the short identity query first on modern devices.
     internal static RazerHidRequest GetFirmwareFallback(RazerHidDeviceDefinition device) =>
-        Create(device, "razer_chroma_standard_get_firmware_version", 0x02, 0x00,
-            FirmwareCommand(device, fallback: true), []);
+        RazerHidDeviceCatalog.UsesExtendedFirmwareVersion(device.ProductId)
+            ? GetExtendedFirmware(device)
+            : Create(device, "razer_chroma_standard_get_firmware_version", 0x02, 0x00,
+                FirmwareCommand(device, fallback: true), []);
 
     private static byte FirmwareCommand(RazerHidDeviceDefinition device, bool fallback)
     {
@@ -244,10 +244,12 @@ internal static class RazerHidStandardProtocol
         return Encoding.ASCII.GetString(terminator >= 0 ? arguments[..terminator] : arguments).Trim();
     }
 
-    internal static Version ParseFirmware(ReadOnlySpan<byte> response)
+    internal static Version ParseFirmware(ReadOnlySpan<byte> response, bool extended = false)
     {
-        var arguments = Arguments(response, 2);
-        return new Version(arguments[0], arguments[1]);
+        var arguments = Arguments(response, extended ? (byte)4 : (byte)2);
+        return extended
+            ? new Version(arguments[0], arguments[1], arguments[2], arguments[3])
+            : new Version(arguments[0], arguments[1]);
     }
 
     internal static ReadOnlySpan<byte> Arguments(ReadOnlySpan<byte> response, byte minimumLength)

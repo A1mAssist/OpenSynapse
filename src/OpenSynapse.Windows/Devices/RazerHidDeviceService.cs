@@ -311,23 +311,29 @@ public sealed partial class RazerHidDeviceService
             unsupported.ToFrozenSet(), indicatorLedConfigurationV2, sensorRotation, dynamicSensitivity);
     }
 
-    /// <summary>Null when the device declares no firmware-version transaction at all.</summary>
+    /// <summary>Reads the most precise version available, or null if neither query is supported.</summary>
     public async Task<Version?> GetFirmwareAsync(RazerHidDeviceConnection connection, CancellationToken cancellationToken = default)
     {
+        var device = connection.Definition;
+        var extended = RazerHidDeviceCatalog.UsesExtendedFirmwareVersion(device.ProductId);
         try
         {
-            return RazerHidStandardProtocol.ParseFirmware(await ExecuteAsync(connection,
-                RazerHidStandardProtocol.GetFirmware(connection.Definition), cancellationToken).ConfigureAwait(false));
+            var request = extended ? RazerHidStandardProtocol.GetExtendedFirmware(device)
+                : RazerHidStandardProtocol.GetFirmware(device);
+            var response = await ExecuteAsync(connection, request, cancellationToken).ConfigureAwait(false);
+            return RazerHidStandardProtocol.ParseFirmware(response, extended);
         }
         catch (Exception exception) when (exception is RazerDeviceTimeoutException or RazerCommandRejectedException or
-            RazerReportMismatchException or NotSupportedException)
+            RazerReportMismatchException or NotSupportedException || (extended && exception is InvalidDataException))
         {
             WriteDiagnostic(connection.Definition.ProductId,
                 $"firmware fallback after {DescribeProbeFailure(exception)}");
             try
             {
-                return RazerHidStandardProtocol.ParseFirmware(await ExecuteAsync(connection,
-                    RazerHidStandardProtocol.GetFirmwareFallback(connection.Definition), cancellationToken).ConfigureAwait(false));
+                var request = extended ? RazerHidStandardProtocol.GetFirmware(device)
+                    : RazerHidStandardProtocol.GetFirmwareFallback(device);
+                return RazerHidStandardProtocol.ParseFirmware(
+                    await ExecuteAsync(connection, request, cancellationToken).ConfigureAwait(false));
             }
             catch (Exception fallback) when (fallback is NotSupportedException or RazerDeviceTimeoutException or
                 RazerCommandRejectedException or RazerReportMismatchException)

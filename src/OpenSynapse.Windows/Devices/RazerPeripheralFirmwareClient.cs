@@ -114,6 +114,19 @@ public static partial class RazerPeripheralFirmwareClient
     public static int? CompareVersions(string? currentVersion, string? targetVersion) =>
         RazerFirmwareUpdateClient.CompareVersions(currentVersion, targetVersion);
 
+    public static int? CompareVersions(ushort productId, string? currentVersion, string? targetVersion)
+    {
+        // The 00:81 fallback omits the patch. A matching major/minor cannot establish
+        // whether the mouse already has a release such as 1.10.01.
+        if (RazerHidDeviceCatalog.UsesExtendedFirmwareVersion(productId) &&
+            Version.TryParse(currentVersion, out var current) && current.Build < 0 &&
+            Version.TryParse(targetVersion?.Trim().TrimStart('v', 'V'), out var target) && target.Build >= 0 &&
+            current.Major == target.Major && current.Minor == target.Minor)
+            return null;
+
+        return CompareVersions(currentVersion, targetVersion);
+    }
+
     /// <summary>
     /// Resolves the Razer short link, downloads the official updater, verifies
     /// its Authenticode signature and starts it elevated. Callers must have
@@ -432,7 +445,7 @@ public static partial class RazerPeripheralFirmwareClient
                 deviceName,
                 currentVersion,
                 latestVersion,
-                receiver == receiverVersion ? RazerFirmwareUpdateClient.CompareVersions(currentVersion, latestVersion) : null,
+                receiver == receiverVersion ? CompareVersions(productId, currentVersion, latestVersion) : null,
                 link?.Value,
                 IsSupportUrl(guide) ? guide : null,
                 null,
@@ -522,7 +535,7 @@ public static partial class RazerPeripheralFirmwareClient
             Text(config["name"]),
             currentVersion,
             latestVersion,
-            RazerFirmwareUpdateClient.CompareVersions(currentVersion, latestVersion),
+            CompareVersions(productId, currentVersion, latestVersion),
             Text(release?["cfuDownloadUrl"]),
             IsSupportUrl(Text(release?["guideUrl"])) ? Text(release?["guideUrl"]) : null,
             Text(release?["fileSize"]),
