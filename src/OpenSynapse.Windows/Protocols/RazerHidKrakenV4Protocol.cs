@@ -23,6 +23,9 @@ internal static class RazerHidKrakenV4Protocol
     /// <summary>Force Chroma Control is E8 00 01 in the request.</summary>
     private const byte ForceChromaCommandId = 0xE8;
 
+    /// <summary>AudioMabelT3CDongle exposes host control as Set Chroma WDL (C3 00 01).</summary>
+    private const byte MabelChromaControlCommandId = 0xC3;
+
     /// <summary>Set Chroma Brightness is C1 00 01 in the request.</summary>
     private const byte BrightnessCommandId = 0xC1;
 
@@ -161,6 +164,13 @@ internal static class RazerHidKrakenV4Protocol
     /// </summary>
     internal static byte[] CreateForceChroma(bool enabled, bool isDongle = false) =>
         CreateGeneralReport(ForceChromaHeader, [enabled ? (byte)0x01 : (byte)0x00], isDongle);
+
+    /// <summary>Creates the Barracuda X Chroma host-control command.</summary>
+    internal static byte[] CreateMabelChromaControl(bool enabled) =>
+        CreateGeneralReport(
+            [MabelChromaControlCommandId, 0x00, 0x01],
+            [enabled ? (byte)0x01 : (byte)0x00],
+            isDongle: true);
 
     /// <summary>
     /// Sets the ring brightness as a percentage. Billie T2 maps it to one byte;

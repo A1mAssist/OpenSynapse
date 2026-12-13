@@ -447,9 +447,15 @@ public sealed partial class RazerHidSpecialLightingService
         // so their lighting frames carry the 0x80 direction byte. The wired classes
         // and AudioValkyrieDongle keep it at zero.
         var isDongle = connection.ProductId is 0x0568 or 0x056C or 0x0574 or 0x0588;
+        var isBarracudaXChroma = connection.ProductId == 0x0574;
         var device = KrakenDevices[connection.ProductId];
         IReadOnlyList<byte[]> reports = settings.Effect switch
         {
+            // AudioMabelT3C disables lighting by setting brightness to zero. Do
+            // not send the generic off animation: it is not a valid shutdown
+            // sequence for this shared audio/lighting collection.
+            RazerHidLightingEffect.Off when isBarracudaXChroma =>
+                [RazerHidKrakenV4Protocol.CreateBrightness(0, isDongle)],
             RazerHidLightingEffect.Off => RazerHidKrakenV4Protocol.CreateOff(
                 isDongle, device.LedCount),
             RazerHidLightingEffect.Static => RazerHidKrakenV4Protocol.CreateStatic(
@@ -472,7 +478,12 @@ public sealed partial class RazerHidSpecialLightingService
         try
         {
             var devicePath = connection.DevicePath!;
-            var arm = !_krakenV4Armed.ContainsKey(devicePath);
+            // Barracuda X Chroma shares its HID collection with audio and uses a
+            // temporary handle for each lighting write. Treat every write as a new
+            // session: the host-control and brightness caches cannot outlive it.
+            var arm = isBarracudaXChroma
+                ? settings.Effect != RazerHidLightingEffect.Off
+                : !_krakenV4Armed.ContainsKey(devicePath);
             var percent = brightness ??
                 (_krakenV4Brightness.TryGetValue(devicePath, out var known) ? known : (byte)100);
             var resendBrightness = !arm &&
@@ -488,7 +499,9 @@ public sealed partial class RazerHidSpecialLightingService
                 {
                     reportsToSend.Add(RazerHidKrakenV4Protocol.CreateConnect(isDongle));
                 }
-                reportsToSend.Add(RazerHidKrakenV4Protocol.CreateForceChroma(enabled: true, isDongle));
+                reportsToSend.Add(isBarracudaXChroma
+                    ? RazerHidKrakenV4Protocol.CreateMabelChromaControl(enabled: true)
+                    : RazerHidKrakenV4Protocol.CreateForceChroma(enabled: true, isDongle));
                 reportsToSend.Add(RazerHidKrakenV4Protocol.CreateBrightness(percent, isDongle));
             }
             else if (resendBrightness)
@@ -521,11 +534,18 @@ public sealed partial class RazerHidSpecialLightingService
                 throw;
             }
 
-            if (arm)
+            if (arm && !isBarracudaXChroma)
             {
                 _krakenV4Armed.TryAdd(devicePath, 0);
             }
-            _krakenV4Brightness[devicePath] = percent;
+            if (isBarracudaXChroma)
+            {
+                _krakenV4Brightness.TryRemove(devicePath, out _);
+            }
+            else
+            {
+                _krakenV4Brightness[devicePath] = percent;
+            }
         }
         finally
         {
@@ -536,7 +556,8 @@ public sealed partial class RazerHidSpecialLightingService
     /// <summary>
     /// Synapse's AudioBillie and AudioMabel classes write with hid.write and read
     /// the reply with hid.read. Keep that session open and drain its replies,
-    /// except for 0574, which shares the collection with the audio page.
+    /// except for 0574, which shares the collection with the audio page and is
+    /// therefore written through the output-only transport below.
     /// </summary>
     private async Task SendKrakenV4Async(
         string devicePath,
@@ -546,24 +567,27 @@ public sealed partial class RazerHidSpecialLightingService
     {
         var isBarracudaXChroma =
             devicePath.Contains("pid_0574", StringComparison.OrdinalIgnoreCase);
+        if (isBarracudaXChroma)
+        {
+            // AudioMabelT3CDongle shares this collection with the audio reader.
+            // Do not open a second read handle or drain its input reports: the
+            // audio reader owns replies, while this path only serializes writes
+            // through the shared endpoint gate.
+            foreach (var report in reports)
+            {
+                await _sendOutput(devicePath, report, cancellationToken).ConfigureAwait(false);
+                await Task.Delay(TimeSpan.FromMilliseconds(10), cancellationToken).ConfigureAwait(false);
+            }
+
+            _diagnostic?.Invoke("kraken lighting session=shared-output-only");
+            return;
+        }
+
         RazerMxicHeadsetTransport transport;
-        RazerMxicHeadsetTransport? temporaryTransport = null;
         // Synapse keeps one HID handle open for the lighting session. 056B drops
         // host control when that handle closes, so a handle per click makes later
         // effects no-ops even though the firmware still ACKs them.
-        if (isBarracudaXChroma)
-        {
-            // AudioMabelT3C shares this collection with the audio page. A
-            // persistent lighting handle stops the headset from answering the
-            // audio reader's per-read handle, so keep this one only for the write.
-            temporaryTransport = new RazerMxicHeadsetTransport(
-                devicePath,
-                RazerHidKrakenV4Protocol.ReportLength,
-                useControlStatusReport: false);
-            transport = temporaryTransport;
-            _diagnostic?.Invoke("kraken lighting session=temporary");
-        }
-        else if (_krakenV4Transports.TryGetValue(devicePath, out var existingTransport))
+        if (_krakenV4Transports.TryGetValue(devicePath, out var existingTransport))
         {
             transport = existingTransport;
             _diagnostic?.Invoke("kraken lighting session=reuse");
@@ -589,13 +613,6 @@ public sealed partial class RazerHidSpecialLightingService
 
         try
         {
-            // AudioMabelT3CDongle answers the force-chroma command but not the
-            // brightness or effect frames; waiting on those only stalls the write.
-            // Its force-chroma reply is also intermittent, so silence there must
-            // not abort the effect write the user actually asked for.
-            var waitForEffectResponse = !isBarracudaXChroma;
-            // 0574 has no connect frame, so its first report is force-chroma and
-            // must still have its reply drained.
             var firstIsConnect = reports.Count > 0 &&
                 reports[0].Length == RazerHidKrakenV4Protocol.ReportLength &&
                 reports[0][7] == 0x00 && reports[0][8] == 0x00 &&
@@ -611,14 +628,13 @@ public sealed partial class RazerHidSpecialLightingService
                 }
 
                 await SendKrakenV4ReportAsync(
-                        transport, report, waitForEffectResponse,
-                        tolerateSilentHandshake: isBarracudaXChroma,
+                        transport, report,
                         cancellationToken)
                     .ConfigureAwait(false);
                 await Task.Delay(TimeSpan.FromMilliseconds(10), cancellationToken).ConfigureAwait(false);
             }
 
-            if (sendHandshake && !isBarracudaXChroma)
+            if (sendHandshake)
             {
                 // The takeover animation drops the first effect; repeat the frame
                 // and effect pair on the same session so the first click sticks.
@@ -627,8 +643,7 @@ public sealed partial class RazerHidSpecialLightingService
                 foreach (var report in reports.Skip(Math.Max(0, reports.Count - 2)))
                 {
                     await SendKrakenV4ReportAsync(
-                            transport, report, waitForEffectResponse,
-                            tolerateSilentHandshake: isBarracudaXChroma,
+                            transport, report,
                             cancellationToken)
                         .ConfigureAwait(false);
                 }
@@ -644,39 +659,20 @@ public sealed partial class RazerHidSpecialLightingService
 
             throw;
         }
-        finally
-        {
-            if (temporaryTransport is not null)
-            {
-                await temporaryTransport.DisposeAsync().ConfigureAwait(false);
-                _diagnostic?.Invoke("kraken lighting session=closed");
-            }
-        }
     }
 
     private async Task SendKrakenV4ReportAsync(
         RazerMxicHeadsetTransport transport,
         byte[] report,
-        bool waitForEffectResponse,
-        bool tolerateSilentHandshake,
         CancellationToken cancellationToken)
     {
-        if (RazerHidKrakenV4Protocol.ExpectsResponse(report) &&
-            (waitForEffectResponse || report[10] == 0xE8))
+        if (RazerHidKrakenV4Protocol.ExpectsResponse(report))
         {
             var response = await transport.QueryRawAsync(
                 report, data => RazerHidKrakenV4Protocol.IsCommandResponse(report, data), cancellationToken)
                 .ConfigureAwait(false);
             if (response is null)
             {
-                if (tolerateSilentHandshake && report[10] == 0xE8)
-                {
-                    // AudioMabelT3CDongle replies to the force-chroma frame only
-                    // intermittently. Silence leaves takeover unconfirmed, not
-                    // rejected; write the effect frames instead of aborting.
-                    _diagnostic?.Invoke("kraken lighting response=none (continuing)");
-                    return;
-                }
                 _diagnostic?.Invoke("kraken lighting response=none");
                 throw new RazerDeviceTimeoutException(
                     "The headset did not answer the lighting command.");
