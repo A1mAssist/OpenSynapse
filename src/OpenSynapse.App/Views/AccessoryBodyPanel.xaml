@@ -2,7 +2,8 @@
     x:Class="OpenSynapse.App.Views.AccessoryBodyPanel"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="using:OpenSynapse.App">
+    xmlns:local="using:OpenSynapse.App"
+    xmlns:panels="using:OpenSynapse.App.Views.DevicePanels">
   <StackPanel x:Name="Root" Spacing="16">
     <InfoBar IsOpen="{Binding HasError}" IsClosable="False" Severity="Warning" Message="{Binding ErrorText}" />
 
@@ -147,6 +148,30 @@
       </StackPanel>
     </Border>
 
+    <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding DockPowerVisibility}">
+      <StackPanel Spacing="12" DataContext="{Binding DockPower}">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+          <StackPanel Spacing="4">
+            <TextBlock Text="{Binding Title}" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding StatusText}" Foreground="{StaticResource AccentBrush}" TextWrapping="Wrap" />
+          </StackPanel>
+          <Button Grid.Column="1" local:Localized.Uid="CoolingPadRefreshButton" Click="DockPowerRefreshClick" Style="{StaticResource SecondaryButtonStyle}" VerticalAlignment="Center" />
+        </Grid>
+        <InfoBar IsOpen="{Binding HasError}" IsClosable="False" Severity="Warning" Message="{Binding ErrorText}" />
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+          <TextBlock local:Localized.Uid="RazerHidChargeLimiterLabel" Style="{StaticResource MetricLabelStyle}" VerticalAlignment="Center" />
+          <ToggleSwitch Grid.Column="1" IsOn="{Binding ChargeLimiterEnabled, Mode=TwoWay}" IsEnabled="{Binding CanEditChargeLimiter}" OnContent="" OffContent="" MinWidth="44" />
+        </Grid>
+        <NumberBox Value="{Binding ChargeLimit, Mode=TwoWay}" Minimum="50" Maximum="100" SmallChange="5" SpinButtonPlacementMode="Compact" IsEnabled="{Binding CanEditChargeLimiter}" />
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+          <TextBlock local:Localized.Uid="RazerHidAutoSleepLabel" Style="{StaticResource MetricLabelStyle}" VerticalAlignment="Center" />
+          <ToggleSwitch Grid.Column="1" IsOn="{Binding AutoSleepEnabled, Mode=TwoWay}" IsEnabled="{Binding CanEditAutoSleep}" OnContent="" OffContent="" MinWidth="44" />
+        </Grid>
+        <Button local:Localized.Uid="AccessoryApplyButton" Click="DockPowerApplyClick" IsEnabled="{Binding CanEdit}"
+                Style="{StaticResource RazerHidSaveButtonStyle}" HorizontalAlignment="Right" />
+      </StackPanel>
+    </Border>
+
     <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding DockVisibility}">
       <StackPanel Spacing="12" DataContext="{Binding Dock}">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
@@ -172,38 +197,7 @@
     </Border>
 
     <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding ControlPodVisibility}">
-      <StackPanel Spacing="12" DataContext="{Binding ControlPod}">
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-          <StackPanel Spacing="4">
-            <TextBlock Text="{Binding Title}" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
-            <TextBlock local:Localized.Uid="AccessoryControlPodDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
-          </StackPanel>
-          <Button Grid.Column="1" local:Localized.Uid="CoolingPadRefreshButton" Click="ControlPodRefreshClick" Style="{StaticResource SecondaryButtonStyle}" VerticalAlignment="Center" />
-        </Grid>
-        <InfoBar IsOpen="{Binding HasError}" IsClosable="False" Severity="Warning" Message="{Binding ErrorText}" />
-        <TextBlock Text="{Binding StatusText}" Foreground="{StaticResource AccentBrush}" TextWrapping="Wrap" />
-        <StackPanel Spacing="4">
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-            <TextBlock local:Localized.Uid="AccessoryControlPodBrightness" Style="{StaticResource MetricLabelStyle}" />
-            <TextBlock Grid.Column="1" Text="{Binding Brightness}" FontFamily="Cascadia Mono,Consolas" FontSize="11" Foreground="{StaticResource MutedBrush}" />
-          </Grid>
-          <Slider Minimum="0" Maximum="100" StepFrequency="1" Value="{Binding Brightness, Mode=TwoWay}" IsEnabled="{Binding CanEditBrightness}" />
-        </StackPanel>
-        <StackPanel Spacing="4">
-          <TextBlock local:Localized.Uid="AccessoryControlPodDirection" Style="{StaticResource MetricLabelStyle}" />
-          <ComboBox ItemsSource="{Binding DirectionOptions}" SelectedIndex="{Binding RollerDirectionIndex, Mode=TwoWay}"
-                    IsEnabled="{Binding CanEditDirection}" HorizontalAlignment="Stretch" />
-        </StackPanel>
-        <StackPanel Spacing="4">
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-            <TextBlock local:Localized.Uid="AccessoryControlPodLowBattery" Style="{StaticResource MetricLabelStyle}" />
-            <TextBlock Grid.Column="1" Text="{Binding LowBatteryPercent}" FontFamily="Cascadia Mono,Consolas" FontSize="11" Foreground="{StaticResource MutedBrush}" />
-          </Grid>
-          <Slider Minimum="0" Maximum="100" StepFrequency="1" Value="{Binding LowBatteryPercent, Mode=TwoWay}" IsEnabled="{Binding CanEditLowBattery}" />
-        </StackPanel>
-        <Button local:Localized.Uid="AccessoryApplyButton" Click="ControlPodApplyClick" IsEnabled="{Binding CanEdit}"
-                Style="{StaticResource RazerHidSaveButtonStyle}" HorizontalAlignment="Right" />
-      </StackPanel>
+      <panels:OledSettingsPanel DataContext="{Binding ControlPod}" />
     </Border>
 
     <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding HapticsVisibility}">
@@ -262,6 +256,25 @@
           </StackPanel>
         </Grid>
 
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="16" Visibility="{Binding Thermal.ShowLighting}">
+          <StackPanel Spacing="4">
+            <TextBlock local:Localized.Uid="RazerLightingBrightnessLabel" Style="{StaticResource MetricLabelStyle}" />
+            <Slider Minimum="0" Maximum="100" StepFrequency="1" Value="{Binding Thermal.PumpBrightness, Mode=TwoWay}" />
+            <TextBlock Text="{Binding Thermal.PumpBrightnessText}" FontFamily="Cascadia Mono,Consolas"
+                       FontSize="11" Foreground="{StaticResource MutedBrush}" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Spacing="4">
+            <TextBlock Text="Fans" Style="{StaticResource MetricLabelStyle}" />
+            <Slider Minimum="0" Maximum="100" StepFrequency="1" Value="{Binding Thermal.FanBrightness, Mode=TwoWay}" />
+            <TextBlock Text="{Binding Thermal.FanBrightnessText}" FontFamily="Cascadia Mono,Consolas"
+                       FontSize="11" Foreground="{StaticResource MutedBrush}" />
+          </StackPanel>
+        </Grid>
+
+        <Button local:Localized.Uid="RazerHidSaveButton" Click="ThermalApplyLightingClick"
+                Visibility="{Binding Thermal.ShowLighting}" HorizontalAlignment="Right"
+                Style="{StaticResource RazerHidSaveButtonStyle}" />
+
         <ComboBox ItemsSource="{Binding Thermal.ModeOptions}" SelectedIndex="{Binding Thermal.SelectedModeIndex, Mode=TwoWay}"
                   Visibility="{Binding Thermal.ShowModes}" HorizontalAlignment="Stretch" />
 
@@ -289,6 +302,41 @@
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
+
+        <StackPanel Spacing="8" Visibility="{Binding Thermal.ShowCurve}">
+          <TextBlock local:Localized.Uid="AccessoryThermalCurveTitle"
+                     FontSize="16" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
+          <TextBlock local:Localized.Uid="AccessoryThermalCurveDescription"
+                     Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+          <ComboBox ItemsSource="{Binding Thermal.CurveKindOptions}"
+                    SelectedIndex="{Binding Thermal.SelectedCurveKindIndex, Mode=TwoWay}"
+                    SelectionChanged="ThermalCurveKindChanged"
+                    HorizontalAlignment="Stretch" />
+          <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+            <ItemsControl ItemsSource="{Binding Thermal.CurvePoints}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Orientation="Horizontal" Spacing="6" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="{Binding Index}" Style="{StaticResource MetricLabelStyle}" HorizontalAlignment="Center" />
+                    <NumberBox Value="{Binding Temperature, Mode=TwoWay}" Minimum="0" Maximum="100"
+                               SmallChange="1" SpinButtonPlacementMode="Compact" Width="64" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <TextBlock Text="{Binding Thermal.CurveStatusText}" Foreground="{StaticResource AccentBrush}"
+                       TextWrapping="Wrap" VerticalAlignment="Center" />
+            <Button local:Localized.Uid="CoolingPadCurveApplyButton" Click="ThermalCurveApplyClick"
+                    IsEnabled="{Binding Thermal.CanEditCurve}" Style="{StaticResource RazerHidSaveButtonStyle}" />
+          </StackPanel>
+        </StackPanel>
       </StackPanel>
     </Border>
   </StackPanel>

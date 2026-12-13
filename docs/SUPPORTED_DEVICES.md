@@ -291,7 +291,7 @@ Blade models with a dedicated manifest expose telemetry, performance, fans, disp
 | Razer Blade 17 Pro (Mid 2021) | `1532:0279` | — |
 | Razer Blade 18 (2023) | `1532:02A0` | — |
 | Razer Blade 18 (2024) | `1532:02B8` | Dedicated Blade controls |
-| Razer Blade 18 (2025) | `1532:02C7` | Dedicated Blade controls |
+| Razer Blade 18 (2025) | `1532:02C7` | Dedicated Blade controls; vapor-chamber LED (brightness region 38) |
 | Razer Blade 18 (2026) | `1532:02E1` | Dedicated Blade controls; native keyboard effects and software frame pump; MUX follows the 0D:8A capability bits (DDS only when reported) |
 | Razer Blade Advanced (Late 2019) | `1532:024B` | — |
 | Razer Blade Base (Early 2020) | `1532:0255` | Dedicated Blade controls; percentage fan target is not exposed as RPM |
@@ -380,20 +380,20 @@ The `Billie`, `Valkyrie`, `OdessaT2Wireless`, `MabelT3C`, `Avnera`, `KrakenBase3
 | Razer Kraken Ultimate | `1532:0527` | Audio page plus lighting; THX installer |
 | Razer Kraken V3 | `1532:0549` | Audio page |
 | Razer Kraken V3 HyperSense | `1532:0533` | Audio page |
-| Razer Kraken V3 Pro | `1532:052D` | Not shown: serial audio transport not implemented |
+| Razer Kraken V3 Pro | `1532:052D` | Audio page (NXP serial): battery, sidetone, auto-pause and 0..6 haptics; the `052C` dongle shares the same protocol |
 | Razer Kraken V3 X | `1532:0537`, `1532:0582` | Audio page |
 | Razer Kraken V4 | `1532:056B` | Audio page and lighting (wired) |
 | Razer Kraken V4 | `1532:056C` | Audio page and lighting (2.4 GHz receiver) |
 | Razer Kraken V4 Pro | `1532:0567`, `1532:0568` | Audio page; `0568` is the 2.4 GHz receiver |
 | Razer Kraken V4 X | `1532:056D` | Audio page |
-| Razer Kraken V4 X Sensa HD Haptics | `1532:059F` | Audio page: 64-byte report-2 Protocol40 feature channel for EQ, microphone mute and DND; the separate Sensa endpoint and sidetone remain unsupported |
+| Razer Kraken V4 X Sensa HD Haptics | `1532:059F` | Audio page: 64-byte report-2 Protocol40 feature channel for EQ, microphone mute and DND; dedicated Sensa endpoint for mode/gain/stream; sidetone remains unsupported |
 | Razer Kraken X USB | `1532:0526` | Audio page |
-| Razer Marci | `1532:0F66` | Audio page |
+| Razer Marci | `1532:0F66` | Audio page; Sensa HD haptics mode/intensity/gain on report 16 |
 | Razer Mako X | `1532:05AD` | Audio page (`rzDeviceJolie`); Synapse-style quick effects (static, breathing, fire, spectrum, starlight, rotation, audio meter) as 25 fps frames, auto sleep |
 | Razer Nari | `1532:051C` | Audio page |
 | Razer Nari Essential | `1532:051E` | Audio page; THX installer |
 | Razer Nari Essential (Wired) | `1532:051F` | Audio page; the card stays visible and reports not-ready when its control channel fails |
-| Razer Nari Ultimate | `1532:051A` | Audio page |
+| Razer Nari Ultimate | `1532:051A` | Audio page; HyperSense haptics on/off and 0–100 intensity, THX installer and capture EQ |
 
 Kraken 7.1 uses the 37-byte output-report path; Kraken V4 wired and its 2.4 GHz receiver (`056C`) use the 64-byte report-0x02 path. The receiver sets byte 9 to `0x80`; the wired model uses `0x00`.
 
@@ -484,7 +484,7 @@ Gamepad configuration uses the 91-byte feature transport; report id is 4 except 
 |---|---|---|
 | Razer Kitsune | `1532:1013` | SOCD and button assignments; no analog sticks or triggers |
 | Razer Raiju V3 Pro Signature Edition | `1532:1030` | — |
-| Razer Wolverine V3 Pro | `1532:0A4C` | — |
+| Razer Wolverine V3 Pro | `1532:0A4C` | Interhaptics intensity and audio-to-haptics |
 | Razer Wolverine V3 Pro PC | `1532:0A57` | — |
 | Razer Wolverine V3 Pro Playstation | `1532:1025` | — |
 | Razer Wolverine V3 TE PC | `1532:0A5A` | — |
@@ -520,7 +520,7 @@ Accessory controls cover lighting, docks, stands, fan control and presence signa
 | Razer Core X Chroma | `1532:0F1A` | — |
 | Razer Core X V2 | `1532:0F51` | Class-03 per-LED brightness and LedMatrix effects; effect writes have no implemented readback |
 | Razer Freyja | `1532:0F45` | Lighting + Sensa HD haptics page: enable, intensity, gain, perception/transient/signal gain |
-| Razer Hanbo AIO 240MM / 360MM | `1532:0F35` | Elsa output/input AIO page: fan/pump RPM, duty and modes; lighting and CPU/GPU temperature reads are unsupported; curve controls are not exposed |
+| Razer Hanbo AIO 240MM / 360MM | `1532:0F35` | Elsa output/input AIO page: fan/pump RPM, duty, modes, lighting brightness, CPU/GPU temperature display and fan/pump curve controls |
 | Razer Handheld Dock Chroma | `1532:0F5C` | Lighting only |
 | Razer Head Cushion Chroma | `1532:0F36` | Lighting only |
 | Razer Key Light Chroma | `1532:030C` | Unsupported: rzIoT network endpoint is not implemented |
@@ -541,7 +541,7 @@ Accessory controls cover lighting, docks, stands, fan control and presence signa
 | Razer Tomahawk ATX | `1532:0F17` | — |
 | Razer Tomahawk Gaming Desktop | `1532:0F27` | Lighting only |
 | Razer USB Sound Card | `1532:0529` | Audio controller page; sound-card controls |
-| Razer Wireless Control Pod | `1532:0566` | Lighting + audio page: volume/mute/input-output/microphone; OLED brightness/roller direction/low-battery warning; remaining OLED enums are not exposed |
+| Razer Wireless Control Pod | `1532:0566` | Lighting + audio page: volume/mute/input-output/microphone; OLED brightness, roller direction, low-battery warning, language, home timeout and screensaver; image and time-to-dim writes are not exposed |
 
 ## Network lighting
 

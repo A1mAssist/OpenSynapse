@@ -327,7 +327,17 @@ public sealed partial class RazerHeadsetAudioViewModel
         if (state.MicReturnSwitch is not null || state.SidetonePercent is not null)
             ConfirmAudioSetting(HeadsetAudioSetting.MicMonitoring, MicMonitoringEnabled);
         if (state.MicCompressor is not null) ConfirmAudioSetting(HeadsetAudioSetting.Compressor, CurrentMicCompressor());
-        if (state.Haptics is not null) ConfirmAudioSetting(HeadsetAudioSetting.Haptics, (HapticsEnabled, HapticsStrength));
+        if (state.Haptics is not null)
+        {
+            ConfirmAudioSetting(HeadsetAudioSetting.Haptics, (HapticsEnabled, HapticsStrength));
+        }
+        else if ((IsNariUltimate || IsKrakenHaptics) &&
+                 !_confirmedAudioSettings.ContainsKey(HeadsetAudioSetting.Haptics))
+        {
+            // Allow the always-visible Ultimate/HyperSense control to apply even
+            // when the first haptics read timed out; the successful write confirms it.
+            ConfirmAudioSetting(HeadsetAudioSetting.Haptics, (HapticsEnabled, HapticsStrength));
+        }
     }
 
     private void AcceptThxAutoApplyReadback(ThxAudioState state)

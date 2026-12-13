@@ -604,8 +604,61 @@ public sealed partial class RazerHeadsetAudioService
     }
 
     public Task SetHapticsAsync(bool enabled, ushort strength, CancellationToken cancellationToken = default) =>
-        Task.FromException(new NotSupportedException(
-            "Headset haptics writes require independent per-product evidence for the 91-byte feature envelope."));
+        _transportKind switch
+        {
+            RazerHeadsetAudioTransport.KrakenBase37 =>
+                SetKrakenBaseHapticsAsync(enabled, strength, cancellationToken),
+            RazerHeadsetAudioTransport.Feature91 when _productId == 0x0F66 =>
+                SetMarciHapticsAsync(enabled, strength, cancellationToken),
+            _ => Task.FromException(new NotSupportedException(
+                "Headset haptics writes require independent per-product evidence for the 91-byte feature envelope.")),
+        };
+
+    private async Task SetMarciHapticsAsync(
+        bool enabled,
+        ushort strength,
+        CancellationToken cancellationToken)
+    {
+        var intensity = (byte)Math.Clamp((int)strength, 0, 100);
+        var previous = await ReadMarciHapticsAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await QueryFeatureAudioAsync(
+                RazerHeadsetAudioProtocol.SetHapticsIntensity(
+                    NextTransactionId(), enabled, intensity),
+                cancellationToken).ConfigureAwait(false);
+            var response = await QueryFeatureAudioAsync(
+                RazerHeadsetAudioProtocol.GetHapticsIntensity(NextTransactionId()),
+                cancellationToken).ConfigureAwait(false);
+            var (actualEnabled, actualIntensity) =
+                RazerHapticsAccessoryProtocol.ReadIntensity(response);
+            if (actualEnabled != enabled || actualIntensity != intensity)
+            {
+                throw new InvalidOperationException(
+                    $"Marci haptics readback was {actualEnabled}/{actualIntensity}, " +
+                    $"expected {enabled}/{intensity}.");
+            }
+        }
+        catch
+        {
+            if (previous is { } restore)
+            {
+                try
+                {
+                    await QueryFeatureAudioAsync(
+                        RazerHeadsetAudioProtocol.SetHapticsIntensity(
+                            NextTransactionId(), restore.Enabled, (byte)restore.Strength),
+                        CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (Exception exception) when (IsExpected(exception))
+                {
+                    // The original write failure is what the caller must see.
+                }
+            }
+
+            throw;
+        }
+    }
 
     public async Task<bool> GetMicReturnSwitchAsync(CancellationToken cancellationToken = default) =>
         RazerHeadsetAudioProtocol.ReadMicReturnSwitch(

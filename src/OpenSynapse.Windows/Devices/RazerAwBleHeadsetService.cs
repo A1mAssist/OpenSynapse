@@ -340,6 +340,29 @@ public sealed partial class RazerAwBleHeadsetService : IDisposable
         }
     }
 
+    public async Task<bool> ReadDndAsync(CancellationToken cancellationToken = default)
+    {
+        var value = await ReadControlAsync(
+            RazerAwBleProtocol.DndGetCommand,
+            "DND",
+            cancellationToken).ConfigureAwait(false);
+        return value != 0;
+    }
+
+    public async Task<bool> SetDndAsync(
+        bool enabled,
+        CancellationToken cancellationToken = default)
+    {
+        var applied = await WriteControlAsync(
+            RazerAwBleProtocol.DndGetCommand,
+            RazerAwBleProtocol.DndSetCommand,
+            enabled ? (byte)1 : (byte)0,
+            "DND",
+            verifyStatus: true,
+            cancellationToken).ConfigureAwait(false);
+        return applied != 0;
+    }
+
     public async Task<int> ReadAutoPowerOffMinutesAsync(
         CancellationToken cancellationToken = default)
     {
@@ -361,8 +384,7 @@ public sealed partial class RazerAwBleHeadsetService : IDisposable
         int minutes,
         CancellationToken cancellationToken = default)
     {
-        var index = Array.IndexOf(RazerAwBleProtocol.AutoPowerOffMinuteOptions, minutes);
-        if (index < 0)
+        if (Array.IndexOf(RazerAwBleProtocol.AutoPowerOffMinuteOptions, minutes) < 0)
         {
             throw new ArgumentOutOfRangeException(nameof(minutes));
         }
@@ -370,11 +392,14 @@ public sealed partial class RazerAwBleHeadsetService : IDisposable
         var applied = await WriteControlAsync(
             RazerAwBleProtocol.AutoPowerOffGetCommand,
             RazerAwBleProtocol.AutoPowerOffSetCommand,
-            (byte)index,
+            RazerAwBleProtocol.AutoPowerOffOptionIndex(minutes),
             "auto power-off",
             verifyStatus: true,
             cancellationToken).ConfigureAwait(false);
-        return RazerAwBleProtocol.AutoPowerOffMinuteOptions[applied];
+        return applied < RazerAwBleProtocol.AutoPowerOffMinuteOptions.Length
+            ? RazerAwBleProtocol.AutoPowerOffMinuteOptions[applied]
+            : throw new InvalidDataException(
+                "The headset returned an invalid auto power-off reply.");
     }
 
     public async Task<byte> ReadChromaBrightnessAsync(CancellationToken cancellationToken = default)

@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using Microsoft.UI.Xaml;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Windows.Devices;
 
@@ -13,15 +14,27 @@ public sealed class RazerControlPodAccessoryViewModel : INotifyPropertyChanged, 
 {
     private readonly ushort _productId;
     private readonly Action<string>? _diagnostic;
-    private RazerControlPodAccessoryService? _service;
+    private readonly Func<CancellationToken, Task<IRazerOledService?>> _connect;
+    private IRazerOledService? _service;
     private bool _isConnected;
     private bool _isBusy;
     private bool _hasBrightness;
     private bool _hasDirection;
     private bool _hasLowBattery;
+    private bool _hasLanguage;
+    private bool _hasTimeToHome;
+    private bool _hasTimeToDim;
+    private bool _hasScreensaver;
+    private bool _hasHomeItem;
     private double _brightness;
     private int _rollerDirectionIndex;
     private double _lowBatteryPercent;
+    private int _languageIndex;
+    private int _timeToHomeMinutes;
+    private int _timeToDimMinutes;
+    private int _screensaverMode;
+    private int _screensaverItem;
+    private int _homeScreenActiveItem;
     private string _statusText = string.Empty;
     private string _errorText = string.Empty;
 
@@ -29,10 +42,20 @@ public sealed class RazerControlPodAccessoryViewModel : INotifyPropertyChanged, 
     {
         _productId = productId;
         _diagnostic = diagnostic;
+        _connect = productId is 0x0567 or 0x0568
+            ? async cancellationToken => (IRazerOledService?)await RazerKrakenOledService.ConnectAsync(
+                productId, diagnostic, cancellationToken).ConfigureAwait(false)
+            : async cancellationToken => (IRazerOledService?)await RazerControlPodAccessoryService.ConnectAsync(
+                productId, diagnostic, cancellationToken).ConfigureAwait(false);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
-    public string Title => "Razer Wireless Control Pod";
+    public string Title => _productId is 0x0567 or 0x0568
+        ? AppStrings.Text("KrakenOledTitle")
+        : "Razer Wireless Control Pod";
+    public string Description => _productId is 0x0567 or 0x0568
+        ? AppStrings.Text("KrakenOledDescription")
+        : AppStrings.Text("AccessoryControlPodDescription");
     public bool IsBusy
     {
         get => _isBusy;
@@ -43,6 +66,11 @@ public sealed class RazerControlPodAccessoryViewModel : INotifyPropertyChanged, 
             OnPropertyChanged(nameof(CanEditBrightness));
             OnPropertyChanged(nameof(CanEditDirection));
             OnPropertyChanged(nameof(CanEditLowBattery));
+            OnPropertyChanged(nameof(CanEditLanguage));
+            OnPropertyChanged(nameof(CanEditTimeToHome));
+            OnPropertyChanged(nameof(CanEditTimeToDim));
+            OnPropertyChanged(nameof(CanEditScreensaver));
+            OnPropertyChanged(nameof(CanEditHomeItem));
         }
     }
     public string StatusText { get => _statusText; private set => SetField(ref _statusText, value); }
@@ -60,6 +88,16 @@ public sealed class RazerControlPodAccessoryViewModel : INotifyPropertyChanged, 
     public bool CanEditBrightness => CanEdit && _hasBrightness;
     public bool CanEditDirection => CanEdit && _hasDirection;
     public bool CanEditLowBattery => CanEdit && _hasLowBattery;
+    public bool CanEditLanguage => CanEdit && _hasLanguage;
+    public bool CanEditTimeToHome => CanEdit && _hasTimeToHome;
+    public bool CanEditTimeToDim => CanEdit && _hasTimeToDim;
+    public bool CanEditScreensaver => CanEdit && _hasScreensaver;
+    public bool CanEditHomeItem => CanEdit && _hasHomeItem;
+    public Visibility LanguageVisibility => _hasLanguage ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility TimeToHomeVisibility => _hasTimeToHome ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility TimeToDimVisibility => _hasTimeToDim ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ScreensaverVisibility => _hasScreensaver ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility HomeItemVisibility => _hasHomeItem ? Visibility.Visible : Visibility.Collapsed;
     public double Brightness
     {
         get => _brightness;
@@ -75,6 +113,45 @@ public sealed class RazerControlPodAccessoryViewModel : INotifyPropertyChanged, 
         get => _lowBatteryPercent;
         set => SetField(ref _lowBatteryPercent, Math.Clamp(value, 0, 100));
     }
+    public int LanguageIndex
+    {
+        get => _languageIndex;
+        set => SetField(ref _languageIndex, Math.Clamp(value, 0, 5));
+    }
+    public int TimeToHomeMinutes
+    {
+        get => _timeToHomeMinutes;
+        set => SetField(ref _timeToHomeMinutes, Math.Clamp(value, 0, 255));
+    }
+    public int TimeToDimMinutes
+    {
+        get => _timeToDimMinutes;
+        set => SetField(ref _timeToDimMinutes, Math.Clamp(value, 0, 255));
+    }
+    public int ScreensaverMode
+    {
+        get => _screensaverMode;
+        set => SetField(ref _screensaverMode, Math.Clamp(value, 0, 255));
+    }
+    public int ScreensaverItem
+    {
+        get => _screensaverItem;
+        set => SetField(ref _screensaverItem, Math.Clamp(value, 0, 255));
+    }
+    public int HomeScreenActiveItem
+    {
+        get => _homeScreenActiveItem;
+        set => SetField(ref _homeScreenActiveItem, Math.Clamp(value, 0, 255));
+    }
+    public IReadOnlyList<string> LanguageOptions { get; } =
+    [
+        AppStrings.Text("RazerHidOledLanguageEnglish"),
+        AppStrings.Text("RazerHidOledLanguageChinese"),
+        AppStrings.Text("RazerHidOledLanguageJapanese"),
+        AppStrings.Text("RazerHidOledLanguageGerman"),
+        AppStrings.Text("RazerHidOledLanguageKorean"),
+        AppStrings.Text("RazerHidOledLanguageFrench"),
+    ];
     public IReadOnlyList<string> DirectionOptions { get; } =
     [
         AppStrings.Text("AccessoryControlPodDirectionNormal"),
@@ -87,12 +164,11 @@ public sealed class RazerControlPodAccessoryViewModel : INotifyPropertyChanged, 
         IsBusy = true;
         try
         {
-            _service ??= await RazerControlPodAccessoryService.ConnectAsync(
-                _productId, _diagnostic, cancellationToken).ConfigureAwait(false);
+            _service ??= await _connect(cancellationToken).ConfigureAwait(false);
             if (_service is null)
             {
                 _isConnected = false;
-                ErrorText = $"No 91-byte Control Pod channel found for {_productId:X4}.";
+                ErrorText = $"No OLED control channel found for {_productId:X4}.";
                 StatusText = string.Empty;
                 return;
             }
@@ -101,10 +177,26 @@ public sealed class RazerControlPodAccessoryViewModel : INotifyPropertyChanged, 
             _hasBrightness = state.Brightness is >= 0 and <= 100;
             _hasDirection = state.RollerDirection is 0 or 1;
             _hasLowBattery = state.LowBatteryPercent is >= 0 and <= 100;
+            _hasLanguage = state.Language is >= 0 and <= 5;
+            _hasTimeToHome = state.TimeToHomeMinutes is >= 0 and <= 255;
+            _hasTimeToDim = state.TimeToDimMinutes is >= 0 and <= 255;
+            _hasScreensaver = state.Screensaver is not null;
+            _hasHomeItem = state.HomeScreenActiveItem is >= 0 and <= 255;
             if (_hasBrightness) _brightness = state.Brightness!.Value;
             if (_hasDirection) _rollerDirectionIndex = state.RollerDirection!.Value;
             if (_hasLowBattery) _lowBatteryPercent = state.LowBatteryPercent!.Value;
-            _isConnected = _hasBrightness || _hasDirection || _hasLowBattery;
+            if (_hasLanguage) _languageIndex = state.Language!.Value;
+            if (_hasTimeToHome) _timeToHomeMinutes = state.TimeToHomeMinutes!.Value;
+            if (_hasTimeToDim) _timeToDimMinutes = state.TimeToDimMinutes!.Value;
+            if (_hasScreensaver)
+            {
+                _screensaverMode = state.Screensaver!.Value.Mode;
+                _screensaverItem = state.Screensaver.Value.Item;
+            }
+            if (_hasHomeItem) _homeScreenActiveItem = state.HomeScreenActiveItem!.Value;
+            _isConnected = _hasBrightness || _hasDirection || _hasLowBattery ||
+                _hasLanguage || _hasTimeToHome || _hasTimeToDim ||
+                _hasScreensaver || _hasHomeItem;
             ErrorText = state.Error ?? string.Empty;
             StatusText = _isConnected ? AppStrings.Text("CoolingPadStatusConnected") : string.Empty;
             OnPropertyChanged(string.Empty);
@@ -142,6 +234,34 @@ public sealed class RazerControlPodAccessoryViewModel : INotifyPropertyChanged, 
             {
                 await _service.SetLowBatteryPercentAsync(
                     (int)Math.Round(LowBatteryPercent), cancellationToken).ConfigureAwait(false);
+            }
+            if (_hasLanguage)
+            {
+                await _service.SetLanguageAsync(LanguageIndex, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            if (_hasTimeToHome)
+            {
+                await _service.SetTimeToHomeAsync(TimeToHomeMinutes, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            if (_hasTimeToDim)
+            {
+                await _service.SetTimeToDimAsync(TimeToDimMinutes, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            if (_hasScreensaver)
+            {
+                await _service.SetScreensaverAsync(
+                    ScreensaverMode,
+                    ScreensaverItem,
+                    cancellationToken).ConfigureAwait(false);
+            }
+            if (_hasHomeItem)
+            {
+                await _service.SetHomeScreenActiveItemAsync(
+                    HomeScreenActiveItem,
+                    cancellationToken).ConfigureAwait(false);
             }
             StatusText = AppStrings.Text("BlackSharkSaved");
             ErrorText = string.Empty;

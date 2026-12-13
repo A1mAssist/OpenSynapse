@@ -92,13 +92,18 @@ public sealed class RazerAvneraHeadsetService : IAsyncDisposable
             RazerAvnera65Protocol.ReadSilenceDetection,
             errors,
             cancellationToken).ConfigureAwait(false);
+        var hapticsErrorStart = errors.Count;
         var haptics = await ProbeAsync(
             "haptics",
             RazerAvnera65Protocol.CreateHapticsRequest(),
             RazerAvnera65Protocol.HapticsHeader,
-            RazerAvnera65Protocol.ReadHaptics,
+            ReadHapticsWithLog,
             errors,
             cancellationToken).ConfigureAwait(false);
+        if (!haptics.Ok && errors.Count > hapticsErrorStart)
+        {
+            _diagnostic?.Invoke($"avnera haptics read failed: {errors[^1]}");
+        }
         var chroma = await ProbeAsync(
             "chroma effect",
             RazerAvnera65Protocol.CreateChromaEffectRequest(),
@@ -233,9 +238,19 @@ public sealed class RazerAvneraHeadsetService : IAsyncDisposable
     public Task SetHapticsAsync(
         bool enabled,
         ushort strength,
-        CancellationToken cancellationToken = default) =>
-        _transport.SendAsync(
+        CancellationToken cancellationToken = default)
+    {
+        _diagnostic?.Invoke($"avnera haptics set enabled={enabled} strength={strength}");
+        return _transport.SendAsync(
             RazerAvnera65Protocol.CreateSetHapticsRequest(enabled, strength), cancellationToken);
+    }
+
+    private RazerHapticsControlState ReadHapticsWithLog(ReadOnlySpan<byte> value)
+    {
+        _diagnostic?.Invoke(
+            $"avnera haptics raw={Convert.ToHexString(value[..Math.Min(value.Length, 16)])}");
+        return RazerAvnera65Protocol.ReadHaptics(value);
+    }
 
     public Task SetChromaEffectAsync(
         RazerChromaEffect effect,

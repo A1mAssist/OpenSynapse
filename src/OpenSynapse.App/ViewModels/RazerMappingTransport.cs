@@ -69,6 +69,15 @@ public interface IRazerMappingTransport
         action(cancellationToken);
 
     /// <summary>
+    /// Remembers that this transport's mapping table is unavailable for the session.
+    /// Automatic refreshes then fail fast instead of re-entering driver mode.
+    /// </summary>
+    void MarkMappingUnavailable() { }
+
+    /// <summary>Clears the session cache before an explicit user read.</summary>
+    void ClearMappingUnavailable() { }
+
+    /// <summary>
     /// Synapse keys product art by edition ("165_130" is the PUBG skin). Only the HID path
     /// can ask the device; everything else reports unknown and gets the standard render.
     /// </summary>
@@ -143,7 +152,13 @@ public sealed class RazerHidMappingTransport(
         Func<CancellationToken, Task> action,
         CancellationToken cancellationToken = default,
         bool forWrite = false) =>
-        service.RunMappingModeSessionAsync(connection, action, cancellationToken, forWrite);
+        !forWrite && service.IsMappingUnavailable(connection)
+            ? action(cancellationToken)
+            : service.RunMappingModeSessionAsync(connection, action, cancellationToken, forWrite);
+
+    public void MarkMappingUnavailable() => service.MarkMappingUnavailable(connection);
+
+    public void ClearMappingUnavailable() => service.ClearMappingUnavailable(connection);
 
     public Task<int?> ReadEditionAsync(CancellationToken cancellationToken = default) =>
         SupportsHyperShift ? service.GetEditionIdAsync(connection, cancellationToken)

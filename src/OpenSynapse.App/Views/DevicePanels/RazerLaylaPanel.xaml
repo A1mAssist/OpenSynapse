@@ -137,6 +137,63 @@
           </ListView.ItemTemplate>
         </ListView>
       </Expander>
+      <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding OledVisibility}">
+        <StackPanel Spacing="10">
+          <TextBlock Text="OLED" FontSize="18" FontWeight="SemiBold" />
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+            <StackPanel Spacing="4">
+              <TextBlock local:Localized.Uid="RazerLightingBrightnessLabel" Style="{StaticResource MetricLabelStyle}" />
+              <NumberBox Value="{Binding OledBrightness, Mode=TwoWay}" Minimum="0" Maximum="100"
+                         SmallChange="1" SpinButtonPlacementMode="Compact" IsEnabled="{Binding CanEdit}" />
+              <TextBlock Text="{Binding OledBrightnessText}" FontFamily="Cascadia Mono,Consolas"
+                         FontSize="11" Foreground="{StaticResource MutedBrush}" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="4">
+              <TextBlock Text="Roller direction" Style="{StaticResource MetricLabelStyle}" />
+              <ComboBox ItemsSource="{Binding OledRollerOptions}"
+                        SelectedIndex="{Binding OledRollerIndex, Mode=TwoWay}"
+                        HorizontalAlignment="Stretch" IsEnabled="{Binding CanEdit}" />
+            </StackPanel>
+          </Grid>
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+            <StackPanel Spacing="4">
+              <TextBlock Text="Low battery reminder" Style="{StaticResource MetricLabelStyle}" />
+              <NumberBox Value="{Binding OledLowBattery, Mode=TwoWay}" Minimum="0" Maximum="100"
+                         SmallChange="1" SpinButtonPlacementMode="Compact" IsEnabled="{Binding CanEdit}" />
+              <TextBlock Text="{Binding OledLowBatteryText}" FontFamily="Cascadia Mono,Consolas"
+                         FontSize="11" Foreground="{StaticResource MutedBrush}" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="4">
+              <TextBlock Text="Language" Style="{StaticResource MetricLabelStyle}" />
+              <ComboBox ItemsSource="{Binding OledLanguageOptions}"
+                        SelectedIndex="{Binding OledLanguageIndex, Mode=TwoWay}"
+                        HorizontalAlignment="Stretch" IsEnabled="{Binding CanEdit}" />
+            </StackPanel>
+          </Grid>
+          <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
+            <StackPanel Spacing="4">
+              <TextBlock Text="Time to home" Style="{StaticResource MetricLabelStyle}" />
+              <ComboBox ItemsSource="{Binding OledTimeToHomeOptions}"
+                        SelectedIndex="{Binding OledTimeToHomeIndex, Mode=TwoWay}"
+                        HorizontalAlignment="Stretch" IsEnabled="{Binding CanEdit}" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="4">
+              <TextBlock Text="Screensaver" Style="{StaticResource MetricLabelStyle}" />
+              <ComboBox ItemsSource="{Binding OledScreensaverModeOptions}"
+                        SelectedIndex="{Binding OledScreensaverModeIndex, Mode=TwoWay}"
+                        HorizontalAlignment="Stretch" IsEnabled="{Binding CanEdit}" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Spacing="4">
+              <TextBlock Text="Screensaver item" Style="{StaticResource MetricLabelStyle}" />
+              <ComboBox ItemsSource="{Binding OledScreensaverItemOptions}"
+                        SelectedIndex="{Binding OledScreensaverItemIndex, Mode=TwoWay}"
+                        HorizontalAlignment="Stretch" IsEnabled="{Binding CanEdit}" />
+            </StackPanel>
+          </Grid>
+          <Button local:Localized.Uid="RazerHidSaveButton" Click="SaveOledClick" IsEnabled="{Binding CanEdit}"
+                  Style="{StaticResource RazerHidSaveButtonStyle}" HorizontalAlignment="Right" />
+        </StackPanel>
+      </Border>
       <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" Foreground="{StaticResource AccentBrush}" />
     </StackPanel>
   </Border>

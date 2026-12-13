@@ -10,6 +10,10 @@ public sealed partial class RazerHidDeviceService
     // so remember it instead of failing (and re-logging) every mapping operation.
     private readonly ConcurrentDictionary<string, bool> _mappingModeUnavailable =
         new(StringComparer.OrdinalIgnoreCase);
+    // A mapping table that rejected a full read is not retried by every refresh.
+    // The explicit mapping read clears this so a user-initiated retry still works.
+    private readonly ConcurrentDictionary<string, bool> _mappingReadUnavailable =
+        new(StringComparer.OrdinalIgnoreCase);
     // Tartarus firmware can answer the 00:84 mode read with a payload that cannot be
     // parsed, but still switches modes through 00:04. Remember that so later rows skip it.
     private readonly ConcurrentDictionary<string, bool> _mappingModeBlind =
@@ -377,15 +381,16 @@ public sealed partial class RazerHidDeviceService
         }, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<bool> ProbeKeyAssignmentAsync(
+    private async Task<(bool Supported, bool Unsupported)> ProbeKeyAssignmentAsync(
         RazerHidDeviceDefinition definition,
         string devicePath,
         CancellationToken cancellationToken)
     {
+        var unsupported = false;
         // Host keypads have no hardware OBM mapping table to probe.
         if (RazerKeypadInputCatalog.UsesHostMapping(definition.ProductId))
         {
-            return false;
+            return (false, false);
         }
 
         var analog = definition.ProductId is 0x0266 or 0x0282;
@@ -443,21 +448,48 @@ public sealed partial class RazerHidDeviceService
                             _ = RazerHidMappingProtocol.ParseAssignment(response);
                         }
                         return true;
-                    }, cancellationToken).ConfigureAwait(false))
+                    }, cancellationToken,
+                    observed: (_, error) => unsupported |= error is NotSupportedException)
+                    .ConfigureAwait(false))
             {
-                return true;
+                return (true, unsupported);
             }
         }
 
-        return false;
+        return (false, unsupported);
     }
 
-    public Task<IReadOnlyList<byte>> GetMappingButtonIdsAsync(
+    public async Task<IReadOnlyList<byte>> GetMappingButtonIdsAsync(
         RazerHidDeviceConnection connection,
-        CancellationToken cancellationToken = default) =>
-        WithMappingModeAsync(connection,
-            () => GetMappingButtonIdsCoreAsync(connection, cancellationToken),
-            cancellationToken, forWrite: false);
+        CancellationToken cancellationToken = default)
+    {
+        if (_mappingReadUnavailable.ContainsKey(connection.InstanceId))
+        {
+            throw new NotSupportedException(
+                "The device mapping table is unavailable for this session.");
+        }
+
+        try
+        {
+            return await WithMappingModeAsync(connection,
+                () => GetMappingButtonIdsCoreAsync(connection, cancellationToken),
+                cancellationToken, forWrite: false).ConfigureAwait(false);
+        }
+        catch (NotSupportedException)
+        {
+            _mappingReadUnavailable.TryAdd(connection.InstanceId, true);
+            throw;
+        }
+    }
+
+    internal void MarkMappingUnavailable(RazerHidDeviceConnection connection) =>
+        _mappingReadUnavailable.TryAdd(connection.InstanceId, true);
+
+    internal bool IsMappingUnavailable(RazerHidDeviceConnection connection) =>
+        _mappingReadUnavailable.ContainsKey(connection.InstanceId);
+
+    internal void ClearMappingUnavailable(RazerHidDeviceConnection connection) =>
+        _mappingReadUnavailable.TryRemove(connection.InstanceId, out _);
 
     /// <summary>
     /// 02CF keeps the volume dial's rotation in the mouse/button table while its

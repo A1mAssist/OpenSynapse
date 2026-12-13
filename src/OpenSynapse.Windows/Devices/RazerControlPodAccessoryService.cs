@@ -2,7 +2,26 @@ using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
 
-internal sealed class RazerControlPodAccessoryService : IAsyncDisposable
+internal interface IRazerOledService : IAsyncDisposable
+{
+    Task<RazerControlPodState> ReadStateAsync(
+        CancellationToken cancellationToken = default);
+    Task SetBrightnessAsync(int value, CancellationToken cancellationToken = default);
+    Task SetRollerDirectionAsync(int value, CancellationToken cancellationToken = default);
+    Task SetLowBatteryPercentAsync(int value, CancellationToken cancellationToken = default);
+    Task SetLanguageAsync(int value, CancellationToken cancellationToken = default);
+    Task SetTimeToHomeAsync(int value, CancellationToken cancellationToken = default);
+    Task SetTimeToDimAsync(int value, CancellationToken cancellationToken = default);
+    Task SetScreensaverAsync(
+        int mode,
+        int item,
+        CancellationToken cancellationToken = default);
+    Task SetHomeScreenActiveItemAsync(
+        int value,
+        CancellationToken cancellationToken = default);
+}
+
+internal sealed class RazerControlPodAccessoryService : IRazerOledService
 {
     private readonly RazerAccessoryCommandClient _client;
 
@@ -26,7 +45,7 @@ internal sealed class RazerControlPodAccessoryService : IAsyncDisposable
                 new RazerAccessoryCommandClient(connection, diagnostic));
     }
 
-    internal async Task<RazerControlPodState> ReadStateAsync(
+    public async Task<RazerControlPodState> ReadStateAsync(
         CancellationToken cancellationToken = default)
     {
         var errors = new List<string>();
@@ -45,22 +64,50 @@ internal sealed class RazerControlPodAccessoryService : IAsyncDisposable
             RazerControlPodAccessoryProtocol.GetLowBattery,
             errors,
             cancellationToken).ConfigureAwait(false);
+        var language = await TryReadAsync(
+            "language",
+            RazerControlPodAccessoryProtocol.GetLanguage,
+            errors,
+            cancellationToken).ConfigureAwait(false);
+        var timeToHome = await TryReadAsync(
+            "time to home",
+            RazerControlPodAccessoryProtocol.GetTimeToHome,
+            errors,
+            cancellationToken).ConfigureAwait(false);
+        var timeToDim = await TryReadAsync(
+            "time to dim",
+            RazerControlPodAccessoryProtocol.GetTimeToDim,
+            errors,
+            cancellationToken).ConfigureAwait(false);
+        var screensaver = await TryReadPairAsync(
+            "screensaver",
+            RazerControlPodAccessoryProtocol.GetScreensaver,
+            errors,
+            cancellationToken).ConfigureAwait(false);
+        var homeItem = await TryReadHomeItemAsync(
+            errors,
+            cancellationToken).ConfigureAwait(false);
 
         return new RazerControlPodState(
             brightness,
             direction,
             lowBattery,
+            language,
+            timeToHome,
+            timeToDim,
+            homeItem,
+            screensaver,
             errors.Count == 0 ? null : string.Join("; ", errors));
     }
 
-    internal Task SetBrightnessAsync(int value, CancellationToken cancellationToken = default) =>
+    public Task SetBrightnessAsync(int value, CancellationToken cancellationToken = default) =>
         WriteAsync(
             RazerControlPodAccessoryProtocol.SetBrightness,
             RazerControlPodAccessoryProtocol.GetBrightness,
             value,
             cancellationToken);
 
-    internal Task SetRollerDirectionAsync(
+    public Task SetRollerDirectionAsync(
         int value,
         CancellationToken cancellationToken = default) =>
         WriteAsync(
@@ -69,7 +116,7 @@ internal sealed class RazerControlPodAccessoryService : IAsyncDisposable
             value,
             cancellationToken);
 
-    internal Task SetLowBatteryPercentAsync(
+    public Task SetLowBatteryPercentAsync(
         int value,
         CancellationToken cancellationToken = default) =>
         WriteAsync(
@@ -77,6 +124,66 @@ internal sealed class RazerControlPodAccessoryService : IAsyncDisposable
             RazerControlPodAccessoryProtocol.GetLowBattery,
             value,
             cancellationToken);
+
+    public Task SetLanguageAsync(
+        int value,
+        CancellationToken cancellationToken = default) =>
+        WriteAsync(
+            RazerControlPodAccessoryProtocol.SetLanguage,
+            RazerControlPodAccessoryProtocol.GetLanguage,
+            value,
+            cancellationToken);
+
+    public Task SetTimeToHomeAsync(
+        int minutes,
+        CancellationToken cancellationToken = default) =>
+        WriteAsync(
+            RazerControlPodAccessoryProtocol.SetTimeToHome,
+            RazerControlPodAccessoryProtocol.GetTimeToHome,
+            minutes,
+            cancellationToken);
+
+    public Task SetTimeToDimAsync(
+        int minutes,
+        CancellationToken cancellationToken = default) =>
+        WriteAsync(
+            RazerControlPodAccessoryProtocol.SetTimeToDim,
+            RazerControlPodAccessoryProtocol.GetTimeToDim,
+            minutes,
+            cancellationToken);
+
+    public Task SetScreensaverAsync(
+        int mode,
+        int item,
+        CancellationToken cancellationToken = default) =>
+        WritePairAsync(
+            RazerControlPodAccessoryProtocol.SetScreensaver,
+            RazerControlPodAccessoryProtocol.GetScreensaver,
+            mode,
+            item,
+            cancellationToken);
+
+    public async Task SetHomeScreenActiveItemAsync(
+        int item,
+        CancellationToken cancellationToken = default)
+    {
+        await QueryAsync(
+            RazerControlPodAccessoryProtocol.SetHomeScreenActiveItem,
+            2,
+            new byte[] { checked((byte)item), checked((byte)item) },
+            cancellationToken).ConfigureAwait(false);
+        var readback = await QueryAsync(
+            RazerControlPodAccessoryProtocol.GetHomeScreenActiveItem,
+            0,
+            ReadOnlyMemory<byte>.Empty,
+            cancellationToken).ConfigureAwait(false);
+        var actual = RazerControlPodAccessoryProtocol.ReadPair(readback).Item;
+        if (actual != item)
+        {
+            throw new InvalidOperationException(
+                $"Control Pod home item readback was {actual}, expected {item}.");
+        }
+    }
 
     public ValueTask DisposeAsync() => _client.DisposeAsync();
 
@@ -104,6 +211,31 @@ internal sealed class RazerControlPodAccessoryService : IAsyncDisposable
         }
     }
 
+    private async Task WritePairAsync(
+        byte setCommand,
+        byte getCommand,
+        int first,
+        int second,
+        CancellationToken cancellationToken)
+    {
+        await QueryAsync(
+            setCommand,
+            2,
+            new byte[] { checked((byte)first), checked((byte)second) },
+            cancellationToken).ConfigureAwait(false);
+        var readback = await QueryAsync(
+            getCommand,
+            0,
+            ReadOnlyMemory<byte>.Empty,
+            cancellationToken).ConfigureAwait(false);
+        var actual = RazerControlPodAccessoryProtocol.ReadPair(readback);
+        if (actual != (first, second))
+        {
+            throw new InvalidOperationException(
+                $"Control Pod readback was {actual.Mode}/{actual.Item}, expected {first}/{second}.");
+        }
+    }
+
     private async Task<int?> TryReadAsync(
         string label,
         byte commandId,
@@ -120,6 +252,47 @@ internal sealed class RazerControlPodAccessoryService : IAsyncDisposable
         catch (Exception exception) when (IsExpected(exception))
         {
             errors.Add($"{label}: {exception.Message}");
+            return null;
+        }
+    }
+
+    private async Task<RazerControlPodScreensaver?> TryReadPairAsync(
+        string label,
+        byte commandId,
+        List<string> errors,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var response = await QueryAsync(
+                commandId, 0, ReadOnlyMemory<byte>.Empty, cancellationToken)
+                .ConfigureAwait(false);
+            var (mode, item) = RazerControlPodAccessoryProtocol.ReadPair(response);
+            return new RazerControlPodScreensaver(mode, item);
+        }
+        catch (Exception exception) when (IsExpected(exception))
+        {
+            errors.Add($"{label}: {exception.Message}");
+            return null;
+        }
+    }
+
+    private async Task<int?> TryReadHomeItemAsync(
+        List<string> errors,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var response = await QueryAsync(
+                RazerControlPodAccessoryProtocol.GetHomeScreenActiveItem,
+                0,
+                ReadOnlyMemory<byte>.Empty,
+                cancellationToken).ConfigureAwait(false);
+            return RazerControlPodAccessoryProtocol.ReadPair(response).Item;
+        }
+        catch (Exception exception) when (IsExpected(exception))
+        {
+            errors.Add($"home item: {exception.Message}");
             return null;
         }
     }

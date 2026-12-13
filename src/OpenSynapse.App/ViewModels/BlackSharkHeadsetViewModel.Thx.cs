@@ -131,7 +131,6 @@ public sealed partial class BlackSharkHeadsetViewModel
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         catch (Exception exception) when (IsExpectedException(exception))
         {
-            ShowThxPlayback(null);
             _thxErrorText = exception.Message;
             OnPropertyChanged(nameof(ThxStatusText));
         }
@@ -140,7 +139,7 @@ public sealed partial class BlackSharkHeadsetViewModel
 
     private void ShowThxPlayback(ThxAudioStatus? status)
     {
-        _hasThx = status?.State is not null;
+        if (status?.State is not null) _hasThx = true;
         ThxEnabled = status?.State?.SpatialEnabled == true;
         _thxErrorText = status is { State: null } && status.Availability != ThxAudioAvailability.ComponentsUnavailable
             ? status.Error ?? AppStrings.Text("RazerHeadsetThxIncomplete") : string.Empty;

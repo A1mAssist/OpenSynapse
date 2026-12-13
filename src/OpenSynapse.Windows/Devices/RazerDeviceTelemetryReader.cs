@@ -134,7 +134,8 @@ public sealed partial class RazerDeviceTelemetryReader : IRazerDeviceTelemetryRe
             BladeHidContended: bladeResult?.EndpointContended ?? false,
             BladeLightingSuspended: bladeResult?.BladeLightingSuspended ?? false,
             BladeLightingHardwareControlDisabled:
-                bladeResult?.BladeLightingHardwareControlDisabled ?? false);
+                bladeResult?.BladeLightingHardwareControlDisabled ?? false,
+            BladeVcLed: bladeResult?.BladeVcLed);
 
         var capabilitySummaries = new Dictionary<string, DeviceCapabilitySummary>(
             StringComparer.OrdinalIgnoreCase);
@@ -230,6 +231,17 @@ public sealed partial class RazerDeviceTelemetryReader : IRazerDeviceTelemetryRe
         IReadOnlyList<DeviceDescriptor> devices,
         CancellationToken cancellationToken = default) =>
         _bladeReader.ReadBladeKeyboardBrightnessAsync(devices, cancellationToken);
+
+    public ValueTask<bool> ReadBladeVcLedAsync(
+        IReadOnlyList<DeviceDescriptor> devices,
+        CancellationToken cancellationToken = default) =>
+        _bladeReader.ReadBladeVcLedAsync(devices, cancellationToken);
+
+    public ValueTask<bool> SetBladeVcLedAsync(
+        IReadOnlyList<DeviceDescriptor> devices,
+        bool enabled,
+        CancellationToken cancellationToken = default) =>
+        _bladeReader.SetBladeVcLedAsync(devices, enabled, cancellationToken);
 
     public ValueTask<BladeLighting2023Effect> SetBlade2023KeyboardEffectAsync(
         IReadOnlyList<DeviceDescriptor> devices,

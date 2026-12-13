@@ -93,9 +93,13 @@ public static class RazerAwBleProtocol
     public const byte GameModeSetCommand = 0x94;
     public const byte EqPresetGetCommand = 0x13;
     public const byte EqPresetSetCommand = 0x93;
-    // AudioAWKittyBLE overrides protocolAW's raw-minute 0x2C/0xAC commands.
-    public const byte AutoPowerOffGetCommand = 0x27;
-    public const byte AutoPowerOffSetCommand = 0xA7;
+    // The six AW BLE headsets run the AudioAWBLE override, which stores an index
+    // into AutoPowerOffMinuteOptions in 0x2C/0xAC. The neighboring 0x27/0xA7
+    // pair is the DND switch.
+    public const byte AutoPowerOffGetCommand = 0x2C;
+    public const byte AutoPowerOffSetCommand = 0xAC;
+    public const byte DndGetCommand = 0x27;
+    public const byte DndSetCommand = 0xA7;
     public const byte ChromaEffectGetCommand = 0x40;
     public const byte ChromaEffectSetCommand = 0xC0;
     public const byte ChromaBrightnessGetCommand = 0x41;
@@ -226,7 +230,7 @@ public static class RazerAwBleProtocol
 
     public static readonly int[] AutoPowerOffMinuteOptions = [0, 5, 15, 30, 45, 60];
 
-    /// <summary>The Kitty BLE override stores an index into the minute options.</summary>
+    /// <summary>The AudioAWBLE override stores an index into the minute options.</summary>
     public static bool TryParseAutoPowerOff(
         ReadOnlySpan<byte> notification,
         out int minutes)
@@ -240,6 +244,15 @@ public static class RazerAwBleProtocol
 
         minutes = AutoPowerOffMinuteOptions[value];
         return true;
+    }
+
+    /// <summary>Maps a selectable minute value back to the wire index.</summary>
+    public static byte AutoPowerOffOptionIndex(int minutes)
+    {
+        var index = Array.IndexOf(AutoPowerOffMinuteOptions, minutes);
+        return index < 0
+            ? throw new ArgumentOutOfRangeException(nameof(minutes))
+            : (byte)index;
     }
 
     /// <summary>

@@ -251,8 +251,10 @@ public sealed partial class RazerCoolingPadViewModel
         }
         catch (Exception exception) when (IsExpected(exception))
         {
-            _hasLighting = false;
-            LightingStatusText = exception.Message;
+            // A timeout is transient. Keep the card and its last value; a null state is
+            // the definitive "lighting disabled/unavailable" signal handled above.
+            SetError(exception.Message);
+            LightingStatusText = string.Empty;
             OnPropertyChanged(nameof(LightingVisibility));
             OnPropertyChanged(nameof(CanApplyLighting));
             OnPropertyChanged(nameof(ProtocolAvailableCount));

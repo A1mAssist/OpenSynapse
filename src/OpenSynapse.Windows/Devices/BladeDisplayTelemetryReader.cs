@@ -212,6 +212,106 @@ internal sealed class BladeDisplayTelemetryReader
         }
     }
 
+    public async ValueTask<bool> ReadBladeVcLedAsync(
+        IReadOnlyList<DeviceDescriptor> devices,
+        CancellationToken cancellationToken = default)
+    {
+        var blade = FindVcLedBlade(devices);
+        return await ReadVcLedAsync(blade, cancellationToken);
+    }
+
+    public async ValueTask<bool> SetBladeVcLedAsync(
+        IReadOnlyList<DeviceDescriptor> devices,
+        bool enabled,
+        CancellationToken cancellationToken = default)
+    {
+        var blade = FindVcLedBlade(devices);
+        var original = await ReadVcLedAsync(blade, cancellationToken);
+        if (original == enabled)
+        {
+            return original;
+        }
+
+        try
+        {
+            await WriteVcLedAsync(blade, enabled, cancellationToken);
+            var actual = await ReadVcLedAsync(blade, cancellationToken);
+            if (actual != enabled)
+            {
+                throw new InvalidOperationException(
+                    $"Vapour-chamber LED readback mismatch: wrote {(enabled ? "on" : "off")}, " +
+                    $"read {(actual ? "on" : "off")}.");
+            }
+
+            return actual;
+        }
+        catch (Exception exception) when (
+            RazerCapabilityClient.IsExpectedHardwareException(exception) || exception is OperationCanceledException)
+        {
+            var restored = await TryRestoreVcLedAsync(blade, original);
+            var message = "Vapour-chamber LED update failed: " + exception.Message + " " +
+                (restored
+                    ? "The original state was restored."
+                    : "Original state restoration failed; check the light immediately.");
+            if (exception is OperationCanceledException)
+            {
+                throw new OperationCanceledException(message, exception, cancellationToken);
+            }
+
+            throw new InvalidOperationException(message, exception);
+        }
+    }
+
+    internal async Task<bool> ReadVcLedAsync(
+        ResolvedRazerDevice device,
+        CancellationToken cancellationToken)
+    {
+        // Blade 18's vapour-chamber light is brightness region 38: profile 0
+        // reads the state and profile 1 writes the 0/1 state byte.
+        var response = await _client.QueryBuiltRequestAsync(
+            device,
+            CapabilityIds.KeyboardBrightnessGet,
+            BladeLighting2023Protocol.CreateGetVcLedRequest(),
+            cancellationToken);
+        return BladeLighting2023Protocol.ParseVcLed(response);
+    }
+
+    private Task WriteVcLedAsync(
+        ResolvedRazerDevice device,
+        bool enabled,
+        CancellationToken cancellationToken) =>
+        _client.QueryBuiltRequestAsync(
+            device,
+            CapabilityIds.KeyboardBrightnessSet,
+            BladeLighting2023Protocol.CreateSetVcLedRequest(enabled),
+            cancellationToken);
+
+    private async Task<bool> TryRestoreVcLedAsync(ResolvedRazerDevice device, bool original)
+    {
+        try
+        {
+            await WriteVcLedAsync(device, original, CancellationToken.None);
+            return await ReadVcLedAsync(device, CancellationToken.None) == original;
+        }
+        catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
+        {
+            return false;
+        }
+    }
+
+    private ResolvedRazerDevice FindVcLedBlade(IReadOnlyList<DeviceDescriptor> devices)
+    {
+        var blade = _resolver.FindReadyBlade(devices)
+            ?? throw new InvalidOperationException(
+                "The Blade vapour-chamber LED control channel is unavailable.");
+        if (!BladeModelCapabilities.SupportsVcLed(blade.Descriptor.ProductId))
+        {
+            throw new NotSupportedException("This Blade model has no vapour-chamber LED control.");
+        }
+
+        return blade;
+    }
+
     public async ValueTask<BladeLogoMode> SetBladeLogoModeAsync(
         IReadOnlyList<DeviceDescriptor> devices,
         BladeLogoMode mode,

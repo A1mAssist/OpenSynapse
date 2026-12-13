@@ -150,6 +150,18 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
             cancellationToken).ConfigureAwait(false);
         var (sidetoneOk, sidetone, ancOk, ancState, ancLevel) =
             await ReadSidetoneAndAncAsync(errors, cancellationToken).ConfigureAwait(false);
+        RazerHapticsControlState? haptics = null;
+        if (SupportsBillieHaptics)
+        {
+            try
+            {
+                haptics = await ReadHapticsAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (IsExpected(exception))
+            {
+                errors.Add($"haptics: {exception.Message}");
+            }
+        }
 
         return new RazerHeadsetAudioState(
             Firmware: null,
@@ -168,6 +180,7 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
         {
             MicBands = micBands.Ok ? micBands.Value : null,
             MicReturnSwitch = sidetoneOk ? sidetone : null,
+            Haptics = haptics,
         };
     }
 

@@ -35,7 +35,7 @@ public sealed class RazerLaylaMappingRow(RazerLaylaInput input, IReadOnlyList<Ra
     public event PropertyChangedEventHandler? PropertyChanged;
 }
 
-public sealed class RazerLaylaViewModel : INotifyPropertyChanged, IAsyncDisposable
+public sealed partial class RazerLaylaViewModel : INotifyPropertyChanged, IAsyncDisposable
 {
     private readonly RazerBleDevice _device;
     private readonly Func<ProfileDocument> _getProfile;
@@ -105,6 +105,7 @@ public sealed class RazerLaylaViewModel : INotifyPropertyChanged, IAsyncDisposab
                 await OpenSessionAsync(linked.Token);
             }
             State = await _service!.ReadStateAsync(linked.Token);
+            await LoadOledCoreAsync(linked.Token);
             _status = AppStrings.Text("LaylaActive");
             SetError(string.Join(Environment.NewLine, State.Errors));
         }

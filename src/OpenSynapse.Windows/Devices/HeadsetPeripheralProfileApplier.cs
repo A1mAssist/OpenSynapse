@@ -106,6 +106,15 @@ public sealed class HeadsetPeripheralProfileApplier : IDeviceProfileApplier
                 gameMode, (left, right) => left == right, cancellationToken);
         }
 
+        if (settings.Dnd is { } dnd)
+        {
+            await ApplySettingAsync(
+                results, "headset.dnd",
+                token => service.ReadDndAsync(token),
+                (value, token) => service.SetDndAsync(value, token),
+                dnd, (left, right) => left == right, cancellationToken);
+        }
+
         if (settings.EqBands is not null)
         {
             await ApplyBandsAsync(service, settings.EqBands, settings.EqPreset, "headset.custom-eq", false, results, cancellationToken);

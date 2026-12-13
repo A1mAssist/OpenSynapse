@@ -2406,6 +2406,12 @@
   <data name="BladeAutoSleepTitle.Text" xml:space="preserve">
     <value>Mise en veille automatique</value>
   </data>
+  <data name="BladeVcLedTitle.Text" xml:space="preserve">
+    <value>LED de chambre à vapeur</value>
+  </data>
+  <data name="BladeVcLedDescription.Text" xml:space="preserve">
+    <value>Contrôle l’éclairage de la chambre à vapeur du Blade 18.</value>
+  </data>
   <data name="BladeTimeToDimTitle.Text" xml:space="preserve">
     <value>Atténuation de l’écran (secondes)</value>
   </data>
@@ -3116,9 +3122,18 @@
   <data name="AccessoryDockSync/Text" xml:space="preserve"><value>Synchronisation de l’éclairage de la station de charge</value></data>
   <data name="AccessoryDockChargingEffect/Text" xml:space="preserve"><value>Effet de charge</value></data>
   <data name="AccessoryControlPodDescription/Text" xml:space="preserve"><value>Luminosité OLED, sens de la molette et alerte de batterie faible ; les autres énumérations OLED restent dans le paquet natif.</value></data>
+  <data name="KrakenOledTitle/Text" xml:space="preserve"><value>Écran OLED</value></data>
+  <data name="KrakenOledDescription/Text" xml:space="preserve"><value>Luminosité, délai de retour à l’écran d’accueil, langue et économiseur d’écran de l’écran du Kraken V4 Pro.</value></data>
   <data name="AccessoryControlPodBrightness/Text" xml:space="preserve"><value>Luminosité OLED</value></data>
   <data name="AccessoryControlPodDirection/Text" xml:space="preserve"><value>Sens de la molette</value></data>
   <data name="AccessoryControlPodLowBattery/Text" xml:space="preserve"><value>Alerte de batterie faible (%)</value></data>
+  <data name="AccessoryControlPodLanguage" xml:space="preserve"><value>Langue OLED</value></data>
+  <data name="AccessoryControlPodTimeToHome" xml:space="preserve"><value>Retour à l'écran d'accueil (min)</value></data>
+  <data name="AccessoryControlPodTimeToDim" xml:space="preserve"><value>Délai de mise en veille (min)</value></data>
+  <data name="AccessoryControlPodScreensaver" xml:space="preserve"><value>Économiseur d'écran</value></data>
+  <data name="AccessoryControlPodScreensaverMode" xml:space="preserve"><value>Mode</value></data>
+  <data name="AccessoryControlPodScreensaverItem" xml:space="preserve"><value>Élément</value></data>
+  <data name="AccessoryControlPodHomeItem" xml:space="preserve"><value>Élément d'accueil</value></data>
   <data name="AccessoryControlPodDirectionNormal" xml:space="preserve"><value>Normal</value></data>
   <data name="AccessoryControlPodDirectionInverted" xml:space="preserve"><value>Inversé</value></data>
   <data name="AwBleHeadsetBatteryLabel/Text" xml:space="preserve"><value>Batterie</value></data>
@@ -3195,6 +3210,10 @@
   <data name="AwBleHeadsetEarbudBattery/Text" xml:space="preserve"><value>D {0} % / G {1} %</value></data>
   <data name="CoolingPadCurveTitle/Text" xml:space="preserve"><value>Courbe intelligente</value></data>
   <data name="CoolingPadCurveDescription/Text" xml:space="preserve"><value>Lit la température chaque seconde et écrit le palier suivant du tableau Razer, uniquement lorsque la cible change.</value></data>
+  <data name="AccessoryThermalCurveTitle/Text" xml:space="preserve"><value>Courbe ventilateur / pompe</value></data>
+  <data name="AccessoryThermalCurveDescription/Text" xml:space="preserve"><value>Neuf points de température (°C). Les valeurs doivent augmenter de gauche à droite ; l'écriture applique la courbe et la relit.</value></data>
+  <data name="AccessoryThermalCurveFan/Text" xml:space="preserve"><value>Ventilateurs</value></data>
+  <data name="AccessoryThermalCurvePump/Text" xml:space="preserve"><value>Pompe</value></data>
   <data name="CoolingPadCurveModeHeader/Header" xml:space="preserve"><value>Mode</value></data>
   <data name="CoolingPadCurveSourceHeader/Header" xml:space="preserve"><value>Source de température</value></data>
   <data name="CoolingPadCurveApplyButton/Content" xml:space="preserve"><value>Appliquer la courbe</value></data>

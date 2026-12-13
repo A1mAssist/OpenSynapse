@@ -117,6 +117,7 @@ public sealed partial class RazerAwBleHeadsetViewModel : INotifyPropertyChanged,
     private int _selectedEqPresetIndex = -1;
     private bool _customEqEnabled;
     private int _selectedAutoPowerOffIndex;
+    private bool _dnd;
     private double _chromaBrightness;
     private int _selectedChromaEffectIndex = -1;
     private Color _chromaPrimaryColor = Color.FromArgb(255, 0, 255, 0);
@@ -135,6 +136,7 @@ public sealed partial class RazerAwBleHeadsetViewModel : INotifyPropertyChanged,
     private Visibility _gameModeVisibility = Visibility.Collapsed;
     private Visibility _eqPresetVisibility = Visibility.Collapsed;
     private Visibility _autoPowerOffVisibility = Visibility.Collapsed;
+    private Visibility _dndVisibility = Visibility.Collapsed;
     private Visibility _chromaBrightnessVisibility = Visibility.Collapsed;
     private Visibility _chromaEffectVisibility = Visibility.Collapsed;
     private Visibility _chromaPrimaryColorVisibility = Visibility.Collapsed;
@@ -232,6 +234,12 @@ public sealed partial class RazerAwBleHeadsetViewModel : INotifyPropertyChanged,
         set => SetField(
             ref _selectedAutoPowerOffIndex,
             Math.Clamp(value, 0, RazerAwBleProtocol.AutoPowerOffMinuteOptions.Length - 1));
+    }
+
+    public bool Dnd
+    {
+        get => _dnd;
+        set => SetField(ref _dnd, value);
     }
 
     public bool CustomEqEnabled
@@ -349,6 +357,12 @@ public sealed partial class RazerAwBleHeadsetViewModel : INotifyPropertyChanged,
     {
         get => _autoPowerOffVisibility;
         private set => SetVisibility(ref _autoPowerOffVisibility, value, nameof(AutoPowerOffVisibility));
+    }
+
+    public Visibility DndVisibility
+    {
+        get => _dndVisibility;
+        private set => SetVisibility(ref _dndVisibility, value, nameof(DndVisibility));
     }
 
     public Visibility BassVisibility
@@ -549,6 +563,16 @@ public sealed partial class RazerAwBleHeadsetViewModel : INotifyPropertyChanged,
             (value, ct) => _service!.SetAutoPowerOffMinutesAsync(value, ct));
     }
 
+    [ProfileSetting("headset.dnd", DeviceCategory.Headset, powerScoped: true)]
+    public Task ApplyDndAsync(CancellationToken cancellationToken = default) =>
+        RunWriteAsync(
+            CanEditDnd,
+            service => service.SetDndAsync(Dnd, cancellationToken),
+            applied => Dnd = applied,
+            PersistDndAsync,
+            ct => _service!.ReadDndAsync(ct),
+            (value, ct) => _service!.SetDndAsync(value, ct));
+
     [ProfileSetting("headset.bass", DeviceCategory.Headset, powerScoped: true)]
     public Task ApplyBassAsync(CancellationToken cancellationToken = default) =>
         RunWriteAsync(
@@ -644,6 +668,7 @@ public sealed partial class RazerAwBleHeadsetViewModel : INotifyPropertyChanged,
         OnPropertyChanged(nameof(CanEditSidetone));
         OnPropertyChanged(nameof(CanEditGameMode));
         OnPropertyChanged(nameof(CanEditAutoPowerOff));
+        OnPropertyChanged(nameof(CanEditDnd));
         OnPropertyChanged(nameof(CanEditChromaBrightness));
         OnPropertyChanged(nameof(CanEditBass));
         OnPropertyChanged(nameof(CanEditHaptics));

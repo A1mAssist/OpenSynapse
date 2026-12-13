@@ -290,7 +290,7 @@ Naga V3 Pro（`00E7`/`00E8`）使用 Naga V2 Pro（`00A8`）协议。Viper V4 Pr
 | Razer Blade 17 Pro (Mid 2021) | `1532:0279` | — |
 | Razer Blade 18 (2023) | `1532:02A0` | — |
 | Razer Blade 18 (2024) | `1532:02B8` | Blade 专用控制 |
-| Razer Blade 18 (2025) | `1532:02C7` | Blade 专用控制 |
+| Razer Blade 18 (2025) | `1532:02C7` | Blade 专用控制；均热板 LED（亮度 region 38） |
 | Razer Blade 18 (2026) | `1532:02E1` | Blade 专用控制；原生键盘固件灯效和软件帧泵；MUX 按 0D:8A 能力位开放（仅报告 DDS 时显示） |
 | Razer Blade Advanced (Late 2019) | `1532:024B` | — |
 | Razer Blade Base (Early 2020) | `1532:0255` | Blade 专用控制；百分比风扇目标不伪装成 RPM |
@@ -379,20 +379,20 @@ THX 三项（低音增强、声音标准化、声音清晰度）由 THX 原生�
 | Razer Kraken Ultimate | `1532:0527` | 音频页与灯光；提供 THX 安装入口 |
 | Razer Kraken V3 | `1532:0549` | 音频页 |
 | Razer Kraken V3 HyperSense | `1532:0533` | 音频页 |
-| Razer Kraken V3 Pro | `1532:052D` | 不显示：串口音频 transport 未实现 |
+| Razer Kraken V3 Pro | `1532:052D` | 音频页（NXP 串口）：电量、侧音、自动暂停和 0..6 震动强度；`052C` 接收器共用同一协议 |
 | Razer Kraken V3 X | `1532:0537`、`1532:0582` | 音频页 |
 | Razer Kraken V4 | `1532:056B` | 音频页与灯光（有线） |
 | Razer Kraken V4 | `1532:056C` | 音频页与灯光（2.4 GHz 接收器） |
 | Razer Kraken V4 Pro | `1532:0567`、`1532:0568` | 音频页；`0568` 是 2.4 GHz 接收器 |
 | Razer Kraken V4 X | `1532:056D` | 音频页 |
-| Razer Kraken V4 X Sensa HD Haptics | `1532:059F` | 音频页：64-byte report 2 的 Protocol40 feature 通道，支持 EQ、麦克风静音和勿扰；独立 Sensa 端点与侧音尚未支持 |
+| Razer Kraken V4 X Sensa HD Haptics | `1532:059F` | 音频页：64-byte report 2 的 Protocol40 feature 通道，支持 EQ、麦克风静音和勿扰；独立 Sensa 端点支持模式/增益/流；侧音尚未支持 |
 | Razer Kraken X USB | `1532:0526` | 音频页 |
-| Razer Marci | `1532:0F66` | 音频页 |
+| Razer Marci | `1532:0F66` | 音频页；report 16 的 Sensa HD 触觉模式/强度/增益 |
 | Razer Mako X | `1532:05AD` | 音频页（`rzDeviceJolie`）；对齐雷云的快速效果（静态/呼吸/火焰/光谱/星光/旋转/音频计）按 25 fps 逐帧输出，另含自动待机 |
 | Razer Nari | `1532:051C` | 音频页 |
 | Razer Nari Essential | `1532:051E` | 音频页；提供 THX 安装入口 |
 | Razer Nari Essential (Wired) | `1532:051F` | 音频页；设备卡可见，控制通道失败时显示未就绪 |
-| Razer Nari Ultimate | `1532:051A` | 音频页 |
+| Razer Nari Ultimate | `1532:051A` | 音频页；HyperSense 触感开关与 0–100 强度、THX 安装入口和麦克风均衡器 |
 
 Kraken 7.1 使用 37-byte output-report 通道；Kraken V4 有线版及其 2.4 GHz 接收器（`056C`）使用 64-byte report-0x02 通道。接收器把 byte 9 设为 `0x80`，有线版为 `0x00`。
 
@@ -483,7 +483,7 @@ Raptor 27 提供对应型号的 Chroma 灯光控制。
 |---|---|---|
 | Razer Kitsune | `1532:1013` | SOCD 和按键映射；无摇杆、无扳机 |
 | Razer Raiju V3 Pro Signature Edition | `1532:1030` | — |
-| Razer Wolverine V3 Pro | `1532:0A4C` | — |
+| Razer Wolverine V3 Pro | `1532:0A4C` | Interhaptics 强度与音频转触觉 |
 | Razer Wolverine V3 Pro PC | `1532:0A57` | — |
 | Razer Wolverine V3 Pro Playstation | `1532:1025` | — |
 | Razer Wolverine V3 TE PC | `1532:0A5A` | — |
@@ -520,7 +520,7 @@ Raptor 27 提供对应型号的 Chroma 灯光控制。
 | Razer Core | `1532:0215` | — |
 | Razer Core X Chroma | `1532:0F1A` | — |
 | Razer Core X V2 | `1532:0F51` | class 03 逐灯亮度与 LedMatrix 灯效；灯效写入尚无已实现的回读 |
-| Razer Hanbo AIO 240MM / 360MM | `1532:0F35` | Elsa output/input AIO 页：风扇/水泵转速、占空比和模式；灯光与 CPU/GPU 温度读取尚未支持，曲线控件未暴露 |
+| Razer Hanbo AIO 240MM / 360MM | `1532:0F35` | Elsa output/input AIO 页：风扇/水泵转速、占空比、模式、灯光亮度、CPU/GPU 温度显示和风扇/水泵曲线控件 |
 | Razer Handheld Dock Chroma | `1532:0F5C` | 仅灯光 |
 | Razer Head Cushion Chroma | `1532:0F36` | 仅灯光 |
 | Razer Key Light Chroma | `1532:030C` | 未支持：尚未实现 rzIoT 网络端点 |
@@ -540,7 +540,7 @@ Raptor 27 提供对应型号的 Chroma 灯光控制。
 | Razer Tomahawk ATX | `1532:0F17` | — |
 | Razer Tomahawk Gaming Desktop | `1532:0F27` | 仅灯光 |
 | Razer USB Sound Card | `1532:0529` | 音频控制器页面；声卡控制 |
-| Razer Wireless Control Pod | `1532:0566` | 灯光 + 音频页：主音量/静音/输入输出/麦克风；OLED 亮度/旋钮方向/低电量提醒；其余 OLED 枚举未暴露 |
+| Razer Wireless Control Pod | `1532:0566` | 灯光 + 音频页：主音量/静音/输入输出/麦克风；OLED 亮度、旋钮方向、低电量提醒、语言、回首页时间和屏保；图片与变暗时间写入未暴露 |
 
 ## 网络灯光
 

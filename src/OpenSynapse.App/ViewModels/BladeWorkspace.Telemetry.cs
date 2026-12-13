@@ -124,6 +124,12 @@ public sealed partial class BladeWorkspace
             OnPropertyChanged(nameof(LogoIndex));
             CanSetLogo = true;
         }
+        if (telemetry.BladeVcLed is bool vcLed)
+        {
+            _bladeVcLedConfirmed = vcLed;
+            VcLedEnabled = vcLed;
+            CanSetVcLed = true;
+        }
         if (telemetry.BladeFanMode is BladeFanMode fanMode)
         {
             _blade._bladeTelemetryFanMode = fanMode;
@@ -494,6 +500,10 @@ public sealed partial class BladeWorkspace
         LogoIndex = -1;
         _blade._confirmedBladeLogoIndex = -1;
         CanSetLogo = false;
+        _bladeVcLedEnabled = false;
+        _bladeVcLedConfirmed = false;
+        CanSetVcLed = false;
+        OnPropertyChanged(nameof(VcLedEnabled));
         TouchpadText = "--";
         TouchpadEnabled = false;
         _blade._confirmedBladeTouchpadEnabled = false;

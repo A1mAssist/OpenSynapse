@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Profiles;
+using OpenSynapse.Core.Sensors;
 using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Protocols;
 
@@ -118,6 +119,18 @@ public sealed class RazerThermalChannelRowViewModel : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new(propertyName));
 }
 
+public sealed class RazerThermalCurvePointViewModel
+{
+    internal RazerThermalCurvePointViewModel(int index, byte temperature)
+    {
+        Index = index;
+        Temperature = temperature;
+    }
+
+    public int Index { get; }
+    public int Temperature { get; set; }
+}
+
 /// <summary>
 /// Standalone thermal accessory page for the Hanbo AIO (fan + pump) and the PWM PC fan
 /// controller (one row per detected channel). Writes are verified by a readback.
@@ -126,6 +139,7 @@ public sealed class RazerThermalAccessoryViewModel : INotifyPropertyChanged, IAs
 {
     private readonly ushort _productId;
     private readonly Action<string>? _diagnostic;
+    private readonly IPerformanceMonitor? _performanceMonitor;
     private RazerThermalAccessoryService? _service;
     private bool _isConnected;
     private bool _isBusy;
@@ -134,16 +148,25 @@ public sealed class RazerThermalAccessoryViewModel : INotifyPropertyChanged, IAs
     private string _errorText = string.Empty;
     private string _cpuTemperatureText = "--";
     private string _gpuTemperatureText = "--";
+    private string _curveStatusText = string.Empty;
     private int _selectedModeIndex;
+    private int _selectedCurveKindIndex;
+    private double _pumpBrightness = 100;
+    private double _fanBrightness = 100;
 
-    internal RazerThermalAccessoryViewModel(ushort productId, Action<string>? diagnostic = null)
+    internal RazerThermalAccessoryViewModel(
+        ushort productId,
+        Action<string>? diagnostic = null,
+        IPerformanceMonitor? performanceMonitor = null)
     {
         _productId = productId;
         _diagnostic = diagnostic;
+        _performanceMonitor = performanceMonitor;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
     public ObservableCollection<RazerThermalChannelRowViewModel> Channels { get; } = new();
+    public ObservableCollection<RazerThermalCurvePointViewModel> CurvePoints { get; } = new();
     public string Name { get => _name; private set => SetField(ref _name, value); }
     public string StatusText { get => _statusText; private set => SetField(ref _statusText, value); }
     public string ErrorText
@@ -156,14 +179,78 @@ public sealed class RazerThermalAccessoryViewModel : INotifyPropertyChanged, IAs
         }
     }
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorText);
-    public bool IsConnected { get => _isConnected; private set => SetField(ref _isConnected, value); }
-    public bool IsBusy { get => _isBusy; private set => SetField(ref _isBusy, value); }
+    public bool IsConnected
+    {
+        get => _isConnected;
+        private set
+        {
+            if (!SetField(ref _isConnected, value)) return;
+            OnPropertyChanged(nameof(CanEditCurve));
+        }
+    }
+
+    public bool IsBusy
+    {
+        get => _isBusy;
+        private set
+        {
+            if (!SetField(ref _isBusy, value)) return;
+            OnPropertyChanged(nameof(CanEditCurve));
+        }
+    }
     public string CpuTemperatureText { get => _cpuTemperatureText; private set => SetField(ref _cpuTemperatureText, value); }
     public string GpuTemperatureText { get => _gpuTemperatureText; private set => SetField(ref _gpuTemperatureText, value); }
     public bool IsHanbo => _productId == RazerThermalAccessoryProtocol.HanboProductId;
     public bool IsPwm => _productId == RazerThermalAccessoryProtocol.PwmProductId;
-    public bool ShowTemperatures => false;
+    public bool ShowTemperatures => IsHanbo && _performanceMonitor is not null;
     public bool ShowModes => IsHanbo;
+    public bool ShowCurve => IsHanbo;
+    public bool ShowLighting => IsHanbo;
+    public bool CanEditCurve => IsHanbo && IsConnected && !IsBusy;
+    public string CurveStatusText
+    {
+        get => _curveStatusText;
+        private set => SetField(ref _curveStatusText, value);
+    }
+
+    public IReadOnlyList<string> CurveKindOptions { get; } =
+    [
+        AppStrings.Text("AccessoryThermalCurveFan"),
+        AppStrings.Text("AccessoryThermalCurvePump"),
+    ];
+
+    public int SelectedCurveKindIndex
+    {
+        get => _selectedCurveKindIndex;
+        set => SetField(ref _selectedCurveKindIndex, Math.Clamp(value, 0, 1));
+    }
+
+    public double PumpBrightness
+    {
+        get => _pumpBrightness;
+        set
+        {
+            if (!SetField(ref _pumpBrightness, Math.Clamp(value, 0, 100))) return;
+            PropertyChanged?.Invoke(this, new(nameof(PumpBrightnessText)));
+        }
+    }
+
+    public string PumpBrightnessText => $"{Math.Round(PumpBrightness)}";
+
+    public double FanBrightness
+    {
+        get => _fanBrightness;
+        set
+        {
+            if (!SetField(ref _fanBrightness, Math.Clamp(value, 0, 100))) return;
+            PropertyChanged?.Invoke(this, new(nameof(FanBrightnessText)));
+        }
+    }
+
+    public string FanBrightnessText => $"{Math.Round(FanBrightness)}";
+
+    private RazerThermalChannelKind SelectedCurveKind =>
+        SelectedCurveKindIndex == 1 ? RazerThermalChannelKind.Pump : RazerThermalChannelKind.Fan;
     public IReadOnlyList<string> ModeOptions =>
     [
         AppStrings.Text("CoolingPadCurveManual"),
@@ -201,6 +288,26 @@ public sealed class RazerThermalAccessoryViewModel : INotifyPropertyChanged, IAs
             GpuTemperatureText = state.GpuTemperature is { } gpu ? $"{gpu:0} °C" : "--";
             ErrorText = state.Error ?? string.Empty;
             SyncChannels(state.Channels);
+            await RefreshHanboTemperaturesAsync(cancellationToken).ConfigureAwait(false);
+            if (ShowLighting)
+            {
+                try
+                {
+                    var (pump, fan) = await _service
+                        .ReadHanboLedBrightnessAsync(cancellationToken)
+                        .ConfigureAwait(false);
+                    PumpBrightness = pump;
+                    FanBrightness = fan;
+                }
+                catch (Exception exception) when (IsExpected(exception))
+                {
+                    _diagnostic?.Invoke($"Hanbo LED brightness unavailable: {exception.Message}");
+                }
+            }
+            if (ShowCurve)
+            {
+                await RefreshCurveAsync(cancellationToken).ConfigureAwait(false);
+            }
         }
         catch (Exception exception) when (IsExpected(exception))
         {
@@ -211,6 +318,63 @@ public sealed class RazerThermalAccessoryViewModel : INotifyPropertyChanged, IAs
         finally
         {
             IsBusy = false;
+        }
+    }
+
+    private async Task RefreshHanboTemperaturesAsync(CancellationToken cancellationToken)
+    {
+        if (!IsHanbo || _service is null || _performanceMonitor is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var (cpu, gpu) = await _performanceMonitor
+                .SampleTemperaturesAsync(includeCpu: true, includeGpu: true, cancellationToken)
+                .ConfigureAwait(false);
+            CpuTemperatureText = cpu is { } cpuValue ? $"{cpuValue:0} °C" : "--";
+            GpuTemperatureText = gpu is { } gpuValue ? $"{gpuValue:0} °C" : "--";
+            if (cpu is { } cpuCelsius && gpu is { } gpuCelsius)
+            {
+                await _service
+                    .SetHanboCpuGpuTemperatureAsync(cpuCelsius, gpuCelsius, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+        }
+        catch (Exception exception) when (IsExpected(exception))
+        {
+            _diagnostic?.Invoke($"Hanbo CPU/GPU temperature unavailable: {exception.Message}");
+        }
+    }
+
+    [NotProfileScoped]
+    internal async Task ApplyLightingAsync(CancellationToken cancellationToken)
+    {
+        if (_service is null || !ShowLighting) return;
+        try
+        {
+            await _service
+                .SetHanboLedBrightnessAsync(
+                    RazerThermalChannelKind.Pump,
+                    (int)Math.Round(PumpBrightness),
+                    cancellationToken)
+                .ConfigureAwait(false);
+            await _service
+                .SetHanboLedBrightnessAsync(
+                    RazerThermalChannelKind.Fan,
+                    (int)Math.Round(FanBrightness),
+                    cancellationToken)
+                .ConfigureAwait(false);
+            ErrorText = string.Empty;
+            StatusText = AppStrings.Text("BlackSharkSaved");
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception) when (IsExpected(exception))
+        {
+            ErrorText = exception.Message;
         }
     }
 
@@ -257,6 +421,82 @@ public sealed class RazerThermalAccessoryViewModel : INotifyPropertyChanged, IAs
         }
     }
 
+    internal async Task RefreshCurveAsync(CancellationToken cancellationToken = default)
+    {
+        if (!ShowCurve || _service is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var points = await _service.ReadHanboCurveAsync(
+                SelectedCurveKind,
+                cancellationToken).ConfigureAwait(false);
+            CurvePoints.Clear();
+            for (var index = 0; index < points.Count; index++)
+            {
+                CurvePoints.Add(new RazerThermalCurvePointViewModel(index + 1, points[index]));
+            }
+
+            CurveStatusText = string.Empty;
+        }
+        catch (Exception exception) when (IsExpected(exception))
+        {
+            CurveStatusText = exception.Message;
+        }
+        finally
+        {
+            OnPropertyChanged(nameof(CanEditCurve));
+        }
+    }
+
+    [NotProfileScoped]
+    internal async Task ApplyCurveAsync(CancellationToken cancellationToken = default)
+    {
+        if (!CanEditCurve || _service is null)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var temperatures = CurvePoints
+                .Select(point => checked((byte)Math.Clamp(point.Temperature, 0, 100)))
+                .ToArray();
+            if (temperatures.Length != RazerThermalAccessoryProtocol.CurvePointCount)
+            {
+                throw new InvalidOperationException(
+                    $"A Hanbo curve needs {RazerThermalAccessoryProtocol.CurvePointCount} points.");
+            }
+            for (var index = 1; index < temperatures.Length; index++)
+            {
+                if (temperatures[index] <= temperatures[index - 1])
+                {
+                    throw new InvalidOperationException(
+                        "Hanbo curve temperatures must be strictly increasing.");
+                }
+            }
+
+            await _service.SetHanboCurveAsync(
+                SelectedCurveKind,
+                temperatures,
+                cancellationToken).ConfigureAwait(false);
+            CurveStatusText = AppStrings.Text("BlackSharkSaved");
+            await RefreshCurveAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (IsExpected(exception))
+        {
+            CurveStatusText = exception.Message;
+            ErrorText = exception.Message;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
     private void SyncChannels(IReadOnlyList<RazerThermalChannel> channels)
     {
         var existing = Channels.ToDictionary(row => (row.Index, row.Kind));
@@ -298,4 +538,7 @@ public sealed class RazerThermalAccessoryViewModel : INotifyPropertyChanged, IAs
         PropertyChanged?.Invoke(this, new(propertyName));
         return true;
     }
+
+    private void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>
+        PropertyChanged?.Invoke(this, new(propertyName));
 }

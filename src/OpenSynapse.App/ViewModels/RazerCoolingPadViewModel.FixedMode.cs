@@ -123,7 +123,9 @@ public sealed partial class RazerCoolingPadViewModel
         }
         catch (Exception exception) when (IsExpected(exception))
         {
-            _hasFixedMode = false;
+            // Keep the card after a transient read failure; only a successful read
+            // promotes it, and the previous values stay editable.
+            SetError(exception.Message);
             _fixedModeStatusText = string.Empty;
         }
 

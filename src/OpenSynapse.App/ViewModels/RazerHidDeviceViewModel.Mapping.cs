@@ -14,7 +14,6 @@ public sealed partial class RazerHidDeviceViewModel
     internal Func<CancellationToken, Task>? MappingAppliedAsync { get; set; }
     internal Func<CancellationToken, Task>? SoftwareMappingPreflightAsync { get; set; }
     internal bool IsMappingOperationActive => _mapping?.IsMappingOperationActive == true;
-    private string? _mappingMacroSignature;
 
     private RazerHidMappingViewModel? _mapping;
     private readonly Func<RazerHidMappingViewModel?>? _mappingFactory;
@@ -252,11 +251,10 @@ public sealed partial class RazerHidDeviceViewModel
         Has(RazerHidBackendCapability.MappingRead));
 
     public Task LoadMappingAsync(CancellationToken cancellationToken = default) =>
-        Mapping.ReadAsync(cancellationToken);
+        Mapping.ReadAsync(cancellationToken, force: true);
 
     internal void InvalidateMapping()
     {
-        _mappingMacroSignature = null;
         // ReadAsync queues itself when a read is already running, so a profile switch
         // that lands mid-refresh still re-reads the new slot instead of being dropped.
         if (_mapping is { IsLoaded: true } mapping)
@@ -264,63 +262,6 @@ public sealed partial class RazerHidDeviceViewModel
             _ = mapping.ReadAsync();
         }
     }
-
-    private async Task LoadMappingIfNeededAsync(CancellationToken cancellationToken)
-    {
-        if (MappingVisibility != Visibility.Visible)
-        {
-            return;
-        }
-
-        // Rows hold a macro id from the library snapshot; reload when macros changed
-        // so a deleted or recreated macro cannot leave a stale binding behind.
-        var signature = MacroContextSignature();
-        if (Mapping.IsLoaded &&
-            string.Equals(signature, _mappingMacroSignature, StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        try
-        {
-            await LoadMappingAsync(cancellationToken);
-            if (!Mapping.HasError)
-            {
-                _mappingMacroSignature = signature;
-            }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (OperationCanceledException exception)
-        {
-            // A selection can be superseded while the mapping mode session is being
-            // restored. That is not a failure of this device's button table.
-            _log?.Invoke($"mapping load canceled: {exception.Message}");
-        }
-        catch (Exception exception)
-        {
-            // The mapping card is optional; its failure must not mark the whole device page broken.
-            _log?.Invoke(
-                $"mapping load failed ({exception.GetType().Name}): {exception.Message}");
-            Mapping.SetLoadError(exception.Message);
-        }
-    }
-
-    private string MacroContextSignature()
-    {
-        // Shortcuts live in the profile's system macros; a new trigger there must
-        // reload the rows even when the user macro library did not change.
-        var macros = (_localMacros?.Invoke() ?? Array.Empty<MacroDefinition>())
-            .Concat(_getActiveProfile?.Invoke().SystemMacros ?? []);
-        return string.Join(';', macros.Select(macro => FormattableString.Invariant(
-            $"{macro.Id}|{macro.Name}|{TriggersSignature(macro)}")));
-    }
-
-    private static string TriggersSignature(MacroDefinition macro) =>
-        string.Join('+', macro.AllTriggers.Select(trigger => FormattableString.Invariant(
-            $"{trigger.Mode}|{trigger.Input.Kind}|{trigger.Input.VirtualKey}|{trigger.Input.MouseButton}|{trigger.Input.RazerKeyCode}|{trigger.Input.DeviceId}|{trigger.HyperShiftLayer}")));
 
     public Task ApplyMappingAsync(CancellationToken cancellationToken = default) =>
         Mapping.ApplyAsync(cancellationToken);

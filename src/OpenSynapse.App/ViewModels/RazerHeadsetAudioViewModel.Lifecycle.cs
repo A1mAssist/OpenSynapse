@@ -25,5 +25,10 @@ public sealed partial class RazerHeadsetAudioViewModel
         {
             await mixer053E.DisposeAsync();
         }
+
+        if (KrakenOled is { } krakenOled)
+        {
+            await krakenOled.DisposeAsync();
+        }
     }
 }

@@ -2861,6 +2861,12 @@
   <data name="BladeAutoSleepTitle.Text" xml:space="preserve">
     <value>自动睡眠</value>
   </data>
+  <data name="BladeVcLedTitle.Text" xml:space="preserve">
+    <value>均热板 LED</value>
+  </data>
+  <data name="BladeVcLedDescription.Text" xml:space="preserve">
+    <value>控制 Blade 18 的均热板灯效。</value>
+  </data>
   <data name="BladeTimeToDimTitle.Text" xml:space="preserve">
     <value>屏幕变暗（秒）</value>
   </data>
@@ -3572,9 +3578,18 @@
   <data name="AccessoryDockSync/Text" xml:space="preserve"><value>底座灯光同步</value></data>
   <data name="AccessoryDockChargingEffect/Text" xml:space="preserve"><value>充电灯效</value></data>
   <data name="AccessoryControlPodDescription/Text" xml:space="preserve"><value>OLED 亮度、旋钮方向与低电量提醒；其余 OLED 枚举仍保留给原生控制。</value></data>
+  <data name="KrakenOledTitle/Text" xml:space="preserve"><value>OLED 显示屏</value></data>
+  <data name="KrakenOledDescription/Text" xml:space="preserve"><value>设置 Kraken V4 Pro 屏幕的亮度、回首页时间、语言和屏保。</value></data>
   <data name="AccessoryControlPodBrightness/Text" xml:space="preserve"><value>OLED 亮度</value></data>
   <data name="AccessoryControlPodDirection/Text" xml:space="preserve"><value>旋钮方向</value></data>
   <data name="AccessoryControlPodLowBattery/Text" xml:space="preserve"><value>低电量提醒 (%)</value></data>
+  <data name="AccessoryControlPodLanguage" xml:space="preserve"><value>OLED 语言</value></data>
+  <data name="AccessoryControlPodTimeToHome" xml:space="preserve"><value>回首页时间（分钟）</value></data>
+  <data name="AccessoryControlPodTimeToDim" xml:space="preserve"><value>熄屏时间（分钟）</value></data>
+  <data name="AccessoryControlPodScreensaver" xml:space="preserve"><value>屏保</value></data>
+  <data name="AccessoryControlPodScreensaverMode" xml:space="preserve"><value>模式</value></data>
+  <data name="AccessoryControlPodScreensaverItem" xml:space="preserve"><value>项目</value></data>
+  <data name="AccessoryControlPodHomeItem" xml:space="preserve"><value>首页项目</value></data>
   <data name="AccessoryControlPodDirectionNormal" xml:space="preserve"><value>标准</value></data>
   <data name="AccessoryControlPodDirectionInverted" xml:space="preserve"><value>反向</value></data>
   <data name="AwBleHeadsetBatteryLabel/Text" xml:space="preserve"><value>电量</value></data>
@@ -3651,6 +3666,10 @@
   <data name="AwBleHeadsetEarbudBattery/Text" xml:space="preserve"><value>右 {0}% / 左 {1}%</value></data>
   <data name="CoolingPadCurveTitle/Text" xml:space="preserve"><value>智能曲线</value></data>
   <data name="CoolingPadCurveDescription/Text" xml:space="preserve"><value>每秒读取温度，按雷云阶梯表写入目标转速；仅在目标变化时写入。</value></data>
+  <data name="AccessoryThermalCurveTitle/Text" xml:space="preserve"><value>风扇 / 水泵曲线</value></data>
+  <data name="AccessoryThermalCurveDescription/Text" xml:space="preserve"><value>九个温度点（°C），必须从左到右递增；写入后会回读校验。</value></data>
+  <data name="AccessoryThermalCurveFan/Text" xml:space="preserve"><value>风扇</value></data>
+  <data name="AccessoryThermalCurvePump/Text" xml:space="preserve"><value>水泵</value></data>
   <data name="CoolingPadCurveModeHeader/Header" xml:space="preserve"><value>模式</value></data>
   <data name="CoolingPadCurveSourceHeader/Header" xml:space="preserve"><value>温度源</value></data>
   <data name="CoolingPadCurveApplyButton/Content" xml:space="preserve"><value>应用曲线</value></data>

@@ -92,6 +92,27 @@ internal sealed class RazerHeadsetHidTransport : IRazerHeadsetHidTransport
         }
     }
 
+    public async Task SendAsync(byte[] report, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            await Task.Delay(10, cancellationToken).ConfigureAwait(false);
+            while (_reader.Reports.TryRead(out _))
+            {
+            }
+
+            await _reader.WriteAsync(report, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     public ValueTask DisposeAsync()
     {
         _disposed = true;

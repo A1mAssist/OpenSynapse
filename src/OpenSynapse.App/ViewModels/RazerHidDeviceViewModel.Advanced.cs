@@ -9,6 +9,13 @@ namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
 {
+    private byte _confirmedScrollMode;
+    private bool _confirmedScrollAccelerationEnabled;
+    private bool _confirmedSmartReelEnabled;
+    private byte _confirmedSmartReelThreshold;
+    private int _confirmedScrollFreeNotchedModeIndex;
+    private byte _confirmedScrollAccelerationLevel;
+
     /// <summary>
     /// The class 0x03 profile dialect (DeathAdder V4 Pro) has no reset command, so the
     /// button would always fail with a device rejection.
@@ -23,24 +30,51 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         try
         {
             await ReadOptionalAsync(RazerHidBackendCapability.ScrollModeRead,
-                async () => ScrollMode = await _service.GetScrollModeAsync(Connection, cancellationToken));
+                async () =>
+                {
+                    ScrollMode = await _service.GetScrollModeAsync(Connection, cancellationToken);
+                    _confirmedScrollMode = ScrollMode;
+                });
             await ReadOptionalAsync(RazerHidBackendCapability.ScrollAccelerationRead,
-                async () => ScrollAccelerationEnabled = await _service.GetScrollAccelerationAsync(Connection, cancellationToken));
+                async () =>
+                {
+                    ScrollAccelerationEnabled = await _service.GetScrollAccelerationAsync(
+                        Connection, cancellationToken);
+                    _confirmedScrollAccelerationEnabled = ScrollAccelerationEnabled;
+                });
             await ReadOptionalAsync(RazerHidBackendCapability.SmartReelRead,
-                async () => SmartReelEnabled = await _service.GetSmartReelAsync(Connection, cancellationToken));
+                async () =>
+                {
+                    SmartReelEnabled = await _service.GetSmartReelAsync(Connection, cancellationToken);
+                    _confirmedSmartReelEnabled = SmartReelEnabled;
+                });
             await ReadOptionalAsync(RazerHidBackendCapability.SmartReelThresholdRead,
-                async () => SmartReelThreshold = await _service.GetSmartReelThresholdAsync(Connection, cancellationToken));
+                async () =>
+                {
+                    SmartReelThreshold = await _service.GetSmartReelThresholdAsync(
+                        Connection, cancellationToken);
+                    _confirmedSmartReelThreshold = SmartReelThreshold;
+                });
             await ReadOptionalAsync(RazerHidBackendCapability.ScrollFreeNotchedModeRead,
-                async () => ScrollFreeNotchedModeIndex =
-                    (int)await _service.GetScrollFreeNotchedModeAsync(Connection, cancellationToken));
+                async () =>
+                {
+                    ScrollFreeNotchedModeIndex =
+                        (int)await _service.GetScrollFreeNotchedModeAsync(Connection, cancellationToken);
+                    _confirmedScrollFreeNotchedModeIndex = ScrollFreeNotchedModeIndex;
+                });
             await ReadOptionalAsync(RazerHidBackendCapability.ScrollTactileModeRead,
                 async () => ScrollTactileMode = (byte)await _service.GetScrollTactileModeAsync(
                     Connection,
                     await _service.ResolveActiveProfileIdAsync(Connection, cancellationToken),
                     cancellationToken));
             await ReadOptionalAsync(RazerHidBackendCapability.ScrollAccelerationLevelRead,
-                async () => ScrollAccelerationLevel =
-                    await _service.GetScrollVirtualAccelerationLevelAsync(Connection, cancellationToken));
+                async () =>
+                {
+                    ScrollAccelerationLevel =
+                        await _service.GetScrollVirtualAccelerationLevelAsync(
+                            Connection, cancellationToken);
+                    _confirmedScrollAccelerationLevel = ScrollAccelerationLevel;
+                });
             RefreshScrollWheelModeSelection();
         }
         finally
@@ -55,8 +89,8 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
             () => IsScrollFreeNotchedBusy, value => IsScrollFreeNotchedBusy = value,
             async () =>
             {
-                var previous = ScrollFreeNotchedModeIndex;
-                var target = (RazerScrollFreeNotchedMode)previous;
+                var target = (RazerScrollFreeNotchedMode)ScrollFreeNotchedModeIndex;
+                var previous = (RazerScrollFreeNotchedMode)_confirmedScrollFreeNotchedModeIndex;
                 var previousProfile = ReadProfile(settings => settings.Viper.ScrollFreeNotched);
                 await _service.SetScrollFreeNotchedModeAsync(Connection, target, cancellationToken);
                 if (Has(RazerHidBackendCapability.ScrollFreeNotchedModeRead))
@@ -66,10 +100,10 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                     settings => settings.Viper.ScrollFreeNotched =
                         target == RazerScrollFreeNotchedMode.FreeSpinMode,
                     settings => settings.Viper.ScrollFreeNotched = previousProfile,
-                    () => ScrollFreeNotchedModeIndex = previous,
-                    token => _service.SetScrollFreeNotchedModeAsync(
-                        Connection, (RazerScrollFreeNotchedMode)previous, token),
+                    () => ScrollFreeNotchedModeIndex = (int)previous,
+                    token => _service.SetScrollFreeNotchedModeAsync(Connection, previous, token),
                     cancellationToken);
+                _confirmedScrollFreeNotchedModeIndex = ScrollFreeNotchedModeIndex;
             }, cancellationToken);
 
     [ProfileSetting("mouse.scroll-acceleration-level", DeviceCategory.Mouse, powerScoped: true)]
@@ -78,19 +112,21 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
             () => IsScrollAccelerationLevelBusy, value => IsScrollAccelerationLevelBusy = value,
             async () =>
             {
-                var previous = ScrollAccelerationLevel;
+                var target = ScrollAccelerationLevel;
+                var previous = _confirmedScrollAccelerationLevel;
                 var previousProfile = ReadProfile(settings => settings.Viper.ScrollAccelerationLevel);
                 await _service.SetScrollVirtualAccelerationLevelAsync(
-                    Connection, previous, cancellationToken);
+                    Connection, target, cancellationToken);
                 if (Has(RazerHidBackendCapability.ScrollAccelerationLevelRead))
                     await TryReadbackAsync(async () => ScrollAccelerationLevel =
                         await _service.GetScrollVirtualAccelerationLevelAsync(Connection, cancellationToken));
                 await SaveProfileAsync(
-                    settings => settings.Viper.ScrollAccelerationLevel = previous,
+                    settings => settings.Viper.ScrollAccelerationLevel = ScrollAccelerationLevel,
                     settings => settings.Viper.ScrollAccelerationLevel = previousProfile,
                     () => ScrollAccelerationLevel = previous,
                     token => _service.SetScrollVirtualAccelerationLevelAsync(Connection, previous, token),
                     cancellationToken);
+                _confirmedScrollAccelerationLevel = ScrollAccelerationLevel;
             }, cancellationToken);
 
     [ProfileSetting("mouse.scroll-mode", DeviceCategory.Mouse, powerScoped: true)]
@@ -99,18 +135,20 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
             () => IsScrollModeBusy, value => IsScrollModeBusy = value,
             async () =>
             {
-                var previous = ScrollMode;
+                var target = ScrollMode;
+                var previous = _confirmedScrollMode;
                 var previousProfile = ReadProfile(settings => settings.Viper.ScrollMode);
-                await _service.SetScrollModeAsync(Connection, previous, cancellationToken);
+                await _service.SetScrollModeAsync(Connection, target, cancellationToken);
                 if (Has(RazerHidBackendCapability.ScrollModeRead))
                     await TryReadbackAsync(async () =>
                         ScrollMode = await _service.GetScrollModeAsync(Connection, cancellationToken));
                 await SaveProfileAsync(
-                    settings => settings.Viper.ScrollMode = ToProfileScrollMode(previous),
+                    settings => settings.Viper.ScrollMode = ToProfileScrollMode(ScrollMode),
                     settings => settings.Viper.ScrollMode = previousProfile,
                     () => ScrollMode = previous,
                     token => _service.SetScrollModeAsync(Connection, previous, token),
                     cancellationToken);
+                _confirmedScrollMode = ScrollMode;
             }, cancellationToken);
 
     [ProfileSetting("mouse.scroll-acceleration", DeviceCategory.Mouse, powerScoped: true)]
@@ -119,18 +157,20 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
             () => IsScrollAccelerationBusy, value => IsScrollAccelerationBusy = value,
             async () =>
             {
-                var previous = ScrollAccelerationEnabled;
+                var target = ScrollAccelerationEnabled;
+                var previous = _confirmedScrollAccelerationEnabled;
                 var previousProfile = ReadProfile(settings => settings.Viper.ScrollAccelerationEnabled);
-                await _service.SetScrollAccelerationAsync(Connection, previous, cancellationToken);
+                await _service.SetScrollAccelerationAsync(Connection, target, cancellationToken);
                 if (Has(RazerHidBackendCapability.ScrollAccelerationRead))
                     await TryReadbackAsync(async () => ScrollAccelerationEnabled =
                         await _service.GetScrollAccelerationAsync(Connection, cancellationToken));
                 await SaveProfileAsync(
-                    settings => settings.Viper.ScrollAccelerationEnabled = previous,
+                    settings => settings.Viper.ScrollAccelerationEnabled = ScrollAccelerationEnabled,
                     settings => settings.Viper.ScrollAccelerationEnabled = previousProfile,
                     () => ScrollAccelerationEnabled = previous,
                     token => _service.SetScrollAccelerationAsync(Connection, previous, token),
                     cancellationToken);
+                _confirmedScrollAccelerationEnabled = ScrollAccelerationEnabled;
             }, cancellationToken);
 
     [ProfileSetting("mouse.smart-reel", DeviceCategory.Mouse, powerScoped: true)]
@@ -139,18 +179,20 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
             () => IsSmartReelBusy, value => IsSmartReelBusy = value,
             async () =>
             {
-                var previous = SmartReelEnabled;
+                var target = SmartReelEnabled;
+                var previous = _confirmedSmartReelEnabled;
                 var previousProfile = ReadProfile(settings => settings.Viper.SmartReelEnabled);
-                await _service.SetSmartReelAsync(Connection, previous, cancellationToken);
+                await _service.SetSmartReelAsync(Connection, target, cancellationToken);
                 if (Has(RazerHidBackendCapability.SmartReelRead))
                     await TryReadbackAsync(async () =>
                         SmartReelEnabled = await _service.GetSmartReelAsync(Connection, cancellationToken));
                 await SaveProfileAsync(
-                    settings => settings.Viper.SmartReelEnabled = previous,
+                    settings => settings.Viper.SmartReelEnabled = SmartReelEnabled,
                     settings => settings.Viper.SmartReelEnabled = previousProfile,
                     () => SmartReelEnabled = previous,
                     token => _service.SetSmartReelAsync(Connection, previous, token),
                     cancellationToken);
+                _confirmedSmartReelEnabled = SmartReelEnabled;
             }, cancellationToken);
 
     [ProfileSetting("mouse.smart-reel-threshold", DeviceCategory.Mouse, powerScoped: true)]
@@ -159,18 +201,20 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
             () => IsSmartReelThresholdBusy, value => IsSmartReelThresholdBusy = value,
             async () =>
             {
-                var previous = SmartReelThreshold;
+                var target = SmartReelThreshold;
+                var previous = _confirmedSmartReelThreshold;
                 var previousProfile = ReadProfile(settings => settings.Viper.SmartReelThreshold);
-                await _service.SetSmartReelThresholdAsync(Connection, previous, cancellationToken);
+                await _service.SetSmartReelThresholdAsync(Connection, target, cancellationToken);
                 if (Has(RazerHidBackendCapability.SmartReelThresholdRead))
                     await TryReadbackAsync(async () => SmartReelThreshold =
                         await _service.GetSmartReelThresholdAsync(Connection, cancellationToken));
                 await SaveProfileAsync(
-                    settings => settings.Viper.SmartReelThreshold = previous,
+                    settings => settings.Viper.SmartReelThreshold = SmartReelThreshold,
                     settings => settings.Viper.SmartReelThreshold = previousProfile,
                     () => SmartReelThreshold = previous,
                     token => _service.SetSmartReelThresholdAsync(Connection, previous, token),
                     cancellationToken);
+                _confirmedSmartReelThreshold = SmartReelThreshold;
             }, cancellationToken);
 
     public async Task LoadKeyswitchAsync(CancellationToken cancellationToken = default)

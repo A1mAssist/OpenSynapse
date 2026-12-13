@@ -31,6 +31,20 @@ internal static class RazerThermalAccessoryProtocol
     internal static byte[] CreateHanboGetPumpCurve() => CreateElsa(0x16);
     internal static byte[] CreateHanboSetFan(int mode, int speed) => CreateHanboSet(0x22, mode, speed);
     internal static byte[] CreateHanboSetPump(int mode, int speed) => CreateHanboSet(0x14, mode, speed);
+    internal static byte[] CreateHanboGetLedBrightness() => CreateElsa(0x72);
+    internal static byte[] CreateHanboSetLedBrightness(int device, int brightness) =>
+        CreateElsa(0x70, [checked((byte)device), checked((byte)brightness), 0]);
+
+    // rzDeviceElsa.getCPUGPUTemperature: class 0xC0/0x01, reply 0xC1/0x02.
+    // The payload is [cpu integer, cpu decimal, gpu integer, gpu decimal, 0].
+    // The official helper splits a float, but Uint8Array truncates the decimal
+    // byte, so the wire format carries whole degrees in practice.
+    internal static byte[] CreateHanboSetCpuGpuTemperature(int cpuCelsius, int gpuCelsius)
+    {
+        if (cpuCelsius is < 0 or > 255) throw new ArgumentOutOfRangeException(nameof(cpuCelsius));
+        if (gpuCelsius is < 0 or > 255) throw new ArgumentOutOfRangeException(nameof(gpuCelsius));
+        return CreateElsa(0xC0, [checked((byte)cpuCelsius), 0, checked((byte)gpuCelsius), 0, 0]);
+    }
 
     // Elsa curves contain nine temperatures, not temperature/duty pairs.
     internal static byte[] CreateHanboSetFanCurve(IReadOnlyList<byte> temperatures, byte mode = 0) =>
@@ -81,6 +95,12 @@ internal static class RazerThermalAccessoryProtocol
         {
             TemperatureC = response[5] == 255 ? null : response[5] + response[6] / 10d,
         };
+    }
+
+    internal static (int Pump, int Fan) ReadHanboLedBrightness(byte[] response)
+    {
+        RequireElsa(response, 0x72);
+        return (response[2], response[3]);
     }
 
     internal static IReadOnlyList<byte> ReadCurve(byte[] response)

@@ -5,7 +5,7 @@ namespace OpenSynapse.Windows.Devices;
 public sealed record RazerLaylaState(string? Firmware, string? Serial, int? BatteryPercent, IReadOnlyList<string> Errors);
 
 /// <summary>One physical Pod: input stays open until driver mode has been restored.</summary>
-public sealed class RazerLaylaService : IAsyncDisposable
+public sealed partial class RazerLaylaService : IAsyncDisposable
 {
     private readonly RazerBleSession _session;
     private readonly IRazerLaylaInputSource _input;

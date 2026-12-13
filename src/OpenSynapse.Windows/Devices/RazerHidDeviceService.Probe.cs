@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.Frozen;
 using System.ComponentModel;
 using System.Globalization;
@@ -10,6 +11,9 @@ namespace OpenSynapse.Windows.Devices;
 
 public sealed partial class RazerHidDeviceService
 {
+    private readonly ConcurrentDictionary<(string DevicePath, ushort ProductId), bool>
+        _mappingProbeUnavailable = new();
+
     /// <summary>
     /// Sweeps the read half of the HID feature command space for commands this catalog does not describe.
     /// The firmware answers 0x02 for a supported command and 0x05 for an unsupported one, so
@@ -176,6 +180,12 @@ public sealed partial class RazerHidDeviceService
         RazerHidDeviceDefinition definition, string devicePath,
         IReadOnlySet<RazerHidBackendCapability> capabilities, CancellationToken cancellationToken)
     {
+        var probeKey = (devicePath.ToUpperInvariant(), definition.ProductId);
+        if (_mappingProbeUnavailable.ContainsKey(probeKey))
+        {
+            return false;
+        }
+
         // Legacy mouse assignments use rzudd notifications, independently of modern HID/OBM capabilities.
         if (RazerLegacyMouseMappingCatalog.Find(definition.ProductId) is not null) return true;
         if (RazerKeypadInputCatalog.UsesHostMapping(definition.ProductId))
@@ -186,22 +196,31 @@ public sealed partial class RazerHidDeviceService
         }
 
         var buttonList = RazerHidMappingProtocol.GetButtonList();
+        var unsupported = false;
         if (await ProbeMiddlewareAsync(definition.ProductId, devicePath, definition.DeviceWait,
                 "mapping", buttonList.Report,
                 response => RazerHidMappingProtocol.ParseButtonList(response).Any(id => id != 0),
-                cancellationToken).ConfigureAwait(false))
+                cancellationToken,
+                observed: (_, error) => unsupported |= error is NotSupportedException)
+                .ConfigureAwait(false))
         {
-            return true;
-        }
-        else if (definition.Category == DeviceCategory.Keyboard &&
-                 await ProbeKeyAssignmentAsync(definition, devicePath, cancellationToken).ConfigureAwait(false))
-        {
-            // Some keyboards answer the key-assignment table, not the button-list GET.
             return true;
         }
 
+        if (definition.Category == DeviceCategory.Keyboard)
+        {
+            var keyProbe = await ProbeKeyAssignmentAsync(definition, devicePath, cancellationToken)
+                .ConfigureAwait(false);
+            if (keyProbe.Supported)
+            {
+                // Some keyboards answer the key-assignment table, not the button-list GET.
+                return true;
+            }
+            unsupported |= keyProbe.Unsupported;
+        }
+
         // OBM mice can answer assignments even when the button-list GET is silent.
-        return await ProbeMiddlewareAsync(definition.ProductId, devicePath, definition.DeviceWait,
+        var assignmentProbe = await ProbeMiddlewareAsync(definition.ProductId, devicePath, definition.DeviceWait,
             "mapping.assignment", async token =>
             {
                 var profileId = await ResolveProbeProfileIdAsync(
@@ -213,6 +232,12 @@ public sealed partial class RazerHidDeviceService
                 _ = RazerHidMappingProtocol.ParseAssignment(response);
                 return true;
             }, cancellationToken).ConfigureAwait(false);
+        if (!assignmentProbe && unsupported)
+        {
+            _mappingProbeUnavailable.TryAdd(probeKey, true);
+        }
+
+        return assignmentProbe;
     }
 
     private Task<byte> ResolveProbeProfileIdAsync(

@@ -2406,6 +2406,12 @@
   <data name="BladeAutoSleepTitle.Text" xml:space="preserve">
     <value>自動スリープ</value>
   </data>
+  <data name="BladeVcLedTitle.Text" xml:space="preserve">
+    <value>ベイパーチャンバー LED</value>
+  </data>
+  <data name="BladeVcLedDescription.Text" xml:space="preserve">
+    <value>Blade 18 のベイパーチャンバーライトを制御します。</value>
+  </data>
   <data name="BladeTimeToDimTitle.Text" xml:space="preserve">
     <value>画面の暗転時間（秒）</value>
   </data>
@@ -3116,9 +3122,18 @@
   <data name="AccessoryDockSync/Text" xml:space="preserve"><value>ドック ライティング同期</value></data>
   <data name="AccessoryDockChargingEffect/Text" xml:space="preserve"><value>充電エフェクト</value></data>
   <data name="AccessoryControlPodDescription/Text" xml:space="preserve"><value>OLED の明るさ、ローラーの方向、低バッテリー警告。残りの OLED 列挙値はネイティブ バンドルに含まれます。</value></data>
+  <data name="KrakenOledTitle/Text" xml:space="preserve"><value>OLED ディスプレイ</value></data>
+  <data name="KrakenOledDescription/Text" xml:space="preserve"><value>Kraken V4 Pro の画面の明るさ、ホーム画面に戻る時間、言語、スクリーンセーバーを設定します。</value></data>
   <data name="AccessoryControlPodBrightness/Text" xml:space="preserve"><value>OLED の明るさ</value></data>
   <data name="AccessoryControlPodDirection/Text" xml:space="preserve"><value>ローラーの方向</value></data>
   <data name="AccessoryControlPodLowBattery/Text" xml:space="preserve"><value>低バッテリー警告（%）</value></data>
+  <data name="AccessoryControlPodLanguage" xml:space="preserve"><value>OLED 言語</value></data>
+  <data name="AccessoryControlPodTimeToHome" xml:space="preserve"><value>ホーム画面に戻る時間（分）</value></data>
+  <data name="AccessoryControlPodTimeToDim" xml:space="preserve"><value>画面を暗くする時間（分）</value></data>
+  <data name="AccessoryControlPodScreensaver" xml:space="preserve"><value>スクリーンセーバー</value></data>
+  <data name="AccessoryControlPodScreensaverMode" xml:space="preserve"><value>モード</value></data>
+  <data name="AccessoryControlPodScreensaverItem" xml:space="preserve"><value>項目</value></data>
+  <data name="AccessoryControlPodHomeItem" xml:space="preserve"><value>ホーム画面の項目</value></data>
   <data name="AccessoryControlPodDirectionNormal" xml:space="preserve"><value>標準</value></data>
   <data name="AccessoryControlPodDirectionInverted" xml:space="preserve"><value>反転</value></data>
   <data name="AwBleHeadsetBatteryLabel/Text" xml:space="preserve"><value>バッテリー</value></data>
@@ -3195,6 +3210,10 @@
   <data name="AwBleHeadsetEarbudBattery/Text" xml:space="preserve"><value>R {0}% / L {1}%</value></data>
   <data name="CoolingPadCurveTitle/Text" xml:space="preserve"><value>スマート カーブ</value></data>
   <data name="CoolingPadCurveDescription/Text" xml:space="preserve"><value>1 秒ごとに温度を読み取り、目標値が変わった場合にのみ Razer の表から次のステップを書き込みます。</value></data>
+  <data name="AccessoryThermalCurveTitle/Text" xml:space="preserve"><value>ファン / ポンプ曲線</value></data>
+  <data name="AccessoryThermalCurveDescription/Text" xml:space="preserve"><value>9 つの温度ポイント（°C）。左から右へ増加する必要があります。書き込み後に読み戻して検証します。</value></data>
+  <data name="AccessoryThermalCurveFan/Text" xml:space="preserve"><value>ファン</value></data>
+  <data name="AccessoryThermalCurvePump/Text" xml:space="preserve"><value>ポンプ</value></data>
   <data name="CoolingPadCurveModeHeader/Header" xml:space="preserve"><value>モード</value></data>
   <data name="CoolingPadCurveSourceHeader/Header" xml:space="preserve"><value>温度ソース</value></data>
   <data name="CoolingPadCurveApplyButton/Content" xml:space="preserve"><value>カーブを適用</value></data>

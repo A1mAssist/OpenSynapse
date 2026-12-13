@@ -27,11 +27,11 @@ public sealed partial class RazerHidDeviceViewModel
                 if (active == 0 || (!_profileReadoutsPending &&
                     _activeOnboardProfileKnown && active == ActiveOnboardProfileId)) return;
 
+                var profileChanged = active != ActiveOnboardProfileId;
                 // Update the edit context first so queued edits for the previous slot are cancelled.
                 ActiveOnboardProfileId = active;
                 _activeOnboardProfileKnown = true;
                 _profileReadoutsPending = true;
-                _mappingMacroSignature = null;
                 IsOnboardProfileBusy = true;
                 try
                 {
@@ -51,6 +51,12 @@ public sealed partial class RazerHidDeviceViewModel
                     {
                         await LoadGameModeAsync(token);
                         await LoadAnalogKeyAsync(token);
+                    }
+                    // The mapping table follows the active onboard slot. Only a real
+                    // profile switch may re-enter 0x03; a pending retry must not.
+                    if (profileChanged && _mapping is { IsLoaded: true })
+                    {
+                        await LoadMappingAsync(token);
                     }
                     token.ThrowIfCancellationRequested();
                     _profileReadoutsPending = !_activeOnboardProfileKnown ||

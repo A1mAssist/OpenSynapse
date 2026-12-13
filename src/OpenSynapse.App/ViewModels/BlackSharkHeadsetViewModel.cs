@@ -433,9 +433,21 @@ public sealed partial class BlackSharkHeadsetViewModel : INotifyPropertyChanged
         _charging = state.Charging;
         _hasBattery = state.BatteryPercent is not null;
         _hasCharging = state.Charging is not null;
-        _hasSidetone = state.Sidetone is not null;
-        _hasAnc = state.AncMode is not null && state.AncLevel is not null;
-        _hasGameChat = state.GameChatBalance is not null;
+        var readFailures = new List<string>();
+        void Keep(ref bool known, bool present, string labelKey)
+        {
+            if (known && !present) readFailures.Add(AppStrings.Text(labelKey));
+            known |= present;
+        }
+        Keep(ref _hasSidetone, state.Sidetone is not null, "BlackSharkSidetoneTitle");
+        Keep(ref _hasAnc, state.AncMode is not null && state.AncLevel is not null,
+            "BlackSharkAncTitle");
+        Keep(ref _hasGameChat, state.GameChatBalance is not null, "BlackSharkGameChatTitle");
+        if (readFailures.Count > 0)
+        {
+            AddReadError(AppStrings.FormatText(
+                "RazerHeadsetReadFailedDetail", string.Join(", ", readFailures)));
+        }
         _linkConnected = state.LinkConnected;
         OnPropertyChanged(nameof(StatusText));
         OnPropertyChanged(nameof(BatteryText));

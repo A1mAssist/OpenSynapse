@@ -450,6 +450,7 @@ public sealed partial class RazerGamepadViewModel : INotifyPropertyChanged
         {
             var state = await _service.ReadStateAsync(cancellationToken);
             ApplyState(state);
+            await LoadAudioHapticsAsync(cancellationToken);
             await LoadPollingProfileCoreAsync(cancellationToken);
             await LoadLightingCoreAsync(cancellationToken);
             if (state.ButtonIds.Count > 0)

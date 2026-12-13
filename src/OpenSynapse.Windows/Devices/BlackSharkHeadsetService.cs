@@ -220,7 +220,7 @@ public sealed partial class BlackSharkHeadsetService : IAsyncDisposable
         var anc = await ReadAncAsync(cancellationToken).ConfigureAwait(false);
         var gameChat = await ReadValueAsync(
             BlackSharkV3ProProtocol.CreateGetGameChat(_connection.Wireless),
-            0x5C,
+            BlackSharkV3ProProtocol.GameChatReadClass,
             cancellationToken).ConfigureAwait(false);
 
         return new BlackSharkHeadsetState(
@@ -390,13 +390,14 @@ public sealed partial class BlackSharkHeadsetService : IAsyncDisposable
         var request = BlackSharkV3ProProtocol.CreateSetGameChat(balance, _connection.Wireless);
         var previousWire = await ReadValueAsync(
             BlackSharkV3ProProtocol.CreateGetGameChat(_connection.Wireless),
-            0x5C,
+            BlackSharkV3ProProtocol.GameChatReadClass,
             cancellationToken).ConfigureAwait(false);
         if (previousWire is null) throw new IOException("BlackShark game/chat balance could not be read before applying the setting.");
         try
         {
             await _transport.WriteAsync(request, cancellationToken).ConfigureAwait(false);
-            var actualBalance = await ReadValueWithRetryAsync(0x5C, balance, cancellationToken).ConfigureAwait(false);
+            var actualBalance = await ReadValueWithRetryAsync(
+                BlackSharkV3ProProtocol.GameChatReadClass, balance, cancellationToken).ConfigureAwait(false);
             if (actualBalance is null) throw new IOException("BlackShark game/chat balance readback timed out.");
             if (actualBalance != balance)
             {

@@ -2406,6 +2406,12 @@
   <data name="BladeAutoSleepTitle.Text" xml:space="preserve">
     <value>자동 절전</value>
   </data>
+  <data name="BladeVcLedTitle.Text" xml:space="preserve">
+    <value>베이퍼 챔버 LED</value>
+  </data>
+  <data name="BladeVcLedDescription.Text" xml:space="preserve">
+    <value>Blade 18의 베이퍼 챔버 조명을 제어합니다.</value>
+  </data>
   <data name="BladeTimeToDimTitle.Text" xml:space="preserve">
     <value>화면 디밍(초)</value>
   </data>
@@ -3116,9 +3122,18 @@
   <data name="AccessoryDockSync/Text" xml:space="preserve"><value>독 조명 동기화</value></data>
   <data name="AccessoryDockChargingEffect/Text" xml:space="preserve"><value>충전 효과</value></data>
   <data name="AccessoryControlPodDescription/Text" xml:space="preserve"><value>OLED 밝기, 롤러 방향 및 배터리 부족 경고입니다. 나머지 OLED 열거형은 기본 번들에 유지됩니다.</value></data>
+  <data name="KrakenOledTitle/Text" xml:space="preserve"><value>OLED 디스플레이</value></data>
+  <data name="KrakenOledDescription/Text" xml:space="preserve"><value>Kraken V4 Pro 화면의 밝기, 홈 화면 전환 시간, 언어 및 화면 보호기를 설정합니다.</value></data>
   <data name="AccessoryControlPodBrightness/Text" xml:space="preserve"><value>OLED 밝기</value></data>
   <data name="AccessoryControlPodDirection/Text" xml:space="preserve"><value>롤러 방향</value></data>
   <data name="AccessoryControlPodLowBattery/Text" xml:space="preserve"><value>배터리 부족 경고(%)</value></data>
+  <data name="AccessoryControlPodLanguage" xml:space="preserve"><value>OLED 언어</value></data>
+  <data name="AccessoryControlPodTimeToHome" xml:space="preserve"><value>홈 화면 복귀 시간(분)</value></data>
+  <data name="AccessoryControlPodTimeToDim" xml:space="preserve"><value>화면 어둡게 하기 시간(분)</value></data>
+  <data name="AccessoryControlPodScreensaver" xml:space="preserve"><value>화면 보호기</value></data>
+  <data name="AccessoryControlPodScreensaverMode" xml:space="preserve"><value>모드</value></data>
+  <data name="AccessoryControlPodScreensaverItem" xml:space="preserve"><value>항목</value></data>
+  <data name="AccessoryControlPodHomeItem" xml:space="preserve"><value>홈 화면 항목</value></data>
   <data name="AccessoryControlPodDirectionNormal" xml:space="preserve"><value>보통</value></data>
   <data name="AccessoryControlPodDirectionInverted" xml:space="preserve"><value>반전</value></data>
   <data name="AwBleHeadsetBatteryLabel/Text" xml:space="preserve"><value>배터리</value></data>
@@ -3195,6 +3210,10 @@
   <data name="AwBleHeadsetEarbudBattery/Text" xml:space="preserve"><value>R {0}% / L {1}%</value></data>
   <data name="CoolingPadCurveTitle/Text" xml:space="preserve"><value>스마트 곡선</value></data>
   <data name="CoolingPadCurveDescription/Text" xml:space="preserve"><value>매초 온도를 읽고 대상이 변경될 때만 Razer 표의 다음 단계를 기록합니다.</value></data>
+  <data name="AccessoryThermalCurveTitle/Text" xml:space="preserve"><value>팬 / 펌프 곡선</value></data>
+  <data name="AccessoryThermalCurveDescription/Text" xml:space="preserve"><value>9개의 온도 지점(°C). 값은 왼쪽에서 오른쪽으로 증가해야 하며, 쓰기 후 다시 읽어 검증합니다.</value></data>
+  <data name="AccessoryThermalCurveFan/Text" xml:space="preserve"><value>팬</value></data>
+  <data name="AccessoryThermalCurvePump/Text" xml:space="preserve"><value>펌프</value></data>
   <data name="CoolingPadCurveModeHeader/Header" xml:space="preserve"><value>모드</value></data>
   <data name="CoolingPadCurveSourceHeader/Header" xml:space="preserve"><value>온도 소스</value></data>
   <data name="CoolingPadCurveApplyButton/Content" xml:space="preserve"><value>곡선 적용</value></data>

@@ -686,6 +686,9 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
     public Visibility LogoCardVisibility => CanSetLogo
         ? Visibility.Visible
         : Visibility.Collapsed;
+    public Visibility VcLedCardVisibility => CanSetVcLed
+        ? Visibility.Visible
+        : Visibility.Collapsed;
     public Visibility CpuBoostVisibility => _blade._hasBladeCpuBoost
         ? Visibility.Visible
         : Visibility.Collapsed;
@@ -709,6 +712,25 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
             {
                 OnPropertyChanged(nameof(CanSetLogoPowerProfile));
                 OnPropertyChanged(nameof(LogoCardVisibility));
+            }
+        }
+    }
+    private bool _bladeVcLedEnabled;
+    private bool _bladeVcLedConfirmed;
+    private bool _canSetBladeVcLed;
+    public bool VcLedEnabled
+    {
+        get => _bladeVcLedEnabled;
+        set => SetField(ref _bladeVcLedEnabled, value);
+    }
+    public bool CanSetVcLed
+    {
+        get => _canSetBladeVcLed;
+        private set
+        {
+            if (SetField(ref _canSetBladeVcLed, value))
+            {
+                OnPropertyChanged(nameof(VcLedCardVisibility));
             }
         }
     }

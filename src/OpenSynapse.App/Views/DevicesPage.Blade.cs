@@ -516,6 +516,9 @@ public sealed partial class DevicesPage : UserControl
             case "gpuCardDetection":
                 await ViewModel.Blade.ApplyGpuCardDetectionAsync(Lifetime);
                 break;
+            case "vcLed":
+                await ViewModel.Blade.ApplyVcLedAsync(Lifetime);
+                break;
         }
     }
 

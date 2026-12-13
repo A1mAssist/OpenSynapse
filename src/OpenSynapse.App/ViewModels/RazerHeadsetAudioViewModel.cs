@@ -144,7 +144,14 @@ public sealed partial class RazerHeadsetAudioViewModel : INotifyPropertyChanged,
     private Color _secondaryColor = Color.FromArgb(255, 255, 0, 0);
 
     private bool IsKrakenBase => _connection.Transport == RazerHeadsetAudioTransport.KrakenBase37;
+    // Kraken V3 HyperSense is the only 37-byte Kraken model with the haptics
+    // control frame; the other KrakenBase identities share the transport.
+    private bool IsKrakenHaptics =>
+        IsKrakenBase && RazerHeadsetAudioService.SupportsKrakenBaseHaptics(_connection.ProductId);
     private bool IsAvnera65 => _connection.Transport == RazerHeadsetAudioTransport.AvneraFeature65;
+    // Only the Nari Ultimate has HyperSense; the plain Nari and Essential share
+    // the Avnera channel but have no haptic hardware.
+    private bool IsNariUltimate => IsAvnera65 && _connection.ProductId == 0x051A;
     private bool IsProtocol25 => _connection.Transport == RazerHeadsetAudioTransport.Protocol25Feature65;
     private bool IsCarol => IsProtocol25 && RazerCarolAudioProtocol.IsSupported(_connection.ProductId);
     private bool IsNoaBass => IsProtocol25 &&
@@ -170,6 +177,8 @@ public sealed partial class RazerHeadsetAudioViewModel : INotifyPropertyChanged,
             RazerHeadsetAudioTransport.Mxic64 or RazerHeadsetAudioTransport.ValkyrieT3Feature64;
     private bool IsValkyrie => _connection.Transport is
         RazerHeadsetAudioTransport.Valkyrie64 or RazerHeadsetAudioTransport.Billie64;
+    private bool IsBillieHaptics =>
+        IsValkyrie && (_connection.ProductId is 0x0567 or 0x0568);
     private bool IsValkyrieSidetone => IsValkyrie &&
         RazerValkyrieHeadsetProtocol.SupportsSidetone.Contains(_connection.ProductId);
     private bool IsValkyrieAnc => IsValkyrie &&
@@ -236,6 +245,10 @@ public sealed partial class RazerHeadsetAudioViewModel : INotifyPropertyChanged,
                 diagnostic,
                 getActiveProfile,
                 saveProfileAsync);
+        }
+        if (connection.ProductId is 0x0567 or 0x0568)
+        {
+            KrakenOled = new RazerControlPodAccessoryViewModel(connection.ProductId, diagnostic);
         }
 
         if (ThxHeadsetAdmission.IsSupported(connection.ProductId))
@@ -334,6 +347,14 @@ public sealed partial class RazerHeadsetAudioViewModel : INotifyPropertyChanged,
                 state = await ReadStateOnceAsync();
             }
             ApplyState(state);
+            if (KrakenOled is { } krakenOled)
+            {
+                await krakenOled.RefreshAsync(cancellationToken).ConfigureAwait(false);
+            }
+            if (IsSensaHaptics)
+            {
+                await LoadSensaAsync(cancellationToken).ConfigureAwait(false);
+            }
             if (state.BatteryPercent is not null)
             {
                 _lastBatteryRefresh = DateTimeOffset.UtcNow;
@@ -588,11 +609,28 @@ public sealed partial class RazerHeadsetAudioViewModel : INotifyPropertyChanged,
         if (state.Haptics is { } haptics)
         {
             HapticsEnabled = haptics.Enabled;
-            // Avnera reports the raw 0..65535 gain; the UI shows percent like Synapse.
-            HapticsStrength = IsAvnera65
-                ? haptics.Strength * 100d / ushort.MaxValue
-                : haptics.Strength;
-            _hasHaptics = IsAvnera65 || IsNxp;
+            HapticsStrength = haptics.Strength;
+            _hasHaptics = IsAvnera65 || IsNxp || IsKrakenHaptics || IsBillieHaptics ||
+                IsMarciAudio;
+            OnPropertyChanged(nameof(HapticsVisibility));
+        }
+        else if (IsNariUltimate && !_hasHaptics)
+        {
+            // A dropped RF reply must not remove the control that Synapse always
+            // exposes on the Ultimate. Seed Synapse's defaults until a write or
+            // the next read confirms the device value.
+            HapticsEnabled = true;
+            HapticsStrength = 50;
+            _hasHaptics = true;
+            OnPropertyChanged(nameof(HapticsVisibility));
+        }
+        else if (IsKrakenHaptics && !_hasHaptics)
+        {
+            // The bundle always exposes the HyperSense control on 0533; seed its
+            // default (enabled, intensity 2) when the RF reply is missing.
+            HapticsEnabled = true;
+            HapticsStrength = 2;
+            _hasHaptics = true;
             OnPropertyChanged(nameof(HapticsVisibility));
         }
 

@@ -203,7 +203,25 @@ public sealed partial class RazerChromaStandardService : IRazerHeadsetLightingSe
             {
                 if (_channel == RazerChromaChannel.LedMatrix)
                 {
-                    // FiverV2 exposes a matrix effect setter without a matching getter.
+                    // FiverV2 inherits the class-0F Chroma effect reader even though
+                    // its setter uses the matrix 03:0A command. The reply keeps the
+                    // shared [profile, region, effect, flags, rate, count, colors...]
+                    // layout, with the matrix effect ids (0/3/4/6).
+                    var matrix = RazerLegacyChromaProtocol.ReadEffect(
+                        await QueryAsync(
+                            RazerLegacyChromaProtocol.GetEffect,
+                            "read matrix effect",
+                            cancellationToken).ConfigureAwait(false));
+                    effect = matrix.EffectId switch
+                    {
+                        0x00 => RazerChromaEffect.Off,
+                        0x01 => RazerChromaEffect.Wave,
+                        0x03 => RazerChromaEffect.Breathing,
+                        0x04 => RazerChromaEffect.Spectrum,
+                        0x06 => RazerChromaEffect.Static,
+                        _ => null,
+                    };
+                    colors = matrix.Colors;
                 }
                 else if (_channel is RazerChromaChannel.Legacy or RazerChromaChannel.LegacyPerLed or
                     RazerChromaChannel.LegacyBrightness)

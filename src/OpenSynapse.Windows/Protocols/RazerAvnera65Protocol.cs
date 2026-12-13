@@ -100,6 +100,9 @@ internal static class RazerAvnera65Protocol
 
     internal static byte[] CreateSetHapticsRequest(bool enabled, ushort strength)
     {
+        // AudioAvnera's hapticIntensity is 0..100 (Synapse default 50); an old or
+        // imported profile may still carry a 16-bit value, so clamp here as well.
+        strength = Math.Min(strength, (ushort)100);
         Span<byte> payload = stackalloc byte[3];
         payload[0] = enabled ? (byte)1 : (byte)0;
         payload[1] = (byte)strength;
@@ -276,9 +279,12 @@ internal static class RazerAvnera65Protocol
             throw new InvalidDataException("AudioAvnera returned a short haptics response.");
         }
 
+        // The bundle's UI stores hapticIntensity as 0..100 (default 50) and passes
+        // it straight to setHapticsControl, which writes it into the 16-bit field.
+        // Reading the raw word back therefore yields 0..100, not a 0..65535 gain.
         return new RazerHapticsControlState(
             data[0] != 0,
-            (ushort)(data[1] | (data[2] << 8)));
+            (ushort)Math.Clamp(data[1] | (data[2] << 8), 0, 100));
     }
 
     private static ReadOnlySpan<byte> Payload(ReadOnlySpan<byte> response, ReadOnlySpan<byte> header)

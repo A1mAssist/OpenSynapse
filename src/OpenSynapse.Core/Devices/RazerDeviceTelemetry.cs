@@ -441,7 +441,8 @@ public sealed record RazerDeviceTelemetry(
     BladeFanTargetRange? BladeFanRange = null,
     bool BladeHidContended = false,
     bool BladeLightingSuspended = false,
-    bool BladeLightingHardwareControlDisabled = false);
+    bool BladeLightingHardwareControlDisabled = false,
+    bool? BladeVcLed = null);
 
 public partial interface IRazerDeviceTelemetryReader
 {
@@ -459,6 +460,23 @@ public partial interface IRazerDeviceTelemetryReader
     ValueTask<byte> ReadBladeKeyboardBrightnessAsync(
         IReadOnlyList<DeviceDescriptor> devices,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Reads the Blade 18 vapour-chamber LED state (brightness region 38).
+    /// </summary>
+    ValueTask<bool> ReadBladeVcLedAsync(
+        IReadOnlyList<DeviceDescriptor> devices,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("This telemetry reader has no vapour-chamber LED control.");
+
+    /// <summary>
+    /// Switches the Blade 18 vapour-chamber LED and verifies the readback.
+    /// </summary>
+    ValueTask<bool> SetBladeVcLedAsync(
+        IReadOnlyList<DeviceDescriptor> devices,
+        bool enabled,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("This telemetry reader has no vapour-chamber LED control.");
 
     /// <summary>
     /// Selects one of the firmware-rendered uniform effects admitted for the Blade 16 2023.

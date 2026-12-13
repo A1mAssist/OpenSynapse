@@ -117,8 +117,8 @@ public sealed partial class RazerHidDeviceViewModel
         }
         catch (Exception exception)
         {
-            // Without a readable mode there is no safe write target; hide the editor.
-            _unsupported.Add(RazerHidBackendCapability.AnalogJoystickWrite);
+            // CanEditAnalogJoystick already stays false until a mode read succeeds, so a
+            // transient timeout disables the editor without deleting the capability.
             HandleOptionalFailure(exception, RazerHidBackendCapability.AnalogJoystickRead);
             AnalogJoystickStatusText = LocalizeProtocolError(
                 exception, RazerHidBackendCapability.AnalogJoystickRead);

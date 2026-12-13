@@ -115,6 +115,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
 
     private bool _readQueued;
     private int _readStarting;
+    private bool _readUnavailable;
     private byte _readingMode;
     private bool _hasReadAnyLayer;
     private byte? _requestedButton;
@@ -133,15 +134,30 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         else await EnsureLoadedAsync(token);
     }
 
-    public Task EnsureLoadedAsync(CancellationToken cancellationToken = default) =>
-        IsLoaded || IsBusy ? Task.CompletedTask : ReadAsync(cancellationToken);
+    public Task EnsureLoadedAsync(
+        CancellationToken cancellationToken = default,
+        bool allowRetry = false)
+    {
+        if (IsLoaded || IsBusy || (_readUnavailable && !allowRetry))
+        {
+            return Task.CompletedTask;
+        }
+
+        return ReadAsync(cancellationToken, force: _readUnavailable);
+    }
 
     /// <summary>
     /// Reads the current layer. A layer change while a read is running queues one
     /// more read so the rows always end up on the layer the user selected.
     /// </summary>
-    public async Task ReadAsync(CancellationToken cancellationToken = default)
+    public async Task ReadAsync(CancellationToken cancellationToken = default, bool force = false)
     {
+        if (force)
+        {
+            _readUnavailable = false;
+            _transport.ClearMappingUnavailable();
+        }
+
         // Entering the mapping-mode session is asynchronous. A second view load
         // can arrive before IsBusy is set and otherwise starts a duplicate HID
         // read, interleaving two mode sessions.
@@ -181,6 +197,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         {
             // Mode setup/restoration happens outside ReadCoreAsync; keep its error visible.
             _loaded = false;
+            MarkReadUnavailable(exception);
             StatusText = string.Empty;
             ErrorText = MappingErrorText(exception);
             ReadErrorText = ErrorText;
@@ -288,6 +305,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             var rows = new List<RazerHidMappingRowViewModel>(ids.Length);
             var defaults = _freeSlots.ToList();
             var unreadable = 0;
+            var unsupported = 0;
             var softwareProfiles = _softwareProfileProvider?.Invoke();
             foreach (var id in ids.Where(id => id != 0))
             {
@@ -371,6 +389,10 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 else
                 {
                     unreadable++;
+                    if (readError is NotSupportedException)
+                    {
+                        unsupported++;
+                    }
                     row.SetAssignmentReadable(false);
                     row.CurrentActionText = AppStrings.Text("RazerHidMappingUnreadable");
                     _log?.Invoke(
@@ -523,6 +545,14 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             if (Mode == mode) _requestedButton = null;
             StartVisualLoad();
             _loaded = rows.Count > unreadable;
+            if (_loaded)
+            {
+                _readUnavailable = false;
+            }
+            else if (rows.Count > 0 && unsupported == rows.Count)
+            {
+                MarkReadUnavailable();
+            }
             _hasReadAnyLayer = true;
             ReadErrorText = unreadable > 0
                 ? AppStrings.FormatText("RazerHidMappingReadCountPartial", rows.Count - unreadable,
@@ -545,6 +575,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         catch (Exception exception) when (IsExpected(exception))
         {
             _loaded = false;
+            MarkReadUnavailable(exception);
             ClearRows();
             StatusText = string.Empty;
             ErrorText = MappingErrorText(exception);
@@ -563,4 +594,18 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
     // firmware rejects both 0x9E and 0x8D for id 0xD0, so it is a constant, not a row.
     internal static bool IsFixedSideKey(ushort productId, byte buttonId) =>
         productId == 0x02A7 && buttonId == 0xD0;
+
+    private void MarkReadUnavailable(Exception exception)
+    {
+        if (exception is NotSupportedException)
+        {
+            MarkReadUnavailable();
+        }
+    }
+
+    private void MarkReadUnavailable()
+    {
+        _readUnavailable = true;
+        _transport.MarkMappingUnavailable();
+    }
 }

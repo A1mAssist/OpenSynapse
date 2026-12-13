@@ -149,6 +149,23 @@ public sealed partial class BladeWorkspace
             StartupAnimationEnabled = _blade._bladeStartupAnimationEnabled ?? false);
     }
 
+    public async Task ApplyVcLedAsync(CancellationToken cancellationToken = default)
+    {
+        if (!CanSetVcLed)
+        {
+            return;
+        }
+
+        await RunDeviceOperationAsync(AppStrings.Text("BladeVcLedTitle/Text"), async () =>
+        {
+            var actual = await _deviceTelemetryReader.SetBladeVcLedAsync(
+                ActiveDescriptors, VcLedEnabled, cancellationToken);
+            _bladeVcLedConfirmed = actual;
+            VcLedEnabled = actual;
+            RequestDeviceRefresh();
+        }, cancellationToken, () => VcLedEnabled = _bladeVcLedConfirmed);
+    }
+
     [ProfileSetting("blade.auto-sleep", DeviceCategory.Laptop, powerScoped: true)]
     public async Task ApplyAutoSleepAsync(CancellationToken cancellationToken = default)
     {

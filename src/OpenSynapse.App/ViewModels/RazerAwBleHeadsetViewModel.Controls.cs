@@ -6,7 +6,7 @@ namespace OpenSynapse.App.ViewModels;
 public sealed partial class RazerAwBleHeadsetViewModel
 {
     private readonly List<string> _controlReadErrors = [];
-    private bool _hasVolume, _hasSidetone, _hasGameMode, _hasEqPreset, _hasAutoPowerOff;
+    private bool _hasVolume, _hasSidetone, _hasGameMode, _hasEqPreset, _hasAutoPowerOff, _hasDnd;
     private bool _hasChromaBrightness, _hasChromaEffect, _hasBass, _hasHaptics;
     private bool _hasMicEq, _hasMicCustomEq, _hasCustomEq;
 
@@ -14,6 +14,7 @@ public sealed partial class RazerAwBleHeadsetViewModel
     public bool CanEditSidetone => CanEdit && _hasSidetone;
     public bool CanEditGameMode => CanEdit && _hasGameMode;
     public bool CanEditAutoPowerOff => CanEdit && _hasAutoPowerOff;
+    public bool CanEditDnd => CanEdit && _hasDnd;
     public bool CanEditChromaBrightness => CanEdit && _hasChromaBrightness;
     public bool CanEditBass => CanEdit && _hasBass;
     public bool CanEditHaptics => CanEdit && _hasHaptics;
@@ -79,6 +80,14 @@ public sealed partial class RazerAwBleHeadsetViewModel
         if (autoPowerOffIndex >= 0)
         {
             SelectedAutoPowerOffIndex = autoPowerOffIndex;
+        }
+
+        var dnd = await TryReadAsync(() => _service.ReadDndAsync(cancellationToken));
+        DndVisibility = ReadVisibility(_hasDnd = dnd.HasValue, DndVisibility, true,
+            "ApBleHeadsetDnd", ref any);
+        if (dnd is { } dndValue)
+        {
+            Dnd = dndValue;
         }
 
         var chromaBrightness = await TryReadAsync(
@@ -166,6 +175,7 @@ public sealed partial class RazerAwBleHeadsetViewModel
         GameModeVisibility = Visibility.Collapsed;
         EqPresetVisibility = Visibility.Collapsed;
         AutoPowerOffVisibility = Visibility.Collapsed;
+        DndVisibility = Visibility.Collapsed;
         ChromaBrightnessVisibility = Visibility.Collapsed;
         ChromaEffectVisibility = Visibility.Collapsed;
         ChromaPrimaryColorVisibility = Visibility.Collapsed;
@@ -184,7 +194,7 @@ public sealed partial class RazerAwBleHeadsetViewModel
 
     private void ClearControlReadback()
     {
-        _hasVolume = _hasSidetone = _hasGameMode = _hasEqPreset = _hasAutoPowerOff = false;
+        _hasVolume = _hasSidetone = _hasGameMode = _hasEqPreset = _hasAutoPowerOff = _hasDnd = false;
         _hasChromaBrightness = _hasChromaEffect = _hasBass = _hasHaptics = false;
         _hasMicEq = _hasMicCustomEq = _hasCustomEq = false;
     }
@@ -196,6 +206,7 @@ public sealed partial class RazerAwBleHeadsetViewModel
         EqPresetVisibility = Visibility.Visible;
         CustomEqVisibility = Visibility.Visible;
         AutoPowerOffVisibility = Visibility.Visible;
+        DndVisibility = Visibility.Visible;
         ChromaBrightnessVisibility = Visibility.Visible;
         ChromaEffectVisibility = Visibility.Visible;
     }
@@ -232,6 +243,12 @@ public sealed partial class RazerAwBleHeadsetViewModel
         {
             return;
         }
+
+        // A successful band read proves the custom-EQ card exists, even when the
+        // first load lost that read to a transient timeout.
+        _hasCustomEq = true;
+        CustomEqVisibility = Visibility.Visible;
+        OnPropertyChanged(nameof(CanApplyCustomEq));
 
         if (CustomEqBands.Count != levels.Count)
         {

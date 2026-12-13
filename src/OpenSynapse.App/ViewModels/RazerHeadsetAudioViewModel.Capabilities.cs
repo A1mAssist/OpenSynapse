@@ -105,6 +105,11 @@ public sealed partial class RazerHeadsetAudioViewModel
         HeadsetCapability.Serial,
     ];
 
+    private HeadsetCapability[] KrakenBaseProductCapabilities =>
+        IsKrakenHaptics
+            ? [.. KrakenBaseCapabilities, HeadsetCapability.Haptics]
+            : KrakenBaseCapabilities;
+
     private static readonly HeadsetCapability[] NxpCapabilities =
     [
         HeadsetCapability.Firmware, HeadsetCapability.Serial, HeadsetCapability.Edition,
@@ -340,12 +345,12 @@ public sealed partial class RazerHeadsetAudioViewModel
         {
             RazerHeadsetAudioTransport.AvneraFeature65 => AvneraCapabilities,
             RazerHeadsetAudioTransport.NxpSerial => NxpCapabilities,
-            RazerHeadsetAudioTransport.KrakenBase37 => KrakenBaseCapabilities,
+            RazerHeadsetAudioTransport.KrakenBase37 => KrakenBaseProductCapabilities,
             RazerHeadsetAudioTransport.CamyT1 => CamyT1Capabilities,
             RazerHeadsetAudioTransport.Protocol25Feature65 => Protocol25Capabilities,
             RazerHeadsetAudioTransport.Mxic64 => MxicProductCapabilities,
             RazerHeadsetAudioTransport.Valkyrie64 => ValkyrieProductCapabilities,
-            RazerHeadsetAudioTransport.Billie64 => ValkyrieCapabilities,
+            RazerHeadsetAudioTransport.Billie64 => BillieProductCapabilities,
             RazerHeadsetAudioTransport.ValkyrieT3Feature64 => ValkyrieT3ProductCapabilities,
             RazerHeadsetAudioTransport.Feature91 => Feature91ProductCapabilities,
             RazerHeadsetAudioTransport.Gip60 => GipProductCapabilities,
@@ -383,6 +388,20 @@ public sealed partial class RazerHeadsetAudioViewModel
             if (RazerValkyrieHeadsetProtocol.SupportsAnc.Contains(_connection.ProductId))
             {
                 capabilities.Add(HeadsetCapability.Anc);
+            }
+
+            return capabilities.ToArray();
+        }
+    }
+
+    private HeadsetCapability[] BillieProductCapabilities
+    {
+        get
+        {
+            var capabilities = new List<HeadsetCapability>(ValkyrieCapabilities);
+            if (_connection.ProductId is 0x0567 or 0x0568)
+            {
+                capabilities.Add(HeadsetCapability.Haptics);
             }
 
             return capabilities.ToArray();

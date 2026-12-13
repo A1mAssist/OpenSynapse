@@ -15,6 +15,7 @@ public static class BladeLighting2023Protocol
 {
     private const byte Store = 0x01;
     private const byte KeyboardRegion = 0x05;
+    public const byte VcLedRegion = 38;
 
     private const byte TransactionId = 0x03;
 
@@ -61,6 +62,46 @@ public static class BladeLighting2023Protocol
             BrightnessCommandClass,
             BrightnessSetCommandId,
             [Store, KeyboardRegion, brightness]);
+
+    /// <summary>
+    /// Blade 18's vapour-chamber LED is brightness region 38. The bundle reads it
+    /// with profile 0 and writes it with profile 1; both use the same 03:83/03:03 frame.
+    /// </summary>
+    public static byte[] CreateGetVcLedRequest() =>
+        RazerFeatureReport.CreateRequest(
+            TransactionId,
+            SelectorDataSize,
+            BrightnessCommandClass,
+            BrightnessQueryCommandId,
+            [0x00, VcLedRegion, 0x00]);
+
+    public static byte[] CreateSetVcLedRequest(bool enabled) =>
+        RazerFeatureReport.CreateRequest(
+            TransactionId,
+            SelectorDataSize,
+            BrightnessCommandClass,
+            BrightnessSetCommandId,
+            // The middleware sends the raw state byte (1 on, 0 off), not a
+            // brightness level: setVcLedState(1, enabled, 38).
+            [Store, VcLedRegion, enabled ? (byte)0x01 : (byte)0x00]);
+
+    public static bool ParseVcLed(ReadOnlySpan<byte> response)
+    {
+        var request = CreateGetVcLedRequest();
+        if (!RazerFeatureReport.IsSuccessfulResponse(
+                request, response, SelectorDataSize, allowRemainingPacketsMismatch: true))
+        {
+            throw new InvalidOperationException("Blade VC LED returned an invalid feature report.");
+        }
+
+        var arguments = response[RazerFeatureReport.ArgumentsOffset..];
+        if (arguments[0] != 0x00 || arguments[1] != VcLedRegion)
+        {
+            throw new InvalidOperationException("Blade returned an unexpected VC LED selector.");
+        }
+
+        return arguments[2] != 0;
+    }
 
     public static byte[] CreateGetEffectRequest() =>
         RazerFeatureReport.CreateRequest(

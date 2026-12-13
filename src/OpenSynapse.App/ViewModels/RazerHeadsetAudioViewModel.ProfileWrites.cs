@@ -360,18 +360,63 @@ public sealed partial class RazerHeadsetAudioViewModel
         IsNxp
             ? SaveNxpHapticsAsync(cancellationToken)
             : IsAvnera65
-            ? RunAvneraWriteAsync(
-                (service, token) => service.SetHapticsAsync(
-                    HapticsEnabled,
-                    (ushort)Math.Round(HapticsStrength / 100d * ushort.MaxValue),
-                    token),
-                cancellationToken)
+            ? SaveAvneraHapticsAsync(cancellationToken)
+            : IsKrakenHaptics
+            ? SaveKrakenHapticsAsync(cancellationToken)
+            : IsBillieHaptics
+            ? SaveBillieHapticsAsync(cancellationToken)
             : !IsFeature91
             ? Task.CompletedTask
             : RunWriteAsync(
                 (service, token) => service.SetHapticsAsync(
                     HapticsEnabled, (ushort)Math.Round(HapticsStrength), token),
                 cancellationToken);
+
+    private async Task SaveAvneraHapticsAsync(CancellationToken cancellationToken)
+    {
+        var enabled = HapticsEnabled;
+        var strength = (ushort)Math.Round(HapticsStrength);
+        (bool Enabled, double Strength) previous = ConfirmedAudioValue(
+            HeadsetAudioSetting.Haptics, (enabled, HapticsStrength));
+        if (!await RunAvneraWriteAsync(
+                (service, token) => service.SetHapticsAsync(enabled, strength, token),
+                cancellationToken))
+        {
+            return;
+        }
+
+        await SaveHeadsetSettingAsync(
+            settings => { settings.HapticsEnabled = enabled; settings.HapticsStrength = strength; },
+            settings => { settings.HapticsEnabled = previous.Enabled; settings.HapticsStrength = (ushort)Math.Round(previous.Strength); },
+            () => { HapticsEnabled = previous.Enabled; HapticsStrength = previous.Strength; },
+            async token =>
+            {
+                await using var service = OpenAvneraService();
+                await service.SetHapticsAsync(previous.Enabled, (ushort)Math.Round(previous.Strength), token);
+            }, cancellationToken);
+    }
+
+    private async Task SaveKrakenHapticsAsync(CancellationToken cancellationToken)
+    {
+        var enabled = HapticsEnabled;
+        var strength = (ushort)Math.Round(HapticsStrength);
+        (bool Enabled, double Strength) previous = ConfirmedAudioValue(
+            HeadsetAudioSetting.Haptics, (enabled, HapticsStrength));
+        if (!await RunWriteAsync(
+                (service, token) => service.SetHapticsAsync(enabled, strength, token),
+                cancellationToken))
+        {
+            return;
+        }
+
+        await SaveHeadsetSettingAsync(
+            settings => { settings.HapticsEnabled = enabled; settings.HapticsStrength = strength; },
+            settings => { settings.HapticsEnabled = previous.Enabled; settings.HapticsStrength = (ushort)Math.Round(previous.Strength); },
+            () => { HapticsEnabled = previous.Enabled; HapticsStrength = previous.Strength; },
+            token => OpenService().SetHapticsAsync(
+                previous.Enabled, (ushort)Math.Round(previous.Strength), token),
+            cancellationToken);
+    }
 
     [ProfileSetting("headset.advanced", DeviceCategory.Headset, powerScoped: true)]
     public async Task ApplyAdvancedAsync(CancellationToken cancellationToken = default)

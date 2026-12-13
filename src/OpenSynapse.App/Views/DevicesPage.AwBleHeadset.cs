@@ -36,6 +36,9 @@ public sealed partial class DevicesPage : UserControl
     private async void AwBleHeadsetApplyAutoPowerOffClick(object sender, RoutedEventArgs e) =>
         await (ViewModel.SelectedAwBleHeadset?.ApplyAutoPowerOffAsync(Lifetime) ?? Task.CompletedTask);
 
+    private async void AwBleHeadsetApplyDndClick(object sender, RoutedEventArgs e) =>
+        await (ViewModel.SelectedAwBleHeadset?.ApplyDndAsync(Lifetime) ?? Task.CompletedTask);
+
     private async void AwBleHeadsetApplyChromaBrightnessClick(object sender, RoutedEventArgs e) =>
         await (ViewModel.SelectedAwBleHeadset?.ApplyChromaBrightnessAsync(Lifetime) ?? Task.CompletedTask);
 

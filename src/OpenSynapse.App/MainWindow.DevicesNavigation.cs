@@ -89,6 +89,10 @@ public sealed partial class MainWindow
                         FontSize = 16,
                     },
                 };
+                // Gestures and the context menu depend on the row, not on its
+                // current snapshot, so attach them when the row is created.
+                // Re-attaching on every refresh leaks duplicate handlers.
+                ConfigureDeviceNavigationReorder(item);
                 AutomationProperties.SetAutomationId(item, $"DeviceNavigation_{key}");
             }
             item.Tag = row;
@@ -97,14 +101,12 @@ public sealed partial class MainWindow
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 MaxLines = 1,
             };
-            var configureReorder = item.Content is not TextBlock;
             label.Text = row.Name.StartsWith("Razer ", StringComparison.Ordinal)
                 ? row.Name[6..] : row.Name;
             // Keep the label hit-testable so a click on the device name reaches
             // the child NavigationViewItem; blank space still hits the row.
             label.IsHitTestVisible = true;
             item.Content = label;
-            if (configureReorder) ConfigureDeviceNavigationReorder(item);
             AutomationProperties.SetName(item, row.Name);
             ToolTipService.SetToolTip(item, row.Name);
             desired.Add(item);
@@ -191,8 +193,6 @@ public sealed partial class MainWindow
         PointerEventHandler canceled = DeviceNavigationPointerCanceled;
         item.RemoveHandler(UIElement.PointerCanceledEvent, canceled);
         item.AddHandler(UIElement.PointerCanceledEvent, canceled, true);
-        item.RemoveHandler(UIElement.PointerCaptureLostEvent, canceled);
-        item.AddHandler(UIElement.PointerCaptureLostEvent, canceled, true);
         TappedEventHandler tapped = DeviceNavigationTapped;
         item.RemoveHandler(UIElement.TappedEvent, tapped);
         item.AddHandler(UIElement.TappedEvent, tapped, true);
@@ -240,18 +240,17 @@ public sealed partial class MainWindow
     {
         if (_deviceNavigationPointerDragInitialized) return;
         _deviceNavigationPointerDragInitialized = true;
-        // The group is the closest common ancestor of every device row. Listen
-        // there so a move that crosses into another row still reaches us, then
-        // capture on the group for the rest of the gesture.
-        DevicesNavigationItem.AddHandler(UIElement.PointerPressedEvent,
+        // A row's template parts or the pane's ScrollViewer can take pointer
+        // capture during the gesture. Moves then bubble from that element,
+        // which is inside the NavigationView, so listen on the root instead
+        // of the row or the group.
+        RootNavigationView.AddHandler(UIElement.PointerPressedEvent,
             new PointerEventHandler(DeviceNavigationPointerPressed), true);
-        DevicesNavigationItem.AddHandler(UIElement.PointerMovedEvent,
+        RootNavigationView.AddHandler(UIElement.PointerMovedEvent,
             new PointerEventHandler(DeviceNavigationPointerMoved), true);
-        DevicesNavigationItem.AddHandler(UIElement.PointerReleasedEvent,
+        RootNavigationView.AddHandler(UIElement.PointerReleasedEvent,
             new PointerEventHandler(DeviceNavigationPointerReleased), true);
-        DevicesNavigationItem.AddHandler(UIElement.PointerCanceledEvent,
-            new PointerEventHandler(DeviceNavigationPointerCanceled), true);
-        DevicesNavigationItem.AddHandler(UIElement.PointerCaptureLostEvent,
+        RootNavigationView.AddHandler(UIElement.PointerCanceledEvent,
             new PointerEventHandler(DeviceNavigationPointerCanceled), true);
     }
 
@@ -280,13 +279,6 @@ public sealed partial class MainWindow
         {
             return;
         }
-        if (point.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Mouse
-                ? !point.Properties.IsLeftButtonPressed
-                : !point.IsInContact)
-        {
-            ResetDeviceNavigationDrag(releaseCapture: true);
-            return;
-        }
 
         if (!_deviceDragStarted)
         {
@@ -297,10 +289,10 @@ public sealed partial class MainWindow
             if (dx * dx + dy * dy < 36) return;
             _deviceDragStarted = true;
             _deviceDragItem.Opacity = 0.55;
-            if (!DevicesNavigationItem.CapturePointer(args.Pointer))
-            {
+            // Keep the gesture alive even if a template child or the pane's
+            // ScrollViewer tries to take the capture for itself.
+            if (!RootNavigationView.CapturePointer(args.Pointer))
                 _deviceDragItem.CapturePointer(args.Pointer);
-            }
         }
 
         args.Handled = true;
@@ -336,18 +328,42 @@ public sealed partial class MainWindow
 
     private NavigationViewItem? FindDeviceNavigationDropTarget(Point position)
     {
+        NavigationViewItem? nearest = null;
+        var nearestDistance = double.MaxValue;
         foreach (var item in DevicesNavigationItem.MenuItems.OfType<NavigationViewItem>())
         {
             if (item.Tag is not ConnectedDeviceRowViewModel) continue;
-            var origin = item.TransformToVisual(RootNavigationView).TransformPoint(new Point(0, 0));
+            Point origin;
+            try
+            {
+                origin = item.TransformToVisual(RootNavigationView).TransformPoint(new Point(0, 0));
+            }
+            catch (ArgumentException)
+            {
+                // In compact mode the rows live in a popup with its own visual tree.
+                continue;
+            }
             if (position.X >= origin.X && position.X <= origin.X + item.ActualWidth &&
                 position.Y >= origin.Y && position.Y <= origin.Y + item.ActualHeight)
             {
                 return item;
             }
+
+            if (position.X < origin.X - 32 || position.X > origin.X + item.ActualWidth + 32)
+                continue;
+            var distance = position.Y < origin.Y
+                ? origin.Y - position.Y
+                : position.Y - (origin.Y + item.ActualHeight);
+            if (distance < nearestDistance)
+            {
+                nearestDistance = distance;
+                nearest = item;
+            }
         }
 
-        return null;
+        // Dropping just above the first row or below the last one is a normal
+        // way to move a device to either end.
+        return nearestDistance <= 32 ? nearest : null;
     }
 
     private bool IsBelowDeviceNavigationMidpoint(NavigationViewItem item, Point position)
@@ -366,6 +382,7 @@ public sealed partial class MainWindow
         _deviceDragStarted = false;
         if (releaseCapture)
         {
+            RootNavigationView.ReleasePointerCaptures();
             DevicesNavigationItem.ReleasePointerCaptures();
             item?.ReleasePointerCaptures();
         }

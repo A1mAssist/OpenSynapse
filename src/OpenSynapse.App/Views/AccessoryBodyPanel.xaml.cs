@@ -46,6 +46,30 @@ public sealed partial class AccessoryBodyPanel : UserControl
         await row.ApplyAsync(CancellationToken.None);
     }
 
+    private async void ThermalApplyLightingClick(object sender, RoutedEventArgs e)
+    {
+        if (Body?.Thermal is { } thermal)
+        {
+            await thermal.ApplyLightingAsync(CancellationToken.None);
+        }
+    }
+
+    private async void ThermalCurveKindChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (Body?.Thermal is { } thermal)
+        {
+            await thermal.RefreshCurveAsync(CancellationToken.None);
+        }
+    }
+
+    private async void ThermalCurveApplyClick(object sender, RoutedEventArgs e)
+    {
+        if (Body?.Thermal is { } thermal)
+        {
+            await thermal.ApplyCurveAsync(CancellationToken.None);
+        }
+    }
+
     private async void HapticsApplyClick(object sender, RoutedEventArgs e)
     {
         if (Body?.Haptics is { } haptics)
@@ -102,19 +126,20 @@ public sealed partial class AccessoryBodyPanel : UserControl
         }
     }
 
-    private async void ControlPodRefreshClick(object sender, RoutedEventArgs e)
+    private async void DockPowerRefreshClick(object sender, RoutedEventArgs e)
     {
-        if (Body?.ControlPod is { } controlPod)
+        if (Body?.DockPower is { } dockPower)
         {
-            await controlPod.RefreshAsync(CancellationToken.None);
+            await dockPower.RefreshAsync(CancellationToken.None);
         }
     }
 
-    private async void ControlPodApplyClick(object sender, RoutedEventArgs e)
+    private async void DockPowerApplyClick(object sender, RoutedEventArgs e)
     {
-        if (Body?.ControlPod is { } controlPod)
+        if (Body?.DockPower is { } dockPower)
         {
-            await controlPod.ApplyAsync(CancellationToken.None);
+            await dockPower.ApplyAsync(CancellationToken.None);
         }
     }
+
 }

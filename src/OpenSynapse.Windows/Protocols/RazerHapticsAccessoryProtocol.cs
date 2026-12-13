@@ -84,14 +84,19 @@ internal static class RazerHapticsAccessoryProtocol
         string? error) =>
         new(mode, intensityEnabled, intensity, gain, perception, transient, signal, error);
 
-    internal static int ReadMode(byte[] response) => Data(response)[0];
-    internal static (bool Enabled, int Value) ReadIntensity(byte[] response)
+    internal static int ReadMode(byte[] response) => ReadMode(response.AsSpan());
+    internal static int ReadMode(ReadOnlySpan<byte> response) => Data(response)[0];
+    internal static (bool Enabled, int Value) ReadIntensity(byte[] response) =>
+        ReadIntensity(response.AsSpan());
+    internal static (bool Enabled, int Value) ReadIntensity(ReadOnlySpan<byte> response)
     {
         var data = Data(response);
         return (data[0] != 0, data[1]);
     }
 
-    internal static int ReadBigEndianScalar(byte[] response, int offset = 3)
+    internal static int ReadBigEndianScalar(byte[] response, int offset = 3) =>
+        ReadBigEndianScalar(response.AsSpan(), offset);
+    internal static int ReadBigEndianScalar(ReadOnlySpan<byte> response, int offset = 3)
     {
         var data = Data(response);
         return data.Length < offset + 2
@@ -99,7 +104,9 @@ internal static class RazerHapticsAccessoryProtocol
             : (data[offset] << 8) | data[offset + 1];
     }
 
-    internal static IReadOnlyList<int> ReadBandVolumes(byte[] response)
+    internal static IReadOnlyList<int> ReadBandVolumes(byte[] response) =>
+        ReadBandVolumes(response.AsSpan());
+    internal static IReadOnlyList<int> ReadBandVolumes(ReadOnlySpan<byte> response)
     {
         var data = Data(response);
         if (data.Length < 2)
@@ -132,6 +139,6 @@ internal static class RazerHapticsAccessoryProtocol
             commandId,
             arguments);
 
-    private static ReadOnlySpan<byte> Data(byte[] response) =>
+    private static ReadOnlySpan<byte> Data(ReadOnlySpan<byte> response) =>
         RazerAccessoryProtocol.Arguments(response);
 }

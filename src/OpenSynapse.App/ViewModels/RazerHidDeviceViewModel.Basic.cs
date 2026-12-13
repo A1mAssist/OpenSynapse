@@ -67,7 +67,6 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                 OnCapabilityChanged();
             }
             OnBasicStateChanged();
-            await LoadMappingIfNeededAsync(cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

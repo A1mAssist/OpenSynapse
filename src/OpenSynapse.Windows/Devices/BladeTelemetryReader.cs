@@ -37,6 +37,7 @@ internal sealed partial class BladeTelemetryReader
         readLighting &= !LightingHardwareControlDisabled;
         ResetValidation();
         byte? bladeBrightness = null;
+        bool? bladeVcLed = null;
         BladePerformanceMode? bladePerformanceMode = null;
         BladeLighting2023Effect? bladeKeyboardEffect = null;
         BladeFanMode? bladeFanMode = null;
@@ -109,6 +110,19 @@ internal sealed partial class BladeTelemetryReader
             catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
             {
                 errors.Add($"Keyboard effect: {exception.Message}");
+            }
+        }
+
+        if (readLighting && BladeModelCapabilities.SupportsVcLed(blade.Descriptor.ProductId) &&
+            owns(CapabilityIds.KeyboardBrightnessGet))
+        {
+            try
+            {
+                bladeVcLed = await _display.ReadVcLedAsync(blade, cancellationToken);
+            }
+            catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
+            {
+                errors.Add($"Vapour-chamber LED: {exception.Message}");
             }
         }
 
@@ -490,7 +504,8 @@ internal sealed partial class BladeTelemetryReader
             bladeFanRange,
             contended,
             lightingSuspended,
-            LightingHardwareControlDisabled);
+            LightingHardwareControlDisabled,
+            BladeVcLed: bladeVcLed);
     }
 
     public void ResetValidation() => _validation.Reset();
@@ -509,6 +524,17 @@ internal sealed partial class BladeTelemetryReader
         return _display.SetBladeKeyboardBrightnessAsync(
             devices, brightness, cancellationToken, verifyReadback);
     }
+
+    public ValueTask<bool> ReadBladeVcLedAsync(
+        IReadOnlyList<DeviceDescriptor> devices,
+        CancellationToken cancellationToken = default) =>
+        _display.ReadBladeVcLedAsync(devices, cancellationToken);
+
+    public ValueTask<bool> SetBladeVcLedAsync(
+        IReadOnlyList<DeviceDescriptor> devices,
+        bool enabled,
+        CancellationToken cancellationToken = default) =>
+        _display.SetBladeVcLedAsync(devices, enabled, cancellationToken);
 
     public ValueTask<byte> ReadBladeKeyboardBrightnessAsync(
         IReadOnlyList<DeviceDescriptor> devices,

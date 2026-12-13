@@ -60,4 +60,9 @@ public sealed partial class DevicesPage : UserControl
     {
         await (ViewModel.Accessories.SelectedGamepad?.ApplyVibrationAsync(Lifetime) ?? Task.CompletedTask);
     }
+
+    private async void GamepadApplyAudioHapticsClick(object sender, RoutedEventArgs e)
+    {
+        await (ViewModel.Accessories.SelectedGamepad?.ApplyAudioHapticsAsync(Lifetime) ?? Task.CompletedTask);
+    }
 }

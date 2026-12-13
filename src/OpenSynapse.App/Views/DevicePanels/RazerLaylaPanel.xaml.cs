@@ -129,4 +129,9 @@ public sealed partial class RazerLaylaPanel : UserControl
     {
         if (DataContext is RazerLaylaViewModel pod) await pod.SaveAsync();
     }
+
+    private async void SaveOledClick(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is RazerLaylaViewModel pod) await pod.ApplyOledAsync();
+    }
 }

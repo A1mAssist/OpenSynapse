@@ -44,8 +44,8 @@ public static class BlackSharkV3ProProtocol
     private const byte SidetoneSetClass = 0x99;
     private const byte AncReadClass = 0x12;
     private const byte AncSetClass = 0x92;
-    private const byte GameChatReadClass = 0xE5;
-    private const byte GameChatSetClass = 0xE4;
+    internal const byte GameChatReadClass = 0xE5;
+    internal const byte GameChatSetClass = 0xE4;
     private const byte WirelessStatusClass = 0x20;
     private const byte DeviceModeClass = 0x00;
     private const byte DeviceModeGetCommand = 0x84;

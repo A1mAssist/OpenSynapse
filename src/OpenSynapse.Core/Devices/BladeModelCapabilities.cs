@@ -218,6 +218,12 @@ public static partial class BladeModelCapabilities
         productId is 0x02B7 or 0x02B8 or 0x02C5 or 0x02C6 or 0x02E0 or 0x02E1;
 
     /// <summary>
+    /// True only for Blade 18 (02C7), the single local profile that publishes
+    /// hasVCLed. Its vapour-chamber light is brightness region 38.
+    /// </summary>
+    public static bool SupportsVcLed(ushort productId) => productId == 0x02C7;
+
+    /// <summary>
     /// True only where the model's deviceUI publishes hasNativeDisplayMode.
     /// </summary>
     public static bool SupportsNativeDisplayMode(ushort productId) =>

@@ -442,16 +442,24 @@ public sealed partial class RazerApBleHeadsetViewModel : INotifyPropertyChanged,
     {
         _applyingState = true;
         _lastState = state;
-        _hasAnc = state.AncMode is not null;
-        _hasVolume = state.Volume is not null;
-        _hasSidetone = state.Sidetone is not null;
-        _hasEq = state.EqPreset is not null;
-        _hasGameMode = state.GameMode is not null;
-        _hasThx = state.ThxSpatial is not null;
-        _hasMultipoint = state.Multipoint is not null;
-        _hasDnd = state.Dnd is not null;
-        _hasAutoPowerOff = state.AutoPowerOffSeconds is not null;
-        _hasChroma = state.ChromaBrightness is not null || state.ChromaEffect is not null;
+        var readFailures = new List<string>();
+        void Keep(ref bool known, bool present, string labelKey)
+        {
+            if (known && !present) readFailures.Add(AppStrings.Text(labelKey));
+            known |= present;
+        }
+        Keep(ref _hasAnc, state.AncMode is not null, "ApBleHeadsetAncMode");
+        Keep(ref _hasVolume, state.Volume is not null, "AwBleHeadsetVolumeLabel");
+        Keep(ref _hasSidetone, state.Sidetone is not null, "AwBleHeadsetSidetoneLabel");
+        Keep(ref _hasEq, state.EqPreset is not null, "AwBleHeadsetEqPresetLabel");
+        Keep(ref _hasGameMode, state.GameMode is not null, "AwBleHeadsetGameModeLabel");
+        Keep(ref _hasThx, state.ThxSpatial is not null, "RazerHeadsetThxTitle");
+        Keep(ref _hasMultipoint, state.Multipoint is not null, "ApBleHeadsetMultipoint");
+        Keep(ref _hasDnd, state.Dnd is not null, "ApBleHeadsetDnd");
+        Keep(ref _hasAutoPowerOff, state.AutoPowerOffSeconds is not null,
+            "AwBleHeadsetAutoPowerOffLabel");
+        Keep(ref _hasChroma, state.ChromaBrightness is not null || state.ChromaEffect is not null,
+            "ApBleHeadsetChromaColor");
         _batteryPercent = state.BatteryPercent;
         _batteryText = state.BatteryPercent is { } battery ? $"{battery}%" : "--";
         _firmwareText = state.Firmware ?? "—";
@@ -499,7 +507,13 @@ public sealed partial class RazerApBleHeadsetViewModel : INotifyPropertyChanged,
             if (index >= 0) _selectedAutoPowerOffIndex = index;
         }
 
-        _errorText = state.Errors.Count == 0 ? string.Empty : string.Join(" · ", state.Errors);
+        var errors = new List<string>(state.Errors);
+        if (readFailures.Count > 0)
+        {
+            errors.Add(AppStrings.FormatText(
+                "RazerHeadsetReadFailedDetail", string.Join(", ", readFailures)));
+        }
+        _errorText = errors.Count == 0 ? string.Empty : string.Join(" · ", errors);
         ApplyAdditionalState(state);
         OnPropertyChanged(string.Empty);
         _applyingState = false;

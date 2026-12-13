@@ -22,9 +22,11 @@ public sealed partial class RazerHeadsetAudioViewModel
 
     public RazerMixer053EViewModel? Mixer053E { get; }
     public RazerRipsawViewModel? Ripsaw { get; }
+    public RazerControlPodAccessoryViewModel? KrakenOled { get; }
     public Visibility RipsawVisibility => Ripsaw is null ? Visibility.Collapsed : Visibility.Visible;
 
     public Visibility Mixer053EVisibility => Mixer053E is null ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility KrakenOledVisibility => KrakenOled is null ? Visibility.Collapsed : Visibility.Visible;
 
     public Visibility GenericStatusVisibility =>
         _hasFirmware || _hasBattery || _hasCharging ? Visibility.Visible : Visibility.Collapsed;

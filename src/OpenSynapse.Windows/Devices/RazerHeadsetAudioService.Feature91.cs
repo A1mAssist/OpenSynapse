@@ -45,6 +45,9 @@ public sealed partial class RazerHeadsetAudioService
                 response => RazerHeadsetAudioProtocol.ReadEqBands(response, true), errors, cancellationToken)
                 .ConfigureAwait(false)
             : (Ok: false, Value: default(byte[])!);
+        var haptics = _productId == 0x0F66
+            ? await ReadMarciHapticsAsync(cancellationToken).ConfigureAwait(false)
+            : null;
         return new RazerHeadsetAudioState(
             Firmware: firmware.Ok ? firmware.Value : null,
             BatteryPercent: null, Charging: null,
@@ -52,7 +55,27 @@ public sealed partial class RazerHeadsetAudioService
             EqBands: bands.Ok ? bands.Value : null,
             Bass: bass.Ok ? bass.Value : null,
             MicMuted: null, MicVolume: null, AudioSource: null, NoiseSuppression: null,
-            AncState: null, AncLevel: null, Errors: errors);
+            AncState: null, AncLevel: null, Errors: errors)
+        {
+            Haptics = haptics,
+        };
+    }
+
+    private async Task<RazerHapticsControlState?> ReadMarciHapticsAsync(
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var response = await QueryFeatureAudioAsync(
+                RazerHeadsetAudioProtocol.GetHapticsIntensity(NextTransactionId()),
+                cancellationToken).ConfigureAwait(false);
+            var (enabled, intensity) = RazerHapticsAccessoryProtocol.ReadIntensity(response);
+            return new RazerHapticsControlState(enabled, (ushort)intensity);
+        }
+        catch (Exception exception) when (IsExpected(exception))
+        {
+            return null;
+        }
     }
 
     internal bool HasFeature91ProductCapabilities =>

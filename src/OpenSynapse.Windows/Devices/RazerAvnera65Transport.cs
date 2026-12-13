@@ -24,7 +24,12 @@ internal interface IRazerAvnera65Transport : IAsyncDisposable
 internal sealed class RazerAvnera65Transport : IRazerAvnera65Transport
 {
     private static readonly TimeSpan ResponseTimeout = TimeSpan.FromSeconds(1);
-    private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(50);
+    // The bundle retries the whole transaction maxRetryOut=5 times and polls
+    // maxRetryIn=5 times per send at 20 ms. The wireless dongle drops the first
+    // forwarded request often enough that a single send reads as "unsupported".
+    private const int ResponseAttempts = 5;
+    private const int ResponseReads = 5;
+    private static readonly TimeSpan PollDelay = TimeSpan.FromMilliseconds(20);
     private readonly IRazerAvnera65Io _io;
     private readonly SemaphoreSlim _gate;
     private readonly string? _path;
@@ -88,21 +93,24 @@ internal sealed class RazerAvnera65Transport : IRazerAvnera65Transport
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             ThrowIfIoFailed();
-            await RunIoAsync(token =>
-            {
-                _io.Send(report, token);
-                return true;
-            }, cancellationToken).ConfigureAwait(false);
-
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(ResponseTimeout);
-            for (var attempt = 0; attempt < 10; attempt++)
+            for (var attempt = 0; attempt < ResponseAttempts; attempt++)
             {
-                await Task.Delay(RetryDelay, timeout.Token).ConfigureAwait(false);
-                var reply = await RunIoAsync(_ => _io.Read(), timeout.Token).ConfigureAwait(false);
-                if (RazerAvnera65Protocol.Matches(reply, expectedHeader))
+                await RunIoAsync(token =>
                 {
-                    return reply;
+                    _io.Send(report, token);
+                    return true;
+                }, timeout.Token).ConfigureAwait(false);
+
+                for (var read = 0; read < ResponseReads; read++)
+                {
+                    await Task.Delay(PollDelay, timeout.Token).ConfigureAwait(false);
+                    var reply = await RunIoAsync(_ => _io.Read(), timeout.Token).ConfigureAwait(false);
+                    if (RazerAvnera65Protocol.Matches(reply, expectedHeader))
+                    {
+                        return reply;
+                    }
                 }
             }
 

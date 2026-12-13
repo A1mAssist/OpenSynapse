@@ -20,6 +20,7 @@ public sealed partial class RazerMappingView : UserControl
 {
     private RazerHidMappingViewModel? _mapping;
     private bool _connectorsPending;
+    private bool _loadRequested;
     private readonly Dictionary<string, Path> _keyboardKeyPaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<byte, Path> _keyboardPathsByButton = new();
 
@@ -51,7 +52,8 @@ public sealed partial class RazerMappingView : UserControl
 
     private async void ReadClick(object sender, RoutedEventArgs e)
     {
-        await (Mapping?.ReadAsync() ?? Task.CompletedTask);
+        // An explicit read must retry a table the session cache marked unavailable.
+        await (Mapping?.ReadAsync(force: true) ?? Task.CompletedTask);
         RequestConnectors();
     }
 
@@ -128,7 +130,8 @@ public sealed partial class RazerMappingView : UserControl
         }
         Mapping?.StartVisualLoad();
         RequestConnectors();
-        _ = EnsureMappingLoadedAsync();
+        _loadRequested = false;
+        RequestLoadIfVisible();
     }
 
     private void MappingLoaded(object sender, RoutedEventArgs e)
@@ -136,6 +139,17 @@ public sealed partial class RazerMappingView : UserControl
         Mapping?.StartVisualLoad();
         BindRows();
         RequestConnectors();
+        RequestLoadIfVisible();
+    }
+
+    private void RequestLoadIfVisible()
+    {
+        if (_loadRequested || !IsInVisibleTree())
+        {
+            return;
+        }
+
+        _loadRequested = true;
         _ = EnsureMappingLoadedAsync();
     }
 
@@ -146,6 +160,9 @@ public sealed partial class RazerMappingView : UserControl
         if (!IsInVisibleTree() || Mapping is not { } mapping) return;
         try
         {
+            // Binding changes happen on every device refresh, not only when the user
+            // opens the mapping page. Respect the session negative cache here; the
+            // explicit Read button is the path that may retry a rejected table.
             await mapping.EnsureLoadedAsync();
         }
         catch (OperationCanceledException)
@@ -171,12 +188,17 @@ public sealed partial class RazerMappingView : UserControl
 
     private void MappingUnloaded(object sender, RoutedEventArgs e)
     {
+        _loadRequested = false;
         Mapping?.ReleaseVisual();
         UnbindRows();
         ConnectorCanvas.Children.Clear();
     }
 
-    private void MappingSizeChanged(object sender, SizeChangedEventArgs e) => DrawConnectors();
+    private void MappingSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        RequestLoadIfVisible();
+        DrawConnectors();
+    }
 
     private void MappingLayoutUpdated(object? sender, object e)
     {

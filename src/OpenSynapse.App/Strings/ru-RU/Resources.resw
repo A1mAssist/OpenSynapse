@@ -4113,6 +4113,12 @@
   <data name="BladeAutoSleepTitle.Text" xml:space="preserve">
     <value>Автоматический сон</value>
   </data>
+  <data name="BladeVcLedTitle.Text" xml:space="preserve">
+    <value>Подсветка испарительной камеры</value>
+  </data>
+  <data name="BladeVcLedDescription.Text" xml:space="preserve">
+    <value>Управляет подсветкой испарительной камеры Blade 18.</value>
+  </data>
   <data name="BladeTimeToDimTitle.Text" xml:space="preserve">
     <value>Затемнение экрана (секунды)</value>
   </data>
@@ -6191,6 +6197,12 @@
   <data name="AccessoryControlPodDescription/Text" xml:space="preserve">
     <value>Яркость OLED, направление ролика и предупреждение о низком заряде батареи; остальные перечисления OLED остаются в собственном пакете.</value>
   </data>
+  <data name="KrakenOledTitle/Text" xml:space="preserve">
+    <value>OLED-дисплей</value>
+  </data>
+  <data name="KrakenOledDescription/Text" xml:space="preserve">
+    <value>Яркость, время возврата на главный экран, язык и заставка дисплея Kraken V4 Pro.</value>
+  </data>
   <data name="AccessoryControlPodBrightness/Text" xml:space="preserve">
     <value>OLED-яркость</value>
   </data>
@@ -6199,6 +6211,27 @@
   </data>
   <data name="AccessoryControlPodLowBattery/Text" xml:space="preserve">
     <value>Предупреждение о низком заряде батареи (%)</value>
+  </data>
+  <data name="AccessoryControlPodLanguage" xml:space="preserve">
+    <value>Язык OLED</value>
+  </data>
+  <data name="AccessoryControlPodTimeToHome" xml:space="preserve">
+    <value>Время до главного экрана (мин)</value>
+  </data>
+  <data name="AccessoryControlPodTimeToDim" xml:space="preserve">
+    <value>Время до затемнения (мин)</value>
+  </data>
+  <data name="AccessoryControlPodScreensaver" xml:space="preserve">
+    <value>Экранная заставка</value>
+  </data>
+  <data name="AccessoryControlPodScreensaverMode" xml:space="preserve">
+    <value>Режим</value>
+  </data>
+  <data name="AccessoryControlPodScreensaverItem" xml:space="preserve">
+    <value>Элемент</value>
+  </data>
+  <data name="AccessoryControlPodHomeItem" xml:space="preserve">
+    <value>Элемент главного экрана</value>
   </data>
   <data name="AccessoryControlPodDirectionNormal" xml:space="preserve">
     <value>Обычный</value>
@@ -6427,6 +6460,18 @@
   </data>
   <data name="CoolingPadCurveDescription/Text" xml:space="preserve">
     <value>Считывает температуру каждую секунду и записывает следующий шаг из таблицы Razer, только когда цель меняется.</value>
+  </data>
+  <data name="AccessoryThermalCurveTitle/Text" xml:space="preserve">
+    <value>Кривая вентилятора / помпы</value>
+  </data>
+  <data name="AccessoryThermalCurveDescription/Text" xml:space="preserve">
+    <value>Девять точек температуры (°C). Значения должны возрастать слева направо; после записи кривая считывается для проверки.</value>
+  </data>
+  <data name="AccessoryThermalCurveFan/Text" xml:space="preserve">
+    <value>Вентиляторы</value>
+  </data>
+  <data name="AccessoryThermalCurvePump/Text" xml:space="preserve">
+    <value>Помпа</value>
   </data>
   <data name="CoolingPadCurveModeHeader/Header" xml:space="preserve">
     <value>Режим</value>

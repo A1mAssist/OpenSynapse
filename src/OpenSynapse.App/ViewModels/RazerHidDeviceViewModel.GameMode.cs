@@ -56,8 +56,8 @@ public sealed partial class RazerHidDeviceViewModel
         }
         catch (Exception exception)
         {
-            // A device that rejects the read must not keep a writable toggle.
-            _unsupported.Add(RazerHidBackendCapability.GameModeWrite);
+            // A timeout is transient and must keep the writable toggle. HandleOptionalFailure
+            // removes the capability only for a genuine "not supported" reply.
             HandleOptionalFailure(exception, RazerHidBackendCapability.GameModeRead);
         }
         finally

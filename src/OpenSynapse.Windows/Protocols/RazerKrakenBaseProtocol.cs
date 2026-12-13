@@ -10,8 +10,58 @@ namespace OpenSynapse.Windows.Protocols;
 internal static class RazerKrakenBaseProtocol
 {
     internal const int ReportLength = 37;
+    internal const byte HapticsTransaction = 0x60;
+    internal const byte GetHapticsCommand = 0x8B;
+    internal const byte SetHapticsCommand = 0x8A;
+    internal const byte HapticsResponsePrefix = 0x61;
+    internal const byte HapticsMinimumIntensity = 0;
+    internal const byte HapticsMaximumIntensity = 6;
 
     internal static byte[] CreateFirmwareRequest() => Frame(4, 32, 2, 0, 48);
+    internal static byte[] CreateHapticsControlRequest() =>
+        ChecksummedFrame(HapticsTransaction, GetHapticsCommand);
+
+    internal static byte[] CreateSetHapticsControlRequest(bool enabled, byte intensity)
+    {
+        if (intensity is < HapticsMinimumIntensity or > HapticsMaximumIntensity)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(intensity),
+                intensity,
+                $"KrakenBase haptics intensity is {HapticsMinimumIntensity}..{HapticsMaximumIntensity}.");
+        }
+
+        return ChecksummedFrame(
+            HapticsTransaction,
+            SetHapticsCommand,
+            0x01,
+            enabled ? (byte)0x01 : (byte)0x00,
+            intensity);
+    }
+
+    internal static RazerHapticsControlState ParseHapticsControl(ReadOnlySpan<byte> response)
+    {
+        // getHapticsControl() reads data[4] as enabled and data[5] as intensity
+        // after the 0x61/0x8B response prefix. The setter echoes 0x61/0x8A, so
+        // only the getter parser validates the read command.
+        if (response.Length < 6 ||
+            response[0] != HapticsResponsePrefix ||
+            response[1] != GetHapticsCommand)
+        {
+            throw new InvalidDataException("KrakenBase returned an invalid haptics control response.");
+        }
+
+        // getHapticsControl() treats only 1 as enabled; any other byte is off.
+        var enabled = response[4] == 1;
+        var intensity = response[5];
+        if (intensity > HapticsMaximumIntensity)
+        {
+            throw new InvalidDataException(
+                $"KrakenBase returned an invalid haptics intensity {intensity}.");
+        }
+
+        return new RazerHapticsControlState(enabled, intensity);
+    }
     internal static byte[] CreateSerialNumberRequest(ushort productId = 0) =>
         productId == 0x0520 ? Frame(4, 32, 22, 0x3F, 0xB0) : Frame(4, 32, 22, 127, 0);
     internal static byte[] CreateHardwareIdRequest() => Frame(4, 32, 1, 127, 33);
@@ -57,6 +107,19 @@ internal static class RazerKrakenBaseProtocol
     {
         var report = new byte[ReportLength];
         head.CopyTo(report, 0);
+        return report;
+    }
+
+    private static byte[] ChecksummedFrame(params byte[] head)
+    {
+        var report = Frame(head);
+        var sum = 0;
+        for (var index = 1; index < ReportLength - 1; index++)
+        {
+            sum += report[index];
+        }
+
+        report[^1] = unchecked((byte)(256 - sum));
         return report;
     }
 }

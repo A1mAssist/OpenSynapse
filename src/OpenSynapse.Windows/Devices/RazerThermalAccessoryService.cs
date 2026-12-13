@@ -133,6 +133,63 @@ internal sealed class RazerThermalAccessoryService : IAsyncDisposable
         return RazerThermalAccessoryProtocol.ReadCurve(response);
     }
 
+    internal async Task<(int Pump, int Fan)> ReadHanboLedBrightnessAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var response = await QueryHanboAsync(
+            RazerThermalAccessoryProtocol.CreateHanboGetLedBrightness(),
+            0x72,
+            1,
+            cancellationToken).ConfigureAwait(false);
+        return RazerThermalAccessoryProtocol.ReadHanboLedBrightness(response);
+    }
+
+    internal async Task SetHanboLedBrightnessAsync(
+        RazerThermalChannelKind kind,
+        int brightness,
+        CancellationToken cancellationToken = default)
+    {
+        if (brightness is < 0 or > 100)
+        {
+            throw new ArgumentOutOfRangeException(nameof(brightness), brightness, "Brightness is 0..100.");
+        }
+
+        var device = kind == RazerThermalChannelKind.Pump ? 0 : 1;
+        await QueryHanboAsync(
+            RazerThermalAccessoryProtocol.CreateHanboSetLedBrightness(device, brightness),
+            0x70,
+            1,
+            cancellationToken).ConfigureAwait(false);
+        var (pump, fan) = await ReadHanboLedBrightnessAsync(cancellationToken).ConfigureAwait(false);
+        var actual = kind == RazerThermalChannelKind.Pump ? pump : fan;
+        if (actual != brightness)
+        {
+            throw new InvalidOperationException(
+                $"Hanbo {kind} brightness readback was {actual}, expected {brightness}.");
+        }
+    }
+
+    internal async Task SetHanboCpuGpuTemperatureAsync(
+        double cpuCelsius,
+        double gpuCelsius,
+        CancellationToken cancellationToken = default)
+    {
+        if (!double.IsFinite(cpuCelsius) || !double.IsFinite(gpuCelsius))
+        {
+            throw new ArgumentOutOfRangeException(nameof(cpuCelsius), "Temperatures must be finite.");
+        }
+
+        // rzDeviceElsa writes the integer part and a decimal byte that Uint8Array
+        // truncates, so the official wire value is the truncated whole degree.
+        var cpu = Math.Clamp((int)cpuCelsius, 0, 255);
+        var gpu = Math.Clamp((int)gpuCelsius, 0, 255);
+        await QueryHanboAsync(
+            RazerThermalAccessoryProtocol.CreateHanboSetCpuGpuTemperature(cpu, gpu),
+            0xC0,
+            0x01,
+            cancellationToken).ConfigureAwait(false);
+    }
+
     internal async Task SetHanboCurveAsync(
         RazerThermalChannelKind kind,
         IReadOnlyList<byte> points,
@@ -270,7 +327,7 @@ internal sealed class RazerThermalAccessoryService : IAsyncDisposable
         CancellationToken cancellationToken)
     {
         if (_elsa is null) throw new NotSupportedException("This is not an Elsa session.");
-        var ack = commandClass is 0x14 or 0x18 or 0x22 or 0x26;
+        var ack = commandClass is 0x14 or 0x18 or 0x22 or 0x26 or 0xC0;
         var response = await _elsa(request, ack, cancellationToken).ConfigureAwait(false);
         if (!RazerThermalAccessoryProtocol.MatchesHanbo(response, commandClass, commandId))
             throw new InvalidDataException("Elsa returned a different command.");

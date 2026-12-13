@@ -97,6 +97,9 @@ public sealed partial class HeadsetAudioPanel : UserControl
     private async void HeadsetAudioApplyLightingClick(object sender, RoutedEventArgs e) =>
         await RunAsync((vm, token) => vm.Lighting?.ApplyAsync(token) ?? Task.CompletedTask);
 
+    private async void HeadsetAudioApplySensaClick(object sender, RoutedEventArgs e) =>
+        await RunAsync((vm, token) => vm.ApplySensaAsync(token));
+
     private async void HeadsetAudioImportSynapseEqClick(object sender, RoutedEventArgs e)
     {
         if (ViewModel is null || Host is null)

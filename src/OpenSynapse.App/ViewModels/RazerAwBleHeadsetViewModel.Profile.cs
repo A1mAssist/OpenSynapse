@@ -229,6 +229,9 @@ public sealed partial class RazerAwBleHeadsetViewModel
     private Task<bool> PersistGameModeAsync(bool applied, CancellationToken cancellationToken) =>
         PersistHeadsetAsync(headset => headset.GameModeEnabled = applied, cancellationToken);
 
+    private Task<bool> PersistDndAsync(bool applied, CancellationToken cancellationToken) =>
+        PersistHeadsetAsync(headset => headset.Dnd = applied, cancellationToken);
+
     private Task<bool> PersistEqPresetAsync(byte applied, CancellationToken cancellationToken) =>
         PersistHeadsetAsync(
             headset => headset.EqPreset = applied.ToString(CultureInfo.InvariantCulture),

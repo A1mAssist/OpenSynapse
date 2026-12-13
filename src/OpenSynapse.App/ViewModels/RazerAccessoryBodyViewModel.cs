@@ -27,7 +27,7 @@ public sealed class RazerAccessoryBodyViewModel : INotifyPropertyChanged, IAsync
         _productId = productId;
         _diagnostic = diagnostic;
         Thermal = productId is 0x0F35 or 0x0F3C
-            ? new RazerThermalAccessoryViewModel(productId, diagnostic)
+            ? new RazerThermalAccessoryViewModel(productId, diagnostic, performanceMonitor)
             : null;
         Haptics = productId is 0x0F45 or 0x0F6D
             ? new RazerHapticsAccessoryViewModel(productId, diagnostic)
@@ -44,6 +44,9 @@ public sealed class RazerAccessoryBodyViewModel : INotifyPropertyChanged, IAsync
         Dock = productId is 0x00F1
             ? new RazerDockAccessoryViewModel(productId, diagnostic)
             : null;
+        DockPower = productId is 0x00A4
+            ? new RazerDockPowerViewModel(diagnostic)
+            : null;
         // 0566 uses the Layla BLE session and host input mappings, not class 17 OLED.
         ControlPod = null;
     }
@@ -56,6 +59,7 @@ public sealed class RazerAccessoryBodyViewModel : INotifyPropertyChanged, IAsync
     public RazerDockEndpointAudioViewModel? EndpointAudio { get; }
     public RazerEgpuAccessoryViewModel? Egpu { get; }
     public RazerDockAccessoryViewModel? Dock { get; }
+    public RazerDockPowerViewModel? DockPower { get; }
     public RazerControlPodAccessoryViewModel? ControlPod { get; }
     public bool HasThermal => Thermal is not null;
     public bool HasHaptics => Haptics is not null;
@@ -63,6 +67,7 @@ public sealed class RazerAccessoryBodyViewModel : INotifyPropertyChanged, IAsync
     public bool HasEndpointAudio => EndpointAudio is not null;
     public bool HasEgpu => Egpu is not null;
     public bool HasDock => Dock is not null;
+    public bool HasDockPower => DockPower is not null;
     public bool HasControlPod => ControlPod is not null;
     public Visibility ThermalVisibility => HasThermal ? Visibility.Visible : Visibility.Collapsed;
     public Visibility HapticsVisibility => HasHaptics ? Visibility.Visible : Visibility.Collapsed;
@@ -70,6 +75,7 @@ public sealed class RazerAccessoryBodyViewModel : INotifyPropertyChanged, IAsync
     public Visibility EndpointAudioVisibility => HasEndpointAudio ? Visibility.Visible : Visibility.Collapsed;
     public Visibility EgpuVisibility => HasEgpu ? Visibility.Visible : Visibility.Collapsed;
     public Visibility DockVisibility => HasDock ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility DockPowerVisibility => HasDockPower ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ControlPodVisibility =>
         HasControlPod ? Visibility.Visible : Visibility.Collapsed;
     public string ErrorText
@@ -91,7 +97,8 @@ public sealed class RazerAccessoryBodyViewModel : INotifyPropertyChanged, IAsync
     {
         var body = new RazerAccessoryBodyViewModel(connection.ProductId, diagnostic, performanceMonitor);
         return body.Thermal is null && body.Haptics is null && body.Speaker is null &&
-            body.Egpu is null && body.Dock is null && body.ControlPod is null &&
+            body.Egpu is null && body.Dock is null && body.DockPower is null &&
+            body.ControlPod is null &&
             body.EndpointAudio is null
             ? null
             : body;
@@ -126,6 +133,10 @@ public sealed class RazerAccessoryBodyViewModel : INotifyPropertyChanged, IAsync
             if (Dock is { } dock)
             {
                 await dock.RefreshAsync(cancellationToken).ConfigureAwait(false);
+            }
+            if (DockPower is { } dockPower)
+            {
+                await dockPower.RefreshAsync(cancellationToken).ConfigureAwait(false);
             }
             if (ControlPod is { } controlPod)
             {
@@ -171,6 +182,10 @@ public sealed class RazerAccessoryBodyViewModel : INotifyPropertyChanged, IAsync
         {
             await dock.RefreshAsync(cancellationToken).ConfigureAwait(false);
         }
+        if (DockPower is { } dockPower)
+        {
+            await dockPower.RefreshAsync(cancellationToken).ConfigureAwait(false);
+        }
         if (ControlPod is { } controlPod)
         {
             await controlPod.RefreshAsync(cancellationToken).ConfigureAwait(false);
@@ -198,6 +213,10 @@ public sealed class RazerAccessoryBodyViewModel : INotifyPropertyChanged, IAsync
         if (Dock is { } dock)
         {
             await dock.DisposeAsync().ConfigureAwait(false);
+        }
+        if (DockPower is { } dockPower)
+        {
+            await dockPower.DisposeAsync().ConfigureAwait(false);
         }
         if (ControlPod is { } controlPod)
         {

@@ -17,6 +17,19 @@ public static class RazerLaylaProtocol
         return frame;
     }
 
+    public static byte[] CreateFrame(
+        byte transaction,
+        byte commandClass,
+        byte command,
+        byte param6,
+        ReadOnlySpan<byte> payload = default)
+    {
+        var frame = RazerBleProtocol30.CreateFrame(
+            transaction, commandClass, command, param6, 0, payload);
+        (frame[1], frame[3]) = (frame[3], frame[1]);
+        return frame;
+    }
+
     public static RazerBleResponse ParseResponse(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length < 8) throw new InvalidOperationException("Layla reply has no complete header.");

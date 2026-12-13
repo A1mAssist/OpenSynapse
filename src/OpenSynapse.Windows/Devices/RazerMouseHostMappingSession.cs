@@ -10,12 +10,19 @@ namespace OpenSynapse.Windows.Devices;
 /// <summary>Device-scoped mouse mappings installed before entering driver mode.</summary>
 internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
 {
-    // Horizontal tilt stays unhooked. The filter driver consumes 0x0800 while the
-    // device is not in driver mode and never forwards it, so hooking it here turns
-    // the tilt into a dead input. The low-level wheel fallback owns the tilt
-    // instead, and SubmitInput's horizontal frame is dropped by the same endpoint.
-    internal static readonly uint[] MouseHooks =
+    private static readonly uint[] DefaultMouseHooks =
         [0x0003, 0x000C, 0x0030, 0x00C0, 0x0300, 0x00780400, 0xFF880400];
+    // The Naga's tilt arrives as ButtonFlags 0x0800. In driver mode the filter
+    // consumes that flag before it reaches the OS, so the filter itself must
+    // report it; leaving it unhooked makes the tilt disappear entirely.
+    private static readonly uint[] HorizontalWheelMouseHooks =
+        [.. DefaultMouseHooks, 0x00780800, 0xFF880800];
+
+    internal static uint[] MouseHooksFor(
+        IReadOnlyDictionary<(byte Button, byte Mode), RazerHidButtonAssignment> assignments) =>
+        assignments.Keys.Any(key => key.Button is 0x34 or 0x35)
+            ? HorizontalWheelMouseHooks
+            : DefaultMouseHooks;
     private readonly RazerFilterInputHost _host;
     private readonly RazerKeypadMappingRuntime _runtime;
     private readonly RazerFilterMacroInputSink _sink;
@@ -166,6 +173,7 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
         // A side-only channel must not depend on a reader it never uses.
         if (!needsPrivateInput) privateInputCompletion = null;
         var keyboardHooks = RazerNagaSideButtonResolver.GetKeyboardHooks(productId);
+        var mouseHooks = MouseHooksFor(assignments);
         var endpoint = await RazerFilterEndpointDiscovery.DiscoverProduct710ForFeatureAsync(
             featurePath, productId, cancellationToken).ConfigureAwait(false)
             ?? throw new IOException("No RZCONTROL endpoint matched this mouse instance. Install its Razer filter driver.");
@@ -174,7 +182,7 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
         var marker = "mouse-" + string.Concat(instanceId.Select(ch => char.IsAsciiLetterOrDigit(ch) ? ch : '_')) + ".json";
         var recovery = await BladeRecoveryClient.StartAsync(recoveryPath, AppDataPaths.Combine(marker),
             featurePath, endpoint, keyboardHooks, TimeSpan.FromSeconds(5), cancellationToken,
-            mouseHooks: MouseHooks, restoreDeviceMode: false).ConfigureAwait(false);
+            mouseHooks: mouseHooks, restoreDeviceMode: false).ConfigureAwait(false);
         RazerFilterMacroInputSink? sink = null;
         RazerKeypadMappingRuntime? runtime = null;
         RazerFilterInputHost? host = null;
@@ -193,7 +201,7 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
                     if (session?.TryDispatchHorizontal(input.Code, "filter") == true) return;
                 }
                 Dispatch(runtime, input, log);
-            }, mouseHooks: MouseHooks);
+            }, mouseHooks: mouseHooks);
             if (recovery.Completion.IsCompleted) throw new IOException("Mouse recovery host stopped before input hooks were enabled.");
             await host.StartAsync(cancellationToken).ConfigureAwait(false);
             session = new RazerMouseHostMappingSession(featurePath, productId, profileMappings, assignments, host, runtime, sink, recovery, privateInputCompletion, log);
@@ -202,7 +210,7 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
             _ = session.SuperviseAsync();
             log?.Invoke(
                 $"1532:{productId:X4} mouse host mapping ready for {instanceId}; " +
-                $"mouse hooks={string.Join(", ", MouseHooks.Select(static hook => $"0x{hook:X8}"))}; " +
+                $"mouse hooks={string.Join(", ", mouseHooks.Select(static hook => $"0x{hook:X8}"))}; " +
                 $"horizontal wheel fallback={(session.HorizontalWheelFallbackActive ? "enabled" : "disabled")}");
             return session;
         }

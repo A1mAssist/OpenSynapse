@@ -185,6 +185,65 @@ public sealed partial class RazerHidDeviceService
     {
         await SetActiveOnboardProfileCoreAsync(connection, profileId, cancellationToken).ConfigureAwait(false);
         _observedOnboardProfiles[connection.InstanceId] = profileId;
+        await SyncKeypadProfileIndicatorAsync(connection, profileId, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Tartarus/Orbweaver/Nostromo expose three dedicated profile LEDs rather than a
+    /// single profile-color zone. Razer's bundle maps onboard profiles 1..8 onto the
+    /// red/green/blue combination and rewrites all three LEDs after every switch:
+    /// <c>Me=[12,13,14]</c>, <c>Be</c> in the 022B device chunk. The LEDs live in
+    /// storage 0 (temporary), so this is a best-effort indicator refresh and must not
+    /// turn a successful profile switch into a failure.
+    /// </summary>
+    private async Task SyncKeypadProfileIndicatorAsync(
+        RazerHidDeviceConnection connection,
+        byte profileId,
+        CancellationToken cancellationToken)
+    {
+        var device = connection.Definition;
+        if (profileId is < 1 or > 8 ||
+            !device.HasSourceCapability("keypad_set_profile_led_red") ||
+            !device.HasSourceCapability("keypad_set_profile_led_green") ||
+            !device.HasSourceCapability("keypad_set_profile_led_blue") ||
+            !device.Transactions.ContainsKey("razer_chroma_standard_set_led_state"))
+        {
+            return;
+        }
+
+        var (red, green, blue) = profileId switch
+        {
+            1 => (true, false, false),
+            2 => (false, true, false),
+            3 => (false, false, true),
+            4 => (true, true, false),
+            5 => (true, false, true),
+            6 => (false, true, true),
+            7 => (true, true, true),
+            _ => (false, false, false),
+        };
+
+        try
+        {
+            await ExecuteWithoutResultAsync(connection,
+                RazerHidStandardProtocol.SetLedState(device, 0, (byte)RazerHidLedZone.ProfileRed, red),
+                cancellationToken).ConfigureAwait(false);
+            await ExecuteWithoutResultAsync(connection,
+                RazerHidStandardProtocol.SetLedState(device, 0, (byte)RazerHidLedZone.ProfileGreen, green),
+                cancellationToken).ConfigureAwait(false);
+            await ExecuteWithoutResultAsync(connection,
+                RazerHidStandardProtocol.SetLedState(device, 0, (byte)RazerHidLedZone.ProfileBlue, blue),
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (
+            exception is not OperationCanceledException &&
+            exception is IOException or InvalidOperationException or NotSupportedException or
+                RazerCommandRejectedException or RazerReportMismatchException or
+                RazerDeviceTimeoutException)
+        {
+            WriteDiagnostic(device.ProductId,
+                $"keypad profile indicator update failed for profile {profileId}: {exception.Message}");
+        }
     }
 
     private async Task SetActiveOnboardProfileCoreAsync(
