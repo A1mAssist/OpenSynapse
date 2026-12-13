@@ -225,7 +225,6 @@ public sealed partial class MacroInputHook : IDisposable
         _threadId = GetCurrentThreadId();
         try
         {
-            PhysicalInputTracker.Enter();
             // Force the message queue into existence so Dispose can post WM_QUIT before the loop starts.
             PeekMessage(out _, 0, 0, 0, 0);
             _modifierBits = ReadModifierBits();
@@ -260,7 +259,9 @@ public sealed partial class MacroInputHook : IDisposable
 
                 try
                 {
-                    _pointerActivitySubscription = RawInputRouter.Subscribe(HandleRawPointerActivity, includeMouse: true);
+                    _pointerActivitySubscription = RawInputRouter.Subscribe(HandleRawActivity, includeMouse: true);
+                    // Only this subscription covers both devices when low-level hooks are off.
+                    PhysicalInputTracker.Enter();
                 }
                 catch (Exception exception)
                 {
@@ -303,7 +304,7 @@ public sealed partial class MacroInputHook : IDisposable
         }
         finally
         {
-            PhysicalInputTracker.Exit();
+            if (_pointerActivitySubscription is not null) PhysicalInputTracker.Exit();
             _started = false;
             lock (_demandGate)
             {

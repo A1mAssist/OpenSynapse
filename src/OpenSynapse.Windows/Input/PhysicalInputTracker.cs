@@ -11,6 +11,13 @@ internal static class PhysicalInputTracker
 
     internal static bool IsTracking => Volatile.Read(ref _activeHooks) > 0;
 
+    // RawInputRouter filters out motionless mouse reports. Generic HID reports
+    // include device status traffic and must never keep the PC active.
+    internal static bool IsPhysicalActivity(in RawInputFrame frame) =>
+        !frame.IsHid && !string.IsNullOrEmpty(frame.DevicePath) &&
+        frame.ExtraInformation != RazerFilterMacroInputSink.MouseInjectionTag &&
+        frame.ExtraInformation != unchecked((uint)WindowsMacroInputSink.InjectionTag);
+
     internal static TimeSpan IdleFor
     {
         get

@@ -20,7 +20,8 @@ internal readonly record struct RawInputFrame(
     bool IsMouse = false,
     ushort MouseFlags = 0,
     int DeltaX = 0,
-    int DeltaY = 0);
+    int DeltaY = 0,
+    uint ExtraInformation = 0);
 
 /// <summary>
 /// The single owner of this process's keyboard Raw Input registration. Windows keeps
@@ -407,14 +408,16 @@ internal static class RawInputRouter
                     IsMouse: true,
                     MouseFlags: mouse.ButtonFlags,
                     DeltaX: mouse.LastX,
-                    DeltaY: mouse.LastY));
+                    DeltaY: mouse.LastY,
+                    ExtraInformation: mouse.ExtraInformation));
                 return;
             }
 
             if (header.Type == RimTypeKeyboard)
             {
                 var keyboard = Marshal.PtrToStructure<RawKeyboard>(nint.Add(buffer, checked((int)headerSize)));
-                Dispatch(new RawInputFrame(devicePath, false, keyboard.MakeCode, keyboard.Flags, keyboard.VirtualKey, null));
+                Dispatch(new RawInputFrame(devicePath, false, keyboard.MakeCode, keyboard.Flags, keyboard.VirtualKey, null,
+                    ExtraInformation: keyboard.ExtraInformation));
                 return;
             }
 

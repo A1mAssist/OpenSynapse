@@ -134,8 +134,9 @@ public sealed partial class MacroInputHook
         _ = Task.Run(() => Trace(message));
     }
 
-    private void HandleRawPointerActivity(RawInputFrame frame)
+    private void HandleRawActivity(RawInputFrame frame)
     {
+        if (PhysicalInputTracker.IsPhysicalActivity(frame)) PhysicalInputTracker.Note();
         if (frame.IsMouse && (frame.DeltaX != 0 || frame.DeltaY != 0)) QueuePointerActivity();
     }
 
