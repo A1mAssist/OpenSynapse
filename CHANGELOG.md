@@ -21,6 +21,12 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ### Fixed
 
+- **Lighting Studio after an automatic lighting rule**: stop sampling the previous project's ambient effect while a game rule owns lighting, preventing the old capture from causing stutter.
+- **Blade rule lighting profiles**: enabled state, takeover setting, effects and brightness now save to the device's effective rule profile and selected power state. Blade 18 (2025, 02C7) still reports its panel mode, but software changes and saved-profile replay cannot switch it.
+- **DeathAdder V3 HyperSpeed firmware version**: query the full four-part firmware version for 00C4/00C5; when only the shorter fallback responds, do not infer an upgrade result without the missing patch number.
+- **Idle device polling**: raw physical keyboard and mouse input now resets the idle timer even when low-level macro hooks are inactive. Synthetic input and generic HID status reports do not count as user activity.
+- **Software shortcut playback**: queue system-level copy/paste shortcuts so overlapping shortcut mappings do not cancel one another or replay after a newer macro replaces them.
+- **Kraken V4 Pro lighting detection**: discover the receiver's bundle-declared 64-byte HID channel even when it uses FF00 instead of FF14, and report lighting controls unavailable until the channel is ready.
 - **Periodic keyboard mapping-mode replay**: rebinding the mapping card after a device refresh no longer forces a retry of the session's "mapping unavailable" cache; only the explicit Read button retries. This fixes the 2–3 second key loss on keyboards such as the Huntsman V3 Pro Mini, whose key table answers but button table does not, where refresh used to enter `0x03` every few tens of seconds.
 - **Tray icon disappearing after sign-in or Explorer restart**: when Windows temporarily refuses a tray icon, OpenSynapse keeps the background lifecycle and retries instead of disabling tray mode and showing the window.
 - **Blade 15 (2018) keyboard lighting**: 0233 was still behind an obsolete read-only gate, so applying or turning off lighting changed the profile without writing the keyboard. The effect now reaches the device; if Razer Synapse or another app still owns the lighting channel, the UI reports the contention instead of failing silently.
