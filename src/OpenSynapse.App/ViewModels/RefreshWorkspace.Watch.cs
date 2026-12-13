@@ -75,7 +75,7 @@ public sealed partial class RefreshWorkspace
         try
         {
             if (!IsDisplayAvailable) return;
-            if (await UpdateDeviceIoPauseAsync(cancellationToken).ConfigureAwait(false))
+            if (await UpdateDeviceIoPauseAsync(cancellationToken))
             {
                 return;
             }

@@ -25,6 +25,6 @@ public sealed partial class LightingStudioPage
         BindInspector();
         RenderPreview();
         await _viewModel.ApplyAsync();
-        return _viewModel.IsApplied;
+        return _viewModel.IsApplied || _viewModel.HasSuspendedOutput;
     }
 }

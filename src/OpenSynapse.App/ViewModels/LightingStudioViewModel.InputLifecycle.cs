@@ -17,8 +17,9 @@ public sealed partial class LightingStudioViewModel
     private async Task EnsureInputAsync()
     {
         if (_inputSampler is null || _disposed != 0) return;
-        // Hardware output shares this sampler and must survive a hidden preview.
-        var sources = _previewActive || IsApplied || _applyingOutput
+        // The preview can remain visible behind a game. It must not reopen the
+        // old project's capture after a lighting rule has taken over.
+        var sources = !RuleOwnsLighting && (_previewActive || IsApplied || _applyingOutput)
             ? RequiredInputSources() : StudioInputSources.None;
         if (sources != StudioInputSources.None)
         {

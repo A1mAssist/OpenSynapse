@@ -193,11 +193,10 @@ public sealed partial class RefreshWorkspace
 
             // A failed restore still means the rule is over. Waiting for it to succeed
             // would leave Studio suspended until the device answers again.
-            var exitingLighting = changes.Any(change => change.RuleId is null);
             var stillLighting = _applicationSwitch.States.Values.Any(state =>
                 state.ActiveRuleId is { } id && lightingRuleIds.Contains(id));
-            if ((exitingLighting || !stillLighting) &&
-                IsRuleLightingActive?.Invoke() == true && SetRuleLighting is { } exit)
+            if (!stillLighting && IsRuleLightingActive?.Invoke() == true &&
+                SetRuleLighting is { } exit)
             {
                 try { await exit(false, null); }
                 catch (Exception exception) when (RuntimeErrors.IsExpected(exception))

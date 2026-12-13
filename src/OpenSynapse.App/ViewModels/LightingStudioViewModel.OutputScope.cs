@@ -69,7 +69,7 @@ public sealed partial class LightingStudioViewModel
     public async Task ApplyAllAsync()
     {
         SetOutputScope(new StudioOutputScope());
-        await ApplyAsync();
+        await ApplyAsync(userInitiated: true);
     }
 
     public Task ApplyCurrentAsync() => SelectedDevice?.EffectiveInstanceId is { Length: > 0 } id
@@ -85,7 +85,7 @@ public sealed partial class LightingStudioViewModel
                 scope.Targets.Add(new StudioOutputTarget(id, choice.Name));
         }
         SetOutputScope(scope);
-        await ApplyAsync();
+        await ApplyAsync(userInitiated: true);
     }
 
     private void NotifyOutputScope()

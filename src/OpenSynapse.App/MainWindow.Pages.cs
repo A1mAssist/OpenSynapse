@@ -116,7 +116,10 @@ public sealed partial class MainWindow
             CreateStudioChromaRouter(sampler),
             _viewModel.RestoreStudioLightingAsync);
         if (page.ViewModel is { } studio)
+        {
             studio.BeforeApply = () => _viewModel.CancelRuleLightingTakeoverAsync();
+            studio.IsRuleLightingActive = () => _viewModel.RuleLightingActive;
+        }
         _studioDevicesDirty = true;
         return AddPage(page);
     }

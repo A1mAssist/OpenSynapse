@@ -456,45 +456,11 @@ public sealed partial class LightingStudioViewModel
     /// </summary>
     internal Task SuspendOutputAsync() => SuspendForExternalAsync();
 
-    private StudioOutputScope? _suspendedOutputScope;
-    private bool _suspendedWasPlaying;
-    private readonly SemaphoreSlim _outputLifecycleGate = new(1, 1);
-    internal bool HasSuspendedOutput => _suspendedOutputScope is not null;
-
     internal void DiscardSuspendedOutput()
     {
         if (!HasSuspendedOutput) return;
         _suspendedOutputScope = null;
         ClearAppliedProject();
-    }
-
-    internal async Task SuspendForExternalAsync()
-    {
-        await _outputLifecycleGate.WaitAsync();
-        try
-        {
-            if (!IsApplied) return;
-            _suspendedOutputScope = _appliedScope.Clone();
-            _suspendedWasPlaying = IsPlaying;
-            await StopOutputCoreAsync(preserveAppliedState: true);
-        }
-        finally { _outputLifecycleGate.Release(); }
-    }
-
-    internal async Task ResumeAfterExternalAsync()
-    {
-        await _outputLifecycleGate.WaitAsync();
-        try
-        {
-            if (_suspendedOutputScope is not { } scope) return;
-            await ApplyOutputCoreAsync(scope);
-            if (IsApplied)
-            {
-                _suspendedOutputScope = null;
-                IsPlaying = _suspendedWasPlaying;
-            }
-        }
-        finally { _outputLifecycleGate.Release(); }
     }
 
     public async Task StopAsync()
@@ -534,6 +500,7 @@ public sealed partial class LightingStudioViewModel
         try
         {
             await StopPartAsync(StopOutputPumpAsync);
+            if (_inputSampler is not null) await StopPartAsync(() => _inputSampler.StopAsync().AsTask());
             if (_hidRouter is not null) await StopPartAsync(() =>
                 _hidRouter.StopAsync(applyFallback: _restoreAfterExternal is null));
             if (_argbRouter is not null) await StopPartAsync(() => _argbRouter.StopAsync());
@@ -543,7 +510,6 @@ public sealed partial class LightingStudioViewModel
             // Set the neutral status first; a restore-failure event that follows must win.
             StatusText = AppStrings.Text("LightingStudioStatusStopped");
             await StopPartAsync(ReleaseBladeAsync);
-            if (_inputSampler is not null) await StopPartAsync(() => _inputSampler.StopAsync().AsTask());
             // Targeted hand-back already released only the devices this session owned.
             IsApplied = false;
             _appliedNames.Clear();
