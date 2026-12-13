@@ -40,7 +40,7 @@ public sealed partial class RazerHidKrakenViewModel : INotifyPropertyChanged
         Connection = connection;
         _errorText = string.IsNullOrWhiteSpace(connection.Error)
             ? string.Empty
-            : AppStrings.Text("RazerHidProtocolRescanRequired");
+            : AppStrings.Text("RazerHidControlUnresolved");
         _selectedEffect = Effects.FirstOrDefault();
     }
 

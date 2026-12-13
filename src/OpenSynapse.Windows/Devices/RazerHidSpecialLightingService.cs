@@ -228,9 +228,12 @@ public sealed partial class RazerHidSpecialLightingService
         IEnumerable<WindowsHidDiscovery.HidInterfaceDescriptor> interfaces)
     {
         var channel = RazerHeadsetChannelCatalog.Resolve(productId);
-        // Mabel T3C carries audio and lighting on the same 64-byte FF14 collection.
-        return (channel is RazerHeadsetChannel.Feature91 or RazerHeadsetChannel.KrakenBase37 ||
-                (productId == 0x0574 && channel == RazerHeadsetChannel.Billie64)) &&
+        // Billie devices can host the special lighting card on their audio page too.
+        // The discovered lighting endpoint may be a separate collection, but the
+        // headset page owns the view model and can attach both controls there.
+        return (channel is RazerHeadsetChannel.Feature91 or
+                RazerHeadsetChannel.KrakenBase37 or
+                RazerHeadsetChannel.Billie64) &&
             interfaces.Any(item => RazerHeadsetAudioService.MatchesChannel(channel, item));
     }
 
@@ -311,8 +314,11 @@ public sealed partial class RazerHidSpecialLightingService
             var protocol40 = definition?.Kind == RazerHidSpecialLightingKind.Protocol40Chroma;
             var endpoint = group.FirstOrDefault(item => item.Access == DeviceAccessState.Available &&
                 (krakenV4
-                    ? item.UsagePage == 0xFF14 && item.Usage == 0x0001 &&
-                      item.OutputReportByteLength == RazerHidKrakenV4Protocol.ReportLength
+                    // Billie lighting uses the same bundle-declared 64-byte HID
+                    // channel as headset audio. The 0568 receiver exposes FF00:0001,
+                    // not the FF14 collection this discovery used to require.
+                    ? RazerHeadsetAudioService.MatchesChannel(
+                        RazerHeadsetChannelCatalog.Resolve(group.Key.ProductId), item)
                     : avnera
                         ? item.UsagePage == 0xFF00 && item.Usage == 0x0001 &&
                           item.FeatureReportByteLength is
@@ -343,7 +349,7 @@ public sealed partial class RazerHidSpecialLightingService
                 ? "ARGB needs Razer's 0F1F control driver (PID0f1fDrv) to send the 320-byte SET_FEATURE frame; its RZCONTROL endpoint is not installed."
                 : !argb && endpoint is null
                     ? krakenV4
-                        ? "No available FF14:0001 64-byte Output Report collection was found."
+                        ? $"No available {RazerHeadsetChannelCatalog.Resolve(group.Key.ProductId)} 64-byte HID collection was found."
                         : avnera
                             ? "No available FF00:0001 Avnera feature collection was found."
                         : protocol40
