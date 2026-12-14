@@ -178,7 +178,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             if (_deviceKind == RazerMappingDeviceKind.Keyboard && _layoutButtonIds is null)
             {
                 _layoutButtonIds = await _assetService
-                    .GetFallbackButtonIdsAsync(_productId, _deviceKind, cancellationToken)
+                    .GetFallbackButtonIdsAsync(_productId, _deviceKind, cancellationToken, _transport.KnownEditionId ?? 0)
                     .ConfigureAwait(true);
             }
 
@@ -227,7 +227,8 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             // Razer's UI keeps these ids in the product bundle when the firmware returns no button list.
             ids = IsLegacyMappingMouse
                 ? RazerLegacyMouseMappingProtocol.ForProduct(_productId).ButtonIds.ToArray()
-                : await _assetService.GetFallbackButtonIdsAsync(_productId, _deviceKind, cancellationToken)
+                : _layoutButtonIds ?? await _assetService.GetFallbackButtonIdsAsync(
+                    _productId, _deviceKind, cancellationToken, _transport.KnownEditionId ?? 0)
                     .ConfigureAwait(true);
         }
 
@@ -306,6 +307,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             var defaults = _freeSlots.ToList();
             var unreadable = 0;
             var unsupported = 0;
+            var lightingConflict = false;
             var softwareProfiles = _softwareProfileProvider?.Invoke();
             foreach (var id in ids.Where(id => id != 0))
             {
@@ -389,6 +391,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 else
                 {
                     unreadable++;
+                    lightingConflict |= readError is RazerEndpointContentionException;
                     if (readError is NotSupportedException)
                     {
                         unsupported++;
@@ -554,19 +557,18 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 MarkReadUnavailable();
             }
             _hasReadAnyLayer = true;
-            ReadErrorText = unreadable > 0
+            var partialRead = unreadable > 0
                 ? AppStrings.FormatText("RazerHidMappingReadCountPartial", rows.Count - unreadable,
                     rows.Count, unreadable)
                 : string.Empty;
+            ReadErrorText = lightingConflict
+                ? partialRead + Environment.NewLine + AppStrings.Text("RazerHidLightingContention")
+                : partialRead;
             ErrorText = ReadErrorText;
             StatusText = Rows.Count == 0
                 ? AppStrings.Text("RazerHidMappingNoButtons")
                 : unreadable > 0
-                    ? AppStrings.FormatText(
-                        "RazerHidMappingReadCountPartial",
-                        Rows.Count - unreadable,
-                        Rows.Count,
-                        unreadable)
+                    ? partialRead
                     : _macrosAvailable
                         ? AppStrings.FormatText(
                             "RazerHidMappingReadCountWithMacros", Rows.Count, _slotChoices.Count)

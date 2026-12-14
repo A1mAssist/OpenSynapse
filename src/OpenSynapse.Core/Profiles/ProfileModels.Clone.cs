@@ -14,6 +14,7 @@ public sealed partial class ProfileDefinition
             LowPowerAdapter = ClonePower(LowPowerAdapter),
             OnBattery = ClonePower(OnBattery),
             Shortcuts = Shortcuts.Clone(),
+            StudioLighting = StudioLighting,
             LightingColorPresets = LightingColorPresets.Select(preset => preset.Clone()).ToList(),
             Macros = Macros.Select(macro => macro.Clone()).ToList(),
             SystemMacros = SystemMacros.Select(macro => macro.Clone()).ToList(),

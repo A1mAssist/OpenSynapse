@@ -13,7 +13,7 @@ public sealed record StudioOutputFailure(string DeviceName, string Error, bool R
 /// <summary>Per-device layer snapshots and the HID frame pump.</summary>
 public sealed partial class LightingStudioViewModel
 {
-    private readonly Dictionary<(ushort ProductId, string InstanceId, int Rows, int Columns, StudioSceneRole Role),
+    private readonly Dictionary<(ushort ProductId, string InstanceId, int Rows, int Columns, StudioSceneRole Role, bool ProfileOutput),
         StudioLayerRender[]>
         _layerCache = new();
     private readonly StudioChromaStandardOutputRouter? _chromaRouter;
@@ -50,12 +50,13 @@ public sealed partial class LightingStudioViewModel
     {
         if (UsesWorld(instanceId, output)) return (output ? _outputWorld : _world).Canvas?.Layers ?? [];
 
-        if (_activeScene is { } scene) return StudioSceneRenderer.Render(scene, role);
+        var snapshot = output ? _profileEffect : null;
+        if (snapshot is null && _activeScene is { } scene) return StudioSceneRenderer.Render(scene, role);
 
-        var key = (productId, instanceId ?? string.Empty, rows, columns, role);
+        var key = (productId, instanceId ?? string.Empty, rows, columns, role, snapshot is not null);
         if (_layerCache.TryGetValue(key, out var cached)) return cached;
 
-        var profile = _project.SelectedProfile;
+        var profile = snapshot ?? _project.SelectedProfile;
         if (profile is null || rows <= 0 || columns <= 0) return [];
 
         var layers = new List<StudioLayerRender>();
@@ -455,24 +456,6 @@ public sealed partial class LightingStudioViewModel
     /// effect and never replay it on the next launch. Suspend keeps both.
     /// </summary>
     internal Task SuspendOutputAsync() => SuspendForExternalAsync();
-
-    internal void DiscardSuspendedOutput()
-    {
-        if (!HasSuspendedOutput) return;
-        _suspendedOutputScope = null;
-        ClearAppliedProject();
-    }
-
-    public async Task StopAsync()
-    {
-        await _outputLifecycleGate.WaitAsync();
-        try
-        {
-            _suspendedOutputScope = null;
-            await StopOutputCoreAsync(preserveAppliedState: false);
-        }
-        finally { _outputLifecycleGate.Release(); }
-    }
 
     private async Task StopOutputCoreAsync(bool preserveAppliedState)
     {

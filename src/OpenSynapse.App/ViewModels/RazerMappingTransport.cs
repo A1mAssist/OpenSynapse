@@ -77,12 +77,11 @@ public interface IRazerMappingTransport
     /// <summary>Clears the session cache before an explicit user read.</summary>
     void ClearMappingUnavailable() { }
 
-    /// <summary>
-    /// Synapse keys product art by edition ("165_130" is the PUBG skin). Only the HID path
-    /// can ask the device; everything else reports unknown and gets the standard render.
-    /// </summary>
+    /// <summary>Reuse the discovery result for key layouts without probing inside a mapping session.</summary>
+    int? KnownEditionId => null;
+
     Task<int?> ReadEditionAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult<int?>(null);
+        Task.FromResult(KnownEditionId);
 }
 
 public sealed class RazerHidMappingTransport(
@@ -160,6 +159,8 @@ public sealed class RazerHidMappingTransport(
 
     public void ClearMappingUnavailable() => service.ClearMappingUnavailable(connection);
 
+    public int? KnownEditionId => connection.EditionId;
+
     public Task<int?> ReadEditionAsync(CancellationToken cancellationToken = default) =>
         SupportsHyperShift ? service.GetEditionIdAsync(connection, cancellationToken)
             : Task.FromResult<int?>(null);
@@ -168,6 +169,8 @@ public sealed class RazerHidMappingTransport(
 public sealed class RazerBleMappingTransport(RazerBleDeviceService service) : IRazerMappingTransport
 {
     public bool SupportsHyperShift => !service.IsKeyboard;
+
+    public int? KnownEditionId => service.EditionId;
 
     public Task RunInMappingModeAsync(Func<CancellationToken, Task> action,
         CancellationToken cancellationToken = default, bool forWrite = false) =>

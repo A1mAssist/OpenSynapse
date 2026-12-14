@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Shapes;
 using OpenSynapse.App.ViewModels;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Lighting;
+using OpenSynapse.Core.Profiles;
 using OpenSynapse.Windows.Lighting;
 using OpenSynapse.Windows.Protocols;
 using Windows.ApplicationModel.DataTransfer;
@@ -256,6 +257,21 @@ public sealed partial class LightingStudioPage : UserControl
         await _viewModel.LoadAsync();
         BindInspector();
         RenderPreview();
+    }
+
+    internal async Task<ProfileStudioLighting?> CaptureProfileStudioLightingAsync(CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (_viewModel is null) return null;
+        if (!_savedProjectLoaded)
+        {
+            if (!_viewModel.HasSavedProject) return null;
+            if (!await _viewModel.LoadAsync()) throw new InvalidOperationException(_viewModel.StatusText);
+            _savedProjectLoaded = true;
+        }
+        token.ThrowIfCancellationRequested();
+        _viewModel.CommitHistory();
+        return _viewModel.CaptureProfileLighting();
     }
 
     internal void OnNavigatedFrom()

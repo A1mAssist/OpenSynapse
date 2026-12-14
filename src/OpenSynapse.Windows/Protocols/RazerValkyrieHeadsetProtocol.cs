@@ -20,6 +20,9 @@ public static class RazerValkyrieHeadsetProtocol
     public const int TenBandCount = 10;
     public const int EqBandsWithProfileLength = TenBandCount + 1;
 
+    public static readonly byte[] GetEdition = [0x01, 0x00, 0x00];
+    public static readonly byte[] EditionHeader = [0x01, 0x01, 0x01];
+
     public static readonly byte[] GetBattery = [0x21, 0x00, 0x00];
     public static readonly byte[] BatteryHeader = [0x21, 0x01, 0x01];
 
@@ -84,6 +87,8 @@ public static class RazerValkyrieHeadsetProtocol
     // Only a dongle forwards this query; wired profiles have no radio link to report.
     public static readonly byte[] GetWirelessConnectionStatus = [0x20, 0x00, 0x00];
     public static readonly byte[] WirelessConnectionStatusHeader = [0x20, 0x01, 0x01];
+
+    public static byte[] CreateGetEdition() => CreateRequest(GetEdition);
 
     public static byte[] CreateGetBattery() => CreateRequest(GetBattery);
 
@@ -220,6 +225,12 @@ public static class RazerValkyrieHeadsetProtocol
         status = report[1];
         data = report.Slice(13, length).ToArray();
         return true;
+    }
+
+    public static byte ReadEdition(ReadOnlySpan<byte> value)
+    {
+        Require(value, 1);
+        return value[0];
     }
 
     public static byte ReadBatteryPercent(ReadOnlySpan<byte> value)

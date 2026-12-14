@@ -19,6 +19,7 @@ public sealed partial class RazerHeadsetAudioViewModel
     private string _dockEditionText = "--";
 
     public string SerialText { get => _serialText; private set => SetField(ref _serialText, value); }
+    internal byte? EditionId { get; private set; }
     public string EditionText { get => _editionText; private set => SetField(ref _editionText, value); }
     public string LinkStatusText { get => _linkStatusText; private set => SetField(ref _linkStatusText, value); }
     public string DockFirmwareText { get => _dockFirmwareText; private set => SetField(ref _dockFirmwareText, value); }
@@ -38,6 +39,11 @@ public sealed partial class RazerHeadsetAudioViewModel
         }
         if (state.Edition is byte edition)
         {
+            if (EditionId != edition)
+            {
+                EditionId = edition;
+                OnPropertyChanged(nameof(Name));
+            }
             EditionText = edition.ToString();
             _hasEdition = true;
         }

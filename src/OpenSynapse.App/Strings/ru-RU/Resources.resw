@@ -941,6 +941,9 @@
   <data name="DeviceChannelBusyForUser" xml:space="preserve">
     <value>Другое приложение Razer использует это устройство, поэтому изменение не применилось. Закройте Razer Synapse или другое приложение и проверьте снова. Технические подробности — в разделе «Диагностика».</value>
   </data>
+  <data name="RazerHidLightingContention" xml:space="preserve">
+    <value>Обновления подсветки блокируют связь с устройством. Приостановите управление подсветкой в Razer Synapse или других приложениях и нажмите «Проверить снова».</value>
+  </data>
   <data name="BladeHidChannelBusy" xml:space="preserve">
     <value>Канал HID Blade занят другим приложением подсветки (обычно Razer Synapse). Отключите подсветку клавиатуры Blade или вывод Chroma в этом приложении и повторите проверку. Показанные значения могут быть получены при последнем успешном чтении.</value>
   </data>
@@ -10781,6 +10784,9 @@
   <data name="MacroExecutionSharedHint.Text" xml:space="preserve"><value>Изменения сохраняются автоматически и применяются ко всем программным привязкам этого макроса.</value></data>
   <data name="MacroExecutionManagedHint.Text" xml:space="preserve"><value>Настройте запуск и воспроизведение на странице макросов.</value></data>
   <data name="ProfileRuleApplyLighting" xml:space="preserve"><value>Применять подсветку этого профиля</value></data>
+  <data name="ProfileStudioLighting" xml:space="preserve"><value>Использовать Lighting Studio</value></data>
+  <data name="ProfileStudioLightingSave" xml:space="preserve"><value>Сохранить текущий эффект Studio в профиль</value></data>
+  <data name="ProfileStudioLightingHint" xml:space="preserve"><value>В правиле приложения выберите «Применять подсветку этого профиля». При отключении Studio включится подсветка устройства, а сохранённый эффект Studio останется в профиле.</value></data>
   <data name="AboutStarOnGitHub.Text" xml:space="preserve"><value>Поставьте нам Star на GitHub</value></data>
   <data name="RazerMappingGroupSoftwareProfile" xml:space="preserve"><value>Переключение программного профиля</value></data>
   <data name="RazerMappingSoftwareProfileTarget" xml:space="preserve"><value>Целевой профиль</value></data>

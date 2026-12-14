@@ -20,8 +20,8 @@ public sealed class StudioProductImageService
 
     private readonly HttpClient _httpClient;
     private readonly string _cacheDirectory;
-    private readonly ConcurrentDictionary<ushort, SemaphoreSlim> _locks = new();
-    private readonly ConcurrentDictionary<ushort, MemoryEntry> _memory = new();
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _locks = new();
+    private readonly ConcurrentDictionary<string, MemoryEntry> _memory = new();
 
     public StudioProductImageService(HttpClient httpClient, string cacheDirectory)
     {
@@ -38,45 +38,58 @@ public sealed class StudioProductImageService
     /// The Synapse dashboard image, then the legacy cover. Layout 0 covers most
     /// devices; keyboards such as the BlackWidow Elite only publish layout 1.
     /// </summary>
-    public static IReadOnlyList<Uri> ResolveUris(ushort productId)
+    public static IReadOnlyList<Uri> ResolveUris(ushort productId, int editionId = 0)
     {
         if (productId == 0) return Array.Empty<Uri>();
+        if (editionId != 0)
+            return [DashboardImage(productId, editionId, 0), DashboardImage(productId, editionId, 1)];
         return new[]
         {
-            DashboardImage(productId, 0),
-            DashboardImage(productId, 1),
+            DashboardImage(productId, 0, 0),
+            DashboardImage(productId, 0, 1),
             new Uri(FormattableString.Invariant($"{AssetRoot}{productId}/cover.png")),
         };
     }
 
-    private static Uri DashboardImage(ushort productId, int layoutId) =>
+    private static Uri DashboardImage(ushort productId, int editionId, int layoutId) =>
         new(FormattableString.Invariant(
-            $"{DashboardAssetRoot}{productId}/ui/{productId}_0/PluginImages/{productId}_0_{layoutId}_dashboard1x.png"));
+            $"{DashboardAssetRoot}{productId}/ui/{productId}_{editionId}/PluginImages/{productId}_{editionId}_{layoutId}_dashboard1x.png"));
 
     public async Task<StudioProductImage> GetAsync(
         ushort productId,
         string? name,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int editionId = 0)
     {
         if (productId == 0) return StudioProductImage.Unavailable(name, "no-product");
-        if (TryMemory(productId, name, out var remembered)) return remembered;
+        var image = await GetExactAsync(productId, editionId, name, cancellationToken).ConfigureAwait(false);
+        // Do not persist fallback art under a special edition's cache key.
+        if (editionId == 0 || image.State == StudioProductImageState.Loaded) return image;
+        var fallback = await GetExactAsync(productId, 0, name, cancellationToken).ConfigureAwait(false);
+        return fallback with { UsesBaseArtwork = true };
+    }
 
-        var gate = _locks.GetOrAdd(productId, static _ => new SemaphoreSlim(1, 1));
+    private async Task<StudioProductImage> GetExactAsync(
+        ushort productId, int editionId, string? name, CancellationToken cancellationToken)
+    {
+        var cachePath = CachePath(productId, editionId);
+        if (TryMemory(cachePath, name, out var remembered)) return remembered;
+
+        var gate = _locks.GetOrAdd(cachePath, static _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (TryMemory(productId, name, out remembered)) return remembered;
+            if (TryMemory(cachePath, name, out remembered)) return remembered;
 
-            var cachePath = CachePath(productId);
             if (await IsCachedImageAsync(cachePath, cancellationToken).ConfigureAwait(false))
             {
                 var cached = StudioProductImage.Loaded(name, cachePath);
-                Remember(productId, cached);
+                Remember(cachePath, cached);
                 return cached;
             }
 
-            var result = await DownloadAsync(productId, cachePath, name, cancellationToken).ConfigureAwait(false);
-            Remember(productId, result);
+            var result = await DownloadAsync(productId, editionId, cachePath, name, cancellationToken).ConfigureAwait(false);
+            Remember(cachePath, result);
             return result;
         }
         finally
@@ -89,28 +102,30 @@ public sealed class StudioProductImageService
     public async Task<StudioProductImage?> GetCachedAsync(
         ushort productId,
         string? name,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int editionId = 0)
     {
         if (productId == 0) return null;
-        if (TryMemory(productId, name, out var remembered))
+        var cachePath = CachePath(productId, editionId);
+        if (TryMemory(cachePath, name, out var remembered))
             return remembered.State == StudioProductImageState.Loaded ? remembered : null;
 
-        var cachePath = CachePath(productId);
         if (!await IsCachedImageAsync(cachePath, cancellationToken).ConfigureAwait(false))
             return null;
 
         var cached = StudioProductImage.Loaded(name, cachePath);
-        Remember(productId, cached);
+        Remember(cachePath, cached);
         return cached;
     }
 
     private async Task<StudioProductImage> DownloadAsync(
         ushort productId,
+        int editionId,
         string cachePath,
         string? name,
         CancellationToken cancellationToken)
     {
-        var uris = ResolveUris(productId);
+        var uris = ResolveUris(productId, editionId);
         if (uris.Count == 0) return StudioProductImage.Unavailable(name, "no-product");
 
         StudioProductImage result = StudioProductImage.Unavailable(name, "no-product");
@@ -259,12 +274,14 @@ public sealed class StudioProductImageService
         }
     }
 
-    private string CachePath(ushort productId) =>
-        Path.Combine(_cacheDirectory, FormattableString.Invariant($"{productId}.png"));
+    private string CachePath(ushort productId, int editionId) =>
+        Path.Combine(_cacheDirectory, editionId == 0
+            ? FormattableString.Invariant($"{productId}.png")
+            : FormattableString.Invariant($"{productId}_{editionId}.png"));
 
-    private bool TryMemory(ushort productId, string? name, out StudioProductImage image)
+    private bool TryMemory(string cachePath, string? name, out StudioProductImage image)
     {
-        if (_memory.TryGetValue(productId, out var entry))
+        if (_memory.TryGetValue(cachePath, out var entry))
         {
             if (entry.ExpiresAt > DateTimeOffset.UtcNow)
             {
@@ -274,19 +291,19 @@ public sealed class StudioProductImageService
                 return true;
             }
 
-            _memory.TryRemove(productId, out _);
+            _memory.TryRemove(cachePath, out _);
         }
 
         image = StudioProductImage.ForName(name);
         return false;
     }
 
-    private void Remember(ushort productId, StudioProductImage image)
+    private void Remember(string cachePath, StudioProductImage image)
     {
         var lifetime = image.State == StudioProductImageState.Loaded
             ? SuccessCacheLifetime
             : FailureCacheLifetime;
-        _memory[productId] = new MemoryEntry(image.Path, image.Error, DateTimeOffset.UtcNow + lifetime);
+        _memory[cachePath] = new MemoryEntry(image.Path, image.Error, DateTimeOffset.UtcNow + lifetime);
         if (_memory.Count <= MemoryCacheLimit) return;
         foreach (var pair in _memory.OrderBy(item => item.Value.ExpiresAt)
                      .Take(_memory.Count - MemoryCacheLimit))

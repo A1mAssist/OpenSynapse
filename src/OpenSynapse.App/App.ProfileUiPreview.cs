@@ -6,7 +6,10 @@ using OpenSynapse.App.Views;
 using OpenSynapse.App.ViewModels;
 using OpenSynapse.App.Views.DevicePanels;
 using OpenSynapse.Core.Audio;
+using OpenSynapse.Core.Lighting;
+using OpenSynapse.Core.Profiles;
 using OpenSynapse.Windows.Devices;
+using OpenSynapse.Windows.Lighting;
 namespace OpenSynapse.App;
 public partial class App
 {
@@ -21,12 +24,25 @@ public partial class App
         var width = int.TryParse(Environment.GetEnvironmentVariable("OPENSSYNAPSE_PROFILE_UI_WIDTH"), out var requestedWidth)
             ? Math.Clamp(requestedWidth, 800, 1800) : 1440;
         _profileUiPreview.AppWindow.Resize(new global::Windows.Graphics.SizeInt32(width, 1050));
-        if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_PROFILE_UI_PREVIEW") == "performance-overlay")
+        if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_QA_NO_FOREGROUND") == "1")
+        {
+            _profileUiPreview.AppWindow.IsShownInSwitchers = false;
+            _profileUiPreview.AppWindow.Move(new global::Windows.Graphics.PointInt32(-20000, -20000));
+            _profileUiPreview.AppWindow.Show(false);
+            _ = CloseBackgroundProfilePreviewAsync(_profileUiPreview);
+        }
+        else if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_PROFILE_UI_PREVIEW") == "performance-overlay")
             _profileUiPreview.AppWindow.Show(false);
         else
             _profileUiPreview.Activate();
         LoadProfileUiPreview();
         return true;
+    }
+
+    private static async Task CloseBackgroundProfilePreviewAsync(Window preview)
+    {
+        await Task.Delay(TimeSpan.FromMinutes(2));
+        preview.Close();
     }
     private async void LoadProfileUiPreview()
     {
@@ -48,6 +64,14 @@ public partial class App
             FrameworkElement preview = page;
             switch (Environment.GetEnvironmentVariable("OPENSSYNAPSE_PROFILE_UI_PREVIEW"))
             {
+                case "profiles-studio":
+                    var effect = new StudioProfile("Aurora");
+                    effect.Items.Add(StudioLayerItem.CreateLayer("Ambient", StudioEffectKind.Ambient));
+                    model.Profiles.CaptureStudioLightingAsync = _ =>
+                        Task.FromResult<ProfileStudioLighting?>(ProfileStudioLighting.Capture(effect));
+                    model.Profiles.Browse("竞技游戏");
+                    await VerifyStudioProfileSwitchAsync(model);
+                    break;
                 case "performance-overlay":
                     preview = CreatePerformanceOverlayPreview(model);
                     break;
@@ -135,6 +159,46 @@ public partial class App
         catch (Exception error)
         {
             _profileUiPreview!.Content = new Microsoft.UI.Xaml.Controls.TextBlock { Text = error.ToString() };
+        }
+    }
+
+    private static async Task VerifyStudioProfileSwitchAsync(MainViewModel model)
+    {
+        var controller = new StudioScopeQaController();
+        using var studio = new LightingStudioViewModel(controller, () => [], () =>
+            [new("Blade", null, "qa-blade", 0x029D, 6, 16, IsBlade: true, BladeFrameMode: StudioBladeFrameMode.Direct)]);
+        studio.RefreshDevices();
+        studio.IsRuleLightingActive = () => model.RuleLightingActive;
+        model.SuspendStudioForChroma = studio.SuspendForExternalAsync;
+        model.ResumeStudioAfterChroma = studio.ResumeAfterExternalAsync;
+        model.Refresh.SetStudioLightingTarget = (target, defer) => studio.SetProfileLightingAsync(target?.Lighting, defer);
+        model.Refresh.ConfigureDeviceApplicationSwitch(new(), () => model.DeviceRules.Document, () => { });
+        var game = model.DeviceRules.Document.Rules.Single().ExecutablePath;
+        try
+        {
+            await studio.ApplyAsync();
+            await model.Profiles.SaveBrowseStudioLightingAsync(default);
+            await model.Refresh.SwitchDeviceProfilesAsync(game, default);
+            await model.Refresh.SwitchDeviceProfilesAsync(game, default);
+            if (!studio.HasProfileEffect || !studio.IsApplied || controller.Applies != 2 || controller.Stops != 1)
+                throw new InvalidOperationException("Studio rule did not take over exactly once.");
+            await model.Profiles.SetBrowseStudioLightingEnabledAsync(false, default);
+            await model.Refresh.SwitchDeviceProfilesAsync(game, default);
+            if (studio.IsApplied || controller.Stops != 2)
+                throw new InvalidOperationException("Disabling Studio left the rule playing.");
+            await model.Profiles.SetBrowseStudioLightingEnabledAsync(true, default);
+            await model.Refresh.SwitchDeviceProfilesAsync(game, default);
+            if (!studio.HasProfileEffect || controller.Applies != 3)
+                throw new InvalidOperationException("Enabling Studio did not restore the saved effect.");
+            await model.Refresh.SwitchDeviceProfilesAsync(null, default);
+            if (studio.HasProfileEffect || !studio.IsApplied || controller.Applies != 4 || model.Profiles.ActiveProfileName != "日常")
+                throw new InvalidOperationException("Leaving the game did not restore the manual Studio project.");
+        }
+        finally
+        {
+            model.Refresh.SetStudioLightingTarget = null;
+            model.SuspendStudioForChroma = model.ResumeStudioAfterChroma = null;
+            await studio.StopAsync();
         }
     }
 

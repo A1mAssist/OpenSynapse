@@ -55,6 +55,7 @@ public sealed partial class DevicesPage : UserControl
         if (_deviceSections.Count > 0) return;
         foreach (var panel in new[] { RazerHidDevicePanel, KeyboardPanel, BladeDevicePanel, BlePanel, GamepadPanel })
         {
+            if (panel == RazerHidDevicePanel) MoveFirmwareBelowOnboardProfiles(panel);
             var sections = new PageSections(panel,
                 panel == RazerHidDevicePanel || panel == BlePanel
                     ? "DeviceGroupDpi" : "DeviceGroupPerformance");
@@ -65,6 +66,15 @@ public sealed partial class DevicesPage : UserControl
                     if (key == "DeviceGroupThx") _ = ViewModel.ThxAudio.EnsureLoadedAsync();
                 };
         }
+    }
+
+    internal void MoveFirmwareBelowOnboardProfiles(StackPanel panel)
+    {
+        var onboardIndex = panel.Children.IndexOf(KeyboardMappingOnboardCard);
+        var firmwareIndex = panel.Children.IndexOf(HidPeripheralFirmwarePanel);
+        if (onboardIndex < 0 || firmwareIndex < 0 || firmwareIndex == onboardIndex + 1) return;
+        panel.Children.Remove(HidPeripheralFirmwarePanel);
+        panel.Children.Insert(panel.Children.IndexOf(KeyboardMappingOnboardCard) + 1, HidPeripheralFirmwarePanel);
     }
 
     public DevicesPage()

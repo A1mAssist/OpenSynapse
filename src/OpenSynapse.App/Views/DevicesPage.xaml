@@ -835,7 +835,7 @@
                       </StackPanel>
                     </StackPanel>
                   </Border>
-                  <DevicePanels:PeripheralFirmwarePanel DataContext="{Binding Firmware}" Tag="DeviceGroupOther" />
+                  <DevicePanels:PeripheralFirmwarePanel x:Name="HidPeripheralFirmwarePanel" DataContext="{Binding Firmware}" Tag="DeviceGroupOther" />
                   <Grid Visibility="{Binding SpeakerVisibility}" Tag="DeviceGroupAudio"><DevicePanels:NommoAudioPanel DataContext="{Binding Speaker}" /></Grid>
                   <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding SoundbarVisibility}" Tag="DeviceGroupAudio">
                     <StackPanel Spacing="14" DataContext="{Binding Soundbar}">

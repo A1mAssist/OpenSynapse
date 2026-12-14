@@ -8,6 +8,7 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml.Media;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Lighting;
+using OpenSynapse.Core.Profiles;
 using OpenSynapse.Core.Storage;
 using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Lighting;
@@ -142,6 +143,10 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
     /// <summary>Active profile, used by the canvas for device placement.</summary>
     public StudioProfile? Profile => _project.SelectedProfile;
 
+    internal ProfileStudioLighting? CaptureProfileLighting() => CurrentProfile is { } profile
+        ? ProfileStudioLighting.Capture(profile)
+        : null;
+
     public ObservableCollection<StudioDeviceOption> Devices { get; } = new();
 
     public IReadOnlyList<StudioEffectChoice> EffectChoices { get; private set; } = [];
@@ -202,6 +207,8 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
         set
         {
             if (ReferenceEquals(_selectedDevice, value)) return;
+            var reloadVisual = value?.HasSameIdentity(_selectedDevice) != true ||
+                value?.EditionId != _selectedDevice?.EditionId || value?.Name != _selectedDevice?.Name;
             _selectedDevice = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(CanApply));
@@ -209,7 +216,7 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
             OnPropertyChanged(nameof(PreviewColumns));
             OnPropertyChanged(nameof(NoPixelOutputVisibility));
             NotifyDocumentChanged();
-            if (value?.HasSameIdentity(_selectedDevice) != true) _ = LoadVisualAsync(value);
+            if (reloadVisual) _ = LoadVisualAsync(value);
         }
     }
 
@@ -453,6 +460,9 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
         OnPropertyChanged(nameof(CanRedo));
     }
 
+    private bool HasAvailableOutput(StudioOutputScope scope) => Devices.Any(device =>
+        device.IsOutputAvailable && !device.HasNoPixelOutput && ScopeIncludes(scope, device));
+
     private async Task ApplyOutputCoreAsync(StudioOutputScope? resumeScope)
     {
         if (_isBusy || (_lighting is null && _hidRouter is null && _argbRouter is null &&
@@ -465,14 +475,19 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
         var wasApplied = IsApplied;
         IsBusy = true;
         await _outputUpdateGate.WaitAsync();
-        _applyingOutput = true;
         try
         {
             var scope = (resumeScope ?? PendingScope).Clone();
             var blade = Devices.FirstOrDefault(device => device.IsOutputAvailable && ScopeIncludes(scope, device) &&
                 (device.IsBlade || (device.Descriptor is not null &&
                     DeviceProtocolFamilies.UsesBladeMatrix(device.Descriptor.ProtocolFamily))));
-            await EnsureInputAsync();
+            // A router can discover a target during Apply. In that case the final
+            // reconciliation starts capture once there is a real consumer.
+            if (HasAvailableOutput(scope))
+            {
+                _applyingOutput = true;
+                await EnsureInputAsync();
+            }
             if (_appliedBlade is not null && !_appliedBlade.HasSameIdentity(blade))
                 await TryReleaseBladeAsync();
             else if (_bladeRestoreId is not null) await TryReleaseBladeAsync();
@@ -510,7 +525,6 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
                 {
                     _source.AttachWorld(_outputWorld, bladeInstanceId);
                 }
-                _appliedBlade = blade;
                 _source.Update(BuildLayersFor(blade, output: true));
                 RestoreBladeHeldKeys(blade, rows, columns);
                 await _lighting.ApplyExternalAsync(
@@ -518,6 +532,7 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
                         device.Id, blade.EffectiveInstanceId)).ToArray(),
                     _source,
                     restorePersistentEffect: _restoreAfterExternal is null);
+                _appliedBlade = blade;
                 _source.TriggerPlayback(new StudioTriggerInput(0, 0), _inputClock.Elapsed.TotalSeconds);
             }
             if (_appliedBlade is { } retainedBlade)
@@ -551,25 +566,29 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
             }
 
             IsApplied = applied.Count > 0;
+            if (!IsApplied && startOutputPump) await StopOutputPumpAsync();
             _appliedNames.Clear();
-            foreach (var choice in GetOutputChoices().Where(choice => choice.IsSelected))
-                _appliedNames[choice.InstanceId] = choice.Name;
+            foreach (var target in scope.Targets) _appliedNames[target.InstanceId] = target.Name;
             NotifyOutputScope();
-            if (IsApplied)
+            // Only an explicit Apply commits the editor. An automatic replay can
+            // see zero devices or a draft selection while discovery is in flight.
+            if (resumeScope is null && _profileLighting is null)
             {
-                SaveAppliedProject();
+                if (IsApplied) SaveAppliedProject();
+                else ClearAppliedProject();
             }
-            else ClearAppliedProject();
             StatusText = applied.Count == 0
                 ? AppStrings.Text("LightingStudioStatusNoDevice")
                 : AppStrings.FormatText("LightingStudioStatusApplied", string.Join(", ", applied));
         }
         catch (Exception exception) when (IsExpected(exception))
         {
+            if (_appliedBlade is null) _source = null;
             IsApplied = wasApplied || _appliedBlade is not null ||
                 _hidRouter?.OwnedInstanceIds.Count > 0 || _argbRouter?.OwnedInstanceIds.Count > 0 ||
                 _headsetRouter?.OwnedInstanceIds.Count > 0 || _chromaRouter?.OwnedInstanceIds.Count > 0;
             StatusText = AppStrings.FormatText("LightingStudioStatusApplyFailed", exception.Message);
+            if (_profileEffect is not null) throw new InvalidOperationException(StatusText, exception);
         }
         finally
         {
@@ -598,13 +617,13 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
 
     public bool HasSavedProject => File.Exists(StudioPath());
 
-    public async Task LoadAsync()
+    public async Task<bool> LoadAsync()
     {
         var path = StudioPath();
         if (!File.Exists(path))
         {
             StatusText = AppStrings.Text("LightingStudioStatusNoSave");
-            return;
+            return false;
         }
 
         try
@@ -612,10 +631,12 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
             var json = await File.ReadAllTextAsync(path);
             ApplyProject(StudioProjectCodec.Deserialize(json));
             StatusText = AppStrings.FormatText("LightingStudioStatusLoaded", path);
+            return true;
         }
         catch (Exception exception) when (IsExpected(exception))
         {
             StatusText = AppStrings.FormatText("LightingStudioStatusLoadFailed", exception.Message);
+            return false;
         }
     }
 

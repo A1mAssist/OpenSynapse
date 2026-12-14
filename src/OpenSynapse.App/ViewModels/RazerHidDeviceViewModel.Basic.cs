@@ -58,7 +58,8 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                 _brightnessKnown = true;
                 Brightness = brightness;
             }
-            ErrorText = string.Empty;
+            ErrorText = state.Errors.Values.Any(RazerEndpointContentionException.IsLightingConflict)
+                ? AppStrings.Text("RazerHidLightingContention") : string.Empty;
             if (state.Errors.Count > 0 || state.UnsupportedCapabilities.Count > 0)
             {
                 // A failed optional read is a partial device, not a lost transport.

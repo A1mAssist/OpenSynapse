@@ -254,6 +254,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
 
     private static string MappingErrorText(Exception exception) => exception switch
     {
+        RazerEndpointContentionException => AppStrings.Text("RazerHidLightingContention"),
         RazerKeypadMappingUnavailableException { Reason: RazerKeypadMappingUnavailableReason.DriverMissing } =>
             AppStrings.Text("RazerKeypadDriverMissing"),
         RazerKeypadMappingUnavailableException { Reason: RazerKeypadMappingUnavailableReason.DriverInUse } =>

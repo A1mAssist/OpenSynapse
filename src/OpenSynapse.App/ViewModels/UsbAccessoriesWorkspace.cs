@@ -237,10 +237,14 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
             await session.RunAsync((vm, token) => vm.LoadAsync(token), cancellationToken) &&
             HeadsetAudioDevices.Contains(row))
         {
-            var probe = session.ViewModel;
-            row.SetProbeResult(
-                probe.ProbeState, probe.CapabilityText, probe.ErrorText, probe.BatteryPercent);
+            UpdateHeadsetRow(row, session.ViewModel);
         }
+    }
+
+    private void UpdateHeadsetRow(RazerHeadsetAudioDeviceRowViewModel row, RazerHeadsetAudioViewModel probe)
+    {
+        row.SetProbeResult(probe.ProbeState, probe.CapabilityText, probe.ErrorText, probe.BatteryPercent);
+        if (row.SetEdition(probe.EditionId)) _refreshDeviceUi?.Invoke();
     }
 
     private async Task RemoveHeadsetAsync(RazerHeadsetAudioConnection connection)
@@ -428,11 +432,7 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
         // A device refresh can clear the selection while LoadAsync runs.
         if (selectionVersion == _headsetSelectionVersion && ReferenceEquals(SelectedHeadsetAudio, selected))
         {
-            row.SetProbeResult(
-                selected.ProbeState,
-                selected.CapabilityText,
-                selected.ErrorText,
-                selected.BatteryPercent);
+            UpdateHeadsetRow(row, selected);
         }
     }
 
@@ -444,8 +444,7 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
         if (ReferenceEquals(SelectedHeadsetAudio, selected) &&
             _selectedHeadsetAudioDevice is { } row)
         {
-            row.SetProbeResult(
-                selected.ProbeState, selected.CapabilityText, selected.ErrorText, selected.BatteryPercent);
+            UpdateHeadsetRow(row, selected);
         }
     }
 

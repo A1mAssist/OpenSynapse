@@ -55,6 +55,8 @@ public sealed class StudioDeviceOption : INotifyPropertyChanged
 
     public ushort ProductId { get; }
 
+    public int EditionId { get; init; }
+
     public int Rows { get; }
 
     public int Columns { get; }

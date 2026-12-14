@@ -83,7 +83,10 @@ public sealed partial class RazerHeadsetAudioViewModel
     private async Task<RazerHeadsetAudioState> ReadValkyrieStateAsync(CancellationToken cancellationToken)
     {
         await using var service = OpenValkyrieService();
-        return await service.ReadStateAsync(cancellationToken);
+        var state = await service.ReadStateAsync(cancellationToken);
+        // A local dongle response alone must never mark an offline headset as ready.
+        if (!HasAnyValue(state)) return state;
+        return state with { Edition = EditionId ?? await service.TryReadEditionAsync(cancellationToken) };
     }
 
     private IRazerHeadsetLightingService OpenChromaService() =>

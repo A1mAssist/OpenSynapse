@@ -15,6 +15,8 @@ public sealed record StudioProductImage(
     string? Path = null,
     string? Error = null)
 {
+    public bool UsesBaseArtwork { get; init; }
+
     public static StudioProductImage ForName(string? name) =>
         new(StudioProductImageState.None, InitialFrom(name));
 

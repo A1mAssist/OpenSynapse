@@ -165,6 +165,7 @@ public sealed class StudioLedLayout
             }
         }
 
+        if (editionId != 0) return SelectConfig(root, 0);
         foreach (var property in root.EnumerateObject())
         {
             if (property.Name.StartsWith("ledConfig_", StringComparison.OrdinalIgnoreCase))

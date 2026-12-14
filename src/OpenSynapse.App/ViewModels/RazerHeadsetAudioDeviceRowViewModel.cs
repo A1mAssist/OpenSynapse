@@ -25,7 +25,17 @@ public sealed class RazerHeadsetAudioDeviceRowViewModel : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
     public RazerHeadsetAudioConnection Connection { get; }
     public DeviceCategory HardwareCategory => RazerHeadsetAudioService.GetCategory(Connection.ProductId);
-    public string Name => DeviceDisplayNames.ProductName(Connection.Name, HardwareCategory);
+    internal byte? EditionId { get; private set; }
+    public string Name => DeviceDisplayNames.ProductName(
+        RazerProductEditions.DisplayName(Connection.ProductId, EditionId, Connection.Name), HardwareCategory);
+
+    internal bool SetEdition(byte? edition)
+    {
+        if (edition is null || edition == EditionId) return false;
+        EditionId = edition;
+        PropertyChanged?.Invoke(this, new(nameof(Name)));
+        return true;
+    }
     public string Category => AppStrings.Text(HardwareCategory switch
     {
         DeviceCategory.Speaker => "RazerSpeakerCategory",

@@ -75,7 +75,8 @@ internal sealed class RazerHidRequestExecutor
                     : $"{request.BuilderName} did not answer (command 0x{request.Report[7]:X2}:0x{request.Report[8]:X2}): {exception.Message}",
                 exception.IsRetryableBusy);
         }
-        catch (Exception exception) when (exception is Win32Exception or IOException or COMException or InvalidOperationException)
+        catch (Exception exception) when (exception is Win32Exception or IOException or COMException or
+            (InvalidOperationException and not RazerEndpointContentionException))
         {
             _endpointCache.TryRemove(connection.InstanceId, out _);
             throw;

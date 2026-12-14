@@ -98,6 +98,11 @@ public static class StudioBladeDevices
 
         if (dialect == BladeLightingDialect.LedMatrixBlade)
         {
+            // Stealth 13 shares one logical color across the populated columns of row 0.
+            // The packaged LED table identifies those columns for each layout.
+            if (manifest.MatrixRows == 1 && manifest.MatrixColumns == 16)
+                return new(StudioBladeFrameMode.Sparse, 1, 1);
+
             // Older Blade canvases are 6 x 15 or 7 x 15 with a 6 x 16 device
             // frame. The runtime manifest only carries the device geometry.
             var (logicalRows, logicalColumns) = descriptor.ProductId switch

@@ -105,14 +105,13 @@ public sealed partial class MainWindow
         if (args.PropertyName == nameof(MainViewModel.ConnectedDevices))
         {
             _dispatcherQueue.TryEnqueue(RefreshDeviceNavigation);
+            // Includes the final accessory snapshot and readiness changes on
+            // existing rows, even when no HID collection event was raised.
+            RequestStudioDeviceRefresh();
         }
         if (args.PropertyName == nameof(BladeWorkspace.BladeProductId))
         {
             UpdatePerformanceSamplingState();
-        }
-        if (args.PropertyName == nameof(RefreshWorkspace.LastRefreshText))
-        {
-            RequestStudioDeviceRefresh();
         }
         _devicesPage?.ProfileShortcutsChanged(args.PropertyName);
         if (args.PropertyName == nameof(RazerHidWorkspace.CanScanHidCommands))
@@ -159,22 +158,32 @@ public sealed partial class MainWindow
     {
         Interlocked.Exchange(ref _studioRefreshQueued, 0);
         if (_lifetime.IsCancellationRequested) return;
-        if (_lightingStudioPage is not { Visibility: Visibility.Visible } || !IsMainWindowVisible)
+        var visible = _lightingStudioPage is { Visibility: Visibility.Visible } && IsMainWindowVisible;
+        var studio = _lightingStudioPage?.ViewModel;
+        if (!visible && studio?.HasProfileEffect != true && studio?.HasManualOutput != true)
         {
-            // A hidden page only records the change; navigation refreshes once on entry.
+            // An idle editor can wait for navigation. Playback also runs in the tray.
             _studioDevicesDirty = true;
             return;
         }
 
-        var signature = StudioDeviceSignature();
-        if (!_studioDevicesDirty &&
-            StringComparer.Ordinal.Equals(signature, _studioDeviceSignature)) return;
-        _studioDeviceSignature = signature;
-        _studioDevicesDirty = false;
-        _ = LightingStudioPage.RefreshDevicesFromHostAsync();
+        if (!UpdateStudioDeviceSignature()) return;
+        if (studio?.HasProfileEffect == true) _viewModel.Refresh.RequestStudioRebind();
+        else if (studio?.HasManualOutput == true) _ = RebindManualStudioLightingAsync(studio);
+        else _ = LightingStudioPage.RefreshDevicesFromHostAsync();
     }
 
-    /// <summary>The Studio list is built from these three live sources.</summary>
+    private bool UpdateStudioDeviceSignature()
+    {
+        var signature = StudioDeviceSignature();
+        if (!_studioDevicesDirty &&
+            StringComparer.Ordinal.Equals(signature, _studioDeviceSignature)) return false;
+        _studioDeviceSignature = signature;
+        _studioDevicesDirty = false;
+        return true;
+    }
+
+    /// <summary>Include readiness as well as identity for endpoints that finish probing later.</summary>
     private string StudioDeviceSignature() =>
         string.Join(
             "|",
@@ -182,13 +191,13 @@ public sealed partial class MainWindow
                 .Where(device => device.Access == DeviceAccessState.Available)
                 .OrderBy(device => device.ProductId)
                 .ThenBy(device => device.Id, StringComparer.OrdinalIgnoreCase)
-                .Select(device => $"{device.ProductId:X4}:{device.Id}:{device.Access}")) +
+                .Select(device => $"{device.ProductId:X4}:{device.Id}:{device.Capability}:{device.UsagePage}:{device.Usage}:{device.FeatureReportByteLength}")) +
         "#" + string.Join(
             "|",
             _viewModel.RazerHid.Devices
                 .OrderBy(row => row.Connection.InstanceId, StringComparer.OrdinalIgnoreCase)
                 .Select(row =>
-                    $"{row.Connection.InstanceId}:{row.Connection.Definition.ProductId}:" +
+                    $"{row.Connection.InstanceId}:{row.Connection.Definition.ProductId}:{row.Connection.EditionId}:" +
                     $"{row.Connection.Definition.MatrixDimensions?.Rows}x" +
                     $"{row.Connection.Definition.MatrixDimensions?.Columns}:{row.Connection.IsReady}")) +
         "#" + (_viewModel.RazerHid.ArgbConnection?.InstanceId ?? string.Empty) +
@@ -196,7 +205,10 @@ public sealed partial class MainWindow
             "|",
             _viewModel.Accessories.ChromaDevices
                 .OrderBy(row => row.Connection.DevicePath, StringComparer.OrdinalIgnoreCase)
-                .Select(row => $"{row.Connection.DevicePath}:{row.Connection.ProductId}"));
+                .Select(row => $"{row.Connection.DevicePath}:{row.Connection.ProductId}")) +
+        "#" + string.Join("|", _viewModel.Accessories.KeyboardDevices.Select(row => row.Connection.DevicePath)) +
+        "#" + _viewModel.Accessories.SelectedHeadsetAudioConnection?.DevicePath +
+        ":" + _viewModel.Accessories.SelectedHeadsetAudioConnection?.HasControlInterface;
 
 #if DEBUG
     /// <summary>Lets background UI QA open a page without synthesizing pointer input.</summary>
@@ -250,9 +262,10 @@ public sealed partial class MainWindow
         if (page == "studio")
         {
             LightingStudioPage.OnNavigatedTo();
-            // Entry already refreshes both HID and ARGB; start clean.
-            _studioDevicesDirty = false;
-            _studioDeviceSignature = StudioDeviceSignature();
+            // Do not consume a queued device change before the live output sees it.
+            if (LightingStudioPage.ViewModel is { HasManualOutput: true } or { HasProfileEffect: true })
+                RequestStudioDeviceRefresh();
+            else UpdateStudioDeviceSignature();
         }
         else
         {

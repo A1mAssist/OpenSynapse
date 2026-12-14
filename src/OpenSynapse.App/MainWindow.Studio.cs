@@ -1,8 +1,10 @@
 using Microsoft.UI.Xaml;
+using OpenSynapse.App.Runtime;
 using OpenSynapse.App.ViewModels;
 using OpenSynapse.App.Views;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Lighting;
+using OpenSynapse.Core.Profiles;
 using OpenSynapse.Core.Storage;
 using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Lighting;
@@ -24,7 +26,7 @@ public sealed partial class MainWindow
     /// </summary>
     internal async Task RestoreAppliedStudioLightingAsync()
     {
-        if (!LightingStudioViewModel.HasAppliedProject)
+        if (LightingHardwareControlPolicy.IsDisabled || !LightingStudioViewModel.HasAppliedProject)
         {
             return;
         }
@@ -33,19 +35,56 @@ public sealed partial class MainWindow
         try
         {
             var page = EnsureRestoreStudioPage();
+            if (UpdateStudioDeviceSignature() && !created) page.ViewModel?.RefreshDevices();
             if (await page.RestoreAppliedEffectAsync())
             {
+                if (page.ViewModel is { IsManualReplayPending: true } studio)
+                {
+                    _diagnosticLog.TryWrite("lighting-studio", $"Startup playback pending: {studio.StatusText}");
+                    await RetryStartupStudioLightingAsync(studio);
+                }
                 return;
             }
         }
-        catch (Exception)
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { return; }
+        catch (Exception error)
         {
-            // A bad snapshot must not stop startup; the user can still apply manually.
+            _diagnosticLog.TryWrite("lighting-studio", $"Startup playback failed: {error.Message}");
         }
 
         if (created && !IsPageCurrent("studio"))
         {
             ReleasePage("studio");
+        }
+    }
+
+    // A ready endpoint may reject its first request without changing its identity.
+    // Retry the pending selection on the discovery schedule without restarting live output.
+    private async Task RetryStartupStudioLightingAsync(LightingStudioViewModel studio)
+    {
+        var recovery = new StartupDeviceRecovery(DateTimeOffset.UtcNow);
+        while (studio.IsManualReplayPending && recovery.GetDelay(DateTimeOffset.UtcNow) is { } delay)
+        {
+            await Task.Delay(delay, _lifetime.Token);
+            if (!recovery.TryRetry(DateTimeOffset.UtcNow, studio.IsManualReplayPending)) continue;
+            await RebindManualStudioLightingAsync(studio, retryOnly: true);
+            recovery.CompleteAttempt(DateTimeOffset.UtcNow, studio.IsManualReplayPending);
+        }
+    }
+
+    private async Task RebindManualStudioLightingAsync(LightingStudioViewModel studio, bool retryOnly = false)
+    {
+        if (LightingHardwareControlPolicy.IsDisabled || _lifetime.IsCancellationRequested) return;
+        try
+        {
+            var pending = studio.IsManualReplayPending;
+            await studio.RebindManualOutputAsync(retryOnly);
+            if (pending && studio.IsApplied) _diagnosticLog.TryWrite("lighting-studio", "Playback resumed after device recovery.");
+        }
+        catch (Exception error) when (RuntimeErrors.IsExpected(error))
+        {
+            _studioDevicesDirty = true;
+            _diagnosticLog.TryWrite("lighting-studio", $"Device refresh failed: {error.Message}");
         }
     }
 
@@ -65,15 +104,60 @@ public sealed partial class MainWindow
         return page;
     }
 
+    private async Task<string?> SetStudioLightingTargetAsync(StudioLightingTarget? target, bool defer)
+    {
+        string? error = null;
+        await _viewModel.RunLightingOnDispatcherAsync(async () =>
+        {
+            // A disabled profile must intercept the later startup replay as well.
+            if (_lightingStudioPage is null && target?.PlaysEffect != true &&
+                !LightingStudioViewModel.HasAppliedProject) return;
+            var page = EnsureRestoreStudioPage();
+            if (page.ViewModel is not { } studio) return;
+
+            // A rule without a Studio snapshot explicitly yields to the selected
+            // device profile. A manual profile with no snapshot returns to the
+            // Studio project the user had applied before the rule.
+            var lighting = target is { IsRule: true, Lighting: null }
+                ? new ProfileStudioLighting(false)
+                : target?.Lighting;
+            if (defer && (lighting?.Enabled == true || lighting is null && studio.HasSuspendedOutput))
+            {
+                UpdateStudioDeviceSignature();
+                studio.RefreshDevices();
+            }
+            error = await studio.SetProfileLightingAsync(lighting, defer);
+        });
+        return error;
+    }
+
+    private async Task<ProfileStudioLighting?> CaptureProfileStudioLightingAsync(CancellationToken token)
+    {
+        ProfileStudioLighting? captured = null;
+        await _viewModel.RunLightingOnDispatcherAsync(async () =>
+        {
+            token.ThrowIfCancellationRequested();
+            var page = EnsureRestoreStudioPage();
+            captured = await page.CaptureProfileStudioLightingAsync(token);
+        });
+        return captured;
+    }
+
     private Task SuspendStudioLightingForDisplayAsync() =>
         _lightingStudioPage?.ViewModel?.SuspendForExternalAsync() ?? Task.CompletedTask;
 
-    private async Task ResumeStudioLightingForDisplayAsync()
+    private async Task ResumeStudioLightingAfterExternalAsync()
     {
-        if (_viewModel.ChromaLightingActive?.Invoke() != true &&
-            _lightingStudioPage?.ViewModel is { } viewModel)
+        if (_lightingStudioPage?.ViewModel is not { } studio) return;
+        try
         {
-            await viewModel.ResumeAfterExternalAsync();
+            if (studio.HasSuspendedOutput && UpdateStudioDeviceSignature()) studio.RefreshDevices();
+            await studio.ResumeAfterExternalAsync();
+        }
+        catch (Exception error) when (studio.HasProfileEffect && RuntimeErrors.IsExpected(error))
+        {
+            _diagnosticLog.TryWrite("lighting-rules", $"profile effect resume failed: {error.Message}");
+            _viewModel.Refresh.RequestStudioRebind();
         }
     }
 
@@ -108,7 +192,7 @@ public sealed partial class MainWindow
             if (connection.Definition.MatrixDimensions is { } dimensions && writesFrames)
             {
                 options.Add(new StudioDeviceOption(
-                    connection.Definition.DisplayName,
+                    row.Name,
                     null,
                     connection.InstanceId,
                     connection.Definition.ProductId,
@@ -116,6 +200,7 @@ public sealed partial class MainWindow
                     dimensions.Columns,
                     Category: CategoryName(connection.Definition.Category))
                 {
+                    EditionId = RazerProductEditions.ArtworkEdition(connection.Definition.ProductId, connection.EditionId),
                     HasNoPixelOutput = connection.IsReady && !writesFrames,
                     IsOutputAvailable = connection.IsReady,
                 });
@@ -127,7 +212,7 @@ public sealed partial class MainWindow
                 // Without frame writes, every LED in the zone shows one color; the
                 // canvas gets one representative cell instead of a per-key promise.
                 options.Add(new StudioDeviceOption(
-                    connection.Definition.DisplayName,
+                    row.Name,
                     null,
                     connection.InstanceId,
                     connection.Definition.ProductId,
@@ -136,6 +221,7 @@ public sealed partial class MainWindow
                     IsSingleZone: true,
                     Category: CategoryName(connection.Definition.Category))
                 {
+                    EditionId = RazerProductEditions.ArtworkEdition(connection.Definition.ProductId, connection.EditionId),
                     IsOutputAvailable = connection.IsReady,
                 });
             }
@@ -205,7 +291,9 @@ public sealed partial class MainWindow
     {
         try
         {
+            var previous = _viewModel.RazerHid.ArgbConnection?.InstanceId;
             await _viewModel.RazerHid.RefreshArgbDiscoveredAsync(_lifetime.Token);
+            if (previous != _viewModel.RazerHid.ArgbConnection?.InstanceId) RequestStudioDeviceRefresh();
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
         {

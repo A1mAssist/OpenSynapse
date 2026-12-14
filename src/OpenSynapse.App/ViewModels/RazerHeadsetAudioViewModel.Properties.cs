@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using Microsoft.UI.Xaml;
+using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Audio;
 using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Protocols;
@@ -185,7 +186,8 @@ public sealed partial class RazerHeadsetAudioViewModel
             ? Microsoft.UI.Xaml.Visibility.Visible
             : Microsoft.UI.Xaml.Visibility.Collapsed;
 
-    public string Name => DeviceDisplayNames.ProductName(_connection.Name,
+    public string Name => DeviceDisplayNames.ProductName(
+        RazerProductEditions.DisplayName(_connection.ProductId, EditionId, _connection.Name),
         RazerHeadsetAudioService.GetCategory(_connection.ProductId));
     public string CategoryText => AppStrings.Text(
         RazerHeadsetAudioService.GetCategory(_connection.ProductId) switch

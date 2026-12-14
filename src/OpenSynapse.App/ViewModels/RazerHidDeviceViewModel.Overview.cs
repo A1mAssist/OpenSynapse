@@ -1,4 +1,5 @@
 using OpenSynapse.Windows.Devices;
+using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.App.ViewModels;
 
@@ -31,9 +32,9 @@ public sealed partial class RazerHidDeviceViewModel
                 var failed = errors is not null &&
                     errors.TryGetValue(capability.ToString(), out reason);
                 var available = !unsupportedCapability && !failed;
-                var detail = failed
-                    ? reason ?? AppStrings.Text("DiagnosticProtocolUnavailable")
-                    : AppStrings.Text("DiagnosticProtocolUnavailable");
+                var detail = RazerEndpointContentionException.IsLightingConflict(reason)
+                    ? AppStrings.Text("RazerHidLightingContention")
+                    : reason ?? AppStrings.Text("DiagnosticProtocolUnavailable");
 
                 return new DeviceProtocolDetailViewModel(
                     $"RazerHidCapability{capability}",

@@ -36,7 +36,10 @@ public sealed record StudioDeviceVisual(
     IReadOnlyList<StudioVisualPath> Paths,
     IReadOnlyList<StudioVisualLed> Leds,
     bool UsesSvg,
-    StudioLedLayout? Layout = null);
+    StudioLedLayout? Layout = null)
+{
+    public int EditionId { get; init; }
+}
 
 /// <summary>
 /// Turns a Chroma manifest into canvas render data. SVG geometry is flattened
@@ -58,7 +61,7 @@ public static class StudioDeviceVisualBuilder
     {
         ArgumentNullException.ThrowIfNull(manifest);
 
-        var leds = TryParseLeds(manifest.LedConfigJson);
+        var leds = TryParseLeds(manifest.LedConfigJson, manifest.EditionId);
         var svg = StudioSvgParts.Select(manifest, svgFileResolver);
         if (svg is not null && svg.Paths.Any(path => path.Role == StudioSvgRole.Led))
         {
@@ -71,10 +74,10 @@ public static class StudioDeviceVisualBuilder
                 svg.Paths.Select(ToVisualPath).ToArray(),
                 BuildLedTable(leds, svg.Paths, svg.Width, svg.Height),
                 UsesSvg: true,
-                Layout: leds);
+                Layout: leds) { EditionId = manifest.EditionId };
         }
 
-        return BuildFallback(manifest, instanceId, name, leds);
+        return BuildFallback(manifest, instanceId, name, leds) with { EditionId = manifest.EditionId };
     }
 
     private static StudioVisualPath ToVisualPath(StudioSvgPath path) =>
@@ -218,13 +221,13 @@ public static class StudioDeviceVisualBuilder
     private static string CellPath(double x, double y) =>
         FormattableString.Invariant($"M {x},{y} H {x + CellSize} V {y + CellSize} H {x} Z");
 
-    private static StudioLedLayout? TryParseLeds(string? ledConfigJson)
+    private static StudioLedLayout? TryParseLeds(string? ledConfigJson, int editionId)
     {
         if (string.IsNullOrWhiteSpace(ledConfigJson)) return null;
 
         try
         {
-            return StudioLedLayout.Parse(ledConfigJson);
+            return StudioLedLayout.Parse(ledConfigJson, editionId);
         }
         catch (Exception ex) when (ex is ArgumentException or JsonException or InvalidOperationException or FormatException)
         {

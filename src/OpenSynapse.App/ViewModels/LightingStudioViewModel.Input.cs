@@ -54,19 +54,6 @@ public sealed partial class LightingStudioViewModel
         _source?.RestoreHeldKeys(PreviewKeysFor(blade, rows, columns).Snapshot().Presses
             .Where(press => press.Held).Select(press => (press.Row, press.Column)));
 
-    private StudioInputSources RequiredInputSources()
-    {
-        var sources = StudioInputSources.None;
-        if (CurrentProfile is not { } profile) return sources;
-        foreach (var layer in profile.EnumerateLayers().Where(layer => !layer.IsGroup))
-        {
-            sources |= StudioInputSampler.RequiredSources(layer.Params);
-            foreach (var region in layer.Regions)
-                sources |= StudioInputSampler.RequiredSources(region.Params);
-        }
-        return sources;
-    }
-
     internal int HandleMappingInput(BladeMappingInputEvent input, TimeSpan previewElapsed)
     {
         if (input.Kind != BladeMappingInputKind.Keyboard) return 0;

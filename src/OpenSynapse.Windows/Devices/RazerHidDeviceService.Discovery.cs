@@ -11,7 +11,12 @@ public sealed partial class RazerHidDeviceService
     /// Forgives cached probe failures after a device change or resume, so a replugged
     /// endpoint is retried immediately instead of waiting out the negative cache.
     /// </summary>
-    public void InvalidateUnresolvedEndpointCache() => _unresolvedEndpointCache.Clear();
+    public void InvalidateUnresolvedEndpointCache()
+    {
+        _unresolvedEndpointCache.Clear();
+        foreach (var entry in _editions)
+            if (entry.Value.Edition is null) _editions.TryRemove(entry);
+    }
 
     public async Task<IReadOnlyList<RazerHidDeviceConnection>> DiscoverAsync(
         CancellationToken cancellationToken = default)
@@ -219,10 +224,11 @@ public sealed partial class RazerHidDeviceService
                     extraCapabilities.Add(RazerHidBackendCapability.DynamicSensitivityRead);
                     extraCapabilities.Add(RazerHidBackendCapability.DynamicSensitivityWrite);
                 }
-                results.Add(CreateConnection(resolvedDefinition, resolvedPath, group.Key.PhysicalDeviceKey,
+                var connection = CreateConnection(resolvedDefinition, resolvedPath, group.Key.PhysicalDeviceKey,
                     RazerHidEndpointState.Resolved, null,
                     extraCapabilities.Count > 0 ? extraCapabilities.ToFrozenSet() : null,
-                    unsupportedOptional));
+                    unsupportedOptional);
+                results.Add(connection);
 
                 await AddLinkedConnectionsAsync(results, resolvedDefinition, resolvedPath, ordered,
                     group.Key.PhysicalDeviceKey, cancellationToken).ConfigureAwait(false);
@@ -230,6 +236,7 @@ public sealed partial class RazerHidDeviceService
         }
         ForgetLinkedChildrenNotPresent(presentParentKeys);
         RemoveDuplicateLinkedConnections(results);
+        await ResolveEditionsAsync(results, cancellationToken).ConfigureAwait(false);
         return results;
     }
 

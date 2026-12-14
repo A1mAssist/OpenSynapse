@@ -65,11 +65,12 @@ public sealed partial class MainWindow
         _viewModel.Home.QuickActionRequested += OnHomeQuickActionAsync;
         _viewModel.DeviceRules.EnabledChanged += enabled => _viewModel.SetApplicationSwitchingEnabled(enabled);
         _viewModel.SuspendStudioLightingForDisplay = SuspendStudioLightingForDisplayAsync;
-        _viewModel.ResumeStudioLightingForDisplay = ResumeStudioLightingForDisplayAsync;
+        _viewModel.ResumeStudioLightingForDisplay = ResumeStudioLightingAfterExternalAsync;
+        _viewModel.Refresh.SetStudioLightingTarget = SetStudioLightingTargetAsync;
+        _viewModel.Profiles.CaptureStudioLightingAsync = CaptureProfileStudioLightingAsync;
         _viewModel.SuspendStudioForChroma = () =>
             _lightingStudioPage?.ViewModel?.SuspendForExternalAsync() ?? Task.CompletedTask;
-        _viewModel.ResumeStudioAfterChroma = () =>
-            _lightingStudioPage?.ViewModel?.ResumeAfterExternalAsync() ?? Task.CompletedTask;
+        _viewModel.ResumeStudioAfterChroma = ResumeStudioLightingAfterExternalAsync;
         _viewModel.CancelStudioResumeAfterChroma = () =>
             _lightingStudioPage?.ViewModel?.DiscardSuspendedOutput();
     }
@@ -119,6 +120,8 @@ public sealed partial class MainWindow
         {
             studio.BeforeApply = () => _viewModel.CancelRuleLightingTakeoverAsync();
             studio.IsRuleLightingActive = () => _viewModel.RuleLightingActive;
+            studio.IsExternalLightingActive = () => !_viewModel.Refresh.IsDisplayAvailable ||
+                (!_viewModel.RuleLightingActive && _viewModel.ChromaLightingActive?.Invoke() == true);
         }
         _studioDevicesDirty = true;
         return AddPage(page);

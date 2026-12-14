@@ -210,6 +210,21 @@ public sealed class ConnectedDeviceRowViewModel : INotifyPropertyChanged
     public string IconGlyph { get; }
     /// <summary>Chroma product art reuses the Studio image cache, so no extra download.</summary>
     public ushort ProductId => ParseProductId(Identity);
+    internal (ushort ProductId, int EditionId) ImageKey
+    {
+        get
+        {
+            var pid = Source is RazerBleDeviceRowViewModel ble ? ble.Device.ProductId : ProductId;
+            int? edition = Source switch
+            {
+                RazerHidDeviceRowViewModel hid => hid.Connection.EditionId,
+                RazerHeadsetAudioDeviceRowViewModel headset => headset.EditionId,
+                RazerBleDeviceRowViewModel mouse => mouse.EditionId,
+                _ => null,
+            };
+            return (RazerProductEditions.ProductId(pid), RazerProductEditions.ArtworkEdition(pid, edition));
+        }
+    }
     public ImageSource? ProductImage { get; private set; }
     public Visibility IconVisibility => ProductImage is null ? Visibility.Visible : Visibility.Collapsed;
 

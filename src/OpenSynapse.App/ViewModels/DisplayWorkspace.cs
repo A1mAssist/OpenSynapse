@@ -243,6 +243,9 @@ public sealed partial class DisplayWorkspace : INotifyPropertyChanged
                         0,
                         DeviceProtocolFamilies.Blade);
                 var requested = ProfileResolver.Resolve(_getProfile(), blade, powerState).Blade.RefreshRateHertz;
+                _diagnosticLog.TryWrite(
+                    "display",
+                    $"refresh profile: power={powerState}, requested={requested?.ToString() ?? "unchanged"} Hz, current={snapshot.RefreshRateHertz} Hz");
                 if (ResolveDisplayRate(snapshot, requested) is int hertz &&
                     hertz != snapshot.RefreshRateHertz)
                 {
@@ -253,6 +256,9 @@ public sealed partial class DisplayWorkspace : INotifyPropertyChanged
                         // readout clear the warning instead of pinning it to the overview.
                         ApplyInternalDisplaySnapshot(snapshot);
                         _displayErrorTransient = true;
+                        _diagnosticLog.TryWrite(
+                            "display",
+                            $"refresh profile unsupported: power={powerState}, requested={hertz} Hz, current={snapshot.RefreshRateHertz} Hz");
                         _setDisplayError(AppStrings.FormatText(
                             "DisplayRefreshRateError",
                             AppStrings.FormatText(
@@ -266,6 +272,9 @@ public sealed partial class DisplayWorkspace : INotifyPropertyChanged
                     snapshot = await Task.Run(
                         () => _internalDisplayController.SetRefreshRate(hertz), cancellationToken);
                 }
+                _diagnosticLog.TryWrite(
+                    "display",
+                    $"refresh profile result: power={powerState}, requested={requested?.ToString() ?? "unchanged"} Hz, actual={snapshot.RefreshRateHertz} Hz");
                 _ecoDisplayPolicy.ConfirmApplied(snapshot.RefreshRateHertz, requested);
             }
 

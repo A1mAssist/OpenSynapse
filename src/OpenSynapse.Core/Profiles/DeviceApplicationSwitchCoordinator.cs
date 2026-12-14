@@ -112,7 +112,13 @@ public sealed class DeviceApplicationSwitchCoordinator
             if (target is not null &&
                 StringComparer.OrdinalIgnoreCase.Equals(state.AppliedProfileName, target))
             {
-                if (state.ActiveRuleId is not null && ruleId is null)
+                if (ruleId is not null)
+                {
+                    // Two foreground applications can share a profile while only one owns lighting.
+                    state.ActiveRuleId = ruleId;
+                    state.Status = DeviceApplicationSwitchStatus.Applied;
+                }
+                else if (state.ActiveRuleId is not null)
                 {
                     state.ActiveRuleId = null;
                     state.FallbackProfileName = null;

@@ -28,6 +28,7 @@ public sealed partial class RazerBleDeviceService : IDisposable
     private readonly bool _requiresMappingMode;
     private readonly ushort _productId;
     private byte? _regionId;
+    private bool _editionUnsupported;
 
     public RazerBleDeviceService(
         RazerBleSession session,
@@ -43,6 +44,7 @@ public sealed partial class RazerBleDeviceService : IDisposable
     }
 
     public string Name { get; }
+    internal int? EditionId { get; private set; }
     public bool IsKeyboard => RazerProductAliases.IsBleAlias(_productId);
 
     /// <summary>Onboard profile the mapping table is read from and written to.</summary>
@@ -55,7 +57,8 @@ public sealed partial class RazerBleDeviceService : IDisposable
     public static async Task<RazerBleDeviceService> OpenAsync(
         RazerBleDevice device,
         Action<string>? diagnostic = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? discoveredEditionId = null)
     {
         ArgumentNullException.ThrowIfNull(device);
         if (Guid.TryParse(device.ContainerId, out var container) && container != Guid.Empty)
@@ -63,7 +66,10 @@ public sealed partial class RazerBleDeviceService : IDisposable
         using var maintenance = RazerPeripheralFirmwareMaintenance.EnterOperation(device.ProductId, device.Id);
         var transport = await WindowsRazerBleTransport.ConnectAsync(device.Id, cancellationToken).ConfigureAwait(false);
         return new RazerBleDeviceService(new RazerBleSession(transport, diagnostic: diagnostic,
-            productId: device.ProductId, instanceId: device.Id), device.Name, diagnostic, device.ProductId);
+            productId: device.ProductId, instanceId: device.Id), device.Name, diagnostic, device.ProductId)
+        {
+            EditionId = discoveredEditionId,
+        };
     }
 
     public async Task<RazerBleDeviceState> ReadStateAsync(CancellationToken cancellationToken = default)
@@ -106,7 +112,26 @@ public sealed partial class RazerBleDeviceService : IDisposable
             () => ReadDpiAsync(cancellationToken),
             errors, cancellationToken).ConfigureAwait(false);
 
+        if (firmware is not null || serial is not null || battery is not null)
+            await TryReadEditionAsync(cancellationToken).ConfigureAwait(false);
         return new RazerBleDeviceState(firmware, serial, battery, charging, polling, dpi, errors);
+    }
+
+    internal async Task<int?> TryReadEditionAsync(CancellationToken cancellationToken)
+    {
+        if (EditionId.HasValue || _editionUnsupported || !RazerProductEditions.HasEditions(_productId)) return EditionId;
+        try
+        {
+            var response = await _session.SendAsync(RazerBleProtocol30.CreateGetEdition,
+                "get edition", cancellationToken).ConfigureAwait(false);
+            if (response.IsUnsupported) _editionUnsupported = true;
+            else EditionId = RazerBleProtocol30.ReadEdition(response);
+        }
+        catch (Exception ex) when (ex is IOException or TimeoutException or InvalidOperationException or NotSupportedException)
+        {
+            _diagnostic?.Invoke($"ble optional edition unavailable: {ex.Message}");
+        }
+        return EditionId;
     }
 
     public async Task<RazerBleLightingState> ReadLightingAsync(CancellationToken cancellationToken = default)

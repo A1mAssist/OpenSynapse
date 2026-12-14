@@ -50,10 +50,6 @@
         <TextBlock local:Localized.Uid="PeripheralFirmwareRequirements" FontWeight="SemiBold" />
         <TextBlock Text="{Binding RequirementsText}" TextWrapping="Wrap" IsTextSelectionEnabled="True" AutomationProperties.AutomationId="FirmwareRequirements" />
       </StackPanel>
-      <StackPanel Spacing="6" Visibility="{Binding HasSteps, Converter={StaticResource BooleanVisibility}}">
-        <TextBlock local:Localized.Uid="PeripheralFirmwareSteps" FontWeight="SemiBold" />
-        <TextBlock Text="{Binding StepsText}" TextWrapping="Wrap" IsTextSelectionEnabled="True" AutomationProperties.AutomationId="FirmwareSteps" />
-      </StackPanel>
       <TextBlock Text="{Binding PackageText}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
       <ProgressBar Value="{Binding DownloadPercent}" Minimum="0" Maximum="100"
                    Visibility="{Binding IsDownloading, Converter={StaticResource BooleanVisibility}}" AutomationProperties.AutomationId="FirmwareDownloadProgress" />

@@ -35,23 +35,22 @@ public sealed partial class MainViewModel
         if (!await SyncLaylaAsync(devices, cancellationToken) || Volatile.Read(ref _disposed) != 0) return;
 
         if (BleDevices.Count == devices.Count &&
-            BleDevices.Zip(devices).All(pair =>
-                StringComparer.OrdinalIgnoreCase.Equals(pair.First.Device.Id, pair.Second.Id)))
+            BleDevices.Zip(devices).All(pair => pair.First.Device == pair.Second))
         {
             return;
         }
 
-        var selectedId = _selectedBleDevice?.Device.Id;
+        var selectedDevice = _selectedBleDevice?.Device;
+        var existing = BleDevices.ToArray();
         BleDevices.Clear();
         foreach (var device in devices)
         {
-            var row = new RazerBleDeviceRowViewModel(device);
+            var row = existing.FirstOrDefault(item => item.Device == device) ?? new RazerBleDeviceRowViewModel(device);
             if (_laylaDevices.TryGetValue(device.Id, out var pod)) row.SetBatteryPercent(pod.BatteryPercent);
             BleDevices.Add(row);
         }
 
-        _selectedBleDevice = BleDevices.FirstOrDefault(row =>
-            StringComparer.OrdinalIgnoreCase.Equals(row.Device.Id, selectedId));
+        _selectedBleDevice = BleDevices.FirstOrDefault(row => row.Device == selectedDevice);
         if (_selectedBleDevice is null && SelectedBle is { } stale)
         {
             _bleSelectionVersion++;
@@ -89,7 +88,7 @@ public sealed partial class MainViewModel
             await selected.LoadAsync(cancellationToken);
             if (Volatile.Read(ref _disposed) == 0 && version == _bleSelectionVersion && !selected.IsDisposed &&
                 ReferenceEquals(SelectedBle, selected) && BleDevices.Contains(row))
-                row.SetBatteryPercent(selected.BatteryPercent);
+                UpdateBleRow(row, selected);
             return;
         }
 
@@ -112,11 +111,25 @@ public sealed partial class MainViewModel
             Macros.TryClearMacroTriggerAsync,
             () => SystemMacroCatalog.Bindings(GetActiveProfile().SystemMacros));
         viewModel.ProfileOperationGate = _deviceOperationGate;
+        viewModel.DiscoveredEditionId = row.EditionId;
         SelectedBle = viewModel;
         await viewModel.LoadAsync(cancellationToken);
         if (Volatile.Read(ref _disposed) == 0 && version == _bleSelectionVersion && !viewModel.IsDisposed &&
             ReferenceEquals(SelectedBle, viewModel) && BleDevices.Contains(row))
-            row.SetBatteryPercent(viewModel.BatteryPercent);
+            UpdateBleRow(row, viewModel);
+    }
+
+    private void UpdateBleRow(RazerBleDeviceRowViewModel row, RazerBleDeviceViewModel viewModel)
+    {
+        row.SetBatteryPercent(viewModel.BatteryPercent);
+        UpdateBleEdition(row, viewModel.EditionId);
+    }
+
+    private void UpdateBleEdition(RazerBleDeviceRowViewModel row, int? edition)
+    {
+        if (!BleDevices.Contains(row) || !row.SetEdition(edition)) return;
+        RefreshDeviceSelectorItems();
+        RefreshDeviceOverviewVisibility();
     }
 
     public Task ApplyBlePollingRateAsync(CancellationToken cancellationToken = default) =>

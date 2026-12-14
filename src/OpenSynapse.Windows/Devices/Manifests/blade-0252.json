@@ -210,7 +210,7 @@
       }
     }
   },
-  "matrixRows": 6,
+  "matrixRows": 1,
   "matrixColumns": 16,
   "lightingDialect": "LedMatrixBlade"
 }

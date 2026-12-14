@@ -121,6 +121,14 @@ public sealed partial class MainViewModel
                 {
                     using var service = await RazerBleDeviceService.OpenAsync(row.Device, null, timeout.Token);
                     percent = await service.TryReadBatteryPercentAsync(timeout.Token);
+                    if (percent.HasValue && row.BatteryPercent is null && row.EditionId is null)
+                    {
+                        // Keep a successful battery reading even if the optional identity request times out.
+                        row.SetBatteryPercent(percent);
+                        success = true;
+                        UpdateBleEdition(row, await service.TryReadEditionAsync(timeout.Token));
+                        continue;
+                    }
                 }
                 row.SetBatteryPercent(percent);
                 success = percent is not null;

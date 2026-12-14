@@ -59,7 +59,8 @@ public sealed partial class RazerHidWorkspace
                 device.SoftwareMappingPreflightAsync = token => ValidateMouseHostPrerequisitesAsync(connection, token);
             }
         }
-        device.AttachMatrixLayout(_matrixLayoutLoader.LoadLayoutAsync, _dispatcherQueue);
+        device.AttachMatrixLayout((pid, token) => _matrixLayoutLoader.LoadLayoutAsync(pid, token,
+            OpenSynapse.Core.Devices.RazerProductEditions.ArtworkEdition(pid, connection.EditionId)), _dispatcherQueue);
         device.KeyboardMappingPolicy = KeyboardMappingPolicy;
         device.Onboard.LocalMacroProvider = _localMacros;
         device.SoftwareMacroBinder = _softwareMacroBinder;

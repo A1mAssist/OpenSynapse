@@ -146,7 +146,7 @@ public sealed partial class RazerHidDeviceViewModel
     public Visibility BatteryCurveReadVisibility => VisibleWhen(Has(RazerHidBackendCapability.BatteryDischargeCurveRead));
     public Visibility BatteryCurveProfileVisibility => VisibleWhen(
         Has(RazerHidBackendCapability.BatteryDischargeCurveWrite) && !Has(RazerHidBackendCapability.BatteryDischargeCurveRead));
-    public string BatteryCurvePlaceholder => AppStrings.Text("ViperBatteryChemistryInput.PlaceholderText");
+    public string BatteryCurvePlaceholder => AppStrings.Text("ViperBatteryChemistryInput/PlaceholderText");
     public IReadOnlyList<string> BatteryCurveOptions => [
         AppStrings.Text("Text_RazerHidBatteryAlkaline"),
         AppStrings.Text("Text_RazerHidBatteryNiMH"),

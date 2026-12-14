@@ -248,6 +248,9 @@ public sealed class RazerHidDeviceConnection
     }
 
     public RazerHidDeviceDefinition Definition { get; }
+    internal int? EditionId { get; set; }
+    // Keep Definition intact for endpoint grouping, profile identity and command selection.
+    public string DisplayName => RazerProductEditions.DisplayName(Definition.ProductId, EditionId, Definition.DisplayName);
     public RazerHidEndpointState EndpointState { get; }
     public IReadOnlySet<RazerHidBackendCapability> Capabilities { get; }
     public IReadOnlyDictionary<RazerHidLedZone, RazerHidLightingZoneCapabilities> LightingZones { get; }
@@ -303,7 +306,7 @@ public sealed class RazerHidDeviceConnection
 
     public DeviceDescriptor ToDescriptor() => new(
         DevicePath ?? $"opensynapse://1532/{Definition.ProductId:X4}/{Uri.EscapeDataString(InstanceId)}",
-        Definition.DisplayName,
+        DisplayName,
         RazerHidDeviceDefinition.VendorId,
         Definition.ProductId,
         EndpointState == RazerHidEndpointState.Resolved

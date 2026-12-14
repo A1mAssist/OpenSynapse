@@ -29,7 +29,7 @@ public sealed partial class RazerBleDeviceViewModel
         {
             if (_service is null)
             {
-                var service = await RazerBleDeviceService.OpenAsync(_device, _diagnostic, cancellationToken);
+                var service = await RazerBleDeviceService.OpenAsync(_device, _diagnostic, cancellationToken, DiscoveredEditionId);
                 if (cancellationToken.IsCancellationRequested)
                 {
                     await Task.Run(service.Dispose);
@@ -38,6 +38,7 @@ public sealed partial class RazerBleDeviceViewModel
                 _service = service;
             }
             Apply(await _service.ReadStateAsync(cancellationToken));
+            OnPropertyChanged(nameof(Name));
             OperationStatusText = string.Empty;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { return; }

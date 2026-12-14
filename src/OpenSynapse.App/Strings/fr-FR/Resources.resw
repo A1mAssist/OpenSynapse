@@ -889,6 +889,9 @@
   <data name="DeviceChannelBusyForUser" xml:space="preserve">
     <value>Une autre application Razer utilise cet appareil ; la modification n’a pas été appliquée. Fermez Razer Synapse ou l’autre application, puis vérifiez à nouveau. Les détails techniques se trouvent dans Diagnostics.</value>
   </data>
+  <data name="RazerHidLightingContention" xml:space="preserve">
+    <value>Les données d’éclairage bloquent la communication avec le périphérique. Suspendez les effets dans Razer Synapse ou les autres applications d’éclairage, puis cliquez sur « Vérifier à nouveau ».</value>
+  </data>
   <data name="BladeHidChannelBusy" xml:space="preserve">
     <value>Le canal HID du Blade est occupé par une autre application d’éclairage (généralement Razer Synapse). Désactivez l’éclairage du clavier Blade ou la sortie Chroma de cette application, puis actualisez. Les valeurs affichées peuvent provenir de la dernière lecture réussie.</value>
   </data>
@@ -5186,6 +5189,9 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="MacroExecutionSharedHint.Text" xml:space="preserve"><value>Les modifications sont enregistrées automatiquement et appliquées à toutes les affectations logicielles de cette macro.</value></data>
   <data name="MacroExecutionManagedHint.Text" xml:space="preserve"><value>Réglez le déclenchement et la lecture sur la page Macros.</value></data>
   <data name="ProfileRuleApplyLighting" xml:space="preserve"><value>Appliquer l'éclairage de ce profil</value></data>
+  <data name="ProfileStudioLighting" xml:space="preserve"><value>Utiliser Lighting Studio</value></data>
+  <data name="ProfileStudioLightingSave" xml:space="preserve"><value>Enregistrer l’effet Studio actuel dans ce profil</value></data>
+  <data name="ProfileStudioLightingHint" xml:space="preserve"><value>Dans la règle de l’application, cochez « Appliquer l'éclairage de ce profil ». Désactiver Studio rétablit l’éclairage de l’appareil et conserve l’effet Studio enregistré.</value></data>
   <data name="AboutStarOnGitHub.Text" xml:space="preserve"><value>Laissez-nous une Star sur GitHub</value></data>
   <data name="RazerMappingGroupSoftwareProfile" xml:space="preserve"><value>Changer de profil logiciel</value></data>
   <data name="RazerMappingSoftwareProfileTarget" xml:space="preserve"><value>Profil cible</value></data>

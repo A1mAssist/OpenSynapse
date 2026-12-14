@@ -357,7 +357,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             ChromaLightingActive?.Invoke() == true || _ruleLightingActive;
         Refresh.SetRuleLighting = SetRuleLightingAsync;
         Refresh.IsRuleLightingActive = () => _ruleLightingActive;
+        Refresh.IsRuleLightingOverridden = () => _ruleLightingManualOverride;
         Refresh.ResetRuleLightingOverride = ResetRuleLightingOverride;
+        Profiles.StudioLightingChanged = Refresh.RequestApplicationSwitch;
         Refresh.ApplyViperMapping = ApplyViperMappingAsync;
         Lighting.StudioLightingActive = () => StudioLightingActive?.Invoke() == true ||
             ChromaLightingActive?.Invoke() == true || _ruleLightingActive;

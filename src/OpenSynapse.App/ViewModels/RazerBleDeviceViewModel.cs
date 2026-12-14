@@ -20,7 +20,17 @@ public sealed class RazerBleDeviceRowViewModel(RazerBleDevice device)
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public RazerBleDevice Device { get; } = device;
-    public string Name => string.IsNullOrWhiteSpace(Device.Name) ? "Razer BLE" : Device.Name;
+    internal int? EditionId { get; private set; }
+    public string Name => RazerProductEditions.DisplayName(Device.ProductId, EditionId,
+        string.IsNullOrWhiteSpace(Device.Name) ? "Razer BLE" : Device.Name);
+
+    internal bool SetEdition(int? edition)
+    {
+        if (edition is null || edition == EditionId) return false;
+        EditionId = edition;
+        PropertyChanged?.Invoke(this, new(nameof(Name)));
+        return true;
+    }
     public string Identity => "BLE";
     public string IconGlyph => Device.ProductId == RazerLaylaProtocol.ProductId ? "\uE7F5" : "\uE962";
     public string Status => AppStrings.Text("BlackSharkStatusConnected");
@@ -211,7 +221,10 @@ public sealed partial class RazerBleDeviceViewModel : INotifyPropertyChanged, IA
     }
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public string Name => string.IsNullOrWhiteSpace(_device.Name) ? "Razer BLE" : _device.Name;
+    internal int? DiscoveredEditionId { private get; set; }
+    internal int? EditionId => _service?.EditionId ?? DiscoveredEditionId;
+    public string Name => RazerProductEditions.DisplayName(_device.ProductId, EditionId,
+        string.IsNullOrWhiteSpace(_device.Name) ? "Razer BLE" : _device.Name);
     public string Identity => AppStrings.Text("BleIdentity");
     public string DeviceId => _device.Id;
     public string ProfileDeviceKey => $"ble:{_device.Id}";

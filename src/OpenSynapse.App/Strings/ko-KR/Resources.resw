@@ -889,6 +889,9 @@
   <data name="DeviceChannelBusyForUser" xml:space="preserve">
     <value>다른 Razer 앱이 이 장치를 사용 중이라 변경이 적용되지 않았습니다. Razer Synapse 등 사용 중인 앱을 종료한 뒤 다시 확인하세요. 기술 세부 정보는 진단 페이지에 있습니다.</value>
   </data>
+  <data name="RazerHidLightingContention" xml:space="preserve">
+    <value>조명 업데이트로 인해 장치와 통신할 수 없습니다. Razer Synapse 또는 다른 앱에서 조명 출력을 일시 중지한 후 ‘다시 확인’을 선택하세요.</value>
+  </data>
   <data name="BladeHidChannelBusy" xml:space="preserve">
     <value>Blade HID 채널을 다른 조명 앱(보통 Razer Synapse)이 계속 덮어쓰고 있습니다. 해당 앱의 Blade 키보드 조명 또는 Chroma 출력을 끈 뒤 다시 확인하세요. 표시된 값은 마지막으로 성공한 읽기 값일 수 있습니다.</value>
   </data>
@@ -5186,6 +5189,9 @@
   <data name="MacroExecutionSharedHint.Text" xml:space="preserve"><value>변경 사항은 자동으로 저장되며 이 매크로의 모든 소프트웨어 할당에 적용됩니다.</value></data>
   <data name="MacroExecutionManagedHint.Text" xml:space="preserve"><value>트리거와 재생 방식은 매크로 페이지에서 설정하세요.</value></data>
   <data name="ProfileRuleApplyLighting" xml:space="preserve"><value>이 프로필의 조명 적용</value></data>
+  <data name="ProfileStudioLighting" xml:space="preserve"><value>Lighting Studio 사용</value></data>
+  <data name="ProfileStudioLightingSave" xml:space="preserve"><value>현재 Studio 효과를 이 프로필에 저장</value></data>
+  <data name="ProfileStudioLightingHint" xml:space="preserve"><value>앱에 따라 전환하려면 규칙에서 ‘이 프로필의 조명 적용’을 선택하세요. Studio를 끄면 기기 조명을 사용하며 저장된 Studio 효과는 유지됩니다.</value></data>
   <data name="AboutStarOnGitHub.Text" xml:space="preserve"><value>GitHub에서 Star를 눌러 주세요</value></data>
   <data name="RazerMappingGroupSoftwareProfile" xml:space="preserve"><value>소프트웨어 프로필 전환</value></data>
   <data name="RazerMappingSoftwareProfileTarget" xml:space="preserve"><value>대상 프로필</value></data>

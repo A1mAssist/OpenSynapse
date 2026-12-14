@@ -1165,6 +1165,9 @@
   <data name="DeviceChannelBusyForUser" xml:space="preserve">
     <value>裝置正被其它 Razer 軟體佔用，這次操作沒有生效。請結束 Razer Synapse 等佔用裝置的程式，然後重新檢查；技術細節請見「診斷」頁。</value>
   </data>
+  <data name="RazerHidLightingContention" xml:space="preserve">
+    <value>燈光資料持續佔用裝置通道。請暫停 Razer Synapse 或其他軟體的燈光輸出，再按「重新檢查」。</value>
+  </data>
   <data name="BladeHidChannelBusy" xml:space="preserve">
     <value>Blade 的 HID 通道正被其他燈效程式（通常是 Razer Synapse）持續寫入。請關閉該程式的 Blade 鍵盤燈效或 Chroma 輸出後重新檢查；目前顯示可能是上次成功讀取的值。</value>
   </data>
@@ -5637,6 +5640,9 @@
   <data name="MacroExecutionSharedHint.Text" xml:space="preserve"><value>變更後自動儲存，並套用至此巨集的所有軟體綁定。</value></data>
   <data name="MacroExecutionManagedHint.Text" xml:space="preserve"><value>觸發與執行方式請在巨集頁面設定。</value></data>
   <data name="ProfileRuleApplyLighting" xml:space="preserve"><value>套用這套設定的燈效</value></data>
+  <data name="ProfileStudioLighting" xml:space="preserve"><value>使用燈光工作室</value></data>
+  <data name="ProfileStudioLightingSave" xml:space="preserve"><value>將目前工作室燈效儲存到此設定</value></data>
+  <data name="ProfileStudioLightingHint" xml:space="preserve"><value>若要隨程式切換，請在規則中勾選「套用這套設定的燈效」。關閉工作室後會改用裝置燈效，並保留已儲存的工作室燈效。</value></data>
   <data name="AboutStarOnGitHub.Text" xml:space="preserve"><value>為我們點亮 Star</value></data>
   <data name="RazerMappingGroupSoftwareProfile" xml:space="preserve"><value>切換軟體設定檔</value></data>
   <data name="RazerMappingSoftwareProfileTarget" xml:space="preserve"><value>目標設定檔</value></data>

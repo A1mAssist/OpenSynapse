@@ -29,7 +29,7 @@ public sealed partial class LightingStudioViewModel
         EnsureChromaSamplers();
 
         var current = StudioMediaPreload
-            .EnumerateGenerateParams(_project.SelectedProfile)
+            .EnumerateGenerateParams(_profileLighting is null ? _project.SelectedProfile : _profileEffect)
             .ToArray();
         var currentSet = new HashSet<StudioEffectParams>(current, ReferenceEqualityComparer.Instance);
 
@@ -198,7 +198,7 @@ public sealed partial class LightingStudioViewModel
     {
         if (_disposed != 0) return;
         var current = StudioMediaPreload
-            .EnumerateChromaFileParams(_project.SelectedProfile)
+            .EnumerateChromaFileParams(_profileLighting is null ? _project.SelectedProfile : _profileEffect)
             .ToArray();
         var live = new HashSet<StudioEffectParams>(current, ReferenceEqualityComparer.Instance);
         foreach (var parameters in _loadedChroma.Keys.Where(key => !live.Contains(key)).ToArray())

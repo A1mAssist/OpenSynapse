@@ -126,7 +126,7 @@ public sealed partial class LightingStudioViewModel
 
     private async Task RetryPendingRestoresAsync()
     {
-        if (_retryingRestores || _isBusy || _disposed != 0 || HasSuspendedOutput) return;
+        if (_retryingRestores || _isBusy || _disposed != 0 || _suspendedOutputScope is not null) return;
         var owned = (_hidRouter?.OwnedInstanceIds ?? [])
             .Concat(_argbRouter?.OwnedInstanceIds ?? [])
             .Concat(_headsetRouter?.OwnedInstanceIds ?? [])

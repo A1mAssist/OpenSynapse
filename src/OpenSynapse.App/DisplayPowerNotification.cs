@@ -177,7 +177,7 @@ internal sealed class DisplayPowerNotification
             switch (unchecked((uint)wParam.ToInt64()))
             {
                 case PbtApmPowerStatusChange:
-                    _viewModel.Refresh.RequestDeviceRefresh("power-status");
+                    _viewModel.Refresh.RequestPowerSourceRefresh();
                     break;
                 case PbtApmSuspend:
                     PrepareForSuspend();

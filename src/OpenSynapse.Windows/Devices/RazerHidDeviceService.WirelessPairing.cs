@@ -82,18 +82,28 @@ public sealed partial class RazerHidDeviceService
         await Task.Delay(300, cancellationToken).ConfigureAwait(false);
         await SetDevicePairingModeAsync(connection, RazerPairingProtocol.PairModeDefault,
             candidateProductId, cancellationToken).ConfigureAwait(false);
+        ForgetPairedEditions(connection);
     }
 
-    public Task UnpairWirelessDeviceAsync(
+    public async Task UnpairWirelessDeviceAsync(
         RazerHidDeviceConnection connection,
         ushort productId,
         CancellationToken cancellationToken = default)
     {
         RequireReady(connection);
-        return ExecuteWithoutResultAsync(connection,
+        await ExecuteWithoutResultAsync(connection,
             new RazerHidRequest("razer_device_unpair",
                 RazerPairingProtocol.CreateSetDeviceUnpairRequest(MiddlewareTransactionId, productId)),
-            cancellationToken);
+            cancellationToken).ConfigureAwait(false);
+        ForgetPairedEditions(connection);
+    }
+
+    private void ForgetPairedEditions(RazerHidDeviceConnection receiver)
+    {
+        _editions.TryRemove(receiver.InstanceId, out _);
+        foreach (var entry in _editions)
+            if (entry.Key.StartsWith(receiver.InstanceId + "#linked-", StringComparison.OrdinalIgnoreCase))
+                _editions.TryRemove(entry);
     }
 
     public Task SetActiveWirelessConnectionStateAsync(

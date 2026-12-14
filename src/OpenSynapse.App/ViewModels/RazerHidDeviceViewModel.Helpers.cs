@@ -221,13 +221,10 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
             ErrorText = AppStrings.Text("RazerHidDeviceWirelessIdle");
             return;
         }
-        if (exception is (RazerDeviceTimeoutException or RazerReportMismatchException) &&
-            capability is { } unanswered)
+        if (exception is RazerEndpointContentionException or RazerDeviceTimeoutException or RazerReportMismatchException)
         {
-            // A silent read or a stale busy receipt is transient; keep the capability
-            // enabled so the next poll retries it.
-            ErrorText = AppStrings.FormatText("RazerHidCapabilityUnanswered",
-                AppStrings.Text($"RazerHidCapability{unanswered}"));
+            // A missing or overwritten reply doesn't revoke a supported capability.
+            ErrorText = LocalizeProtocolError(exception, capability);
             return;
         }
         if (exception is (NotSupportedException or InvalidDataException or InvalidOperationException) &&
@@ -296,6 +293,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
             ? AppStrings.Text("RazerHidDpiStagesMalformedResponse")
             : exception switch
             {
+                RazerEndpointContentionException => AppStrings.Text("RazerHidLightingContention"),
                 RazerDeviceTimeoutException { WirelessLinkDown: true } =>
                     AppStrings.Text("RazerHidDeviceWirelessIdle"),
                 InvalidDataException => AppStrings.Text("RazerHidProtocolMalformedResponse"),

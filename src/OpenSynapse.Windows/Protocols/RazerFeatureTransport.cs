@@ -191,7 +191,14 @@ internal sealed class RazerReportMismatchException(string message) : InvalidOper
 /// Another process is continuously overwriting the shared HID feature report with
 /// lighting frames, so this request's reply never survives long enough to be read.
 /// </summary>
-public sealed class RazerEndpointContentionException(string message) : InvalidOperationException(message);
+public sealed class RazerEndpointContentionException(string message) : InvalidOperationException(message)
+{
+    internal const string LightingConflict = "The HID feature channel is being overwritten by another lighting process.";
+
+    // Discovery and per-capability diagnostics retain the message, not the exception.
+    internal static bool IsLightingConflict(string? detail) =>
+        detail?.Contains(LightingConflict, StringComparison.Ordinal) == true;
+}
 
 internal enum RazerResponseMatch
 {
@@ -421,9 +428,8 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         _gates.GetOrAdd(devicePath, static _ => new SemaphoreSlim(1, 1));
 
     /// <summary>
-    /// A 03:0A/03:0B reply that does not belong to the current request. Blade matrix
-    /// lighting writes six or seven of these per frame, so they are the signature of a
-    /// competing lighting owner rather than a corrupt reply to a fan or capability query.
+    /// Identify fixed-transaction matrix writers and the rolling row/latch receipts
+    /// seen on Blade Stealth and Viper Ultimate. Never accept them as query results.
     /// </summary>
     internal static bool IsForeignLightingResponse(
         ReadOnlySpan<byte> request,
@@ -434,16 +440,21 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         {
             return false;
         }
-        if (request[7] == 0x03 && (request[8] is 0x0A or 0x0B))
+        if (candidate[7] == 0x03 && candidate[8] is 0x0A or 0x0B)
         {
-            return false;
+            if (request[7] == 0x03 && request[8] is 0x0A or 0x0B) return false;
+            // Existing fixed-bank writers also leave zero-status receipts.
+            if (candidate[2] == 0x3F) return true;
         }
-        // The transaction is fixed at 0x3F by the Chroma/matrix writer. The
-        // status byte is not part of the signature: a zeroed or busy receipt
-        // can still carry the same command and must not trigger a full retry.
-        return candidate[2] == 0x3F &&
-            candidate[7] == 0x03 &&
-            (candidate[8] is 0x0A or 0x0B);
+        else if (candidate[7] != 0x0F || candidate[8] != 0x03 ||
+                 request[7] == 0x0F && request[8] == 0x03) return false;
+
+        if (candidate[0] != request[0] || candidate[1] != 0x02 || candidate[2] > 0x1E ||
+            candidate[89] != RazerFeatureReport.CalculateCrc(candidate)) return false;
+        return candidate[6..] is
+            [2, 0x03, 0x0A, 0x05, 0, ..] or          // custom-frame latch
+            [52, 0x03, 0x0B, 0xFF, 0, 0, 15, ..] or // 16-column row 0
+            [8, 0x0F, 0x03, 0, 0, 0, 0, 0, ..];     // one RGB LED
     }
 
     internal static void ThrowIfNativeCallPending(string devicePath)
@@ -517,6 +528,9 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         var silentResponses = 0;
         var busyResponses = 0;
         var foreignLightingResponses = 0;
+        byte? firstLightingTransaction = null;
+        var rollingLightingStream = false;
+        var nextWait = deviceWait;
         var maxReads = MaxReadAttempts;
         var queryAttempts = GetQueryAttempts(request);
         for (var attempt = 1; attempt <= queryAttempts; attempt++)
@@ -535,15 +549,17 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
                 continue;
             }
 
-            await WaitAsync(deviceWait, directIo, cancellationToken).ConfigureAwait(false);
+            await WaitAsync(nextWait, directIo, cancellationToken).ConfigureAwait(false);
+            nextWait = deviceWait;
             byte[]? response = null;
             string? readError = null;
+            var retryOverwrittenRead = false;
             for (var readAttempt = 1; readAttempt <= maxReads; readAttempt++)
             {
                 if (readAttempt > 1)
                 {
                     await WaitAsync(
-                        foreignLightingResponses > 0 ? ForeignLightingReadDelay : ReadRetryDelay,
+                        firstLightingTransaction == 0x3F ? ForeignLightingReadDelay : ReadRetryDelay,
                         directIo,
                         cancellationToken).ConfigureAwait(false);
                 }
@@ -562,26 +578,41 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
 
                 if (IsForeignLightingResponse(request, candidate))
                 {
-                    // The EC has one feature-report slot per report id. A lighting pump in
-                    // another process (Razer Synapse or a Chroma app) can keep overwriting
-                    // it between our write and read, so the reply never becomes visible.
-                    // Drain faster for a short bounded window before reporting contention
-                    // instead of re-sending the query five times behind the same traffic.
+                    // A rolling transaction must actually advance. Repeated reads of a
+                    // single latched receipt are not proof of a continuous writer.
                     foreignLightingResponses++;
+                    firstLightingTransaction ??= candidate[2];
+                    rollingLightingStream |= firstLightingTransaction != candidate[2];
                     maxReads = MaxForeignLightingReads;
                     readError = $"status=0x{candidate[1]:X2}, txn=0x{candidate[2]:X2}, class=0x{candidate[7]:X2}, command=0x{candidate[8]:X2}, len={candidate[6]}";
-                    if (foreignLightingResponses >= MaxForeignLightingReads)
+                    if (attempt == 1 && foreignLightingResponses == 2 && candidate[2] != 0x3F &&
+                        (request[8] & 0x80) != 0 && queryAttempts > 1)
+                    {
+                        // A latched frame may have replaced the GET reply. Reissue only a GET.
+                        // The one-LED writer can update faster than the 59.9 ms receiver wait.
+                        // Poll this retry at the middleware's 5 ms cadence; later attempts
+                        // keep the original wait if the firmware needs more time.
+                        if (candidate[7] == 0x0F && deviceWait > ReadRetryDelay) nextWait = ReadRetryDelay;
+                        retryOverwrittenRead = true;
+                        break;
+                    }
+                    if (foreignLightingResponses >= MaxForeignLightingReads &&
+                        (candidate[2] == 0x3F || rollingLightingStream))
                     {
                         diagnostic?.Invoke(
                             $"attempt {attempt}: foreign lighting writer held the feature report for {foreignLightingResponses} reads ({readError})");
                         throw new RazerEndpointContentionException(
-                            "The Blade HID feature channel is being overwritten by another lighting process. " +
-                            "Close Razer Synapse or stop its keyboard lighting/Chroma output, then retry. " +
+                            $"{RazerEndpointContentionException.LightingConflict} Stop competing lighting or Chroma output, then retry. " +
                             $"Last foreign reply: {readError}.");
                     }
                     continue;
                 }
 
+                // Count consecutive lighting receipts only, including across a GET retry.
+                foreignLightingResponses = 0;
+                firstLightingTransaction = null;
+                rollingLightingStream = false;
+                maxReads = MaxReadAttempts;
                 var classification = ClassifyResponse(request, candidate, responseReportId,
                     usesLeviathanReportId, allowRemainingPacketsMismatch, usesMouseDockLinker, usesMarciAudio);
                 if (classification == RazerResponseMatch.BusyReceipt)
@@ -611,10 +642,11 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
                 break;
             }
 
+            if (retryOverwrittenRead) continue;
             if (response is null)
             {
                 var detail = readError ?? lastError ?? "No reply matched the request.";
-                diagnostic?.Invoke($"attempt {attempt}: response validation failed after {MaxReadAttempts} reads ({detail})");
+                diagnostic?.Invoke($"attempt {attempt}: response validation failed after {maxReads} reads ({detail})");
                 // A stale reply can stay latched until resent; these effect/row setters are idempotent.
                 if (((request[8] & 0x80) != 0 ||
                      request[7] == 0x03 && request[8] is 0x0A or 0x0B ||
@@ -627,7 +659,7 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
                 if (readError is null && busyResponses > 0)
                     throw new RazerDeviceTimeoutException(detail, retryableBusy: true, requiresSessionReopen: true);
                 throw new RazerReportMismatchException(
-                    $"No matching response after {MaxReadAttempts} reads: {detail}");
+                    $"No matching response after {maxReads} reads: {detail}");
             }
 
             if (response[1] == 0x02)

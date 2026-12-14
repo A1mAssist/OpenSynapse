@@ -58,12 +58,12 @@ public sealed partial class RazerMappingAssetService
     public static RazerMappingAssetService Shared { get; } = new();
 
     internal async Task<byte[]> GetFallbackButtonIdsAsync(
-        ushort productId, RazerMappingDeviceKind kind, CancellationToken cancellationToken)
+        ushort productId, RazerMappingDeviceKind kind, CancellationToken cancellationToken, int editionId = 0)
     {
         if (RazerNagaSideButtons.TryGetMappingButtonIds(productId, out var nagaIds))
             return nagaIds.ToArray();
 
-        var visual = await GetAsync(productId, kind, cancellationToken: cancellationToken).ConfigureAwait(false);
+        var visual = await GetAsync(productId, kind, editionId, cancellationToken).ConfigureAwait(false);
         return GetFallbackButtonIds(productId, kind, visual);
     }
 
@@ -121,13 +121,14 @@ public sealed partial class RazerMappingAssetService
 
             if (kind == RazerMappingDeviceKind.Keyboard)
             {
-                if (await LoadKeyboardAsync(productId, CancellationToken.None).ConfigureAwait(false) is { } keyboard)
+                if (await LoadKeyboardAsync(productId, editionId, CancellationToken.None).ConfigureAwait(false) is { } keyboard)
                 {
                     return new RazerMappingVisual(null, keyboard, null);
                 }
 
                 // Keyboards outside the studio catalog still get bundle art with drawLines hotspots.
-                var image = await LoadBundleAsync(productId, editionId, CancellationToken.None).ConfigureAwait(false);
+                var image = await LoadBundleAsync(RazerProductEditions.ProductId(productId), editionId,
+                    CancellationToken.None).ConfigureAwait(false);
                 return image is null
                     ? new RazerMappingVisual(null, null, "keyboard-svg-unavailable")
                     : new RazerMappingVisual(image, null, null);
@@ -150,14 +151,14 @@ public sealed partial class RazerMappingAssetService
     {
         // The wireless receiver shares the wired model's product page. 0086 owns
         // the mapping art and button keys; 0088 only adds a battery endpoint.
-        var assetProductId = RazerProductAliases.Canonical(productId);
+        var assetProductId = RazerProductEditions.ProductId(productId);
         var mouse = await LoadBundleAsync(assetProductId, editionId, CancellationToken.None).ConfigureAwait(false);
         if (mouse is not null)
         {
             return new RazerMappingVisual(mouse, null, null);
         }
 
-        var keyboard = await LoadKeyboardAsync(assetProductId, CancellationToken.None).ConfigureAwait(false);
+        var keyboard = await LoadKeyboardAsync(assetProductId, editionId, CancellationToken.None).ConfigureAwait(false);
         return keyboard is null
             ? new RazerMappingVisual(null, null, $"mapping-assets-unavailable pid=0x{productId:X4}")
             : new RazerMappingVisual(null, keyboard, null);
@@ -290,13 +291,14 @@ public sealed partial class RazerMappingAssetService
 
     private async Task<RazerMappingKeyboardLayout?> LoadKeyboardAsync(
         ushort productId,
+        int editionId,
         CancellationToken cancellationToken)
     {
         // 0244's own page draws these 20 paths over its 3x product photo; use that
         // art instead of the Chroma studio SVG when the photo is available.
         if (RazerKeypadMappingLayoutCatalog.TryGet(productId, out var keypadLayout))
         {
-            var background = await LoadKeypadBackgroundAsync(productId, cancellationToken)
+            var background = await LoadKeypadBackgroundAsync(productId, editionId, cancellationToken)
                 .ConfigureAwait(false);
             if (background is not null || keypadLayout.BackgroundImageData is not null)
             {
@@ -304,11 +306,12 @@ public sealed partial class RazerMappingAssetService
             }
         }
 
-        // 0244 declares editions [0, 128]; other catalog keyboards expose 129. Probe 0 first
-        // so the existing art keeps winning, then keep both known alternate editions.
-        foreach (var edition in new[] { 0, 129, 128 })
+        // Preserve older keyboards' alternate-only layouts, after the actual edition and base.
+        var owner = RazerProductEditions.ProductId(productId);
+        var candidates = editionId > 0 ? new[] { editionId, 0 } : new[] { 0, 129, 128 };
+        foreach (var edition in candidates)
         {
-            var result = await _studio.GetAsync(productId, edition, cancellationToken).ConfigureAwait(false);
+            var result = await _studio.GetAsync(owner, edition, cancellationToken).ConfigureAwait(false);
             if (result.Manifest is null)
             {
                 continue;
@@ -337,6 +340,7 @@ public sealed partial class RazerMappingAssetService
 
     private async Task<Uri?> LoadKeypadBackgroundAsync(
         ushort productId,
+        int editionId,
         CancellationToken cancellationToken)
     {
         var manifest = await ReadAssetManifestAsync(productId, cancellationToken).ConfigureAwait(false);
@@ -345,7 +349,15 @@ public sealed partial class RazerMappingAssetService
             return null;
         }
 
-        var image = await SelectProductImageAsync(productId, manifest.Images3x, cancellationToken)
+        string? preferred = null;
+        if (editionId != 0 && manifest.MainJs is { Length: > 0 } script &&
+            await CacheRemoteFileAsync(productId, script, MaxScriptBytes, "script", cancellationToken)
+                .ConfigureAwait(false) is { } pathToScript &&
+            RazerMappingBundleParser.Parse(await File.ReadAllTextAsync(pathToScript, cancellationToken)
+                .ConfigureAwait(false)) is { } bundle && IsExpectedBundle(productId, bundle))
+            preferred = await LoadEditionImageAsync(productId, editionId, bundle, manifest, cancellationToken)
+                .ConfigureAwait(false);
+        var image = await SelectProductImageAsync(productId, manifest.Images3x, cancellationToken, preferred)
             .ConfigureAwait(false);
         // 02EB publishes only its prd.svg; the keypad paths trace that same art.
         if (image is not { Length: > 0 }) image = manifest.Svg;

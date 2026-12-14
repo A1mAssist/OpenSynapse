@@ -889,6 +889,9 @@
   <data name="DeviceChannelBusyForUser" xml:space="preserve">
     <value>Another Razer app is using this device, so the change was not applied. Close Razer Synapse or the other app holding it, then check again. Technical details are on the Diagnostics page.</value>
   </data>
+  <data name="RazerHidLightingContention" xml:space="preserve">
+    <value>Lighting updates are blocking communication with the device. Pause lighting in Razer Synapse or other lighting apps, then select “Check again”.</value>
+  </data>
   <data name="BladeHidChannelBusy" xml:space="preserve">
     <value>The Blade HID channel is busy because another lighting app, usually Razer Synapse, is writing keyboard frames. Turn off that app's Blade keyboard lighting or Chroma output, then refresh. Values shown may be from the last successful read.</value>
   </data>
@@ -5978,6 +5981,9 @@
   <data name="ProfileRuleApplication" xml:space="preserve"><value>Application path</value></data>
   <data name="ProfileRuleEnabled" xml:space="preserve"><value>Enable this rule</value></data>
   <data name="ProfileRuleApplyLighting" xml:space="preserve"><value>Apply this profile's lighting</value></data>
+  <data name="ProfileStudioLighting" xml:space="preserve"><value>Use Lighting Studio</value></data>
+  <data name="ProfileStudioLightingSave" xml:space="preserve"><value>Save current Studio effect to this profile</value></data>
+  <data name="ProfileStudioLightingHint" xml:space="preserve"><value>To switch with an app, select “Apply this profile's lighting” in its rule. Turning Studio off uses device lighting and keeps the saved Studio effect.</value></data>
   <data name="ProfileRuleIncomplete" xml:space="preserve"><value>Choose an application, a device and a profile.</value></data>
   <data name="ProfileLibraryCounts" xml:space="preserve"><value>{0} devices · {1} bound macros</value></data>
   <data name="ProfileSummaryLine" xml:space="preserve"><value>{0} · {1}</value></data>

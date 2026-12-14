@@ -1,6 +1,7 @@
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Core.Sensors;
+using OpenSynapse.Core.Storage;
 using OpenSynapse.Windows.Devices;
 using OpenSynapse.App.Runtime;
 
@@ -9,9 +10,17 @@ namespace OpenSynapse.App.ViewModels;
 public sealed partial class RefreshWorkspace
 {
     private readonly DeviceProfileApplyCoordinator? _razerHidProfileApplier;
+    private readonly RazerHidProfileApplier? _hidSettingsApplier;
     private DeviceApplicationRuleDocument? _lastRuleDocument;
     private HashSet<DeviceBindingKey>? _lastRuleDevices;
     private readonly DeviceApplicationRuleLogState _ruleLogState = new();
+    private bool _studioRebindRequested;
+
+    internal void RequestStudioRebind()
+    {
+        _studioRebindRequested = true;
+        RequestApplicationSwitch();
+    }
 
     [NotProfileScoped]
     private async Task ApplyDeviceApplicationRulesAsync(string? executablePath, CancellationToken token)
@@ -53,10 +62,6 @@ public sealed partial class RefreshWorkspace
         var documentChanged = !ReferenceEquals(_lastRuleDocument, rules);
         var deviceSet = connections.Select(connection => connection.Binding).ToHashSet();
         var devicesChanged = _lastRuleDevices is null || !_lastRuleDevices.SetEquals(deviceSet);
-        var lightingRuleIds = rules.Rules
-            .Where(rule => rule.ApplyLighting)
-            .Select(rule => rule.Id)
-            .ToHashSet(StringComparer.Ordinal);
         var manualChange = Interlocked.Exchange(ref _applicationSwitchRequested, 0) == 2;
         var changes = _applicationSwitch.Update(rules, connections, Profile, executablePath,
             foregroundChanged: foregroundChanged,
@@ -81,26 +86,62 @@ public sealed partial class RefreshWorkspace
         var waitingForDevice = false;
         try
         {
-            var lightingTargets = changes
-                .Where(change => change.RuleId is not null && lightingRuleIds.Contains(change.RuleId))
-                .Select(change => change.Device.InstanceId)
-                .ToArray();
-            var enteringLighting = lightingTargets.Length > 0;
-            if (enteringLighting && SetRuleLighting is { } enter)
+            // Studio is shared across devices. A rule can change its output even if no
+            // per-device settings changed (or only a Studio accessory is connected).
+            var foreground = DeviceApplicationRuleCatalog.FindForExecutable(rules, executablePath);
+            var nextStudioTarget = LightingHardwareControlPolicy.IsDisabled ? null :
+                StudioLightingTarget.Resolve(Profile, foreground, IsRuleLightingOverridden?.Invoke() == true);
+            var ownsLighting = nextStudioTarget?.IsRule == true;
+            var entering = ownsLighting && IsRuleLightingActive?.Invoke() != true;
+            var studioTargetChanged = !Nullable.Equals(nextStudioTarget, _lastStudioLightingTarget);
+            var updateStudio = studioTargetChanged || _studioRebindRequested ||
+                (nextStudioTarget?.PlaysEffect == true && entering);
+            _studioRebindRequested = false;
+            var lightingReady = true;
+            if (ownsLighting && (entering || changes.Count > 0 || studioTargetChanged) && SetRuleLighting is { } enter)
             {
-                try { await enter(true, lightingTargets); }
+                var lightingTargets = entering || studioTargetChanged
+                    ? connections.Select(device => device.Binding.InstanceId).ToArray()
+                    : changes.Select(change => change.Device.InstanceId).ToArray();
+                try
+                {
+                    await enter(true, lightingTargets);
+                    lightingReady = IsRuleLightingActive?.Invoke() == true;
+                }
                 catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
                 {
                     _diagnosticLog.TryWrite("lighting-rules", $"takeover failed: {exception.Message}");
                     switchErrors.Add(RuntimeErrors.Format(exception));
                     hadFailure = true;
+                    lightingReady = false;
+                }
+            }
+
+            if (lightingReady && updateStudio && SetStudioLightingTarget is { } setStudio)
+            {
+                try
+                {
+                    if (await setStudio(nextStudioTarget, true) is { } error)
+                    {
+                        _diagnosticLog.TryWrite("lighting-rules", $"profile effect skipped: {error}");
+                        switchErrors.Add(error);
+                        hadFailure = true;
+                    }
+                }
+                catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
+                {
+                    _diagnosticLog.TryWrite("lighting-rules", $"profile effect preparation failed: {exception.Message}");
+                    switchErrors.Add(RuntimeErrors.Format(exception));
+                    _studioRebindRequested = true;
+                    hadFailure = true;
+                    lightingReady = false;
                 }
             }
 
             foreach (var change in changes)
             {
                 var forceLighting = IsRuleLightingActive?.Invoke() == true &&
-                    (change.RuleId is null || lightingRuleIds.Contains(change.RuleId));
+                    (change.RuleId is null || ownsLighting);
                 var device = connections.Single(item => item.Binding.Equals(change.Device));
                 if (device.Descriptor.Category == DeviceCategory.Headset && _accessories is not null)
                 {
@@ -191,18 +232,47 @@ public sealed partial class RefreshWorkspace
                 _applicationSwitch.Complete(change.Device, change.ProfileName, change.RuleId, applied);
             }
 
-            // A failed restore still means the rule is over. Waiting for it to succeed
-            // would leave Studio suspended until the device answers again.
-            var stillLighting = _applicationSwitch.States.Values.Any(state =>
-                state.ActiveRuleId is { } id && lightingRuleIds.Contains(id));
-            if (!stillLighting && IsRuleLightingActive?.Invoke() == true &&
-                SetRuleLighting is { } exit)
+            // The old Studio session handed its devices back to their manual lighting.
+            // Reapply only the lighting for rule devices not already handled above.
+            if (lightingReady && nextStudioTarget is { IsRule: true } target &&
+                (entering || (studioTargetChanged && _lastStudioLightingTarget?.PlaysEffect == true)))
+            {
+                foreach (var device in connections.Where(device => changes.All(change => change.Device != device.Binding)))
+                {
+                    var error = await ReapplyRuleLightingAsync(device.Descriptor, target.ProfileName, token);
+                    if (error is not null)
+                    {
+                        switchErrors.Add(error);
+                        hadFailure = true;
+                    }
+                }
+            }
+
+            if (!ownsLighting && IsRuleLightingActive?.Invoke() == true && SetRuleLighting is { } exit)
             {
                 try { await exit(false, null); }
                 catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
                 {
                     _diagnosticLog.TryWrite("lighting-rules", $"hand-back failed: {exception.Message}");
                     switchErrors.Add(RuntimeErrors.Format(exception));
+                    hadFailure = true;
+                    lightingReady = false;
+                }
+            }
+
+            if (lightingReady && updateStudio && SetStudioLightingTarget is { } applyStudio &&
+                (!ownsLighting || IsRuleLightingOverridden?.Invoke() != true))
+            {
+                try
+                {
+                    await applyStudio(nextStudioTarget, false);
+                    _lastStudioLightingTarget = nextStudioTarget;
+                }
+                catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
+                {
+                    _diagnosticLog.TryWrite("lighting-rules", $"profile effect apply failed: {exception.Message}");
+                    switchErrors.Add(RuntimeErrors.Format(exception));
+                    _studioRebindRequested = true;
                     hadFailure = true;
                 }
             }
@@ -222,6 +292,23 @@ public sealed partial class RefreshWorkspace
         {
             _rulesChanged();
         }
+    }
+
+    [NotProfileScoped]
+    private async Task<string?> ReapplyRuleLightingAsync(
+        DeviceDescriptor device, string profileName, CancellationToken token)
+    {
+        var power = _currentPowerSource();
+        if (DeviceProtocolFamilies.IsBlade(device.ProtocolFamily))
+            return await _lighting.ApplyLoadedProfileAsync(device, power, token,
+                restoreFromStudio: true, bladeOnly: true, profileName: profileName);
+        if (_hidSettingsApplier is null || device.Category is not (DeviceCategory.Mouse or DeviceCategory.Keyboard))
+            return null;
+        var selected = DeviceProfileSelection.For(Profile, profileName);
+        var result = await _hidSettingsApplier.ApplyLightingOnlyAsync(
+            new(selected, device, power, ProfileResolver.Resolve(selected, device, power)) { ForceLighting = true }, token);
+        return result.Status == ProfileDeviceApplyStatus.Failed
+            ? string.Join("; ", result.Items.Select(item => item.Error).OfType<string>()) : null;
     }
 
     [NotProfileScoped]

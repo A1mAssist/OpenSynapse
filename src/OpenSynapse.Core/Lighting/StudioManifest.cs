@@ -152,6 +152,9 @@ internal static class StudioManifestParser
             if (part is not null) return (part.Key, part.Value);
         }
 
-        return (parts[0].Key, parts[0].Value);
+        var otherLayout = parts.FirstOrDefault(part => part.Key.StartsWith(
+            FormattableString.Invariant($"svg_{editionId}_"), StringComparison.OrdinalIgnoreCase));
+        if (otherLayout is not null) return (otherLayout.Key, otherLayout.Value);
+        return editionId == 0 ? (parts[0].Key, parts[0].Value) : SelectPrimarySvg(parts, 0, category);
     }
 }

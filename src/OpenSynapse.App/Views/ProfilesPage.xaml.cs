@@ -26,6 +26,7 @@ public sealed partial class ProfilesPage : UserControl
         _profiles.RuleSummary = name => string.Join(" · ", _rules.Document.Rules
             .Where(rule => StringComparer.OrdinalIgnoreCase.Equals(rule.ProfileName, name))
             .Select(rule => System.IO.Path.GetFileNameWithoutExtension(rule.ExecutablePath)).Distinct());
+        RefreshStudioLighting();
         _profiles.PropertyChanged += ProfilesChanged;
         _rules.PropertyChanged += RulesChanged;
         CpuPowerEditor.Lifetime = Lifetime;
@@ -48,6 +49,8 @@ public sealed partial class ProfilesPage : UserControl
     {
         if (e.PropertyName is nameof(ProfilesWorkspace.Library) or nameof(ProfilesWorkspace.ActiveProfileName))
             RefreshLibrary();
+        if (e.PropertyName == nameof(ProfilesWorkspace.BrowseStudioLightingEnabled))
+            RefreshStudioLighting();
         if (e.PropertyName == nameof(ProfilesWorkspace.ApplicationSeverity))
             ApplicationStatus.Foreground = (Brush)Application.Current.Resources[
                 ViewModel.Profiles.CanRetryApplication ? "DangerBrush" : "MutedBrush"];
@@ -75,6 +78,22 @@ public sealed partial class ProfilesPage : UserControl
         RulesEmpty.Visibility = ViewModel.DeviceRules.Rules.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         _refreshing = false;
     }
+
+    private void RefreshStudioLighting()
+    {
+        _refreshing = true;
+        ProfileStudioLightingToggle.IsOn = ViewModel.Profiles.BrowseStudioLightingEnabled;
+        _refreshing = false;
+    }
+
+    private async void ProfileStudioLightingToggled(object sender, RoutedEventArgs e)
+    {
+        if (!_refreshing && _profiles is not null) await _profiles.SetBrowseStudioLightingEnabledAsync(
+            ProfileStudioLightingToggle.IsOn, Lifetime);
+    }
+
+    private async void SaveProfileStudioLightingClick(object sender, RoutedEventArgs e) =>
+        await ViewModel.Profiles.SaveBrowseStudioLightingAsync(Lifetime);
 
     private async void ProfileSelectionChanged(object sender, SelectionChangedEventArgs e)
     {

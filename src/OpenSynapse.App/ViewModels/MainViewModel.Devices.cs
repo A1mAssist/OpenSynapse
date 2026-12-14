@@ -13,9 +13,8 @@ public sealed partial class MainViewModel
 {
     private const int DeviceCardDecodeWidth = 256;
     private readonly Dictionary<string, string> _deviceSerials = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<ushort, string> _deviceImagePaths = new();
-    private readonly Dictionary<ushort, ImageSource> _deviceImageCache = new();
-    private readonly ConcurrentDictionary<ushort, bool> _deviceImageRequests = new();
+    private readonly Dictionary<(ushort, int), ImageSource> _deviceImageCache = new();
+    private readonly ConcurrentDictionary<(ushort, int), bool> _deviceImageRequests = new();
     private IReadOnlyList<ConnectedDeviceRowViewModel>? _connectedDevicesCache;
     private StudioDeviceVisualLoader? _deviceImages;
 
@@ -203,38 +202,31 @@ public sealed partial class MainViewModel
     {
         foreach (var row in ConnectedDevices)
         {
-            var productId = row.ProductId;
-            if (productId == 0)
+            var key = row.ImageKey;
+            if (key.ProductId == 0)
             {
                 continue;
             }
 
-            if (_deviceImageCache.TryGetValue(productId, out var cached))
+            if (_deviceImageCache.TryGetValue(key, out var cached))
             {
                 row.SetProductImage(cached);
             }
-            else if (_deviceImagePaths.TryGetValue(productId, out var path))
+            else if (_deviceImageRequests.TryAdd(key, true))
             {
-                var image = CreateDeviceCardImage(path);
-                _deviceImageCache[productId] = image;
-                MemoryTrace.DeviceImageCacheCount = _deviceImageCache.Count;
-                row.SetProductImage(image);
-            }
-            else if (_deviceImageRequests.TryAdd(productId, true))
-            {
-                _ = LoadDeviceImageAsync(productId);
+                _ = LoadDeviceImageAsync(key);
             }
         }
     }
 
-    private async Task LoadDeviceImageAsync(ushort productId)
+    private async Task LoadDeviceImageAsync((ushort ProductId, int EditionId) key)
     {
         _deviceImages ??= new StudioDeviceVisualLoader();
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             var image = await _deviceImages
-                .LoadProductImageAsync(productId, name: null, timeout.Token)
+                .LoadProductImageAsync(key.ProductId, name: null, timeout.Token, key.EditionId)
                 .ConfigureAwait(false);
             if (image.State != StudioProductImageState.Loaded || image.Path is not { } sourcePath)
             {
@@ -245,17 +237,16 @@ public sealed partial class MainViewModel
                 .EnsureCroppedAsync(sourcePath, timeout.Token)
                 .ConfigureAwait(false);
 
-            // BitmapImage must be created on the UI thread. Reuse the loaded path so a
-            // later card rebuild paints immediately instead of downloading again.
+            // Match both fields again on the UI thread: a receiver may have been re-paired.
             _dispatcher?.TryEnqueue(() =>
             {
-                _deviceImagePaths[productId] = path;
-                var image = CreateDeviceCardImage(path);
-                _deviceImageCache[productId] = image;
+                var bitmap = CreateDeviceCardImage(path);
+                // A temporary fallback must not suppress the next attempt to fetch the edition.
+                _deviceImageCache[image.UsesBaseArtwork ? (key.ProductId, 0) : key] = bitmap;
                 MemoryTrace.DeviceImageCacheCount = _deviceImageCache.Count;
-                foreach (var row in ConnectedDevices.Where(row => row.ProductId == productId))
+                foreach (var row in ConnectedDevices.Where(row => row.ImageKey == key))
                 {
-                    row.SetProductImage(image);
+                    row.SetProductImage(bitmap);
                 }
             });
         }
@@ -269,7 +260,7 @@ public sealed partial class MainViewModel
         }
         finally
         {
-            _deviceImageRequests.TryRemove(productId, out _);
+            _deviceImageRequests.TryRemove(key, out _);
         }
     }
 

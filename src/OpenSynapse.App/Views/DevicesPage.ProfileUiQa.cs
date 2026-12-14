@@ -29,6 +29,11 @@ public sealed partial class DevicesPage
     internal static async Task VerifyDeviceSectionsAsync(MainViewModel model)
     {
         var page = new DevicesPage { DataContext = model };
+        page.InitializeDeviceSections();
+        var onboardIndex = page.RazerHidDevicePanel.Children.IndexOf(page.KeyboardMappingOnboardCard);
+        var firmwareIndex = page.RazerHidDevicePanel.Children.IndexOf(page.HidPeripheralFirmwarePanel);
+        if (onboardIndex < 0 || firmwareIndex <= onboardIndex)
+            throw new InvalidOperationException("The onboard profile card must appear before peripheral firmware.");
         var original = model.Profiles.Snapshot();
         void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs args) =>
             page.OnViewModelPropertyChanged(args.PropertyName);
@@ -74,13 +79,12 @@ public sealed partial class DevicesPage
         var definition = RazerHidDeviceCatalog.BuiltIn.Find(0x1532, productId)!;
         var service = new RazerHidDeviceService(RazerHidDeviceCatalog.BuiltIn,
             DispatchProxy.Create<IRazerFeatureTransport, ProfilesPage.ProfileUiNoIo>());
+        var capabilities = new HashSet<RazerHidBackendCapability>(RazerHidDeviceService.GetCapabilities(definition));
+        if (productId == 0x00B8) capabilities.Add(RazerHidBackendCapability.OnboardProfileRead);
         var connection = new RazerHidDeviceConnection(definition, "qa-only", "qa-only",
-            RazerHidEndpointState.Resolved, RazerHidDeviceService.GetCapabilities(definition),
+            RazerHidEndpointState.Resolved, capabilities,
             RazerHidDeviceService.GetLightingZoneCapabilities(definition), null);
         var profile = new ProfileDefinition();
-        if (productId == 0x00B8)
-            profile.Devices[ProfileResolver.GetDeviceKey(connection.ToDescriptor())] = new DeviceProfileSettings
-            { Viper = new MouseProfileSettings { BatteryChemistry = 1 } };
         var mouse = new RazerHidDeviceViewModel(service, connection, getActiveProfile: () => profile);
         for (byte index = 1; index <= 5; index++)
             mouse.DpiStages.Add(new RazerHidDpiStageRowViewModel(index, index * 400, index * 400, 0, true));
@@ -91,6 +95,7 @@ public sealed partial class DevicesPage
         ((StackPanel)page.PageScrollViewer.Content).Children.Remove(panel);
         panel.Visibility = Visibility.Visible;
         panel.DataContext = mouse;
+        page.MoveFirmwareBelowOnboardProfiles(panel);
         foreach (var card in panel.Children.OfType<FrameworkElement>()) App.DisablePreviewInputs(card);
         var sections = new PageSections(panel, productId == 0x00B8 ? "DeviceGroupPower" : "DeviceGroupPerformance");
         sections.SetContext("qa-only");

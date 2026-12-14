@@ -10,6 +10,8 @@ public sealed partial class RazerBleDeviceViewModel
         private readonly RazerBleMappingTransport _transport = new(service);
         public bool SupportsHyperShift => _transport.SupportsHyperShift;
 
+        public int? KnownEditionId => _transport.KnownEditionId;
+
         public Task<IReadOnlyList<byte>> GetButtonIdsAsync(CancellationToken cancellationToken = default) =>
             RunAsync(token => _transport.GetButtonIdsAsync(token), cancellationToken);
 

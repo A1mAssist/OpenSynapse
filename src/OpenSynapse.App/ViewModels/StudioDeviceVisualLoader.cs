@@ -7,7 +7,7 @@ namespace OpenSynapse.App.ViewModels;
 
 /// <summary>
 /// Resolves the Chroma device manifest for one connected device and turns it
-/// into canvas-ready paths. Results are cached per product id by the caller.
+/// into canvas-ready paths. Artwork can be shared without changing the output PID.
 /// </summary>
 public sealed class StudioDeviceVisualLoader : IDisposable
 {
@@ -35,37 +35,54 @@ public sealed class StudioDeviceVisualLoader : IDisposable
     }
 
     public async Task<StudioDeviceVisual?> LoadAsync(
-        ushort productId, string instanceId, string name, CancellationToken cancellationToken)
+        ushort productId, string instanceId, string name, CancellationToken cancellationToken, int editionId = 0)
     {
-        var result = await _service.GetAsync(productId, 0, cancellationToken).ConfigureAwait(false);
-        if (result.Manifest is null) return null;
-        return StudioDeviceVisualBuilder.Build(result.Manifest, instanceId, name, _service.TryReadSvgAsset);
+        var manifest = await LoadManifestAsync(productId, editionId, cancellationToken).ConfigureAwait(false);
+        return BuildVisual(manifest, productId, editionId, instanceId, name);
     }
 
+    private async Task<StudioManifestDevice?> LoadManifestAsync(ushort productId, int editionId, CancellationToken token)
+    {
+        var owner = RazerProductEditions.ProductId(productId);
+        var manifest = (await _service.GetAsync(owner, editionId, token).ConfigureAwait(false)).Manifest;
+        if (manifest is null && editionId != 0)
+            manifest = (await _service.GetAsync(owner, 0, token).ConfigureAwait(false)).Manifest;
+        return manifest;
+    }
+
+    private StudioDeviceVisual? BuildVisual(StudioManifestDevice? manifest, ushort productId, int editionId,
+        string instanceId, string name) => manifest is null ? null :
+        StudioDeviceVisualBuilder.Build(manifest, instanceId, name, _service.TryReadSvgAsset) with
+        {
+            ProductId = productId,
+            EditionId = editionId,
+        };
+
     /// <summary>Builds the packaged layout immediately; the network fetch may replace it later.</summary>
-    public StudioDeviceVisual? LoadOfflineVisual(ushort productId, string instanceId, string name)
+    public StudioDeviceVisual? LoadOfflineVisual(ushort productId, string instanceId, string name, int editionId = 0)
     {
         if (productId == 0) return null;
-        var result = _service.TryGetOfflineCatalog(productId, 0);
-        return result?.Manifest is { } manifest
-            ? StudioDeviceVisualBuilder.Build(manifest, instanceId, name, _service.TryReadSvgAsset)
-            : null;
+        var owner = RazerProductEditions.ProductId(productId);
+        var manifest = _service.TryGetOfflineCatalog(productId, editionId)?.Manifest;
+        if (manifest is null && owner != productId) manifest = _service.TryGetOfflineCatalog(owner, editionId)?.Manifest;
+        if (manifest is null && editionId != 0) return LoadOfflineVisual(productId, instanceId, name, 0);
+        return BuildVisual(manifest, productId, editionId, instanceId, name);
     }
 
     /// <summary>Loads only the LED table; the device card does not need SVG paths.</summary>
-    public async Task<StudioLedLayout?> LoadLayoutAsync(ushort productId, CancellationToken cancellationToken)
+    public async Task<StudioLedLayout?> LoadLayoutAsync(ushort productId, CancellationToken cancellationToken, int editionId = 0)
     {
         if (StudioLegacyLayoutCatalog.TryGet(productId, out var legacy)) return legacy;
 
-        var result = await _service.GetAsync(productId, 0, cancellationToken).ConfigureAwait(false);
-        if (result.Manifest?.LedConfigJson is not { Length: > 0 } json)
+        var manifest = await LoadManifestAsync(productId, editionId, cancellationToken).ConfigureAwait(false);
+        if (manifest?.LedConfigJson is not { Length: > 0 } json)
         {
             return null;
         }
 
         try
         {
-            return StudioLedLayout.Parse(json);
+            return StudioLedLayout.Parse(json, manifest.EditionId);
         }
         catch (Exception exception) when (exception is ArgumentException or FormatException or
             InvalidOperationException or JsonException)
@@ -77,27 +94,30 @@ public sealed class StudioDeviceVisualLoader : IDisposable
     public async Task<StudioProductImage> LoadProductImageAsync(
         ushort productId,
         string? name,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int editionId = 0)
     {
         if (productId == 0) return StudioProductImage.Unavailable(name, "no-product");
 
-        if (await _images.GetCachedAsync(productId, name, cancellationToken).ConfigureAwait(false) is { } cached)
+        var owner = RazerProductEditions.ProductId(productId);
+        if (await _images.GetCachedAsync(owner, name, cancellationToken, editionId).ConfigureAwait(false) is { } cached)
         {
             // The cached image is enough to paint the card; manifest revalidation can finish later.
-            _ = RevalidateManifestAsync(productId);
+            if (!RazerProductEditions.HasEditions(productId)) _ = RevalidateManifestAsync(owner, editionId);
             return cached;
         }
 
-        var result = await _service.GetAsync(productId, 0, cancellationToken).ConfigureAwait(false);
-        var coverProductId = result.Manifest?.CoverProductId ?? productId;
-        return await _images.GetAsync(coverProductId, name, cancellationToken).ConfigureAwait(false);
+        // A number of non-Chroma mice have dashboard art but no lighting manifest.
+        var coverProductId = RazerProductEditions.HasEditions(productId) ? owner :
+            (await LoadManifestAsync(productId, editionId, cancellationToken).ConfigureAwait(false))?.CoverProductId ?? owner;
+        return await _images.GetAsync(coverProductId, name, cancellationToken, editionId).ConfigureAwait(false);
     }
 
-    private async Task RevalidateManifestAsync(ushort productId)
+    private async Task RevalidateManifestAsync(ushort productId, int editionId)
     {
         try
         {
-            await _service.GetAsync(productId, 0, CancellationToken.None).ConfigureAwait(false);
+            await _service.GetAsync(productId, editionId, CancellationToken.None).ConfigureAwait(false);
         }
         catch
         {

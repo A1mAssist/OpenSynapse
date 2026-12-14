@@ -889,6 +889,9 @@
   <data name="DeviceChannelBusyForUser" xml:space="preserve">
     <value>Ein anderes Razer-Programm verwendet dieses Gerät, daher wurde die Änderung nicht übernommen. Schließen Sie Razer Synapse oder das andere Programm und prüfen Sie erneut. Technische Details stehen unter „Diagnose“.</value>
   </data>
+  <data name="RazerHidLightingContention" xml:space="preserve">
+    <value>Beleuchtungsdaten blockieren die Kommunikation mit dem Gerät. Pausieren Sie die Beleuchtung in Razer Synapse oder anderen Apps und wählen Sie „Erneut prüfen“.</value>
+  </data>
   <data name="BladeHidChannelBusy" xml:space="preserve">
     <value>Der Blade-HID-Kanal wird von einer anderen Beleuchtungs-App (meist Razer Synapse) beschrieben. Schalten Sie deren Blade-Tastaturbeleuchtung bzw. Chroma-Ausgabe aus und laden Sie die Geräte neu. Angezeigte Werte können aus dem letzten erfolgreichen Lesevorgang stammen.</value>
   </data>
@@ -5186,6 +5189,9 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="MacroExecutionSharedHint.Text" xml:space="preserve"><value>Änderungen werden automatisch gespeichert und auf alle Software-Zuweisungen dieses Makros angewendet.</value></data>
   <data name="MacroExecutionManagedHint.Text" xml:space="preserve"><value>Auslöser und Wiedergabe werden auf der Makroseite eingestellt.</value></data>
   <data name="ProfileRuleApplyLighting" xml:space="preserve"><value>Beleuchtung dieses Profils anwenden</value></data>
+  <data name="ProfileStudioLighting" xml:space="preserve"><value>Lighting Studio verwenden</value></data>
+  <data name="ProfileStudioLightingSave" xml:space="preserve"><value>Aktuellen Studio-Effekt in diesem Profil speichern</value></data>
+  <data name="ProfileStudioLightingHint" xml:space="preserve"><value>Aktiviere in der App-Regel „Beleuchtung dieses Profils anwenden“. Wenn du Studio ausschaltest, wird die Gerätebeleuchtung verwendet. Der gespeicherte Studio-Effekt bleibt erhalten.</value></data>
   <data name="ApBleHeadsetCustomEq/Text" xml:space="preserve"><value>Benutzerdefinierter EQ</value></data>
   <data name="ApBleHeadsetMicCustomEq/Text" xml:space="preserve"><value>Benutzerdefinierter Mikrofon-EQ</value></data>
   <data name="ApBleHeadsetSpeakerMute/Header" xml:space="preserve"><value>Lautsprecher stummschalten</value></data>

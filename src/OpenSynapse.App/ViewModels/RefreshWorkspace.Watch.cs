@@ -75,12 +75,34 @@ public sealed partial class RefreshWorkspace
         try
         {
             if (!IsDisplayAvailable) return;
+
+            // Power changes must still be observed while peripheral I/O is paused for
+            // idle or a locked session. Apply the internal display profile immediately;
+            // keep the profile-apply request queued until peripheral I/O resumes.
+            var powerState = _currentPowerSource();
+            var powerChanged = _lastPowerState != powerState;
+            if (powerChanged)
+            {
+                var previousPowerState = _lastPowerState?.ToString() ?? "Unknown";
+                Interlocked.Exchange(ref _displayProfileApplyRequested, 1);
+                _notifyPropertyChanged(nameof(MainViewModel.ActivePowerSourceText));
+                _diagnosticLog.TryWrite(
+                    "power-source",
+                    $"source changed: {previousPowerState} -> {powerState}");
+            }
+            if (_lastDisplayPowerState != powerState)
+            {
+                _lastDisplayPowerState = powerState;
+                if (!_liteMode)
+                    await _display.RefreshInternalDisplayAsync(
+                        powerState, applyProfile: true, cancellationToken);
+            }
+
             if (await UpdateDeviceIoPauseAsync(cancellationToken))
             {
                 return;
             }
             var active = Volatile.Read(ref _deviceWatchActive) != 0;
-            var powerState = _currentPowerSource();
             var readyRazerHidIds = CaptureReadyRazerHidIds();
             var availableDevices = CaptureAvailableDeviceIds(readyRazerHidIds);
             var deviceReturned = _lastAvailableDeviceIds is { } previous &&
@@ -109,7 +131,6 @@ public sealed partial class RefreshWorkspace
                 return;
             }
 
-            var powerChanged = _lastPowerState != powerState;
             var displayProfileRequested =
                 Interlocked.Exchange(ref _displayProfileApplyRequested, 0) != 0;
             if (refreshRequested || powerChanged || profileChanged || displayProfileRequested)

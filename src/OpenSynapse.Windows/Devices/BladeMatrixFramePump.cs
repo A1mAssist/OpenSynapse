@@ -324,6 +324,21 @@ public sealed class BladeMatrixFramePump : IAsyncDisposable
         }
 
         var scaled = new RazerRgb[matrixRows * matrixColumns];
+        if (matrixRows == 1 && matrixColumns == 16)
+        {
+            // Studio already supplies a mapped row. Quick effects and Chroma supply
+            // a full keyboard frame, so sample the whole image for the single zone.
+            int red = 0, green = 0, blue = 0;
+            foreach (var color in frame)
+            {
+                red += color.Red;
+                green += color.Green;
+                blue += color.Blue;
+            }
+            Array.Fill(scaled, new RazerRgb(
+                (byte)(red / frame.Count), (byte)(green / frame.Count), (byte)(blue / frame.Count)));
+            return scaled;
+        }
         for (var row = 0; row < matrixRows; row++)
         {
             var sourceRow = row * BladeLightingProtocol.Rows / matrixRows;

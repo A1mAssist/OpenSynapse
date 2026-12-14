@@ -46,27 +46,27 @@ public sealed partial class LightingStudioViewModel
             Devices.Add(new StudioDeviceOption(AppStrings.Text("LightingStudioNoDevice"), null));
         }
 
-        SelectedDevice = Devices.FirstOrDefault(option =>
-            string.Equals(option.EffectiveInstanceId, previous, StringComparison.OrdinalIgnoreCase)) ?? Devices[0];
-        var live = new Dictionary<string, ushort>(StringComparer.OrdinalIgnoreCase);
+        var live = new Dictionary<string, StudioDeviceOption>(StringComparer.OrdinalIgnoreCase);
         foreach (var option in Devices)
         {
             if (option.EffectiveInstanceId is { } instanceId)
             {
-                live[instanceId] = option.EffectiveProductId;
+                live[instanceId] = option;
             }
         }
         for (var index = DeviceVisuals.Count - 1; index >= 0; index--)
         {
             var visual = DeviceVisuals[index];
-            if (!live.TryGetValue(visual.InstanceId, out var productId) ||
-                productId != visual.ProductId)
+            if (!live.TryGetValue(visual.InstanceId, out var option) ||
+                option.EffectiveProductId != visual.ProductId || option.EditionId != visual.EditionId || option.Name != visual.Name)
             {
                 _hidRouter?.SetLayout(visual.InstanceId, null);
                 DeviceVisuals.RemoveAt(index);
             }
         }
 
+        SelectedDevice = Devices.FirstOrDefault(option =>
+            string.Equals(option.EffectiveInstanceId, previous, StringComparison.OrdinalIgnoreCase)) ?? Devices[0];
         foreach (var id in _previewKeys.Keys.Where(id => !live.ContainsKey(id)).ToArray())
             _previewKeys.Remove(id);
         EnsureWorld();
@@ -119,7 +119,7 @@ public sealed partial class LightingStudioViewModel
             // device stuck on it, so only a real manifest visual ends the retry.
             if (DeviceVisuals.Any(visual =>
                 string.Equals(visual.InstanceId, instanceId, StringComparison.OrdinalIgnoreCase) &&
-                visual.UsesSvg)) continue;
+                visual.EditionId == device.EditionId && visual.UsesSvg)) continue;
             if (device.IsArgb && device.Layout is { } argbLayout)
             {
                 AddVisual(StudioDeviceVisualBuilder.BuildGrid(
@@ -140,7 +140,7 @@ public sealed partial class LightingStudioViewModel
             if ((_visualLoader.LoadOfflineVisual(
                     device.EffectiveProductId,
                     instanceId,
-                    device.Name) ?? GridVisual(device)) is { } placeholder)
+                    device.Name, device.EditionId) ?? GridVisual(device)) is { } placeholder)
             {
                 AddVisual(placeholder);
             }
@@ -149,7 +149,8 @@ public sealed partial class LightingStudioViewModel
                 var visual = device.Descriptor is { } descriptor
                     ? await _visualLoader.LoadAsync(descriptor, cancellation.Token)
                     : await _visualLoader.LoadAsync(
-                        device.EffectiveProductId, instanceId, device.Name, cancellation.Token);
+                        device.EffectiveProductId, instanceId, device.Name, cancellation.Token, device.EditionId);
+                if (cancellation.IsCancellationRequested) return;
                 if ((visual ?? GridVisual(device)) is { } fallback) AddVisual(fallback);
             }
             catch (OperationCanceledException)
@@ -270,7 +271,7 @@ public sealed partial class LightingStudioViewModel
             option.EffectiveProductId,
             option.EffectiveInstanceId ?? string.Empty,
             option.Name,
-            layout);
+            layout) with { EditionId = option.EditionId };
     }
 
     private StudioLedLayout? FindLayout(string? instanceId)
@@ -325,12 +326,12 @@ public sealed partial class LightingStudioViewModel
         }
 
         var offline = DeviceVisuals.FirstOrDefault(visual =>
-                visual.ProductId == option.EffectiveProductId &&
+                visual.ProductId == option.EffectiveProductId && visual.EditionId == option.EditionId &&
                 string.Equals(visual.InstanceId, option.EffectiveInstanceId, StringComparison.OrdinalIgnoreCase))
             ?? _visualLoader.LoadOfflineVisual(
                 option.EffectiveProductId,
                 option.EffectiveInstanceId ?? string.Empty,
-                option.Name);
+                option.Name, option.EditionId);
         var placeholder = offline ?? GridVisual(option);
         if (placeholder is not null)
         {
@@ -354,7 +355,7 @@ public sealed partial class LightingStudioViewModel
                     option.EffectiveProductId,
                     option.EffectiveInstanceId ?? string.Empty,
                     option.Name,
-                    cancellation.Token);
+                    cancellation.Token, option.EditionId);
             if (ReferenceEquals(_visualCancellation, cancellation) && !cancellation.IsCancellationRequested)
             {
                 SetDeviceVisual(visual ?? placeholder);
@@ -375,7 +376,7 @@ public sealed partial class LightingStudioViewModel
 
             // No manifest (offline, unknown product) still gets an editable grid from the
             // matrix dimensions the device already reports.
-            var fallback = GridVisual(option);
+            var fallback = placeholder;
             SetDeviceVisual(fallback);
             StatusText = fallback is null
                 ? AppStrings.FormatText("LightingStudioStatusLayoutFailed", exception.Message)
@@ -412,7 +413,7 @@ public sealed partial class LightingStudioViewModel
         try
         {
             var image = await _visualLoader.LoadProductImageAsync(
-                device.EffectiveProductId, device.Name, cancellationToken);
+                device.EffectiveProductId, device.Name, cancellationToken, device.EditionId);
             if (!cancellationToken.IsCancellationRequested) ApplyProductImage(device, image);
         }
         catch (OperationCanceledException)

@@ -889,6 +889,9 @@
   <data name="DeviceChannelBusyForUser" xml:space="preserve">
     <value>別の Razer アプリがこのデバイスを使用しているため、変更は適用されませんでした。Razer Synapse など使用中のアプリを終了してから再確認してください。技術的な詳細は診断ページにあります。</value>
   </data>
+  <data name="RazerHidLightingContention" xml:space="preserve">
+    <value>ライティングの更新がデバイスとの通信を妨げています。Razer Synapse などのアプリでライティング出力を一時停止し、「再確認」を選択してください。</value>
+  </data>
   <data name="BladeHidChannelBusy" xml:space="preserve">
     <value>Blade の HID チャネルを別の照明アプリ（通常は Razer Synapse）が継続的に書き込んでいます。そのアプリの Blade キーボード照明または Chroma 出力を停止してから再検査してください。表示値は前回正常に読み取れた値の可能性があります。</value>
   </data>
@@ -5186,6 +5189,9 @@
   <data name="MacroExecutionSharedHint.Text" xml:space="preserve"><value>変更は自動保存され、このマクロのすべてのソフトウェア割り当てに適用されます。</value></data>
   <data name="MacroExecutionManagedHint.Text" xml:space="preserve"><value>トリガーと再生方法はマクロページで設定します。</value></data>
   <data name="ProfileRuleApplyLighting" xml:space="preserve"><value>このプロファイルのライティングを適用</value></data>
+  <data name="ProfileStudioLighting" xml:space="preserve"><value>Lighting Studio を使用</value></data>
+  <data name="ProfileStudioLightingSave" xml:space="preserve"><value>現在の Studio エフェクトをこのプロファイルに保存</value></data>
+  <data name="ProfileStudioLightingHint" xml:space="preserve"><value>アプリに合わせて切り替えるには、ルールで「このプロファイルのライティングを適用」を選択します。Studio をオフにすると、保存したエフェクトを残したままデバイスのライティングに戻ります。</value></data>
   <data name="ApBleHeadsetCustomEq/Text" xml:space="preserve"><value>カスタム EQ</value></data>
   <data name="ApBleHeadsetMicCustomEq/Text" xml:space="preserve"><value>カスタム マイク EQ</value></data>
   <data name="ApBleHeadsetSpeakerMute/Header" xml:space="preserve"><value>スピーカー ミュート</value></data>

@@ -972,7 +972,9 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         RazerHidDeviceConnection current) =>
         StringComparer.OrdinalIgnoreCase.Equals(previous.InstanceId, current.InstanceId) &&
         StringComparer.OrdinalIgnoreCase.Equals(previous.DevicePath, current.DevicePath) &&
-        StringComparer.Ordinal.Equals(previous.Definition.DisplayName, current.Definition.DisplayName) &&
+        previous.Definition.ProductId == current.Definition.ProductId &&
+        previous.EditionId == current.EditionId &&
+        StringComparer.Ordinal.Equals(previous.DisplayName, current.DisplayName) &&
         previous.EndpointState == current.EndpointState &&
         previous.Capabilities.SetEquals(current.Capabilities) &&
         StringComparer.Ordinal.Equals(previous.Error, current.Error);

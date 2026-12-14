@@ -66,6 +66,41 @@ public sealed partial class ProfilesWorkspace
             return groups;
         }
     }
+
+    internal Func<CancellationToken, Task<ProfileStudioLighting?>>? CaptureStudioLightingAsync { get; set; }
+    internal Action? StudioLightingChanged { get; set; }
+    private ProfileStudioLighting? BrowsedStudioLighting =>
+        _getProfile().Profiles.GetValueOrDefault(BrowsedProfileName)?.StudioLighting;
+    public bool BrowseStudioLightingEnabled => BrowsedStudioLighting?.Enabled == true;
+    public string StudioLightingTitle => BrowsedStudioLighting?.Title ?? string.Empty;
+    public Visibility StudioLightingTitleVisibility => string.IsNullOrWhiteSpace(StudioLightingTitle)
+        ? Visibility.Collapsed : Visibility.Visible;
+
+    public Task SaveBrowseStudioLightingAsync(CancellationToken token) =>
+        UpdateStudioLightingAsync(true, capture: true, token);
+
+    public Task SetBrowseStudioLightingEnabledAsync(bool enabled, CancellationToken token) =>
+        UpdateStudioLightingAsync(enabled, capture: false, token);
+
+    private async Task UpdateStudioLightingAsync(bool enabled, bool capture, CancellationToken token)
+    {
+        var name = BrowsedProfileName;
+        await RunProfileOperationAsync(AppStrings.Text("ProfileStudioLighting"), async () =>
+        {
+            var profile = _getProfile().Profiles[name];
+            var lighting = profile.StudioLighting ?? new ProfileStudioLighting(false);
+            if (enabled && (capture || string.IsNullOrWhiteSpace(lighting.ProjectJson)))
+            {
+                if (CaptureStudioLightingAsync is not { } read || await read(token) is not { } snapshot)
+                    throw new InvalidOperationException(AppStrings.Text("LightingStudioStatusNoSave"));
+                lighting = snapshot;
+            }
+            profile.StudioLighting = lighting with { Enabled = enabled };
+        }, token, apply: false);
+        RefreshSelection();
+        StudioLightingChanged?.Invoke();
+    }
+
     private static string DescribeSetting(ProfileSummaryItem item)
     {
         var label = AppStrings.FormatText(item.LabelKey, item.Arguments.ToArray());
@@ -132,7 +167,9 @@ public sealed partial class ProfilesWorkspace
         if (_browsedProfileName is not null && !_getProfile().Profiles.ContainsKey(_browsedProfileName))
             _browsedProfileName = null;
         foreach (var property in new[] { nameof(BrowsedProfileName), nameof(BrowsedIsCurrent),
-            nameof(CanActivateBrowsed), nameof(Details), nameof(EmptyDetailsVisibility), nameof(ApplicationStatus), nameof(SaveContext) })
+            nameof(CanActivateBrowsed), nameof(Details), nameof(EmptyDetailsVisibility), nameof(ApplicationStatus),
+            nameof(SaveContext), nameof(BrowseStudioLightingEnabled), nameof(StudioLightingTitle),
+            nameof(StudioLightingTitleVisibility) })
             OnPropertyChanged(property);
         CpuPowerEditor.Refresh();
     }

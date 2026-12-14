@@ -205,6 +205,8 @@ public sealed partial class ProfileDefinition
     public PowerProfileOverrides LowPowerAdapter { get; set; } = new();
     public PowerProfileOverrides OnBattery { get; set; } = new();
     public ProfileShortcutSettings Shortcuts { get; set; } = new();
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ProfileStudioLighting? StudioLighting { get; set; }
     public List<LightingColorPreset> LightingColorPresets { get; set; } = [];
     public List<MacroDefinition> Macros { get; set; } = [];
     /// <summary>

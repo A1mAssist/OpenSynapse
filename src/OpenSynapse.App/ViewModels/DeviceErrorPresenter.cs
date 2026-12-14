@@ -1,3 +1,5 @@
+using OpenSynapse.Windows.Protocols;
+
 namespace OpenSynapse.App.ViewModels;
 
 /// <summary>
@@ -23,5 +25,6 @@ internal static class DeviceErrorPresenter
     internal static string Format(Exception exception) => Format(RuntimeErrors.Format(exception));
 
     internal static string Format(string detail) =>
+        RazerEndpointContentionException.IsLightingConflict(detail) ? AppStrings.Text("RazerHidLightingContention") :
         IsChannelContention(detail) ? AppStrings.Text("DeviceChannelBusyForUser") : detail;
 }

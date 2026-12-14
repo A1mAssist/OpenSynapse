@@ -30,6 +30,8 @@ public sealed partial class RazerHidDeviceService
     private readonly LocalDiagnosticLog? _diagnosticLog;
     private readonly IDriverModeOwnershipStore? _keyboardModeStore;
     private readonly ConcurrentDictionary<string, string> _endpointCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, (ushort ProductId, string Path, int? Edition)> _editions =
+        new(StringComparer.OrdinalIgnoreCase);
     private readonly RazerHidRequestExecutor _executor;
     private readonly ConcurrentDictionary<(string DevicePath, ushort ProductId, string Probe), DateTimeOffset>
         _middlewareProbeCache = new();
@@ -351,23 +353,81 @@ public sealed partial class RazerHidDeviceService
         RazerHidStandardProtocol.ParseSerial(await ExecuteAsync(connection,
             RazerHidStandardProtocol.GetSerial(connection.Definition), cancellationToken).ConfigureAwait(false));
 
+    private async Task ResolveEditionsAsync(List<RazerHidDeviceConnection> connections, CancellationToken token)
+    {
+        var present = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var connection in connections)
+        {
+            var definition = connection.Definition;
+            var pid = definition.ProductId;
+            if (!connection.IsReady || connection.DevicePath is not { } path ||
+                definition.Category is not (DeviceCategory.Mouse or DeviceCategory.Keyboard or
+                    DeviceCategory.MouseMat or DeviceCategory.Accessory) ||
+                !RazerProductEditions.HasEditions(pid) || RazerProductAliases.IsBleAlias(pid) ||
+                RazerLegacyMouseMappingCatalog.Find(pid) is not null ||
+                RazerPeripheralFirmwareMaintenance.IsMaintained(pid, connection.InstanceId)) continue;
+
+            token.ThrowIfCancellationRequested();
+            var key = connection.InstanceId;
+            present.Add(key);
+            var sameEndpoint = _editions.TryGetValue(key, out var last) && last.ProductId == pid &&
+                StringComparer.OrdinalIgnoreCase.Equals(last.Path, path);
+            // A receiver can be paired again without changing its path. Recheck it on
+            // discovery, never in the periodic readout or lighting loop.
+            var replaceable = definition.HasReceiverIndicator || RazerProductAliases.IsWirelessAlias(pid) ||
+                definition.DisplayName.EndsWith(" (Wireless)", StringComparison.OrdinalIgnoreCase) ||
+                definition.DisplayName.EndsWith(" (Receiver)", StringComparison.OrdinalIgnoreCase) ||
+                key.Contains("#linked-", StringComparison.OrdinalIgnoreCase);
+            if (sameEndpoint && (!replaceable || last.Edition is null))
+            {
+                connection.EditionId = last.Edition;
+                continue;
+            }
+            if (!sameEndpoint) _editions.TryRemove(key, out _);
+            try
+            {
+                connection.EditionId = await GetEditionIdAsync(connection, token).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException
+                or Win32Exception or COMException or TimeoutException)
+            {
+                WriteDiagnostic(pid, $"optional edition read failed: {ex.Message}");
+            }
+            if (sameEndpoint) connection.EditionId ??= last.Edition;
+        }
+        foreach (var key in _editions.Keys)
+            if (!present.Contains(key)) _editions.TryRemove(key, out _);
+    }
+
     /// <summary>Null when the firmware does not expose the edition (most pre-2021 devices).</summary>
     public async Task<int?> GetEditionIdAsync(
         RazerHidDeviceConnection connection,
         CancellationToken cancellationToken = default)
     {
+        if (connection.EditionId is { } known) return known;
+        var pid = connection.Definition.ProductId;
+        if (_editions.TryGetValue(connection.InstanceId, out var last) && last.ProductId == pid &&
+            last.Edition is null && StringComparer.OrdinalIgnoreCase.Equals(last.Path, connection.DevicePath)) return null;
         try
         {
             var response = await ExecuteAsync(connection,
                 RazerHidStandardProtocol.GetEditionInformation(connection.Definition), cancellationToken)
                 .ConfigureAwait(false);
-            return RazerHidStandardProtocol.ParseEdition(response).EditionId;
+            var edition = RazerHidStandardProtocol.ParseEdition(response).EditionId;
+            if (RazerProductEditions.HasEditions(pid) && connection.DevicePath is { } path)
+                _editions[connection.InstanceId] = (pid, path, edition);
+            return edition;
         }
         catch (Exception exception) when (exception is RazerDeviceTimeoutException or
             RazerCommandRejectedException or RazerReportMismatchException or NotSupportedException or
-            InvalidDataException)
+            InvalidDataException or RazerEndpointContentionException)
         {
-            WriteDiagnostic(connection.Definition.ProductId,
+            // A rejected command can succeed once the radio wakes. Only an explicit
+            // unsupported status is definitive, and it cannot erase a known edition.
+            if (exception is NotSupportedException { InnerException: null } && last.Edition is null &&
+                RazerProductEditions.HasEditions(pid) && connection.DevicePath is { } path)
+                _editions[connection.InstanceId] = (pid, path, null);
+            WriteDiagnostic(pid,
                 $"edition read unavailable: {DescribeProbeFailure(exception)}");
             return null;
         }

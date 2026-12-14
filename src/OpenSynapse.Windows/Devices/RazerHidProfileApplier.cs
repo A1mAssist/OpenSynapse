@@ -48,9 +48,16 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
             (item.Key == "mapping" || item.Key.StartsWith("mapping.", StringComparison.Ordinal) ||
              item.Key is "mouse.onboard-profile" or "keyboard.gamepad-remap"));
 
-    public async Task<ProfileDeviceApplyResult> ApplyAsync(
+    public Task<ProfileDeviceApplyResult> ApplyAsync(
         DeviceProfileApplyContext context,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken) => ApplyCoreAsync(context, cancellationToken, lightingOnly: false);
+
+    internal Task<ProfileDeviceApplyResult> ApplyLightingOnlyAsync(
+        DeviceProfileApplyContext context,
+        CancellationToken cancellationToken) => ApplyCoreAsync(context, cancellationToken, lightingOnly: true);
+
+    private async Task<ProfileDeviceApplyResult> ApplyCoreAsync(
+        DeviceProfileApplyContext context, CancellationToken cancellationToken, bool lightingOnly)
     {
         ArgumentNullException.ThrowIfNull(context);
         if (context.Device.Category is not (DeviceCategory.Mouse or DeviceCategory.Keyboard))
@@ -77,6 +84,17 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         if (maintenance is null)
             return new(context.Device.Id, ProfileDeviceApplyStatus.Skipped,
                 [new("device", ProfileSettingApplyStatus.Skipped, "The device is paused for its official firmware updater.")]);
+        if (lightingOnly)
+        {
+            var lighting = new List<ProfileSettingApplyResult>();
+            await _service.RunExclusiveAsync(connection, async token =>
+            {
+                await ApplyLightingAsync(context, connection, lighting, token);
+                return true;
+            }, cancellationToken);
+            return new(context.Device.Id, lighting.Any(item => item.Status == ProfileSettingApplyStatus.Failed)
+                ? ProfileDeviceApplyStatus.Failed : ProfileDeviceApplyStatus.Applied, lighting);
+        }
         ProfileDeviceApplyResult? result = null;
         var hardwareStarted = false;
         async Task<ProfileDeviceApplyResult> ApplyHardwareAsync()

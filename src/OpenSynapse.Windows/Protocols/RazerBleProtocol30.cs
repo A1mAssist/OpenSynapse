@@ -193,6 +193,17 @@ public static partial class RazerBleProtocol30
     public static byte[] CreateGetSerialNumber(byte transactionId) =>
         CreateFrame(transactionId, 0x01, 0x83);
 
+    public static byte[] CreateGetEdition(byte transactionId) => CreateFrame(transactionId, 0x01, 0x86);
+
+    public static byte ReadEdition(RazerBleResponse response)
+    {
+        // Protocol 30 returns layout, edition and firmware ID, in that order.
+        if (!response.IsSuccess || response.CommandClass != 0x01 || response.CommandId != 0x86 ||
+            response.Payload.Count < 3)
+            throw new InvalidOperationException("Invalid BLE edition information.");
+        return response.Payload[1];
+    }
+
     public static byte[] CreateGetPollingRate(byte transactionId) =>
         CreateFrame(transactionId, 0x01, 0x84);
 

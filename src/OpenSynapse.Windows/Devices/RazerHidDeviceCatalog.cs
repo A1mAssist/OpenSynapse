@@ -191,10 +191,10 @@ public sealed partial class RazerHidDeviceCatalog
 
     internal static bool IsLeviathanV2X(ushort productId) => productId == LeviathanV2XProtocol.ProductId;
 
-    // 00C4 main*.js selects rzDevice25 DualLinkMouse for product 196 and dongle 197.
-    // Its 6120 chunk reads the mouse with 00:87, separately from the dock version.
+    // 00C4's 6120 chunk reads the mouse with 00:87, separately from the dock version.
+    // Viper V3 HyperSpeed also returns the patch here (2.0.2.0 vs 2.0 on 00:81).
     internal static bool UsesExtendedFirmwareVersion(ushort productId) =>
-        RazerProductAliases.Canonical(productId) == 0x00C4;
+        RazerProductAliases.Canonical(productId) is 0x00B8 or 0x00C4;
 
     /// <summary>
     /// Known middleware mapping products. This is a hint for diagnostics and tests; the
@@ -721,13 +721,14 @@ public sealed partial class RazerHidDeviceCatalog
 
             string[] sourceCapabilities =
             [
-                "get_battery", "get_poll_rate", "set_poll_rate", "get_dpi_xy", "set_dpi_xy",
+                "get_firmware", "get_battery", "get_poll_rate", "set_poll_rate", "get_dpi_xy", "set_dpi_xy",
                 "get_dpi_stages", "set_dpi_stages", "get_idle_time", "set_idle_time",
                 "get_low_battery_threshold", "set_low_battery_threshold",
                 "set_battery_discharge_curve",
             ];
             string[] builders =
             [
+                "razer_chroma_standard_get_firmware_version",
                 "razer_chroma_misc_get_battery_level",
                 "razer_chroma_misc_get_polling_rate",
                 "razer_chroma_misc_set_polling_rate",

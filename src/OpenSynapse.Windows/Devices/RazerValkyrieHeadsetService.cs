@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
@@ -182,6 +183,26 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
             MicReturnSwitch = sidetoneOk ? sidetone : null,
             Haptics = haptics,
         };
+    }
+
+    internal async Task<byte?> TryReadEditionAsync(CancellationToken cancellationToken)
+    {
+        if (!RazerProductEditions.HasEditions(_productId)) return null;
+        await _eqGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            // Synapse's getEditionID targets the dongle itself even on a forwarded audio link.
+            var data = await QueryAsync(RazerValkyrieHeadsetProtocol.CreateGetEdition(),
+                RazerValkyrieHeadsetProtocol.EditionHeader, "edition", cancellationToken, localCommand: true)
+                .ConfigureAwait(false);
+            return RazerValkyrieHeadsetProtocol.ReadEdition(data);
+        }
+        catch (Exception ex) when (IsExpected(ex) || ex is TimeoutException)
+        {
+            _diagnostic?.Invoke($"{_profile} optional edition unavailable: {ex.Message}");
+            return null;
+        }
+        finally { _eqGate.Release(); }
     }
 
     public async Task<bool?> TryReadWirelessConnectionAsync(
@@ -462,7 +483,8 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
         byte[] report,
         byte[] expectedHeader,
         string label,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool localCommand = false)
     {
         // AudioOdessaT2Wireless advances 1..31 on top of 0x60; every other profile
         // keeps the bundle's fixed 0x60 transaction.
@@ -474,7 +496,7 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
             _transactionCounter = (_transactionCounter + 1) % 31;
             report[2] = transactionId;
         }
-        if (_direction != 0)
+        if (_direction != 0 && !localCommand)
         {
             report[9] = _direction;
         }

@@ -1165,6 +1165,9 @@
   <data name="DeviceChannelBusyForUser" xml:space="preserve">
     <value>设备正被其它 Razer 软件占用，这次操作没有生效。请退出 Razer Synapse 等占用设备的程序，然后重新检查；技术细节见“诊断”页。</value>
   </data>
+  <data name="RazerHidLightingContention" xml:space="preserve">
+    <value>灯光数据持续占用设备通道。请暂停雷云或其他软件的灯光输出，再点“重新检查”。</value>
+  </data>
   <data name="BladeHidChannelBusy" xml:space="preserve">
     <value>Blade 的 HID 通道正被其他灯效程序（通常是 Razer Synapse）持续写入。请关闭该程序的 Blade 键盘灯效或 Chroma 输出后重新检查；当前显示可能是上次成功读取的值。</value>
   </data>
@@ -6419,6 +6422,9 @@
   <data name="ProfileRuleApplication" xml:space="preserve"><value>程序路径</value></data>
   <data name="ProfileRuleEnabled" xml:space="preserve"><value>启用这条规则</value></data>
   <data name="ProfileRuleApplyLighting" xml:space="preserve"><value>应用这套配置的灯效</value></data>
+  <data name="ProfileStudioLighting" xml:space="preserve"><value>使用灯光工作室</value></data>
+  <data name="ProfileStudioLightingSave" xml:space="preserve"><value>将当前工作室灯效保存到此配置</value></data>
+  <data name="ProfileStudioLightingHint" xml:space="preserve"><value>要随程序切换，请在规则中勾选“应用这套配置的灯效”。关闭工作室后使用设备灯效，已保存的工作室灯效会保留。</value></data>
   <data name="ProfileRuleIncomplete" xml:space="preserve"><value>请选择程序、设备和配置。</value></data>
   <data name="ProfileLibraryCounts" xml:space="preserve"><value>{0} 台设备 · {1} 个宏绑定</value></data>
   <data name="ProfileSummaryLine" xml:space="preserve"><value>{0} · {1}</value></data>

@@ -59,7 +59,9 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
     private readonly VerifiedProfileApplier _profileApplier = new();
     private readonly SemaphoreSlim _deviceWatchSignal = new(0, 1);
     internal Func<bool, IReadOnlyCollection<string>?, Task>? SetRuleLighting { get; set; }
+    internal Func<StudioLightingTarget?, bool, Task<string?>>? SetStudioLightingTarget { get; set; }
     internal Func<bool>? IsRuleLightingActive { get; set; }
+    internal Func<bool>? IsRuleLightingOverridden { get; set; }
     internal Action? ResetRuleLightingOverride { get; set; }
     /// <summary>Applies the profile's Product 184 button table before the shared RazerHid pass.</summary>
     internal Func<DeviceDescriptor?, PowerSourceKind, CancellationToken, Task<string?>>? ApplyViperMapping { get; set; }
@@ -68,9 +70,11 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
     internal Func<bool>? StudioLightingActive { get; set; }
 
     private DeviceApplicationSwitchCoordinator _applicationSwitch;
+    private StudioLightingTarget? _lastStudioLightingTarget;
     private Func<DeviceApplicationRuleDocument> _rulesDocument;
     private Action _rulesChanged;
     private PowerSourceKind? _lastPowerState;
+    private PowerSourceKind? _lastDisplayPowerState;
     private RazerDeviceTelemetry? _lastTelemetry;
     private bool _bladeHidContended;
     private readonly DeviceQueryStatus _deviceQueryStatus = new();
@@ -180,12 +184,10 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         _rulesChanged = rulesChanged ?? (() => { });
         if (razerHid.DeviceService is { } razerHidService)
         {
-            _razerHidProfileApplier = new DeviceProfileApplyCoordinator(
-                [new RazerHidProfileApplier(
-                    razerHidService,
-                    razerHid.ResolveConnection,
-                    () => StudioLightingActive?.Invoke() == true,
-                    razerHid.KeyboardMappingPolicy)]);
+            _hidSettingsApplier = new RazerHidProfileApplier(
+                razerHidService, razerHid.ResolveConnection,
+                () => StudioLightingActive?.Invoke() == true, razerHid.KeyboardMappingPolicy);
+            _razerHidProfileApplier = new DeviceProfileApplyCoordinator([_hidSettingsApplier]);
         }
     }
 
@@ -317,6 +319,16 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         _profiles.ApplicationQueued();
         Interlocked.Exchange(ref _displayProfileApplyRequested, 1);
         RequestDeviceRefresh();
+    }
+
+    /// <summary>
+    /// Re-evaluates power-scoped profiles without requesting USB device discovery.
+    /// The watch loop applies display power settings before any slower peripheral work.
+    /// </summary>
+    internal void RequestPowerSourceRefresh()
+    {
+        Interlocked.Exchange(ref _displayProfileApplyRequested, 1);
+        SignalDeviceWatch();
     }
 
     internal void RequestApplicationSwitch()
@@ -604,6 +616,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
             {
                 await _display.RefreshInternalDisplayAsync(
                     powerState, applyDisplayProfile || applyEcoDisplay, cancellationToken);
+                _lastDisplayPowerState = powerState;
             }
             var ruleTargets = ResolveRuleTargetInstanceIds();
             var profileOutputErrors = new List<string>();
@@ -771,6 +784,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
                     _lighting.ShadowFingerprint = string.Empty;
                     _lighting.LightingDevicePath = string.Empty;
                     await _display.RefreshInternalDisplayAsync(powerState, applyDisplayProfile, cancellationToken);
+                    _lastDisplayPowerState = powerState;
                     _blade.SetStatus(hadBlade ? AppStrings.Text("Text_A70924BE") : AppStrings.Text("Text_DB0974DC"));
                 }
             }

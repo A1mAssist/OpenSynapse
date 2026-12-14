@@ -7,6 +7,19 @@ public sealed partial class LightingStudioViewModel
     private bool _previewActive;
     private bool _applyingOutput;
 
+    private StudioInputSources RequiredInputSources()
+    {
+        var sources = StudioInputSources.None;
+        if ((_profileEffect ?? CurrentProfile) is not { } profile) return sources;
+        foreach (var layer in profile.EnumerateLayers().Where(layer => !layer.IsGroup))
+        {
+            sources |= StudioInputSampler.RequiredSources(layer.Params);
+            foreach (var region in layer.Regions)
+                sources |= StudioInputSampler.RequiredSources(region.Params);
+        }
+        return sources;
+    }
+
     internal void SetPreviewActive(bool active)
     {
         if (_previewActive == active) return;
@@ -19,7 +32,8 @@ public sealed partial class LightingStudioViewModel
         if (_inputSampler is null || _disposed != 0) return;
         // The preview can remain visible behind a game. It must not reopen the
         // old project's capture after a lighting rule has taken over.
-        var sources = !RuleOwnsLighting && (_previewActive || IsApplied || _applyingOutput)
+        var sources = !RuleOwnsLighting && IsExternalLightingActive?.Invoke() != true &&
+            ((_previewActive && _profileLighting is null) || IsApplied || _applyingOutput)
             ? RequiredInputSources() : StudioInputSources.None;
         if (sources != StudioInputSources.None)
         {

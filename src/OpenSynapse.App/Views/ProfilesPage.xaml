@@ -83,6 +83,26 @@
                       Click="EditDevicesClick" IsEnabled="{Binding CanRefresh}" Style="{StaticResource SecondaryButtonStyle}" />
             </StackPanel>
             <TextBlock Text="{Binding Profiles.ProfileStatusText}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" MinHeight="20" MaxHeight="60" />
+            <StackPanel Spacing="8">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <StackPanel Spacing="3" VerticalAlignment="Center">
+                  <TextBlock x:Name="StudioLightingLabel" local:Localized.Uid="ProfileStudioLighting"
+                             TextWrapping="Wrap" FontFamily="{StaticResource AppFontSemiBoldFamily}" />
+                  <TextBlock Text="{Binding Profiles.StudioLightingTitle}" Foreground="{StaticResource MutedBrush}"
+                             Visibility="{Binding Profiles.StudioLightingTitleVisibility}" TextTrimming="CharacterEllipsis"
+                             ToolTipService.ToolTip="{Binding Profiles.StudioLightingTitle}" />
+                </StackPanel>
+                <ToggleSwitch x:Name="ProfileStudioLightingToggle" Grid.Column="1" VerticalAlignment="Center"
+                              AutomationProperties.LabeledBy="{Binding ElementName=StudioLightingLabel}"
+                              IsEnabled="{Binding CanRefresh}" Toggled="ProfileStudioLightingToggled" />
+              </Grid>
+              <Button Click="SaveProfileStudioLightingClick" AutomationProperties.AutomationId="ProfileStudioLightingSave"
+                      IsEnabled="{Binding CanRefresh}" Style="{StaticResource SecondaryButtonStyle}">
+                <TextBlock local:Localized.Uid="ProfileStudioLightingSave" TextWrapping="Wrap" />
+              </Button>
+              <TextBlock local:Localized.Uid="ProfileStudioLightingHint" Foreground="{StaticResource MutedBrush}"
+                         TextWrapping="Wrap" />
+            </StackPanel>
             <views:CpuPowerLimitEditor x:Name="CpuPowerEditor" Editor="{Binding Profiles.CpuPowerEditor}"
                                        Visibility="{Binding Profiles.CpuPowerVisibility, FallbackValue=Collapsed}" />
             <Border Height="1" Background="{StaticResource LineBrush}" />
