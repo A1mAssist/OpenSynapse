@@ -8,7 +8,7 @@ public sealed partial class DevicesPage : UserControl
 {
     private async void CoolingPadRefreshClick(object sender, RoutedEventArgs e)
     {
-        await ViewModel.CoolingPad.RefreshAsync(Lifetime);
+        await ViewModel.CoolingPad.RefreshWithFanDiagnosticsAsync(Lifetime);
         if (!ViewModel.CoolingPad.IsConnected)
         {
             SelectDevice("none");

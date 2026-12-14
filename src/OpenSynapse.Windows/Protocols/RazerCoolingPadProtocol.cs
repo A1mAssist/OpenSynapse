@@ -4,7 +4,8 @@ namespace OpenSynapse.Windows.Protocols;
 /// 0F43 selects generic rzDevice25. In its 6259.9704435af82c7937e70b chunk,
 /// modules 63472/91655 declare 0D:01/81 as [class, fan, speed] and use data[2].
 /// Module 74967 divides the curve and HyperBoost targets by 50 before sending.
-/// This is a target readback. The pad's caller supplies no tachometer sample.
+/// The 50 RPM scale applies to the target only. The generic 0D:88 getter
+/// returns one byte with no confirmed conversion for the pad.
 /// </summary>
 public static partial class RazerCoolingPadProtocol
 {
@@ -36,6 +37,7 @@ public static partial class RazerCoolingPadProtocol
     private const byte CommandClass = 0x0D;
     private const byte SetSpeedCommandId = 0x01;
     private const byte GetSpeedCommandId = 0x81;
+    private const byte GetCurrentSpeedCommandId = 0x88;
     private const byte GetFanInformationCommandId = 0x83;
     private const byte SetCoolingModeCommandId = 0x10;
     private const byte GetCoolingModeCommandId = 0x90;
@@ -52,6 +54,10 @@ public static partial class RazerCoolingPadProtocol
             CommandClass,
             GetSpeedCommandId,
             new[] { ClassId, ThermalId });
+
+    internal static byte[] CreateGetCurrentSpeedRequest() =>
+        RazerFeatureReport.CreateRequest(
+            TransactionId, SpeedDataSize, CommandClass, GetCurrentSpeedCommandId, [ClassId, ThermalId]);
 
     public static byte[] CreateSetSpeedRequest(int rpm) =>
         RazerFeatureReport.CreateRequest(
@@ -150,10 +156,9 @@ public static partial class RazerCoolingPadProtocol
             arguments[2] * RpmPerUnit);
     }
 
-    /// <summary>Reads the Fan1 target. Zero is a valid target, independent of rotor speed.</summary>
-    public static int ParseTargetRpm(ReadOnlySpan<byte> response)
+    private static byte ReadFan1Byte(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request)
     {
-        ValidateResponse(response, CreateGetSpeedRequest());
+        ValidateResponse(response, request);
         var arguments = response[RazerFeatureReport.ArgumentsOffset..];
         if (arguments[0] != ClassId || arguments[1] != ThermalId)
         {
@@ -161,12 +166,22 @@ public static partial class RazerCoolingPadProtocol
                 "Cooling pad returned an unexpected thermal object; expected class 1, Fan1 (thermal id 5).");
         }
 
-        if (!IsValidSpeed(arguments[2]))
+        return arguments[2];
+    }
+
+    internal static byte ParseCurrentSpeedRaw(ReadOnlySpan<byte> response) =>
+        ReadFan1Byte(response, CreateGetCurrentSpeedRequest());
+
+    /// <summary>Reads the Fan1 target. Zero is a valid target, independent of rotor speed.</summary>
+    public static int ParseTargetRpm(ReadOnlySpan<byte> response)
+    {
+        var units = ReadFan1Byte(response, CreateGetSpeedRequest());
+        if (!IsValidSpeed(units))
         {
-            throw new InvalidOperationException($"Invalid cooling pad target: {arguments[2]} units.");
+            throw new InvalidOperationException($"Invalid cooling pad target: {units} units.");
         }
 
-        return arguments[2] * RpmPerUnit;
+        return units * RpmPerUnit;
     }
 
     /// <summary>Compatibility entry point for the 0D:81 target readback.</summary>

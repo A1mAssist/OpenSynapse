@@ -3109,7 +3109,8 @@
   <data name="AccessoryAudioOutputHeadset" xml:space="preserve"><value>Casque</value></data>
   <data name="AccessoryEgpuDescription/Text" xml:space="preserve"><value>Définissez la courbe du ventilateur GPU ou châssis du Core X V2, ou revenez au contrôle automatique. Les courbes sont réévaluées toutes les 2,5 secondes selon la source de température choisie.</value></data>
   <data name="AccessoryEgpuTemperature/Text" xml:space="preserve"><value>Température</value></data>
-  <data name="AccessoryEgpuSpeed/Text" xml:space="preserve"><value>Vitesse actuelle du ventilateur</value></data>
+  <data name="AccessoryEgpuSpeed/Text" xml:space="preserve"><value>Vitesse cible du ventilateur</value></data>
+  <data name="AccessoryThermalDescription/Text" xml:space="preserve"><value>Les mesures s’affichent à gauche. Réglez la vitesse cible (RPM) ou le rapport cyclique (%) à droite.</value></data>
   <data name="AccessoryEgpuMinimum/Text" xml:space="preserve"><value>Vitesse minimale</value></data>
   <data name="AccessoryEgpuMaximum/Text" xml:space="preserve"><value>Vitesse maximale</value></data>
   <data name="AccessoryEgpuTemperatureSource/Header" xml:space="preserve"><value>Source de température</value></data>

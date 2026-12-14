@@ -3,11 +3,15 @@ namespace OpenSynapse.Windows.Protocols;
 internal enum RazerThermalChannelKind { Fan, Pump }
 
 internal sealed record RazerThermalChannel(
-    int Index, string Name, RazerThermalChannelKind Kind, int CurrentRpm,
-    int TargetDuty, int ActualDuty, int Mode, bool Connected)
+    int Index, string Name, RazerThermalChannelKind Kind, int? CurrentRpm,
+    int? TargetDuty, int? ActualDuty, int? Mode, bool Connected)
 {
     internal int? TargetRpm { get; init; }
     internal double? TemperatureC { get; init; }
+    internal string? ReadError { get; init; }
+
+    internal static RazerThermalChannel Unavailable(int index, string name, RazerThermalChannelKind kind, string error) =>
+        new(index, name, kind, null, null, null, null, false) { ReadError = error };
 }
 
 internal sealed record RazerThermalState(
@@ -22,6 +26,7 @@ internal static class RazerThermalAccessoryProtocol
     internal const int MaximumHanboDuty = 100;
     internal const int PwmRpmPerUnit = 50;
     internal const int PwmMaximumRpm = 3000;
+    internal const int PwmChannelCount = 8;
     internal const int CurvePointCount = 9;
 
     internal static byte[] CreateHanboGetDeviceInfo() => CreateElsa(0x01);
@@ -109,6 +114,13 @@ internal static class RazerThermalAccessoryProtocol
             throw new InvalidDataException("Invalid Elsa curve response.");
         return response[2..11];
     }
+
+    // PWM_PC_FAN ports 26..33 use the PWM polling module's -21 offset.
+    // UI channels 1..8 therefore select thermal objects Fan1..Fan8 (5..12).
+    internal static byte PwmThermalId(int channelNumber) =>
+        channelNumber is >= 1 and <= PwmChannelCount
+            ? (byte)(channelNumber + 4)
+            : throw new ArgumentOutOfRangeException(nameof(channelNumber));
 
     internal static byte[] CreatePwmGetFanSpeed(byte classId, byte thermalId) =>
         RazerAccessoryProtocol.CreateRequest(65, 7, 0x1F, 6, 0x0D, 0x81, [classId, thermalId]);

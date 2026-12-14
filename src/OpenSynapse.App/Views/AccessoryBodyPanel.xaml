@@ -123,7 +123,7 @@
           </StackPanel>
           <StackPanel Grid.Column="1" Spacing="4">
             <TextBlock local:Localized.Uid="AccessoryEgpuSpeed" Style="{StaticResource MetricLabelStyle}" />
-            <TextBlock Text="{Binding CurrentSpeedText}" Style="{StaticResource MetricValueStyle}" />
+            <TextBlock Text="{Binding TargetRpmText}" Style="{StaticResource MetricValueStyle}" />
           </StackPanel>
         </Grid>
         <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
@@ -240,10 +240,11 @@
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
           <StackPanel Spacing="4">
             <TextBlock Text="{Binding Thermal.Name}" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
-            <TextBlock local:Localized.Uid="CoolingPadDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+            <TextBlock local:Localized.Uid="AccessoryThermalDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
           </StackPanel>
           <Button Grid.Column="1" local:Localized.Uid="CoolingPadRefreshButton" Click="ThermalRefreshClick" Style="{StaticResource SecondaryButtonStyle}" VerticalAlignment="Center" />
         </Grid>
+        <InfoBar IsOpen="{Binding Thermal.HasError}" IsClosable="False" Severity="Warning" Message="{Binding Thermal.ErrorText}" />
 
         <Grid ColumnDefinitions="*,*" ColumnSpacing="16" Visibility="{Binding Thermal.ShowTemperatures}">
           <StackPanel Spacing="4">
@@ -264,7 +265,7 @@
                        FontSize="11" Foreground="{StaticResource MutedBrush}" />
           </StackPanel>
           <StackPanel Grid.Column="1" Spacing="4">
-            <TextBlock Text="Fans" Style="{StaticResource MetricLabelStyle}" />
+            <TextBlock local:Localized.Uid="AccessoryThermalCurveFan" Style="{StaticResource MetricLabelStyle}" />
             <Slider Minimum="0" Maximum="100" StepFrequency="1" Value="{Binding Thermal.FanBrightness, Mode=TwoWay}" />
             <TextBlock Text="{Binding Thermal.FanBrightnessText}" FontFamily="Cascadia Mono,Consolas"
                        FontSize="11" Foreground="{StaticResource MutedBrush}" />
@@ -286,14 +287,16 @@
                   <StackPanel Spacing="4">
                     <TextBlock Text="{Binding Name}" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
                     <StackPanel Orientation="Horizontal" Spacing="12">
-                      <TextBlock Text="{Binding DeviceTargetRpmText}" FontFamily="Cascadia Mono,Consolas" />
-                      <TextBlock Text="{Binding ModeText}" Foreground="{StaticResource MutedBrush}" />
+                      <TextBlock Text="{Binding CurrentRpmText}" FontFamily="Cascadia Mono,Consolas" />
+                      <TextBlock Text="{Binding ActualDutyText}" FontFamily="Cascadia Mono,Consolas" />
                     </StackPanel>
+                    <TextBlock Text="{Binding ModeText}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
                     <TextBlock Text="{Binding StatusText}" Foreground="{StaticResource AccentBrush}" TextWrapping="Wrap" />
                   </StackPanel>
                   <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <NumberBox Value="{Binding Target, Mode=TwoWay}" Minimum="{Binding Minimum}" Maximum="{Binding Maximum}"
-                               SmallChange="{Binding Step}" SpinButtonPlacementMode="Compact" Width="150" IsEnabled="{Binding CanApply}" />
+                               SmallChange="{Binding Step}" SpinButtonPlacementMode="Compact" Width="126" IsEnabled="{Binding CanEdit}" />
+                    <TextBlock Text="{Binding Unit}" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
                     <Button local:Localized.Uid="CoolingPadApplyButton" Tag="{Binding}" Click="ThermalChannelApplyClick"
                             IsEnabled="{Binding CanApply}" Style="{StaticResource RazerHidSaveButtonStyle}" VerticalAlignment="Center" />
                   </StackPanel>

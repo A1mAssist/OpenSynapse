@@ -278,7 +278,8 @@ internal sealed partial class BladeFanTelemetryReader
 
     internal async Task<int> ReadFanTargetRpmAsync(
         ResolvedRazerDevice device,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        BladeFanMode? fanMode = null)
     {
         // Query both zones before parsing either one. A model-specific target above
         // the write ceiling must not prevent the second diagnostic read.
@@ -295,14 +296,17 @@ internal sealed partial class BladeFanTelemetryReader
 
         int? rpm = null;
         var maximumRpm = device.MaximumFanTargetRpm;
+        // 02C7 also reports its 1600 RPM idle value in automatic mode. Only
+        // manual control can make that value a programmed curve target.
+        var curveTarget = fanMode == BladeFanMode.Manual &&
+            BladeModelCapabilities.MinimumCurveFanTargetRpmFor(device.Descriptor.ProductId) == BladeFanProtocol.MinimumCurveRpm;
         for (var index = 0; index < zones.Length; index++)
         {
-            var current = BladeFanProtocol.ParseTarget(
-                responses[index],
-                zones[index],
-                RazerCapabilityClient.CreateConfiguredRequest(device, CapabilityIds.FanTargetGet, requests[index]),
-                maximumRpm,
-                classId);
+            var configured = RazerCapabilityClient.CreateConfiguredRequest(
+                device, CapabilityIds.FanTargetGet, requests[index]);
+            var current = curveTarget
+                ? BladeFanProtocol.ParseCurveTarget(responses[index], zones[index], configured, maximumRpm, classId)
+                : BladeFanProtocol.ParseTarget(responses[index], zones[index], configured, maximumRpm, classId);
             // The two zones may hold independent targets. This method serves the
             // single-value telemetry field, so keep the first readable zone and let
             // the transaction path compare each zone against what it wrote.
@@ -449,7 +453,8 @@ internal sealed partial class BladeFanTelemetryReader
         return BladeThermalProtocol.ParseCurrentSpeedRpm(
             response,
             fanId,
-            RazerCapabilityClient.CreateConfiguredRequest(device, CapabilityIds.CurrentFanRpmGet, request));
+            RazerCapabilityClient.CreateConfiguredRequest(device, CapabilityIds.CurrentFanRpmGet, request),
+            device.MaximumFanTargetRpm);
     }
 
     /// <summary>

@@ -152,7 +152,7 @@ internal sealed partial class BladeTelemetryReader
                 // without ever reporting the fan mode as manual. A failure in automatic
                 // mode is expected, so it stays out of the diagnostics, but a successful
                 // answer still proves the report works.
-                bladeFanTargetRpm = await _fan.ReadFanTargetRpmAsync(blade, cancellationToken);
+                bladeFanTargetRpm = await _fan.ReadFanTargetRpmAsync(blade, cancellationToken, bladeFanMode);
             }
             catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
             {

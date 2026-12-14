@@ -6159,7 +6159,10 @@
     <value>Температура</value>
   </data>
   <data name="AccessoryEgpuSpeed/Text" xml:space="preserve">
-    <value>Текущая скорость вентилятора</value>
+    <value>Целевая скорость вентилятора</value>
+  </data>
+  <data name="AccessoryThermalDescription/Text" xml:space="preserve">
+    <value>Слева показаны измеренные значения. Справа задайте целевую скорость (RPM) или коэффициент заполнения (%).</value>
   </data>
   <data name="AccessoryEgpuMinimum/Text" xml:space="preserve">
     <value>Минимальные обороты</value>

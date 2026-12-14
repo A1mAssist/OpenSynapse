@@ -518,13 +518,13 @@ Accessory controls cover lighting, docks, stands, fan control and presence signa
 | Razer Chroma Wireless ARGB Controller | `1532:0F2E` | Standard Chroma lighting |
 | Razer Core | `1532:0215` | — |
 | Razer Core X Chroma | `1532:0F1A` | — |
-| Razer Core X V2 | `1532:0F51` | Class-03 per-LED brightness and LedMatrix effects; effect writes have no implemented readback |
+| Razer Core X V2 | `1532:0F51` | Chassis fan target RPM with readback, automatic control and curves based on chassis or GPU temperature. Class-03 per-LED brightness and LedMatrix effects without effect readback |
 | Razer Freyja | `1532:0F45` | Lighting + Sensa HD haptics page: enable, intensity, gain, perception/transient/signal gain |
-| Razer Hanbo AIO 240MM / 360MM | `1532:0F35` | Elsa output/input AIO page: fan/pump RPM, duty, modes, lighting brightness, CPU/GPU temperature display and fan/pump curve controls |
+| Razer Hanbo AIO 240MM / 360MM | `1532:0F35` | Separate fan and pump readings for measured RPM and duty (%), target duty (%), modes, lighting brightness, CPU/GPU temperature display and curves |
 | Razer Handheld Dock Chroma | `1532:0F5C` | Lighting only |
 | Razer Head Cushion Chroma | `1532:0F36` | Lighting only |
 | Razer Key Light Chroma | `1532:030C` | Unsupported: rzIoT network endpoint is not implemented |
-| Razer Laptop Cooling Pad | `1532:0F43` | Standalone fan page: current/target RPM with read-back, fixed low/mid/high/off presets, smart quiet/balanced/performance curves, and lighting |
+| Razer Laptop Cooling Pad | `1532:0F43` | Device target RPM with readback, fixed low/mid/high/off presets, quiet/balanced/performance and custom curves, and lighting. Manual refresh logs a raw fan sample when available |
 | Razer Laptop Monitor Stand Chroma | `1532:0F5A` | Lighting only |
 | Razer Laptop Stand Chroma | `1532:0F0D` | — |
 | Razer Laptop Stand Chroma V2 | `1532:0F2B` | — |
@@ -533,7 +533,7 @@ Accessory controls cover lighting, docks, stands, fan control and presence signa
 | Razer Mouse Dock | `1532:007E` | — |
 | Razer Mouse Dock Pro | `1532:00A4` | — |
 | Razer Mouse Dock V2 Pro | `1532:00F1` | Lighting + dock page: lighting sync and charging effect; writes appear only after the read succeeds |
-| Razer PWM PC Fan Controller | `1532:0F3C` | Lighting + fan-controller page: 7 channels with RPM write and read-back |
+| Razer PWM PC Fan Controller | `1532:0F3C` | Lighting and eight fan channels with separate measured RPM and target RPM, verified target writes and per-channel errors |
 | Razer Soma Chroma | `1532:0F64` | Lighting only |
 | Razer Soma Sensa HD Haptics | `1532:0F6D` | Lighting + Sensa HD haptics page: enable, intensity, gain, perception/transient/signal gain |
 | Razer Thunderbolt 4 Dock Chroma | `1532:0F21` | — |

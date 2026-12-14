@@ -43,6 +43,11 @@ public static partial class BladeModelCapabilities
             ? FanTargetBounds(contract).Minimum
             : BladeFanLimits.MinimumRpm;
 
+    public static int MinimumCurveFanTargetRpmFor(ushort productId) =>
+        Contracts.TryGetValue(productId, out var contract) && contract.MinimumCurveFanTargetRpm is int minimum
+            ? minimum
+            : MinimumFanTargetRpmFor(productId);
+
     /// <summary>
     /// Effective model-wide bounds. A per-mode range can sit outside the base bounds
     /// (02B8 Gaming starts at 3300, 0239 battery saver reaches 5500), and the readback
@@ -101,12 +106,8 @@ public static partial class BladeModelCapabilities
     public static BladeFanTargetRange FanCurveTargetRangeFor(ushort productId, BladePerformanceMode mode)
     {
         var fixedRange = FanTargetRangeFor(productId, mode);
-        var minimum = Contracts.TryGetValue(productId, out var contract)
-            && contract.MinimumCurveFanTargetRpm is int curveMinimum
-                ? curveMinimum
-                : MinimumFanTargetRpmFor(productId);
         return new BladeFanTargetRange(
-            minimum,
+            MinimumCurveFanTargetRpmFor(productId),
             Math.Min(fixedRange.MaximumRpm, MaximumWritableFanTargetRpmFor(productId)),
             fixedRange.DefaultRpm);
     }

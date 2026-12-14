@@ -130,43 +130,8 @@ public sealed partial class BladeWorkspace
             VcLedEnabled = vcLed;
             CanSetVcLed = true;
         }
-        if (telemetry.BladeFanMode is BladeFanMode fanMode)
-        {
-            _blade._bladeTelemetryFanMode = fanMode;
-            _blade._bladeTelemetryFanTargetRpm = telemetry.BladeFanTargetRpm;
-            _fan().ObserveFanTelemetry(fanMode, telemetry.BladeFanTargetRpm);
-            CanSetFan = true;
-            FanText = fanMode switch
-            {
-                BladeFanMode.Automatic when telemetry.BladeCurrentFanCpuRpm is int cpu && telemetry.BladeCurrentFanGpuRpm is int gpu =>
-                    AppStrings.FormatText("AutomaticFanSpeed", cpu, gpu),
-                BladeFanMode.Automatic => AppStrings.Text("Text_E3D822CF"),
-                BladeFanMode.Manual when telemetry.BladeFanTargetRpm is int target && telemetry.BladeCurrentFanCpuRpm is int cpu && telemetry.BladeCurrentFanGpuRpm is int gpu =>
-                    AppStrings.FormatText("ManualFanCurrentSpeed", target, cpu, gpu),
-                BladeFanMode.Manual when telemetry.BladeFanTargetRpm is int rpm =>
-                    AppStrings.FormatText("ManualFanSpeed", rpm),
-                BladeFanMode.Manual => AppStrings.Text("Text_85CC42C6"),
-                _ => FanText,
-            };
-            FanModeText = fanMode switch
-            {
-                BladeFanMode.Automatic => AppStrings.Text("Text_E3D822CF"),
-                BladeFanMode.Manual => AppStrings.Text("Text_71816F86"),
-                _ => FanModeText,
-            };
-            if (fanMode == BladeFanMode.Automatic)
-            {
-                FanTargetRpmText = "--";
-            }
-            else if (telemetry.BladeFanTargetRpm is int targetRpm)
-            {
-                FanTargetRpmText = $"{targetRpm:N0} RPM";
-            }
-        }
-        CurrentFanCpuRpm = telemetry.BladeCurrentFanCpuRpm;
-        CurrentFanCpuRpmText = telemetry.BladeCurrentFanCpuRpm is int cpuRpm ? $"{cpuRpm:N0} RPM" : "--";
-        CurrentFanGpuRpm = telemetry.BladeCurrentFanGpuRpm;
-        CurrentFanGpuRpmText = telemetry.BladeCurrentFanGpuRpm is int gpuRpm ? $"{gpuRpm:N0} RPM" : "--";
+        ApplyFanTelemetry(telemetry.BladeFanMode, telemetry.BladeFanTargetRpm,
+            telemetry.BladeCurrentFanCpuRpm, telemetry.BladeCurrentFanGpuRpm);
         if (telemetry.BladeAdvancedFanCpuModeRaw is byte cpuFanMode)
         {
             AdvancedFanCpuModeRawText = FormatRawByte(cpuFanMode);
@@ -391,40 +356,41 @@ public sealed partial class BladeWorkspace
                     ActiveDescriptors, _blade._confirmedBladeTouchpadEnabled);
             }
         }
-        if (telemetry.BladeFanMode is BladeFanMode fanMode)
+        ApplyFanTelemetry(telemetry.BladeFanMode, telemetry.BladeFanTargetRpm,
+            telemetry.BladeCurrentFanCpuRpm, telemetry.BladeCurrentFanGpuRpm);
+    }
+
+    private void ApplyFanTelemetry(BladeFanMode? mode, int? targetRpm, int? cpuRpm, int? gpuRpm)
+    {
+        if (mode is BladeFanMode fanMode)
         {
             _blade._bladeTelemetryFanMode = fanMode;
-            _blade._bladeTelemetryFanTargetRpm = telemetry.BladeFanTargetRpm;
-            _fan().ObserveFanTelemetry(fanMode, telemetry.BladeFanTargetRpm);
+            _blade._bladeTelemetryFanTargetRpm = targetRpm;
+            _fan().ObserveFanTelemetry(fanMode, targetRpm);
             CanSetFan = true;
-            FanText = fanMode switch
-            {
-                BladeFanMode.Automatic when telemetry.BladeCurrentFanCpuRpm is int cpu && telemetry.BladeCurrentFanGpuRpm is int gpu =>
-                    AppStrings.FormatText("AutomaticFanSpeed", cpu, gpu),
-                BladeFanMode.Automatic => AppStrings.Text("Text_E3D822CF"),
-                BladeFanMode.Manual when telemetry.BladeFanTargetRpm is int target && telemetry.BladeCurrentFanCpuRpm is int cpu && telemetry.BladeCurrentFanGpuRpm is int gpu =>
-                    AppStrings.FormatText("ManualFanCurrentSpeed", target, cpu, gpu),
-                BladeFanMode.Manual when telemetry.BladeFanTargetRpm is int rpm =>
-                    AppStrings.FormatText("ManualFanSpeed", rpm),
-                BladeFanMode.Manual => AppStrings.Text("Text_85CC42C6"),
-                _ => FanText,
-            };
-            FanModeText = fanMode switch
-            {
-                BladeFanMode.Automatic => AppStrings.Text("Text_E3D822CF"),
-                BladeFanMode.Manual => AppStrings.Text("Text_71816F86"),
-                _ => FanModeText,
-            };
-            FanTargetRpmText = fanMode == BladeFanMode.Automatic
-                ? "--"
-                : telemetry.BladeFanTargetRpm is int targetRpm
-                    ? $"{targetRpm:N0} RPM"
-                    : FanTargetRpmText;
         }
-        CurrentFanCpuRpm = telemetry.BladeCurrentFanCpuRpm;
-        CurrentFanCpuRpmText = telemetry.BladeCurrentFanCpuRpm is int cpuRpm ? $"{cpuRpm:N0} RPM" : "--";
-        CurrentFanGpuRpm = telemetry.BladeCurrentFanGpuRpm;
-        CurrentFanGpuRpmText = telemetry.BladeCurrentFanGpuRpm is int gpuRpm ? $"{gpuRpm:N0} RPM" : "--";
+        FanText = mode switch
+        {
+            BladeFanMode.Automatic when cpuRpm.HasValue && gpuRpm.HasValue =>
+                AppStrings.FormatText("AutomaticFanSpeed", cpuRpm, gpuRpm),
+            BladeFanMode.Automatic => AppStrings.Text("Text_E3D822CF"),
+            BladeFanMode.Manual when targetRpm.HasValue && cpuRpm.HasValue && gpuRpm.HasValue =>
+                AppStrings.FormatText("ManualFanCurrentSpeed", targetRpm, cpuRpm, gpuRpm),
+            BladeFanMode.Manual when targetRpm.HasValue => AppStrings.FormatText("ManualFanSpeed", targetRpm),
+            BladeFanMode.Manual => AppStrings.Text("Text_85CC42C6"),
+            _ => "--",
+        };
+        FanModeText = mode switch
+        {
+            BladeFanMode.Automatic => AppStrings.Text("Text_E3D822CF"),
+            BladeFanMode.Manual => AppStrings.Text("Text_71816F86"),
+            _ => "--",
+        };
+        FanTargetRpmText = mode == BladeFanMode.Manual && targetRpm.HasValue ? $"{targetRpm:N0} RPM" : "--";
+        CurrentFanCpuRpm = cpuRpm;
+        CurrentFanGpuRpm = gpuRpm;
+        CurrentFanCpuRpmText = cpuRpm.HasValue ? $"{cpuRpm:N0} RPM" : "--";
+        CurrentFanGpuRpmText = gpuRpm.HasValue ? $"{gpuRpm:N0} RPM" : "--";
     }
 
     internal void ResetTelemetry()

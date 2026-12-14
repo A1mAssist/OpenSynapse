@@ -3109,7 +3109,8 @@
   <data name="AccessoryAudioOutputHeadset" xml:space="preserve"><value>ヘッドセット</value></data>
   <data name="AccessoryEgpuDescription/Text" xml:space="preserve"><value>Core X V2 の GPU またはシャーシのファンカーブを設定するか、自動制御に戻します。選択した温度ソースに基づいて 2.5 秒ごとに再評価されます。</value></data>
   <data name="AccessoryEgpuTemperature/Text" xml:space="preserve"><value>温度</value></data>
-  <data name="AccessoryEgpuSpeed/Text" xml:space="preserve"><value>現在のファン速度</value></data>
+  <data name="AccessoryEgpuSpeed/Text" xml:space="preserve"><value>ファンの目標回転数</value></data>
+  <data name="AccessoryThermalDescription/Text" xml:space="preserve"><value>左側に実測値が表示されます。右側で目標回転数（RPM）またはデューティ比（%）を設定します。</value></data>
   <data name="AccessoryEgpuMinimum/Text" xml:space="preserve"><value>最小回転数</value></data>
   <data name="AccessoryEgpuMaximum/Text" xml:space="preserve"><value>最大回転数</value></data>
   <data name="AccessoryEgpuTemperatureSource/Header" xml:space="preserve"><value>温度ソース</value></data>

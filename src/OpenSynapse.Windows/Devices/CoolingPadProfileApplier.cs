@@ -30,34 +30,39 @@ public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
 
     public async Task<ProfileDeviceApplyResult> ApplyAsync(
         DeviceProfileApplyContext context,
+        CancellationToken cancellationToken) =>
+        (await ApplyWithFanTargetAsync(context, cancellationToken)).Result;
+
+    internal async Task<(ProfileDeviceApplyResult Result, int? TargetRpm)> ApplyWithFanTargetAsync(
+        DeviceProfileApplyContext context,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
         if (context.Device.Category != DeviceCategory.CoolingPad)
         {
-            return new ProfileDeviceApplyResult(
-                context.Device.Id, ProfileDeviceApplyStatus.Skipped, []);
+            return (new ProfileDeviceApplyResult(
+                context.Device.Id, ProfileDeviceApplyStatus.Skipped, []), null);
         }
 
         var service = await _connect(context.Device, cancellationToken);
         if (service is null || service.ProductId != context.Device.ProductId)
         {
-            return new ProfileDeviceApplyResult(
+            return (new ProfileDeviceApplyResult(
                 context.Device.Id,
                 ProfileDeviceApplyStatus.Failed,
                 [new ProfileSettingApplyResult(
                     "device",
                     ProfileSettingApplyStatus.Failed,
-                    "The cooling pad is not available.")]);
+                    "The cooling pad is not available.")]), null);
         }
 
         var results = new List<ProfileSettingApplyResult>();
-        await ApplyFanAsync(context.Profile.CoolingPad, service, results, cancellationToken);
+        var targetRpm = await ApplyFanAsync(context.Profile.CoolingPad, service, results, cancellationToken);
         await ApplyLightingAsync(context.Profile.CoolingPad, service, results, cancellationToken);
-        return new ProfileDeviceApplyResult(context.Device.Id, Status(results), results);
+        return (new ProfileDeviceApplyResult(context.Device.Id, Status(results), results), targetRpm);
     }
 
-    private static async Task ApplyFanAsync(
+    private static async Task<int?> ApplyFanAsync(
         CoolingPadProfileSettings profile,
         RazerCoolingPadService service,
         List<ProfileSettingApplyResult> results,
@@ -65,7 +70,7 @@ public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
     {
         if (string.IsNullOrWhiteSpace(profile.FanMode) && profile.FanTargetRpm is null)
         {
-            return;
+            return null;
         }
 
         const string key = "coolingpad.fan";
@@ -74,7 +79,7 @@ public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
         if (string.Equals(profile.FanMode, "Custom", StringComparison.OrdinalIgnoreCase))
         {
             results.Add(new(key, ProfileSettingApplyStatus.Skipped));
-            return;
+            return null;
         }
 
         RazerCoolingPadCoolingMode? current = null;
@@ -96,7 +101,7 @@ public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
                 {
                     results.Add(new(key, ProfileSettingApplyStatus.Failed,
                         "A manual fan target is required."));
-                    return;
+                    return null;
                 }
 
                 var target = RazerCoolingPadProtocol.QuantizeTargetRpm(savedTarget);
@@ -104,12 +109,12 @@ public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
                     await service.ReadTargetRpmAsync(cancellationToken) == target)
                 {
                     results.Add(new(key, ProfileSettingApplyStatus.Skipped));
-                    return;
+                    return target;
                 }
 
-                await service.SetSpeedRpmAsync(target, cancellationToken);
+                var confirmed = await service.SetSpeedRpmAsync(target, cancellationToken);
                 results.Add(new(key, ProfileSettingApplyStatus.Applied));
-                return;
+                return confirmed;
             }
 
             if (Enum.TryParse<RazerCoolingPadFixedMode>(profile.FanMode, true, out var fixedMode) &&
@@ -120,12 +125,13 @@ public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
                     fixedState.SpeedUnits == RazerCoolingPadProtocol.UnitsFor(fixedMode))
                 {
                     results.Add(new(key, ProfileSettingApplyStatus.Skipped));
-                    return;
+                    return null;
                 }
 
                 await service.SetFixedModeAsync(fixedMode, cancellationToken);
                 results.Add(new(key, ProfileSettingApplyStatus.Applied));
-                return;
+                // 0D:90 confirms the preset. Only 0D:81 confirms the Fan1 target.
+                return null;
             }
 
             if (Enum.TryParse<RazerCoolingPadSmartMode>(profile.FanMode, true, out var smartMode) &&
@@ -134,12 +140,12 @@ public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
                 if (current is { } smartState && smartState.ModeId == (byte)smartMode)
                 {
                     results.Add(new(key, ProfileSettingApplyStatus.Skipped));
-                    return;
+                    return null;
                 }
 
                 await service.SetSmartModeAsync(smartMode, cancellationToken);
                 results.Add(new(key, ProfileSettingApplyStatus.Applied));
-                return;
+                return null; // A smart-mode acknowledgement only confirms the mode.
             }
 
             results.Add(new(
@@ -151,6 +157,8 @@ public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
         {
             results.Add(new(key, ProfileSettingApplyStatus.Failed, exception.Message));
         }
+
+        return null;
     }
 
     private static async Task ApplyLightingAsync(
@@ -308,7 +316,7 @@ public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
 
     private static bool IsExpected(Exception exception) =>
         exception is IOException or InvalidDataException or InvalidOperationException or
-            NotSupportedException or UnauthorizedAccessException or ArgumentException or
+            NotSupportedException or UnauthorizedAccessException or ArgumentException or TimeoutException or
             System.ComponentModel.Win32Exception;
 
     private readonly record struct LightingValues(

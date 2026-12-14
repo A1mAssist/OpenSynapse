@@ -189,6 +189,7 @@ public sealed partial class RazerCoolingPadViewModel
         RazerCoolingPadCoolingMode? state,
         CancellationToken cancellationToken)
     {
+        ClearDeviceTarget();
         if (_service is null || state is not { } previous)
         {
             return;
@@ -196,37 +197,20 @@ public sealed partial class RazerCoolingPadViewModel
 
         try
         {
-            switch (previous.ModeId)
+            if (previous.ModeId is <= 2 or 6)
             {
-                case 0:
-                    await _service.SetFixedModeAsync(RazerCoolingPadFixedMode.Low, cancellationToken);
-                    break;
-                case 1:
-                    await _service.SetFixedModeAsync(RazerCoolingPadFixedMode.Mid, cancellationToken);
-                    break;
-                case 2:
-                    await _service.SetFixedModeAsync(RazerCoolingPadFixedMode.High, cancellationToken);
-                    break;
-                case 3:
-                    await _service.SetSmartModeAsync(RazerCoolingPadSmartMode.Quiet, cancellationToken);
-                    break;
-                case 4:
-                    await _service.SetSmartModeAsync(RazerCoolingPadSmartMode.Balanced, cancellationToken);
-                    break;
-                case 5:
-                    await _service.SetSmartModeAsync(RazerCoolingPadSmartMode.Performance, cancellationToken);
-                    break;
-                case 6:
-                    await _service.SetFixedModeAsync(RazerCoolingPadFixedMode.Off, cancellationToken);
-                    break;
-                default:
-                    if (previous.Rpm is >= RazerCoolingPadProtocol.MinimumRpm and
-                        <= RazerCoolingPadProtocol.MaximumRpm)
-                    {
-                        await _service.SetSpeedRpmAsync(previous.Rpm, cancellationToken);
-                    }
-
-                    break;
+                var preset = (RazerCoolingPadFixedMode)previous.ModeId;
+                await _service.SetFixedModeAsync(preset, cancellationToken);
+                await RefreshTargetAfterModeChangeAsync(_service, cancellationToken, preset);
+            }
+            else if (previous.ModeId is 3 or 4 or 5)
+            {
+                await _service.SetSmartModeAsync((RazerCoolingPadSmartMode)previous.ModeId, cancellationToken);
+                await RefreshTargetAfterModeChangeAsync(_service, cancellationToken);
+            }
+            else if (previous.Rpm is >= RazerCoolingPadProtocol.MinimumRpm and <= RazerCoolingPadProtocol.MaximumRpm)
+            {
+                UpdateDeviceTarget(await _service.SetSpeedRpmAsync(previous.Rpm, cancellationToken));
             }
         }
         catch (Exception exception) when (IsExpected(exception))

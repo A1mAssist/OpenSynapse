@@ -3109,7 +3109,8 @@
   <data name="AccessoryAudioOutputHeadset" xml:space="preserve"><value>헤드셋</value></data>
   <data name="AccessoryEgpuDescription/Text" xml:space="preserve"><value>Core X V2의 GPU 또는 섀시 팬 곡선을 설정하거나 자동 제어로 되돌립니다. 선택한 온도 소스를 기준으로 2.5초마다 다시 계산됩니다.</value></data>
   <data name="AccessoryEgpuTemperature/Text" xml:space="preserve"><value>온도</value></data>
-  <data name="AccessoryEgpuSpeed/Text" xml:space="preserve"><value>현재 팬 속도</value></data>
+  <data name="AccessoryEgpuSpeed/Text" xml:space="preserve"><value>목표 팬 속도</value></data>
+  <data name="AccessoryThermalDescription/Text" xml:space="preserve"><value>왼쪽에는 측정값이 표시됩니다. 오른쪽에서 목표 속도(RPM) 또는 듀티 사이클(%)을 설정하세요.</value></data>
   <data name="AccessoryEgpuMinimum/Text" xml:space="preserve"><value>최소 RPM</value></data>
   <data name="AccessoryEgpuMaximum/Text" xml:space="preserve"><value>최대 RPM</value></data>
   <data name="AccessoryEgpuTemperatureSource/Header" xml:space="preserve"><value>온도 소스</value></data>

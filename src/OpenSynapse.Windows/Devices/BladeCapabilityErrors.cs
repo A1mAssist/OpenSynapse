@@ -1,9 +1,13 @@
 using OpenSynapse.Core.Devices;
+using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
 
 internal static class BladeCapabilityErrors
 {
+    private const string CpuSpeed = "Current CPU fan speed";
+    private const string GpuSpeed = "Current GPU fan speed";
+
     private static readonly IReadOnlyDictionary<string, string> CapabilityByLabel =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -13,8 +17,8 @@ internal static class BladeCapabilityErrors
             ["Performance mode"] = CapabilityIds.ThermalStateGet,
             ["Fan mode"] = CapabilityIds.ThermalStateGet,
             ["Fan target"] = CapabilityIds.FanTargetGet,
-            ["Current CPU fan speed"] = CapabilityIds.CurrentFanRpmGet,
-            ["Current GPU fan speed"] = CapabilityIds.CurrentFanRpmGet,
+            [CpuSpeed] = CapabilityIds.CurrentFanRpmGet,
+            [GpuSpeed] = CapabilityIds.CurrentFanRpmGet,
             ["CPU advanced fan mode"] = CapabilityIds.AdvancedFanModeGet,
             ["GPU advanced fan mode"] = CapabilityIds.AdvancedFanModeGet,
             ["CPU/GPU Boost"] = CapabilityIds.BoostGet,
@@ -35,22 +39,26 @@ internal static class BladeCapabilityErrors
             ["Blade Logo"] = CapabilityIds.LogoModeGet,
         };
 
-    public static bool TryGetUnsupportedCapability(string error, out string capability)
+    public static bool TryGetUnsupportedCapability(string error, out string capability, out byte? fanId)
     {
         capability = string.Empty;
+        fanId = null;
         if (!error.Contains("does not support this command", StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
 
         var separator = error.IndexOf(':');
-        if (separator <= 0 ||
-            !CapabilityByLabel.TryGetValue(error[..separator].Trim(), out var found))
+        if (separator <= 0) return false;
+        var label = error[..separator].Trim();
+        if (!CapabilityByLabel.TryGetValue(label, out var found))
         {
             return false;
         }
 
         capability = found;
+        if (label.Equals(CpuSpeed, StringComparison.OrdinalIgnoreCase)) fanId = BladeThermalProtocol.CpuFanId;
+        if (label.Equals(GpuSpeed, StringComparison.OrdinalIgnoreCase)) fanId = BladeThermalProtocol.GpuFanId;
         return true;
     }
 }

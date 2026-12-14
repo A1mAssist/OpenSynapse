@@ -3109,7 +3109,8 @@
   <data name="AccessoryAudioOutputHeadset" xml:space="preserve"><value>Headset</value></data>
   <data name="AccessoryEgpuDescription/Text" xml:space="preserve"><value>Legen Sie die GPU- oder Gehäuselüfterkurve des Core X V2 fest oder kehren Sie zur automatischen Steuerung zurück. Die Kurven werden alle 2,5 Sekunden anhand der gewählten Temperaturquelle neu bewertet.</value></data>
   <data name="AccessoryEgpuTemperature/Text" xml:space="preserve"><value>Temperatur</value></data>
-  <data name="AccessoryEgpuSpeed/Text" xml:space="preserve"><value>Aktuelle Lüfterdrehzahl</value></data>
+  <data name="AccessoryEgpuSpeed/Text" xml:space="preserve"><value>Lüfter-Solldrehzahl</value></data>
+  <data name="AccessoryThermalDescription/Text" xml:space="preserve"><value>Links stehen die Messwerte. Rechts stellen Sie die Solldrehzahl (RPM) oder den Tastgrad (%) ein.</value></data>
   <data name="AccessoryEgpuMinimum/Text" xml:space="preserve"><value>Minimale Drehzahl</value></data>
   <data name="AccessoryEgpuMaximum/Text" xml:space="preserve"><value>Maximale Drehzahl</value></data>
   <data name="AccessoryEgpuTemperatureSource/Header" xml:space="preserve"><value>Temperaturquelle</value></data>

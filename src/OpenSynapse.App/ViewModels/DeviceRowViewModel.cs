@@ -212,12 +212,14 @@ public sealed class DeviceRowViewModel : INotifyPropertyChanged, IDeviceBatteryR
             Add("BladeFanTargetRpmLabel", telemetry.BladeFanTargetRpm,
                 telemetry.BladeFanTargetRpm is int targetRpm ? $"{targetRpm} RPM" : null,
                 CapabilityIds.FanTargetGet);
-            Add("Text_5FCEEE13", telemetry.BladeCurrentFanCpuRpm,
-                telemetry.BladeCurrentFanCpuRpm is int cpuRpm ? $"{cpuRpm} RPM" : null,
-                CapabilityIds.CurrentFanRpmGet);
-            Add("Text_737DBF87", telemetry.BladeCurrentFanGpuRpm,
-                telemetry.BladeCurrentFanGpuRpm is int gpuRpm ? $"{gpuRpm} RPM" : null,
-                CapabilityIds.CurrentFanRpmGet);
+            if (!telemetry.BladeCpuTachometerUnsupported)
+                Add("Text_5FCEEE13", telemetry.BladeCurrentFanCpuRpm,
+                    telemetry.BladeCurrentFanCpuRpm is int cpuRpm ? $"{cpuRpm} RPM" : null,
+                    CapabilityIds.CurrentFanRpmGet);
+            if (!telemetry.BladeGpuTachometerUnsupported)
+                Add("Text_737DBF87", telemetry.BladeCurrentFanGpuRpm,
+                    telemetry.BladeCurrentFanGpuRpm is int gpuRpm ? $"{gpuRpm} RPM" : null,
+                    CapabilityIds.CurrentFanRpmGet);
             Add("Text_BE0A43ED", telemetry.BladeAdvancedFanCpuModeRaw,
                 telemetry.BladeAdvancedFanCpuModeRaw is byte cpuMode ? FormatRawByte(cpuMode) : null,
                 CapabilityIds.AdvancedFanModeGet);

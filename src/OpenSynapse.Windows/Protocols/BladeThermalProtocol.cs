@@ -1,3 +1,5 @@
+using OpenSynapse.Core.Devices;
+
 namespace OpenSynapse.Windows.Protocols;
 
 public static class BladeThermalProtocol
@@ -110,7 +112,8 @@ public static class BladeThermalProtocol
     internal static int ParseCurrentSpeedRpm(
         ReadOnlySpan<byte> response,
         byte expectedFanId,
-        ReadOnlySpan<byte> request)
+        ReadOnlySpan<byte> request,
+        int maximumTargetRpm = BladeFanCurve.MaximumPointFanSpeedRpm)
     {
         expectedFanId = ValidateFanId(expectedFanId);
         ValidateResponse(response, request, expectedArguments: 3, allowFramingMismatch: true);
@@ -121,7 +124,16 @@ public static class BladeThermalProtocol
                 "Blade returned an incorrect current-fan object; expected profile 1 or an omitted selector.");
         }
 
-        return checked(arguments[2] * 100);
+        var rpm = arguments[2] * 100;
+        // Firmware boost and spin-down can exceed a writable setpoint. Use a broad
+        // sanity guard for corrupt samples, never clamp a reading to the slider.
+        if (rpm > 2 * maximumTargetRpm)
+        {
+            throw new InvalidOperationException(
+                $"Blade fan {expectedFanId} reported implausible speed 0x{arguments[2]:X2} ({rpm} RPM, model target ceiling {maximumTargetRpm} RPM).");
+        }
+
+        return rpm;
     }
 
     public static byte ParseAdvancedFanMode(ReadOnlySpan<byte> response, byte expectedFanId)

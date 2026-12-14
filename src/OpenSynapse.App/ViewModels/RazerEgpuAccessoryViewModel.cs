@@ -18,17 +18,18 @@ public sealed class RazerEgpuAccessoryViewModel : INotifyPropertyChanged, IAsync
     private readonly ushort _productId;
     private readonly Action<string>? _diagnostic;
     private readonly IPerformanceMonitor? _performanceMonitor;
+    private readonly Func<CancellationToken, Task<RazerEgpuFanService?>> _connect;
     private RazerEgpuFanService? _service;
     private DispatcherTimer? _curveTimer;
-    private bool _curveTickRunning;
+    private Task _curveTick = Task.CompletedTask;
     private bool _disposed;
     private bool _isConnected;
     private bool _isBusy;
     private int _selectedCurveIndex;
     private int _selectedTemperatureSourceIndex;
-    private int _currentSpeedRpm;
-    private int _minimumRpm = RazerEgpuFanProtocol.MinimumCurveRpm;
-    private int _maximumRpm = RazerEgpuFanProtocol.MaximumCurveRpm;
+    private int? _targetRpm;
+    private int? _minimumRpm;
+    private int? _maximumRpm;
     private double? _temperature;
     private string _statusText = string.Empty;
     private string _operationStatusText = string.Empty;
@@ -38,11 +39,13 @@ public sealed class RazerEgpuAccessoryViewModel : INotifyPropertyChanged, IAsync
     internal RazerEgpuAccessoryViewModel(
         ushort productId,
         Action<string>? diagnostic = null,
-        IPerformanceMonitor? performanceMonitor = null)
+        IPerformanceMonitor? performanceMonitor = null,
+        Func<CancellationToken, Task<RazerEgpuFanService?>>? connect = null)
     {
         _productId = productId;
         _diagnostic = diagnostic;
         _performanceMonitor = performanceMonitor;
+        _connect = connect ?? (token => RazerEgpuFanService.ConnectAsync(diagnostic, token));
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -73,8 +76,7 @@ public sealed class RazerEgpuAccessoryViewModel : INotifyPropertyChanged, IAsync
         {
             if (!SetField(ref _isConnected, value)) return;
             OnPropertyChanged(nameof(CanApply));
-            OnPropertyChanged(nameof(CanRefresh));
-            OnPropertyChanged(nameof(CurrentSpeedText));
+            OnPropertyChanged(nameof(TargetRpmText));
             OnPropertyChanged(nameof(TemperatureText));
         }
     }
@@ -91,12 +93,14 @@ public sealed class RazerEgpuAccessoryViewModel : INotifyPropertyChanged, IAsync
     }
 
     public bool CanApply => IsConnected && !IsBusy && !_disposed;
-    public bool CanRefresh => IsConnected && !IsBusy && !_disposed;
-    public string CurrentSpeedText => IsConnected ? $"{_currentSpeedRpm} RPM" : "--";
+    public bool CanRefresh => !IsBusy && !_disposed;
+    public string TargetRpmText => IsConnected && _targetRpm is { } rpm ? $"{rpm} RPM" : "--";
     public string TemperatureText =>
         _temperature is { } temperature ? $"{temperature:0.#} °C" : "--";
-    public string MinimumRpmText => $"{_minimumRpm} RPM";
-    public string MaximumRpmText => $"{_maximumRpm} RPM";
+    public string MinimumRpmText => _minimumRpm is { } rpm ? $"{rpm} RPM" : "--";
+    public string MaximumRpmText => _maximumRpm is { } rpm ? $"{rpm} RPM" : "--";
+    private int CurveMinimum => _minimumRpm ?? RazerEgpuFanProtocol.MinimumCurveRpm;
+    private int CurveMaximum => _maximumRpm ?? RazerEgpuFanProtocol.MaximumCurveRpm;
 
     public IReadOnlyList<string> TemperatureSourceOptions =>
     [
@@ -158,32 +162,24 @@ public sealed class RazerEgpuAccessoryViewModel : INotifyPropertyChanged, IAsync
 
     internal async Task RefreshAsync(CancellationToken cancellationToken = default)
     {
-        if (IsBusy || _disposed) return;
+        if (!CanRefresh) return;
         IsBusy = true;
         try
         {
-            _service ??= await RazerEgpuFanService.ConnectAsync(
-                _diagnostic,
-                cancellationToken).ConfigureAwait(true);
+            await _curveTick;
+            if (_disposed) return;
+            _service ??= await _connect(cancellationToken);
             if (_service is null)
             {
-                SetDisconnected($"No control channel found for {_productId:X4}.");
+                await DisconnectAsync($"No control channel found for {_productId:X4}.");
                 return;
             }
 
-            var state = await _service.ReadStateAsync(cancellationToken).ConfigureAwait(true);
-            ApplyState(state);
-            await RefreshDisplayedTemperatureAsync(state, cancellationToken).ConfigureAwait(true);
+            await RefreshCoreAsync(cancellationToken);
         }
         catch (Exception exception) when (IsExpected(exception))
         {
-            var service = _service;
-            _service = null;
-            if (service is not null)
-            {
-                await service.DisposeAsync().ConfigureAwait(true);
-            }
-            SetDisconnected(exception.Message);
+            await DisconnectAsync(exception.Message);
         }
         finally
         {
@@ -198,13 +194,14 @@ public sealed class RazerEgpuAccessoryViewModel : INotifyPropertyChanged, IAsync
         StopCurveLoop();
         try
         {
+            await _curveTick;
+            if (_disposed) return;
             ErrorText = string.Empty;
             OperationStatusText = string.Empty;
+            SetTarget(null);
             if (SelectedCurveIndex == 0)
             {
                 await _service.SetAutomaticAsync(cancellationToken).ConfigureAwait(true);
-                _activeCurve = null;
-                await RefreshDisplayedTemperatureAsync(null, cancellationToken).ConfigureAwait(true);
             }
             else
             {
@@ -218,13 +215,12 @@ public sealed class RazerEgpuAccessoryViewModel : INotifyPropertyChanged, IAsync
                     curve,
                     temperature,
                     source,
-                    _minimumRpm,
-                    _maximumRpm,
+                    CurveMinimum,
+                    CurveMaximum,
                     cancellationToken).ConfigureAwait(true);
                 _activeCurve = curve;
                 _temperature = temperature;
-                _currentSpeedRpm = target;
-                OnPropertyChanged(nameof(CurrentSpeedText));
+                SetTarget(target);
                 OnPropertyChanged(nameof(TemperatureText));
                 StartCurveLoop();
             }
@@ -235,8 +231,13 @@ public sealed class RazerEgpuAccessoryViewModel : INotifyPropertyChanged, IAsync
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
         }
+        catch (IOException exception)
+        {
+            await DisconnectAsync(exception.Message);
+        }
         catch (Exception exception) when (IsExpected(exception))
         {
+            SetTarget(null);
             ErrorText = exception.Message;
             StopCurveLoop();
         }
@@ -261,13 +262,13 @@ public sealed class RazerEgpuAccessoryViewModel : INotifyPropertyChanged, IAsync
         ErrorText = state.Error ?? string.Empty;
         _minimumRpm = state.MinimumRpm;
         _maximumRpm = state.MaximumRpm;
-        if (state.CurrentSpeedRpm is { } speed) _currentSpeedRpm = speed;
-
-        OnPropertyChanged(nameof(CurrentSpeedText));
+        SetTarget(state.TargetRpm);
         OnPropertyChanged(nameof(TemperatureText));
         OnPropertyChanged(nameof(MinimumRpmText));
         OnPropertyChanged(nameof(MaximumRpmText));
     }
+
+    private void SetTarget(int? rpm) => SetField(ref _targetRpm, rpm, nameof(TargetRpmText));
 
     private static string FormatConnectedStatus(RazerEgpuFanMode? mode)
     {
@@ -329,14 +330,22 @@ public sealed class RazerEgpuAccessoryViewModel : INotifyPropertyChanged, IAsync
                 "GPU temperature is unavailable; refusing to guess a fan target.");
     }
 
-    private void SetDisconnected(string error)
+    private async Task DisconnectAsync(string error)
     {
+        var service = _service;
+        _service = null;
         IsConnected = false;
+        _temperature = null;
+        SetTarget(null);
+        _minimumRpm = _maximumRpm = null;
+        OnPropertyChanged(nameof(MinimumRpmText));
+        OnPropertyChanged(nameof(MaximumRpmText));
+        OperationStatusText = string.Empty;
         StatusText = AppStrings.Text("CoolingPadStatusNotConnected");
         ErrorText = error;
         StopCurveLoop();
-        OnPropertyChanged(nameof(CurrentSpeedText));
         OnPropertyChanged(nameof(TemperatureText));
+        if (service is not null) await service.DisposeAsync();
     }
 
     private void StartCurveLoop()
@@ -345,7 +354,10 @@ public sealed class RazerEgpuAccessoryViewModel : INotifyPropertyChanged, IAsync
         if (_curveTimer is null)
         {
             _curveTimer = new DispatcherTimer { Interval = CurveInterval };
-            _curveTimer.Tick += async (_, _) => await CurveTickAsync().ConfigureAwait(true);
+            _curveTimer.Tick += async (_, _) =>
+            {
+                if (_curveTick.IsCompleted) await (_curveTick = CurveTickAsync());
+            };
         }
 
         _curveTimer.Start();
@@ -359,35 +371,34 @@ public sealed class RazerEgpuAccessoryViewModel : INotifyPropertyChanged, IAsync
 
     private async Task CurveTickAsync()
     {
-        if (_curveTickRunning || IsBusy || _activeCurve is not { } curve ||
+        if (IsBusy || _activeCurve is not { } curve ||
             _service is null || _disposed)
         {
             return;
         }
 
-        _curveTickRunning = true;
+        var source = TemperatureSource;
         try
         {
-            var source = TemperatureSource;
-            var (temperature, rpm) = await _service.RefreshCurveAsync(
+            var sample = await ReadTemperatureAsync(source, CancellationToken.None).ConfigureAwait(true);
+            if (source != TemperatureSource || _activeCurve != curve) return;
+            var (temperature, confirmed) = await _service.RefreshCurveAsync(
                 curve,
-                await ReadTemperatureAsync(source, CancellationToken.None).ConfigureAwait(true),
+                sample,
                 source,
-                _minimumRpm,
-                _maximumRpm).ConfigureAwait(true);
-            if (source == TemperatureSource) _temperature = temperature;
-            _currentSpeedRpm = rpm;
+                CurveMinimum,
+                CurveMaximum).ConfigureAwait(true);
+            if (source != TemperatureSource || _activeCurve != curve) return;
+            _temperature = temperature;
+            SetTarget(confirmed);
             OnPropertyChanged(nameof(TemperatureText));
-            OnPropertyChanged(nameof(CurrentSpeedText));
         }
         catch (Exception exception) when (IsExpected(exception))
         {
+            if (source != TemperatureSource || _activeCurve != curve) return;
+            SetTarget(null);
             ErrorText = exception.Message;
             StopCurveLoop();
-        }
-        finally
-        {
-            _curveTickRunning = false;
         }
     }
 
@@ -395,6 +406,7 @@ public sealed class RazerEgpuAccessoryViewModel : INotifyPropertyChanged, IAsync
     {
         _disposed = true;
         StopCurveLoop();
+        await _curveTick;
         if (_service is { } service)
         {
             await service.DisposeAsync().ConfigureAwait(false);

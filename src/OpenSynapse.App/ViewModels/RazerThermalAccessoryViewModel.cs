@@ -13,9 +13,9 @@ public sealed class RazerThermalChannelRowViewModel : INotifyPropertyChanged
 {
     private readonly Func<RazerThermalChannelRowViewModel, CancellationToken, Task> _apply;
     private double _target;
-    private int _currentRpm;
-    private int _actualDuty;
-    private int _mode;
+    private int? _currentRpm;
+    private int? _actualDuty;
+    private int? _mode;
     private bool _connected;
     private bool _isBusy;
     private string _statusText = string.Empty;
@@ -27,10 +27,11 @@ public sealed class RazerThermalChannelRowViewModel : INotifyPropertyChanged
     {
         _apply = apply;
         Index = channel.Index;
-        Name = channel.Name;
+        var label = AppStrings.Text(channel.Kind == RazerThermalChannelKind.Pump
+            ? "AccessoryThermalCurvePump" : "AccessoryThermalCurveFan");
+        Name = isPwm ? $"{label} {channel.Index}" : label;
         Kind = channel.Kind;
         IsPwm = isPwm;
-        Minimum = isPwm ? 0 : 0;
         Maximum = isPwm ? RazerThermalAccessoryProtocol.PwmMaximumRpm : 100;
         Step = isPwm ? RazerThermalAccessoryProtocol.PwmRpmPerUnit : 1;
         Unit = isPwm ? "RPM" : "%";
@@ -42,18 +43,19 @@ public sealed class RazerThermalChannelRowViewModel : INotifyPropertyChanged
     public string Name { get; }
     internal RazerThermalChannelKind Kind { get; }
     public bool IsPwm { get; }
-    public double Minimum { get; }
+    public double Minimum => 0;
     public double Maximum { get; }
     public double Step { get; }
     public string Unit { get; }
-    public string CurrentRpmText => $"{_currentRpm} RPM";
-    public string ActualDutyText => $"{_actualDuty}%";
+    public string CurrentRpmText => _currentRpm is { } rpm ? $"{rpm} RPM" : "--";
+    public string ActualDutyText => _actualDuty is { } duty ? $"{duty}%" : string.Empty;
     public string ModeText => _mode switch
     {
+        0 => AppStrings.Text("CoolingPadCurveManual"),
         1 => AppStrings.Text("CoolingPadModeQuiet"),
         2 => AppStrings.Text("CoolingPadModeBalanced"),
         3 => AppStrings.Text("CoolingPadModePerformance"),
-        _ => AppStrings.Text("CoolingPadCurveManual"),
+        _ => string.Empty,
     };
 
     public double Target
@@ -61,7 +63,7 @@ public sealed class RazerThermalChannelRowViewModel : INotifyPropertyChanged
         get => _target;
         set
         {
-            if (!SetField(ref _target, Math.Clamp(value, Minimum, Maximum))) return;
+            if (!SetField(ref _target, double.IsFinite(value) ? Math.Clamp(value, Minimum, Maximum) : double.NaN)) return;
             OnPropertyChanged(nameof(CanApply));
         }
     }
@@ -72,20 +74,25 @@ public sealed class RazerThermalChannelRowViewModel : INotifyPropertyChanged
         private set
         {
             if (!SetField(ref _isBusy, value)) return;
+            OnPropertyChanged(nameof(CanEdit));
             OnPropertyChanged(nameof(CanApply));
         }
     }
 
-    public bool CanApply => _connected && !_isBusy;
+    public bool CanEdit => _connected && !_isBusy;
+    public bool CanApply => CanEdit && double.IsFinite(Target) && Target % Step == 0;
     public string StatusText { get => _statusText; private set => SetField(ref _statusText, value); }
 
     internal void Update(RazerThermalChannel channel)
     {
-        _currentRpm = channel.CurrentRpm;
-        _actualDuty = channel.ActualDuty;
-        _mode = channel.Mode;
-        _connected = channel.Connected;
-        _target = IsPwm ? channel.TargetRpm ?? channel.CurrentRpm : channel.TargetDuty;
+        _connected = channel.Connected && channel.ReadError is null;
+        _currentRpm = _connected ? channel.CurrentRpm : null;
+        _actualDuty = _connected ? channel.ActualDuty : null;
+        _mode = _connected ? channel.Mode : null;
+        var target = IsPwm ? channel.TargetRpm : channel.TargetDuty;
+        _target = _connected && target.HasValue ? target.Value : double.NaN;
+        _statusText = channel.ReadError is not null ? AppStrings.Text("DiagnosticProtocolFailedStatus")
+            : !_connected ? AppStrings.Text("CoolingPadStatusNotConnected") : string.Empty;
         OnPropertyChanged(string.Empty);
     }
 
@@ -271,31 +278,36 @@ public sealed class RazerThermalAccessoryViewModel : INotifyPropertyChanged, IAs
         try
         {
             _service ??= await RazerThermalAccessoryService.ConnectAsync(
-                _productId, _diagnostic, cancellationToken).ConfigureAwait(false);
+                _productId, _diagnostic, cancellationToken);
             if (_service is null)
             {
                 IsConnected = false;
+                Channels.Clear();
                 StatusText = AppStrings.Text("CoolingPadStatusNotConnected");
                 ErrorText = $"No control channel found for {_productId:X4}.";
                 return;
             }
 
-            var state = await _service.ReadStateAsync(cancellationToken).ConfigureAwait(false);
+            var state = await _service.ReadStateAsync(cancellationToken);
             Name = state.Name;
-            IsConnected = true;
-            StatusText = AppStrings.Text("CoolingPadStatusConnected");
+            IsConnected = state.Channels.Any(channel => channel.ReadError is null);
+            StatusText = AppStrings.Text(IsConnected ? "CoolingPadStatusConnected" : "DiagnosticProtocolFailedStatus");
             CpuTemperatureText = state.CpuTemperature is { } cpu ? $"{cpu:0} °C" : "--";
             GpuTemperatureText = state.GpuTemperature is { } gpu ? $"{gpu:0} °C" : "--";
             ErrorText = state.Error ?? string.Empty;
             SyncChannels(state.Channels);
-            await RefreshHanboTemperaturesAsync(cancellationToken).ConfigureAwait(false);
+            if (!IsConnected)
+            {
+                await _service.DisposeAsync();
+                _service = null;
+                return;
+            }
+            await RefreshHanboTemperaturesAsync(cancellationToken);
             if (ShowLighting)
             {
                 try
                 {
-                    var (pump, fan) = await _service
-                        .ReadHanboLedBrightnessAsync(cancellationToken)
-                        .ConfigureAwait(false);
+                    var (pump, fan) = await _service.ReadHanboLedBrightnessAsync(cancellationToken);
                     PumpBrightness = pump;
                     FanBrightness = fan;
                 }
@@ -306,14 +318,20 @@ public sealed class RazerThermalAccessoryViewModel : INotifyPropertyChanged, IAs
             }
             if (ShowCurve)
             {
-                await RefreshCurveAsync(cancellationToken).ConfigureAwait(false);
+                await RefreshCurveAsync(cancellationToken);
             }
         }
         catch (Exception exception) when (IsExpected(exception))
         {
             IsConnected = false;
+            Channels.Clear();
             ErrorText = exception.Message;
             StatusText = AppStrings.Text("CoolingPadStatusNotConnected");
+            if (_service is { } service)
+            {
+                _service = null;
+                await service.DisposeAsync();
+            }
         }
         finally
         {
@@ -331,8 +349,7 @@ public sealed class RazerThermalAccessoryViewModel : INotifyPropertyChanged, IAs
         try
         {
             var (cpu, gpu) = await _performanceMonitor
-                .SampleTemperaturesAsync(includeCpu: true, includeGpu: true, cancellationToken)
-                .ConfigureAwait(false);
+                .SampleTemperaturesAsync(includeCpu: true, includeGpu: true, cancellationToken);
             CpuTemperatureText = cpu is { } cpuValue ? $"{cpuValue:0} °C" : "--";
             GpuTemperatureText = gpu is { } gpuValue ? $"{gpuValue:0} °C" : "--";
             if (cpu is { } cpuCelsius && gpu is { } gpuCelsius)
@@ -358,14 +375,12 @@ public sealed class RazerThermalAccessoryViewModel : INotifyPropertyChanged, IAs
                 .SetHanboLedBrightnessAsync(
                     RazerThermalChannelKind.Pump,
                     (int)Math.Round(PumpBrightness),
-                    cancellationToken)
-                .ConfigureAwait(false);
+                    cancellationToken);
             await _service
                 .SetHanboLedBrightnessAsync(
                     RazerThermalChannelKind.Fan,
                     (int)Math.Round(FanBrightness),
-                    cancellationToken)
-                .ConfigureAwait(false);
+                    cancellationToken);
             ErrorText = string.Empty;
             StatusText = AppStrings.Text("BlackSharkSaved");
         }
@@ -383,7 +398,7 @@ public sealed class RazerThermalAccessoryViewModel : INotifyPropertyChanged, IAs
         RazerThermalChannelRowViewModel row,
         CancellationToken cancellationToken)
     {
-        if (_service is null) return;
+        if (_service is null || IsBusy || !Channels.Contains(row)) return;
         try
         {
             if (IsPwm)
@@ -391,8 +406,7 @@ public sealed class RazerThermalAccessoryViewModel : INotifyPropertyChanged, IAs
                 await _service.SetPwmSpeedAsync(
                     checked((byte)row.Index),
                     (int)Math.Round(row.Target),
-                    cancellationToken).ConfigureAwait(false);
-                row.ApplyStatus(AppStrings.Text("BlackSharkSaved"));
+                    cancellationToken);
             }
             else
             {
@@ -408,15 +422,16 @@ public sealed class RazerThermalAccessoryViewModel : INotifyPropertyChanged, IAs
                     row.Kind,
                     mode,
                     speed,
-                    cancellationToken).ConfigureAwait(false);
-                row.ApplyStatus(AppStrings.Text("BlackSharkSaved"));
+                    cancellationToken);
             }
 
-            await RefreshAsync(cancellationToken).ConfigureAwait(false);
+            await RefreshAsync(cancellationToken);
+            if (Channels.Contains(row) && string.IsNullOrEmpty(row.StatusText))
+                row.ApplyStatus(AppStrings.Text("BlackSharkSaved"));
         }
         catch (Exception exception) when (IsExpected(exception))
         {
-            row.ApplyStatus(exception.Message);
+            row.Update(RazerThermalChannel.Unavailable(row.Index, row.Name, row.Kind, exception.Message));
             ErrorText = exception.Message;
         }
     }
@@ -432,7 +447,7 @@ public sealed class RazerThermalAccessoryViewModel : INotifyPropertyChanged, IAs
         {
             var points = await _service.ReadHanboCurveAsync(
                 SelectedCurveKind,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken);
             CurvePoints.Clear();
             for (var index = 0; index < points.Count; index++)
             {
@@ -482,9 +497,9 @@ public sealed class RazerThermalAccessoryViewModel : INotifyPropertyChanged, IAs
             await _service.SetHanboCurveAsync(
                 SelectedCurveKind,
                 temperatures,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken);
             CurveStatusText = AppStrings.Text("BlackSharkSaved");
-            await RefreshCurveAsync(cancellationToken).ConfigureAwait(false);
+            await RefreshCurveAsync(cancellationToken);
         }
         catch (Exception exception) when (IsExpected(exception))
         {

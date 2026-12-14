@@ -36,7 +36,7 @@ public sealed partial class RazerCoolingPadViewModel
 
     public string FixedModeStatusText => _fixedModeStatusText;
 
-    public bool CanApplyFixedMode => IsConnected && !IsBusy && _hasFixedMode;
+    public bool CanApplyFixedMode => CanApply && _hasFixedMode;
 
     [ProfileSetting("coolingpad.fan-mode", DeviceCategory.CoolingPad)]
     public async Task ApplyFixedModeAsync(CancellationToken cancellationToken = default)
@@ -46,19 +46,10 @@ public sealed partial class RazerCoolingPadViewModel
             return;
         }
 
-        if (_hyperBoostActive)
-        {
-            await ExitHyperBoostTakeoverAsync();
-        }
-
         IsBusy = true;
-        StopCurveAndSelectManual();
         try
         {
-            await _curveTask;
             cancellationToken.ThrowIfCancellationRequested();
-            if (_disposed || !IsConnected) return;
-            var previous = await ReadCoolingModeOrDefaultAsync(cancellationToken);
             var mode = SelectedFixedModeIndex switch
             {
                 0 => RazerCoolingPadFixedMode.Low,
@@ -66,7 +57,13 @@ public sealed partial class RazerCoolingPadViewModel
                 3 => RazerCoolingPadFixedMode.Off,
                 _ => RazerCoolingPadFixedMode.Mid,
             };
-            var actual = await _service.SetFixedModeAsync(mode, cancellationToken);
+            StopCurveAndSelectManual();
+            await _curveTask;
+            cancellationToken.ThrowIfCancellationRequested();
+            if (_disposed || !IsConnected) return;
+            if (_hyperBoostActive) await ExitHyperBoostTakeoverAsync();
+            var previous = await ReadCoolingModeOrDefaultAsync(cancellationToken);
+            await _service.SetFixedModeAsync(mode, cancellationToken);
             if (!await SaveProfileAsync(profile =>
                 {
                     profile.FanMode = mode.ToString();
@@ -83,15 +80,12 @@ public sealed partial class RazerCoolingPadViewModel
                 return;
             }
 
-            _fixedModeStatusText = AppStrings.FormatText(
-                "CoolingPadFixedModeStatus",
-                DescribeMode((byte)mode),
-                actual.Rpm);
             SetError(string.Empty);
-            OnPropertyChanged(nameof(FixedModeStatusText));
+            await RefreshTargetAfterModeChangeAsync(_service, cancellationToken, mode, justApplied: true);
         }
         catch (Exception exception) when (IsExpected(exception))
         {
+            ClearDeviceTarget();
             SetError(AppStrings.FormatText("CoolingPadFixedModeError", exception.Message));
         }
         finally
@@ -100,26 +94,26 @@ public sealed partial class RazerCoolingPadViewModel
         }
     }
 
-    private async Task LoadFixedModeCoreAsync(CancellationToken cancellationToken)
+    private void ShowFixedMode(byte mode, int rpm, bool justApplied = false)
+    {
+        SelectedFixedModeIndex = mode == 6 ? 3 : mode;
+        SetField(ref _fixedModeStatusText, AppStrings.FormatText(
+            justApplied ? "CoolingPadFixedModeStatus" : "CoolingPadFixedModeCurrent",
+            DescribeMode(mode), rpm), nameof(FixedModeStatusText));
+    }
+
+    private async Task LoadFixedModeCoreAsync(int? targetRpm, CancellationToken cancellationToken)
     {
         var service = _service ?? throw new InvalidOperationException("The cooling pad is not connected.");
         try
         {
             var state = await service.ReadCoolingModeAsync(cancellationToken);
             _hasFixedMode = true;
-            if (state.ModeId <= 2)
+            // 0D:90 can still carry a preset value after a direct Fan1 write.
+            if (state.ModeId is <= 2 or 6 && state.Rpm == targetRpm && !_curveActive && !_hyperBoostActive)
             {
-                _selectedFixedModeIndex = state.ModeId;
+                ShowFixedMode(state.ModeId, state.Rpm);
             }
-            else if (state.ModeId == 6)
-            {
-                _selectedFixedModeIndex = 3;
-            }
-
-            _fixedModeStatusText = AppStrings.FormatText(
-                "CoolingPadFixedModeCurrent",
-                DescribeMode(state.ModeId),
-                state.Rpm);
         }
         catch (Exception exception) when (IsExpected(exception))
         {
@@ -132,8 +126,6 @@ public sealed partial class RazerCoolingPadViewModel
         OnPropertyChanged(nameof(FixedModeVisibility));
         OnPropertyChanged(nameof(ProtocolAvailableCount));
         OnPropertyChanged(nameof(CapabilityText));
-        OnPropertyChanged(nameof(SelectedFixedModeIndex));
-        OnPropertyChanged(nameof(FixedModeStatusText));
         OnPropertyChanged(nameof(CanApplyFixedMode));
     }
 

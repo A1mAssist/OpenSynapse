@@ -27,7 +27,8 @@ public static class RazerDeviceTelemetryMerge
     /// A lighting pump in another process can own the Blade feature-report slot for
     /// minutes. The page must not turn every confirmed value into "not read" on
     /// each retry; keep the last successful Blade read and surface the contention
-    /// through the error list instead.
+    /// through the error list instead. Tachometer samples are instantaneous:
+    /// leave each missing reading null even when the settings are retained.
     /// </summary>
     public static RazerDeviceTelemetry KeepLastBladeValues(
         RazerDeviceTelemetry telemetry,
@@ -50,10 +51,6 @@ public static class RazerDeviceTelemetryMerge
                     telemetry.BladeGpuBoostMode ?? previous.BladeGpuBoostMode,
                 BladeMaxFanMode =
                     telemetry.BladeMaxFanMode ?? previous.BladeMaxFanMode,
-                BladeCurrentFanCpuRpm =
-                    telemetry.BladeCurrentFanCpuRpm ?? previous.BladeCurrentFanCpuRpm,
-                BladeCurrentFanGpuRpm =
-                    telemetry.BladeCurrentFanGpuRpm ?? previous.BladeCurrentFanGpuRpm,
                 BladeAdvancedFanCpuModeRaw =
                     telemetry.BladeAdvancedFanCpuModeRaw ?? previous.BladeAdvancedFanCpuModeRaw,
                 BladeAdvancedFanGpuModeRaw =

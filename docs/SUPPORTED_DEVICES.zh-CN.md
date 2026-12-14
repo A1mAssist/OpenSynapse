@@ -519,12 +519,12 @@ Raptor 27 提供对应型号的 Chroma 灯光控制。
 | Razer Chroma Wireless ARGB Controller | `1532:0F2E` | 标准 Chroma 灯光 |
 | Razer Core | `1532:0215` | — |
 | Razer Core X Chroma | `1532:0F1A` | — |
-| Razer Core X V2 | `1532:0F51` | class 03 逐灯亮度与 LedMatrix 灯效；灯效写入尚无已实现的回读 |
-| Razer Hanbo AIO 240MM / 360MM | `1532:0F35` | Elsa output/input AIO 页：风扇/水泵转速、占空比、模式、灯光亮度、CPU/GPU 温度显示和风扇/水泵曲线控件 |
+| Razer Core X V2 | `1532:0F51` | 机箱风扇目标转速读写与回读，支持自动控制和按机箱或 GPU 温度调速。支持 class 03 逐灯亮度和 LedMatrix 灯效，灯效写入尚无回读 |
+| Razer Hanbo AIO 240MM / 360MM | `1532:0F35` | 风扇和水泵分别显示实测转速、实际占空比（%）和目标占空比（%），支持模式、灯光亮度、CPU/GPU 温度显示和曲线调节 |
 | Razer Handheld Dock Chroma | `1532:0F5C` | 仅灯光 |
 | Razer Head Cushion Chroma | `1532:0F36` | 仅灯光 |
 | Razer Key Light Chroma | `1532:030C` | 未支持：尚未实现 rzIoT 网络端点 |
-| Razer Laptop Cooling Pad | `1532:0F43` | 独立风扇页：当前/目标转速与回读、固定低/中/高/关闭档、静音/平衡/性能智能曲线、灯光 |
+| Razer Laptop Cooling Pad | `1532:0F43` | 设备目标转速读写与回读，支持低/中/高/关闭固定档、静音/平衡/性能和自定义曲线、灯光。手动刷新时可在日志中查看设备返回的风扇原始采样值 |
 | Razer Laptop Monitor Stand Chroma | `1532:0F5A` | 仅灯光 |
 | Razer Laptop Stand Chroma | `1532:0F0D` | — |
 | Razer Laptop Stand Chroma V2 | `1532:0F2B` | — |
@@ -533,7 +533,7 @@ Raptor 27 提供对应型号的 Chroma 灯光控制。
 | Razer Mouse Dock | `1532:007E` | — |
 | Razer Mouse Dock Pro | `1532:00A4` | — |
 | Razer Mouse Dock V2 Pro | `1532:00F1` | 灯光 + 底座页：灯光同步、充电灯效；读成功的命令才开放写入 |
-| Razer PWM PC Fan Controller | `1532:0F3C` | 灯光 + 风扇控制器页：7 通道转速读写与回读 |
+| Razer PWM PC Fan Controller | `1532:0F3C` | 灯光及 8 路风扇控制，分别显示实测转速和目标转速，逐路回读校验并提示错误 |
 | Razer Soma Chroma | `1532:0F64` | 仅灯光 |
 | Razer Thunderbolt 4 Dock Chroma | `1532:0F21` | — |
 | Razer Thunderbolt 5 Dock Chroma | `1532:0F52` | 仅灯光 |

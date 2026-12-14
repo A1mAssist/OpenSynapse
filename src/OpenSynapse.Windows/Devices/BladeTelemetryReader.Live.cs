@@ -21,7 +21,8 @@ internal sealed partial class BladeTelemetryReader
     public async ValueTask<BladeLiveTelemetryReadResult> ReadLiveAsync(
         ResolvedRazerDevice blade,
         CancellationToken cancellationToken = default,
-        bool readCurrentFanSpeeds = true,
+        bool readCpuFan = true,
+        bool readGpuFan = true,
         bool readLighting = true)
     {
         readLighting &= !LightingHardwareControlDisabled;
@@ -35,7 +36,7 @@ internal sealed partial class BladeTelemetryReader
         {
             try
             {
-                fanTargetRpm = await _fan.ReadFanTargetRpmAsync(blade, cancellationToken);
+                fanTargetRpm = await _fan.ReadFanTargetRpmAsync(blade, cancellationToken, thermal.FanMode);
             }
             catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
             {
@@ -48,7 +49,7 @@ internal sealed partial class BladeTelemetryReader
 
         int? currentFanCpuRpm = null;
         int? currentFanGpuRpm = null;
-        if (readCurrentFanSpeeds && blade.Owns(CapabilityIds.CurrentFanRpmGet))
+        if (readCpuFan && blade.Owns(CapabilityIds.CurrentFanRpmGet))
         {
             try
             {
@@ -59,7 +60,10 @@ internal sealed partial class BladeTelemetryReader
             {
                 errors.Add($"Current CPU fan speed: {exception.Message}");
             }
+        }
 
+        if (readGpuFan && blade.Owns(CapabilityIds.CurrentFanRpmGet))
+        {
             try
             {
                 currentFanGpuRpm = await _fan.ReadCurrentFanRpmAsync(

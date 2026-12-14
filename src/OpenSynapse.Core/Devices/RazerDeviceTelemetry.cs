@@ -304,8 +304,10 @@ public static class DeviceCapabilitySummaryCalculator
         Row(Owns(CapabilityIds.ThermalStateGet), telemetry.BladePerformanceMode);
         Row(Owns(CapabilityIds.ThermalStateGet), telemetry.BladeFanMode);
         Row(Owns(CapabilityIds.FanTargetGet), telemetry.BladeFanTargetRpm);
-        Row(Owns(CapabilityIds.CurrentFanRpmGet), telemetry.BladeCurrentFanCpuRpm);
-        Row(Owns(CapabilityIds.CurrentFanRpmGet), telemetry.BladeCurrentFanGpuRpm);
+        Row(Owns(CapabilityIds.CurrentFanRpmGet) && !telemetry.BladeCpuTachometerUnsupported,
+            telemetry.BladeCurrentFanCpuRpm);
+        Row(Owns(CapabilityIds.CurrentFanRpmGet) && !telemetry.BladeGpuTachometerUnsupported,
+            telemetry.BladeCurrentFanGpuRpm);
         Row(Owns(CapabilityIds.AdvancedFanModeGet), telemetry.BladeAdvancedFanCpuModeRaw);
         Row(Owns(CapabilityIds.AdvancedFanModeGet), telemetry.BladeAdvancedFanGpuModeRaw);
         Row(Owns(CapabilityIds.BoostGet), telemetry.BladeCpuBoostMode);
@@ -442,7 +444,12 @@ public sealed record RazerDeviceTelemetry(
     bool BladeHidContended = false,
     bool BladeLightingSuspended = false,
     bool BladeLightingHardwareControlDisabled = false,
-    bool? BladeVcLed = null);
+    bool? BladeVcLed = null)
+{
+    // The manifest exposes one command, but firmware can reject either selector independently.
+    public bool BladeCpuTachometerUnsupported { get; init; }
+    public bool BladeGpuTachometerUnsupported { get; init; }
+}
 
 public partial interface IRazerDeviceTelemetryReader
 {

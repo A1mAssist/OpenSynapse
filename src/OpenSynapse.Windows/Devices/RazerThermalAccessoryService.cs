@@ -96,10 +96,11 @@ internal sealed class RazerThermalAccessoryService : IAsyncDisposable
     }
 
     internal async Task<int> SetPwmSpeedAsync(
-        byte thermalId,
+        byte channelNumber,
         int rpm,
         CancellationToken cancellationToken = default)
     {
+        var thermalId = RazerThermalAccessoryProtocol.PwmThermalId(channelNumber);
         var request = RazerThermalAccessoryProtocol.CreatePwmSetFanSpeed(0x01, thermalId, rpm);
         await _client!.QueryAsync(
             6,
@@ -108,11 +109,11 @@ internal sealed class RazerThermalAccessoryService : IAsyncDisposable
             request.AsMemory(RazerAccessoryProtocol.ArgumentsOffset, 3),
             response => RazerAccessoryProtocol.MatchesCommand(response, 0x0D, 0x01),
             cancellationToken).ConfigureAwait(false);
-        var readback = await ReadPwmChannelAsync(thermalId, cancellationToken).ConfigureAwait(false);
+        var readback = await ReadPwmChannelAsync(channelNumber, cancellationToken).ConfigureAwait(false);
         if (readback.TargetRpm != rpm)
         {
             throw new InvalidOperationException(
-                $"PWM fan {thermalId} target readback was {readback.TargetRpm} RPM, expected {rpm}.");
+                $"PWM fan {channelNumber} target readback was {readback.TargetRpm} RPM, expected {rpm}.");
         }
 
         return readback.TargetRpm.Value;
@@ -238,6 +239,7 @@ internal sealed class RazerThermalAccessoryService : IAsyncDisposable
         catch (Exception exception) when (IsExpected(exception))
         {
             errors.Add($"fan: {exception.Message}");
+            channels.Add(RazerThermalChannel.Unavailable(1, "Fans", RazerThermalChannelKind.Fan, exception.Message));
         }
 
         try
@@ -252,6 +254,7 @@ internal sealed class RazerThermalAccessoryService : IAsyncDisposable
         catch (Exception exception) when (IsExpected(exception))
         {
             errors.Add($"pump: {exception.Message}");
+            channels.Add(RazerThermalChannel.Unavailable(2, "Pump", RazerThermalChannelKind.Pump, exception.Message));
         }
 
         double? cpu = null;
@@ -275,15 +278,17 @@ internal sealed class RazerThermalAccessoryService : IAsyncDisposable
     {
         var channels = new List<RazerThermalChannel>();
         var errors = new List<string>();
-        foreach (var thermalId in Enumerable.Range(1, 7).Select(value => (byte)value))
+        for (byte channel = 1; channel <= RazerThermalAccessoryProtocol.PwmChannelCount; channel++)
         {
             try
             {
-                channels.Add(await ReadPwmChannelAsync(thermalId, cancellationToken).ConfigureAwait(false));
+                channels.Add(await ReadPwmChannelAsync(channel, cancellationToken).ConfigureAwait(false));
             }
             catch (Exception exception) when (IsExpected(exception))
             {
-                errors.Add($"fan {thermalId}: {exception.Message}");
+                errors.Add($"fan {channel}: {exception.Message}");
+                channels.Add(RazerThermalChannel.Unavailable(
+                    channel, $"Fan {channel}", RazerThermalChannelKind.Fan, exception.Message));
             }
         }
 
@@ -293,13 +298,14 @@ internal sealed class RazerThermalAccessoryService : IAsyncDisposable
             channels,
             null,
             null,
-            channels.Count == 0 ? string.Join("; ", errors) : null);
+            errors.Count == 0 ? null : string.Join("; ", errors));
     }
 
     private async Task<RazerThermalChannel> ReadPwmChannelAsync(
-        byte thermalId,
+        byte channelNumber,
         CancellationToken cancellationToken)
     {
+        var thermalId = RazerThermalAccessoryProtocol.PwmThermalId(channelNumber);
         var request = RazerThermalAccessoryProtocol.CreatePwmGetFanSpeed(0x01, thermalId);
         var response = await _client!.QueryAsync(
             6,
@@ -310,13 +316,13 @@ internal sealed class RazerThermalAccessoryService : IAsyncDisposable
             cancellationToken).ConfigureAwait(false);
         var (current, target) = RazerThermalAccessoryProtocol.ReadPwmSpeed(response, 0x01, thermalId);
         return new RazerThermalChannel(
-            thermalId,
-            $"Fan {thermalId}",
+            channelNumber,
+            $"Fan {channelNumber}",
             RazerThermalChannelKind.Fan,
             current,
-            0,
-            0,
-            0,
+            null,
+            null,
+            null,
             true) { TargetRpm = target };
     }
 

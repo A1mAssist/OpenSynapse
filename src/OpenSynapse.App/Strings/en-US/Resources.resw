@@ -3124,7 +3124,8 @@
   <data name="AccessoryAudioOutputHeadset" xml:space="preserve"><value>Headset</value></data>
   <data name="AccessoryEgpuDescription/Text" xml:space="preserve"><value>Set the Core X V2 GPU or chassis fan curve, or return it to automatic control. Curves are re-evaluated every 2.5 seconds from the selected temperature source.</value></data>
   <data name="AccessoryEgpuTemperature/Text" xml:space="preserve"><value>Temperature</value></data>
-  <data name="AccessoryEgpuSpeed/Text" xml:space="preserve"><value>Current fan speed</value></data>
+  <data name="AccessoryEgpuSpeed/Text" xml:space="preserve"><value>Target fan speed</value></data>
+  <data name="AccessoryThermalDescription/Text" xml:space="preserve"><value>Measurements appear on the left. Set the target speed (RPM) or duty cycle (%) on the right.</value></data>
   <data name="AccessoryEgpuMinimum/Text" xml:space="preserve"><value>Minimum RPM</value></data>
   <data name="AccessoryEgpuMaximum/Text" xml:space="preserve"><value>Maximum RPM</value></data>
   <data name="AccessoryEgpuTemperatureSource/Header" xml:space="preserve"><value>Temperature source</value></data>

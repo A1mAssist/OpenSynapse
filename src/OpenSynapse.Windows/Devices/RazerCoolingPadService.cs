@@ -45,6 +45,24 @@ public sealed partial class RazerCoolingPadService
     public Task<int> ReadSpeedRpmAsync(CancellationToken cancellationToken = default) =>
         ReadTargetRpmAsync(cancellationToken);
 
+    // Only the explicit page refresh requests this optional sample. Keep it out
+    // of discovery, profile replay and the control loop until its scale is known.
+    internal async Task LogFanSampleAsync(CancellationToken cancellationToken)
+    {
+        if (_diagnostic is null) return;
+        try
+        {
+            var response = await QueryAsync(RazerCoolingPadProtocol.CreateGetCurrentSpeedRequest(),
+                "read Fan1 sample", cancellationToken).ConfigureAwait(false);
+            var raw = RazerCoolingPadProtocol.ParseCurrentSpeedRaw(response);
+            _diagnostic($"cooling pad Fan1 0D:88 raw=0x{raw:X2} (scale unknown)");
+        }
+        catch (Exception exception) when (IsExpected(exception) || exception is TimeoutException)
+        {
+            _diagnostic($"cooling pad Fan1 0D:88 unavailable: {exception.Message}");
+        }
+    }
+
     public async Task<int> ReadTargetRpmAsync(CancellationToken cancellationToken = default)
     {
         try

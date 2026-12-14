@@ -3545,7 +3545,8 @@
   <data name="AccessoryAudioOutputHeadset" xml:space="preserve"><value>耳機</value></data>
   <data name="AccessoryEgpuDescription/Text" xml:space="preserve"><value>設定 Core X V2 的 GPU 或機箱風扇曲線，或恢復自動控制。曲線會依照所選溫度來源每 2.5 秒重新計算。</value></data>
   <data name="AccessoryEgpuTemperature/Text" xml:space="preserve"><value>溫度</value></data>
-  <data name="AccessoryEgpuSpeed/Text" xml:space="preserve"><value>目前風扇轉速</value></data>
+  <data name="AccessoryEgpuSpeed/Text" xml:space="preserve"><value>目標風扇轉速</value></data>
+  <data name="AccessoryThermalDescription/Text" xml:space="preserve"><value>左側顯示實測值，右側設定目標轉速（RPM）或工作週期（%）。</value></data>
   <data name="AccessoryEgpuMinimum/Text" xml:space="preserve"><value>最低轉速</value></data>
   <data name="AccessoryEgpuMaximum/Text" xml:space="preserve"><value>最高轉速</value></data>
   <data name="AccessoryEgpuTemperatureSource/Header" xml:space="preserve"><value>溫度來源</value></data>

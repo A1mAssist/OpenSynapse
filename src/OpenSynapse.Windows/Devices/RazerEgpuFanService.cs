@@ -4,9 +4,9 @@ namespace OpenSynapse.Windows.Devices;
 
 internal sealed record RazerEgpuFanState(
     RazerEgpuFanMode? Mode,
-    int? CurrentSpeedRpm,
-    int MinimumRpm,
-    int MaximumRpm,
+    int? TargetRpm,
+    int? MinimumRpm,
+    int? MaximumRpm,
     double? ChassisTemperatureCelsius,
     IReadOnlyList<string> Errors)
 {
@@ -62,9 +62,9 @@ internal sealed class RazerEgpuFanService : IAsyncDisposable
     {
         var errors = new List<string>();
         RazerEgpuFanMode? mode = null;
-        int? speed = null;
-        var minimum = RazerEgpuFanProtocol.MinimumCurveRpm;
-        var maximum = RazerEgpuFanProtocol.MaximumCurveRpm;
+        int? targetRpm = null;
+        int? minimum = null;
+        int? maximum = null;
         double? temperature = null;
 
         try
@@ -78,23 +78,27 @@ internal sealed class RazerEgpuFanService : IAsyncDisposable
 
         try
         {
-            speed = await ReadFanSpeedAsync(cancellationToken).ConfigureAwait(false);
+            targetRpm = await ReadFanSpeedAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (IsExpected(exception))
         {
-            errors.Add($"fan speed: {exception.Message}");
+            errors.Add($"fan target: {exception.Message}");
         }
 
         try
         {
             (minimum, maximum) = await ReadFanInformationAsync(cancellationToken)
                 .ConfigureAwait(false);
+            if (targetRpm > maximum)
+            {
+                errors.Add($"fan target: {targetRpm} RPM exceeds the reported maximum of {maximum} RPM.");
+                targetRpm = null;
+            }
         }
         catch (Exception exception) when (IsExpected(exception))
         {
             errors.Add($"fan range: {exception.Message}");
-            _diagnostic?.Invoke(
-                $"egpu fan range unavailable; using bundle default {minimum}..{maximum} RPM");
+            _diagnostic?.Invoke("egpu fan range unavailable; using bundle limits for curve evaluation only");
         }
 
         try
@@ -107,7 +111,12 @@ internal sealed class RazerEgpuFanService : IAsyncDisposable
             errors.Add($"chassis temperature: {exception.Message}");
         }
 
-        return new RazerEgpuFanState(mode, speed, minimum, maximum, temperature, errors);
+        if (mode is null && targetRpm is null && maximum is null && temperature is null)
+        {
+            throw new IOException(string.Join("; ", errors));
+        }
+
+        return new RazerEgpuFanState(mode, targetRpm, minimum, maximum, temperature, errors);
     }
 
     internal async Task SetAutomaticAsync(CancellationToken cancellationToken = default)
@@ -144,19 +153,19 @@ internal sealed class RazerEgpuFanService : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(curve);
         var state = await ReadStateAsync(cancellationToken).ConfigureAwait(false);
         var target = RazerEgpuFanProtocol.EvaluateCurve(curve, temperatureCelsius, source);
-        target = RazerEgpuFanProtocol.ClampRpm(target, minimumRpm, maximumRpm);
+        target = RazerEgpuFanProtocol.ClampRpm(target, state.MinimumRpm ?? minimumRpm, state.MaximumRpm ?? maximumRpm);
         var previousMode = state.Mode;
-        var previousSpeed = state.CurrentSpeedRpm;
+        var previousSpeed = state.TargetRpm;
 
         try
         {
             await SetFanModeAsync(RazerEgpuFanMode.Manual, cancellationToken)
                 .ConfigureAwait(false);
-            await SetFanSpeedAsync(target, cancellationToken).ConfigureAwait(false);
+            var confirmed = await SetFanSpeedAsync(target, cancellationToken).ConfigureAwait(false);
             await VerifyModeAsync(RazerEgpuFanMode.Manual, cancellationToken).ConfigureAwait(false);
             _diagnostic?.Invoke(
                 $"egpu fan curve applied: temperature={temperatureCelsius:0.#}C target={target} RPM");
-            return target;
+            return confirmed;
         }
         catch (Exception exception) when (IsExpected(exception))
         {
@@ -168,7 +177,7 @@ internal sealed class RazerEgpuFanService : IAsyncDisposable
         }
     }
 
-    internal async Task<(double TemperatureCelsius, int Rpm)> RefreshCurveAsync(
+    internal async Task<(double TemperatureCelsius, int TargetRpm)> RefreshCurveAsync(
         IReadOnlyList<RazerEgpuFanCurvePoint> curve,
         double temperatureCelsius,
         RazerEgpuTemperatureSource source,
@@ -180,8 +189,8 @@ internal sealed class RazerEgpuFanService : IAsyncDisposable
             RazerEgpuFanProtocol.EvaluateCurve(curve, temperatureCelsius, source),
             minimumRpm,
             maximumRpm);
-        await SetFanSpeedAsync(target, cancellationToken).ConfigureAwait(false);
-        return (temperatureCelsius, target);
+        var confirmed = await SetFanSpeedAsync(target, cancellationToken).ConfigureAwait(false);
+        return (temperatureCelsius, confirmed);
     }
 
     private async Task<RazerEgpuFanMode> ReadFanModeAsync(CancellationToken cancellationToken)
@@ -236,7 +245,7 @@ internal sealed class RazerEgpuFanService : IAsyncDisposable
             cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task SetFanSpeedAsync(int rpm, CancellationToken cancellationToken)
+    private async Task<int> SetFanSpeedAsync(int rpm, CancellationToken cancellationToken)
     {
         await QueryAsync(
             RazerEgpuFanProtocol.SetFanSpeedDataSize,
@@ -250,6 +259,8 @@ internal sealed class RazerEgpuFanService : IAsyncDisposable
             throw new InvalidOperationException(
                 $"Core X V2 fan speed readback was {actual} RPM, expected {rpm}.");
         }
+
+        return actual;
     }
 
     private async Task VerifyModeAsync(
