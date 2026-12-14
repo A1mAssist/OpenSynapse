@@ -1322,6 +1322,8 @@
   <data name="InvalidBladeFanMode" xml:space="preserve">
     <value>Invalid Blade fan-mode value: {0}.</value>
   </data>
+  <data name="BladeFanZonesFanMismatch" xml:space="preserve"><value>The CPU and GPU report different fan modes. Check again shortly to confirm the current fan mode.</value></data>
+  <data name="BladeFanZonesPerformanceMismatch" xml:space="preserve"><value>The CPU and GPU report different performance modes. Check again shortly to confirm the current performance mode.</value></data>
   <data name="UnsupportedDisplayRefreshRate" xml:space="preserve">
     <value>The requested {0} Hz is not supported by the current internal display at {1} x {2}.</value>
   </data>
@@ -6060,7 +6062,9 @@
   <data name="Help_devices_mouse_calibration_Faq1Q" xml:space="preserve"><value>Why is manual calibration or a distance control missing?</value></data>
   <data name="Help_devices_mouse_calibration_Faq1A" xml:space="preserve"><value>Controls follow the device's capabilities and connection. Follow any connection guidance on the page. Models offering only distance adjustments can apply and save those values without sampling.</value></data>
   <data name="RazerMappingRestoreDefaults" xml:space="preserve"><value>Restore defaults</value></data>
-  <data name="RazerMappingRestoreDefaultsHint" xml:space="preserve"><value>Restore and save the device’s native mappings for the current layer on this page. Software macro bindings for these buttons are removed.</value></data>
+  <data name="RazerMappingRestoreDefaultsHint" xml:space="preserve"><value>Restore and save the default button mappings for the current layer on this page. Local macro bindings are kept.</value></data>
+  <data name="RazerMappingMacroDisabled" xml:space="preserve"><value>Macro “{0}” is disabled</value></data>
+  <data name="RazerMappingMacroBindingChanged" xml:space="preserve"><value>Macro bindings changed. Your changes were not saved. Check the button mappings and save again.</value></data>
   <data name="RazerMappingDefaultsUnavailable" xml:space="preserve"><value>Defaults could not be restored. Re-read the page; these buttons are unreadable or have no verified native default: {0}.</value></data>
   <data name="TaskbarAppearanceTitle.Header" xml:space="preserve"><value>Appearance</value></data>
   <data name="TaskbarAppearanceFont.Header" xml:space="preserve"><value>Font</value></data>

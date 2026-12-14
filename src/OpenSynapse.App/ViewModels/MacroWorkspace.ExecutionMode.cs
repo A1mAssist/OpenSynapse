@@ -127,9 +127,6 @@ public sealed partial class MacroWorkspace
                     .Where(macro => macro.Id == row.Id).Distinct().ToArray();
                 var backups = copies.Select(MacroDocumentService.Clone).ToArray();
                 var wasDirty = _dirtyMacroIds.Contains(row.Id);
-                // Stop using the mutable live definitions while their shared settings are being saved.
-                _macroRuntime.UpdateMacros(profile.Macros.Concat(SystemShortcuts)
-                    .Select(macro => OpenSynapse.Windows.Macros.RazerKeypadMacroMigration.ForRuntime(MacroDocumentService.Clone(macro))));
                 foreach (var macro in copies) SetExecution(macro, desired);
                 MarkMacroDirty(row);
                 if (!await TrySaveMacroProfileAsync(token, prepareDirtyMacros: false))
@@ -149,7 +146,6 @@ public sealed partial class MacroWorkspace
                     _executionDraft = _executionConfirmed;
                     row.Refresh();
                     NotifyExecutionModeChanged(optionsChanged: true);
-                    RefreshMacroRuntime();
                     var saveError = StatusText;
                     StatusText = string.Empty;
                     return saveError;
@@ -164,7 +160,7 @@ public sealed partial class MacroWorkspace
                 }
                 row.Refresh();
                 NotifyExecutionModeChanged(optionsChanged: true);
-                RefreshMacroRuntime();
+                PublishMacroChanges();
                 StatusText = string.Empty;
                 return null;
             }

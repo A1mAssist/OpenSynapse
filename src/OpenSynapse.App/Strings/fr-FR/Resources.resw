@@ -1312,6 +1312,8 @@
   <data name="InvalidBladeFanMode" xml:space="preserve">
     <value>Valeur de mode de ventilateur Blade non valide : {0}.</value>
   </data>
+  <data name="BladeFanZonesFanMismatch" xml:space="preserve"><value>Le CPU et le GPU indiquent des modes de ventilation différents. Vérifiez à nouveau le mode de ventilation dans un instant.</value></data>
+  <data name="BladeFanZonesPerformanceMismatch" xml:space="preserve"><value>Le CPU et le GPU indiquent des modes de performances différents. Vérifiez à nouveau le mode de performances dans un instant.</value></data>
   <data name="UnsupportedDisplayRefreshRate" xml:space="preserve">
     <value>La fréquence {0} Hz demandée n’est pas prise en charge par l’écran interne actuel en {1} x {2}.</value>
   </data>
@@ -5144,7 +5146,9 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="HapticCurveReadFirst" xml:space="preserve"><value>Read the device before editing its Hapticore settings.</value></data>
   <data name="HapticBleDescription.Text" xml:space="preserve"><value>Select a position in this onboard profile’s enabled wheel modes. Custom curves and mode names are configured over USB or the receiver. Changes apply and save automatically.</value></data>
   <data name="RazerMappingRestoreDefaults" xml:space="preserve"><value>Rétablir les valeurs par défaut</value></data>
-  <data name="RazerMappingRestoreDefaultsHint" xml:space="preserve"><value>Rétablir et enregistrer les affectations natives de l’appareil pour la couche actuelle de cette page. Les liaisons de macros logicielles de ces touches sont supprimées.</value></data>
+  <data name="RazerMappingRestoreDefaultsHint" xml:space="preserve"><value>Rétablir et enregistrer les affectations par défaut de la couche active sur cette page. Les affectations de macros locales sont conservées.</value></data>
+  <data name="RazerMappingMacroDisabled" xml:space="preserve"><value>La macro « {0} » est désactivée</value></data>
+  <data name="RazerMappingMacroBindingChanged" xml:space="preserve"><value>Les affectations de macros ont changé. Vos modifications n’ont pas été enregistrées. Vérifiez les affectations des boutons et enregistrez à nouveau.</value></data>
   <data name="RazerMappingDefaultsUnavailable" xml:space="preserve"><value>Impossible de rétablir les valeurs par défaut. Relisez la page ; ces touches sont illisibles ou n’ont pas d’affectation native par défaut vérifiée : {0}.</value></data>
   <data name="TaskbarAppearanceTitle.Header" xml:space="preserve"><value>Apparence</value></data>
   <data name="TaskbarAppearanceFont.Header" xml:space="preserve"><value>Police</value></data>

@@ -355,7 +355,7 @@ public sealed partial class RefreshWorkspace
             ? new BladeFanProfileApplyResult(null, Changed: false)
             : await _fan.ApplyProfileAsync(
                 blade, powerState, token, writeStoredTarget: false, document: selected);
-        var text = string.Join("; ", result.Errors
+        var text = string.Join("; ", result.Errors.Select(DeviceErrorPresenter.FormatBladeModes)
             .Concat(lightingError is null ? Array.Empty<string>() : new[] { lightingError })
             .Concat(fan.Error is null ? Array.Empty<string>() : new[] { fan.Error }));
         return (result.Succeeded && lightingError is null && fan.Error is null,

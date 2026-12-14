@@ -150,6 +150,7 @@ public sealed partial class MacroWorkspace
         }
 
         var shortcuts = _getActiveProfile().Shortcuts;
+        var previous = isStart ? shortcuts.MacroPlaybackStart : shortcuts.MacroPlaybackStop;
         if (isStart)
         {
             shortcuts.MacroPlaybackStart = input;
@@ -161,6 +162,8 @@ public sealed partial class MacroWorkspace
 
         if (!await TrySaveMacroProfileAsync(cancellationToken))
         {
+            if (isStart) shortcuts.MacroPlaybackStart = previous;
+            else shortcuts.MacroPlaybackStop = previous;
             return false;
         }
 

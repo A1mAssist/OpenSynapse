@@ -50,6 +50,7 @@ public sealed partial class RazerHidDeviceViewModel
         var mapping = _mappingFactory?.Invoke() ?? CreateDefaultMapping();
         mapping.PropertyChanged += (_, args) =>
         {
+            if (_macroRefreshPending) OnMacroMappingStateChanged(mapping, args.PropertyName);
             if (args.PropertyName == nameof(RazerHidMappingViewModel.IsBusy))
                 OnPropertyChanged(nameof(CanSaveKeyboardMappingToOnboard));
             if (args.PropertyName == nameof(RazerHidMappingViewModel.ReadErrorText))
@@ -255,8 +256,6 @@ public sealed partial class RazerHidDeviceViewModel
 
     internal void InvalidateMapping()
     {
-        // ReadAsync queues itself when a read is already running, so a profile switch
-        // that lands mid-refresh still re-reads the new slot instead of being dropped.
         if (_mapping is { IsLoaded: true } mapping)
         {
             _ = mapping.ReadAsync();

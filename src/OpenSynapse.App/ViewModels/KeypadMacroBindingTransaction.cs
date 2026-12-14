@@ -40,6 +40,7 @@ public sealed class KeypadMacroBindingTransaction : IAsyncDisposable
         int repeatCount, bool hyperShiftLayer, MacroSoftwareBinding? binding, CancellationToken cancellationToken)
     {
         CheckInput(input, hyperShiftLayer);
+        cancellationToken.ThrowIfCancellationRequested();
         if (input.DeviceId is > 0 and <= ushort.MaxValue &&
             RazerLegacyMouseMappingCatalog.Find((ushort)input.DeviceId) is not null && binding is not null &&
             (binding.ProductId != input.DeviceId || binding.Layer != 0 ||
@@ -54,6 +55,7 @@ public sealed class KeypadMacroBindingTransaction : IAsyncDisposable
     public Task<string?> ClearAsync(string macroId, MacroInput input, bool hyperShiftLayer, CancellationToken cancellationToken)
     {
         CheckInput(input, hyperShiftLayer);
+        cancellationToken.ThrowIfCancellationRequested();
         _capture(macroId);
         return _clear(macroId, input, hyperShiftLayer, cancellationToken);
     }
@@ -61,6 +63,7 @@ public sealed class KeypadMacroBindingTransaction : IAsyncDisposable
     public void PrepareSave()
     {
         CheckOpen();
+        _prepared = false;
         _prepare();
         _prepared = true;
     }

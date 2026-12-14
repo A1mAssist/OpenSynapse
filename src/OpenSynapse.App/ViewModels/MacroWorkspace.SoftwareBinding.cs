@@ -1,41 +1,49 @@
+using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Macros;
 using OpenSynapse.Windows.Devices;
+using OpenSynapse.Windows.Input;
+using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class MacroWorkspace
 {
-    private async Task<bool> RestoreSoftwareBindingsAsync(
-        MacroDefinition macro,
-        CancellationToken cancellationToken,
-        bool includeKeypad = true)
-    {
-        foreach (var trigger in macro.AllTriggers)
-        {
-            var binding = trigger.SoftwareBinding ??
-                (ReferenceEquals(trigger, macro.Trigger) ? macro.SoftwareBinding : null);
-            if (binding is not null && (includeKeypad ||
-                !RazerKeypadInputCatalog.UsesHostMapping(binding.ProductId) &&
-                OpenSynapse.Windows.Protocols.RazerLegacyMouseMappingCatalog.Find(binding.ProductId) is null) &&
-                !await RestoreSoftwareBindingAsync(binding, cancellationToken))
-            {
-                return false;
-            }
-        }
+    private static IEnumerable<MacroSoftwareBinding> SoftwareBindings(
+        MacroDefinition macro, IEnumerable<MacroTrigger> triggers) =>
+        triggers.Select(trigger => trigger.SoftwareBinding ??
+                (ReferenceEquals(trigger, macro.Trigger) ? macro.SoftwareBinding : null))
+            .OfType<MacroSoftwareBinding>();
 
-        return true;
+    private static bool RequiresHostTransaction(MacroSoftwareBinding binding) =>
+        RazerKeypadInputCatalog.UsesHostMapping(binding.ProductId) ||
+        RazerLegacyMouseMappingCatalog.Find(binding.ProductId) is not null;
+
+    private (List<MacroSoftwareBinding> Transactional, List<MacroSoftwareBinding> Direct)
+        DeleteBindings(MacroDefinition macro)
+    {
+        var transactional = new List<MacroSoftwareBinding>();
+        var direct = new List<MacroSoftwareBinding>();
+        foreach (var binding in SoftwareBindings(macro, macro.AllTriggers))
+        {
+            // Only deletion releases ordinary mouse assignments. Mapping edits own
+            // their own clear/write/rollback cycle. Keep callback-only hosts working.
+            if (RequiresHostTransaction(binding) || SoftwareBindingRestoreTransactionFactory is not null &&
+                (RazerNagaSideButtonResolver.IsNagaProduct(binding.ProductId, null) ||
+                 RazerHidDeviceCatalog.BuiltIn.Find(RazerHidDeviceDefinition.VendorId, binding.ProductId)
+                     ?.Category == DeviceCategory.Mouse))
+                transactional.Add(binding.Clone());
+            else
+                direct.Add(binding);
+        }
+        return (transactional, direct);
     }
 
     private static MacroSoftwareBinding[] KeypadSoftwareBindings(
         MacroDefinition macro, IReadOnlyList<MacroTrigger> triggers) =>
-        triggers.Select(trigger => trigger.SoftwareBinding ??
-                (ReferenceEquals(trigger, macro.Trigger) ? macro.SoftwareBinding : null))
-            .OfType<MacroSoftwareBinding>()
-            .Where(binding => RazerKeypadInputCatalog.UsesHostMapping(binding.ProductId) ||
-                OpenSynapse.Windows.Protocols.RazerLegacyMouseMappingCatalog.Find(binding.ProductId) is not null)
+        SoftwareBindings(macro, triggers).Where(RequiresHostTransaction)
             .Select(binding => binding.Clone()).ToArray();
 
-    private async Task<SoftwareBindingRestoreTransaction?> BeginKeypadBindingRestoreAsync(
+    private async Task<SoftwareBindingRestoreTransaction?> BeginBindingRestoreAsync(
         IReadOnlyList<MacroSoftwareBinding> bindings, CancellationToken cancellationToken)
     {
         if (bindings.Count == 0 || SoftwareBindingRestoreTransactionFactory is null) return null;
@@ -45,7 +53,7 @@ public sealed partial class MacroWorkspace
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            _diagnosticLog.TryWrite("macro", $"keypad binding restore failed: {exception.Message}");
+            _diagnosticLog.TryWrite("macro", $"software binding restore failed: {exception.Message}");
             return null;
         }
     }

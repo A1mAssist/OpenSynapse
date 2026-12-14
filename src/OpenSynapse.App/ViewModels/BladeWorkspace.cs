@@ -885,18 +885,8 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
         }
     }
 
-    private void RefreshInternalDisplayRateEditor()
-    {
-        var configured = EditableRefreshRateProfile.RefreshRateHertz;
-        if (configured is int hertz && _display().InternalDisplayRefreshRates.Contains(hertz))
-        {
-            _display().InternalDisplayRefreshRateHertz = hertz;
-        }
-        else
-        {
-            _display().RaiseRefreshRateIndexChanged();
-        }
-    }
+    private void RefreshInternalDisplayRateEditor() =>
+        _display().SelectProfileRefreshRate(EditableRefreshRateProfile.RefreshRateHertz);
 
     internal void RefreshLocalization() => OnPropertyChanged(string.Empty);
 

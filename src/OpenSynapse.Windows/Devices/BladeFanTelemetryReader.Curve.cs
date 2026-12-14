@@ -5,14 +5,14 @@ namespace OpenSynapse.Windows.Devices;
 
 internal sealed partial class BladeFanTelemetryReader
 {
-    public async ValueTask<BladeFanControlSnapshot> SetBladeFanCurveTargetsAsync(
+    public ValueTask<BladeFanControlSnapshot> SetBladeFanCurveTargetsAsync(
         IReadOnlyList<DeviceDescriptor> devices,
         BladeFanMode mode,
         int cpuTargetRpm,
         int gpuTargetRpm,
         CancellationToken cancellationToken = default) =>
-        await SetBladeFanTargetsCoreAsync(
-            devices, mode, cpuTargetRpm, gpuTargetRpm, forceModeWrite: true, cancellationToken);
+        RunThermalTransactionAsync(() => SetBladeFanTargetsCoreAsync(
+            devices, mode, cpuTargetRpm, gpuTargetRpm, forceModeWrite: true, cancellationToken), cancellationToken);
 
     private async ValueTask<BladeFanControlSnapshot> SetBladeFanTargetsCoreAsync(
         IReadOnlyList<DeviceDescriptor> devices,

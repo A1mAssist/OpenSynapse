@@ -277,7 +277,7 @@ public static class DeviceCapabilitySummaryCalculator
         var channelSuspended =
             telemetry.BladeLightingHardwareControlDisabled && telemetry.BladeHidContended;
 
-        void Row(bool owns, object? value, bool suspended = false)
+        void Row(bool owns, object? value, bool suspended = false, bool conflict = false)
         {
             if (!owns)
             {
@@ -285,7 +285,7 @@ public static class DeviceCapabilitySummaryCalculator
             }
 
             supported++;
-            if (value is not null || suspended || channelSuspended)
+            if (!conflict && (value is not null || suspended || channelSuspended))
             {
                 available++;
             }
@@ -301,8 +301,8 @@ public static class DeviceCapabilitySummaryCalculator
             lightingSuspended);
         Row(Owns(CapabilityIds.KeyboardEffectGet), telemetry.BladeKeyboardEffect,
             lightingSuspended);
-        Row(Owns(CapabilityIds.ThermalStateGet), telemetry.BladePerformanceMode);
-        Row(Owns(CapabilityIds.ThermalStateGet), telemetry.BladeFanMode);
+        Row(Owns(CapabilityIds.ThermalStateGet), telemetry.BladePerformanceMode, conflict: telemetry.BladePerformanceModeConflict);
+        Row(Owns(CapabilityIds.ThermalStateGet), telemetry.BladeFanMode, conflict: telemetry.BladeFanModeConflict);
         Row(Owns(CapabilityIds.FanTargetGet), telemetry.BladeFanTargetRpm);
         Row(Owns(CapabilityIds.CurrentFanRpmGet) && !telemetry.BladeCpuTachometerUnsupported,
             telemetry.BladeCurrentFanCpuRpm);
@@ -449,6 +449,11 @@ public sealed record RazerDeviceTelemetry(
     // The manifest exposes one command, but firmware can reject either selector independently.
     public bool BladeCpuTachometerUnsupported { get; init; }
     public bool BladeGpuTachometerUnsupported { get; init; }
+
+    // A contradictory pair was read successfully. Never replace it with a
+    // cached mode when a later request in the same scan loses the HID channel.
+    public bool BladeFanModeConflict { get; init; }
+    public bool BladePerformanceModeConflict { get; init; }
 }
 
 public partial interface IRazerDeviceTelemetryReader

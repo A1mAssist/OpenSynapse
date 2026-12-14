@@ -11,7 +11,6 @@ internal sealed partial class BladePowerTelemetryReader
     private readonly BladeValidationState _validation;
     private readonly BladeFanTelemetryReader _fan;
     private readonly Func<bool>? _performanceCompatibilityEnabled;
-    private readonly SemaphoreSlim _bladePowerModeTransactionGate = new(1, 1);
 
     public BladePowerTelemetryReader(
         RazerDeviceResolver resolver,
@@ -32,7 +31,7 @@ internal sealed partial class BladePowerTelemetryReader
         BladePerformanceMode mode,
         CancellationToken cancellationToken = default,
         bool coolingPadConnected = false) =>
-        RunPowerModeTransactionAsync(
+        _fan.RunThermalTransactionAsync(
             () => SetBladePerformanceModeCoreAsync(devices, mode, cancellationToken, coolingPadConnected), cancellationToken);
 
     /// <summary>
@@ -44,7 +43,7 @@ internal sealed partial class BladePowerTelemetryReader
         BladePerformanceMode mode,
         CancellationToken cancellationToken = default,
         bool coolingPadConnected = false) =>
-        RunPowerModeTransactionAsync(
+        _fan.RunThermalTransactionAsync(
             () => SetBladePerformanceModeFastCoreAsync(devices, mode, cancellationToken, coolingPadConnected),
             cancellationToken);
 
@@ -79,9 +78,19 @@ internal sealed partial class BladePowerTelemetryReader
             ? BladeFanMode.Automatic
             : original.FanMode;
 
-        await _fan.WriteThermalZoneAsync(blade, BladeFanProtocol.ZoneCpu, mode, fanMode, cancellationToken);
-        await _fan.WriteThermalZoneAsync(blade, BladeFanProtocol.ZoneGpu, mode, fanMode, cancellationToken);
-        return mode;
+        try
+        {
+            await _fan.WriteThermalZoneAsync(blade, BladeFanProtocol.ZoneCpu, mode, fanMode, cancellationToken);
+            await _fan.WriteThermalZoneAsync(blade, BladeFanProtocol.ZoneGpu, mode, fanMode, cancellationToken);
+            return mode;
+        }
+        catch (Exception exception) when (
+            RazerCapabilityClient.IsExpectedHardwareException(exception) || exception is OperationCanceledException)
+        {
+            // Even a cancelled shortcut may already have changed the first zone.
+            var restored = await _fan.TryRestoreThermalStateAsync(blade, original);
+            throw PerformanceUpdateFailure(exception, restored, cancellationToken);
+        }
     }
 
     private async ValueTask<BladePerformanceMode> SetBladePerformanceModeCoreAsync(
@@ -192,23 +201,26 @@ internal sealed partial class BladePowerTelemetryReader
             }
             if (originalPowerMask is byte mask)
                 restored &= await BladePowerTelemetryShared.TryRestoreMaxFanBitAsync(_client, blade, mask);
-            var message = $"Performance mode update failed: {exception.Message} " +
-                (restored
-                    ? "The original state was restored."
-                    : "Original state restoration failed; check the fan zones and power levels immediately.");
-            if (exception is OperationCanceledException)
-            {
-                throw new OperationCanceledException(message, exception, cancellationToken);
-            }
-            throw new InvalidOperationException(message, exception);
+            throw PerformanceUpdateFailure(exception, restored, cancellationToken);
         }
+    }
+
+    private static Exception PerformanceUpdateFailure(Exception exception, bool restored, CancellationToken cancellationToken)
+    {
+        var message = $"Performance mode update failed: {exception.Message} " +
+            (restored
+                ? "The original state was restored."
+                : "Original state restoration failed; check the fan zones and power levels immediately.");
+        return exception is OperationCanceledException
+            ? new OperationCanceledException(message, exception, cancellationToken)
+            : new InvalidOperationException(message, exception);
     }
 
     public ValueTask<bool> SetBladeLocalDimmingAsync(
         IReadOnlyList<DeviceDescriptor> devices,
         bool enabled,
         CancellationToken cancellationToken = default) =>
-        RunPowerModeTransactionAsync(
+        _fan.RunThermalTransactionAsync(
             () => SetBladeLocalDimmingCoreAsync(devices, enabled, cancellationToken),
             cancellationToken);
 
@@ -265,7 +277,7 @@ internal sealed partial class BladePowerTelemetryReader
         IReadOnlyList<DeviceDescriptor> devices,
         bool enabled,
         CancellationToken cancellationToken = default) =>
-        RunPowerModeTransactionAsync(
+        _fan.RunThermalTransactionAsync(
             () => SetBladeCpuPowerBoostCoreAsync(devices, enabled, cancellationToken),
             cancellationToken);
 
@@ -322,21 +334,6 @@ internal sealed partial class BladePowerTelemetryReader
             }
 
             throw new InvalidOperationException(message, exception);
-        }
-    }
-
-    private async ValueTask<T> RunPowerModeTransactionAsync<T>(
-        Func<ValueTask<T>> operation,
-        CancellationToken cancellationToken)
-    {
-        await _bladePowerModeTransactionGate.WaitAsync(cancellationToken);
-        try
-        {
-            return await operation();
-        }
-        finally
-        {
-            _bladePowerModeTransactionGate.Release();
         }
     }
 
@@ -485,8 +482,8 @@ internal sealed partial class BladePowerTelemetryReader
             throw new ArgumentOutOfRangeException(nameof(mode));
         }
 
-        var state = await SetBoostModeAsync(
-            devices, BladeBoostProtocol.CpuCluster, (byte)mode, cancellationToken);
+        var state = await _fan.RunThermalTransactionAsync(() => SetBoostModeAsync(
+            devices, BladeBoostProtocol.CpuCluster, (byte)mode, cancellationToken), cancellationToken);
         return state.Cpu;
     }
 
@@ -501,8 +498,8 @@ internal sealed partial class BladePowerTelemetryReader
             throw new ArgumentOutOfRangeException(nameof(mode));
         }
 
-        var state = await SetBoostModeAsync(
-            devices, BladeBoostProtocol.GpuCluster, (byte)mode, cancellationToken);
+        var state = await _fan.RunThermalTransactionAsync(() => SetBoostModeAsync(
+            devices, BladeBoostProtocol.GpuCluster, (byte)mode, cancellationToken), cancellationToken);
         return state.Gpu;
     }
 
@@ -526,7 +523,7 @@ internal sealed partial class BladePowerTelemetryReader
             BladeBoostProtocol.ParseGpu(gpuResponse, BladeBoostProtocol.ProfileId));
     }
 
-    private async Task<BladeBoostState> SetBoostModeAsync(
+    private async ValueTask<BladeBoostState> SetBoostModeAsync(
         IReadOnlyList<DeviceDescriptor> devices,
         byte cluster,
         byte value,
@@ -630,7 +627,7 @@ internal sealed partial class BladePowerTelemetryReader
         IReadOnlyList<DeviceDescriptor> devices,
         BladeMaxFanMode mode,
         CancellationToken cancellationToken = default) =>
-        RunPowerModeTransactionAsync(
+        _fan.RunThermalTransactionAsync(
             () => SetBladeMaxFanModeCoreAsync(devices, mode, cancellationToken),
             cancellationToken);
 
@@ -717,7 +714,7 @@ internal sealed partial class BladePowerTelemetryReader
         IReadOnlyList<DeviceDescriptor> devices,
         bool enabled,
         CancellationToken cancellationToken = default) =>
-        RunPowerModeTransactionAsync(
+        _fan.RunThermalTransactionAsync(
             () => SetBladeOneTimeFullChargeCoreAsync(devices, enabled, cancellationToken),
             cancellationToken);
 

@@ -82,7 +82,8 @@ public static partial class RazerPeripheralFirmwareClient
             cached is null || cached.ProductId != productId || cached.CheckedAt is null ||
             string.IsNullOrWhiteSpace(cached.SourceUrl) || string.IsNullOrWhiteSpace(cached.LatestVersion) ||
             cached.ReleaseNotes is null || cached.InstallationSteps is null ||
-            cached.ConnectionRequirements is null || cached.Components is null)
+            cached.ConnectionRequirements is null || cached.Components is null ||
+            NormalizeFirmwareVersion(cached.LatestVersion) is null)
             return null;
         return cached with
         {
@@ -114,80 +115,91 @@ public static partial class RazerPeripheralFirmwareClient
         ushort productId, string? currentVersion, string? deviceName, HttpClient client,
         CancellationToken cancellationToken = default)
     {
-        var manifestProductId = RazerProductAliases.Canonical(productId);
-        var configUrl = $"{ManifestRoot}{manifestProductId}/deviceConfig.json";
-        var configJson = await TryReadAsync(client, configUrl, cancellationToken).ConfigureAwait(false);
-        var config = configJson is null ? null : ParseObject(configJson);
-        var latest = Text(config?["lastVersion"]);
-        RazerPeripheralFirmwareCheck? manifest = null;
-        if (!string.IsNullOrWhiteSpace(latest) && ReadProductId(config?["productId"]) == manifestProductId)
+        var manifestProductId = FirmwareProductId(productId);
+        var language = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+        Exception? failure = null;
+        async Task<string?> ReadAsync(string url, bool optional = true, bool guideShortLink = false)
         {
-            manifest = Parse(configJson!, null, currentVersion,
-                CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
-            try
+            try { return await TryReadAsync(client, url, cancellationToken, optional, guideShortLink).ConfigureAwait(false); }
+            catch (Exception exception) when (IsMetadataRequestFailure(exception, cancellationToken))
             {
-                var releaseJson = await TryReadAsync(client,
-                    $"{ManifestRoot}{manifestProductId}/{Uri.EscapeDataString(latest)}.json", cancellationToken)
-                    .ConfigureAwait(false);
-                manifest = Parse(configJson!, releaseJson, currentVersion,
-                    CultureInfo.CurrentUICulture.TwoLetterISOLanguageName) ?? manifest;
+                failure ??= exception;
+                return null;
             }
-            catch (Exception exception) when (manifest is not null &&
-                (exception is HttpRequestException or IOException or OperationCanceledException) &&
-                !cancellationToken.IsCancellationRequested)
-            {
-                manifest = manifest with { MetadataError = exception.Message };
-            }
-            if (manifest is not null) manifest = manifest with { ProductId = productId, SourceUrl = configUrl };
         }
 
-        // The index can supply updater instructions omitted by the web manifest.
+        var productManifestUrl = RazerManifestResources.ManifestUri(manifestProductId).AbsoluteUri;
+        var productJson = await ReadAsync(productManifestUrl, optional: false).ConfigureAwait(false);
+        var product = productJson is null ? null : ParseObject(productJson);
+        if (productJson is not null && product is null)
+            failure ??= new HttpRequestException("Invalid Synapse product manifest.");
+        var manifest = ParseProductManifest(product, productId, currentVersion, language);
+        var lookupName = !string.IsNullOrWhiteSpace(deviceName) ? deviceName :
+            manifest?.Name ?? Text(product?["deviceName"]) ?? Text(product?["name"]);
+
+        // Synapse enables the Windows FW SDK only for 02D0. Its release history is
+        // not a latest-version declaration. checkNeedUpdate also needs per-IC data.
+        var sdk = manifestProductId == 0x02D0
+            ? await ReadAsync($"https://fwsdk.razersynapse.com/Windows/{manifestProductId}/deviceConfig.json")
+                .ConfigureAwait(false) : null;
+
+        // FW-releases is a useful supplemental feed, but may lag the Synapse product
+        // manifest. Never merge an older release's updater into a newer target.
+        var configUrl = $"{ManifestRoot}{manifestProductId}/deviceConfig.json";
+        var configJson = await ReadAsync(configUrl).ConfigureAwait(false);
+        var config = configJson is null ? null : ParseObject(configJson);
+        var latest = Text(config?["lastVersion"]);
+        if (NormalizeFirmwareVersion(latest) is { } normalized &&
+            ReadProductId(config?["productId"]) == manifestProductId &&
+            (manifest is null || SameVersion(manifest.LatestVersion, normalized)))
+        {
+            var releaseJson = await ReadAsync($"{ManifestRoot}{manifestProductId}/{Uri.EscapeDataString(latest!)}.json")
+                .ConfigureAwait(false);
+            if ((Parse(configJson!, releaseJson, currentVersion, language) ??
+                Parse(configJson!, null, currentVersion, language)) is { } legacy)
+            {
+                legacy = legacy with { ProductId = productId, SourceUrl = configUrl,
+                    Comparison = CompareVersions(productId, currentVersion, legacy.LatestVersion),
+                    MetadataError = releaseJson is null ? failure?.Message : null };
+                manifest = manifest is null ? legacy : MergeSupplement(manifest, legacy);
+            }
+        }
+
+        // Exact-model support articles can supply release notes or setup instructions.
+        // They only supplement an existing target when their release version matches.
         if ((manifest?.TargetUrl is null || manifest.ReleaseNotes.Count == 0 ||
              manifest.InstallationSteps.Count == 0 || manifest.ConnectionRequirements.Count == 0) &&
-            !string.IsNullOrWhiteSpace(deviceName))
+            !string.IsNullOrWhiteSpace(lookupName))
         {
             RazerPeripheralFirmwareCheck? support = null;
             try
             {
-                support = await CheckSupportAsync(productId, currentVersion, deviceName, client, cancellationToken)
+                support = await CheckSupportAsync(productId, currentVersion, lookupName, client, cancellationToken)
                     .ConfigureAwait(false);
             }
-            catch (Exception exception) when (manifest is not null &&
-                (exception is HttpRequestException or IOException or OperationCanceledException) &&
-                !cancellationToken.IsCancellationRequested)
+            catch (Exception exception) when (IsMetadataRequestFailure(exception, cancellationToken))
             {
-                manifest = manifest with { MetadataError = exception.Message };
+                failure ??= exception;
             }
             if (support is not null)
             {
                 if (manifest is null) manifest = support;
-                else if (RazerFirmwareUpdateClient.CompareVersions(manifest.LatestVersion, support.LatestVersion) == 0)
-                    manifest = manifest with
-                    {
-                        DownloadUrl = manifest.TargetUrl ?? support.DownloadUrl,
-                        GuideUrl = manifest.GuideUrl ?? support.GuideUrl,
-                        ReleaseNotes = manifest.ReleaseNotes.Count > 0 ? manifest.ReleaseNotes : support.ReleaseNotes,
-                        InstallationSteps = manifest.InstallationSteps.Count > 0 ? manifest.InstallationSteps : support.InstallationSteps,
-                        ConnectionRequirements = manifest.ConnectionRequirements.Count > 0
-                            ? manifest.ConnectionRequirements : support.ConnectionRequirements,
-                        Components = support.Components,
-                        ReleaseDate = manifest.ReleaseDate ?? support.ReleaseDate,
-                        FileSize = manifest.FileSize ?? support.FileSize,
-                    };
+                else if (support.CanCompareDeviceVersion && SameVersion(manifest.LatestVersion, support.LatestVersion))
+                    manifest = MergeSupplement(manifest, support);
             }
         }
 
-        if (manifest is { GuideUrl: { } guide } && IsSupportUrl(guide) &&
+        cancellationToken.ThrowIfCancellationRequested();
+        if (manifest is null)
+        {
+            if (failure is not null) throw new HttpRequestException(failure.Message, failure);
+            return null;
+        }
+        if (sdk is not null) manifest = AddSdkReleaseNotes(manifest, sdk, language);
+        if (manifest.GuideUrl is { } guide && (IsSupportUrl(guide) || IsShortLink(guide)) &&
             (manifest.InstallationSteps.Count == 0 || manifest.ConnectionRequirements.Count == 0))
         {
-            string? html = null;
-            try { html = await TryReadAsync(client, guide, cancellationToken).ConfigureAwait(false); }
-            catch (Exception exception) when (
-                (exception is HttpRequestException or IOException or OperationCanceledException) &&
-                !cancellationToken.IsCancellationRequested)
-            {
-                manifest = manifest with { MetadataError = exception.Message };
-            }
+            var html = await ReadAsync(guide, guideShortLink: IsShortLink(guide)).ConfigureAwait(false);
             if (html is not null)
             {
                 var text = CleanHtml(html);
@@ -203,23 +215,176 @@ public static partial class RazerPeripheralFirmwareClient
             }
         }
 
-        return manifest is null ? null : manifest with { CheckedAt = DateTimeOffset.UtcNow };
+        cancellationToken.ThrowIfCancellationRequested();
+        return manifest with
+        {
+            CheckedAt = DateTimeOffset.UtcNow,
+            MetadataError = manifest.MetadataError ?? failure?.Message,
+        };
     }
 
-    private static async Task<string?> TryReadAsync(HttpClient client, string url, CancellationToken token)
+    // The BLE identities share the same firmware page, but have distinct driver packages.
+    private static ushort FirmwareProductId(ushort productId) => productId switch
+    {
+        0x00C9 => 0x00C7,
+        0x00D2 => 0x00D0,
+        _ => RazerProductAliases.Canonical(productId),
+    };
+
+    private static bool IsMetadataRequestFailure(Exception exception, CancellationToken token) =>
+        (exception is HttpRequestException or IOException or OperationCanceledException or TimeoutException) &&
+        !token.IsCancellationRequested;
+
+    private static bool SameVersion(string left, string right) =>
+        RazerFirmwareUpdateClient.CompareVersions(left, right) == 0;
+
+    private static RazerPeripheralFirmwareCheck MergeSupplement(
+        RazerPeripheralFirmwareCheck target, RazerPeripheralFirmwareCheck supplement) => target with
+    {
+        DownloadUrl = target.TargetUrl ?? supplement.TargetUrl,
+        GuideUrl = target.GuideUrl ?? supplement.GuideUrl,
+        ReleaseNotes = target.ReleaseNotes.Count > 0 ? target.ReleaseNotes : supplement.ReleaseNotes,
+        InstallationSteps = target.InstallationSteps.Count > 0 ? target.InstallationSteps : supplement.InstallationSteps,
+        ConnectionRequirements = target.ConnectionRequirements.Count > 0
+            ? target.ConnectionRequirements : supplement.ConnectionRequirements,
+        Components = target.Components.Any(c => IsReceiverComponent(c.Name)) ? target.Components :
+            supplement.Components.Any(c => IsReceiverComponent(c.Name)) ? supplement.Components : target.Components,
+        ReleaseDate = target.ReleaseDate ?? supplement.ReleaseDate,
+        FileSize = target.TargetUrl is null && supplement.TargetUrl is not null ? supplement.FileSize :
+            target.FileSize ?? supplement.FileSize,
+    };
+
+    internal static RazerPeripheralFirmwareCheck? ParseProductManifest(
+        JsonObject? manifest, ushort requestedProductId, string? currentVersion, string language)
+    {
+        var pid = FirmwareProductId(requestedProductId);
+        if (manifest?["latestFirmwareInfo"] is not JsonObject firmware ||
+            manifest.ContainsKey("productId") && ReadProductId(manifest["productId"]) != pid ||
+            firmware.ContainsKey("productId") && ReadProductId(firmware["productId"]) != pid)
+            return null;
+
+        var deviceVersion = NormalizeFirmwareVersion(Text(firmware["versionDevice"]) ?? Text(firmware["version"]));
+        if (deviceVersion is null) return null;
+
+        var receiverVersion = NormalizeFirmwareVersion(Text(firmware["versionDongle"]));
+        var components = new List<RazerPeripheralFirmwareComponent> { new("Device", deviceVersion) };
+        if (receiverVersion is not null) components.Add(new("Receiver", receiverVersion));
+
+        var originalUpdater = Text(firmware["url"]);
+        var originalGuide = Text(firmware["guide"]);
+        // Synapse frequently puts the same rzr.to support article in both fields.
+        var guide = IsSupportUrl(originalGuide) || IsShortLink(originalGuide) ? originalGuide :
+            IsSupportUrl(originalUpdater) ? originalUpdater : null;
+        var updater = IsUpdaterUrl(originalUpdater) && originalUpdater != guide ? originalUpdater : null;
+        var bytes = firmware["size"] is JsonValue size && size.TryGetValue<long>(out var length) && length > 0
+            ? length : (long?)null;
+        var releaseDate = firmware["releaseDate"] is JsonValue dateValue && dateValue.TryGetValue<long>(out var timestamp)
+            ? FormatUnixMilliseconds(timestamp) : Text(firmware["releaseDate"]);
+
+        return new RazerPeripheralFirmwareCheck(
+            requestedProductId,
+            Text(manifest["deviceName"]) ?? Text(manifest["name"]),
+            currentVersion,
+            deviceVersion,
+            CompareVersions(requestedProductId, currentVersion, deviceVersion),
+            updater,
+            guide,
+            bytes is null ? null : $"{bytes.Value / (1024d * 1024):0.##} MiB",
+            releaseDate,
+            ReadManifestNotes(firmware["details"] ?? firmware["releaseNotes"], language))
+        {
+            SourceUrl = RazerManifestResources.ManifestUri(pid).AbsoluteUri,
+            Components = components,
+        };
+    }
+
+    private static RazerPeripheralFirmwareCheck AddSdkReleaseNotes(
+        RazerPeripheralFirmwareCheck target, string json, string language)
+    {
+        if (!target.CanCompareDeviceVersion || ParseObject(json) is not { } sdk ||
+            ReadProductId(sdk["vid"]) != 0x1532 || ReadProductId(sdk["mainPid"]) != FirmwareProductId(target.ProductId) ||
+            sdk["releaseNote"] is not JsonArray releases) return target;
+        var release = releases.OfType<JsonObject>().FirstOrDefault(entry =>
+            NormalizeFirmwareVersion(Text(entry["version"])) is { } version && SameVersion(target.LatestVersion, version));
+        if (release is null) return target;
+        var notes = target.ReleaseNotes;
+        if (notes.Count == 0 && release["multiLanguage"] is JsonArray translations)
+        {
+            var localized = translations.OfType<JsonObject>().SelectMany(item => item).ToArray();
+            foreach (var key in LanguageKeys(language))
+            {
+                notes = localized.Where(item => item.Key == key).Select(item => CleanHtml(Text(item.Value)))
+                    .Where(text => text.Length > 0).ToArray();
+                if (notes.Count > 0) break;
+            }
+        }
+        var date = target.ReleaseDate;
+        if (date is null && release["releaseDate"] is JsonValue value && value.TryGetValue<long>(out var seconds) &&
+            seconds is > 0 and <= 253402300799)
+            date = DateTimeOffset.FromUnixTimeSeconds(seconds).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        return target with { ReleaseNotes = notes, ReleaseDate = date };
+    }
+
+    private static string[] LanguageKeys(string language) => language switch
+    {
+        "zh" => ["zh-cn", "zh", "cn", "en"],
+        "ko" => ["ko", "kr", "en"],
+        _ => [language, "en"],
+    };
+
+    private static IReadOnlyList<string> ReadManifestNotes(JsonNode? node, string language)
+    {
+        if (node is not JsonArray items) return ReadLines(node, language);
+        var preferred = LanguageKeys(language);
+        return items.Select(item =>
+            {
+                if (item is not JsonObject localized) return Text(item);
+                return preferred.Select(key => Text(localized[key])).FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
+            })
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Select(CleanHtml).Where(value => value.Length > 0).ToArray();
+    }
+
+    private static string? FormatUnixMilliseconds(long timestamp)
+    {
+        try { return DateTimeOffset.FromUnixTimeMilliseconds(timestamp).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); }
+        catch (ArgumentOutOfRangeException) { return null; }
+    }
+
+    private static string? NormalizeFirmwareVersion(string? version)
+    {
+        if (string.IsNullOrWhiteSpace(version)) return null;
+        var match = Regex.Match(version.Trim(), @"^v?(?<version>\d+(?:\.\d+){1,3})(?:_r\d+)?$",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        if (!match.Success || !Version.TryParse(match.Groups["version"].Value, out var parsed) ||
+            parsed.Major == 0 && parsed.Minor == 0 && parsed.Build <= 0 && parsed.Revision <= 0)
+            return null;
+        return match.Groups["version"].Value;
+    }
+
+    private static bool IsShortLink(string? value) => IsUpdaterUrl(value) &&
+        new Uri(value!).Host.Equals("rzr.to", StringComparison.OrdinalIgnoreCase);
+
+    private static async Task<string?> TryReadAsync(HttpClient client, string url, CancellationToken token,
+        bool optional, bool guideShortLink = false)
     {
         using var response = await client.GetAsync(url, token).ConfigureAwait(false);
-        ValidateMetadataLocation(response, new Uri(url));
-        if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound) return null;
+        ValidateMetadataLocation(response, new Uri(url), guideShortLink);
+        if (response.StatusCode == HttpStatusCode.NotFound || optional && response.StatusCode == HttpStatusCode.Forbidden)
+            return null;
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
     }
 
-    private static void ValidateMetadataLocation(HttpResponseMessage response, Uri source)
+    private static void ValidateMetadataLocation(HttpResponseMessage response, Uri source, bool guideShortLink = false)
     {
         var final = response.RequestMessage?.RequestUri;
+        var host = final is not null && final.Host.Equals(source.Host, StringComparison.OrdinalIgnoreCase) ||
+            final is not null && guideShortLink &&
+            source.Host.Equals("rzr.to", StringComparison.OrdinalIgnoreCase) &&
+            final.Host.Equals("mysupport.razer.com", StringComparison.OrdinalIgnoreCase);
         if (final is null || final.Scheme != Uri.UriSchemeHttps || !final.IsDefaultPort ||
-            final.UserInfo.Length != 0 || !final.Host.Equals(source.Host, StringComparison.OrdinalIgnoreCase))
+            final.UserInfo.Length != 0 || !host)
             throw new HttpRequestException("Razer returned an unexpected firmware metadata location.");
     }
 

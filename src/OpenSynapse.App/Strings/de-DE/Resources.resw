@@ -1312,6 +1312,8 @@
   <data name="InvalidBladeFanMode" xml:space="preserve">
     <value>Ungültiger Blade-Lüftermoduswert: {0}.</value>
   </data>
+  <data name="BladeFanZonesFanMismatch" xml:space="preserve"><value>CPU und GPU melden unterschiedliche Lüftermodi. Prüfen Sie den aktuellen Lüftermodus in Kürze erneut.</value></data>
+  <data name="BladeFanZonesPerformanceMismatch" xml:space="preserve"><value>CPU und GPU melden unterschiedliche Leistungsmodi. Prüfen Sie den aktuellen Leistungsmodus in Kürze erneut.</value></data>
   <data name="UnsupportedDisplayRefreshRate" xml:space="preserve">
     <value>Die angeforderte Bildwiederholrate von {0} Hz wird vom aktuellen internen Display bei {1} x {2} nicht unterstützt.</value>
   </data>
@@ -5144,7 +5146,9 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="HapticCurveReadFirst" xml:space="preserve"><value>Read the device before editing its Hapticore settings.</value></data>
   <data name="HapticBleDescription.Text" xml:space="preserve"><value>Select a position in this onboard profile’s enabled wheel modes. Custom curves and mode names are configured over USB or the receiver. Changes apply and save automatically.</value></data>
   <data name="RazerMappingRestoreDefaults" xml:space="preserve"><value>Standard wiederherstellen</value></data>
-  <data name="RazerMappingRestoreDefaultsHint" xml:space="preserve"><value>Die nativen Gerätebelegungen der aktuellen Ebene auf dieser Seite wiederherstellen und speichern. Softwaremakro-Bindungen dieser Tasten werden entfernt.</value></data>
+  <data name="RazerMappingRestoreDefaultsHint" xml:space="preserve"><value>Die Standardbelegung der aktuellen Ebene auf dieser Seite wiederherstellen und speichern. Lokale Makrozuweisungen bleiben erhalten.</value></data>
+  <data name="RazerMappingMacroDisabled" xml:space="preserve"><value>Makro „{0}“ ist deaktiviert</value></data>
+  <data name="RazerMappingMacroBindingChanged" xml:space="preserve"><value>Die Makrozuweisungen haben sich geändert. Deine Änderungen wurden nicht gespeichert. Prüfe die Tastenbelegung und speichere erneut.</value></data>
   <data name="RazerMappingDefaultsUnavailable" xml:space="preserve"><value>Die Standardbelegung konnte nicht wiederhergestellt werden. Lesen Sie die Seite erneut ein. Diese Tasten sind nicht lesbar oder haben keine bestätigte native Standardbelegung: {0}.</value></data>
   <data name="TaskbarAppearanceTitle.Header" xml:space="preserve"><value>Darstellung</value></data>
   <data name="TaskbarAppearanceFont.Header" xml:space="preserve"><value>Schriftart</value></data>

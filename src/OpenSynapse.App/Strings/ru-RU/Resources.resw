@@ -1366,6 +1366,8 @@
   <data name="InvalidBladeFanMode" xml:space="preserve">
     <value>Недопустимое значение режима вентилятора Blade: {0}.</value>
   </data>
+  <data name="BladeFanZonesFanMismatch" xml:space="preserve"><value>ЦП и ГП сообщают о разных режимах вентиляторов. Проверьте текущий режим вентиляторов чуть позже.</value></data>
+  <data name="BladeFanZonesPerformanceMismatch" xml:space="preserve"><value>ЦП и ГП сообщают о разных режимах производительности. Проверьте текущий режим производительности чуть позже.</value></data>
   <data name="UnsupportedDisplayRefreshRate" xml:space="preserve">
     <value>Запрошенный {0} Гц не поддерживается текущим внутренним дисплеем {1} x {2}.</value>
   </data>
@@ -10739,7 +10741,9 @@
   <data name="HapticCurveReadFirst" xml:space="preserve"><value>Read the device before editing its Hapticore settings.</value></data>
   <data name="HapticBleDescription.Text" xml:space="preserve"><value>Select a position in this onboard profile’s enabled wheel modes. Custom curves and mode names are configured over USB or the receiver. Changes apply and save automatically.</value></data>
   <data name="RazerMappingRestoreDefaults" xml:space="preserve"><value>Восстановить по умолчанию</value></data>
-  <data name="RazerMappingRestoreDefaultsHint" xml:space="preserve"><value>Восстановить и сохранить исходные назначения устройства для текущего слоя этой страницы. Привязки программных макросов этих кнопок будут удалены.</value></data>
+  <data name="RazerMappingRestoreDefaultsHint" xml:space="preserve"><value>Восстановить и сохранить назначения кнопок по умолчанию для текущего слоя на этой странице. Привязки локальных макросов сохранятся.</value></data>
+  <data name="RazerMappingMacroDisabled" xml:space="preserve"><value>Макрос «{0}» отключён</value></data>
+  <data name="RazerMappingMacroBindingChanged" xml:space="preserve"><value>Привязки макросов изменились. Изменения не сохранены. Проверьте назначения кнопок и повторите сохранение.</value></data>
   <data name="RazerMappingDefaultsUnavailable" xml:space="preserve"><value>Не удалось восстановить исходные назначения. Прочитайте страницу заново. Эти кнопки недоступны для чтения или для них нет проверенных исходных назначений: {0}.</value></data>
   <data name="TaskbarAppearanceTitle.Header" xml:space="preserve"><value>Внешний вид</value></data>
   <data name="TaskbarAppearanceFont.Header" xml:space="preserve"><value>Шрифт</value></data>

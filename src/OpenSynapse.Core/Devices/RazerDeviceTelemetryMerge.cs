@@ -38,9 +38,10 @@ public static class RazerDeviceTelemetryMerge
             {
                 BladeKeyboardBrightness =
                     telemetry.BladeKeyboardBrightness ?? previous.BladeKeyboardBrightness,
-                BladePerformanceMode =
+                BladePerformanceMode = telemetry.BladePerformanceModeConflict ? null :
                     telemetry.BladePerformanceMode ?? previous.BladePerformanceMode,
-                BladeFanMode = telemetry.BladeFanMode ?? previous.BladeFanMode,
+                BladeFanMode = telemetry.BladeFanModeConflict ? null :
+                    telemetry.BladeFanMode ?? previous.BladeFanMode,
                 BladeFanTargetRpm =
                     telemetry.BladeFanTargetRpm ?? previous.BladeFanTargetRpm,
                 BladeChargeLimitPercent =

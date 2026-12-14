@@ -60,6 +60,8 @@ internal sealed record RawDisplayFrame(
 internal interface IDisplayCaptureSession : IAsyncDisposable
 {
     ValueTask<RawDisplayFrame> ReadFrameAsync(CancellationToken cancellationToken);
+
+    void SetCaptureInterval(TimeSpan interval) { }
 }
 
 internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapter
@@ -72,6 +74,13 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
         // Keep readback near 20% of a cycle; waiting for a new desktop frame is not GPU work.
         var milliseconds = Math.Ceiling(readbackDuration.TotalMilliseconds * 5 / 10) * 10;
         return TimeSpan.FromMilliseconds(Math.Clamp(milliseconds, CaptureInterval.TotalMilliseconds, 250));
+    }
+
+    internal static TimeSpan NextCaptureInterval(TimeSpan current, TimeSpan readbackDuration)
+    {
+        var target = IntervalForReadback(readbackDuration);
+        // Back off at once, but do not return to 25 fps on the first fast frame after a stall.
+        return TimeSpan.FromMilliseconds(Math.Max(target.TotalMilliseconds, current.TotalMilliseconds - 40));
     }
 
     /// <summary>Coarse full-screen grid; screen effects average within this image.</summary>
@@ -264,7 +273,8 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
         var retries = 0;
         var previousWidth = 0;
         var previousHeight = 0;
-        var lastRead = 0L;
+        var lastReadCompleted = 0L;
+        var cooldown = TimeSpan.Zero;
         var lastSlowLog = 0L;
         var captureInterval = CaptureInterval;
         var hasSessionFrame = false;
@@ -277,22 +287,28 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
                 try
                 {
                     session ??= await _openSession(cancellationToken).ConfigureAwait(false);
-                    if (lastRead != 0)
+                    if (lastReadCompleted != 0)
                     {
-                        var remaining = captureInterval - Stopwatch.GetElapsedTime(lastRead);
+                        var remaining = cooldown - Stopwatch.GetElapsedTime(lastReadCompleted);
                         if (remaining > TimeSpan.Zero) await Task.Delay(remaining, cancellationToken).ConfigureAwait(false);
                     }
-                    lastRead = Stopwatch.GetTimestamp();
-                    var readStarted = lastRead;
+                    var readStarted = Stopwatch.GetTimestamp();
                     raw = await ReadSessionFrameAsync(
                         session, hasSessionFrame, lastFrameActivity, cancellationToken).ConfigureAwait(false);
-                    captureInterval = IntervalForReadback(raw.ReadbackDuration);
-                    var readMilliseconds = Stopwatch.GetElapsedTime(readStarted).TotalMilliseconds;
-                    if (readMilliseconds > 150 &&
+                    lastReadCompleted = Stopwatch.GetTimestamp();
+                    var elapsed = Stopwatch.GetElapsedTime(readStarted, lastReadCompleted);
+                    captureInterval = NextCaptureInterval(captureInterval, raw.ReadbackDuration);
+                    session.SetCaptureInterval(captureInterval);
+                    // A long wait for desktop activity needs no backoff. GPU work, however, must
+                    // always leave an idle period even when it exceeded the maximum interval.
+                    cooldown = captureInterval - elapsed;
+                    if (raw.ReadbackDuration >= CaptureInterval)
+                        cooldown = captureInterval;
+                    if (raw.ReadbackDuration.TotalMilliseconds > 150 &&
                         (lastSlowLog == 0 || Stopwatch.GetElapsedTime(lastSlowLog).TotalSeconds >= 5))
                     {
                         _log?.TryWrite("ambient-capture",
-                            $"Slow capture read: {readMilliseconds:0} ms at {raw.Width}x{raw.Height}; " +
+                            $"Slow capture read: {elapsed.TotalMilliseconds:0} ms at {raw.Width}x{raw.Height}; " +
                             $"readback={raw.ReadbackDuration.TotalMilliseconds:0} ms, interval={captureInterval.TotalMilliseconds:0} ms.");
                         lastSlowLog = Stopwatch.GetTimestamp();
                     }
@@ -669,7 +685,7 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
             {
                 session?.Dispose();
                 framePool?.Dispose();
-                (device as IDisposable)?.Dispose();
+                if (device is not null) ReleaseWinRtObject(device);
                 if (!itemOwnedByResult)
                 {
                     ReleaseWinRtObject(item);
@@ -701,45 +717,52 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
                 }
 
                 global::Windows.Graphics.SizeInt32 contentSize;
-                using (latest)
+                try
                 {
-                    contentSize = latest.ContentSize;
-                    if (contentSize.Width <= 0 || contentSize.Height <= 0)
+                    DisplayGpuReadback? pending = null;
+                    using (latest)
                     {
-                        throw new AmbientCaptureException(
-                            AmbientCaptureFailure.TopologyUnavailable,
-                            "The display is changing capture dimensions.");
-                    }
-                    try
-                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        contentSize = latest.ContentSize;
+                        if (contentSize.Width <= 0 || contentSize.Height <= 0)
+                        {
+                            throw new AmbientCaptureException(
+                                AmbientCaptureFailure.TopologyUnavailable,
+                                "The display is changing capture dimensions.");
+                        }
                         if (contentSize.Width == _size.Width && contentSize.Height == _size.Height)
                         {
-                            var raw = await _readback.ReadAsync(
-                                latest.Surface, contentSize.Width, contentSize.Height, cancellationToken)
-                                .ConfigureAwait(false);
-                            var interval = IntervalForReadback(raw.ReadbackDuration);
-                            if (SupportsMinUpdateInterval && interval != _captureInterval)
-                            {
-                                _session.MinUpdateInterval = interval;
-                                _captureInterval = interval;
-                            }
-                            return raw;
+                            using var surface = latest.Surface;
+                            pending = _readback.TrySubmit(surface, contentSize.Width, contentSize.Height);
+                            if (pending is null)
+                                return await _readback.ReadMediaAsync(
+                                    surface, contentSize.Width, contentSize.Height, cancellationToken)
+                                    .ConfigureAwait(false);
                         }
                     }
-                    catch (COMException exception)
-                    {
-                        throw new AmbientCaptureException(
-                            exception.HResult == unchecked((int)0x80070005)
-                                ? AmbientCaptureFailure.PermissionDenied
-                                : AmbientCaptureFailure.CaptureFailed,
-                            "Failed to read an internal display capture frame.",
-                            exception);
-                    }
+                    if (pending is not null)
+                        return await pending.CompleteAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception exception) when (exception is COMException or SharpGen.Runtime.SharpGenException)
+                {
+                    throw new AmbientCaptureException(
+                        exception.HResult == unchecked((int)0x80070005)
+                            ? AmbientCaptureFailure.PermissionDenied
+                            : AmbientCaptureFailure.CaptureFailed,
+                        "Failed to read an internal display capture frame.",
+                        exception);
                 }
                 // A transition frame still owns an old-size surface; release it before recreating the pool.
                 _framePool.Recreate(_device, DirectXPixelFormat.B8G8R8A8UIntNormalized, FramePoolCapacity, contentSize);
                 _size = contentSize;
             }
+        }
+
+        public void SetCaptureInterval(TimeSpan interval)
+        {
+            if (!SupportsMinUpdateInterval || interval == _captureInterval) return;
+            _session.MinUpdateInterval = interval;
+            _captureInterval = interval;
         }
 
         public ValueTask DisposeAsync()
@@ -753,7 +776,7 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
                 _framePool.Dispose();
                 _readback.Dispose();
                 ReleaseWinRtObject(_item);
-                (_device as IDisposable)?.Dispose();
+                ReleaseWinRtObject(_device);
             }
             return ValueTask.CompletedTask;
         }

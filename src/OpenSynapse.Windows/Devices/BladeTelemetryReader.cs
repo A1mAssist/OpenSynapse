@@ -462,9 +462,10 @@ internal sealed partial class BladeTelemetryReader
         var contended = _client.IsContended(blade.Descriptor.Id);
         // When the user hands lighting HID to another app, a contended Blade
         // feature channel is expected. Do not turn that choice into a page full
-        // of per-setting failures; the row reports the suspension instead.
+        // of per-setting failures. A disagreement already read from both zones
+        // is independent of a later channel failure.
         var effectiveErrors = LightingHardwareControlDisabled && contended
-            ? Array.Empty<string>()
+            ? errors.Where(BladeCapabilityErrors.IsZoneMismatch).ToArray()
             : (IReadOnlyList<string>)errors;
         return new BladeTelemetryReadResult(
             bladeBrightness,

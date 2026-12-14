@@ -30,7 +30,7 @@ public sealed partial class RazerHidMappingViewModel
             return input.Kind == MacroInputKind.NagaSideButton
                 ? SoftwareMappingAvailabilityText : AppStrings.Text("RazerMappingMacroSoftwareUnavailable");
         }
-        if (IsBusy)
+        if (IsBusy || _readStarting != 0 || IsMappingOperationActive)
         {
             return AppStrings.Text("RazerMappingBusy");
         }
@@ -99,16 +99,13 @@ public sealed partial class RazerHidMappingViewModel
         {
             return AppStrings.Text("MacroTriggerMacroMissing");
         }
-        if (existingBinding is { } existing &&
-            (existing.ProductId != _productId ||
-             existing.Layer != layer ||
-             (!string.IsNullOrWhiteSpace(existing.InstanceId) &&
-              !StringComparer.OrdinalIgnoreCase.Equals(existing.InstanceId, DeviceInstanceId))))
+        if (existingBinding is { } existing && (existing.Layer != layer || !BindingBelongsToDevice(existing)))
         {
             return AppStrings.Text("RazerMappingMacroSoftwareUnavailable");
         }
 
         var macro = _localMacros[macroIndex];
+        if (!macro.Enabled) return AppStrings.FormatText("RazerMappingMacroDisabled", macro.Name);
         row.GroupIndex = (int)RazerHidMappingGroup.Macro;
         row.MacroTargetIndex = (int)MacroExecutionTarget.Software;
         row.OptionIndex = macroIndex;
@@ -126,6 +123,7 @@ public sealed partial class RazerHidMappingViewModel
                 .ConfigureAwait(true);
 
         RazerMappingAssignment? assignment = null;
+        AssignmentBackup? attempted = null;
         var binding = existingBinding is not null &&
                       existingBinding.ButtonId == row.ButtonId
             ? existingBinding
@@ -151,7 +149,7 @@ public sealed partial class RazerHidMappingViewModel
                         ? SoftwareBindingFor(oldMacro, input, hyperShiftLayer)
                         : null
                     : null;
-                binding = previous is not null &&
+                binding = previous is not null && BindingBelongsToDevice(previous) &&
                     previous.Layer == Mode &&
                     previous.ButtonId == row.ButtonId &&
                     IsAssignmentWrittenByBinding(row, assignment)
@@ -175,8 +173,7 @@ public sealed partial class RazerHidMappingViewModel
                 };
             }
 
-            if (!hostOnly &&
-                RazerSoftwareMacroAssignmentPolicy.NeedsDeviceAssignment(input))
+            if (!hostOnly && NeedsBindingAssignment(input, row.ButtonId))
             {
                 assignment ??= await _transport.GetAssignmentAsync(
                         row.ButtonId, Mode, cancellationToken)
@@ -185,6 +182,7 @@ public sealed partial class RazerHidMappingViewModel
                 if (assignment.FunctionId != functionId ||
                     !assignment.Data.SequenceEqual(data))
                 {
+                    attempted = new(row, assignment);
                     await _transport.SetAssignmentAsync(
                             row.ButtonId, Mode, functionId, data, cancellationToken)
                         .ConfigureAwait(true);
@@ -200,6 +198,7 @@ public sealed partial class RazerHidMappingViewModel
                     (assignment.FunctionId != native.FunctionId ||
                      !assignment.Data.SequenceEqual(native.Data)))
                 {
+                    attempted = new(row, assignment);
                     await _transport.SetAssignmentAsync(
                             row.ButtonId, Mode, native.FunctionId, native.Data, cancellationToken)
                         .ConfigureAwait(true);
@@ -217,13 +216,7 @@ public sealed partial class RazerHidMappingViewModel
                     binding,
                     cancellationToken)
                 .ConfigureAwait(true);
-            if (error is not null)
-            {
-                await RestoreAsync(clears, assignment is null ? [] : [new(row, assignment)]).ConfigureAwait(true);
-                IsBusy = false;
-                await ReloadAfterBindFailureAsync().ConfigureAwait(true);
-                return error;
-            }
+            if (error is not null) return error;
             if (_mappingCompletedAsync is not null)
                 await _mappingCompletedAsync(cancellationToken).ConfigureAwait(true);
             if (!hostOnly && _mappingProfileSaver is not null)
@@ -231,26 +224,29 @@ public sealed partial class RazerHidMappingViewModel
                     requireComplete: input.Kind == MacroInputKind.NagaSideButton).ConfigureAwait(true);
             succeeded = true;
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (Exception exception) when (IsExpected(exception) || exception is ArgumentException)
         {
-            await RestoreAsync(clears, assignment is null ? [] : [new(row, assignment)]).ConfigureAwait(true);
-            throw;
-        }
-        catch (Exception exception) when (IsExpected(exception))
-        {
-            await RestoreAsync(clears, assignment is null ? [] : [new(row, assignment)]).ConfigureAwait(true);
-            IsBusy = false;
-            await ReloadAfterBindFailureAsync().ConfigureAwait(true);
             _log?.Invoke($"software macro bind failed: {exception}");
             return MappingErrorText(exception);
         }
         finally
         {
-            _softwareWrites.Clear();
-            _softwareSnapshots.Clear();
-            IsMappingOperationActive = false;
-            IsBusy = false;
-            if (!succeeded) await RefreshMappingOwnerAfterRollbackAsync().ConfigureAwait(true);
+            try
+            {
+                if (!succeeded)
+                {
+                    await RestoreAsync(attempted is null ? [] : [attempted]).ConfigureAwait(true);
+                    await ReloadDuringMappingOperationAsync().ConfigureAwait(true);
+                }
+            }
+            finally
+            {
+                _softwareWrites.Clear();
+                _softwareSnapshots.Clear();
+                IsMappingOperationActive = false;
+                IsBusy = false;
+                if (!succeeded) await RefreshMappingOwnerAfterRollbackAsync().ConfigureAwait(true);
+            }
         }
 
         row.CurrentActionText = AppStrings.FormatText(
@@ -282,6 +278,7 @@ public sealed partial class RazerHidMappingViewModel
                     await _transport.GetAssignmentAsync(row.ButtonId, Mode, token).ConfigureAwait(true));
                 var clears = SoftwareTriggersToClear([row]);
                 _keypadMacroTransaction = await _keypadMacroTransactionFactory(token).ConfigureAwait(true);
+                var attempted = false;
                 try
                 {
                     var binding = existingBinding is not null && existingBinding.ButtonId == row.ButtonId &&
@@ -292,6 +289,7 @@ public sealed partial class RazerHidMappingViewModel
                             ? currentBinding
                             : CreateSoftwareBinding(row, [backup], clears);
                     await ClearSoftwareTriggersAsync(clears, token).ConfigureAwait(true);
+                    attempted = true;
                     await _transport.SetAssignmentAsync(row.ButtonId, Mode,
                         RazerHidMappingFunctions.Off, [], token).ConfigureAwait(true);
                     error = await BindSoftwareTriggerAsync(macro.Id, input, row.TriggerMode,
@@ -305,7 +303,7 @@ public sealed partial class RazerHidMappingViewModel
                 }
                 finally
                 {
-                    if (!committed) await RestoreAssignmentsAsync([backup]).ConfigureAwait(true);
+                    if (!committed && attempted) await RestoreAssignmentsAsync([backup]).ConfigureAwait(true);
                     var transaction = _keypadMacroTransaction!;
                     _keypadMacroTransaction = null;
                     await transaction.DisposeAsync().ConfigureAwait(true);
@@ -319,9 +317,15 @@ public sealed partial class RazerHidMappingViewModel
         }
         finally
         {
-            IsBusy = false;
-            IsMappingOperationActive = false;
-            if (!committed) await ReloadAfterBindFailureAsync().ConfigureAwait(true);
+            try
+            {
+                if (!committed) await ReloadDuringMappingOperationAsync().ConfigureAwait(true);
+            }
+            finally
+            {
+                IsMappingOperationActive = false;
+                IsBusy = false;
+            }
         }
 
         if (error is not null)
@@ -337,6 +341,26 @@ public sealed partial class RazerHidMappingViewModel
         StatusText = row.CurrentActionText;
         return null;
     }
+
+    private bool BindingBelongsToDevice(MacroSoftwareBinding binding) =>
+        RazerProductAliases.Canonical(binding.ProductId) == RazerProductAliases.Canonical(_productId) &&
+        (string.IsNullOrWhiteSpace(binding.InstanceId) ||
+         StringComparer.OrdinalIgnoreCase.Equals(binding.InstanceId, DeviceInstanceId));
+
+    // A global mouse hook can match a button on a second mouse. It does not
+    // authorize rewriting that mouse when the user saves another row.
+    private bool OwnsAssignment(RazerHidMappingRowViewModel row, MacroInput input) =>
+        ResolveSoftwareMacro(row) is { } macro &&
+        SoftwareBindingFor(macro, input, Mode == 1) is { } binding &&
+        binding.Layer == Mode && binding.ButtonId == row.ButtonId && BindingBelongsToDevice(binding);
+
+    // A writable mouse button may still emit a keyboard shortcut, or be Off.
+    // The host hook needs the actual button report. Do not write a virtual
+    // alias or require device writes for a software-only transport.
+    private bool NeedsBindingAssignment(MacroInput input, byte buttonId) =>
+        RazerSoftwareMacroAssignmentPolicy.NeedsDeviceAssignment(input) ||
+        _canWrite && _deviceKind == RazerMappingDeviceKind.Mouse &&
+        input.Kind == MacroInputKind.MouseButton && buttonId is >= 1 and <= 5 && input.MouseButton == buttonId;
 
     private (byte FunctionId, byte[] Data) BindingAssignment(MacroInput input, byte buttonId) =>
         input.Kind == MacroInputKind.NagaSideButton
@@ -362,7 +386,7 @@ public sealed partial class RazerHidMappingViewModel
         RazerHidMappingRowViewModel row,
         RazerMappingAssignment assignment)
     {
-        if (_softwareTriggerResolver?.Invoke(row.ButtonId) is not { } input)
+        if (ResolveSoftwareTrigger(row.ButtonId) is not { } input)
         {
             return false;
         }
@@ -371,42 +395,17 @@ public sealed partial class RazerHidMappingViewModel
         return assignment.FunctionId == functionId && assignment.Data.SequenceEqual(data);
     }
 
-    private async Task RestoreBindingAssignmentAsync(
-        byte buttonId,
-        RazerMappingAssignment? assignment,
-        CancellationToken cancellationToken)
-    {
-        if (assignment is null)
-        {
-            return;
-        }
-
-        try
-        {
-            await _transport.SetAssignmentAsync(
-                    buttonId,
-                    Mode,
-                    assignment.FunctionId,
-                    assignment.Data,
-                    cancellationToken)
-                .ConfigureAwait(true);
-        }
-        catch (Exception exception) when (IsExpected(exception) ||
-                                           exception is OperationCanceledException)
-        {
-            _log?.Invoke($"mapping button {buttonId} restore failed: {exception.Message}");
-        }
-    }
-
-    private async Task ReloadAfterBindFailureAsync()
+    private async Task ReloadDuringMappingOperationAsync()
     {
         try
         {
-            await ReadAsync().ConfigureAwait(true);
+            await _transport.RunInMappingModeAsync(token => ReadCoreAsync(token, duringMappingOperation: true),
+                CancellationToken.None).ConfigureAwait(true);
         }
-        catch (Exception exception) when (IsExpected(exception))
+        catch (Exception exception) when (IsExpected(exception) || exception is OperationCanceledException)
         {
-            _log?.Invoke($"mapping reload after bind failure failed: {exception.Message}");
+            SetLoadError(MappingErrorText(exception));
+            _log?.Invoke($"mapping reload failed: {exception.Message}");
         }
     }
 }

@@ -1,4 +1,6 @@
 using OpenSynapse.Core.Macros;
+using OpenSynapse.Windows.Devices;
+using OpenSynapse.Windows.Input;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.App.ViewModels;
@@ -9,21 +11,59 @@ public sealed partial class RazerHidMappingViewModel
 
     public string RestoreDefaultsHint => AppStrings.Text("RazerMappingRestoreDefaultsHint");
 
-    private ClearedSoftwareTrigger[] DefaultSoftwareTriggersToClear(
-        IReadOnlyList<RazerHidMappingRowViewModel> rows)
+    // A macro can outlive a hardware reset. Releasing it later must reveal the
+    // factory action, not the custom assignment that preceded the reset.
+    private void UpdateBindingDefaults(IReadOnlyDictionary<byte, RazerMappingAssignment> defaults,
+        Dictionary<MacroSoftwareBinding, (byte Function, List<byte> Data)> undo)
     {
-        var inputs = rows.Select(row => ResolveSoftwareTrigger(row.ButtonId))
-            .Where(input => input is not null).ToArray();
-        return _localMacros.Concat(_systemMacros).SelectMany(macro => macro.AllTriggers
-            .Where(trigger => string.IsNullOrEmpty(trigger.DeviceId) &&
-                trigger.Modifiers == MacroModifierKeys.None &&
-                trigger.HyperShiftLayer == (LayerIndex == 1) &&
-                inputs.Any(input => trigger.Input.Matches(input!)))
-            .Select(trigger => new ClearedSoftwareTrigger(macro.Id, trigger.Clone(),
-                macro.EffectivePlaybackMode(trigger), macro.EffectiveRepeatCount(trigger),
-                (trigger.SoftwareBinding ?? (ReferenceEquals(trigger, macro.Trigger)
-                    ? macro.SoftwareBinding : null))?.Clone())))
-            .ToArray();
+        foreach (var macro in _localMacros.Concat(_systemMacros))
+        foreach (var trigger in macro.AllTriggers)
+        {
+            if (trigger.HyperShiftLayer != (Mode == 1) || trigger.Modifiers != MacroModifierKeys.None ||
+                !string.IsNullOrEmpty(trigger.DeviceId)) continue;
+            Update(trigger.SoftwareBinding);
+            if (ReferenceEquals(trigger, macro.Trigger)) Update(macro.SoftwareBinding);
+
+            void Update(MacroSoftwareBinding? binding)
+            {
+                if (binding is null || binding.Layer != Mode ||
+                    !defaults.TryGetValue(binding.ButtonId, out var native) ||
+                    !BindingBelongsToDevice(binding) ||
+                    ResolveSoftwareTrigger(binding.ButtonId) is not { } input || !trigger.Input.Matches(input) ||
+                    binding.OriginalFunctionId == native.FunctionId && binding.OriginalData.SequenceEqual(native.Data)) return;
+                undo.TryAdd(binding, (binding.OriginalFunctionId, binding.OriginalData));
+                binding.OriginalFunctionId = native.FunctionId;
+                binding.OriginalData = native.Data.ToList();
+            }
+        }
+    }
+
+    private RazerMappingAssignment DefaultWithSoftwareBinding(byte buttonId, RazerMappingAssignment native,
+        RazerMappingAssignment current)
+    {
+        // Reset only the device table. A private key must stay Off while the
+        // host handles it, and a wheel/side pad must keep reporting its input.
+        if (ResolveSoftwareTrigger(buttonId) is not { } input ||
+            !RazerSoftwareMacroAssignmentPolicy.NeedsDeviceAssignment(input) ||
+            !RazerSoftwareMacroAssignmentPolicy.CanAssign(input, _productId))
+            return native;
+
+        foreach (var macro in _localMacros.Concat(_systemMacros))
+        {
+            var trigger = RazerSoftwareMacroTriggerMatcher.FindTrigger(macro, input, Mode == 1, buttonId);
+            if (trigger is null) continue;
+            if (!macro.Enabled)
+            {
+                // Re-enabling a paused macro does not rewrite the hardware. Preserve
+                // an existing suppression only for the key that owns the backup.
+                var binding = trigger.SoftwareBinding ?? (ReferenceEquals(trigger, macro.Trigger) ? macro.SoftwareBinding : null);
+                if (current.FunctionId != RazerHidMappingFunctions.Off || !RazerSoftwareMacroAssignmentPolicy.NeedsOff(input) ||
+                    binding?.ButtonId != buttonId || !BindingBelongsToDevice(binding)) continue;
+            }
+            var (functionId, data) = BindingAssignment(input, buttonId);
+            return new RazerMappingAssignment(functionId, data);
+        }
+        return native;
     }
 
     /// <summary>Restore only this page's loaded rows in the selected layer and active device profile.</summary>

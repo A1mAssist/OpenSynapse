@@ -10,12 +10,14 @@ public sealed partial class MacroWorkspace
         IReadOnlyList<(ushort ProductId, string InstanceId)> connectedDevices, CancellationToken cancellationToken = default)
     {
         await _macroSaveGate.WaitAsync(cancellationToken).ConfigureAwait(true);
+        var changed = false;
         try
         {
             var profiles = (_getDocument?.Invoke()?.Profiles.Values ?? Enumerable.Empty<ProfileDefinition>())
                 .Append(_getActiveProfile()).Distinct();
             return await RazerKeypadMacroMigration.MigrateDevicesAsync(
-                profiles, connectedDevices, _saveProfileAsync, cancellationToken).ConfigureAwait(true);
+                profiles, connectedDevices, async token => changed = await _saveProfileAsync(token),
+                cancellationToken).ConfigureAwait(true);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -25,8 +27,12 @@ public sealed partial class MacroWorkspace
         finally
         {
             _macroSaveGate.Release();
-            foreach (var row in Items) row.Refresh();
-            RefreshMacroRuntime();
+            // Migration also returns true when nothing needed updating.
+            if (changed)
+            {
+                foreach (var row in Items) row.Refresh();
+                PublishMacroChanges();
+            }
         }
     }
 
@@ -40,11 +46,10 @@ public sealed partial class MacroWorkspace
         {
             if (!CanManageMacros) throw new InvalidOperationException(AppStrings.Text("MacroLibraryBusy"));
             var profile = _getActiveProfile();
-            var snapshots = new Dictionary<string, (MacroDefinition? Macro, MacroBindingSnapshot? State, int SystemIndex, bool Dirty)>(StringComparer.Ordinal);
+            var snapshots = new Dictionary<string, (MacroDefinition? Macro, MacroBindingSnapshot? State,
+                MacroTriggerMode Mode, bool Dirty)>(StringComparer.Ordinal);
+            var originalSystemMacros = profile.SystemMacros.ToArray();
             IReadOnlyDictionary<string, long> savedVersions = new Dictionary<string, long>();
-            // The runtime holds definition references; freeze them until the single profile save succeeds.
-            _macroRuntime.UpdateMacros(profile.Macros.Concat(SystemShortcuts).Select(macro =>
-                RazerKeypadMacroMigration.ForRuntime(MacroDocumentService.Clone(macro))));
             return new KeypadMacroBindingTransaction(
                 macroId =>
                 {
@@ -53,7 +58,7 @@ public sealed partial class MacroWorkspace
                     if (snapshots.ContainsKey(macroId)) return;
                     var macro = profile.Macros.Concat(profile.SystemMacros).FirstOrDefault(item => item.Id == macroId);
                     snapshots.Add(macroId, (macro, macro is null ? null : new MacroBindingSnapshot(macro),
-                        macro is null ? -1 : profile.SystemMacros.IndexOf(macro), _dirtyMacroIds.Contains(macroId)));
+                        macro?.DefaultTriggerMode ?? default, _dirtyMacroIds.Contains(macroId)));
                 },
                 (id, input, mode, playback, repeat, layer, binding, token) => TryApplyMacroBindingCoreAsync(
                     id, input, mode, playback, repeat, layer, binding, token, deferSave: true),
@@ -70,30 +75,28 @@ public sealed partial class MacroWorkspace
                 () =>
                 {
                     MarkMacroChangesSaved(savedVersions);
-                    RefreshMacroRuntime();
+                    if (snapshots.Count > 0) PublishMacroChanges();
                     NotifySelectedMacroChanged();
                 },
                 () =>
                 {
                     foreach (var (id, snapshot) in snapshots)
                     {
-                        if (snapshot.Macro is null)
-                        {
-                            profile.SystemMacros.RemoveAll(macro => macro.Id == id);
-                        }
-                        else
+                        if (snapshot.Macro is { } macro)
                         {
                             snapshot.State!.Restore();
-                            if (snapshot.SystemIndex >= 0)
-                            {
-                                profile.SystemMacros.RemoveAll(macro => macro.Id == id);
-                                profile.SystemMacros.Insert(Math.Min(snapshot.SystemIndex, profile.SystemMacros.Count), snapshot.Macro);
-                            }
+                            macro.DefaultTriggerMode = snapshot.Mode;
                         }
                         RestoreMacroDirtyState(id, snapshot.Dirty);
                         Items.FirstOrDefault(row => row.Id == id)?.Refresh();
                     }
-                    RefreshMacroRuntime();
+                    profile.SystemMacros.RemoveAll(macro => snapshots.ContainsKey(macro.Id));
+                    for (var i = 0; i < originalSystemMacros.Length; i++)
+                    {
+                        var macro = originalSystemMacros[i];
+                        if (snapshots.ContainsKey(macro.Id))
+                            profile.SystemMacros.Insert(Math.Min(i, profile.SystemMacros.Count), macro);
+                    }
                     NotifySelectedMacroChanged();
                 },
                 () => _macroSaveGate.Release());

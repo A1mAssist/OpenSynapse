@@ -151,45 +151,43 @@ internal sealed partial class BladeTelemetryReader
             return new ThermalState(null, null, false);
         }
 
+        var cpu = thermalReports[0];
+        var gpu = thermalReports[1];
+        const int performance = RazerFeatureReport.ArgumentsOffset + 2;
+        const int fan = RazerFeatureReport.ArgumentsOffset + 3;
+
         BladePerformanceMode? performanceMode = null;
-        BladeFanMode? fanMode = null;
-        var performanceBytes = new HashSet<byte>();
-        var fanBytes = new HashSet<byte>();
-        foreach (var report in thermalReports)
+        if (cpu[performance] == gpu[performance])
         {
-            var performanceByte = report[RazerFeatureReport.ArgumentsOffset + 2];
-            var fanByte = report[RazerFeatureReport.ArgumentsOffset + 3];
-            performanceBytes.Add(performanceByte);
-            fanBytes.Add(fanByte);
             try
             {
-                performanceMode = ParseBladePerformanceMode(performanceByte);
+                performanceMode = ParseBladePerformanceMode(cpu[performance]);
             }
             catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
             {
                 errors.Add($"Performance mode: {exception.Message}");
             }
+        }
+        else
+        {
+            errors.Add(BladeCapabilityErrors.FanZonesPerformanceMismatch);
+        }
 
+        BladeFanMode? fanMode = null;
+        if (cpu[fan] == gpu[fan])
+        {
             try
             {
-                fanMode = ParseBladeFanMode(fanByte);
+                fanMode = ParseBladeFanMode(cpu[fan]);
             }
             catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
             {
                 errors.Add($"Fan mode: {exception.Message}");
             }
         }
-
-        // The two zones describe one machine, so a split between them is a
-        // fault worth reporting even when each byte decodes on its own.
-        if (performanceBytes.Count > 1)
+        else
         {
-            errors.Add("Blade fan zones report different performance modes.");
-        }
-
-        if (fanBytes.Count > 1)
-        {
-            errors.Add("Blade fan zones report different fan modes.");
+            errors.Add(BladeCapabilityErrors.FanZonesFanMismatch);
         }
 
         if (updateValidation && performanceMode is not null)

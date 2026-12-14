@@ -194,7 +194,7 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
                 if (_optionIndex < 0 || _optionIndex >= _localMacros.Count) return CurrentActionText;
                 var name = _localMacros[_optionIndex].Name;
                 if (MacroTarget == MacroExecutionTarget.Software)
-                    return AppStrings.FormatText("RazerMappingMacroSoftwareApplied", name);
+                    return HasMacroError ? MacroErrorText : AppStrings.FormatText("RazerMappingMacroSoftwareApplied", name);
                 return (RazerHidMacroPlayback)_macroPlaybackIndex switch
                 {
                     RazerHidMacroPlayback.Repeat =>
@@ -654,6 +654,7 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
         if (string.Equals(_macroErrorText, message, StringComparison.Ordinal)) return;
         _macroErrorText = message;
         OnPropertyChanged(nameof(MacroErrorText));
+        OnPropertyChanged(nameof(SelectedActionText));
         OnPropertyChanged(nameof(MacroErrorVisibility));
         OnPropertyChanged(nameof(CanApply));
     }

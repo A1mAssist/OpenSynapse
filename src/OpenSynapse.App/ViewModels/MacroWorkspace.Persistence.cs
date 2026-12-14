@@ -55,28 +55,25 @@ public sealed partial class MacroWorkspace
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(row);
-        if (_isSavingMacroEnabled || !CanManageMacros)
+        if (_pendingEnableToggle is not { } edit || !ReferenceEquals(edit.Row, row)) return;
+        _pendingEnableToggle = null;
+        var enabled = row.Enabled;
+        void Rollback()
         {
+            row.Definition.Enabled = !enabled;
+            RestoreMacroDirtyState(row.Id, edit.WasDirty);
+            row.Refresh();
+        }
+        if (IsMacroRecording || IsMacroCountdown || !BeginMacroOperation())
+        {
+            Rollback();
             return;
         }
-
-        _isSavingMacroEnabled = true;
         try
         {
-            var enabled = row.Enabled;
-            var wasDirty = _dirtyMacroIds.Contains(row.Id);
-            if (IsMacroRecording || IsMacroCountdown)
-            {
-                row.Enabled = !enabled;
-                RestoreMacroDirtyState(row.Id, wasDirty);
-                return;
-            }
-
-            MarkMacroDirty(row);
             if (!await SaveMacroChangesCoreAsync(forceSelected: false, cancellationToken))
             {
-                row.Enabled = !enabled;
-                RestoreMacroDirtyState(row.Id, wasDirty);
+                Rollback();
                 return;
             }
 
@@ -84,7 +81,7 @@ public sealed partial class MacroWorkspace
         }
         finally
         {
-            _isSavingMacroEnabled = false;
+            EndMacroOperation();
         }
     }
 
@@ -134,7 +131,7 @@ public sealed partial class MacroWorkspace
             RefreshMacroSteps(selectStep: SelectedStep?.Step);
         }
 
-        RefreshMacroRuntime();
+        PublishMacroChanges();
         return true;
     }
 
@@ -285,7 +282,7 @@ public sealed partial class MacroWorkspace
         {
             SelectedMacro = firstRow;
         }
-        RefreshMacroRuntime();
+        PublishMacroChanges();
         _diagnosticLog.TryWrite("macro", $"import completed ids={string.Join(',', importedIds)}");
         StatusText = importedCommands
             ? AppStrings.FormatText("LightingStudioImportIssuesTitle", imported.Count)

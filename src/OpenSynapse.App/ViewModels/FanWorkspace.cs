@@ -522,7 +522,7 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
         {
             if (curve is not null)
             {
-                await _bladeFanRuntime.StartAsync(
+                await _bladeFanRuntime.StartAndWaitForFirstWriteAsync(
                     _deviceDescriptors(),
                     curve,
                     cancellationToken);
@@ -549,7 +549,8 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
         {
             _bladeFanControlFingerprint = string.Empty;
             _bladeFanControlCompletion = null;
-            return new(RuntimeErrors.Format(exception), Changed: true);
+            _diagnosticLog.TryWrite("blade-fan", $"Fan control startup failed: {exception}");
+            return new(DeviceErrorPresenter.FormatBladeModes(RuntimeErrors.Format(exception)), Changed: true);
         }
     }
 
@@ -571,7 +572,7 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
         catch (Exception exception) when (IsExpectedFanException(exception))
         {
             _diagnosticLog.TryWrite("blade-fan", $"{reason} restore failed: {exception}");
-            return RuntimeErrors.Format(exception);
+            return DeviceErrorPresenter.FormatBladeModes(RuntimeErrors.Format(exception));
         }
     }
 
@@ -642,7 +643,7 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
                 _diagnosticLog.TryWrite("blade-fan", $"Fan control failed: {exception}");
                 _bladeFanControlFingerprint = string.Empty;
                 _bladeFanControlCompletion = null;
-                SetBladeFanRuntimeError(RuntimeErrors.Format(exception));
+                SetBladeFanRuntimeError(DeviceErrorPresenter.FormatBladeModes(RuntimeErrors.Format(exception)));
                 try
                 {
                     await _bladeFanRuntime.StopAsync().ConfigureAwait(false);

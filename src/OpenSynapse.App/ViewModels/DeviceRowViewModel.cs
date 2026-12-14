@@ -157,11 +157,18 @@ public sealed class DeviceRowViewModel : INotifyPropertyChanged, IDeviceBatteryR
             object? value,
             string? formattedValue = null,
             string? capability = null,
-            bool suspended = false)
+            bool suspended = false,
+            string? conflictResourceKey = null)
         {
             if (capability is not null && declaredCapabilities is not null &&
                 !declaredCapabilities.Contains(capability))
             {
+                return;
+            }
+            if (conflictResourceKey is not null)
+            {
+                details.Add(new DeviceProtocolDetailViewModel(
+                    resourceKey, false, AppStrings.Text(conflictResourceKey), failed: true));
                 return;
             }
             details.Add(new DeviceProtocolDetailViewModel(
@@ -187,7 +194,8 @@ public sealed class DeviceRowViewModel : INotifyPropertyChanged, IDeviceBatteryR
                 capability: CapabilityIds.KeyboardEffectGet,
                 suspended: lightingSuspended);
             Add("DiagnosticPowerModeControl", telemetry.BladePerformanceMode,
-                capability: CapabilityIds.ThermalStateGet);
+                capability: CapabilityIds.ThermalStateGet,
+                conflictResourceKey: telemetry.BladePerformanceModeConflict ? "BladeFanZonesPerformanceMismatch" : null);
             Add("Text_DEE979FD", telemetry.BladeChargeLimitPercent,
                 telemetry.BladeChargeLimitPercent is int charge ? $"{charge}%" : null,
                 CapabilityIds.ChargeLimitGet);
@@ -208,7 +216,8 @@ public sealed class DeviceRowViewModel : INotifyPropertyChanged, IDeviceBatteryR
                 CapabilityIds.LogoModeGet,
                 lightingSuspended);
             Add("DiagnosticPerformanceFan", telemetry.BladeFanMode,
-                capability: CapabilityIds.ThermalStateGet);
+                capability: CapabilityIds.ThermalStateGet,
+                conflictResourceKey: telemetry.BladeFanModeConflict ? "BladeFanZonesFanMismatch" : null);
             Add("BladeFanTargetRpmLabel", telemetry.BladeFanTargetRpm,
                 telemetry.BladeFanTargetRpm is int targetRpm ? $"{targetRpm} RPM" : null,
                 CapabilityIds.FanTargetGet);

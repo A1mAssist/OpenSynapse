@@ -8,6 +8,7 @@ internal sealed partial class BladeFanTelemetryReader
 {
     private readonly RazerDeviceResolver _resolver;
     private readonly RazerCapabilityClient _client;
+    private readonly SemaphoreSlim _thermalTransactionGate = new(1, 1);
 
     public BladeFanTelemetryReader(RazerDeviceResolver resolver, RazerCapabilityClient client)
     {
@@ -15,12 +16,38 @@ internal sealed partial class BladeFanTelemetryReader
         _client = client ?? throw new ArgumentNullException(nameof(client));
     }
 
-    public async ValueTask<BladeFanControlState> SetBladeFanAsync(
+    // Both performance and fan controls write the same two EC registers. Keep
+    // the pair, its verification and any rollback together across HID requests.
+    internal async ValueTask<T> RunThermalTransactionAsync<T>(
+        Func<ValueTask<T>> operation,
+        CancellationToken cancellationToken)
+    {
+        await _thermalTransactionGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await operation().ConfigureAwait(false);
+        }
+        finally
+        {
+            _thermalTransactionGate.Release();
+        }
+    }
+
+    public ValueTask<BladeFanControlState> SetBladeFanAsync(
         IReadOnlyList<DeviceDescriptor> devices,
         BladeFanMode mode,
         int? cpuTargetRpm,
         int? gpuTargetRpm,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        RunThermalTransactionAsync(
+            () => SetBladeFanCoreAsync(devices, mode, cpuTargetRpm, gpuTargetRpm, cancellationToken), cancellationToken);
+
+    private async ValueTask<BladeFanControlState> SetBladeFanCoreAsync(
+        IReadOnlyList<DeviceDescriptor> devices,
+        BladeFanMode mode,
+        int? cpuTargetRpm,
+        int? gpuTargetRpm,
+        CancellationToken cancellationToken)
     {
         if (!Enum.IsDefined(mode))
         {
@@ -80,18 +107,19 @@ internal sealed partial class BladeFanTelemetryReader
         ArgumentNullException.ThrowIfNull(devices);
         var blade = _resolver.FindReadyBlade(devices)
             ?? throw new InvalidOperationException("The Blade fan control channel is unavailable.");
-        var state = await ReadFanTransactionStateAsync(blade, cancellationToken);
+        var state = await RunThermalTransactionAsync(
+            () => ReadFanTransactionStateAsync(blade, cancellationToken), cancellationToken);
         return state.ToPublic();
     }
 
-    public async ValueTask<BladeFanControlSnapshot> SetBladeFanTargetsAsync(
+    public ValueTask<BladeFanControlSnapshot> SetBladeFanTargetsAsync(
         IReadOnlyList<DeviceDescriptor> devices,
         BladeFanMode mode,
         int cpuTargetRpm,
         int gpuTargetRpm,
         CancellationToken cancellationToken = default) =>
-        await SetBladeFanTargetsCoreAsync(
-            devices, mode, cpuTargetRpm, gpuTargetRpm, forceModeWrite: false, cancellationToken);
+        RunThermalTransactionAsync(() => SetBladeFanTargetsCoreAsync(
+            devices, mode, cpuTargetRpm, gpuTargetRpm, forceModeWrite: false, cancellationToken), cancellationToken);
 
     private async Task<BladeFanTransactionState> SetFanTargetsCoreAsync(
         ResolvedRazerDevice blade,
@@ -224,7 +252,7 @@ internal sealed partial class BladeFanTelemetryReader
         CancellationToken cancellationToken)
     {
         BladeThermalState? state = null;
-        foreach (var report in await ReadThermalReportsAsync(device, cancellationToken))
+        foreach (var report in await ReadThermalReportsCoreAsync(device, cancellationToken))
         {
             var current = new BladeThermalState(
                 ParsePerformanceMode(report[RazerFeatureReport.ArgumentsOffset + 2]),
@@ -232,7 +260,9 @@ internal sealed partial class BladeFanTelemetryReader
                 report[RazerFeatureReport.ArgumentsOffset + 2]);
             if (state is not null && state != current)
             {
-                throw new InvalidOperationException($"Blade fan-zone states do not match: {state} / {current}.");
+                throw new InvalidOperationException(state.PerformanceModeByte != current.PerformanceModeByte
+                    ? BladeCapabilityErrors.FanZonesPerformanceMismatch
+                    : BladeCapabilityErrors.FanZonesFanMismatch);
             }
             state = current;
         }
@@ -240,12 +270,38 @@ internal sealed partial class BladeFanTelemetryReader
         return state ?? throw new InvalidOperationException("Blade did not return a performance mode.");
     }
 
+    internal ValueTask<IReadOnlyList<byte[]>> ReadThermalReportsAsync(
+        ResolvedRazerDevice device,
+        CancellationToken cancellationToken) =>
+        RunThermalTransactionAsync(() => ReadThermalReportsCoreAsync(device, cancellationToken), cancellationToken);
+
+    private async ValueTask<IReadOnlyList<byte[]>> ReadThermalReportsCoreAsync(
+        ResolvedRazerDevice device,
+        CancellationToken cancellationToken)
+    {
+        // The EC may expose one old zone just after a transition. Discard the
+        // whole sample in that case, never combine zones from different polls.
+        const int offset = RazerFeatureReport.ArgumentsOffset + 2;
+        for (var attempt = 0; ; attempt++)
+        {
+            var pair = await ReadThermalPairAsync(device, cancellationToken);
+            if (attempt >= 2 || pair[0].AsSpan(offset, 2).SequenceEqual(pair[1].AsSpan(offset, 2)) ||
+                pair.Any(report => !Enum.IsDefined((BladePerformanceMode)report[offset]) ||
+                                   !Enum.IsDefined((BladeFanMode)report[offset + 1])))
+            {
+                return pair;
+            }
+
+            await Task.Delay(75, cancellationToken);
+        }
+    }
+
     /// <summary>
     /// Reads the thermal report of both fan zones. The selector comes from the shared
     /// Blade protocol: every audited bundle passes profile 1. The remaining two bytes
     /// are the performance mode and fan-mode response slots.
     /// </summary>
-    internal async Task<IReadOnlyList<byte[]>> ReadThermalReportsAsync(
+    private async Task<IReadOnlyList<byte[]>> ReadThermalPairAsync(
         ResolvedRazerDevice device,
         CancellationToken cancellationToken)
     {
@@ -276,10 +332,17 @@ internal sealed partial class BladeFanTelemetryReader
     internal static byte GetThermalProfileId(ResolvedRazerDevice device) =>
         BladeFanProtocol.ThermalProfileId;
 
-    internal async Task<int> ReadFanTargetRpmAsync(
+    internal Task<int> ReadFanTargetRpmAsync(
         ResolvedRazerDevice device,
         CancellationToken cancellationToken,
-        BladeFanMode? fanMode = null)
+        BladeFanMode? fanMode = null) =>
+        RunThermalTransactionAsync(
+            () => ReadFanTargetRpmCoreAsync(device, cancellationToken, fanMode), cancellationToken).AsTask();
+
+    private async ValueTask<int> ReadFanTargetRpmCoreAsync(
+        ResolvedRazerDevice device,
+        CancellationToken cancellationToken,
+        BladeFanMode? fanMode)
     {
         // Query both zones before parsing either one. A model-specific target above
         // the write ceiling must not prevent the second diagnostic read.
@@ -316,7 +379,7 @@ internal sealed partial class BladeFanTelemetryReader
         return rpm ?? throw new InvalidOperationException("Blade did not return a fan speed.");
     }
 
-    private async Task<BladeFanTransactionState> ReadFanTransactionStateAsync(
+    private async ValueTask<BladeFanTransactionState> ReadFanTransactionStateAsync(
         ResolvedRazerDevice device,
         CancellationToken cancellationToken)
     {

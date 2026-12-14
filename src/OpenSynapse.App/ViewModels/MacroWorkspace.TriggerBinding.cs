@@ -1,5 +1,6 @@
 using OpenSynapse.Core.Macros;
 using OpenSynapse.Windows.Input;
+using OpenSynapse.Windows.Macros;
 
 namespace OpenSynapse.App.ViewModels;
 
@@ -50,7 +51,7 @@ public sealed partial class MacroWorkspace
             return AppStrings.Text("MacroTriggerMacroMissing");
         }
 
-        if (!CanManageMacros) return AppStrings.Text("MacroLibraryBusy");
+        if (!CanManageMacros || _macroSaveGate.CurrentCount == 0) return AppStrings.Text("MacroLibraryBusy");
         if (IsMacroRecording || IsMacroCountdown)
         {
             return AppStrings.Text("MacroEditBusy");
@@ -86,18 +87,23 @@ public sealed partial class MacroWorkspace
         }
 
         var wasDirty = _dirtyMacroIds.Contains(row.Id);
-        var previous = row.Definition.Trigger?.Clone();
+        var previous = new MacroBindingSnapshot(row.Definition);
+        if (row.Definition.Trigger is { } primary && SameTriggerBinding(primary, trigger))
+            trigger.SoftwareBinding = primary.SoftwareBinding?.Clone();
+        else
+            row.Definition.SoftwareBinding = null;
         row.SetTrigger(trigger);
         MarkMacroDirty(row);
         if (!await TrySaveMacroProfileAsync(cancellationToken).ConfigureAwait(true))
         {
             var error = StatusText;
-            row.SetTrigger(previous);
+            previous.Restore();
+            row.Refresh();
             RestoreMacroDirtyState(row.Id, wasDirty);
             return error;
         }
 
-        RefreshMacroRuntime();
+        PublishMacroChanges();
         NotifySelectedMacroChanged();
         StatusText = AppStrings.FormatText(
             "MacroTriggerCaptured",
@@ -132,6 +138,7 @@ public sealed partial class MacroWorkspace
         CancellationToken cancellationToken,
         bool deferSave)
     {
+        if (!deferSave && _macroSaveGate.CurrentCount == 0) return AppStrings.Text("MacroLibraryBusy");
         var row = Items.FirstOrDefault(item =>
             StringComparer.Ordinal.Equals(item.Id, macroId));
         if (row is null)
@@ -183,9 +190,7 @@ public sealed partial class MacroWorkspace
         }
 
         var wasDirty = _dirtyMacroIds.Contains(row.Id);
-        var previousTrigger = row.Definition.Trigger?.Clone();
-        var previousAdditional = CloneTriggers(row.Definition.AdditionalTriggers);
-        var previousBinding = row.Definition.SoftwareBinding?.Clone();
+        var previous = deferSave ? null : new MacroBindingSnapshot(row.Definition);
         var existing = row.Definition.FindTrigger(input, MacroModifierKeys.None, hyperShiftLayer);
         if (existing is null && row.Definition.Trigger is null)
         {
@@ -228,15 +233,13 @@ public sealed partial class MacroWorkspace
         if (!await TrySaveMacroProfileAsync(cancellationToken).ConfigureAwait(true))
         {
             var error = StatusText;
-            row.SetTrigger(previousTrigger);
-            row.Definition.AdditionalTriggers = previousAdditional;
-            row.Definition.SoftwareBinding = previousBinding;
+            previous!.Restore();
             row.Refresh();
             RestoreMacroDirtyState(row.Id, wasDirty);
             return error;
         }
 
-        RefreshMacroRuntime();
+        PublishMacroChanges();
         NotifySelectedMacroChanged();
         StatusText = AppStrings.FormatText(
             "MacroTriggerCaptured",
@@ -319,9 +322,8 @@ public sealed partial class MacroWorkspace
             StringComparer.Ordinal.Equals(item.Id, prototype.Id));
         var added = stored is null;
         stored ??= prototype;
-        var previousTrigger = stored.Trigger;
-        var previousAdditional = CloneTriggers(stored.AdditionalTriggers);
-        var previousBinding = stored.SoftwareBinding?.Clone();
+        var previous = deferSave || added ? null : new MacroBindingSnapshot(stored);
+        var previousMode = stored.DefaultTriggerMode;
         var trigger = stored.FindTrigger(input, MacroModifierKeys.None, hyperShiftLayer);
         // A native mouse button is a press-and-hold primitive; a shortcut or
         // profile switch runs once on press.
@@ -341,6 +343,7 @@ public sealed partial class MacroWorkspace
 
         trigger.Mode = triggerMode;
         trigger.SoftwareBinding = softwareBinding?.Clone();
+        if (ReferenceEquals(trigger, stored.Trigger)) stored.SoftwareBinding = softwareBinding?.Clone();
         stored.DefaultTriggerMode = triggerMode;
         stored.PlaybackMode = MacroPlaybackMode.Once;
         stored.RepeatCount = 1;
@@ -354,9 +357,8 @@ public sealed partial class MacroWorkspace
                 .ConfigureAwait(true))
         {
             var error = StatusText;
-            stored.Trigger = previousTrigger;
-            stored.AdditionalTriggers = previousAdditional;
-            stored.SoftwareBinding = previousBinding;
+            previous?.Restore();
+            stored.DefaultTriggerMode = previousMode;
             if (added)
             {
                 profile.SystemMacros.Remove(stored);
@@ -365,7 +367,7 @@ public sealed partial class MacroWorkspace
             return error;
         }
 
-        RefreshMacroRuntime();
+        PublishMacroChanges();
         return null;
     }
 
@@ -409,20 +411,20 @@ public sealed partial class MacroWorkspace
         CancellationToken cancellationToken,
         bool deferSave = false)
     {
+        if (!CanManageMacros || !deferSave && _macroSaveGate.CurrentCount == 0)
+            return AppStrings.Text("MacroLibraryBusy");
         if (IsMacroRecording || IsMacroCountdown)
         {
             return AppStrings.Text("MacroEditBusy");
         }
 
         MacroSoftwareBinding[] keypadBindings = deferSave ? [] : KeypadSoftwareBindings(stored, triggers);
-        await using var restoration = await BeginKeypadBindingRestoreAsync(keypadBindings, cancellationToken)
+        await using var restoration = await BeginBindingRestoreAsync(keypadBindings, cancellationToken)
             .ConfigureAwait(true);
         if (keypadBindings.Length > 0 && restoration is null)
             return AppStrings.Text("MacroTriggerRestoreFailed");
 
-        var previousTrigger = stored.Trigger;
-        var previousAdditional = CloneTriggers(stored.AdditionalTriggers);
-        var previousBinding = stored.SoftwareBinding?.Clone();
+        var previous = deferSave ? null : new MacroBindingSnapshot(stored);
         var removed = triggers.ToHashSet();
         stored.AdditionalTriggers.RemoveAll(removed.Contains);
         if (stored.Trigger is { } primary && removed.Contains(primary))
@@ -438,6 +440,7 @@ public sealed partial class MacroWorkspace
 
         var profile = _getActiveProfile();
         var dropping = !stored.AllTriggers.Any();
+        var index = profile.SystemMacros.IndexOf(stored);
         if (dropping)
         {
             profile.SystemMacros.Remove(stored);
@@ -448,19 +451,17 @@ public sealed partial class MacroWorkspace
                 .ConfigureAwait(true))
         {
             var error = StatusText;
-            if (dropping)
+            if (dropping && index >= 0)
             {
-                profile.SystemMacros.Add(stored);
+                profile.SystemMacros.Insert(Math.Min(index, profile.SystemMacros.Count), stored);
             }
 
-            stored.Trigger = previousTrigger;
-            stored.AdditionalTriggers = previousAdditional;
-            stored.SoftwareBinding = previousBinding;
+            previous!.Restore();
             return error;
         }
 
         restoration?.Commit();
-        RefreshMacroRuntime();
+        PublishMacroChanges();
         return null;
     }
 
@@ -475,21 +476,21 @@ public sealed partial class MacroWorkspace
             return null;
         }
 
+        if (!CanManageMacros || !deferSave && _macroSaveGate.CurrentCount == 0)
+            return AppStrings.Text("MacroLibraryBusy");
         if (IsMacroRecording || IsMacroCountdown)
         {
             return AppStrings.Text("MacroEditBusy");
         }
 
         MacroSoftwareBinding[] keypadBindings = deferSave ? [] : KeypadSoftwareBindings(row.Definition, triggers);
-        await using var restoration = await BeginKeypadBindingRestoreAsync(keypadBindings, cancellationToken)
+        await using var restoration = await BeginBindingRestoreAsync(keypadBindings, cancellationToken)
             .ConfigureAwait(true);
         if (keypadBindings.Length > 0 && restoration is null)
             return AppStrings.Text("MacroTriggerRestoreFailed");
 
         var wasDirty = _dirtyMacroIds.Contains(row.Id);
-        var previousTrigger = row.Definition.Trigger?.Clone();
-        var previousAdditional = CloneTriggers(row.Definition.AdditionalTriggers);
-        var previousBinding = row.Definition.SoftwareBinding?.Clone();
+        var previous = deferSave ? null : new MacroBindingSnapshot(row.Definition);
         var removed = triggers.ToHashSet();
         row.Definition.AdditionalTriggers.RemoveAll(removed.Contains);
         if (row.Definition.Trigger is { } primary && removed.Contains(primary))
@@ -500,30 +501,22 @@ public sealed partial class MacroWorkspace
                 row.Definition.AdditionalTriggers.Remove(row.Definition.Trigger);
             }
             row.Definition.SoftwareBinding = row.Definition.Trigger?.SoftwareBinding?.Clone();
-            row.SetTrigger(row.Definition.Trigger);
         }
-        else
-        {
-            row.Refresh();
-        }
+        row.Refresh();
         MarkMacroDirty(row);
         if (deferSave) return null;
         if (!await TrySaveMacroProfileAsync(cancellationToken).ConfigureAwait(true))
         {
             var error = StatusText;
-            row.SetTrigger(previousTrigger);
-            row.Definition.AdditionalTriggers = previousAdditional;
-            row.Definition.SoftwareBinding = previousBinding;
+            previous!.Restore();
+            row.Refresh();
             RestoreMacroDirtyState(row.Id, wasDirty);
             return error;
         }
 
         restoration?.Commit();
-        RefreshMacroRuntime();
+        PublishMacroChanges();
         NotifySelectedMacroChanged();
         return null;
     }
-
-    private static List<MacroTrigger> CloneTriggers(IReadOnlyList<MacroTrigger> triggers) =>
-        triggers.Select(trigger => trigger.Clone()).ToList();
 }

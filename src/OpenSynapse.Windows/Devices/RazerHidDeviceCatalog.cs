@@ -193,8 +193,9 @@ public sealed partial class RazerHidDeviceCatalog
 
     // 00C4's 6120 chunk reads the mouse with 00:87, separately from the dock version.
     // Viper V3 HyperSpeed also returns the patch here (2.0.2.0 vs 2.0 on 00:81).
+    // Both Pro Click V2 bundles use the same four-byte mouse query (module 12844).
     internal static bool UsesExtendedFirmwareVersion(ushort productId) =>
-        RazerProductAliases.Canonical(productId) is 0x00B8 or 0x00C4;
+        RazerProductAliases.Canonical(productId) is 0x00B8 or 0x00C4 or 0x00C7 or 0x00D0;
 
     /// <summary>
     /// Known middleware mapping products. This is a hint for diagnostics and tests; the

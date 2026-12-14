@@ -31,7 +31,8 @@ public sealed partial class DisplayWorkspace : INotifyPropertyChanged
     private int _internalDisplayRefreshRateHertz;
     private int _confirmedInternalDisplayRefreshRateHertz;
     private bool _canSetInternalDisplayRefreshRate;
-    private bool _displayErrorTransient;
+    private (string Profile, PowerSourceKind Power, int Hertz)? _deferredRefreshRate;
+    private (int Width, int Height) _displaySize;
     private readonly object _internalDisplayBrightnessGate = new();
     private Task _internalDisplayBrightnessWriter = Task.CompletedTask;
     private double? _desiredInternalDisplayBrightness;
@@ -130,10 +131,29 @@ public sealed partial class DisplayWorkspace : INotifyPropertyChanged
 
     internal IInternalDisplayController? Controller => _internalDisplayController;
     internal int ConfirmedRefreshRateHertz => _confirmedInternalDisplayRefreshRateHertz;
+
+    internal void SelectProfileRefreshRate(int? configured)
+    {
+        var rate = configured is int hertz && InternalDisplayRefreshRates.Contains(hertz)
+            ? hertz : _confirmedInternalDisplayRefreshRateHertz;
+        if (rate == InternalDisplayRefreshRateHertz)
+            OnPropertyChanged(nameof(InternalDisplayRefreshRateIndex));
+        else
+            InternalDisplayRefreshRateHertz = rate;
+    }
+
     public async Task ApplyInternalDisplayRefreshRateAsync(CancellationToken cancellationToken = default)
     {
         if (!_canSetInternalDisplayRefreshRate || _internalDisplayController is null)
         {
+            return;
+        }
+        var requested = InternalDisplayRefreshRateHertz;
+        if (!InternalDisplayRefreshRates.Contains(requested))
+        {
+            SelectProfileRefreshRate(_editableRefreshRateBladeProfile().RefreshRateHertz);
+            _setDisplayError(AppStrings.FormatText("DisplayRefreshRateError",
+                AppStrings.FormatText("UnsupportedDisplayRefreshRate", requested, _displaySize.Width, _displaySize.Height)));
             return;
         }
         if (!_isSelectedRefreshRatePowerActive())
@@ -143,7 +163,7 @@ public sealed partial class DisplayWorkspace : INotifyPropertyChanged
             var saved = false;
             try
             {
-                profile.RefreshRateHertz = InternalDisplayRefreshRateHertz;
+                profile.RefreshRateHertz = requested;
                 saved = await _saveProfileAsync(cancellationToken);
             }
             finally
@@ -151,7 +171,7 @@ public sealed partial class DisplayWorkspace : INotifyPropertyChanged
                 if (!saved)
                 {
                     profile.RefreshRateHertz = previous;
-                    InternalDisplayRefreshRateHertz = previous ?? _confirmedInternalDisplayRefreshRateHertz;
+                    SelectProfileRefreshRate(previous);
                 }
             }
             return;
@@ -159,7 +179,6 @@ public sealed partial class DisplayWorkspace : INotifyPropertyChanged
 
         await _runDeviceOperation(AppStrings.Text("Text_8423206D"), async () =>
         {
-            var requested = InternalDisplayRefreshRateHertz;
             var snapshot = await Task.Run(
                 () => _internalDisplayController.SetRefreshRate(requested), cancellationToken);
             _ecoDisplayPolicy.ClearRestore();
@@ -228,8 +247,12 @@ public sealed partial class DisplayWorkspace : INotifyPropertyChanged
         {
             // Display-driver enumeration and WMI brightness queries can block for seconds.
             var snapshot = await Task.Run(_internalDisplayController.Read, cancellationToken);
-            if (applyProfile)
+            // A display-change notification normally only refreshes the list. Retry
+            // a deferred rate once it becomes available, never a stale power slot.
+            var pending = _deferredRefreshRate;
+            if (applyProfile || pending is { } deferred && snapshot.SupportedRefreshRates.Contains(deferred.Hertz))
             {
+                _deferredRefreshRate = null;
                 var blade = _deviceDescriptors().FirstOrDefault(
                     device => DeviceProtocolFamilies.IsBlade(device.ProtocolFamily)) ?? new DeviceDescriptor(
                         "internal-display",
@@ -242,7 +265,15 @@ public sealed partial class DisplayWorkspace : INotifyPropertyChanged
                         0,
                         0,
                         DeviceProtocolFamilies.Blade);
-                var requested = ProfileResolver.Resolve(_getProfile(), blade, powerState).Blade.RefreshRateHertz;
+                var document = _getProfile();
+                var requested = ProfileResolver.Resolve(document, blade, powerState).Blade.RefreshRateHertz;
+                if (!applyProfile && (pending?.Power != powerState || pending?.Hertz != requested ||
+                    !StringComparer.OrdinalIgnoreCase.Equals(pending?.Profile, document.ActiveProfileName)))
+                {
+                    ApplyInternalDisplaySnapshot(snapshot);
+                    _setDisplayError(string.Empty);
+                    return;
+                }
                 _diagnosticLog.TryWrite(
                     "display",
                     $"refresh profile: power={powerState}, requested={requested?.ToString() ?? "unchanged"} Hz, current={snapshot.RefreshRateHertz} Hz");
@@ -251,21 +282,14 @@ public sealed partial class DisplayWorkspace : INotifyPropertyChanged
                 {
                     if (!snapshot.SupportedRefreshRates.Contains(hertz))
                     {
-                        // The saved profile can name a rate the current resolution does not
-                        // expose. Show it once, keep the controls usable, and let the next
-                        // readout clear the warning instead of pinning it to the overview.
+                        // A dual-mode panel advertises a different set of rates at
+                        // each resolution. Keep both the actual mode and saved choice.
+                        _deferredRefreshRate = (document.ActiveProfileName, powerState, hertz);
                         ApplyInternalDisplaySnapshot(snapshot);
-                        _displayErrorTransient = true;
                         _diagnosticLog.TryWrite(
                             "display",
-                            $"refresh profile unsupported: power={powerState}, requested={hertz} Hz, current={snapshot.RefreshRateHertz} Hz");
-                        _setDisplayError(AppStrings.FormatText(
-                            "DisplayRefreshRateError",
-                            AppStrings.FormatText(
-                                "UnsupportedDisplayRefreshRate",
-                                hertz,
-                                snapshot.Width,
-                                snapshot.Height)));
+                            $"refresh profile deferred: power={powerState}, requested={hertz} Hz, current={snapshot.Width}x{snapshot.Height} at {snapshot.RefreshRateHertz} Hz");
+                        _setDisplayError(string.Empty);
                         return;
                     }
 
@@ -279,14 +303,12 @@ public sealed partial class DisplayWorkspace : INotifyPropertyChanged
             }
 
             ApplyInternalDisplaySnapshot(snapshot);
-            _displayErrorTransient = false;
             _setDisplayError(string.Empty);
         }
         catch (NoActiveInternalDisplayException)
         {
             // External-display-only: nothing to drive, and nothing is wrong.
             SetInternalDisplayUnavailable();
-            _displayErrorTransient = false;
             _setDisplayError(string.Empty);
         }
         catch (Exception exception) when (RuntimeErrors.IsExpected(exception) ||
@@ -295,21 +317,14 @@ public sealed partial class DisplayWorkspace : INotifyPropertyChanged
             // Display-driver startup failures must not prevent keyboard lighting restoration.
             _diagnosticLog.TryWrite("display", $"refresh failed: {exception}");
             SetInternalDisplayUnavailable();
-            _displayErrorTransient = false;
             _setDisplayError(AppStrings.FormatText("DisplayRefreshRateError",
                 string.IsNullOrWhiteSpace(exception.Message) ? exception.GetType().Name : exception.Message));
         }
     }
 
-    internal void ClearTransientDisplayError()
-    {
-        if (!_displayErrorTransient) return;
-        _displayErrorTransient = false;
-        _setDisplayError(string.Empty);
-    }
-
     internal void ApplyInternalDisplaySnapshot(InternalDisplaySnapshot snapshot)
     {
+        _displaySize = (snapshot.Width, snapshot.Height);
         InternalDisplayResolutionText = $"{snapshot.Width} x {snapshot.Height}";
         InternalDisplayRefreshRateText = $"{snapshot.RefreshRateHertz} Hz";
         InternalDisplayRefreshRates = snapshot.SupportedRefreshRates;
@@ -318,9 +333,6 @@ public sealed partial class DisplayWorkspace : INotifyPropertyChanged
         CanSetInternalDisplayRefreshRate = snapshot.CanSetRefreshRate;
         ApplyInternalDisplayBrightness(snapshot.BrightnessLevel);
     }
-
-    internal void RaiseRefreshRateIndexChanged() =>
-        OnPropertyChanged(nameof(InternalDisplayRefreshRateIndex));
 
     private void SetInternalDisplayUnavailable()
     {

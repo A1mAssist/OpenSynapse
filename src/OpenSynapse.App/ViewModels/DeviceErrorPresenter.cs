@@ -1,3 +1,4 @@
+using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.App.ViewModels;
@@ -26,5 +27,17 @@ internal static class DeviceErrorPresenter
 
     internal static string Format(string detail) =>
         RazerEndpointContentionException.IsLightingConflict(detail) ? AppStrings.Text("RazerHidLightingContention") :
-        IsChannelContention(detail) ? AppStrings.Text("DeviceChannelBusyForUser") : detail;
+        IsChannelContention(detail) ? AppStrings.Text("DeviceChannelBusyForUser") : FormatBladeModes(detail);
+
+    internal static string FormatBladeModes(string detail)
+    {
+        // Keep the result of a rollback and any other failures in a compound error.
+        if (detail.Contains(BladeCapabilityErrors.FanZonesPerformanceMismatch, StringComparison.Ordinal))
+            detail = detail.Replace(BladeCapabilityErrors.FanZonesPerformanceMismatch,
+                AppStrings.Text("BladeFanZonesPerformanceMismatch"), StringComparison.Ordinal);
+        if (detail.Contains(BladeCapabilityErrors.FanZonesFanMismatch, StringComparison.Ordinal))
+            detail = detail.Replace(BladeCapabilityErrors.FanZonesFanMismatch,
+                AppStrings.Text("BladeFanZonesFanMismatch"), StringComparison.Ordinal);
+        return detail;
+    }
 }

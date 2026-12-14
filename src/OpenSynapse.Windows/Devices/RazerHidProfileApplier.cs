@@ -191,11 +191,15 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         {
             var applyMappings = context.Profile.Keyboard.ButtonMappings is not { Count: > 0 } ||
                 !context.IsAutomatic || _keyboardMappingPolicy?.TryBegin(connection.InstanceId) != false;
-            if (applyMappings && context.Profile.Keyboard.MappingOnboardProfileId is { } target &&
-                !await SelectKeyboardMappingProfileAsync(connection, target, results, cancellationToken))
-                return new(context.Device.Id, ProfileDeviceApplyStatus.Failed, results);
-            await ApplyKeyboardAsync(
-                context.Profile.Keyboard, context.Profile.Lighting, connection, results, applyMappings, cancellationToken);
+            if (applyMappings && RazerHidDeviceService.SupportsKeyboardMappingSlots(connection) &&
+                (context.Profile.Keyboard.ButtonMappings is { Count: > 0 } || context.Profile.Keyboard.MappingOnboardProfileId.HasValue))
+            {
+                if (!await ApplySlottedKeyboardAsync(context, connection, results, cancellationToken))
+                    return new(context.Device.Id, ProfileDeviceApplyStatus.Failed, results);
+            }
+            else
+                await ApplyKeyboardAsync(
+                    context.Profile.Keyboard, context.Profile.Lighting, connection, results, applyMappings, cancellationToken);
         }
 
         await ApplyLightingAsync(context, connection, results, cancellationToken);
@@ -540,7 +544,8 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         RazerHidDeviceConnection connection,
         IReadOnlyCollection<ButtonMappingProfile> mappings,
         List<ProfileSettingApplyResult> results,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        RazerKeyboardMappingTransaction? transaction = null)
     {
         if (!Has(connection, RazerHidBackendCapability.MappingRead))
         {
@@ -599,6 +604,8 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                     }
 
                     if (resolved.Count == 0) return;
+                    if (transaction is not null && resolved.DistinctBy(item => (item.Mode, item.ButtonId)).Count() != resolved.Count)
+                        throw new InvalidDataException("The saved mappings contain duplicate keyboard keys.");
 
                     var currentAssignments = await ReadCurrentAssignmentsAsync(
                         connection, resolved.Select(item => (item.Mode, item.ButtonId)).ToArray(), token)
@@ -624,6 +631,17 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                                 (!currentActuations.TryGetValue(item.ButtonId, out var actual) ||
                                  actual != desired);
 
+                            if (transaction is not null && (actionChanged || actuationChanged))
+                            {
+                                RazerAnalogActuation? backup = null;
+                                if (actuationChanged)
+                                    backup = connection.Definition.ProductId is 0x0266 or 0x0282
+                                        ? new(current.ThresholdL, current.ThresholdH)
+                                        : currentActuations.TryGetValue(item.ButtonId, out var band) ? band
+                                        : throw new InvalidDataException("The original actuation point could not be read.");
+                                transaction.Record(item.ButtonId, item.Mode, current, actionChanged, backup);
+                            }
+
                             if (actionChanged)
                             {
                                 await _service.SetButtonAssignmentAsync(
@@ -648,6 +666,7 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                         catch (Exception exception)
                         {
                             results.Add(Failed(item.Key, exception));
+                            if (transaction is not null) return;
                         }
                     }
                 },

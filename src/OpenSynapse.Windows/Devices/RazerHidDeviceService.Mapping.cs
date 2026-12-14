@@ -29,8 +29,13 @@ public sealed partial class RazerHidDeviceService
         CancellationToken cancellationToken,
         bool allowFallback = true)
     {
-        // The active profile is firmware state: keys, Synapse or another host can
-        // change it between calls, so every read/write resolves it again.
+        // A profile operation may never fall back to slot 1 or follow a physical
+        // slot change partway through its table, even if an optional read failed.
+        if (_requiredMappingSlots.TryGetValue(connection, out var expected))
+        {
+            await VerifyKeyboardMappingSlotAsync(connection, expected, cancellationToken).ConfigureAwait(false);
+            return expected;
+        }
         var profileId = RazerHidMappingProtocol.ProfileId;
         // A single onboard profile is always id 1. Reading it only risks a
         // rejection such as the Naga V2 HyperSpeed's 05:84 response.
@@ -188,7 +193,7 @@ public sealed partial class RazerHidDeviceService
             var dialProfileId = await ResolveMappingProfileIdAsync(
                 connection, cancellationToken).ConfigureAwait(false);
             return RazerHidMappingProtocol.ParseAssignment(
-                await ExecuteAsync(connection,
+                await ReadAssignmentReportAsync(connection,
                     RazerHidMappingProtocol.GetAssignment(dialProfileId, dialButtonId, mode),
                     cancellationToken).ConfigureAwait(false));
         }
@@ -207,7 +212,7 @@ public sealed partial class RazerHidDeviceService
             catch (NotSupportedException) when (connection.Definition.ProductId == 0x02A7 && buttonId == 0xD0)
             {
                 // This TKL macro button can reject 0x9E; read the single-key table paired with its 0x0D write.
-                var single = RazerHidMappingProtocol.ParseAssignment(await ExecuteAsync(connection,
+                var single = RazerHidMappingProtocol.ParseAssignment(await ReadAssignmentReportAsync(connection,
                     RazerHidMappingProtocol.GetKeyAssignment(profileId, buttonId, mode),
                     cancellationToken).ConfigureAwait(false));
                 if (single.ButtonId != buttonId || single.Mode != mode)
@@ -219,7 +224,7 @@ public sealed partial class RazerHidDeviceService
 
         if (UsesAnalogKeyAssignments(connection))
         {
-            return RazerHidMappingProtocol.ParseAnalogAssignment(await ExecuteAsync(connection,
+            return RazerHidMappingProtocol.ParseAnalogAssignment(await ReadAssignmentReportAsync(connection,
                 RazerHidMappingProtocol.GetAnalogKeyAssignment(profileId, buttonId, mode), cancellationToken)
                 .ConfigureAwait(false));
         }
@@ -227,7 +232,7 @@ public sealed partial class RazerHidDeviceService
         var request = UsesKeyAssignments(connection)
             ? RazerHidMappingProtocol.GetKeyAssignment(profileId, buttonId, mode)
             : RazerHidMappingProtocol.GetAssignment(profileId, buttonId, mode);
-        var response = await ExecuteAsync(connection, request, cancellationToken).ConfigureAwait(false);
+        var response = await ReadAssignmentReportAsync(connection, request, cancellationToken).ConfigureAwait(false);
         var assignment = RazerHidMappingProtocol.ParseAssignment(response);
         if (connection.Definition.Category == DeviceCategory.Mouse &&
             (assignment.ButtonId != buttonId || assignment.Mode != mode))

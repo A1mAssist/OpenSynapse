@@ -57,9 +57,8 @@ public sealed record RazerFirmwareInstallResult(
     string? Error = null);
 
 /// <summary>
-/// Razer publishes peripheral firmware manifests for Synapse Web under
-/// fwsdk.razersynapse.com; older models only have a support article, whose
-/// search index carries the version and the official updater link.
+/// Reads Synapse's product manifest, Windows SDK release notes, the web release
+/// directory and exact-model support articles. Only official external updaters run.
 /// </summary>
 public static partial class RazerPeripheralFirmwareClient
 {
@@ -118,7 +117,7 @@ public static partial class RazerPeripheralFirmwareClient
     {
         // The 00:81 fallback omits the patch. A matching major/minor cannot establish
         // whether the mouse already has a release such as 1.10.01.
-        if (RazerHidDeviceCatalog.UsesExtendedFirmwareVersion(productId) &&
+        if (RazerHidDeviceCatalog.UsesExtendedFirmwareVersion(FirmwareProductId(productId)) &&
             Version.TryParse(currentVersion, out var current) && current.Build < 0 &&
             Version.TryParse(targetVersion?.Trim().TrimStart('v', 'V'), out var target) && target.Build >= 0 &&
             current.Major == target.Major && current.Minor == target.Minor)
@@ -425,7 +424,8 @@ public static partial class RazerPeripheralFirmwareClient
 
             var rawAnswer = answer;
             answer = CleanHtml(answer);
-            var versions = FirmwareVersionPattern.Matches(answer).Cast<Match>().ToArray();
+            var versions = FirmwareVersionPattern.Matches(answer).Cast<Match>()
+                .Where(match => NormalizeFirmwareVersion(match.Groups["version"].Value) is not null).ToArray();
             var receiver = deviceName.Contains("dongle", StringComparison.OrdinalIgnoreCase) ||
                 deviceName.Contains("receiver", StringComparison.OrdinalIgnoreCase);
             var version = versions.FirstOrDefault(match =>
@@ -470,7 +470,7 @@ public static partial class RazerPeripheralFirmwareClient
         return null;
     }
 
-    private static bool IsReceiverComponent(string name) =>
+    internal static bool IsReceiverComponent(string name) =>
         name.Equals("Dongle", StringComparison.OrdinalIgnoreCase) ||
         name.Equals("Receiver", StringComparison.OrdinalIgnoreCase);
 
@@ -518,8 +518,8 @@ public static partial class RazerPeripheralFirmwareClient
             return null;
         }
 
-        var latestVersion = Text(config["lastVersion"]);
-        if (string.IsNullOrWhiteSpace(latestVersion) || ReadProductId(config["productId"]) is not { } productId)
+        var latestVersion = NormalizeFirmwareVersion(Text(config["lastVersion"]));
+        if (latestVersion is null || ReadProductId(config["productId"]) is not { } productId)
         {
             return null;
         }

@@ -1312,6 +1312,8 @@
   <data name="InvalidBladeFanMode" xml:space="preserve">
     <value>잘못된 Blade 팬 모드 값: {0}.</value>
   </data>
+  <data name="BladeFanZonesFanMismatch" xml:space="preserve"><value>CPU와 GPU가 보고한 팬 모드가 서로 다릅니다. 잠시 후 현재 팬 모드를 다시 확인하세요.</value></data>
+  <data name="BladeFanZonesPerformanceMismatch" xml:space="preserve"><value>CPU와 GPU가 보고한 성능 모드가 서로 다릅니다. 잠시 후 현재 성능 모드를 다시 확인하세요.</value></data>
   <data name="UnsupportedDisplayRefreshRate" xml:space="preserve">
     <value>현재 내장 디스플레이({1} x {2})는 요청한 {0} Hz를 지원하지 않습니다.</value>
   </data>
@@ -5144,7 +5146,9 @@
   <data name="HapticCurveReadFirst" xml:space="preserve"><value>Read the device before editing its Hapticore settings.</value></data>
   <data name="HapticBleDescription.Text" xml:space="preserve"><value>Select a position in this onboard profile’s enabled wheel modes. Custom curves and mode names are configured over USB or the receiver. Changes apply and save automatically.</value></data>
   <data name="RazerMappingRestoreDefaults" xml:space="preserve"><value>기본값 복원</value></data>
-  <data name="RazerMappingRestoreDefaultsHint" xml:space="preserve"><value>이 페이지의 현재 레이어를 장치 고유의 기본 매핑으로 복원하고 저장합니다. 해당 버튼의 소프트웨어 매크로 바인딩이 제거됩니다.</value></data>
+  <data name="RazerMappingRestoreDefaultsHint" xml:space="preserve"><value>이 페이지의 현재 레이어에서 버튼 매핑을 기본값으로 복원하고 저장합니다. 로컬 매크로 연결은 유지됩니다.</value></data>
+  <data name="RazerMappingMacroDisabled" xml:space="preserve"><value>매크로 “{0}” 사용 안 함</value></data>
+  <data name="RazerMappingMacroBindingChanged" xml:space="preserve"><value>매크로 연결이 변경되어 저장하지 못했습니다. 버튼 매핑을 확인한 후 다시 저장하세요.</value></data>
   <data name="RazerMappingDefaultsUnavailable" xml:space="preserve"><value>기본값을 복원하지 못했습니다. 페이지를 다시 읽어 주세요. 다음 버튼을 읽을 수 없거나 확인된 장치 기본 매핑이 없습니다: {0}.</value></data>
   <data name="TaskbarAppearanceTitle.Header" xml:space="preserve"><value>모양</value></data>
   <data name="TaskbarAppearanceFont.Header" xml:space="preserve"><value>글꼴</value></data>

@@ -1693,6 +1693,8 @@
     <value>Blade 風扇模式值無效：{0}。</value>
     <comment>Blade 风扇模式值无效：{0}。</comment>
   </data>
+  <data name="BladeFanZonesFanMismatch" xml:space="preserve"><value>CPU 和 GPU 回報的風扇模式不一致，暫時無法確認目前的風扇模式。請稍後重新檢查。</value></data>
+  <data name="BladeFanZonesPerformanceMismatch" xml:space="preserve"><value>CPU 和 GPU 回報的效能模式不一致，暫時無法確認目前的效能模式。請稍後重新檢查。</value></data>
   <data name="UnsupportedDisplayRefreshRate" xml:space="preserve">
     <value>設定請求的 {0} Hz 不受目前內建屏 {1} x {2} 支援。</value>
     <comment>配置请求的 {0} Hz 不受当前内置屏 {1} x {2} 支持。</comment>
@@ -5595,7 +5597,9 @@
   <data name="HapticCurveReadFirst" xml:space="preserve"><value>請先讀取裝置，再編輯 Hapticore 設定。</value></data>
   <data name="HapticBleDescription.Text" xml:space="preserve"><value>選擇目前板載設定中已啟用模式的位置。自訂曲線和模式名稱透過 USB 或接收器設定。修改後會自動套用並儲存。</value></data>
   <data name="RazerMappingRestoreDefaults" xml:space="preserve"><value>恢復預設</value></data>
-  <data name="RazerMappingRestoreDefaultsHint" xml:space="preserve"><value>將目前頁面、目前層的按鍵還原為裝置原生預設對應並儲存，同時移除這些按鍵的軟體巨集綁定。</value></data>
+  <data name="RazerMappingRestoreDefaultsHint" xml:space="preserve"><value>還原並儲存此頁目前圖層的預設按鍵對應。保留本機巨集綁定。</value></data>
+  <data name="RazerMappingMacroDisabled" xml:space="preserve"><value>巨集「{0}」已停用</value></data>
+  <data name="RazerMappingMacroBindingChanged" xml:space="preserve"><value>巨集綁定已變更，本次未儲存。請確認按鍵對應後再儲存。</value></data>
   <data name="RazerMappingDefaultsUnavailable" xml:space="preserve"><value>未恢復預設。請重新讀取頁面；以下按鍵無法讀取或缺少已確認的原生預設對應：{0}。</value></data>
   <data name="TaskbarAppearanceTitle.Header" xml:space="preserve"><value>外觀</value></data>
   <data name="TaskbarAppearanceFont.Header" xml:space="preserve"><value>字型</value></data>

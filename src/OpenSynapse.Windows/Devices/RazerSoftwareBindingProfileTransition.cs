@@ -11,69 +11,119 @@ namespace OpenSynapse.Windows.Devices;
 internal sealed class RazerSoftwareBindingProfileTransition(RazerHidDeviceService service) : IAsyncDisposable
 {
     private readonly List<(RazerHidDeviceConnection Device, RazerHidButtonAssignment? Assignment, byte? Profile)> _undo = [];
+    private readonly List<RazerKeyboardMappingTransaction> _keyboards = [];
     private bool _committed;
 
-    internal async Task ApplyAsync(ProfileDefinition previous, ProfileDocument target,
-        IReadOnlyList<RazerHidDeviceConnection> connections, PowerSourceKind power, CancellationToken token)
-    {
-        var affected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (input, binding) in Bindings(previous, enabledOnly: false))
-        {
-            if (Find(binding, connections) is not { } device) continue;
-            affected.Add(device.InstanceId);
-            var current = await service.GetButtonAssignmentAsync(device, binding.ButtonId, binding.Layer, token);
-            var owned = Assignment(input, binding);
-            if (owned is null || current.FunctionId != owned.FunctionId || !current.Data.SequenceEqual(owned.Data)) continue;
-            await WriteAsync(device, new(binding.ButtonId, binding.Layer,
-                binding.OriginalFunctionId, binding.OriginalData), token);
-        }
+    private sealed record Binding(RazerHidDeviceConnection Device, RazerHidButtonAssignment Owned,
+        RazerHidButtonAssignment Original);
 
-        // Outgoing bindings belong to the old slot. Select and verify the destination
-        // before incoming bindings or the caller's host runtime read its button table.
+    internal async Task ApplyAsync(ProfileDefinition previous, ProfileDocument target,
+        IReadOnlyList<RazerHidDeviceConnection> connections, PowerSourceKind power, CancellationToken token,
+        IReadOnlyDictionary<RazerHidDeviceConnection, int?>? sourceSlots = null)
+    {
+        // Resolve every binding and validate every destination before releasing even
+        // the first key. An ambiguous second keyboard must not change the first one.
+        var outgoing = Bindings(previous, connections, enabledOnly: false);
+        var incoming = Bindings(target.Profiles[target.ActiveProfileName], connections, enabledOnly: true);
+        var affected = outgoing.Concat(incoming).Select(binding => binding.Device).ToHashSet();
+        var source = new ProfileDocument { Profiles = { ["source"] = previous }, ActiveProfileName = "source" };
+        var plans = new List<(RazerHidDeviceConnection Device, byte? Destination,
+            RazerKeyboardMappingTransaction? Keyboard, List<RazerHidButtonAssignment> Mappings)>();
         foreach (var device in connections.Where(device => device.IsReady &&
-                     device.Definition.Category == DeviceCategory.Mouse))
+                     (device.Definition.Category == DeviceCategory.Mouse || affected.Contains(device))))
         {
-            var profile = ProfileResolver.Resolve(target, device.ToDescriptor(), power).Viper;
-            if (profile.ActiveOnboardProfileId is not { } requested) continue;
+            var descriptor = device.ToDescriptor();
+            var resolved = ProfileResolver.Resolve(target, descriptor, power);
+            var mouse = device.Definition.Category == DeviceCategory.Mouse;
+            var mappings = mouse ? resolved.Viper.ButtonMappings : resolved.Keyboard.ButtonMappings;
+            var requested = mouse ? resolved.Viper.ActiveOnboardProfileId : null;
+            RazerKeyboardMappingTransaction? keyboard = null;
+            if (RazerHidDeviceService.SupportsKeyboardMappingSlots(device))
+            {
+                requested = resolved.Keyboard.MappingOnboardProfileId;
+                if (requested is null && (mappings is { Count: > 0 } || incoming.Any(item => item.Device == device)))
+                    throw new InvalidOperationException(
+                        "The saved keyboard mappings are not assigned to an onboard profile. Save the mappings again before applying this profile.");
+                var active = await service.RunExclusiveAsync(device,
+                    ct => service.ConfirmKeyboardMappingSlotsAsync(device, requested, ct), token);
+                if (outgoing.Any(item => item.Device == device))
+                {
+                    var expected = sourceSlots is null
+                        ? ProfileResolver.Resolve(source, descriptor, power).Keyboard.MappingOnboardProfileId
+                        : sourceSlots.GetValueOrDefault(device);
+                    if ((sourceSlots is not null || expected.HasValue) && expected != active)
+                        throw new InvalidOperationException("The current keyboard profile does not match the outgoing mappings.");
+                }
+                keyboard = new(service, device, active);
+                _keyboards.Add(keyboard);
+            }
             if (requested is <= 0 or > byte.MaxValue)
                 throw new InvalidDataException($"Invalid onboard profile {requested}.");
-            await SelectProfileAsync(device, (byte)requested, token);
-        }
-
-        var incoming = Bindings(target.Profiles[target.ActiveProfileName], enabledOnly: true).ToArray();
-        foreach (var (_, binding) in incoming)
-            if (Find(binding, connections) is { } device) affected.Add(device.InstanceId);
-
-        // Explicit target mappings win over the restored originals.
-        foreach (var device in connections.Where(device => affected.Contains(device.InstanceId)))
-        {
-            var resolved = ProfileResolver.Resolve(target, device.ToDescriptor(), power);
-            var mappings = device.Definition.Category == DeviceCategory.Mouse
-                ? resolved.Viper.ButtonMappings : resolved.Keyboard.ButtonMappings;
-            foreach (var mapping in mappings ?? [])
-                if (mapping.FunctionId is { } function)
+            var assignments = new List<RazerHidButtonAssignment>();
+            if (affected.Contains(device))
+            {
+                var keys = new HashSet<(byte, byte)>();
+                foreach (var mapping in mappings ?? [])
                 {
+                    if (mapping.FunctionId is not { } function) continue;
                     if (!RazerHuntsmanV3ProKeys.TryResolveProfileButtonId(device.Definition.ProductId,
                             mapping.ButtonId, mapping.Extra, out var buttonId))
                         throw new InvalidDataException("The saved mapping has no supported firmware key.");
-                    await WriteAsync(device, new(buttonId, mapping.Mode ?? 0, function, mapping.FunctionData ?? []), token);
+                    var mode = mapping.Mode ?? 0;
+                    if (!mouse && !keys.Add((mode, buttonId)))
+                        throw new InvalidDataException("The saved mappings contain duplicate keyboard keys.");
+                    assignments.Add(new(buttonId, mode, function, mapping.FunctionData ?? []));
                 }
+            }
+            plans.Add((device, (byte?)requested, keyboard, assignments));
         }
-        foreach (var (input, binding) in incoming)
-            if (Find(binding, connections) is { } device && Assignment(input, binding) is { } assignment)
-                await WriteAsync(device, assignment, token);
+
+        foreach (var (device, destination, keyboard, mappings) in plans)
+        {
+            async Task ReleaseAsync(CancellationToken ct)
+            {
+                foreach (var item in outgoing.Where(item => item.Device == device))
+                    await WriteAsync(device, item.Original, keyboard, ct, item.Owned);
+            }
+            async Task ReplayAsync(CancellationToken ct)
+            {
+                foreach (var assignment in mappings) await WriteAsync(device, assignment, keyboard, ct);
+                foreach (var item in incoming.Where(item => item.Device == device))
+                    await WriteAsync(device, item.Owned, keyboard, ct);
+            }
+            if (keyboard is not null)
+            {
+                if (outgoing.Any(item => item.Device == device))
+                    await keyboard.ApplyAsync(keyboard.Original, ReleaseAsync, token);
+                if (destination is { } slot)
+                    await keyboard.ApplyAsync(slot, ct => service.RunMappingModeSessionAsync(device,
+                        ReplayAsync, ct, forWrite: true), token);
+            }
+            else
+            {
+                await ReleaseAsync(token);
+                if (destination is { } slot) await SelectProfileAsync(device, slot, token);
+                await ReplayAsync(token);
+            }
+        }
+        token.ThrowIfCancellationRequested();
     }
 
-    private Task WriteAsync(RazerHidDeviceConnection device, RazerHidButtonAssignment assignment, CancellationToken token) =>
+    private Task WriteAsync(RazerHidDeviceConnection device, RazerHidButtonAssignment assignment,
+        RazerKeyboardMappingTransaction? keyboard, CancellationToken token, RazerHidButtonAssignment? owned = null) =>
         service.RunExclusiveAsync(device, async ct =>
         {
             var current = await service.GetButtonAssignmentAsync(device, assignment.ButtonId, assignment.Mode, ct);
-            if (current.FunctionId == assignment.FunctionId && current.Data.SequenceEqual(assignment.Data)) return;
+            if ((owned is not null && !SameAssignment(current, owned)) || SameAssignment(current, assignment)) return;
             // Record before writing: a failed readback can follow a successful hardware write.
-            _undo.Add((device, current, null));
+            if (keyboard is not null) keyboard.Record(assignment.ButtonId, assignment.Mode, current);
+            else _undo.Add((device, current, null));
             await service.SetButtonAssignmentAsync(device, assignment.ButtonId, assignment.Mode,
                 assignment.FunctionId, assignment.Data, ct);
         }, token);
+
+    private static bool SameAssignment(RazerHidButtonAssignment first, RazerHidButtonAssignment second) =>
+        first.FunctionId == second.FunctionId && first.Data.SequenceEqual(second.Data);
 
     private Task SelectProfileAsync(RazerHidDeviceConnection device, byte requested, CancellationToken token) =>
         service.RunExclusiveAsync(device, async ct =>
@@ -98,12 +148,22 @@ internal sealed class RazerSoftwareBindingProfileTransition(RazerHidDeviceServic
             throw new InvalidOperationException($"The device kept onboard profile {actual} instead of {requested}.");
     }
 
-    internal void Commit() => _committed = true;
+    internal void Commit()
+    {
+        foreach (var keyboard in _keyboards) keyboard.Commit();
+        _committed = true;
+    }
 
     public async ValueTask DisposeAsync()
     {
         if (_committed) return;
         List<Exception> errors = [];
+        foreach (var keyboard in _keyboards.AsEnumerable().Reverse())
+        {
+            try { await keyboard.DisposeAsync(); }
+            catch (Exception error) { errors.Add(error); }
+        }
+        _keyboards.Clear();
         var unavailableSlots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (device, assignment, profile) in _undo.AsEnumerable().Reverse())
         {
@@ -139,18 +199,26 @@ internal sealed class RazerSoftwareBindingProfileTransition(RazerHidDeviceServic
         return matches.SingleOrDefault();
     }
 
-    private static IEnumerable<(MacroInput Input, MacroSoftwareBinding Binding)> Bindings(ProfileDefinition profile, bool enabledOnly)
+    private static IReadOnlyCollection<Binding> Bindings(ProfileDefinition profile,
+        IReadOnlyList<RazerHidDeviceConnection> connections, bool enabledOnly)
     {
-        var seen = new HashSet<(ushort, string, byte, byte)>();
+        var seen = new Dictionary<(RazerHidDeviceConnection, byte, byte), Binding>();
         foreach (var macro in profile.Macros.Concat(profile.SystemMacros).Where(macro => !enabledOnly || macro.Enabled))
         foreach (var trigger in macro.AllTriggers)
         {
             var binding = trigger.SoftwareBinding ?? (ReferenceEquals(trigger, macro.Trigger) ? macro.SoftwareBinding : null);
             if (binding is null || RazerKeypadInputCatalog.UsesHostMapping(binding.ProductId) ||
                 RazerLegacyMouseMappingCatalog.Find(binding.ProductId) is not null) continue;
-            if (seen.Add((RazerProductAliases.Canonical(binding.ProductId), binding.InstanceId?.ToUpperInvariant() ?? "",
-                    binding.ButtonId, binding.Layer))) yield return (trigger.Input, binding);
+            if (Find(binding, connections) is not { } device || Assignment(trigger.Input, binding) is not { } owned)
+                continue;
+            var key = (device, binding.ButtonId, binding.Layer);
+            var original = new RazerHidButtonAssignment(binding.ButtonId, binding.Layer,
+                binding.OriginalFunctionId, binding.OriginalData);
+            if (!seen.TryAdd(key, new(device, owned, original)) && device.Definition.Category == DeviceCategory.Keyboard &&
+                (!SameAssignment(seen[key].Owned, owned) || !SameAssignment(seen[key].Original, original)))
+                throw new InvalidOperationException("Conflicting software bindings refer to the same keyboard key and layer.");
         }
+        return seen.Values;
     }
 
     private static RazerHidButtonAssignment? Assignment(MacroInput input, MacroSoftwareBinding binding)

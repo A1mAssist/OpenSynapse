@@ -42,15 +42,27 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
     {
         if (defaults is null && !CanApply) return;
         var applied = 0;
+        var factoryDefaults = defaults;
+        var originalBindings = new Dictionary<MacroSoftwareBinding, (byte Function, List<byte> Data)>();
         ClearedSoftwareTrigger[] clears = [];
         var backups = new List<AssignmentBackup>();
+        // Record before dispatch: the device can accept a write and then time out.
+        var attempted = new List<AssignmentBackup>();
+        var rolledBack = false;
+        async Task RollbackAsync()
+        {
+            if (rolledBack || UsesHostMappingTransaction) return;
+            rolledBack = true;
+            await RestoreAsync(attempted).ConfigureAwait(true);
+        }
         var previousRows = Rows.Select(row => (Row: row, row.SoftwareMacroId, row.LoadedOptionIndex, row.CurrentActionText)).ToArray();
         _softwareWrites.Clear();
         _softwareSnapshots.Clear();
         var keypadMutationStarted = false;
-        var keypadSaved = false;
+        var saved = false;
         var persistMappings = false;
         var succeeded = false;
+        var reloadBindings = false;
         List<string> skipped = [];
         try
         {
@@ -61,6 +73,18 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             // The macro library can change while the mapping page stays open;
             // resolve rows against the list that exists right now.
             await RefreshMacroContextAsync(cancellationToken).ConfigureAwait(true);
+            // A trigger removed or moved in the macro editor is not a request
+            // to bind it again when an older mapping page saves another key.
+            if (defaults is null && Rows.Any(row => row.Group == RazerHidMappingGroup.Macro &&
+                row.MacroTarget == MacroExecutionTarget.Software &&
+                ResolveSoftwareMacro(row) is { } macro && row.SoftwareMacroId == macro.Id &&
+                ResolveSoftwareTrigger(row.ButtonId) is { } input &&
+                (!macro.Enabled || RazerSoftwareMacroTriggerMatcher.FindTrigger(
+                    macro, input, LayerIndex == 1, row.ButtonId) is null)))
+            {
+                reloadBindings = true;
+                throw new InvalidOperationException(AppStrings.Text("RazerMappingMacroBindingChanged"));
+            }
             if (defaults is null && RazerLegacyMouseMappingCatalog.Find(_productId) is { } legacyMouse && Rows.Any(row => row.CanApply &&
                 row.Group == RazerHidMappingGroup.DpiClutch &&
                 (!_catalog.SupportsGroup(RazerHidMappingGroup.DpiClutch) || row.DpiClutchX > legacyMouse.MaximumDpi ||
@@ -73,6 +97,11 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             {
                 row.UseSoftwareShortcut("cycle-apps");
             }
+
+            var invalidMacro = Rows.FirstOrDefault(row => defaults is null &&
+                row.Group == RazerHidMappingGroup.Macro && row.HasMacroError);
+            if (invalidMacro is not null)
+                throw new InvalidOperationException(invalidMacro.MacroErrorText);
 
             // Mouse write sessions can enter driver mode before invoking their callback.
             var deviceScopedInput = defaults is null ? Rows.Where(row => row.CanApply &&
@@ -87,14 +116,9 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
 
             await _transport.RunInMappingModeAsync(async _ =>
             {
-            var invalidMacro = Rows.FirstOrDefault(row => defaults is null &&
-                row.Group == RazerHidMappingGroup.Macro && row.HasMacroError);
-            if (invalidMacro is not null)
-            {
-                throw new InvalidOperationException(invalidMacro.MacroErrorText);
-            }
-
-            var pending = defaults is not null ? Rows.ToArray() : Rows.Where(row =>
+            var pending = defaults is not null
+                ? Rows.Where(row => defaults.ContainsKey(row.ButtonId)).ToArray()
+                : Rows.Where(row =>
                 row.CanApply &&
                 (_canWrite ||
                  row.Group == RazerHidMappingGroup.Macro &&
@@ -133,7 +157,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             // A row the user configured but cannot write must say so; otherwise the
             // saved count silently comes up short and looks like a partial save.
             skipped = Rows
-                .Where(row => row.Group != RazerHidMappingGroup.Keep && !pending.Contains(row))
+                .Where(row => defaults is null && row.Group != RazerHidMappingGroup.Keep && !pending.Contains(row))
                 .Select(row => $"{row.ButtonName}: {SkipReason(row)}")
                 .ToList();
 
@@ -176,7 +200,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             foreach (var row in softwareRows)
             {
                 if (_softwareTriggerBinder is null ||
-                    _softwareTriggerResolver?.Invoke(row.ButtonId) is not { } input ||
+                    ResolveSoftwareTrigger(row.ButtonId) is not { } input ||
                     !RazerSoftwareMacroAssignmentPolicy.CanAssign(input, _productId))
                 {
                     throw new InvalidOperationException(
@@ -194,26 +218,19 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                         AppStrings.Text("RazerMappingMacroDeleted"));
                 }
 
-                if (row.OptionIndex < 0)
-                {
-                    row.OptionIndex = LocalMacroIndex(macro.Id);
-                }
-
                 if (ValidateSoftwareMacro(macro, row.ExecutionMode) is { } error)
                 {
                     throw new InvalidOperationException(error);
                 }
             }
 
-            clears = defaults is null ? SoftwareTriggersToClear(pending) : DefaultSoftwareTriggersToClear(pending);
-            if (defaults is not null && clears.Length > 0 && _keypadMacroTransactionFactory is null &&
-                (_softwareTriggerClearer is null || _softwareTriggerBinder is null))
-                throw new InvalidOperationException(AppStrings.Text("RazerMappingMacroSoftwareUnavailable"));
+            if (defaults is null)
+                clears = SoftwareTriggersToClear(pending);
 
             foreach (var row in softwareShortcutRows)
             {
                 if (_softwareTriggerBinder is null ||
-                    _softwareTriggerResolver?.Invoke(row.ButtonId) is not { } input ||
+                    ResolveSoftwareTrigger(row.ButtonId) is not { } input ||
                     !RazerSoftwareMacroAssignmentPolicy.CanAssign(input, _productId))
                 {
                     throw new InvalidOperationException(
@@ -229,10 +246,11 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
 
             var softwareAssignmentRows = softwareRows
                 .Where(row => !row.IsHostOnly &&
-                    _softwareTriggerResolver?.Invoke(row.ButtonId) is { } input &&
+                    ResolveSoftwareTrigger(row.ButtonId) is { } input &&
                     (RazerSoftwareMacroAssignmentPolicy.NeedsDeviceAssignment(input) ||
-                     softwareModeRows.Contains(row) &&
-                     NativeKeyboardAssignment(row.ButtonId) is not null))
+                     NeedsBindingAssignment(input, row.ButtonId) &&
+                         (softwareModeRows.Contains(row) || OwnsAssignment(row, input)) ||
+                     softwareModeRows.Contains(row) && NativeKeyboardAssignment(row.ButtonId) is not null))
                 .ToArray();
             // A shortcut row may still carry the firmware action a previous build
             // wrote; its current assignment is what tells us to take the key back.
@@ -263,138 +281,106 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 keypadMutationStarted = true;
             }
 
+            var byRow = backups.ToDictionary(backup => backup.Row);
+            if (defaults is not null)
+                defaults = assignmentRows.ToDictionary(row => row.ButtonId,
+                    row => DefaultWithSoftwareBinding(row.ButtonId, defaults[row.ButtonId], byRow[row].Assignment));
             try
             {
                 await ClearSoftwareTriggersAsync(clears, cancellationToken).ConfigureAwait(true);
-            }
-            catch
-            {
-                await RestoreSoftwareTriggersAsync(clears).ConfigureAwait(true);
-                throw;
-            }
 
-            foreach (var row in onboardRows)
-            {
-                await WriteMacroToSlotAsync(
-                    row.SelectedMacroSlotId,
-                    _localMacros[row.OptionIndex],
-                    cancellationToken).ConfigureAwait(true);
-            }
-
-            foreach (var row in assignmentRows)
-            {
-                if (hostRemapPlans.TryGetValue(row, out var plan))
+                foreach (var row in onboardRows)
                 {
-                    if (plan.Outcome == HostRemapOutcome.Unsupported)
+                    await WriteMacroToSlotAsync(
+                        row.SelectedMacroSlotId,
+                        _localMacros[row.OptionIndex],
+                        cancellationToken).ConfigureAwait(true);
+                }
+
+                foreach (var row in assignmentRows)
+                {
+                    if (hostRemapPlans.TryGetValue(row, out var plan))
+                    {
+                        if (plan.Outcome == HostRemapOutcome.Unsupported)
+                        {
+                            _log?.Invoke(
+                                $"host remap unsupported: button=0x{row.ButtonId:X2} " +
+                                $"target=0x{plan.TargetButtonId:X2}");
+                            skipped.Add($"{row.ButtonName}: " +
+                                AppStrings.Text("RazerHidMappingUnsupportedAction"));
+                            continue;
+                        }
+
+                        attempted.Add(byRow[row]);
+                        await WriteHostRemapAsync(row, plan, backups, clears, cancellationToken)
+                            .ConfigureAwait(true);
+
+                        applied++;
+                        continue;
+                    }
+
+                    var action = defaults is not null
+                        ? new RazerHidMappingAction(string.Empty, defaults[row.ButtonId].FunctionId,
+                            defaults[row.ButtonId].Data.ToArray())
+                        : row.CreateAction();
+                    if (action is null)
                     {
                         _log?.Invoke(
-                            $"host remap unsupported: button=0x{row.ButtonId:X2} " +
-                            $"target=0x{plan.TargetButtonId:X2}");
+                            $"mapping row skipped: button=0x{row.ButtonId:X2} " +
+                            $"group={row.Group} option={row.OptionIndex} " +
+                            $"readable={row.IsAssignmentReadable}");
                         skipped.Add($"{row.ButtonName}: " +
                             AppStrings.Text("RazerHidMappingUnsupportedAction"));
                         continue;
                     }
 
-                    try
-                    {
-                        await WriteHostRemapAsync(row, plan, backups, clears, cancellationToken)
-                            .ConfigureAwait(true);
-                    }
-                    catch
-                    {
-                        await RestoreAsync(clears, backups).ConfigureAwait(true);
-                        throw;
-                    }
-
-                    applied++;
-                    continue;
-                }
-
-                var action = defaults is not null
-                    ? new RazerHidMappingAction(string.Empty, defaults[row.ButtonId].FunctionId,
-                        defaults[row.ButtonId].Data.ToArray())
-                    : row.CreateAction();
-                if (action is null)
-                {
-                    _log?.Invoke(
-                        $"mapping row skipped: button=0x{row.ButtonId:X2} " +
-                        $"group={row.Group} option={row.OptionIndex} " +
-                        $"readable={row.IsAssignmentReadable}");
-                    skipped.Add($"{row.ButtonName}: " +
-                        AppStrings.Text("RazerHidMappingUnsupportedAction"));
-                    continue;
-                }
-
-                try
-                {
+                    attempted.Add(byRow[row]);
                     await _transport.SetAssignmentAsync(
                         row.ButtonId, Mode, action.FunctionId, action.Data, cancellationToken)
                         .ConfigureAwait(true);
-                }
-                catch
-                {
-                    await RestoreAsync(clears, backups).ConfigureAwait(true);
-                    throw;
+
+                    applied++;
                 }
 
-                applied++;
-            }
-
-            foreach (var row in softwareAssignmentRows)
-            {
-                var input = _softwareTriggerResolver!(row.ButtonId)!;
-                try
+                foreach (var row in softwareAssignmentRows.Concat(shortcutAssignmentRows))
                 {
-                    if (RazerSoftwareMacroAssignmentPolicy.NeedsDeviceAssignment(input))
-                    {
-                        var (functionId, data) = BindingAssignment(input, row.ButtonId);
-                        await _transport.SetAssignmentAsync(
-                            row.ButtonId, Mode, functionId, data,
-                            cancellationToken).ConfigureAwait(true);
-                    }
-                    else if (backups.FirstOrDefault(item =>
-                                 ReferenceEquals(item.Row, row))?.Assignment is { } current &&
-                             NeedsNativeKeyboardAssignment(row.ButtonId, current) &&
-                             NativeKeyboardAssignment(row.ButtonId) is { } native)
-                    {
-                        await _transport.SetAssignmentAsync(
-                            row.ButtonId, Mode, native.FunctionId, native.Data,
-                            cancellationToken).ConfigureAwait(true);
-                    }
+                    var input = ResolveSoftwareTrigger(row.ButtonId)!;
+                    var backup = byRow[row];
+                    if (!NeedsBindingAssignment(input, row.ButtonId) &&
+                        !NeedsNativeKeyboardAssignment(row.ButtonId, backup.Assignment)) continue;
+                    var (functionId, data) = BindingAssignment(input, row.ButtonId);
+                    if (backup.Assignment.FunctionId == functionId && backup.Assignment.Data.SequenceEqual(data)) continue;
+                    attempted.Add(backup);
+                    await _transport.SetAssignmentAsync(row.ButtonId, Mode, functionId, data, cancellationToken)
+                        .ConfigureAwait(true);
+                    if (!IsBuiltInAction(row) && !softwareModeRows.Contains(row)) applied++;
                 }
-                catch
-                {
-                    await RestoreAsync(clears, backups).ConfigureAwait(true);
-                    throw;
-                }
-            }
 
-            foreach (var row in softwareRows)
-            {
-                if (!softwareModeRows.Contains(row)) continue;
-
-                try
+                foreach (var row in softwareRows)
                 {
+                    if (!softwareModeRows.Contains(row)) continue;
+
                     await WriteSoftwareModeRowAsync(row, backups, clears, cancellationToken)
                         .ConfigureAwait(true);
+
+                    applied++;
                 }
-                catch
+
+                foreach (var row in softwareShortcutRows)
                 {
-                    await RestoreAsync(clears, backups).ConfigureAwait(true);
-                    throw;
+                    await WriteShortcutRowAsync(row, backups, clears, cancellationToken)
+                        .ConfigureAwait(true);
+                    applied++;
+                    row.CurrentActionText = BuiltInActionText(row);
+                    row.SoftwareMacroId = BuiltInAction(row)!.Id;
+                    row.LoadedOptionIndex = row.OptionIndex;
                 }
-
-                applied++;
             }
-
-            foreach (var row in softwareShortcutRows)
+            catch
             {
-                await WriteShortcutRowAsync(row, backups, clears, cancellationToken)
-                    .ConfigureAwait(true);
-                applied++;
-                row.CurrentActionText = BuiltInActionText(row);
-                row.SoftwareMacroId = BuiltInAction(row)!.Id;
-                row.LoadedOptionIndex = row.OptionIndex;
+                // If writing failed, restore before leaving the device mapping session.
+                await RollbackAsync().ConfigureAwait(true);
+                throw;
             }
 
             foreach (var row in hostOnlyOffRows)
@@ -457,36 +443,21 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             if (applied > 0 && _mappingCompletedAsync is not null)
                 await _mappingCompletedAsync(cancellationToken).ConfigureAwait(true);
 
+            if (factoryDefaults is not null && (persistMappings || _afterApplyAsync is not null))
+                UpdateBindingDefaults(factoryDefaults, originalBindings);
+
             if (persistMappings)
             {
-                try
-                {
-                    _keypadMacroTransaction?.PrepareSave();
-                    await PersistMappingProfileAsync(cancellationToken, requireComplete: defaults is not null ||
-                        RazerNagaSideButtonResolver.SupportsDeviceScopedKeyboardInput(_productId)).ConfigureAwait(true);
-                    keypadSaved = true;
-                    _keypadMacroTransaction?.Commit();
-                }
-                catch
-                {
-                    await RestoreAsync(clears, backups).ConfigureAwait(true);
-                    throw;
-                }
+                _keypadMacroTransaction?.PrepareSave();
+                await PersistMappingProfileAsync(cancellationToken, requireComplete: defaults is not null ||
+                    RazerNagaSideButtonResolver.SupportsDeviceScopedKeyboardInput(_productId)).ConfigureAwait(true);
+                saved = true;
+                _keypadMacroTransaction?.Commit();
             }
 
+            // Viper persists in this callback. Other devices have already saved here.
             if (applied > 0 && _afterApplyAsync is not null)
-            {
-                try
-                {
-                    await _afterApplyAsync(cancellationToken).ConfigureAwait(true);
-                }
-                catch when (_mappingProfileSaver is null)
-                {
-                    // Viper persists through this callback, so its save failure needs the same rollback.
-                    await RestoreAsync(clears, backups).ConfigureAwait(true);
-                    throw;
-                }
-            }
+                await _afterApplyAsync(cancellationToken).ConfigureAwait(true);
 
             var nativeDefaults = UsesLegacyMouseSoftwareMapping && defaults is not null
                 ? defaults.Values.Count(assignment =>
@@ -511,47 +482,48 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         }
         catch (OnboardMacroVerificationException exception)
         {
-            await RestoreAsync(clears, backups).ConfigureAwait(true);
             DisableOnboardForSession();
             ErrorText = MappingErrorText(exception);
             _log?.Invoke($"mapping apply disabled onboard writes: {exception}");
         }
         catch (Exception exception) when (IsExpected(exception) || exception is ArgumentException)
         {
-            await RestoreAsync(clears, backups).ConfigureAwait(true);
             StatusText = string.Empty;
             ErrorText = MappingErrorText(exception);
             _log?.Invoke($"mapping apply failed: {exception}");
         }
-        catch (OperationCanceledException)
-        {
-            await RestoreAsync(clears, backups).ConfigureAwait(true);
-            throw;
-        }
         finally
         {
-            if (!succeeded)
+            if (!succeeded && !saved)
+            {
+                foreach (var (binding, original) in originalBindings)
+                {
+                    binding.OriginalFunctionId = original.Function;
+                    binding.OriginalData = original.Data;
+                }
+                if (keypadMutationStarted)
+                    await RestoreAssignmentsAsync(attempted).ConfigureAwait(true);
+                else
+                    await RollbackAsync().ConfigureAwait(true);
                 foreach (var previous in previousRows)
                 {
                     previous.Row.SoftwareMacroId = previous.SoftwareMacroId;
                     previous.Row.LoadedOptionIndex = previous.LoadedOptionIndex;
                     previous.Row.CurrentActionText = previous.CurrentActionText;
                 }
+            }
             _softwareWrites.Clear();
             _softwareSnapshots.Clear();
-            if (keypadMutationStarted && !keypadSaved)
-                await RestoreAssignmentsAsync(backups).ConfigureAwait(true);
             if (_keypadMacroTransaction is { } transaction)
             {
                 _keypadMacroTransaction = null;
                 await transaction.DisposeAsync().ConfigureAwait(true);
             }
-            IsBusy = false;
-            if (defaults is not null || keypadMutationStarted && !keypadSaved)
+            if (defaults is not null || reloadBindings || keypadMutationStarted && !saved)
             {
                 var error = ErrorText;
                 var status = StatusText;
-                await ReadCoreAsync(CancellationToken.None).ConfigureAwait(true);
+                await ReloadDuringMappingOperationAsync().ConfigureAwait(true);
                 StatusText = defaults is not null ? status : string.Empty;
                 if (!string.IsNullOrWhiteSpace(error)) ErrorText = error;
             }

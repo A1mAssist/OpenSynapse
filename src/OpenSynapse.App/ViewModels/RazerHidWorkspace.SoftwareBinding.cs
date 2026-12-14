@@ -1,3 +1,4 @@
+using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Macros;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Windows.Devices;
@@ -22,34 +23,36 @@ public sealed partial class RazerHidWorkspace
                 try { await rollback().ConfigureAwait(true); }
                 catch (Exception exception) { errors.Add(exception); }
             }
-            if (errors.Count > 0) throw new AggregateException("Keypad binding restore rollback failed.", errors);
+            if (errors.Count > 0) throw new AggregateException("Software binding restore rollback failed.", errors);
         }
 
         try
         {
             foreach (var binding in bindings)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var legacyMouse = RazerLegacyMouseMappingCatalog.Find(binding.ProductId) is not null;
-                if (!RazerKeypadInputCatalog.UsesHostMapping(binding.ProductId) && !legacyMouse)
-                    throw new ArgumentException("Only host-mapped bindings belong to this restore transaction.", nameof(bindings));
                 if (legacyMouse)
                 {
                     RazerLegacyMouseMappingProtocol.ForProduct(binding.ProductId).ValidateInput(binding.ButtonId, binding.Layer);
                     if (string.IsNullOrWhiteSpace(binding.InstanceId))
                         throw new ArgumentException("A legacy mouse binding must identify its device instance.", nameof(bindings));
                 }
-                var matches = CurrentConnections.Where(candidate => candidate.IsReady &&
-                    candidate.Definition.ProductId == binding.ProductId &&
-                    (string.IsNullOrWhiteSpace(binding.InstanceId) ||
-                     StringComparer.OrdinalIgnoreCase.Equals(candidate.InstanceId, binding.InstanceId))).ToArray();
-                if (matches.Length != 1)
-                    throw new InvalidOperationException("The keypad binding does not identify one connected device.");
-                var connection = matches[0];
+                var connection = FindBindingConnection(binding) ?? throw new InvalidOperationException(
+                    "The software binding does not identify one connected device.");
+                if (!legacyMouse && !RazerKeypadInputCatalog.UsesHostMapping(binding.ProductId))
+                {
+                    if (connection.Definition.Category != DeviceCategory.Mouse)
+                        throw new ArgumentException("Expected a mouse or host-mapped binding.", nameof(bindings));
+                    await RestoreMouseBindingAsync(_deviceService, connection, profile, binding, undo, cancellationToken)
+                        .ConfigureAwait(true);
+                    continue;
+                }
                 var previousAssignment = await _deviceService.GetButtonAssignmentAsync(
                     connection, binding.ButtonId, binding.Layer, cancellationToken).ConfigureAwait(true);
                 var key = ProfileResolver.GetDeviceKey(connection.ToDescriptor());
-                if (!profile.Devices.TryGetValue(key, out var settings))
-                    profile.Devices[key] = settings = new DeviceProfileSettings();
+                var created = !profile.Devices.TryGetValue(key, out var settings);
+                settings ??= new DeviceProfileSettings();
                 var previousMappings = legacyMouse ? settings.Viper.ButtonMappings : settings.Keyboard.ButtonMappings;
                 var resolved = ProfileResolver.Resolve(_getProfile(), connection.ToDescriptor(), _currentPowerSource());
                 var mappings = (previousMappings ?? (legacyMouse ? resolved.Viper.ButtonMappings : resolved.Keyboard.ButtonMappings) ?? [])
@@ -65,6 +68,8 @@ public sealed partial class RazerHidWorkspace
                 {
                     if (legacyMouse) settings.Viper.ButtonMappings = previousMappings;
                     else settings.Keyboard.ButtonMappings = previousMappings;
+                    if (created && ReferenceEquals(profile.Devices.GetValueOrDefault(key), settings))
+                        profile.Devices.Remove(key);
                     await _deviceService.SetButtonAssignmentAsync(connection, binding.ButtonId, binding.Layer,
                         previousAssignment.FunctionId, previousAssignment.Data, CancellationToken.None).ConfigureAwait(true);
                 });
@@ -72,15 +77,102 @@ public sealed partial class RazerHidWorkspace
                     binding.OriginalFunctionId, binding.OriginalData, cancellationToken).ConfigureAwait(true);
                 if (legacyMouse) settings.Viper.ButtonMappings = mappings;
                 else settings.Keyboard.ButtonMappings = mappings;
+                if (created) profile.Devices[key] = settings;
             }
+            cancellationToken.ThrowIfCancellationRequested();
             return new SoftwareBindingRestoreTransaction(RollbackAsync);
         }
         catch (Exception exception)
         {
             await RollbackAsync().ConfigureAwait(true);
             if (exception is OperationCanceledException) throw;
-            _diagnosticLog.TryWrite("mapping", $"keypad binding restore failed: {exception.Message}");
+            _diagnosticLog.TryWrite("mapping", $"software binding restore failed: {exception.Message}");
             return null;
+        }
+    }
+
+    private RazerHidDeviceConnection? FindBindingConnection(MacroSoftwareBinding binding)
+    {
+        var isNaga = RazerNagaSideButtonResolver.IsNagaProduct(binding.ProductId, null);
+        var candidates = CurrentConnections.Where(candidate => candidate.IsReady &&
+            (isNaga ? RazerNagaSideButtons.MatchesDevice(binding.ProductId, binding.InstanceId,
+                candidate.Definition.ProductId, candidate.InstanceId) :
+            candidate.Definition.ProductId == binding.ProductId &&
+            (string.IsNullOrWhiteSpace(binding.InstanceId) ||
+             StringComparer.OrdinalIgnoreCase.Equals(candidate.InstanceId, binding.InstanceId)))).ToArray();
+        return candidates.Length == 1 ? candidates[0] : null;
+    }
+
+    private static async Task RestoreMouseBindingAsync(RazerHidDeviceService service,
+        RazerHidDeviceConnection connection, ProfileDefinition profile, MacroSoftwareBinding binding,
+        List<Func<Task>> undo, CancellationToken token)
+    {
+        var product = connection.Definition.ProductId;
+        var button = binding.ButtonId;
+        var layer = binding.Layer;
+        var input = RazerMouseMacroTriggerResolver.Resolve(product, button,
+            RazerNagaSideButtonResolver.IsNagaProduct(product, connection.Definition.DisplayName));
+        if (input is null || layer > 1)
+            throw new InvalidOperationException("Unknown mouse binding source or layer.");
+
+        // Match the exact action the mapping page used to route this physical
+        // button to the hook. A manual edit made since binding owns the key now.
+        var owned = input.Kind == MacroInputKind.NagaSideButton
+            ? RazerMappingDefaults.Get(product, false, button, 0) is { FunctionId: RazerHidMappingFunctions.KeyCode } native
+                ? native : throw new InvalidOperationException("Unknown Naga side-button assignment.")
+            : RazerSoftwareMacroAssignmentPolicy.NeedsOff(input)
+                ? new RazerHidButtonAssignment(button, layer, RazerHidMappingFunctions.Off, [])
+                : new RazerHidButtonAssignment(button, layer, RazerHidMappingFunctions.ButtonCode,
+                    [RazerSoftwareMacroAssignmentPolicy.SelfMappingButtonCode(input, button)]);
+        var original = new RazerHidButtonAssignment(button, layer, binding.OriginalFunctionId,
+            RazerHidMappingActions.NormalizeKeyData(binding.OriginalFunctionId, binding.OriginalData, product));
+        static bool Same(RazerHidButtonAssignment a, RazerHidButtonAssignment b) =>
+            a.FunctionId == b.FunctionId && a.Data.SequenceEqual(b.Data);
+
+        var final = await service.RunExclusiveAsync(connection, async ct =>
+        {
+            var before = await service.GetButtonAssignmentAsync(connection, button, layer, ct);
+            if (before.ButtonId != button || before.Mode != layer)
+                throw new InvalidDataException("The mouse returned a different button or layer.");
+            if (!Same(before, owned) || Same(before, original)) return before;
+
+            // A write can reach the mouse before its verification fails. Record
+            // the live value first, including the assignment whose write fails.
+            var verified = false;
+            undo.Add(() => service.RunExclusiveAsync(connection, async restoreToken =>
+            {
+                if (verified && !Same(await service.GetButtonAssignmentAsync(connection, button, layer, restoreToken), original))
+                    return;
+                await service.SetButtonAssignmentAsync(connection, button, layer, before.FunctionId, before.Data, restoreToken);
+            }, CancellationToken.None));
+            await service.SetButtonAssignmentAsync(connection, button, layer, original.FunctionId, original.Data, ct);
+            verified = true;
+            return original;
+        }, token).ConfigureAwait(true);
+
+        // Patch existing snapshots only. A new one-row table would make capture
+        // treat an otherwise unsaved layer as already complete.
+        var descriptor = connection.ToDescriptor();
+        UpdateSnapshot(ProfileResolver.GetDeviceKey(descriptor));
+        if (binding.ProductId != product)
+            UpdateSnapshot(ProfileResolver.GetDeviceKey(descriptor with { ProductId = binding.ProductId }));
+
+        void UpdateSnapshot(string key)
+        {
+            if (profile.Devices.GetValueOrDefault(key)?.Viper.ButtonMappings is not { } rows) return;
+            var index = rows.FindIndex(row => row.ButtonId == button && (row.Mode ?? 0) == layer);
+            if (index < 0) return;
+            var previous = rows[index];
+            if (previous.FunctionId == final.FunctionId && (previous.FunctionData ?? []).SequenceEqual(final.Data)) return;
+            var replacement = RazerHidMappingActions.ToProfileMapping(button, layer, final.FunctionId, final.Data,
+                RazerHidMappingActions.Decode(final.FunctionId, final.Data));
+            undo.Add(() =>
+            {
+                var current = rows.IndexOf(replacement);
+                if (current >= 0) rows[current] = previous;
+                return Task.CompletedTask;
+            });
+            rows[index] = replacement;
         }
     }
 
@@ -104,14 +196,7 @@ public sealed partial class RazerHidWorkspace
             return false;
         }
 
-        var isNaga = RazerNagaSideButtonResolver.IsNagaProduct(binding.ProductId, null);
-        var candidates = CurrentConnections.Where(candidate => candidate.IsReady &&
-            (isNaga ? RazerNagaSideButtons.MatchesDevice(binding.ProductId, binding.InstanceId,
-                candidate.Definition.ProductId, candidate.InstanceId) :
-            candidate.Definition.ProductId == binding.ProductId &&
-            (string.IsNullOrWhiteSpace(binding.InstanceId) ||
-             StringComparer.OrdinalIgnoreCase.Equals(candidate.InstanceId, binding.InstanceId)))).ToArray();
-        var connection = candidates.Length == 1 ? candidates[0] : null;
+        var connection = FindBindingConnection(binding);
         if (connection is null)
         {
             _diagnosticLog.TryWrite(

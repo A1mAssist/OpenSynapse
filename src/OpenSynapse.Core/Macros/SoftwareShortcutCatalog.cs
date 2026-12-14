@@ -119,6 +119,7 @@ public static class SoftwareShortcutCatalog
         var action = ActionOf(stored.Id) ?? throw new InvalidOperationException(
             $"Macro '{stored.Id}' is not a software shortcut.");
         var fresh = action.CreateMacro();
+        fresh.Enabled = stored.Enabled;
         fresh.Trigger = stored.Trigger;
         fresh.AdditionalTriggers = stored.AdditionalTriggers;
         fresh.SoftwareBinding = stored.SoftwareBinding;

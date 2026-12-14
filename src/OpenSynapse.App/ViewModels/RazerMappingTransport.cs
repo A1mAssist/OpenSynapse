@@ -77,6 +77,23 @@ public interface IRazerMappingTransport
     /// <summary>Clears the session cache before an explicit user read.</summary>
     void ClearMappingUnavailable() { }
 
+    /// <summary>
+    /// True when the mapping table lives in an onboard slot that can be selected again
+    /// during profile replay. Single-slot transports leave mappings unbound.
+    /// </summary>
+    bool SupportsMappingProfileSlots => false;
+
+    /// <summary>Reads the active mapping slot; only called when slots are supported.</summary>
+    Task<byte?> GetActiveMappingProfileIdAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<byte?>(null);
+
+    async Task RunInMappingProfileAsync(byte slot, Func<CancellationToken, Task> action, CancellationToken token)
+    {
+        await action(token);
+        if (await GetActiveMappingProfileIdAsync(token) != slot)
+            throw new InvalidOperationException("The keyboard profile changed while reading its mappings.");
+    }
+
     /// <summary>Reuse the discovery result for key layouts without probing inside a mapping session.</summary>
     int? KnownEditionId => null;
 
@@ -158,6 +175,21 @@ public sealed class RazerHidMappingTransport(
     public void MarkMappingUnavailable() => service.MarkMappingUnavailable(connection);
 
     public void ClearMappingUnavailable() => service.ClearMappingUnavailable(connection);
+
+    public bool SupportsMappingProfileSlots => RazerHidDeviceService.SupportsKeyboardMappingSlots(connection);
+
+    public Task RunInMappingProfileAsync(byte slot, Func<CancellationToken, Task> action, CancellationToken token) =>
+        service.RunInKeyboardMappingSlotAsync(connection, slot, action, token);
+
+    public async Task<byte?> GetActiveMappingProfileIdAsync(CancellationToken cancellationToken = default)
+    {
+        if (!SupportsMappingProfileSlots) return null;
+        return await service.RunExclusiveAsync(connection, async token =>
+        {
+            var profileId = await service.GetActiveOnboardProfileIdAsync(connection, token).ConfigureAwait(false);
+            return profileId == 0 ? null : (byte?)profileId;
+        }, cancellationToken).ConfigureAwait(false);
+    }
 
     public int? KnownEditionId => connection.EditionId;
 

@@ -20,5 +20,14 @@ public sealed partial class MacroWorkspace
 
     public event EventHandler? TriggerChanged;
 
-    internal void NotifyTriggerChanged() => TriggerChanged?.Invoke(this, EventArgs.Empty);
+    private void NotifyTriggerChanged()
+    {
+        // A subscriber cannot undo an already persisted binding. In particular,
+        // never turn a keypad commit into a failed device transaction.
+        try { TriggerChanged?.Invoke(this, EventArgs.Empty); }
+        catch (Exception exception)
+        {
+            _diagnosticLog.TryWrite("macro", $"Mapping invalidation failed: {exception}");
+        }
+    }
 }

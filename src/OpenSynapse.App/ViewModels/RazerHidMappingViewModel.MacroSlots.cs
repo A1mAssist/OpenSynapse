@@ -256,6 +256,11 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         }
 
         var macro = _localMacros[row.OptionIndex];
+        if (row.MacroTarget == MacroExecutionTarget.Software && !macro.Enabled)
+        {
+            row.SetMacroValidation(AppStrings.FormatText("RazerMappingMacroDisabled", macro.Name));
+            return false;
+        }
         if (macro.Steps.Count == 0)
         {
             row.SetMacroValidation(AppStrings.Text("MacroEmpty"));

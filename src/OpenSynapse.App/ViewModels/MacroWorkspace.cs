@@ -42,7 +42,7 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
     private bool _isMacroPlaying;
     private bool _isMacroPaused;
     private bool _isMacroHolding;
-    private bool _isSavingMacroEnabled;
+    private (MacroRowViewModel Row, bool WasDirty)? _pendingEnableToggle;
     private DispatcherQueue? _macroDispatcherQueue;
     private bool _profileTransitionActive;
 
@@ -654,7 +654,7 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
         OnPropertyChanged(nameof(MacroListEmptyVisibility));
         OnPropertyChanged(nameof(MacroReferenceCandidates));
         SelectedMacro = row;
-        RefreshMacroRuntime();
+        PublishMacroChanges();
         StatusText = AppStrings.Text("MacroCreated");
     }
 
@@ -716,7 +716,7 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
         OnPropertyChanged(nameof(MacroListEmptyVisibility));
         OnPropertyChanged(nameof(MacroReferenceCandidates));
         SelectedMacro = row;
-        RefreshMacroRuntime();
+        PublishMacroChanges();
         StatusText = AppStrings.Text("MacroCopied");
     }
 
@@ -767,12 +767,17 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
         var wasDirty = _dirtyMacroIds.Contains(selected.Id);
         StatusText = AppStrings.FormatText("MacroDeleting", selected.Name);
         _diagnosticLog.TryWrite("macro", $"delete started id={selected.Id}");
-        var keypadBindings = KeypadSoftwareBindings(selected.Definition, selected.Definition.AllTriggers.ToArray());
-        await using var restoration = await BeginKeypadBindingRestoreAsync(keypadBindings, cancellationToken)
+        var (transactional, direct) = DeleteBindings(selected.Definition);
+        await using var restoration = await BeginBindingRestoreAsync(transactional, cancellationToken)
             .ConfigureAwait(true);
-        if (keypadBindings.Length > 0 && restoration is null ||
-            !await RestoreSoftwareBindingsAsync(selected.Definition, cancellationToken, includeKeypad: false))
+        if (transactional.Count > 0 && restoration is null)
         {
+            StatusText = AppStrings.Text("MacroTriggerRestoreFailed");
+            return;
+        }
+        foreach (var binding in direct)
+        {
+            if (await RestoreSoftwareBindingAsync(binding, cancellationToken)) continue;
             StatusText = AppStrings.Text("MacroTriggerRestoreFailed");
             return;
         }
@@ -819,6 +824,8 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
                 document.MacroLibrary.Insert(Math.Min(libraryIndex, document.MacroLibrary.Count), libraryMacro);
             }
             Items.Insert(Math.Min(index, Items.Count), selected);
+            OnPropertyChanged(nameof(MacroListEmptyVisibility));
+            OnPropertyChanged(nameof(MacroReferenceCandidates));
             RestoreMacroDirtyState(selected.Id, wasDirty);
             if (wasSelected) SelectedMacro = selected;
             return;
@@ -828,7 +835,7 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
         _macroDrafts.Remove(selected.Id);
         _dirtyMacroDraftIds.Remove(selected.Id);
         NotifyMacroDirtyChanged();
-        RefreshMacroRuntime();
+        PublishMacroChanges();
         _diagnosticLog.TryWrite("macro", $"delete completed id={selected.Id}");
         StatusText = AppStrings.Text("MacroDeleted");
     }
@@ -895,9 +902,23 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
     private MacroRowViewModel CreateMacroRow(MacroDefinition macro)
     {
         var row = new MacroRowViewModel(macro);
-        row.EnabledChanged += (_, _) => RefreshMacroRuntime();
-        row.DefinitionChanged += (_, _) => OnMacroRowDefinitionChanged(row);
+        // Two-way binding changes the row before the toggle handler saves it.
+        // Remember whether this edit was the one that made the row dirty.
+        var wasDirty = false;
+        row.DefinitionChanged += (_, _) =>
+        {
+            wasDirty = _dirtyMacroIds.Contains(row.Id);
+            OnMacroRowDefinitionChanged(row);
+        };
+        row.EnabledChanged += (_, _) => _pendingEnableToggle = (row, wasDirty);
         return row;
+    }
+
+    // Publish library and binding edits only after the profile save has committed.
+    private void PublishMacroChanges()
+    {
+        RefreshMacroRuntime();
+        NotifyTriggerChanged();
     }
 
     private void RefreshMacroRuntime()
@@ -907,8 +928,13 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
         _macroRuntime.SetPlaybackShortcuts(
             profile.Shortcuts.MacroPlaybackStart,
             profile.Shortcuts.MacroPlaybackStop);
-        _macroRuntime.UpdateMacros(profile.Macros.Concat(SystemShortcuts)
-            .Select(OpenSynapse.Windows.Macros.RazerKeypadMacroMigration.ForRuntime));
+        // The input hook holds these objects until the next update. Never expose a
+        // live toggle or an in-progress clear/rebind to it while a save is pending.
+        _macroRuntime.UpdateMacros(profile.Macros.Concat(SystemShortcuts).Select(macro =>
+        {
+            var runtime = OpenSynapse.Windows.Macros.RazerKeypadMacroMigration.ForRuntime(macro);
+            return ReferenceEquals(runtime, macro) ? MacroDocumentService.Clone(macro) : runtime;
+        }));
         OnPropertyChanged(nameof(CanPlayMacro));
         OnPropertyChanged(nameof(MacroPlaybackShortcutText));
         MacrosChanged?.Invoke();

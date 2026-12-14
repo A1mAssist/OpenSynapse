@@ -442,7 +442,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 var shortcutIndex = -1;
                 if (profileSwitch is null && softwareTrigger is not null &&
                     (LayerIndex == 0 || _canObserveHyperShiftLayer) &&
-                    FindShortcutMacro(softwareTrigger, LayerIndex == 1) is { } shortcutMacro &&
+                    FindShortcutMacro(softwareTrigger, LayerIndex == 1, id) is { } shortcutMacro &&
                     SoftwareShortcutCatalog.ActionOf(shortcutMacro.Id) is { } shortcut)
                 {
                     shortcutIndex = SoftwareShortcutCatalog.IndexOf(shortcut.Id);
@@ -464,7 +464,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                     softwareTrigger is not null &&
                     (LayerIndex == 0 || _canObserveHyperShiftLayer) &&
                     IsHostRemapAssignment(assignment, id, softwareTrigger) &&
-                    FindNativeMouseMacro(softwareTrigger, LayerIndex == 1) is { } nativeMacro &&
+                    FindNativeMouseMacro(softwareTrigger, LayerIndex == 1, id) is { } nativeMacro &&
                     NativeMouseButtonCatalog.ActionOf(nativeMacro.Id) is { } native &&
                     (UsesLegacyMouseSoftwareMapping
                         ? _catalog.Decode(RazerHidMappingFunctions.ButtonCode, [(byte)native.Button])?.OptionIndex ?? -1
@@ -491,29 +491,18 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                     softwareTrigger is not null &&
                     (LayerIndex == 0 || _canObserveHyperShiftLayer))
                 {
-                    softwareMacroIndex = FindSoftwareMacro(
-                        softwareTrigger,
-                        LayerIndex == 1,
-                        out var triggerMode);
-                    if (softwareMacroIndex >= 0 &&
-                        SoftwareBindingFor(
-                            _localMacros[softwareMacroIndex],
-                            softwareTrigger,
-                            LayerIndex == 1) is { ButtonId: > 0 } binding &&
-                        binding.ButtonId != id)
-                    {
-                        // Two mapping buttons can report the same private key.
-                        // Only the row the binding belongs to shows the macro.
-                        softwareMacroIndex = -1;
-                    }
+                    softwareMacroIndex = RazerSoftwareMacroTriggerMatcher.FindIndex(
+                        _localMacros, softwareTrigger, LayerIndex == 1, out var triggerMode, id);
                     if (softwareMacroIndex >= 0)
                     {
                         var softwareMacro = _localMacros[softwareMacroIndex];
-                        var softwareTriggerDefinition = softwareMacro.FindTrigger(
-                            softwareTrigger,
-                            LayerIndex == 1);
-                        row.GroupIndex = (int)(row.CanUseSoftwareMacro ? RazerHidMappingGroup.Macro : RazerHidMappingGroup.Keep);
-                        if (row.CanUseSoftwareMacro)
+                        var softwareTriggerDefinition = RazerSoftwareMacroTriggerMatcher.FindTrigger(
+                            softwareMacro, softwareTrigger, LayerIndex == 1, id);
+                        // Keep a disabled binding visible without making it a pending write
+                        // or blocking a save of unrelated keys.
+                        var active = softwareMacro.Enabled && row.CanUseSoftwareMacro;
+                        row.GroupIndex = (int)(active ? RazerHidMappingGroup.Macro : RazerHidMappingGroup.Keep);
+                        if (active)
                         {
                             row.MacroTargetIndex = (int)MacroExecutionTarget.Software;
                             row.OptionIndex = softwareMacroIndex;
@@ -526,7 +515,9 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                         row.SoftwareMacroId = softwareMacro.Id;
                         row.MarkSoftwareModeLoaded();
                         row.LoadedOptionIndex = softwareMacroIndex;
-                        row.CurrentActionText = row.CanUseSoftwareMacro
+                        row.CurrentActionText = !softwareMacro.Enabled
+                            ? AppStrings.FormatText("RazerMappingMacroDisabled", softwareMacro.Name)
+                            : row.CanUseSoftwareMacro
                             ? AppStrings.FormatText("RazerMappingMacroSoftwareApplied", softwareMacro.Name)
                             : $"{softwareMacro.Name} · {AppStrings.Text("RazerMappingMacroSoftwareUnavailable")}";
                     }
@@ -534,7 +525,8 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
 
                 UpdateMacroValidation(row);
                 UpdateMacroSlotWarning(row);
-                if ((softwareMacroIndex >= 0 || shortcutIndex >= 0 || profileSwitch is not null) && assignmentIsOff == false &&
+                if ((softwareMacroIndex >= 0 && _localMacros[softwareMacroIndex].Enabled ||
+                    shortcutIndex >= 0 || profileSwitch is not null) && assignmentIsOff == false &&
                     RazerSoftwareMacroAssignmentPolicy.CanAssign(softwareTrigger!, _productId) &&
                     RazerSoftwareMacroAssignmentPolicy.NeedsOff(softwareTrigger!))
                 {

@@ -84,11 +84,17 @@ public sealed partial class MacroWorkspace
         {
             if (Items.FirstOrDefault(row => row.Id == macroId) is not { } row) return;
             var previous = row.Name;
+            var wasDirty = _dirtyMacroIds.Contains(row.Id);
             row.Name = name;
-            if (!await TrySaveMacroProfileAsync(cancellationToken)) row.Name = previous;
+            if (!await TrySaveMacroProfileAsync(cancellationToken))
+            {
+                row.Name = previous;
+                RestoreMacroDirtyState(row.Id, wasDirty);
+                if (_getDocument?.Invoke() is { } document) MacroLibrary.NormalizeOnSave(document);
+            }
             else
             {
-                RefreshMacroRuntime();
+                PublishMacroChanges();
                 StatusText = AppStrings.Text("MacroSaved");
             }
         });
@@ -125,8 +131,6 @@ public sealed partial class MacroWorkspace
 
             var previous = targets.Select(row => MacroDocumentService.Clone(row!.Definition)).ToArray();
             var versions = pending.Select(draft => GetMacroEditVersion(draft.Row.Id)).ToArray();
-            _macroRuntime.UpdateMacros(_getActiveProfile().Macros.Concat(SystemShortcuts)
-                .Select(macro => OpenSynapse.Windows.Macros.RazerKeypadMacroMigration.ForRuntime(MacroDocumentService.Clone(macro))));
             for (var index = 0; index < pending.Length; index++)
             {
                 var draft = pending[index];
@@ -140,7 +144,6 @@ public sealed partial class MacroWorkspace
                 for (var index = 0; index < targets.Length; index++)
                     CopyMacroEditorPayload(previous[index], targets[index]!.Definition);
                 if (_getDocument?.Invoke() is { } document) MacroLibrary.NormalizeOnSave(document);
-                RefreshMacroRuntime();
                 return false;
             }
 
@@ -149,15 +152,16 @@ public sealed partial class MacroWorkspace
                 var draft = pending[index];
                 if (GetMacroEditVersion(draft.Row.Id) == versions[index])
                 {
-                    draft.Row.Name = targets[index]!.Name;
-                    draft.Row.Enabled = targets[index]!.Enabled;
+                    draft.Row.Definition.Name = targets[index]!.Name;
+                    draft.Row.Definition.Enabled = targets[index]!.Enabled;
+                    draft.Row.Refresh();
                     _dirtyMacroDraftIds.Remove(draft.Row.Id);
                 }
                 _macroDrafts[draft.Row.Id] = draft with { Baseline = MacroDocumentService.Clone(targets[index]!.Definition) };
                 targets[index]!.Refresh();
             }
             NotifyMacroDirtyChanged();
-            RefreshMacroRuntime();
+            PublishMacroChanges();
             StatusText = AppStrings.Text("MacroSaved");
             return true;
         }

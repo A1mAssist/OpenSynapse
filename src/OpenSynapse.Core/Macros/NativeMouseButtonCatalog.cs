@@ -40,6 +40,7 @@ public static class NativeMouseButtonCatalog
         var action = ActionOf(stored.Id) ?? throw new InvalidOperationException(
             $"Macro '{stored.Id}' is not a native mouse button.");
         var fresh = action.CreateMacro();
+        fresh.Enabled = stored.Enabled;
         // Native buttons before 1.7.8-beta3 were saved as a Press pair
         // (down + up). The current sequence holds the button down, so every
         // saved trigger has to follow the trigger-up release.
@@ -60,6 +61,9 @@ public static class NativeMouseButtonCatalog
         }
 
         var hold = trigger.Clone();
+        // The mapping editor updates the stored assignment to release after a reset.
+        // Only the playback behavior is projected here.
+        hold.SoftwareBinding = trigger.SoftwareBinding;
         hold.Mode = MacroTriggerMode.Hold;
         hold.PlaybackMode = null;
         hold.RepeatCount = null;

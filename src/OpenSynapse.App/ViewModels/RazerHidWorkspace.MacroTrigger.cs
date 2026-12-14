@@ -118,7 +118,9 @@ public sealed partial class RazerHidWorkspace
     {
         foreach (var device in Devices.Select(row => row.Detail).Append(SelectedDevice).OfType<RazerHidDeviceViewModel>().Distinct())
         {
-            if (instanceId is null || StringComparer.OrdinalIgnoreCase.Equals(device.InstanceId, instanceId))
+            if (instanceId is null)
+                device.InvalidateMacroBindings();
+            else if (StringComparer.OrdinalIgnoreCase.Equals(device.InstanceId, instanceId))
                 device.InvalidateMapping();
         }
     }

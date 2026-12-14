@@ -14,7 +14,8 @@ public sealed partial class RazerHidProfileApplier
         RazerHidDeviceConnection connection,
         List<ProfileSettingApplyResult> results,
         bool applyMappings,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        RazerKeyboardMappingTransaction? transaction = null)
     {
         if (profile.PollingRateHertz is { } polling)
         {
@@ -118,7 +119,8 @@ public sealed partial class RazerHidProfileApplier
         }
         else if (profile.ButtonMappings is { Count: > 0 } mappings)
         {
-            await ApplyButtonMappingsAsync(connection, mappings, results, cancellationToken);
+            await ApplyButtonMappingsAsync(connection, mappings, results, cancellationToken, transaction);
+            if (transaction is not null && results.Any(MappingFailed)) return;
         }
 
         if (applyMappings && profile.GamepadRemapEnabled == true)
@@ -127,20 +129,28 @@ public sealed partial class RazerHidProfileApplier
         }
     }
 
-    private async Task<bool> SelectKeyboardMappingProfileAsync(
-        RazerHidDeviceConnection connection, int profileId,
+    private static bool MappingFailed(ProfileSettingApplyResult result) =>
+        result.Status == ProfileSettingApplyStatus.Failed &&
+        (result.Key.StartsWith("mapping", StringComparison.Ordinal) || result.Key == "keyboard.gamepad-remap");
+
+    private async Task<bool> ApplySlottedKeyboardAsync(
+        DeviceProfileApplyContext context, RazerHidDeviceConnection connection,
         List<ProfileSettingApplyResult> results, CancellationToken token)
     {
         try
         {
-            if (profileId is < 1 or > byte.MaxValue ||
-                !Has(connection, RazerHidBackendCapability.OnboardProfileRead) ||
-                !Has(connection, RazerHidBackendCapability.OnboardProfileWrite))
-                throw new NotSupportedException("The keyboard cannot select the saved mapping profile.");
-            if (await _service.GetActiveOnboardProfileIdAsync(connection, token) != profileId)
-                await _service.SetActiveOnboardProfileIdAsync(connection, (byte)profileId, token);
-            if (await _service.GetActiveOnboardProfileIdAsync(connection, token) != profileId)
-                throw new InvalidOperationException("The saved mapping profile could not be confirmed.");
+            if (context.Profile.Keyboard.MappingOnboardProfileId is not { } profileId)
+                throw new InvalidOperationException(
+                    "The saved keyboard mappings are not assigned to an onboard profile. Save the mappings again before applying this profile.");
+            var previous = await _service.ConfirmKeyboardMappingSlotsAsync(connection, profileId, token,
+                writesMappings: context.Profile.Keyboard.ButtonMappings is { Count: > 0 });
+            await using var transaction = new RazerKeyboardMappingTransaction(_service, connection, previous);
+            await transaction.ApplyAsync((byte)profileId, ct => ApplyKeyboardAsync(context.Profile.Keyboard,
+                context.Profile.Lighting, connection, results, true, ct, transaction), token);
+            token.ThrowIfCancellationRequested();
+            if (results.Any(MappingFailed)) return false;
+            transaction.Commit();
+            if (previous != profileId) results.Add(Applied("mapping.onboard-profile"));
             return true;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }

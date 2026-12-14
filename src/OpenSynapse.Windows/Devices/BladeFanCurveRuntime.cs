@@ -157,15 +157,30 @@ public sealed class BladeFanCurveRuntime : IAsyncDisposable
         }
     }
 
-    public async Task StartAsync(
+    public Task StartAsync(
         IReadOnlyList<DeviceDescriptor> devices,
         BladeFanCurve curve,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        StartCoreAsync(devices, curve, null, cancellationToken);
+
+    internal Task StartAndWaitForFirstWriteAsync(
+        IReadOnlyList<DeviceDescriptor> devices,
+        BladeFanCurve curve,
+        CancellationToken cancellationToken = default) =>
+        StartCoreAsync(devices, curve, new(TaskCreationOptions.RunContinuationsAsynchronously), cancellationToken);
+
+    private async Task StartCoreAsync(
+        IReadOnlyList<DeviceDescriptor> devices,
+        BladeFanCurve curve,
+        TaskCompletionSource? ready,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(devices);
         ArgumentNullException.ThrowIfNull(curve);
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
 
+        Task worker;
+        CancellationToken workerToken;
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -177,12 +192,24 @@ public sealed class BladeFanCurveRuntime : IAsyncDisposable
             _devices = deviceSnapshot;
             _lastTargets = null;
             _stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            _worker = RunAsync(deviceSnapshot, curve, original, _stop.Token);
+            workerToken = _stop.Token;
+            _worker = worker = RunAsync(deviceSnapshot, curve, original, ready, workerToken);
         }
         finally
         {
             _gate.Release();
         }
+
+        if (ready is null) return;
+
+        // The worker needs the gate for both its first verified write and recovery.
+        // If it stops first, propagate the actual failure after recovery completes.
+        await Task.WhenAny(ready.Task, worker).ConfigureAwait(false);
+        if (!worker.IsCompleted && !workerToken.IsCancellationRequested) return;
+
+        await FinishWorkerAsync(worker).ConfigureAwait(false);
+        workerToken.ThrowIfCancellationRequested();
+        throw new InvalidOperationException("The fan curve stopped during startup.");
     }
 
     /// <summary>
@@ -228,25 +255,25 @@ public sealed class BladeFanCurveRuntime : IAsyncDisposable
     public async Task StopAsync()
     {
         Task? worker;
-        CancellationTokenSource? stop;
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
             worker = _worker;
-            stop = _stop;
-            stop?.Cancel();
+            _stop?.Cancel();
         }
         finally
         {
             _gate.Release();
         }
 
+        if (worker is not null) await FinishWorkerAsync(worker).ConfigureAwait(false);
+    }
+
+    private async Task FinishWorkerAsync(Task worker)
+    {
         try
         {
-            if (worker is not null)
-            {
-                await worker.ConfigureAwait(false);
-            }
+            await worker.ConfigureAwait(false);
         }
         finally
         {
@@ -256,11 +283,11 @@ public sealed class BladeFanCurveRuntime : IAsyncDisposable
                 if (ReferenceEquals(_worker, worker))
                 {
                     _worker = null;
+                    _stop?.Dispose();
                     _stop = null;
                     _devices = [];
                     _lastTargets = null;
                     _fixedMode = null;
-                    stop?.Dispose();
                 }
             }
             finally
@@ -289,6 +316,7 @@ public sealed class BladeFanCurveRuntime : IAsyncDisposable
         IReadOnlyList<DeviceDescriptor> devices,
         BladeFanCurve curve,
         BladeFanControlSnapshot original,
+        TaskCompletionSource? ready,
         CancellationToken cancellationToken)
     {
         Exception? failure = null;
@@ -339,13 +367,17 @@ public sealed class BladeFanCurveRuntime : IAsyncDisposable
                         _lastTargets = targets;
                         lastWriteAt = now;
                         var write = firstWrite ? _setPrimed : _set;
-                        firstWrite = false;
                         await write(
                             devices,
                             BladeFanMode.Manual,
                             targets.CpuRpm,
                             targets.GpuRpm,
                             cancellationToken).ConfigureAwait(false);
+                        if (firstWrite)
+                        {
+                            firstWrite = false;
+                            ready?.TrySetResult();
+                        }
                     }
                     finally
                     {

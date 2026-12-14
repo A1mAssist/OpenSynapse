@@ -132,6 +132,8 @@ public sealed partial class RazerDeviceTelemetryReader : IRazerDeviceTelemetryRe
         {
             BladeCpuTachometerUnsupported = _unsupportedFanIds.Contains(BladeThermalProtocol.CpuFanId),
             BladeGpuTachometerUnsupported = _unsupportedFanIds.Contains(BladeThermalProtocol.GpuFanId),
+            BladeFanModeConflict = errors.Contains(BladeCapabilityErrors.FanZonesFanMismatch),
+            BladePerformanceModeConflict = errors.Contains(BladeCapabilityErrors.FanZonesPerformanceMismatch),
         };
 
         var capabilitySummaries = new Dictionary<string, DeviceCapabilitySummary>(

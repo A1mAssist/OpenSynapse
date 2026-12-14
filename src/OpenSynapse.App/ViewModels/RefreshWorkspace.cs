@@ -440,7 +440,6 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         var readingTelemetry = false;
         try
         {
-            _display.ClearTransientDisplayError();
             if (_razerHid.SelectedDevice is { } razerHidDevice)
             {
                 await razerHidDevice.RefreshActiveOnboardProfileAsync(cancellationToken);
@@ -471,7 +470,9 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
                 readingTelemetry = true;
                 var live = await _deviceTelemetryReader.ReadLiveAsync(
                     PeripheralDescriptors, cancellationToken, readLighting: IsDisplayAvailable);
-                _deviceQueryStatus.TelemetryReadCompleted(live.Errors, fullRead: false);
+                _deviceQueryStatus.TelemetryReadCompleted(live.Errors, fullRead: false,
+                    confirmedFanMode: live.BladeFanMode is not null,
+                    confirmedPerformanceMode: live.BladePerformanceMode is not null);
                 readingTelemetry = false;
                 _blade.ApplyLiveTelemetry(live);
             }
@@ -683,7 +684,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
             if (profileApply is { Errors.Count: > 0 })
             {
                 operationErrors.AddRange(profileApply.Errors
-                    .Select(error => AppStrings.FormatText("ProfileApplyError", error)));
+                    .Select(error => AppStrings.FormatText("ProfileApplyError", DeviceErrorPresenter.FormatBladeModes(error))));
             }
             if (!string.IsNullOrWhiteSpace(lightingError))
             {
@@ -711,13 +712,13 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
             }
             _refreshDeviceSelector();
             PopulateDeviceRows(snapshot.Devices, telemetry);
-            var errors = telemetry.Errors.Concat(operationErrors).ToList();
             if (!string.IsNullOrWhiteSpace(snapshot.ErrorMessage))
             {
-                errors.Insert(0, snapshot.ErrorMessage);
+                operationErrors.Insert(0, snapshot.ErrorMessage);
             }
 
             var razerHidErrorCount = _razerHid.ErrorCount;
+            var accessoryErrorCount = _accessoryErrorCount();
 
             if (!_liteMode && IsDisplayAvailable &&
                 Interlocked.Exchange(ref _displayBrightnessRestorePending, 0) != 0)
@@ -727,11 +728,13 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
 
             if (Volatile.Read(ref _diagnosticsRebuildEnabled) != 0)
             {
-                _rebuildDiagnostics(snapshot, telemetry, errors);
+                _rebuildDiagnostics(snapshot, telemetry, telemetry.Errors.Concat(operationErrors).ToList());
             }
-            if (razerHidErrorCount + _accessoryErrorCount() > 0)
-                errors.Add(AppStrings.FormatText("ProfileApplyDeviceIssues", razerHidErrorCount, _accessoryErrorCount()));
-            _profiles.ApplicationFinished(errors, ActiveDescriptors.Count > 0 || _razerHid.CurrentConnections.Count > 0);
+            // A diagnostic poll is independent of the verified profile writes.
+            // Failed and skipped operations already carry their own errors.
+            if (razerHidErrorCount + accessoryErrorCount > 0)
+                operationErrors.Add(AppStrings.FormatText("ProfileApplyDeviceIssues", razerHidErrorCount, accessoryErrorCount));
+            _profiles.ApplicationFinished(operationErrors, ActiveDescriptors.Count > 0 || _razerHid.CurrentConnections.Count > 0);
             UpdateDeviceQueryError();
             LastRefreshText = AppStrings.FormatText("DeviceScanTime",
                 snapshot.CapturedAt.ToLocalTime());
@@ -817,7 +820,8 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
 
     private void UpdateDeviceQueryError()
     {
-        var queryCount = _deviceQueryStatus.FailureCount;
+        var thermalWarnings = _deviceQueryStatus.ThermalWarnings.ToArray();
+        var queryCount = _deviceQueryStatus.FailureCount - thermalWarnings.Length;
         var hidCount = _razerHid.ErrorCount;
         var accessoryCount = _accessoryErrorCount();
         _setDeviceQueryError(string.Join(Environment.NewLine, new[]
@@ -830,7 +834,8 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
                     : AppStrings.FormatText("HardwareQueryFailureCount", queryCount),
             hidCount + accessoryCount == 0 ? null :
                 AppStrings.FormatText("ProfileApplyDeviceIssues", hidCount, accessoryCount),
-        }.Where(error => !string.IsNullOrWhiteSpace(error))));
+        }.Where(error => !string.IsNullOrWhiteSpace(error))
+            .Concat(thermalWarnings.Select(DeviceErrorPresenter.FormatBladeModes))));
     }
 
     private RazerDeviceTelemetry MergeReadoutTelemetry(RazerDeviceTelemetry telemetry)

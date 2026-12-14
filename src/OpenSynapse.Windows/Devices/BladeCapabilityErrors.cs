@@ -5,6 +5,14 @@ namespace OpenSynapse.Windows.Devices;
 
 internal static class BladeCapabilityErrors
 {
+    internal const string FanZonesPerformanceMismatch =
+        "Blade fan zones report different performance modes.";
+    internal const string FanZonesFanMismatch =
+        "Blade fan zones report different fan modes.";
+
+    internal static bool IsZoneMismatch(string error) => error is
+        FanZonesFanMismatch or FanZonesPerformanceMismatch;
+
     private const string CpuSpeed = "Current CPU fan speed";
     private const string GpuSpeed = "Current GPU fan speed";
 
