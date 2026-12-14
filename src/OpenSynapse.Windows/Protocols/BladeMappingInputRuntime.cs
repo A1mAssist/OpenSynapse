@@ -8,6 +8,7 @@ public enum BladeMappingInputKind
     RazerKey,
     MouseButton,
     MouseWheel,
+    MouseTilt,
 }
 
 public enum BladeMappingOutputKind

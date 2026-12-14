@@ -144,10 +144,19 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
         return true;
     }
 
-    public async Task ProcessButtonAsync(
+    public Task ProcessButtonAsync(
         byte buttonId,
         bool isDown,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        ProcessButtonCoreAsync(buttonId, isDown, _options.IsWheel(buttonId), cancellationToken);
+
+    // A tilt switch shares its assignment with horizontal wheel pulses but
+    // has a real release edge, so it can own a held output or a turbo timer.
+    internal Task ProcessTiltEdgeAsync(byte buttonId, bool isDown) =>
+        ProcessButtonCoreAsync(buttonId, isDown, isPulse: false, CancellationToken.None);
+
+    private async Task ProcessButtonCoreAsync(
+        byte buttonId, bool isDown, bool isPulse, CancellationToken cancellationToken)
     {
         _options.ValidateButton(buttonId, 0);
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -160,10 +169,12 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
                 {
                     await ReleaseAllCoreAsync().ConfigureAwait(false);
                 }
+                // A compatibility wheel packet must not release a held tilt.
+                if (isPulse && _pressed.ContainsKey(buttonId)) return;
                 if (isDown)
                 {
-                    await PressAsync(buttonId, cancellationToken).ConfigureAwait(false);
-                    if (_options.IsWheel(buttonId))
+                    await PressAsync(buttonId, cancellationToken, isPulse).ConfigureAwait(false);
+                    if (isPulse)
                     {
                         await ReleaseAsync(buttonId).ConfigureAwait(false);
                     }
@@ -221,7 +232,7 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
         }
     }
 
-    private async Task PressAsync(byte buttonId, CancellationToken cancellationToken)
+    private async Task PressAsync(byte buttonId, CancellationToken cancellationToken, bool isPulse = false)
     {
         if (_pressed.TryGetValue(buttonId, out var previous))
         {
@@ -256,7 +267,7 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
         if (consumed) return;
         if (assignment.FunctionId is RazerHidMappingFunctions.TurboModeButton or RazerHidMappingFunctions.TurboModeKey)
         {
-            await StartTurboAsync(buttonId, press, assignment, cancellationToken).ConfigureAwait(false);
+            await StartTurboAsync(buttonId, press, assignment, isPulse, cancellationToken).ConfigureAwait(false);
             return;
         }
         if (_options.NativeAction is not null && !CanExpress(assignment.FunctionId))

@@ -7,7 +7,7 @@ namespace OpenSynapse.Windows.Devices;
 public sealed partial class RazerKeypadMappingRuntime
 {
     private async Task StartTurboAsync(byte buttonId, Press press, RazerHidButtonAssignment assignment,
-        CancellationToken cancellationToken)
+        bool isPulse, CancellationToken cancellationToken)
     {
         var data = assignment.Data;
         var interval = (data[^2] << 8) | data[^1];
@@ -15,7 +15,7 @@ public sealed partial class RazerKeypadMappingRuntime
         var clock = Stopwatch.StartNew();
         await PulseTurboAsync(press, outputs, interval, cancellationToken).ConfigureAwait(false);
         // Wheel notifications are pulses without a release; never turn one into an endless repeat.
-        if (_options.IsWheel(buttonId)) return;
+        if (isPulse) return;
         var stop = new CancellationTokenSource();
         press.TurboCancellation = stop;
         _ = RepeatTurboAsync(buttonId, press, outputs, interval, clock, stop);

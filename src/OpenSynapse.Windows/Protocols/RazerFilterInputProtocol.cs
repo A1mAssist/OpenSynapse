@@ -15,6 +15,11 @@ internal static class RazerFilterInputProtocol
     internal const int InputHookLength = 0x124;
     internal const int ConsumerInputLength = 0x20;
 
+    // Synapse 00B4/6120 RepeatScrollLeft/Right use mouse id 0. RzCommon
+    // matches the down/up pair in ButtonData when ButtonFlags is zero.
+    internal const uint MouseTiltLeftHook = 0x00030000;
+    internal const uint MouseTiltRightHook = 0x000C0000;
+
     internal static byte[] CreateConsumerInput(ushort usage)
     {
         var payload = new byte[ConsumerInputLength];
@@ -56,7 +61,7 @@ internal static class RazerFilterInputProtocol
     private static void WriteMouseHook(Span<byte> payload, uint buttons)
     {
         var flags = (ushort)buttons;
-        if (buttons is not (0x0003 or 0x000C or 0x0030 or 0x00C0 or 0x0300) &&
+        if (buttons is not (0x0003 or 0x000C or 0x0030 or 0x00C0 or 0x0300 or MouseTiltLeftHook or MouseTiltRightHook) &&
             !(flags is 0x0400 or 0x0800 && (short)(buttons >> 16) != 0))
         {
             throw new ArgumentOutOfRangeException(nameof(buttons), "Mouse hook must pair button edges or specify a wheel delta.");
@@ -138,6 +143,15 @@ internal static class RazerFilterInputProtocol
         if ((eventType, kind) == (2, 2))
         {
             var mouseFlags = BinaryPrimitives.ReadUInt16LittleEndian(frame[24..]);
+            if (mouseFlags == 0)
+            {
+                // The filter splits the high word into individual edges. A
+                // movement packet (zero) or a combined mask is not an edge.
+                var edge = BinaryPrimitives.ReadUInt16LittleEndian(frame[26..]);
+                if (edge is not (1 or 2 or 4 or 8)) return false;
+                input = new(BladeMappingInputKind.MouseTilt, edge is 1 or 2 ? -1 : 1, edge is 1 or 4);
+                return true;
+            }
             if (mouseFlags is 0x0400 or 0x0800)
             {
                 var delta = BinaryPrimitives.ReadInt16LittleEndian(frame[26..]);
