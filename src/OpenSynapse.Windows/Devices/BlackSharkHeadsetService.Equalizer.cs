@@ -73,17 +73,6 @@ public sealed partial class BlackSharkHeadsetService
                 !(firmware && thx.Availability == ThxAudioAvailability.ComponentsUnavailable))))
                 throw new IOException(thx?.Error ?? "Cannot read the THX playback endpoint.");
 
-            // Both the 0576 and 101C bundles leave spatial mode for cloud IDs above the four native presets.
-            var spatial = playing.CloudPresetId <= 3 && (spatialEnabled ?? thx?.State?.SpatialEnabled) == true;
-            var preset = spatial ? GetRenderPreset(thx!.State!, playing.CloudPresetId) : null;
-            var gains = spatial ? Array.ConvertAll(settings.Curves.GetValueOrDefault(playing.Position)?.Levels ?? playing.Levels,
-                db => (double)db) : null;
-            var previousRender = thx?.State;
-            var changeRender = previousRender is not null && !RenderMatches(previousRender, spatial, spatial, preset, gains);
-            if (changeRender && preset is not null && (previousRender!.SelectedPresetId is null ||
-                previousRender.EqualizerBands.Count != BlackSharkEqualizerSettings.BandCount))
-                throw new InvalidDataException("Cannot read the current THX preset and curve.");
-
             var edits = new List<(BlackSharkEqSlot Before, BlackSharkEqSlot After, bool CurveChanged)>();
             foreach (var slot in before)
             {
@@ -100,6 +89,31 @@ public sealed partial class BlackSharkHeadsetService
                 if (curveChanged || !order.SequenceEqual(slot.Order))
                     edits.Add((slot, new(order, levels), curveChanged));
             }
+
+            // Both the 0576 and 101C bundles leave spatial mode for cloud IDs above the four native presets.
+            var previousRender = thx?.State;
+            var spatial = playing.CloudPresetId <= 3 && (spatialEnabled ?? previousRender?.SpatialEnabled) == true;
+            string? preset = null;
+            double[]? gains = null;
+            if (spatial && previousRender is not null)
+            {
+                if (HasRenderCurve(previousRender))
+                {
+                    preset = GetRenderPreset(previousRender, playing.CloudPresetId);
+                    gains = Array.ConvertAll(settings.Curves.GetValueOrDefault(playing.Position)?.Levels ?? playing.Levels,
+                        db => (double)db);
+                }
+                else
+                {
+                    // THX V4 can report both switches without a restorable curve. An explicit toggle
+                    // can leave that curve untouched if the headset EQ is unchanged.
+                    if (spatialEnabled is not true || edits.Count != 0)
+                        throw new InvalidDataException("Cannot read the current THX preset and curve.");
+                    _diagnostic?.Invoke($"BlackShark THX switches only: presetKnown={previousRender.SelectedPresetId is not null} " +
+                        $"bands={previousRender.EqualizerBands.Count}");
+                }
+            }
+            var changeRender = previousRender is not null && !RenderMatches(previousRender, spatial, spatial, preset, gains);
 
             var undo = new Stack<Func<Task>>();
             try
@@ -189,11 +203,16 @@ public sealed partial class BlackSharkHeadsetService
         if (await ReadFirmwareEqEnabledAsync(token) != enabled) throw new IOException("Firmware EQ switch readback failed.");
     }
 
+    private static bool HasRenderCurve(ThxAudioState state) =>
+        state.SelectedPresetId is not null && state.EqualizerBands.Count == BlackSharkEqualizerSettings.BandCount;
+
     private async Task RestoreRenderAsync(ThxAudioState previous)
     {
         var actual = await _speakerThx!.ReadAsync(ThxAudioEndpoint.Headphones, CancellationToken.None);
-        await SetRenderAsync(actual, previous.SpatialEnabled, previous.EqualizerEnabled, previous.SelectedPresetId,
-            previous.EqualizerBands.Select(band => band.GainDb).ToArray(), CancellationToken.None);
+        var restoreCurve = HasRenderCurve(previous);
+        await SetRenderAsync(actual, previous.SpatialEnabled, previous.EqualizerEnabled,
+            restoreCurve ? previous.SelectedPresetId : null,
+            restoreCurve ? previous.EqualizerBands.Select(band => band.GainDb).ToArray() : null, CancellationToken.None);
     }
 
     private async Task<ThxAudioStatus> SetRenderAsync(ThxAudioStatus actual, bool spatial, bool eqEnabled,
