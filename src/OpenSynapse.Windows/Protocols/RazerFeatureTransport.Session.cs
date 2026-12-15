@@ -314,7 +314,7 @@ public sealed partial class RazerFeatureTransport
         var isHost = RazerDualDongleCatalog.CanHost(productId);
         var transactionProductId = RazerProductAliases.Canonical(logicalProductId ?? productId);
         var definition = RazerHidDeviceCatalog.BuiltIn.Find(vendorId, transactionProductId);
-        if (StudioKeyboardCatalog.TryGet(transactionProductId, out _) ||
+        if (UsesRzDevice25KeyboardCounter(transactionProductId, request[7]) ||
             definition?.UsesDynamicTransactions == true ||
             definition?.Category == DeviceCategory.Mouse)
         {

@@ -97,7 +97,7 @@ internal sealed partial class BladeFanTelemetryReader
             forceModeWrite: false,
             original,
             cancellationToken);
-        return new BladeFanControlState(actual.Thermal.FanMode, actual.CpuTargetRpm);
+        return new BladeFanControlState(mode, actual.CpuTargetRpm);
     }
 
     public async ValueTask<BladeFanControlSnapshot> ReadBladeFanControlStateAsync(
@@ -141,7 +141,7 @@ internal sealed partial class BladeFanTelemetryReader
             var performanceModeByte = requiresCustomMode && mode == BladeFanMode.Manual
                 ? (byte)BladePerformanceMode.Custom
                 : original.Thermal.PerformanceModeByte;
-            var modeChanged = original.Thermal.FanMode != mode ||
+            var modeChanged = original.Thermal.Fan.Mode != mode ||
                 original.Thermal.PerformanceModeByte != performanceModeByte ||
                 forceModeWrite;
             // A thermal-zone write makes the EC re-apply the mode's own CPU/GPU
@@ -207,13 +207,13 @@ internal sealed partial class BladeFanTelemetryReader
 
             var actual = await ReadFanTransactionStateAsync(blade, cancellationToken);
             if (actual.Thermal.PerformanceModeByte != performanceModeByte ||
-                actual.Thermal.FanMode != mode ||
+                actual.Thermal.Fan.Mode != mode ||
                 (writeTargets && (actual.CpuTargetRpm != cpuTargetRpm ||
                     actual.GpuTargetRpm != gpuTargetRpm)))
             {
                 throw new InvalidOperationException(
                     $"Fan readback mismatch: wrote 0x{performanceModeByte:X2} / {mode} / CPU {cpuTargetRpm} / GPU {gpuTargetRpm} RPM, " +
-                    $"read {actual.Thermal.PerformanceMode} / {actual.Thermal.FanMode} / " +
+                    $"read {actual.Thermal.PerformanceMode} / {actual.Thermal.Fan} / " +
                     $"CPU {actual.CpuTargetRpm} / GPU {actual.GpuTargetRpm} RPM.");
             }
 
@@ -237,7 +237,7 @@ internal sealed partial class BladeFanTelemetryReader
                     restorationException);
             }
 
-            var message = $"Fan update failed: {operationException.Message} The original state was restored.";
+            var message = $"Fan update failed: {operationException.Message} {original.Thermal.RestorationMessage}";
 
             if (operationException is OperationCanceledException)
             {
@@ -251,23 +251,21 @@ internal sealed partial class BladeFanTelemetryReader
         ResolvedRazerDevice device,
         CancellationToken cancellationToken)
     {
-        BladeThermalState? state = null;
-        foreach (var report in await ReadThermalReportsCoreAsync(device, cancellationToken))
-        {
-            var current = new BladeThermalState(
-                ParsePerformanceMode(report[RazerFeatureReport.ArgumentsOffset + 2]),
-                ParseFanMode(report[RazerFeatureReport.ArgumentsOffset + 3]),
-                report[RazerFeatureReport.ArgumentsOffset + 2]);
-            if (state is not null && state != current)
-            {
-                throw new InvalidOperationException(state.PerformanceModeByte != current.PerformanceModeByte
-                    ? BladeCapabilityErrors.FanZonesPerformanceMismatch
-                    : BladeCapabilityErrors.FanZonesFanMismatch);
-            }
-            state = current;
-        }
+        var reports = await ReadThermalReportsCoreAsync(device, cancellationToken);
+        const int performance = RazerFeatureReport.ArgumentsOffset + 2;
+        const int fan = performance + 1;
+        var mode = ParsePerformanceMode(reports[0][performance]);
+        if (mode != ParsePerformanceMode(reports[1][performance]))
+            throw new InvalidOperationException(BladeCapabilityErrors.FanZonesPerformanceMismatch);
 
-        return state ?? throw new InvalidOperationException("Blade did not return a performance mode.");
+        var reading = BladeFanReading.Parse(reports[0][fan]);
+        if (reading != BladeFanReading.Parse(reports[1][fan]))
+            throw new InvalidOperationException(BladeCapabilityErrors.FanZonesFanMismatch);
+
+        // Every writer needs a restorable snapshot before even the first target,
+        // power mask or zone write. Telemetry reads the reports independently.
+        return new BladeThermalState(mode, reading, reports[0][performance],
+            reading.ControlCommandFor(device.Descriptor.ProductId));
     }
 
     internal ValueTask<IReadOnlyList<byte[]>> ReadThermalReportsAsync(
@@ -287,7 +285,7 @@ internal sealed partial class BladeFanTelemetryReader
             var pair = await ReadThermalPairAsync(device, cancellationToken);
             if (attempt >= 2 || pair[0].AsSpan(offset, 2).SequenceEqual(pair[1].AsSpan(offset, 2)) ||
                 pair.Any(report => !Enum.IsDefined((BladePerformanceMode)report[offset]) ||
-                                   !Enum.IsDefined((BladeFanMode)report[offset + 1])))
+                                   !BladeFanReading.IsReadable(report[offset + 1])))
             {
                 return pair;
             }
@@ -306,6 +304,7 @@ internal sealed partial class BladeFanTelemetryReader
         CancellationToken cancellationToken)
     {
         var profileId = GetThermalProfileId(device);
+        var request = RazerCapabilityClient.CreateRequest(device, CapabilityIds.ThermalStateGet);
         var reports = new List<byte[]>(2);
         foreach (var zone in new byte[] { 0x01, 0x02 })
         {
@@ -314,9 +313,15 @@ internal sealed partial class BladeFanTelemetryReader
                 CapabilityIds.ThermalStateGet,
                 new byte[] { profileId, zone, 0x00, 0x00 },
                 cancellationToken);
-            RazerCapabilityClient.EnsureDataSize(response, 4, "Blade performance mode");
-            // The transaction already matched this zone's request. Older firmware
-            // leaves the selector byte at 0 instead of echoing the zone.
+            if (!RazerFeatureReport.IsSuccessfulResponse(request, response, 4, allowRemainingPacketsMismatch: true) ||
+                response[RazerFeatureReport.DataSizeOffset] > 80)
+                throw new InvalidOperationException("Blade returned an invalid performance and fan state report.");
+
+            // Older firmware can leave selectors at 0 instead of echoing the request.
+            var profile = response[RazerFeatureReport.ArgumentsOffset];
+            if (profile != 0x00 && profile != profileId)
+                throw new InvalidOperationException($"Blade returned the wrong thermal profile: {profile}.");
+
             var selector = response[RazerFeatureReport.ArgumentsOffset + 1];
             if (selector != 0x00 && selector != zone)
             {
@@ -460,15 +465,15 @@ internal sealed partial class BladeFanTelemetryReader
             device,
             BladeFanProtocol.ZoneCpu,
             original.Thermal.PerformanceModeByte,
-            original.Thermal.FanMode,
+            original.Thermal.FanCommand,
             CancellationToken.None));
         await AttemptAsync("Restore GPU fan mode", () => WriteThermalZoneAsync(
             device,
             BladeFanProtocol.ZoneGpu,
             original.Thermal.PerformanceModeByte,
-            original.Thermal.FanMode,
+            original.Thermal.FanCommand,
             CancellationToken.None));
-        if (original.Thermal.FanMode == BladeFanMode.Manual)
+        if (original.Thermal.Fan.Mode == BladeFanMode.Manual)
         {
             await Task.Delay(200, CancellationToken.None);
             await AttemptAsync("Restore CPU fan target", () => WriteFanTargetAsync(
@@ -487,13 +492,13 @@ internal sealed partial class BladeFanTelemetryReader
         await AttemptAsync("Restore readback", async () =>
         {
             var restored = await ReadFanTransactionStateAsync(device, CancellationToken.None);
-            if (restored.Thermal != original.Thermal ||
-                (original.Thermal.FanMode == BladeFanMode.Manual &&
+            if (!original.Thermal.MatchesRestore(restored.Thermal) ||
+                (original.Thermal.Fan.Mode == BladeFanMode.Manual &&
                     (restored.CpuTargetRpm != original.CpuTargetRpm || restored.GpuTargetRpm != original.GpuTargetRpm)))
             {
                 throw new InvalidOperationException(
-                    $"Expected {original.Thermal.FanMode} / CPU {original.CpuTargetRpm} / GPU {original.GpuTargetRpm} RPM, " +
-                    $"read {restored.Thermal.FanMode} / CPU {restored.CpuTargetRpm} / GPU {restored.GpuTargetRpm} RPM.");
+                    $"Expected {original.Thermal.Fan} / CPU {original.CpuTargetRpm} / GPU {original.GpuTargetRpm} RPM, " +
+                    $"read {restored.Thermal.Fan} / CPU {restored.CpuTargetRpm} / GPU {restored.GpuTargetRpm} RPM.");
             }
         });
 
@@ -557,12 +562,17 @@ internal sealed partial class BladeFanTelemetryReader
         byte zone,
         byte rawPerformanceMode,
         BladeFanMode fanMode,
-        CancellationToken cancellationToken) =>
-        _client.QueryAsync(
+        CancellationToken cancellationToken)
+    {
+        if (fanMode is not (BladeFanMode.Automatic or BladeFanMode.Manual))
+            throw new ArgumentOutOfRangeException(nameof(fanMode));
+
+        return _client.QueryAsync(
             device,
             CapabilityIds.ThermalStateSet,
             new byte[] { 0x01, zone, rawPerformanceMode, (byte)fanMode },
             cancellationToken);
+    }
 
     internal async Task<bool> TryRestoreThermalStateAsync(
         ResolvedRazerDevice device,
@@ -571,11 +581,11 @@ internal sealed partial class BladeFanTelemetryReader
         try
         {
             await WriteThermalZoneAsync(
-                device, 0x01, state.PerformanceModeByte, state.FanMode, CancellationToken.None);
+                device, 0x01, state.PerformanceModeByte, state.FanCommand, CancellationToken.None);
             await WriteThermalZoneAsync(
-                device, 0x02, state.PerformanceModeByte, state.FanMode, CancellationToken.None);
+                device, 0x02, state.PerformanceModeByte, state.FanCommand, CancellationToken.None);
             var restored = await ReadThermalStateAsync(device, CancellationToken.None);
-            return restored == state;
+            return state.MatchesRestore(restored);
         }
         catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
         {
@@ -598,37 +608,4 @@ internal sealed partial class BladeFanTelemetryReader
         0x07 => BladePerformanceMode.Hyperboost,
         _ => throw new InvalidOperationException($"Blade returned an unknown performance mode: 0x{value:X2}."),
     };
-
-    internal static BladeFanMode ParseFanMode(byte value) => value switch
-    {
-        0x00 => BladeFanMode.Automatic,
-        0x01 => BladeFanMode.Manual,
-        _ => throw new InvalidOperationException($"Blade returned an unknown fan mode: 0x{value:X2}."),
-    };
-}
-
-/// <summary>
-/// The thermal report's two facts. The raw performance byte is kept because the
-/// named mode can be a widened reading of it: a model whose bundle publishes
-/// neither Gaming nor Performance still reports 0x01, and writing that name back
-/// would change the machine's mode.
-/// </summary>
-internal sealed record BladeThermalState(
-    BladePerformanceMode PerformanceMode,
-    BladeFanMode FanMode,
-    byte RawPerformanceMode)
-{
-    internal byte PerformanceModeByte => RawPerformanceMode;
-}
-
-internal sealed record BladeFanTransactionState(
-    BladeThermalState Thermal,
-    int CpuTargetRpm,
-    int GpuTargetRpm)
-{
-    internal BladeFanControlSnapshot ToPublic() => new(
-        Thermal.PerformanceMode,
-        Thermal.FanMode,
-        CpuTargetRpm,
-        GpuTargetRpm);
 }

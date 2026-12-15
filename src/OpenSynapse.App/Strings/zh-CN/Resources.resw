@@ -885,6 +885,7 @@
     <comment>查询失败</comment>
   </data>
   <data name="DiagnosticPerformanceFan" xml:space="preserve"><value>性能与风扇状态</value></data>
+  <data name="BladeFanFirmwareStatus" xml:space="preserve"><value>固件状态码 0x{0:X2}</value></data>
   <data name="DiagnosticAdapterPower" xml:space="preserve"><value>电源适配器</value></data>
   <data name="DiagnosticPowerModeControl" xml:space="preserve"><value>性能模式控制</value></data>
 <data name="DiagnosticKeyboardEffect" xml:space="preserve"><value>键盘灯效</value></data>

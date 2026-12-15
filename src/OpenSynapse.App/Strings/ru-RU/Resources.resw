@@ -673,6 +673,7 @@
   <data name="DiagnosticPerformanceFan" xml:space="preserve">
     <value>Производительность и состояние вентилятора</value>
   </data>
+  <data name="BladeFanFirmwareStatus" xml:space="preserve"><value>Код состояния прошивки 0x{0:X2}</value></data>
   <data name="DiagnosticAdapterPower" xml:space="preserve">
     <value>Адаптер питания</value>
   </data>

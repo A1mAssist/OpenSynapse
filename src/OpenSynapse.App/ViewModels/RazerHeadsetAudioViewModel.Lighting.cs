@@ -11,11 +11,117 @@ namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class RazerHeadsetAudioViewModel
 {
+    private readonly record struct NariEffect(RazerChromaEffect Mode, Color Primary, Color Secondary);
+    private NariEffect? _confirmedNariEffect;
+    private byte? _confirmedNariBrightness;
+
+    private void ShowNariEffect(NariEffect effect)
+    {
+        SelectedLightingEffectIndex = Array.IndexOf(LightingEffects, effect.Mode);
+        PrimaryColor = effect.Primary;
+        SecondaryColor = effect.Secondary;
+        _confirmedNariEffect = effect;
+    }
+
+    private Task WriteNariEffectAsync(NariEffect effect, CancellationToken token) =>
+        WriteChromaEffectHardwareAsync(effect.Mode, effect.Primary, effect.Secondary, 0, token);
+
+    // The two Apply buttons commit independently. Keep the last confirmed hardware
+    // state separate from both the draft on the page and the saved profile fields.
+    private async Task ApplyNariLightingAsync(bool brightnessOnly, CancellationToken cancellationToken)
+    {
+        if (!BeginOperation()) return;
+        var previousBrightness = _confirmedNariBrightness;
+        var previousEffect = _confirmedNariEffect;
+        var brightness = (byte)Math.Round(Brightness);
+        var effect = new NariEffect(LightingEffects[SelectedLightingEffectIndex], PrimaryColor, SecondaryColor);
+        int? savedBrightness = null;
+        string? savedEffect = null;
+        Dictionary<string, string>? savedParameters = null;
+
+        void RestorePage()
+        {
+            if (brightnessOnly)
+            {
+                if (previousBrightness.HasValue) Brightness = previousBrightness.Value;
+            }
+            else if (previousEffect.HasValue) ShowNariEffect(previousEffect.Value);
+        }
+
+        async Task RestoreHardwareAsync(CancellationToken token)
+        {
+            if (brightnessOnly)
+            {
+                if (previousBrightness.HasValue)
+                    await WriteChromaBrightnessHardwareAsync(previousBrightness.Value, token);
+            }
+            else if (previousEffect.HasValue) await WriteNariEffectAsync(previousEffect.Value, token);
+            else await StopSoftwareEffectCoreAsync();
+        }
+
+        try
+        {
+            if (brightnessOnly) await WriteChromaBrightnessHardwareAsync(brightness, cancellationToken);
+            else await WriteNariEffectAsync(effect, cancellationToken);
+
+            if (!await SaveHeadsetSettingAsync(settings =>
+                {
+                    if (brightnessOnly)
+                    {
+                        savedBrightness = settings.ChromaBrightness;
+                        settings.ChromaBrightness = brightness;
+                        return;
+                    }
+                    savedEffect = settings.ChromaEffect;
+                    savedParameters = settings.ChromaParameters;
+                    settings.ChromaEffect = effect.Mode.ToString();
+                    settings.ChromaParameters = new()
+                    {
+                        ["primary"] = $"{effect.Primary.R:X2}{effect.Primary.G:X2}{effect.Primary.B:X2}",
+                        ["secondary"] = $"{effect.Secondary.R:X2}{effect.Secondary.G:X2}{effect.Secondary.B:X2}",
+                    };
+                }, settings =>
+                {
+                    if (brightnessOnly) settings.ChromaBrightness = savedBrightness;
+                    else (settings.ChromaEffect, settings.ChromaParameters) = (savedEffect, savedParameters);
+                }, RestorePage, RestoreHardwareAsync, cancellationToken)) return;
+
+            if (brightnessOnly) _confirmedNariBrightness = brightness;
+            else _confirmedNariEffect = effect;
+            OperationStatusText = AppStrings.Text("BlackSharkSaved");
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            RestorePage();
+        }
+        catch (Exception exception) when (IsExpectedException(exception))
+        {
+            _diagnostic?.Invoke($"avnera lighting write failed: {exception.Message}");
+            RestorePage();
+            ErrorText = AppStrings.Text("RazerHeadsetTransportUnavailable");
+            if (!brightnessOnly && previousEffect is { } old &&
+                (UsesFrameOutput(old.Mode) || UsesFrameOutput(effect.Mode)))
+            {
+                try { await RestoreHardwareAsync(cancellationToken); }
+                catch (Exception restore) when (IsExpectedException(restore))
+                {
+                    _diagnostic?.Invoke($"avnera lighting restore failed: {restore.Message}");
+                }
+            }
+        }
+        finally { IsBusy = false; }
+    }
+
     [ProfileSetting("headset.lighting.brightness", DeviceCategory.Headset, powerScoped: true)]
     public async Task ApplyMatrixBrightnessAsync(CancellationToken cancellationToken = default)
     {
         if (LightingHardwareControlPolicy.IsDisabled)
         {
+            return;
+        }
+        if (IsNariUltimate)
+        {
+            await ApplyNariLightingAsync(brightnessOnly: true, cancellationToken);
             return;
         }
         if (IsAvnera65)
@@ -62,6 +168,11 @@ public sealed partial class RazerHeadsetAudioViewModel
     {
         if (LightingHardwareControlPolicy.IsDisabled)
         {
+            return;
+        }
+        if (IsNariUltimate)
+        {
+            await ApplyNariLightingAsync(brightnessOnly: false, cancellationToken);
             return;
         }
         if (IsAvnera65)
@@ -273,8 +384,25 @@ public sealed partial class RazerHeadsetAudioViewModel
         {
             return false;
         }
-        // Mako X keeps the 0x0F Chroma channel on the audio HID collection, not
-        // the RazerHid catalogue, so the RazerHid shutdown sweep never sees it.
+        if (IsNariUltimate)
+        {
+            // Only suspend our frame stream. A static colour read from the
+            // headset may have no saved profile to restore when the display wakes.
+            if (_softwarePump is null) return false;
+            await StopSoftwareEffectCoreAsync();
+            try
+            {
+                await using var service = OpenAvneraService();
+                await service.SetChromaEffectAsync(RazerChromaEffect.Off, 0, 0, 0, cancellationToken);
+            }
+            catch (Exception exception) when (IsExpectedException(exception))
+            {
+                // The stream is already suspended and must still be resumed.
+                _diagnostic?.Invoke($"avnera lighting suspend: {exception.Message}");
+            }
+            return true;
+        }
+        // Mako X keeps the 0x0F Chroma channel on the audio HID collection.
         if (!IsJolie)
         {
             return false;
@@ -288,13 +416,13 @@ public sealed partial class RazerHeadsetAudioViewModel
     }
 
     /// <summary>
-    /// Hands the Mako X strip to Lighting Studio: stop the device-page frame pump
+    /// Hands the headset to Lighting Studio: stop the device-page frame pump
     /// before Studio enters CustomFrame, otherwise both pumps overwrite each other.
     /// </summary>
     internal Task StopSoftwareEffectForExternalAsync() =>
-        IsJolie ? StopSoftwareEffectCoreAsync(fadeOut: true) : Task.CompletedTask;
+        IsJolie || IsNariUltimate ? StopSoftwareEffectCoreAsync(fadeOut: IsJolie) : Task.CompletedTask;
 
-    private async Task ApplyPersistedJolietLightingAsync(
+    private async Task ApplyPersistedMatrixLightingAsync(
         HeadsetProfileSettings profile,
         CancellationToken cancellationToken)
     {
@@ -317,18 +445,27 @@ public sealed partial class RazerHeadsetAudioViewModel
             }
             try
             {
-                // Software effects need their saved colors selected first; the pump
-                // starts after this block. Firmware effects can be written now.
-                if (!IsSoftwareRenderedEffect(effect))
+                // On a wireless reconnect the old pump can still be alive while
+                // the headset has forgotten CustomFrame. Re-arm it explicitly.
+                if (IsNariUltimate)
                 {
-                    await StopSoftwareEffectCoreAsync();
-                    await WriteChromaEffectHardwareAsync(
-                        effect, primary, secondary, SelectedWaveDirectionIndex, cancellationToken);
+                    var requested = new NariEffect(effect, primary, secondary);
+                    await WriteNariEffectAsync(requested, cancellationToken);
+                    ShowNariEffect(requested);
                 }
-                SelectedLightingEffectIndex = Array.IndexOf(LightingEffects, effect);
-                PrimaryColor = primary;
-                SecondaryColor = secondary;
-                restoreSoftwareEffect = IsSoftwareRenderedEffect(effect);
+                else
+                {
+                    if (!IsSoftwareRenderedEffect(effect))
+                    {
+                        await StopSoftwareEffectCoreAsync();
+                        await WriteChromaEffectHardwareAsync(
+                            effect, primary, secondary, SelectedWaveDirectionIndex, cancellationToken);
+                    }
+                    SelectedLightingEffectIndex = Array.IndexOf(LightingEffects, effect);
+                    PrimaryColor = primary;
+                    SecondaryColor = secondary;
+                    restoreSoftwareEffect = IsSoftwareRenderedEffect(effect);
+                }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -337,7 +474,12 @@ public sealed partial class RazerHeadsetAudioViewModel
             catch (Exception exception) when (IsExpectedException(exception))
             {
                 _diagnostic?.Invoke($"profile headset.lighting.effect: {exception.Message}");
+                if (IsNariUltimate) ErrorText = AppStrings.Text("RazerHeadsetTransportUnavailable");
             }
+        }
+        else if (IsNariUltimate && _softwarePump is not null)
+        {
+            await StopSoftwareEffectCoreAsync();
         }
 
         if (profile.ChromaBrightness is int brightness)
@@ -347,6 +489,7 @@ public sealed partial class RazerHeadsetAudioViewModel
             {
                 await WriteChromaBrightnessHardwareAsync(applied, cancellationToken);
                 Brightness = applied;
+                if (IsNariUltimate) _confirmedNariBrightness = applied;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -355,6 +498,7 @@ public sealed partial class RazerHeadsetAudioViewModel
             catch (Exception exception) when (IsExpectedException(exception))
             {
                 _diagnostic?.Invoke($"profile headset.lighting.brightness: {exception.Message}");
+                if (IsNariUltimate) ErrorText = AppStrings.Text("RazerHeadsetTransportUnavailable");
             }
         }
 

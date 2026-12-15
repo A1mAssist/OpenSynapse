@@ -187,6 +187,12 @@ public static partial class BladeModelCapabilities
     public static bool UsesBlade2026ThermalSelector(ushort productId) =>
         productId is Blade16_2026ProductId or Blade18_2026ProductId;
 
+    // 02E0 reports 06 in 0D:82. 02E1 shares its thermal selector and 02C6
+    // shares its mode table and fan ranges. A preset may leave 06 in place
+    // after an automatic command. The reported status itself is never writable.
+    public static bool CanControlWithUnmappedFanStatus(ushort productId, byte status) =>
+        status == 0x06 && productId is Blade16_2026ProductId or Blade18_2026ProductId or 0x02C6;
+
     /// <summary>True for the 2026 Blade 16/18 generation.</summary>
     public static bool IsBlade2026(ushort productId) =>
         productId is Blade16_2026ProductId or Blade18_2026ProductId;

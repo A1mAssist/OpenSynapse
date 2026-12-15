@@ -57,6 +57,7 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
     private string _activeBladeMappingPreset = BladeProfileSettings.Product710DefaultMappingPreset;
     private bool _activeSnapTapEnabled;
     private bool _suppressBladePerformanceApply;
+    private bool _hasThermalPerformanceReading;
     private bool _bladeCoolingPadConnected;
     private bool _padlessHyperBoostAccepted;
     private Func<Task<bool>>? _confirmPadlessHyperBoost;
@@ -378,8 +379,7 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
             }
         }
     }
-    public bool CanWritePerformanceMode =>
-        CanSetPerformanceMode && BladeModelCapabilities.AllowsControlWrites(_blade._bladeProductId);
+    public bool CanWritePerformanceMode => CanSetPerformanceMode && CanSetFan;
     public Visibility PerformanceCompatibilityVisibility =>
         CanWritePerformanceMode && IsPerformanceModeAvailable(BladePerformanceMode.Custom) &&
         (IsPerformanceModeAvailable(BladePerformanceMode.Performance) || IsPerformanceModeAvailable(BladePerformanceMode.Gaming))
@@ -388,18 +388,11 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
     public bool CanSetPerformancePowerProfile => CanSetPerformanceMode;
     public bool CanSetLogoPowerProfile => CanSetLogo;
     public string FanText { get => _blade._bladeFanText; private set => SetField(ref _blade._bladeFanText, value); }
-    public bool CanSetFan
-    {
-        get => _blade._canSetBladeFan;
-        private set
-        {
-            if (SetField(ref _blade._canSetBladeFan, value))
-            {
-                OnPropertyChanged(nameof(FanCardVisibility));
-                OnPropertyChanged(nameof(FanControlVisibility));
-            }
-        }
-    }
+    public bool CanSetFan => _hasThermalPerformanceReading &&
+        BladeModelCapabilities.AllowsControlWrites(_blade._bladeProductId) &&
+        (_blade._bladeTelemetryFanMode.HasValue ||
+         (_blade._bladeTelemetryFanModeRaw is byte status &&
+          BladeModelCapabilities.CanControlWithUnmappedFanStatus(_blade._bladeProductId, status)));
     public string FanModeText { get => _blade._bladeFanModeText; private set => SetField(ref _blade._bladeFanModeText, value); }
     public string FanTargetRpmText { get => _blade._bladeFanTargetRpmText; private set => SetField(ref _blade._bladeFanTargetRpmText, value); }
     public string CurrentFanCpuRpmText { get => _blade._bladeCurrentFanCpuRpmText; private set => SetField(ref _blade._bladeCurrentFanCpuRpmText, value); }
@@ -648,14 +641,14 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
     }
     public string CpuBoostText { get => _blade._bladeCpuBoostText; private set => SetField(ref _blade._bladeCpuBoostText, value); }
     public int CpuBoostIndex { get => _blade._bladeCpuBoostIndex; set => SetField(ref _blade._bladeCpuBoostIndex, value); }
-    public bool CanSetCpuBoost => _blade._hasBladeCpuBoost && IsCustomMode;
+    public bool CanSetCpuBoost => _blade._hasBladeCpuBoost && IsCustomMode && CanSetFan;
     public IReadOnlyList<string> GpuBoostOptions => AppStrings.Texts("Text_CB5F70D1", "Text_28619638", "Text_5C1F32A7");
     public string GpuBoostText { get => _blade._bladeGpuBoostText; private set => SetField(ref _blade._bladeGpuBoostText, value); }
     public int GpuBoostIndex { get => _blade._bladeGpuBoostIndex; set => SetField(ref _blade._bladeGpuBoostIndex, value); }
-    public bool CanSetGpuBoost => _blade._hasBladeGpuBoost && IsCustomMode;
+    public bool CanSetGpuBoost => _blade._hasBladeGpuBoost && IsCustomMode && CanSetFan;
     public string MaxFanText { get => _blade._bladeMaxFanText; private set => SetField(ref _blade._bladeMaxFanText, value); }
     public bool MaxFanEnabled { get => _blade._bladeMaxFanEnabled; set => SetField(ref _blade._bladeMaxFanEnabled, value); }
-    public bool CanSetMaxFan => _blade._hasBladeMaxFan && _blade.SupportsMaxFan && IsCustomMode;
+    public bool CanSetMaxFan => _blade._hasBladeMaxFan && _blade.SupportsMaxFan && IsCustomMode && CanSetFan;
 
     /// <summary>
     /// Raises the view-model properties whose visibility or option list depends on the
@@ -697,7 +690,8 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
     public Visibility PerformanceModeCardVisibility => CanSetPerformanceMode
         ? Visibility.Visible
         : Visibility.Collapsed;
-    public Visibility FanCardVisibility => CanSetFan
+    public Visibility FanCardVisibility => _blade._bladeTelemetryFanMode.HasValue ||
+        _blade._bladeTelemetryFanModeRaw.HasValue || CurrentFanCpuRpm.HasValue || CurrentFanGpuRpm.HasValue
         ? Visibility.Visible
         : Visibility.Collapsed;
 
@@ -718,7 +712,7 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
     public Visibility CpuBoostVisibility => _blade._hasBladeCpuBoost
         ? Visibility.Visible
         : Visibility.Collapsed;
-    public Visibility GpuBoostVisibility => CanSetGpuBoost
+    public Visibility GpuBoostVisibility => _blade._hasBladeGpuBoost && IsCustomMode
         ? Visibility.Visible
         : Visibility.Collapsed;
     public Visibility CustomPerformanceVisibility =>

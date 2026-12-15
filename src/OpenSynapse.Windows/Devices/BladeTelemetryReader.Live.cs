@@ -14,7 +14,8 @@ internal sealed partial class BladeTelemetryReader
         BladeGameModeTelemetry? GameMode,
         byte? Brightness,
         IReadOnlyList<string> Errors,
-        bool LightingSuspended = false);
+        bool LightingSuspended = false,
+        byte? FanModeRaw = null);
 
     private string? _unsupportedBrightnessDevicePath;
 
@@ -123,7 +124,8 @@ internal sealed partial class BladeTelemetryReader
             gameMode,
             brightness,
             errors,
-            lightingSuspended);
+            lightingSuspended,
+            thermal.Fan?.UnmappedValue);
     }
 
     private static bool IsUnsupportedBrightness(Exception exception) =>
@@ -173,12 +175,12 @@ internal sealed partial class BladeTelemetryReader
             errors.Add(BladeCapabilityErrors.FanZonesPerformanceMismatch);
         }
 
-        BladeFanMode? fanMode = null;
+        BladeFanReading? fanReading = null;
         if (cpu[fan] == gpu[fan])
         {
             try
             {
-                fanMode = ParseBladeFanMode(cpu[fan]);
+                fanReading = BladeFanReading.Parse(cpu[fan]);
             }
             catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
             {
@@ -195,11 +197,14 @@ internal sealed partial class BladeTelemetryReader
             _validation.PerformancePath = blade.Descriptor.Id;
         }
 
-        return new ThermalState(performanceMode, fanMode, performanceMode is not null);
+        return new ThermalState(performanceMode, fanReading, performanceMode is not null);
     }
 
     private readonly record struct ThermalState(
         BladePerformanceMode? PerformanceMode,
-        BladeFanMode? FanMode,
-        bool Succeeded);
+        BladeFanReading? Fan,
+        bool Succeeded)
+    {
+        internal BladeFanMode? FanMode => Fan?.Mode;
+    }
 }

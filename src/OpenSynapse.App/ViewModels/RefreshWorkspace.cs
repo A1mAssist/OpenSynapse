@@ -471,7 +471,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
                 var live = await _deviceTelemetryReader.ReadLiveAsync(
                     PeripheralDescriptors, cancellationToken, readLighting: IsDisplayAvailable);
                 _deviceQueryStatus.TelemetryReadCompleted(live.Errors, fullRead: false,
-                    confirmedFanMode: live.BladeFanMode is not null,
+                    confirmedFanMode: live.BladeFanMode is not null || live.BladeFanModeRaw is not null,
                     confirmedPerformanceMode: live.BladePerformanceMode is not null);
                 readingTelemetry = false;
                 _blade.ApplyLiveTelemetry(live);

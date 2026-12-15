@@ -23,10 +23,10 @@ internal sealed class BladeViewModel
     internal int _confirmedBladePerformanceModeIndex = -1;
     internal bool _canSetBladePerformanceMode;
     internal string _bladeFanText = "--";
-    internal bool _canSetBladeFan;
     internal string _bladeFanModeText = "--";
     internal string _bladeFanTargetRpmText = "--";
     internal BladeFanMode? _bladeTelemetryFanMode;
+    internal byte? _bladeTelemetryFanModeRaw;
     internal int? _bladeTelemetryFanTargetRpm;
     internal string _bladeCurrentFanCpuRpmText = "--";
     internal string _bladeCurrentFanGpuRpmText = "--";

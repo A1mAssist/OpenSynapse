@@ -132,6 +132,7 @@ public sealed partial class RazerDeviceTelemetryReader : IRazerDeviceTelemetryRe
         {
             BladeCpuTachometerUnsupported = _unsupportedFanIds.Contains(BladeThermalProtocol.CpuFanId),
             BladeGpuTachometerUnsupported = _unsupportedFanIds.Contains(BladeThermalProtocol.GpuFanId),
+            BladeFanModeRaw = bladeResult?.BladeFanModeRaw,
             BladeFanModeConflict = errors.Contains(BladeCapabilityErrors.FanZonesFanMismatch),
             BladePerformanceModeConflict = errors.Contains(BladeCapabilityErrors.FanZonesPerformanceMismatch),
         };
@@ -210,7 +211,10 @@ public sealed partial class RazerDeviceTelemetryReader : IRazerDeviceTelemetryRe
             mouseResult?.WirelessLinkDown ?? false,
             errors,
             DateTimeOffset.UtcNow,
-            bladeResult?.LightingSuspended ?? false);
+            bladeResult?.LightingSuspended ?? false)
+        {
+            BladeFanModeRaw = bladeResult?.FanModeRaw,
+        };
     }
 
     private void CollectBladeErrors(

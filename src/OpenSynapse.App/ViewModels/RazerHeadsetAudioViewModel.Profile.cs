@@ -139,10 +139,13 @@ public sealed partial class RazerHeadsetAudioViewModel
         if (IsJolie)
         {
             await ApplyPersistedJolietEqAsync(profile, cancellationToken);
-            await ApplyPersistedJolietLightingAsync(profile, cancellationToken);
+            await ApplyPersistedMatrixLightingAsync(profile, cancellationToken);
             await ApplyPersistedJolietPowerAsync(profile, cancellationToken);
             return;
         }
+
+        if (IsNariUltimate)
+            await ApplyPersistedMatrixLightingAsync(profile, cancellationToken);
 
         if (_connection.ProductId == 0x0548 && profile.SpatialMode is { } spatialMode)
             await AttemptAsync("headset.spatial-mode", token => OpenService().SetSpatialModeAsync((byte)spatialMode, token));
@@ -377,19 +380,18 @@ public sealed partial class RazerHeadsetAudioViewModel
         int directionIndex,
         CancellationToken cancellationToken)
     {
-        if (IsAvnera65)
+        if (UsesFrameOutput(effect))
         {
-            await using var service = OpenAvneraService();
-            await service.SetChromaEffectAsync(
-                effect, primary.R, primary.G, primary.B, cancellationToken);
+            await StartSoftwareEffectCoreAsync(effect, primary, secondary, directionIndex, cancellationToken);
             return;
         }
 
-        if (IsJolie && IsSoftwareRenderedEffect(effect))
+        if (IsAvnera65)
         {
-            // The Joliet firmware has no Starlight/Fire/Audio Meter id; these run
-            // as 25 fps per-LED frames on the same custom-frame channel as Ambient.
-            await StartSoftwareEffectCoreAsync(effect, primary, secondary, directionIndex, cancellationToken);
+            if (IsNariUltimate) await StopSoftwareEffectCoreAsync();
+            await using var service = OpenAvneraService();
+            await service.SetChromaEffectAsync(
+                effect, primary.R, primary.G, primary.B, cancellationToken);
             return;
         }
 

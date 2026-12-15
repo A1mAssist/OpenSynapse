@@ -671,6 +671,7 @@
     <value>クエリに失敗</value>
   </data>
   <data name="DiagnosticPerformanceFan" xml:space="preserve"><value>パフォーマンスとファンの状態</value></data>
+  <data name="BladeFanFirmwareStatus" xml:space="preserve"><value>ファームウェアの状態コード 0x{0:X2}</value></data>
   <data name="DiagnosticAdapterPower" xml:space="preserve"><value>電源アダプター</value></data>
   <data name="DiagnosticPowerModeControl" xml:space="preserve"><value>電源モード制御</value></data>
 <data name="DiagnosticKeyboardEffect" xml:space="preserve"><value>キーボード エフェクト</value></data>

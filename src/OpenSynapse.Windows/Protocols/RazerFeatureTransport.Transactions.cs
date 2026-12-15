@@ -16,6 +16,12 @@ public sealed partial class RazerFeatureTransport
     private static bool IsLinkerCommand(byte commandClass, byte commandId) =>
         commandClass == 0x00 && commandId is 0xBF or 0xC5 or 0xC7 or 0x47;
 
+    // Keep non-lighting commands on their existing device-specific transaction rules.
+    private static bool UsesRzDevice25KeyboardCounter(ushort productId, byte commandClass) =>
+        commandClass == 0x0F
+            ? RazerHidLightingProtocol.UsesRzDevice25Matrix(productId)
+            : StudioKeyboardCatalog.TryGet(productId, out _);
+
     internal static byte PrepareTransactionId(
         string devicePath, byte requested, byte commandClass, byte commandId, ref int sequence,
         ushort? logicalProductId = null, bool freshDockHandle = false)
@@ -46,8 +52,8 @@ public sealed partial class RazerFeatureTransport
         var isHost = parsed && vendorId == 0x1532 &&
             RazerDualDongleCatalog.CanHost(pathProductId);
         var transactionProductId = RazerProductAliases.Canonical(logicalProductId ?? pathProductId);
-        var manifestKeyboard = parsed && vendorId == 0x1532 &&
-            StudioKeyboardCatalog.TryGet(transactionProductId, out _);
+        var rollingKeyboard = parsed && vendorId == 0x1532 &&
+            UsesRzDevice25KeyboardCounter(transactionProductId, commandClass);
 
         if (isHost && logicalProductId is { } linkedChildId &&
             RazerProductAliases.Canonical(linkedChildId) != RazerProductAliases.Canonical(pathProductId))
@@ -56,7 +62,7 @@ public sealed partial class RazerFeatureTransport
             var category = RazerDualDongleCatalog.CategoryOf(linkedChildId);
             if (category == DeviceCategory.Unknown)
             {
-                category = manifestKeyboard ? DeviceCategory.Keyboard
+                category = rollingKeyboard ? DeviceCategory.Keyboard
                     : RazerHidDeviceCatalog.BuiltIn.Find(0x1532, linkedChildId)?.Category ?? DeviceCategory.Unknown;
             }
 
@@ -79,8 +85,8 @@ public sealed partial class RazerFeatureTransport
             // DualLinkKeyboard rotates every command from the same high-bank sequence,
             // including the firmware handshake whose catalog transaction is the 0xFF wildcard.
             if (commandClass == 0x00 && commandId is 0x41 or 0x46)
-                return manifestKeyboard || productId == 0x02DA ? NextDockTransactionId(ref sequence) : NextTransactionId(ref sequence);
-            return (byte)(0x80 | (manifestKeyboard || productId == 0x02DA ? NextDockTransactionId(ref sequence) : NextTransactionId(ref sequence)));
+                return rollingKeyboard || productId == 0x02DA ? NextDockTransactionId(ref sequence) : NextTransactionId(ref sequence);
+            return (byte)(0x80 | (rollingKeyboard || productId == 0x02DA ? NextDockTransactionId(ref sequence) : NextTransactionId(ref sequence)));
         }
         if (isHost && RazerDualDongleCatalog.CategoryOf(pathProductId) == DeviceCategory.Keyboard &&
             IsLinkerCommand(commandClass, commandId))
@@ -106,7 +112,7 @@ public sealed partial class RazerFeatureTransport
         if (parsed && vendorId == 0x1532 && transactionProductId == 0x026D)
             return NextDockTransactionId(ref sequence);
         // rzDevice25 wraps before 31; 0x1F is not part of its rolling sequence.
-        if (manifestKeyboard)
+        if (rollingKeyboard)
             return NextDockTransactionId(ref sequence);
         // These products' actual middleware classes rotate every request, including
         // DPI builders whose catalog transaction is the OpenRazer FF wildcard.

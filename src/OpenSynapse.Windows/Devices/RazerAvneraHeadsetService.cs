@@ -8,7 +8,7 @@ namespace OpenSynapse.Windows.Devices;
 /// the bundle's AudioAvneraDevice class: identity, link, battery, sidetone, silence
 /// detection, haptics and the single-zone Chroma commands.
 /// </summary>
-public sealed class RazerAvneraHeadsetService : IAsyncDisposable
+public sealed class RazerAvneraHeadsetService : IHeadsetFrameOutput
 {
     private readonly IRazerAvnera65Transport _transport;
     private readonly Action<string>? _diagnostic;
@@ -20,7 +20,7 @@ public sealed class RazerAvneraHeadsetService : IAsyncDisposable
         Action<string>? diagnostic = null,
         int readLength = RazerAvnera65Protocol.ReadLength,
         ushort productId = 0)
-        : this(new RazerAvnera65Transport(devicePath, readLength), diagnostic, readLength, productId)
+        : this(new RazerAvnera65Transport(devicePath, readLength, productId), diagnostic, readLength, productId)
     {
     }
 
@@ -104,20 +104,19 @@ public sealed class RazerAvneraHeadsetService : IAsyncDisposable
         {
             _diagnostic?.Invoke($"avnera haptics read failed: {errors[^1]}");
         }
-        var chroma = await ProbeAsync(
-            "chroma effect",
-            RazerAvnera65Protocol.CreateChromaEffectRequest(),
-            RazerAvnera65Protocol.ChromaEffectHeader,
-            RazerAvnera65Protocol.ReadChromaEffect,
-            errors,
-            cancellationToken).ConfigureAwait(false);
-        var chromaBrightness = await ProbeAsync(
-            "chroma brightness",
-            RazerAvnera65Protocol.CreateChromaBrightnessRequest(),
-            RazerAvnera65Protocol.ChromaBrightnessHeader,
-            RazerAvnera65Protocol.ReadChromaBrightness,
-            errors,
-            cancellationToken).ConfigureAwait(false);
+        (bool Ok, (RazerChromaEffect Effect, byte Red, byte Green, byte Blue) Value) chroma = default;
+        (bool Ok, byte Value) chromaBrightness = default;
+        if (!OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled)
+        {
+            chroma = await ProbeAsync(
+                "chroma effect", RazerAvnera65Protocol.CreateChromaEffectRequest(),
+                RazerAvnera65Protocol.ChromaEffectHeader, RazerAvnera65Protocol.ReadChromaEffect,
+                errors, cancellationToken).ConfigureAwait(false);
+            chromaBrightness = await ProbeAsync(
+                "chroma brightness", RazerAvnera65Protocol.CreateChromaBrightnessRequest(),
+                RazerAvnera65Protocol.ChromaBrightnessHeader, RazerAvnera65Protocol.ReadChromaBrightness,
+                errors, cancellationToken).ConfigureAwait(false);
+        }
         var dockFirmware = await ProbeManyAsync(
             "dock firmware",
             [RazerAvnera65Protocol.CreateDockFirmwareRequest()],
@@ -252,26 +251,84 @@ public sealed class RazerAvneraHeadsetService : IAsyncDisposable
         return RazerAvnera65Protocol.ReadHaptics(value);
     }
 
-    public Task SetChromaEffectAsync(
+    public async Task SetChromaEffectAsync(
         RazerChromaEffect effect,
         byte red,
         byte green,
         byte blue,
-        CancellationToken cancellationToken = default) =>
-        OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled
-            ? Task.CompletedTask
-            : _transport.SendAsync(
-                RazerAvnera65Protocol.CreateSetChromaEffectRequest(effect, red, green, blue),
-                cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        if (OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled) return;
+        if (_productId == 0x051A && effect is not
+            (RazerChromaEffect.Off or RazerChromaEffect.Static or RazerChromaEffect.CustomFrame))
+            throw new ArgumentOutOfRangeException(nameof(effect), effect, "Nari requires an RGB frame stream for this effect.");
 
-    public Task SetChromaBrightnessAsync(
+        var report = RazerAvnera65Protocol.CreateSetChromaEffectRequest(effect, red, green, blue);
+        if (_productId != 0x051A)
+        {
+            await _transport.SendAsync(report, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        await WriteLightingVerifiedAsync(report, RazerAvnera65Protocol.CreateChromaEffectRequest(),
+            RazerAvnera65Protocol.ChromaEffectHeader, $"effect={effect}", response =>
+            {
+                var actual = RazerAvnera65Protocol.ReadChromaEffect(response);
+                return actual.Effect == effect && (effect != RazerChromaEffect.Static ||
+                    (actual.Red, actual.Green, actual.Blue) == (red, green, blue));
+            }, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task SetChromaBrightnessAsync(
         byte percent,
-        CancellationToken cancellationToken = default) =>
-        OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled
-            ? Task.CompletedTask
-            : _transport.SendAsync(
-                RazerAvnera65Protocol.CreateSetChromaBrightnessRequest(percent),
-                cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        if (OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled) return;
+        var report = RazerAvnera65Protocol.CreateSetChromaBrightnessRequest(percent);
+        if (_productId != 0x051A)
+        {
+            await _transport.SendAsync(report, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+        if (percent > 100) throw new ArgumentOutOfRangeException(nameof(percent));
+        await WriteLightingVerifiedAsync(report, RazerAvnera65Protocol.CreateChromaBrightnessRequest(),
+            RazerAvnera65Protocol.ChromaBrightnessHeader, $"brightness={percent}",
+            response => RazerAvnera65Protocol.ReadChromaBrightness(response) == percent,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    // A receiver can accept a SET while the headset is asleep. Verify mode or
+    // brightness on the headset, never poll for an ACK on each animation frame.
+    private async Task WriteLightingVerifiedAsync(
+        byte[] report, byte[] query, byte[] header, string setting,
+        Func<byte[], bool> matches, CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; attempt <= 2; attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled)
+                throw new InvalidOperationException("Lighting control is disabled.");
+            await _transport.SendAsync(report, cancellationToken).ConfigureAwait(false);
+            await Task.Delay(100, cancellationToken).ConfigureAwait(false);
+            var response = await _transport.QueryAsync(query, header, cancellationToken).ConfigureAwait(false);
+            var verified = response is not null && matches(response);
+            _diagnostic?.Invoke($"avnera lighting pid={_productId:X4} {setting} attempt={attempt} " +
+                $"readback={(response is null ? "none" : Convert.ToHexString(response.AsSpan(9, header[4] - 2)))} verified={verified}");
+            if (verified) return;
+        }
+        throw new IOException($"Nari lighting {setting} could not be verified.");
+    }
+
+    int IHeadsetFrameOutput.FrameLedCount => 1;
+
+    Task IHeadsetFrameOutput.SetCustomFrameEffectAsync(CancellationToken cancellationToken) =>
+        SetChromaEffectAsync(RazerChromaEffect.CustomFrame, 0, 0, 0, cancellationToken);
+
+    Task IHeadsetFrameOutput.SetFrameAsync(IReadOnlyList<byte> colors, CancellationToken cancellationToken)
+    {
+        if (colors.Count != 3) throw new ArgumentException("Nari has one RGB zone.", nameof(colors));
+        return SetChromaFrameAsync(colors[0], colors[1], colors[2], cancellationToken);
+    }
 
     public Task SetChromaFrameAsync(
         byte red,

@@ -215,7 +215,8 @@ public sealed class DeviceRowViewModel : INotifyPropertyChanged, IDeviceBatteryR
                     : null,
                 CapabilityIds.LogoModeGet,
                 lightingSuspended);
-            Add("DiagnosticPerformanceFan", telemetry.BladeFanMode,
+            Add("DiagnosticPerformanceFan", telemetry.BladeFanMode ?? (object?)telemetry.BladeFanModeRaw,
+                telemetry.BladeFanModeRaw is byte rawFan ? AppStrings.FormatText("BladeFanFirmwareStatus", rawFan) : null,
                 capability: CapabilityIds.ThermalStateGet,
                 conflictResourceKey: telemetry.BladeFanModeConflict ? "BladeFanZonesFanMismatch" : null);
             Add("BladeFanTargetRpmLabel", telemetry.BladeFanTargetRpm,

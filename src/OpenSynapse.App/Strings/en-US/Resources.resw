@@ -671,6 +671,7 @@
     <value>Query failed</value>
   </data>
   <data name="DiagnosticPerformanceFan" xml:space="preserve"><value>Performance and fan state</value></data>
+  <data name="BladeFanFirmwareStatus" xml:space="preserve"><value>Firmware status code 0x{0:X2}</value></data>
   <data name="DiagnosticAdapterPower" xml:space="preserve"><value>Power adapter</value></data>
   <data name="DiagnosticPowerModeControl" xml:space="preserve"><value>Power mode control</value></data>
 <data name="DiagnosticKeyboardEffect" xml:space="preserve"><value>Keyboard effect</value></data>

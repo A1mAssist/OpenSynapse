@@ -2,6 +2,13 @@ using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
 
+internal interface IHeadsetFrameOutput : IAsyncDisposable
+{
+    int FrameLedCount { get; }
+    Task SetCustomFrameEffectAsync(CancellationToken cancellationToken);
+    Task SetFrameAsync(IReadOnlyList<byte> colors, CancellationToken cancellationToken);
+}
+
 /// <summary>
 /// Mako X lighting over the rzDeviceJolie class 0x0F commands on the same 64-byte
 /// feature report as its audio page. Ten LEDs are exposed as one region. The
@@ -10,9 +17,10 @@ namespace OpenSynapse.Windows.Devices;
 /// the strip) for every other id, so Starlight/Fire/Audio Meter are streamed as
 /// frames by the app instead of being sent as firmware effects.
 /// </summary>
-internal sealed class RazerMakoXChromaService : IRazerHeadsetLightingService, IAsyncDisposable
+internal sealed class RazerMakoXChromaService : IRazerHeadsetLightingService, IHeadsetFrameOutput
 {
     internal const int LedCount = 10;
+    public int FrameLedCount => LedCount;
     private static bool LightingHardwareControlDisabled =>
         OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled;
 
@@ -142,10 +150,10 @@ internal sealed class RazerMakoXChromaService : IRazerHeadsetLightingService, IA
         return SendAsync(Create(0x02, payload), "set effect", cancellationToken);
     }
 
-    internal Task SetCustomFrameEffectAsync(CancellationToken cancellationToken = default) =>
+    public Task SetCustomFrameEffectAsync(CancellationToken cancellationToken = default) =>
         SetEffectAsync(RazerChromaEffect.CustomFrame, [], cancellationToken);
 
-    internal Task SetFrameAsync(IReadOnlyList<byte> colors, CancellationToken cancellationToken = default)
+    public Task SetFrameAsync(IReadOnlyList<byte> colors, CancellationToken cancellationToken = default)
     {
         if (LightingHardwareControlDisabled)
         {

@@ -35,7 +35,7 @@ internal sealed partial class BladePowerTelemetryReader
             () => SetBladePerformanceModeCoreAsync(devices, mode, cancellationToken, coolingPadConnected), cancellationToken);
 
     /// <summary>
-    /// Shortcut path: the same two zone writes Razer sends, no readback verify.
+    /// Shortcut path: send both zones and verify when the original fan status has no writable equivalent.
     /// HyperBoost and compatibility transitions keep the full path for recovery.
     /// </summary>
     public ValueTask<BladePerformanceMode> SetBladePerformanceModeFastAsync(
@@ -76,12 +76,19 @@ internal sealed partial class BladePowerTelemetryReader
         // hand them back to firmware when it leaves Custom.
         var fanMode = blade.FixedFanRequiresCustomMode && mode != BladePerformanceMode.Custom
             ? BladeFanMode.Automatic
-            : original.FanMode;
+            : original.FanCommand;
 
         try
         {
             await _fan.WriteThermalZoneAsync(blade, BladeFanProtocol.ZoneCpu, mode, fanMode, cancellationToken);
             await _fan.WriteThermalZoneAsync(blade, BladeFanProtocol.ZoneGpu, mode, fanMode, cancellationToken);
+            if (original.Fan.Mode is null)
+            {
+                var actual = await _fan.ReadThermalStateAsync(blade, cancellationToken);
+                if (actual.PerformanceModeByte != (byte)mode || !original.Fan.MatchesPerformanceWrite(actual.Fan, fanMode))
+                    throw new InvalidOperationException(
+                        $"Performance mode readback mismatch: wrote {mode} / {fanMode}, read {actual.PerformanceMode} / {actual.Fan}.");
+            }
             return mode;
         }
         catch (Exception exception) when (
@@ -89,7 +96,7 @@ internal sealed partial class BladePowerTelemetryReader
         {
             // Even a cancelled shortcut may already have changed the first zone.
             var restored = await _fan.TryRestoreThermalStateAsync(blade, original);
-            throw PerformanceUpdateFailure(exception, restored, cancellationToken);
+            throw PerformanceUpdateFailure(exception, restored, original, cancellationToken);
         }
     }
 
@@ -132,13 +139,13 @@ internal sealed partial class BladePowerTelemetryReader
         {
             if (originalPowerMask is not null)
                 await BladePowerTelemetryShared.SetPerformanceMaxFanAsync(_client, blade, enabled: false,
-                    mode == BladePerformanceMode.Custom && original.FanMode == BladeFanMode.Automatic, cancellationToken);
+                    mode == BladePerformanceMode.Custom && original.Fan.Mode == BladeFanMode.Automatic, cancellationToken);
             // The 028C EC keeps a stale manual flag when a preset leaves Custom mode, so
             // the fans must go back to firmware automatic instead of carrying it over.
             var fanMode = blade.FixedFanRequiresCustomMode &&
                 mode != BladePerformanceMode.Custom
                     ? BladeFanMode.Automatic
-                    : original.FanMode;
+                    : original.FanCommand;
             if (transitionViaCustom)
             {
                 // Some ECs retain the quiet preset's power limits until Custom is entered.
@@ -179,13 +186,13 @@ internal sealed partial class BladePowerTelemetryReader
             var actualBoost = expectedBoost is null
                 ? null
                 : await ReadBoostStateAsync(blade, cancellationToken);
-            if (actual.PerformanceModeByte != (byte)mode || actual.FanMode != fanMode ||
+            if (actual.PerformanceModeByte != (byte)mode || !original.Fan.MatchesPerformanceWrite(actual.Fan, fanMode) ||
                 (expectedBoost is { } expected && actualBoost != expected))
             {
                 throw new InvalidOperationException(
                     $"Performance mode readback mismatch: wrote {mode} / {fanMode}" +
                     (expectedBoost is { } target ? $" / CPU {target.Cpu} / GPU {target.Gpu}" : string.Empty) +
-                    $", read {actual.PerformanceMode} / {actual.FanMode}" +
+                    $", read {actual.PerformanceMode} / {actual.Fan}" +
                     (actualBoost is { } read ? $" / CPU {read.Cpu} / GPU {read.Gpu}" : string.Empty) + ".");
             }
 
@@ -201,15 +208,16 @@ internal sealed partial class BladePowerTelemetryReader
             }
             if (originalPowerMask is byte mask)
                 restored &= await BladePowerTelemetryShared.TryRestoreMaxFanBitAsync(_client, blade, mask);
-            throw PerformanceUpdateFailure(exception, restored, cancellationToken);
+            throw PerformanceUpdateFailure(exception, restored, original, cancellationToken);
         }
     }
 
-    private static Exception PerformanceUpdateFailure(Exception exception, bool restored, CancellationToken cancellationToken)
+    private static Exception PerformanceUpdateFailure(Exception exception, bool restored,
+        BladeThermalState original, CancellationToken cancellationToken)
     {
         var message = $"Performance mode update failed: {exception.Message} " +
             (restored
-                ? "The original state was restored."
+                ? original.RestorationMessage
                 : "Original state restoration failed; check the fan zones and power levels immediately.");
         return exception is OperationCanceledException
             ? new OperationCanceledException(message, exception, cancellationToken)
@@ -654,7 +662,7 @@ internal sealed partial class BladePowerTelemetryReader
         {
             throw new InvalidOperationException("Max Fan can only be enabled in Custom performance mode.");
         }
-        if (mode == BladeMaxFanMode.Enabled && thermal.FanMode != BladeFanMode.Automatic)
+        if (mode == BladeMaxFanMode.Enabled && thermal.Fan.Mode != BladeFanMode.Automatic)
         {
             throw new InvalidOperationException(
                 "Select Automatic fans before enabling Max Fan; a fixed fan target conflicts with it.");

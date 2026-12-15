@@ -21,7 +21,7 @@ public sealed partial class RazerHeadsetAudioViewModel
 
     private readonly DispatcherQueue? _dispatcher = DispatcherQueue.GetForCurrentThread();
     private StudioInputSampler? _softwareSampler;
-    private RazerMakoXChromaService? _softwareService;
+    private IHeadsetFrameOutput? _softwareService;
     private CancellationTokenSource? _softwareCancellation;
     private Task? _softwarePump;
     private byte[]? _softwareLastFrame;
@@ -35,6 +35,10 @@ public sealed partial class RazerHeadsetAudioViewModel
 
     /// <summary>A transient HID failure must not leave a frame effect frozen.</summary>
     private const int SoftwareEffectMaxWriteFailures = 10;
+
+    private bool UsesFrameOutput(RazerChromaEffect effect) =>
+        IsJolie && IsSoftwareRenderedEffect(effect) ||
+        IsNariUltimate && effect is RazerChromaEffect.Breathing or RazerChromaEffect.Spectrum;
 
     /// <summary>
     /// Effects Synapse 4 renders in its lighting engine and streams as per-LED
@@ -204,14 +208,14 @@ public sealed partial class RazerHeadsetAudioViewModel
         return parameters;
     }
 
-    /// <summary>Renders one frame for the Mako X 1 x 10 strip.</summary>
+    /// <summary>Renders one row, either a single RGB zone or the Mako X strip.</summary>
     internal static byte[] RenderSoftwareEffectFrame(
         StudioEffectParams parameters,
         StudioEffectInput input,
-        double seconds)
+        double seconds,
+        int ledCount = RazerMakoXChromaService.LedCount)
     {
-        var colors = StudioEffectRenderer.Render(
-            parameters, 1, RazerMakoXChromaService.LedCount, seconds, input);
+        var colors = StudioEffectRenderer.Render(parameters, 1, ledCount, seconds, input);
         var frame = new byte[colors.Length * 3];
         for (var index = 0; index < colors.Length; index++)
         {
@@ -285,8 +289,9 @@ public sealed partial class RazerHeadsetAudioViewModel
         var parameters = CreateSoftwareEffectParameters(effect, primary, secondary, directionIndex);
         // Only Audio Meter needs live input; the other effects are functions of time.
         var sampler = effect == RazerChromaEffect.AudioMeter ? new StudioInputSampler() : null;
-        var service = new RazerMakoXChromaService(
-            _connection.DevicePath, _diagnostic, keepOpen: true);
+        IHeadsetFrameOutput service = IsNariUltimate
+            ? OpenAvneraService()
+            : new RazerMakoXChromaService(_connection.DevicePath, _diagnostic, keepOpen: true);
         try
         {
             await service.SetCustomFrameEffectAsync(cancellationToken).ConfigureAwait(true);
@@ -304,7 +309,7 @@ public sealed partial class RazerHeadsetAudioViewModel
             {
                 StudioEffectKind.Wheel => RenderWheelCycleFrame(parameters, 0),
                 StudioEffectKind.Audio => RenderAudioMeterFrame(parameters, firstInput.AudioLevel),
-                _ => RenderSoftwareEffectFrame(parameters, firstInput, 0),
+                _ => RenderSoftwareEffectFrame(parameters, firstInput, 0, service.FrameLedCount),
             };
             var initial = crossfadeFrom ?? first;
             await service.SetFrameAsync(initial, cancellationToken).ConfigureAwait(true);
@@ -342,7 +347,7 @@ public sealed partial class RazerHeadsetAudioViewModel
         _softwareService = service;
         _softwareCancellation = stop;
         _diagnostic?.Invoke(
-            $"mako-x effect pump: {effect} at {SoftwareEffectFramesPerSecond:0} fps");
+            $"headset {_connection.ProductId:X4} effect pump: {effect} at {SoftwareEffectFramesPerSecond:0} fps");
         _softwarePump = Task.Run(
             () => PumpSoftwareEffectAsync(
                 parameters, sampler, service, crossfadeFrom, Stopwatch.GetTimestamp(), stop.Token),
@@ -370,7 +375,7 @@ public sealed partial class RazerHeadsetAudioViewModel
 
     /// <summary>320 ms linear ramp to black, matching Synapse's effect swap.</summary>
     private static async Task FadeOutAsync(
-        RazerMakoXChromaService service,
+        IHeadsetFrameOutput service,
         byte[] frame,
         CancellationToken cancellationToken)
     {
@@ -489,10 +494,8 @@ public sealed partial class RazerHeadsetAudioViewModel
     /// </summary>
     private async Task ResumeSoftwareEffectIfNeededAsync(CancellationToken cancellationToken)
     {
-        if (!IsJolie) return;
-
         var effect = LightingEffects[SelectedLightingEffectIndex];
-        if (!IsSoftwareRenderedEffect(effect)) return;
+        if (!UsesFrameOutput(effect)) return;
         if (_softwarePump is { IsCompleted: false } &&
             _softwareEffect == effect &&
             _softwarePrimary == PrimaryColor &&
@@ -519,7 +522,7 @@ public sealed partial class RazerHeadsetAudioViewModel
     private async Task PumpSoftwareEffectAsync(
         StudioEffectParams parameters,
         StudioInputSampler? sampler,
-        RazerMakoXChromaService service,
+        IHeadsetFrameOutput service,
         byte[]? crossfadeFrom,
         long startedAt,
         CancellationToken cancellationToken)
@@ -537,7 +540,7 @@ public sealed partial class RazerHeadsetAudioViewModel
                 {
                     StudioEffectKind.Wheel => RenderWheelCycleFrame(parameters, seconds),
                     StudioEffectKind.Audio => RenderAudioMeterFrame(parameters, input.AudioLevel),
-                    _ => RenderSoftwareEffectFrame(parameters, input, seconds),
+                    _ => RenderSoftwareEffectFrame(parameters, input, seconds, service.FrameLedCount),
                 };
 
                 if (crossfadeFrom is not null && seconds < CrossfadeSeconds)
@@ -567,7 +570,7 @@ public sealed partial class RazerHeadsetAudioViewModel
                 {
                     writeFailures++;
                     _diagnostic?.Invoke(
-                        $"mako-x effect frame failed ({writeFailures}/{SoftwareEffectMaxWriteFailures}): {exception.Message}");
+                        $"headset {_connection.ProductId:X4} effect frame failed ({writeFailures}/{SoftwareEffectMaxWriteFailures}): {exception.Message}");
                     if (writeFailures >= SoftwareEffectMaxWriteFailures) throw;
                     // The device can be busy during startup or a profile write; keep
                     // the pump alive and let the next tick retry instead of freezing
@@ -581,12 +584,13 @@ public sealed partial class RazerHeadsetAudioViewModel
         }
         catch (Exception exception) when (IsExpectedException(exception))
         {
-            _diagnostic?.Invoke($"mako-x effect stopped: {exception.Message}");
+            _diagnostic?.Invoke($"headset {_connection.ProductId:X4} effect stopped: {exception.Message}");
             if (_dispatcher is { } dispatcher)
             {
                 dispatcher.TryEnqueue(() =>
                 {
-                    ErrorText = exception.Message;
+                    if (!ReferenceEquals(service, _softwareService)) return;
+                    ErrorText = IsNariUltimate ? AppStrings.Text("RazerHeadsetTransportUnavailable") : exception.Message;
                     OperationStatusText = string.Empty;
                 });
             }

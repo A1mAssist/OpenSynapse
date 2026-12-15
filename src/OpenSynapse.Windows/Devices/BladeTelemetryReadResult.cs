@@ -41,4 +41,5 @@ internal sealed record BladeTelemetryReadResult(
     bool EndpointContended = false,
     bool BladeLightingSuspended = false,
     bool BladeLightingHardwareControlDisabled = false,
-    bool? BladeVcLed = null);
+    bool? BladeVcLed = null,
+    byte? BladeFanModeRaw = null);

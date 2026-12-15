@@ -208,7 +208,7 @@ public static class DeviceCapabilitySummaryCalculator
                     telemetry.BladeCpuBoostMode,
                     telemetry.BladeGpuBoostMode,
                     supportsMaxFan ? telemetry.BladeMaxFanMode : null,
-                    telemetry.BladeFanMode,
+                    telemetry.BladeFanMode ?? (object?)telemetry.BladeFanModeRaw,
                     telemetry.BladeCurrentFanCpuRpm,
                     telemetry.BladeCurrentFanGpuRpm,
                     telemetry.BladeOneTimeFullChargeEnabled),
@@ -226,7 +226,7 @@ public static class DeviceCapabilitySummaryCalculator
                     telemetry.BladeGpuBoostMode,
                     supportsMaxFan ? telemetry.BladeMaxFanMode : null,
                     telemetry.BladeLogoMode,
-                    telemetry.BladeFanMode,
+                    telemetry.BladeFanMode ?? (object?)telemetry.BladeFanModeRaw,
                     telemetry.BladeCurrentFanCpuRpm,
                     telemetry.BladeCurrentFanGpuRpm,
                     telemetry.BladeAdvancedFanCpuModeRaw,
@@ -244,7 +244,7 @@ public static class DeviceCapabilitySummaryCalculator
                     Counted(telemetry.BladeKeyboardBrightness, telemetry.BladeLightingSuspended),
                     telemetry.BladePerformanceMode,
                     telemetry.BladeChargeLimitPercent,
-                    telemetry.BladeFanMode),
+                    telemetry.BladeFanMode ?? (object?)telemetry.BladeFanModeRaw),
                 4),
             "viper-184" => new(
                 Count(
@@ -302,7 +302,8 @@ public static class DeviceCapabilitySummaryCalculator
         Row(Owns(CapabilityIds.KeyboardEffectGet), telemetry.BladeKeyboardEffect,
             lightingSuspended);
         Row(Owns(CapabilityIds.ThermalStateGet), telemetry.BladePerformanceMode, conflict: telemetry.BladePerformanceModeConflict);
-        Row(Owns(CapabilityIds.ThermalStateGet), telemetry.BladeFanMode, conflict: telemetry.BladeFanModeConflict);
+        Row(Owns(CapabilityIds.ThermalStateGet), telemetry.BladeFanMode ?? (object?)telemetry.BladeFanModeRaw,
+            conflict: telemetry.BladeFanModeConflict);
         Row(Owns(CapabilityIds.FanTargetGet), telemetry.BladeFanTargetRpm);
         Row(Owns(CapabilityIds.CurrentFanRpmGet) && !telemetry.BladeCpuTachometerUnsupported,
             telemetry.BladeCurrentFanCpuRpm);
@@ -391,7 +392,11 @@ public sealed record BladeAdapterPowerSnapshot(
 
 public sealed record BladeFanControlState(BladeFanMode Mode, int TargetRpm);
 
-public sealed record BladeFanControlSnapshot(BladePerformanceMode PerformanceMode, BladeFanMode Mode, int CpuTargetRpm, int GpuTargetRpm);
+public sealed record BladeFanControlSnapshot(BladePerformanceMode PerformanceMode, BladeFanMode Mode, int CpuTargetRpm, int GpuTargetRpm)
+{
+    // When present, Mode is the recovery command, not a decoded hardware status.
+    public byte? UnmappedFanMode { get; init; }
+}
 
 public sealed record RazerDeviceTelemetry(
     byte? BladeKeyboardBrightness,
@@ -449,6 +454,9 @@ public sealed record RazerDeviceTelemetry(
     // The manifest exposes one command, but firmware can reject either selector independently.
     public bool BladeCpuTachometerUnsupported { get; init; }
     public bool BladeGpuTachometerUnsupported { get; init; }
+
+    // A model-specific status with no corresponding writable fan mode.
+    public byte? BladeFanModeRaw { get; init; }
 
     // A contradictory pair was read successfully. Never replace it with a
     // cached mode when a later request in the same scan loses the HID channel.

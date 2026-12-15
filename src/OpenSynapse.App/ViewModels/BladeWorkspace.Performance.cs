@@ -379,7 +379,7 @@ public sealed partial class BladeWorkspace
             null,
             null,
             cancellationToken);
-        _fan().ObserveFanTelemetry(actual.Mode, actual.TargetRpm);
+        ApplyFanTelemetry(actual.Mode, null, actual.TargetRpm, CurrentFanCpuRpm, CurrentFanGpuRpm, performanceRead: true);
     }
 
     /// <summary>

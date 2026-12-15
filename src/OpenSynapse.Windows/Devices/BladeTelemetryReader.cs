@@ -506,7 +506,8 @@ internal sealed partial class BladeTelemetryReader
             contended,
             lightingSuspended,
             LightingHardwareControlDisabled,
-            BladeVcLed: bladeVcLed);
+            BladeVcLed: bladeVcLed,
+            BladeFanModeRaw: thermal.Fan?.UnmappedValue);
     }
 
     public void ResetValidation() => _validation.Reset();
@@ -704,9 +705,6 @@ internal sealed partial class BladeTelemetryReader
 
     internal static BladePerformanceMode ParseBladePerformanceMode(byte value) =>
         BladeFanTelemetryReader.ParsePerformanceMode(value);
-
-    private static BladeFanMode ParseBladeFanMode(byte value) =>
-        BladeFanTelemetryReader.ParseFanMode(value);
 
     internal static int DecodeBladeChargeLimit(byte value) =>
         BladePowerTelemetryShared.DecodeChargeLimit(value);

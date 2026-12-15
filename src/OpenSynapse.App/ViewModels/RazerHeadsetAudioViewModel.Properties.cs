@@ -141,12 +141,20 @@ public sealed partial class RazerHeadsetAudioViewModel
     public IReadOnlyList<string> LightingEffectOptions =>
         LightingEffectChoices.Select(choice => AppStrings.Text(choice.Key)).ToArray();
 
+    private void ClearNariSavedStatus()
+    {
+        if (IsNariUltimate && !IsBusy) OperationStatusText = string.Empty;
+    }
+
     public int SelectedLightingEffectIndex
     {
         get => _selectedEffectIndex;
         set
         {
+            if (value < 0) return; // A ComboBox can clear selection while replacing its items.
             if (!SetField(ref _selectedEffectIndex, Math.Clamp(value, 0, LightingEffects.Length - 1))) return;
+            ClearNariSavedStatus();
+            OnPropertyChanged(nameof(PrimaryColorVisibility));
             OnPropertyChanged(nameof(SecondaryColorVisibility));
             OnPropertyChanged(nameof(WaveDirectionVisibility));
             OnPropertyChanged(nameof(WaveDirectionOptions));
@@ -163,6 +171,7 @@ public sealed partial class RazerHeadsetAudioViewModel
         set
         {
             if (!SetField(ref _brightness, Math.Clamp(value, 0, 100))) return;
+            ClearNariSavedStatus();
             OnPropertyChanged(nameof(BrightnessText));
         }
     }
@@ -172,14 +181,18 @@ public sealed partial class RazerHeadsetAudioViewModel
     public Color PrimaryColor
     {
         get => _primaryColor;
-        set => SetField(ref _primaryColor, value);
+        set { if (SetField(ref _primaryColor, value)) ClearNariSavedStatus(); }
     }
 
     public Color SecondaryColor
     {
         get => _secondaryColor;
-        set => SetField(ref _secondaryColor, value);
+        set { if (SetField(ref _secondaryColor, value)) ClearNariSavedStatus(); }
     }
+
+    public Visibility PrimaryColorVisibility =>
+        !IsNariUltimate || LightingEffects[_selectedEffectIndex] is RazerChromaEffect.Static or RazerChromaEffect.Breathing
+            ? Visibility.Visible : Visibility.Collapsed;
 
     public Microsoft.UI.Xaml.Visibility SecondaryColorVisibility =>
         LightingEffects[_selectedEffectIndex] == RazerChromaEffect.Breathing

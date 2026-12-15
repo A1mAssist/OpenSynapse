@@ -16,8 +16,8 @@ internal interface IRazerAvnera65Transport : IAsyncDisposable
 }
 
 /// <summary>
-/// AudioAvnera report transport. The bundle writes a 64-byte output report
-/// (report id 255) with hid.write and reads a 65-byte feature report. Keep this
+/// AudioAvnera report transport. The 64-byte request (report id 255) uses
+/// output or SET_FEATURE depending on the receiver. Keep this
 /// separate from RazerFeatureTransport, whose prepared-request contract is fixed
 /// at 91 bytes.
 /// </summary>
@@ -39,8 +39,9 @@ internal sealed class RazerAvnera65Transport : IRazerAvnera65Transport
 
     internal RazerAvnera65Transport(
         string devicePath,
-        int readLength = RazerAvnera65Protocol.ReadLength)
-        : this(new NativeFeatureIo(devicePath, readLength), devicePath)
+        int readLength = RazerAvnera65Protocol.ReadLength,
+        ushort productId = 0)
+        : this(new NativeFeatureIo(devicePath, readLength, productId), devicePath)
     {
     }
 
@@ -191,15 +192,25 @@ internal sealed class RazerAvnera65Transport : IRazerAvnera65Transport
         byte[] Read();
     }
 
+    // The 051A AudioAvneraDevice bundle uses hid.sendFeatureReport for both
+    // lighting reads and writes. Successful WriteFile only confirms delivery
+    // to the output collection, not processing of these feature commands.
+    internal static bool UsesLightingFeature(ushort productId, int featureLength, ReadOnlySpan<byte> request) =>
+        productId == 0x051A && featureLength == RazerAvnera65Protocol.WriteLength &&
+        request.Length == RazerAvnera65Protocol.WriteLength && request[5] == 0x12 &&
+        request[8] is 0x70 or 0x71 or 0x72;
+
     private sealed class NativeFeatureIo : IRazerAvnera65Io
     {
         private readonly SafeFileHandle _handle;
         private readonly int _readLength;
+        private readonly ushort _productId;
         private bool _useOutputReport = true;
 
-        internal NativeFeatureIo(string devicePath, int readLength)
+        internal NativeFeatureIo(string devicePath, int readLength, ushort productId)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(devicePath);
+            _productId = productId;
             _readLength = readLength > 0
                 ? readLength
                 : throw new ArgumentOutOfRangeException(nameof(readLength));
@@ -224,7 +235,7 @@ internal sealed class RazerAvnera65Transport : IRazerAvnera65Transport
         public void Send(byte[] report, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (_useOutputReport)
+            if (_useOutputReport && !UsesLightingFeature(_productId, _readLength, report))
             {
                 if (WriteFile(_handle, report, report.Length, out var written, IntPtr.Zero))
                 {

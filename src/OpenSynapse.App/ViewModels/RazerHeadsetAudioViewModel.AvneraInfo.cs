@@ -67,7 +67,26 @@ public sealed partial class RazerHeadsetAudioViewModel
             DockEditionText = dockEdition.ToString();
             _hasDock = true;
         }
-        if (state.ChromaEffect is RazerChromaEffect effect)
+        if (IsNariUltimate)
+        {
+            // A missed probe must not remove the controls for this known RGB receiver.
+            _hasLighting = _connection.HasControlInterface &&
+                !OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled;
+            // Off and CustomFrame report zero RGB. Keep the user's editable colors
+            // and the software effect that owns CustomFrame across a refresh.
+            if (state.ChromaEffect is RazerChromaEffect.Off or RazerChromaEffect.Static)
+            {
+                var primary = state.ChromaEffect == RazerChromaEffect.Static && state.ChromaColors is { Count: >= 3 } rgb
+                    ? Color.FromArgb(255, rgb[0], rgb[1], rgb[2]) : PrimaryColor;
+                ShowNariEffect(new(state.ChromaEffect.Value, primary, SecondaryColor));
+            }
+            if (state.ChromaBrightness is byte confirmed)
+            {
+                Brightness = confirmed;
+                _confirmedNariBrightness = confirmed;
+            }
+        }
+        else if (state.ChromaEffect is RazerChromaEffect effect)
         {
             var effectIndex = Array.IndexOf(LightingEffects, effect);
             if (effectIndex >= 0)
@@ -76,12 +95,12 @@ public sealed partial class RazerHeadsetAudioViewModel
             }
             _hasLighting = true;
         }
-        if (state.ChromaBrightness is byte brightness)
+        if (!IsNariUltimate && state.ChromaBrightness is byte brightness)
         {
             Brightness = brightness;
             _hasLighting = true;
         }
-        if (state.ChromaColors is { Count: >= 3 } colors)
+        if (!IsNariUltimate && state.ChromaColors is { Count: >= 3 } colors)
         {
             PrimaryColor = Color.FromArgb(255, colors[0], colors[1], colors[2]);
         }

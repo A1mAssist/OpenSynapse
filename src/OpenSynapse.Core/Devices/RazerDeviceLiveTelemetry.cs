@@ -12,4 +12,7 @@ public sealed record RazerDeviceLiveTelemetry(
     bool ViperWirelessLinkDown,
     IReadOnlyList<string> Errors,
     DateTimeOffset CapturedAt,
-    bool BladeLightingSuspended = false);
+    bool BladeLightingSuspended = false)
+{
+    public byte? BladeFanModeRaw { get; init; }
+}

@@ -35,7 +35,6 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
     private BladeFanCurve? _bladeFanCurveBaseline;
     private int _bladeFanFixedRpm = BladeFanLimits.MinimumRpm;
     private BladeFanControlMode? _pendingMode;
-    private BladeFanMode? _lastTelemetryFanMode;
     private string _bladeFanControlFingerprint = string.Empty;
     private Task? _bladeFanControlCompletion;
 
@@ -103,7 +102,7 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
     /// This is a display of the stored profile, not an editable selection: the radio buttons
     /// each own their own commit, so picking one must never silently reinterpret the others.
     /// </summary>
-    public int BladeFanControlModeIndex => (int)(_pendingMode ?? StoredBladeFanControlMode);
+    public int BladeFanControlModeIndex => (_pendingMode ?? StoredBladeFanControlMode) is { } mode ? (int)mode : -1;
 
     /// <summary>
     /// Fixed-speed target, snapped to the protocol step so the stored value is always one
@@ -193,7 +192,7 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
         }
     }
 
-    private BladeFanControlMode StoredBladeFanControlMode =>
+    private BladeFanControlMode? StoredBladeFanControlMode =>
         _blade._bladeTelemetryFanMode switch
         {
             // The device is authoritative. A stale profile must not show Manual while
@@ -203,6 +202,7 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
                 BladeFanControlMode.Curve
                 ? BladeFanControlMode.Curve
                 : BladeFanControlMode.Fixed,
+            _ when _blade._bladeTelemetryFanModeRaw.HasValue => null,
             _ => _editablePerformanceBladeProfile().ResolvedFanControlMode ??
                 BladeFanControlMode.Automatic,
         };
@@ -675,18 +675,14 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
     /// the device first enters Manual, so a telemetry tick cannot pull the slider away
     /// from a value the user is currently dragging.
     /// </summary>
-    internal void ObserveFanTelemetry(BladeFanMode mode, int? targetRpm)
+    internal void ObserveFanTelemetry(BladeFanMode? mode, int? targetRpm)
     {
-        var changed = _lastTelemetryFanMode != mode;
-        _lastTelemetryFanMode = mode;
-        if (changed && _pendingMode is null && mode == BladeFanMode.Manual && targetRpm is int rpm)
+        if (_pendingMode is null && mode == BladeFanMode.Manual && targetRpm is int rpm)
         {
             BladeFanFixedRpm = rpm;
         }
-        if (changed)
-        {
-            RaiseBladeFanModeSelection();
-        }
+        RaiseBladeFanModeSelection();
+        OnPropertyChanged(nameof(BladeFanCurveActive));
     }
 
     private int SnapBladeFanFixedRpm(int value)
