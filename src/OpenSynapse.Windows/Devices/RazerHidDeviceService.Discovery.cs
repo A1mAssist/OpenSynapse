@@ -67,6 +67,12 @@ public sealed partial class RazerHidDeviceService
                     "skipping generic HID probe: product is handled by the Noa audio channel");
                 continue;
             }
+            if (catalogued is null && RazerKeyboardService.IsSupported(group.Key.ProductId))
+            {
+                WriteDiagnostic(group.Key.ProductId,
+                    "skipping generic HID probe: product is handled by the protocol-25 keyboard page");
+                continue;
+            }
             if (catalogued is null && controlCollections.Length == 0 && legacyMouse is null) continue;
             var definition = catalogued ??
                 CreateProbeDefinition(

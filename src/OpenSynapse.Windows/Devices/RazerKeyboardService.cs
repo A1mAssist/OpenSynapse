@@ -225,7 +225,16 @@ public sealed partial class RazerKeyboardService
         var errors = new List<string>();
         var firmware = await ProbeAsync(
             "firmware", RazerKeyboardProtocol.GetExtendedFirmware, RazerKeyboardProtocol.ReadFirmware,
-            errors, cancellationToken).ConfigureAwait(false);
+            [], cancellationToken).ConfigureAwait(false);
+        if (!firmware.Ok)
+        {
+            // Some wireless dongles stay silent on 0x00:0x87 but still answer the two-byte
+            // standard firmware command; retry once before surfacing a diagnostic error.
+            firmware = await ProbeAsync(
+                "standard firmware", RazerKeyboardProtocol.GetStandardFirmware,
+                RazerKeyboardProtocol.ReadFirmware,
+                errors, cancellationToken).ConfigureAwait(false);
+        }
 
         string? serial = null;
         try
@@ -555,7 +564,15 @@ public sealed partial class RazerKeyboardService
 
         var applied = await GetMappingAssignmentAsync(buttonId, mode, cancellationToken)
             .ConfigureAwait(false);
-        if (applied.FunctionId != functionId || !applied.Data.SequenceEqual(normalized))
+        var readBack = applied.Data;
+        if (readBack.Count > normalized.Length &&
+            normalized.SequenceEqual(readBack.Take(normalized.Length).ToArray()))
+        {
+            // Firmware stores fixed-width payloads, so a shorter write is read back
+            // zero-padded. Only the written prefix has to match the requested action.
+            readBack = normalized;
+        }
+        if (applied.FunctionId != functionId || !readBack.SequenceEqual(normalized))
         {
             throw new InvalidOperationException(
                 "The keyboard kept a different button assignment.");

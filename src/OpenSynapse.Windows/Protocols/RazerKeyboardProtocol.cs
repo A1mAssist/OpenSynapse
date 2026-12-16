@@ -37,6 +37,9 @@ public static class RazerKeyboardProtocol
     public static byte[] GetExtendedFirmware(byte transactionId) =>
         Create(transactionId, 4, 0x00, 0x87);
 
+    public static byte[] GetStandardFirmware(byte transactionId) =>
+        Create(transactionId, 2, 0x00, 0x81);
+
     public static byte[] GetSerialNumber(byte transactionId) =>
         Create(transactionId, 22, 0x00, 0x82);
 
