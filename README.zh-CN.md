@@ -16,20 +16,20 @@
 
 OpenSynapse 会先识别已经连接的设备，再按具体 USB 设备和 HID 端点显示能够确认的控制项。当前可识别 389 个设备 ID，覆盖鼠标、键盘、笔记本、耳机、音箱、麦克风、鼠标垫、显示器、配件和网络灯光。
 
-> 当前版本 `v1.7.6` · Windows 11 x64
+> 当前版本 `v1.7.8` · Windows 11 x64
 
 **[代码签名政策（Code signing policy）](CODE_SIGNING_POLICY.md)** — 代码签名由 [SignPath.io](https://signpath.io) 免费提供，证书由 [SignPath Foundation](https://signpath.org) 签发。本机数据与联网请求说明见[隐私政策](PRIVACY.md)。
 
 完整版本记录见 [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)，英文版见 [CHANGELOG.md](CHANGELOG.md)。
 
-### 1.7.6 主要更新
+### 1.7.8 主要更新
 
-- 模式与配置切换改用右下角品牌 OSD，支持紧凑样式与显示时长；性能悬浮面板可选择指标、电量与缩放。
-- Naga、手柄及 Wireless Control Pod 使用设备示意图编辑映射；补齐 Win 组合键、F13–F24 和未保存分配预览。
-- 支持逐键模拟触发点、键盘启动映射策略与保存到板载槽位；接入受支持旧款鼠标映射及 Naga V2 HyperSpeed 侧键软件动作。
-- 灵刃新增原厂 SDR 色彩模式、ICC 选择与本机校准恢复，改进显卡切换及 2018 款风扇、灯效与 Fn 驱动处理。
-- 修复宏播放、Naga 配置槽切换、黑鲨 V2 HyperSpeed EQ 与 V2 Pro THX 恢复，减少输入钩子与灯效捕获的后台开销。
-- 改进 Snap Tap 协议兼容、无线重连、键盘静音指示灯与设备读取提示；MSI 可覆盖此前 1.7.6 beta。
+- 设置新增浅色主题开关；性能悬浮窗新增横向长条布局、可自定义文字颜色，并同步适配主题。
+- 扩展 OLED 内容编辑，补齐 Seiren V3 Pro、BlackShark 等音频控制，以及鼠标命令旋钮、动态按键、DPI 匹配、游戏内回报率、滚轮与灯光电源设置。
+- 新增手柄校准、Kiyo 相机、增高架按键、无线 ARGB 逐灯布局、PWM 温控曲线、Razer IoT／ASRock 灯光，以及恢复默认映射的二次确认。
+- 支持将灯光工作室与灯效保存到配置并按规则自动切换；修复灵刃唤醒 Fn、会话握手、风扇状态、固定转速、合盖灯效及键盘映射槽位与宏回滚。
+- 修复 Nari、BlackShark、Barracuda、Naga、Viper、BlackWidow、Basilisk 等设备的音频、灯效、滚轮、回报率与配置保存问题。
+- 改进锁屏空闲暂停、全新安装 MSI 1723 与设备重连恢复；继续提供完整 MSI、便携版和当前用户安装包。
 
 ## 支持范围
 
@@ -82,7 +82,7 @@ OpenSynapse 会先识别已经连接的设备，再按具体 USB 设备和 HID �
 
 进阶用途：`OpenSynapse-<version>-win-AutoUpdate-PerUser.exe` 是当前用户安装包。**普通安装不要下载，请用 MSI 或 Portable。** 它只安装到当前用户目录，不安装机器级服务，切换“仅核显”仍会逐次请求 UAC；只有明确需要当前用户安装时才用它。MSI 同样支持应用内更新，更新由安装时注册的 OpenSynapse 服务执行，不再请求 UAC。
 
-`<version>` 是发布版本号，例如 `1.7.6`。
+`<version>` 是发布版本号，例如 `1.7.8`。
 
 MSI 服务以 `LocalSystem` 运行，使用 `Program Files` 内受保护的应用程序，接受固定的状态查询、GPU 启用／禁用／重启、CPU 功耗／Curve Optimizer、GPU 时钟操作、固定宏代理启动请求及校验后的更新执行。控制管道允许配置的安装用户 SID、本机 Administrators 和 SYSTEM，并拒绝网络登录；各控制项仍受型号、驱动和协议准入限制。注册失败时仍可能需要既有 UAC 后备路径。
 
@@ -90,7 +90,7 @@ MSI 服务以 `LocalSystem` 运行，使用 `Program Files` 内受保护的应�
 
 扫描设备前请先退出 Razer Synapse，避免两个程序争用同一个 HID 端点。OpenSynapse 会报告访问失败，不会自行结束雷云进程。
 
-[SignPath Foundation](https://signpath.org) 开源项目的正式证书仍待签发，1.7.6 暂未签名，Windows 可能显示未知发布者警告。
+[SignPath Foundation](https://signpath.org) 开源项目的正式证书仍待签发，1.7.8 暂未签名，Windows 可能显示未知发布者警告。
 
 ### 卸载
 

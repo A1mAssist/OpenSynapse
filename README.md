@@ -16,20 +16,20 @@
 
 OpenSynapse reads connected devices first, then exposes only the controls resolved for that exact USB device and HID endpoint. It recognizes 389 device IDs across mice, keyboards, laptops, headsets, speakers, microphones, mouse pads, monitors, accessories, and network lighting.
 
-> Current release `v1.7.6` · Windows 11 x64
+> Current release `v1.7.8` · Windows 11 x64
 
 **[Code signing policy](CODE_SIGNING_POLICY.md)** — Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org). See the [Privacy policy](PRIVACY.md) for local data and network requests.
 
 See [CHANGELOG.md](CHANGELOG.md) for release history, or read it in [简体中文](CHANGELOG.zh-CN.md).
 
-### Highlights in 1.7.6
+### Highlights in 1.7.8
 
-- Use a branded bottom-right OSD for mode and profile changes, with compact cards and adjustable duration; customize performance-overlay metrics, batteries and scale.
-- Edit Naga, controller and Wireless Control Pod mappings on device diagrams, with Win combinations, F13–F24 outputs and previews of unsaved assignments.
-- Set per-key analog actuation, choose a keyboard startup mapping policy and save mappings to onboard slots; use supported legacy mouse mappings and Naga V2 HyperSpeed software side-button actions.
-- Select supported Blade factory SDR color modes and ICC profiles, recover this computer's calibration, and use improved GPU transitions and 2018 Blade fan, lighting and Fn driver handling.
-- Recover macro playback, Naga profile-slot switching, BlackShark V2 HyperSpeed EQ and V2 Pro THX, with lower background overhead from input hooks and lighting capture.
-- Improve Snap Tap protocol compatibility, wireless reconnection, keyboard mute indicators and device query warnings; upgrade from earlier 1.7.6 betas with the MSI.
+- Add a Light theme switch in Settings, a horizontal long-bar layout for the performance overlay, custom overlay text color and theme-aware card text.
+- Expand OLED content editing, headset and microphone audio for Seiren V3 Pro, BlackShark and more, and add mouse Command Dial modes, dynamic keystrokes, DPI matching, in-game polling and wheel/lighting power controls.
+- Add controller calibration, Kiyo camera controls, Monitor Stand button actions, per-LED wireless ARGB layouts, PWM thermal curves, Razer IoT / ASRock lighting and confirmation before restoring default mappings.
+- Save Lighting Studio setups and effects in profiles for automatic rule switching; fix Blade wake/Fn handling, session handshakes, fan status and fixed speeds, lid lighting, keyboard mapping slots and macro rollback.
+- Fix audio, lighting, wheel, polling and profile saving across Nari, BlackShark, Barracuda, Naga, Viper, BlackWidow and Basilisk devices.
+- Improve lock and idle I/O pausing, fresh-install MSI error 1723 and device reconnect recovery; full MSI, portable and per-user packages remain available.
 
 ## What it supports
 
@@ -82,7 +82,7 @@ Download one of these files from [GitHub Releases](https://github.com/A1mAssist/
 
 Advanced: `OpenSynapse-<version>-win-AutoUpdate-PerUser.exe` is the per-user package. Do not download it for a normal install; use the MSI or Portable. It installs for the current user only and does not install the machine-wide service; use it only when you specifically need a per-user install. The MSI also supports in-app updates through the service registered at install time, without a UAC prompt.
 
-`<version>` is the release version, for example `1.7.6`.
+`<version>` is the release version, for example `1.7.8`.
 
 The MSI service runs as `LocalSystem` and uses the protected executable under `Program Files`. It accepts fixed status, GPU enable/disable/restart, CPU power/Curve Optimizer and GPU clock operations, the fixed macro-agent launch request, and verified update execution. The control pipe allows the configured installation-user SID, local Administrators and SYSTEM, and denies network logons. Available controls remain subject to model, driver and protocol admission; failed registration can still require the existing UAC fallback.
 
@@ -90,7 +90,7 @@ Profiles, logs, and device manifests live in `%LOCALAPPDATA%\A1mAssist\OpenSynap
 
 Exit Razer Synapse before scanning devices so both applications do not contend for the same HID endpoint. OpenSynapse reports access failures and does not terminate Synapse itself.
 
-The production certificate for [SignPath Foundation](https://signpath.org)'s open-source program is awaiting issuance. Version 1.7.6 is unsigned; Windows may show an unknown-publisher warning.
+The production certificate for [SignPath Foundation](https://signpath.org)'s open-source program is awaiting issuance. Version 1.7.8 is unsigned; Windows may show an unknown-publisher warning.
 
 ### Uninstall
 
