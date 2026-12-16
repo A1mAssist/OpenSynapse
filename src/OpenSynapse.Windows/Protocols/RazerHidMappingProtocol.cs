@@ -304,11 +304,17 @@ internal static class RazerHidMappingProtocol
         {
             throw new InvalidDataException("RazerHid returned an invalid button assignment data length.");
         }
+        var data = arguments.Slice(5, size).ToArray();
+        // Synapse decodes Off without consuming its fixed-width data field.
+        // Firmware may count zero padding as data; keep canonical Off empty
+        // without accepting nonzero bytes as a valid disabled assignment.
+        if (arguments[3] == RazerHidMappingFunctions.Off && data.All(static value => value == 0))
+            data = [];
         return new RazerHidButtonAssignment(
             arguments[1],
             arguments[2],
             arguments[3],
-            arguments.Slice(5, size).ToArray());
+            data);
     }
 
     /// <summary>The reply is [classId, keyId, mode, functionId, dataSize, data[5]] per key.</summary>

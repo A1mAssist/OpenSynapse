@@ -103,6 +103,19 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
             };
             if (row.FunctionId is null) continue;
             if (row.Mode > 1) throw new NotSupportedException("Unknown mouse mapping layer.");
+            if (row.FunctionId == RazerHidMappingFunctions.RazerKey &&
+                row.FunctionData is { Count: 1 } && row.FunctionData[0] == 89)
+            {
+                // RazerKey/HyperShift is an action, not a private input code.
+                // Older profiles and the shared action editor can select it on
+                // an ordinary mouse button; the host must track the same layer
+                // ownership as the firmware ModeButtonkey action.
+                row = new ButtonMappingProfile
+                {
+                    ButtonId = row.ButtonId, Mode = row.Mode,
+                    FunctionId = RazerHidMappingFunctions.ModeButtonkey, FunctionData = [1],
+                };
+            }
             var isPrivate = RazerSpecialKeyMap.TryResolve(productId, row.ButtonId, out _);
             if ((isPrivate || isNaga && input is not null) &&
                 IsNativePrivateAssignment(row.FunctionId.Value, row.FunctionData ?? []))
@@ -118,7 +131,15 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
         }
         var assignments = RazerKeypadMappingRuntime.ToMouseAssignments(hostRows, out var unsupported);
         if (unsupported.Count > 0)
-            throw new NotSupportedException("Mouse host mapping cannot reproduce button(s): " + string.Join(", ", unsupported));
+        {
+            var details = hostRows.Where(row => unsupported.Contains(row.ButtonId))
+                .Select(row => $"button=0x{row.ButtonId:X2} layer={row.Mode ?? 0} " +
+                    $"function=0x{row.FunctionId:X2} data={Convert.ToHexString(row.FunctionData?.ToArray() ?? [])}");
+            var error = new NotSupportedException("Mouse host mapping cannot reproduce button(s): " +
+                string.Join(", ", unsupported));
+            error.Data["MouseHostMappingAssignments"] = string.Join("; ", details);
+            throw error;
+        }
         var result = new Dictionary<(byte Button, byte Mode), RazerHidButtonAssignment>(nativeRows);
         foreach (var pair in assignments) result[pair.Key] = pair.Value;
         return result;

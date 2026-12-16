@@ -265,7 +265,15 @@ public sealed class RazerFilterInputHost : IAsyncDisposable
         {
             for (var slot = 0; ; slot = (slot + 1) % _pendingReads.Length)
             {
-                var frame = await _pendingReads[slot]!.ConfigureAwait(false);
+                var orderedRead = _pendingReads[slot]!;
+                var otherRead = _pendingReads[(slot + 1) % _pendingReads.Length]!;
+                // A device failure can complete the later read while the earlier
+                // one is still waiting for input. Surface either failure immediately
+                // so the owner can reconnect, but deliver successful reads in order.
+                var completed = await Task.WhenAny(orderedRead, otherRead).ConfigureAwait(false);
+                if (!completed.IsCompletedSuccessfully)
+                    await completed.ConfigureAwait(false);
+                var frame = await orderedRead.ConfigureAwait(false);
                 lock (_lifecycleGate)
                 {
                     _stop.Token.ThrowIfCancellationRequested();

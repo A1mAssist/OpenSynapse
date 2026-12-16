@@ -469,8 +469,10 @@ internal sealed partial class MacroRuntime
                     TraceSkipped(macro, "no steps or profile switch handler");
                     continue;
                 }
-                var trigger = macro.FindTrigger(
-                    value.Input, value.Modifiers, value.HyperShiftLayer ?? _hyperShiftHeld);
+                var trigger = macro.AllTriggers.FirstOrDefault(candidate =>
+                    candidate.HyperShiftLayer == (value.HyperShiftLayer ?? _hyperShiftHeld) &&
+                    candidate.Matches(value.Input, value.Modifiers) &&
+                    MatchesMouseBindingOwner(macro, candidate, value));
                 if (trigger is null)
                 {
                     TraceSkipped(macro, "no matching trigger");
@@ -660,10 +662,28 @@ internal sealed partial class MacroRuntime
         _ => MacroModifierKeys.None,
     };
 
+    private static bool MatchesMouseBindingOwner(
+        MacroDefinition macro, MacroTrigger trigger, MacroInputEvent value)
+    {
+        if (value.HyperShiftLayer is null || !trigger.HyperShiftLayer ||
+            value.Input.Kind is not (MacroInputKind.MouseButton or MacroInputKind.MouseWheel)) return true;
+        var binding = trigger.SoftwareBinding ??
+            (ReferenceEquals(trigger, macro.Trigger) ? macro.SoftwareBinding : null);
+        if (binding is null) return true;
+        return value.Input.DeviceId is > 0 and <= ushort.MaxValue &&
+            RazerProductAliases.Canonical(binding.ProductId) ==
+                RazerProductAliases.Canonical((ushort)value.Input.DeviceId) &&
+            (string.IsNullOrWhiteSpace(binding.InstanceId) ||
+             StringComparer.OrdinalIgnoreCase.Equals(binding.InstanceId, value.Input.InstanceId));
+    }
+
     private static InputKey KeyOf(MacroInput input) =>
         input.Kind switch
         {
-            MacroInputKind.MouseButton => new InputKey(input.Kind, input.MouseButton, false),
+            MacroInputKind.MouseButton => new InputKey(input.Kind, input.MouseButton, false,
+                input.DeviceId is > 0 and <= ushort.MaxValue
+                    ? RazerProductAliases.Canonical((ushort)input.DeviceId) : input.DeviceId,
+                input.InstanceId?.Trim().ToUpperInvariant()),
             MacroInputKind.NagaSideButton => new InputKey(input.Kind, input.SideButton, false,
                 input.DeviceId is > 0 and <= ushort.MaxValue
                     ? RazerProductAliases.Canonical((ushort)input.DeviceId) : input.DeviceId,

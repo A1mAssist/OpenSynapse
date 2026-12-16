@@ -48,14 +48,28 @@ public sealed partial class RazerHidProfileApplier
     private void RememberKeyboardMappings(RazerHidDeviceConnection connection, KeyboardProfileSettings profile,
         IReadOnlyList<ProfileSettingApplyResult> results)
     {
-        var mappings = results.Where(item => item.Key == "mapping" ||
-            item.Key.StartsWith("mapping.", StringComparison.Ordinal) || item.Key == "keyboard.gamepad-remap").ToArray();
-        if (mappings.Length == 0 || mappings.Any(item => item.Status != ProfileSettingApplyStatus.Applied))
+        if (!KeyboardMappingsApplied(results))
         {
             _keyboardMappingReplays.TryRemove(connection.InstanceId, out _);
             return;
         }
         _keyboardMappingReplays[connection.InstanceId] =
             new(connection.DevicePath, KeyboardMappingSettings(profile), _service.KeyboardMappingRevision(connection));
+    }
+
+    private static bool KeyboardMappingsApplied(IReadOnlyList<ProfileSettingApplyResult> results)
+    {
+        var mappingResults = results.Where(item => item.Key == "mapping" ||
+            item.Key.StartsWith("mapping.", StringComparison.Ordinal)).ToArray();
+        // Unsupported optional controls or saved keys absent from this model's firmware
+        // table are deterministic. Replaying mappings cannot fix them and must not throw
+        // away a successful replay cache, or every refresh re-enters driver mode.
+        var failed = results.Any(item => item.Status == ProfileSettingApplyStatus.Failed &&
+            (item.Key == "mapping" || item.Key.StartsWith("mapping.", StringComparison.Ordinal) ||
+             item.Key == "keyboard.gamepad-remap"));
+        var requiredMappingNotApplied = mappingResults.Any(item =>
+            (item.Key is "mapping" or "mapping.onboard-profile") &&
+            item.Status != ProfileSettingApplyStatus.Applied);
+        return mappingResults.Length > 0 && !failed && !requiredMappingNotApplied;
     }
 }

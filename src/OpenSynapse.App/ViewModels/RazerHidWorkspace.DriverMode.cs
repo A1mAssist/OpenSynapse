@@ -470,7 +470,9 @@ public sealed partial class RazerHidWorkspace
             if (_mouseHostErrors.GetValueOrDefault(productId) != exception.Message)
             {
                 _mouseHostErrors[productId] = exception.Message;
-                _diagnosticLog.TryWrite("mouse-host-mapping", $"1532:{productId:X4}: {exception.Message}");
+                var assignmentDetails = exception.Data["MouseHostMappingAssignments"] is string details
+                    ? $"; {details}" : string.Empty;
+                _diagnosticLog.TryWrite("mouse-host-mapping", $"1532:{productId:X4}: {exception.Message}{assignmentDetails}");
                 ReportOperationError(AppStrings.FormatText("MouseHostMappingUnavailable", name, exception.Message));
             }
             return false;

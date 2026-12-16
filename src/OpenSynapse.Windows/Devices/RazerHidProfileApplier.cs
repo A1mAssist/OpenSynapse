@@ -127,11 +127,8 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         if (RazerLegacyMouseMappingCatalog.Find(connection.Definition.ProductId) is null)
         {
             var applied = await ApplyHardwareAsync();
-            var mappings = applied.Items.Where(item => item.Key == "mapping" ||
-                item.Key.StartsWith("mapping.", StringComparison.Ordinal) ||
-                item.Key == "keyboard.gamepad-remap").ToArray();
             if (context.Device.Category == DeviceCategory.Keyboard && _keyboardMappingPolicy is not null &&
-                mappings.Length > 0 && mappings.All(item => item.Status == ProfileSettingApplyStatus.Applied))
+                KeyboardMappingsApplied(applied.Items))
             {
                 try { await _keyboardMappingPolicy.MarkAppliedAsync(connection.InstanceId, cancellationToken); }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }

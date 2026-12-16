@@ -10,7 +10,7 @@ public sealed partial class RazerKeyboardViewModel
     internal static RazerKeyboardViewModel CreateFullscreenPollingPreview(
         ProfileDocument profile, Func<CancellationToken, Task<bool>> save)
     {
-        var vm = new RazerKeyboardViewModel(new("qa-keyboard", 0x0249, "Razer Pro Type · QA", 91, false),
+        var vm = new RazerKeyboardViewModel(new("qa-keyboard", 0x02E6, "Razer Huntsman V3 Pro Low-Profile TKL 8KHz · QA", 91, false),
             new AutoApplyTransport(), () => profile, save);
         vm.ApplyState(new(null, null, null, null, false, 1000, []));
         profile.Devices[vm.ProfileDeviceKey] = new DeviceProfileSettings
@@ -23,7 +23,7 @@ public sealed partial class RazerKeyboardViewModel
     internal static RazerKeyboardViewModel CreateAutoApplyPreview()
     {
         var profile = ProfileDocument.CreateDefault();
-        var vm = new RazerKeyboardViewModel(new("qa-keyboard", 0x0249, "Razer Pro Type · QA", 91, false),
+        var vm = new RazerKeyboardViewModel(new("qa-keyboard", 0x02E6, "Razer Huntsman V3 Pro Low-Profile TKL 8KHz · QA", 91, false),
             new AutoApplyTransport(), () => profile, _ => Task.FromResult(true));
         vm.ApplyState(new(null, null, null, null, false, 1000, []));
         vm.ApplyLighting(new(60, RazerChromaEffect.Spectrum, [], null, null, null, null, []));
@@ -35,7 +35,7 @@ public sealed partial class RazerKeyboardViewModel
         var profile = ProfileDocument.CreateDefault();
         var transport = new AutoApplyTransport();
         var failSave = false;
-        var vm = new RazerKeyboardViewModel(new("qa-keyboard", 0x0249, "QA", 91, false), transport,
+        var vm = new RazerKeyboardViewModel(new("qa-keyboard", 0x02E6, "QA", 91, false), transport,
             () => profile, _ => { var saved = !failSave; failSave = false; return Task.FromResult(saved); });
         var token = CancellationToken.None;
         void Check(bool condition, string detail)

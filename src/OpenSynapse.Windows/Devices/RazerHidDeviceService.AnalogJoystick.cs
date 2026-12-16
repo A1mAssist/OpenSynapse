@@ -24,6 +24,13 @@ public sealed partial class RazerHidDeviceService
     public async Task SetAnalogJoystickReportModeAsync(
         RazerHidDeviceConnection connection,
         byte reportMode,
+        CancellationToken cancellationToken = default) =>
+        _ = await SetAnalogJoystickReportModeIfChangedAsync(connection, reportMode, cancellationToken)
+            .ConfigureAwait(false);
+
+    internal async Task<bool> SetAnalogJoystickReportModeIfChangedAsync(
+        RazerHidDeviceConnection connection,
+        byte reportMode,
         CancellationToken cancellationToken = default)
     {
         RequireReady(connection);
@@ -41,7 +48,7 @@ public sealed partial class RazerHidDeviceService
         }
         if (previous == reportMode)
         {
-            return;
+            return false;
         }
 
         try
@@ -74,7 +81,7 @@ public sealed partial class RazerHidDeviceService
             _diagnosticLog?.TryWrite("analog-joystick",
                 $"pid=0x{connection.Definition.ProductId:X4} old=0x{previous:X2} " +
                 $"target=0x{reportMode:X2} readback=0x{readback:X2}");
-            return;
+            return true;
         }
 
         await RestoreAnalogJoystickModeAsync(connection, previous, null).ConfigureAwait(false);

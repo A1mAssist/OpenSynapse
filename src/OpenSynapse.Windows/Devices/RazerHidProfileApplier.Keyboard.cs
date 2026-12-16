@@ -228,7 +228,7 @@ public sealed partial class RazerHidProfileApplier
                     throw new InvalidDataException("Snap Tap returned a different onboard profile.");
                 if (current.Enabled == enabled)
                 {
-                    results.Add(Applied(key));
+                    results.Add(Applied(key) with { Changed = false });
                     return;
                 }
                 previous = current;
@@ -431,10 +431,13 @@ public sealed partial class RazerHidProfileApplier
                 results.Add(Mismatch(key, $"mode {mode} is not in this keyboard's dial table"));
                 return;
             }
-
-            var stage = current.Stage with { ModeId = mode };
-            await _service.SetKnobModeAsync(
-                connection, profileId, KnobId, stage, cancellationToken);
+            var changed = current.Stage.ModeId != mode;
+            if (changed)
+            {
+                var stage = current.Stage with { ModeId = mode };
+                await _service.SetKnobModeAsync(
+                    connection, profileId, KnobId, stage, cancellationToken);
+            }
             if (Has(connection, RazerHidBackendCapability.OledWrite))
             {
                 var flags = RazerKnobProtocol.CreateModeStateFlags(table, configuration.Stages);
@@ -446,10 +449,11 @@ public sealed partial class RazerHidProfileApplier
                         connection, profileId, active, cancellationToken);
                 }
             }
-            var applied = await _service.GetKnobModeAsync(
-                connection, profileId, KnobId, cancellationToken);
+            var applied = changed
+                ? await _service.GetKnobModeAsync(connection, profileId, KnobId, cancellationToken)
+                : current;
             results.Add(applied.Stage.ModeId == mode
-                ? Applied(key)
+                ? (changed ? Applied(key) : Applied(key) with { Changed = false })
                 : Mismatch(key, $"expected {mode}, got {applied.Stage.ModeId}"));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -477,9 +481,9 @@ public sealed partial class RazerHidProfileApplier
 
         try
         {
-            await _service.SetAnalogJoystickReportModeAsync(
+            var changed = await _service.SetAnalogJoystickReportModeIfChangedAsync(
                 connection, enabled ? (byte)0x01 : (byte)0x00, cancellationToken);
-            results.Add(Applied(key));
+            results.Add(changed ? Applied(key) : Applied(key) with { Changed = false });
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
