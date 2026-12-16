@@ -34,6 +34,12 @@ internal static class AccessoryProfileReplay
             viewModel.Accessories.SelectedKeyboard!.ApplyPersistedProfileAsync(powerSource, cancellationToken));
         Add(viewModel.Accessories.SelectedChroma is not null, () =>
             viewModel.Accessories.SelectedChroma!.ApplyPersistedProfileAsync(powerSource, cancellationToken));
+        Add(viewModel.Accessories.HasMonitorStandControllers, () =>
+            viewModel.Accessories.ApplyMonitorStandProfilesAsync(powerSource, cancellationToken));
+        Add(viewModel.Accessories.HasPwmControllers, () =>
+            viewModel.Accessories.ApplyPwmProfilesAsync(powerSource, cancellationToken));
+        Add(viewModel.Accessories.RazerIot.HasManagedDevices, () =>
+            viewModel.Accessories.RazerIot.ApplyPersistedProfileAsync(cancellationToken));
         Add(viewModel.RazerHid.KrakenDevices.Count > 0, () =>
             viewModel.RazerHid.ApplyKrakenProfilesAsync(powerSource, cancellationToken));
         Add(viewModel.RazerHid.SelectedDevice?.Soundbar is not null, () =>

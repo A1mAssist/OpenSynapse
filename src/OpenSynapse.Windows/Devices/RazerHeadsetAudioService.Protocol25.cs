@@ -85,6 +85,16 @@ public sealed partial class RazerHeadsetAudioService
             ? await ProbeProtocol25Async("spatial mode", RazerHeadsetAudioProtocol.GetSpatialMode,
                 RazerHeadsetAudioProtocol.ReadSpatialMode, errors, cancellationToken).ConfigureAwait(false)
             : (Ok: false, Value: default(byte));
+        var outputSource = _productId == 0x0548
+            ? await ProbeProtocol25Async("audio output source", RazerHeadsetAudioProtocol.GetAudioOutputSource,
+                RazerHeadsetAudioProtocol.ReadAudioOutputSource, errors, cancellationToken, optional: true)
+                .ConfigureAwait(false)
+            : (Ok: false, Value: default(byte));
+        var audioIoStatus = _productId == 0x0548
+            ? await ProbeProtocol25Async("audio I/O status", RazerHeadsetAudioProtocol.GetAudioIoStatus,
+                RazerHeadsetAudioProtocol.ReadAudioIoStatus, errors, cancellationToken, optional: true)
+                .ConfigureAwait(false)
+            : (Ok: false, Value: default(RazerAudioIoStatus));
 
         var state = new RazerHeadsetAudioState(
             Firmware: firmware.Ok ? firmware.Value : null,
@@ -104,6 +114,8 @@ public sealed partial class RazerHeadsetAudioService
             SerialNumber = serial.Ok ? serial.Value : null,
             Edition = edition.Ok ? edition.Value : null,
             SpatialMode = spatialMode.Ok ? spatialMode.Value : null,
+            OutputSource = outputSource.Ok ? outputSource.Value : null,
+            AudioIoStatus = audioIoStatus.Ok ? audioIoStatus.Value : null,
         };
         return RazerCarolAudioProtocol.IsSupported(_productId)
             ? await ReadCarolStateAsync(state, errors, cancellationToken).ConfigureAwait(false)
@@ -331,6 +343,51 @@ public sealed partial class RazerHeadsetAudioService
             RazerHeadsetAudioProtocol.ReadSpatialMode, mode,
             (value, txn) => RazerHeadsetAudioProtocol.SetSpatialMode(txn, value),
             value => value == mode, "spatial mode", cancellationToken);
+    }
+
+    public Task SetAudioOutputSourceAsync(byte source, CancellationToken cancellationToken = default)
+    {
+        RequireProtocol25Support(_productId == 0x0548 && _protocol25Transport is not null,
+            "audio output source");
+        if (source > 1) throw new ArgumentOutOfRangeException(nameof(source));
+        return SetProtocol25AudioOutputSourceAsync(source, cancellationToken);
+    }
+
+    private async Task SetProtocol25AudioOutputSourceAsync(
+        byte source,
+        CancellationToken cancellationToken)
+    {
+        if (source == (byte)RazerAudioOutputSource.Headset)
+        {
+            RazerAudioIoStatus status;
+            try
+            {
+                status = RazerHeadsetAudioProtocol.ReadAudioIoStatus(
+                    await QueryProtocol25Async(
+                        RazerHeadsetAudioProtocol.GetAudioIoStatus,
+                        cancellationToken).ConfigureAwait(false));
+            }
+            catch (Exception exception) when (IsExpected(exception) || exception is TimeoutException)
+            {
+                throw new IOException(
+                    "Cannot verify whether the Leviathan headset output is connected.", exception);
+            }
+
+            if (!status.Headphone)
+            {
+                throw new InvalidOperationException(
+                    "The headset output is not connected to the Leviathan V2 Pro.");
+            }
+        }
+
+        await WriteProtocol25Async(
+            RazerHeadsetAudioProtocol.GetAudioOutputSource,
+            RazerHeadsetAudioProtocol.ReadAudioOutputSource,
+            source,
+            (value, txn) => RazerHeadsetAudioProtocol.SetAudioOutputSource(txn, value),
+            value => value == source,
+            "audio output source",
+            cancellationToken).ConfigureAwait(false);
     }
 
     private Task SetProtocol25MicMuteAsync(bool muted, CancellationToken cancellationToken) =>

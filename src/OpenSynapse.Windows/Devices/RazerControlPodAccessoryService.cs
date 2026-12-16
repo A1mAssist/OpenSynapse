@@ -19,6 +19,68 @@ internal interface IRazerOledService : IAsyncDisposable
     Task SetHomeScreenActiveItemAsync(
         int value,
         CancellationToken cancellationToken = default);
+    Task<RazerBillieOledAdvancedState> ReadAdvancedStateAsync(
+        CancellationToken cancellationToken = default) =>
+        Task.FromException<RazerBillieOledAdvancedState>(
+            new NotSupportedException("This OLED transport has no verified advanced state."));
+    Task SetHomeScreenParameterAsync(
+        ReadOnlyMemory<byte> payload,
+        CancellationToken cancellationToken = default) =>
+        Task.FromException(new NotSupportedException("This OLED transport has no verified home screen layout."));
+    Task SetAnimationStatesAsync(
+        ReadOnlyMemory<byte> states,
+        CancellationToken cancellationToken = default) =>
+        Task.FromException(new NotSupportedException("This OLED transport has no animation slot state."));
+    Task SetImageStatesAsync(
+        ReadOnlyMemory<byte> states,
+        CancellationToken cancellationToken = default) =>
+        Task.FromException(new NotSupportedException("This OLED transport has no image slot state."));
+    Task SetCommandDialActiveModeAsync(
+        int mode,
+        CancellationToken cancellationToken = default) =>
+        Task.FromException(new NotSupportedException("This OLED transport has no command dial mode."));
+    Task SetCommandDialModeStateAsync(
+        ReadOnlyMemory<byte> states,
+        CancellationToken cancellationToken = default) =>
+        Task.FromException(new NotSupportedException("This OLED transport has no command dial state."));
+    Task SetSystemInformationAsync(
+        ReadOnlyMemory<byte> payload,
+        CancellationToken cancellationToken = default) =>
+        Task.FromException(new NotSupportedException("This OLED transport has no system information update."));
+    bool SupportsOledImageContent => false;
+    Task<RazerOledStoredImageInfo> ReadOledImageInfoAsync(
+        RazerOledImageKind kind,
+        int userSlot,
+        CancellationToken cancellationToken = default) =>
+        Task.FromException<RazerOledStoredImageInfo>(
+            new NotSupportedException("This OLED transport has no verified image content readback."));
+    Task<RazerOledContentUploadResult> UploadOledContentAsync(
+        RazerOledContentUploadRequest request,
+        IProgress<double>? progress = null,
+        CancellationToken cancellationToken = default) =>
+        Task.FromException<RazerOledContentUploadResult>(
+            new NotSupportedException("This OLED transport has no verified image flash upload."));
+}
+
+internal sealed class RazerOledServiceContentAdapter(IRazerOledService service)
+    : IRazerOledContentService
+{
+    private readonly IRazerOledService _service =
+        service ?? throw new ArgumentNullException(nameof(service));
+
+    public bool SupportsOledImageContent => _service.SupportsOledImageContent;
+
+    public Task<RazerOledStoredImageInfo> ReadOledImageInfoAsync(
+        RazerOledImageKind kind,
+        int userSlot,
+        CancellationToken cancellationToken = default) =>
+        _service.ReadOledImageInfoAsync(kind, userSlot, cancellationToken);
+
+    public Task<RazerOledContentUploadResult> UploadOledContentAsync(
+        RazerOledContentUploadRequest request,
+        IProgress<double>? progress = null,
+        CancellationToken cancellationToken = default) =>
+        _service.UploadOledContentAsync(request, progress, cancellationToken);
 }
 
 internal sealed class RazerControlPodAccessoryService : IRazerOledService

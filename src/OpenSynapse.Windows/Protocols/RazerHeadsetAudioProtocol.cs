@@ -68,6 +68,9 @@ public static partial class RazerHeadsetAudioProtocol
     public const int EightBandCount = 8;
     public const int ParametricEqBandCount = 10;
     public const int ParametricEqSettingSize = 9;
+    public const int ParametricEqStatusSize = 11;
+    public const int ParametricEqStatusCount = 10;
+    public const int SeirenHpfStateSize = 2;
     public const int MicCompressorSize = 9;
     public const int MicReverbSize = 3;
     public const byte MicDeEsserMax = 100;
@@ -148,6 +151,44 @@ public static partial class RazerHeadsetAudioProtocol
             unchecked((byte)band.GainTenths),
             band.QFactorTenths,
             band.FilterType);
+
+    public static byte[] GetParametricEqStatus(byte transactionId, byte profile = ReadProfile) =>
+        Create(transactionId, ParametricEqStatusSize, 0x08, 0xA1, profile);
+
+    public static byte[] SetParametricEqStatus(
+        byte transactionId,
+        byte profile,
+        ReadOnlySpan<byte> statuses)
+    {
+        if (statuses.Length != ParametricEqStatusCount)
+        {
+            throw new ArgumentException(
+                $"Parametric EQ status requires {ParametricEqStatusCount} bytes.",
+                nameof(statuses));
+        }
+
+        var arguments = new byte[ParametricEqStatusSize];
+        arguments[0] = profile;
+        statuses.CopyTo(arguments.AsSpan(1));
+        return Create(transactionId, ParametricEqStatusSize, 0x08, 0x21, arguments);
+    }
+
+    // Seiren V3 Pro exposes HPF separately from the Feature91 microphone HPF path.
+    public static byte[] GetSeirenHighPassFilter(byte transactionId, byte profile = ReadProfile) =>
+        Create(transactionId, SeirenHpfStateSize, 0x08, 0x95, profile);
+
+    public static byte[] SetSeirenHighPassFilter(
+        byte transactionId,
+        byte profile,
+        byte state)
+    {
+        if (state > 5)
+        {
+            throw new ArgumentOutOfRangeException(nameof(state), "Seiren HPF state must be 0..5.");
+        }
+
+        return Create(transactionId, SeirenHpfStateSize, 0x08, 0x15, profile, state);
+    }
 
     // The middleware allocates the full nine-byte compressor payload for reads and seeds the profile.
     public static byte[] GetMicCompressor(byte transactionId, byte profile = ReadProfile) =>
@@ -443,6 +484,18 @@ public static partial class RazerHeadsetAudioProtocol
             unchecked((sbyte)data[6]),
             data[7],
             data[8]);
+    }
+
+    public static (byte Profile, byte[] Statuses) ReadParametricEqStatus(ReadOnlySpan<byte> response)
+    {
+        var data = Arguments(response, ParametricEqStatusSize);
+        return (data[0], data.Slice(1, ParametricEqStatusCount).ToArray());
+    }
+
+    public static (byte Profile, byte State) ReadSeirenHighPassFilter(ReadOnlySpan<byte> response)
+    {
+        var data = Arguments(response, SeirenHpfStateSize);
+        return (data[0], data[1]);
     }
 
     public static byte ReadBass(ReadOnlySpan<byte> response)

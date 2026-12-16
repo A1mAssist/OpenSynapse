@@ -1,0 +1,220 @@
+<UserControl
+    x:Class="OpenSynapse.App.Views.DevicePanels.RazerIotPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <StackPanel Spacing="12">
+    <Border Style="{StaticResource CardStyle}" Padding="16">
+      <StackPanel Spacing="12">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <TextBlock Text="{Binding TitleText}" FontSize="20"
+                     FontFamily="{StaticResource AppFontSemiBoldFamily}"
+                     VerticalAlignment="Center" TextWrapping="Wrap" />
+          <Button Grid.Column="1" Content="{Binding ScanButtonText}"
+                  Click="ScanClick" IsEnabled="{Binding CanScan}"
+                  Style="{StaticResource SecondaryButtonStyle}" />
+        </Grid>
+        <TextBlock Text="{Binding IotStatusText}" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding IotStatusDetail}" TextWrapping="Wrap"
+                   Foreground="{StaticResource MutedBrush}" />
+        <TextBlock Text="{Binding IotDevicesTitle}" FontSize="16"
+                   FontFamily="{StaticResource AppFontSemiBoldFamily}" />
+        <ItemsControl ItemsSource="{Binding IotDevices}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Border Style="{StaticResource CardStyle}" Padding="12" Margin="0,0,0,8">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="{Binding Name}" FontFamily="{StaticResource AppFontSemiBoldFamily}" />
+                  <TextBlock Text="{Binding ProductAndHost}" Foreground="{StaticResource MutedBrush}"
+                             TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding StatusText}" />
+                  <TextBlock Text="{Binding ErrorText}" Foreground="#FFFF7070" TextWrapping="Wrap" />
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Content="{Binding ConnectText}" Click="ConnectClick"
+                            IsEnabled="{Binding CanConnect}" Style="{StaticResource SecondaryButtonStyle}" />
+                    <Button Content="{Binding DisconnectText}" Click="DisconnectClick"
+                            IsEnabled="{Binding CanDisconnect}" Style="{StaticResource SecondaryButtonStyle}" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </Border>
+
+    <Border x:Name="IotControlsCard" Style="{StaticResource CardStyle}" Padding="16"
+            Visibility="Collapsed">
+      <StackPanel Spacing="12">
+        <TextBlock Text="{Binding ConnectedIotTitle}" FontSize="18"
+                   FontFamily="{StaticResource AppFontSemiBoldFamily}" />
+        <ItemsControl ItemsSource="{Binding ConnectedIotDevices}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Border Style="{StaticResource CardStyle}" Padding="12" Margin="0,0,0,8">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="{Binding Name}" FontSize="16"
+                             FontFamily="{StaticResource AppFontSemiBoldFamily}" />
+                  <Grid ColumnSpacing="12" RowSpacing="4">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                      <RowDefinition Height="Auto" />
+                      <RowDefinition Height="Auto" />
+                      <RowDefinition Height="Auto" />
+                      <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding FirmwareLabel}"
+                               Foreground="{StaticResource MutedBrush}" />
+                    <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding FirmwareVersion}" />
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding SerialLabel}"
+                               Foreground="{StaticResource MutedBrush}" />
+                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SerialNumber}" />
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding RegionLabel}"
+                               Foreground="{StaticResource MutedBrush}" />
+                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding RegionText}" />
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding UpdateRateLabel}"
+                               Foreground="{StaticResource MutedBrush}" />
+                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding UpdateRateText}" />
+                  </Grid>
+                  <StackPanel Spacing="4">
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Text="{Binding BrightnessLabel}" />
+                      <TextBlock Grid.Column="1" Text="{Binding BrightnessText}"
+                                 Foreground="{StaticResource MutedBrush}" />
+                    </Grid>
+                    <Slider Minimum="0" Maximum="100" StepFrequency="1"
+                            Value="{Binding BrightnessPercent, Mode=TwoWay}" />
+                  </StackPanel>
+                  <StackPanel Spacing="4">
+                    <TextBlock Text="{Binding EffectLabel}" />
+                    <ComboBox ItemsSource="{Binding EffectOptions}"
+                              SelectedIndex="{Binding SelectedEffectIndex, Mode=TwoWay}"
+                              HorizontalAlignment="Stretch" />
+                  </StackPanel>
+                  <StackPanel Spacing="4">
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Text="{Binding ColorLabel}" />
+                      <TextBlock Grid.Column="1" Text="{Binding ColorHex}"
+                                 Foreground="{StaticResource MutedBrush}" />
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <TextBlock Text="R" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
+                      <Slider Width="96" Minimum="0" Maximum="255" StepFrequency="1"
+                              Value="{Binding Red, Mode=TwoWay}" />
+                      <TextBlock Text="G" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
+                      <Slider Width="96" Minimum="0" Maximum="255" StepFrequency="1"
+                              Value="{Binding Green, Mode=TwoWay}" />
+                      <TextBlock Text="B" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
+                      <Slider Width="96" Minimum="0" Maximum="255" StepFrequency="1"
+                              Value="{Binding Blue, Mode=TwoWay}" />
+                    </StackPanel>
+                  </StackPanel>
+                  <TextBlock Text="{Binding ErrorText}" Foreground="#FFFF7070" TextWrapping="Wrap" />
+                  <Button Content="{Binding ApplyText}" Click="ApplyIotClick"
+                          HorizontalAlignment="Left" Style="{StaticResource SecondaryButtonStyle}" />
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </Border>
+
+    <Border Style="{StaticResource CardStyle}" Padding="16">
+      <StackPanel Spacing="12">
+        <TextBlock Text="{Binding AsRockTitle}" FontSize="18"
+                   FontFamily="{StaticResource AppFontSemiBoldFamily}" />
+        <TextBlock Text="{Binding AsRockStatusText}" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding AsRockStatusDetail}" TextWrapping="Wrap"
+                   Foreground="{StaticResource MutedBrush}" />
+        <TextBlock x:Name="AsRockRollbackNotice" Text="{Binding AsRockRollbackNotice}"
+                   TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"
+                   Visibility="Collapsed" />
+        <ItemsControl x:Name="AsRockChannelsCard" ItemsSource="{Binding AsRockChannels}"
+                      Visibility="Collapsed">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Border Style="{StaticResource CardStyle}" Padding="12" Margin="0,0,0,8">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="{Binding DisplayName}" FontFamily="{StaticResource AppFontSemiBoldFamily}" />
+                  <TextBlock Text="{Binding StatusText}" Foreground="{StaticResource MutedBrush}" />
+                  <TextBlock Text="{Binding ErrorText}" Foreground="#FFFF7070" TextWrapping="Wrap" />
+                  <StackPanel Spacing="4">
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Text="{Binding BrightnessLabel}" />
+                      <TextBlock Grid.Column="1" Text="{Binding BrightnessText}"
+                                 Foreground="{StaticResource MutedBrush}" />
+                    </Grid>
+                    <Slider Minimum="0" Maximum="100" StepFrequency="1"
+                            Value="{Binding BrightnessPercent, Mode=TwoWay}" />
+                  </StackPanel>
+                  <StackPanel Spacing="4">
+                    <TextBlock Text="{Binding EffectLabel}" />
+                    <ComboBox ItemsSource="{Binding EffectOptions}"
+                              SelectedIndex="{Binding SelectedEffectIndex, Mode=TwoWay}"
+                              HorizontalAlignment="Stretch" />
+                  </StackPanel>
+                  <StackPanel Spacing="4">
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Text="{Binding SpeedLabel}" />
+                      <TextBlock Grid.Column="1" Text="{Binding SpeedText}"
+                                 Foreground="{StaticResource MutedBrush}" />
+                    </Grid>
+                    <Slider Minimum="0" Maximum="100" StepFrequency="1"
+                            Value="{Binding Speed, Mode=TwoWay}" />
+                  </StackPanel>
+                  <StackPanel Spacing="4">
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Text="{Binding ColorLabel}" />
+                      <TextBlock Grid.Column="1" Text="{Binding ColorHex}"
+                                 Foreground="{StaticResource MutedBrush}" />
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <TextBlock Text="R" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
+                      <Slider Width="96" Minimum="0" Maximum="255" StepFrequency="1"
+                              Value="{Binding Red, Mode=TwoWay}" />
+                      <TextBlock Text="G" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
+                      <Slider Width="96" Minimum="0" Maximum="255" StepFrequency="1"
+                              Value="{Binding Green, Mode=TwoWay}" />
+                      <TextBlock Text="B" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
+                      <Slider Width="96" Minimum="0" Maximum="255" StepFrequency="1"
+                              Value="{Binding Blue, Mode=TwoWay}" />
+                    </StackPanel>
+                  </StackPanel>
+                  <Button Content="{Binding ApplyText}" Click="ApplyAsRockClick"
+                          HorizontalAlignment="Left" Style="{StaticResource SecondaryButtonStyle}" />
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

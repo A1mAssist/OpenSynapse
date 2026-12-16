@@ -189,6 +189,17 @@ public sealed partial class MainWindow : Window
 
     internal void RefreshLightingPresetOptions() => _devicesPage?.RefreshLightingPresetOptions();
 
+    /// <summary>
+    /// Repaints surfaces that do not use the shared theme brushes: the native
+    /// title bar and the tray menu window. XAML re-reads brush instances on the
+    /// next frame, so only these two need an explicit refresh.
+    /// </summary>
+    internal void RefreshTheme()
+    {
+        ApplyDarkTheme();
+        ((App)Application.Current).RefreshTrayLocalization();
+    }
+
     internal void RefreshAdvancedFeaturesVisibility() => _devicesPage?.RefreshAdvancedFeaturesVisibility();
 
     internal void InitializePicker(object picker) =>

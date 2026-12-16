@@ -18,6 +18,8 @@ public sealed partial class RazerHidProfileApplier
         if (!context.ForceLighting && _isLightingSuspended?.Invoke() == true) return;
         if (!IsLightingEnabled(context))
         {
+            if (_mouseDockLighting is not null && RazerMouseDockLightingController.IsDock(connection))
+                await _mouseDockLighting.ReleaseDockAsync(connection, cancellationToken).ConfigureAwait(false);
             await DisableLightingAsync(connection, results, cancellationToken);
             return;
         }
@@ -115,10 +117,40 @@ public sealed partial class RazerHidProfileApplier
         connection.LightingZones.TryGetValue(zone, out var capabilities);
         var parts = new List<ProfileSettingApplyResult>();
 
-        // Match the device page: effect, then brightness, then the zone state.
-        // Some devices re-enable a zone when an effect is written.
-        await ApplyLightingEffectAsync(
-            connection, zone, capabilities, effect, profile, parts, key, cancellationToken);
+        // A dock's battery gauge and follower are software-owned effects. Their
+        // saved mode supersedes the stored independent effect during replay.
+        var dockMode = RazerMouseDockLightingController.IsDock(connection)
+            ? RazerMouseDockLightingController.GetMode(profile)
+            : RazerMouseDockLightingMode.Independent;
+        if (dockMode != RazerMouseDockLightingMode.Independent && _mouseDockLighting is not null)
+        {
+            try
+            {
+                var outcome = await _mouseDockLighting.ApplyDockProfileAsync(
+                    connection, profile, lightingEnabled: true, cancellationToken);
+                parts.Add(outcome == RazerMouseDockApplyOutcome.Applied
+                    ? Applied($"{key}.effect")
+                    : new ProfileSettingApplyResult(
+                        $"{key}.effect", ProfileSettingApplyStatus.AppliedUnverified));
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                parts.Add(Failed($"{key}.effect", exception));
+            }
+        }
+        else
+        {
+            if (_mouseDockLighting is not null && RazerMouseDockLightingController.IsDock(connection))
+                await _mouseDockLighting.ReleaseDockAsync(connection, cancellationToken).ConfigureAwait(false);
+            // Match the device page: effect, then brightness, then the zone state.
+            // Some devices re-enable a zone when an effect is written.
+            await ApplyLightingEffectAsync(
+                connection, zone, capabilities, effect, profile, parts, key, cancellationToken);
+        }
 
         if (profile.Parameters.TryGetValue("brightness", out var rawBrightness))
         {

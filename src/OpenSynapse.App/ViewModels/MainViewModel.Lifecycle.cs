@@ -1,4 +1,5 @@
 using OpenSynapse.Windows.Devices;
+using OpenSynapse.Windows.Input;
 
 namespace OpenSynapse.App.ViewModels;
 
@@ -9,6 +10,12 @@ public sealed partial class MainViewModel
         if (Volatile.Read(ref _disposed) != 0) return;
         RazerHid.InvalidateUnresolvedEndpointCache();
         Refresh.RequestDeviceRefresh("wireless-change");
+    }
+
+    private void OnPhysicalInputActivityResumed()
+    {
+        if (Volatile.Read(ref _disposed) != 0) return;
+        Refresh.RequestDeviceRefresh("peripheral-input-wake");
     }
 
     private void OnGipHeadsetsChanged()
@@ -32,6 +39,7 @@ public sealed partial class MainViewModel
             row.RefreshLocalization();
         }
         RazerHid.RefreshLocalization();
+        Accessories.RazerIot.RefreshLocalization();
         foreach (var row in BlackSharkDevices)
         {
             row.RefreshLocalization();
@@ -75,6 +83,7 @@ public sealed partial class MainViewModel
 
         WindowsGipHeadsetDiscovery.DevicesChanged -= OnGipHeadsetsChanged;
         Macros.WirelessConnectionChanged -= OnRazerWirelessConnectionChanged;
+        PhysicalInputTracker.ActivityResumed -= OnPhysicalInputActivityResumed;
         BeginStopLayla();
         Macros.MacrosChanged -= OnLaylaMacrosChanged;
         await FullscreenPolling.StopAndRestoreAsync().ConfigureAwait(true);

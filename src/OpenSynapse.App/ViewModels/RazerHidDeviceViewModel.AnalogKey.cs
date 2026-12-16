@@ -23,6 +23,7 @@ public sealed partial class RazerHidDeviceViewModel
     private byte? _lastFirstSelectedKeyId;
     private bool _isAnalogKeyBusy;
     private bool _analogKeyContinuousRapidTrigger;
+    private bool _confirmedHuntsmanV3ProKeyL;
     private byte? _analogKeyBottomDeadZone;
     private byte? _analogDeadZoneReported;
     private bool _analogDeadZoneUnreadable;
@@ -186,6 +187,7 @@ public sealed partial class RazerHidDeviceViewModel
         }
 
         _lastFirstSelectedKeyId = first?.KeyId;
+        SynchronizeAnalogDynamicKeystrokeKey(first);
         if (force || selectionChanged) _analogSelectionBaseline = first is null ? null : AnalogSelectionDraft;
         OnPropertyChanged(nameof(SelectedAnalogKeyCount));
         OnPropertyChanged(nameof(AnalogKeySelectionText));
@@ -415,7 +417,9 @@ public sealed partial class RazerHidDeviceViewModel
         {
             _analogKeyProfileId = profileId;
             _analogKeyLayoutLoaded = false;
+            _analogDynamicKeystrokeLoaded = false;
             _confirmedAnalogKeys.Clear();
+            ResetVerifiedAnalogJoystickKeys();
             _analogSnapTapAvailable = false;
             _confirmedAnalogSnapTap = null;
         }
@@ -440,6 +444,11 @@ public sealed partial class RazerHidDeviceViewModel
                 await RefreshAnalogKeyLayoutAsync(cancellationToken);
                 SelectAnalogKeyForDisplay();
                 SynchronizeAnalogKeySelection(force: true);
+                if (_analogJoystickRows.Count > 0)
+                {
+                    await ReadAnalogJoystickRowsAsync(profileId, cancellationToken)
+                        .ConfigureAwait(true);
+                }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -449,6 +458,10 @@ public sealed partial class RazerHidDeviceViewModel
             {
                 AnalogKeyLayoutStatusText = LocalizeProtocolError(exception);
             }
+        }
+        if (!_analogDynamicKeystrokeLoaded && _analogKeyLayout is not null)
+        {
+            LoadAnalogDynamicKeystrokeFromProfile();
         }
     }
 
@@ -522,7 +535,18 @@ public sealed partial class RazerHidDeviceViewModel
                     : entry.UpSensitivity;
                 key.RapidTriggerSensitivityMillimeters = Math.Round(
                     RazerAnalogKeyProtocol.ToMillimeters(sensitivity), 1, MidpointRounding.AwayFromZero);
-                if (seen.Contains(key.KeyId)) _confirmedAnalogKeys.Add(key.KeyId);
+                if (seen.Contains(key.KeyId))
+                {
+                    _confirmedAnalogKeys.Add(key.KeyId);
+                    if (RazerAnalogJoystickProtocol.SupportsExtraJoystickKey(
+                            Connection.Definition.ProductId,
+                            key.KeyId,
+                            readbackConfirmed: true))
+                    {
+                        _confirmedHuntsmanV3ProKeyL = true;
+                        SynchronizeVerifiedAnalogJoystickKeys();
+                    }
+                }
             }
         }
 
@@ -560,6 +584,7 @@ public sealed partial class RazerHidDeviceViewModel
         }
 
         _analogKeyLayout = layout;
+        InitializeAnalogDynamicKeystrokeOptions();
         foreach (var group in layout.Keys.GroupBy(key => key.Row).OrderBy(group => group.Key))
         {
             var keys = group.Select(key => new AnalogKeyKeyViewModel(
@@ -582,6 +607,10 @@ public sealed partial class RazerHidDeviceViewModel
         }
 
         SynchronizeAnalogKeySelection();
+        if (!_analogKeyProfileId.HasValue)
+        {
+            LoadAnalogDynamicKeystrokeFromProfile();
+        }
         OnPropertyChanged(nameof(AnalogKeyRows));
         OnPropertyChanged(nameof(AnalogKeyLayoutName));
         OnPropertyChanged(nameof(AnalogKeyLayoutVisibility));

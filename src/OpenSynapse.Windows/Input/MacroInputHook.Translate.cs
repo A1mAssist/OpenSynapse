@@ -49,6 +49,10 @@ public sealed partial class MacroInputHook
 
     private void HandleRazerDeviceButton(MacroInput input, bool isDown)
     {
+        if (SuspendRazerReaders?.Invoke() == true)
+        {
+            return;
+        }
         if (MacroInputTrace.Enabled)
         {
             Trace($"hook device input={MacroInputFormatter.Describe(input)} down={isDown}");

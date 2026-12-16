@@ -134,6 +134,7 @@ public sealed partial class RazerBleDeviceViewModel : INotifyPropertyChanged, IA
     private readonly Func<string, MacroInput, bool, CancellationToken, Task<string?>>?
         _softwareMacroClearer;
     private readonly Func<IReadOnlyList<MacroDefinition>>? _systemMacros;
+    private readonly OpenSynapse.Windows.Input.RazerLaylaHostActions? _laylaHostActions;
     private RazerBleDeviceService? _service;
     private RazerHidMappingViewModel? _mapping;
     private bool _isBusy;
@@ -208,7 +209,8 @@ public sealed partial class RazerBleDeviceViewModel : INotifyPropertyChanged, IA
         Func<string, MacroInput, MacroTriggerMode, MacroPlaybackMode, int, bool,
             MacroSoftwareBinding?, CancellationToken, Task<string?>>? softwareMacroBinder = null,
         Func<string, MacroInput, bool, CancellationToken, Task<string?>>? softwareMacroClearer = null,
-        Func<IReadOnlyList<MacroDefinition>>? systemMacros = null)
+        Func<IReadOnlyList<MacroDefinition>>? systemMacros = null,
+        OpenSynapse.Windows.Input.RazerLaylaHostActions? laylaHostActions = null)
     {
         _device = device;
         _diagnostic = diagnostic;
@@ -218,6 +220,7 @@ public sealed partial class RazerBleDeviceViewModel : INotifyPropertyChanged, IA
         _softwareMacroBinder = softwareMacroBinder;
         _softwareMacroClearer = softwareMacroClearer;
         _systemMacros = systemMacros;
+        _laylaHostActions = laylaHostActions;
     }
     public event PropertyChangedEventHandler? PropertyChanged;
 

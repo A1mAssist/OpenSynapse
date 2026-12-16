@@ -1,5 +1,6 @@
 using System.Collections.Frozen;
 using System.Diagnostics;
+using System.Globalization;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Protocols;
 
@@ -44,6 +45,9 @@ public sealed partial class RazerHidDeviceService
             // The Viper manifest stays on this path: it has no separate device page.
             .Where(item => RazerDeviceRegistry.BuiltIn.Find(item.VendorId, item.ProductId) is not { } manifest ||
                 !DeviceProtocolFamilies.IsBlade(manifest.ProtocolFamily))
+            // Raptor 27 monitors keep their Chroma lighting and optional ScarlettNative
+            // panel tuning on the Chroma page instead of a duplicate generic HID page.
+            .Where(item => !RazerRaptorScarlettService.IsSupported(item.ProductId))
             // Discovery normally carries a container id. Keep the path-derived key for the
             // empty case so two same-model devices are not merged before instance ids exist.
             .GroupBy(item => (
@@ -80,6 +84,7 @@ public sealed partial class RazerHidDeviceService
                     legacyMouse?.Name ?? candidates.FirstOrDefault(candidate => !string.IsNullOrWhiteSpace(candidate.ProductName))
                         ?.ProductName,
                     legacyMouse is not null ? DeviceCategory.Mouse : InferCategory(candidates));
+            var frameDevicePaths = SelectGlitterFrameDevicePaths(definition.ProductId, candidates);
             var restartPending = RazerDriverRestartState.IsPending(definition.ProductId) ||
                 candidates.Any(candidate => candidate.RequiresRestart);
             using var maintenance = RazerPeripheralFirmwareMaintenance.TryEnterOperation(
@@ -89,12 +94,19 @@ public sealed partial class RazerHidDeviceService
                 // Keep OS presence changes visible without probing or replaying settings during an update.
                 var path = controlCollections.FirstOrDefault(candidate => candidate.Access == DeviceAccessState.Available)?.DevicePath;
                 results.Add(CreateConnection(definition, path, group.Key.PhysicalDeviceKey,
-                    path is null ? RazerHidEndpointState.BusyOrUnavailable : RazerHidEndpointState.Resolved, null));
+                    path is null ? RazerHidEndpointState.BusyOrUnavailable : RazerHidEndpointState.Resolved, null,
+                    frameDevicePaths: frameDevicePaths));
                 AddRememberedLinkedConnections(results, definition, group.Key.PhysicalDeviceKey);
                 continue;
             }
             WriteDiagnostic(definition.ProductId,
                 $"scan found {candidates.Length} HID collection(s), {controlCollections.Length} with 91-byte feature reports");
+            if (RazerGlitterLightingProtocol.IsGlitterDevice(definition.ProductId))
+            {
+                WriteDiagnostic(definition.ProductId, frameDevicePaths.Count > 0
+                    ? $"glitter frame interface candidates={string.Join(",", frameDevicePaths.Select(RazerFeatureTransport.DescribeDevicePath))}"
+                    : "glitter frame interface unavailable: no available mi_01 HID collection found");
+            }
             if (controlCollections.Length == 0)
             {
                 if (await ProbeLegacyMouseMappingConnectionAsync(definition, candidates, interfaces,
@@ -233,7 +245,8 @@ public sealed partial class RazerHidDeviceService
                 var connection = CreateConnection(resolvedDefinition, resolvedPath, group.Key.PhysicalDeviceKey,
                     RazerHidEndpointState.Resolved, null,
                     extraCapabilities.Count > 0 ? extraCapabilities.ToFrozenSet() : null,
-                    unsupportedOptional);
+                    unsupportedOptional,
+                    frameDevicePaths: frameDevicePaths);
                 results.Add(connection);
 
                 await AddLinkedConnectionsAsync(results, resolvedDefinition, resolvedPath, ordered,
@@ -244,6 +257,36 @@ public sealed partial class RazerHidDeviceService
         RemoveDuplicateLinkedConnections(results);
         await ResolveEditionsAsync(results, cancellationToken).ConfigureAwait(false);
         return results;
+    }
+
+    internal static IReadOnlyList<string> SelectGlitterFrameDevicePaths(
+        ushort productId,
+        IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor> candidates)
+    {
+        if (!RazerGlitterLightingProtocol.IsGlitterDevice(productId))
+        {
+            return [];
+        }
+        return candidates
+            .Where(candidate =>
+                candidate.Access == DeviceAccessState.Available &&
+                HasHidInterfaceNumber(candidate.DevicePath, 1))
+            .Select(candidate => candidate.DevicePath)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
+    private static bool HasHidInterfaceNumber(string path, int expected)
+    {
+        var marker = path.IndexOf("&mi_", StringComparison.OrdinalIgnoreCase);
+        if (marker < 0 || marker + 6 > path.Length)
+        {
+            return false;
+        }
+        var text = path.AsSpan(marker + 4, 2);
+        return int.TryParse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var number) &&
+            number == expected &&
+            (marker + 6 == path.Length || path[marker + 6] is '&' or '#');
     }
 
 

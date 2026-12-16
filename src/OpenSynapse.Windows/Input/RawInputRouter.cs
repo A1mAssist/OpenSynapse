@@ -21,7 +21,8 @@ internal readonly record struct RawInputFrame(
     ushort MouseFlags = 0,
     int DeltaX = 0,
     int DeltaY = 0,
-    uint ExtraInformation = 0);
+    uint ExtraInformation = 0,
+    int WheelDelta = 0);
 
 /// <summary>
 /// The single owner of this process's keyboard Raw Input registration. Windows keeps
@@ -46,6 +47,7 @@ internal static class RawInputRouter
     private const uint RidevPageOnly = 0x00000020;
     private const uint RidevDevNotify = 0x00002000;
     private const ushort RiMouseMoveAbsolute = 0x0001;
+    private const ushort RiMouseHwheel = 0x0800;
     private const int StartTimeoutMilliseconds = 10_000;
     private static readonly nint MessageOnlyWindow = new(-3);
 
@@ -409,7 +411,10 @@ internal static class RawInputRouter
                     MouseFlags: mouse.ButtonFlags,
                     DeltaX: mouse.LastX,
                     DeltaY: mouse.LastY,
-                    ExtraInformation: mouse.ExtraInformation));
+                    ExtraInformation: mouse.ExtraInformation,
+                    WheelDelta: (mouse.ButtonFlags & RiMouseHwheel) != 0
+                        ? unchecked((short)mouse.ButtonData)
+                        : 0));
                 return;
             }
 

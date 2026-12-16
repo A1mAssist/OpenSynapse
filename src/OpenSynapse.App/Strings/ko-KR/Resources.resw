@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype">
     <value>text/microsoft-resx</value>
@@ -1758,6 +1758,13 @@
   <data name="RazerHidZoneFullyCharged" xml:space="preserve"><value>완전 충전</value></data>
   <data name="RazerHidEffectOff" xml:space="preserve"><value>끄기</value></data>
   <data name="RazerHidEffectStatic" xml:space="preserve"><value>정적</value></data>
+  <data name="RazerHidDockModeLabel" xml:space="preserve"><value>도크 조명 모드</value></data>
+  <data name="RazerHidDockMode" xml:space="preserve"><value>조명 모드</value></data>
+  <data name="RazerHidDockModeIndependent" xml:space="preserve"><value>독립 제어</value></data>
+  <data name="RazerHidDockModeBattery" xml:space="preserve"><value>마우스 배터리</value></data>
+  <data name="RazerHidDockModeFollowMouse" xml:space="preserve"><value>마우스 조명 따르기</value></data>
+  <data name="RazerHidDockModeBatteryHelp" xml:space="preserve"><value>빨간색 20% 이하, 주황색 21–50%, 초록색 51–100%. 충전 중에는 호흡 효과가 켜지고, 그 외에는 계속 켜집니다. Viper Ultimate의 배터리 측정값을 사용합니다.</value></data>
+  <data name="RazerHidDockModeFollowMouseHelp" xml:space="preserve"><value>Viper Ultimate에 마지막으로 적용된 조명 효과와 색상을 따릅니다. 도크가 지원하지 않는 효과는 비슷한 효과로 표시됩니다. OpenSynapse에서 마우스 조명을 변경하세요. 도크 밝기는 계속 별도로 조절할 수 있습니다.</value></data>
   <data name="RazerHidEffectSpectrum" xml:space="preserve"><value>스펙트럼</value></data>
   <data name="RazerHidEffectWave" xml:space="preserve"><value>파동</value></data>
   <data name="RazerHidEffectReactive" xml:space="preserve"><value>반응</value></data>
@@ -1979,6 +1986,7 @@
   <data name="RazerHidCapabilityLkScrollWheelModeWrite" xml:space="preserve"><value>스크롤 휠 모드 쓰기</value></data>
   <data name="RazerHidCapabilityMappingRead" xml:space="preserve"><value>버튼 매핑 읽기</value></data>
   <data name="RazerHidCapabilityMappingWrite" xml:space="preserve"><value>버튼 매핑 쓰기</value></data>
+  <data name="RazerHidCapabilityHostButtonMapping" xml:space="preserve"><value>호스트 버튼 매핑</value></data>
   <data name="RazerHidCapabilityScrollFreeNotchedModeRead" xml:space="preserve"><value>자유 스크롤 모드 읽기</value></data>
   <data name="RazerHidCapabilityScrollFreeNotchedModeWrite" xml:space="preserve"><value>자유 스크롤 모드 쓰기</value></data>
   <data name="RazerHidCapabilityScrollTactileModeRead" xml:space="preserve"><value>스크롤 촉각 모드 읽기</value></data>
@@ -2067,6 +2075,7 @@
   <data name="CpuPowerLimitPl2" xml:space="preserve"><value>PL2 단기 전력</value></data>
   <data name="CpuPowerLimitApply" xml:space="preserve"><value>적용</value></data>
   <data name="CpuPowerLimitSinglePpt" xml:space="preserve"><value>이 AMD 백엔드는 단일 PPT 값만 제공합니다. PL2는 PL1을 따릅니다.</value></data>
+  <data name="CpuPowerLimitSeparateUnsupported" xml:space="preserve"><value>이 CPU 백엔드는 PL1과 PL2를 별도로 설정할 수 없습니다. 통합 전력 제한을 사용하세요.</value></data>
   <data name="CpuPowerLimitInvalid" xml:space="preserve"><value>PL2는 PL1 이상이어야 하며 둘 다 {0:0.###}~{1:0.###} W 범위여야 합니다.</value></data>
   <data name="CpuPowerLimitAutoBaselineMissing" xml:space="preserve"><value>이 성능 모드에는 신뢰할 수 있는 펌웨어 기준값이 없습니다. 성능 모드를 한 번 전환한 후 자동을 다시 시도하세요.</value></data>
   <data name="CpuPowerLimitProfileInactive" xml:space="preserve"><value>이 프로필에 저장되었으며 프로필을 활성화하면 적용됩니다.</value></data>
@@ -3128,15 +3137,20 @@
   <data name="AccessoryDockDescription/Text" xml:space="preserve"><value>독 동기화 및 충전 조명입니다. 읽기에 실패한 명령은 계속 사용할 수 없습니다.</value></data>
   <data name="AccessoryDockSync/Text" xml:space="preserve"><value>독 조명 동기화</value></data>
   <data name="AccessoryDockChargingEffect/Text" xml:space="preserve"><value>충전 효과</value></data>
-  <data name="AccessoryControlPodDescription/Text" xml:space="preserve"><value>OLED 밝기, 롤러 방향 및 배터리 부족 경고입니다. 나머지 OLED 열거형은 기본 번들에 유지됩니다.</value></data>
+  <data name="AccessoryControlPodDescription/Text" xml:space="preserve"><value>다이얼과 버튼을 이 PC의 미디어 제어, 재생 장치 전환, 조명 밝기 조절 및 매크로에 매핑합니다.</value></data>
   <data name="KrakenOledTitle/Text" xml:space="preserve"><value>OLED 디스플레이</value></data>
   <data name="KrakenOledDescription/Text" xml:space="preserve"><value>Kraken V4 Pro 화면의 밝기, 홈 화면 전환 시간, 언어 및 화면 보호기를 설정합니다.</value></data>
-  <data name="AccessoryControlPodBrightness/Text" xml:space="preserve"><value>OLED 밝기</value></data>
+  <data name="AccessoryControlPodBrightness/Text" xml:space="preserve"><value>디스플레이 밝기</value></data>
   <data name="AccessoryControlPodDirection/Text" xml:space="preserve"><value>롤러 방향</value></data>
-  <data name="AccessoryControlPodLowBattery/Text" xml:space="preserve"><value>배터리 부족 경고(%)</value></data>
+  <data name="AccessoryControlPodLowBattery/Text" xml:space="preserve"><value>배터리 부족 알림</value></data>
   <data name="AccessoryControlPodLanguage" xml:space="preserve"><value>OLED 언어</value></data>
   <data name="AccessoryControlPodTimeToHome" xml:space="preserve"><value>홈 화면 복귀 시간(분)</value></data>
   <data name="AccessoryControlPodTimeToDim" xml:space="preserve"><value>화면 어둡게 하기 시간(분)</value></data>
+  <data name="KrakenOledTimeToHome" xml:space="preserve"><value>홈 화면 복귀 시간</value></data>
+  <data name="KrakenOledTimeToDim" xml:space="preserve"><value>화면 어둡게 하기 시간</value></data>
+  <data name="OledSecondsFormat" xml:space="preserve"><value>{0}초</value></data>
+  <data name="OledMinutesFormat" xml:space="preserve"><value>{0}분</value></data>
+  <data name="OledUnknownRawValue" xml:space="preserve"><value>알 수 없음({0})</value></data>
   <data name="AccessoryControlPodScreensaver" xml:space="preserve"><value>화면 보호기</value></data>
   <data name="AccessoryControlPodScreensaverMode" xml:space="preserve"><value>모드</value></data>
   <data name="AccessoryControlPodScreensaverItem" xml:space="preserve"><value>항목</value></data>
@@ -3248,8 +3262,8 @@
   <data name="KiyoAuto" xml:space="preserve"><value>자동</value></data>
   <data name="KiyoStatusRead" xml:space="preserve"><value>카메라 설정 읽음</value></data>
   <data name="KiyoErrorRead" xml:space="preserve"><value>카메라 읽기 실패: {0}</value></data>
-  <data name="KiyoWhiteBalanceApplied" xml:space="preserve"><value>화이트 밸런스를 기록하고 다시 읽었습니다</value></data>
-  <data name="KiyoWhiteBalanceError" xml:space="preserve"><value>화이트 밸런스 쓰기 실패: {0}</value></data>
+  <data name="KiyoWhiteBalanceApplied" xml:space="preserve"><value>카메라 설정을 기록하고 다시 읽었습니다</value></data>
+  <data name="KiyoWhiteBalanceError" xml:space="preserve"><value>카메라 설정 쓰기 실패: {0}</value></data>
   <data name="KiyoSettingsError" xml:space="preserve"><value>Razer 카메라 설정을 열 수 없습니다</value></data>
   <data name="KiyoSettingsErrorText" xml:space="preserve"><value>Razer 카메라 설정을 열 수 없습니다: {0}</value></data>
   <data name="KiyoImageSettingsTitle/Text" xml:space="preserve"><value>이미지 설정</value></data>
@@ -3260,8 +3274,17 @@
   <data name="KiyoFocusLabel/Text" xml:space="preserve"><value>초점</value></data>
   <data name="KiyoZoomLabel/Text" xml:space="preserve"><value>확대/축소</value></data>
   <data name="KiyoAutoWhiteBalance/Text" xml:space="preserve"><value>자동 화이트 밸런스</value></data>
-  <data name="KiyoSettingsDescription/Text" xml:space="preserve"><value>밝기 및 대비 쓰기는 Razer의 기본 설정 대화 상자를 사용합니다. 이 페이지는 현재 값을 읽고 화이트 밸런스를 적용합니다.</value></data>
-  <data name="KiyoApplyWhiteBalance/Text" xml:space="preserve"><value>화이트 밸런스 적용</value></data>
+  <data name="KiyoPresetLabel/Text" xml:space="preserve"><value>프리셋</value></data>
+  <data name="KiyoPresetDefault" xml:space="preserve"><value>기본</value></data>
+  <data name="KiyoPresetCool" xml:space="preserve"><value>차갑게</value></data>
+  <data name="KiyoPresetVibrant" xml:space="preserve"><value>선명하게</value></data>
+  <data name="KiyoPresetWarm" xml:space="preserve"><value>따뜻하게</value></data>
+  <data name="KiyoPresetCustom" xml:space="preserve"><value>사용자 지정</value></data>
+  <data name="KiyoWhiteBalanceTemperatureLabel/Text" xml:space="preserve"><value>색온도(K)</value></data>
+  <data name="KiyoAutoFocusLabel/Text" xml:space="preserve"><value>자동 초점</value></data>
+  <data name="KiyoFocusValueLabel/Text" xml:space="preserve"><value>초점 값</value></data>
+  <data name="KiyoSettingsDescription/Text" xml:space="preserve"><value>이미지, 화이트 밸런스, 초점을 여기에서 조정하며 변경 사항은 카메라에서 다시 읽어 확인합니다.</value></data>
+  <data name="KiyoApplyWhiteBalance/Text" xml:space="preserve"><value>카메라 설정 적용</value></data>
   <data name="KiyoOpenSettings/Text" xml:space="preserve"><value>Razer 카메라 설정 열기</value></data>
   <data name="RazerMixer053ETitle/Text" xml:space="preserve"><value>오디오 믹서</value></data>
   <data name="RazerMixer053EInfoFormat" xml:space="preserve"><value>펌웨어 {0} · 일련번호 {1} · 모드 {2}</value></data>
@@ -3388,7 +3411,7 @@
   <data name="GpuModeRestart.Content" xml:space="preserve"><value>GPU 장치 다시 시작</value></data>
   <data name="HueBridgeComboView.Header" xml:space="preserve"><value>Hue 브리지</value></data>
   <data name="HueBridgeComboView.PlaceholderText" xml:space="preserve"><value>네트워크를 검색하거나 주소 입력</value></data>
-  <data name="KiyoApplyWhiteBalance.Content" xml:space="preserve"><value>화이트 밸런스 적용</value></data>
+  <data name="KiyoApplyWhiteBalance.Content" xml:space="preserve"><value>카메라 설정 적용</value></data>
   <data name="KiyoOpenSettings.Content" xml:space="preserve"><value>Razer 카메라 설정 열기</value></data>
   <data name="Loc_0E422F6A72.Header" xml:space="preserve"><value>사용 코드 0–255</value></data>
   <data name="MacroAddDelayButton.Text" xml:space="preserve"><value>대기 추가</value></data>
@@ -4157,6 +4180,8 @@
   <data name="ProfileSummary_Item_MixerMicMute" xml:space="preserve"><value>마이크 음소거</value></data>
   <data name="ProfileSummary_Item_MixerBrightness" xml:space="preserve"><value>믹서 밝기</value></data>
   <data name="ProfileSummary_Item_KiyoWhiteBalance" xml:space="preserve"><value>화이트 밸런스</value></data>
+  <data name="ProfileSummary_Item_KiyoImage" xml:space="preserve"><value>이미지 설정</value></data>
+  <data name="ProfileSummary_Item_KiyoFocus" xml:space="preserve"><value>초점</value></data>
   <data name="SavedToCurrentProfile" xml:space="preserve"><value>현재 프로필에 저장됨</value></data>
   <data name="A11yChooseEffectColor3.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>효과 색상 3</value></data>
   <data name="A11yChooseEffectColor3.[using:Microsoft.UI.Xaml.Controls]ToolTipService/ToolTip" xml:space="preserve"><value>효과 색상 3 선택</value></data>
@@ -4275,6 +4300,9 @@
   <data name="LiteModeTitle.Text" xml:space="preserve"><value>라이트 모드(주변 장치만)</value></data>
   <data name="LiteModeDescription.Text" xml:space="preserve"><value>노트북 제어, 성능 패널 및 고급 설정을 숨깁니다. 전환 후 다시 시작해야 합니다.</value></data>
   <data name="LiteModeToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>라이트 모드</value></data>
+  <data name="LightThemeTitle.Text" xml:space="preserve"><value>라이트 테마</value></data>
+  <data name="LightThemeDescription.Text" xml:space="preserve"><value>앱 전체를 밝은 색상으로 전환합니다. 변경 사항은 즉시 적용됩니다.</value></data>
+  <data name="LightThemeToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>라이트 테마로 전환</value></data>
   <data name="LiteModeRestartTitle.Text" xml:space="preserve"><value>라이트 모드로 전환</value></data>
   <data name="LiteModeRestartPrompt.Text" xml:space="preserve"><value>라이트 모드를 전환하면 OpenSynapse가 다시 시작됩니다.
 저장하지 않은 매크로 편집 내용은 손실됩니다.</value></data>
@@ -4420,6 +4448,10 @@
   <data name="LaylaActive" xml:space="preserve"><value>매핑 활성</value></data>
   <data name="LaylaStopped" xml:space="preserve"><value>매핑 중지 · 새로 고쳐 다시 연결</value></data>
   <data name="LaylaDisabled" xml:space="preserve"><value>사용 안 함</value></data>
+  <data name="LaylaBrightnessToggle" xml:space="preserve"><value>조명 밝기 전환</value></data>
+  <data name="LaylaSoundDeviceUp" xml:space="preserve"><value>이전 오디오 장치</value></data>
+  <data name="LaylaSoundDeviceDown" xml:space="preserve"><value>다음 오디오 장치</value></data>
+  <data name="LaylaSoundDeviceToggle" xml:space="preserve"><value>오디오 장치 전환</value></data>
   <data name="LaylaCyclePlayback" xml:space="preserve"><value>다음 재생 장치</value></data>
   <data name="LaylaSelectAction" xml:space="preserve"><value>각 제스처의 동작을 선택하세요.</value></data>
   <data name="LaylaSaveFailed" xml:space="preserve"><value>저장하지 못했습니다. 이전 매핑이 유지됩니다.</value></data>
@@ -5148,6 +5180,9 @@
   <data name="HapticBleDescription.Text" xml:space="preserve"><value>Select a position in this onboard profile’s enabled wheel modes. Custom curves and mode names are configured over USB or the receiver. Changes apply and save automatically.</value></data>
   <data name="RazerMappingRestoreDefaults" xml:space="preserve"><value>기본값 복원</value></data>
   <data name="RazerMappingRestoreDefaultsHint" xml:space="preserve"><value>이 페이지의 현재 레이어에서 버튼 매핑을 기본값으로 복원하고 저장합니다. 로컬 매크로 연결은 유지됩니다.</value></data>
+  <data name="RazerMappingRestoreDefaultsConfirmTitle" xml:space="preserve"><value>기본 버튼 매핑으로 복원할까요?</value></data>
+  <data name="RazerMappingRestoreDefaultsConfirmBody" xml:space="preserve"><value>현재 레이어의 버튼 매핑을 장치 기본값으로 복원하고 장치에 바로 저장합니다. 저장하지 않은 변경 사항은 사라집니다. 로컬 매크로 연결은 유지됩니다. 이 작업은 되돌릴 수 없습니다.</value></data>
+  <data name="RazerMappingRestoreDefaultsConfirmAction" xml:space="preserve"><value>기본값 복원</value></data>
   <data name="RazerMappingMacroDisabled" xml:space="preserve"><value>매크로 “{0}” 사용 안 함</value></data>
   <data name="RazerMappingMacroBindingChanged" xml:space="preserve"><value>매크로 연결이 변경되어 저장하지 못했습니다. 버튼 매핑을 확인한 후 다시 저장하세요.</value></data>
   <data name="RazerMappingDefaultsUnavailable" xml:space="preserve"><value>기본값을 복원하지 못했습니다. 페이지를 다시 읽어 주세요. 다음 버튼을 읽을 수 없거나 확인된 장치 기본 매핑이 없습니다: {0}.</value></data>
@@ -5432,4 +5467,495 @@
   <data name="PeripheralFirmwareEndConfirm" xml:space="preserve"><value>도구 종료 확인 — 다시 검색</value></data>
   <data name="Help_getting_started_first_launch_Note1" xml:space="preserve"><value>로컬 설정과 로그는 %LOCALAPPDATA%\A1mAssist\OpenSynapse에 저장됩니다. 앱 업데이트와 장치 펌웨어 업데이트는 별개입니다. 지원되는 주변 장치는 앱에서 펌웨어를 확인하고 다운로드할 수 있으며, 실제 쓰기는 공식 업데이터가 수행합니다. Razer 계정과 클라우드 동기화는 제공하지 않습니다.</value></data>
   <data name="Help_devices_overview_Faq3A" xml:space="preserve"><value>장치의 펌웨어 패널에는 제공되는 공식 버전 정보, 업데이트 내용 및 업그레이드 단계가 표시됩니다. OpenSynapse는 공식 업데이터를 다운로드하고 검증한 뒤 실행하여 업데이트합니다. 도구가 끝나면 유지 관리를 종료하고 장치 버전을 다시 확인하세요. Blade BIOS/EC는 별도 절차를 사용하며, 설정의 앱 업데이트는 OpenSynapse 자체를 업데이트합니다.</value></data>
+  <data name="GamepadRemapRightStickUp" xml:space="preserve"><value>오른쪽 스틱 위</value></data>
+  <data name="GamepadRemapRightStickDown" xml:space="preserve"><value>오른쪽 스틱 아래</value></data>
+  <data name="GamepadRemapRightStickLeft" xml:space="preserve"><value>오른쪽 스틱 왼쪽</value></data>
+  <data name="GamepadRemapRightStickRight" xml:space="preserve"><value>오른쪽 스틱 오른쪽</value></data>
+  <data name="RazerMappingGroupKeymap" xml:space="preserve"><value>키맵</value></data>
+  <data name="RazerMappingKeymapNext" xml:space="preserve"><value>다음 키맵</value></data>
+  <data name="RazerMappingKeymapPrevious" xml:space="preserve"><value>이전 키맵</value></data>
+  <data name="RazerMappingKeymapSection" xml:space="preserve"><value>키맵</value></data>
+  <data name="RazerMappingKeymapNamePlaceholder" xml:space="preserve"><value>새 키맵 또는 선택한 키맵 이름</value></data>
+  <data name="RazerMappingKeymapAdd" xml:space="preserve"><value>추가</value></data>
+  <data name="RazerMappingKeymapRename" xml:space="preserve"><value>이름 바꾸기</value></data>
+  <data name="RazerMappingKeymapRemove" xml:space="preserve"><value>제거</value></data>
+  <data name="RazerMixer053ERoutingTitle/Text" xml:space="preserve"><value>입력 라우팅</value></data>
+  <data name="RazerMixer053ERoutingUnavailable" xml:space="preserve"><value>네이티브 믹서 제어를 사용할 수 없어 라우팅은 읽기 전용입니다.</value></data>
+  <data name="RazerMixer053EMicEqTitle/Text" xml:space="preserve"><value>마이크 EQ</value></data>
+  <data name="RazerMixer053EMicEqEnable" xml:space="preserve"><value>마이크 EQ 사용</value></data>
+  <data name="RazerMixer053EMicEqUnavailable" xml:space="preserve"><value>네이티브 믹서 제어를 사용할 수 없어 마이크 EQ는 읽기 전용입니다.</value></data>
+  <data name="RazerMixer053EApplyMicEq/Content" xml:space="preserve"><value>마이크 EQ 적용</value></data>
+  <data name="RazerMixer053ERouteCellFormat" xml:space="preserve"><value>{0} → {1}: {2}</value></data>
+  <data name="RazerMixer053EInputMic" xml:space="preserve"><value>마이크</value></data>
+  <data name="RazerMixer053EInputChat" xml:space="preserve"><value>채팅</value></data>
+  <data name="RazerMixer053EInputMusic" xml:space="preserve"><value>음악</value></data>
+  <data name="RazerMixer053EInputGame" xml:space="preserve"><value>게임</value></data>
+  <data name="RazerMixer053EInputConsole" xml:space="preserve"><value>콘솔</value></data>
+  <data name="RazerMixer053EInputLineIn" xml:space="preserve"><value>라인 입력</value></data>
+  <data name="RazerMixer053EInputSystem" xml:space="preserve"><value>시스템</value></data>
+  <data name="RazerMixer053EInputSamples" xml:space="preserve"><value>샘플</value></data>
+  <data name="RazerMixer053EOutputHeadphones" xml:space="preserve"><value>헤드폰</value></data>
+  <data name="RazerMixer053EOutputBroadcast" xml:space="preserve"><value>방송</value></data>
+  <data name="RazerMixer053EOutputLineOut" xml:space="preserve"><value>라인 출력</value></data>
+  <data name="RazerMixer053EOutputChatMic" xml:space="preserve"><value>채팅 마이크</value></data>
+  <data name="RazerGamepadCalibrationTitle" xml:space="preserve"><value>컨트롤러 보정</value></data>
+  <data name="RazerGamepadCalibrationDescription" xml:space="preserve"><value>실시간 입력으로 스틱과 아날로그 트리거를 보정합니다. 완료된 캡처를 적용할 때까지 이전 보정이 유지됩니다.</value></data>
+  <data name="RazerGamepadCalibrationPart" xml:space="preserve"><value>보정할 항목</value></data>
+  <data name="RazerGamepadCalibrationStart" xml:space="preserve"><value>보정 시작</value></data>
+  <data name="RazerGamepadCalibrationCancel" xml:space="preserve"><value>보정 취소</value></data>
+  <data name="RazerGamepadCalibrationApply" xml:space="preserve"><value>보정 저장</value></data>
+  <data name="RazerGamepadCalibrationIdlePrompt" xml:space="preserve"><value>항목을 선택한 뒤 준비되면 보정을 시작하십시오.</value></data>
+  <data name="RazerGamepadCalibrationCenterPrompt" xml:space="preserve"><value>선택한 스틱을 정지 상태의 중앙에 유지하십시오.</value></data>
+  <data name="RazerGamepadCalibrationRightPrompt" xml:space="preserve"><value>스틱을 오른쪽 끝까지 밀었다가 중앙으로 되돌리십시오.</value></data>
+  <data name="RazerGamepadCalibrationDownPrompt" xml:space="preserve"><value>스틱을 아래쪽 끝까지 밀었다가 중앙으로 되돌리십시오.</value></data>
+  <data name="RazerGamepadCalibrationLeftPrompt" xml:space="preserve"><value>스틱을 왼쪽 끝까지 밀었다가 중앙으로 되돌리십시오.</value></data>
+  <data name="RazerGamepadCalibrationUpPrompt" xml:space="preserve"><value>스틱을 위쪽 끝까지 밀었다가 중앙으로 되돌리십시오.</value></data>
+  <data name="RazerGamepadCalibrationRotatePrompt" xml:space="preserve"><value>스틱을 바깥 가장자리를 따라 천천히 한 바퀴 돌려 모든 방향을 캡처하십시오.</value></data>
+  <data name="RazerGamepadCalibrationPressPrompt" xml:space="preserve"><value>선택한 트리거를 끝까지 누르고 캡처가 진행될 때까지 유지하십시오.</value></data>
+  <data name="RazerGamepadCalibrationReleasePrompt" xml:space="preserve"><value>트리거에서 완전히 손을 떼고 안정될 때까지 기다리십시오.</value></data>
+  <data name="RazerGamepadCalibrationCompletePrompt" xml:space="preserve"><value>캡처가 완료되었습니다. '보정 저장'을 선택하여 쓰고 확인하십시오.</value></data>
+  <data name="RazerGamepadCalibrationCurrent" xml:space="preserve"><value>현재 보정</value></data>
+  <data name="RazerGamepadCalibrationSaved" xml:space="preserve"><value>보정을 저장하고 적용했습니다.</value></data>
+  <data name="RazerGamepadCalibrationCancelled" xml:space="preserve"><value>보정을 취소했습니다. 이전 보정은 변경되지 않았습니다.</value></data>
+  <data name="RazerGamepadCalibrationRestored" xml:space="preserve"><value>쓰기에 실패하여 이전 보정을 복원했습니다.</value></data>
+  <data name="RazerGamepadCalibrationRestoreFailed" xml:space="preserve"><value>쓰기에 실패했으며 이전 보정이 복원되었는지 확인할 수 없습니다.</value></data>
+  <data name="RazerHidCapabilitySmartDimmingRead" xml:space="preserve"><value>스마트 디밍 읽기</value></data>
+  <data name="RazerHidCapabilitySmartDimmingWrite" xml:space="preserve"><value>스마트 디밍 쓰기</value></data>
+  <data name="RazerHidCapabilityHapticBrowserModeRead" xml:space="preserve"><value>햅틱 브라우저 모드 읽기</value></data>
+  <data name="RazerHidCapabilityHapticBrowserModeWrite" xml:space="preserve"><value>햅틱 브라우저 모드 쓰기</value></data>
+  <data name="RazerHidSmartDimmingTitle" xml:space="preserve"><value>스마트 디밍</value></data>
+  <data name="RazerHidSmartDimmingDescription" xml:space="preserve"><value>비활성 후 조명을 줄입니다. 각 온보드 슬롯은 자체 단계를 유지하며 자동 꺼짐 시간은 변경되지 않습니다.</value></data>
+  <data name="RazerHidSmartDimmingEnabled" xml:space="preserve"><value>스마트 디밍 사용</value></data>
+  <data name="RazerHidSmartDimmingLevel" xml:space="preserve"><value>디밍 단계</value></data>
+  <data name="RazerHidSmartDimmingOff" xml:space="preserve"><value>끔(0%)</value></data>
+  <data name="RazerHidSmartDimmingQuarter" xml:space="preserve"><value>1/4(25%)</value></data>
+  <data name="RazerHidSmartDimmingHalf" xml:space="preserve"><value>1/2(50%)</value></data>
+  <data name="RazerHidSmartDimmingHardwareLabel" xml:space="preserve"><value>장치 단계</value></data>
+  <data name="RazerHidSmartDimmingApply" xml:space="preserve"><value>스마트 디밍 적용</value></data>
+  <data name="RazerHidHapticBrowserTitle" xml:space="preserve"><value>햅틱 휠 브라우저 모드</value></data>
+  <data name="RazerHidHapticBrowserDescription" xml:space="preserve"><value>목록의 앱이 포그라운드에 있을 때만 Hapticore 브라우저 모드를 켭니다. 앱 목록은 프로필에 저장됩니다.</value></data>
+  <data name="RazerHidHapticBrowserEnableAuto" xml:space="preserve"><value>포그라운드 앱에 따라 자동 전환</value></data>
+  <data name="RazerHidHapticBrowserHighResolution" xml:space="preserve"><value>고해상도 스크롤 시 노치당 1줄 사용</value></data>
+  <data name="RazerHidHapticBrowserApplications" xml:space="preserve"><value>앱</value></data>
+  <data name="RazerHidHapticBrowserAddCurrent" xml:space="preserve"><value>이전 포그라운드 앱 추가</value></data>
+  <data name="RazerHidHapticBrowserRemove" xml:space="preserve"><value>제거</value></data>
+  <data name="RazerHidHapticBrowserNoApplications" xml:space="preserve"><value>아직 추가된 앱이 없습니다.</value></data>
+  <data name="RazerHidHapticBrowserCurrentMode" xml:space="preserve"><value>장치 브라우저 모드</value></data>
+  <data name="RazerHidHapticBrowserModeOn" xml:space="preserve"><value>켬</value></data>
+  <data name="RazerHidHapticBrowserModeOff" xml:space="preserve"><value>끔</value></data>
+  <data name="RazerHidHapticBrowserNoForeground" xml:space="preserve"><value>최근 포그라운드 앱을 찾지 못했습니다.</value></data>
+  <data name="RazerHidHapticBrowserApply" xml:space="preserve"><value>브라우저 모드 설정 적용</value></data>
+  <data name="RazerHidDpiMatcherTitle" xml:space="preserve"><value>마우스 간 DPI 감도 맞추기</value></data>
+  <data name="RazerHidDpiMatcherDescription" xml:space="preserve"><value>대상 마우스와 기준 마우스를 함께 움직입니다. OpenSynapse는 DPI만 제안하며 확인하기 전에는 기록하지 않습니다.</value></data>
+  <data name="RazerHidDpiMatcherTarget" xml:space="preserve"><value>대상 마우스</value></data>
+  <data name="RazerHidDpiMatcherSource" xml:space="preserve"><value>기준 마우스</value></data>
+  <data name="RazerHidDpiMatcherStart" xml:space="preserve"><value>샘플링 시작</value></data>
+  <data name="RazerHidDpiMatcherStop" xml:space="preserve"><value>중지</value></data>
+  <data name="RazerHidDpiMatcherConfirm" xml:space="preserve"><value>추천 DPI 적용</value></data>
+  <data name="RazerHidDpiMatcherCancel" xml:space="preserve"><value>취소</value></data>
+  <data name="RazerHidDpiMatcherHint" xml:space="preserve"><value>두 마우스를 직선으로 약 13cm(5인치) 함께 움직이세요. 한 마우스가 500ms 동안 움직이지 않으면 중지됩니다.</value></data>
+  <data name="RazerHidDpiMatcherProgressFormat" xml:space="preserve"><value>진행: {0}% · {1} / {2} 카운트</value></data>
+  <data name="RazerHidDpiMatcherSuggestedFormat" xml:space="preserve"><value>추천 DPI: {0}(현재 {1})</value></data>
+  <data name="RazerHidDpiMatcherInsufficient" xml:space="preserve"><value>동기화된 이동이 부족합니다. DPI는 변경되지 않았습니다.</value></data>
+  <data name="RazerHidDpiMatcherTimeout" xml:space="preserve"><value>마우스가 500ms 동안 움직이지 않아 샘플링을 중지했습니다. DPI는 변경되지 않았습니다.</value></data>
+  <data name="RazerHidDpiMatcherOutOfRange" xml:space="preserve"><value>측정한 DPI가 이 마우스의 지원 범위를 벗어났습니다. DPI는 변경되지 않았습니다.</value></data>
+  <data name="RazerHidDpiMatcherConfirmedFormat" xml:space="preserve"><value>{0} DPI를 적용하고 현재 프로필을 저장했습니다.</value></data>
+  <data name="RazerHidDpiMatcherNoSecond" xml:space="preserve"><value>기준으로 사용할 두 번째 마우스를 연결하세요.</value></data>
+  <data name="ProfileSummary_Item_SmartDimming" xml:space="preserve"><value>스마트 디밍</value></data>
+  <data name="ProfileSummary_Item_HapticBrowserMode" xml:space="preserve"><value>햅틱 브라우저 모드</value></data>
+  <data name="AccessoryThermalPortLabel/Text" xml:space="preserve"><value>팬 포트</value></data>
+  <data name="AccessoryThermalLinkPorts/Text" xml:space="preserve"><value>모든 팬 포트 연동</value></data>
+  <data name="AccessoryThermalIndicator/Text" xml:space="preserve"><value>온도 제어 사용</value></data>
+  <data name="AccessoryThermalManualDuty/Text" xml:space="preserve"><value>수동 듀티</value></data>
+  <data name="AccessoryThermalModeNormal/Text" xml:space="preserve"><value>일반</value></data>
+  <data name="AccessoryThermalModeAdvanced/Text" xml:space="preserve"><value>사용자 지정 곡선</value></data>
+  <data name="AccessoryThermalPwmCurveDescription/Text" xml:space="preserve"><value>9개 지점(온도 °C / 듀티 %). 곡선은 이 PC에서 2.5초마다 실행되며 온도를 읽을 수 없으면 제어된 수동 듀티를 유지합니다. 연동된 포트는 선택한 포트의 설정을 사용합니다.</value></data>
+  <data name="AccessoryMonitorStandTitle/Text" xml:space="preserve"><value>Monitor Stand Chroma 버튼</value></data>
+  <data name="AccessoryMonitorStandDescription/Text" xml:space="preserve"><value>짧게 누르면 조명 효과가 전환되고 3초 동안 누르면 밝기가 전환됩니다. 길게 누르기는 항상 밝기만 제어하며 짧게 누르기 동작을 함께 실행하지 않습니다.</value></data>
+  <data name="AccessoryMonitorStandButton/Text" xml:space="preserve"><value>물리 Chroma 버튼</value></data>
+  <data name="AccessoryMonitorStandActionLabel/Text" xml:space="preserve"><value>짧게 누르기 동작</value></data>
+  <data name="AccessoryMonitorStandActionDefault/Text" xml:space="preserve"><value>조명 효과 전환</value></data>
+  <data name="AccessoryMonitorStandActionMacro/Text" xml:space="preserve"><value>매크로 재생</value></data>
+  <data name="AccessoryMonitorStandActionApplication/Text" xml:space="preserve"><value>앱 실행</value></data>
+  <data name="AccessoryMonitorStandMacroLabel/Text" xml:space="preserve"><value>매크로</value></data>
+  <data name="AccessoryMonitorStandApplicationLabel/Text" xml:space="preserve"><value>앱 경로</value></data>
+  <data name="AccessoryMonitorStandMacroRequired/Text" xml:space="preserve"><value>먼저 사용할 수 있는 매크로를 선택하세요.</value></data>
+  <data name="AccessoryMonitorStandApplicationRequired/Text" xml:space="preserve"><value>앱 경로를 입력하세요.</value></data>
+  <data name="AccessoryMonitorStandApplicationInvalid/Text" xml:space="preserve"><value>앱 경로가 잘못되었거나 너무 깁니다.</value></data>
+  <data name="AccessoryMonitorStandApplicationNotFound/Text" xml:space="preserve"><value>설정한 앱을 찾을 수 없습니다.</value></data>
+  <data name="AccessoryMonitorStandMacroUnavailable/Text" xml:space="preserve"><value>연결된 매크로가 비활성화되었거나 비어 있거나 사용 중입니다.</value></data>
+  <data name="AccessoryMonitorStandActionApplied/Text" xml:space="preserve"><value>버튼 동작을 실행했습니다.</value></data>
+  <data name="AccessoryHapticsApplyToAll/Text" xml:space="preserve"><value>구역 강도를 모든 구역에 적용</value></data>
+  <data name="AccessoryHapticsRegionHint/Text" xml:space="preserve"><value>켜면 한 구역의 스위치와 비율을 변경할 때 네 구역 모두에 복사됩니다. 전역 햅틱이 꺼져 있을 때 구역을 켜면 전역을 켜고 해당 구역만 활성화합니다.</value></data>
+  <data name="AccessoryHapticsRegionChest/Text" xml:space="preserve"><value>가슴</value></data>
+  <data name="AccessoryHapticsRegionWaist/Text" xml:space="preserve"><value>허리</value></data>
+  <data name="AccessoryHapticsRegionRightLeg/Text" xml:space="preserve"><value>오른쪽 다리</value></data>
+  <data name="AccessoryHapticsRegionLeftLeg/Text" xml:space="preserve"><value>왼쪽 다리</value></data>
+  <data name="AccessoryHapticsPreview/Text" xml:space="preserve"><value>미리 보기</value></data>
+  <data name="AccessoryHapticsStopPreview/Text" xml:space="preserve"><value>미리 보기 전송 취소</value></data>
+  <data name="AccessoryHapticsPreviewSending/Text" xml:space="preserve"><value>미리 보기 전송 중…</value></data>
+  <data name="AccessoryHapticsPreviewSent/Text" xml:space="preserve"><value>미리 보기 전송됨: {0}</value></data>
+  <data name="AccessoryHapticsPreviewStopped/Text" xml:space="preserve"><value>미리 보기 전송 취소됨</value></data>
+  <data name="RazerWirelessArgbAdvancedDescription/Text" xml:space="preserve"><value>컨트롤러에서 세 포트의 LED 개수를 읽습니다. 스트립과 팬 레이아웃은 LED 개수와 LED별 색상을 프로필에 각각 저장하며, 레이아웃을 전환하는 것만으로는 하드웨어가 바뀌지 않고 적용 후 반영됩니다.</value></data>
+  <data name="RazerWirelessArgbLayoutLabel/Text" xml:space="preserve"><value>레이아웃</value></data>
+  <data name="RazerWirelessArgbLayoutStrip/Text" xml:space="preserve"><value>스트립</value></data>
+  <data name="RazerWirelessArgbLayoutFan/Text" xml:space="preserve"><value>팬</value></data>
+  <data name="RazerHeadsetPresetArena" xml:space="preserve"><value>아레나</value></data>
+  <data name="RazerHeadsetPresetFpsCallout" xml:space="preserve"><value>FPS 콜아웃</value></data>
+  <data name="RazerHeadsetPresetStudio" xml:space="preserve"><value>스튜디오</value></data>
+  <data name="RazerHeadsetPresetInstrument" xml:space="preserve"><value>악기</value></data>
+  <data name="RazerHeadsetSeirenTitle.Text" xml:space="preserve"><value>파라메트릭 이퀄라이저</value></data>
+  <data name="RazerHeadsetSeirenDescription.Text" xml:space="preserve"><value>Seiren V3 Pro 8밴드 파라메트릭 이퀄라이저, 프리셋 및 하이패스 필터.</value></data>
+  <data name="RazerHeadsetSeirenPresetLabel.Header" xml:space="preserve"><value>프리셋</value></data>
+  <data name="RazerHeadsetSeirenSwitchPreset.Content" xml:space="preserve"><value>프리셋 전환</value></data>
+  <data name="RazerHeadsetSeirenApplyCustom.Content" xml:space="preserve"><value>사용자 지정 곡선 적용</value></data>
+  <data name="RazerHeadsetSeirenHelp.Text" xml:space="preserve"><value>프리셋을 전환하면 장치에서 8개 밴드를 모두 읽어옵니다. 사용자 지정 곡선 적용은 아래 값을 사용자 지정 프리셋에 기록합니다. 주파수 20-20000 Hz, 게인 ±12 dB(0.1 dB 단위), Q 0.1-25.5(0.1 단위)이며 필터 유형 3/4/5는 펌웨어 원시 값으로 표시됩니다.</value></data>
+  <data name="RazerHeadsetSeirenHighPassToggle.Header" xml:space="preserve"><value>하이패스 필터</value></data>
+  <data name="RazerHeadsetSeirenHighPassValue.Header" xml:space="preserve"><value>하이패스 상태 (1-5)</value></data>
+  <data name="RazerHeadsetSeirenBandsTitle.Text" xml:space="preserve"><value>밴드</value></data>
+  <data name="RazerHeadsetSeirenColumnBand.Text" xml:space="preserve"><value>밴드</value></data>
+  <data name="RazerHeadsetSeirenColumnFrequency.Text" xml:space="preserve"><value>주파수 (Hz)</value></data>
+  <data name="RazerHeadsetSeirenColumnGain.Text" xml:space="preserve"><value>게인 (dB)</value></data>
+  <data name="RazerHeadsetSeirenColumnQ.Text" xml:space="preserve"><value>Q</value></data>
+  <data name="RazerHeadsetSeirenColumnFilterType.Text" xml:space="preserve"><value>유형</value></data>
+  <data name="RazerHeadsetSeirenColumnEnabled.Text" xml:space="preserve"><value>켬</value></data>
+  <data name="RazerHeadsetSeirenBandLabel" xml:space="preserve"><value>밴드 {0}</value></data>
+  <data name="RazerHeadsetSeirenInvalidSettings" xml:space="preserve"><value>파라메트릭 이퀄라이저 값이 잘못되었습니다. 주파수는 20-20000 Hz 정수, 게인은 -12~12 dB의 0.1 dB 단위, Q는 0.1~25.5의 0.1 단위, 필터 유형은 3, 4 또는 5여야 합니다.</value></data>
+  <data name="RazerHeadsetSeirenApplyFailed" xml:space="preserve"><value>파라메트릭 이퀄라이저 적용에 실패했습니다. 이전 설정을 복원했습니다.</value></data>
+  <data name="RazerHeadsetSeirenRecoveryFailed" xml:space="preserve"><value>파라메트릭 이퀄라이저 적용에 실패했고 이전 하드웨어 상태를 완전히 복원하지 못했습니다.</value></data>
+  <data name="RazerHeadsetSeirenReadFailed" xml:space="preserve"><value>이 장치에서 파라메트릭 이퀄라이저를 읽을 수 없습니다.</value></data>
+  <data name="LaylaLightingBrightnessUp" xml:space="preserve"><value>조명 밝기 올리기</value></data>
+  <data name="LaylaLightingBrightnessDown" xml:space="preserve"><value>조명 밝기 내리기</value></data>
+  <data name="OledActiveHomeItem" xml:space="preserve"><value>활성 홈 화면 항목</value></data>
+  <data name="OledAdvancedSection" xml:space="preserve"><value>고급 디스플레이 설정</value></data>
+  <data name="OledAnimationSlots" xml:space="preserve"><value>애니메이션 슬롯</value></data>
+  <data name="OledApply" xml:space="preserve"><value>적용</value></data>
+  <data name="OledAudioDisplayLayout" xml:space="preserve"><value>오디오 및 미디어 레이아웃</value></data>
+  <data name="OledAudioPosition" xml:space="preserve"><value>오디오 위치</value></data>
+  <data name="OledBannerImage" xml:space="preserve"><value>배너 이미지</value></data>
+  <data name="OledBannerImageFormat" xml:space="preserve"><value>이미지 {0}</value></data>
+  <data name="OledBannerImageState" xml:space="preserve"><value>배너 이미지</value></data>
+  <data name="OledBannerLayout" xml:space="preserve"><value>스크롤 배너 레이아웃</value></data>
+  <data name="OledBannerPosition" xml:space="preserve"><value>배너 위치</value></data>
+  <data name="OledBannerScrollDirection" xml:space="preserve"><value>스크롤 방향</value></data>
+  <data name="OledDialActiveMode" xml:space="preserve"><value>다이얼 활성 모드</value></data>
+  <data name="OledDialModeAudioEq" xml:space="preserve"><value>오디오 이퀄라이저</value></data>
+  <data name="OledDialModeChromaBrightness" xml:space="preserve"><value>조명 밝기</value></data>
+  <data name="OledDialModeGameChat" xml:space="preserve"><value>게임/채팅 밸런스</value></data>
+  <data name="OledDialModeHapticLevel" xml:space="preserve"><value>진동 강도</value></data>
+  <data name="OledDialModeHapticProfile" xml:space="preserve"><value>진동 프로필</value></data>
+  <data name="OledDialModeInputSource" xml:space="preserve"><value>입력 소스</value></data>
+  <data name="OledDialModeMicSidetone" xml:space="preserve"><value>마이크 모니터링</value></data>
+  <data name="OledDialModeOledBrightness" xml:space="preserve"><value>디스플레이 밝기</value></data>
+  <data name="OledDialModeState" xml:space="preserve"><value>다이얼 활성화 모드</value></data>
+  <data name="OledDialModeVolume" xml:space="preserve"><value>볼륨</value></data>
+  <data name="OledDimAfter" xml:space="preserve"><value>어둡게 전환 시간</value></data>
+  <data name="OledHomeLayoutSection" xml:space="preserve"><value>사용자 지정 홈 화면 레이아웃</value></data>
+  <data name="OledHomeLayoutType" xml:space="preserve"><value>홈 화면 콘텐츠</value></data>
+  <data name="OledHomeTypeAnimation" xml:space="preserve"><value>애니메이션</value></data>
+  <data name="OledHomeTypeAudioDisplay" xml:space="preserve"><value>오디오 디스플레이</value></data>
+  <data name="OledHomeTypeBanner" xml:space="preserve"><value>스크롤 배너</value></data>
+  <data name="OledHomeTypeDeviceInfo" xml:space="preserve"><value>장치 정보</value></data>
+  <data name="OledHomeTypeEmote" xml:space="preserve"><value>이모티콘</value></data>
+  <data name="OledHomeTypeImage" xml:space="preserve"><value>이미지</value></data>
+  <data name="OledHomeTypeOff" xml:space="preserve"><value>꺼짐</value></data>
+  <data name="OledHomeTypeSystemInfo" xml:space="preserve"><value>시스템 정보</value></data>
+  <data name="OledImageSlots" xml:space="preserve"><value>이미지 슬롯</value></data>
+  <data name="OledKeyboardDescription" xml:space="preserve"><value>여기에서 키보드 디스플레이를 설정합니다. 타이밍 옵션은 이 키보드에서 검증된 범위만 사용합니다.</value></data>
+  <data name="OledLowBatteryReminder" xml:space="preserve"><value>배터리 부족 알림</value></data>
+  <data name="OledLowBatteryThreshold" xml:space="preserve"><value>배터리 부족 임계값 (%)</value></data>
+  <data name="OledMediaInformationState" xml:space="preserve"><value>미디어 정보</value></data>
+  <data name="OledOptionOff" xml:space="preserve"><value>꺼짐</value></data>
+  <data name="OledOptionOn" xml:space="preserve"><value>켜짐</value></data>
+  <data name="OledPositionBottom" xml:space="preserve"><value>아래</value></data>
+  <data name="OledPositionTop" xml:space="preserve"><value>위</value></data>
+  <data name="OledPublishSystemInfo" xml:space="preserve"><value>시스템 정보 게시</value></data>
+  <data name="OledReturnHome" xml:space="preserve"><value>홈 화면으로 돌아가기</value></data>
+  <data name="OledScreensaver" xml:space="preserve"><value>화면 보호기</value></data>
+  <data name="OledScreensaverItem" xml:space="preserve"><value>화면 보호기 항목</value></data>
+  <data name="OledScrollBottomToTop" xml:space="preserve"><value>아래에서 위로</value></data>
+  <data name="OledScrollLeftToRight" xml:space="preserve"><value>왼쪽에서 오른쪽으로</value></data>
+  <data name="OledScrollRightToLeft" xml:space="preserve"><value>오른쪽에서 왼쪽으로</value></data>
+  <data name="OledScrollTopToBottom" xml:space="preserve"><value>위에서 아래로</value></data>
+  <data name="OledSlotFormat" xml:space="preserve"><value>슬롯 {0}</value></data>
+  <data name="OledSystemInfoInterval" xml:space="preserve"><value>전환 간격</value></data>
+  <data name="OledSystemInfoItemCpuTemperature" xml:space="preserve"><value>CPU 온도</value></data>
+  <data name="OledSystemInfoItemCpuUsage" xml:space="preserve"><value>CPU 사용량</value></data>
+  <data name="OledSystemInfoItemDate" xml:space="preserve"><value>날짜</value></data>
+  <data name="OledSystemInfoItemGpuTemperature" xml:space="preserve"><value>GPU 온도</value></data>
+  <data name="OledSystemInfoItemGpuUsage" xml:space="preserve"><value>GPU 사용량</value></data>
+  <data name="OledSystemInfoItemKeyboardBattery" xml:space="preserve"><value>키보드 배터리</value></data>
+  <data name="OledSystemInfoItemLaptopBattery" xml:space="preserve"><value>노트북 배터리</value></data>
+  <data name="OledSystemInfoItemMemoryUsage" xml:space="preserve"><value>메모리 사용량</value></data>
+  <data name="OledSystemInfoItemNone" xml:space="preserve"><value>없음</value></data>
+  <data name="OledSystemInfoItemTime" xml:space="preserve"><value>시간</value></data>
+  <data name="OledSystemInfoLayout" xml:space="preserve"><value>시스템 정보 슬라이드</value></data>
+  <data name="OledSystemInfoNotifications" xml:space="preserve"><value>알림 플래그</value></data>
+  <data name="OledSystemInfoSlotLabel" xml:space="preserve"><value>항목 {0}</value></data>
+  <data name="OledTemperatureCelsius" xml:space="preserve"><value>섭씨 (°C)</value></data>
+  <data name="OledTemperatureFahrenheit" xml:space="preserve"><value>화씨 (°F)</value></data>
+  <data name="OledTemperatureFormat" xml:space="preserve"><value>온도 단위</value></data>
+  <data name="OledTimeFormat" xml:space="preserve"><value>시간 형식</value></data>
+  <data name="OledTimeFormat12Hour" xml:space="preserve"><value>12시간제</value></data>
+  <data name="OledTimeFormat24Hour" xml:space="preserve"><value>24시간제</value></data>
+  <data name="OledTimeToDimOff" xml:space="preserve"><value>안 함</value></data>
+  <data name="OledTimeToHomeOff" xml:space="preserve"><value>안 함</value></data>
+  <data name="OledTitle" xml:space="preserve"><value>OLED 디스플레이</value></data>
+  <data name="OledVisualizerState" xml:space="preserve"><value>시각화</value></data>
+  <data name="OledVisualizerType" xml:space="preserve"><value>시각화 유형</value></data>
+  <data name="OledEnabledToggle/OnContent" xml:space="preserve"><value>켜짐</value></data>
+  <data name="OledEnabledToggle/OffContent" xml:space="preserve"><value>꺼짐</value></data>
+  <data name="RaptorTitle.Text" xml:space="preserve"><value>Raptor 27 디스플레이 튜닝</value></data>
+  <data name="RaptorDescription.Text" xml:space="preserve"><value>Razer의 선택적 ScarlettNative 구성 요소로 모니터 패널을 조정합니다. 이 구성 요소가 없어도 Chroma 조명은 계속 사용할 수 있습니다.</value></data>
+  <data name="RaptorDisplayMode.Text" xml:space="preserve"><value>디스플레이 모드</value></data>
+  <data name="RaptorContrast.Text" xml:space="preserve"><value>대비</value></data>
+  <data name="RaptorOverdrive.Text" xml:space="preserve"><value>오버드라이브</value></data>
+  <data name="RaptorGamma.Text" xml:space="preserve"><value>감마</value></data>
+  <data name="RaptorGamut.Text" xml:space="preserve"><value>색 영역</value></data>
+  <data name="RaptorColorPreset.Text" xml:space="preserve"><value>색상 프리셋</value></data>
+  <data name="RaptorRed.Text" xml:space="preserve"><value>빨강</value></data>
+  <data name="RaptorGreen.Text" xml:space="preserve"><value>초록</value></data>
+  <data name="RaptorBlue.Text" xml:space="preserve"><value>파랑</value></data>
+  <data name="RaptorThxCinema.Text" xml:space="preserve"><value>THX 시네마</value></data>
+  <data name="RaptorGamma14" xml:space="preserve"><value>감마 1.4</value></data>
+  <data name="RaptorGamma18" xml:space="preserve"><value>감마 1.8</value></data>
+  <data name="RaptorGamma22" xml:space="preserve"><value>감마 2.2</value></data>
+  <data name="RaptorDisplayDefault" xml:space="preserve"><value>기본</value></data>
+  <data name="RaptorDisplayFps" xml:space="preserve"><value>FPS</value></data>
+  <data name="RaptorDisplayRacing" xml:space="preserve"><value>레이싱</value></data>
+  <data name="RaptorDisplayMmo" xml:space="preserve"><value>MMO</value></data>
+  <data name="RaptorDisplayStreaming" xml:space="preserve"><value>스트리밍</value></data>
+  <data name="RaptorDisplayCustom" xml:space="preserve"><value>사용자 지정</value></data>
+  <data name="RaptorOverdriveNative" xml:space="preserve"><value>네이티브</value></data>
+  <data name="RaptorOverdriveWeak" xml:space="preserve"><value>약함</value></data>
+  <data name="RaptorOverdriveStrong" xml:space="preserve"><value>강함</value></data>
+  <data name="RaptorColorNormal" xml:space="preserve"><value>일반</value></data>
+  <data name="RaptorColorLowBlueLight" xml:space="preserve"><value>저청광</value></data>
+  <data name="RaptorColorWarm" xml:space="preserve"><value>따뜻함</value></data>
+  <data name="RaptorColorCool" xml:space="preserve"><value>차가움</value></data>
+  <data name="RaptorColorSrgb" xml:space="preserve"><value>sRGB</value></data>
+  <data name="RaptorColorCustom" xml:space="preserve"><value>사용자 지정</value></data>
+  <data name="RaptorGamutNative" xml:space="preserve"><value>네이티브</value></data>
+  <data name="RaptorGamutDciP3" xml:space="preserve"><value>DCI-P3</value></data>
+  <data name="RaptorGamutRec709" xml:space="preserve"><value>Rec. 709</value></data>
+  <data name="BlackSharkMicEqTitle.Text" xml:space="preserve"><value>마이크 EQ</value></data>
+  <data name="BlackSharkMicEqPreset.Header" xml:space="preserve"><value>마이크 프리셋</value></data>
+  <data name="BlackSharkHyperSpeedTitle.Text" xml:space="preserve"><value>HyperSpeed 모드</value></data>
+  <data name="BlackSharkHyperSpeedMode.Header" xml:space="preserve"><value>연결 우선순위</value></data>
+  <data name="RazerHeadsetTouchControlsTitle.Text" xml:space="preserve"><value>터치 컨트롤</value></data>
+  <data name="RazerHeadsetTapSpeedLabel.Text" xml:space="preserve"><value>탭 속도</value></data>
+  <data name="RazerHeadsetAudioOutputTitle.Text" xml:space="preserve"><value>오디오 출력</value></data>
+  <data name="RazerHeadsetAudioOutputLabel.Text" xml:space="preserve"><value>출력 소스</value></data>
+  <data name="RazerHeadsetMicMonitoringVolumeLabel.Text" xml:space="preserve"><value>사이드톤 음량</value></data>
+  <data name="BlackSharkMicPresetDefault" xml:space="preserve"><value>기본값</value></data>
+  <data name="BlackSharkMicPresetFlat" xml:space="preserve"><value>플랫</value></data>
+  <data name="BlackSharkMicPresetBroadcast" xml:space="preserve"><value>방송</value></data>
+  <data name="BlackSharkMicPresetEsports" xml:space="preserve"><value>e스포츠</value></data>
+  <data name="BlackSharkMicPresetCustom" xml:space="preserve"><value>사용자 지정</value></data>
+  <data name="BlackSharkHyperSpeedRange" xml:space="preserve"><value>거리 우선</value></data>
+  <data name="BlackSharkHyperSpeedUltraLowLatency" xml:space="preserve"><value>초저지연</value></data>
+  <data name="RazerHeadsetTapSpeedFast" xml:space="preserve"><value>빠름</value></data>
+  <data name="RazerHeadsetTapSpeedNormal" xml:space="preserve"><value>보통</value></data>
+  <data name="RazerHeadsetTapSpeedSlow" xml:space="preserve"><value>느림</value></data>
+  <data name="RazerHeadsetTapSpeedSlowest" xml:space="preserve"><value>가장 느림</value></data>
+  <data name="ProfileSummary_Item_HyperSpeed" xml:space="preserve"><value>HyperSpeed 모드</value></data>
+  <data name="ProfileSummary_Item_TapSpeed" xml:space="preserve"><value>탭 속도</value></data>
+  <data name="ProfileSummary_Item_AudioOutputSource" xml:space="preserve"><value>오디오 출력 소스</value></data>
+  <data name="OledContentSection" xml:space="preserve"><value>이미지 및 애니메이션 콘텐츠</value></data>
+  <data name="OledImageFormatHint" xml:space="preserve"><value>이미지는 232 x 64 그레이스케일로 크기 조정됩니다. GIF 애니메이션은 최대 150프레임까지 지원합니다.</value></data>
+  <data name="OledChooseImageFile" xml:space="preserve"><value>파일 선택</value></data>
+  <data name="OledUploadImage" xml:space="preserve"><value>장치에 업로드</value></data>
+  <data name="OledImageUploadSlot" xml:space="preserve"><value>이미지 슬롯</value></data>
+  <data name="OledAnimationUploadSlot" xml:space="preserve"><value>애니메이션 슬롯</value></data>
+  <data name="OledFrameInterval" xml:space="preserve"><value>프레임 간격(ms)</value></data>
+  <data name="OledContentKindImage" xml:space="preserve"><value>이미지</value></data>
+  <data name="OledContentKindAnimation" xml:space="preserve"><value>애니메이션</value></data>
+  <data name="OledUploadInProgress" xml:space="preserve"><value>업로드 중…</value></data>
+  <data name="OledUploadComplete" xml:space="preserve"><value>업로드 완료</value></data>
+  <data name="OledUploadFailed" xml:space="preserve"><value>업로드 실패</value></data>
+  <data name="OledFlashUnavailable" xml:space="preserve"><value>이 장치는 이미지 업로드를 지원하지 않습니다.</value></data>
+  <data name="OledLiveSystemInfoSection" xml:space="preserve"><value>실시간 시스템 정보</value></data>
+  <data name="OledLiveSystemInfoToggle" xml:space="preserve"><value>OLED에 실시간 시스템 정보 표시</value></data>
+  <data name="OledLiveSystemInfoUnavailable" xml:space="preserve"><value>이 장치에서는 실시간 시스템 정보를 사용할 수 없습니다.</value></data>
+  <data name="OledLiveSystemInfoEnableLayout" xml:space="preserve"><value>실시간 시스템 정보를 사용하려면 먼저 홈 화면을 '시스템 정보'로 설정하고 적용하세요.</value></data>
+  <data name="OledLiveAudioToggle" xml:space="preserve"><value>OLED에 오디오 시각화 표시</value></data>
+  <data name="OledLiveAudioLocalSource" xml:space="preserve"><value>오디오 시각화는 이 컴퓨터의 오디오 출력을 사용합니다.</value></data>
+  <data name="OledLiveAudioUnavailable" xml:space="preserve"><value>이 장치에서는 오디오 시각화를 사용할 수 없습니다.</value></data>
+  <data name="OledLiveAudioEnableLayout" xml:space="preserve"><value>오디오 시각화를 사용하려면 먼저 홈 화면을 '오디오 및 미디어'로 설정하고 비주얼라이저를 켠 뒤 적용하세요.</value></data>
+  <data name="OledAudioMeterUnsupported" xml:space="preserve"><value>이 장치는 오디오 시각화를 지원하지 않습니다.</value></data>
+  <data name="OledLiveRunning" xml:space="preserve"><value>실행 중</value></data>
+  <data name="OledLiveStopped" xml:space="preserve"><value>중지됨</value></data>
+  <data name="OledLiveFailed" xml:space="preserve"><value>실패</value></data>
+  <data name="OledLiveRetry" xml:space="preserve"><value>{0}초 후 다시 시도</value></data>
+  <data name="RazerHidKnobCustomModeDefaultName" xml:space="preserve"><value>사용자 지정 {0}</value></data>
+  <data name="RazerHidKnobCustomModeLimit" xml:space="preserve"><value>사용자 지정 모드는 최대 {0}개까지 지원됩니다.</value></data>
+  <data name="RazerHidKnobCustomModeMissing" xml:space="preserve"><value>해당 사용자 지정 모드가 더 이상 없습니다.</value></data>
+  <data name="RazerHidKnobCustomModeDisabled" xml:space="preserve"><value>해당 모드가 비활성화되어 있습니다. 먼저 활성화하세요.</value></data>
+  <data name="RazerHidKnobCustomInvalidName" xml:space="preserve"><value>모드 이름은 비워 둘 수 없습니다.</value></data>
+  <data name="RazerHidKnobCustomInvalidAction" xml:space="preserve"><value>왼쪽 및 오른쪽 동작 설정이 불완전합니다.</value></data>
+  <data name="RazerHidKnobCustomInvalidSettings" xml:space="preserve"><value>사용자 지정 다이얼 설정이 잘못되어 기본값으로 복원했습니다.</value></data>
+  <data name="RazerHidKnobCustomSaved" xml:space="preserve"><value>사용자 지정 다이얼 모드를 저장했습니다.</value></data>
+  <data name="RazerHidKnobCustomSaveFailed" xml:space="preserve"><value>사용자 지정 다이얼 모드를 저장할 수 없습니다.</value></data>
+  <data name="RazerHidKnobCustomActionMedia" xml:space="preserve"><value>미디어 키</value></data>
+  <data name="RazerHidKnobMouseLeft" xml:space="preserve"><value>마우스 왼쪽 버튼</value></data>
+  <data name="RazerHidKnobMouseRight" xml:space="preserve"><value>마우스 오른쪽 버튼</value></data>
+  <data name="RazerHidKnobMouseMiddle" xml:space="preserve"><value>마우스 가운데 버튼</value></data>
+  <data name="RazerHidKnobMouseBack" xml:space="preserve"><value>마우스 뒤로 버튼</value></data>
+  <data name="RazerHidKnobMouseForward" xml:space="preserve"><value>마우스 앞으로 버튼</value></data>
+  <data name="RazerHidKnobMediaMute" xml:space="preserve"><value>음소거</value></data>
+  <data name="RazerHidKnobMediaVolumeDown" xml:space="preserve"><value>볼륨 낮추기</value></data>
+  <data name="RazerHidKnobMediaVolumeUp" xml:space="preserve"><value>볼륨 높이기</value></data>
+  <data name="RazerHidKnobMediaPlayPause" xml:space="preserve"><value>재생/일시 정지</value></data>
+  <data name="RazerHidKnobMediaNext" xml:space="preserve"><value>다음 트랙</value></data>
+  <data name="RazerHidKnobMediaPrevious" xml:space="preserve"><value>이전 트랙</value></data>
+  <data name="RazerMappingGamepadCurveInvalid" xml:space="preserve"><value>가상 게임패드 축의 응답 곡선이 잘못되었습니다. 적용하기 전에 곡선을 수정하세요.</value></data>
+  <data name="RazerMappingCurveLinear" xml:space="preserve"><value>선형</value></data>
+  <data name="RazerMappingCurveOfficial" xml:space="preserve"><value>기본</value></data>
+  <data name="RazerMappingCurveCustom" xml:space="preserve"><value>사용자 지정</value></data>
+  <data name="RazerMappingGamepadRightTrigger" xml:space="preserve"><value>오른쪽 트리거</value></data>
+  <data name="RazerMappingGamepadLeftTrigger" xml:space="preserve"><value>왼쪽 트리거</value></data>
+  <data name="RazerMappingGamepadLeftStickXPositive" xml:space="preserve"><value>왼쪽 스틱 X+</value></data>
+  <data name="RazerMappingGamepadLeftStickXNegative" xml:space="preserve"><value>왼쪽 스틱 X-</value></data>
+  <data name="RazerMappingGamepadLeftStickYPositive" xml:space="preserve"><value>왼쪽 스틱 Y+</value></data>
+  <data name="RazerMappingGamepadLeftStickYNegative" xml:space="preserve"><value>왼쪽 스틱 Y-</value></data>
+  <data name="RazerMappingGamepadRightStickXPositive" xml:space="preserve"><value>오른쪽 스틱 X+</value></data>
+  <data name="RazerMappingGamepadRightStickXNegative" xml:space="preserve"><value>오른쪽 스틱 X-</value></data>
+  <data name="RazerMappingGamepadRightStickYPositive" xml:space="preserve"><value>오른쪽 스틱 Y+</value></data>
+  <data name="RazerMappingGamepadRightStickYNegative" xml:space="preserve"><value>오른쪽 스틱 Y-</value></data>
+  <data name="RazerMappingGamepadA" xml:space="preserve"><value>A</value></data>
+  <data name="RazerMappingGamepadB" xml:space="preserve"><value>B</value></data>
+  <data name="RazerMappingGamepadX" xml:space="preserve"><value>X</value></data>
+  <data name="RazerMappingGamepadY" xml:space="preserve"><value>Y</value></data>
+  <data name="RazerMappingGamepadLeftBumper" xml:space="preserve"><value>왼쪽 범퍼</value></data>
+  <data name="RazerMappingGamepadRightBumper" xml:space="preserve"><value>오른쪽 범퍼</value></data>
+  <data name="RazerMappingGamepadView" xml:space="preserve"><value>뷰</value></data>
+  <data name="RazerMappingGamepadMenu" xml:space="preserve"><value>메뉴</value></data>
+  <data name="RazerMappingGamepadLeftStick" xml:space="preserve"><value>왼쪽 스틱 클릭</value></data>
+  <data name="RazerMappingGamepadRightStick" xml:space="preserve"><value>오른쪽 스틱 클릭</value></data>
+  <data name="RazerMappingGamepadDpadUp" xml:space="preserve"><value>십자키 위</value></data>
+  <data name="RazerMappingGamepadDpadDown" xml:space="preserve"><value>십자키 아래</value></data>
+  <data name="RazerMappingGamepadDpadLeft" xml:space="preserve"><value>십자키 왼쪽</value></data>
+  <data name="RazerMappingGamepadDpadRight" xml:space="preserve"><value>십자키 오른쪽</value></data>
+  <data name="RazerMappingGamepadGuide" xml:space="preserve"><value>가이드</value></data>
+  <data name="RazerMappingGamepadAxisTitle/Text" xml:space="preserve"><value>가상 게임패드 축</value></data>
+  <data name="RazerMappingGamepadAxisHint/Text" xml:space="preserve"><value>아날로그 키는 누른 깊이에 따라 선택한 축을 움직입니다. 곡선과 데드존이 응답을 결정합니다.</value></data>
+  <data name="RazerMappingGamepadRequiresViGEm/Text" xml:space="preserve"><value>가상 게임패드 출력에는 별도로 설치해야 하는 ViGEmBus 드라이버가 필요합니다. OpenSynapse는 이를 설치하지 않으며, 드라이버가 없으면 키는 기존 키보드 및 마우스 매핑을 유지합니다.</value></data>
+  <data name="RazerMappingGamepadCurveMode/Header" xml:space="preserve"><value>응답 곡선</value></data>
+  <data name="RazerMappingGamepadDeadZone/Header" xml:space="preserve"><value>데드존(%)</value></data>
+  <data name="RazerMappingGamepadCurvePoints/Text" xml:space="preserve"><value>곡선 점: 왼쪽이 입력 %, 오른쪽이 출력 %. 첫 점은 0%, 마지막 점은 100%로 고정됩니다.</value></data>
+  <data name="RazerMappingGamepadCurveInput/Text" xml:space="preserve"><value>입력</value></data>
+  <data name="RazerMappingGamepadAddPoint/Content" xml:space="preserve"><value>점 추가</value></data>
+  <data name="RazerMappingGamepadRemovePoint/Content" xml:space="preserve"><value>점 제거</value></data>
+  <data name="InGamePollingTitle/Text" xml:space="preserve"><value>게임 내 폴링 속도</value></data>
+  <data name="InGamePollingDescription/Text" xml:space="preserve"><value>확인된 게임이 실행되는 동안(창 모드 또는 전체 화면) 마우스 폴링 속도를 재정의합니다. 유선 및 무선 리시버는 각각 다른 속도를 사용하며, 게임 종료 시 원래 속도로 돌아갑니다.</value></data>
+  <data name="InGamePollingToggle/Header" xml:space="preserve"><value>사용</value></data>
+  <data name="InGamePollingWiredLabel/Text" xml:space="preserve"><value>유선 속도</value></data>
+  <data name="InGamePollingWirelessLabel/Text" xml:space="preserve"><value>무선 속도</value></data>
+  <data name="RazerMappingGamepadOutputUnavailable" xml:space="preserve"><value>이 컴퓨터에서는 가상 게임패드 출력을 사용할 수 없으므로 이 바인딩은 적용되지 않습니다. ViGEmBus 드라이버를 설치한 다음 이 페이지를 다시 여십시오.</value></data>
+  <data name="RazerMappingGamepadOutputUnavailableDetail" xml:space="preserve"><value>이 컴퓨터에서는 가상 게임패드 출력을 사용할 수 없으므로 이 바인딩은 적용되지 않습니다. ViGEmBus 드라이버를 설치한 다음 이 페이지를 다시 여십시오. 세부 정보: {0}</value></data>
+  <data name="AnalogDynamicSelectKey" xml:space="preserve"><value>키를 선택하세요</value></data>
+  <data name="AnalogDynamicEditingKey" xml:space="preserve"><value>편집 중: {0}</value></data>
+  <data name="AnalogDynamicInvalidSaved" xml:space="preserve"><value>저장된 동적 키 입력 설정이 올바르지 않습니다.</value></data>
+  <data name="AnalogDynamicReloaded" xml:space="preserve"><value>저장된 동적 키 입력을 다시 불러왔습니다.</value></data>
+  <data name="AnalogDynamicOptionNone" xml:space="preserve"><value>없음</value></data>
+  <data name="AnalogDynamicModifierCtrl" xml:space="preserve"><value>Ctrl</value></data>
+  <data name="AnalogDynamicModifierShift" xml:space="preserve"><value>Shift</value></data>
+  <data name="AnalogDynamicModifierAlt" xml:space="preserve"><value>Alt</value></data>
+  <data name="AnalogDynamicModifierWin" xml:space="preserve"><value>Win</value></data>
+  <data name="AnalogDynamicModifierCtrlShift" xml:space="preserve"><value>Ctrl+Shift</value></data>
+  <data name="AnalogDynamicModifierCtrlAlt" xml:space="preserve"><value>Ctrl+Alt</value></data>
+  <data name="AnalogDynamicModifierShiftAlt" xml:space="preserve"><value>Shift+Alt</value></data>
+  <data name="AnalogDynamicModifierCtrlShiftAlt" xml:space="preserve"><value>Ctrl+Shift+Alt</value></data>
+  <data name="AnalogDynamicTriggerNone" xml:space="preserve"><value>없음</value></data>
+  <data name="AnalogDynamicTriggerOnce" xml:space="preserve"><value>1회</value></data>
+  <data name="AnalogDynamicTriggerContinuous" xml:space="preserve"><value>지속</value></data>
+  <data name="AnalogDynamicInterruptAny" xml:space="preserve"><value>모든 키</value></data>
+  <data name="AnalogDynamicInterruptDedicated" xml:space="preserve"><value>지정한 키</value></data>
+  <data name="AnalogDynamicSlotTitle" xml:space="preserve"><value>키 {0}</value></data>
+  <data name="AnalogDynamicKeystrokeTitle.Text" xml:space="preserve"><value>동적 키 입력</value></data>
+  <data name="AnalogDynamicKeystrokeDescription.Text" xml:space="preserve"><value>4단계 동작: 얕게 누름, 깊게 누름, 깊은 지점에서 뗌, 얕은 지점에서 뗌. 1회는 짧은 펄스를 보내고, 지속은 단계 범위가 끝날 때까지 유지합니다.</value></data>
+  <data name="AnalogDynamicDownTopMm.Header" xml:space="preserve"><value>얕게 누름 (mm)</value></data>
+  <data name="AnalogDynamicDownBottomMm.Header" xml:space="preserve"><value>깊게 누름 (mm)</value></data>
+  <data name="AnalogDynamicUpBottomMm.Header" xml:space="preserve"><value>깊은 지점에서 뗌 (mm)</value></data>
+  <data name="AnalogDynamicUpTopMm.Header" xml:space="preserve"><value>얕은 지점에서 뗌 (mm)</value></data>
+  <data name="AnalogDynamicStageDownTop.Text" xml:space="preserve"><value>얕게 누름</value></data>
+  <data name="AnalogDynamicStageDownBottom.Text" xml:space="preserve"><value>깊게 누름</value></data>
+  <data name="AnalogDynamicStageUpBottom.Text" xml:space="preserve"><value>깊은 지점에서 뗌</value></data>
+  <data name="AnalogDynamicStageUpTop.Text" xml:space="preserve"><value>얕은 지점에서 뗌</value></data>
+  <data name="AnalogDynamicInterruptTitle.Text" xml:space="preserve"><value>중단 가능한 동적 키 입력</value></data>
+  <data name="AnalogDynamicInterruptDescription.Text" xml:space="preserve"><value>중단 키를 누르면 원래 키를 뗄 때까지 활성 동적 키 입력 출력이 해제됩니다.</value></data>
+  <data name="AnalogDynamicApply.Content" xml:space="preserve"><value>적용</value></data>
+  <data name="RazerHidKnobCustomDeleteTitle" xml:space="preserve"><value>사용자 지정 모드 삭제</value></data>
+  <data name="RazerHidKnobCustomDeleteBody" xml:space="preserve"><value>“{0}” 및 왼쪽/오른쪽 회전 동작을 삭제합니다. 이 작업은 되돌릴 수 없습니다.</value></data>
+  <data name="RazerHidKnobCustomResetTitle" xml:space="preserve"><value>사용자 지정 모드 초기화</value></data>
+  <data name="RazerHidKnobCustomResetBody" xml:space="preserve"><value>모든 사용자 지정 모드를 지우고 기본 제공 모드로 되돌립니다. 이 작업은 되돌릴 수 없습니다.</value></data>
+  <data name="RazerIotPanelTitle" xml:space="preserve"><value>Razer IoT 및 ASRock Chroma</value></data>
+  <data name="RazerIotScan" xml:space="preserve"><value>검색</value></data>
+  <data name="RazerIotScanning" xml:space="preserve"><value>검색 중…</value></data>
+  <data name="RazerIotDevicesTitle" xml:space="preserve"><value>Razer IoT 장치</value></data>
+  <data name="RazerIotConnectedDevicesTitle" xml:space="preserve"><value>연결된 Razer IoT 조명</value></data>
+  <data name="RazerIotAsRockTitle" xml:space="preserve"><value>ASRock Chroma (030A)</value></data>
+  <data name="RazerIotNotConnected" xml:space="preserve"><value>연결 안 됨</value></data>
+  <data name="RazerIotConnected" xml:space="preserve"><value>연결됨</value></data>
+  <data name="RazerIotConnect" xml:space="preserve"><value>연결</value></data>
+  <data name="RazerIotDisconnect" xml:space="preserve"><value>연결 해제</value></data>
+  <data name="RazerIotApply" xml:space="preserve"><value>조명 적용</value></data>
+  <data name="RazerIotFirmware" xml:space="preserve"><value>펌웨어</value></data>
+  <data name="RazerIotSerial" xml:space="preserve"><value>일련번호</value></data>
+  <data name="RazerIotRegion" xml:space="preserve"><value>지역</value></data>
+  <data name="RazerIotUpdateRate" xml:space="preserve"><value>업데이트 속도</value></data>
+  <data name="RazerIotBrightness" xml:space="preserve"><value>밝기</value></data>
+  <data name="RazerIotEffect" xml:space="preserve"><value>효과</value></data>
+  <data name="RazerIotColor" xml:space="preserve"><value>색상</value></data>
+  <data name="RazerIotEffectStarlight" xml:space="preserve"><value>별빛</value></data>
+  <data name="RazerIotEffectCustomFrame" xml:space="preserve"><value>사용자 지정 프레임</value></data>
+  <data name="RazerIotEffectUnknown" xml:space="preserve"><value>효과 0x{0:X2}</value></data>
+  <data name="RazerIotStatusConnecting" xml:space="preserve"><value>연결 중…</value></data>
+  <data name="RazerIotStatusProbeFailed" xml:space="preserve"><value>연결 실패</value></data>
+  <data name="RazerIotAsRockReadyForEdit" xml:space="preserve"><value>준비됨</value></data>
+  <data name="RazerIotAsRockSpeed" xml:space="preserve"><value>속도</value></data>
+  <data name="RazerIotAsRockRollbackNotice" xml:space="preserve"><value>ASRock Chroma는 하드웨어 읽기를 지원하지 않습니다. 복원에는 저장된 프로필 또는 마지막으로 확인된 세션 상태를 사용하며, 임의의 이전 하드웨어 상태를 사용하지 않습니다.</value></data>
+  <data name="RazerIotAsRockNoSaved" xml:space="preserve"><value>하드웨어 읽기 없음</value></data>
+  <data name="RazerIotProfileSaveFailed" xml:space="preserve"><value>장치에 적용되었지만 프로필을 저장하지 못했습니다. 프로필 항목과 하드웨어 상태를 복원했습니다: {0}</value></data>
+  <data name="RazerIotIotStatusScanning" xml:space="preserve"><value>지원되는 Razer IoT 장치를 찾기 위해 로컬 네트워크를 검색하는 중…</value></data>
+  <data name="RazerIotIotScanFailed" xml:space="preserve"><value>Razer IoT 검색 실패: {0}</value></data>
+  <data name="RazerIotIotStatusNotChecked" xml:space="preserve"><value>Razer IoT를 아직 확인하지 않았습니다. 검색을 선택하세요.</value></data>
+  <data name="RazerIotIotNativeMissing" xml:space="preserve"><value>Razer IoT 네이티브 라이브러리(IoTNative.dll)가 설치되어 있지 않습니다. 필요한 Razer 구성 요소를 설치한 후 다시 시도하세요.</value></data>
+  <data name="RazerIotIotNativeLoadFailed" xml:space="preserve"><value>Razer IoT 네이티브 라이브러리를 불러올 수 없습니다.</value></data>
+  <data name="RazerIotIotCallbackFailed" xml:space="preserve"><value>Razer IoT 이벤트 콜백 등록에 실패했습니다.</value></data>
+  <data name="RazerIotIotInitFailed" xml:space="preserve"><value>Razer IoT 전송 초기화에 실패했습니다.</value></data>
+  <data name="RazerIotIotStatusEmpty" xml:space="preserve"><value>로컬 네트워크에서 지원되는 Razer IoT 장치를 찾지 못했습니다.</value></data>
+  <data name="RazerIotIotStatusReady" xml:space="preserve"><value>Razer IoT 전송을 사용할 수 있습니다.</value></data>
+  <data name="RazerIotAsRockNotChecked" xml:space="preserve"><value>ASRock Chroma를 아직 확인하지 않았습니다. 검색을 선택하세요.</value></data>
+  <data name="RazerIotAsRockReady" xml:space="preserve"><value>ASRock Chroma가 {0}에서 준비되었습니다.</value></data>
+  <data name="RazerIotAsRockNativeMissing" xml:space="preserve"><value>RzASRock.dll을 찾을 수 없습니다. 필요한 Razer 구성 요소를 설치하세요. OpenSynapse는 이를 설치하지 않습니다.</value></data>
+  <data name="RazerIotAsRockNativeLoadFailed" xml:space="preserve"><value>RzASRock.dll을 불러올 수 없습니다.</value></data>
+  <data name="RazerIotAsRockServiceUnavailable" xml:space="preserve"><value>Razer 백그라운드 서비스(RzDLLService)가 실행되고 있지 않습니다. 서비스를 시작한 후 다시 시도하세요. OpenSynapse는 서비스를 시작하지 않습니다.</value></data>
+  <data name="RazerIotAsRockUnsupportedBoard" xml:space="preserve"><value>이 메인보드는 지원되는 ASRock Taichi Razer Edition({0})이 아닙니다.</value></data>
+  <data name="RazerIotAsRockBoardQueryFailed" xml:space="preserve"><value>메인보드를 식별할 수 없습니다: {0}</value></data>
+  <data name="RazerIotAsRockEditionFailed" xml:space="preserve"><value>설치된 Razer Edition 드라이버가 이 메인보드와 일치하지 않습니다.</value></data>
+  <data name="RazerIotAsRockInitFailed" xml:space="preserve"><value>ASRock Chroma 초기화에 실패했습니다({0}).</value></data>
+  <data name="RazerASRockEffectOff" xml:space="preserve"><value>끄기</value></data>
+  <data name="RazerASRockEffectStatic" xml:space="preserve"><value>고정</value></data>
+  <data name="RazerASRockEffectBreathing" xml:space="preserve"><value>호흡</value></data>
+  <data name="RazerASRockEffectStrobe" xml:space="preserve"><value>스트로브</value></data>
+  <data name="RazerASRockEffectCycling" xml:space="preserve"><value>순환</value></data>
+  <data name="RazerASRockEffectRandom" xml:space="preserve"><value>무작위</value></data>
+  <data name="RazerASRockEffectMusic" xml:space="preserve"><value>음악</value></data>
+  <data name="RazerASRockEffectWave" xml:space="preserve"><value>웨이브</value></data>
+  <data name="RazerASRockEffectSpring" xml:space="preserve"><value>스프링</value></data>
+  <data name="RazerASRockEffectStack" xml:space="preserve"><value>스택</value></data>
+  <data name="RazerASRockEffectCram" xml:space="preserve"><value>채움</value></data>
+  <data name="RazerASRockEffectScan" xml:space="preserve"><value>스캔</value></data>
+  <data name="RazerASRockEffectNeon" xml:space="preserve"><value>네온</value></data>
+  <data name="RazerASRockEffectWater" xml:space="preserve"><value>워터</value></data>
+  <data name="RazerASRockEffectRainbow" xml:space="preserve"><value>무지개</value></data>
+  <data name="RazerIotLedCount" xml:space="preserve"><value>LED {0}개</value></data>
+  <data name="RazerIotAsRockChannel12V1" xml:space="preserve"><value>12V RGB 1</value></data>
+  <data name="RazerIotAsRockChannel12V2" xml:space="preserve"><value>12V RGB 2</value></data>
+  <data name="RazerIotAsRockChannel5V1" xml:space="preserve"><value>5V ARGB 1</value></data>
+  <data name="RazerIotAsRockChannel5V2" xml:space="preserve"><value>5V ARGB 2</value></data>
+  <data name="RazerIotAsRockChannelPch" xml:space="preserve"><value>PCH</value></data>
+  <data name="RazerIotAsRockChannelIoCover" xml:space="preserve"><value>I/O 커버</value></data>
+  <data name="RazerIotAsRockChannelSide" xml:space="preserve"><value>사이드</value></data>
 </root>

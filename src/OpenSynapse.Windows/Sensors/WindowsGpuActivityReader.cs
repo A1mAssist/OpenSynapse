@@ -71,9 +71,6 @@ internal sealed partial class WindowsGpuActivityReader : IDisposable
         }
     }
 
-    internal static bool IsNvidiaActive(IReadOnlyList<WindowsGpuSample> samples) =>
-        samples.Any(sample => sample.VendorId == NvidiaVendorId && sample.ExternalUsagePercent >= 0.1);
-
     /// <summary>
     /// The fan curve must follow the heat source, not the adapter that happens to drive
     /// the display: hybrid laptops usually run the desktop on the iGPU.
@@ -105,19 +102,28 @@ internal sealed partial class WindowsGpuActivityReader : IDisposable
             .FirstOrDefault();
 
     /// <summary>
-    /// The adapter whose counters feed the overview and fan curve. Prefer an active
-    /// NVIDIA GPU, then a discrete AMD adapter, then the integrated adapter.
+    /// Prefer an active NVIDIA GPU, then discrete AMD, then integrated graphics.
+    /// A discrete-only laptop still has a display GPU when engine counters are
+    /// idle or have not produced their first sample.
     /// </summary>
-    internal static WindowsGpuSample? SelectDisplayGpu(IReadOnlyList<WindowsGpuSample> samples) =>
-        samples
-            .Where(sample => sample.VendorId == NvidiaVendorId && sample.ExternalUsagePercent >= 0.1)
-            .OrderByDescending(sample => sample.ExternalUsagePercent)
-            .FirstOrDefault()
-        ?? samples
-            .Where(sample => sample.VendorId == AmdVendorId && !sample.IsIntegrated)
-            .OrderByDescending(sample => sample.ExternalUsagePercent)
-            .FirstOrDefault()
-        ?? SelectIntegrated(samples);
+    internal static WindowsGpuSample? SelectDisplayGpu(IReadOnlyList<WindowsGpuSample> samples)
+    {
+        if (samples.Count <= 1)
+        {
+            return samples.FirstOrDefault();
+        }
+
+        if (SelectNvidia(samples) is { ExternalUsagePercent: >= 0.1 } activeNvidia)
+        {
+            return activeNvidia;
+        }
+
+        return samples
+                .Where(sample => sample.VendorId == AmdVendorId && !sample.IsIntegrated)
+                .MaxBy(sample => sample.ExternalUsagePercent)
+            ?? SelectIntegrated(samples)
+            ?? samples.MaxBy(sample => sample.ExternalUsagePercent);
+    }
 
     private Dictionary<string, GpuAdapter> RefreshAdapters()
     {

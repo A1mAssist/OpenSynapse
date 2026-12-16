@@ -3,7 +3,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <Border x:Name="OsdRoot" Width="300" Padding="12,10,12,12"
           Background="{StaticResource SurfaceRaisedBrush}" BorderBrush="{StaticResource LineBrush}"
-          BorderThickness="1" CornerRadius="8" RequestedTheme="Dark"
+          BorderThickness="1" CornerRadius="8"
           AutomationProperties.AutomationId="NotificationOsd" AutomationProperties.LiveSetting="Polite">
     <StackPanel x:Name="OsdContent" Spacing="6">
       <StackPanel Orientation="Horizontal" Spacing="7">

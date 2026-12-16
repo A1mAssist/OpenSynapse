@@ -5,13 +5,14 @@ using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Core.Sensors;
 using OpenSynapse.Windows.Devices;
+using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.App.ViewModels;
 
 /// <summary>
-/// The 053E Audio Mixer card. It owns one HID service for the selected device path and
-/// only exposes the bundle-aligned subset implemented by <see cref="RazerMixer053EService"/>.
-/// Missing fields stay as "--"; controls are hidden until the report-9/feature path answers.
+/// The 053E Audio Mixer card. It owns one service for the selected device path.
+/// Mute/brightness use the HID subset; routing and microphone EQ require the
+/// optional native mixer control and stay read-only when it is unavailable.
 /// </summary>
 public sealed class RazerMixer053EViewModel : INotifyPropertyChanged, IAsyncDisposable
 {
@@ -43,6 +44,14 @@ public sealed class RazerMixer053EViewModel : INotifyPropertyChanged, IAsyncDisp
     private bool _micJack;
     private bool _lineIn;
     private double _brightness;
+    private bool _hasRouting;
+    private bool _hasMicEq;
+    private bool _micEqEnabled;
+    private readonly bool[] _routing = new bool[
+        RazerMixer053EProtocol.RouteInputCount * RazerMixer053EProtocol.RouteOutputCount];
+    private readonly int[] _micEqBands = new int[RazerMixer053EProtocol.MicEqBandCount];
+    private readonly RazerMixer053EMicEqBandViewModel[] _micEqBandItems = CreateMicEqBandItems();
+    private IReadOnlyList<RazerMixer053ERouteRowViewModel> _routingRows = [];
 
     public RazerMixer053EViewModel(
         string devicePath,
@@ -62,6 +71,13 @@ public sealed class RazerMixer053EViewModel : INotifyPropertyChanged, IAsyncDisp
     public bool HasState => _hasState;
     public Visibility ControlsVisibility => _hasState ? Visibility.Visible : Visibility.Collapsed;
     public Visibility BrightnessVisibility => _hasBrightness ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility RoutingVisibility => _hasState ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility RoutingMatrixVisibility => _hasRouting ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility RoutingUnavailableVisibility =>
+        _hasState && !_hasRouting ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility MicEqMatrixVisibility => _hasMicEq ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility MicEqUnavailableVisibility =>
+        _hasState && !_hasMicEq ? Visibility.Visible : Visibility.Collapsed;
 
     public bool IsBusy
     {
@@ -75,11 +91,25 @@ public sealed class RazerMixer053EViewModel : INotifyPropertyChanged, IAsyncDisp
 
             OnPropertyChanged(nameof(CanEdit));
             OnPropertyChanged(nameof(CanApplyBrightness));
+            OnPropertyChanged(nameof(CanEditRouting));
+            OnPropertyChanged(nameof(CanEditMicEq));
         }
     }
 
     public bool CanEdit => (_hasState || _hasBrightness) && !IsBusy;
     public bool CanApplyBrightness => CanEdit && _hasBrightness;
+    public bool CanEditRouting => _hasRouting && !IsBusy;
+    public bool CanEditMicEq => _hasMicEq && !IsBusy;
+
+    public IReadOnlyList<RazerMixer053ERouteRowViewModel> RoutingRows => _routingRows;
+
+    public bool MicEqEnabled
+    {
+        get => _micEqEnabled;
+        set => SetField(ref _micEqEnabled, value);
+    }
+
+    public IReadOnlyList<RazerMixer053EMicEqBandViewModel> MicEqBands => _micEqBandItems;
 
     public string FirmwareText
     {
@@ -291,6 +321,55 @@ public sealed class RazerMixer053EViewModel : INotifyPropertyChanged, IAsyncDisp
                 "mixer.brightness",
                 () => GetService().SetBrightnessAsync((byte)brightness, cancellationToken: cancellationToken));
         }
+
+        if (settings.Routing is { Count: MixerProfileSettings.RoutingCellCount } routing)
+        {
+            var current = await GetService().ReadRoutingAsync(cancellationToken);
+            if (!current.Available || current.Values is not { Count: MixerProfileSettings.RoutingCellCount } values)
+            {
+                _diagnostic?.Invoke($"profile mixer.routing: {current.Error ?? "native control unavailable"}");
+            }
+            else if (!values.SequenceEqual(routing))
+            {
+                await AttemptAsync(
+                    "mixer.routing",
+                    () => GetService().SetRoutingAsync(routing, cancellationToken));
+            }
+        }
+
+        if (settings.MicEqEnabled is not null || settings.MicEqBands is not null)
+        {
+            var current = await GetService().ReadMicEqAsync(cancellationToken);
+            if (!current.Available ||
+                current.Enabled is not { } enabled ||
+                current.Bands is not { Count: MixerProfileSettings.MicEqBandCount } bands)
+            {
+                _diagnostic?.Invoke($"profile mixer.mic-eq: {current.Error ?? "native control unavailable"}");
+            }
+            else if ((settings.MicEqEnabled ?? enabled) != enabled ||
+                     (settings.MicEqBands is { } desired && !desired.SequenceEqual(bands)))
+            {
+                await AttemptAsync(
+                    "mixer.mic-eq",
+                    () => GetService().SetMicEqAsync(
+                        settings.MicEqEnabled,
+                        settings.MicEqBands,
+                        cancellationToken));
+            }
+        }
+
+        try
+        {
+            await RefreshStateCoreAsync(cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception) when (IsExpected(exception))
+        {
+            _diagnostic?.Invoke($"profile mixer refresh: {exception.Message}");
+        }
     }
 
     public async Task LoadAsync(CancellationToken cancellationToken = default)
@@ -378,6 +457,69 @@ public sealed class RazerMixer053EViewModel : INotifyPropertyChanged, IAsyncDisp
             (service, token) => service.SetBrightnessAsync(previous, cancellationToken: token));
     }
 
+    [ProfileSetting("mixer.routing", DeviceCategory.Accessory)]
+    public Task ToggleRouteAsync(
+        int input,
+        int output,
+        CancellationToken cancellationToken = default)
+    {
+        if (input is < 0 or >= RazerMixer053EProtocol.RouteInputCount)
+        {
+            throw new ArgumentOutOfRangeException(nameof(input), "053E routing input must be 0..7.");
+        }
+
+        if (output is < 0 or >= RazerMixer053EProtocol.RouteOutputCount)
+        {
+            throw new ArgumentOutOfRangeException(nameof(output), "053E routing output must be 0..3.");
+        }
+
+        if (!CanEditRouting)
+        {
+            return Task.CompletedTask;
+        }
+
+        var index = input * RazerMixer053EProtocol.RouteOutputCount + output;
+        var previous = _routing[index];
+        var desired = !previous;
+        return ExecuteWriteAsync(
+            (service, token) => service.SetRouteAsync(input, output, desired, token),
+            cancellationToken,
+            settings =>
+            {
+                settings.Mixer ??= new MixerProfileSettings();
+                var values = settings.Mixer.Routing is { Count: MixerProfileSettings.RoutingCellCount } existing
+                    ? existing.ToList()
+                    : _routing.ToList();
+                values[index] = desired;
+                settings.Mixer.Routing = values;
+            },
+            (service, token) => service.SetRouteAsync(input, output, previous, token));
+    }
+
+    [ProfileSetting("mixer.mic-eq", DeviceCategory.Accessory)]
+    public async Task ApplyMicEqAsync(CancellationToken cancellationToken = default)
+    {
+        if (!CanEditMicEq)
+        {
+            return;
+        }
+
+        var previousEnabled = _micEqEnabled;
+        var previousBands = _micEqBands.ToArray();
+        var desiredEnabled = MicEqEnabled;
+        var desiredBands = _micEqBandItems.Select(item => item.Value).ToArray();
+        await ExecuteWriteAsync(
+            (service, token) => service.SetMicEqAsync(desiredEnabled, desiredBands, token),
+            cancellationToken,
+            settings =>
+            {
+                settings.Mixer ??= new MixerProfileSettings();
+                settings.Mixer.MicEqEnabled = desiredEnabled;
+                settings.Mixer.MicEqBands = desiredBands.ToList();
+            },
+            (service, token) => service.SetMicEqAsync(previousEnabled, previousBands, token));
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (_disposed)
@@ -432,28 +574,30 @@ public sealed class RazerMixer053EViewModel : INotifyPropertyChanged, IAsyncDisp
         {
             var service = GetService();
             await write(service, cancellationToken);
-            if (mutateProfile is not null &&
-                !await PeripheralProfileStore.SaveAsync(
-                    _getProfile?.Invoke(),
-                    _saveProfile,
-                    ProfileDeviceKey,
-                    mutateProfile,
-                    cancellationToken))
+            if (mutateProfile is not null)
             {
-                if (rollbackHardware is not null)
+                bool saved;
+                try
                 {
-                    try
-                    {
-                        await rollbackHardware(service, CancellationToken.None);
-                    }
-                    catch (Exception exception) when (IsExpected(exception))
-                    {
-                        // The save failure is the actionable error; rollback is best effort.
-                    }
+                    saved = await PeripheralProfileStore.SaveAsync(
+                        _getProfile?.Invoke(),
+                        _saveProfile,
+                        ProfileDeviceKey,
+                        mutateProfile,
+                        cancellationToken);
+                }
+                catch
+                {
+                    await TryRestoreHardwareAsync(service, rollbackHardware);
+                    throw;
                 }
 
-                throw new InvalidOperationException(
-                    AppStrings.Text("RazerHidSettingProfileSaveFailed"));
+                if (!saved)
+                {
+                    await TryRestoreHardwareAsync(service, rollbackHardware);
+                    throw new InvalidOperationException(
+                        AppStrings.Text("RazerHidSettingProfileSaveFailed"));
+                }
             }
 
             await RefreshStateCoreAsync(cancellationToken);
@@ -483,10 +627,49 @@ public sealed class RazerMixer053EViewModel : INotifyPropertyChanged, IAsyncDisp
         }
     }
 
+    private async Task TryRestoreHardwareAsync(
+        RazerMixer053EService service,
+        Func<RazerMixer053EService, CancellationToken, Task>? rollbackHardware)
+    {
+        if (rollbackHardware is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await rollbackHardware(service, CancellationToken.None);
+        }
+        catch (Exception exception) when (IsExpected(exception))
+        {
+            // The save failure is the actionable error; rollback is best effort.
+            _diagnostic?.Invoke($"053E profile save rollback failed: {exception.Message}");
+        }
+    }
+
     private async Task RefreshStateCoreAsync(CancellationToken cancellationToken)
     {
-        var state = await GetService().ReadStateAsync(cancellationToken);
+        var service = GetService();
+        var state = await service.ReadStateAsync(cancellationToken);
         ApplyState(state);
+        if (state.Available)
+        {
+            ApplyRoutingState(await service.ReadRoutingAsync(cancellationToken));
+            ApplyMicEqState(await service.ReadMicEqAsync(cancellationToken));
+        }
+        else
+        {
+            ApplyRoutingState(new RazerMixer053ERoutingState(
+                false,
+                null,
+                AppStrings.Text("RazerMixer053ERoutingUnavailable")));
+            ApplyMicEqState(new RazerMixer053EMicEqState(
+                false,
+                null,
+                null,
+                AppStrings.Text("RazerMixer053EMicEqUnavailable")));
+        }
+
         ErrorText = state.Available ? string.Empty : AppStrings.Text("RazerMixer053EUnavailable");
     }
 
@@ -527,8 +710,15 @@ public sealed class RazerMixer053EViewModel : INotifyPropertyChanged, IAsyncDisp
         OnPropertyChanged(nameof(HasState));
         OnPropertyChanged(nameof(ControlsVisibility));
         OnPropertyChanged(nameof(BrightnessVisibility));
+        OnPropertyChanged(nameof(RoutingVisibility));
+        OnPropertyChanged(nameof(RoutingMatrixVisibility));
+        OnPropertyChanged(nameof(RoutingUnavailableVisibility));
+        OnPropertyChanged(nameof(MicEqMatrixVisibility));
+        OnPropertyChanged(nameof(MicEqUnavailableVisibility));
         OnPropertyChanged(nameof(CanEdit));
         OnPropertyChanged(nameof(CanApplyBrightness));
+        OnPropertyChanged(nameof(CanEditRouting));
+        OnPropertyChanged(nameof(CanEditMicEq));
         OnPropertyChanged(nameof(FadersSummary));
         OnPropertyChanged(nameof(StatusSummary));
         OnPropertyChanged(nameof(Mute1));
@@ -543,6 +733,128 @@ public sealed class RazerMixer053EViewModel : INotifyPropertyChanged, IAsyncDisp
         OnPropertyChanged(nameof(MicMuteLabel));
         OnPropertyChanged(nameof(Brightness));
         OnPropertyChanged(nameof(BrightnessText));
+    }
+
+    private void ApplyRoutingState(RazerMixer053ERoutingState state)
+    {
+        var available = state.Available &&
+            state.Values is { Count: RazerMixer053EProtocol.RouteInputCount * RazerMixer053EProtocol.RouteOutputCount };
+        _hasRouting = available;
+        if (available)
+        {
+            for (var index = 0; index < _routing.Length; index++)
+            {
+                _routing[index] = state.Values![index];
+            }
+
+            _routingRows = CreateRoutingRows(_routing);
+        }
+        else
+        {
+            Array.Clear(_routing);
+            _routingRows = [];
+        }
+
+        OnPropertyChanged(nameof(RoutingRows));
+        OnPropertyChanged(nameof(RoutingMatrixVisibility));
+        OnPropertyChanged(nameof(RoutingUnavailableVisibility));
+        OnPropertyChanged(nameof(CanEditRouting));
+    }
+
+    private void ApplyMicEqState(RazerMixer053EMicEqState state)
+    {
+        var available = state.Available &&
+            state.Enabled is not null &&
+            state.Bands is { Count: RazerMixer053EProtocol.MicEqBandCount };
+        _hasMicEq = available;
+        if (available)
+        {
+            _micEqEnabled = state.Enabled!.Value;
+            for (var index = 0; index < _micEqBands.Length; index++)
+            {
+                var level = Math.Clamp(state.Bands![index], -12, 12);
+                _micEqBands[index] = level;
+                _micEqBandItems[index].SetValue(level);
+            }
+        }
+        else
+        {
+            _micEqEnabled = false;
+            Array.Clear(_micEqBands);
+            foreach (var band in _micEqBandItems)
+            {
+                band.SetValue(0);
+            }
+        }
+
+        OnPropertyChanged(nameof(MicEqEnabled));
+        OnPropertyChanged(nameof(MicEqMatrixVisibility));
+        OnPropertyChanged(nameof(MicEqUnavailableVisibility));
+        OnPropertyChanged(nameof(CanEditMicEq));
+    }
+
+    private static IReadOnlyList<RazerMixer053ERouteRowViewModel> CreateRoutingRows(
+        IReadOnlyList<bool> current)
+    {
+        var inputLabels = new[]
+        {
+            AppStrings.Text("RazerMixer053EInputMic"),
+            AppStrings.Text("RazerMixer053EInputChat"),
+            AppStrings.Text("RazerMixer053EInputMusic"),
+            AppStrings.Text("RazerMixer053EInputGame"),
+            AppStrings.Text("RazerMixer053EInputConsole"),
+            AppStrings.Text("RazerMixer053EInputLineIn"),
+            AppStrings.Text("RazerMixer053EInputSystem"),
+            AppStrings.Text("RazerMixer053EInputSamples"),
+        };
+        var outputLabels = new[]
+        {
+            AppStrings.Text("RazerMixer053EOutputHeadphones"),
+            AppStrings.Text("RazerMixer053EOutputBroadcast"),
+            AppStrings.Text("RazerMixer053EOutputLineOut"),
+            AppStrings.Text("RazerMixer053EOutputChatMic"),
+        };
+        var rows = new List<RazerMixer053ERouteRowViewModel>(inputLabels.Length);
+        for (var input = 0; input < inputLabels.Length; input++)
+        {
+            var cells = new List<RazerMixer053ERouteCellViewModel>(outputLabels.Length);
+            for (var output = 0; output < outputLabels.Length; output++)
+            {
+                var enabled = current[input * RazerMixer053EProtocol.RouteOutputCount + output];
+                var stateLabel = AppStrings.Text(enabled ? "RazerMixer053EOn" : "RazerMixer053EOff");
+                cells.Add(new RazerMixer053ERouteCellViewModel(
+                    input,
+                    output,
+                    enabled,
+                    stateLabel,
+                    AppStrings.FormatText(
+                        "RazerMixer053ERouteCellFormat",
+                        inputLabels[input],
+                        outputLabels[output],
+                        stateLabel)));
+            }
+
+            rows.Add(new RazerMixer053ERouteRowViewModel(
+                inputLabels[input],
+                cells[0],
+                cells[1],
+                cells[2],
+                cells[3]));
+        }
+
+        return rows;
+    }
+
+    private static RazerMixer053EMicEqBandViewModel[] CreateMicEqBandItems()
+    {
+        var frequencies = new[]
+        {
+            "30 Hz", "60 Hz", "120 Hz", "250 Hz", "500 Hz",
+            "1 kHz", "2 kHz", "4 kHz", "8 kHz", "16 kHz",
+        };
+        return frequencies
+            .Select((label, index) => new RazerMixer053EMicEqBandViewModel(index, label))
+            .ToArray();
     }
 
     private string FormatFlag(bool value)

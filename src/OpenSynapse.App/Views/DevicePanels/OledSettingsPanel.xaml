@@ -3,7 +3,8 @@
     x:Class="OpenSynapse.App.Views.DevicePanels.OledSettingsPanel"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="using:OpenSynapse.App">
+    xmlns:local="using:OpenSynapse.App"
+    xmlns:panels="using:OpenSynapse.App.Views.DevicePanels">
 
   <StackPanel Spacing="12">
     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
@@ -23,12 +24,12 @@
       </Grid>
       <Slider Minimum="0" Maximum="100" StepFrequency="1" Value="{Binding Brightness, Mode=TwoWay}" IsEnabled="{Binding CanEditBrightness}" />
     </StackPanel>
-    <StackPanel Spacing="4">
+    <StackPanel Spacing="4" Visibility="{Binding DirectionVisibility}">
       <TextBlock local:Localized.Uid="AccessoryControlPodDirection" Style="{StaticResource MetricLabelStyle}" />
       <ComboBox ItemsSource="{Binding DirectionOptions}" SelectedIndex="{Binding RollerDirectionIndex, Mode=TwoWay}"
                 IsEnabled="{Binding CanEditDirection}" HorizontalAlignment="Stretch" />
     </StackPanel>
-    <StackPanel Spacing="4">
+    <StackPanel Spacing="4" Visibility="{Binding LowBatteryVisibility}">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
         <TextBlock local:Localized.Uid="AccessoryControlPodLowBattery" Style="{StaticResource MetricLabelStyle}" />
         <TextBlock Grid.Column="1" Text="{Binding LowBatteryPercent}" FontFamily="Cascadia Mono,Consolas" FontSize="11" Foreground="{StaticResource MutedBrush}" />
@@ -41,40 +42,159 @@
                 IsEnabled="{Binding CanEditLanguage}" HorizontalAlignment="Stretch" />
     </StackPanel>
     <StackPanel Spacing="4" Visibility="{Binding TimeToHomeVisibility}">
-      <TextBlock local:Localized.Uid="AccessoryControlPodTimeToHome" Style="{StaticResource MetricLabelStyle}" />
+      <TextBlock Text="{Binding TimeToHomeLabel}" Style="{StaticResource MetricLabelStyle}" />
+      <ComboBox ItemsSource="{Binding TimeToHomeOptions}" SelectedIndex="{Binding TimeToHomeIndex, Mode=TwoWay}"
+                Visibility="{Binding TimeToHomeComboVisibility}" IsEnabled="{Binding CanEditTimeToHome}"
+                HorizontalAlignment="Stretch" />
       <NumberBox Value="{Binding TimeToHomeMinutes, Mode=TwoWay}" Minimum="0" Maximum="255"
                  SmallChange="1" SpinButtonPlacementMode="Compact" HorizontalAlignment="Stretch"
-                 IsEnabled="{Binding CanEditTimeToHome}" />
+                 Visibility="{Binding TimeToHomeRawVisibility}" IsEnabled="{Binding CanEditTimeToHome}" />
     </StackPanel>
     <StackPanel Spacing="4" Visibility="{Binding TimeToDimVisibility}">
-      <TextBlock local:Localized.Uid="AccessoryControlPodTimeToDim" Style="{StaticResource MetricLabelStyle}" />
+      <TextBlock Text="{Binding TimeToDimLabel}" Style="{StaticResource MetricLabelStyle}" />
+      <ComboBox ItemsSource="{Binding TimeToDimOptions}" SelectedIndex="{Binding TimeToDimIndex, Mode=TwoWay}"
+                Visibility="{Binding TimeToDimComboVisibility}" IsEnabled="{Binding CanEditTimeToDim}"
+                HorizontalAlignment="Stretch" />
       <NumberBox Value="{Binding TimeToDimMinutes, Mode=TwoWay}" Minimum="0" Maximum="255"
                  SmallChange="1" SpinButtonPlacementMode="Compact" HorizontalAlignment="Stretch"
-                 IsEnabled="{Binding CanEditTimeToDim}" />
+                 Visibility="{Binding TimeToDimRawVisibility}" IsEnabled="{Binding CanEditTimeToDim}" />
     </StackPanel>
     <StackPanel Spacing="4" Visibility="{Binding ScreensaverVisibility}">
       <TextBlock local:Localized.Uid="AccessoryControlPodScreensaver" Style="{StaticResource MetricLabelStyle}" />
       <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
-        <StackPanel Spacing="2">
-          <TextBlock local:Localized.Uid="AccessoryControlPodScreensaverMode" Foreground="{StaticResource MutedBrush}" FontSize="11" />
-          <NumberBox Value="{Binding ScreensaverMode, Mode=TwoWay}" Minimum="0" Maximum="255"
-                     SmallChange="1" SpinButtonPlacementMode="Compact" HorizontalAlignment="Stretch"
-                     IsEnabled="{Binding CanEditScreensaver}" />
-        </StackPanel>
+        <ToggleSwitch local:Localized.Uid="OledEnabledToggle" IsOn="{Binding ScreensaverEnabled, Mode=TwoWay}"
+                      IsEnabled="{Binding CanEditScreensaver}" />
         <StackPanel Grid.Column="1" Spacing="2">
-          <TextBlock local:Localized.Uid="AccessoryControlPodScreensaverItem" Foreground="{StaticResource MutedBrush}" FontSize="11" />
-          <NumberBox Value="{Binding ScreensaverItem, Mode=TwoWay}" Minimum="0" Maximum="255"
-                     SmallChange="1" SpinButtonPlacementMode="Compact" HorizontalAlignment="Stretch"
-                     IsEnabled="{Binding CanEditScreensaver}" />
+          <TextBlock local:Localized.Uid="OledScreensaverItem" Foreground="{StaticResource MutedBrush}" FontSize="11" />
+          <ComboBox ItemsSource="{Binding ScreensaverItemOptions}" SelectedIndex="{Binding ScreensaverItem, Mode=TwoWay}"
+                    IsEnabled="{Binding CanEditScreensaver}" HorizontalAlignment="Stretch" />
         </StackPanel>
       </Grid>
     </StackPanel>
     <StackPanel Spacing="4" Visibility="{Binding HomeItemVisibility}">
-      <TextBlock local:Localized.Uid="AccessoryControlPodHomeItem" Style="{StaticResource MetricLabelStyle}" />
-      <NumberBox Value="{Binding HomeScreenActiveItem, Mode=TwoWay}" Minimum="0" Maximum="255"
-                 SmallChange="1" SpinButtonPlacementMode="Compact" HorizontalAlignment="Stretch"
-                 IsEnabled="{Binding CanEditHomeItem}" />
+      <TextBlock local:Localized.Uid="OledActiveHomeItem" Style="{StaticResource MetricLabelStyle}" />
+      <ComboBox ItemsSource="{Binding HomeScreenItemOptions}" SelectedIndex="{Binding HomeScreenActiveItem, Mode=TwoWay}"
+                IsEnabled="{Binding CanEditHomeItem}" HorizontalAlignment="Stretch" />
     </StackPanel>
+    <StackPanel Spacing="10" Visibility="{Binding AdvancedVisibility}">
+      <TextBlock local:Localized.Uid="OledAdvancedSection" Style="{StaticResource MetricLabelStyle}" />
+      <StackPanel Spacing="4" Visibility="{Binding HomeLayoutVisibility}">
+        <TextBlock local:Localized.Uid="OledHomeLayoutType" Foreground="{StaticResource MutedBrush}" FontSize="11" />
+        <ComboBox ItemsSource="{Binding AdvancedHomeTypes}"
+                  SelectedIndex="{Binding AdvancedHomeTypeIndex, Mode=TwoWay}"
+                  IsEnabled="{Binding CanEditAdvanced}" HorizontalAlignment="Stretch" />
+        <ComboBox ItemsSource="{Binding AdvancedSlots01_06}"
+                  SelectedIndex="{Binding AdvancedHomeSlotIndex, Mode=TwoWay}"
+                  Visibility="{Binding AnimationHomeSlotVisibility}"
+                  IsEnabled="{Binding CanEditAdvanced}" HorizontalAlignment="Stretch" />
+        <ComboBox ItemsSource="{Binding AdvancedSlots01_10}"
+                  SelectedIndex="{Binding AdvancedHomeSlotIndex, Mode=TwoWay}"
+                  Visibility="{Binding ImageHomeSlotVisibility}"
+                  IsEnabled="{Binding CanEditAdvanced}" HorizontalAlignment="Stretch" />
+        <StackPanel Spacing="6" Visibility="{Binding BannerVisibility}">
+          <TextBlock local:Localized.Uid="OledBannerLayout" Style="{StaticResource MetricLabelStyle}" />
+          <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="8">
+            <StackPanel Spacing="2">
+              <TextBlock local:Localized.Uid="OledBannerImageState" Foreground="{StaticResource MutedBrush}" FontSize="11" />
+              <ComboBox ItemsSource="{Binding AdvancedBannerImageStates}" SelectedIndex="{Binding AdvancedBannerImageState, Mode=TwoWay}" IsEnabled="{Binding CanEditAdvanced}" HorizontalAlignment="Stretch" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="2">
+              <TextBlock local:Localized.Uid="OledBannerPosition" Foreground="{StaticResource MutedBrush}" FontSize="11" />
+              <ComboBox ItemsSource="{Binding AdvancedBannerPositions}" SelectedIndex="{Binding AdvancedBannerPosition, Mode=TwoWay}" IsEnabled="{Binding CanEditAdvanced}" HorizontalAlignment="Stretch" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Spacing="2">
+              <TextBlock local:Localized.Uid="OledBannerScrollDirection" Foreground="{StaticResource MutedBrush}" FontSize="11" />
+              <ComboBox ItemsSource="{Binding AdvancedBannerScrollDirections}" SelectedIndex="{Binding AdvancedBannerScrollDirection, Mode=TwoWay}" IsEnabled="{Binding CanEditAdvanced}" HorizontalAlignment="Stretch" />
+            </StackPanel>
+            <StackPanel Grid.Column="3" Spacing="2">
+              <TextBlock local:Localized.Uid="OledBannerImage" Foreground="{StaticResource MutedBrush}" FontSize="11" />
+              <ComboBox ItemsSource="{Binding AdvancedBannerImageOptions}" SelectedIndex="{Binding AdvancedBannerImageIndex, Mode=TwoWay}" IsEnabled="{Binding CanEditAdvanced}" HorizontalAlignment="Stretch" />
+            </StackPanel>
+          </Grid>
+        </StackPanel>
+        <StackPanel Spacing="6" Visibility="{Binding VisualizerVisibility}">
+          <TextBlock local:Localized.Uid="OledAudioDisplayLayout" Style="{StaticResource MetricLabelStyle}" />
+          <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="8">
+            <StackPanel Spacing="2">
+              <TextBlock local:Localized.Uid="OledVisualizerState" Foreground="{StaticResource MutedBrush}" FontSize="11" />
+              <ComboBox ItemsSource="{Binding AdvancedVisualizerStates}" SelectedIndex="{Binding AdvancedVisualizerState, Mode=TwoWay}" IsEnabled="{Binding CanEditAdvanced}" HorizontalAlignment="Stretch" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="2">
+              <TextBlock local:Localized.Uid="OledVisualizerType" Foreground="{StaticResource MutedBrush}" FontSize="11" />
+              <ComboBox ItemsSource="{Binding AdvancedVisualizerTypes}" SelectedIndex="{Binding AdvancedVisualizerType, Mode=TwoWay}" IsEnabled="{Binding CanEditAdvanced}" HorizontalAlignment="Stretch" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Spacing="2">
+              <TextBlock local:Localized.Uid="OledMediaInformationState" Foreground="{StaticResource MutedBrush}" FontSize="11" />
+              <ComboBox ItemsSource="{Binding AdvancedMediaInformationStates}" SelectedIndex="{Binding AdvancedMediaInformationState, Mode=TwoWay}" IsEnabled="{Binding CanEditAdvanced}" HorizontalAlignment="Stretch" />
+            </StackPanel>
+            <StackPanel Grid.Column="3" Spacing="2">
+              <TextBlock local:Localized.Uid="OledAudioPosition" Foreground="{StaticResource MutedBrush}" FontSize="11" />
+              <ComboBox ItemsSource="{Binding AdvancedAudioPositions}" SelectedIndex="{Binding AdvancedAudioPosition, Mode=TwoWay}" IsEnabled="{Binding CanEditAdvanced}" HorizontalAlignment="Stretch" />
+            </StackPanel>
+          </Grid>
+        </StackPanel>
+        <StackPanel Spacing="6" Visibility="{Binding SystemInfoVisibility}">
+          <TextBlock local:Localized.Uid="OledSystemInfoLayout" Style="{StaticResource MetricLabelStyle}" />
+          <ItemsControl ItemsSource="{Binding AdvancedSystemInfoSlots}" IsEnabled="{Binding CanEditAdvanced}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Grid ColumnDefinitions="*,92,92" ColumnSpacing="8" Margin="0,3">
+                  <ComboBox ItemsSource="{Binding TypeOptions}" SelectedIndex="{Binding TypeIndex, Mode=TwoWay}" Header="{Binding Label}" HorizontalAlignment="Stretch" />
+                  <NumberBox Grid.Column="1" Header="X" Value="{Binding X, Mode=TwoWay}" Minimum="0" Maximum="255" SmallChange="1" SpinButtonPlacementMode="Compact" />
+                  <NumberBox Grid.Column="2" Header="Y" Value="{Binding Y, Mode=TwoWay}" Minimum="0" Maximum="255" SmallChange="1" SpinButtonPlacementMode="Compact" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
+            <NumberBox local:Localized.Uid="OledSystemInfoInterval" Value="{Binding AdvancedSystemInfoInterval, Mode=TwoWay}" Minimum="0" Maximum="255" SmallChange="1" SpinButtonPlacementMode="Compact" IsEnabled="{Binding CanEditAdvanced}" />
+            <NumberBox Grid.Column="1" local:Localized.Uid="OledSystemInfoNotifications" Value="{Binding AdvancedSystemInfoNotificationFlags, Mode=TwoWay}" Minimum="0" Maximum="15" SmallChange="1" SpinButtonPlacementMode="Compact" IsEnabled="{Binding CanEditAdvanced}" />
+            <StackPanel Grid.Column="2" Spacing="2">
+              <TextBlock local:Localized.Uid="OledTemperatureFormat" Foreground="{StaticResource MutedBrush}" FontSize="11" />
+              <ComboBox ItemsSource="{Binding AdvancedTemperatureFormatOptions}" SelectedIndex="{Binding AdvancedSystemInfoTemperatureFormatIndex, Mode=TwoWay}" IsEnabled="{Binding CanEditAdvanced}" HorizontalAlignment="Stretch" />
+            </StackPanel>
+          </Grid>
+          <StackPanel Spacing="2">
+            <TextBlock local:Localized.Uid="OledTimeFormat" Foreground="{StaticResource MutedBrush}" FontSize="11" />
+            <ComboBox ItemsSource="{Binding AdvancedTimeFormatOptions}" SelectedIndex="{Binding AdvancedSystemInfoTimeFormatIndex, Mode=TwoWay}" IsEnabled="{Binding CanEditAdvanced}" HorizontalAlignment="Stretch" />
+          </StackPanel>
+          <Button local:Localized.Uid="OledPublishSystemInfo" Click="PublishSystemInfoClick"
+                  Visibility="{Binding PublishSystemInfoVisibility}" IsEnabled="{Binding CanEditAdvanced}"
+                  Style="{StaticResource SecondaryButtonStyle}" HorizontalAlignment="Left" />
+        </StackPanel>
+      </StackPanel>
+      <StackPanel Spacing="4" Visibility="{Binding AnimationStateVisibility}">
+        <TextBlock local:Localized.Uid="OledAnimationSlots" Style="{StaticResource MetricLabelStyle}" />
+        <ComboBox ItemsSource="{Binding AdvancedSlots01_06}"
+                  SelectedIndex="{Binding AdvancedAnimationSlotIndex, Mode=TwoWay}"
+                  IsEnabled="{Binding CanEditAdvanced}" HorizontalAlignment="Stretch" />
+        <ToggleSwitch local:Localized.Uid="OledEnabledToggle" IsOn="{Binding AdvancedAnimationSlotEnabled, Mode=TwoWay}"
+                      IsEnabled="{Binding CanEditAdvanced}" />
+      </StackPanel>
+      <StackPanel Spacing="4" Visibility="{Binding ImageStateVisibility}">
+        <TextBlock local:Localized.Uid="OledImageSlots" Style="{StaticResource MetricLabelStyle}" />
+        <ComboBox ItemsSource="{Binding AdvancedSlots01_10}"
+                  SelectedIndex="{Binding AdvancedImageSlotIndex, Mode=TwoWay}"
+                  IsEnabled="{Binding CanEditAdvanced}" HorizontalAlignment="Stretch" />
+        <ToggleSwitch local:Localized.Uid="OledEnabledToggle" IsOn="{Binding AdvancedImageSlotEnabled, Mode=TwoWay}"
+                      IsEnabled="{Binding CanEditAdvanced}" />
+      </StackPanel>
+      <StackPanel Spacing="4" Visibility="{Binding DialModeVisibility}">
+        <TextBlock local:Localized.Uid="OledDialActiveMode" Style="{StaticResource MetricLabelStyle}" />
+        <ComboBox ItemsSource="{Binding AdvancedDialModes}"
+                  SelectedIndex="{Binding AdvancedDialModeIndex, Mode=TwoWay}"
+                  IsEnabled="{Binding CanEditAdvanced}" HorizontalAlignment="Stretch" />
+      </StackPanel>
+      <StackPanel Spacing="4" Visibility="{Binding DialStateVisibility}">
+        <TextBlock local:Localized.Uid="OledDialModeState" Style="{StaticResource MetricLabelStyle}" />
+        <ComboBox ItemsSource="{Binding AdvancedDialModes}"
+                  SelectedIndex="{Binding AdvancedDialSlotIndex, Mode=TwoWay}"
+                  IsEnabled="{Binding CanEditAdvanced}" HorizontalAlignment="Stretch" />
+        <ToggleSwitch local:Localized.Uid="OledEnabledToggle" IsOn="{Binding AdvancedDialSlotEnabled, Mode=TwoWay}"
+                      IsEnabled="{Binding CanEditAdvanced}" />
+      </StackPanel>
+    </StackPanel>
+    <panels:OledContentPanel DataContext="{Binding OledContent}" />
     <Button local:Localized.Uid="AccessoryApplyButton" Click="ApplyClick" IsEnabled="{Binding CanEdit}"
             Style="{StaticResource RazerHidSaveButtonStyle}" HorizontalAlignment="Right" />
   </StackPanel>

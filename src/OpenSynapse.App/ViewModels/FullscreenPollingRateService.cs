@@ -8,14 +8,13 @@ using OpenSynapse.Windows.Protocols;
 namespace OpenSynapse.App.ViewModels;
 
 /// <summary>
-/// Overrides the polling rate while an application owns the whole screen, then
-/// puts the rate the device had before back. This is a host-side override, the
-/// same shape Razer Synapse uses; no firmware profile is involved.
+/// Host-side polling-rate overrides for fullscreen applications and real game
+/// sessions. Both signals share one coordinator so game, fullscreen and normal
+/// rates have a deterministic priority and one restore point.
 /// </summary>
 internal sealed class FullscreenPollingRateService
 {
     private static readonly TimeSpan SampleInterval = TimeSpan.FromSeconds(1);
-    private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan RestoreTimeout = TimeSpan.FromSeconds(2);
     private static readonly IReadOnlyList<int> KeyboardPollingRates =
         RazerKeyboardProtocol.PollingRates.Select(item => item.Hertz).ToArray();
@@ -26,15 +25,13 @@ internal sealed class FullscreenPollingRateService
     private readonly UsbAccessoriesWorkspace _accessories;
     private readonly RefreshWorkspace _refresh;
     private readonly LocalDiagnosticLog _log;
-    private readonly object _gate = new();
-    private readonly Dictionary<string, TargetState> _states = new(StringComparer.Ordinal);
+    private readonly Func<IGameSessionSource> _gameSessionFactory;
+    private readonly PollingRateOverrideCoordinator _coordinator = new();
     private readonly HashSet<string> _skippedRates = new(StringComparer.Ordinal);
+    private readonly object _gate = new();
+    private IGameSessionSource? _gameSource;
     private CancellationTokenSource? _run;
     private Task? _loop;
-    private bool _rawFullscreen;
-    private bool _stableFullscreen;
-    private bool _hasStable;
-    private int _stableSamples;
 
     internal FullscreenPollingRateService(
         Func<ProfileDocument> getProfile,
@@ -42,7 +39,8 @@ internal sealed class FullscreenPollingRateService
         RazerHidWorkspace razerHid,
         UsbAccessoriesWorkspace accessories,
         RefreshWorkspace refresh,
-        LocalDiagnosticLog log)
+        LocalDiagnosticLog log,
+        Func<IGameSessionSource>? gameSessionFactory = null)
     {
         _getProfile = getProfile;
         _currentPowerSource = currentPowerSource;
@@ -50,6 +48,7 @@ internal sealed class FullscreenPollingRateService
         _accessories = accessories;
         _refresh = refresh;
         _log = log;
+        _gameSessionFactory = gameSessionFactory ?? (static () => new WindowsGameSessionSource());
     }
 
     public void Start(CancellationToken cancellationToken)
@@ -61,6 +60,32 @@ internal sealed class FullscreenPollingRateService
                 return;
             }
 
+            _coordinator.Reset();
+            IGameSessionSource? source = null;
+            try
+            {
+                source = _gameSessionFactory();
+                try
+                {
+                    source.Start();
+                    _gameSource = source;
+                }
+                catch (Exception exception)
+                {
+                    _log.TryWrite(
+                        "fullscreen-polling",
+                        $"game session source start failed: {exception.Message}");
+                    TryDispose(source, "game session source start cleanup failed");
+                }
+            }
+            catch (Exception exception)
+            {
+                _log.TryWrite(
+                    "fullscreen-polling",
+                    $"game session source unavailable: {exception.Message}");
+                TryDispose(source, "game session source cleanup failed");
+            }
+
             _run = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             _loop = RunAsync(_run.Token);
         }
@@ -70,12 +95,15 @@ internal sealed class FullscreenPollingRateService
     {
         Task? loop;
         CancellationTokenSource? run;
+        IGameSessionSource? gameSource;
         lock (_gate)
         {
             run = _run;
             loop = _loop;
+            gameSource = _gameSource;
             _run = null;
             _loop = null;
+            _gameSource = null;
         }
 
         run?.Cancel();
@@ -93,7 +121,25 @@ internal sealed class FullscreenPollingRateService
             }
         }
         run?.Dispose();
+        TryDispose(gameSource, "game session source dispose failed");
         await RestoreAsync().ConfigureAwait(false);
+    }
+
+    private void TryDispose(IGameSessionSource? source, string failureMessage)
+    {
+        if (source is null)
+        {
+            return;
+        }
+
+        try
+        {
+            source.Dispose();
+        }
+        catch (Exception exception)
+        {
+            _log.TryWrite("fullscreen-polling", $"{failureMessage}: {exception.Message}");
+        }
     }
 
     private async Task RunAsync(CancellationToken cancellationToken)
@@ -124,172 +170,52 @@ internal sealed class FullscreenPollingRateService
 
     private async Task TickAsync(CancellationToken cancellationToken)
     {
-        var fullscreen = WindowsFullscreenState.IsFullscreen(out var source);
-        if (fullscreen == _rawFullscreen)
-        {
-            _stableSamples++;
-        }
-        else
-        {
-            _rawFullscreen = fullscreen;
-            _stableSamples = 1;
-        }
-
-        // Alt-Tab bounces the foreground window; only a state that survives two
-        // samples is allowed to touch a device.
-        if (_stableSamples < 2)
+        if (_refresh.IsDeviceIoPaused || !_refresh.IsDisplayAvailable)
         {
             return;
         }
-
-        var stateChanged = !_hasStable || fullscreen != _stableFullscreen;
-        _hasStable = true;
-        _stableFullscreen = fullscreen;
-
-        // On the desktop with nothing overridden there is nothing to resolve or
-        // write; the one-second QUNS/foreground check is the only idle cost.
-        if (!fullscreen && !stateChanged && !HasApplied())
-        {
-            return;
-        }
-
-        var targets = BuildTargets();
-        var configChanged = UpdateSnapshots(targets);
-        if (!stateChanged && !configChanged && !HasPending(targets, fullscreen, configChanged))
-        {
-            return;
-        }
-
-        if (stateChanged)
-        {
-            _log.TryWrite(
-                "fullscreen-polling",
-                $"detect={source} state={(fullscreen ? "true" : "false")}");
-        }
-
-        foreach (var target in targets)
-        {
-            LogUnsupportedRate(target, fullscreen);
-            var state = StateFor(target.Key);
-            if (DateTime.UtcNow < state.NextAttemptAt ||
-                !NeedsWork(target, state, fullscreen, configChanged))
-            {
-                continue;
-            }
-
-            try
-            {
-                await SyncTargetAsync(target, state, fullscreen, configChanged, cancellationToken)
-                    .ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception exception)
-            {
-                state.NextAttemptAt = DateTime.UtcNow + RetryDelay;
-                _log.TryWrite(
-                    "fullscreen-polling",
-                    $"1532:{target.ProductId:X4}: {exception.Message}");
-            }
-        }
+        var fullscreen = WindowsFullscreenState.IsFullscreen(out _);
+        var game = ReadGameSession();
+        await _coordinator.TickAsync(
+            BuildTargets,
+            fullscreen,
+            game,
+            (operation, token) => _refresh.RunDeviceOperationAsync(operation, token),
+            cancellationToken,
+            message => _log.TryWrite("fullscreen-polling", message),
+            () => $"{_getProfile().ActiveProfileName}|{_currentPowerSource()}").ConfigureAwait(false);
     }
 
-    private async Task SyncTargetAsync(
-        PollingRateTarget target,
-        TargetState state,
-        bool fullscreen,
-        bool configChanged,
-        CancellationToken cancellationToken)
+    private GameSessionSnapshot ReadGameSession()
     {
-        var configured = fullscreen &&
-            target.FullscreenRate is int rate &&
-            target.SupportedRates.Contains(rate);
-
-        int? current = null;
-        if (configured != state.Applied)
+        IGameSessionSource? source;
+        lock (_gate)
         {
-            current = await ReadRateAsync(target, cancellationToken).ConfigureAwait(false);
+            source = _gameSource;
         }
 
-        var decision = FullscreenPollingPolicy.Decide(
-            configured,
-            state.Applied,
-            configChanged,
-            target.FullscreenRate,
-            state.Captured,
-            target.NormalRate,
-            current);
-
-        if (decision.WriteRate is int writeRate)
+        if (source is null)
         {
-            var executed = await _refresh.RunDeviceOperationAsync(
-                ct => target.WriteRateAsync(writeRate, ct),
-                cancellationToken).ConfigureAwait(false);
-            if (!executed)
-            {
-                return;
-            }
-
-            _log.TryWrite(
-                "fullscreen-polling",
-                $"{(configured ? "enter" : "exit")} 1532:{target.ProductId:X4} " +
-                $"{(current is int observed ? observed.ToString() : "unknown")} -> {writeRate} Hz");
+            return GameSessionSnapshot.Unavailable(
+                "game session source not started", "none");
         }
 
-        if (decision.CaptureCurrent)
-        {
-            state.Captured = current;
-        }
-        state.Applied = decision.Applied;
-        state.NeedsReapply = false;
-        if (!decision.Applied)
-        {
-            state.Captured = null;
-        }
-        state.NextAttemptAt = DateTime.MinValue;
-    }
-
-    private void LogUnsupportedRate(PollingRateTarget target, bool fullscreen)
-    {
-        if (!fullscreen ||
-            target.FullscreenRate is not int rate ||
-            target.SupportedRates.Contains(rate))
-        {
-            return;
-        }
-
-        if (_skippedRates.Add($"{target.Key}:{rate}"))
-        {
-            _log.TryWrite(
-                "fullscreen-polling",
-                $"skip 1532:{target.ProductId:X4}: {rate} Hz is not supported");
-        }
-    }
-
-    private static async Task<int?> ReadRateAsync(
-        PollingRateTarget target,
-        CancellationToken cancellationToken)
-    {
         try
         {
-            return await target.ReadRateAsync(cancellationToken).ConfigureAwait(false);
+            return source.Read();
         }
-        catch (Exception exception) when (
-            exception is IOException or InvalidDataException or InvalidOperationException or
-                TimeoutException or NotSupportedException or ArgumentOutOfRangeException or
-                UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            return null;
+            return GameSessionSnapshot.Unavailable(
+                $"game session read failed: {exception.Message}", "unknown");
         }
     }
 
-    private IReadOnlyList<PollingRateTarget> BuildTargets()
+    private IReadOnlyList<PollingRateOverrideTarget> BuildTargets()
     {
         var document = _getProfile();
         var power = _currentPowerSource();
-        var targets = new List<PollingRateTarget>();
+        var targets = new List<PollingRateOverrideTarget>();
 
         if (_razerHid.DeviceService is { } service)
         {
@@ -315,17 +241,41 @@ internal sealed class FullscreenPollingRateService
                 var fullscreen = mouse
                     ? resolved.Viper.FullscreenPollingRateHertz
                     : resolved.Keyboard.FullscreenPollingRateHertz;
-                if (fullscreen is null && !IsApplied(key))
+                var inGameSupported = mouse &&
+                    NagaV3ProInGamePolling.Supports(connection.Definition.ProductId);
+                var inGame = inGameSupported
+                    ? NagaV3ProInGamePolling.ResolveRate(
+                        resolved.Viper,
+                        connection.Definition.ProductId)
+                    : null;
+                if (fullscreen is null && inGame is null && !_coordinator.IsApplied(key))
                 {
                     continue;
                 }
 
-                targets.Add(new PollingRateTarget(
+                LogUnsupportedRate(
+                    key,
+                    connection.Definition.ProductId,
+                    fullscreen,
+                    connection.EffectivePollingRates,
+                    _coordinator.StableFullscreen,
+                    "fullscreen");
+                LogUnsupportedRate(
+                    key,
+                    connection.Definition.ProductId,
+                    inGame,
+                    connection.EffectivePollingRates,
+                    _coordinator.StableGameRunning,
+                    "in-game");
+
+                targets.Add(new PollingRateOverrideTarget(
                     key,
                     connection.Definition.ProductId,
                     connection.EffectivePollingRates,
                     mouse ? resolved.Viper.PollingRateHertz : resolved.Keyboard.PollingRateHertz,
                     fullscreen,
+                    inGame,
+                    inGameSupported,
                     async ct => await service.GetPollingRateAsync(connection, ct)
                         .ConfigureAwait(false),
                     async (rate, ct) =>
@@ -362,10 +312,19 @@ internal sealed class FullscreenPollingRateService
                 power,
                 $"{0x1532:X4}:{productId:X4}");
             var key = $"kb:{connection.DevicePath}";
-            if (resolved.Keyboard.FullscreenPollingRateHertz is null && !IsApplied(key))
+            if (resolved.Keyboard.FullscreenPollingRateHertz is null &&
+                !_coordinator.IsApplied(key))
             {
                 continue;
             }
+
+            LogUnsupportedRate(
+                key,
+                connection.DisplayProductId,
+                resolved.Keyboard.FullscreenPollingRateHertz,
+                KeyboardPollingRates,
+                _coordinator.StableFullscreen,
+                "fullscreen");
 
             RazerKeyboardService? keyboard = null;
             RazerKeyboardService Service() => keyboard ??= new RazerKeyboardService(
@@ -374,12 +333,14 @@ internal sealed class FullscreenPollingRateService
                 TimeSpan.FromMilliseconds(20),
                 message => _log.TryWrite("fullscreen-polling", message),
                 connection.ProductId);
-            targets.Add(new PollingRateTarget(
+            targets.Add(new PollingRateOverrideTarget(
                 key,
                 connection.DisplayProductId,
                 KeyboardPollingRates,
                 resolved.Keyboard.PollingRateHertz,
                 resolved.Keyboard.FullscreenPollingRateHertz,
+                null,
+                false,
                 ct => Service().GetPollingRateAsync(ct),
                 (rate, ct) => Service().SetPollingRateAsync(rate, ct)));
         }
@@ -387,185 +348,52 @@ internal sealed class FullscreenPollingRateService
         return targets;
     }
 
-    private bool UpdateSnapshots(IReadOnlyList<PollingRateTarget> targets)
+    private void LogUnsupportedRate(
+        string key,
+        ushort productId,
+        int? rate,
+        IReadOnlyList<int> supportedRates,
+        bool signalActive,
+        string mode)
     {
-        var changed = false;
-        var present = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var target in targets)
+        if (!signalActive || rate is not int value || supportedRates.Contains(value))
         {
-            present.Add(target.Key);
-            var state = StateFor(target.Key);
-            if (!state.Present)
-            {
-                state.Present = true;
-                changed = true;
-            }
-            else if (state.NormalRate != target.NormalRate ||
-                     state.FullscreenRate != target.FullscreenRate)
-            {
-                changed = true;
-            }
-
-            state.NormalRate = target.NormalRate;
-            state.FullscreenRate = target.FullscreenRate;
+            return;
         }
 
-        lock (_gate)
+        if (_skippedRates.Add($"{key}:{mode}:{value}"))
         {
-            foreach (var state in _states.Values)
-            {
-                if (!present.Contains(state.Key))
-                {
-                    state.Present = false;
-                }
-                else if (changed && state.Applied)
-                {
-                    // A profile switch writes the normal rate over the override;
-                    // keep rewriting until the target rate lands again.
-                    state.NeedsReapply = true;
-                }
-            }
+            _log.TryWrite(
+                "fullscreen-polling",
+                $"skip {mode} 1532:{productId:X4}: {value} Hz is not supported");
         }
-
-        return changed;
-    }
-
-    private bool IsApplied(string key)
-    {
-        lock (_gate)
-        {
-            return _states.TryGetValue(key, out var state) && state.Applied;
-        }
-    }
-
-    private bool HasApplied()
-    {
-        lock (_gate)
-        {
-            return _states.Values.Any(state => state.Applied);
-        }
-    }
-
-    private bool HasPending(
-        IReadOnlyList<PollingRateTarget> targets,
-        bool fullscreen,
-        bool configChanged)
-    {
-        foreach (var target in targets)
-        {
-            var state = StateFor(target.Key);
-            if (DateTime.UtcNow >= state.NextAttemptAt &&
-                NeedsWork(target, state, fullscreen, configChanged))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static bool NeedsWork(
-        PollingRateTarget target,
-        TargetState state,
-        bool fullscreen,
-        bool configChanged)
-    {
-        var configured = fullscreen &&
-            target.FullscreenRate is int rate &&
-            target.SupportedRates.Contains(rate);
-        return configured
-            ? !state.Applied || state.NeedsReapply || configChanged
-            : state.Applied;
     }
 
     private async Task RestoreAsync()
     {
-        TargetState[] applied;
-        lock (_gate)
-        {
-            applied = _states.Values.Where(state => state.Applied).ToArray();
-        }
-        if (applied.Length == 0)
+        if (!_coordinator.Engine.HasApplied())
         {
             return;
         }
 
-        IReadOnlyDictionary<string, PollingRateTarget> targets;
+        IReadOnlyList<PollingRateOverrideTarget> targets;
         try
         {
-            targets = BuildTargets().ToDictionary(target => target.Key, StringComparer.Ordinal);
+            targets = BuildTargets();
         }
         catch (Exception exception)
         {
-            _log.TryWrite("fullscreen-polling", $"restore targets unavailable: {exception.Message}");
+            _log.TryWrite(
+                "fullscreen-polling",
+                $"restore targets unavailable: {exception.Message}");
             return;
         }
+
         using var timeout = new CancellationTokenSource(RestoreTimeout);
-        foreach (var state in applied)
-        {
-            if (!targets.TryGetValue(state.Key, out var target) ||
-                (state.Captured ?? target.NormalRate) is not int restore)
-            {
-                continue;
-            }
-
-            try
-            {
-                if (await _refresh.RunDeviceOperationAsync(
-                        ct => target.WriteRateAsync(restore, ct),
-                        timeout.Token).ConfigureAwait(false))
-                {
-                    state.Applied = false;
-                    state.Captured = null;
-                    _log.TryWrite(
-                        "fullscreen-polling",
-                        $"exit 1532:{target.ProductId:X4} unknown -> {restore} Hz");
-                }
-            }
-            catch (OperationCanceledException)
-            {
-            }
-            catch (Exception exception)
-            {
-                _log.TryWrite(
-                    "fullscreen-polling",
-                    $"restore failed 1532:{target.ProductId:X4}: {exception.Message}");
-            }
-        }
-    }
-
-    private TargetState StateFor(string key)
-    {
-        lock (_gate)
-        {
-            if (!_states.TryGetValue(key, out var state))
-            {
-                state = new TargetState(key);
-                _states[key] = state;
-            }
-
-            return state;
-        }
-    }
-
-    private sealed class TargetState(string key)
-    {
-        internal string Key { get; } = key;
-        internal bool Present { get; set; }
-        internal bool Applied { get; set; }
-        internal bool NeedsReapply { get; set; }
-        internal int? Captured { get; set; }
-        internal int? NormalRate { get; set; }
-        internal int? FullscreenRate { get; set; }
-        internal DateTime NextAttemptAt { get; set; }
+        await _coordinator.Engine.RestoreAsync(
+            targets,
+            (operation, token) => _refresh.RunDeviceOperationAsync(operation, token),
+            timeout.Token,
+            message => _log.TryWrite("fullscreen-polling", message)).ConfigureAwait(false);
     }
 }
-
-internal sealed record PollingRateTarget(
-    string Key,
-    ushort ProductId,
-    IReadOnlyList<int> SupportedRates,
-    int? NormalRate,
-    int? FullscreenRate,
-    Func<CancellationToken, Task<int?>> ReadRateAsync,
-    Func<int, CancellationToken, Task> WriteRateAsync);

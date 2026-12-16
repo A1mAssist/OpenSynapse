@@ -351,8 +351,12 @@ public sealed class ProfileSettings
     public CoolingPadProfileSettings CoolingPad { get; set; } = new();
     public GamepadProfileSettings Gamepad { get; set; } = new();
     public ChromaProfileSettings Chroma { get; set; } = new();
+    public HapticsProfileSettings Haptics { get; set; } = new();
     public MixerProfileSettings Mixer { get; set; } = new();
+    public RaptorProfileSettings Raptor { get; set; } = new();
     public KiyoProfileSettings Kiyo { get; set; } = new();
+    public ThermalProfileSettings Thermal { get; set; } = new();
+    public MonitorStandProfileSettings MonitorStand { get; set; } = new();
     public DisplayProfileSettings Display { get; set; } = new();
     public LightingProfile Lighting { get; set; } = new();
     public Dictionary<string, LightingProfile> LightingZones { get; set; } =
@@ -369,8 +373,12 @@ public sealed class ProfileSettings
         CoolingPad ??= new CoolingPadProfileSettings();
         Gamepad ??= new GamepadProfileSettings();
         Chroma ??= new ChromaProfileSettings();
+        Haptics ??= new HapticsProfileSettings();
         Mixer ??= new MixerProfileSettings();
+        Raptor ??= new RaptorProfileSettings();
         Kiyo ??= new KiyoProfileSettings();
+        Thermal ??= new ThermalProfileSettings();
+        MonitorStand ??= new MonitorStandProfileSettings();
         Display ??= new DisplayProfileSettings();
         Lighting ??= new LightingProfile();
         LightingZones = ProfileDictionary.Normalize(LightingZones);
@@ -381,8 +389,12 @@ public sealed class ProfileSettings
         CoolingPad.ApplySafeDefaults();
         Gamepad.ApplySafeDefaults();
         Chroma.ApplySafeDefaults();
+        Haptics.ApplySafeDefaults();
         Mixer.ApplySafeDefaults();
+        Raptor.ApplySafeDefaults();
         Kiyo.ApplySafeDefaults();
+        Thermal.ApplySafeDefaults();
+        MonitorStand.ApplySafeDefaults();
         Display.ApplySafeDefaults();
         Lighting.ApplySafeDefaults();
         foreach (var zone in LightingZones.Values)
@@ -404,8 +416,13 @@ public sealed class ProfileSettings
             CoolingPad, settings => settings.ApplySafeDefaults());
         Gamepad = ProfileLoadSanitizer.Section(Gamepad, settings => settings.ApplySafeDefaults());
         Chroma = ProfileLoadSanitizer.Section(Chroma, settings => settings.ApplySafeDefaults());
+        Haptics = ProfileLoadSanitizer.Section(Haptics, settings => settings.ApplySafeDefaults());
         Mixer = ProfileLoadSanitizer.Section(Mixer, settings => settings.ApplySafeDefaults());
+        Raptor = ProfileLoadSanitizer.Section(Raptor, settings => settings.ApplySafeDefaults());
         Kiyo = ProfileLoadSanitizer.Section(Kiyo, settings => settings.ApplySafeDefaults());
+        Thermal = ProfileLoadSanitizer.Section(Thermal, settings => settings.ApplySafeDefaults());
+        MonitorStand = ProfileLoadSanitizer.Section(
+            MonitorStand, settings => settings.ApplySafeDefaults());
         Display = ProfileLoadSanitizer.Section(Display, settings => settings.ApplySafeDefaults());
         Lighting = ProfileLoadSanitizer.Section(
             Lighting, settings => settings.ApplySafeDefaults());
@@ -428,8 +445,12 @@ public sealed class DeviceProfileSettings
     public CoolingPadProfileSettings CoolingPad { get; set; } = new();
     public GamepadProfileSettings Gamepad { get; set; } = new();
     public ChromaProfileSettings Chroma { get; set; } = new();
+    public HapticsProfileSettings Haptics { get; set; } = new();
     public MixerProfileSettings Mixer { get; set; } = new();
+    public RaptorProfileSettings Raptor { get; set; } = new();
     public KiyoProfileSettings Kiyo { get; set; } = new();
+    public ThermalProfileSettings Thermal { get; set; } = new();
+    public MonitorStandProfileSettings MonitorStand { get; set; } = new();
     public DisplayProfileSettings Display { get; set; } = new();
     public LightingProfile Lighting { get; set; } = new();
     public Dictionary<string, LightingProfile> LightingZones { get; set; } =
@@ -452,8 +473,12 @@ public sealed class DeviceProfileSettings
         CoolingPad ??= new CoolingPadProfileSettings();
         Gamepad ??= new GamepadProfileSettings();
         Chroma ??= new ChromaProfileSettings();
+        Haptics ??= new HapticsProfileSettings();
         Mixer ??= new MixerProfileSettings();
+        Raptor ??= new RaptorProfileSettings();
         Kiyo ??= new KiyoProfileSettings();
+        Thermal ??= new ThermalProfileSettings();
+        MonitorStand ??= new MonitorStandProfileSettings();
         Display ??= new DisplayProfileSettings();
         Lighting ??= new LightingProfile();
         LightingZones = ProfileDictionary.Normalize(LightingZones);
@@ -465,8 +490,12 @@ public sealed class DeviceProfileSettings
         CoolingPad.ApplySafeDefaults();
         Gamepad.ApplySafeDefaults();
         Chroma.ApplySafeDefaults();
+        Haptics.ApplySafeDefaults();
         Mixer.ApplySafeDefaults();
+        Raptor.ApplySafeDefaults();
         Kiyo.ApplySafeDefaults();
+        Thermal.ApplySafeDefaults();
+        MonitorStand.ApplySafeDefaults();
         Display.ApplySafeDefaults();
         Lighting.ApplySafeDefaults();
         foreach (var zone in LightingZones.Values)
@@ -492,8 +521,13 @@ public sealed class DeviceProfileSettings
             CoolingPad, settings => settings.ApplySafeDefaults());
         Gamepad = ProfileLoadSanitizer.Section(Gamepad, settings => settings.ApplySafeDefaults());
         Chroma = ProfileLoadSanitizer.Section(Chroma, settings => settings.ApplySafeDefaults());
+        Haptics = ProfileLoadSanitizer.Section(Haptics, settings => settings.ApplySafeDefaults());
         Mixer = ProfileLoadSanitizer.Section(Mixer, settings => settings.ApplySafeDefaults());
+        Raptor = ProfileLoadSanitizer.Section(Raptor, settings => settings.ApplySafeDefaults());
         Kiyo = ProfileLoadSanitizer.Section(Kiyo, settings => settings.ApplySafeDefaults());
+        Thermal = ProfileLoadSanitizer.Section(Thermal, settings => settings.ApplySafeDefaults());
+        MonitorStand = ProfileLoadSanitizer.Section(
+            MonitorStand, settings => settings.ApplySafeDefaults());
         Display = ProfileLoadSanitizer.Section(Display, settings => settings.ApplySafeDefaults());
         Lighting = ProfileLoadSanitizer.Section(
             Lighting, settings => settings.ApplySafeDefaults());
@@ -521,8 +555,12 @@ public sealed class PowerProfileOverrides
     public CoolingPadProfileSettings CoolingPad { get; set; } = new();
     public GamepadProfileSettings Gamepad { get; set; } = new();
     public ChromaProfileSettings Chroma { get; set; } = new();
+    public HapticsProfileSettings Haptics { get; set; } = new();
     public MixerProfileSettings Mixer { get; set; } = new();
+    public RaptorProfileSettings Raptor { get; set; } = new();
     public KiyoProfileSettings Kiyo { get; set; } = new();
+    public ThermalProfileSettings Thermal { get; set; } = new();
+    public MonitorStandProfileSettings MonitorStand { get; set; } = new();
     public DisplayProfileSettings Display { get; set; } = new();
     public LightingProfile Lighting { get; set; } = new();
     public Dictionary<string, LightingProfile> LightingZones { get; set; } =
@@ -548,8 +586,12 @@ public sealed class PowerProfileOverrides
         CoolingPad ??= new CoolingPadProfileSettings();
         Gamepad ??= new GamepadProfileSettings();
         Chroma ??= new ChromaProfileSettings();
+        Haptics ??= new HapticsProfileSettings();
         Mixer ??= new MixerProfileSettings();
+        Raptor ??= new RaptorProfileSettings();
         Kiyo ??= new KiyoProfileSettings();
+        Thermal ??= new ThermalProfileSettings();
+        MonitorStand ??= new MonitorStandProfileSettings();
         Display ??= new DisplayProfileSettings();
         Lighting ??= new LightingProfile();
         LightingZones = ProfileDictionary.Normalize(LightingZones);
@@ -567,8 +609,12 @@ public sealed class PowerProfileOverrides
         CoolingPad.ApplySafeDefaults();
         Gamepad.ApplySafeDefaults();
         Chroma.ApplySafeDefaults();
+        Haptics.ApplySafeDefaults();
         Mixer.ApplySafeDefaults();
+        Raptor.ApplySafeDefaults();
         Kiyo.ApplySafeDefaults();
+        Thermal.ApplySafeDefaults();
+        MonitorStand.ApplySafeDefaults();
         Display.ApplySafeDefaults();
         Lighting.ApplySafeDefaults();
         foreach (var zone in LightingZones.Values)
@@ -597,8 +643,13 @@ public sealed class PowerProfileOverrides
             CoolingPad, settings => settings.ApplySafeDefaults());
         Gamepad = ProfileLoadSanitizer.Section(Gamepad, settings => settings.ApplySafeDefaults());
         Chroma = ProfileLoadSanitizer.Section(Chroma, settings => settings.ApplySafeDefaults());
+        Haptics = ProfileLoadSanitizer.Section(Haptics, settings => settings.ApplySafeDefaults());
         Mixer = ProfileLoadSanitizer.Section(Mixer, settings => settings.ApplySafeDefaults());
+        Raptor = ProfileLoadSanitizer.Section(Raptor, settings => settings.ApplySafeDefaults());
         Kiyo = ProfileLoadSanitizer.Section(Kiyo, settings => settings.ApplySafeDefaults());
+        Thermal = ProfileLoadSanitizer.Section(Thermal, settings => settings.ApplySafeDefaults());
+        MonitorStand = ProfileLoadSanitizer.Section(
+            MonitorStand, settings => settings.ApplySafeDefaults());
         Display = ProfileLoadSanitizer.Section(Display, settings => settings.ApplySafeDefaults());
         Lighting = ProfileLoadSanitizer.Section(
             Lighting, settings => settings.ApplySafeDefaults());

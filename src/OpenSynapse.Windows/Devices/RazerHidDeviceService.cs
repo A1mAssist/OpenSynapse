@@ -29,6 +29,7 @@ public sealed partial class RazerHidDeviceService
     private readonly IRazerFeatureTransport _transport;
     private readonly LocalDiagnosticLog? _diagnosticLog;
     private readonly IDriverModeOwnershipStore? _keyboardModeStore;
+    private readonly Func<string, ReadOnlyMemory<byte>, CancellationToken, Task> _frameSender;
     private readonly ConcurrentDictionary<string, string> _endpointCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, (ushort ProductId, string Path, int? Edition)> _editions =
         new(StringComparer.OrdinalIgnoreCase);
@@ -73,12 +74,14 @@ public sealed partial class RazerHidDeviceService
         RazerHidDeviceCatalog catalog,
         IRazerFeatureTransport transport,
         LocalDiagnosticLog? diagnosticLog = null,
-        IDriverModeOwnershipStore? keyboardModeStore = null)
+        IDriverModeOwnershipStore? keyboardModeStore = null,
+        Func<string, ReadOnlyMemory<byte>, CancellationToken, Task>? frameSender = null)
     {
         _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
         _diagnosticLog = diagnosticLog;
         _keyboardModeStore = keyboardModeStore;
+        _frameSender = frameSender ?? new RazerHidHidReportTransport().SendFeatureAsync;
         _executor = new RazerHidRequestExecutor(transport, _endpointCache, WriteDiagnostic);
     }
 
@@ -741,7 +744,8 @@ public sealed partial class RazerHidDeviceService
         string? error,
         IReadOnlySet<RazerHidBackendCapability>? extraCapabilities = null,
         IReadOnlySet<RazerHidBackendCapability>? excludedCapabilities = null,
-        bool placeholder = false)
+        bool placeholder = false,
+        IReadOnlyList<string>? frameDevicePaths = null)
     {
         var resolved = state == RazerHidEndpointState.Resolved;
         var capabilities = resolved ? GetCapabilities(definition) : FrozenSet<RazerHidBackendCapability>.Empty;
@@ -758,7 +762,8 @@ public sealed partial class RazerHidDeviceService
             resolved
                 ? GetLightingZoneCapabilities(definition)
                 : FrozenDictionary<RazerHidLedZone, RazerHidLightingZoneCapabilities>.Empty,
-            error)
+            error,
+            frameDevicePaths)
         {
             IsPlaceholder = placeholder,
         };

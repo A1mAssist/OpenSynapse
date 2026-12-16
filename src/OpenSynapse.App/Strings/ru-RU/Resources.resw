@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype">
     <value>text/microsoft-resx</value>
@@ -2689,6 +2689,13 @@
   <data name="RazerHidEffectStatic" xml:space="preserve">
     <value>Постоянный цвет</value>
   </data>
+  <data name="RazerHidDockModeLabel" xml:space="preserve"><value>Режим подсветки док-станции</value></data>
+  <data name="RazerHidDockMode" xml:space="preserve"><value>Режим подсветки</value></data>
+  <data name="RazerHidDockModeIndependent" xml:space="preserve"><value>Независимое управление</value></data>
+  <data name="RazerHidDockModeBattery" xml:space="preserve"><value>Заряд мыши</value></data>
+  <data name="RazerHidDockModeFollowMouse" xml:space="preserve"><value>Следовать подсветке мыши</value></data>
+  <data name="RazerHidDockModeBatteryHelp" xml:space="preserve"><value>Красный — до 20 %, янтарный — 21–50 %, зелёный — 51–100 %. Во время зарядки плавно пульсирует, без зарядки горит ровно. Используется заряд Viper Ultimate.</value></data>
+  <data name="RazerHidDockModeFollowMouseHelp" xml:space="preserve"><value>Повторяет последний применённый к Viper Ultimate эффект и цвета; неподдерживаемые док-станцией эффекты заменяются ближайшими. Меняйте подсветку мыши в OpenSynapse; яркость док-станции по-прежнему настраивается отдельно.</value></data>
   <data name="RazerHidEffectSpectrum" xml:space="preserve">
     <value>Спектр</value>
   </data>
@@ -3346,6 +3353,9 @@
   <data name="RazerHidCapabilityMappingWrite" xml:space="preserve">
     <value>Назначение кнопок записи</value>
   </data>
+  <data name="RazerHidCapabilityHostButtonMapping" xml:space="preserve">
+    <value>Назначение кнопок на ПК</value>
+  </data>
   <data name="RazerHidCapabilityScrollFreeNotchedModeRead" xml:space="preserve">
     <value>Чтение в режиме свободной прокрутки</value>
   </data>
@@ -3609,6 +3619,9 @@
   </data>
   <data name="CpuPowerLimitSinglePpt" xml:space="preserve">
     <value>Этот AMD-бэкенд предоставляет одно значение PPT; PL2 следует за PL1.</value>
+  </data>
+  <data name="CpuPowerLimitSeparateUnsupported" xml:space="preserve">
+    <value>Этот CPU-бэкенд не поддерживает раздельную настройку PL1 и PL2. Используйте общий лимит мощности.</value>
   </data>
   <data name="CpuPowerLimitInvalid" xml:space="preserve">
     <value>PL2 должен быть не ниже PL1, и оба значения должны находиться в диапазоне {0:0.###}–{1:0.###} Вт.</value>
@@ -6204,7 +6217,7 @@
     <value>Эффект зарядки</value>
   </data>
   <data name="AccessoryControlPodDescription/Text" xml:space="preserve">
-    <value>Яркость OLED, направление ролика и предупреждение о низком заряде батареи; остальные перечисления OLED остаются в собственном пакете.</value>
+    <value>Назначает ролик и кнопки для управления медиа, переключения устройств воспроизведения, яркости подсветки и макросов на этом ПК.</value>
   </data>
   <data name="KrakenOledTitle/Text" xml:space="preserve">
     <value>OLED-дисплей</value>
@@ -6213,13 +6226,13 @@
     <value>Яркость, время возврата на главный экран, язык и заставка дисплея Kraken V4 Pro.</value>
   </data>
   <data name="AccessoryControlPodBrightness/Text" xml:space="preserve">
-    <value>OLED-яркость</value>
+    <value>Яркость дисплея</value>
   </data>
   <data name="AccessoryControlPodDirection/Text" xml:space="preserve">
     <value>Направление ролика</value>
   </data>
   <data name="AccessoryControlPodLowBattery/Text" xml:space="preserve">
-    <value>Предупреждение о низком заряде батареи (%)</value>
+    <value>Предупреждение о низком заряде</value>
   </data>
   <data name="AccessoryControlPodLanguage" xml:space="preserve">
     <value>Язык OLED</value>
@@ -6229,6 +6242,21 @@
   </data>
   <data name="AccessoryControlPodTimeToDim" xml:space="preserve">
     <value>Время до затемнения (мин)</value>
+  </data>
+  <data name="KrakenOledTimeToHome" xml:space="preserve">
+    <value>Время до главного экрана</value>
+  </data>
+  <data name="KrakenOledTimeToDim" xml:space="preserve">
+    <value>Время до затемнения</value>
+  </data>
+  <data name="OledSecondsFormat" xml:space="preserve">
+    <value>{0} с</value>
+  </data>
+  <data name="OledMinutesFormat" xml:space="preserve">
+    <value>{0} мин</value>
+  </data>
+  <data name="OledUnknownRawValue" xml:space="preserve">
+    <value>Неизвестно ({0})</value>
   </data>
   <data name="AccessoryControlPodScreensaver" xml:space="preserve">
     <value>Экранная заставка</value>
@@ -6564,10 +6592,10 @@
     <value>Ошибка чтения с камеры: {0}</value>
   </data>
   <data name="KiyoWhiteBalanceApplied" xml:space="preserve">
-    <value>Баланс белого записывается и считывается обратно</value>
+    <value>Настройки камеры записаны и прочитаны обратно</value>
   </data>
   <data name="KiyoWhiteBalanceError" xml:space="preserve">
-    <value>Ошибка записи баланса белого: {0}</value>
+    <value>Не удалось записать настройки камеры: {0}</value>
   </data>
   <data name="KiyoSettingsError" xml:space="preserve">
     <value>Не удалось открыть настройки камеры Razer.</value>
@@ -6599,11 +6627,38 @@
   <data name="KiyoAutoWhiteBalance/Text" xml:space="preserve">
     <value>Автоматический баланс белого</value>
   </data>
+  <data name="KiyoPresetLabel/Text" xml:space="preserve">
+    <value>Пресет</value>
+  </data>
+  <data name="KiyoPresetDefault" xml:space="preserve">
+    <value>По умолчанию</value>
+  </data>
+  <data name="KiyoPresetCool" xml:space="preserve">
+    <value>Холодный</value>
+  </data>
+  <data name="KiyoPresetVibrant" xml:space="preserve">
+    <value>Яркий</value>
+  </data>
+  <data name="KiyoPresetWarm" xml:space="preserve">
+    <value>Тёплый</value>
+  </data>
+  <data name="KiyoPresetCustom" xml:space="preserve">
+    <value>Пользовательский</value>
+  </data>
+  <data name="KiyoWhiteBalanceTemperatureLabel/Text" xml:space="preserve">
+    <value>Цветовая температура (K)</value>
+  </data>
+  <data name="KiyoAutoFocusLabel/Text" xml:space="preserve">
+    <value>Автофокус</value>
+  </data>
+  <data name="KiyoFocusValueLabel/Text" xml:space="preserve">
+    <value>Значение фокуса</value>
+  </data>
   <data name="KiyoSettingsDescription/Text" xml:space="preserve">
-    <value>Для записи яркости и контрастности используется собственный диалог настроек Razer; эта страница считывает текущие значения и применяет баланс белого.</value>
+    <value>Здесь можно настроить изображение, баланс белого и фокус; каждое изменение считывается обратно с камеры.</value>
   </data>
   <data name="KiyoApplyWhiteBalance/Text" xml:space="preserve">
-    <value>Применить баланс белого</value>
+    <value>Применить настройки камеры</value>
   </data>
   <data name="KiyoOpenSettings/Text" xml:space="preserve">
     <value>Откройте настройки камеры Razer.</value>
@@ -6984,7 +7039,7 @@
     <value>Сканируйте сеть или введите адрес</value>
   </data>
   <data name="KiyoApplyWhiteBalance.Content" xml:space="preserve">
-    <value>Применить баланс белого</value>
+    <value>Применить настройки камеры</value>
   </data>
   <data name="KiyoOpenSettings.Content" xml:space="preserve">
     <value>Откройте настройки камеры Razer.</value>
@@ -9266,6 +9321,12 @@
   <data name="ProfileSummary_Item_KiyoWhiteBalance" xml:space="preserve">
     <value>Баланс белого</value>
   </data>
+  <data name="ProfileSummary_Item_KiyoImage" xml:space="preserve">
+    <value>Настройки изображения</value>
+  </data>
+  <data name="ProfileSummary_Item_KiyoFocus" xml:space="preserve">
+    <value>Фокус</value>
+  </data>
   <data name="SavedToCurrentProfile" xml:space="preserve">
     <value>Сохранено в текущий профиль.</value>
   </data>
@@ -9620,6 +9681,9 @@
   <data name="LiteModeToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve">
     <value>Облегчённый режим</value>
   </data>
+  <data name="LightThemeTitle.Text" xml:space="preserve"><value>Светлая тема</value></data>
+  <data name="LightThemeDescription.Text" xml:space="preserve"><value>Переключает всё приложение на светлые цвета. Изменение применяется сразу.</value></data>
+  <data name="LightThemeToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Включить светлую тему</value></data>
   <data name="LiteModeRestartTitle.Text" xml:space="preserve">
     <value>Переключиться в упрощенный режим</value>
   </data>
@@ -10015,6 +10079,10 @@
   <data name="LaylaActive" xml:space="preserve"><value>Назначения активны</value></data>
   <data name="LaylaStopped" xml:space="preserve"><value>Назначения остановлены · обновите для подключения</value></data>
   <data name="LaylaDisabled" xml:space="preserve"><value>Отключено</value></data>
+  <data name="LaylaBrightnessToggle" xml:space="preserve"><value>Переключить яркость подсветки</value></data>
+  <data name="LaylaSoundDeviceUp" xml:space="preserve"><value>Предыдущее аудиоустройство</value></data>
+  <data name="LaylaSoundDeviceDown" xml:space="preserve"><value>Следующее аудиоустройство</value></data>
+  <data name="LaylaSoundDeviceToggle" xml:space="preserve"><value>Переключить аудиоустройство</value></data>
   <data name="LaylaCyclePlayback" xml:space="preserve"><value>Следующее устройство воспроизведения</value></data>
   <data name="LaylaSelectAction" xml:space="preserve"><value>Выберите действие для каждого жеста.</value></data>
   <data name="LaylaSaveFailed" xml:space="preserve"><value>Не удалось сохранить. Прежние назначения остаются активными.</value></data>
@@ -10743,6 +10811,9 @@
   <data name="HapticBleDescription.Text" xml:space="preserve"><value>Select a position in this onboard profile’s enabled wheel modes. Custom curves and mode names are configured over USB or the receiver. Changes apply and save automatically.</value></data>
   <data name="RazerMappingRestoreDefaults" xml:space="preserve"><value>Восстановить по умолчанию</value></data>
   <data name="RazerMappingRestoreDefaultsHint" xml:space="preserve"><value>Восстановить и сохранить назначения кнопок по умолчанию для текущего слоя на этой странице. Привязки локальных макросов сохранятся.</value></data>
+  <data name="RazerMappingRestoreDefaultsConfirmTitle" xml:space="preserve"><value>Восстановить назначения кнопок по умолчанию?</value></data>
+  <data name="RazerMappingRestoreDefaultsConfirmBody" xml:space="preserve"><value>Назначения кнопок текущего слоя будут восстановлены по умолчанию для устройства и сразу сохранены на устройстве. Несохранённые изменения будут потеряны. Привязки локальных макросов сохранятся. Это действие нельзя отменить.</value></data>
+  <data name="RazerMappingRestoreDefaultsConfirmAction" xml:space="preserve"><value>Восстановить по умолчанию</value></data>
   <data name="RazerMappingMacroDisabled" xml:space="preserve"><value>Макрос «{0}» отключён</value></data>
   <data name="RazerMappingMacroBindingChanged" xml:space="preserve"><value>Привязки макросов изменились. Изменения не сохранены. Проверьте назначения кнопок и повторите сохранение.</value></data>
   <data name="RazerMappingDefaultsUnavailable" xml:space="preserve"><value>Не удалось восстановить исходные назначения. Прочитайте страницу заново. Эти кнопки недоступны для чтения или для них нет проверенных исходных назначений: {0}.</value></data>
@@ -11027,4 +11098,495 @@
   <data name="PeripheralFirmwareEndConfirm" xml:space="preserve"><value>Программа завершена — проверить</value></data>
   <data name="Help_getting_started_first_launch_Note1" xml:space="preserve"><value>Локальные настройки и журналы хранятся в %LOCALAPPDATA%\A1mAssist\OpenSynapse. Обновления приложения и прошивки устройства выполняются отдельно. Здесь можно проверить и загрузить прошивку поддерживаемых периферийных устройств; запись выполняет официальная программа. Учётные записи Razer и облачная синхронизация не предоставляются.</value></data>
   <data name="Help_devices_overview_Faq3A" xml:space="preserve"><value>Панель прошивки устройства показывает доступные официальные версии, изменения и порядок обновления. OpenSynapse загружает и проверяет официальную программу, затем запускает её для обновления. После её завершения завершите обслуживание и снова проверьте версию устройства. Для BIOS/EC ноутбуков Blade используется отдельный процесс; обновление в настройках обновляет само приложение OpenSynapse.</value></data>
+  <data name="GamepadRemapRightStickUp" xml:space="preserve"><value>Правый стик вверх</value></data>
+  <data name="GamepadRemapRightStickDown" xml:space="preserve"><value>Правый стик вниз</value></data>
+  <data name="GamepadRemapRightStickLeft" xml:space="preserve"><value>Правый стик влево</value></data>
+  <data name="GamepadRemapRightStickRight" xml:space="preserve"><value>Правый стик вправо</value></data>
+  <data name="RazerMappingGroupKeymap" xml:space="preserve"><value>Раскладка</value></data>
+  <data name="RazerMappingKeymapNext" xml:space="preserve"><value>Следующая раскладка</value></data>
+  <data name="RazerMappingKeymapPrevious" xml:space="preserve"><value>Предыдущая раскладка</value></data>
+  <data name="RazerMappingKeymapSection" xml:space="preserve"><value>Раскладки</value></data>
+  <data name="RazerMappingKeymapNamePlaceholder" xml:space="preserve"><value>Имя новой или выбранной раскладки</value></data>
+  <data name="RazerMappingKeymapAdd" xml:space="preserve"><value>Добавить</value></data>
+  <data name="RazerMappingKeymapRename" xml:space="preserve"><value>Переименовать</value></data>
+  <data name="RazerMappingKeymapRemove" xml:space="preserve"><value>Удалить</value></data>
+  <data name="RazerMixer053ERoutingTitle/Text" xml:space="preserve"><value>Маршрутизация входов</value></data>
+  <data name="RazerMixer053ERoutingUnavailable" xml:space="preserve"><value>Нативный элемент управления микшером недоступен — маршрутизация только для чтения.</value></data>
+  <data name="RazerMixer053EMicEqTitle/Text" xml:space="preserve"><value>Эквалайзер микрофона</value></data>
+  <data name="RazerMixer053EMicEqEnable" xml:space="preserve"><value>Включить эквалайзер микрофона</value></data>
+  <data name="RazerMixer053EMicEqUnavailable" xml:space="preserve"><value>Нативный элемент управления микшером недоступен — эквалайзер микрофона только для чтения.</value></data>
+  <data name="RazerMixer053EApplyMicEq/Content" xml:space="preserve"><value>Применить эквалайзер микрофона</value></data>
+  <data name="RazerMixer053ERouteCellFormat" xml:space="preserve"><value>{0} → {1}: {2}</value></data>
+  <data name="RazerMixer053EInputMic" xml:space="preserve"><value>Микрофон</value></data>
+  <data name="RazerMixer053EInputChat" xml:space="preserve"><value>Чат</value></data>
+  <data name="RazerMixer053EInputMusic" xml:space="preserve"><value>Музыка</value></data>
+  <data name="RazerMixer053EInputGame" xml:space="preserve"><value>Игра</value></data>
+  <data name="RazerMixer053EInputConsole" xml:space="preserve"><value>Консоль</value></data>
+  <data name="RazerMixer053EInputLineIn" xml:space="preserve"><value>Линейный вход</value></data>
+  <data name="RazerMixer053EInputSystem" xml:space="preserve"><value>Система</value></data>
+  <data name="RazerMixer053EInputSamples" xml:space="preserve"><value>Сэмплы</value></data>
+  <data name="RazerMixer053EOutputHeadphones" xml:space="preserve"><value>Наушники</value></data>
+  <data name="RazerMixer053EOutputBroadcast" xml:space="preserve"><value>Трансляция</value></data>
+  <data name="RazerMixer053EOutputLineOut" xml:space="preserve"><value>Линейный выход</value></data>
+  <data name="RazerMixer053EOutputChatMic" xml:space="preserve"><value>Микрофон чата</value></data>
+  <data name="RazerGamepadCalibrationTitle" xml:space="preserve"><value>Калибровка контроллера</value></data>
+  <data name="RazerGamepadCalibrationDescription" xml:space="preserve"><value>Калибруйте стики и аналоговые триггеры по входным данным в реальном времени. Прежняя калибровка остается активной до применения завершенного сбора.</value></data>
+  <data name="RazerGamepadCalibrationPart" xml:space="preserve"><value>Элемент для калибровки</value></data>
+  <data name="RazerGamepadCalibrationStart" xml:space="preserve"><value>Начать калибровку</value></data>
+  <data name="RazerGamepadCalibrationCancel" xml:space="preserve"><value>Отменить калибровку</value></data>
+  <data name="RazerGamepadCalibrationApply" xml:space="preserve"><value>Сохранить калибровку</value></data>
+  <data name="RazerGamepadCalibrationIdlePrompt" xml:space="preserve"><value>Выберите элемент и запустите калибровку, когда будете готовы.</value></data>
+  <data name="RazerGamepadCalibrationCenterPrompt" xml:space="preserve"><value>Удерживайте выбранный стик в неподвижном центральном положении.</value></data>
+  <data name="RazerGamepadCalibrationRightPrompt" xml:space="preserve"><value>Отклоните стик до упора вправо, затем верните в центр.</value></data>
+  <data name="RazerGamepadCalibrationDownPrompt" xml:space="preserve"><value>Отклоните стик до упора вниз, затем верните в центр.</value></data>
+  <data name="RazerGamepadCalibrationLeftPrompt" xml:space="preserve"><value>Отклоните стик до упора влево, затем верните в центр.</value></data>
+  <data name="RazerGamepadCalibrationUpPrompt" xml:space="preserve"><value>Отклоните стик до упора вверх, затем верните в центр.</value></data>
+  <data name="RazerGamepadCalibrationRotatePrompt" xml:space="preserve"><value>Медленно обведите стик по внешнему краю, пока не будут захвачены все стороны.</value></data>
+  <data name="RazerGamepadCalibrationPressPrompt" xml:space="preserve"><value>Полностью нажмите выбранный триггер и удерживайте, пока сбор не перейдет к следующему шагу.</value></data>
+  <data name="RazerGamepadCalibrationReleasePrompt" xml:space="preserve"><value>Полностью отпустите триггер и дождитесь стабилизации.</value></data>
+  <data name="RazerGamepadCalibrationCompletePrompt" xml:space="preserve"><value>Сбор завершен. Выберите «Сохранить калибровку», чтобы записать и проверить ее.</value></data>
+  <data name="RazerGamepadCalibrationCurrent" xml:space="preserve"><value>Текущая калибровка</value></data>
+  <data name="RazerGamepadCalibrationSaved" xml:space="preserve"><value>Калибровка сохранена и применена.</value></data>
+  <data name="RazerGamepadCalibrationCancelled" xml:space="preserve"><value>Калибровка отменена. Прежняя калибровка не изменена.</value></data>
+  <data name="RazerGamepadCalibrationRestored" xml:space="preserve"><value>Запись не удалась; прежняя калибровка восстановлена.</value></data>
+  <data name="RazerGamepadCalibrationRestoreFailed" xml:space="preserve"><value>Запись не удалась, и не удалось подтвердить восстановление прежней калибровки.</value></data>
+  <data name="RazerHidCapabilitySmartDimmingRead" xml:space="preserve"><value>Чтение умного затемнения</value></data>
+  <data name="RazerHidCapabilitySmartDimmingWrite" xml:space="preserve"><value>Запись умного затемнения</value></data>
+  <data name="RazerHidCapabilityHapticBrowserModeRead" xml:space="preserve"><value>Чтение тактильного режима браузера</value></data>
+  <data name="RazerHidCapabilityHapticBrowserModeWrite" xml:space="preserve"><value>Запись тактильного режима браузера</value></data>
+  <data name="RazerHidSmartDimmingTitle" xml:space="preserve"><value>Умное затемнение</value></data>
+  <data name="RazerHidSmartDimmingDescription" xml:space="preserve"><value>Уменьшает яркость после бездействия. Каждый встроенный слот сохраняет свой уровень; отдельный таймер затемнения не меняется.</value></data>
+  <data name="RazerHidSmartDimmingEnabled" xml:space="preserve"><value>Включить умное затемнение</value></data>
+  <data name="RazerHidSmartDimmingLevel" xml:space="preserve"><value>Уровень затемнения</value></data>
+  <data name="RazerHidSmartDimmingOff" xml:space="preserve"><value>Выкл. (0%)</value></data>
+  <data name="RazerHidSmartDimmingQuarter" xml:space="preserve"><value>Четверть (25%)</value></data>
+  <data name="RazerHidSmartDimmingHalf" xml:space="preserve"><value>Половина (50%)</value></data>
+  <data name="RazerHidSmartDimmingHardwareLabel" xml:space="preserve"><value>Уровень устройства</value></data>
+  <data name="RazerHidSmartDimmingApply" xml:space="preserve"><value>Применить умное затемнение</value></data>
+  <data name="RazerHidHapticBrowserTitle" xml:space="preserve"><value>Тактильный режим браузера</value></data>
+  <data name="RazerHidHapticBrowserDescription" xml:space="preserve"><value>Включать режим браузера Hapticore, только когда указанное приложение на переднем плане. Список сохраняется в профиле.</value></data>
+  <data name="RazerHidHapticBrowserEnableAuto" xml:space="preserve"><value>Переключать автоматически по приложению на переднем плане</value></data>
+  <data name="RazerHidHapticBrowserHighResolution" xml:space="preserve"><value>Одна строка колеса на щелчок (высокоточная прокрутка)</value></data>
+  <data name="RazerHidHapticBrowserApplications" xml:space="preserve"><value>Приложения</value></data>
+  <data name="RazerHidHapticBrowserAddCurrent" xml:space="preserve"><value>Добавить предыдущее приложение</value></data>
+  <data name="RazerHidHapticBrowserRemove" xml:space="preserve"><value>Удалить</value></data>
+  <data name="RazerHidHapticBrowserNoApplications" xml:space="preserve"><value>Приложения ещё не добавлены.</value></data>
+  <data name="RazerHidHapticBrowserCurrentMode" xml:space="preserve"><value>Режим браузера устройства</value></data>
+  <data name="RazerHidHapticBrowserModeOn" xml:space="preserve"><value>Вкл.</value></data>
+  <data name="RazerHidHapticBrowserModeOff" xml:space="preserve"><value>Выкл.</value></data>
+  <data name="RazerHidHapticBrowserNoForeground" xml:space="preserve"><value>Последнее активное приложение не обнаружено.</value></data>
+  <data name="RazerHidHapticBrowserApply" xml:space="preserve"><value>Применить настройки режима браузера</value></data>
+  <data name="RazerHidDpiMatcherTitle" xml:space="preserve"><value>Сопоставить чувствительность DPI мышей</value></data>
+  <data name="RazerHidDpiMatcherDescription" xml:space="preserve"><value>Двигайте целевую и эталонную мыши вместе. OpenSynapse только предлагает DPI и ничего не записывает до подтверждения.</value></data>
+  <data name="RazerHidDpiMatcherTarget" xml:space="preserve"><value>Целевая мышь</value></data>
+  <data name="RazerHidDpiMatcherSource" xml:space="preserve"><value>Эталонная мышь</value></data>
+  <data name="RazerHidDpiMatcherStart" xml:space="preserve"><value>Начать измерение</value></data>
+  <data name="RazerHidDpiMatcherStop" xml:space="preserve"><value>Остановить</value></data>
+  <data name="RazerHidDpiMatcherConfirm" xml:space="preserve"><value>Применить предложенный DPI</value></data>
+  <data name="RazerHidDpiMatcherCancel" xml:space="preserve"><value>Отмена</value></data>
+  <data name="RazerHidDpiMatcherHint" xml:space="preserve"><value>Переместите обе мыши вместе по прямой примерно на 13 см (5 дюймов). При отсутствии движения 500 мс измерение остановится.</value></data>
+  <data name="RazerHidDpiMatcherProgressFormat" xml:space="preserve"><value>Прогресс: {0}% · {1} / {2} отсчётов</value></data>
+  <data name="RazerHidDpiMatcherSuggestedFormat" xml:space="preserve"><value>Предлагаемый DPI: {0} (текущий {1})</value></data>
+  <data name="RazerHidDpiMatcherInsufficient" xml:space="preserve"><value>Недостаточно синхронного движения. DPI не изменён.</value></data>
+  <data name="RazerHidDpiMatcherTimeout" xml:space="preserve"><value>Мышь не двигалась 500 мс, измерение остановлено. DPI не изменён.</value></data>
+  <data name="RazerHidDpiMatcherOutOfRange" xml:space="preserve"><value>Измеренный DPI вне поддерживаемого диапазона мыши. DPI не изменён.</value></data>
+  <data name="RazerHidDpiMatcherConfirmedFormat" xml:space="preserve"><value>Применён DPI {0}, текущий профиль сохранён.</value></data>
+  <data name="RazerHidDpiMatcherNoSecond" xml:space="preserve"><value>Подключите вторую мышь как эталон.</value></data>
+  <data name="ProfileSummary_Item_SmartDimming" xml:space="preserve"><value>Умное затемнение</value></data>
+  <data name="ProfileSummary_Item_HapticBrowserMode" xml:space="preserve"><value>Тактильный режим браузера</value></data>
+  <data name="AccessoryThermalPortLabel/Text" xml:space="preserve"><value>Порт вентилятора</value></data>
+  <data name="AccessoryThermalLinkPorts/Text" xml:space="preserve"><value>Связать все порты вентиляторов</value></data>
+  <data name="AccessoryThermalIndicator/Text" xml:space="preserve"><value>Включить температурный контроль</value></data>
+  <data name="AccessoryThermalManualDuty/Text" xml:space="preserve"><value>Ручная скважность</value></data>
+  <data name="AccessoryThermalModeNormal/Text" xml:space="preserve"><value>Обычный</value></data>
+  <data name="AccessoryThermalModeAdvanced/Text" xml:space="preserve"><value>Пользовательская кривая</value></data>
+  <data name="AccessoryThermalPwmCurveDescription/Text" xml:space="preserve"><value>Девять точек (температура °C / скважность %). Кривая выполняется на этом ПК каждые 2,5 с; при отсутствии температуры удерживается контролируемая ручная скважность. Связанные порты используют настройки выбранного порта.</value></data>
+  <data name="AccessoryMonitorStandTitle/Text" xml:space="preserve"><value>Кнопка Monitor Stand Chroma</value></data>
+  <data name="AccessoryMonitorStandDescription/Text" xml:space="preserve"><value>Короткое нажатие переключает световые эффекты; удержание 3 с переключает яркость. Долгое нажатие всегда управляет яркостью и никогда не запускает короткое действие.</value></data>
+  <data name="AccessoryMonitorStandButton/Text" xml:space="preserve"><value>Физическая кнопка Chroma</value></data>
+  <data name="AccessoryMonitorStandActionLabel/Text" xml:space="preserve"><value>Действие короткого нажатия</value></data>
+  <data name="AccessoryMonitorStandActionDefault/Text" xml:space="preserve"><value>Переключать световые эффекты</value></data>
+  <data name="AccessoryMonitorStandActionMacro/Text" xml:space="preserve"><value>Воспроизвести макрос</value></data>
+  <data name="AccessoryMonitorStandActionApplication/Text" xml:space="preserve"><value>Запустить приложение</value></data>
+  <data name="AccessoryMonitorStandMacroLabel/Text" xml:space="preserve"><value>Макрос</value></data>
+  <data name="AccessoryMonitorStandApplicationLabel/Text" xml:space="preserve"><value>Путь к приложению</value></data>
+  <data name="AccessoryMonitorStandMacroRequired/Text" xml:space="preserve"><value>Сначала выберите включённый макрос.</value></data>
+  <data name="AccessoryMonitorStandApplicationRequired/Text" xml:space="preserve"><value>Введите путь к приложению.</value></data>
+  <data name="AccessoryMonitorStandApplicationInvalid/Text" xml:space="preserve"><value>Путь к приложению недействителен или слишком длинный.</value></data>
+  <data name="AccessoryMonitorStandApplicationNotFound/Text" xml:space="preserve"><value>Настроенное приложение не найдено.</value></data>
+  <data name="AccessoryMonitorStandMacroUnavailable/Text" xml:space="preserve"><value>Связанный макрос отключён, пуст или сейчас занят.</value></data>
+  <data name="AccessoryMonitorStandActionApplied/Text" xml:space="preserve"><value>Действие кнопки выполнено.</value></data>
+  <data name="AccessoryHapticsApplyToAll/Text" xml:space="preserve"><value>Применить уровень зоны ко всем зонам</value></data>
+  <data name="AccessoryHapticsRegionHint/Text" xml:space="preserve"><value>Если включено, изменение переключателя и процента одной зоны копируется на все четыре. Если общий тактильный отклик выключен, включение зоны включает общий режим и активирует только эту зону.</value></data>
+  <data name="AccessoryHapticsRegionChest/Text" xml:space="preserve"><value>Грудь</value></data>
+  <data name="AccessoryHapticsRegionWaist/Text" xml:space="preserve"><value>Талия</value></data>
+  <data name="AccessoryHapticsRegionRightLeg/Text" xml:space="preserve"><value>Правая нога</value></data>
+  <data name="AccessoryHapticsRegionLeftLeg/Text" xml:space="preserve"><value>Левая нога</value></data>
+  <data name="AccessoryHapticsPreview/Text" xml:space="preserve"><value>Проверка</value></data>
+  <data name="AccessoryHapticsStopPreview/Text" xml:space="preserve"><value>Отменить отправку проверки</value></data>
+  <data name="AccessoryHapticsPreviewSending/Text" xml:space="preserve"><value>Отправка проверки…</value></data>
+  <data name="AccessoryHapticsPreviewSent/Text" xml:space="preserve"><value>Проверка отправлена: {0}</value></data>
+  <data name="AccessoryHapticsPreviewStopped/Text" xml:space="preserve"><value>Отправка проверки отменена</value></data>
+  <data name="RazerWirelessArgbAdvancedDescription/Text" xml:space="preserve"><value>Считывает количество светодиодов трёх портов с контроллера. Макеты ленты и вентиляторов отдельно хранят в профилях количество светодиодов и цвета каждого светодиода; переключение макета не меняет оборудование до нажатия «Применить».</value></data>
+  <data name="RazerWirelessArgbLayoutLabel/Text" xml:space="preserve"><value>Макет</value></data>
+  <data name="RazerWirelessArgbLayoutStrip/Text" xml:space="preserve"><value>Лента</value></data>
+  <data name="RazerWirelessArgbLayoutFan/Text" xml:space="preserve"><value>Вентилятор</value></data>
+  <data name="RazerHeadsetPresetArena" xml:space="preserve"><value>Арена</value></data>
+  <data name="RazerHeadsetPresetFpsCallout" xml:space="preserve"><value>Оповещение FPS</value></data>
+  <data name="RazerHeadsetPresetStudio" xml:space="preserve"><value>Студия</value></data>
+  <data name="RazerHeadsetPresetInstrument" xml:space="preserve"><value>Инструмент</value></data>
+  <data name="RazerHeadsetSeirenTitle.Text" xml:space="preserve"><value>Параметрический эквалайзер</value></data>
+  <data name="RazerHeadsetSeirenDescription.Text" xml:space="preserve"><value>Восьмиполосный параметрический эквалайзер Seiren V3 Pro, пресеты и фильтр высоких частот.</value></data>
+  <data name="RazerHeadsetSeirenPresetLabel.Header" xml:space="preserve"><value>Пресет</value></data>
+  <data name="RazerHeadsetSeirenSwitchPreset.Content" xml:space="preserve"><value>Сменить пресет</value></data>
+  <data name="RazerHeadsetSeirenApplyCustom.Content" xml:space="preserve"><value>Применить пользовательскую кривую</value></data>
+  <data name="RazerHeadsetSeirenHelp.Text" xml:space="preserve"><value>Смена пресета считывает с устройства все восемь полос. Применение пользовательской кривой записывает значения ниже в пресет «Пользовательский». Частота 20-20000 Гц, усиление ±12 дБ с шагом 0,1 дБ, Q 0,1-25,5 с шагом 0,1; типы фильтров 3/4/5 показаны как необработанные значения прошивки.</value></data>
+  <data name="RazerHeadsetSeirenHighPassToggle.Header" xml:space="preserve"><value>Фильтр высоких частот</value></data>
+  <data name="RazerHeadsetSeirenHighPassValue.Header" xml:space="preserve"><value>Состояние ФВЧ (1-5)</value></data>
+  <data name="RazerHeadsetSeirenBandsTitle.Text" xml:space="preserve"><value>Полосы</value></data>
+  <data name="RazerHeadsetSeirenColumnBand.Text" xml:space="preserve"><value>Полоса</value></data>
+  <data name="RazerHeadsetSeirenColumnFrequency.Text" xml:space="preserve"><value>Частота (Гц)</value></data>
+  <data name="RazerHeadsetSeirenColumnGain.Text" xml:space="preserve"><value>Усиление (дБ)</value></data>
+  <data name="RazerHeadsetSeirenColumnQ.Text" xml:space="preserve"><value>Q</value></data>
+  <data name="RazerHeadsetSeirenColumnFilterType.Text" xml:space="preserve"><value>Тип</value></data>
+  <data name="RazerHeadsetSeirenColumnEnabled.Text" xml:space="preserve"><value>Вкл.</value></data>
+  <data name="RazerHeadsetSeirenBandLabel" xml:space="preserve"><value>Полоса {0}</value></data>
+  <data name="RazerHeadsetSeirenInvalidSettings" xml:space="preserve"><value>Недопустимые значения параметрического эквалайзера. Частота должна быть целым числом от 20 до 20000 Гц, усиление — кратно 0,1 дБ в диапазоне от -12 до 12 дБ, Q — кратно 0,1 в диапазоне от 0,1 до 25,5, а тип фильтра должен быть 3, 4 или 5.</value></data>
+  <data name="RazerHeadsetSeirenApplyFailed" xml:space="preserve"><value>Не удалось применить параметрический эквалайзер. Предыдущая настройка восстановлена.</value></data>
+  <data name="RazerHeadsetSeirenRecoveryFailed" xml:space="preserve"><value>Не удалось применить параметрический эквалайзер, и прежнее состояние оборудования не удалось полностью восстановить.</value></data>
+  <data name="RazerHeadsetSeirenReadFailed" xml:space="preserve"><value>Не удалось прочитать параметрический эквалайзер с этого устройства.</value></data>
+  <data name="LaylaLightingBrightnessUp" xml:space="preserve"><value>Увеличить яркость подсветки</value></data>
+  <data name="LaylaLightingBrightnessDown" xml:space="preserve"><value>Уменьшить яркость подсветки</value></data>
+  <data name="OledActiveHomeItem" xml:space="preserve"><value>Активный элемент главного экрана</value></data>
+  <data name="OledAdvancedSection" xml:space="preserve"><value>Дополнительные настройки дисплея</value></data>
+  <data name="OledAnimationSlots" xml:space="preserve"><value>Слоты анимации</value></data>
+  <data name="OledApply" xml:space="preserve"><value>Применить</value></data>
+  <data name="OledAudioDisplayLayout" xml:space="preserve"><value>Макет аудио и медиа</value></data>
+  <data name="OledAudioPosition" xml:space="preserve"><value>Позиция аудио</value></data>
+  <data name="OledBannerImage" xml:space="preserve"><value>Изображение баннера</value></data>
+  <data name="OledBannerImageFormat" xml:space="preserve"><value>Изображение {0}</value></data>
+  <data name="OledBannerImageState" xml:space="preserve"><value>Изображение баннера</value></data>
+  <data name="OledBannerLayout" xml:space="preserve"><value>Макет бегущего баннера</value></data>
+  <data name="OledBannerPosition" xml:space="preserve"><value>Позиция баннера</value></data>
+  <data name="OledBannerScrollDirection" xml:space="preserve"><value>Направление прокрутки</value></data>
+  <data name="OledDialActiveMode" xml:space="preserve"><value>Активный режим энкодера</value></data>
+  <data name="OledDialModeAudioEq" xml:space="preserve"><value>Эквалайзер аудио</value></data>
+  <data name="OledDialModeChromaBrightness" xml:space="preserve"><value>Яркость подсветки</value></data>
+  <data name="OledDialModeGameChat" xml:space="preserve"><value>Баланс игры и чата</value></data>
+  <data name="OledDialModeHapticLevel" xml:space="preserve"><value>Сила вибрации</value></data>
+  <data name="OledDialModeHapticProfile" xml:space="preserve"><value>Профиль вибрации</value></data>
+  <data name="OledDialModeInputSource" xml:space="preserve"><value>Источник входа</value></data>
+  <data name="OledDialModeMicSidetone" xml:space="preserve"><value>Мониторинг микрофона</value></data>
+  <data name="OledDialModeOledBrightness" xml:space="preserve"><value>Яркость дисплея</value></data>
+  <data name="OledDialModeState" xml:space="preserve"><value>Доступные режимы энкодера</value></data>
+  <data name="OledDialModeVolume" xml:space="preserve"><value>Громкость</value></data>
+  <data name="OledDimAfter" xml:space="preserve"><value>Затемнение через</value></data>
+  <data name="OledHomeLayoutSection" xml:space="preserve"><value>Пользовательский макет главного экрана</value></data>
+  <data name="OledHomeLayoutType" xml:space="preserve"><value>Содержимое главного экрана</value></data>
+  <data name="OledHomeTypeAnimation" xml:space="preserve"><value>Анимация</value></data>
+  <data name="OledHomeTypeAudioDisplay" xml:space="preserve"><value>Аудиоэкран</value></data>
+  <data name="OledHomeTypeBanner" xml:space="preserve"><value>Бегущий баннер</value></data>
+  <data name="OledHomeTypeDeviceInfo" xml:space="preserve"><value>Информация об устройстве</value></data>
+  <data name="OledHomeTypeEmote" xml:space="preserve"><value>Эмоция</value></data>
+  <data name="OledHomeTypeImage" xml:space="preserve"><value>Изображение</value></data>
+  <data name="OledHomeTypeOff" xml:space="preserve"><value>Выключено</value></data>
+  <data name="OledHomeTypeSystemInfo" xml:space="preserve"><value>Системная информация</value></data>
+  <data name="OledImageSlots" xml:space="preserve"><value>Слоты изображений</value></data>
+  <data name="OledKeyboardDescription" xml:space="preserve"><value>Настройте дисплей клавиатуры здесь. Параметры времени используют только проверенные для этой клавиатуры диапазоны.</value></data>
+  <data name="OledLowBatteryReminder" xml:space="preserve"><value>Предупреждение о низком заряде</value></data>
+  <data name="OledLowBatteryThreshold" xml:space="preserve"><value>Порог низкого заряда (%)</value></data>
+  <data name="OledMediaInformationState" xml:space="preserve"><value>Сведения о медиа</value></data>
+  <data name="OledOptionOff" xml:space="preserve"><value>Выключено</value></data>
+  <data name="OledOptionOn" xml:space="preserve"><value>Включено</value></data>
+  <data name="OledPositionBottom" xml:space="preserve"><value>Снизу</value></data>
+  <data name="OledPositionTop" xml:space="preserve"><value>Сверху</value></data>
+  <data name="OledPublishSystemInfo" xml:space="preserve"><value>Опубликовать системную информацию</value></data>
+  <data name="OledReturnHome" xml:space="preserve"><value>Возврат на главный экран</value></data>
+  <data name="OledScreensaver" xml:space="preserve"><value>Заставка</value></data>
+  <data name="OledScreensaverItem" xml:space="preserve"><value>Элемент заставки</value></data>
+  <data name="OledScrollBottomToTop" xml:space="preserve"><value>Снизу вверх</value></data>
+  <data name="OledScrollLeftToRight" xml:space="preserve"><value>Слева направо</value></data>
+  <data name="OledScrollRightToLeft" xml:space="preserve"><value>Справа налево</value></data>
+  <data name="OledScrollTopToBottom" xml:space="preserve"><value>Сверху вниз</value></data>
+  <data name="OledSlotFormat" xml:space="preserve"><value>Слот {0}</value></data>
+  <data name="OledSystemInfoInterval" xml:space="preserve"><value>Интервал смены</value></data>
+  <data name="OledSystemInfoItemCpuTemperature" xml:space="preserve"><value>Температура CPU</value></data>
+  <data name="OledSystemInfoItemCpuUsage" xml:space="preserve"><value>Загрузка CPU</value></data>
+  <data name="OledSystemInfoItemDate" xml:space="preserve"><value>Дата</value></data>
+  <data name="OledSystemInfoItemGpuTemperature" xml:space="preserve"><value>Температура GPU</value></data>
+  <data name="OledSystemInfoItemGpuUsage" xml:space="preserve"><value>Загрузка GPU</value></data>
+  <data name="OledSystemInfoItemKeyboardBattery" xml:space="preserve"><value>Заряд клавиатуры</value></data>
+  <data name="OledSystemInfoItemLaptopBattery" xml:space="preserve"><value>Заряд ноутбука</value></data>
+  <data name="OledSystemInfoItemMemoryUsage" xml:space="preserve"><value>Использование памяти</value></data>
+  <data name="OledSystemInfoItemNone" xml:space="preserve"><value>Нет</value></data>
+  <data name="OledSystemInfoItemTime" xml:space="preserve"><value>Время</value></data>
+  <data name="OledSystemInfoLayout" xml:space="preserve"><value>Слайды системной информации</value></data>
+  <data name="OledSystemInfoNotifications" xml:space="preserve"><value>Флаги уведомлений</value></data>
+  <data name="OledSystemInfoSlotLabel" xml:space="preserve"><value>Элемент {0}</value></data>
+  <data name="OledTemperatureCelsius" xml:space="preserve"><value>Цельсий (°C)</value></data>
+  <data name="OledTemperatureFahrenheit" xml:space="preserve"><value>Фаренгейт (°F)</value></data>
+  <data name="OledTemperatureFormat" xml:space="preserve"><value>Формат температуры</value></data>
+  <data name="OledTimeFormat" xml:space="preserve"><value>Формат времени</value></data>
+  <data name="OledTimeFormat12Hour" xml:space="preserve"><value>12-часовой</value></data>
+  <data name="OledTimeFormat24Hour" xml:space="preserve"><value>24-часовой</value></data>
+  <data name="OledTimeToDimOff" xml:space="preserve"><value>Никогда</value></data>
+  <data name="OledTimeToHomeOff" xml:space="preserve"><value>Никогда</value></data>
+  <data name="OledTitle" xml:space="preserve"><value>OLED-дисплей</value></data>
+  <data name="OledVisualizerState" xml:space="preserve"><value>Визуализатор</value></data>
+  <data name="OledVisualizerType" xml:space="preserve"><value>Тип визуализатора</value></data>
+  <data name="OledEnabledToggle/OnContent" xml:space="preserve"><value>Включено</value></data>
+  <data name="OledEnabledToggle/OffContent" xml:space="preserve"><value>Выключено</value></data>
+  <data name="RaptorTitle.Text" xml:space="preserve"><value>Настройка панели Raptor 27</value></data>
+  <data name="RaptorDescription.Text" xml:space="preserve"><value>Настраивайте панель монитора через дополнительный компонент Razer ScarlettNative. Подсветка Chroma остаётся доступной, даже если этот компонент не установлен.</value></data>
+  <data name="RaptorDisplayMode.Text" xml:space="preserve"><value>Режим экрана</value></data>
+  <data name="RaptorContrast.Text" xml:space="preserve"><value>Контрастность</value></data>
+  <data name="RaptorOverdrive.Text" xml:space="preserve"><value>Разгон пикселей</value></data>
+  <data name="RaptorGamma.Text" xml:space="preserve"><value>Гамма</value></data>
+  <data name="RaptorGamut.Text" xml:space="preserve"><value>Цветовой охват</value></data>
+  <data name="RaptorColorPreset.Text" xml:space="preserve"><value>Цветовой профиль</value></data>
+  <data name="RaptorRed.Text" xml:space="preserve"><value>Красный</value></data>
+  <data name="RaptorGreen.Text" xml:space="preserve"><value>Зелёный</value></data>
+  <data name="RaptorBlue.Text" xml:space="preserve"><value>Синий</value></data>
+  <data name="RaptorThxCinema.Text" xml:space="preserve"><value>THX Cinema</value></data>
+  <data name="RaptorGamma14" xml:space="preserve"><value>Гамма 1.4</value></data>
+  <data name="RaptorGamma18" xml:space="preserve"><value>Гамма 1.8</value></data>
+  <data name="RaptorGamma22" xml:space="preserve"><value>Гамма 2.2</value></data>
+  <data name="RaptorDisplayDefault" xml:space="preserve"><value>По умолчанию</value></data>
+  <data name="RaptorDisplayFps" xml:space="preserve"><value>FPS</value></data>
+  <data name="RaptorDisplayRacing" xml:space="preserve"><value>Гоночный</value></data>
+  <data name="RaptorDisplayMmo" xml:space="preserve"><value>MMO</value></data>
+  <data name="RaptorDisplayStreaming" xml:space="preserve"><value>Потоковая передача</value></data>
+  <data name="RaptorDisplayCustom" xml:space="preserve"><value>Пользовательский</value></data>
+  <data name="RaptorOverdriveNative" xml:space="preserve"><value>Нативный</value></data>
+  <data name="RaptorOverdriveWeak" xml:space="preserve"><value>Слабый</value></data>
+  <data name="RaptorOverdriveStrong" xml:space="preserve"><value>Сильный</value></data>
+  <data name="RaptorColorNormal" xml:space="preserve"><value>Обычный</value></data>
+  <data name="RaptorColorLowBlueLight" xml:space="preserve"><value>Низкий синий</value></data>
+  <data name="RaptorColorWarm" xml:space="preserve"><value>Тёплый</value></data>
+  <data name="RaptorColorCool" xml:space="preserve"><value>Холодный</value></data>
+  <data name="RaptorColorSrgb" xml:space="preserve"><value>sRGB</value></data>
+  <data name="RaptorColorCustom" xml:space="preserve"><value>Пользовательский</value></data>
+  <data name="RaptorGamutNative" xml:space="preserve"><value>Нативный</value></data>
+  <data name="RaptorGamutDciP3" xml:space="preserve"><value>DCI-P3</value></data>
+  <data name="RaptorGamutRec709" xml:space="preserve"><value>Rec. 709</value></data>
+  <data name="BlackSharkMicEqTitle.Text" xml:space="preserve"><value>Эквалайзер микрофона</value></data>
+  <data name="BlackSharkMicEqPreset.Header" xml:space="preserve"><value>Пресет микрофона</value></data>
+  <data name="BlackSharkHyperSpeedTitle.Text" xml:space="preserve"><value>Режим HyperSpeed</value></data>
+  <data name="BlackSharkHyperSpeedMode.Header" xml:space="preserve"><value>Приоритет подключения</value></data>
+  <data name="RazerHeadsetTouchControlsTitle.Text" xml:space="preserve"><value>Сенсорное управление</value></data>
+  <data name="RazerHeadsetTapSpeedLabel.Text" xml:space="preserve"><value>Скорость нажатия</value></data>
+  <data name="RazerHeadsetAudioOutputTitle.Text" xml:space="preserve"><value>Аудиовыход</value></data>
+  <data name="RazerHeadsetAudioOutputLabel.Text" xml:space="preserve"><value>Источник вывода</value></data>
+  <data name="RazerHeadsetMicMonitoringVolumeLabel.Text" xml:space="preserve"><value>Громкость подслушивания</value></data>
+  <data name="BlackSharkMicPresetDefault" xml:space="preserve"><value>По умолчанию</value></data>
+  <data name="BlackSharkMicPresetFlat" xml:space="preserve"><value>Плоский</value></data>
+  <data name="BlackSharkMicPresetBroadcast" xml:space="preserve"><value>Трансляция</value></data>
+  <data name="BlackSharkMicPresetEsports" xml:space="preserve"><value>Киберспорт</value></data>
+  <data name="BlackSharkMicPresetCustom" xml:space="preserve"><value>Пользовательский</value></data>
+  <data name="BlackSharkHyperSpeedRange" xml:space="preserve"><value>Приоритет дальности</value></data>
+  <data name="BlackSharkHyperSpeedUltraLowLatency" xml:space="preserve"><value>Сверхнизкая задержка</value></data>
+  <data name="RazerHeadsetTapSpeedFast" xml:space="preserve"><value>Быстро</value></data>
+  <data name="RazerHeadsetTapSpeedNormal" xml:space="preserve"><value>Обычно</value></data>
+  <data name="RazerHeadsetTapSpeedSlow" xml:space="preserve"><value>Медленно</value></data>
+  <data name="RazerHeadsetTapSpeedSlowest" xml:space="preserve"><value>Самый медленный</value></data>
+  <data name="ProfileSummary_Item_HyperSpeed" xml:space="preserve"><value>Режим HyperSpeed</value></data>
+  <data name="ProfileSummary_Item_TapSpeed" xml:space="preserve"><value>Скорость нажатия</value></data>
+  <data name="ProfileSummary_Item_AudioOutputSource" xml:space="preserve"><value>Источник аудиовыхода</value></data>
+  <data name="OledContentSection" xml:space="preserve"><value>Содержимое: изображения и анимация</value></data>
+  <data name="OledImageFormatHint" xml:space="preserve"><value>Изображения масштабируются до 232 x 64 в оттенках серого. GIF-анимация поддерживает до 150 кадров.</value></data>
+  <data name="OledChooseImageFile" xml:space="preserve"><value>Выбрать файл</value></data>
+  <data name="OledUploadImage" xml:space="preserve"><value>Отправить на устройство</value></data>
+  <data name="OledImageUploadSlot" xml:space="preserve"><value>Слот изображения</value></data>
+  <data name="OledAnimationUploadSlot" xml:space="preserve"><value>Слот анимации</value></data>
+  <data name="OledFrameInterval" xml:space="preserve"><value>Интервал кадров (мс)</value></data>
+  <data name="OledContentKindImage" xml:space="preserve"><value>Изображение</value></data>
+  <data name="OledContentKindAnimation" xml:space="preserve"><value>Анимация</value></data>
+  <data name="OledUploadInProgress" xml:space="preserve"><value>Отправка…</value></data>
+  <data name="OledUploadComplete" xml:space="preserve"><value>Отправка завершена</value></data>
+  <data name="OledUploadFailed" xml:space="preserve"><value>Ошибка отправки</value></data>
+  <data name="OledFlashUnavailable" xml:space="preserve"><value>Это устройство не поддерживает отправку изображений.</value></data>
+  <data name="OledLiveSystemInfoSection" xml:space="preserve"><value>Системная информация в реальном времени</value></data>
+  <data name="OledLiveSystemInfoToggle" xml:space="preserve"><value>Показывать системную информацию на OLED</value></data>
+  <data name="OledLiveSystemInfoUnavailable" xml:space="preserve"><value>Системная информация в реальном времени недоступна на этом устройстве.</value></data>
+  <data name="OledLiveSystemInfoEnableLayout" xml:space="preserve"><value>Перед включением системной информации в реальном времени выберите на главном экране «Системная информация» и примените настройки.</value></data>
+  <data name="OledLiveAudioToggle" xml:space="preserve"><value>Показывать визуализацию звука на OLED</value></data>
+  <data name="OledLiveAudioLocalSource" xml:space="preserve"><value>Визуализация звука использует аудиовыход этого компьютера.</value></data>
+  <data name="OledLiveAudioUnavailable" xml:space="preserve"><value>Визуализация звука недоступна на этом устройстве.</value></data>
+  <data name="OledLiveAudioEnableLayout" xml:space="preserve"><value>Перед включением визуализации звука выберите на главном экране «Аудио и медиа», включите визуализатор и примените настройки.</value></data>
+  <data name="OledAudioMeterUnsupported" xml:space="preserve"><value>Визуализация звука не поддерживается на этом устройстве.</value></data>
+  <data name="OledLiveRunning" xml:space="preserve"><value>Работает</value></data>
+  <data name="OledLiveStopped" xml:space="preserve"><value>Остановлено</value></data>
+  <data name="OledLiveFailed" xml:space="preserve"><value>Ошибка</value></data>
+  <data name="OledLiveRetry" xml:space="preserve"><value>Повтор через {0} с</value></data>
+  <data name="RazerHidKnobCustomModeDefaultName" xml:space="preserve"><value>Пользовательский {0}</value></data>
+  <data name="RazerHidKnobCustomModeLimit" xml:space="preserve"><value>Поддерживается не более {0} пользовательских режимов.</value></data>
+  <data name="RazerHidKnobCustomModeMissing" xml:space="preserve"><value>Этот пользовательский режим больше не существует.</value></data>
+  <data name="RazerHidKnobCustomModeDisabled" xml:space="preserve"><value>Этот режим отключён. Сначала включите его.</value></data>
+  <data name="RazerHidKnobCustomInvalidName" xml:space="preserve"><value>Имя режима не может быть пустым.</value></data>
+  <data name="RazerHidKnobCustomInvalidAction" xml:space="preserve"><value>Действия для левого и правого поворота заданы не полностью.</value></data>
+  <data name="RazerHidKnobCustomInvalidSettings" xml:space="preserve"><value>Пользовательские настройки регулятора недействительны. Восстановлены значения по умолчанию.</value></data>
+  <data name="RazerHidKnobCustomSaved" xml:space="preserve"><value>Пользовательские режимы регулятора сохранены.</value></data>
+  <data name="RazerHidKnobCustomSaveFailed" xml:space="preserve"><value>Не удалось сохранить пользовательские режимы регулятора.</value></data>
+  <data name="RazerHidKnobCustomActionMedia" xml:space="preserve"><value>Медиа-клавиша</value></data>
+  <data name="RazerHidKnobMouseLeft" xml:space="preserve"><value>Левая кнопка мыши</value></data>
+  <data name="RazerHidKnobMouseRight" xml:space="preserve"><value>Правая кнопка мыши</value></data>
+  <data name="RazerHidKnobMouseMiddle" xml:space="preserve"><value>Средняя кнопка мыши</value></data>
+  <data name="RazerHidKnobMouseBack" xml:space="preserve"><value>Кнопка мыши «Назад»</value></data>
+  <data name="RazerHidKnobMouseForward" xml:space="preserve"><value>Кнопка мыши «Вперёд»</value></data>
+  <data name="RazerHidKnobMediaMute" xml:space="preserve"><value>Отключить звук</value></data>
+  <data name="RazerHidKnobMediaVolumeDown" xml:space="preserve"><value>Уменьшить громкость</value></data>
+  <data name="RazerHidKnobMediaVolumeUp" xml:space="preserve"><value>Увеличение громкости</value></data>
+  <data name="RazerHidKnobMediaPlayPause" xml:space="preserve"><value>Воспроизведение/Пауза</value></data>
+  <data name="RazerHidKnobMediaNext" xml:space="preserve"><value>Следующий трек</value></data>
+  <data name="RazerHidKnobMediaPrevious" xml:space="preserve"><value>Предыдущий трек</value></data>
+  <data name="RazerMappingGamepadCurveInvalid" xml:space="preserve"><value>Кривая отклика оси виртуального геймпада недействительна. Исправьте кривую перед применением.</value></data>
+  <data name="RazerMappingCurveLinear" xml:space="preserve"><value>Линейная</value></data>
+  <data name="RazerMappingCurveOfficial" xml:space="preserve"><value>Стандартная</value></data>
+  <data name="RazerMappingCurveCustom" xml:space="preserve"><value>Пользовательская</value></data>
+  <data name="RazerMappingGamepadRightTrigger" xml:space="preserve"><value>Правый триггер</value></data>
+  <data name="RazerMappingGamepadLeftTrigger" xml:space="preserve"><value>Левый триггер</value></data>
+  <data name="RazerMappingGamepadLeftStickXPositive" xml:space="preserve"><value>Левый джойстик X+</value></data>
+  <data name="RazerMappingGamepadLeftStickXNegative" xml:space="preserve"><value>Левый джойстик X-</value></data>
+  <data name="RazerMappingGamepadLeftStickYPositive" xml:space="preserve"><value>Левый джойстик Y+</value></data>
+  <data name="RazerMappingGamepadLeftStickYNegative" xml:space="preserve"><value>Левый джойстик Y-</value></data>
+  <data name="RazerMappingGamepadRightStickXPositive" xml:space="preserve"><value>Правый джойстик X+</value></data>
+  <data name="RazerMappingGamepadRightStickXNegative" xml:space="preserve"><value>Правый джойстик X-</value></data>
+  <data name="RazerMappingGamepadRightStickYPositive" xml:space="preserve"><value>Правый джойстик Y+</value></data>
+  <data name="RazerMappingGamepadRightStickYNegative" xml:space="preserve"><value>Правый джойстик Y-</value></data>
+  <data name="RazerMappingGamepadA" xml:space="preserve"><value>A</value></data>
+  <data name="RazerMappingGamepadB" xml:space="preserve"><value>B</value></data>
+  <data name="RazerMappingGamepadX" xml:space="preserve"><value>X</value></data>
+  <data name="RazerMappingGamepadY" xml:space="preserve"><value>Y</value></data>
+  <data name="RazerMappingGamepadLeftBumper" xml:space="preserve"><value>Левая кнопка-бампер</value></data>
+  <data name="RazerMappingGamepadRightBumper" xml:space="preserve"><value>Правая кнопка-бампер</value></data>
+  <data name="RazerMappingGamepadView" xml:space="preserve"><value>Просмотр</value></data>
+  <data name="RazerMappingGamepadMenu" xml:space="preserve"><value>Меню</value></data>
+  <data name="RazerMappingGamepadLeftStick" xml:space="preserve"><value>Нажатие левого джойстика</value></data>
+  <data name="RazerMappingGamepadRightStick" xml:space="preserve"><value>Нажатие правого джойстика</value></data>
+  <data name="RazerMappingGamepadDpadUp" xml:space="preserve"><value>Крестовина вверх</value></data>
+  <data name="RazerMappingGamepadDpadDown" xml:space="preserve"><value>Крестовина вниз</value></data>
+  <data name="RazerMappingGamepadDpadLeft" xml:space="preserve"><value>Крестовина влево</value></data>
+  <data name="RazerMappingGamepadDpadRight" xml:space="preserve"><value>Крестовина вправо</value></data>
+  <data name="RazerMappingGamepadGuide" xml:space="preserve"><value>Гид</value></data>
+  <data name="RazerMappingGamepadAxisTitle/Text" xml:space="preserve"><value>Ось виртуального геймпада</value></data>
+  <data name="RazerMappingGamepadAxisHint/Text" xml:space="preserve"><value>Аналоговая клавиша управляет выбранной осью в зависимости от глубины нажатия. Кривая и мёртвая зона формируют отклик.</value></data>
+  <data name="RazerMappingGamepadRequiresViGEm/Text" xml:space="preserve"><value>Для вывода виртуального геймпада нужен отдельно установленный драйвер ViGEmBus. OpenSynapse его не устанавливает; без драйвера клавиши сохраняют обычные назначения клавиатуры и мыши.</value></data>
+  <data name="RazerMappingGamepadCurveMode/Header" xml:space="preserve"><value>Кривая отклика</value></data>
+  <data name="RazerMappingGamepadDeadZone/Header" xml:space="preserve"><value>Мёртвая зона (%)</value></data>
+  <data name="RazerMappingGamepadCurvePoints/Text" xml:space="preserve"><value>Точки кривой: слева вход в %, справа выход в %. Первая точка остаётся на 0 %, последняя — на 100 %.</value></data>
+  <data name="RazerMappingGamepadCurveInput/Text" xml:space="preserve"><value>Вход</value></data>
+  <data name="RazerMappingGamepadAddPoint/Content" xml:space="preserve"><value>Добавить точку</value></data>
+  <data name="RazerMappingGamepadRemovePoint/Content" xml:space="preserve"><value>Удалить точку</value></data>
+  <data name="InGamePollingTitle/Text" xml:space="preserve"><value>Частота опроса в игре</value></data>
+  <data name="InGamePollingDescription/Text" xml:space="preserve"><value>Переопределяет частоту опроса мыши, пока запущена подтверждённая игра — в окне или в полноэкранном режиме. Проводной и беспроводной приёмники используют разные частоты; после выхода из игры восстанавливается исходная частота.</value></data>
+  <data name="InGamePollingToggle/Header" xml:space="preserve"><value>Включить</value></data>
+  <data name="InGamePollingWiredLabel/Text" xml:space="preserve"><value>Частота (проводная)</value></data>
+  <data name="InGamePollingWirelessLabel/Text" xml:space="preserve"><value>Частота (беспроводная)</value></data>
+  <data name="RazerMappingGamepadOutputUnavailable" xml:space="preserve"><value>Вывод виртуального геймпада недоступен на этом компьютере, поэтому эти назначения не работают. Установите драйвер ViGEmBus и снова откройте эту страницу.</value></data>
+  <data name="RazerMappingGamepadOutputUnavailableDetail" xml:space="preserve"><value>Вывод виртуального геймпада недоступен на этом компьютере, поэтому эти назначения не работают. Установите драйвер ViGEmBus и снова откройте эту страницу. Подробности: {0}</value></data>
+  <data name="AnalogDynamicSelectKey" xml:space="preserve"><value>Выберите клавишу</value></data>
+  <data name="AnalogDynamicEditingKey" xml:space="preserve"><value>Редактирование: {0}</value></data>
+  <data name="AnalogDynamicInvalidSaved" xml:space="preserve"><value>Сохранённые параметры динамического нажатия недействительны.</value></data>
+  <data name="AnalogDynamicReloaded" xml:space="preserve"><value>Сохранённое динамическое нажатие загружено повторно.</value></data>
+  <data name="AnalogDynamicOptionNone" xml:space="preserve"><value>Нет</value></data>
+  <data name="AnalogDynamicModifierCtrl" xml:space="preserve"><value>Ctrl</value></data>
+  <data name="AnalogDynamicModifierShift" xml:space="preserve"><value>Shift</value></data>
+  <data name="AnalogDynamicModifierAlt" xml:space="preserve"><value>Alt</value></data>
+  <data name="AnalogDynamicModifierWin" xml:space="preserve"><value>Win</value></data>
+  <data name="AnalogDynamicModifierCtrlShift" xml:space="preserve"><value>Ctrl+Shift</value></data>
+  <data name="AnalogDynamicModifierCtrlAlt" xml:space="preserve"><value>Ctrl+Alt</value></data>
+  <data name="AnalogDynamicModifierShiftAlt" xml:space="preserve"><value>Shift+Alt</value></data>
+  <data name="AnalogDynamicModifierCtrlShiftAlt" xml:space="preserve"><value>Ctrl+Shift+Alt</value></data>
+  <data name="AnalogDynamicTriggerNone" xml:space="preserve"><value>Нет</value></data>
+  <data name="AnalogDynamicTriggerOnce" xml:space="preserve"><value>Однократно</value></data>
+  <data name="AnalogDynamicTriggerContinuous" xml:space="preserve"><value>Непрерывно</value></data>
+  <data name="AnalogDynamicInterruptAny" xml:space="preserve"><value>Любая клавиша</value></data>
+  <data name="AnalogDynamicInterruptDedicated" xml:space="preserve"><value>Выбранные клавиши</value></data>
+  <data name="AnalogDynamicSlotTitle" xml:space="preserve"><value>Клавиша {0}</value></data>
+  <data name="AnalogDynamicKeystrokeTitle.Text" xml:space="preserve"><value>Динамическое нажатие</value></data>
+  <data name="AnalogDynamicKeystrokeDescription.Text" xml:space="preserve"><value>Четырёхэтапные действия: нажатие до верхней ступени, до нижней, отпускание с нижней, отпускание с верхней. Однократно отправляет короткий импульс; Непрерывно удерживает действие до конца диапазона этапа.</value></data>
+  <data name="AnalogDynamicDownTopMm.Header" xml:space="preserve"><value>Верхний порог нажатия (мм)</value></data>
+  <data name="AnalogDynamicDownBottomMm.Header" xml:space="preserve"><value>Нижний порог нажатия (мм)</value></data>
+  <data name="AnalogDynamicUpBottomMm.Header" xml:space="preserve"><value>Нижний порог отпускания (мм)</value></data>
+  <data name="AnalogDynamicUpTopMm.Header" xml:space="preserve"><value>Верхний порог отпускания (мм)</value></data>
+  <data name="AnalogDynamicStageDownTop.Text" xml:space="preserve"><value>Нажатие до верхней ступени</value></data>
+  <data name="AnalogDynamicStageDownBottom.Text" xml:space="preserve"><value>Нажатие до нижней ступени</value></data>
+  <data name="AnalogDynamicStageUpBottom.Text" xml:space="preserve"><value>Отпускание с нижней ступени</value></data>
+  <data name="AnalogDynamicStageUpTop.Text" xml:space="preserve"><value>Отпускание с верхней ступени</value></data>
+  <data name="AnalogDynamicInterruptTitle.Text" xml:space="preserve"><value>Прерываемое динамическое нажатие</value></data>
+  <data name="AnalogDynamicInterruptDescription.Text" xml:space="preserve"><value>Клавиша прерывания сбрасывает активные выходные действия динамического нажатия, пока исходная клавиша не будет отпущена.</value></data>
+  <data name="AnalogDynamicApply.Content" xml:space="preserve"><value>Применить</value></data>
+  <data name="RazerHidKnobCustomDeleteTitle" xml:space="preserve"><value>Удалить пользовательский режим</value></data>
+  <data name="RazerHidKnobCustomDeleteBody" xml:space="preserve"><value>Режим «{0}» и действия поворота влево/вправо будут удалены. Это действие нельзя отменить.</value></data>
+  <data name="RazerHidKnobCustomResetTitle" xml:space="preserve"><value>Сбросить пользовательские режимы</value></data>
+  <data name="RazerHidKnobCustomResetBody" xml:space="preserve"><value>Все пользовательские режимы будут очищены, и будут восстановлены встроенные режимы. Это действие нельзя отменить.</value></data>
+  <data name="RazerIotPanelTitle" xml:space="preserve"><value>Razer IoT и ASRock Chroma</value></data>
+  <data name="RazerIotScan" xml:space="preserve"><value>Сканировать</value></data>
+  <data name="RazerIotScanning" xml:space="preserve"><value>Сканирование…</value></data>
+  <data name="RazerIotDevicesTitle" xml:space="preserve"><value>Устройства Razer IoT</value></data>
+  <data name="RazerIotConnectedDevicesTitle" xml:space="preserve"><value>Подключённое освещение Razer IoT</value></data>
+  <data name="RazerIotAsRockTitle" xml:space="preserve"><value>ASRock Chroma (030A)</value></data>
+  <data name="RazerIotNotConnected" xml:space="preserve"><value>Не подключено</value></data>
+  <data name="RazerIotConnected" xml:space="preserve"><value>Подключено</value></data>
+  <data name="RazerIotConnect" xml:space="preserve"><value>Подключить</value></data>
+  <data name="RazerIotDisconnect" xml:space="preserve"><value>Отключить</value></data>
+  <data name="RazerIotApply" xml:space="preserve"><value>Применить освещение</value></data>
+  <data name="RazerIotFirmware" xml:space="preserve"><value>Прошивка</value></data>
+  <data name="RazerIotSerial" xml:space="preserve"><value>Серийный номер</value></data>
+  <data name="RazerIotRegion" xml:space="preserve"><value>Регион</value></data>
+  <data name="RazerIotUpdateRate" xml:space="preserve"><value>Частота обновления</value></data>
+  <data name="RazerIotBrightness" xml:space="preserve"><value>Яркость</value></data>
+  <data name="RazerIotEffect" xml:space="preserve"><value>Эффект</value></data>
+  <data name="RazerIotColor" xml:space="preserve"><value>Цвет</value></data>
+  <data name="RazerIotEffectStarlight" xml:space="preserve"><value>Звёздный свет</value></data>
+  <data name="RazerIotEffectCustomFrame" xml:space="preserve"><value>Пользовательский кадр</value></data>
+  <data name="RazerIotEffectUnknown" xml:space="preserve"><value>Эффект 0x{0:X2}</value></data>
+  <data name="RazerIotStatusConnecting" xml:space="preserve"><value>Подключение…</value></data>
+  <data name="RazerIotStatusProbeFailed" xml:space="preserve"><value>Ошибка подключения</value></data>
+  <data name="RazerIotAsRockReadyForEdit" xml:space="preserve"><value>Готово</value></data>
+  <data name="RazerIotAsRockSpeed" xml:space="preserve"><value>Скорость</value></data>
+  <data name="RazerIotAsRockRollbackNotice" xml:space="preserve"><value>ASRock Chroma не поддерживает обратное чтение состояния оборудования. При восстановлении используется сохранённый профиль или последнее подтверждённое состояние сеанса, а не произвольное предыдущее состояние оборудования.</value></data>
+  <data name="RazerIotAsRockNoSaved" xml:space="preserve"><value>Нет обратного чтения оборудования</value></data>
+  <data name="RazerIotProfileSaveFailed" xml:space="preserve"><value>Применено к устройству, но профиль не удалось сохранить; запись профиля и состояние оборудования восстановлены: {0}</value></data>
+  <data name="RazerIotIotStatusScanning" xml:space="preserve"><value>Поиск поддерживаемых устройств Razer IoT в локальной сети…</value></data>
+  <data name="RazerIotIotScanFailed" xml:space="preserve"><value>Не удалось обнаружить устройства Razer IoT: {0}</value></data>
+  <data name="RazerIotIotStatusNotChecked" xml:space="preserve"><value>Razer IoT ещё не проверен. Выберите «Сканировать».</value></data>
+  <data name="RazerIotIotNativeMissing" xml:space="preserve"><value>Нативная библиотека Razer IoT (IoTNative.dll) не установлена. Установите необходимые компоненты Razer и повторите попытку.</value></data>
+  <data name="RazerIotIotNativeLoadFailed" xml:space="preserve"><value>Не удалось загрузить нативную библиотеку Razer IoT.</value></data>
+  <data name="RazerIotIotCallbackFailed" xml:space="preserve"><value>Не удалось зарегистрировать обработчик событий Razer IoT.</value></data>
+  <data name="RazerIotIotInitFailed" xml:space="preserve"><value>Не удалось инициализировать транспорт Razer IoT.</value></data>
+  <data name="RazerIotIotStatusEmpty" xml:space="preserve"><value>В локальной сети не найдено поддерживаемых устройств Razer IoT.</value></data>
+  <data name="RazerIotIotStatusReady" xml:space="preserve"><value>Транспорт Razer IoT доступен.</value></data>
+  <data name="RazerIotAsRockNotChecked" xml:space="preserve"><value>ASRock Chroma ещё не проверен. Выберите «Сканировать».</value></data>
+  <data name="RazerIotAsRockReady" xml:space="preserve"><value>ASRock Chroma готов к работе на {0}.</value></data>
+  <data name="RazerIotAsRockNativeMissing" xml:space="preserve"><value>RzASRock.dll не найден. Установите необходимые компоненты Razer; OpenSynapse не устанавливает их.</value></data>
+  <data name="RazerIotAsRockNativeLoadFailed" xml:space="preserve"><value>Не удалось загрузить RzASRock.dll.</value></data>
+  <data name="RazerIotAsRockServiceUnavailable" xml:space="preserve"><value>Фоновая служба Razer (RzDLLService) не запущена. Запустите её и повторите попытку; OpenSynapse её не запускает.</value></data>
+  <data name="RazerIotAsRockUnsupportedBoard" xml:space="preserve"><value>Эта материнская плата не является поддерживаемой ASRock Taichi Razer Edition ({0}).</value></data>
+  <data name="RazerIotAsRockBoardQueryFailed" xml:space="preserve"><value>Не удалось определить материнскую плату: {0}</value></data>
+  <data name="RazerIotAsRockEditionFailed" xml:space="preserve"><value>Установленный драйвер Razer Edition не соответствует этой материнской плате.</value></data>
+  <data name="RazerIotAsRockInitFailed" xml:space="preserve"><value>Не удалось инициализировать ASRock Chroma ({0}).</value></data>
+  <data name="RazerASRockEffectOff" xml:space="preserve"><value>Выкл.</value></data>
+  <data name="RazerASRockEffectStatic" xml:space="preserve"><value>Статический</value></data>
+  <data name="RazerASRockEffectBreathing" xml:space="preserve"><value>Дыхание</value></data>
+  <data name="RazerASRockEffectStrobe" xml:space="preserve"><value>Стробоскоп</value></data>
+  <data name="RazerASRockEffectCycling" xml:space="preserve"><value>Циклический</value></data>
+  <data name="RazerASRockEffectRandom" xml:space="preserve"><value>Случайный</value></data>
+  <data name="RazerASRockEffectMusic" xml:space="preserve"><value>Музыка</value></data>
+  <data name="RazerASRockEffectWave" xml:space="preserve"><value>Волна</value></data>
+  <data name="RazerASRockEffectSpring" xml:space="preserve"><value>Весна</value></data>
+  <data name="RazerASRockEffectStack" xml:space="preserve"><value>Стек</value></data>
+  <data name="RazerASRockEffectCram" xml:space="preserve"><value>Нагромождение</value></data>
+  <data name="RazerASRockEffectScan" xml:space="preserve"><value>Сканирование</value></data>
+  <data name="RazerASRockEffectNeon" xml:space="preserve"><value>Неон</value></data>
+  <data name="RazerASRockEffectWater" xml:space="preserve"><value>Вода</value></data>
+  <data name="RazerASRockEffectRainbow" xml:space="preserve"><value>Радуга</value></data>
+  <data name="RazerIotLedCount" xml:space="preserve"><value>{0} светодиодов</value></data>
+  <data name="RazerIotAsRockChannel12V1" xml:space="preserve"><value>12V RGB 1</value></data>
+  <data name="RazerIotAsRockChannel12V2" xml:space="preserve"><value>12V RGB 2</value></data>
+  <data name="RazerIotAsRockChannel5V1" xml:space="preserve"><value>5V ARGB 1</value></data>
+  <data name="RazerIotAsRockChannel5V2" xml:space="preserve"><value>5V ARGB 2</value></data>
+  <data name="RazerIotAsRockChannelPch" xml:space="preserve"><value>PCH</value></data>
+  <data name="RazerIotAsRockChannelIoCover" xml:space="preserve"><value>Крышка ввода-вывода</value></data>
+  <data name="RazerIotAsRockChannelSide" xml:space="preserve"><value>Боковая</value></data>
 </root>

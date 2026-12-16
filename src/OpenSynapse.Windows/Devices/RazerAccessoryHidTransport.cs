@@ -48,6 +48,52 @@ internal sealed class RazerAccessoryHidTransport(string devicePath)
         }
     }
 
+    /// <summary>
+    /// Sends a feature report that the firmware does not answer (for example the
+    /// Interhaptics 51-byte preview frame). The endpoint gate is still held until
+    /// the native write finishes or cancellation releases it.
+    /// </summary>
+    public async Task SendFeatureAsync(byte[] request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.Length is not (64 or 65 or 91))
+        {
+            throw new ArgumentException(
+                "An accessory feature report must be 64, 65 or 91 bytes.",
+                nameof(request));
+        }
+
+        if (!await _gate.WaitAsync(ExchangeTimeout, cancellationToken).ConfigureAwait(false))
+            throw new TimeoutException("The accessory channel is still occupied by a pending HID call.");
+        try
+        {
+            RazerFeatureTransport.ThrowIfNativeCallPending(devicePath);
+            await CancellableNativeCall.RunAsync(
+                token => SendCore(request, token), ExchangeTimeout,
+                cancellationToken, task => RazerFeatureTransport.TrackPendingCall(devicePath, task))
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private bool SendCore(byte[] request, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var handle = Open(devicePath);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!HidD_SetFeature(handle, request, request.Length))
+        {
+            throw new Win32Exception(
+                Marshal.GetLastWin32Error(),
+                "Accessory feature write failed.");
+        }
+
+        return true;
+    }
+
     private byte[] QueryCore(byte[] request, Func<byte[], bool> isMatch,
         bool validateStatus, CancellationToken cancellationToken)
     {

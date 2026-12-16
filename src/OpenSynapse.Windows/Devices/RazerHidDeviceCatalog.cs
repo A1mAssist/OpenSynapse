@@ -82,6 +82,12 @@ public sealed class RazerHidDeviceDefinition
         0x00C5 or 0x00C8 or 0x00CD or 0x00D1 or 0x00D4 or 0x00DB;
     internal IReadOnlySet<string> SourceCapabilities { get; }
     public int? MaximumDpi { get; }
+    public int DpiStep => RazerProductAliases.Canonical(ProductId) switch
+    {
+        0x00C0 => 50,
+        0x00DE => 1,
+        _ => 100,
+    };
     public IReadOnlyList<int> PollingRates { get; }
     public RazerHidMatrixDimensions? MatrixDimensions { get; }
     public RazerHidLayoutSupport LayoutSupport { get; }

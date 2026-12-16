@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using OpenSynapse.Core.Devices;
 
 namespace OpenSynapse.App.ViewModels;
 
@@ -120,6 +121,118 @@ public sealed class AnalogSnapTapPairViewModel : INotifyPropertyChanged
         get => _mode;
         set => SetField(ref _mode, value);
     }
+
+    private void SetField<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value)) return;
+        field = value;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+    }
+}
+
+public sealed record AnalogDynamicKeystrokeActionOption(byte HidUsage, string Label);
+
+public sealed record AnalogDynamicKeystrokeModifierOption(byte Mask, string Label);
+
+public sealed record AnalogDynamicKeystrokeTriggerOption(
+    DynamicKeystrokeTrigger Trigger, string Label);
+
+public sealed record AnalogDynamicKeystrokeModeOption(
+    DynamicKeystrokeInterruptMode Mode, string Label);
+
+public sealed record AnalogDynamicKeystrokeKeyOption(byte KeyId, string Label);
+
+public sealed class AnalogDynamicKeystrokeSlotViewModel : INotifyPropertyChanged
+{
+    private AnalogDynamicKeystrokeActionOption? _selectedAction;
+    private AnalogDynamicKeystrokeModifierOption? _selectedModifier;
+    private AnalogDynamicKeystrokeTriggerOption? _downTop;
+    private AnalogDynamicKeystrokeTriggerOption? _downBottom;
+    private AnalogDynamicKeystrokeTriggerOption? _upBottom;
+    private AnalogDynamicKeystrokeTriggerOption? _upTop;
+
+    public AnalogDynamicKeystrokeSlotViewModel(
+        string title,
+        IReadOnlyList<AnalogDynamicKeystrokeActionOption> actions,
+        IReadOnlyList<AnalogDynamicKeystrokeModifierOption> modifiers,
+        IReadOnlyList<AnalogDynamicKeystrokeTriggerOption> triggers)
+    {
+        Title = title;
+        ActionChoices = actions;
+        ModifierChoices = modifiers;
+        TriggerChoices = triggers;
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public string Title { get; }
+    public IReadOnlyList<AnalogDynamicKeystrokeActionOption> ActionChoices { get; }
+    public IReadOnlyList<AnalogDynamicKeystrokeModifierOption> ModifierChoices { get; }
+    public IReadOnlyList<AnalogDynamicKeystrokeTriggerOption> TriggerChoices { get; }
+
+    public AnalogDynamicKeystrokeActionOption? SelectedAction
+    {
+        get => _selectedAction;
+        set => SetField(ref _selectedAction, value);
+    }
+
+    public AnalogDynamicKeystrokeModifierOption? SelectedModifier
+    {
+        get => _selectedModifier;
+        set => SetField(ref _selectedModifier, value);
+    }
+
+    public AnalogDynamicKeystrokeTriggerOption? DownTop
+    {
+        get => _downTop;
+        set => SetField(ref _downTop, value);
+    }
+
+    public AnalogDynamicKeystrokeTriggerOption? DownBottom
+    {
+        get => _downBottom;
+        set => SetField(ref _downBottom, value);
+    }
+
+    public AnalogDynamicKeystrokeTriggerOption? UpBottom
+    {
+        get => _upBottom;
+        set => SetField(ref _upBottom, value);
+    }
+
+    public AnalogDynamicKeystrokeTriggerOption? UpTop
+    {
+        get => _upTop;
+        set => SetField(ref _upTop, value);
+    }
+
+    public void Load(DynamicKeystrokeSlot slot)
+    {
+        SelectedAction = ActionChoices.FirstOrDefault(option => option.HidUsage == slot.Action.HidUsage)
+            ?? ActionChoices[0];
+        SelectedModifier = ModifierChoices.FirstOrDefault(option => option.Mask == slot.Action.Modifiers)
+            ?? ModifierChoices[0];
+        DownTop = FindTrigger(slot.DownTop);
+        DownBottom = FindTrigger(slot.DownBottom);
+        UpBottom = FindTrigger(slot.UpBottom);
+        UpTop = FindTrigger(slot.UpTop);
+    }
+
+    public DynamicKeystrokeSlot ToModel() => new()
+    {
+        Action = new DynamicKeystrokeAction
+        {
+            HidUsage = SelectedAction?.HidUsage ?? 0,
+            Modifiers = SelectedModifier?.Mask ?? 0,
+        },
+        DownTop = DownTop?.Trigger ?? DynamicKeystrokeTrigger.None,
+        DownBottom = DownBottom?.Trigger ?? DynamicKeystrokeTrigger.None,
+        UpBottom = UpBottom?.Trigger ?? DynamicKeystrokeTrigger.None,
+        UpTop = UpTop?.Trigger ?? DynamicKeystrokeTrigger.None,
+    };
+
+    private AnalogDynamicKeystrokeTriggerOption FindTrigger(DynamicKeystrokeTrigger trigger) =>
+        TriggerChoices.First(option => option.Trigger == trigger);
 
     private void SetField<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
     {

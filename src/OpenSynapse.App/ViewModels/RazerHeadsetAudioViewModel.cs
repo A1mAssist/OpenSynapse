@@ -173,8 +173,10 @@ public sealed partial class RazerHeadsetAudioViewModel : INotifyPropertyChanged,
     private bool IsProtocol40 => RazerProtocol40HeadsetProtocol.IsSupported(_connection.ProductId);
     private bool IsMxicDnd => IsGip
         ? RazerGipHeadsetProtocol.SupportsDnd(_connection.ProductId)
-        : !IsProtocol40 && _connection.Transport is
-            RazerHeadsetAudioTransport.Mxic64 or RazerHeadsetAudioTransport.ValkyrieT3Feature64;
+        : IsProtocol40
+            ? RazerProtocol40HeadsetProtocol.SupportsDnd(_connection.ProductId)
+            : _connection.Transport is
+                RazerHeadsetAudioTransport.Mxic64 or RazerHeadsetAudioTransport.ValkyrieT3Feature64;
     private bool IsValkyrie => _connection.Transport is
         RazerHeadsetAudioTransport.Valkyrie64 or RazerHeadsetAudioTransport.Billie64;
     private bool IsBillieHaptics =>
@@ -224,10 +226,17 @@ public sealed partial class RazerHeadsetAudioViewModel : INotifyPropertyChanged,
         RazerHidKrakenViewModel? lighting = null,
         Func<ProfileDocument>? getActiveProfile = null,
         Func<CancellationToken, Task<bool>>? saveProfileAsync = null,
-        ISeirenMiniAudioController? seirenMiniController = null)
+        ISeirenMiniAudioController? seirenMiniController = null,
+        IPerformanceMonitor? performanceMonitor = null,
+        IRazerSimpleServiceAudioController? simpleServiceAudio = null)
     {
         _connection = connection;
         _diagnostic = diagnostic;
+        if (IsSimpleServiceAudio)
+        {
+            _simpleServiceAudio = simpleServiceAudio ??
+                new WindowsRazerSimpleServiceAudio(connection.ContainerId, diagnostic);
+        }
         Lighting = lighting;
         _getActiveProfile = getActiveProfile;
         _saveProfileAsync = saveProfileAsync;
@@ -248,7 +257,12 @@ public sealed partial class RazerHeadsetAudioViewModel : INotifyPropertyChanged,
         }
         if (connection.ProductId is 0x0567 or 0x0568)
         {
-            KrakenOled = new RazerControlPodAccessoryViewModel(connection.ProductId, diagnostic);
+            KrakenOled = new RazerControlPodAccessoryViewModel(connection.ProductId, diagnostic)
+            {
+                PerformanceMonitor = performanceMonitor,
+                PersistSettings = (edit, token) => HeadsetProfilePersistence.SaveAsync(
+                    CurrentHeadsetProfile(), _saveProfileAsync, HeadsetProfileKey, edit, token),
+            };
         }
 
         if (ThxHeadsetAdmission.IsSupported(connection.ProductId))
@@ -347,6 +361,10 @@ public sealed partial class RazerHeadsetAudioViewModel : INotifyPropertyChanged,
                 state = await ReadStateOnceAsync();
             }
             ApplyState(state);
+            if (IsSimpleServiceAudio)
+            {
+                await RefreshSimpleServiceAudioAsync(cancellationToken);
+            }
             if (KrakenOled is { } krakenOled)
             {
                 await krakenOled.RefreshAsync(cancellationToken).ConfigureAwait(false);
@@ -381,6 +399,10 @@ public sealed partial class RazerHeadsetAudioViewModel : INotifyPropertyChanged,
                     ApplyMatrixLighting(await OpenChromaService().ReadStateAsync(cancellationToken));
                 }
                 await ApplyPersistedProfileAsync(PowerSourceKind.Unknown, cancellationToken);
+                if (IsSeirenV3Pro && !_seirenV3ProParametricEqLoaded)
+                {
+                    await RefreshSeirenV3ProParametricEqAsync(cancellationToken);
+                }
                 if (IsJolie)
                 {
                     var power = await new RazerMakoXPowerService(
@@ -523,7 +545,9 @@ public sealed partial class RazerHeadsetAudioViewModel : INotifyPropertyChanged,
         if (state.EqPreset is not null || state.EqBands is not null) AcceptEqReadback();
         ApplyMicEqBands(state);
         ApplyGipControls(state);
+        if (state.AudioIoStatus is { } audioIo) ApplyAudioIoStatus(audioIo);
         if (state.SpatialMode is { } spatialMode) ApplySpatialMode(spatialMode);
+        if (state.OutputSource is byte outputSource) ApplyAudioOutputSource(outputSource);
 
         if (state.Bass is byte bass)
         {
@@ -553,6 +577,7 @@ public sealed partial class RazerHeadsetAudioViewModel : INotifyPropertyChanged,
             _hasGestureControl = true;
             OnPropertyChanged(nameof(GestureControlVisibility));
         }
+        if (state.TapSpeed is ushort tapSpeed) ApplyTapSpeed(tapSpeed);
 
         if (state.Dolby is bool dolby) { Dolby = dolby; _hasDolby = true; OnPropertyChanged(nameof(DolbyVisibility)); }
         if (state.NightMode is bool night)

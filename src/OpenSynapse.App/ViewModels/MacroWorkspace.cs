@@ -576,6 +576,9 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
     internal void SetUnhandledRazerKeyHandler(Action<MacroInput, bool>? handler) =>
         _macroRuntime.UnhandledRazerKeyHandler = handler;
 
+    internal void SetDeviceIoPaused(bool paused) =>
+        _macroRuntime.SetDeviceIoPaused(paused);
+
     internal void SetMousePrivateInputHandler(Func<MacroInput, bool, bool> handler) =>
         _macroRuntime.MousePrivateInputHandler = handler;
 

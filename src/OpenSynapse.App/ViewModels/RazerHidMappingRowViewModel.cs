@@ -34,6 +34,9 @@ internal static class RazerMappingText
         "RazerMappingGroupDpiClutch",
         "RazerMappingGroupProfileSpecific",
         "RazerMappingGroupSoftwareProfile",
+        "RazerMappingGroupKeymap",
+        "RazerMappingGroupGamepadAxis",
+        "RazerMappingGroupGamepadButton",
     ];
 
     public static IReadOnlyList<RazerMappingGroupOption> GroupOptions(
@@ -290,6 +293,7 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(CanSelectAction));
             OnPropertyChanged(nameof(SoftwareProfileHintVisibility));
             OnPropertyChanged(nameof(GroupOptionIndex));
+            OnGamepadGroupChanged();
         }
     }
 
@@ -313,6 +317,7 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(CanApply));
             OnPropertyChanged(nameof(CanSelectAction));
             OnPropertyChanged(nameof(SoftwareProfileHint));
+            OnGamepadOptionChanged();
         }
     }
 

@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype">
     <value>text/microsoft-resx</value>
@@ -1772,6 +1772,13 @@
   <data name="RazerHidZoneFullyCharged" xml:space="preserve"><value>Fully charged</value></data>
   <data name="RazerHidEffectOff" xml:space="preserve"><value>Off</value></data>
   <data name="RazerHidEffectStatic" xml:space="preserve"><value>Static</value></data>
+  <data name="RazerHidDockModeLabel" xml:space="preserve"><value>Dock lighting mode</value></data>
+  <data name="RazerHidDockMode" xml:space="preserve"><value>Lighting mode</value></data>
+  <data name="RazerHidDockModeIndependent" xml:space="preserve"><value>Independent</value></data>
+  <data name="RazerHidDockModeBattery" xml:space="preserve"><value>Mouse battery</value></data>
+  <data name="RazerHidDockModeFollowMouse" xml:space="preserve"><value>Follow mouse lighting</value></data>
+  <data name="RazerHidDockModeBatteryHelp" xml:space="preserve"><value>Red at 20% or less, amber at 21–50%, green at 51–100%. Breathes while charging and stays solid otherwise. Uses battery readings from Viper Ultimate.</value></data>
+  <data name="RazerHidDockModeFollowMouseHelp" xml:space="preserve"><value>Follows the last lighting effect and colors applied to Viper Ultimate; effects the dock does not support use the nearest match. Change the mouse lighting in OpenSynapse; dock brightness remains separately adjustable.</value></data>
   <data name="RazerHidEffectSpectrum" xml:space="preserve"><value>Spectrum</value></data>
   <data name="RazerHidEffectWave" xml:space="preserve"><value>Wave</value></data>
   <data name="RazerHidEffectReactive" xml:space="preserve"><value>Reactive</value></data>
@@ -1993,6 +2000,7 @@
   <data name="RazerHidCapabilityLkScrollWheelModeWrite" xml:space="preserve"><value>Scroll wheel mode write</value></data>
   <data name="RazerHidCapabilityMappingRead" xml:space="preserve"><value>Button mapping read</value></data>
   <data name="RazerHidCapabilityMappingWrite" xml:space="preserve"><value>Button mapping write</value></data>
+  <data name="RazerHidCapabilityHostButtonMapping" xml:space="preserve"><value>Host button mapping</value></data>
   <data name="RazerHidCapabilityScrollFreeNotchedModeRead" xml:space="preserve"><value>Free-scroll mode read</value></data>
   <data name="RazerHidCapabilityScrollFreeNotchedModeWrite" xml:space="preserve"><value>Free-scroll mode write</value></data>
   <data name="RazerHidCapabilityScrollTactileModeRead" xml:space="preserve"><value>Scroll tactile mode read</value></data>
@@ -2081,6 +2089,7 @@
   <data name="CpuPowerLimitPl2" xml:space="preserve"><value>PL2 short-term power</value></data>
   <data name="CpuPowerLimitApply" xml:space="preserve"><value>Apply</value></data>
   <data name="CpuPowerLimitSinglePpt" xml:space="preserve"><value>This AMD backend exposes one PPT value; PL2 follows PL1.</value></data>
+  <data name="CpuPowerLimitSeparateUnsupported" xml:space="preserve"><value>This CPU backend does not support setting PL1 and PL2 separately. Use the combined power limit instead.</value></data>
   <data name="CpuPowerLimitInvalid" xml:space="preserve"><value>PL2 must be at least PL1, and both must be between {0:0.###} and {1:0.###} W.</value></data>
   <data name="CpuPowerLimitAutoBaselineMissing" xml:space="preserve"><value>No trusted firmware baseline exists for this performance mode. Switch performance modes once, then try Auto again.</value></data>
   <data name="CpuPowerLimitProfileInactive" xml:space="preserve"><value>Saved to this profile; it applies when the profile becomes active.</value></data>
@@ -3143,15 +3152,20 @@
   <data name="AccessoryDockDescription/Text" xml:space="preserve"><value>Dock sync and charging lighting; commands that fail to read stay unavailable.</value></data>
   <data name="AccessoryDockSync/Text" xml:space="preserve"><value>Dock lighting sync</value></data>
   <data name="AccessoryDockChargingEffect/Text" xml:space="preserve"><value>Charging effect</value></data>
-  <data name="AccessoryControlPodDescription/Text" xml:space="preserve"><value>OLED brightness, roller direction and low-battery warning; the remaining OLED enums stay in the native bundle.</value></data>
+  <data name="AccessoryControlPodDescription/Text" xml:space="preserve"><value>Maps the dial and buttons to media control, playback devices, lighting brightness and macros on this PC.</value></data>
   <data name="KrakenOledTitle/Text" xml:space="preserve"><value>OLED display</value></data>
   <data name="KrakenOledDescription/Text" xml:space="preserve"><value>Brightness, home screen timing, language and screensaver for the Kraken V4 Pro display.</value></data>
-  <data name="AccessoryControlPodBrightness/Text" xml:space="preserve"><value>OLED brightness</value></data>
+  <data name="AccessoryControlPodBrightness/Text" xml:space="preserve"><value>Display brightness</value></data>
   <data name="AccessoryControlPodDirection/Text" xml:space="preserve"><value>Roller direction</value></data>
-  <data name="AccessoryControlPodLowBattery/Text" xml:space="preserve"><value>Low-battery warning (%)</value></data>
+  <data name="AccessoryControlPodLowBattery/Text" xml:space="preserve"><value>Low-battery reminder</value></data>
   <data name="AccessoryControlPodLanguage" xml:space="preserve"><value>OLED language</value></data>
   <data name="AccessoryControlPodTimeToHome" xml:space="preserve"><value>Time to home screen (min)</value></data>
   <data name="AccessoryControlPodTimeToDim" xml:space="preserve"><value>Time to dim (min)</value></data>
+  <data name="KrakenOledTimeToHome" xml:space="preserve"><value>Return to home screen</value></data>
+  <data name="KrakenOledTimeToDim" xml:space="preserve"><value>Time to dim</value></data>
+  <data name="OledSecondsFormat" xml:space="preserve"><value>{0} s</value></data>
+  <data name="OledMinutesFormat" xml:space="preserve"><value>{0} min</value></data>
+  <data name="OledUnknownRawValue" xml:space="preserve"><value>Unknown ({0})</value></data>
   <data name="AccessoryControlPodScreensaver" xml:space="preserve"><value>Screensaver</value></data>
   <data name="AccessoryControlPodScreensaverMode" xml:space="preserve"><value>Mode</value></data>
   <data name="AccessoryControlPodScreensaverItem" xml:space="preserve"><value>Item</value></data>
@@ -3263,8 +3277,8 @@
   <data name="KiyoAuto" xml:space="preserve"><value>Auto</value></data>
   <data name="KiyoStatusRead" xml:space="preserve"><value>Camera settings read</value></data>
   <data name="KiyoErrorRead" xml:space="preserve"><value>Camera read failed: {0}</value></data>
-  <data name="KiyoWhiteBalanceApplied" xml:space="preserve"><value>White balance written and read back</value></data>
-  <data name="KiyoWhiteBalanceError" xml:space="preserve"><value>White balance write failed: {0}</value></data>
+  <data name="KiyoWhiteBalanceApplied" xml:space="preserve"><value>Camera settings written and read back</value></data>
+  <data name="KiyoWhiteBalanceError" xml:space="preserve"><value>Camera settings write failed: {0}</value></data>
   <data name="KiyoSettingsError" xml:space="preserve"><value>Could not open Razer camera settings</value></data>
   <data name="KiyoSettingsErrorText" xml:space="preserve"><value>Could not open Razer camera settings: {0}</value></data>
   <data name="KiyoImageSettingsTitle/Text" xml:space="preserve"><value>Image settings</value></data>
@@ -3275,8 +3289,17 @@
   <data name="KiyoFocusLabel/Text" xml:space="preserve"><value>Focus</value></data>
   <data name="KiyoZoomLabel/Text" xml:space="preserve"><value>Zoom</value></data>
   <data name="KiyoAutoWhiteBalance/Text" xml:space="preserve"><value>Auto white balance</value></data>
-  <data name="KiyoSettingsDescription/Text" xml:space="preserve"><value>Brightness and contrast writes use Razer's native settings dialog; this page reads the current values and applies white balance.</value></data>
-  <data name="KiyoApplyWhiteBalance/Text" xml:space="preserve"><value>Apply white balance</value></data>
+  <data name="KiyoPresetLabel/Text" xml:space="preserve"><value>Preset</value></data>
+  <data name="KiyoPresetDefault" xml:space="preserve"><value>Default</value></data>
+  <data name="KiyoPresetCool" xml:space="preserve"><value>Cool</value></data>
+  <data name="KiyoPresetVibrant" xml:space="preserve"><value>Vibrant</value></data>
+  <data name="KiyoPresetWarm" xml:space="preserve"><value>Warm</value></data>
+  <data name="KiyoPresetCustom" xml:space="preserve"><value>Custom</value></data>
+  <data name="KiyoWhiteBalanceTemperatureLabel/Text" xml:space="preserve"><value>Color temperature (K)</value></data>
+  <data name="KiyoAutoFocusLabel/Text" xml:space="preserve"><value>Auto focus</value></data>
+  <data name="KiyoFocusValueLabel/Text" xml:space="preserve"><value>Focus value</value></data>
+  <data name="KiyoSettingsDescription/Text" xml:space="preserve"><value>Edit image, white balance and focus here; each change is read back by the camera.</value></data>
+  <data name="KiyoApplyWhiteBalance/Text" xml:space="preserve"><value>Apply camera settings</value></data>
   <data name="KiyoOpenSettings/Text" xml:space="preserve"><value>Open Razer camera settings</value></data>
   <data name="RazerMixer053ETitle/Text" xml:space="preserve"><value>Audio Mixer</value></data>
   <data name="RazerMixer053EInfoFormat" xml:space="preserve"><value>Firmware {0} · Serial {1} · Mode {2}</value></data>
@@ -3403,7 +3426,7 @@
   <data name="GpuModeRestart.Content" xml:space="preserve"><value>Restart GPU device</value></data>
   <data name="HueBridgeComboView.Header" xml:space="preserve"><value>Hue bridge</value></data>
   <data name="HueBridgeComboView.PlaceholderText" xml:space="preserve"><value>Scan the network or enter an address</value></data>
-  <data name="KiyoApplyWhiteBalance.Content" xml:space="preserve"><value>Apply white balance</value></data>
+  <data name="KiyoApplyWhiteBalance.Content" xml:space="preserve"><value>Apply camera settings</value></data>
   <data name="KiyoOpenSettings.Content" xml:space="preserve"><value>Open Razer camera settings</value></data>
   <data name="Loc_0E422F6A72.Header" xml:space="preserve"><value>Usage 0–255</value></data>
   <data name="MacroAddDelayButton.Text" xml:space="preserve"><value>Add wait</value></data>
@@ -4179,6 +4202,8 @@
   <data name="ProfileSummary_Item_MixerMicMute" xml:space="preserve"><value>Microphone mute</value></data>
   <data name="ProfileSummary_Item_MixerBrightness" xml:space="preserve"><value>Mixer brightness</value></data>
   <data name="ProfileSummary_Item_KiyoWhiteBalance" xml:space="preserve"><value>White balance</value></data>
+  <data name="ProfileSummary_Item_KiyoImage" xml:space="preserve"><value>Image settings</value></data>
+  <data name="ProfileSummary_Item_KiyoFocus" xml:space="preserve"><value>Focus</value></data>
   <data name="SavedToCurrentProfile" xml:space="preserve"><value>Saved to current profile</value></data>
   <data name="A11yChooseEffectColor3.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Effect color 3</value></data>
   <data name="A11yChooseEffectColor3.[using:Microsoft.UI.Xaml.Controls]ToolTipService/ToolTip" xml:space="preserve"><value>Choose effect color 3</value></data>
@@ -4307,6 +4332,9 @@
   <data name="KeyboardGamepadFailed" xml:space="preserve"><value>Windows refused the device change. Make sure the OpenSynapse service is running.</value></data>
   <data name="KeyboardGamepadError" xml:space="preserve"><value>Could not change the setting: {0}</value></data>
   <data name="LiteModeToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Lite mode</value></data>
+  <data name="LightThemeTitle.Text" xml:space="preserve"><value>Light theme</value></data>
+  <data name="LightThemeDescription.Text" xml:space="preserve"><value>Switch the whole app to light colors. The change applies immediately.</value></data>
+  <data name="LightThemeToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Switch to the light theme</value></data>
   <data name="LiteModeRestartTitle.Text" xml:space="preserve"><value>Switch to Lite mode</value></data>
   <data name="LiteModeRestartPrompt.Text" xml:space="preserve"><value>Switching Lite mode restarts OpenSynapse.&#10;Unsaved macro edits will be lost.</value></data>
   <data name="LiteModeRestartElevated.Text" xml:space="preserve"><value>This process is running as administrator; the restarted app will stay elevated.</value></data>
@@ -4455,6 +4483,10 @@
   <data name="LaylaActive" xml:space="preserve"><value>Mappings active</value></data>
   <data name="LaylaStopped" xml:space="preserve"><value>Mappings stopped · refresh to reconnect</value></data>
   <data name="LaylaDisabled" xml:space="preserve"><value>Disabled</value></data>
+  <data name="LaylaBrightnessToggle" xml:space="preserve"><value>Toggle lighting brightness</value></data>
+  <data name="LaylaSoundDeviceUp" xml:space="preserve"><value>Previous sound device</value></data>
+  <data name="LaylaSoundDeviceDown" xml:space="preserve"><value>Next sound device</value></data>
+  <data name="LaylaSoundDeviceToggle" xml:space="preserve"><value>Switch sound device</value></data>
   <data name="LaylaCyclePlayback" xml:space="preserve"><value>Next playback device</value></data>
   <data name="LaylaSelectAction" xml:space="preserve"><value>Choose an action for each gesture.</value></data>
   <data name="LaylaSaveFailed" xml:space="preserve"><value>Could not save mappings. The previous mappings remain active.</value></data>
@@ -6064,6 +6096,9 @@
   <data name="Help_devices_mouse_calibration_Faq1A" xml:space="preserve"><value>Controls follow the device's capabilities and connection. Follow any connection guidance on the page. Models offering only distance adjustments can apply and save those values without sampling.</value></data>
   <data name="RazerMappingRestoreDefaults" xml:space="preserve"><value>Restore defaults</value></data>
   <data name="RazerMappingRestoreDefaultsHint" xml:space="preserve"><value>Restore and save the default button mappings for the current layer on this page. Local macro bindings are kept.</value></data>
+  <data name="RazerMappingRestoreDefaultsConfirmTitle" xml:space="preserve"><value>Restore default button mappings?</value></data>
+  <data name="RazerMappingRestoreDefaultsConfirmBody" xml:space="preserve"><value>Restore the current layer's button mappings to the device defaults and save them to the device immediately. Unsaved changes will be lost. Local macro bindings are kept. This cannot be undone.</value></data>
+  <data name="RazerMappingRestoreDefaultsConfirmAction" xml:space="preserve"><value>Restore defaults</value></data>
   <data name="RazerMappingMacroDisabled" xml:space="preserve"><value>Macro “{0}” is disabled</value></data>
   <data name="RazerMappingMacroBindingChanged" xml:space="preserve"><value>Macro bindings changed. Your changes were not saved. Check the button mappings and save again.</value></data>
   <data name="RazerMappingDefaultsUnavailable" xml:space="preserve"><value>Defaults could not be restored. Re-read the page; these buttons are unreadable or have no verified native default: {0}.</value></data>
@@ -6404,4 +6439,495 @@
   <data name="PeripheralFirmwareEndTitle" xml:space="preserve"><value>Has the official updater finished?</value></data>
   <data name="PeripheralFirmwareEndBody" xml:space="preserve"><value>Confirm that the official tool has finished and is no longer updating this device. OpenSynapse will end maintenance, restore normal device access and read the firmware version again.</value></data>
   <data name="PeripheralFirmwareEndConfirm" xml:space="preserve"><value>Tool finished — recheck</value></data>
+  <data name="GamepadRemapRightStickUp" xml:space="preserve"><value>Right stick up</value></data>
+  <data name="GamepadRemapRightStickDown" xml:space="preserve"><value>Right stick down</value></data>
+  <data name="GamepadRemapRightStickLeft" xml:space="preserve"><value>Right stick left</value></data>
+  <data name="GamepadRemapRightStickRight" xml:space="preserve"><value>Right stick right</value></data>
+  <data name="RazerMappingGroupKeymap" xml:space="preserve"><value>Keymap</value></data>
+  <data name="RazerMappingKeymapNext" xml:space="preserve"><value>Next keymap</value></data>
+  <data name="RazerMappingKeymapPrevious" xml:space="preserve"><value>Previous keymap</value></data>
+  <data name="RazerMappingKeymapSection" xml:space="preserve"><value>Keymaps</value></data>
+  <data name="RazerMappingKeymapNamePlaceholder" xml:space="preserve"><value>New or selected keymap name</value></data>
+  <data name="RazerMappingKeymapAdd" xml:space="preserve"><value>Add</value></data>
+  <data name="RazerMappingKeymapRename" xml:space="preserve"><value>Rename</value></data>
+  <data name="RazerMappingKeymapRemove" xml:space="preserve"><value>Remove</value></data>
+  <data name="RazerMixer053ERoutingTitle/Text" xml:space="preserve"><value>Input routing</value></data>
+  <data name="RazerMixer053ERoutingUnavailable" xml:space="preserve"><value>Native mixer control unavailable — routing is read-only.</value></data>
+  <data name="RazerMixer053EMicEqTitle/Text" xml:space="preserve"><value>Microphone EQ</value></data>
+  <data name="RazerMixer053EMicEqEnable" xml:space="preserve"><value>Enable microphone EQ</value></data>
+  <data name="RazerMixer053EMicEqUnavailable" xml:space="preserve"><value>Native mixer control unavailable — microphone EQ is read-only.</value></data>
+  <data name="RazerMixer053EApplyMicEq/Content" xml:space="preserve"><value>Apply microphone EQ</value></data>
+  <data name="RazerMixer053ERouteCellFormat" xml:space="preserve"><value>{0} → {1}: {2}</value></data>
+  <data name="RazerMixer053EInputMic" xml:space="preserve"><value>Mic</value></data>
+  <data name="RazerMixer053EInputChat" xml:space="preserve"><value>Chat</value></data>
+  <data name="RazerMixer053EInputMusic" xml:space="preserve"><value>Music</value></data>
+  <data name="RazerMixer053EInputGame" xml:space="preserve"><value>Game</value></data>
+  <data name="RazerMixer053EInputConsole" xml:space="preserve"><value>Console</value></data>
+  <data name="RazerMixer053EInputLineIn" xml:space="preserve"><value>Line-in</value></data>
+  <data name="RazerMixer053EInputSystem" xml:space="preserve"><value>System</value></data>
+  <data name="RazerMixer053EInputSamples" xml:space="preserve"><value>Samples</value></data>
+  <data name="RazerMixer053EOutputHeadphones" xml:space="preserve"><value>Headphones</value></data>
+  <data name="RazerMixer053EOutputBroadcast" xml:space="preserve"><value>Broadcast</value></data>
+  <data name="RazerMixer053EOutputLineOut" xml:space="preserve"><value>Line out</value></data>
+  <data name="RazerMixer053EOutputChatMic" xml:space="preserve"><value>Chat mic</value></data>
+  <data name="RazerGamepadCalibrationTitle" xml:space="preserve"><value>Controller calibration</value></data>
+  <data name="RazerGamepadCalibrationDescription" xml:space="preserve"><value>Calibrate the sticks and analog triggers with live input. The previous calibration stays active until you apply a completed capture.</value></data>
+  <data name="RazerGamepadCalibrationPart" xml:space="preserve"><value>Part to calibrate</value></data>
+  <data name="RazerGamepadCalibrationStart" xml:space="preserve"><value>Start calibration</value></data>
+  <data name="RazerGamepadCalibrationCancel" xml:space="preserve"><value>Cancel calibration</value></data>
+  <data name="RazerGamepadCalibrationApply" xml:space="preserve"><value>Save calibration</value></data>
+  <data name="RazerGamepadCalibrationIdlePrompt" xml:space="preserve"><value>Choose a part and start calibration when ready.</value></data>
+  <data name="RazerGamepadCalibrationCenterPrompt" xml:space="preserve"><value>Hold the selected stick at its resting center.</value></data>
+  <data name="RazerGamepadCalibrationRightPrompt" xml:space="preserve"><value>Push the stick fully right, then return it to center.</value></data>
+  <data name="RazerGamepadCalibrationDownPrompt" xml:space="preserve"><value>Push the stick fully down, then return it to center.</value></data>
+  <data name="RazerGamepadCalibrationLeftPrompt" xml:space="preserve"><value>Push the stick fully left, then return it to center.</value></data>
+  <data name="RazerGamepadCalibrationUpPrompt" xml:space="preserve"><value>Push the stick fully up, then return it to center.</value></data>
+  <data name="RazerGamepadCalibrationRotatePrompt" xml:space="preserve"><value>Rotate the stick slowly around its full outer edge until all sides are captured.</value></data>
+  <data name="RazerGamepadCalibrationPressPrompt" xml:space="preserve"><value>Fully press and hold the selected trigger until capture advances.</value></data>
+  <data name="RazerGamepadCalibrationReleasePrompt" xml:space="preserve"><value>Release the trigger completely and let it settle.</value></data>
+  <data name="RazerGamepadCalibrationCompletePrompt" xml:space="preserve"><value>Capture complete. Choose Save calibration to write and verify it.</value></data>
+  <data name="RazerGamepadCalibrationCurrent" xml:space="preserve"><value>Current calibration</value></data>
+  <data name="RazerGamepadCalibrationSaved" xml:space="preserve"><value>Calibration saved and applied.</value></data>
+  <data name="RazerGamepadCalibrationCancelled" xml:space="preserve"><value>Calibration cancelled. The previous calibration was not changed.</value></data>
+  <data name="RazerGamepadCalibrationRestored" xml:space="preserve"><value>Calibration write failed; the previous calibration was restored.</value></data>
+  <data name="RazerGamepadCalibrationRestoreFailed" xml:space="preserve"><value>Calibration write failed and the previous calibration could not be confirmed restored.</value></data>
+  <data name="RazerHidCapabilitySmartDimmingRead" xml:space="preserve"><value>Smart dimming read</value></data>
+  <data name="RazerHidCapabilitySmartDimmingWrite" xml:space="preserve"><value>Smart dimming write</value></data>
+  <data name="RazerHidCapabilityHapticBrowserModeRead" xml:space="preserve"><value>Haptic browser mode read</value></data>
+  <data name="RazerHidCapabilityHapticBrowserModeWrite" xml:space="preserve"><value>Haptic browser mode write</value></data>
+  <data name="RazerHidSmartDimmingTitle" xml:space="preserve"><value>Smart dimming</value></data>
+  <data name="RazerHidSmartDimmingDescription" xml:space="preserve"><value>Reduce lighting after inactivity. Each onboard slot keeps its own saved level; the separate auto-dim timeout is unchanged.</value></data>
+  <data name="RazerHidSmartDimmingEnabled" xml:space="preserve"><value>Enable smart dimming</value></data>
+  <data name="RazerHidSmartDimmingLevel" xml:space="preserve"><value>Dim level</value></data>
+  <data name="RazerHidSmartDimmingOff" xml:space="preserve"><value>Off</value></data>
+  <data name="RazerHidSmartDimmingQuarter" xml:space="preserve"><value>Quarter (25%)</value></data>
+  <data name="RazerHidSmartDimmingHalf" xml:space="preserve"><value>Half (50%)</value></data>
+  <data name="RazerHidSmartDimmingHardwareLabel" xml:space="preserve"><value>Device level</value></data>
+  <data name="RazerHidSmartDimmingApply" xml:space="preserve"><value>Apply smart dimming</value></data>
+  <data name="RazerHidHapticBrowserTitle" xml:space="preserve"><value>Haptic wheel browser mode</value></data>
+  <data name="RazerHidHapticBrowserDescription" xml:space="preserve"><value>Enable Hapticore browser mode only while a listed executable is in the foreground. The application list is saved with this profile.</value></data>
+  <data name="RazerHidHapticBrowserEnableAuto" xml:space="preserve"><value>Switch automatically by foreground application</value></data>
+  <data name="RazerHidHapticBrowserHighResolution" xml:space="preserve"><value>Use one wheel line per notch (high-resolution scrolling)</value></data>
+  <data name="RazerHidHapticBrowserApplications" xml:space="preserve"><value>Applications</value></data>
+  <data name="RazerHidHapticBrowserAddCurrent" xml:space="preserve"><value>Add previous foreground app</value></data>
+  <data name="RazerHidHapticBrowserRemove" xml:space="preserve"><value>Remove</value></data>
+  <data name="RazerHidHapticBrowserNoApplications" xml:space="preserve"><value>No applications added yet.</value></data>
+  <data name="RazerHidHapticBrowserCurrentMode" xml:space="preserve"><value>Device browser mode</value></data>
+  <data name="RazerHidHapticBrowserModeOn" xml:space="preserve"><value>On</value></data>
+  <data name="RazerHidHapticBrowserModeOff" xml:space="preserve"><value>Off</value></data>
+  <data name="RazerHidHapticBrowserNoForeground" xml:space="preserve"><value>No recent foreground application was detected.</value></data>
+  <data name="RazerHidHapticBrowserApply" xml:space="preserve"><value>Apply browser mode settings</value></data>
+  <data name="RazerHidDpiMatcherTitle" xml:space="preserve"><value>Match sensitivity across mice</value></data>
+  <data name="RazerHidDpiMatcherDescription" xml:space="preserve"><value>Move the target mouse and a reference mouse together. OpenSynapse only suggests a DPI; nothing is written before you confirm.</value></data>
+  <data name="RazerHidDpiMatcherTarget" xml:space="preserve"><value>Target mouse</value></data>
+  <data name="RazerHidDpiMatcherSource" xml:space="preserve"><value>Reference mouse</value></data>
+  <data name="RazerHidDpiMatcherStart" xml:space="preserve"><value>Start sampling</value></data>
+  <data name="RazerHidDpiMatcherStop" xml:space="preserve"><value>Stop</value></data>
+  <data name="RazerHidDpiMatcherConfirm" xml:space="preserve"><value>Apply suggested DPI</value></data>
+  <data name="RazerHidDpiMatcherCancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="RazerHidDpiMatcherHint" xml:space="preserve"><value>Move both mice together in a straight line for about 13 cm (5 inches). Sampling stops after 500 ms without movement.</value></data>
+  <data name="RazerHidDpiMatcherProgressFormat" xml:space="preserve"><value>Progress: {0}% · {1} / {2} counts</value></data>
+  <data name="RazerHidDpiMatcherSuggestedFormat" xml:space="preserve"><value>Suggested DPI: {0} (current {1})</value></data>
+  <data name="RazerHidDpiMatcherInsufficient" xml:space="preserve"><value>Not enough synchronized movement was captured. No DPI was changed.</value></data>
+  <data name="RazerHidDpiMatcherTimeout" xml:space="preserve"><value>A mouse did not move for 500 ms, so sampling stopped. No DPI was changed.</value></data>
+  <data name="RazerHidDpiMatcherOutOfRange" xml:space="preserve"><value>The measured DPI is outside this mouse's supported range. No DPI was changed.</value></data>
+  <data name="RazerHidDpiMatcherConfirmedFormat" xml:space="preserve"><value>Applied {0} DPI and saved the current profile.</value></data>
+  <data name="RazerHidDpiMatcherNoSecond" xml:space="preserve"><value>Connect a second mouse to choose a reference device.</value></data>
+  <data name="ProfileSummary_Item_SmartDimming" xml:space="preserve"><value>Smart dimming</value></data>
+  <data name="ProfileSummary_Item_HapticBrowserMode" xml:space="preserve"><value>Haptic browser mode</value></data>
+  <data name="AccessoryThermalPortLabel/Text" xml:space="preserve"><value>Fan port</value></data>
+  <data name="AccessoryThermalLinkPorts/Text" xml:space="preserve"><value>Link all fan ports</value></data>
+  <data name="AccessoryThermalIndicator/Text" xml:space="preserve"><value>Enable thermal control</value></data>
+  <data name="AccessoryThermalManualDuty/Text" xml:space="preserve"><value>Manual duty</value></data>
+  <data name="AccessoryThermalModeNormal/Text" xml:space="preserve"><value>Normal</value></data>
+  <data name="AccessoryThermalModeAdvanced/Text" xml:space="preserve"><value>Custom curve</value></data>
+  <data name="AccessoryThermalPwmCurveDescription/Text" xml:space="preserve"><value>Nine points (temperature °C / duty %). The curve runs on this PC every 2.5 seconds; missing temperature holds a controlled manual duty. Linked ports use the selected port's settings.</value></data>
+  <data name="AccessoryMonitorStandTitle/Text" xml:space="preserve"><value>Monitor Stand Chroma button</value></data>
+  <data name="AccessoryMonitorStandDescription/Text" xml:space="preserve"><value>Short press cycles lighting effects; hold for 3 seconds to toggle brightness. Long press always controls brightness and never also triggers the short-press action.</value></data>
+  <data name="AccessoryMonitorStandButton/Text" xml:space="preserve"><value>Physical Chroma button</value></data>
+  <data name="AccessoryMonitorStandActionLabel/Text" xml:space="preserve"><value>Short-press action</value></data>
+  <data name="AccessoryMonitorStandActionDefault/Text" xml:space="preserve"><value>Cycle lighting effects</value></data>
+  <data name="AccessoryMonitorStandActionMacro/Text" xml:space="preserve"><value>Play macro</value></data>
+  <data name="AccessoryMonitorStandActionApplication/Text" xml:space="preserve"><value>Launch application</value></data>
+  <data name="AccessoryMonitorStandMacroLabel/Text" xml:space="preserve"><value>Macro</value></data>
+  <data name="AccessoryMonitorStandApplicationLabel/Text" xml:space="preserve"><value>Application path</value></data>
+  <data name="AccessoryMonitorStandMacroRequired/Text" xml:space="preserve"><value>Choose an enabled macro first.</value></data>
+  <data name="AccessoryMonitorStandApplicationRequired/Text" xml:space="preserve"><value>Enter an application path.</value></data>
+  <data name="AccessoryMonitorStandApplicationInvalid/Text" xml:space="preserve"><value>The application path is invalid or too long.</value></data>
+  <data name="AccessoryMonitorStandApplicationNotFound/Text" xml:space="preserve"><value>The configured application could not be found.</value></data>
+  <data name="AccessoryMonitorStandMacroUnavailable/Text" xml:space="preserve"><value>The bound macro is disabled, empty, or currently busy.</value></data>
+  <data name="AccessoryMonitorStandActionApplied/Text" xml:space="preserve"><value>Button action completed.</value></data>
+  <data name="AccessoryHapticsApplyToAll/Text" xml:space="preserve"><value>Apply zone level to all zones</value></data>
+  <data name="AccessoryHapticsRegionHint/Text" xml:space="preserve"><value>When enabled, changing one zone copies its switch and percentage to all four. If global haptics is off, enabling a zone turns global on and enables only that zone.</value></data>
+  <data name="AccessoryHapticsRegionChest/Text" xml:space="preserve"><value>Chest</value></data>
+  <data name="AccessoryHapticsRegionWaist/Text" xml:space="preserve"><value>Waist</value></data>
+  <data name="AccessoryHapticsRegionRightLeg/Text" xml:space="preserve"><value>Right leg</value></data>
+  <data name="AccessoryHapticsRegionLeftLeg/Text" xml:space="preserve"><value>Left leg</value></data>
+  <data name="AccessoryHapticsPreview/Text" xml:space="preserve"><value>Preview</value></data>
+  <data name="AccessoryHapticsStopPreview/Text" xml:space="preserve"><value>Cancel preview send</value></data>
+  <data name="AccessoryHapticsPreviewSending/Text" xml:space="preserve"><value>Sending preview…</value></data>
+  <data name="AccessoryHapticsPreviewSent/Text" xml:space="preserve"><value>Preview sent: {0}</value></data>
+  <data name="AccessoryHapticsPreviewStopped/Text" xml:space="preserve"><value>Preview send cancelled</value></data>
+  <data name="RazerWirelessArgbAdvancedDescription/Text" xml:space="preserve"><value>Reads the three ports' LED counts from the controller. Strip and fan layouts keep separate LED counts and per-LED colors in profiles; switching the layout does not change hardware until you apply.</value></data>
+  <data name="RazerWirelessArgbLayoutLabel/Text" xml:space="preserve"><value>Layout</value></data>
+  <data name="RazerWirelessArgbLayoutStrip/Text" xml:space="preserve"><value>Strip</value></data>
+  <data name="RazerWirelessArgbLayoutFan/Text" xml:space="preserve"><value>Fan</value></data>
+  <data name="RazerHeadsetPresetArena" xml:space="preserve"><value>Arena</value></data>
+  <data name="RazerHeadsetPresetFpsCallout" xml:space="preserve"><value>FPS Callout</value></data>
+  <data name="RazerHeadsetPresetStudio" xml:space="preserve"><value>Studio</value></data>
+  <data name="RazerHeadsetPresetInstrument" xml:space="preserve"><value>Instrument</value></data>
+  <data name="RazerHeadsetSeirenTitle.Text" xml:space="preserve"><value>Parametric equalizer</value></data>
+  <data name="RazerHeadsetSeirenDescription.Text" xml:space="preserve"><value>Seiren V3 Pro eight-band parametric equalizer, presets and high-pass filter.</value></data>
+  <data name="RazerHeadsetSeirenPresetLabel.Header" xml:space="preserve"><value>Preset</value></data>
+  <data name="RazerHeadsetSeirenSwitchPreset.Content" xml:space="preserve"><value>Switch preset</value></data>
+  <data name="RazerHeadsetSeirenApplyCustom.Content" xml:space="preserve"><value>Apply custom curve</value></data>
+  <data name="RazerHeadsetSeirenHelp.Text" xml:space="preserve"><value>Switch preset reads back all eight bands from the device. Apply custom curve writes the values below to the Custom preset. Frequency is 20-20000 Hz, gain is +/-12 dB in 0.1 dB steps, Q is 0.1-25.5 in 0.1 steps, and filter types 3, 4 or 5 are shown as raw firmware values.</value></data>
+  <data name="RazerHeadsetSeirenHighPassToggle.Header" xml:space="preserve"><value>High-pass filter</value></data>
+  <data name="RazerHeadsetSeirenHighPassValue.Header" xml:space="preserve"><value>HPF state (1-5)</value></data>
+  <data name="RazerHeadsetSeirenBandsTitle.Text" xml:space="preserve"><value>Bands</value></data>
+  <data name="RazerHeadsetSeirenColumnBand.Text" xml:space="preserve"><value>Band</value></data>
+  <data name="RazerHeadsetSeirenColumnFrequency.Text" xml:space="preserve"><value>Frequency (Hz)</value></data>
+  <data name="RazerHeadsetSeirenColumnGain.Text" xml:space="preserve"><value>Gain (dB)</value></data>
+  <data name="RazerHeadsetSeirenColumnQ.Text" xml:space="preserve"><value>Q</value></data>
+  <data name="RazerHeadsetSeirenColumnFilterType.Text" xml:space="preserve"><value>Type</value></data>
+  <data name="RazerHeadsetSeirenColumnEnabled.Text" xml:space="preserve"><value>On</value></data>
+  <data name="RazerHeadsetSeirenBandLabel" xml:space="preserve"><value>Band {0}</value></data>
+  <data name="RazerHeadsetSeirenInvalidSettings" xml:space="preserve"><value>Invalid parametric EQ values. Frequency must be a whole number from 20 to 20000 Hz, gain a multiple of 0.1 dB between -12 and 12 dB, Q a multiple of 0.1 from 0.1 to 25.5, and filter type must be 3, 4 or 5.</value></data>
+  <data name="RazerHeadsetSeirenApplyFailed" xml:space="preserve"><value>Applying the parametric EQ failed. The previous setting was restored.</value></data>
+  <data name="RazerHeadsetSeirenRecoveryFailed" xml:space="preserve"><value>Applying the parametric EQ failed and the previous hardware state could not be fully restored.</value></data>
+  <data name="RazerHeadsetSeirenReadFailed" xml:space="preserve"><value>Could not read the parametric EQ from this device.</value></data>
+  <data name="LaylaLightingBrightnessUp" xml:space="preserve"><value>Lighting brightness up</value></data>
+  <data name="LaylaLightingBrightnessDown" xml:space="preserve"><value>Lighting brightness down</value></data>
+  <data name="OledActiveHomeItem" xml:space="preserve"><value>Active home-screen item</value></data>
+  <data name="OledAdvancedSection" xml:space="preserve"><value>Advanced display settings</value></data>
+  <data name="OledAnimationSlots" xml:space="preserve"><value>Animation slots</value></data>
+  <data name="OledApply" xml:space="preserve"><value>Apply</value></data>
+  <data name="OledAudioDisplayLayout" xml:space="preserve"><value>Audio and media layout</value></data>
+  <data name="OledAudioPosition" xml:space="preserve"><value>Audio position</value></data>
+  <data name="OledBannerImage" xml:space="preserve"><value>Banner image</value></data>
+  <data name="OledBannerImageFormat" xml:space="preserve"><value>Image {0}</value></data>
+  <data name="OledBannerImageState" xml:space="preserve"><value>Banner image</value></data>
+  <data name="OledBannerLayout" xml:space="preserve"><value>Scrolling banner layout</value></data>
+  <data name="OledBannerPosition" xml:space="preserve"><value>Banner position</value></data>
+  <data name="OledBannerScrollDirection" xml:space="preserve"><value>Scroll direction</value></data>
+  <data name="OledDialActiveMode" xml:space="preserve"><value>Command-dial active mode</value></data>
+  <data name="OledDialModeAudioEq" xml:space="preserve"><value>Audio EQ</value></data>
+  <data name="OledDialModeChromaBrightness" xml:space="preserve"><value>Lighting brightness</value></data>
+  <data name="OledDialModeGameChat" xml:space="preserve"><value>Game / chat balance</value></data>
+  <data name="OledDialModeHapticLevel" xml:space="preserve"><value>Haptic intensity</value></data>
+  <data name="OledDialModeHapticProfile" xml:space="preserve"><value>Haptic profile</value></data>
+  <data name="OledDialModeInputSource" xml:space="preserve"><value>Input source</value></data>
+  <data name="OledDialModeMicSidetone" xml:space="preserve"><value>Mic monitoring</value></data>
+  <data name="OledDialModeOledBrightness" xml:space="preserve"><value>Display brightness</value></data>
+  <data name="OledDialModeState" xml:space="preserve"><value>Command-dial enabled modes</value></data>
+  <data name="OledDialModeVolume" xml:space="preserve"><value>Volume</value></data>
+  <data name="OledDimAfter" xml:space="preserve"><value>Dim after</value></data>
+  <data name="OledHomeLayoutSection" xml:space="preserve"><value>Custom home-screen layout</value></data>
+  <data name="OledHomeLayoutType" xml:space="preserve"><value>Home-screen content</value></data>
+  <data name="OledHomeTypeAnimation" xml:space="preserve"><value>Animation</value></data>
+  <data name="OledHomeTypeAudioDisplay" xml:space="preserve"><value>Audio display</value></data>
+  <data name="OledHomeTypeBanner" xml:space="preserve"><value>Scrolling banner</value></data>
+  <data name="OledHomeTypeDeviceInfo" xml:space="preserve"><value>Device info</value></data>
+  <data name="OledHomeTypeEmote" xml:space="preserve"><value>Emote</value></data>
+  <data name="OledHomeTypeImage" xml:space="preserve"><value>Image</value></data>
+  <data name="OledHomeTypeOff" xml:space="preserve"><value>Off</value></data>
+  <data name="OledHomeTypeSystemInfo" xml:space="preserve"><value>System information</value></data>
+  <data name="OledImageSlots" xml:space="preserve"><value>Image slots</value></data>
+  <data name="OledKeyboardDescription" xml:space="preserve"><value>Configure the keyboard display here. Timing choices use the ranges verified for this keyboard.</value></data>
+  <data name="OledLowBatteryReminder" xml:space="preserve"><value>Low-battery reminder</value></data>
+  <data name="OledLowBatteryThreshold" xml:space="preserve"><value>Low-battery threshold (%)</value></data>
+  <data name="OledMediaInformationState" xml:space="preserve"><value>Media information</value></data>
+  <data name="OledOptionOff" xml:space="preserve"><value>Off</value></data>
+  <data name="OledOptionOn" xml:space="preserve"><value>On</value></data>
+  <data name="OledPositionBottom" xml:space="preserve"><value>Bottom</value></data>
+  <data name="OledPositionTop" xml:space="preserve"><value>Top</value></data>
+  <data name="OledPublishSystemInfo" xml:space="preserve"><value>Publish system information</value></data>
+  <data name="OledReturnHome" xml:space="preserve"><value>Return to home screen</value></data>
+  <data name="OledScreensaver" xml:space="preserve"><value>Screensaver</value></data>
+  <data name="OledScreensaverItem" xml:space="preserve"><value>Screensaver item</value></data>
+  <data name="OledScrollBottomToTop" xml:space="preserve"><value>Bottom to top</value></data>
+  <data name="OledScrollLeftToRight" xml:space="preserve"><value>Left to right</value></data>
+  <data name="OledScrollRightToLeft" xml:space="preserve"><value>Right to left</value></data>
+  <data name="OledScrollTopToBottom" xml:space="preserve"><value>Top to bottom</value></data>
+  <data name="OledSlotFormat" xml:space="preserve"><value>Slot {0}</value></data>
+  <data name="OledSystemInfoInterval" xml:space="preserve"><value>Slide interval</value></data>
+  <data name="OledSystemInfoItemCpuTemperature" xml:space="preserve"><value>CPU temperature</value></data>
+  <data name="OledSystemInfoItemCpuUsage" xml:space="preserve"><value>CPU usage</value></data>
+  <data name="OledSystemInfoItemDate" xml:space="preserve"><value>Date</value></data>
+  <data name="OledSystemInfoItemGpuTemperature" xml:space="preserve"><value>GPU temperature</value></data>
+  <data name="OledSystemInfoItemGpuUsage" xml:space="preserve"><value>GPU usage</value></data>
+  <data name="OledSystemInfoItemKeyboardBattery" xml:space="preserve"><value>Keyboard battery</value></data>
+  <data name="OledSystemInfoItemLaptopBattery" xml:space="preserve"><value>Laptop battery</value></data>
+  <data name="OledSystemInfoItemMemoryUsage" xml:space="preserve"><value>Memory usage</value></data>
+  <data name="OledSystemInfoItemNone" xml:space="preserve"><value>None</value></data>
+  <data name="OledSystemInfoItemTime" xml:space="preserve"><value>Time</value></data>
+  <data name="OledSystemInfoLayout" xml:space="preserve"><value>System-information slides</value></data>
+  <data name="OledSystemInfoNotifications" xml:space="preserve"><value>Notification flags</value></data>
+  <data name="OledSystemInfoSlotLabel" xml:space="preserve"><value>Item {0}</value></data>
+  <data name="OledTemperatureCelsius" xml:space="preserve"><value>Celsius (°C)</value></data>
+  <data name="OledTemperatureFahrenheit" xml:space="preserve"><value>Fahrenheit (°F)</value></data>
+  <data name="OledTemperatureFormat" xml:space="preserve"><value>Temperature format</value></data>
+  <data name="OledTimeFormat" xml:space="preserve"><value>Time format</value></data>
+  <data name="OledTimeFormat12Hour" xml:space="preserve"><value>12-hour</value></data>
+  <data name="OledTimeFormat24Hour" xml:space="preserve"><value>24-hour</value></data>
+  <data name="OledTimeToDimOff" xml:space="preserve"><value>Never</value></data>
+  <data name="OledTimeToHomeOff" xml:space="preserve"><value>Never</value></data>
+  <data name="OledTitle" xml:space="preserve"><value>OLED display</value></data>
+  <data name="OledVisualizerState" xml:space="preserve"><value>Visualizer</value></data>
+  <data name="OledVisualizerType" xml:space="preserve"><value>Visualizer type</value></data>
+  <data name="OledEnabledToggle/OnContent" xml:space="preserve"><value>On</value></data>
+  <data name="OledEnabledToggle/OffContent" xml:space="preserve"><value>Off</value></data>
+  <data name="RaptorTitle.Text" xml:space="preserve"><value>Raptor 27 display tuning</value></data>
+  <data name="RaptorDescription.Text" xml:space="preserve"><value>Adjust the monitor panel through Razer's optional ScarlettNative component. Chroma lighting stays available even when this component is not installed.</value></data>
+  <data name="RaptorDisplayMode.Text" xml:space="preserve"><value>Display mode</value></data>
+  <data name="RaptorContrast.Text" xml:space="preserve"><value>Contrast</value></data>
+  <data name="RaptorOverdrive.Text" xml:space="preserve"><value>Overdrive</value></data>
+  <data name="RaptorGamma.Text" xml:space="preserve"><value>Gamma</value></data>
+  <data name="RaptorGamut.Text" xml:space="preserve"><value>Color gamut</value></data>
+  <data name="RaptorColorPreset.Text" xml:space="preserve"><value>Color preset</value></data>
+  <data name="RaptorRed.Text" xml:space="preserve"><value>Red</value></data>
+  <data name="RaptorGreen.Text" xml:space="preserve"><value>Green</value></data>
+  <data name="RaptorBlue.Text" xml:space="preserve"><value>Blue</value></data>
+  <data name="RaptorThxCinema.Text" xml:space="preserve"><value>THX Cinema</value></data>
+  <data name="RaptorGamma14" xml:space="preserve"><value>Gamma 1.4</value></data>
+  <data name="RaptorGamma18" xml:space="preserve"><value>Gamma 1.8</value></data>
+  <data name="RaptorGamma22" xml:space="preserve"><value>Gamma 2.2</value></data>
+  <data name="RaptorDisplayDefault" xml:space="preserve"><value>Default</value></data>
+  <data name="RaptorDisplayFps" xml:space="preserve"><value>FPS</value></data>
+  <data name="RaptorDisplayRacing" xml:space="preserve"><value>Racing</value></data>
+  <data name="RaptorDisplayMmo" xml:space="preserve"><value>MMO</value></data>
+  <data name="RaptorDisplayStreaming" xml:space="preserve"><value>Streaming</value></data>
+  <data name="RaptorDisplayCustom" xml:space="preserve"><value>Custom</value></data>
+  <data name="RaptorOverdriveNative" xml:space="preserve"><value>Native</value></data>
+  <data name="RaptorOverdriveWeak" xml:space="preserve"><value>Weak</value></data>
+  <data name="RaptorOverdriveStrong" xml:space="preserve"><value>Strong</value></data>
+  <data name="RaptorColorNormal" xml:space="preserve"><value>Normal</value></data>
+  <data name="RaptorColorLowBlueLight" xml:space="preserve"><value>Low blue light</value></data>
+  <data name="RaptorColorWarm" xml:space="preserve"><value>Warm</value></data>
+  <data name="RaptorColorCool" xml:space="preserve"><value>Cool</value></data>
+  <data name="RaptorColorSrgb" xml:space="preserve"><value>sRGB</value></data>
+  <data name="RaptorColorCustom" xml:space="preserve"><value>Custom</value></data>
+  <data name="RaptorGamutNative" xml:space="preserve"><value>Native</value></data>
+  <data name="RaptorGamutDciP3" xml:space="preserve"><value>DCI-P3</value></data>
+  <data name="RaptorGamutRec709" xml:space="preserve"><value>Rec. 709</value></data>
+  <data name="BlackSharkMicEqTitle.Text" xml:space="preserve"><value>Microphone EQ</value></data>
+  <data name="BlackSharkMicEqPreset.Header" xml:space="preserve"><value>Microphone preset</value></data>
+  <data name="BlackSharkHyperSpeedTitle.Text" xml:space="preserve"><value>HyperSpeed mode</value></data>
+  <data name="BlackSharkHyperSpeedMode.Header" xml:space="preserve"><value>Connection priority</value></data>
+  <data name="RazerHeadsetTouchControlsTitle.Text" xml:space="preserve"><value>Touch controls</value></data>
+  <data name="RazerHeadsetTapSpeedLabel.Text" xml:space="preserve"><value>Tap speed</value></data>
+  <data name="RazerHeadsetAudioOutputTitle.Text" xml:space="preserve"><value>Audio output</value></data>
+  <data name="RazerHeadsetAudioOutputLabel.Text" xml:space="preserve"><value>Output source</value></data>
+  <data name="RazerHeadsetMicMonitoringVolumeLabel.Text" xml:space="preserve"><value>Sidetone volume</value></data>
+  <data name="BlackSharkMicPresetDefault" xml:space="preserve"><value>Default</value></data>
+  <data name="BlackSharkMicPresetFlat" xml:space="preserve"><value>Flat</value></data>
+  <data name="BlackSharkMicPresetBroadcast" xml:space="preserve"><value>Broadcast</value></data>
+  <data name="BlackSharkMicPresetEsports" xml:space="preserve"><value>Esports</value></data>
+  <data name="BlackSharkMicPresetCustom" xml:space="preserve"><value>Custom</value></data>
+  <data name="BlackSharkHyperSpeedRange" xml:space="preserve"><value>Range priority</value></data>
+  <data name="BlackSharkHyperSpeedUltraLowLatency" xml:space="preserve"><value>Ultra-low latency</value></data>
+  <data name="RazerHeadsetTapSpeedFast" xml:space="preserve"><value>Fast</value></data>
+  <data name="RazerHeadsetTapSpeedNormal" xml:space="preserve"><value>Normal</value></data>
+  <data name="RazerHeadsetTapSpeedSlow" xml:space="preserve"><value>Slow</value></data>
+  <data name="RazerHeadsetTapSpeedSlowest" xml:space="preserve"><value>Slowest</value></data>
+  <data name="ProfileSummary_Item_HyperSpeed" xml:space="preserve"><value>HyperSpeed mode</value></data>
+  <data name="ProfileSummary_Item_TapSpeed" xml:space="preserve"><value>Tap speed</value></data>
+  <data name="ProfileSummary_Item_AudioOutputSource" xml:space="preserve"><value>Audio output source</value></data>
+  <data name="OledContentSection" xml:space="preserve"><value>Image and animation content</value></data>
+  <data name="OledImageFormatHint" xml:space="preserve"><value>Images are scaled to 232 x 64 grayscale. GIF animation supports up to 150 frames.</value></data>
+  <data name="OledChooseImageFile" xml:space="preserve"><value>Choose file</value></data>
+  <data name="OledUploadImage" xml:space="preserve"><value>Upload to device</value></data>
+  <data name="OledImageUploadSlot" xml:space="preserve"><value>Image slot</value></data>
+  <data name="OledAnimationUploadSlot" xml:space="preserve"><value>Animation slot</value></data>
+  <data name="OledFrameInterval" xml:space="preserve"><value>Frame interval (ms)</value></data>
+  <data name="OledContentKindImage" xml:space="preserve"><value>Image</value></data>
+  <data name="OledContentKindAnimation" xml:space="preserve"><value>Animation</value></data>
+  <data name="OledUploadInProgress" xml:space="preserve"><value>Uploading…</value></data>
+  <data name="OledUploadComplete" xml:space="preserve"><value>Upload complete</value></data>
+  <data name="OledUploadFailed" xml:space="preserve"><value>Upload failed</value></data>
+  <data name="OledFlashUnavailable" xml:space="preserve"><value>This device does not support image upload.</value></data>
+  <data name="OledLiveSystemInfoSection" xml:space="preserve"><value>Live system information</value></data>
+  <data name="OledLiveSystemInfoToggle" xml:space="preserve"><value>Show live system information on the OLED</value></data>
+  <data name="OledLiveSystemInfoUnavailable" xml:space="preserve"><value>Live system information is unavailable on this device.</value></data>
+  <data name="OledLiveSystemInfoEnableLayout" xml:space="preserve"><value>Set the home screen to System information and apply it before enabling live system information.</value></data>
+  <data name="OledLiveAudioToggle" xml:space="preserve"><value>Show audio visualization on the OLED</value></data>
+  <data name="OledLiveAudioLocalSource" xml:space="preserve"><value>The audio visualization uses this computer’s audio output.</value></data>
+  <data name="OledLiveAudioUnavailable" xml:space="preserve"><value>Audio visualization is unavailable on this device.</value></data>
+  <data name="OledLiveAudioEnableLayout" xml:space="preserve"><value>Set the home screen to Audio and media, turn on the visualizer and apply it before enabling audio visualization.</value></data>
+  <data name="OledAudioMeterUnsupported" xml:space="preserve"><value>Audio visualization is not supported on this device.</value></data>
+  <data name="OledLiveRunning" xml:space="preserve"><value>Running</value></data>
+  <data name="OledLiveStopped" xml:space="preserve"><value>Stopped</value></data>
+  <data name="OledLiveFailed" xml:space="preserve"><value>Failed</value></data>
+  <data name="OledLiveRetry" xml:space="preserve"><value>Retrying in {0} s</value></data>
+  <data name="RazerHidKnobCustomModeDefaultName" xml:space="preserve"><value>Custom {0}</value></data>
+  <data name="RazerHidKnobCustomModeLimit" xml:space="preserve"><value>At most {0} custom modes are supported.</value></data>
+  <data name="RazerHidKnobCustomModeMissing" xml:space="preserve"><value>That custom mode no longer exists.</value></data>
+  <data name="RazerHidKnobCustomModeDisabled" xml:space="preserve"><value>That mode is disabled. Enable it first.</value></data>
+  <data name="RazerHidKnobCustomInvalidName" xml:space="preserve"><value>The mode name cannot be empty.</value></data>
+  <data name="RazerHidKnobCustomInvalidAction" xml:space="preserve"><value>The left and right actions are incomplete.</value></data>
+  <data name="RazerHidKnobCustomInvalidSettings" xml:space="preserve"><value>The custom dial settings are invalid. Defaults were restored.</value></data>
+  <data name="RazerHidKnobCustomSaved" xml:space="preserve"><value>Custom dial modes saved.</value></data>
+  <data name="RazerHidKnobCustomSaveFailed" xml:space="preserve"><value>The custom dial modes could not be saved.</value></data>
+  <data name="RazerHidKnobCustomActionMedia" xml:space="preserve"><value>Media key</value></data>
+  <data name="RazerHidKnobMouseLeft" xml:space="preserve"><value>Mouse left</value></data>
+  <data name="RazerHidKnobMouseRight" xml:space="preserve"><value>Mouse right</value></data>
+  <data name="RazerHidKnobMouseMiddle" xml:space="preserve"><value>Mouse middle</value></data>
+  <data name="RazerHidKnobMouseBack" xml:space="preserve"><value>Mouse back</value></data>
+  <data name="RazerHidKnobMouseForward" xml:space="preserve"><value>Mouse forward</value></data>
+  <data name="RazerHidKnobMediaMute" xml:space="preserve"><value>Mute</value></data>
+  <data name="RazerHidKnobMediaVolumeDown" xml:space="preserve"><value>Volume down</value></data>
+  <data name="RazerHidKnobMediaVolumeUp" xml:space="preserve"><value>Volume up</value></data>
+  <data name="RazerHidKnobMediaPlayPause" xml:space="preserve"><value>Play/Pause</value></data>
+  <data name="RazerHidKnobMediaNext" xml:space="preserve"><value>Next track</value></data>
+  <data name="RazerHidKnobMediaPrevious" xml:space="preserve"><value>Previous track</value></data>
+  <data name="RazerMappingGamepadCurveInvalid" xml:space="preserve"><value>The response curve for a virtual gamepad axis is invalid. Fix the curve before applying.</value></data>
+  <data name="RazerMappingCurveLinear" xml:space="preserve"><value>Linear</value></data>
+  <data name="RazerMappingCurveOfficial" xml:space="preserve"><value>Official</value></data>
+  <data name="RazerMappingCurveCustom" xml:space="preserve"><value>Custom</value></data>
+  <data name="RazerMappingGamepadRightTrigger" xml:space="preserve"><value>Right trigger</value></data>
+  <data name="RazerMappingGamepadLeftTrigger" xml:space="preserve"><value>Left trigger</value></data>
+  <data name="RazerMappingGamepadLeftStickXPositive" xml:space="preserve"><value>Left stick X+</value></data>
+  <data name="RazerMappingGamepadLeftStickXNegative" xml:space="preserve"><value>Left stick X-</value></data>
+  <data name="RazerMappingGamepadLeftStickYPositive" xml:space="preserve"><value>Left stick Y+</value></data>
+  <data name="RazerMappingGamepadLeftStickYNegative" xml:space="preserve"><value>Left stick Y-</value></data>
+  <data name="RazerMappingGamepadRightStickXPositive" xml:space="preserve"><value>Right stick X+</value></data>
+  <data name="RazerMappingGamepadRightStickXNegative" xml:space="preserve"><value>Right stick X-</value></data>
+  <data name="RazerMappingGamepadRightStickYPositive" xml:space="preserve"><value>Right stick Y+</value></data>
+  <data name="RazerMappingGamepadRightStickYNegative" xml:space="preserve"><value>Right stick Y-</value></data>
+  <data name="RazerMappingGamepadA" xml:space="preserve"><value>A</value></data>
+  <data name="RazerMappingGamepadB" xml:space="preserve"><value>B</value></data>
+  <data name="RazerMappingGamepadX" xml:space="preserve"><value>X</value></data>
+  <data name="RazerMappingGamepadY" xml:space="preserve"><value>Y</value></data>
+  <data name="RazerMappingGamepadLeftBumper" xml:space="preserve"><value>Left bumper</value></data>
+  <data name="RazerMappingGamepadRightBumper" xml:space="preserve"><value>Right bumper</value></data>
+  <data name="RazerMappingGamepadView" xml:space="preserve"><value>View</value></data>
+  <data name="RazerMappingGamepadMenu" xml:space="preserve"><value>Menu</value></data>
+  <data name="RazerMappingGamepadLeftStick" xml:space="preserve"><value>Left stick click</value></data>
+  <data name="RazerMappingGamepadRightStick" xml:space="preserve"><value>Right stick click</value></data>
+  <data name="RazerMappingGamepadDpadUp" xml:space="preserve"><value>D-pad up</value></data>
+  <data name="RazerMappingGamepadDpadDown" xml:space="preserve"><value>D-pad down</value></data>
+  <data name="RazerMappingGamepadDpadLeft" xml:space="preserve"><value>D-pad left</value></data>
+  <data name="RazerMappingGamepadDpadRight" xml:space="preserve"><value>D-pad right</value></data>
+  <data name="RazerMappingGamepadGuide" xml:space="preserve"><value>Guide</value></data>
+  <data name="RazerMappingGamepadAxisTitle/Text" xml:space="preserve"><value>Virtual gamepad axis</value></data>
+  <data name="RazerMappingGamepadAxisHint/Text" xml:space="preserve"><value>An analog key drives the selected axis by how far it is pressed. The curve and dead zone shape the response.</value></data>
+  <data name="RazerMappingGamepadRequiresViGEm/Text" xml:space="preserve"><value>Virtual gamepad output needs the separately installed ViGEmBus driver. OpenSynapse does not install it; without the driver the keys keep their normal keyboard and mouse mappings.</value></data>
+  <data name="RazerMappingGamepadCurveMode/Header" xml:space="preserve"><value>Response curve</value></data>
+  <data name="RazerMappingGamepadDeadZone/Header" xml:space="preserve"><value>Dead zone (%)</value></data>
+  <data name="RazerMappingGamepadCurvePoints/Text" xml:space="preserve"><value>Curve points: input % on the left, output % on the right. The first point stays at 0% and the last at 100%.</value></data>
+  <data name="RazerMappingGamepadCurveInput/Text" xml:space="preserve"><value>Input</value></data>
+  <data name="RazerMappingGamepadAddPoint/Content" xml:space="preserve"><value>Add point</value></data>
+  <data name="RazerMappingGamepadRemovePoint/Content" xml:space="preserve"><value>Remove point</value></data>
+  <data name="InGamePollingTitle/Text" xml:space="preserve"><value>In-game polling rate</value></data>
+  <data name="InGamePollingDescription/Text" xml:space="preserve"><value>Overrides the mouse polling rate while a confirmed game is running, windowed or fullscreen. Wired and wireless receivers use separate rates; the original rate returns when the game exits.</value></data>
+  <data name="InGamePollingToggle/Header" xml:space="preserve"><value>Enable</value></data>
+  <data name="InGamePollingWiredLabel/Text" xml:space="preserve"><value>Wired rate</value></data>
+  <data name="InGamePollingWirelessLabel/Text" xml:space="preserve"><value>Wireless rate</value></data>
+  <data name="RazerMappingGamepadOutputUnavailable" xml:space="preserve"><value>Virtual gamepad output is unavailable on this computer, so these bindings have no effect. Install the ViGEmBus driver and reopen this page.</value></data>
+  <data name="RazerMappingGamepadOutputUnavailableDetail" xml:space="preserve"><value>Virtual gamepad output is unavailable on this computer, so these bindings have no effect. Install the ViGEmBus driver and reopen this page. Details: {0}</value></data>
+  <data name="AnalogDynamicSelectKey" xml:space="preserve"><value>Select a key</value></data>
+  <data name="AnalogDynamicEditingKey" xml:space="preserve"><value>Editing: {0}</value></data>
+  <data name="AnalogDynamicInvalidSaved" xml:space="preserve"><value>Saved dynamic keystroke settings are invalid.</value></data>
+  <data name="AnalogDynamicReloaded" xml:space="preserve"><value>Reloaded saved dynamic keystroke.</value></data>
+  <data name="AnalogDynamicOptionNone" xml:space="preserve"><value>None</value></data>
+  <data name="AnalogDynamicModifierCtrl" xml:space="preserve"><value>Ctrl</value></data>
+  <data name="AnalogDynamicModifierShift" xml:space="preserve"><value>Shift</value></data>
+  <data name="AnalogDynamicModifierAlt" xml:space="preserve"><value>Alt</value></data>
+  <data name="AnalogDynamicModifierWin" xml:space="preserve"><value>Win</value></data>
+  <data name="AnalogDynamicModifierCtrlShift" xml:space="preserve"><value>Ctrl+Shift</value></data>
+  <data name="AnalogDynamicModifierCtrlAlt" xml:space="preserve"><value>Ctrl+Alt</value></data>
+  <data name="AnalogDynamicModifierShiftAlt" xml:space="preserve"><value>Shift+Alt</value></data>
+  <data name="AnalogDynamicModifierCtrlShiftAlt" xml:space="preserve"><value>Ctrl+Shift+Alt</value></data>
+  <data name="AnalogDynamicTriggerNone" xml:space="preserve"><value>None</value></data>
+  <data name="AnalogDynamicTriggerOnce" xml:space="preserve"><value>Once</value></data>
+  <data name="AnalogDynamicTriggerContinuous" xml:space="preserve"><value>Continuous</value></data>
+  <data name="AnalogDynamicInterruptAny" xml:space="preserve"><value>Any key</value></data>
+  <data name="AnalogDynamicInterruptDedicated" xml:space="preserve"><value>Selected keys</value></data>
+  <data name="AnalogDynamicSlotTitle" xml:space="preserve"><value>Key {0}</value></data>
+  <data name="AnalogDynamicKeystrokeTitle.Text" xml:space="preserve"><value>Dynamic Keystroke</value></data>
+  <data name="AnalogDynamicKeystrokeDescription.Text" xml:space="preserve"><value>Four-stage actions: down top, down bottom, release bottom, release top. Once sends a short pulse; Continuous holds until the stage range ends.</value></data>
+  <data name="AnalogDynamicDownTopMm.Header" xml:space="preserve"><value>Down top (mm)</value></data>
+  <data name="AnalogDynamicDownBottomMm.Header" xml:space="preserve"><value>Down bottom (mm)</value></data>
+  <data name="AnalogDynamicUpBottomMm.Header" xml:space="preserve"><value>Up bottom (mm)</value></data>
+  <data name="AnalogDynamicUpTopMm.Header" xml:space="preserve"><value>Up top (mm)</value></data>
+  <data name="AnalogDynamicStageDownTop.Text" xml:space="preserve"><value>Down top</value></data>
+  <data name="AnalogDynamicStageDownBottom.Text" xml:space="preserve"><value>Down bottom</value></data>
+  <data name="AnalogDynamicStageUpBottom.Text" xml:space="preserve"><value>Up bottom</value></data>
+  <data name="AnalogDynamicStageUpTop.Text" xml:space="preserve"><value>Up top</value></data>
+  <data name="AnalogDynamicInterruptTitle.Text" xml:space="preserve"><value>Interruptible dynamic keystroke</value></data>
+  <data name="AnalogDynamicInterruptDescription.Text" xml:space="preserve"><value>An interrupting key releases active dynamic-keystroke outputs until the source key is lifted.</value></data>
+  <data name="AnalogDynamicApply.Content" xml:space="preserve"><value>Apply</value></data>
+  <data name="RazerHidKnobCustomDeleteTitle" xml:space="preserve"><value>Delete custom mode</value></data>
+  <data name="RazerHidKnobCustomDeleteBody" xml:space="preserve"><value>Delete “{0}” and its left/right actions. This cannot be undone.</value></data>
+  <data name="RazerHidKnobCustomResetTitle" xml:space="preserve"><value>Reset custom modes</value></data>
+  <data name="RazerHidKnobCustomResetBody" xml:space="preserve"><value>This clears all custom modes and returns to the built-in modes. This cannot be undone.</value></data>
+  <data name="RazerIotPanelTitle" xml:space="preserve"><value>Razer IoT &amp; ASRock Chroma</value></data>
+  <data name="RazerIotScan" xml:space="preserve"><value>Scan</value></data>
+  <data name="RazerIotScanning" xml:space="preserve"><value>Scanning…</value></data>
+  <data name="RazerIotDevicesTitle" xml:space="preserve"><value>Razer IoT devices</value></data>
+  <data name="RazerIotConnectedDevicesTitle" xml:space="preserve"><value>Connected Razer IoT lighting</value></data>
+  <data name="RazerIotAsRockTitle" xml:space="preserve"><value>ASRock Chroma (030A)</value></data>
+  <data name="RazerIotNotConnected" xml:space="preserve"><value>Not connected</value></data>
+  <data name="RazerIotConnected" xml:space="preserve"><value>Connected</value></data>
+  <data name="RazerIotConnect" xml:space="preserve"><value>Connect</value></data>
+  <data name="RazerIotDisconnect" xml:space="preserve"><value>Disconnect</value></data>
+  <data name="RazerIotApply" xml:space="preserve"><value>Apply lighting</value></data>
+  <data name="RazerIotFirmware" xml:space="preserve"><value>Firmware</value></data>
+  <data name="RazerIotSerial" xml:space="preserve"><value>Serial number</value></data>
+  <data name="RazerIotRegion" xml:space="preserve"><value>Region</value></data>
+  <data name="RazerIotUpdateRate" xml:space="preserve"><value>Update rate</value></data>
+  <data name="RazerIotBrightness" xml:space="preserve"><value>Brightness</value></data>
+  <data name="RazerIotEffect" xml:space="preserve"><value>Effect</value></data>
+  <data name="RazerIotColor" xml:space="preserve"><value>Color</value></data>
+  <data name="RazerIotEffectStarlight" xml:space="preserve"><value>Starlight</value></data>
+  <data name="RazerIotEffectCustomFrame" xml:space="preserve"><value>Custom frame</value></data>
+  <data name="RazerIotEffectUnknown" xml:space="preserve"><value>Effect 0x{0:X2}</value></data>
+  <data name="RazerIotStatusConnecting" xml:space="preserve"><value>Connecting…</value></data>
+  <data name="RazerIotStatusProbeFailed" xml:space="preserve"><value>Connection failed</value></data>
+  <data name="RazerIotAsRockReadyForEdit" xml:space="preserve"><value>Ready</value></data>
+  <data name="RazerIotAsRockSpeed" xml:space="preserve"><value>Speed</value></data>
+  <data name="RazerIotAsRockRollbackNotice" xml:space="preserve"><value>ASRock Chroma has no hardware readback. Restore uses the saved profile or the last confirmed session state, not an arbitrary previous hardware state.</value></data>
+  <data name="RazerIotAsRockNoSaved" xml:space="preserve"><value>No hardware readback</value></data>
+  <data name="RazerIotProfileSaveFailed" xml:space="preserve"><value>Applied to the device, but the profile could not be saved; the profile entry and hardware state were restored: {0}</value></data>
+  <data name="RazerIotIotStatusScanning" xml:space="preserve"><value>Scanning the local network for supported Razer IoT devices…</value></data>
+  <data name="RazerIotIotScanFailed" xml:space="preserve"><value>Razer IoT discovery failed: {0}</value></data>
+  <data name="RazerIotIotStatusNotChecked" xml:space="preserve"><value>Razer IoT has not been checked yet. Select Scan.</value></data>
+  <data name="RazerIotIotNativeMissing" xml:space="preserve"><value>Razer IoT native library (IoTNative.dll) is not installed. Install the required Razer components and retry.</value></data>
+  <data name="RazerIotIotNativeLoadFailed" xml:space="preserve"><value>Razer IoT native library could not be loaded.</value></data>
+  <data name="RazerIotIotCallbackFailed" xml:space="preserve"><value>Razer IoT event callback registration failed.</value></data>
+  <data name="RazerIotIotInitFailed" xml:space="preserve"><value>Razer IoT transport initialization failed.</value></data>
+  <data name="RazerIotIotStatusEmpty" xml:space="preserve"><value>No supported Razer IoT devices were found on the local network.</value></data>
+  <data name="RazerIotIotStatusReady" xml:space="preserve"><value>Razer IoT transport is available.</value></data>
+  <data name="RazerIotAsRockNotChecked" xml:space="preserve"><value>ASRock Chroma has not been checked yet. Select Scan.</value></data>
+  <data name="RazerIotAsRockReady" xml:space="preserve"><value>ASRock Chroma is ready on {0}.</value></data>
+  <data name="RazerIotAsRockNativeMissing" xml:space="preserve"><value>RzASRock.dll was not found. Install the required Razer components; OpenSynapse does not install it.</value></data>
+  <data name="RazerIotAsRockNativeLoadFailed" xml:space="preserve"><value>RzASRock.dll could not be loaded.</value></data>
+  <data name="RazerIotAsRockServiceUnavailable" xml:space="preserve"><value>Razer's background service (RzDLLService) is not running. Start it and retry; OpenSynapse does not launch it.</value></data>
+  <data name="RazerIotAsRockUnsupportedBoard" xml:space="preserve"><value>This mainboard is not a supported ASRock Taichi Razer Edition ({0}).</value></data>
+  <data name="RazerIotAsRockBoardQueryFailed" xml:space="preserve"><value>Could not identify the mainboard: {0}</value></data>
+  <data name="RazerIotAsRockEditionFailed" xml:space="preserve"><value>The installed Razer Edition driver does not match this mainboard.</value></data>
+  <data name="RazerIotAsRockInitFailed" xml:space="preserve"><value>ASRock Chroma initialization failed ({0}).</value></data>
+  <data name="RazerASRockEffectOff" xml:space="preserve"><value>Off</value></data>
+  <data name="RazerASRockEffectStatic" xml:space="preserve"><value>Static</value></data>
+  <data name="RazerASRockEffectBreathing" xml:space="preserve"><value>Breathing</value></data>
+  <data name="RazerASRockEffectStrobe" xml:space="preserve"><value>Strobe</value></data>
+  <data name="RazerASRockEffectCycling" xml:space="preserve"><value>Cycling</value></data>
+  <data name="RazerASRockEffectRandom" xml:space="preserve"><value>Random</value></data>
+  <data name="RazerASRockEffectMusic" xml:space="preserve"><value>Music</value></data>
+  <data name="RazerASRockEffectWave" xml:space="preserve"><value>Wave</value></data>
+  <data name="RazerASRockEffectSpring" xml:space="preserve"><value>Spring</value></data>
+  <data name="RazerASRockEffectStack" xml:space="preserve"><value>Stack</value></data>
+  <data name="RazerASRockEffectCram" xml:space="preserve"><value>Cram</value></data>
+  <data name="RazerASRockEffectScan" xml:space="preserve"><value>Scan</value></data>
+  <data name="RazerASRockEffectNeon" xml:space="preserve"><value>Neon</value></data>
+  <data name="RazerASRockEffectWater" xml:space="preserve"><value>Water</value></data>
+  <data name="RazerASRockEffectRainbow" xml:space="preserve"><value>Rainbow</value></data>
+  <data name="RazerIotLedCount" xml:space="preserve"><value>{0} LEDs</value></data>
+  <data name="RazerIotAsRockChannel12V1" xml:space="preserve"><value>12V RGB 1</value></data>
+  <data name="RazerIotAsRockChannel12V2" xml:space="preserve"><value>12V RGB 2</value></data>
+  <data name="RazerIotAsRockChannel5V1" xml:space="preserve"><value>5V ARGB 1</value></data>
+  <data name="RazerIotAsRockChannel5V2" xml:space="preserve"><value>5V ARGB 2</value></data>
+  <data name="RazerIotAsRockChannelPch" xml:space="preserve"><value>PCH</value></data>
+  <data name="RazerIotAsRockChannelIoCover" xml:space="preserve"><value>I/O Cover</value></data>
+  <data name="RazerIotAsRockChannelSide" xml:space="preserve"><value>Side</value></data>
 </root>

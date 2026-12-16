@@ -27,6 +27,7 @@ public sealed class StudioChromaStandardOutputRouter : IAsyncDisposable
     private StudioWorldRenderer? _world;
     private long _layersVersion;
     private HashSet<string>? _targetIds;
+    private int _invalidateOutputState;
     private int _stopped;
     private int _disposed;
 
@@ -64,6 +65,13 @@ public sealed class StudioChromaStandardOutputRouter : IAsyncDisposable
     /// <summary>Devices the next apply would write to.</summary>
     public IReadOnlyList<RazerChromaDeviceConnection> GetTargets() =>
         _connections().Where(target => IsSelected(target.DevicePath)).ToArray();
+
+    /// <summary>
+    /// Forgets the colour last written to every device. Sleep or a wireless idle
+    /// timeout clears the firmware's effect, and an unchanged colour would then be
+    /// skipped as "already applied" and leave the device dark.
+    /// </summary>
+    public void InvalidateOutputState() => Volatile.Write(ref _invalidateOutputState, 1);
 
     /// <summary>Null means All; empty selects nothing. IDs are DevicePaths.</summary>
     public async Task SetTargetsAsync(
@@ -118,6 +126,15 @@ public sealed class StudioChromaStandardOutputRouter : IAsyncDisposable
         try
         {
             if (Volatile.Read(ref _stopped) != 0) return false;
+            if (Interlocked.Exchange(ref _invalidateOutputState, 0) != 0)
+            {
+                foreach (var output in _outputs.Values)
+                {
+                    output.Color = null;
+                    output.Attempted = false;
+                    output.LastAttemptTimestamp = 0;
+                }
+            }
             await RestoreOutputsAsync(false, cancellationToken).ConfigureAwait(false);
             var targets = GetTargets();
             if (targets.Count == 0) return false;

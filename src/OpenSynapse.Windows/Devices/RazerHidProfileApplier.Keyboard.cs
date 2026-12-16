@@ -1,4 +1,5 @@
 using System.Globalization;
+using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Windows.Protocols;
 
@@ -11,6 +12,7 @@ public sealed partial class RazerHidProfileApplier
     private async Task ApplyKeyboardAsync(
         KeyboardProfileSettings profile,
         LightingProfile lighting,
+        IReadOnlyDictionary<string, DeviceSettingValue>? extras,
         RazerHidDeviceConnection connection,
         List<ProfileSettingApplyResult> results,
         bool applyMappings,
@@ -49,6 +51,16 @@ public sealed partial class RazerHidProfileApplier
             await ApplySnapTapAsync(connection, snapTap, results, cancellationToken);
         }
 
+        // A slotted keyboard applies inside a mapping transaction that rolls the
+        // onboard slot back when a later mapping write fails. Host dynamic-keystroke
+        // playback has no undo entry in that transaction, so applying it here would
+        // leave a session that contradicts the rolled-back profile. The slotted
+        // caller replays it after the transaction commits.
+        if (transaction is null)
+        {
+            await ApplyDynamicKeystrokeAsync(connection, extras, results, cancellationToken);
+        }
+
         if (profile.DebounceMilliseconds is { } debounce)
         {
             await ApplyDebounceAsync(connection, (byte)debounce, results, cancellationToken);
@@ -81,7 +93,10 @@ public sealed partial class RazerHidProfileApplier
                 "keyboard.oled-language", ProfileSettingApplyStatus.Failed, "Unknown OLED language."));
         }
 
-        if (profile.KnobMode is { } knobMode)
+        var customDialOwnsKnob =
+            RazerCommandDialProfile.Supports(connection.Definition.ProductId) &&
+            RazerCommandDialProfile.HasStoredSettings(extras);
+        if (profile.KnobMode is { } knobMode && !customDialOwnsKnob)
         {
             await ApplyKnobAsync(connection, (byte)knobMode, results, cancellationToken);
         }
@@ -110,8 +125,11 @@ public sealed partial class RazerHidProfileApplier
         {
             try
             {
+                var keymaps = RazerKeypadKeymapProfiles.FromSettings(
+                    profile, extras, connection.Definition.ProductId);
                 await _service.ReplaceKeypadMappingsAsync(
-                    connection, profile.ButtonMappings ?? [], cancellationToken).ConfigureAwait(false);
+                    connection, profile.ButtonMappings ?? [], cancellationToken, keymaps)
+                    .ConfigureAwait(false);
                 results.Add(Applied("mapping"));
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
@@ -146,11 +164,19 @@ public sealed partial class RazerHidProfileApplier
                 writesMappings: context.Profile.Keyboard.ButtonMappings is { Count: > 0 });
             await using var transaction = new RazerKeyboardMappingTransaction(_service, connection, previous);
             await transaction.ApplyAsync((byte)profileId, ct => ApplyKeyboardAsync(context.Profile.Keyboard,
-                context.Profile.Lighting, connection, results, true, ct, transaction), token);
+                context.Profile.Lighting,
+                ProfileResolver.ResolveDeviceExtras(
+                    context.Document, context.Device, context.Document.ActiveProfileName),
+                connection, results, true, ct, transaction), token);
             token.ThrowIfCancellationRequested();
             if (results.Any(MappingFailed)) return false;
             transaction.Commit();
             if (previous != profileId) results.Add(Applied("mapping.onboard-profile"));
+            await ApplyDynamicKeystrokeAsync(
+                connection,
+                ProfileResolver.ResolveDeviceExtras(
+                    context.Document, context.Device, context.Document.ActiveProfileName),
+                results, token).ConfigureAwait(false);
             return true;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
@@ -230,6 +256,68 @@ public sealed partial class RazerHidProfileApplier
                 }
                 throw;
             }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            results.Add(Failed(key, exception));
+        }
+    }
+
+    private async Task ApplyDynamicKeystrokeAsync(
+        RazerHidDeviceConnection connection,
+        IReadOnlyDictionary<string, DeviceSettingValue>? extras,
+        List<ProfileSettingApplyResult> results,
+        CancellationToken cancellationToken)
+    {
+        const string key = "keyboard.dynamic-keystroke";
+        if (!_service.SupportsDynamicKeystroke(connection))
+        {
+            return;
+        }
+
+        var settings = new DeviceProfileSettings();
+        if (extras is not null)
+        {
+            settings.Extras = extras.ToDictionary(
+                pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase);
+        }
+        if (!RazerDynamicKeystrokeProfile.TryRead(
+            settings, connection.Definition.ProductId, out var configuration, out var error))
+        {
+            results.Add(new ProfileSettingApplyResult(
+                key, ProfileSettingApplyStatus.Failed,
+                error ?? "Dynamic keystroke profile settings are invalid."));
+            try
+            {
+                await _service.ApplyDynamicKeystrokeAsync(
+                    connection,
+                    new RazerDynamicKeystrokeConfiguration
+                    {
+                        ProductId = connection.Definition.ProductId,
+                        Enabled = false,
+                    },
+                    cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception cleanup)
+            {
+                results.Add(Failed("keyboard.dynamic-keystroke.cleanup", cleanup));
+            }
+            return;
+        }
+
+        try
+        {
+            await _service.ApplyDynamicKeystrokeAsync(
+                connection, configuration, cancellationToken).ConfigureAwait(false);
+            results.Add(Applied(key));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

@@ -85,6 +85,7 @@ public sealed partial class RazerHeadsetAudioViewModel
         if (IsJolie)
         {
             ApplyJolietCurve(JolietCurveForPreset(preset));
+            HoldJolietReadback();
         }
         else
         {
@@ -179,6 +180,7 @@ public sealed partial class RazerHeadsetAudioViewModel
         {
             _jolietCustomBands = EqBands.Select(band => band.Level).ToArray();
             _hasJolietCustomBands = true;
+            HoldJolietReadback();
         }
         if (saved)
         {
@@ -199,6 +201,11 @@ public sealed partial class RazerHeadsetAudioViewModel
             return;
         }
         if (IsJolie) return;
+        if (IsSimpleServiceAudio)
+        {
+            await WriteSimpleServiceMicrophoneAsync(cancellationToken);
+            return;
+        }
         var (previousMuted, previousVolume) = ConfirmedAudioValue(
             HeadsetAudioSetting.Microphone, (MicMuted, MicVolume));
         var writesVolume = IsFeature91 ||
@@ -421,6 +428,11 @@ public sealed partial class RazerHeadsetAudioViewModel
     [ProfileSetting("headset.advanced", DeviceCategory.Headset, powerScoped: true)]
     public async Task ApplyAdvancedAsync(CancellationToken cancellationToken = default)
     {
+        if (SupportsTouchControls)
+        {
+            await WriteProtocol40DndAndGestureAsync(cancellationToken);
+            return;
+        }
         if (IsNxp)
         {
             await SaveNxpAutoPauseAsync(cancellationToken);
@@ -580,6 +592,11 @@ public sealed partial class RazerHeadsetAudioViewModel
     [ProfileSetting("headset.gesture-control", DeviceCategory.Headset, powerScoped: true)]
     public async Task ApplyGestureControlAsync(CancellationToken cancellationToken = default)
     {
+        if (SupportsTouchControls)
+        {
+            await WriteProtocol40GestureAsync(cancellationToken);
+            return;
+        }
         if (!IsFeature91) return;
         var previous = GestureControl;
         if (!await RunWriteAsync((service, token) => service.SetAudioGestureControlAsync(GestureControl, token), cancellationToken)) return;

@@ -32,6 +32,7 @@ public sealed class StudioHeadsetOutputRouter : IAsyncDisposable
     private bool _prepared;
     private bool _clockStarted;
     private HashSet<string>? _targetIds;
+    private int _invalidateOutputState;
     private readonly ConcurrentDictionary<string, RazerHeadsetAudioConnection> _owned = new(StringComparer.OrdinalIgnoreCase);
     private RazerHeadsetAudioConnection? _boundConnection;
     private readonly Func<RazerHeadsetAudioConnection, CancellationToken, Task>? _prepareOverride;
@@ -114,6 +115,14 @@ public sealed class StudioHeadsetOutputRouter : IAsyncDisposable
     /// <summary>Attaches the shared world canvas; null keeps the per-device renderer.</summary>
     public void AttachWorld(StudioWorldRenderer world) =>
         _world = world ?? throw new ArgumentNullException(nameof(world));
+
+    /// <summary>
+    /// Forgets the last frame and drops the open lighting handle so the next apply
+    /// re-enters the custom-frame effect. Sleep can invalidate that handle and clear
+    /// the firmware's effect, and an unchanged frame would then be skipped as
+    /// "already applied" and leave the headset dark.
+    /// </summary>
+    public void InvalidateOutputState() => Volatile.Write(ref _invalidateOutputState, 1);
 
     /// <summary>Discovers Mako X and enters its custom-frame effect once per endpoint.</summary>
     public async Task<bool> RefreshAsync(CancellationToken cancellationToken = default)
@@ -241,6 +250,17 @@ public sealed class StudioHeadsetOutputRouter : IAsyncDisposable
         try
         {
             if (Volatile.Read(ref _stopped) != 0) return false;
+            if (Interlocked.Exchange(ref _invalidateOutputState, 0) != 0)
+            {
+                // Sleep clears the firmware's custom effect, so the refresh below
+                // must enter it again and the unchanged frame must be written once
+                // more. A keep-open handle that sleep invalidated fails on that
+                // write; the service drops it and the next tick rebuilds the
+                // endpoint. The frame source and its clock stay, so the effect does
+                // not restart.
+                _lastFrame = null;
+                _prepared = false;
+            }
             await RestoreOwnedAsync(false, true, cancellationToken).ConfigureAwait(false);
             // Editing focus can change the provider; retain the applied endpoint until refresh or reselection.
             if (_boundConnection is null || !IsSelected(_boundConnection.DevicePath) ||

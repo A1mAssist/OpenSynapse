@@ -10,7 +10,8 @@ public sealed record RazerKeyboardConnection(
     string Name,
     ushort FeatureReportByteLength,
     bool UsesLegacyChroma,
-    ushort ReportedProductId = 0)
+    ushort ReportedProductId = 0,
+    string? OledFlashDevicePath = null)
 {
     /// <summary>PID Windows enumerated; the dongle and BLE links use their own.</summary>
     public ushort DisplayProductId => ReportedProductId == 0 ? ProductId : ReportedProductId;
@@ -117,15 +118,21 @@ public sealed partial class RazerKeyboardService
     private readonly Action<string>? _diagnostic;
     private byte _transactionId = 0x1F;
     private byte _profileId;
+    private readonly ushort _requestedProductId;
     private readonly ushort _productId;
+    private readonly IRazerOledFlashTransport? _oledFlashTransport;
+    private readonly string? _oledFlashDevicePath;
 
     internal RazerKeyboardService(
         IRazerFeatureTransport transport,
         string devicePath,
         TimeSpan deviceWait,
         Action<string>? diagnostic = null,
-        ushort productId = 0)
+        ushort productId = 0,
+        IRazerOledFlashTransport? oledFlashTransport = null,
+        string? oledFlashDevicePath = null)
     {
+        _requestedProductId = productId;
         _productId = RazerProductAliases.Canonical(productId);
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
         _devicePath = string.IsNullOrWhiteSpace(devicePath)
@@ -133,6 +140,8 @@ public sealed partial class RazerKeyboardService
             : devicePath;
         _deviceWait = deviceWait;
         _diagnostic = diagnostic;
+        _oledFlashTransport = oledFlashTransport;
+        _oledFlashDevicePath = oledFlashDevicePath;
     }
 
     public static bool IsSupported(ushort productId) =>
@@ -171,7 +180,20 @@ public sealed partial class RazerKeyboardService
                 $"pid={item.ProductId:X4} model={RazerProductAliases.Canonical(item.ProductId):X4} " +
                 $"path={RazerFeatureTransport.DescribeDevicePath(item.DevicePath)} " +
                 $"usage=0x{item.UsagePage:X4}:0x{item.Usage:X4} access={item.Access}")));
-        return candidates.Select(CreateConnection).ToArray();
+        IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor> allInterfaces = [];
+        if (candidates.Any(item => item.ProductId is 0x02B3 or 0x02B4))
+        {
+            allInterfaces = await WindowsHidDiscovery.FindVendorInterfacesAsync(
+                0x1532, cancellationToken).ConfigureAwait(false);
+        }
+        var connections = new RazerKeyboardConnection[candidates.Length];
+        for (var index = 0; index < candidates.Length; index++)
+        {
+            connections[index] = CreateConnection(
+                candidates[index],
+                FindOledFlashPath(candidates[index], allInterfaces));
+        }
+        return connections;
     }
 
     /// <summary>
@@ -200,11 +222,18 @@ public sealed partial class RazerKeyboardService
             .ToArray();
 
     internal static IReadOnlyList<RazerKeyboardConnection> SelectConnections(
-        IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor> interfaces) =>
-        SelectCandidates(interfaces).Select(CreateConnection).ToArray();
+        IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor> interfaces)
+    {
+        var candidates = SelectCandidates(interfaces);
+        var result = new RazerKeyboardConnection[candidates.Length];
+        for (var index = 0; index < candidates.Length; index++)
+            result[index] = CreateConnection(candidates[index]);
+        return result;
+    }
 
     private static RazerKeyboardConnection CreateConnection(
-        WindowsHidDiscovery.HidInterfaceDescriptor descriptor)
+        WindowsHidDiscovery.HidInterfaceDescriptor descriptor,
+        string? oledFlashDevicePath = null)
     {
         var canonical = RazerProductAliases.Canonical(descriptor.ProductId);
         RazerPeripheralFirmwareMaintenance.RegisterEndpoint(descriptor.ProductId, descriptor.DevicePath,
@@ -216,7 +245,45 @@ public sealed partial class RazerKeyboardService
             Products[canonical],
             descriptor.FeatureReportByteLength,
             UsesLegacyChroma(canonical),
-            descriptor.ProductId);
+            descriptor.ProductId,
+            oledFlashDevicePath);
+    }
+
+    private static string? FindOledFlashPath(
+        WindowsHidDiscovery.HidInterfaceDescriptor featureInterface,
+        IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor> allInterfaces)
+    {
+        var expectedInterface = featureInterface.ProductId switch
+        {
+            0x02B3 => 5,
+            0x02B4 => 3,
+            _ => -1,
+        };
+        if (expectedInterface < 0) return null;
+        return allInterfaces
+            .Where(item => item.DevicePath != featureInterface.DevicePath)
+            .Where(item => item.ProductId == featureInterface.ProductId)
+            .Where(item => item.OutputReportByteLength >= 65 &&
+                item.InputReportByteLength >= 64)
+            .Where(item => TryGetHidInterfaceNumber(item.DevicePath, out var number) &&
+                number == expectedInterface)
+            .Where(item => string.IsNullOrWhiteSpace(featureInterface.PhysicalDeviceKey) ||
+                string.Equals(item.PhysicalDeviceKey, featureInterface.PhysicalDeviceKey,
+                    StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(item => item.Access == DeviceAccessState.Available)
+            .Select(item => item.DevicePath)
+            .FirstOrDefault();
+    }
+
+    private static bool TryGetHidInterfaceNumber(string path, out int number)
+    {
+        number = -1;
+        var marker = path.IndexOf("&mi_", StringComparison.OrdinalIgnoreCase);
+        if (marker < 0 || marker + 7 > path.Length) return false;
+        var text = path.AsSpan(marker + 4, 2);
+        if (!int.TryParse(text, System.Globalization.NumberStyles.HexNumber, null, out number))
+            return false;
+        return marker + 6 == path.Length || path[marker + 6] is '&' or '#';
     }
 
     public async Task<RazerKeyboardState> ReadStateAsync(CancellationToken cancellationToken = default)

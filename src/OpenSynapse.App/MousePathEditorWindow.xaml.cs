@@ -32,6 +32,9 @@ public sealed partial class MousePathEditorWindow : Window
         _apply = apply;
         RootLayout.DataContext = editor;
         WindowAppearance.Apply(this);
+        RootLayout.RequestedTheme = AppThemeService.IsLightTheme
+            ? ElementTheme.Light
+            : ElementTheme.Dark;
         var appIconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "OpenSynapse.ico");
         if (File.Exists(appIconPath))
         {
@@ -84,17 +87,17 @@ public sealed partial class MousePathEditorWindow : Window
         }
 
         var titleBar = AppWindow.TitleBar;
-        var background = Color.FromArgb(255, 0x20, 0x20, 0x20);
-        var foreground = Color.FromArgb(255, 0xF4, 0xF4, 0xF4);
+        var background = AppThemeService.GetSurfaceColor();
+        var foreground = AppThemeService.GetDataColor();
         titleBar.BackgroundColor = background;
         titleBar.ForegroundColor = foreground;
         titleBar.InactiveBackgroundColor = background;
         titleBar.InactiveForegroundColor = foreground;
         titleBar.ButtonBackgroundColor = background;
         titleBar.ButtonForegroundColor = foreground;
-        titleBar.ButtonHoverBackgroundColor = Color.FromArgb(255, 0x38, 0x38, 0x38);
+        titleBar.ButtonHoverBackgroundColor = AppThemeService.GetHoverColor();
         titleBar.ButtonHoverForegroundColor = foreground;
-        titleBar.ButtonPressedBackgroundColor = Color.FromArgb(255, 0x4C, 0x4C, 0x4C);
+        titleBar.ButtonPressedBackgroundColor = AppThemeService.GetPressedColor();
         titleBar.ButtonPressedForegroundColor = foreground;
     }
 

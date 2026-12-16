@@ -322,8 +322,10 @@ public static class ProfileSummaryBuilder
             : true), "ProfileSummary_Item_SmartReel", scope);
         AddIf(group, settings.ActiveOnboardProfileId, "ProfileSummary_Item_OnboardProfile", scope);
         AddIf(group, settings.HapticScrollLevel ?? settings.HapticScroll?.ActiveStage, "ProfileSummary_Item_HapticScroll", scope);
+        AddIf(group, settings.HapticBrowserMode, "ProfileSummary_Item_HapticBrowserMode", scope);
         AddIf(group, settings.PowerPlan, "ProfileSummary_Item_PowerPlan", scope);
         AddIf(group, settings.SmartIlluminationEnabled, "ProfileSummary_Item_SmartIllumination", scope);
+        AddIf(group, settings.SmartDimming, "ProfileSummary_Item_SmartDimming", scope);
         AddIf(group, settings.SleepTimeoutSeconds, "ProfileSummary_Item_SleepTimeout", scope);
         AddIf(group, settings.SnapTapEnabled, "ProfileSummary_Item_SnapTap", scope);
         AddIf(group, settings.DebounceMilliseconds, "ProfileSummary_Item_Debounce", scope);
@@ -359,6 +361,7 @@ public static class ProfileSummaryBuilder
         AddIf(group, settings.OledLanguage, "ProfileSummary_Item_OledLanguage", scope);
         AddIf(group, settings.KnobMode, "ProfileSummary_Item_KnobMode", scope);
         AddIf(group, settings.WristRestLightingEnabled, "ProfileSummary_Item_WristRest", scope);
+        AddIf(group, settings.Oled, "ProfileSummary_Item_OledBrightness", scope);
         if (settings.ButtonMappings is { Count: > 0 })
         {
             group.Add("ProfileSummary_Item_Mapping", scope);
@@ -376,6 +379,7 @@ public static class ProfileSummaryBuilder
         }
 
         AddIf(group, settings.VolumePercent, "ProfileSummary_Item_Volume", scope);
+        AddIf(group, settings.KrakenOled, "ProfileSummary_Item_OledBrightness", scope);
         AddIf(group, settings.SideTone, "ProfileSummary_Item_SideTone", scope);
         AddIf(group, settings.GameModeEnabled, "ProfileSummary_Item_GameMode", scope);
         AddIf(group, settings.GameChatBalance, "ProfileSummary_Item_GameChat", scope);
@@ -397,12 +401,16 @@ public static class ProfileSummaryBuilder
             "ProfileSummary_Item_ThxEnhancements",
             scope);
         AddIf(group, FirstPresent(settings.EqPreset, settings.EqBands, settings.EqBandsTenths, settings.EqBandsByPreset, settings.BlackSharkEq), "ProfileSummary_Item_EqPreset", scope);
-        AddIf(group, FirstPresent(settings.MicEqPreset, settings.MicEqBands), "ProfileSummary_Item_MicEq", scope);
+        AddIf(group, FirstPresent(settings.MicEqPreset, settings.MicEqBands, settings.BlackSharkMicEq),
+            "ProfileSummary_Item_MicEq", scope);
+        AddIf(group, settings.HyperSpeedMode, "ProfileSummary_Item_HyperSpeed", scope);
+        AddIf(group, settings.TapSpeed, "ProfileSummary_Item_TapSpeed", scope);
         AddIf(group, settings.Bass, "ProfileSummary_Item_Bass", scope);
         AddIf(group, FirstPresent(settings.MicrophoneVolumePercent, settings.MicrophoneMute, settings.MicrophoneSampleRate),
             "ProfileSummary_Item_Microphone", scope);
         AddIf(group, settings.NoiseSuppression, "ProfileSummary_Item_NoiseSuppression", scope);
         AddIf(group, settings.AudioSourceIndex, "ProfileSummary_Item_AudioSource", scope);
+        AddIf(group, settings.AudioOutputSource, "ProfileSummary_Item_AudioOutputSource", scope);
         AddIf(group, FirstPresent(settings.Dolby, settings.NightMode, settings.VoicePrompts, settings.SpatialMode),
             "ProfileSummary_Item_AdvancedAudio", scope);
         AddIf(group, FirstPresent(settings.MicDeEsser, settings.MicLimiterDb, settings.MicReverbIndex,
@@ -412,6 +420,7 @@ public static class ProfileSummaryBuilder
         AddIf(group, FirstPresent(settings.ParametricEqEnabled, settings.ParametricEqBandIndex,
             settings.ParametricEqFrequency, settings.ParametricEqGain, settings.ParametricEqQ),
             "ProfileSummary_Item_ParametricEq", scope);
+        AddIf(group, settings.SeirenParametricEq, "ProfileSummary_Item_ParametricEq", scope);
         AddIf(group, FirstPresent(settings.HapticsEnabled, settings.HapticsStrength), "ProfileSummary_Item_Haptics", scope);
         AddIf(group, settings.AutoPause, "ProfileSummary_Item_AutoPause", scope);
         AddIf(group, FirstPresent(settings.AutoShutdownMinutes, settings.AutoSleepEnabled), "ProfileSummary_Item_AutoShutdown", scope);
@@ -486,8 +495,18 @@ public static class ProfileSummaryBuilder
 
         AddIf(
             group,
+            FirstPresent(settings.Brightness, settings.Contrast, settings.Saturation),
+            "ProfileSummary_Item_KiyoImage",
+            scope);
+        AddIf(
+            group,
             FirstPresent(settings.WhiteBalanceAuto, settings.WhiteBalanceTemperature),
             "ProfileSummary_Item_KiyoWhiteBalance",
+            scope);
+        AddIf(
+            group,
+            FirstPresent(settings.FocusAuto, settings.FocusValue),
+            "ProfileSummary_Item_KiyoFocus",
             scope);
     }
 

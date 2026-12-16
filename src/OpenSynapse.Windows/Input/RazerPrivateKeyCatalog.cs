@@ -56,6 +56,7 @@ internal static class RazerPrivateKeyCatalog
         "00B3|210=Key9;32=SensitivityStageUp;33=SensitivityStageDown;80=CycleUpProfile;82=CycleUpSensitivityStages;84=ScrollModeSwitch;89=Key8",
         "0062|32=CycleUpSensitivityStages",
         "02F0|246=DKM_KB_XBOX;82=DIAL_CLICK;83=MEDIA_NEXT;84=MEDIA_PREV;85=MEDIA_PAUSE_PLAY",
+        "0F59,0F5A|92=ChromaButton",
         "02C6|3=Game Mode;10=HyperShift;11=HyperShift;210=AI Launcher;211=Performance;212=Mic Mute");
 
     internal static string Describe(ushort productId, int keyCode)
@@ -124,6 +125,7 @@ internal static class RazerPrivateKeyCatalog
         "LEFT_BUTTON_01" => "Side Key 1",
         "LEFT_BUTTON_02" => "Side Key 2",
         "LEFT_BUTTON_03" => "Side Key 3",
+        "ChromaButton" => "Chroma Button",
         _ => label.Replace('_', ' '),
     };
 

@@ -327,7 +327,8 @@ internal static class RazerHidLightingProtocol
             RazerHidLightingEffect.StarlightDual =>
                 [0x07, 2, Math.Clamp(value.Speed, (byte)1, (byte)3), 2, value.Primary.Red, value.Primary.Green, value.Primary.Blue, value.Secondary.Red, value.Secondary.Green, value.Secondary.Blue],
             // rzDevice25 sends six bytes including profile/region when there are no colours.
-            RazerHidLightingEffect.Custom when UsesRzDevice25Matrix(device.ProductId) => [0x08, 0, 0, 0],
+            RazerHidLightingEffect.Custom when UsesRzDevice25Matrix(device.ProductId) ||
+                RazerGlitterLightingProtocol.IsGlitterDevice(device.ProductId) => [0x08, 0, 0, 0],
             RazerHidLightingEffect.Custom => [0x08, 0, 0, 0, 0, 0, 0, 0, 0, 0],
             _ => throw new NotSupportedException($"Extended lighting does not support {value.Effect}."),
         };

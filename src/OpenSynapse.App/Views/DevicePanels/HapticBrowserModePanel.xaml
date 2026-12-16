@@ -1,0 +1,54 @@
+<UserControl x:Name="Root" x:Class="OpenSynapse.App.Views.DevicePanels.HapticBrowserModePanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:OpenSynapse.App">
+  <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding HapticBrowserVisibility}">
+    <StackPanel Spacing="12">
+      <TextBlock local:Localized.Uid="RazerHidHapticBrowserTitle" FontSize="18"
+                 FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
+      <TextBlock local:Localized.Uid="RazerHidHapticBrowserDescription"
+                 Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+      <ToggleSwitch local:Localized.Uid="RazerHidHapticBrowserEnableAuto"
+                    IsOn="{Binding HapticBrowserEnabled, Mode=TwoWay}"
+                    IsEnabled="{Binding CanEditHapticBrowser}" OnContent="" OffContent="" />
+      <ToggleSwitch local:Localized.Uid="RazerHidHapticBrowserHighResolution"
+                    IsOn="{Binding HapticBrowserHighResolution, Mode=TwoWay}"
+                    IsEnabled="{Binding CanEditHapticBrowser}" OnContent="" OffContent="" />
+      <TextBlock local:Localized.Uid="RazerHidHapticBrowserApplications"
+                 Style="{StaticResource MetricLabelStyle}" />
+      <TextBlock local:Localized.Uid="RazerHidHapticBrowserNoApplications"
+                 Foreground="{StaticResource MutedBrush}"
+                 Visibility="{Binding HapticBrowserNoApplicationsVisibility}" />
+      <ItemsControl ItemsSource="{Binding HapticBrowserApplications}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,2">
+              <StackPanel>
+                <TextBlock Text="{Binding FileName}" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Detail}" FontSize="11" Foreground="{StaticResource MutedBrush}"
+                           TextWrapping="Wrap" />
+              </StackPanel>
+              <Button Grid.Column="1" local:Localized.Uid="RazerHidHapticBrowserRemove"
+                      Click="RemoveClick" Tag="{Binding Path}" />
+            </Grid>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <Button local:Localized.Uid="RazerHidHapticBrowserAddCurrent"
+              Click="AddCurrentClick"
+              IsEnabled="{Binding CanAddHapticBrowserApplication}"
+              Style="{StaticResource SecondaryButtonStyle}" />
+      <Button local:Localized.Uid="RazerHidHapticBrowserApply"
+              Click="ApplyClick"
+              IsEnabled="{Binding CanApplyHapticBrowser}"
+              Style="{StaticResource SecondaryButtonStyle}" />
+      <StackPanel Orientation="Horizontal" Spacing="10">
+        <TextBlock local:Localized.Uid="RazerHidHapticBrowserCurrentMode"
+                   Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
+        <TextBlock Text="{Binding HapticBrowserDeviceMode}" VerticalAlignment="Center" />
+      </StackPanel>
+      <TextBlock Text="{Binding HapticBrowserStatus}" Foreground="{StaticResource MutedBrush}"
+                 TextWrapping="Wrap" />
+    </StackPanel>
+  </Border>
+</UserControl>

@@ -88,6 +88,12 @@ public sealed partial class HeadsetAudioPanel : UserControl
     private async void HeadsetAudioLoadParametricEqClick(object sender, RoutedEventArgs e) =>
         await RunAsync((vm, token) => vm.LoadParametricEqAsync(token));
 
+    private async void HeadsetAudioSwitchSeirenPresetClick(object sender, RoutedEventArgs e) =>
+        await RunAsync((vm, token) => vm.ApplySeirenV3ProPresetAsync(token));
+
+    private async void HeadsetAudioApplySeirenCustomClick(object sender, RoutedEventArgs e) =>
+        await RunAsync((vm, token) => vm.ApplySeirenV3ProCustomEqAsync(token));
+
     private async void HeadsetAudioApplyMatrixBrightnessClick(object sender, RoutedEventArgs e) =>
         await RunAsync((vm, token) => vm.ApplyMatrixBrightnessAsync(token));
 
@@ -99,6 +105,9 @@ public sealed partial class HeadsetAudioPanel : UserControl
 
     private async void HeadsetAudioApplySensaClick(object sender, RoutedEventArgs e) =>
         await RunAsync((vm, token) => vm.ApplySensaAsync(token));
+
+    private async void HeadsetAudioApplyOutputSourceClick(object sender, RoutedEventArgs e) =>
+        await RunAsync((vm, token) => vm.ApplyAudioOutputSourceAsync(token));
 
     private async void HeadsetAudioImportSynapseEqClick(object sender, RoutedEventArgs e)
     {
@@ -155,4 +164,16 @@ public sealed partial class HeadsetAudioPanel : UserControl
 
     private async void Mixer053EApplyBrightnessClick(object sender, RoutedEventArgs e) =>
         await (ViewModel?.Mixer053E?.ApplyBrightnessAsync(Lifetime) ?? Task.CompletedTask);
+
+    private async void Mixer053ERouteClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: RazerMixer053ERouteCellViewModel cell } &&
+            ViewModel?.Mixer053E is { } mixer)
+        {
+            await mixer.ToggleRouteAsync(cell.Input, cell.Output, Lifetime);
+        }
+    }
+
+    private async void Mixer053EApplyMicEqClick(object sender, RoutedEventArgs e) =>
+        await (ViewModel?.Mixer053E?.ApplyMicEqAsync(Lifetime) ?? Task.CompletedTask);
 }

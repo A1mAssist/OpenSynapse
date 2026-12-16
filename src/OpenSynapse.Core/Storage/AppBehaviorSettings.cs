@@ -58,6 +58,7 @@ public sealed class AppBehaviorSettings
     /// </summary>
     public bool LightingHardwareControlDisabled { get; set; }
     public bool LiteModeEnabled { get; set; }
+    public bool LightThemeEnabled { get; set; }
     public bool PerformanceOverlayEnabled { get; set; }
     public bool PerformanceOverlayDetailed { get; set; }
     public bool PerformanceOverlayAlwaysOnTop { get; set; } = true;

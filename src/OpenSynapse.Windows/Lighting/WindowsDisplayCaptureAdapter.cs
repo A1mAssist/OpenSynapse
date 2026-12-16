@@ -477,6 +477,7 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
         private const string GraphicsCaptureItemRuntimeClass = "Windows.Graphics.Capture.GraphicsCaptureItem";
         private const uint D3d11CreateDeviceBgraSupport = 0x20;
         private const uint D3d11SdkVersion = 7;
+        private const int D3dDriverTypeUnknown = 0;
         private const int D3dDriverTypeHardware = 1;
         private static readonly Guid GraphicsCaptureItemInteropId = new("3628E81B-3CAC-4C60-B7F4-23CE0E0C3356");
         private static readonly Guid GraphicsCaptureItemId = new("79C3F95B-31F7-4EC2-A464-632EF5D30760");
@@ -629,7 +630,14 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
             var itemOwnedByResult = false;
             try
             {
-                device = CreateDirect3DDevice();
+                using var adapter = DisplayAdapterSelector.FindForDisplay(sourceName);
+                LocalDiagnosticLog.Default.TryWrite(
+                    "ambient-capture",
+                    adapter is null
+                        ? $"Capture adapter: default (no DXGI output matched {sourceName})."
+                        : $"Capture adapter: {adapter.Description} for {adapter.OutputDeviceName}; " +
+                          $"selection={(adapter.MatchedDisplay ? "display-match" : "attached-output-fallback")}.");
+                device = CreateDirect3DDevice(adapter?.Adapter ?? 0);
                 framePool = Direct3D11CaptureFramePool.CreateFreeThreaded(
                     device,
                     DirectXPixelFormat.B8G8R8A8UIntNormalized,
@@ -717,31 +725,30 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
                 }
 
                 global::Windows.Graphics.SizeInt32 contentSize;
+                IDirect3DSurface? surface = null;
                 try
                 {
-                    DisplayGpuReadback? pending = null;
-                    using (latest)
+                    cancellationToken.ThrowIfCancellationRequested();
+                    contentSize = latest.ContentSize;
+                    if (contentSize.Width <= 0 || contentSize.Height <= 0)
                     {
-                        cancellationToken.ThrowIfCancellationRequested();
-                        contentSize = latest.ContentSize;
-                        if (contentSize.Width <= 0 || contentSize.Height <= 0)
-                        {
-                            throw new AmbientCaptureException(
-                                AmbientCaptureFailure.TopologyUnavailable,
-                                "The display is changing capture dimensions.");
-                        }
-                        if (contentSize.Width == _size.Width && contentSize.Height == _size.Height)
-                        {
-                            using var surface = latest.Surface;
-                            pending = _readback.TrySubmit(surface, contentSize.Width, contentSize.Height);
-                            if (pending is null)
-                                return await _readback.ReadMediaAsync(
-                                    surface, contentSize.Width, contentSize.Height, cancellationToken)
-                                    .ConfigureAwait(false);
-                        }
+                        throw new AmbientCaptureException(
+                            AmbientCaptureFailure.TopologyUnavailable,
+                            "The display is changing capture dimensions.");
                     }
-                    if (pending is not null)
+                    if (contentSize.Width == _size.Width && contentSize.Height == _size.Height)
+                    {
+                        surface = latest.Surface;
+                        var pending = _readback.TrySubmit(surface, contentSize.Width, contentSize.Height);
+                        if (pending is null)
+                            return await _readback.ReadMediaAsync(
+                                surface, contentSize.Width, contentSize.Height, cancellationToken)
+                                .ConfigureAwait(false);
+                        // Keep both the WGC frame and its surface alive until the GPU copy has
+                        // finished. Returning them earlier lets the pool reuse the source texture
+                        // while our command list still reads it.
                         return await pending.CompleteAsync(cancellationToken).ConfigureAwait(false);
+                    }
                 }
                 catch (Exception exception) when (exception is COMException or SharpGen.Runtime.SharpGenException)
                 {
@@ -751,6 +758,11 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
                             : AmbientCaptureFailure.CaptureFailed,
                         "Failed to read an internal display capture frame.",
                         exception);
+                }
+                finally
+                {
+                    surface?.Dispose();
+                    latest.Dispose();
                 }
                 // A transition frame still owns an old-size surface; release it before recreating the pool.
                 _framePool.Recreate(_device, DirectXPixelFormat.B8G8R8A8UIntNormalized, FramePoolCapacity, contentSize);
@@ -869,11 +881,11 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
             }
         }
 
-        private static IDirect3DDevice CreateDirect3DDevice()
+        private static IDirect3DDevice CreateDirect3DDevice(nint adapter)
         {
             ThrowIfFailed(D3D11CreateDevice(
-                0,
-                D3dDriverTypeHardware,
+                adapter,
+                adapter != 0 ? D3dDriverTypeUnknown : D3dDriverTypeHardware,
                 0,
                 D3d11CreateDeviceBgraSupport,
                 0,

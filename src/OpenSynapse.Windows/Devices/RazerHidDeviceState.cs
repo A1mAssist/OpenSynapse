@@ -113,6 +113,8 @@ public enum RazerHidBackendCapability
     ScrollModeWrite,
     MappingRead,
     MappingWrite,
+    /// <summary>Host-owned physical accessory button mapping; no firmware table.</summary>
+    HostButtonMapping,
     ScrollAccelerationRead,
     ScrollAccelerationWrite,
     SmartReelRead,
@@ -147,12 +149,16 @@ public enum RazerHidBackendCapability
     OledWrite,
     HapticScrollRead,
     HapticScrollWrite,
+    HapticBrowserModeRead,
+    HapticBrowserModeWrite,
     AnalogJoystickRead,
     AnalogJoystickWrite,
     ScrollTactileModeRead,
     ScrollTactileModeWrite,
     DynamicSensitivityRead,
     DynamicSensitivityWrite,
+    SmartDimmingRead,
+    SmartDimmingWrite,
 }
 
 public sealed record RazerHidLightingZoneCapabilities(
@@ -212,10 +218,15 @@ public sealed class RazerHidDeviceConnection
         RazerHidEndpointState endpointState,
         IReadOnlySet<RazerHidBackendCapability> capabilities,
         IReadOnlyDictionary<RazerHidLedZone, RazerHidLightingZoneCapabilities> lightingZones,
-        string? error)
+        string? error,
+        IReadOnlyList<string>? frameDevicePaths = null)
     {
         Definition = definition;
         DevicePath = devicePath;
+        FrameDevicePaths = frameDevicePaths is { Count: > 0 }
+            ? frameDevicePaths.Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
+            : [];
+        _frameDevicePath = FrameDevicePaths.FirstOrDefault();
         InstanceId = ResolveInstanceId(definition, devicePath, physicalDeviceKey);
         if (!string.IsNullOrWhiteSpace(devicePath))
             RazerPeripheralFirmwareMaintenance.RegisterEndpoint(definition.ProductId, devicePath, InstanceId);
@@ -268,6 +279,21 @@ public sealed class RazerHidDeviceConnection
 
     public string InstanceId { get; }
     internal string? DevicePath { get; }
+    private string? _frameDevicePath;
+
+    /// <summary>
+    /// Glitter mice send RGB frames to USB interface 1 instead of the 91-byte
+    /// control collection. Keep every available interface-1 path so a busy or
+    /// inaccessible collection can fall back to a sibling collection on the
+    /// same physical device.
+    /// </summary>
+    internal IReadOnlyList<string> FrameDevicePaths { get; }
+
+    internal string? FrameDevicePath
+    {
+        get => Volatile.Read(ref _frameDevicePath);
+        set => Volatile.Write(ref _frameDevicePath, value);
+    }
 
     /// <summary>
     /// The polling-rate command family the firmware accepted on this connection. A

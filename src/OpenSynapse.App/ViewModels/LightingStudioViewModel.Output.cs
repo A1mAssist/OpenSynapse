@@ -17,9 +17,31 @@ public sealed partial class LightingStudioViewModel
         StudioLayerRender[]>
         _layerCache = new();
     private readonly StudioChromaStandardOutputRouter? _chromaRouter;
+    private readonly StudioIotOutputRouter? _iotRouter;
+    private readonly StudioASRockOutputRouter? _asrockRouter;
 
     /// <summary>Latest failure per device and operation, observable without hiding the global status.</summary>
     public ObservableCollection<StudioOutputFailure> OutputFailures { get; } = new();
+
+    /// <summary>
+    /// Sleep, a wireless idle timeout or a display power change lets the firmware
+    /// forget the frame it was showing. The routers would then keep skipping an
+    /// unchanged frame as "already applied" and the devices stay dark until the
+    /// user re-applies the project. Dropping their dedup and latch state makes the
+    /// next pump tick re-arm the effect and rewrite the current frame.
+    /// </summary>
+    internal Task InvalidateOutputStateAsync()
+    {
+        // Flags only: this runs on the UI thread while the pump may hold a router
+        // gate and be waiting on the UI thread.
+        _hidRouter?.InvalidateOutputState();
+        _argbRouter?.InvalidateOutputState();
+        _headsetRouter?.InvalidateOutputState();
+        _chromaRouter?.InvalidateOutputState();
+        _iotRouter?.InvalidateOutputState();
+        _asrockRouter?.InvalidateOutputState();
+        return Task.CompletedTask;
+    }
 
     public bool CanApply => !_isBusy && GetOutputChoices().Any(device => device.IsOnline && device.IsSelected);
 
@@ -285,6 +307,66 @@ public sealed partial class LightingStudioViewModel
             snapshots.TryGetValue(connection.DevicePath, out var layers) ? layers : []);
     }
 
+    private async Task ApplyIotAsync(List<string> applied)
+    {
+        if (_iotRouter is null || !await _iotRouter.RefreshAsync().ConfigureAwait(true)) return;
+        var ports = _iotRouter.GetTargets();
+        if (ports.Count == 0) return;
+        RefreshIotSnapshots(ports);
+        StartOutputPump();
+        applied.AddRange(ports.Select(port => port.DisplayName).Distinct(StringComparer.OrdinalIgnoreCase));
+    }
+
+    private void RefreshIotSnapshots(IReadOnlyList<RazerIotStudioPort> ports)
+    {
+        if (_iotRouter is null) return;
+        EnsureWorld(output: true);
+        var snapshots = new Dictionary<string, StudioLayerRender[]>(StringComparer.OrdinalIgnoreCase);
+        foreach (var port in ports)
+        {
+            var device = Devices.FirstOrDefault(item =>
+                StudioLedSelection.SameInstance(item.EffectiveInstanceId, port.InstanceId));
+            snapshots[port.InstanceId] = device is not null
+                ? BuildLayersFor(device, output: true)
+                : BuildLayersFor(
+                    port.ProductId, port.InstanceId, port.Rows, port.Columns,
+                    StudioSceneRole.Argb, output: true);
+        }
+
+        _iotRouter.Update(port =>
+            snapshots.TryGetValue(port.InstanceId, out var layers) ? layers : []);
+    }
+
+    private async Task ApplyAsRockAsync(List<string> applied)
+    {
+        if (_asrockRouter is null || !await _asrockRouter.RefreshAsync().ConfigureAwait(true)) return;
+        var ports = _asrockRouter.GetTargets();
+        if (ports.Count == 0) return;
+        RefreshAsRockSnapshots(ports);
+        StartOutputPump();
+        applied.AddRange(ports.Select(port => port.DisplayName).Distinct(StringComparer.OrdinalIgnoreCase));
+    }
+
+    private void RefreshAsRockSnapshots(IReadOnlyList<RazerASRockStudioPort> ports)
+    {
+        if (_asrockRouter is null) return;
+        EnsureWorld(output: true);
+        var snapshots = new Dictionary<RazerASRockChannel, StudioLayerRender[]>();
+        foreach (var port in ports)
+        {
+            var device = Devices.FirstOrDefault(item =>
+                StudioLedSelection.SameInstance(item.EffectiveInstanceId, port.InstanceId));
+            snapshots[port.Channel] = device is not null
+                ? BuildLayersFor(device, output: true)
+                : BuildLayersFor(
+                    StudioASRockOutputRouter.ProductId, port.InstanceId, 1, port.LedCount,
+                    StudioSceneRole.Argb, output: true);
+        }
+
+        _asrockRouter.Update(port =>
+            snapshots.TryGetValue(port.Channel, out var layers) ? layers : []);
+    }
+
     [NotProfileScoped]
     private async Task<bool> ApplyHeadsetAsync(List<string> applied)
     {
@@ -316,7 +398,8 @@ public sealed partial class LightingStudioViewModel
 
     private void StartOutputPump()
     {
-        if (_hidRouter is null && _argbRouter is null && _headsetRouter is null && _chromaRouter is null) return;
+        if (_hidRouter is null && _argbRouter is null && _headsetRouter is null &&
+            _chromaRouter is null && _iotRouter is null && _asrockRouter is null) return;
         // Re-applying must not reset the effect clock or spawn a second pump.
         if (_outputTask is { IsCompleted: false }) return;
         _outputCancellation?.Cancel();
@@ -334,6 +417,7 @@ public sealed partial class LightingStudioViewModel
             // while it holds the shared feature endpoint.
             var chromaInterval = TimeSpan.FromMilliseconds(250);
             // Each route owns its own cadence; a slow endpoint can no longer delay HID.
+            var asRockInterval = TimeSpan.FromMilliseconds(50);
             (string Name, TimeSpan Interval, Func<TimeSpan, CancellationToken, Task>? Apply)[] routes =
             [
                 ("hid", frameInterval,
@@ -346,6 +430,12 @@ public sealed partial class LightingStudioViewModel
                 ("chroma", chromaInterval, _chromaRouter is null
                     ? null
                     : (elapsed, ct) => _chromaRouter.ApplyAsync(elapsed, ct)),
+                ("iot", frameInterval, _iotRouter is null
+                    ? null
+                    : (elapsed, ct) => _iotRouter.ApplyAsync(elapsed, ct)),
+                ("asrock", asRockInterval, _asrockRouter is null
+                    ? null
+                    : (elapsed, ct) => _asrockRouter.ApplyAsync(elapsed, ct)),
             ];
             var loops = new List<Task>(routes.Length);
             foreach (var route in routes)
@@ -461,7 +551,8 @@ public sealed partial class LightingStudioViewModel
     {
         if (_isBusy) return;
         if (_lighting is null && _hidRouter is null && _argbRouter is null &&
-            _headsetRouter is null && _chromaRouter is null)
+            _headsetRouter is null && _chromaRouter is null &&
+            _iotRouter is null && _asrockRouter is null)
         {
             return;
         }
@@ -490,6 +581,8 @@ public sealed partial class LightingStudioViewModel
             if (_headsetRouter is not null) await StopPartAsync(() =>
                 _headsetRouter.StopAsync(applyFallback: _restoreAfterExternal is null));
             if (_chromaRouter is not null) await StopPartAsync(() => _chromaRouter.StopAsync());
+            if (_iotRouter is not null) await StopPartAsync(() => _iotRouter.StopAsync());
+            if (_asrockRouter is not null) await StopPartAsync(() => _asrockRouter.StopAsync());
             // Set the neutral status first; a restore-failure event that follows must win.
             StatusText = AppStrings.Text("LightingStudioStatusStopped");
             await StopPartAsync(ReleaseBladeAsync);

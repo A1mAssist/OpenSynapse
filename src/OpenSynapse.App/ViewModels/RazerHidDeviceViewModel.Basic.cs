@@ -44,6 +44,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
             RefreshPollingOptions();
             if (state.PollingRate is { } polling) SelectedPollingRate = polling;
             LoadFullscreenPollingState();
+            LoadInGamePollingState();
             if (state.DpiX is { } x) DpiX = x;
             if (state.DpiY is { } y) DpiY = y;
             if (state.IdleTimeoutSeconds is { } idle) IdleTimeoutSeconds = idle;
@@ -143,6 +144,8 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         static (viewModel, token) => viewModel.LoadAnalogJoystickAsync(token),
         static (viewModel, token) => viewModel.LoadOledAsync(token),
         static (viewModel, token) => viewModel.LoadHapticScrollAsync(token),
+        static (viewModel, token) => viewModel.LoadHapticBrowserSettingsAsync(token),
+        static (viewModel, token) => viewModel.LoadSmartDimmingAsync(token),
         static (viewModel, token) => viewModel.LoadHyperPollingIndicatorAsync(token),
     ];
 

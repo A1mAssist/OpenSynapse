@@ -34,6 +34,54 @@
             </Grid>
           </StackPanel>
         </Expander>
+        <Expander IsExpanded="True" Visibility="{Binding GamepadAxisVisibility}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                  IsEnabled="{Binding CanEditGamepad}" AutomationProperties.AutomationId="MappingGamepadAxisEditor">
+          <Expander.Header>
+            <TextBlock local:Localized.Uid="RazerMappingGamepadAxisTitle" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
+          </Expander.Header>
+          <StackPanel Spacing="8" Padding="0,4,0,6">
+            <TextBlock local:Localized.Uid="RazerMappingGamepadAxisHint"
+                       Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
+            <TextBlock local:Localized.Uid="RazerMappingGamepadRequiresViGEm"
+                       Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding GamepadOutputUnavailableText}"
+                       Visibility="{Binding GamepadOutputUnavailableVisibility}"
+                       Foreground="{StaticResource WarningBrush}" FontSize="12" TextWrapping="Wrap"
+                       AutomationProperties.AutomationId="MappingGamepadOutputUnavailable" />
+            <ComboBox local:Localized.Uid="RazerMappingGamepadCurveMode"
+                      ItemsSource="{Binding GamepadCurveModeOptions}"
+                      SelectedIndex="{Binding GamepadCurveModeIndex, Mode=TwoWay}"
+                      HorizontalAlignment="Stretch" />
+            <NumberBox local:Localized.Uid="RazerMappingGamepadDeadZone"
+                       Minimum="0" Maximum="{Binding GamepadDeadZoneMaximum}" SmallChange="1"
+                       SpinButtonPlacementMode="Compact"
+                       Value="{Binding GamepadDeadZone, Mode=TwoWay}" />
+            <StackPanel Spacing="4" Visibility="{Binding GamepadCustomCurveVisibility}">
+              <TextBlock local:Localized.Uid="RazerMappingGamepadCurvePoints"
+                         Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
+              <ItemsControl ItemsSource="{Binding GamepadCurvePoints}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Grid ColumnDefinitions="Auto,*,*" ColumnSpacing="8" Margin="0,0,0,4">
+                      <TextBlock local:Localized.Uid="RazerMappingGamepadCurveInput" VerticalAlignment="Center"
+                                 Foreground="{StaticResource MutedBrush}" FontSize="12" />
+                      <NumberBox Grid.Column="1" Minimum="0" Maximum="100" SmallChange="1"
+                                 SpinButtonPlacementMode="Compact" Value="{Binding InputPercent, Mode=TwoWay}" />
+                      <NumberBox Grid.Column="2" Minimum="0" Maximum="100" SmallChange="1"
+                                 SpinButtonPlacementMode="Compact" Value="{Binding OutputPercent, Mode=TwoWay}" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button local:Localized.Uid="RazerMappingGamepadAddPoint" Click="AddGamepadCurvePointClick"
+                        IsEnabled="{Binding CanAddGamepadCurvePoint}" Style="{StaticResource SecondaryButtonStyle}" />
+                <Button local:Localized.Uid="RazerMappingGamepadRemovePoint" Click="RemoveGamepadCurvePointClick"
+                        IsEnabled="{Binding CanRemoveGamepadCurvePoint}" Style="{StaticResource SecondaryButtonStyle}" />
+              </StackPanel>
+            </StackPanel>
+          </StackPanel>
+        </Expander>
         <Expander IsExpanded="True" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
           <Expander.Header>
             <TextBlock local:Localized.Uid="RazerMappingActionSection" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
@@ -275,6 +323,50 @@
     <TextBlock local:Localized.Uid="RazerMappingHostHint"
                Visibility="{Binding HostMappingHintVisibility}"
                Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+    <Border Visibility="{Binding KeymapVisibility}"
+            Padding="12,10"
+            CornerRadius="6"
+            Background="{StaticResource SurfaceBrush}"
+            BorderBrush="{StaticResource LineBrush}"
+            BorderThickness="1">
+      <StackPanel Spacing="8">
+        <TextBlock local:Localized.Uid="RazerMappingKeymapSection"
+                   FontFamily="{StaticResource AppFontSemiBoldFamily}"
+                   FontWeight="SemiBold" />
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+          <ComboBox ItemsSource="{Binding KeymapNames}"
+                    SelectedIndex="{Binding SelectedKeymapIndex, Mode=TwoWay}"
+                    IsEnabled="{Binding CanManageKeymaps}"
+                    HorizontalAlignment="Stretch"
+                    AutomationProperties.AutomationId="RazerMappingKeymapPicker" />
+          <Button Grid.Column="1"
+                  local:Localized.Uid="RazerMappingKeymapAdd"
+                  Click="AddKeymapClick"
+                  IsEnabled="{Binding CanManageKeymaps}"
+                  Style="{StaticResource SecondaryButtonStyle}"
+                  AutomationProperties.AutomationId="RazerMappingKeymapAdd" />
+          <Button Grid.Column="2"
+                  local:Localized.Uid="RazerMappingKeymapRemove"
+                  Click="RemoveKeymapClick"
+                  IsEnabled="{Binding CanRemoveSelectedKeymap}"
+                  Style="{StaticResource SecondaryButtonStyle}"
+                  AutomationProperties.AutomationId="RazerMappingKeymapRemove" />
+        </Grid>
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <TextBox local:Localized.Uid="RazerMappingKeymapNamePlaceholder"
+                   Text="{Binding NewKeymapName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                   MaxLength="64"
+                   IsEnabled="{Binding CanManageKeymaps}"
+                   AutomationProperties.AutomationId="RazerMappingKeymapName" />
+          <Button Grid.Column="1"
+                  local:Localized.Uid="RazerMappingKeymapRename"
+                  Click="RenameKeymapClick"
+                  IsEnabled="{Binding CanRenameSelectedKeymap}"
+                  Style="{StaticResource SecondaryButtonStyle}"
+                  AutomationProperties.AutomationId="RazerMappingKeymapRename" />
+        </Grid>
+      </StackPanel>
+    </Border>
     <RadioButtons local:Localized.Uid="A11yMappingLayer" ItemsSource="{Binding LayerNames}" SelectedIndex="{Binding LayerIndex, Mode=TwoWay}" MaxColumns="2" IsEnabled="{Binding CanRead}" />
     <TextBlock Text="{Binding HyperShiftSoftwareUnavailableText}"
                Visibility="{Binding HyperShiftSoftwareUnavailableVisibility}"

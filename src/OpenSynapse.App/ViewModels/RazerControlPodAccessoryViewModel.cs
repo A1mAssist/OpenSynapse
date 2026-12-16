@@ -3,14 +3,15 @@ using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Windows.Devices;
+using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.App.ViewModels;
 
 /// <summary>
-/// OLED settings that are safe to expose on the Wireless Control Pod. Brightness,
-/// roller direction and the low-battery warning each use one-byte class 0x17 commands.
+/// OLED settings for the verified Kraken V4 Pro (0567/0568) Billie channel. The
+/// Wireless Control Pod (0566) is control-only and is not assigned an OLED surface.
 /// </summary>
-public sealed class RazerControlPodAccessoryViewModel : INotifyPropertyChanged, IAsyncDisposable
+public sealed partial class RazerControlPodAccessoryViewModel : INotifyPropertyChanged, IAsyncDisposable
 {
     private readonly ushort _productId;
     private readonly Action<string>? _diagnostic;
@@ -26,6 +27,15 @@ public sealed class RazerControlPodAccessoryViewModel : INotifyPropertyChanged, 
     private bool _hasTimeToDim;
     private bool _hasScreensaver;
     private bool _hasHomeItem;
+    private readonly bool _isKraken;
+    private int[] _timeToHomeOptionValues = [];
+    private string[] _timeToHomeOptionLabels = [];
+    private int[] _timeToDimOptionValues = [];
+    private string[] _timeToDimOptionLabels = [];
+    private int _timeToHomeIndex;
+    private int _timeToDimIndex;
+    private string _krakenChoiceError = string.Empty;
+    private RazerControlPodState? _loadedState;
     private double _brightness;
     private int _rollerDirectionIndex;
     private double _lowBatteryPercent;
@@ -39,15 +49,49 @@ public sealed class RazerControlPodAccessoryViewModel : INotifyPropertyChanged, 
     private string _errorText = string.Empty;
 
     internal RazerControlPodAccessoryViewModel(ushort productId, Action<string>? diagnostic = null)
+        : this(productId, CreateConnect(productId, diagnostic), diagnostic)
+    {
+    }
+
+    internal RazerControlPodAccessoryViewModel(
+        ushort productId,
+        Func<CancellationToken, Task<IRazerOledService?>> connect,
+        Action<string>? diagnostic = null)
     {
         _productId = productId;
+        _isKraken = productId is 0x0567 or 0x0568;
         _diagnostic = diagnostic;
-        _connect = productId is 0x0567 or 0x0568
+        _connect = connect;
+        OledContent = new OledContentViewModel(
+            BuildOledContentCapability,
+            () => _service is null ? null : new RazerOledServiceContentAdapter(_service),
+            () => PerformanceMonitor,
+            _service is null
+                ? null
+                : (payload, token) => _service.SetSystemInformationAsync(payload, token),
+            null,
+            () => checked((byte)AdvancedSystemInfoTemperatureFormatIndex),
+            () => OledDisplayOptions.ToTimeFormatWire(AdvancedSystemInfoTimeFormatIndex),
+            () => 0,
+            () => new OpenSynapse.Windows.Sensors.WindowsPowerSourceProvider().BatteryPercent,
+            () =>
+            {
+                if (IsBusy) return false;
+                IsBusy = true;
+                return true;
+            },
+            () => IsBusy = false,
+            diagnostic);
+    }
+
+    private static Func<CancellationToken, Task<IRazerOledService?>> CreateConnect(
+        ushort productId,
+        Action<string>? diagnostic) =>
+        productId is 0x0567 or 0x0568
             ? async cancellationToken => (IRazerOledService?)await RazerKrakenOledService.ConnectAsync(
                 productId, diagnostic, cancellationToken).ConfigureAwait(false)
             : async cancellationToken => (IRazerOledService?)await RazerControlPodAccessoryService.ConnectAsync(
                 productId, diagnostic, cancellationToken).ConfigureAwait(false);
-    }
 
     public event PropertyChangedEventHandler? PropertyChanged;
     public string Title => _productId is 0x0567 or 0x0568
@@ -71,6 +115,8 @@ public sealed class RazerControlPodAccessoryViewModel : INotifyPropertyChanged, 
             OnPropertyChanged(nameof(CanEditTimeToDim));
             OnPropertyChanged(nameof(CanEditScreensaver));
             OnPropertyChanged(nameof(CanEditHomeItem));
+            OnPropertyChanged(nameof(CanEditAdvanced));
+            OledContent?.RefreshCapability();
         }
     }
     public string StatusText { get => _statusText; private set => SetField(ref _statusText, value); }
@@ -89,15 +135,64 @@ public sealed class RazerControlPodAccessoryViewModel : INotifyPropertyChanged, 
     public bool CanEditDirection => CanEdit && _hasDirection;
     public bool CanEditLowBattery => CanEdit && _hasLowBattery;
     public bool CanEditLanguage => CanEdit && _hasLanguage;
-    public bool CanEditTimeToHome => CanEdit && _hasTimeToHome;
-    public bool CanEditTimeToDim => CanEdit && _hasTimeToDim;
+    public bool CanEditTimeToHome => CanEdit && _hasTimeToHome &&
+        (!_isKraken || IsSupportedKrakenChoice(_timeToHomeMinutes));
+    public bool CanEditTimeToDim => CanEdit && _hasTimeToDim &&
+        (!_isKraken || IsSupportedKrakenChoice(_timeToDimMinutes));
     public bool CanEditScreensaver => CanEdit && _hasScreensaver;
     public bool CanEditHomeItem => CanEdit && _hasHomeItem;
+    public bool IsKrakenOled => _isKraken;
     public Visibility LanguageVisibility => _hasLanguage ? Visibility.Visible : Visibility.Collapsed;
     public Visibility TimeToHomeVisibility => _hasTimeToHome ? Visibility.Visible : Visibility.Collapsed;
     public Visibility TimeToDimVisibility => _hasTimeToDim ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility TimeToHomeComboVisibility =>
+        _isKraken && _hasTimeToHome ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility TimeToHomeRawVisibility =>
+        !_isKraken && _hasTimeToHome ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility TimeToDimComboVisibility =>
+        _isKraken && _hasTimeToDim ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility TimeToDimRawVisibility =>
+        !_isKraken && _hasTimeToDim ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility LowBatteryVisibility =>
+        _hasLowBattery ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility DirectionVisibility =>
+        _hasDirection ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ScreensaverVisibility => _hasScreensaver ? Visibility.Visible : Visibility.Collapsed;
     public Visibility HomeItemVisibility => _hasHomeItem ? Visibility.Visible : Visibility.Collapsed;
+    public string TimeToHomeLabel => AppStrings.Text(
+        _isKraken ? "KrakenOledTimeToHome" : "AccessoryControlPodTimeToHome");
+    public string TimeToDimLabel => AppStrings.Text(
+        _isKraken ? "KrakenOledTimeToDim" : "AccessoryControlPodTimeToDim");
+    public IReadOnlyList<string> TimeToHomeOptions => _timeToHomeOptionLabels;
+    public IReadOnlyList<string> TimeToDimOptions => _timeToDimOptionLabels;
+    public int TimeToHomeIndex
+    {
+        get => _timeToHomeIndex;
+        set
+        {
+            if (!_isKraken || value < 0 || value >= _timeToHomeOptionValues.Length) return;
+            if (SetField(ref _timeToHomeIndex, value))
+            {
+                _timeToHomeMinutes = _timeToHomeOptionValues[value];
+                OnPropertyChanged(nameof(TimeToHomeMinutes));
+                OnPropertyChanged(nameof(CanEditTimeToHome));
+            }
+        }
+    }
+    public int TimeToDimIndex
+    {
+        get => _timeToDimIndex;
+        set
+        {
+            if (!_isKraken || value < 0 || value >= _timeToDimOptionValues.Length) return;
+            if (SetField(ref _timeToDimIndex, value))
+            {
+                _timeToDimMinutes = _timeToDimOptionValues[value];
+                OnPropertyChanged(nameof(TimeToDimMinutes));
+                OnPropertyChanged(nameof(CanEditTimeToDim));
+            }
+        }
+    }
     public double Brightness
     {
         get => _brightness;
@@ -121,28 +216,48 @@ public sealed class RazerControlPodAccessoryViewModel : INotifyPropertyChanged, 
     public int TimeToHomeMinutes
     {
         get => _timeToHomeMinutes;
-        set => SetField(ref _timeToHomeMinutes, Math.Clamp(value, 0, 255));
+        set
+        {
+            if (SetField(ref _timeToHomeMinutes, Math.Clamp(value, 0, 255)))
+                OnPropertyChanged(nameof(CanEditTimeToHome));
+        }
     }
     public int TimeToDimMinutes
     {
         get => _timeToDimMinutes;
-        set => SetField(ref _timeToDimMinutes, Math.Clamp(value, 0, 255));
+        set
+        {
+            if (SetField(ref _timeToDimMinutes, Math.Clamp(value, 0, 255)))
+                OnPropertyChanged(nameof(CanEditTimeToDim));
+        }
     }
     public int ScreensaverMode
     {
         get => _screensaverMode;
-        set => SetField(ref _screensaverMode, Math.Clamp(value, 0, 255));
+        set
+        {
+            if (SetField(ref _screensaverMode, Math.Clamp(value, 0, _isKraken ? 1 : 255)))
+                OnPropertyChanged(nameof(ScreensaverEnabled));
+        }
+    }
+    public bool ScreensaverEnabled
+    {
+        get => _screensaverMode != 0;
+        set => ScreensaverMode = value ? 1 : 0;
     }
     public int ScreensaverItem
     {
         get => _screensaverItem;
-        set => SetField(ref _screensaverItem, Math.Clamp(value, 0, 255));
+        set => SetField(ref _screensaverItem, Math.Clamp(value, 0, _isKraken ? 2 : 255));
     }
     public int HomeScreenActiveItem
     {
         get => _homeScreenActiveItem;
-        set => SetField(ref _homeScreenActiveItem, Math.Clamp(value, 0, 255));
+        set => SetField(ref _homeScreenActiveItem, Math.Clamp(value, 0, _isKraken ? 7 : 255));
     }
+    public IReadOnlyList<string> HomeScreenItemOptions => OledDisplayOptions.HomeTypes;
+    public IReadOnlyList<string> ScreensaverItemOptions =>
+        Enumerable.Range(1, 3).Select(index => index.ToString()).ToArray();
     public IReadOnlyList<string> LanguageOptions { get; } =
     [
         AppStrings.Text("RazerHidOledLanguageEnglish"),
@@ -180,8 +295,10 @@ public sealed class RazerControlPodAccessoryViewModel : INotifyPropertyChanged, 
             _hasLanguage = state.Language is >= 0 and <= 5;
             _hasTimeToHome = state.TimeToHomeMinutes is >= 0 and <= 255;
             _hasTimeToDim = state.TimeToDimMinutes is >= 0 and <= 255;
-            _hasScreensaver = state.Screensaver is not null;
-            _hasHomeItem = state.HomeScreenActiveItem is >= 0 and <= 255;
+            _hasScreensaver = state.Screensaver is { Mode: <= 1, Item: <= 2 } ||
+                (!_isKraken && state.Screensaver is not null);
+            _hasHomeItem = state.HomeScreenActiveItem is >= 0 and <= 255 &&
+                (!_isKraken || state.HomeScreenActiveItem <= 7);
             if (_hasBrightness) _brightness = state.Brightness!.Value;
             if (_hasDirection) _rollerDirectionIndex = state.RollerDirection!.Value;
             if (_hasLowBattery) _lowBatteryPercent = state.LowBatteryPercent!.Value;
@@ -194,10 +311,14 @@ public sealed class RazerControlPodAccessoryViewModel : INotifyPropertyChanged, 
                 _screensaverItem = state.Screensaver.Value.Item;
             }
             if (_hasHomeItem) _homeScreenActiveItem = state.HomeScreenActiveItem!.Value;
+            _loadedState = state;
+            ApplyKrakenOptions(state);
+            await RefreshAdvancedAsync(cancellationToken).ConfigureAwait(false);
             _isConnected = _hasBrightness || _hasDirection || _hasLowBattery ||
                 _hasLanguage || _hasTimeToHome || _hasTimeToDim ||
-                _hasScreensaver || _hasHomeItem;
-            ErrorText = state.Error ?? string.Empty;
+                _hasScreensaver || _hasHomeItem || HasAdvancedState;
+            ErrorText = string.Join("; ", new[] { state.Error, _advancedError, _krakenChoiceError }
+                .Where(message => !string.IsNullOrWhiteSpace(message)));
             StatusText = _isConnected ? AppStrings.Text("CoolingPadStatusConnected") : string.Empty;
             OnPropertyChanged(string.Empty);
         }
@@ -216,68 +337,87 @@ public sealed class RazerControlPodAccessoryViewModel : INotifyPropertyChanged, 
     [NotProfileScoped]
     internal async Task ApplyAsync(CancellationToken cancellationToken = default)
     {
-        if (!CanEdit || _service is null) return;
-        IsBusy = true;
-        try
+        if (!CanEdit || _service is null || _loadedState is null) return;
+        await ApplyOledTransactionAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private void ApplyKrakenOptions(RazerControlPodState state)
+    {
+        _krakenChoiceError = string.Empty;
+        if (!_isKraken)
         {
-            if (_hasBrightness)
-            {
-                await _service.SetBrightnessAsync((int)Math.Round(Brightness), cancellationToken)
-                    .ConfigureAwait(false);
-            }
-            if (_hasDirection)
-            {
-                await _service.SetRollerDirectionAsync(RollerDirectionIndex, cancellationToken)
-                    .ConfigureAwait(false);
-            }
-            if (_hasLowBattery)
-            {
-                await _service.SetLowBatteryPercentAsync(
-                    (int)Math.Round(LowBatteryPercent), cancellationToken).ConfigureAwait(false);
-            }
-            if (_hasLanguage)
-            {
-                await _service.SetLanguageAsync(LanguageIndex, cancellationToken)
-                    .ConfigureAwait(false);
-            }
-            if (_hasTimeToHome)
-            {
-                await _service.SetTimeToHomeAsync(TimeToHomeMinutes, cancellationToken)
-                    .ConfigureAwait(false);
-            }
-            if (_hasTimeToDim)
-            {
-                await _service.SetTimeToDimAsync(TimeToDimMinutes, cancellationToken)
-                    .ConfigureAwait(false);
-            }
-            if (_hasScreensaver)
-            {
-                await _service.SetScreensaverAsync(
-                    ScreensaverMode,
-                    ScreensaverItem,
-                    cancellationToken).ConfigureAwait(false);
-            }
-            if (_hasHomeItem)
-            {
-                await _service.SetHomeScreenActiveItemAsync(
-                    HomeScreenActiveItem,
-                    cancellationToken).ConfigureAwait(false);
-            }
-            StatusText = AppStrings.Text("BlackSharkSaved");
-            ErrorText = string.Empty;
+            _timeToHomeOptionValues = [];
+            _timeToHomeOptionLabels = [];
+            _timeToDimOptionValues = [];
+            _timeToDimOptionLabels = [];
+            _timeToHomeIndex = 0;
+            _timeToDimIndex = 0;
+            OnPropertyChanged(nameof(TimeToHomeOptions));
+            OnPropertyChanged(nameof(TimeToDimOptions));
+            OnPropertyChanged(nameof(TimeToHomeIndex));
+            OnPropertyChanged(nameof(TimeToDimIndex));
+            OnPropertyChanged(nameof(CanEditTimeToHome));
+            OnPropertyChanged(nameof(CanEditTimeToDim));
+            return;
         }
-        catch (Exception exception) when (IsExpected(exception))
+
+        (_timeToHomeOptionValues, _timeToHomeOptionLabels, _timeToHomeIndex) =
+            BuildOptions(state.TimeToHomeMinutes, seconds =>
+                AppStrings.FormatText("OledSecondsFormat", seconds * 5));
+        (_timeToDimOptionValues, _timeToDimOptionLabels, _timeToDimIndex) =
+            BuildOptions(state.TimeToDimMinutes, minutes =>
+                AppStrings.FormatText("OledMinutesFormat", minutes));
+        if (state.TimeToHomeMinutes is { } home && !IsSupportedKrakenChoice(home))
         {
-            ErrorText = exception.Message;
+            _krakenChoiceError = AppendKrakenChoiceError(
+                _krakenChoiceError, AppStrings.Text("KrakenOledTimeToHome"), home);
         }
-        finally
+        if (state.TimeToDimMinutes is { } dim && !IsSupportedKrakenChoice(dim))
         {
-            IsBusy = false;
+            _krakenChoiceError = AppendKrakenChoiceError(
+                _krakenChoiceError, AppStrings.Text("KrakenOledTimeToDim"), dim);
         }
+        OnPropertyChanged(nameof(TimeToHomeOptions));
+        OnPropertyChanged(nameof(TimeToDimOptions));
+        OnPropertyChanged(nameof(TimeToHomeIndex));
+        OnPropertyChanged(nameof(TimeToDimIndex));
+        OnPropertyChanged(nameof(CanEditTimeToHome));
+        OnPropertyChanged(nameof(CanEditTimeToDim));
+    }
+
+    internal static bool IsSupportedKrakenChoice(int value) => value is >= 1 and <= 4;
+
+    private static string AppendKrakenChoiceError(
+        string existing,
+        string label,
+        int value)
+    {
+        var detail = $"{label}: {AppStrings.FormatText("OledUnknownRawValue", $"0x{value:X2}")}";
+        return string.IsNullOrWhiteSpace(existing) ? detail : $"{existing}; {detail}";
+    }
+
+    private static (int[] Values, string[] Labels, int Index) BuildOptions(
+        int? actual,
+        Func<int, string> format)
+    {
+        var values = new List<int> { 1, 2, 3, 4 };
+        if (actual is { } raw && raw is < 1 or > 4)
+        {
+            values.Add(raw);
+        }
+
+        var labels = values.Select(format).ToArray();
+        if (actual is { } unknown && unknown is < 1 or > 4)
+        {
+            labels[^1] = AppStrings.FormatText("OledUnknownRawValue", $"0x{unknown:X2}");
+        }
+
+        return (values.ToArray(), labels, actual is { } current ? values.IndexOf(current) : -1);
     }
 
     public async ValueTask DisposeAsync()
     {
+        await OledContent.DisposeAsync().ConfigureAwait(false);
         if (_service is { } service) await service.DisposeAsync().ConfigureAwait(false);
     }
 

@@ -13,6 +13,50 @@ internal sealed partial class MacroRuntime
             ?? Task.FromResult<Task?>(null);
     }
 
+    /// <summary>
+    /// Stops any active playback and closes the private HID readers as soon as
+    /// Windows locks or the user becomes idle. A playing macro can keep injecting
+    /// input and reset the OS idle timer, so the hook must be suspended too.
+    /// </summary>
+    internal void SetDeviceIoPaused(bool paused)
+    {
+        Volatile.Write(ref _deviceIoPaused, paused ? 1 : 0);
+        MacroInputHook? hook;
+        List<CancellationTokenSource> heldCancellations = [];
+        lock (_gate)
+        {
+            hook = _disposed ? null : _hook;
+            if (paused)
+            {
+                foreach (var suppressed in _suppressedInputs.Values)
+                {
+                    if (suppressed.HoldCancellation is { } hold)
+                    {
+                        heldCancellations.Add(hold);
+                    }
+                }
+                _suppressedInputs.Clear();
+                _pendingProfileKeys.Clear();
+                _physicalModifierKeys.Clear();
+                _suppressedCapture = null;
+                _recordingStopInput = null;
+                _playbackStartHotkeyHeld = false;
+                _playbackStopHotkeyHeld = false;
+                _hyperShiftHeld = false;
+            }
+        }
+        if (paused)
+        {
+            foreach (var hold in heldCancellations)
+            {
+                try { hold.Cancel(); } catch (ObjectDisposedException) { }
+            }
+            StopAllTurbo();
+            StopPlayback("system-idle");
+        }
+        hook?.NotifyDeviceIoPaused(paused);
+    }
+
     private bool EnsureHookLocked()
     {
         if (!_installInputHooks) return !_disposed;
@@ -52,6 +96,7 @@ internal sealed partial class MacroRuntime
             hook.SetLowLevelHooks(demand);
             hook.Start();
             _hook = hook;
+            hook.NotifyDeviceIoPaused(Volatile.Read(ref _deviceIoPaused) != 0);
             return true;
         }
         catch (Exception exception)
@@ -170,6 +215,7 @@ internal sealed partial class MacroRuntime
 
     private bool CanDetachHookLocked() =>
         _unhandledRazerKeyHandler is null &&
+        _accessoryButtonInputHandler is null &&
         _recording is null &&
         !_recordingPending &&
         _triggerCapture is null &&

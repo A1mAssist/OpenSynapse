@@ -85,6 +85,7 @@ public sealed partial class RazerChromaViewModel : INotifyPropertyChanged, IAsyn
     private readonly RazerHidSpecialLightingService? _specialLighting;
     private readonly Func<ProfileDocument>? _getProfile;
     private readonly Func<CancellationToken, Task<bool>>? _saveProfile;
+    private readonly Func<PowerSourceKind>? _currentPowerSource;
     private readonly Color[][] _argbPortColors = CreateArgbBuffers();
     private readonly int[] _argbLedCounts = ArgbStripSettings.Load();
     private RazerHidSpecialLightingConnection? _argbConnection;
@@ -110,14 +111,47 @@ public sealed partial class RazerChromaViewModel : INotifyPropertyChanged, IAsyn
         RazerHidSpecialLightingService? specialLighting = null,
         Func<ProfileDocument>? getActiveProfile = null,
         Func<CancellationToken, Task<bool>>? saveProfileAsync = null,
-        IPerformanceMonitor? performanceMonitor = null)
+        IPerformanceMonitor? performanceMonitor = null,
+        MonitorStandButtonViewModel? monitorStand = null)
+        : this(
+            connection,
+            diagnostic,
+            specialLighting,
+            getActiveProfile,
+            saveProfileAsync,
+            performanceMonitor,
+            monitorStand,
+            pwmRuntime: null,
+            currentPowerSource: null)
+    {
+    }
+
+    internal RazerChromaViewModel(
+        RazerChromaDeviceConnection connection,
+        Action<string>? diagnostic,
+        RazerHidSpecialLightingService? specialLighting,
+        Func<ProfileDocument>? getActiveProfile,
+        Func<CancellationToken, Task<bool>>? saveProfileAsync,
+        IPerformanceMonitor? performanceMonitor,
+        MonitorStandButtonViewModel? monitorStand,
+        RazerPwmThermalRuntime? pwmRuntime,
+        Func<PowerSourceKind>? currentPowerSource)
     {
         _connection = connection;
         _diagnostic = diagnostic;
         _specialLighting = specialLighting;
         _getProfile = getActiveProfile;
         _saveProfile = saveProfileAsync;
-        Body = RazerAccessoryBodyViewModel.Create(connection, diagnostic, performanceMonitor);
+        _currentPowerSource = currentPowerSource;
+        Body = RazerAccessoryBodyViewModel.Create(
+            connection,
+            diagnostic,
+            performanceMonitor,
+            getActiveProfile,
+            saveProfileAsync,
+            () => ProfileDeviceKey,
+            monitorStand,
+            pwmRuntime);
         _argbLedCount = _argbLedCounts[0];
     }
 
@@ -335,8 +369,10 @@ public sealed partial class RazerChromaViewModel : INotifyPropertyChanged, IAsyn
                 : string.Empty;
             await LoadArgbAsync(cancellationToken);
             await LoadWirelessArgbAsync(cancellationToken);
-            if (Body is { } body) await body.LoadAsync(cancellationToken);
-            await ApplyPersistedProfileAsync(PowerSourceKind.Unknown, cancellationToken);
+            if (Body is { } body) await body.LoadAsync(cancellationToken, _serial);
+            await ApplyPersistedProfileAsync(
+                _currentPowerSource?.Invoke() ?? PowerSourceKind.Unknown,
+                cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -394,11 +430,29 @@ public sealed partial class RazerChromaViewModel : INotifyPropertyChanged, IAsyn
     }
 
     [ProfileSetting("chroma.effect", DeviceCategory.Lighting)]
-    public Task ApplyEffectAsync(CancellationToken cancellationToken = default)
+    public async Task ApplyEffectAsync(CancellationToken cancellationToken = default)
     {
         var previousIndex = SelectedLightingEffectIndex;
         var previousPrimary = PrimaryColor;
         var previousSecondary = SecondaryColor;
+        RazerChromaStandardState? previousWirelessState = null;
+        if (RazerChromaStandardService.IsWirelessArgbProduct(_connection.ProductId))
+        {
+            try
+            {
+                previousWirelessState = await OpenService().ReadStateAsync(cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception exception) when (IsExpectedException(exception))
+            {
+                _diagnostic?.Invoke($"wireless-argb previous effect state unavailable: {exception.Message}");
+            }
+        }
+
         var effect = Effects[SelectedLightingEffectIndex];
         var colors = effect switch
         {
@@ -408,7 +462,23 @@ public sealed partial class RazerChromaViewModel : INotifyPropertyChanged, IAsyn
             _ => [],
         };
 
-        return RunWriteAsync(
+        Func<RazerChromaStandardService, CancellationToken, Task> rollbackHardware;
+        if (previousWirelessState is { Effect: { } previousEffect } previous)
+        {
+            rollbackHardware = previousEffect == RazerChromaEffect.CustomFrame
+                ? (service, token) => service.SetCustomFrameModeAsync(token)
+                : (service, token) => service.SetEffectAsync(
+                    previousEffect,
+                    previous.Colors.ToArray(),
+                    token);
+        }
+        else
+        {
+            rollbackHardware = (service, token) =>
+                service.SetEffectAsync(Effects[previousIndex], PreviousColors(), token);
+        }
+
+        await RunWriteAsync(
             (service, token) => service.SetEffectAsync(effect, colors, token),
             cancellationToken,
             device =>
@@ -417,8 +487,13 @@ public sealed partial class RazerChromaViewModel : INotifyPropertyChanged, IAsyn
                 device.Chroma.Effect = effect.ToString();
                 device.Chroma.PrimaryColor = ToHex(PrimaryColor);
                 device.Chroma.SecondaryColor = ToHex(SecondaryColor);
+                if (RazerChromaStandardService.IsWirelessArgbProduct(_connection.ProductId) &&
+                    device.Chroma.WirelessArgb is { } wirelessArgb)
+                {
+                    wirelessArgb.CustomFrameActive = false;
+                }
             },
-            (service, token) => service.SetEffectAsync(Effects[previousIndex], PreviousColors(), token),
+            rollbackHardware,
             () =>
             {
                 SelectedLightingEffectIndex = previousIndex;
@@ -530,6 +605,9 @@ public sealed partial class RazerChromaViewModel : INotifyPropertyChanged, IAsyn
         OnPropertyChanged(string.Empty);
         foreach (var led in ArgbLeds) led.RefreshLocalization();
         foreach (var port in WirelessArgbPorts) port.RefreshLocalization();
+        OnPropertyChanged(nameof(WirelessArgbLayoutOptions));
+        Body?.Haptics?.RefreshLocalization();
+        Body?.Raptor?.RefreshLocalization();
     }
 
     private async Task LoadArgbAsync(CancellationToken cancellationToken)
@@ -630,7 +708,8 @@ public sealed partial class RazerChromaViewModel : INotifyPropertyChanged, IAsyn
 
     private static bool IsExpectedException(Exception exception) =>
         exception is IOException or InvalidOperationException or ArgumentOutOfRangeException or
-            System.ComponentModel.Win32Exception or UnauthorizedAccessException;
+            System.ComponentModel.Win32Exception or UnauthorizedAccessException or
+            InvalidDataException or TimeoutException or NotSupportedException;
 
     private bool SetField<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
     {

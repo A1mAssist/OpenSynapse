@@ -1,4 +1,5 @@
 using OpenSynapse.Core.Devices;
+using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
 
@@ -30,6 +31,28 @@ public sealed partial class RazerKeypadMappingRuntime
                 else if (GetAssignment(button, 0) is { FunctionId: RazerHidMappingFunctions.ModeButtonkey } shift &&
                     level > _analogLevels[index] && level >= (shift.Actuation ?? LegacyActuation).Press)
                     shiftOwners++;
+            }
+            // Continuous axes follow raw depth, including values below the digital
+            // actuation point. Eligibility starts on a fresh physical press and is
+            // cleared by keymap/profile replacement so a held key cannot activate a
+            // newly selected mapping until it is released and pressed again.
+            if (_useAnalogInput)
+            {
+                for (var index = 0; index < _analogLevels.Length; index++)
+                {
+                    var level = report.Span[index + 1];
+                    var previous = _analogLevels[index];
+                    var bit = 1u << index;
+                    if (level == 0)
+                    {
+                        _analogAxisEligible &= ~bit;
+                    }
+                    else if (previous == 0)
+                    {
+                        _analogAxisEligible |= bit;
+                        _analogAxisLayer[index] = shiftOwners > 0 ? (byte)1 : (byte)0;
+                    }
+                }
             }
             for (var index = 0; index < _analogLevels.Length; index++)
             {
@@ -75,6 +98,7 @@ public sealed partial class RazerKeypadMappingRuntime
                 for (var index = 0; index < _analogLevels.Length; index++)
                     if ((pressed & (1u << index)) != 0)
                         await PressAsync(RazerKeypadInputCatalog.AnalogButton(index), cancellationToken).ConfigureAwait(false);
+                PublishGamepadStateCore();
             }
             catch (Exception inputError)
             {
@@ -84,7 +108,11 @@ public sealed partial class RazerKeypadMappingRuntime
             }
             return true;
         }
-        finally { _gate.Release(); }
+        finally
+        {
+            _gate.Release();
+            NotifyKeymapChangedIfNeeded();
+        }
     }
 
     private static readonly RazerAnalogActuation LegacyActuation = new(
@@ -102,7 +130,12 @@ public sealed partial class RazerKeypadMappingRuntime
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             var assignment = GetAssignment(button, mode) with { Actuation = actuation };
-            _assignments = new(_assignments) { [(button, mode)] = assignment };
+            var updated = new Dictionary<(byte Button, byte Mode), RazerHidButtonAssignment>(_assignments)
+            {
+                [(button, mode)] = assignment,
+            };
+            _assignments = updated;
+            _keymapAssignments[_activeKeymapId] = new(updated);
         }
         finally { _gate.Release(); }
     }

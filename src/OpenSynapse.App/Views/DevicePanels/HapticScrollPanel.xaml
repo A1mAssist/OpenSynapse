@@ -3,6 +3,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:OpenSynapse.App"
     xmlns:panels="using:OpenSynapse.App.Views.DevicePanels">
+  <StackPanel>
   <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding HapticScrollVisibility}">
     <StackPanel Spacing="16">
       <TextBlock local:Localized.Uid="RazerHidHapticScrollTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" />
@@ -39,4 +40,5 @@
       </StackPanel>
     </StackPanel>
   </Border>
+  </StackPanel>
 </UserControl>

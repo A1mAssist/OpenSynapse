@@ -66,7 +66,30 @@ public sealed partial class RazerMxicHeadsetService
                 errors,
                 cancellationToken).ConfigureAwait(false);
         }
-        var dnd = await ReadAudioDndAsync(errors, cancellationToken).ConfigureAwait(false);
+        var dnd = (bool?)null;
+        if (RazerProtocol40HeadsetProtocol.SupportsDnd(_productId))
+        {
+            dnd = await ReadAudioDndAsync(errors, cancellationToken).ConfigureAwait(false);
+        }
+        var gesture = (Ok: false, Value: false);
+        var tapSpeed = (Ok: false, Value: (ushort)0);
+        if (RazerProtocol40HeadsetProtocol.SupportsTouchControls(_productId))
+        {
+            gesture = await ProbeAsync(
+                "audio gesture control",
+                RazerProtocol40HeadsetProtocol.CreateGetAudioGestureControl(),
+                [],
+                RazerProtocol40HeadsetProtocol.ReadAudioGestureControl,
+                errors,
+                cancellationToken).ConfigureAwait(false);
+            tapSpeed = await ProbeAsync(
+                "tap speed",
+                RazerProtocol40HeadsetProtocol.CreateGetTapSpeed(),
+                [],
+                RazerProtocol40HeadsetProtocol.ReadTapSpeed,
+                errors,
+                cancellationToken).ConfigureAwait(false);
+        }
 
         return new RazerHeadsetAudioState(
             Firmware: null,
@@ -84,8 +107,55 @@ public sealed partial class RazerMxicHeadsetService
             Errors: errors)
         {
             Dnd = dnd,
+            GestureControl = gesture.Ok ? gesture.Value : null,
+            TapSpeed = tapSpeed.Ok ? tapSpeed.Value : null,
             SidetonePercent = sidetone.Ok ? (sidetone.Value ? (byte)100 : (byte)0) : null,
             MicReturnSwitch = sidetone.Ok ? sidetone.Value : null,
         };
+    }
+
+    public Task SetAudioGestureControlAsync(bool enabled, CancellationToken cancellationToken = default)
+    {
+        if (!RazerProtocol40HeadsetProtocol.SupportsTouchControls(_productId))
+        {
+            throw new NotSupportedException(
+                "Audio gesture control is only available on the Hammerhead V3 HyperSpeed.");
+        }
+
+        return WriteAsync(
+            RazerProtocol40HeadsetProtocol.CreateGetAudioGestureControl(),
+            [],
+            RazerProtocol40HeadsetProtocol.ReadAudioGestureControl,
+            enabled,
+            RazerProtocol40HeadsetProtocol.CreateSetAudioGestureControl,
+            [],
+            value => value == enabled,
+            "audio gesture control",
+            cancellationToken);
+    }
+
+    public Task SetTapSpeedAsync(ushort milliseconds, CancellationToken cancellationToken = default)
+    {
+        if (!RazerProtocol40HeadsetProtocol.SupportsTouchControls(_productId))
+        {
+            throw new NotSupportedException(
+                "Tap speed is only available on the Hammerhead V3 HyperSpeed.");
+        }
+        if (!RazerProtocol40HeadsetProtocol.IsValidTapSpeed(milliseconds))
+        {
+            throw new ArgumentOutOfRangeException(nameof(milliseconds),
+                "Tap speed must be 30, 60, 90 or 120 ms.");
+        }
+
+        return WriteAsync(
+            RazerProtocol40HeadsetProtocol.CreateGetTapSpeed(),
+            [],
+            RazerProtocol40HeadsetProtocol.ReadTapSpeed,
+            milliseconds,
+            value => RazerProtocol40HeadsetProtocol.CreateSetTapSpeed(value),
+            [],
+            value => value == milliseconds,
+            "tap speed",
+            cancellationToken);
     }
 }

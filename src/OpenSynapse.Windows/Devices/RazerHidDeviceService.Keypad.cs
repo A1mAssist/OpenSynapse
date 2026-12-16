@@ -10,12 +10,18 @@ public sealed partial class RazerHidDeviceService
     private readonly SemaphoreSlim _keypadGate = new(1, 1);
     private readonly Dictionary<string, RazerKeypadMappingSession> _keypadSessions = new(StringComparer.OrdinalIgnoreCase);
     private bool _keypadStopped;
+    private int _hostMappingsPaused;
+    internal bool HostMappingsPaused => Volatile.Read(ref _hostMappingsPaused) != 0;
+    internal void SetHostMappingsPaused(bool paused) =>
+        Volatile.Write(ref _hostMappingsPaused, paused ? 1 : 0);
 
     public event Action<MacroInput, bool, bool>? HostMappingInput;
 
     internal void RaiseHostMappingInput(MacroInput input, bool isDown, bool layer) =>
         HostMappingInput?.Invoke(input, isDown, layer);
     internal Func<RazerHidDeviceConnection, IReadOnlyList<ButtonMappingProfile>>? KeypadMappingProfileResolver { get; set; }
+    internal Func<RazerHidDeviceConnection, RazerKeypadKeymapSet?>? KeypadKeymapProfileResolver { get; set; }
+    internal event Action<RazerHidDeviceConnection, RazerKeypadKeymapSet>? KeypadKeymapsChanged;
     internal Func<RazerHidDeviceConnection, IReadOnlyList<RazerHidButtonAssignment>, CancellationToken,
         Task<RazerKeypadMappingSession>>? KeypadSessionFactory { get; set; }
 
@@ -61,7 +67,8 @@ public sealed partial class RazerHidDeviceService
 
     private async Task<RazerKeypadMappingRuntime> GetKeypadRuntimeAsync(
         RazerHidDeviceConnection connection, CancellationToken cancellationToken,
-        IReadOnlyList<RazerHidButtonAssignment>? initialAssignments = null)
+        IReadOnlyList<RazerHidButtonAssignment>? initialAssignments = null,
+        RazerKeypadKeymapSet? initialKeymaps = null)
     {
         RequireReady(connection);
         await _keypadGate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -69,10 +76,20 @@ public sealed partial class RazerHidDeviceService
         {
             if (_keypadStopped) throw new RazerKeypadMappingUnavailableException(
                 RazerKeypadMappingUnavailableReason.Stopped, "Keypad mapping is shutting down.");
+            if (HostMappingsPaused) throw new RazerKeypadMappingUnavailableException(
+                RazerKeypadMappingUnavailableReason.Stopped, "Device I/O is paused for system idle.");
+            var keymapSet = initialKeymaps ??
+                (connection.Definition.ProductId == 0x0244
+                    ? KeypadKeymapProfileResolver?.Invoke(connection)
+                    : null);
             if (!_keypadSessions.TryGetValue(connection.InstanceId, out var session))
             {
-                var assignments = initialAssignments ?? ToKeypadAssignments(
-                    KeypadMappingProfileResolver?.Invoke(connection) ?? [], connection.Definition.ProductId);
+                var assignments = initialAssignments ??
+                    (keymapSet is { Keymaps.Count: > 0 }
+                        ? ActiveKeymapAssignments(keymapSet)
+                        : ToKeypadAssignments(
+                            KeypadMappingProfileResolver?.Invoke(connection) ?? [],
+                            connection.Definition.ProductId));
                 session = KeypadSessionFactory is { } factory
                     ? await factory(connection, assignments, cancellationToken).ConfigureAwait(false)
                     : RazerLegacyMouseMappingCatalog.Find(connection.Definition.ProductId) is not null
@@ -81,8 +98,28 @@ public sealed partial class RazerHidDeviceService
                         message => WriteDiagnostic(connection.Definition.ProductId, message), cancellationToken).ConfigureAwait(false)
                     : await RazerKeypadMappingSession.StartAsync(connection, _transport, assignments,
                         (input, down, layer) => HostMappingInput?.Invoke(input, down, layer),
-                        message => WriteDiagnostic(connection.Definition.ProductId, message), cancellationToken).ConfigureAwait(false);
+                        message => WriteDiagnostic(connection.Definition.ProductId, message), cancellationToken,
+                        keymapSet).ConfigureAwait(false);
+                // Pause can flip while the asynchronous session factory is
+                // creating hooks and filter handles. Do not publish a session
+                // that would keep injecting after the watchdog returned idle.
+                if (HostMappingsPaused || _keypadStopped)
+                {
+                    try { await session.DisposeAsync().ConfigureAwait(false); }
+                    catch (Exception exception)
+                    {
+                        WriteDiagnostic(connection.Definition.ProductId,
+                            $"keypad paused startup cleanup: {exception.Message}");
+                    }
+                    throw new RazerKeypadMappingUnavailableException(
+                        RazerKeypadMappingUnavailableReason.Stopped,
+                        HostMappingsPaused
+                            ? "Device I/O is paused for system idle."
+                            : "Keypad mapping is shutting down.");
+                }
                 _keypadSessions.Add(connection.InstanceId, session);
+                session.Runtime.StateChanged += () =>
+                    PublishKeypadKeymapsChanged(connection, session.Runtime);
                 WriteDiagnostic(connection.Definition.ProductId, "device-scoped host mapping ready; hardware OBM is not used");
             }
             session.RequireRunning();
@@ -93,14 +130,117 @@ public sealed partial class RazerHidDeviceService
 
     internal async Task ReplaceKeypadMappingsAsync(
         RazerHidDeviceConnection connection, IReadOnlyCollection<ButtonMappingProfile> mappings,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        RazerKeypadKeymapSet? keymaps = null)
     {
-        var assignments = ToKeypadAssignments(mappings, connection.Definition.ProductId);
-        var runtime = await GetKeypadRuntimeAsync(connection, cancellationToken, assignments).ConfigureAwait(false);
-        await runtime.ReplaceAssignmentsAsync(assignments, cancellationToken).ConfigureAwait(false);
+        var supportsKeymaps = connection.Definition.ProductId == 0x0244;
+        var hasKeymaps = keymaps is { Keymaps.Count: > 0 };
+        var assignments = hasKeymaps ? ActiveKeymapAssignments(keymaps!) :
+            ToKeypadAssignments(mappings, connection.Definition.ProductId);
+        RazerKeypadKeymapSet? replacement = null;
+        if (supportsKeymaps)
+        {
+            replacement = hasKeymaps
+                ? keymaps!
+                : new RazerKeypadKeymapSet(
+                    [new RazerKeypadKeymapDefinition(
+                        RazerKeypadMappingRuntime.DefaultKeymapId, "Keymap 1", assignments)],
+                    RazerKeypadMappingRuntime.DefaultKeymapId);
+        }
+        var runtime = await GetKeypadRuntimeAsync(
+            connection, cancellationToken, assignments, replacement).ConfigureAwait(false);
+        if (replacement is not null)
+        {
+            await runtime.ReplaceKeymapsAsync(
+                replacement.Keymaps, replacement.ActiveKeymapId, cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            await runtime.ReplaceAssignmentsAsync(assignments, cancellationToken).ConfigureAwait(false);
+        }
     }
 
-    private static IReadOnlyList<RazerHidButtonAssignment> ToKeypadAssignments(
+    private static IReadOnlyList<RazerHidButtonAssignment> ActiveKeymapAssignments(
+        RazerKeypadKeymapSet keymaps)
+    {
+        var active = keymaps.ActiveKeymapId;
+        var definition = (active is null
+            ? null
+            : keymaps.Keymaps.FirstOrDefault(item => string.Equals(item.Id, active, StringComparison.Ordinal)))
+            ?? keymaps.Keymaps.FirstOrDefault()
+            ?? throw new ArgumentException("The keypad keymap set has no active keymap.", nameof(keymaps));
+        return definition.Assignments;
+    }
+
+    public async Task<RazerKeypadKeymapSet> GetKeypadKeymapSetAsync(
+        RazerHidDeviceConnection connection,
+        CancellationToken cancellationToken = default)
+    {
+        var runtime = await GetKeypadRuntimeAsync(connection, cancellationToken).ConfigureAwait(false);
+        return runtime.SnapshotKeymaps();
+    }
+
+    public async Task<RazerKeypadKeymapInfo> AddKeypadKeymapAsync(
+        RazerHidDeviceConnection connection,
+        string? name,
+        CancellationToken cancellationToken = default)
+    {
+        var runtime = await GetKeypadRuntimeAsync(connection, cancellationToken).ConfigureAwait(false);
+        return await runtime.AddKeymapAsync(name, copyActive: true, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task SelectKeypadKeymapAsync(
+        RazerHidDeviceConnection connection,
+        string id,
+        CancellationToken cancellationToken = default)
+    {
+        var runtime = await GetKeypadRuntimeAsync(connection, cancellationToken).ConfigureAwait(false);
+        await runtime.SelectKeymapAsync(id, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task RenameKeypadKeymapAsync(
+        RazerHidDeviceConnection connection,
+        string id,
+        string name,
+        CancellationToken cancellationToken = default)
+    {
+        var runtime = await GetKeypadRuntimeAsync(connection, cancellationToken).ConfigureAwait(false);
+        await runtime.RenameKeymapAsync(id, name, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<string> RemoveKeypadKeymapAsync(
+        RazerHidDeviceConnection connection,
+        string id,
+        CancellationToken cancellationToken = default)
+    {
+        var runtime = await GetKeypadRuntimeAsync(connection, cancellationToken).ConfigureAwait(false);
+        return await runtime.RemoveKeymapAsync(id, cancellationToken).ConfigureAwait(false);
+    }
+
+    internal async Task ReplaceKeypadGamepadBindingsAsync(
+        RazerHidDeviceConnection connection,
+        string keymapId,
+        IReadOnlyList<RazerKeypadGamepadBinding> bindings,
+        CancellationToken cancellationToken = default)
+    {
+        var runtime = await GetKeypadRuntimeAsync(connection, cancellationToken).ConfigureAwait(false);
+        await runtime.ReplaceGamepadBindingsAsync(keymapId, bindings, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private void PublishKeypadKeymapsChanged(
+        RazerHidDeviceConnection connection,
+        RazerKeypadMappingRuntime runtime)
+    {
+        if (!_keypadSessions.TryGetValue(connection.InstanceId, out var current) ||
+            !ReferenceEquals(current.Runtime, runtime))
+        {
+            return;
+        }
+        KeypadKeymapsChanged?.Invoke(connection, runtime.SnapshotKeymaps());
+    }
+
+    internal static IReadOnlyList<RazerHidButtonAssignment> ToKeypadAssignments(
         IEnumerable<ButtonMappingProfile> mappings, ushort productId)
     {
         var assignments = mappings.Where(mapping => mapping.FunctionId.HasValue)
@@ -131,6 +271,11 @@ public sealed partial class RazerHidDeviceService
     internal async Task SyncKeypadMappingsAsync(
         IReadOnlyList<RazerHidDeviceConnection> connections, CancellationToken cancellationToken)
     {
+        if (HostMappingsPaused)
+        {
+            await PauseHostMappingsAsync(cancellationToken).ConfigureAwait(false);
+            return;
+        }
         var active = connections.Where(connection => connection.IsReady &&
                 (UsesHostKeypadMapping(connection) || RazerLegacyMouseMappingCatalog.Find(connection.Definition.ProductId) is not null))
             .ToDictionary(connection => connection.InstanceId, StringComparer.OrdinalIgnoreCase);
@@ -171,7 +316,10 @@ public sealed partial class RazerHidDeviceService
                     }
                     finally { _keypadGate.Release(); }
                 }
-                if (KeypadMappingProfileResolver?.Invoke(connection).Count is not > 0) continue;
+                var hasMappings = KeypadMappingProfileResolver?.Invoke(connection).Count is > 0;
+                var hasKeymaps = connection.Definition.ProductId == 0x0244 &&
+                    KeypadKeymapProfileResolver?.Invoke(connection) is { Keymaps.Count: > 0 };
+                if (!hasMappings && !hasKeymaps) continue;
                 await GetKeypadRuntimeAsync(connection, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
@@ -179,6 +327,25 @@ public sealed partial class RazerHidDeviceService
                 WriteDiagnostic(connection.Definition.ProductId, $"keypad mapping unavailable: {exception.Message}");
             }
         }
+    }
+
+    internal async Task PauseHostMappingsAsync(CancellationToken cancellationToken = default)
+    {
+        await _keypadGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            foreach (var pair in _keypadSessions.ToArray())
+            {
+                _keypadSessions.Remove(pair.Key);
+                try { await pair.Value.DisposeAsync().ConfigureAwait(false); }
+                catch (Exception exception)
+                {
+                    WriteDiagnostic(pair.Value.Runtime.ProductId, $"keypad suspend cleanup: {exception.Message}");
+                }
+            }
+        }
+        finally { _keypadGate.Release(); }
+        await PauseDynamicKeystrokeAsync(cancellationToken).ConfigureAwait(false);
     }
 
     internal async Task StopKeypadMappingsAsync()

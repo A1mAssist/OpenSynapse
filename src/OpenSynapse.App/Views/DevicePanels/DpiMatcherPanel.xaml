@@ -1,0 +1,38 @@
+<UserControl x:Class="OpenSynapse.App.Views.DevicePanels.DpiMatcherPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:OpenSynapse.App">
+  <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding DpiMatcherVisibility}">
+    <StackPanel Spacing="12">
+      <TextBlock local:Localized.Uid="RazerHidDpiMatcherTitle" FontSize="18"
+                 FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
+      <TextBlock local:Localized.Uid="RazerHidDpiMatcherDescription"
+                 Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+      <StackPanel Spacing="4">
+        <TextBlock local:Localized.Uid="RazerHidDpiMatcherTarget" Style="{StaticResource MetricLabelStyle}" />
+        <TextBlock Text="{Binding DpiMatcherTargetText}" TextWrapping="Wrap" />
+      </StackPanel>
+      <ComboBox local:Localized.Uid="RazerHidDpiMatcherSource"
+                ItemsSource="{Binding DpiMatcherSourceOptions}"
+                SelectedIndex="{Binding SelectedDpiMatcherSourceIndex, Mode=TwoWay}"
+                IsEnabled="{Binding CanSelectDpiMatcherSource}"
+                DisplayMemberPath="DisplayName"
+                HorizontalAlignment="Stretch" />
+      <TextBlock local:Localized.Uid="RazerHidDpiMatcherHint"
+                 Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+      <TextBlock Text="{Binding DpiMatcherProgressText}" TextWrapping="Wrap" />
+      <TextBlock Text="{Binding DpiMatcherSuggestionText}" FontWeight="SemiBold" TextWrapping="Wrap" />
+      <TextBlock Text="{Binding DpiMatcherStatus}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button local:Localized.Uid="RazerHidDpiMatcherStart" Click="StartClick"
+                IsEnabled="{Binding CanStartDpiMatcher}" Style="{StaticResource SecondaryButtonStyle}" />
+        <Button local:Localized.Uid="RazerHidDpiMatcherStop" Click="StopClick"
+                IsEnabled="{Binding IsDpiMatcherSampling}" Style="{StaticResource SecondaryButtonStyle}" />
+        <Button local:Localized.Uid="RazerHidDpiMatcherConfirm" Click="ConfirmClick"
+                IsEnabled="{Binding CanConfirmDpiMatcher}" Style="{StaticResource SecondaryButtonStyle}" />
+        <Button local:Localized.Uid="RazerHidDpiMatcherCancel" Click="CancelClick"
+                Style="{StaticResource SecondaryButtonStyle}" />
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</UserControl>

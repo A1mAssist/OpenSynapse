@@ -254,6 +254,11 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
 
     private async Task DisableLightingAsync(CancellationToken cancellationToken)
     {
+        if (IsMouseDock)
+        {
+            if (_mouseDockLighting is not null)
+                await _mouseDockLighting.ReleaseDockAsync(Connection, cancellationToken).ConfigureAwait(true);
+        }
         await StopSoftwareLightingAsync(cancellationToken).ConfigureAwait(true);
         if (LightingHardwareControlPolicy.IsDisabled)
         {
@@ -323,6 +328,16 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
             await ApplySoftwareLightingAsync(effect, cancellationToken).ConfigureAwait(true);
             return;
         }
+        if (LightingEnabled && IsMouseDockAutomated)
+        {
+            await ApplyMouseDockLightingAsync(cancellationToken).ConfigureAwait(true);
+            return;
+        }
+        if (IsMouseDock)
+        {
+            if (_mouseDockLighting is not null)
+                await _mouseDockLighting.ReleaseDockAsync(Connection, cancellationToken).ConfigureAwait(true);
+        }
 
         // Discovery can briefly make every zone unwritable. Save the choice first so
         // that window cannot erase it; the next discovery replays the profile.
@@ -375,6 +390,32 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                     _selectedLightingEffect = LightingEffects.FirstOrDefault();
                 OnLightingSelectionChanged();
             }).ConfigureAwait(true);
+    }
+
+    [NotProfileScoped]
+    private async Task ApplyMouseDockLightingAsync(CancellationToken cancellationToken)
+    {
+        var profile = CreateLightingProfile();
+        try
+        {
+            await SaveLightingProfileAsync(cancellationToken).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception exception)
+        {
+            HandleFailure(exception);
+            return;
+        }
+
+        await RunZoneWriteAsync(
+            () => _mouseDockLighting is not null,
+            () => IsLightingBusy, value => IsLightingBusy = value,
+            async () => await _mouseDockLighting!.ApplyDockProfileAsync(
+                Connection, profile, LightingEnabled, cancellationToken).ConfigureAwait(false),
+            cancellationToken).ConfigureAwait(true);
     }
 
     private async Task ApplySoftwareLightingAsync(
@@ -568,6 +609,17 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                 LedEnabled = false;
             }
         }
+        if (IsMouseDock)
+        {
+            var mode = RazerMouseDockLightingController.GetMode(profile);
+            if (_mouseDockLightingMode != mode)
+            {
+                _mouseDockLightingMode = mode;
+                OnPropertyChanged(nameof(MouseDockModeIndex));
+                OnPropertyChanged(nameof(MouseDockLightingHelp));
+                OnLightingSelectionChanged();
+            }
+        }
 
         if (TryGetByte(profile, "brightness", out var brightness)) Brightness = brightness;
         if (TryGetByte(profile, "speed", out var speed)) LightingSpeed = speed;
@@ -595,7 +647,19 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         CancellationToken cancellationToken)
     {
         var zone = SelectedLightingZone;
-        if (Enum.TryParse<RazerHidLightingEffect>(profile.Effect, true, out var effect) &&
+        var dockAutomated = IsMouseDock && RazerMouseDockLightingController.IsAutomatedProfile(profile);
+        var effect = default(RazerHidLightingEffect);
+        if (IsMouseDock)
+        {
+            if (_mouseDockLighting is not null)
+                await _mouseDockLighting.ReleaseDockAsync(Connection, cancellationToken).ConfigureAwait(true);
+        }
+        if (dockAutomated)
+        {
+            await _mouseDockLighting!.ApplyDockProfileAsync(
+                Connection, profile, LightingEnabled, cancellationToken).ConfigureAwait(true);
+        }
+        else if (Enum.TryParse(profile.Effect, true, out effect) &&
             IsSoftwareLightingEffect(effect))
         {
             await ApplySoftwareLightingAsync(effect, cancellationToken).ConfigureAwait(true);
@@ -696,6 +760,10 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
             ["enabled"] = LedEnabled.ToString(CultureInfo.InvariantCulture),
             ["chromaAnimation"] = _chromaFileName ?? string.Empty,
         };
+        if (IsMouseDock)
+        {
+            parameters["mouseDockMode"] = _mouseDockLightingMode.ToString();
+        }
         return new LightingProfile { Effect = SelectedLightingEffect.ToString(), Parameters = parameters };
     }
 

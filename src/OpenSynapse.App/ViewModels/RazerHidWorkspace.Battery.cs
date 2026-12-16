@@ -25,6 +25,8 @@ public sealed partial class RazerHidWorkspace
                      row.HardwareCategory != DeviceCategory.Laptop).ToArray())
         {
             await ReadBatteryPercentAsync(row, cancellationToken);
+            if (_mouseDockLighting is not null && RazerMouseDockLightingController.IsSourceMouse(row.Connection))
+                _mouseDockLighting.UpdateMouseBattery(row.Connection, row.BatteryPercent, row.IsCharging);
         }
 
         // Consume each successful wake read once so a failed discovery cannot spin.
@@ -40,11 +42,20 @@ public sealed partial class RazerHidWorkspace
         return needsDiscovery;
     }
 
+    private void SyncMouseDockBatteries()
+    {
+        if (_mouseDockLighting is null) return;
+        foreach (var row in Devices.Where(row =>
+                     RazerMouseDockLightingController.IsSourceMouse(row.Connection)))
+            _mouseDockLighting.UpdateMouseBattery(row.Connection, row.BatteryPercent, row.IsCharging);
+    }
+
     internal async Task<int?> ReadBatteryPercentAsync(
         RazerHidDeviceRowViewModel row,
         CancellationToken cancellationToken,
         bool retainLastValue = true)
     {
+        if (IsDeviceIoPaused) return retainLastValue ? row.BatteryPercent : null;
         var connection = row.BatteryReadConnection;
         if (_deviceService is null || !connection.IsReady || RazerPeripheralFirmwareMaintenance.IsMaintained(
             connection.Definition.ProductId, connection.InstanceId)) return retainLastValue ? row.BatteryPercent : null;

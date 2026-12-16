@@ -145,6 +145,14 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
                 $"horizontal wheel received: source=private-key, key={input.RazerKeyCode}, " +
                 $"direction={(button == 0x34 ? "left" : "right")}, down={isDown}");
         try { _runtime.ProcessButtonAsync(button, isDown).GetAwaiter().GetResult(); }
+        catch (NotSupportedException exception)
+        {
+            // ProcessButtonAsync has already released any partial outputs. A
+            // reassigned action this mouse cannot express must not tear down the
+            // whole host-mapping session and force every button through a resync.
+            _log?.Invoke($"private input action not supported: {exception.Message}");
+            return true;
+        }
         catch
         {
             _ = StopAfterInputFailureAsync();

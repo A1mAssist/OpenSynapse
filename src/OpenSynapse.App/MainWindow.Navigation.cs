@@ -347,7 +347,12 @@ public sealed partial class MainWindow
 
     private void ApplyDarkTheme()
     {
-        RootNavigationView.RequestedTheme = ElementTheme.Dark;
+        RootLayout.RequestedTheme = AppThemeService.IsLightTheme
+            ? ElementTheme.Light
+            : ElementTheme.Dark;
+        RootNavigationView.RequestedTheme = AppThemeService.IsLightTheme
+            ? ElementTheme.Light
+            : ElementTheme.Dark;
         ApplyTitleBarColors();
     }
 
@@ -361,10 +366,10 @@ public sealed partial class MainWindow
 
         // The title bar keeps one colour for the whole window lifetime. Switching it
         // when the launch overlay collapses reads as a flash at the end of the animation.
-        var background = Color.FromArgb(255, 0x17, 0x17, 0x17);
-        var foreground = Color.FromArgb(255, 0xF4, 0xF4, 0xF4);
-        var hoverBackground = Color.FromArgb(255, 0x38, 0x38, 0x38);
-        var pressedBackground = Color.FromArgb(255, 0x4C, 0x4C, 0x4C);
+        var background = AppThemeService.GetCanvasColor();
+        var foreground = AppThemeService.GetDataColor();
+        var hoverBackground = AppThemeService.GetHoverColor();
+        var pressedBackground = AppThemeService.GetPressedColor();
 
         AppTitleBar.Background = (Brush)Application.Current.Resources["CanvasBrush"];
         titleBar.BackgroundColor = background;

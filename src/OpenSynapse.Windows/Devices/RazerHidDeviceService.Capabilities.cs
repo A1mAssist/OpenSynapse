@@ -110,6 +110,12 @@ public sealed partial class RazerHidDeviceService
             result.Add(RazerHidBackendCapability.MappingRead);
             result.Add(RazerHidBackendCapability.MappingWrite);
         }
+        // Monitor Stand Chroma exposes one physical DKM key (92) but no firmware
+        // remapping table. Publish a host-only mapping capability, never MappingRead/Write.
+        if (device.ProductId is 0x0F59 or 0x0F5A)
+        {
+            result.Add(RazerHidBackendCapability.HostButtonMapping);
+        }
         if (RazerOnboardMacroDevices.Products.Contains(device.ProductId))
         {
             result.Add(RazerHidBackendCapability.MacroStorageDataWrite);

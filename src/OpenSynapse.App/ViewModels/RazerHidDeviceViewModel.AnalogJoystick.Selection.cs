@@ -29,7 +29,7 @@ public sealed partial class RazerHidDeviceViewModel
             var key = _analogKeyKeys.FirstOrDefault(key => key.KeyId == _selectedAnalogJoystickKeyId);
             return key is null
                 ? AppStrings.Text("GamepadRemapPhysicalKey")
-                : AppStrings.FormatText(AnalogJoystickKeyIds.Contains(key.KeyId)
+                : AppStrings.FormatText(SupportedAnalogJoystickKeyIds.Contains(key.KeyId)
                     ? "GamepadRemapSelectedKey"
                     : "GamepadRemapUnsupportedKey", key.Label);
         }

@@ -17,7 +17,8 @@ public sealed partial class RazerChromaStandardService
     // 10:85 path with an empty payload.
     private static readonly FrozenSet<ushort> DirectLegacyBrightnessProducts =
         new ushort[] { 0x00EA, 0x00EB, 0x0F2C, 0x0F2E,
-            0x00CF, 0x00F1, 0x0F19, 0x0F27, 0x0F28, 0x0F36, 0x0F64, 0x0F6A, 0x02DA }.ToFrozenSet();
+            0x00CF, 0x00F1, 0x0F19, 0x0F12, 0x0F27, 0x0F28, 0x0F36, 0x0F59, 0x0F5A,
+            0x0F64, 0x0F6A, 0x02DA }.ToFrozenSet();
 
     // These products use rzIoT network endpoints, never HID91 admission.
     private static readonly FrozenSet<ushort> IotProducts =
@@ -58,9 +59,11 @@ public sealed partial class RazerChromaStandardService
             // V4 family and friends) used to vanish from both stacks: the native page had
             // nothing to write and this generic class-0x10 path skipped them for merely
             // having a definition.
-            .Where(item => !NativeDefinitionOwnsLighting(item.ProductId))
+            .Where(item => RazerRaptorScarlettService.IsSupported(item.ProductId) ||
+                !NativeDefinitionOwnsLighting(item.ProductId))
             // A device with its own native page owns its card; Chroma never adds a second one.
-            .Where(item => RazerDeviceRegistry.BuiltIn.Find(0x1532, item.ProductId) is null)
+            .Where(item => RazerRaptorScarlettService.IsSupported(item.ProductId) ||
+                RazerDeviceRegistry.BuiltIn.Find(0x1532, item.ProductId) is null)
             .Where(item => !RazerHeadsetAudioService.IsKnown(item.ProductId))
             .Where(item => !RazerKeyboardService.IsSupported(item.ProductId))
             .GroupBy(item => item.PhysicalDeviceKey, StringComparer.OrdinalIgnoreCase)
@@ -73,7 +76,7 @@ public sealed partial class RazerChromaStandardService
             .Select(item => Products.TryGetValue(item.ProductId, out var curated)
                 ? new RazerChromaDeviceConnection(
                     item.DevicePath, item.ProductId, curated.Name, curated.Category,
-                    ChannelFor(item.ProductId))
+                    ChannelFor(item.ProductId), item.PhysicalDeviceKey)
                 : new RazerChromaDeviceConnection(
                     item.DevicePath,
                     item.ProductId,
@@ -81,7 +84,8 @@ public sealed partial class RazerChromaStandardService
                         ? $"Razer Chroma 0x{item.ProductId:X4}"
                         : item.ProductName,
                     CategoryFor(ChromaDeviceCatalog.Resolve(item.ProductId)!.Value),
-                    ChannelFor(item.ProductId)))
+                    ChannelFor(item.ProductId),
+                    item.PhysicalDeviceKey))
             .ToArray();
 
     internal static bool NativeDefinitionOwnsLighting(ushort productId)

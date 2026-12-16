@@ -8,6 +8,8 @@ internal interface IRazerHeadsetHidTransport : IAsyncDisposable
         byte[] report,
         Func<byte[], bool> isMatch,
         CancellationToken cancellationToken);
+
+    Task SendAsync(byte[] report, CancellationToken cancellationToken);
 }
 
 /// <summary>

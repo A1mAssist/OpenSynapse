@@ -136,8 +136,18 @@ public sealed partial class MacroInputHook
 
     private void HandleRawActivity(RawInputFrame frame)
     {
-        if (PhysicalInputTracker.IsPhysicalActivity(frame)) PhysicalInputTracker.Note();
-        if (frame.IsMouse && (frame.DeltaX != 0 || frame.DeltaY != 0)) QueuePointerActivity();
+        if (PhysicalInputTracker.IsPhysicalActivity(frame))
+        {
+            if (frame.IsMouse)
+            {
+                PhysicalInputTracker.NoteMouse();
+                if (frame.DeltaX != 0 || frame.DeltaY != 0) QueuePointerActivity();
+            }
+            else
+            {
+                PhysicalInputTracker.NoteKeyboard();
+            }
+        }
     }
 
     private void QueuePointerActivity()

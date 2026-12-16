@@ -18,8 +18,17 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
     private readonly Dictionary<byte, Press> _pressed = [];
     private readonly Dictionary<OutputKey, HeldOutput> _outputs = [];
     private volatile Dictionary<(byte Button, byte Mode), RazerHidButtonAssignment> _assignments = [];
+    private Dictionary<string, Dictionary<(byte Button, byte Mode), RazerHidButtonAssignment>> _keymapAssignments =
+        new(StringComparer.Ordinal) { [DefaultKeymapId] = [] };
+    private volatile IReadOnlyList<RazerKeypadKeymapInfo> _keymapInfos =
+        [new(DefaultKeymapId, "Keymap 1")];
+    private volatile string _activeKeymapId = DefaultKeymapId;
     private volatile bool _hyperShiftHeld;
     private int _hyperShiftOwners;
+    private int _keymapChangeVersion;
+    private int _notifiedKeymapVersion;
+    private int _keymapStructureVersion;
+    private int _notifiedKeymapStructureVersion;
     private bool _releasePending;
     private bool _disposed;
     private readonly bool _useAnalogInput;
@@ -32,14 +41,45 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
         Action<MacroInput, bool, bool>? inputCallback = null,
         Action<IReadOnlyCollection<MacroInput>>? heldOutputsChanged = null,
         ushort productId = RazerKeypadInputCatalog.ProductId,
-        bool useAnalogInput = false)
+        bool useAnalogInput = false,
+        IRazerVirtualGamepadOutput? virtualGamepad = null)
         : this(instanceId, sink, KeypadOptions(productId, instanceId), inputCallback, heldOutputsChanged, productId)
     {
         if (!RazerKeypadInputCatalog.UsesHostMapping(productId))
             throw new ArgumentOutOfRangeException(nameof(productId), productId, "This keypad uses a different mapping protocol.");
         if (useAnalogInput && productId != RazerKeypadInputCatalog.ProductId)
             throw new ArgumentException("Only Tartarus Pro uses analog report 6.", nameof(useAnalogInput));
+        if (virtualGamepad is not null &&
+            (!useAnalogInput || productId != RazerKeypadInputCatalog.ProductId))
+        {
+            throw new ArgumentException(
+                "Virtual gamepad output is only available on Tartarus Pro analog input.",
+                nameof(virtualGamepad));
+        }
         _useAnalogInput = useAnalogInput;
+        if (useAnalogInput && productId == RazerKeypadInputCatalog.ProductId)
+        {
+            if (virtualGamepad is null)
+            {
+                _initialVirtualGamepadStatus = RazerVirtualGamepadStatus.Unavailable(
+                    RazerVirtualGamepadUnavailableReason.NoBackend,
+                    "No virtual gamepad backend was provided.");
+            }
+            else
+            {
+                _virtualGamepad = new RazerVirtualGamepadPump(virtualGamepad);
+                _initialVirtualGamepadStatus = _virtualGamepad.Status;
+                _virtualGamepad.StatusChanged += status =>
+                {
+                    try { VirtualGamepadStatusChanged?.Invoke(status); }
+                    catch { /* A status observer must not break output delivery. */ }
+                };
+            }
+        }
+        else
+        {
+            _initialVirtualGamepadStatus = RazerVirtualGamepadStatus.Unsupported;
+        }
     }
 
     internal RazerKeypadMappingRuntime(
@@ -57,10 +97,17 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _inputCallback = inputCallback;
         _heldOutputsChanged = heldOutputsChanged;
+        _initialVirtualGamepadStatus = RazerVirtualGamepadStatus.Unsupported;
         if (options.Seed is { Count: > 0 } seed) _assignments = new(seed);
+        _keymapAssignments[DefaultKeymapId] = new(_assignments);
+        _keymapGamepadBindings[DefaultKeymapId] = [];
     }
 
     public bool IsHyperShiftHeld => _hyperShiftHeld;
+    public string ActiveKeymapId => _activeKeymapId;
+    public event Action<string>? ActiveKeymapChanged;
+    public event Action? KeymapsChanged;
+    public event Action? StateChanged;
     internal Task Completion => _completion.Task;
 
     public RazerHidButtonAssignment GetAssignment(byte buttonId, byte mode = 0)
@@ -76,20 +123,51 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
         CancellationToken cancellationToken = default)
     {
         var copy = CloneValidated(assignment);
+        var resetGamepad = false;
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             var previous = GetAssignment(copy.ButtonId, copy.Mode);
-            _assignments = new(_assignments)
+            var updated = new Dictionary<(byte Button, byte Mode), RazerHidButtonAssignment>(_assignments)
             {
                 [(copy.ButtonId, copy.Mode)] = copy with { Actuation = copy.Actuation ?? previous.Actuation },
             };
+            _assignments = updated;
+            _keymapAssignments[_activeKeymapId] = new(updated);
+            var key = (copy.ButtonId, copy.Mode);
+            var hadBinding = _keymapGamepadBindings[_activeKeymapId].TryGetValue(key, out var previousBinding);
+            var nextBinding = BindingForAssignmentCore(copy, _activeKeymapId);
+            if (nextBinding is not null && hadBinding &&
+                MatchesGamepadAssignment(previousBinding!, copy))
+            {
+                nextBinding = previousBinding;
+            }
+            var bindingsChanged = nextBinding is null
+                ? hadBinding
+                : !hadBinding || !MatchesGamepadAssignment(previousBinding!, copy);
+            if (bindingsChanged)
+            {
+                var bindings = new Dictionary<(byte Button, byte Mode), RazerKeypadGamepadBinding>(
+                    _keymapGamepadBindings[_activeKeymapId]);
+                if (nextBinding is null) bindings.Remove(key);
+                else bindings[key] = nextBinding;
+                _keymapGamepadBindings[_activeKeymapId] = bindings;
+                resetGamepad = true;
+            }
+
+            if (resetGamepad)
+            {
+                _ = ResetGamepadCore(disconnect: true);
+            }
         }
         finally
         {
             _gate.Release();
+            NotifyKeymapChangedIfNeeded();
         }
+        if (resetGamepad)
+            await FlushVirtualGamepadResetAsync().ConfigureAwait(false);
     }
 
     /// <summary>Replaces all overrides; omitted inputs regain their defaults.</summary>
@@ -114,11 +192,21 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
             ObjectDisposedException.ThrowIf(_disposed, this);
             await ReleaseAllCoreAsync().ConfigureAwait(false);
             _assignments = replacement;
+            _keymapAssignments[_activeKeymapId] = new(replacement);
+            var preservedGamepadBindings = _keymapGamepadBindings[_activeKeymapId].Values
+                .Where(binding =>
+                    replacement.TryGetValue((binding.ButtonId, binding.Mode), out var replacementAssignment) &&
+                    MatchesGamepadAssignment(binding, replacementAssignment))
+                .ToArray();
+            _keymapGamepadBindings[_activeKeymapId] = NormalizeGamepadBindingsCore(
+                _activeKeymapId, replacement, preservedGamepadBindings);
         }
         finally
         {
             _gate.Release();
+            NotifyKeymapChangedIfNeeded();
         }
+        await FlushVirtualGamepadResetAsync().ConfigureAwait(false);
     }
 
     public async Task<bool> ProcessInputAsync(
@@ -178,10 +266,12 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
                     {
                         await ReleaseAsync(buttonId).ConfigureAwait(false);
                     }
+                    PublishGamepadStateCore();
                 }
                 else
                 {
                     await ReleaseAsync(buttonId).ConfigureAwait(false);
+                    PublishGamepadStateCore();
                 }
             }
             catch (Exception inputError)
@@ -200,6 +290,7 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
         finally
         {
             _gate.Release();
+            NotifyKeymapChangedIfNeeded();
         }
     }
 
@@ -214,10 +305,12 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
         {
             _gate.Release();
         }
+        await FlushVirtualGamepadResetAsync().ConfigureAwait(false);
     }
 
     public async ValueTask DisposeAsync()
     {
+        RazerVirtualGamepadPump? pump;
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
@@ -225,11 +318,14 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
             // Failed releases remain tracked, so disposal can be retried.
             await ReleaseAllCoreAsync().ConfigureAwait(false);
             _completion.TrySetResult();
+            pump = _virtualGamepad;
         }
         finally
         {
             _gate.Release();
         }
+        if (pump is not null)
+            await pump.DisposeAsync().ConfigureAwait(false);
     }
 
     private async Task PressAsync(byte buttonId, CancellationToken cancellationToken, bool isPulse = false)
@@ -254,6 +350,11 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
             layer,
             assignment.FunctionId == RazerHidMappingFunctions.ModeButtonkey);
         _pressed.Add(buttonId, press);
+        if (RazerKeypadInputCatalog.IsKeymapSwitchFunction(assignment.FunctionId))
+        {
+            await SwitchKeymapFromPressCoreAsync(assignment.FunctionId).ConfigureAwait(false);
+            return;
+        }
         if (press.HyperShift)
         {
             _hyperShiftOwners++;
@@ -284,6 +385,20 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
                     .ConfigureAwait(false);
                 await ReleaseOutputsAsync(press).ConfigureAwait(false);
             }
+            return;
+        }
+
+        if (assignment.FunctionId == RazerKeypadInputCatalog.HostGamepadButtonFunction &&
+            RazerKeypadGamepadActions.TryDecodeButtonAssignment(
+                assignment.FunctionId, assignment.Data, out var gamepadButton, out _))
+        {
+            press.GamepadButton = gamepadButton;
+            _gamepadButtonOwners[gamepadButton] =
+                _gamepadButtonOwners.TryGetValue(gamepadButton, out var owners) ? owners + 1 : 1;
+            return;
+        }
+        if (assignment.FunctionId == RazerKeypadInputCatalog.HostGamepadAxisFunction)
+        {
             return;
         }
 
@@ -346,6 +461,14 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
             press.CallbackDown = false;
         }
         await ReleaseOutputsAsync(press).ConfigureAwait(false);
+        if (press.GamepadButton is { } gamepadButton)
+        {
+            if (_gamepadButtonOwners.TryGetValue(gamepadButton, out var owners))
+            {
+                if (owners <= 1) _gamepadButtonOwners.Remove(gamepadButton);
+                else _gamepadButtonOwners[gamepadButton] = owners - 1;
+            }
+        }
         if (press.NativeAssignment is { } native)
         {
             await _options.NativeAction!(native, false, CancellationToken.None).ConfigureAwait(false);
@@ -431,6 +554,7 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
         {
             (errors ??= []).Add(exception);
         }
+        _ = ResetGamepadCore(disconnect: true);
         if (errors is not null)
         {
             throw new AggregateException("Some keypad inputs could not be released.", errors);
@@ -465,6 +589,53 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
         return copy;
     }
 
+    private void NotifyKeymapChangedIfNeeded()
+    {
+        var changed = false;
+        var structureVersion = Volatile.Read(ref _keymapStructureVersion);
+        if (structureVersion != Volatile.Read(ref _notifiedKeymapStructureVersion))
+        {
+            Volatile.Write(ref _notifiedKeymapStructureVersion, structureVersion);
+            changed = true;
+            try { KeymapsChanged?.Invoke(); }
+            catch
+            {
+                // An observer must not break key processing or strand held outputs.
+            }
+        }
+
+        var version = Volatile.Read(ref _keymapChangeVersion);
+        if (version != Volatile.Read(ref _notifiedKeymapVersion))
+        {
+            Volatile.Write(ref _notifiedKeymapVersion, version);
+            changed = true;
+            try { ActiveKeymapChanged?.Invoke(_activeKeymapId); }
+            catch
+            {
+                // An observer must not break key processing or strand held outputs.
+            }
+        }
+
+        if (changed)
+        {
+            try { StateChanged?.Invoke(); }
+            catch
+            {
+                // Persistence observers must not break key processing or strand held outputs.
+            }
+        }
+    }
+
+    private void MarkKeymapChanged()
+    {
+        Interlocked.Increment(ref _keymapChangeVersion);
+    }
+
+    private void MarkKeymapStructureChanged()
+    {
+        Interlocked.Increment(ref _keymapStructureVersion);
+    }
+
     private static RazerHidButtonAssignment Clone(RazerHidButtonAssignment assignment) =>
         assignment with { Data = assignment.Data.ToArray() };
 
@@ -475,6 +646,7 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
         public bool HyperShift { get; set; } = hyperShift;
         public bool CallbackDown { get; set; }
         public RazerHidButtonAssignment? NativeAssignment { get; set; }
+        public RazerVirtualGamepadButton? GamepadButton { get; set; }
         public CancellationTokenSource? TurboCancellation { get; set; }
         public List<OutputKey> Outputs { get; } = [];
     }

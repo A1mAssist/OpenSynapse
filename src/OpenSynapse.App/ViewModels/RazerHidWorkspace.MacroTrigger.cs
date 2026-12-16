@@ -19,6 +19,7 @@ public sealed partial class RazerHidWorkspace
     internal async Task SyncPrivateKeyDriverModeAsync(CancellationToken cancellationToken = default,
         bool waitForPendingSync = true)
     {
+        if (IsDeviceIoPaused) return;
         if (_deviceService is null || _profileMappingTransition) return;
         // Pointer activity can arrive faster than a sleeping device answers.
         if (!await _mouseModeSyncGate.WaitAsync(waitForPendingSync ? Timeout.Infinite : 0, cancellationToken)
@@ -39,12 +40,7 @@ public sealed partial class RazerHidWorkspace
 
     private async Task SyncPrivateKeyDriverModeCoreAsync(CancellationToken cancellationToken)
     {
-        if (IsDeviceIoPaused)
-        {
-            await _privateKeyRuntime.SyncAsync(
-                [], cancellationToken, PrepareMouseHostMappingAsync, StopMouseHostMappingAsync).ConfigureAwait(true);
-            return;
-        }
+        if (IsDeviceIoPaused) return;
         var wanted = new HashSet<ushort>();
         await RunOnDispatcherAsync(() =>
         {

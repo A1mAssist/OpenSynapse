@@ -71,10 +71,15 @@ internal sealed partial class RazerKeypadMappingSession : IAsyncDisposable
         IReadOnlyList<RazerHidButtonAssignment> assignments,
         Action<MacroInput, bool, bool> onInput,
         Action<string>? log,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        RazerKeypadKeymapSet? keymaps = null,
+        IRazerVirtualGamepadOutput? virtualGamepad = null)
     {
         var featurePath = connection.DevicePath!;
         var useAnalogInput = connection.Definition.ProductId == RazerKeypadInputCatalog.ProductId;
+        var gamepadOutput = useAnalogInput
+            ? virtualGamepad ?? new RazerViGEmVirtualGamepadOutput()
+            : null;
         var keyboardHooks = RazerKeypadInputCatalog.GetKeyboardHooks(connection.Definition.ProductId);
         var mouseHooks = RazerKeypadInputCatalog.HasWheel(connection.Definition.ProductId) ? MouseHooks : [];
         var legacyControl = RazerKeypadInputCatalog.IsLegacy(connection.Definition.ProductId)
@@ -115,7 +120,7 @@ internal sealed partial class RazerKeypadMappingSession : IAsyncDisposable
             runtime = new RazerKeypadMappingRuntime(
                 connection.InstanceId, output, onInput,
                 inputs => recovery.UpdateSyntheticKeys(inputs.Select(ToRecoveryKey).ToArray()),
-                connection.Definition.ProductId, useAnalogInput);
+                connection.Definition.ProductId, useAnalogInput, gamepadOutput);
             var filter = legacyControl is null ? new RazerFilterInputHost(filterPath, keyboardHooks,
                 input => runtime.ProcessInputAsync(input).GetAwaiter().GetResult(), mouseHooks: mouseHooks) : null;
             var legacy = legacyControl is null ? null : new RazerLegacyKeypadInputHost(
@@ -127,7 +132,15 @@ internal sealed partial class RazerKeypadMappingSession : IAsyncDisposable
                 });
             session = new RazerKeypadMappingSession(featurePath, runtime, filter, recovery, sink, log, legacy, analog,
                 useAnalogInput ? transport : null);
-            await runtime.ReplaceAssignmentsAsync(assignments, cancellationToken).ConfigureAwait(false);
+            if (keymaps is { Keymaps.Count: > 0 })
+            {
+                await runtime.ReplaceKeymapsAsync(
+                    keymaps.Keymaps, keymaps.ActiveKeymapId, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await runtime.ReplaceAssignmentsAsync(assignments, cancellationToken).ConfigureAwait(false);
+            }
             if (recovery.Completion.IsCompleted)
                 throw new InvalidOperationException("Keypad recovery host stopped before input hooks were enabled.");
             if (legacy is not null) await legacy.StartAsync(cancellationToken).ConfigureAwait(false);

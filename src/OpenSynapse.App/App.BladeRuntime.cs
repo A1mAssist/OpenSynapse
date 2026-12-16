@@ -24,6 +24,7 @@ public partial class App
     private readonly CancellationTokenSource _bladeAudioMuteWatchdogStop = new();
     private Task? _bladeAudioMuteWatchdog;
     private long _bladeAudioMuteNextRetryTicks;
+    private int _bladeDeviceIoPaused;
 
     private async Task DisposeHardwareForExitAsync(MainViewModel viewModel)
     {
@@ -150,6 +151,40 @@ public partial class App
             confirmedFunctionPrimary: multimediaPrimary is { } multi ? !multi : null);
     }
 
+    internal async Task SetBladeDeviceIoPausedAsync(bool paused)
+    {
+        if (paused)
+        {
+            Interlocked.Exchange(ref _bladeDeviceIoPaused, 1);
+            Interlocked.Increment(ref _audioMuteGeneration);
+            await _audioMuteRuntimeGate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                await DisposeBladeAudioStackAsync().ConfigureAwait(false);
+                _diagnosticLog.TryWrite("audio-mute-sync", "Blade Fn runtime paused for device idle");
+            }
+            catch (Exception exception)
+            {
+                _diagnosticLog.TryWrite(
+                    "audio-mute-sync", $"device I/O suspend failed: {exception.Message}");
+            }
+            finally
+            {
+                _audioMuteRuntimeGate.Release();
+            }
+            return;
+        }
+
+        if (Interlocked.Exchange(ref _bladeDeviceIoPaused, 0) == 0) return;
+        if (Volatile.Read(ref _closing) != 0) return;
+        var devicePath = _activeBladeControlDevicePath;
+        var productId = _activeBladeProductId;
+        if (string.IsNullOrWhiteSpace(devicePath) || productId == 0) return;
+        var generation = Interlocked.Increment(ref _audioMuteGeneration);
+        await SwitchBladeAudioMuteRuntimeAsync(
+            devicePath, productId, generation, onlyIfMissing: true).ConfigureAwait(false);
+    }
+
     private async Task SwitchBladeAudioMuteRuntimeAsync(
         string? devicePath,
         ushort productId,
@@ -161,6 +196,7 @@ public partial class App
         try
         {
             if (Volatile.Read(ref _closing) != 0 ||
+                Volatile.Read(ref _bladeDeviceIoPaused) != 0 ||
                 generation != Volatile.Read(ref _audioMuteGeneration))
             {
                 return;
@@ -171,6 +207,7 @@ public partial class App
             // second request cannot cancel the runtime halfway through startup.
             await Task.Delay(BladeAudioMuteSwitchDebounce).ConfigureAwait(false);
             if (Volatile.Read(ref _closing) != 0 ||
+                Volatile.Read(ref _bladeDeviceIoPaused) != 0 ||
                 generation != Volatile.Read(ref _audioMuteGeneration))
             {
                 return;
@@ -228,6 +265,7 @@ public partial class App
                 }
                 _bladeFnRuntime = fnRuntime;
                 if (Volatile.Read(ref _closing) != 0 ||
+                    Volatile.Read(ref _bladeDeviceIoPaused) != 0 ||
                     generation != Volatile.Read(ref _audioMuteGeneration))
                 {
                     throw new OperationCanceledException(AppStrings.Text(
@@ -354,6 +392,12 @@ public partial class App
         {
             while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
             {
+                if (Volatile.Read(ref _bladeDeviceIoPaused) != 0 ||
+                    _audioMuteViewModel?.Refresh is { } refresh &&
+                    (refresh.IsDeviceIoPaused || !refresh.IsDisplayAvailable))
+                {
+                    continue;
+                }
                 if (Volatile.Read(ref _closing) != 0 ||
                     _bladeFnRuntime is not null ||
                     _audioMuteRuntimeGate.CurrentCount == 0 ||

@@ -64,7 +64,7 @@
       </Style>
     </Grid.Resources>
     <Border x:Name="MenuPanel"
-            Background="#2A2A2A"
+            Background="{StaticResource SurfaceRaisedBrush}"
             BorderThickness="0"
             CornerRadius="8"
             Padding="0,4,0,4"

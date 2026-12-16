@@ -145,6 +145,10 @@ public sealed partial class DevicesPage : UserControl
                 SelectDevice("chroma");
                 await ViewModel.Accessories.SelectChromaAsync(row, Lifetime);
                 break;
+            case RazerIotWorkspace iot when iot.HasDevices || !iot.IsIotUnavailable:
+                SelectDevice("iot");
+                _ = ViewModel.Accessories.RazerIot.ScanAsync(Lifetime);
+                break;
             case RazerBleDeviceRowViewModel row:
                 SelectDevice("ble");
                 await ViewModel.SelectBleAsync(row, Lifetime);
@@ -633,5 +637,61 @@ public sealed partial class DevicesPage : UserControl
         }
         if (pair) await device.PairHyperPollingAsync(mouseProductId, Lifetime);
         else await device.UnpairHyperPollingAsync(mouseProductId, Lifetime);
+    }
+
+    // BlackWidow V4 Pro (028D) custom Command Dial modes. The page only drives the
+    // view model; every hardware write, rollback and host-runtime hand-off stays in it.
+    private async void RazerHidCommandDialAddCustomModeClick(object sender, RoutedEventArgs e) =>
+        await (SelectedRazerHidDevice?.AddCommandDialCustomModeAsync(Lifetime) ?? Task.CompletedTask);
+
+    private async void RazerHidCommandDialSaveCustomModeClick(object sender, RoutedEventArgs e) =>
+        await (SelectedRazerHidDevice?.SaveCommandDialCustomModeAsync(
+            SelectedRazerHidDevice.SelectedCommandDialCustomMode, Lifetime) ?? Task.CompletedTask);
+
+    private async void RazerHidCommandDialDeleteCustomModeClick(object sender, RoutedEventArgs e)
+    {
+        if (SelectedRazerHidDevice is not { } device ||
+            device.SelectedCommandDialCustomMode is not { } row)
+        {
+            return;
+        }
+        if (!await ConfirmCommandDialCustomModeAsync(row.DisplayName, delete: true)) return;
+        await device.DeleteCommandDialCustomModeAsync(row, Lifetime);
+    }
+
+    private async void RazerHidCommandDialResetCustomModesClick(object sender, RoutedEventArgs e)
+    {
+        if (SelectedRazerHidDevice is not { } device) return;
+        if (!await ConfirmCommandDialCustomModeAsync(string.Empty, delete: false)) return;
+        await device.ResetCommandDialCustomModesAsync(Lifetime);
+    }
+
+    private async void RazerHidCommandDialApplyActiveModeClick(object sender, RoutedEventArgs e) =>
+        await (SelectedRazerHidDevice?.ApplyCommandDialActiveModeAsync(Lifetime) ?? Task.CompletedTask);
+
+    /// <summary>
+    /// Deleting a mode and clearing every custom mode are both irreversible, so they ask
+    /// first. The dialog names the specific command-dial action being confirmed.
+    /// </summary>
+    private async Task<bool> ConfirmCommandDialCustomModeAsync(string modeName, bool delete)
+    {
+        var title = AppStrings.Text(delete
+            ? "RazerHidKnobCustomDeleteTitle"
+            : "RazerHidKnobCustomResetTitle");
+        var body = delete
+            ? AppStrings.FormatText("RazerHidKnobCustomDeleteBody", modeName)
+            : AppStrings.Text("RazerHidKnobCustomResetBody");
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = title,
+            Content = body,
+            PrimaryButtonText = AppStrings.Text(delete
+                ? "RazerHidOnboardProfileDeleteAction"
+                : "RazerHidOnboardProfileResetAction"),
+            CloseButtonText = AppStrings.Text("Text_949856B3"),
+            DefaultButton = ContentDialogButton.Close,
+        };
+        return await dialog.ShowAsync() == ContentDialogResult.Primary;
     }
 }

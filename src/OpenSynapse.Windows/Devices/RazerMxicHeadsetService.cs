@@ -99,7 +99,7 @@ public sealed partial class RazerMxicHeadsetService : IRazerHeadsetControlServic
     {
         MxicDialect.ValkyrieT3 => RazerMxicHeadsetProtocol.EqHeaderValkyrie,
         MxicDialect.Class18 => RazerMxicHeadsetProtocol.EqPresetHeaderClass18,
-        MxicDialect.Joliet => RazerMxicHeadsetProtocol.EqPresetHeaderClass18,
+        MxicDialect.Joliet => RazerMxicHeadsetProtocol.EqPresetHeaderJoliet,
         MxicDialect.Protocol40 => [],
         _ => RazerMxicHeadsetProtocol.EqPresetHeader,
     };
@@ -125,7 +125,7 @@ public sealed partial class RazerMxicHeadsetService : IRazerHeadsetControlServic
     {
         MxicDialect.ValkyrieT3 => RazerMxicHeadsetProtocol.EqHeaderValkyrie,
         MxicDialect.Class18 => RazerMxicHeadsetProtocol.EqBandsHeaderClass18,
-        MxicDialect.Joliet => RazerMxicHeadsetProtocol.EqBandsHeaderClass18,
+        MxicDialect.Joliet => RazerMxicHeadsetProtocol.EqBandsHeaderJoliet,
         MxicDialect.Protocol40 => [],
         _ => RazerMxicHeadsetProtocol.EqBandsHeader,
     };
@@ -142,7 +142,7 @@ public sealed partial class RazerMxicHeadsetService : IRazerHeadsetControlServic
     private byte[] SetEqBandsHeader => _dialect switch
     {
         MxicDialect.Class18 => RazerMxicHeadsetProtocol.EqBandsHeaderClass18,
-        MxicDialect.Joliet => RazerMxicHeadsetProtocol.EqBandsHeaderClass18,
+        MxicDialect.Joliet => RazerMxicHeadsetProtocol.EqBandsHeaderJoliet,
         _ => RazerMxicHeadsetProtocol.SetEqBandsHeader,
     };
 
@@ -182,7 +182,7 @@ public sealed partial class RazerMxicHeadsetService : IRazerHeadsetControlServic
     private byte[] SetEqPresetHeader => _dialect switch
     {
         MxicDialect.Class18 => RazerMxicHeadsetProtocol.EqPresetHeaderClass18,
-        MxicDialect.Joliet => RazerMxicHeadsetProtocol.EqPresetHeaderClass18,
+        MxicDialect.Joliet => RazerMxicHeadsetProtocol.EqPresetHeaderJoliet,
         _ => RazerMxicHeadsetProtocol.SetEqPresetHeader,
     };
 

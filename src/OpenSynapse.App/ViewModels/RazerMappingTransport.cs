@@ -83,6 +83,30 @@ public interface IRazerMappingTransport
     /// </summary>
     bool SupportsMappingProfileSlots => false;
 
+    /// <summary>Host keymaps exist only on products whose original bundle defines them.</summary>
+    bool SupportsKeymaps => false;
+
+    Task<RazerKeypadKeymapSet?> GetKeymapsAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<RazerKeypadKeymapSet?>(null);
+
+    Task<RazerKeypadKeymapInfo> AddKeymapAsync(string? name, CancellationToken cancellationToken = default) =>
+        Task.FromException<RazerKeypadKeymapInfo>(new NotSupportedException("This transport has no keymaps."));
+
+    Task SelectKeymapAsync(string id, CancellationToken cancellationToken = default) =>
+        Task.FromException(new NotSupportedException("This transport has no keymaps."));
+
+    Task RenameKeymapAsync(string id, string name, CancellationToken cancellationToken = default) =>
+        Task.FromException(new NotSupportedException("This transport has no keymaps."));
+
+    Task<string> RemoveKeymapAsync(string id, CancellationToken cancellationToken = default) =>
+        Task.FromException<string>(new NotSupportedException("This transport has no keymaps."));
+
+    Task ReplaceGamepadBindingsAsync(
+        string keymapId,
+        IReadOnlyList<RazerKeypadGamepadBinding> bindings,
+        CancellationToken cancellationToken = default) =>
+        Task.FromException(new NotSupportedException("This transport has no continuous gamepad mappings."));
+
     /// <summary>Reads the active mapping slot; only called when slots are supported.</summary>
     Task<byte?> GetActiveMappingProfileIdAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult<byte?>(null);
@@ -177,6 +201,35 @@ public sealed class RazerHidMappingTransport(
     public void ClearMappingUnavailable() => service.ClearMappingUnavailable(connection);
 
     public bool SupportsMappingProfileSlots => RazerHidDeviceService.SupportsKeyboardMappingSlots(connection);
+
+    public bool SupportsKeymaps =>
+        connection.Definition.ProductId == RazerKeypadInputCatalog.ProductId &&
+        RazerHidDeviceService.UsesHostKeypadMapping(connection);
+
+    public async Task<RazerKeypadKeymapSet?> GetKeymapsAsync(CancellationToken cancellationToken = default) =>
+        SupportsKeymaps
+            ? await service.GetKeypadKeymapSetAsync(connection, cancellationToken).ConfigureAwait(false)
+            : null;
+
+    public Task<RazerKeypadKeymapInfo> AddKeymapAsync(
+        string? name, CancellationToken cancellationToken = default) =>
+        service.AddKeypadKeymapAsync(connection, name, cancellationToken);
+
+    public Task SelectKeymapAsync(string id, CancellationToken cancellationToken = default) =>
+        service.SelectKeypadKeymapAsync(connection, id, cancellationToken);
+
+    public Task RenameKeymapAsync(
+        string id, string name, CancellationToken cancellationToken = default) =>
+        service.RenameKeypadKeymapAsync(connection, id, name, cancellationToken);
+
+    public Task<string> RemoveKeymapAsync(string id, CancellationToken cancellationToken = default) =>
+        service.RemoveKeypadKeymapAsync(connection, id, cancellationToken);
+
+    public Task ReplaceGamepadBindingsAsync(
+        string keymapId,
+        IReadOnlyList<RazerKeypadGamepadBinding> bindings,
+        CancellationToken cancellationToken = default) =>
+        service.ReplaceKeypadGamepadBindingsAsync(connection, keymapId, bindings, cancellationToken);
 
     public Task RunInMappingProfileAsync(byte slot, Func<CancellationToken, Task> action, CancellationToken token) =>
         service.RunInKeyboardMappingSlotAsync(connection, slot, action, token);

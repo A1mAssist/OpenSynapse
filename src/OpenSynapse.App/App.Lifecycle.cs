@@ -20,6 +20,7 @@ public partial class App
     private void LoadBehaviorSettings()
     {
         _behaviorSettings = AppBehaviorSettings.Load();
+        AppThemeService.Initialize(_behaviorSettings.LightThemeEnabled);
         if (_behaviorSettings.LoadError is { } loadError)
         {
             _diagnosticLog.TryWrite("behavior",

@@ -13,6 +13,38 @@ public sealed partial class RefreshWorkspace
     private HashSet<string>? _lastAvailableDeviceIds;
     private HashSet<string>? _lastReadyRazerHidIds;
 
+    private async Task RearmPeripheralLightingAsync(CancellationToken cancellationToken)
+    {
+        if (!IsDisplayAvailable)
+        {
+            Interlocked.Exchange(ref _peripheralWakeRequested, 1);
+            return;
+        }
+
+        // Wireless keyboards can stay Connection.IsReady while the firmware drops
+        // custom frames, and a linked mouse reconnects with the same endpoint key.
+        // Forget both the one-shot restore and the frame dedup state before the
+        // normal discovery pass replays configured lighting.
+        _razerHid.InvalidateInitialLightingRestore();
+        _razerHid.RearmSoftwareLighting();
+        if (RearmStudioLighting is { } rearm)
+        {
+            try
+            {
+                await rearm().ConfigureAwait(true);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
+            {
+                _diagnosticLog.TryWrite("device-watch", $"lighting rearm failed: {exception.Message}");
+            }
+        }
+        _diagnosticLog.TryWrite("device-watch", "peripheral lighting rearmed after wake");
+    }
+
     public async Task RunDeviceWatchLoopAsync(CancellationToken cancellationToken)
     {
         var startupRecovery = new StartupDeviceRecovery(DateTimeOffset.UtcNow);
@@ -74,7 +106,14 @@ public sealed partial class RefreshWorkspace
     {
         try
         {
-            if (!IsDisplayAvailable) return;
+            if (!IsDisplayAvailable)
+            {
+                if (!_razerHid.IsDeviceIoPaused)
+                {
+                    await _razerHid.PauseDeviceIoAsync(cancellationToken).ConfigureAwait(false);
+                }
+                return;
+            }
 
             // Power changes must still be observed while peripheral I/O is paused for
             // idle or a locked session. Apply the internal display profile immediately;
@@ -102,6 +141,10 @@ public sealed partial class RefreshWorkspace
             {
                 return;
             }
+            if (Interlocked.Exchange(ref _peripheralWakeRequested, 0) != 0)
+            {
+                await RearmPeripheralLightingAsync(cancellationToken);
+            }
             var active = Volatile.Read(ref _deviceWatchActive) != 0;
             var readyRazerHidIds = CaptureReadyRazerHidIds();
             var availableDevices = CaptureAvailableDeviceIds(readyRazerHidIds);
@@ -117,6 +160,7 @@ public sealed partial class RefreshWorkspace
             _lastReadyRazerHidIds = readyRazerHidIds;
             var executablePath = _activeApplicationProvider.ExecutablePath;
             await SwitchDeviceProfilesAsync(executablePath, cancellationToken);
+            await _razerHid.EvaluateHapticBrowserModesAsync(force: false, cancellationToken);
 
             // Discovery is event-driven: startup, device notifications, resume,
             // and explicit refresh requests set this flag. A request arriving
@@ -243,6 +287,10 @@ public sealed partial class RefreshWorkspace
             using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
             while (await timer.WaitForNextTickAsync(cancellationToken))
             {
+                if (!IsDisplayAvailable || _razerHid.IsDeviceIoPaused)
+                {
+                    continue;
+                }
                 // Mirror the OS touchpad state onto the EC here every second. The write
                 // itself is gated in ApplyTouchpadState, so this is one registry read
                 // unless a boot-time write still needs retrying.

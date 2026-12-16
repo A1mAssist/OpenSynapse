@@ -6,10 +6,14 @@ namespace OpenSynapse.Windows.Input;
 /// </summary>
 internal static class PhysicalInputTracker
 {
+    private const long ResumeIdleMilliseconds = 30_000;
     private static long _lastPhysicalTick = Environment.TickCount64;
+    private static long _lastKeyboardTick = Environment.TickCount64;
+    private static long _lastMouseTick = Environment.TickCount64;
     private static int _activeHooks;
 
     internal static bool IsTracking => Volatile.Read(ref _activeHooks) > 0;
+    internal static event Action? ActivityResumed;
 
     // RawInputRouter filters out motionless mouse reports. Generic HID reports
     // include device status traffic and must never keep the PC active.
@@ -28,15 +32,50 @@ internal static class PhysicalInputTracker
         }
     }
 
-    internal static void Note()
+    internal static void NoteKeyboard() => NoteKeyboard(Environment.TickCount64);
+
+    internal static void NoteMouse() => NoteMouse(Environment.TickCount64);
+
+    internal static void NoteKeyboard(long now) => Note(ref _lastKeyboardTick, now);
+
+    internal static void NoteMouse(long now) => Note(ref _lastMouseTick, now);
+
+    /// <summary>
+    /// Marks a real user-driven transition such as session unlock or display
+    /// wake without firing the device-wake event. Otherwise the first watch pass
+    /// after the screen comes back can see the pre-sleep idle timestamp and pause
+    /// device I/O again immediately.
+    /// </summary>
+    internal static void NoteSystemActivity()
     {
-        Volatile.Write(ref _lastPhysicalTick, Environment.TickCount64);
+        var now = Environment.TickCount64;
+        Volatile.Write(ref _lastPhysicalTick, now);
+        Interlocked.Exchange(ref _lastKeyboardTick, now);
+        Interlocked.Exchange(ref _lastMouseTick, now);
     }
 
-    internal static void Enter()
+    private static void Note(ref long lastDeviceTick, long now)
+    {
+        Volatile.Write(ref _lastPhysicalTick, now);
+        if (now - Interlocked.Exchange(ref lastDeviceTick, now) < ResumeIdleMilliseconds) return;
+        try
+        {
+            ActivityResumed?.Invoke();
+        }
+        catch
+        {
+            // Hook callbacks must never fail because a wake subscriber did.
+        }
+    }
+
+    internal static void Enter() => Enter(Environment.TickCount64);
+
+    internal static void Enter(long now)
     {
         Interlocked.Increment(ref _activeHooks);
-        Note();
+        Volatile.Write(ref _lastPhysicalTick, now);
+        Interlocked.Exchange(ref _lastKeyboardTick, now);
+        Interlocked.Exchange(ref _lastMouseTick, now);
     }
 
     internal static void Exit() => Interlocked.Decrement(ref _activeHooks);

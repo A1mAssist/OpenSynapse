@@ -20,6 +20,7 @@ public sealed partial class UsbAccessoriesWorkspace
     private readonly SemaphoreSlim _displayLightingGate = new(1, 1);
     private bool _displayLightingAvailable = true;
     private readonly HashSet<string> _headsetDisplayLightingOff = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _headsetSoftwareEffectsPaused = new(StringComparer.OrdinalIgnoreCase);
 
     [NotProfileScoped]
     internal async Task SetDisplayLightingAvailableAsync(bool available)
@@ -338,7 +339,47 @@ public sealed partial class UsbAccessoriesWorkspace
             }
         }
 
+        if (targets is null)
+        {
+            try
+            {
+                await RazerIot.ApplyPersistedProfileAsync(cancellationToken).ConfigureAwait(true);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                failures.Add(exception);
+                _diagnosticLog.TryWrite("razer-iot", $"lighting restore failed: {exception.Message}");
+            }
+        }
+
         if (targets is null) return;
+
+        foreach (var instanceId in pending!.Where(id =>
+                     id.StartsWith("iot:", StringComparison.OrdinalIgnoreCase) ||
+                     id.StartsWith("asrock:", StringComparison.OrdinalIgnoreCase)).ToArray())
+        {
+            try
+            {
+                await RazerIot.RestoreInstanceAsync(instanceId, cancellationToken).ConfigureAwait(true);
+                pending.Remove(instanceId);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                failures.Add(exception);
+                pending.Remove(instanceId);
+                _diagnosticLog.TryWrite(
+                    "razer-iot", $"lighting restore failed for {instanceId}: {exception.Message}");
+            }
+        }
+
         foreach (var instanceId in pending!.ToArray())
         {
             try
@@ -430,6 +471,72 @@ public sealed partial class UsbAccessoriesWorkspace
             await headset.StopSoftwareEffectForExternalAsync();
             return true;
         });
+
+    /// <summary>
+    /// A software headset effect samples audio and writes frames at 25 fps. That
+    /// keeps both the USB link and audio graph active, preventing Windows idle
+    /// display power-down. Other lighting modes are firmware-side and untouched.
+    /// </summary>
+    internal async Task SuspendLightingForSystemPauseAsync()
+    {
+        _headsetSoftwareEffectsPaused.Clear();
+        foreach (var connection in HeadsetAudioConnections.Where(item => item.HasControlInterface))
+        {
+            try
+            {
+                var stopped = await WithHeadsetAsync(connection, async (headset, token) =>
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (!headset.HasRunningSoftwareEffect) return false;
+                    await headset.StopSoftwareEffectForSystemPauseAsync().ConfigureAwait(true);
+                    return true;
+                }).ConfigureAwait(true);
+                if (stopped) _headsetSoftwareEffectsPaused.Add(connection.DevicePath);
+            }
+            catch (Exception exception) when (IsExpectedLightingFailure(exception))
+            {
+                _diagnosticLog.TryWrite(
+                    "lighting-display-chroma",
+                    $"headset {connection.ProductId:X4} idle pause failed: {exception.Message}");
+            }
+        }
+    }
+
+    internal async Task ResumeLightingForSystemPauseAsync(CancellationToken cancellationToken = default)
+    {
+        var paused = _headsetSoftwareEffectsPaused.ToArray();
+        _headsetSoftwareEffectsPaused.Clear();
+        foreach (var devicePath in paused)
+        {
+            var connection = HeadsetAudioConnections.FirstOrDefault(item =>
+                StringComparer.OrdinalIgnoreCase.Equals(item.DevicePath, devicePath) &&
+                item.HasControlInterface);
+            if (connection is null) continue;
+            try
+            {
+                await WithHeadsetAsync(connection, async (headset, token) =>
+                {
+                    await headset.ResumeSoftwareEffectAfterSystemPauseAsync(token).ConfigureAwait(true);
+                    return true;
+                }, cancellationToken).ConfigureAwait(true);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception) when (IsExpectedLightingFailure(exception))
+            {
+                _diagnosticLog.TryWrite(
+                    "lighting-display-chroma",
+                    $"headset {connection.ProductId:X4} idle resume failed: {exception.Message}");
+            }
+        }
+    }
+
+    private static bool IsExpectedLightingFailure(Exception exception) =>
+        exception is IOException or InvalidOperationException or TimeoutException or
+            System.ComponentModel.Win32Exception or UnauthorizedAccessException or
+            OperationCanceledException;
 
     private static string SnapshotKey(RazerChromaDeviceConnection connection) =>
         string.IsNullOrWhiteSpace(connection.DevicePath)

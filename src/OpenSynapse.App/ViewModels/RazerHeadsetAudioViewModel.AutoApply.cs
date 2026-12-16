@@ -14,15 +14,18 @@ internal enum HeadsetAudioSetting
     GipMicPreset,
     Bass,
     SpatialMode,
+    AudioOutputSource,
     Microphone,
     MicrophoneSampleRate,
     Source,
     Noise,
     Anc,
     Advanced,
+    TapSpeed,
     MicProcessing,
     CamyT1,
     MicMonitoring,
+    MicMonitoringVolume,
     ParametricEq,
     Compressor,
     Haptics,
@@ -93,6 +96,9 @@ public sealed partial class RazerHeadsetAudioViewModel
     {
         HeadsetAudioSetting.SpatialMode => PrepareAudioSetting(setting,
             SelectedSpatialModeIndex, value => SelectedSpatialModeIndex = value, ApplySpatialModeAsync),
+        HeadsetAudioSetting.AudioOutputSource => PrepareAudioSetting(setting,
+            SelectedAudioOutputSourceIndex, value => SelectedAudioOutputSourceIndex = value,
+            ApplyAudioOutputSourceAsync),
         HeadsetAudioSetting.EqPreset => PrepareAudioSetting(setting,
             SelectedEqPresetIndex, value => SelectedEqPresetIndex = value, ApplyEqPresetAsync),
         HeadsetAudioSetting.EqBands => PrepareEqBandsAutoApply(),
@@ -115,12 +121,16 @@ public sealed partial class RazerHeadsetAudioViewModel
             (SelectedAncIndex, AncLevel), value => (SelectedAncIndex, AncLevel) = value, ApplyAncAsync),
         HeadsetAudioSetting.Advanced => PrepareAudioSetting(setting,
             (Dnd, AutoPause, GestureControl, Dolby, NightMode, VoicePrompts), value => (Dnd, AutoPause, GestureControl, Dolby, NightMode, VoicePrompts) = value, ApplyAdvancedAsync),
+        HeadsetAudioSetting.TapSpeed => PrepareAudioSetting(setting,
+            SelectedTapSpeedIndex, value => SelectedTapSpeedIndex = value, ApplyTapSpeedAsync),
         HeadsetAudioSetting.MicProcessing => PrepareAudioSetting(setting,
             (MicDeEsser, MicLimiterDb, SelectedMicReverbIndex, MicReverbIntensity), value => (MicDeEsser, MicLimiterDb, SelectedMicReverbIndex, MicReverbIntensity) = value, ApplyMicProcessingAsync),
         HeadsetAudioSetting.CamyT1 => PrepareAudioSetting(setting,
             (MicHpf, MicLimiterEnabled), value => (MicHpf, MicLimiterEnabled) = value, ApplyCamyT1Async),
         HeadsetAudioSetting.MicMonitoring => PrepareAudioSetting(setting,
             MicMonitoringEnabled, value => MicMonitoringEnabled = value, ApplyMicMonitoringAsync),
+        HeadsetAudioSetting.MicMonitoringVolume => PrepareAudioSetting(setting,
+            MicMonitoringVolume, value => MicMonitoringVolume = value, ApplyMicMonitoringVolumeAsync),
         HeadsetAudioSetting.ParametricEq when
             _confirmedAudioSettings.TryGetValue(setting, out var confirmedBand) &&
             confirmedBand is RazerParametricEqBand band && band.Index == ParametricEqBandIndex => PrepareAudioSetting(setting,
@@ -158,6 +168,8 @@ public sealed partial class RazerHeadsetAudioViewModel
     private bool IsAudioSettingAvailable(HeadsetAudioSetting setting) => setting switch
     {
         HeadsetAudioSetting.SpatialMode => _connection.ProductId == 0x0548 && _spatialMode is not null,
+        HeadsetAudioSetting.AudioOutputSource => _connection.ProductId == 0x0548 &&
+            AudioOutputSourceVisibility == Visibility.Visible,
         HeadsetAudioSetting.EqPreset => !IsKrakenBase &&
             (!IsGip || RazerGipHeadsetProtocol.SupportsEqPreset(_connection.ProductId)) && EqPresetVisibility == Visibility.Visible,
         HeadsetAudioSetting.EqBands => !IsNommoV2Audio && EqBands.Count is 5 or 8 or 10 && EqBandsVisibility == Visibility.Visible,
@@ -170,10 +182,14 @@ public sealed partial class RazerHeadsetAudioViewModel
         HeadsetAudioSetting.Source => IsFeature91 && AudioSourceVisibility == Visibility.Visible,
         HeadsetAudioSetting.Noise => (IsFeature91 || IsProtocol25) && NoiseSuppressionVisibility == Visibility.Visible,
         HeadsetAudioSetting.Anc => (IsFeature91 || IsMxicAnc || IsValkyrieAnc) && AncVisibility == Visibility.Visible,
-        HeadsetAudioSetting.Advanced => (IsFeature91 || IsNxp || IsAvnera65 || IsMxicDnd) && AdvancedAudioVisibility == Visibility.Visible,
+        HeadsetAudioSetting.Advanced => (IsFeature91 || IsNxp || IsAvnera65 || IsMxicDnd || SupportsTouchControls) &&
+            AdvancedAudioVisibility == Visibility.Visible,
+        HeadsetAudioSetting.TapSpeed => SupportsTouchControls && TapSpeedVisibility == Visibility.Visible,
         HeadsetAudioSetting.MicProcessing => IsFeature91 && MicProcessingVisibility == Visibility.Visible,
         HeadsetAudioSetting.CamyT1 => _connection.Transport == RazerHeadsetAudioTransport.CamyT1 && MicDspVisibility == Visibility.Visible,
         HeadsetAudioSetting.MicMonitoring => MicMonitoringVisibility == Visibility.Visible,
+        HeadsetAudioSetting.MicMonitoringVolume => IsSimpleServiceAudio &&
+            MicMonitoringVolumeVisibility == Visibility.Visible,
         HeadsetAudioSetting.ParametricEq => IsFeature91 && ParametricEqVisibility == Visibility.Visible,
         HeadsetAudioSetting.Compressor => IsFeature91 && MicCompressorVisibility == Visibility.Visible,
         HeadsetAudioSetting.Haptics => HapticsVisibility == Visibility.Visible,
@@ -315,11 +331,18 @@ public sealed partial class RazerHeadsetAudioViewModel
         if (state.MicMuted is not null || state.MicVolume is not null)
             ConfirmAudioSetting(HeadsetAudioSetting.Microphone, (MicMuted, MicVolume));
         if (state.AudioSource is not null) ConfirmAudioSetting(HeadsetAudioSetting.Source, SelectedSourceIndex);
+        if (state.OutputSource is byte outputSource)
+            ConfirmAudioSetting(HeadsetAudioSetting.AudioOutputSource, (int)outputSource);
         if (state.NoiseSuppression is not null) ConfirmAudioSetting(HeadsetAudioSetting.Noise, NoiseSuppression);
         if (state.AncState is not null) ConfirmAudioSetting(HeadsetAudioSetting.Anc, (SelectedAncIndex, AncLevel));
         if (state.Dnd is not null || state.AutoPause is not null || state.GestureControl is not null ||
             state.Dolby is not null || state.NightMode is not null || state.VoicePrompts is not null)
             ConfirmAudioSetting(HeadsetAudioSetting.Advanced, (Dnd, AutoPause, GestureControl, Dolby, NightMode, VoicePrompts));
+        if (state.TapSpeed is ushort tapSpeed)
+        {
+            var index = Array.IndexOf(RazerProtocol40HeadsetProtocol.TapSpeeds, tapSpeed);
+            if (index >= 0) ConfirmAudioSetting(HeadsetAudioSetting.TapSpeed, index);
+        }
         if (state.MicDeEsser is not null || state.MicLimiter is not null || state.MicReverb is not null)
             ConfirmAudioSetting(HeadsetAudioSetting.MicProcessing, (MicDeEsser, MicLimiterDb, SelectedMicReverbIndex, MicReverbIntensity));
         if (state.MicHpf is not null || state.MicLimiterEnabled is not null)

@@ -85,6 +85,36 @@ public sealed partial class LightingStudioViewModel
         finally { _outputLifecycleGate.Release(); }
     }
 
+    /// <summary>
+    /// A wireless device can sleep and wake while the window stays hidden and its
+    /// endpoint identity never changes. Re-arm the router and replay the active
+    /// output even when no hotplug signature change was observed.
+    /// </summary>
+    internal async Task<bool> RearmOutputAfterWakeAsync()
+    {
+        await InvalidateOutputStateAsync().ConfigureAwait(true);
+        await _outputLifecycleGate.WaitAsync().ConfigureAwait(true);
+        try
+        {
+            if (_disposed != 0 || RuleOwnsLighting || IsExternalLightingActive?.Invoke() == true ||
+                (!HasManualOutput && !HasProfileEffect))
+                return false;
+            RefreshDevices();
+            if (_profileEffect is not null)
+            {
+                if (_suspendedOutputScope is null)
+                    RememberOutput(IsApplied ? _appliedScope : _profileEffect.OutputScope);
+            }
+            else if (IsApplied)
+            {
+                RememberOutput(_appliedScope);
+            }
+            await ResumeOutputCoreAsync().ConfigureAwait(true);
+            return true;
+        }
+        finally { _outputLifecycleGate.Release(); }
+    }
+
     /// <summary>Switch only the live renderer. The editor, its history and applied.json stay manual.</summary>
     internal async Task<string?> SetProfileLightingAsync(ProfileStudioLighting? lighting, bool defer)
     {

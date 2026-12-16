@@ -30,6 +30,7 @@ internal static partial class ProfileSettingsRegistration
 
         ProfileSettingCatalog.Register(new("input.polling-rate", DeviceCategory.Unknown, true));
         ProfileSettingCatalog.Register(new("input.fullscreen-polling", DeviceCategory.Unknown, true));
+        ProfileSettingCatalog.Register(new("input.in-game-polling", DeviceCategory.Unknown, true));
         ProfileSettingCatalog.Register(new("mouse.dpi", DeviceCategory.Mouse, true));
         ProfileSettingCatalog.Register(new("mouse.dpi-stages", DeviceCategory.Mouse, true));
         ProfileSettingCatalog.Register(new("mouse.dynamic-sensitivity", DeviceCategory.Mouse, true));
@@ -46,6 +47,8 @@ internal static partial class ProfileSettingsRegistration
         ProfileSettingCatalog.Register(new("mouse.smart-reel-threshold", DeviceCategory.Mouse, true));
         ProfileSettingCatalog.Register(new("mouse.onboard-profile", DeviceCategory.Mouse, true));
         ProfileSettingCatalog.Register(new("mouse.haptic-scroll-level", DeviceCategory.Mouse, true));
+        ProfileSettingCatalog.Register(new("mouse.haptic-browser", DeviceCategory.Mouse, false));
+        ProfileSettingCatalog.Register(new("mouse.smart-dimming", DeviceCategory.Mouse, false));
         ProfileSettingCatalog.Register(new("keyboard.keyswitch", DeviceCategory.Keyboard, false));
         ProfileSettingCatalog.Register(new("keyboard.snap-tap", DeviceCategory.Keyboard, true));
         ProfileSettingCatalog.Register(new("keyboard.analog-key", DeviceCategory.Keyboard, true));

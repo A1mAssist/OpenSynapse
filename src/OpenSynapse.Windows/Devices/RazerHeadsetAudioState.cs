@@ -27,6 +27,7 @@ public sealed record RazerHeadsetAudioState(
     public (byte PromptIndex, bool Enabled)? VoicePrompts { get; init; }
     public bool? AutoPause { get; init; }
     public bool? GestureControl { get; init; }
+    public ushort? TapSpeed { get; init; }
     public bool? Dolby { get; init; }
     public bool? NightMode { get; init; }
     public RazerHapticsControlState? Haptics { get; init; }
@@ -39,6 +40,8 @@ public sealed record RazerHeadsetAudioState(
     public string? SerialNumber { get; init; }
     public byte? Edition { get; init; }
     public byte? SpatialMode { get; init; }
+    public byte? OutputSource { get; init; }
+    public RazerAudioIoStatus? AudioIoStatus { get; init; }
     public byte? LinkStatus { get; init; }
     public RazerCarolPowerState? CarolPower { get; init; }
     public byte? ExternalPowerStatus { get; init; }

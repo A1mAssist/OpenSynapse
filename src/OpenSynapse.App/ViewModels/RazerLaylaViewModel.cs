@@ -41,6 +41,7 @@ public sealed partial class RazerLaylaViewModel : INotifyPropertyChanged, IAsync
     private readonly Func<ProfileDocument> _getProfile;
     private readonly Func<CancellationToken, Task<bool>> _save;
     private readonly Action<string>? _diagnostic;
+    private readonly RazerLaylaHostActions? _hostActions;
     private readonly DispatcherQueue _dispatcher = DispatcherQueue.GetForCurrentThread();
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly CancellationTokenSource _lifetime = new();
@@ -56,10 +57,14 @@ public sealed partial class RazerLaylaViewModel : INotifyPropertyChanged, IAsync
         RazerLaylaMappings.SettingKey, DeviceCategory.Accessory, PowerScoped: false));
 
     public RazerLaylaViewModel(RazerBleDevice device, Func<ProfileDocument> getProfile,
-        Func<CancellationToken, Task<bool>> save, Action<string>? diagnostic)
+        Func<CancellationToken, Task<bool>> save, Action<string>? diagnostic,
+        RazerLaylaHostActions? hostActions = null)
     {
         _device = device; _getProfile = getProfile; _save = save; _diagnostic = diagnostic;
-        _executor = new(message => _dispatcher.TryEnqueue(() => SetError(message)));
+        _hostActions = hostActions;
+        _executor = new(
+            message => _dispatcher.TryEnqueue(() => SetError(message)),
+            hostActions);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -105,7 +110,6 @@ public sealed partial class RazerLaylaViewModel : INotifyPropertyChanged, IAsync
                 await OpenSessionAsync(linked.Token);
             }
             State = await _service!.ReadStateAsync(linked.Token);
-            await LoadOledCoreAsync(linked.Token);
             _status = AppStrings.Text("LaylaActive");
             SetError(string.Join(Environment.NewLine, State.Errors));
         }
@@ -160,6 +164,11 @@ public sealed partial class RazerLaylaViewModel : INotifyPropertyChanged, IAsync
             new(AppStrings.Text("MacroMediaVolumeUp"), new(RazerLaylaAction.VolumeUp)),
             new(AppStrings.Text("MacroMediaVolumeDown"), new(RazerLaylaAction.VolumeDown)),
             new(AppStrings.Text("LaylaCyclePlayback"), new(RazerLaylaAction.CyclePlayback)),
+            new(AppStrings.Text("LaylaLightingBrightnessUp"), new(RazerLaylaAction.GlobalBrightnessUp)),
+            new(AppStrings.Text("LaylaLightingBrightnessDown"), new(RazerLaylaAction.GlobalBrightnessDown)),
+            new(AppStrings.Text("LaylaBrightnessToggle"), new(RazerLaylaAction.GlobalBrightnessToggle)),
+            new(AppStrings.Text("LaylaSoundDeviceUp"), new(RazerLaylaAction.CycleSoundDeviceUp)),
+            new(AppStrings.Text("LaylaSoundDeviceDown"), new(RazerLaylaAction.CycleSoundDeviceDown)),
         };
         options.AddRange(macros.Where(macro => macro.Enabled).Select(macro => new RazerLaylaActionOption(
             AppStrings.Text("RazerMappingMacroHeader") + ": " + macro.Name, new(RazerLaylaAction.Macro, macro.Id))));

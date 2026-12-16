@@ -4,6 +4,9 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:OpenSynapse.App"
     xmlns:panels="using:OpenSynapse.App.Views.DevicePanels">
+  <UserControl.Resources>
+    <local:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
+  </UserControl.Resources>
   <StackPanel x:Name="Root" Spacing="16">
     <InfoBar IsOpen="{Binding HasError}" IsClosable="False" Severity="Warning" Message="{Binding ErrorText}" />
 
@@ -201,36 +204,63 @@
     </Border>
 
     <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding HapticsVisibility}">
-      <StackPanel Spacing="12">
+      <StackPanel Spacing="12" DataContext="{Binding Haptics}">
         <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Localized.Uid="AccessoryHapticsTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /></StackPanel>
+        <InfoBar IsOpen="{Binding HasError}" IsClosable="False" Severity="Warning" Message="{Binding ErrorText}" />
         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
           <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
             <TextBlock local:Localized.Uid="AccessoryHapticsEnable" Style="{StaticResource MetricLabelStyle}" VerticalAlignment="Center" />
-            <ToggleSwitch IsOn="{Binding Haptics.Enabled, Mode=TwoWay}" IsEnabled="{Binding Haptics.CanEdit}" OnContent="" OffContent="" MinWidth="44" />
+            <ToggleSwitch IsOn="{Binding Enabled, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" OnContent="" OffContent="" MinWidth="44" />
           </StackPanel>
-          <TextBlock Grid.Column="1" Text="{Binding Haptics.StatusText}" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
+          <TextBlock Grid.Column="1" Text="{Binding StatusText}" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
         </Grid>
         <StackPanel Spacing="4">
-          <TextBlock local:Localized.Uid="AccessoryHapticsIntensity" Style="{StaticResource MetricLabelStyle}" />
-          <Slider Minimum="0" Maximum="100" StepFrequency="1" Value="{Binding Haptics.Intensity, Mode=TwoWay}" IsEnabled="{Binding Haptics.CanEdit}" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <TextBlock local:Localized.Uid="AccessoryHapticsIntensity" Style="{StaticResource MetricLabelStyle}" />
+            <TextBlock Grid.Column="1" Text="{Binding IntensityText}" FontFamily="Cascadia Mono,Consolas" FontSize="11" Foreground="{StaticResource MutedBrush}" />
+          </Grid>
+          <Slider Minimum="1" Maximum="6" StepFrequency="1" Value="{Binding Intensity, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" />
         </StackPanel>
         <StackPanel Spacing="4">
           <TextBlock local:Localized.Uid="AccessoryHapticsGain" Style="{StaticResource MetricLabelStyle}" />
-          <Slider Minimum="0" Maximum="100" StepFrequency="1" Value="{Binding Haptics.Gain, Mode=TwoWay}" IsEnabled="{Binding Haptics.CanEdit}" />
+          <Slider Minimum="0" Maximum="100" StepFrequency="1" Value="{Binding Gain, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" />
         </StackPanel>
         <StackPanel Spacing="4">
           <TextBlock local:Localized.Uid="AccessoryHapticsPerception" Style="{StaticResource MetricLabelStyle}" />
-          <Slider Minimum="0" Maximum="100" StepFrequency="1" Value="{Binding Haptics.Perception, Mode=TwoWay}" IsEnabled="{Binding Haptics.CanEdit}" />
+          <Slider Minimum="0" Maximum="100" StepFrequency="1" Value="{Binding Perception, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" />
         </StackPanel>
         <StackPanel Spacing="4">
           <TextBlock local:Localized.Uid="AccessoryHapticsTransient" Style="{StaticResource MetricLabelStyle}" />
-          <Slider Minimum="0" Maximum="100" StepFrequency="1" Value="{Binding Haptics.Transient, Mode=TwoWay}" IsEnabled="{Binding Haptics.CanEdit}" />
+          <Slider Minimum="0" Maximum="100" StepFrequency="1" Value="{Binding Transient, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" />
         </StackPanel>
         <StackPanel Spacing="4">
           <TextBlock local:Localized.Uid="AccessoryHapticsSignal" Style="{StaticResource MetricLabelStyle}" />
-          <Slider Minimum="0" Maximum="100" StepFrequency="1" Value="{Binding Haptics.SignalGain, Mode=TwoWay}" IsEnabled="{Binding Haptics.CanEdit}" />
+          <Slider Minimum="0" Maximum="100" StepFrequency="1" Value="{Binding SignalGain, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" />
         </StackPanel>
-        <Button local:Localized.Uid="AccessoryApplyButton" Click="HapticsApplyClick" IsEnabled="{Binding Haptics.CanEdit}"
+          <StackPanel Spacing="10" Visibility="{Binding RegionsVisibility}">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+              <TextBlock local:Localized.Uid="AccessoryHapticsApplyToAll" Style="{StaticResource MetricLabelStyle}" VerticalAlignment="Center" />
+              <ToggleSwitch Grid.Column="1" IsOn="{Binding ApplyToAllRegions, Mode=TwoWay}" IsEnabled="{Binding CanEditRegions}" OnContent="" OffContent="" MinWidth="44" />
+            </Grid>
+            <TextBlock local:Localized.Uid="AccessoryHapticsRegionHint" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+            <ItemsControl ItemsSource="{Binding Regions}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Style="{StaticResource CardStyle}" Padding="12" Margin="0,0,0,8">
+                    <Grid ColumnDefinitions="112,Auto,*,Auto,Auto" ColumnSpacing="10">
+                      <TextBlock Text="{Binding Name}" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
+                      <ToggleSwitch Grid.Column="1" IsOn="{Binding Enabled, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" OnContent="" OffContent="" MinWidth="44" />
+                      <Slider Grid.Column="2" Minimum="1" Maximum="100" StepFrequency="1" Value="{Binding Percentage, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" />
+                      <TextBlock Grid.Column="3" Text="{Binding PercentageText}" FontFamily="Cascadia Mono,Consolas" FontSize="11" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
+                      <Button Grid.Column="4" Content="{Binding PreviewLabel}" Tag="{Binding}" Click="HapticsRegionPreviewClick"
+                              IsEnabled="{Binding CanPreview}" Style="{StaticResource SecondaryButtonStyle}" VerticalAlignment="Center" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        <Button local:Localized.Uid="AccessoryApplyButton" Click="HapticsApplyClick" IsEnabled="{Binding CanEdit}"
                 Style="{StaticResource RazerHidSaveButtonStyle}" HorizontalAlignment="Right" />
       </StackPanel>
     </Border>
@@ -246,7 +276,7 @@
         </Grid>
         <InfoBar IsOpen="{Binding Thermal.HasError}" IsClosable="False" Severity="Warning" Message="{Binding Thermal.ErrorText}" />
 
-        <Grid ColumnDefinitions="*,*" ColumnSpacing="16" Visibility="{Binding Thermal.ShowTemperatures}">
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="16" Visibility="{Binding Thermal.ShowTemperatures, Converter={StaticResource BoolToVisibilityConverter}}">
           <StackPanel Spacing="4">
             <TextBlock Text="CPU" Style="{StaticResource MetricLabelStyle}" />
             <TextBlock Text="{Binding Thermal.CpuTemperatureText}" Style="{StaticResource MetricValueStyle}" />
@@ -257,7 +287,7 @@
           </StackPanel>
         </Grid>
 
-        <Grid ColumnDefinitions="*,*" ColumnSpacing="16" Visibility="{Binding Thermal.ShowLighting}">
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="16" Visibility="{Binding Thermal.ShowLighting, Converter={StaticResource BoolToVisibilityConverter}}">
           <StackPanel Spacing="4">
             <TextBlock local:Localized.Uid="RazerLightingBrightnessLabel" Style="{StaticResource MetricLabelStyle}" />
             <Slider Minimum="0" Maximum="100" StepFrequency="1" Value="{Binding Thermal.PumpBrightness, Mode=TwoWay}" />
@@ -273,11 +303,42 @@
         </Grid>
 
         <Button local:Localized.Uid="RazerHidSaveButton" Click="ThermalApplyLightingClick"
-                Visibility="{Binding Thermal.ShowLighting}" HorizontalAlignment="Right"
+                Visibility="{Binding Thermal.ShowLighting, Converter={StaticResource BoolToVisibilityConverter}}" HorizontalAlignment="Right"
                 Style="{StaticResource RazerHidSaveButtonStyle}" />
 
         <ComboBox ItemsSource="{Binding Thermal.ModeOptions}" SelectedIndex="{Binding Thermal.SelectedModeIndex, Mode=TwoWay}"
-                  Visibility="{Binding Thermal.ShowModes}" HorizontalAlignment="Stretch" />
+                  Visibility="{Binding Thermal.ShowModes, Converter={StaticResource BoolToVisibilityConverter}}" HorizontalAlignment="Stretch" />
+
+        <StackPanel Spacing="8" Visibility="{Binding Thermal.ShowPwmEditor, Converter={StaticResource BoolToVisibilityConverter}}">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+            <StackPanel Spacing="4">
+              <TextBlock local:Localized.Uid="AccessoryThermalPortLabel" Style="{StaticResource MetricLabelStyle}" />
+              <ComboBox ItemsSource="{Binding Thermal.PortOptions}"
+                        SelectedIndex="{Binding Thermal.SelectedPortIndex, Mode=TwoWay}"
+                        IsEnabled="{Binding Thermal.CanEditCurve}" HorizontalAlignment="Stretch" />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" local:Localized.Uid="AccessoryThermalLinkPorts"
+                          IsOn="{Binding Thermal.IsPortLinked, Mode=TwoWay}"
+                          IsEnabled="{Binding Thermal.CanEditCurve}" MinWidth="180" />
+          </Grid>
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
+            <ToggleSwitch local:Localized.Uid="AccessoryThermalIndicator"
+                          IsOn="{Binding Thermal.IsIndicatorEnabled, Mode=TwoWay}"
+                          IsEnabled="{Binding Thermal.CanEditCurve}" />
+            <StackPanel Grid.Column="1" Spacing="4">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock local:Localized.Uid="AccessoryThermalManualDuty" Style="{StaticResource MetricLabelStyle}" />
+                <TextBlock Grid.Column="1" Text="{Binding Thermal.ManualDutyText}"
+                           FontFamily="Cascadia Mono,Consolas" FontSize="11" />
+              </Grid>
+              <Slider Minimum="0" Maximum="100" StepFrequency="1"
+                      Value="{Binding Thermal.ManualDutyPercent, Mode=TwoWay}"
+                      IsEnabled="{Binding Thermal.CanEditCurve}" />
+            </StackPanel>
+          </Grid>
+          <TextBlock local:Localized.Uid="AccessoryThermalPwmCurveDescription"
+                     Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+        </StackPanel>
 
         <ItemsControl ItemsSource="{Binding Thermal.Channels}">
           <ItemsControl.ItemTemplate>
@@ -306,14 +367,16 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
 
-        <StackPanel Spacing="8" Visibility="{Binding Thermal.ShowCurve}">
+        <StackPanel Spacing="8" Visibility="{Binding Thermal.ShowCurve, Converter={StaticResource BoolToVisibilityConverter}}">
           <TextBlock local:Localized.Uid="AccessoryThermalCurveTitle"
                      FontSize="16" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
           <TextBlock local:Localized.Uid="AccessoryThermalCurveDescription"
-                     Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                     Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
+                     Visibility="{Binding Thermal.ShowCurveKind, Converter={StaticResource BoolToVisibilityConverter}}" />
           <ComboBox ItemsSource="{Binding Thermal.CurveKindOptions}"
                     SelectedIndex="{Binding Thermal.SelectedCurveKindIndex, Mode=TwoWay}"
                     SelectionChanged="ThermalCurveKindChanged"
+                    Visibility="{Binding Thermal.ShowCurveKind, Converter={StaticResource BoolToVisibilityConverter}}"
                     HorizontalAlignment="Stretch" />
           <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
             <ItemsControl ItemsSource="{Binding Thermal.CurvePoints}">
@@ -326,8 +389,13 @@
                 <DataTemplate>
                   <StackPanel Spacing="2">
                     <TextBlock Text="{Binding Index}" Style="{StaticResource MetricLabelStyle}" HorizontalAlignment="Center" />
-                    <NumberBox Value="{Binding Temperature, Mode=TwoWay}" Minimum="0" Maximum="100"
-                               SmallChange="1" SpinButtonPlacementMode="Compact" Width="64" />
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <NumberBox Value="{Binding Temperature, Mode=TwoWay}" Minimum="0" Maximum="100"
+                                 SmallChange="1" SpinButtonPlacementMode="Compact" Width="64" />
+                      <NumberBox Value="{Binding DutyPercent, Mode=TwoWay}" Minimum="0" Maximum="100"
+                                 SmallChange="1" SpinButtonPlacementMode="Compact" Width="64"
+                                 Visibility="{Binding DutyVisibility}" />
+                    </StackPanel>
                   </StackPanel>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
@@ -340,6 +408,166 @@
                     IsEnabled="{Binding Thermal.CanEditCurve}" Style="{StaticResource RazerHidSaveButtonStyle}" />
           </StackPanel>
         </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding MonitorStandVisibility}">
+      <StackPanel Spacing="12" DataContext="{Binding MonitorStand}">
+        <StackPanel Spacing="4">
+          <TextBlock local:Localized.Uid="AccessoryMonitorStandTitle" FontSize="18"
+                     FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding Name}" Foreground="{StaticResource MutedBrush}" />
+          <TextBlock local:Localized.Uid="AccessoryMonitorStandDescription"
+                     Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+        </StackPanel>
+        <InfoBar IsOpen="{Binding HasError}" IsClosable="False" Severity="Warning" Message="{Binding ErrorText}" />
+        <TextBlock local:Localized.Uid="AccessoryMonitorStandButton" Style="{StaticResource MetricLabelStyle}" />
+        <TextBlock local:Localized.Uid="AccessoryMonitorStandActionLabel" Style="{StaticResource MetricLabelStyle}" />
+        <ComboBox ItemsSource="{Binding ActionOptions}"
+                  SelectedIndex="{Binding SelectedActionIndex, Mode=TwoWay}"
+                  IsEnabled="{Binding CanEdit}" HorizontalAlignment="Stretch" />
+        <StackPanel Spacing="4" Visibility="{Binding ShowMacroPicker, Converter={StaticResource BoolToVisibilityConverter}}">
+          <TextBlock local:Localized.Uid="AccessoryMonitorStandMacroLabel" Style="{StaticResource MetricLabelStyle}" />
+          <ComboBox ItemsSource="{Binding MacroOptions}"
+                    SelectedIndex="{Binding SelectedMacroIndex, Mode=TwoWay}"
+                    IsEnabled="{Binding CanEdit}" HorizontalAlignment="Stretch" />
+        </StackPanel>
+        <StackPanel Spacing="4" Visibility="{Binding ShowApplicationPath, Converter={StaticResource BoolToVisibilityConverter}}">
+          <TextBlock local:Localized.Uid="AccessoryMonitorStandApplicationLabel" Style="{StaticResource MetricLabelStyle}" />
+          <TextBox Text="{Binding ApplicationPath, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" />
+        </StackPanel>
+        <TextBlock Text="{Binding StatusText}" Foreground="{StaticResource AccentBrush}" TextWrapping="Wrap" />
+        <Button local:Localized.Uid="AccessoryApplyButton" Click="MonitorStandApplyClick"
+                IsEnabled="{Binding CanEdit}" Style="{StaticResource RazerHidSaveButtonStyle}"
+                HorizontalAlignment="Right" />
+      </StackPanel>
+    </Border>
+
+    <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding RaptorVisibility}">
+      <StackPanel Spacing="12" DataContext="{Binding Raptor}">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+          <StackPanel Spacing="4">
+            <TextBlock local:Localized.Uid="RaptorTitle" FontSize="18"
+                       FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold"
+                       TextWrapping="Wrap" />
+            <TextBlock local:Localized.Uid="RaptorDescription" Foreground="{StaticResource MutedBrush}"
+                       TextWrapping="Wrap" />
+          </StackPanel>
+          <Button Grid.Column="1" local:Localized.Uid="CoolingPadRefreshButton" Click="RaptorRefreshClick"
+                  IsEnabled="{Binding CanRefresh}" Style="{StaticResource SecondaryButtonStyle}"
+                  VerticalAlignment="Center" />
+        </Grid>
+        <InfoBar IsOpen="{Binding HasError}" IsClosable="False" Severity="Warning"
+                 Message="{Binding ErrorText}" />
+
+        <StackPanel Spacing="4">
+          <TextBlock local:Localized.Uid="RaptorDisplayMode" Style="{StaticResource MetricLabelStyle}" />
+          <ComboBox ItemsSource="{Binding DisplayModeOptions}"
+                    SelectedIndex="{Binding SelectedDisplayModeIndex, Mode=TwoWay}"
+                    IsEnabled="{Binding CanApply}" HorizontalAlignment="Stretch" />
+        </StackPanel>
+
+        <StackPanel Spacing="8" Visibility="{Binding CustomDisplayVisibility}">
+          <StackPanel Spacing="4">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <TextBlock local:Localized.Uid="RazerLightingBrightnessLabel"
+                         Style="{StaticResource MetricLabelStyle}" />
+              <TextBlock Grid.Column="1" Text="{Binding BrightnessText}"
+                         FontFamily="Cascadia Mono,Consolas" FontSize="11"
+                         Foreground="{StaticResource MutedBrush}" />
+            </Grid>
+            <Slider Minimum="0" Maximum="100" StepFrequency="1"
+                    Value="{Binding Brightness, Mode=TwoWay}" IsEnabled="{Binding CanApply}" />
+          </StackPanel>
+
+          <StackPanel Spacing="4">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <TextBlock local:Localized.Uid="RaptorContrast" Style="{StaticResource MetricLabelStyle}" />
+              <TextBlock Grid.Column="1" Text="{Binding ContrastText}"
+                         FontFamily="Cascadia Mono,Consolas" FontSize="11"
+                         Foreground="{StaticResource MutedBrush}" />
+            </Grid>
+            <Slider Minimum="0" Maximum="100" StepFrequency="1"
+                    Value="{Binding Contrast, Mode=TwoWay}" IsEnabled="{Binding CanApply}" />
+          </StackPanel>
+
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+            <StackPanel Spacing="4">
+              <TextBlock local:Localized.Uid="RaptorOverdrive" Style="{StaticResource MetricLabelStyle}" />
+              <ComboBox ItemsSource="{Binding OverdriveOptions}"
+                        SelectedIndex="{Binding SelectedOverdriveIndex, Mode=TwoWay}"
+                        IsEnabled="{Binding CanApply}" HorizontalAlignment="Stretch" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="4">
+              <TextBlock local:Localized.Uid="RaptorGamma" Style="{StaticResource MetricLabelStyle}" />
+              <ComboBox ItemsSource="{Binding GammaOptions}"
+                        SelectedIndex="{Binding SelectedGammaIndex, Mode=TwoWay}"
+                        IsEnabled="{Binding CanApply}" HorizontalAlignment="Stretch" />
+            </StackPanel>
+          </Grid>
+
+          <StackPanel Spacing="4" Visibility="{Binding GamutVisibility}">
+            <TextBlock local:Localized.Uid="RaptorGamut" Style="{StaticResource MetricLabelStyle}" />
+            <ComboBox ItemsSource="{Binding GamutOptions}"
+                      SelectedIndex="{Binding SelectedGamutIndex, Mode=TwoWay}"
+                      IsEnabled="{Binding CanApply}" HorizontalAlignment="Stretch" />
+          </StackPanel>
+        </StackPanel>
+
+        <StackPanel Spacing="4">
+          <TextBlock local:Localized.Uid="RaptorColorPreset" Style="{StaticResource MetricLabelStyle}" />
+          <ComboBox ItemsSource="{Binding ColorPresetOptions}"
+                    SelectedIndex="{Binding SelectedColorPresetIndex, Mode=TwoWay}"
+                    IsEnabled="{Binding CanApply}" HorizontalAlignment="Stretch" />
+        </StackPanel>
+
+        <StackPanel Spacing="8" Visibility="{Binding CustomColorVisibility}">
+          <StackPanel Spacing="4">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <TextBlock local:Localized.Uid="RaptorRed" Style="{StaticResource MetricLabelStyle}" />
+              <TextBlock Grid.Column="1" Text="{Binding RedText}"
+                         FontFamily="Cascadia Mono,Consolas" FontSize="11"
+                         Foreground="{StaticResource MutedBrush}" />
+            </Grid>
+            <Slider Minimum="0" Maximum="100" StepFrequency="1"
+                    Value="{Binding RedPercent, Mode=TwoWay}" IsEnabled="{Binding CanApply}" />
+          </StackPanel>
+          <StackPanel Spacing="4">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <TextBlock local:Localized.Uid="RaptorGreen" Style="{StaticResource MetricLabelStyle}" />
+              <TextBlock Grid.Column="1" Text="{Binding GreenText}"
+                         FontFamily="Cascadia Mono,Consolas" FontSize="11"
+                         Foreground="{StaticResource MutedBrush}" />
+            </Grid>
+            <Slider Minimum="0" Maximum="100" StepFrequency="1"
+                    Value="{Binding GreenPercent, Mode=TwoWay}" IsEnabled="{Binding CanApply}" />
+          </StackPanel>
+          <StackPanel Spacing="4">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <TextBlock local:Localized.Uid="RaptorBlue" Style="{StaticResource MetricLabelStyle}" />
+              <TextBlock Grid.Column="1" Text="{Binding BlueText}"
+                         FontFamily="Cascadia Mono,Consolas" FontSize="11"
+                         Foreground="{StaticResource MutedBrush}" />
+            </Grid>
+            <Slider Minimum="0" Maximum="100" StepFrequency="1"
+                    Value="{Binding BluePercent, Mode=TwoWay}" IsEnabled="{Binding CanApply}" />
+          </StackPanel>
+        </StackPanel>
+
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Visibility="{Binding ThxVisibility}">
+          <TextBlock local:Localized.Uid="RaptorThxCinema" Style="{StaticResource MetricLabelStyle}"
+                     VerticalAlignment="Center" />
+          <ToggleSwitch Grid.Column="1" IsOn="{Binding ThxCinemaEnabled, Mode=TwoWay}"
+                        IsEnabled="{Binding CanApply}" OnContent="" OffContent="" MinWidth="44" />
+        </Grid>
+
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+          <TextBlock Text="{Binding StatusText}" Foreground="{StaticResource AccentBrush}"
+                     TextWrapping="Wrap" VerticalAlignment="Center" />
+          <Button Grid.Column="1" local:Localized.Uid="AccessoryApplyButton"
+                  Click="RaptorApplyClick" IsEnabled="{Binding CanApply}"
+                  Style="{StaticResource RazerHidSaveButtonStyle}" />
+        </Grid>
       </StackPanel>
     </Border>
   </StackPanel>

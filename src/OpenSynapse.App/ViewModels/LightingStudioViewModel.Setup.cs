@@ -16,7 +16,9 @@ public sealed partial class LightingStudioViewModel
         StudioArgbOutputRouter? argbRouter = null,
         StudioHeadsetOutputRouter? headsetRouter = null,
         StudioChromaStandardOutputRouter? chromaRouter = null,
-        Func<IReadOnlyCollection<string>, Task>? restoreAfterExternal = null)
+        Func<IReadOnlyCollection<string>, Task>? restoreAfterExternal = null,
+        StudioIotOutputRouter? iotRouter = null,
+        StudioASRockOutputRouter? asrockRouter = null)
     {
         _lighting = lighting;
         _devices = devices ?? throw new ArgumentNullException(nameof(devices));
@@ -25,6 +27,8 @@ public sealed partial class LightingStudioViewModel
         _argbRouter = argbRouter;
         _headsetRouter = headsetRouter;
         _chromaRouter = chromaRouter;
+        _iotRouter = iotRouter;
+        _asrockRouter = asrockRouter;
         _inputSampler = inputSampler;
         _world = new StudioWorldRenderer(
             (rows, columns) => _inputSampler?.Sample(rows, columns) ?? default);
@@ -60,6 +64,19 @@ public sealed partial class LightingStudioViewModel
             _chromaRouter.RestoreTargetsAsync = restoreAfterExternal is null ? null : RestoreOwnedTargetsAsync;
             _chromaRouter.WriteFailed += OnOutputWriteFailed;
             _chromaRouter.RestoreFailed += OnHidRestoreFailed;
+        }
+        if (_iotRouter is not null)
+        {
+            _iotRouter.AttachWorld(_outputWorld);
+            _iotRouter.WriteFailed += OnOutputWriteFailed;
+            _iotRouter.RestoreFailed += OnHidRestoreFailed;
+        }
+        if (_asrockRouter is not null)
+        {
+            _asrockRouter.AttachWorld(_outputWorld);
+            _asrockRouter.RestoreTargetsAsync = restoreAfterExternal is null ? null : RestoreOwnedTargetsAsync;
+            _asrockRouter.WriteFailed += OnOutputWriteFailed;
+            _asrockRouter.RestoreFailed += OnHidRestoreFailed;
         }
         if (_lighting is not null) _lighting.RestoreFailed += OnHidRestoreFailed;
 

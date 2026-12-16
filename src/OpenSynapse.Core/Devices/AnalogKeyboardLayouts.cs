@@ -49,6 +49,8 @@ public static class AnalogKeyboardLayouts
                 includeNavigation: false, includeNumpad: false),
             [0x02CF] = Create(0x02CF, "Huntsman V3 Pro 8KHz", includeFunctionRow: true,
                 includeNavigation: true, includeNumpad: true, supportsBottomDeadZone: true),
+            [0x02D1] = Create(0x02D1, "Huntsman V3 Pro Mini 8KHz", includeFunctionRow: false,
+                includeNavigation: false, includeNumpad: false),
         };
         return layouts;
     }

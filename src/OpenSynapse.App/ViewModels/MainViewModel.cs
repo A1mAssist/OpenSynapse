@@ -237,7 +237,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             RefreshDeviceOverviewVisibility,
             SetDeviceOperationError,
             DispatcherQueue.GetForCurrentThread(),
-            _deviceOperationGate);
+            _deviceOperationGate,
+            activeApplicationProvider);
         RazerHid.MappingFactory = connection =>
             connection.Definition.ProductId == ViperProduct184Protocol.ProductId
                 ? CreateViperMappingViewModel(connection)
@@ -278,6 +279,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
                     DeviceCategory.Mouse or DeviceCategory.Keyboard or DeviceCategory.Laptop)
                     ? (input, hyperShift) => _ = RazerHid.HandleUnhandledRazerKeyAsync(input, hyperShift)
                     : null);
+        RazerHid.DeviceIoPauseChanged = Macros.SetDeviceIoPaused;
         Macros.SetTurboResolver(RazerHid.ResolveTurboBinding);
         Macros.MacrosChanged += () =>
         {
@@ -296,7 +298,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
                 RefreshDeviceSelectorItems();
                 RefreshDeviceOverviewVisibility();
             },
-            performanceMonitor);
+            performanceMonitor,
+            () => CurrentPowerSource);
         Accessories.PropertyChanged += (_, _) => OnPropertyChanged(nameof(Accessories));
         Diagnostics = new DiagnosticsWorkspace(
             RazerHid,
@@ -396,6 +399,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         };
         ThxAudio = new ThxAudioViewModel(thxAudioController, thxAudioSupported);
         WindowsGipHeadsetDiscovery.DevicesChanged += OnGipHeadsetsChanged;
+        PhysicalInputTracker.ActivityResumed += OnPhysicalInputActivityResumed;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

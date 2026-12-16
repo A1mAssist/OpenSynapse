@@ -45,6 +45,15 @@
                     <ToggleSwitch local:Localized.Uid="LiteModeToggle" x:Name="LiteModeToggle" Grid.Column="1" Toggled="LiteModeToggled" OnContent="" OffContent="" MinWidth="44" VerticalAlignment="Center" />
                   </Grid>
                 </Border>
+                <Border x:Name="LightThemeCard" Style="{StaticResource CardStyle}" Padding="16" Tag="SettingsGroupGeneral">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                    <StackPanel Spacing="4">
+                      <TextBlock local:Localized.Uid="LightThemeTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
+                      <TextBlock local:Localized.Uid="LightThemeDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ToggleSwitch local:Localized.Uid="LightThemeToggle" x:Name="LightThemeToggle" Grid.Column="1" Toggled="LightThemeToggled" OnContent="" OffContent="" MinWidth="44" VerticalAlignment="Center" AutomationProperties.AutomationId="LightThemeToggle" />
+                  </Grid>
+                </Border>
                 <Border x:Name="KeyboardGamepadCard" Style="{StaticResource CardStyle}" Padding="16" Tag="SettingsGroupGeneral">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                     <StackPanel Spacing="4">

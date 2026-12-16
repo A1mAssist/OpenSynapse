@@ -20,6 +20,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         foreach (var row in DpiStages) row.RefreshLocalization();
         foreach (var cell in MatrixCells) cell.RefreshLocalization();
         foreach (var row in KnobStages) row.RefreshLocalization();
+        RefreshCommandDialLocalization();
         foreach (var row in WirelessDevices) row.RefreshLocalization();
         Soundbar?.RefreshLocalization();
         Speaker?.RefreshLocalization();
@@ -36,7 +37,13 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         DpiStages.Clear();
         foreach (var stage in state.Stages)
         {
-            var row = new RazerHidDpiStageRowViewModel(stage.Number, stage.X, stage.Y, stage.Z, CanWriteDpiStages);
+            var row = new RazerHidDpiStageRowViewModel(
+                stage.Number,
+                stage.X,
+                stage.Y,
+                stage.Z,
+                CanWriteDpiStages,
+                DpiStep);
             row.PropertyChanged += (_, args) =>
             {
                 if (args.PropertyName is not (nameof(row.X) or nameof(row.Y))) return;
@@ -327,6 +334,10 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(PollingOptionTexts));
         OnPropertyChanged(nameof(FullscreenPollingOptionTexts));
         OnPropertyChanged(nameof(FullscreenPollingVisibility));
+        OnPropertyChanged(nameof(InGamePollingOptionTexts));
+        OnPropertyChanged(nameof(InGamePollingVisibility));
+        OnPropertyChanged(nameof(CanEditInGamePolling));
+        OnPropertyChanged(nameof(CanEditInGamePollingRates));
     }
 
     private void OnBasicStateChanged()
@@ -347,6 +358,8 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         RefreshPollingOptions();
         OnPropertyChanged(nameof(SelectedPollingRateIndex));
         OnPropertyChanged(nameof(SelectedFullscreenPollingRateIndex));
+        OnPropertyChanged(nameof(SelectedInGamePollingWiredRateIndex));
+        OnPropertyChanged(nameof(SelectedInGamePollingWirelessRateIndex));
         OnPropertyChanged(nameof(PollingRateText));
         OnPropertyChanged(nameof(DpiText));
         NotifyDpiStageModeChanged();
@@ -412,6 +425,11 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(LightingSaveVisibility));
         OnPropertyChanged(nameof(CanSaveLighting));
         OnPropertyChanged(nameof(CanEditLightingSettings));
+        OnPropertyChanged(nameof(MouseDockModeVisibility));
+        OnPropertyChanged(nameof(MouseDockModeOptions));
+        OnPropertyChanged(nameof(MouseDockModeIndex));
+        OnPropertyChanged(nameof(MouseDockLightingHelp));
+        OnPropertyChanged(nameof(MouseDockLightingHelpVisibility));
     }
 
     private static string FormatZone(RazerHidLedZone zone) => AppStrings.Text($"RazerHidZone{zone}");
@@ -481,6 +499,9 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(CanWritePolling));
         OnPropertyChanged(nameof(FullscreenPollingVisibility));
         OnPropertyChanged(nameof(CanEditFullscreenPolling));
+        OnPropertyChanged(nameof(InGamePollingVisibility));
+        OnPropertyChanged(nameof(CanEditInGamePolling));
+        OnPropertyChanged(nameof(CanEditInGamePollingRates));
         OnPropertyChanged(nameof(DpiVisibility));
         OnPropertyChanged(nameof(DpiReadVisibility));
         OnPropertyChanged(nameof(DpiWriteVisibility));
@@ -552,6 +573,10 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(CanEditScrollWheelMode));
         OnPropertyChanged(nameof(CanApplyScrollWheelMode));
         OnPropertyChanged(nameof(KeyswitchVisibility));
+        OnPropertyChanged(nameof(SmartDimmingVisibility));
+        OnPropertyChanged(nameof(CanApplySmartDimming));
+        OnPropertyChanged(nameof(CanEditSmartDimming));
+        OnPropertyChanged(nameof(SmartDimmingHardwareText));
         OnPropertyChanged(nameof(KeyswitchWriteVisibility));
         OnPropertyChanged(nameof(CanEditKeyswitch));
         OnPropertyChanged(nameof(CanWriteKeyswitch));

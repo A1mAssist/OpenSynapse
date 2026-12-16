@@ -60,6 +60,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
     private readonly SemaphoreSlim _deviceWatchSignal = new(0, 1);
     internal Func<bool, IReadOnlyCollection<string>?, Task>? SetRuleLighting { get; set; }
     internal Func<StudioLightingTarget?, bool, Task<string?>>? SetStudioLightingTarget { get; set; }
+    internal Func<Task>? RearmStudioLighting { get; set; }
     internal Func<bool>? IsRuleLightingActive { get; set; }
     internal Func<bool>? IsRuleLightingOverridden { get; set; }
     internal Action? ResetRuleLightingOverride { get; set; }
@@ -90,6 +91,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
     private int _deviceWatchActive = 1;
     private int _displayAvailable = 1;
     private int _sessionLocked;
+    private int _peripheralWakeRequested;
     private int _displayBrightnessRestorePending;
     private long _lastReadoutLogTimestamp;
     private bool _startupDeviceDiscoveryPending = true;
@@ -186,7 +188,8 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         {
             _hidSettingsApplier = new RazerHidProfileApplier(
                 razerHidService, razerHid.ResolveConnection,
-                () => StudioLightingActive?.Invoke() == true, razerHid.KeyboardMappingPolicy);
+                () => StudioLightingActive?.Invoke() == true, razerHid.KeyboardMappingPolicy,
+                razerHid.MouseDockLighting, razerHid.CommandDialHost);
             _razerHidProfileApplier = new DeviceProfileApplyCoordinator([_hidSettingsApplier]);
         }
     }
@@ -220,9 +223,14 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
     public void RequestDeviceRefresh(string reason = "unspecified")
     {
         Volatile.Write(ref _deviceRefreshReason, reason);
+        if (IsPeripheralWakeReason(reason)) Interlocked.Exchange(ref _peripheralWakeRequested, 1);
         Interlocked.Exchange(ref _deviceRefreshRequested, 1);
         SignalDeviceWatch();
     }
+
+    private static bool IsPeripheralWakeReason(string reason) =>
+        reason is "wireless-change" or "wireless-wake" or "battery-wake" or
+            "device-io-resumed" or "session-unlock" or "peripheral-input-wake";
 
     private void SignalDeviceWatch()
     {
@@ -267,9 +275,30 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
     {
         Volatile.Write(ref _sessionLocked, locked ? 1 : 0);
         SignalDeviceWatch();
-        if (!locked)
+        if (locked)
         {
+            // WTS_SESSION_LOCK must release devices immediately. Waiting for the
+            // ordinary watch tick can leave a filter hook or HID reader working
+            // throughout the lock-screen display timeout.
+            _ = PauseRazerDeviceIoForLockAsync();
+        }
+        else
+        {
+            OpenSynapse.Windows.Input.PhysicalInputTracker.NoteSystemActivity();
             RequestDeviceRefresh("session-unlock");
+        }
+    }
+
+    private async Task PauseRazerDeviceIoForLockAsync()
+    {
+        try
+        {
+            await _razerHid.PauseDeviceIoAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
+        {
+            _diagnosticLog.TryWrite(
+                "device-watch", $"immediate lock pause failed: {exception.Message}");
         }
     }
 
@@ -283,20 +312,30 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         return unchecked((uint)Environment.TickCount - info.Tick);
     }
 
-    private async Task<bool> UpdateDeviceIoPauseAsync(CancellationToken cancellationToken)
+    private bool IsDeviceIoIdle()
     {
         var locked = Volatile.Read(ref _sessionLocked) != 0;
-        var idle = locked ||
+        return locked ||
             (OpenSynapse.Windows.Input.PhysicalInputTracker.IsTracking
                 ? OpenSynapse.Windows.Input.PhysicalInputTracker.IdleFor.TotalMilliseconds >= DeviceIdleSuspendMilliseconds
                 : ReadSystemIdleMilliseconds() >= DeviceIdleSuspendMilliseconds);
+    }
+
+    private async Task<bool> UpdateDeviceIoPauseAsync(CancellationToken cancellationToken)
+    {
+        var idle = IsDeviceIoIdle();
         if (idle && !_razerHid.IsDeviceIoPaused)
         {
             await _razerHid.PauseDeviceIoAsync(cancellationToken).ConfigureAwait(false);
         }
         else if (!idle && _razerHid.IsDeviceIoPaused)
         {
-            await _razerHid.ResumeDeviceIoAsync(cancellationToken).ConfigureAwait(false);
+            await _razerHid.ResumeDeviceIoAsync(
+                cancellationToken, () => !IsDeviceIoIdle()).ConfigureAwait(false);
+            if (_razerHid.IsDeviceIoPaused)
+            {
+                return true;
+            }
             RequestDeviceRefresh("device-io-resumed");
         }
         return idle;
@@ -376,10 +415,11 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         }
         if (available)
         {
-            // A resume request can arrive before the display wakes; that pass is
-            // dropped while IsDisplayAvailable is false, so run it now.
-            SignalDeviceWatch();
+            OpenSynapse.Windows.Input.PhysicalInputTracker.NoteSystemActivity();
         }
+        // Wake immediately for both transitions: display-off releases HID readers,
+        // display-on resets the idle timestamp and resumes device I/O.
+        SignalDeviceWatch();
     }
 
     public Task RefreshDevicesAsync(CancellationToken cancellationToken = default) =>

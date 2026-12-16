@@ -110,6 +110,15 @@ public sealed partial class MainViewModel
                 row));
         }
 
+        if (!Accessories.RazerIot.IsIotUnavailable || Accessories.RazerIot.HasDevices)
+        {
+            DeviceSelectorItems.Add(new DeviceSelectorItemViewModel(
+                DeviceSelectorItemKind.Iot,
+                Accessories.RazerIot.TitleText,
+                "\uE945",
+                Accessories.RazerIot));
+        }
+
         foreach (var row in AwBleHeadsetDevices)
         {
             DeviceSelectorItems.Add(new DeviceSelectorItemViewModel(

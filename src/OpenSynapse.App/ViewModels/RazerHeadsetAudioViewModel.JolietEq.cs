@@ -6,14 +6,14 @@ public sealed partial class RazerHeadsetAudioViewModel
 {
     private const string JolietCustomPresetKey = "RazerHeadsetPresetCustom";
 
-    // 1453 product bundle, audioEqualizer preset curves (31 Hz..16 kHz).
+    // 05AD Mako X main bundle, audioEqualizer preset curves (31 Hz..16 kHz).
     private static readonly IReadOnlyDictionary<string, double[]> JolietPresetCurves =
         new Dictionary<string, double[]>(StringComparer.Ordinal)
         {
             ["RazerHeadsetPresetDefault"] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-            ["RazerHeadsetPresetGame"] = [-2, -2, -1, -2, 1, 1, 1, 0, 3, -3],
-            ["RazerHeadsetPresetMusic"] = [2, 4, 1, 0, -1, -1, 3, 3, 0, 2],
-            ["RazerHeadsetPresetMovie"] = [2, 4, 2, -2, -2, -2, -2, 2, 5, 2],
+            ["RazerHeadsetPresetGame"] = [-4, -4, -2, -1, 2, 2, 2, 2, 1, 1],
+            ["RazerHeadsetPresetMusic"] = [0, 3, 1, -2, -1, 1, 2, 1, 0, 1],
+            ["RazerHeadsetPresetMovie"] = [1, 3, 3, 1, -2, -3, -1, 2, 3, 1],
         };
 
     private double[] _jolietCustomBands = new double[10];
@@ -107,6 +107,7 @@ public sealed partial class RazerHeadsetAudioViewModel
                 target,
                 JolietCurve(ActivePresets[index].Key).Select(ToFirmwareBand).ToArray(),
                 cancellationToken);
+            HoldJolietReadback();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

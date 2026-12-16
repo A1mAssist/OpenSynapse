@@ -214,7 +214,7 @@ public sealed partial class RazerHeadsetAudioViewModel
     }
 
     public Visibility ParametricEqVisibility =>
-        _hasParametricEq ? Visibility.Visible : Visibility.Collapsed;
+        _hasParametricEq && !IsSeirenV3Pro ? Visibility.Visible : Visibility.Collapsed;
 
     private RazerAncState[] DeviceAncStates => AncStates;
 
@@ -266,6 +266,7 @@ public sealed partial class RazerHeadsetAudioViewModel
             OnPropertyChanged(nameof(CanInstallThx));
             OnPropertyChanged(nameof(CanInstallSeirenMini));
             OnPropertyChanged(nameof(CanApplyThx));
+            OnPropertyChanged(nameof(CanApplySeirenV3Pro));
             NotifyThxEnhancementAvailability();
         }
     }

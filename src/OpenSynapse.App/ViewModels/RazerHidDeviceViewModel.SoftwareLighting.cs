@@ -33,6 +33,8 @@ public sealed partial class RazerHidDeviceViewModel
         bool restore = true) =>
         StopSoftwareLightingAsync(cancellationToken, restore);
 
+    internal void RearmSoftwareLighting() => _softwareLightingRuntime?.InvalidateOutputState();
+
     private async Task RestoreCustomFrameAsync()
     {
         if (!_softwareCustomFrameActive)

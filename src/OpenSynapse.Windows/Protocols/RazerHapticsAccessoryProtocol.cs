@@ -8,7 +8,39 @@ internal sealed record RazerHapticsState(
     int Perception,
     int Transient,
     int SignalGain,
-    string? Error);
+    string? Error,
+    IReadOnlyList<RazerHapticsRegionState>? Regions = null,
+    string? GlobalError = null);
+
+internal sealed record RazerHapticsRegionState(
+    int RegionId,
+    bool Enabled,
+    int Percentage,
+    string? Error = null);
+
+internal sealed record RazerHapticsRegionSetting(
+    int RegionId,
+    bool Enabled,
+    int Percentage);
+
+internal sealed record RazerHapticsDesiredState(
+    int Mode,
+    bool IntensityEnabled,
+    int Intensity,
+    int Gain,
+    int Perception,
+    int Transient,
+    int SignalGain,
+    IReadOnlyList<RazerHapticsRegionSetting> Regions);
+
+internal sealed record RazerHapticsGlobalState(
+    int Mode,
+    bool IntensityEnabled,
+    int Intensity,
+    int Gain,
+    int Perception,
+    int Transient,
+    int SignalGain);
 
 /// <summary>
 /// Sensa HD haptics on Freyja (0F45) and Soma Sensa HD (0F6D). The commands come from
@@ -33,6 +65,47 @@ internal static class RazerHapticsAccessoryProtocol
     internal const byte SetBandVolume = 0x0C;
     internal const byte GetEqualization = 0x8D;
     internal const byte SetEqualization = 0x0D;
+    internal const byte PreviewCommand = 0x0E;
+    internal const int PreviewFrameLength = 51;
+
+    internal const int ChestRegionId = 340;
+    internal const int WaistRegionId = 325;
+    internal const int RightLegRegionId = 126;
+    internal const int LeftLegRegionId = 226;
+    internal static readonly int[] RegionIds =
+        [ChestRegionId, WaistRegionId, RightLegRegionId, LeftLegRegionId];
+
+    private static readonly byte[] ChestPreviewFrame =
+    [
+        1, 61, 255, 255, 255, 207, 255, 255, 254, 64, 0, 0, 2, 0, 0, 0,
+        16, 0, 0, 0, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0,
+    ];
+
+    private static readonly byte[] WaistPreviewFrame =
+    [
+        1, 61, 0, 0, 0, 8, 0, 0, 0, 127, 255, 255, 243, 255, 255, 255,
+        144, 0, 0, 0, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0,
+    ];
+
+    private static readonly byte[] RightLegPreviewFrame =
+    [
+        1, 61, 0, 0, 0, 8, 0, 0, 0, 64, 0, 0, 2, 0, 0, 0,
+        31, 255, 255, 252, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0,
+    ];
+
+    private static readonly byte[] LeftLegPreviewFrame =
+    [
+        1, 61, 0, 0, 0, 8, 0, 0, 0, 64, 0, 0, 2, 0, 0, 0,
+        16, 0, 0, 0, 255, 255, 255, 28, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0,
+    ];
 
     internal static byte[] CreateGetMode() => Request(GetMode, 0, []);
     internal static byte[] CreateSetMode(int mode) => Request(SetMode, 1, [checked((byte)mode)]);
@@ -52,6 +125,45 @@ internal static class RazerHapticsAccessoryProtocol
                 checked((byte)(value >> 8)),
                 checked((byte)(value & 0xFF)),
             ]);
+    internal static byte[] CreateGetRegionPerception(int regionId) =>
+        CreateGetScalar(GetPerception, ValidateRegionId(regionId));
+    internal static byte[] CreateSetRegionPerception(int regionId, int percentage) =>
+        CreateSetScalar(SetPerception, ValidatePercentage(percentage), ValidateRegionId(regionId));
+    internal static byte[] CreatePreviewFrame(int regionId)
+    {
+        var frame = regionId switch
+        {
+            ChestRegionId => ChestPreviewFrame,
+            WaistRegionId => WaistPreviewFrame,
+            RightLegRegionId => RightLegPreviewFrame,
+            LeftLegRegionId => LeftLegPreviewFrame,
+            _ => throw new ArgumentOutOfRangeException(
+                nameof(regionId), regionId, "Unknown Sensa haptics body region."),
+        };
+        return (byte[])frame.Clone();
+    }
+
+    internal static int ValidateRegionId(int regionId)
+    {
+        if (regionId is not (ChestRegionId or WaistRegionId or RightLegRegionId or LeftLegRegionId))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(regionId), regionId, "Unknown Sensa haptics body region.");
+        }
+
+        return regionId;
+    }
+
+    internal static int ValidatePercentage(int percentage)
+    {
+        if (percentage is < 0 or > 100)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(percentage), percentage, "Sensa haptics percentage must be 0..100.");
+        }
+
+        return percentage;
+    }
     internal static byte[] CreateGetBandVolume(int profileId = 0) =>
         Request(GetBandVolume, 1, [checked((byte)profileId)]);
     internal static byte[] CreateSetBandVolume(IReadOnlyList<int> values, int profileId = 0)
@@ -81,8 +193,10 @@ internal static class RazerHapticsAccessoryProtocol
         int perception,
         int transient,
         int signal,
-        string? error) =>
-        new(mode, intensityEnabled, intensity, gain, perception, transient, signal, error);
+        string? error,
+        IReadOnlyList<RazerHapticsRegionState>? regions = null,
+        string? globalError = null) =>
+        new(mode, intensityEnabled, intensity, gain, perception, transient, signal, error, regions, globalError);
 
     internal static int ReadMode(byte[] response) => ReadMode(response.AsSpan());
     internal static int ReadMode(ReadOnlySpan<byte> response) => Data(response)[0];

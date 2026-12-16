@@ -59,7 +59,9 @@ public sealed partial class TrayMenuWindow : Window
     {
         InitializeComponent();
         RefreshLocalization();
-        MenuRoot.RequestedTheme = ElementTheme.Dark;
+        MenuRoot.RequestedTheme = AppThemeService.IsLightTheme
+            ? ElementTheme.Light
+            : ElementTheme.Dark;
         AppWindow.IsShownInSwitchers = false;
         if (AppWindow.Presenter is OverlappedPresenter presenter)
         {
@@ -265,6 +267,9 @@ public sealed partial class TrayMenuWindow : Window
 
     public void RefreshLocalization()
     {
+        MenuRoot.RequestedTheme = AppThemeService.IsLightTheme
+            ? ElementTheme.Light
+            : ElementTheme.Dark;
         Localized.Refresh(OpenMainPanelText);
         Localized.Refresh(DevicesText);
         Localized.Refresh(ProfilesText);

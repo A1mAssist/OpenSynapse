@@ -10,6 +10,10 @@ public static class RazerKeypadInputCatalog
     internal const byte AnalogReportId = 6;
     internal const byte AnalogActuation = 16;
     internal const int AnalogKeyCount = 20;
+    public const byte HostNextKeymapFunction = 0xE0;
+    public const byte HostPreviousKeymapFunction = 0xE1;
+    public const byte HostGamepadAxisFunction = 0xE2;
+    public const byte HostGamepadButtonFunction = 0xE3;
 
     public static bool IsLegacy(int productId) => productId is 0x0111 or 0x0113 or 0x0201 or 0x0207 or 0x0208;
     public static bool UsesHostMapping(int productId) => IsLegacy(productId) || productId is 0x022B or 0x0244;
@@ -144,15 +148,42 @@ public static class RazerKeypadInputCatalog
             _ => false,
         };
 
+    public static bool IsKeymapSwitchFunction(byte functionId) =>
+        functionId is HostNextKeymapFunction or HostPreviousKeymapFunction;
+
+    public static bool IsHostGamepadFunction(byte functionId) =>
+        functionId is HostGamepadAxisFunction or HostGamepadButtonFunction;
+
+    public static bool IsSupportedAction(
+        byte functionId,
+        IReadOnlyList<byte>? data,
+        int productId) =>
+        IsSupportedAction(functionId, data) ||
+        productId == ProductId &&
+        (IsKeymapSwitchFunction(functionId) && data is { Count: 0 } ||
+         functionId == HostGamepadAxisFunction &&
+             data is { Count: 1 } &&
+             data[0] < RazerKeypadGamepadActions.AxisOptionCount ||
+         functionId == HostGamepadButtonFunction &&
+             data is { Count: 1 } &&
+             data[0] < RazerKeypadGamepadActions.ButtonOptions.Length);
+
     public static void ValidateAssignment(RazerHidButtonAssignment assignment, int productId = ProductId)
     {
         ArgumentNullException.ThrowIfNull(assignment);
         ValidateInput(assignment.ButtonId, assignment.Mode, productId);
-        if (!IsSupportedAction(assignment.FunctionId, assignment.Data))
+        if (!IsSupportedAction(assignment.FunctionId, assignment.Data, productId))
         {
             throw new NotSupportedException(
                 $"Keypad host mappings do not support function 0x{assignment.FunctionId:X2} " +
                 "with this action data.");
+        }
+        if (assignment.FunctionId == HostGamepadAxisFunction &&
+            productId == ProductId &&
+            !IsAnalogButton(assignment.ButtonId))
+        {
+            throw new NotSupportedException(
+                "Only Tartarus Pro's twenty analog keys can drive a virtual gamepad axis.");
         }
     }
 

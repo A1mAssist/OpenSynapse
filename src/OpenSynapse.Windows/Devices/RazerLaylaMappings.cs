@@ -7,7 +7,28 @@ using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
 
-public enum RazerLaylaAction { Disabled, Mute, PlayPause, NextTrack, PreviousTrack, VolumeUp, VolumeDown, CyclePlayback, Macro }
+public enum RazerLaylaAction
+{
+    Disabled,
+    Mute,
+    PlayPause,
+    NextTrack,
+    PreviousTrack,
+    VolumeUp,
+    VolumeDown,
+    CyclePlayback,
+    Macro,
+    GlobalBrightnessUp,
+    GlobalBrightnessDown,
+    GlobalBrightnessToggle,
+    CycleSoundDeviceUp,
+    CycleSoundDeviceDown,
+    // Compatibility for profiles written by the earlier unverified option list.
+    // The production UI no longer offers the three legacy names below.
+    CyclePlaybackNext,
+    CyclePlaybackPrevious,
+    TogglePlaybackDevice,
+}
 public sealed record RazerLaylaBinding(RazerLaylaAction Action, string? MacroId = null);
 
 public static class RazerLaylaMappings

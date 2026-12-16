@@ -38,6 +38,9 @@ public sealed partial class NotificationOsdWindow : Window
         InitializeComponent();
         Title = "OpenSynapse OSD";
         AppWindow.IsShownInSwitchers = false;
+        OsdRoot.RequestedTheme = AppThemeService.IsLightTheme
+            ? ElementTheme.Light
+            : ElementTheme.Dark;
         if (AppWindow.Presenter is OverlappedPresenter presenter)
         {
             presenter.SetBorderAndTitleBar(false, false);

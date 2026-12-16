@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="OpenSynapse.App.Views.DevicePanels.OledContentPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:OpenSynapse.App">
+
+  <StackPanel Spacing="12" Visibility="{Binding ContentVisibility}">
+    <TextBlock Text="{Binding SectionTitle}" FontSize="15"
+               FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
+    <TextBlock Text="{Binding FormatHint}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+    <TextBlock Text="{Binding UploadUnavailableText}" Foreground="{StaticResource MutedBrush}"
+               TextWrapping="Wrap" Visibility="{Binding UploadUnavailableVisibility}" />
+    <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+      <StackPanel Spacing="4">
+        <ComboBox ItemsSource="{Binding KindOptions}"
+                  SelectedIndex="{Binding SelectedKindIndex, Mode=TwoWay}"
+                  IsEnabled="{Binding CanChooseFile}" HorizontalAlignment="Stretch" />
+        <TextBlock Text="{Binding SlotLabel}" Foreground="{StaticResource MutedBrush}" FontSize="11" />
+        <ComboBox ItemsSource="{Binding SlotOptions}"
+                  SelectedIndex="{Binding SelectedSlotIndex, Mode=TwoWay}"
+                  IsEnabled="{Binding CanChooseFile}" HorizontalAlignment="Stretch" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Spacing="4"
+                  Visibility="{Binding AnimationOptionsVisibility}">
+        <TextBlock Text="{Binding FrameIntervalLabel}" Foreground="{StaticResource MutedBrush}" FontSize="11" />
+        <NumberBox Value="{Binding FrameIntervalMs, Mode=TwoWay}" Minimum="30" Maximum="1000"
+                   SmallChange="10" SpinButtonPlacementMode="Compact"
+                   IsEnabled="{Binding CanChooseFile}" HorizontalAlignment="Stretch" />
+      </StackPanel>
+    </Grid>
+    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+      <Button Content="{Binding ChooseFileLabel}" Click="ChooseFileClick"
+              IsEnabled="{Binding CanChooseFile}" Style="{StaticResource SecondaryButtonStyle}" />
+      <Button Content="{Binding UploadLabel}" Click="UploadClick"
+              IsEnabled="{Binding CanUpload}" Style="{StaticResource PrimaryButtonStyle}" />
+    </StackPanel>
+    <StackPanel Spacing="2">
+      <TextBlock Text="{Binding SelectedFileName}" TextWrapping="Wrap" />
+      <TextBlock Text="{Binding SelectedImageDetail}" Foreground="{StaticResource MutedBrush}"
+                 TextWrapping="Wrap" FontSize="11" />
+    </StackPanel>
+    <ProgressBar Value="{Binding UploadProgress}" Maximum="100"
+                 Visibility="{Binding UploadProgressVisibility}" />
+    <TextBlock Text="{Binding UploadStatusText}" Foreground="{StaticResource AccentBrush}"
+               TextWrapping="Wrap" />
+    <InfoBar IsOpen="{Binding HasUploadError}" IsClosable="False" Severity="Error"
+             Message="{Binding UploadErrorText}" />
+
+    <TextBlock Text="{Binding LiveSystemSectionTitle}" FontSize="15" Margin="0,8,0,0"
+               FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
+    <ToggleSwitch Header="{Binding LiveSystemToggleLabel}"
+                  IsOn="{Binding LiveSystemInfoEnabled, Mode=TwoWay}"
+                  IsEnabled="{Binding CanToggleLiveSystemInfo}" />
+    <TextBlock Text="{Binding LiveSystemHint}" Foreground="{StaticResource MutedBrush}"
+               TextWrapping="Wrap" Visibility="{Binding LiveSystemHintVisibility}" />
+    <TextBlock Text="{Binding LiveSystemStatusText}" Foreground="{StaticResource AccentBrush}"
+               TextWrapping="Wrap" />
+    <TextBlock Text="{Binding LiveSystemErrorText}" Foreground="{StaticResource MutedBrush}"
+               TextWrapping="Wrap" Visibility="{Binding LiveSystemErrorVisibility}" />
+
+    <ToggleSwitch Header="{Binding LiveAudioToggleLabel}"
+                  IsOn="{Binding LiveAudioEnabled, Mode=TwoWay}"
+                  IsEnabled="{Binding CanToggleLiveAudio}" />
+    <TextBlock Text="{Binding LiveAudioHint}" Foreground="{StaticResource MutedBrush}"
+               TextWrapping="Wrap" Visibility="{Binding LiveAudioHintVisibility}" />
+    <TextBlock Text="{Binding LiveAudioStatusText}" Foreground="{StaticResource AccentBrush}"
+               TextWrapping="Wrap" />
+    <TextBlock Text="{Binding LiveAudioErrorText}" Foreground="{StaticResource MutedBrush}"
+               TextWrapping="Wrap" Visibility="{Binding LiveAudioErrorVisibility}" />
+  </StackPanel>
+</UserControl>

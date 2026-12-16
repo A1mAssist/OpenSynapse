@@ -5,6 +5,7 @@ namespace OpenSynapse.Windows.Devices;
 internal sealed class RazerAccessoryCommandClient : IAsyncDisposable
 {
     private readonly Func<byte[], Func<byte[], bool>, bool, CancellationToken, Task<byte[]>> _exchange;
+    private readonly Func<byte[], CancellationToken, Task> _send;
     private readonly RazerAccessoryConnection _connection;
     private readonly Action<string>? _diagnostic;
     private int _transactionId = 0x1F;
@@ -12,11 +13,14 @@ internal sealed class RazerAccessoryCommandClient : IAsyncDisposable
     internal RazerAccessoryCommandClient(
         RazerAccessoryConnection connection,
         Action<string>? diagnostic = null,
-        Func<byte[], Func<byte[], bool>, bool, CancellationToken, Task<byte[]>>? exchange = null)
+        Func<byte[], Func<byte[], bool>, bool, CancellationToken, Task<byte[]>>? exchange = null,
+        Func<byte[], CancellationToken, Task>? send = null)
     {
         _connection = connection;
         _diagnostic = diagnostic;
-        _exchange = exchange ?? new RazerAccessoryHidTransport(connection.DevicePath).QueryAsync;
+        var transport = new RazerAccessoryHidTransport(connection.DevicePath);
+        _exchange = exchange ?? transport.QueryAsync;
+        _send = send ?? transport.SendFeatureAsync;
     }
 
     internal ushort ProductId => _connection.ProductId;
@@ -51,6 +55,42 @@ internal sealed class RazerAccessoryCommandClient : IAsyncDisposable
         Func<byte[], bool> matcher,
         CancellationToken cancellationToken = default) =>
         QueryRawAsync(request, matcher, validateStatus: true, cancellationToken);
+
+    internal byte[] CreateRequest(
+        byte commandClass,
+        byte commandId,
+        ReadOnlySpan<byte> arguments,
+        byte? dataSize = null)
+    {
+        var transaction = unchecked((byte)(Interlocked.Increment(ref _transactionId) & 0x1F));
+        return RazerAccessoryProtocol.CreateRequest(
+            _connection.ReportLength,
+            _connection.ReportId,
+            transaction,
+            dataSize ?? checked((byte)arguments.Length),
+            commandClass,
+            commandId,
+            arguments);
+    }
+
+    internal async Task SendRawAsync(byte[] request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        _diagnostic?.Invoke(
+            $"accessory {_connection.ProductId:X4} raw send " +
+            $"{request[7]:X2}:{request[8]:X2} size={request[6]} report={request.Length}");
+        try
+        {
+            await _send(request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (IsExpected(exception))
+        {
+            throw new InvalidOperationException(
+                $"Accessory {_connection.ProductId:X4} send {request[7]:X2}:{request[8]:X2} " +
+                $"failed: {exception.Message}",
+                exception);
+        }
+    }
 
     internal async Task<byte[]> QueryRawAsync(
         byte[] request,

@@ -110,6 +110,18 @@ public static partial class ProfileResolver
                 power?.FullscreenPollingRateHertz,
                 device?.FullscreenPollingRateHertz,
                 global?.FullscreenPollingRateHertz),
+            InGamePollingRateEnabled = First(
+                power?.InGamePollingRateEnabled,
+                device?.InGamePollingRateEnabled,
+                global?.InGamePollingRateEnabled),
+            InGamePollingRateWiredHertz = First(
+                power?.InGamePollingRateWiredHertz,
+                device?.InGamePollingRateWiredHertz,
+                global?.InGamePollingRateWiredHertz),
+            InGamePollingRateWirelessHertz = First(
+                power?.InGamePollingRateWirelessHertz,
+                device?.InGamePollingRateWirelessHertz,
+                global?.InGamePollingRateWirelessHertz),
             IdleSeconds = First(power?.IdleSeconds, device?.IdleSeconds, global?.IdleSeconds),
             LowBatteryThresholdPercent = First(
                 power?.LowBatteryThresholdPercent,
@@ -142,12 +154,14 @@ public static partial class ProfileResolver
                 device?.HapticScrollLevel,
                 global?.HapticScrollLevel),
             HapticScroll = ResolveHapticScroll(global, device, power),
+            HapticBrowserMode = ResolveHapticBrowserMode(global, device, power),
             HapticProfileId = First(power?.HapticProfileId, device?.HapticProfileId, global?.HapticProfileId),
             PowerPlan = power?.PowerPlan ?? device?.PowerPlan ?? global?.PowerPlan,
             SmartIlluminationEnabled = First(
                 power?.SmartIlluminationEnabled,
                 device?.SmartIlluminationEnabled,
                 global?.SmartIlluminationEnabled),
+            SmartDimming = ResolveSmartDimming(global, device, power),
             SleepTimeoutSeconds = First(
                 power?.SleepTimeoutSeconds,
                 device?.SleepTimeoutSeconds,
@@ -179,6 +193,37 @@ public static partial class ProfileResolver
         {
             if (scope?.HapticScroll is { } full) result = full.Clone();
             else if (scope?.HapticScrollLevel is { } level && result is not null) result.ActiveStage = checked((byte)level);
+        }
+        return result;
+    }
+
+    private static MouseSmartDimmingProfile? ResolveSmartDimming(params MouseProfileSettings?[] scopes)
+    {
+        MouseSmartDimmingProfile? result = null;
+        foreach (var scope in scopes)
+        {
+            if (scope?.SmartDimming is { } value)
+            {
+                result = value.Clone();
+            }
+        }
+        return result;
+    }
+
+    private static MouseHapticBrowserModeProfile? ResolveHapticBrowserMode(params MouseProfileSettings?[] scopes)
+    {
+        MouseHapticBrowserModeProfile? result = null;
+        foreach (var scope in scopes)
+        {
+            if (scope?.HapticBrowserMode is not { } value)
+            {
+                continue;
+            }
+
+            result ??= new();
+            result.Enabled = value.Enabled;
+            result.HighResolutionScrolling = value.HighResolutionScrolling;
+            result.ApplicationPaths = [.. value.ApplicationPaths];
         }
         return result;
     }
@@ -215,6 +260,13 @@ public static partial class ProfileResolver
             device?.WristRestLightingEnabled ??
             global?.WristRestLightingEnabled ??
             lightingFallback?.Keyboard.WristRestLightingEnabled,
+        Oled = OledProfileSettings.Merge(global?.Oled, device?.Oled, power?.Oled),
         ButtonMappings = CloneMappings(power?.ButtonMappings ?? device?.ButtonMappings ?? global?.ButtonMappings),
+        Keymaps = CloneKeymaps(power?.Keymaps ?? device?.Keymaps ?? global?.Keymaps),
+        ActiveKeymapId = power?.ActiveKeymapId ?? device?.ActiveKeymapId ?? global?.ActiveKeymapId,
     };
+
+    private static List<KeyboardKeymapProfile>? CloneKeymaps(
+        IReadOnlyList<KeyboardKeymapProfile>? keymaps) =>
+        keymaps?.Select(keymap => keymap.Clone()).ToList();
 }

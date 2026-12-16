@@ -15,11 +15,19 @@ internal sealed partial class MacroRuntime
 
     private void StartTurbo(MacroInput trigger, RazerTurboBinding binding)
     {
+        if (Volatile.Read(ref _deviceIoPaused) != 0)
+        {
+            return;
+        }
         var key = TurboKey(trigger);
         CancellationTokenSource? previous;
         CancellationTokenSource? fresh = null;
         lock (_turboGate)
         {
+            if (Volatile.Read(ref _deviceIoPaused) != 0)
+            {
+                return;
+            }
             if (_turboRepeats.TryGetValue(key, out previous))
             {
                 _turboRepeats.Remove(key);
@@ -108,7 +116,8 @@ internal sealed partial class MacroRuntime
                 Math.Max(1, binding.IntervalMilliseconds));
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var next = TimeSpan.Zero;
-            while (!token.IsCancellationRequested)
+            while (!token.IsCancellationRequested &&
+                Volatile.Read(ref _deviceIoPaused) == 0)
             {
                 await SendOwnedInputAsync(target, isDown: true, cancellation, token).ConfigureAwait(false);
                 held = true;

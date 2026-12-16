@@ -466,7 +466,8 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
     private async Task ApplyOutputCoreAsync(StudioOutputScope? resumeScope)
     {
         if (_isBusy || (_lighting is null && _hidRouter is null && _argbRouter is null &&
-            _headsetRouter is null && _chromaRouter is null))
+            _headsetRouter is null && _chromaRouter is null &&
+            _iotRouter is null && _asrockRouter is null))
         {
             return;
         }
@@ -559,6 +560,8 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
 
             await ApplyArgbAsync(applied, startOutputPump);
             ApplyChroma(applied, ref startOutputPump);
+            await ApplyIotAsync(applied).ConfigureAwait(true);
+            await ApplyAsRockAsync(applied).ConfigureAwait(true);
             if (await ApplyHeadsetAsync(applied) && !startOutputPump)
             {
                 StartOutputPump();
@@ -586,7 +589,8 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
             if (_appliedBlade is null) _source = null;
             IsApplied = wasApplied || _appliedBlade is not null ||
                 _hidRouter?.OwnedInstanceIds.Count > 0 || _argbRouter?.OwnedInstanceIds.Count > 0 ||
-                _headsetRouter?.OwnedInstanceIds.Count > 0 || _chromaRouter?.OwnedInstanceIds.Count > 0;
+                _headsetRouter?.OwnedInstanceIds.Count > 0 || _chromaRouter?.OwnedInstanceIds.Count > 0 ||
+                _iotRouter?.OwnedInstanceIds.Count > 0 || _asrockRouter?.OwnedInstanceIds.Count > 0;
             StatusText = AppStrings.FormatText("LightingStudioStatusApplyFailed", exception.Message);
             if (_profileEffect is not null) throw new InvalidOperationException(StatusText, exception);
         }

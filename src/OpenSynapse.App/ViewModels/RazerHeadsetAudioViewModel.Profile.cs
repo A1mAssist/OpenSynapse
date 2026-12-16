@@ -63,6 +63,10 @@ public sealed partial class RazerHeadsetAudioViewModel
 
         var descriptor = CreateProfileDescriptor(_connection);
         var resolved = ProfileResolver.Resolve(document, descriptor, powerSource);
+        if (KrakenOled is { } krakenOled)
+        {
+            await krakenOled.ApplyPersistedProfileAsync(resolved.Headset, cancellationToken);
+        }
         if (IsSeirenMini)
         {
             await ApplySeirenMiniProfileAsync(resolved.Headset, cancellationToken);
@@ -70,17 +74,44 @@ public sealed partial class RazerHeadsetAudioViewModel
         }
         if (!IsFeature91)
         {
+            if (IsCarol)
+            {
+                // THX is a Windows-side component, so it replays through the applier even
+                // when the device settings themselves use a 37/64-byte transport.
+                var applier = new HeadsetAudioProfileApplier(_ => _connection, ApplyThxStatus);
+                await applier.ApplyAsync(
+                    new DeviceProfileApplyContext(document, descriptor, powerSource, resolved),
+                    cancellationToken);
+                ApplyState(await OpenService().ReadStateAsync(cancellationToken));
+                return;
+            }
+            if (IsSeirenV3Pro)
+            {
+                var results = new List<ProfileSettingApplyResult>();
+                await HeadsetAudioProfileApplier.ApplySeirenV3ProAsync(
+                    OpenService(),
+                    resolved.Headset,
+                    results,
+                    cancellationToken);
+                await ApplyPersistedTransportProfileAsync(resolved.Headset, cancellationToken);
+                await RefreshSeirenV3ProParametricEqAsync(cancellationToken);
+                if (results.FirstOrDefault(item =>
+                        item.Key == "headset.parametric-eq" &&
+                        item.Status == ProfileSettingApplyStatus.Failed) is { } failure)
+                {
+                    _diagnostic?.Invoke($"profile headset.parametric-eq: {failure.Error}");
+                    SeirenV3ProErrorText = AppStrings.Text("RazerHeadsetSeirenApplyFailed");
+                }
+
+                return;
+            }
+
             // THX is a Windows-side component, so it replays through the applier even
             // when the device settings themselves use a 37/64-byte transport.
             var thxApplier = new HeadsetAudioProfileApplier(_ => _connection, ApplyThxStatus);
             await thxApplier.ApplyAsync(
                 new DeviceProfileApplyContext(document, descriptor, powerSource, resolved),
                 cancellationToken);
-            if (IsCarol)
-            {
-                ApplyState(await OpenService().ReadStateAsync(cancellationToken));
-                return;
-            }
             await ApplyPersistedTransportProfileAsync(resolved.Headset, cancellationToken);
             return;
         }
@@ -144,17 +175,42 @@ public sealed partial class RazerHeadsetAudioViewModel
             return;
         }
 
+        if (SupportsTouchControls)
+        {
+            if (profile.GestureControl is bool gesture)
+            {
+                await AttemptAsync("headset.gesture-control", async token =>
+                {
+                    await using var service = OpenMxicService();
+                    await ((RazerMxicHeadsetService)service).SetAudioGestureControlAsync(gesture, token);
+                });
+            }
+            if (profile.TapSpeed is int tapSpeed)
+            {
+                await AttemptAsync("headset.tap-speed", async token =>
+                {
+                    await using var service = OpenMxicService();
+                    await ((RazerMxicHeadsetService)service).SetTapSpeedAsync(
+                        checked((ushort)tapSpeed), token);
+                });
+            }
+        }
+
         if (IsNariUltimate)
             await ApplyPersistedMatrixLightingAsync(profile, cancellationToken);
 
         if (_connection.ProductId == 0x0548 && profile.SpatialMode is { } spatialMode)
             await AttemptAsync("headset.spatial-mode", token => OpenService().SetSpatialModeAsync((byte)spatialMode, token));
+        if (_connection.ProductId == 0x0548 && profile.AudioOutputSource is { } audioOutputSource)
+            await AttemptAsync("headset.audio-output-source",
+                token => OpenService().SetAudioOutputSourceAsync((byte)audioOutputSource, token));
 
-        if (RazerHeadsetEqCatalog.HasPresetBanks(_connection.ProductId))
+        if (!IsSeirenV3Pro && RazerHeadsetEqCatalog.HasPresetBanks(_connection.ProductId))
         {
             await AttemptAsync("headset.eq.banks", token => ApplyPersistedOnboardEqAsync(profile, token));
         }
-        else if ((IsGip && profile.EqBandsTenths is { } tenths
+        else if (!IsSeirenV3Pro &&
+            (IsGip && profile.EqBandsTenths is { } tenths
                      ? ReadBandLevels(tenths)?.Select(value => value / 10d).ToArray()
                      : ReadBandLevels(profile.EqBands)) is { } levels)
         {
@@ -182,7 +238,8 @@ public sealed partial class RazerHeadsetAudioViewModel
 
         // A custom-band write also selects the Custom preset, so the stored preset has
         // to go last to reproduce whichever selection the user made last.
-        if (!IsKrakenBase && (!IsGip || RazerGipHeadsetProtocol.SupportsEqPreset(_connection.ProductId)) &&
+        if (!IsSeirenV3Pro && !IsKrakenBase &&
+            (!IsGip || RazerGipHeadsetProtocol.SupportsEqPreset(_connection.ProductId)) &&
             TryParseHexByte(profile.EqPreset) is { } preset)
         {
             await AttemptAsync("headset.eq.preset", token => WriteEqPresetHardwareAsync(preset, token));
@@ -198,9 +255,39 @@ public sealed partial class RazerHeadsetAudioViewModel
             });
         }
 
-        if (profile.MicrophoneMute is { } muted)
+        if (!IsSimpleServiceAudio && profile.MicrophoneMute is { } muted)
         {
             await AttemptAsync("headset.microphone", token => WriteMicMuteAsync(muted, token));
+        }
+
+        if (IsSimpleServiceAudio && _simpleServiceAudio is not null)
+        {
+            var previousMuted = MicMuted;
+            var previousVolume = (byte)Math.Clamp(
+                (int)Math.Round(MicVolume), 0, 100);
+            var simpleVolume = _hasMicVolume && profile.MicrophoneVolumePercent is int volume
+                ? (byte?)Math.Clamp(volume, 0, 100)
+                : null;
+            if (profile.MicrophoneMute is not null || simpleVolume is not null)
+            {
+                await AttemptAsync("headset.microphone",
+                    token => WriteSimpleServiceMicrophoneStateAsync(
+                        profile.MicrophoneMute,
+                        simpleVolume,
+                        previousMuted,
+                        previousVolume,
+                        token));
+            }
+        }
+
+        if (IsSimpleServiceAudio && _simpleServiceAudio is not null &&
+            (profile.MicMonitoringEnabled is not null || profile.SideTone is not null))
+        {
+            var simpleMonitoring = profile.MicMonitoringEnabled ?? MicMonitoringEnabled;
+            var simplePercent = (byte)Math.Clamp(
+                profile.SideTone ?? (int)Math.Round(MicMonitoringVolume), 0, 100);
+            await AttemptAsync("headset.mic-monitoring",
+                token => _simpleServiceAudio.WriteSidetoneAsync(!simpleMonitoring, simplePercent, token));
         }
 
         if (profile.MicMonitoringEnabled is { } monitoring &&
@@ -574,7 +661,8 @@ public sealed partial class RazerHeadsetAudioViewModel
         Action<HeadsetProfileSettings> revert,
         Action? revertUi,
         Func<CancellationToken, Task>? revertHardware,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Action? onRevertHardwareFailed = null)
     {
         var contextChanged = _audioAutoApplyContextCurrent?.Invoke() == false;
         var settings = contextChanged || _getActiveProfile is null || _saveProfileAsync is null
@@ -619,6 +707,7 @@ public sealed partial class RazerHeadsetAudioViewModel
             }
             catch
             {
+                onRevertHardwareFailed?.Invoke();
                 // The save failure is what the user must see; a failed hardware
                 // rollback must not replace it.
             }

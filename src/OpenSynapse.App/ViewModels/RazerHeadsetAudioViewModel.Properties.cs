@@ -243,10 +243,12 @@ public sealed partial class RazerHeadsetAudioViewModel
 
     public ObservableCollection<RazerHeadsetEqBandViewModel> EqBands { get; } = new();
 
-    public Visibility EqBandsVisibility => _hasEqBands ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility EqBandsVisibility => _hasEqBands && !IsSeirenV3Pro
+        ? Visibility.Visible
+        : Visibility.Collapsed;
 
     public Visibility EqPresetVisibility => _hasEqPreset &&
-        !(IsMixer053E || IsKrakenBase || IsAvnera65)
+        !(IsMixer053E || IsKrakenBase || IsAvnera65 || IsSeirenV3Pro)
             ? Visibility.Visible
             : Visibility.Collapsed;
 
@@ -285,7 +287,9 @@ public sealed partial class RazerHeadsetAudioViewModel
 
     public string MicVolumeText => $"{Math.Round(MicVolume)}";
     public Visibility MicVolumeVisibility =>
-        (IsFeature91 || IsProtocol25) && _hasMicVolume ? Visibility.Visible : Visibility.Collapsed;
+        (IsFeature91 || IsProtocol25 || IsSimpleServiceAudio) && _hasMicVolume
+            ? Visibility.Visible
+            : Visibility.Collapsed;
 
     public IReadOnlyList<string> AudioSourceOptions =>
     [

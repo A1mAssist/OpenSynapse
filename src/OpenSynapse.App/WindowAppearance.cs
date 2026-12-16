@@ -20,6 +20,10 @@ internal static class WindowAppearance
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
         {
             var enabled = 1;
+            if (AppThemeService.IsLightTheme)
+            {
+                enabled = 0;
+            }
             var windowHandle = WinRT.Interop.WindowNative.GetWindowHandle(window);
             _ = DwmSetWindowAttribute(
                 windowHandle,

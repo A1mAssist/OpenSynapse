@@ -9,15 +9,8 @@ namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class RazerHidDeviceViewModel
 {
-    private static readonly byte[] AnalogJoystickKeyIds =
-    [
-        18, 31, 32, 33, 17, 19, 20, 26, 21, 35,
-        61, 44, 58, 60, 16, 2, 3, 4, 5,
-    ];
-
     private readonly ObservableCollection<AnalogJoystickKeyViewModel> _analogJoystickRows = [];
-    private readonly IReadOnlyList<AnalogJoystickButtonChoice> _analogJoystickChoices =
-        CreateAnalogJoystickChoices();
+    private IReadOnlyList<AnalogJoystickButtonChoice> _analogJoystickChoices = [];
     private bool _isAnalogJoystickBusy;
     private bool _analogJoystickModeKnown;
     private byte _analogJoystickReportMode;
@@ -72,6 +65,11 @@ public sealed partial class RazerHidDeviceViewModel
         get => _analogJoystickStatusText;
         private set => SetField(ref _analogJoystickStatusText, value);
     }
+
+    private IReadOnlyList<byte> SupportedAnalogJoystickKeyIds =>
+        RazerAnalogJoystickProtocol.GetJoystickKeyIds(
+            Connection.Definition.ProductId,
+            _confirmedHuntsmanV3ProKeyL);
 
     public async Task LoadAnalogJoystickAsync(CancellationToken cancellationToken = default)
     {
@@ -313,8 +311,10 @@ public sealed partial class RazerHidDeviceViewModel
         _analogJoystickReportMode = 0;
     }
 
-    private static IReadOnlyList<AnalogJoystickButtonChoice> CreateAnalogJoystickChoices() =>
-    [
+    private IReadOnlyList<AnalogJoystickButtonChoice> CreateAnalogJoystickChoices(ushort productId)
+    {
+        List<AnalogJoystickButtonChoice> choices =
+        [
         new("A", (byte)RazerControllerButton.A),
         new("B", (byte)RazerControllerButton.B),
         new("X", (byte)RazerControllerButton.X),
@@ -336,8 +336,18 @@ public sealed partial class RazerHidDeviceViewModel
         new(AppStrings.Text("GamepadRemapLeftStickDown"), (byte)RazerControllerButton.LeftStickDown),
         new(AppStrings.Text("GamepadRemapLeftStickLeft"), (byte)RazerControllerButton.LeftStickLeft),
         new(AppStrings.Text("GamepadRemapLeftStickRight"), (byte)RazerControllerButton.LeftStickRight),
-        new(AppStrings.Text("GamepadRemapNone"), null),
-    ];
+        ];
+        if (RazerAnalogJoystickProtocol.SupportsRightStickDirections(productId))
+        {
+            choices.Add(new(AppStrings.Text("GamepadRemapRightStickUp"), (byte)RazerControllerButton.RightStickUp));
+            choices.Add(new(AppStrings.Text("GamepadRemapRightStickDown"), (byte)RazerControllerButton.RightStickDown));
+            choices.Add(new(AppStrings.Text("GamepadRemapRightStickLeft"), (byte)RazerControllerButton.RightStickLeft));
+            choices.Add(new(AppStrings.Text("GamepadRemapRightStickRight"), (byte)RazerControllerButton.RightStickRight));
+        }
+
+        choices.Add(new(AppStrings.Text("GamepadRemapNone"), null));
+        return choices;
+    }
 
     private void InitializeAnalogJoystickRows()
     {
@@ -346,9 +356,10 @@ public sealed partial class RazerHidDeviceViewModel
             return;
         }
 
+        _analogJoystickChoices = CreateAnalogJoystickChoices(Connection.Definition.ProductId);
         InitializeAnalogKeyLayout();
         var labels = _analogKeyKeys.ToDictionary(key => key.KeyId, key => key.Label);
-        foreach (var keyId in AnalogJoystickKeyIds)
+        foreach (var keyId in SupportedAnalogJoystickKeyIds)
         {
             if (labels.TryGetValue(keyId, out var label))
             {
@@ -359,6 +370,61 @@ public sealed partial class RazerHidDeviceViewModel
 
         _selectedAnalogJoystickKeyId ??= _analogKeyKeys.FirstOrDefault(key => key.IsSelected)?.KeyId ??
             _analogJoystickRows.FirstOrDefault()?.KeyId;
+        OnPropertyChanged(nameof(AnalogJoystickRows));
+        NotifyAnalogJoystickSelectionChanged();
+    }
+
+    internal void SynchronizeVerifiedAnalogJoystickKeys()
+    {
+        if (_analogJoystickRows.Count == 0 ||
+            _analogJoystickChoices.Count == 0 ||
+            _analogJoystickRows.Any(row => row.KeyId == 39))
+        {
+            return;
+        }
+
+        var key = _analogKeyKeys.FirstOrDefault(item => item.KeyId == 39);
+        if (key is null ||
+            !RazerAnalogJoystickProtocol.SupportsExtraJoystickKey(
+                Connection.Definition.ProductId,
+                key.KeyId,
+                _confirmedHuntsmanV3ProKeyL))
+        {
+            return;
+        }
+
+        _analogJoystickRows.Add(new AnalogJoystickKeyViewModel(
+            key.KeyId, key.Label, _analogJoystickChoices));
+        OnPropertyChanged(nameof(AnalogJoystickRows));
+        NotifyAnalogJoystickSelectionChanged();
+    }
+
+    private void ResetVerifiedAnalogJoystickKeys()
+    {
+        _confirmedHuntsmanV3ProKeyL = false;
+        var removed = false;
+        for (var index = _analogJoystickRows.Count - 1; index >= 0; index--)
+        {
+            if (_analogJoystickRows[index].KeyId != 39)
+            {
+                continue;
+            }
+
+            _analogJoystickRows.RemoveAt(index);
+            removed = true;
+        }
+
+        if (!removed)
+        {
+            return;
+        }
+
+        if (_selectedAnalogJoystickKeyId == 39)
+        {
+            _selectedAnalogJoystickKeyId =
+                _analogKeyKeys.FirstOrDefault(key => key.IsSelected)?.KeyId ??
+                _analogJoystickRows.FirstOrDefault()?.KeyId;
+        }
         OnPropertyChanged(nameof(AnalogJoystickRows));
         NotifyAnalogJoystickSelectionChanged();
     }

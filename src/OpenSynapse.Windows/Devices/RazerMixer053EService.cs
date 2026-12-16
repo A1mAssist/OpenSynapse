@@ -14,8 +14,10 @@ public sealed record RazerMixer053EState(
 
 /// <summary>
 /// Safe 053E HID subset: firmware, serial, device mode, brightness, channel mute and
-/// microphone mute. The optional native provider adds read-only device/peak probes;
-/// routing, EQ writes and faders remain HID-absent until separately implemented.
+/// microphone mute. The optional native provider adds device/peak probes plus
+/// input/output routing and microphone-EQ reads; routing and microphone EQ writes
+/// are verified through that native control, with the native mixer EQ enable and
+/// band frames sent over HID. Faders remain read-only.
 /// The frame layouts are bundle-aligned; no live 053E hardware was available to verify them.
 /// </summary>
 public sealed partial class RazerMixer053EService : IAsyncDisposable
@@ -29,7 +31,7 @@ public sealed partial class RazerMixer053EService : IAsyncDisposable
 
     private readonly IRazerMixer053ETransport _transport;
     private readonly Action<string>? _diagnostic;
-    private readonly RazerMixer053ENative? _native;
+    private readonly IRazerMixer053ENative? _native;
     private readonly SemaphoreSlim _connectGate = new(1, 1);
     private int _connected;
 
@@ -51,7 +53,7 @@ public sealed partial class RazerMixer053EService : IAsyncDisposable
     internal RazerMixer053EService(
         IRazerMixer053ETransport transport,
         Action<string>? diagnostic,
-        RazerMixer053ENative? native)
+        IRazerMixer053ENative? native)
     {
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
         _diagnostic = diagnostic;

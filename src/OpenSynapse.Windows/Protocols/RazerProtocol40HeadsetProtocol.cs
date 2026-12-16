@@ -22,9 +22,17 @@ public static class RazerProtocol40HeadsetProtocol
     public static readonly byte[] GetEqPreset = [0x02, 0x18, 0x80];
     public static readonly byte[] GetEqBands = [0x02, 0x18, 0x81];
     public static readonly byte[] GetMicState = [0x03, 0x18, 0x84];
-    public static readonly byte[] GetDnd = [0x02, 0x18, 0x85];
+    // rzDevice40's class-0x18 command table uses [1,24,133] for DND get and
+    // [2,24,5] for DND set; 05B9/0A61 call both with profile 1.
+    public static readonly byte[] GetDnd = [0x01, 0x18, 0x85];
+    public static readonly byte[] SetDnd = [0x02, 0x18, 0x05];
+    public static readonly byte[] GetAudioGestureControl = [0x02, 0x18, 0xA2];
+    public static readonly byte[] SetAudioGestureControl = [0x02, 0x18, 0x22];
+    public static readonly byte[] GetTapSpeed = [0x02, 0x18, 0xA7];
+    public static readonly byte[] SetTapSpeed = [0x04, 0x18, 0x27];
 
     private const byte LiveProfile = 0x00;
+    private const byte TouchProfile = 0x01;
     private const byte SpeakerSource = 0x01;
     private const byte MicrophoneSource = 0x02;
     private const byte SidetoneSource = 0x03;
@@ -45,6 +53,13 @@ public static class RazerProtocol40HeadsetProtocol
     public static bool SupportsMic(ushort productId) => productId == 0x05B9;
 
     public static bool SupportsSidetone(ushort productId) => productId == 0x05B9;
+
+    public static bool SupportsTouchControls(ushort productId) => productId == 0x0A61;
+
+    public static readonly ushort[] TapSpeeds = [30, 60, 90, 120];
+
+    public static bool IsValidTapSpeed(ushort milliseconds) =>
+        TapSpeeds.Contains(milliseconds);
 
     // The Hammerhead V3 Chroma exposes the rzDevice40 frame only as a 64-byte FF14
     // feature report; its FF13 collection is 62 bytes, so Mxic64's output path
@@ -72,7 +87,31 @@ public static class RazerProtocol40HeadsetProtocol
         CreateRequest(GetMicState, [LiveProfile, SidetoneSource, 0x00]);
 
     public static byte[] CreateGetDnd() =>
-        CreateRequest(GetDnd, [LiveProfile]);
+        CreateRequest(GetDnd, [TouchProfile]);
+
+    public static byte[] CreateSetDnd(bool enabled) =>
+        CreateRequest(SetDnd, [TouchProfile, enabled ? (byte)1 : (byte)0]);
+
+    public static byte[] CreateGetAudioGestureControl() =>
+        CreateRequest(GetAudioGestureControl, [TouchProfile]);
+
+    public static byte[] CreateSetAudioGestureControl(bool enabled) =>
+        CreateRequest(SetAudioGestureControl, [TouchProfile, enabled ? (byte)1 : (byte)0]);
+
+    public static byte[] CreateGetTapSpeed() =>
+        CreateRequest(GetTapSpeed, [TouchProfile]);
+
+    public static byte[] CreateSetTapSpeed(ushort milliseconds)
+    {
+        if (!IsValidTapSpeed(milliseconds))
+        {
+            throw new ArgumentOutOfRangeException(nameof(milliseconds),
+                "Hammerhead V3 HyperSpeed tap speed must be 30, 60, 90 or 120 ms.");
+        }
+
+        return CreateRequest(SetTapSpeed,
+            [TouchProfile, 0x01, (byte)(milliseconds >> 8), (byte)milliseconds]);
+    }
 
     // rzDevice40.connectDevice wakes the channel with [0,0,135] before any
     // class-specific command. Chroma uses the Mouse transaction, not 0x60.
@@ -231,7 +270,35 @@ public static class RazerProtocol40HeadsetProtocol
     public static bool ReadDnd(ReadOnlySpan<byte> value)
     {
         Require(value, 2);
-        return value[1] == 1;
+        return value[1] switch
+        {
+            0 => false,
+            1 => true,
+            _ => throw new InvalidDataException(
+                $"Invalid protocol40 DND state: {value[1]}."),
+        };
+    }
+
+    public static bool ReadAudioGestureControl(ReadOnlySpan<byte> value)
+    {
+        Require(value, 2);
+        return value[1] switch
+        {
+            0 => false,
+            1 => true,
+            _ => throw new InvalidDataException(
+                $"Invalid Hammerhead gesture-control state: {value[1]}."),
+        };
+    }
+
+    public static ushort ReadTapSpeed(ReadOnlySpan<byte> value)
+    {
+        Require(value, 4);
+        var milliseconds = (ushort)((value[2] << 8) | value[3]);
+        return IsValidTapSpeed(milliseconds)
+            ? milliseconds
+            : throw new InvalidDataException(
+                $"Invalid Hammerhead tap speed: {milliseconds} ms.");
     }
 
     // The bundle stores EQ levels as sign-magnitude bytes (0x80 | abs(level)).

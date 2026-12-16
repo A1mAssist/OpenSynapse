@@ -24,8 +24,13 @@ public sealed record BlackSharkHeadsetState(
     int? GameChatBalance,
     bool? LinkConnected = null)
 {
+    public byte? MicEqPreset { get; init; }
+    public int[]? MicEqBands { get; init; }
+    public BlackSharkHyperSpeedMode? HyperSpeedMode { get; init; }
+
     public bool HasHardwareResponse => BatteryPercent is not null || Charging is not null ||
-        Sidetone is not null || AncMode is not null || GameChatBalance is not null;
+        Sidetone is not null || AncMode is not null || GameChatBalance is not null ||
+        MicEqPreset is not null || HyperSpeedMode is not null;
 }
 
 public sealed partial class BlackSharkHeadsetService : IAsyncDisposable
@@ -222,6 +227,32 @@ public sealed partial class BlackSharkHeadsetService : IAsyncDisposable
             BlackSharkV3ProProtocol.CreateGetGameChat(_connection.Wireless),
             BlackSharkV3ProProtocol.GameChatReadClass,
             cancellationToken).ConfigureAwait(false);
+        byte? micPreset = null;
+        int[]? micBands = null;
+        if (BlackSharkV3ProProtocol.SupportsMicEq(_connection.ProductId))
+        {
+            try
+            {
+                (micPreset, micBands) = await ReadMicEqualizerAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (IsExpectedReadFailure(exception))
+            {
+                _diagnostic?.Invoke($"BlackShark microphone EQ read: {exception.Message}");
+            }
+        }
+
+        BlackSharkHyperSpeedMode? hyperSpeedMode = null;
+        if (BlackSharkV3ProProtocol.SupportsHyperSpeedMode(_connection.ProductId))
+        {
+            try
+            {
+                hyperSpeedMode = await ReadHyperSpeedModeAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (IsExpectedReadFailure(exception))
+            {
+                _diagnostic?.Invoke($"BlackShark HyperSpeed mode read: {exception.Message}");
+            }
+        }
 
         return new BlackSharkHeadsetState(
             battery,
@@ -231,8 +262,16 @@ public sealed partial class BlackSharkHeadsetService : IAsyncDisposable
             anc.Mode,
             anc.Level,
             gameChat,
-            _linkConnected);
+            _linkConnected)
+        {
+            MicEqPreset = micPreset,
+            MicEqBands = micBands,
+            HyperSpeedMode = hyperSpeedMode,
+        };
     }
+
+    private static bool IsExpectedReadFailure(Exception exception) =>
+        exception is IOException or InvalidDataException or InvalidOperationException or TimeoutException;
 
     /// <summary>Reads only the battery level for the tray poll.</summary>
     public async Task<int?> TryReadBatteryPercentAsync(CancellationToken cancellationToken = default)

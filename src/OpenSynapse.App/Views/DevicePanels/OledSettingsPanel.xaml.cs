@@ -29,4 +29,12 @@ public sealed partial class OledSettingsPanel : UserControl
             await model.ApplyAsync(CancellationToken.None);
         }
     }
+
+    private async void PublishSystemInfoClick(object sender, RoutedEventArgs e)
+    {
+        if (Model is { } model)
+        {
+            await model.PublishSystemInformationAsync(CancellationToken.None);
+        }
+    }
 }

@@ -198,10 +198,9 @@ public static class RazerKiyoJson
 }
 
 /// <summary>
-/// Reads and applies Razer camera image settings through the DLL Synapse already
-/// installed. Numeric slider ranges are not exposed by the DLL, so
-/// brightness/contrast/saturation writes stay in Razer's native settings dialog.
-/// White balance has an explicit auto flag and is applied here.
+/// Reads and applies Razer camera image, white-balance and focus settings through
+/// the DLL Synapse already installed. Every write is checked against the DLL's
+/// readback and rolled back when the camera rejects or changes the requested value.
 /// </summary>
 public sealed class RazerKiyoService : IDisposable
 {
@@ -373,29 +372,80 @@ public sealed class RazerKiyoService : IDisposable
                 : string.Empty);
     }
 
+    public RazerKiyoValue SetBrightness(int value) =>
+        SetImageValue(
+            "Brightness",
+            RazerKiyoApi.ReadBrightness,
+            RazerKiyoApi.WriteBrightness,
+            value,
+            (native, containerId) => native.GetBrightness(containerId),
+            (native, containerId, target) => native.SetBrightness(containerId, target));
+
+    public RazerKiyoValue SetContrast(int value) =>
+        SetImageValue(
+            "Contrast",
+            RazerKiyoApi.ReadContrast,
+            RazerKiyoApi.WriteContrast,
+            value,
+            (native, containerId) => native.GetContrast(containerId),
+            (native, containerId, target) => native.SetContrast(containerId, target));
+
+    public RazerKiyoValue SetSaturation(int value) =>
+        SetImageValue(
+            "Saturation",
+            RazerKiyoApi.ReadSaturation,
+            RazerKiyoApi.WriteSaturation,
+            value,
+            (native, containerId) => native.GetSaturation(containerId),
+            (native, containerId, target) => native.SetSaturation(containerId, target));
+
+    /// <summary>Writes white-balance temperature and auto state, then verifies the DLL readback.</summary>
+    public RazerKiyoValue SetWhiteBalance(int temperature, bool auto)
+    {
+        EnsureWritable(
+            RazerKiyoApi.ReadWhiteBalance,
+            RazerKiyoApi.WriteWhiteBalance,
+            "White balance");
+        var original = ReadValue(_native!.GetWhiteBalance, "White balance");
+        return WriteWhiteBalance(original, temperature, auto);
+    }
+
     /// <summary>Writes one white-balance state and verifies it by reading the DLL back.</summary>
     public RazerKiyoValue SetWhiteBalanceAuto(bool auto)
     {
-        if (_native is null ||
-            !_native.Api.HasFlag(RazerKiyoApi.ReadWhiteBalance) ||
-            !_native.Api.HasFlag(RazerKiyoApi.WriteWhiteBalance))
+        EnsureWritable(
+            RazerKiyoApi.ReadWhiteBalance,
+            RazerKiyoApi.WriteWhiteBalance,
+            "White balance");
+        var original = ReadValue(_native!.GetWhiteBalance, "White balance");
+        return WriteWhiteBalance(original, original.Value, auto);
+    }
+
+    /// <summary>Writes manual or automatic focus, then verifies the DLL readback.</summary>
+    public RazerKiyoValue SetCameraFocus(int value, bool auto)
+    {
+        EnsureWritable(
+            RazerKiyoApi.ReadCameraFocus,
+            RazerKiyoApi.WriteCameraFocus,
+            "Focus");
+        var original = ReadValue(_native!.GetCameraFocus, "Focus");
+        if (original.IsAuto == auto && (auto || original.Value == value))
         {
-            throw new InvalidOperationException("White balance is not available.");
+            return original;
         }
 
-        var original = RazerKiyoJson.ParseValue(_native.GetWhiteBalance(_containerId)) ??
-            throw new InvalidOperationException("White balance is not available.");
-
-        if (!_native.SetWhiteBalance(_containerId, original.Value, auto))
+        if (!_native.SetCameraFocus(_containerId, value, auto))
         {
-            throw new InvalidOperationException("SetWhiteBalance was rejected.");
+            throw new InvalidOperationException("SetCameraFocus was rejected.");
         }
 
-        var readback = RazerKiyoJson.ParseValue(_native.GetWhiteBalance(_containerId));
-        if (readback is not { } updated || updated.IsAuto != auto)
+        var readback = RazerKiyoJson.ParseValue(_native.GetCameraFocus(_containerId));
+        if (readback is not { } updated ||
+            updated.IsAuto != auto ||
+            (!auto && updated.Value != value))
         {
-            _native.SetWhiteBalance(_containerId, original.Value, original.IsAuto);
-            throw new InvalidOperationException("White balance readback mismatch.");
+            _native.SetCameraFocus(_containerId, original.Value, original.IsAuto);
+            throw new InvalidOperationException("Focus readback mismatch.");
         }
 
         return updated;
@@ -422,6 +472,75 @@ public sealed class RazerKiyoService : IDisposable
             _native.Dispose();
         }
     }
+
+    private RazerKiyoValue SetImageValue(
+        string label,
+        RazerKiyoApi readFlag,
+        RazerKiyoApi writeFlag,
+        int value,
+        Func<RazerKiyoNative, string, string> read,
+        Func<RazerKiyoNative, string, long, bool> write)
+    {
+        EnsureWritable(readFlag, writeFlag, label);
+        var native = _native!;
+        var original = ReadValue(containerId => read(native, containerId), label);
+        if (original.Value == value)
+        {
+            return original;
+        }
+
+        if (!write(native, _containerId, value))
+        {
+            throw new InvalidOperationException($"Set{label} was rejected.");
+        }
+
+        var readback = RazerKiyoJson.ParseValue(read(native, _containerId));
+        if (readback is not { } updated || updated.Value != value)
+        {
+            write(native, _containerId, original.Value);
+            throw new InvalidOperationException($"{label} readback mismatch.");
+        }
+
+        return updated;
+    }
+
+    private RazerKiyoValue WriteWhiteBalance(RazerKiyoValue original, int temperature, bool auto)
+    {
+        if (original.Value == temperature && original.IsAuto == auto)
+        {
+            return original;
+        }
+
+        if (!_native!.SetWhiteBalance(_containerId, temperature, auto))
+        {
+            throw new InvalidOperationException("SetWhiteBalance was rejected.");
+        }
+
+        var readback = RazerKiyoJson.ParseValue(_native.GetWhiteBalance(_containerId));
+        if (readback is not { } updated ||
+            updated.IsAuto != auto ||
+            (!auto && updated.Value != temperature))
+        {
+            _native.SetWhiteBalance(_containerId, original.Value, original.IsAuto);
+            throw new InvalidOperationException("White balance readback mismatch.");
+        }
+
+        return updated;
+    }
+
+    private void EnsureWritable(RazerKiyoApi readFlag, RazerKiyoApi writeFlag, string label)
+    {
+        if (_native is null ||
+            !_native.Api.HasFlag(readFlag) ||
+            !_native.Api.HasFlag(writeFlag))
+        {
+            throw new InvalidOperationException($"{label} is not available.");
+        }
+    }
+
+    private RazerKiyoValue ReadValue(Func<string, string> read, string label) =>
+        RazerKiyoJson.ParseValue(read(_containerId)) ??
+        throw new InvalidOperationException($"{label} is not available.");
 
     private static bool IsConnectFailure(Exception exception) =>
         exception is IOException or InvalidOperationException or NotSupportedException or

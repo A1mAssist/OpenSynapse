@@ -280,6 +280,17 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             IsBusy = true;
             ErrorText = string.Empty;
             await RefreshMacroContextAsync(cancellationToken).ConfigureAwait(true);
+            if (SupportsKeymaps)
+            {
+                try
+                {
+                    await RefreshKeymapsAsync(cancellationToken).ConfigureAwait(true);
+                }
+                catch (Exception exception) when (IsExpected(exception))
+                {
+                    _log?.Invoke($"mapping keymap read failed: {exception.Message}");
+                }
+            }
             var ids = await ReadButtonIdsAsync(mode, cancellationToken).ConfigureAwait(true);
             IReadOnlyDictionary<byte, RazerMappingAssignment>? preloaded = null;
             if (ids.Length > 1)
@@ -304,6 +315,20 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 _log?.Invoke($"mapping actuation read failed: {exception.Message}");
             }
             var rows = new List<RazerHidMappingRowViewModel>(ids.Length);
+            var activeKeymapDefinition = SupportsKeymaps ? ActiveKeymapDefinition() : null;
+            var activeKeymapId = activeKeymapDefinition?.Id ?? RazerKeypadMappingRuntime.DefaultKeymapId;
+            // Probing opens and closes the ViGEm bus handle once. It creates no
+            // controller and installs nothing, so a missing driver shows up as an
+            // explicit "unavailable" row instead of bindings that silently do nothing.
+            var gamepadOutputStatus = SupportsKeymaps &&
+                _productId == RazerKeypadInputCatalog.ProductId
+                ? RazerViGEmVirtualGamepadOutput.Probe()
+                : null;
+            var gamepadBindings = activeKeymapDefinition?.GamepadBindings?
+                .Where(binding => binding.KeymapId == activeKeymapId)
+                .GroupBy(binding => (binding.ButtonId, binding.Mode))
+                .ToDictionary(group => group.Key, group => group.First().Copy())
+                ?? [];
             var defaults = _freeSlots.ToList();
             var unreadable = 0;
             var unsupported = 0;
@@ -336,6 +361,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 RazerHidDecodedMapping? decoded = null;
                 RazerMappingAssignment? assignment = null;
                 Exception? readError = null;
+                RazerKeypadGamepadBinding? rowGamepadBinding = null;
                 var fixedTklSideKey = IsFixedSideKey(_productId, id);
                 if (!fixedTklSideKey && preloaded?.TryGetValue(id, out var batched) == true)
                 {
@@ -380,6 +406,15 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                     row.CurrentActionText = DescribeAssignment(
                         readAssignment.FunctionId,
                         readAssignment.Data);
+                    if (RazerKeypadInputCatalog.IsHostGamepadFunction(readAssignment.FunctionId))
+                    {
+                        rowGamepadBinding = gamepadBindings.TryGetValue((id, mode), out var savedBinding)
+                            ? savedBinding
+                            : RazerKeypadGamepadActions.FromAssignment(
+                                new RazerHidButtonAssignment(
+                                    id, mode, readAssignment.FunctionId, readAssignment.Data.ToArray()),
+                                activeKeymapId);
+                    }
                 }
                 else if (fixedTklSideKey)
                 {
@@ -426,6 +461,8 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 {
                     row.OptionIndex = localMacroIndex;
                 }
+                row.ConfigureGamepad(
+                    _productId, mode, activeKeymapId, rowGamepadBinding, _canWrite, gamepadOutputStatus);
 
                 var profileSwitch = softwareTrigger is not null &&
                     (LayerIndex == 0 || _canObserveHyperShiftLayer)

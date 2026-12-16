@@ -43,6 +43,17 @@ public sealed partial class AnalogKeyEditor : UserControl
         if (_viewModel is { } viewModel) await viewModel.LoadAnalogSnapTapAsync(ApplyToken);
     }
 
+    private async void ApplyDynamicKeystrokeClick(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel is { } viewModel)
+        {
+            await viewModel.ApplyAnalogDynamicKeystrokeAsync(ApplyToken);
+        }
+    }
+
+    private void ReloadDynamicKeystrokeClick(object sender, RoutedEventArgs e) =>
+        _viewModel?.ReloadAnalogDynamicKeystroke();
+
     private void EditorDataContextChanged(FrameworkElement sender, DataContextChangedEventArgs args) =>
         BindViewModel();
 

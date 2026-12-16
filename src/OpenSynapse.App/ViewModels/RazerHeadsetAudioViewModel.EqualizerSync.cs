@@ -7,6 +7,8 @@ public sealed partial class RazerHeadsetAudioViewModel
 {
     private readonly EqualizerReadback _eqReadback = new();
     private readonly EqualizerReadback _thxReadback = new();
+    private const long JolietReadbackHoldMilliseconds = 6_000;
+    private long _jolietReadbackHoldUntil;
 
     private string EqDraftPreset => SelectedEqPresetIndex.ToString(System.Globalization.CultureInfo.InvariantCulture);
     private string ThxDraftPreset => SelectedThxPresetIndex.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -29,6 +31,7 @@ public sealed partial class RazerHeadsetAudioViewModel
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 timeout.CancelAfter(TimeSpan.FromSeconds(2));
                 var state = await ReadEqualizerAsync(timeout.Token);
+                if (IsStaleJolietReadback(state)) state = state with { Preset = null, Bands = null };
                 if (isCurrent() && !IsBusy && _eqReadback.CanApply(
                     revision, EqDraftPreset, EqBands.Select(band => band.Level)))
                 {
@@ -43,6 +46,31 @@ public sealed partial class RazerHeadsetAudioViewModel
             }
         }
         if (isCurrent()) await PollThxAsync(isCurrent, cancellationToken);
+    }
+
+    private void HoldJolietReadback()
+    {
+        if (IsJolie)
+        {
+            _jolietReadbackHoldUntil = Environment.TickCount64 + JolietReadbackHoldMilliseconds;
+        }
+    }
+
+    private bool IsStaleJolietReadback(RazerHeadsetEqualizerState state)
+    {
+        if (!IsJolie || Environment.TickCount64 >= _jolietReadbackHoldUntil) return false;
+        var presetMatches = state.Preset is not byte preset ||
+            (SelectedEqPresetIndex >= 0 &&
+             SelectedEqPresetIndex < ActivePresets.Length &&
+             ActivePresets[SelectedEqPresetIndex].Value == preset);
+        var bandsMatch = state.Bands is not { Count: 10 } bands ||
+            bands.Select(FromFirmwareBand).SequenceEqual(EqBands.Select(band => band.Level));
+        if (presetMatches && bandsMatch)
+        {
+            _jolietReadbackHoldUntil = 0;
+            return false;
+        }
+        return true;
     }
 
     private async Task<RazerHeadsetEqualizerState> ReadEqualizerAsync(CancellationToken token)

@@ -49,6 +49,16 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
     // Software frame-pump effects outlive a single apply call, so their view model must
     // stay alive instead of being disposed right after the profile is restored.
     private readonly RazerHidSoftwareLightingOwner _softwareLightingOwner;
+    private readonly RazerMouseDockLightingController? _mouseDockLighting;
+    private readonly IActiveApplicationProvider _activeApplicationProvider;
+    private readonly RazerHapticBrowserModeRuntime? _hapticBrowserRuntime;
+    private readonly ForegroundApplicationEvents? _hapticBrowserEvents;
+    private readonly SemaphoreSlim _hapticBrowserGate = new(1, 1);
+    private string? _lastHapticBrowserForeground;
+    private ProfileDefinition? _lastHapticBrowserProfile;
+    private PowerSourceKind? _lastHapticBrowserPower;
+    private HapticBrowserModeTarget[] _lastHapticBrowserTargets = [];
+    private int _hapticBrowserDisposed;
     private readonly StudioDeviceVisualLoader _matrixLayoutLoader = new();
     private readonly RazerMousePrivateKeyRuntime _privateKeyRuntime;
     private RazerHidDeviceViewModel? _selectedDevice;
@@ -73,7 +83,8 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         Action refreshDeviceOverview,
         Action<string> setDeviceOperationError,
         DispatcherQueue? dispatcherQueue,
-        DeviceOperationGate? profileOperationGate = null)
+        DeviceOperationGate? profileOperationGate = null,
+        IActiveApplicationProvider? activeApplicationProvider = null)
     {
         _deviceService = deviceService;
         _specialLightingService = specialLightingService;
@@ -93,10 +104,25 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         _refreshDeviceOverview = refreshDeviceOverview;
         _setDeviceOperationError = setDeviceOperationError;
         _dispatcherQueue = dispatcherQueue;
-        _softwareLightingOwner = new RazerHidSoftwareLightingOwner(CreateDeviceViewModel);
+        _activeApplicationProvider = activeApplicationProvider ?? UnknownActiveApplicationProvider.Instance;
+        if (_deviceService is not null)
+        {
+            _hapticBrowserRuntime = new RazerHapticBrowserModeRuntime(_deviceService);
+            _hapticBrowserEvents = new ForegroundApplicationEvents(
+                _activeApplicationProvider,
+                () => _ = EvaluateHapticBrowserModesAsync(force: false, CancellationToken.None));
+        }
+        _softwareLightingOwner = new RazerHidSoftwareLightingOwner(
+            CreateDeviceViewModel,
+            message => _diagnosticLog.TryWrite("software-lighting", message));
+        _mouseDockLighting = deviceService is null ? null : new RazerMouseDockLightingController(
+            deviceService,
+            () => CurrentConnections,
+            message => diagnosticLog.TryWrite("mouse-dock", message));
         _privateKeyRuntime = new RazerMousePrivateKeyRuntime(
             message => diagnosticLog.TryWrite("mouse-private-key", message),
-            modeStore: new FileDriverModeOwnershipStore());
+            modeStore: new FileDriverModeOwnershipStore(),
+            isDeviceIoPaused: () => IsDeviceIoPaused);
         if (_deviceService is not null)
         {
             _deviceService.KeypadMappingProfileResolver = connection =>
@@ -106,6 +132,18 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
                     return resolved.Viper.ButtonMappings ?? [];
                 return resolved.Keyboard.ButtonMappings ?? [];
             };
+            _deviceService.KeypadKeymapProfileResolver = connection =>
+            {
+                if (!RazerKeypadKeymapProfiles.SupportsKeymaps(connection.Definition.ProductId))
+                    return null;
+                var document = _getProfile();
+                var descriptor = connection.ToDescriptor();
+                var resolved = ProfileResolver.Resolve(document, descriptor, _currentPowerSource());
+                var extras = ProfileResolver.ResolveDeviceExtras(document, descriptor, document.ActiveProfileName);
+                return RazerKeypadKeymapProfiles.FromSettings(
+                    resolved.Keyboard, extras, connection.Definition.ProductId);
+            };
+            _deviceService.KeypadKeymapsChanged += OnKeypadKeymapsChanged;
             _chromaFrameSink = new RazerHidChromaFrameSink(
                 _deviceService,
                 () => CurrentConnections,
@@ -182,6 +220,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
     internal void InvalidateUnresolvedEndpointCache() => _deviceService?.InvalidateUnresolvedEndpointCache();
     internal async Task<bool> RefreshLinkedDevicesAsync(CancellationToken cancellationToken)
     {
+        if (IsDeviceIoPaused) return false;
         var now = DateTimeOffset.UtcNow;
         if (_deviceService is null || now - _lastLinkedRecoveryCheck < TimeSpan.FromSeconds(10))
             return false;
@@ -193,6 +232,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
 
     internal IReadOnlyList<RazerHidDeviceConnection> CurrentConnections =>
         _connectionSnapshot;
+    internal RazerMouseDockLightingController? MouseDockLighting => _mouseDockLighting;
     internal RazerHidDeviceConnection? ResolveConnection(DeviceDescriptor descriptor) =>
         CurrentConnections.FirstOrDefault(connection =>
             connection.Definition.ProductId == descriptor.ProductId &&
@@ -228,8 +268,125 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         SelectedKraken?.RefreshLocalization();
     }
 
+    internal async Task EvaluateHapticBrowserModesAsync(
+        bool force,
+        CancellationToken cancellationToken = default)
+    {
+        if (IsDeviceIoPaused || _deviceService is null || _hapticBrowserRuntime is null ||
+            Volatile.Read(ref _hapticBrowserDisposed) != 0)
+        {
+            return;
+        }
+
+        // Foreground callbacks are fire-and-forget; serialize them and re-read the
+        // current foreground after waiting so an older queued event cannot overwrite
+        // the state for the window the user is actually looking at.
+        await _hapticBrowserGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (Volatile.Read(ref _hapticBrowserDisposed) != 0)
+            {
+                return;
+            }
+
+            var foreground = _activeApplicationProvider.ExecutablePath;
+            var profile = _getActiveProfile();
+            var power = _currentPowerSource();
+            var targets = BuildHapticBrowserTargets(power);
+
+            // Capture foreground history whenever a 00A7/00A8 is present so "add previous
+            // app" works before the user enables the policy for the first time.
+            if (targets.Length > 0)
+            {
+                _hapticBrowserEvents?.Start();
+            }
+            else
+            {
+                _hapticBrowserEvents?.Dispose();
+            }
+
+            if (!force && HapticBrowserStateMatches(profile, foreground, power, targets))
+            {
+                return;
+            }
+
+            await _hapticBrowserRuntime.ApplyAsync(targets, foreground, cancellationToken)
+                .ConfigureAwait(false);
+            _lastHapticBrowserForeground = foreground;
+            _lastHapticBrowserProfile = profile;
+            _lastHapticBrowserPower = power;
+            _lastHapticBrowserTargets = targets
+                .Select(target => new HapticBrowserModeTarget(
+                    target.Connection, target.Settings.Clone()))
+                .ToArray();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _diagnosticLog.TryWrite("haptic-browser",
+                $"foreground policy failed: {exception.GetType().Name}: {exception.Message}");
+        }
+        finally
+        {
+            _hapticBrowserGate.Release();
+        }
+    }
+
+    private HapticBrowserModeTarget[] BuildHapticBrowserTargets(PowerSourceKind power)
+    {
+        var document = _getProfile();
+        return _connectionSnapshot
+            .Where(connection => connection.IsReady &&
+                RazerHidDeviceService.SupportsHapticCurve(connection.Definition.ProductId) &&
+                connection.Capabilities.Contains(RazerHidBackendCapability.HapticBrowserModeRead) &&
+                connection.Capabilities.Contains(RazerHidBackendCapability.HapticBrowserModeWrite))
+            .Select(connection =>
+            {
+                var resolved = ProfileResolver.Resolve(document, connection.ToDescriptor(), power);
+                return new HapticBrowserModeTarget(
+                    connection,
+                    resolved.Viper.HapticBrowserMode?.Clone() ?? new MouseHapticBrowserModeProfile());
+            })
+            .ToArray();
+    }
+
+    private bool HapticBrowserStateMatches(
+        ProfileDefinition profile,
+        string? foreground,
+        PowerSourceKind power,
+        IReadOnlyList<HapticBrowserModeTarget> targets)
+    {
+        if (!ReferenceEquals(profile, _lastHapticBrowserProfile) ||
+            _lastHapticBrowserPower != power ||
+            !StringComparer.OrdinalIgnoreCase.Equals(foreground, _lastHapticBrowserForeground) ||
+            _lastHapticBrowserTargets.Length != targets.Count)
+        {
+            return false;
+        }
+
+        for (var index = 0; index < targets.Count; index++)
+        {
+            var previous = _lastHapticBrowserTargets[index];
+            var current = targets[index];
+            if (!ReferenceEquals(previous.Connection, current.Connection) ||
+                previous.Settings.Enabled != current.Settings.Enabled ||
+                previous.Settings.HighResolutionScrolling != current.Settings.HighResolutionScrolling ||
+                !previous.Settings.ApplicationPaths.SequenceEqual(
+                    current.Settings.ApplicationPaths, StringComparer.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     internal async Task RefreshAsync(CancellationToken cancellationToken)
     {
+        if (IsDeviceIoPaused) return;
         if (_deviceService is not null)
         {
             var connections = (await _deviceService.DiscoverAsync(cancellationToken))
@@ -238,6 +395,9 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
                 .ToArray();
             connections = RazerHidDeviceConnectionSiblings.Collapse(connections);
             _connectionSnapshot = connections;
+            _mouseDockLighting?.UpdateConnections();
+            await SyncCommandDialConnectionsAsync(connections, cancellationToken)
+                .ConfigureAwait(true);
             var operational = connections.Where(connection => !RazerPeripheralFirmwareMaintenance.IsMaintained(
                 connection.Definition.ProductId, connection.InstanceId)).ToArray();
             // Arm private-key input before restoring a connected mouse's driver mode.
@@ -304,6 +464,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
                 // so the rescan the user just asked for can actually recover.
                 selectedDevice.ClearRequiresRescan();
             }
+            SyncMouseDockBatteries();
             await RestoreInitialLightingAsync(
                 operational, cancellationToken, powerSource: _currentPowerSource()).ConfigureAwait(true);
             await _softwareLightingOwner.PruneAsync(connections, cancellationToken).ConfigureAwait(true);
@@ -362,6 +523,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
             }
         }
 
+        SelectedDevice?.RefreshDpiMatcherSources();
         NotifyDeviceOverview();
     }
 
@@ -398,6 +560,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         {
             row.AttachDetail(selectedDevice);
             SelectedKraken = null;
+            selectedDevice.RefreshDpiMatcherSources();
             NotifyDeviceOverview();
             await selectedDevice.LoadCalibrationAsync(cancellationToken);
             return;
@@ -418,6 +581,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         row.AttachDetail(selected);
         SelectedKraken = null;
         SelectedDevice = selected;
+        selected.RefreshDpiMatcherSources();
         try
         {
             await selected.LoadBasicStateAsync(selectionToken);
@@ -530,6 +694,12 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
             await _softwareLightingOwner.StopAllAsync(CancellationToken.None, restore: false, instanceIds: ids);
         });
 
+    internal void RearmSoftwareLighting()
+    {
+        _softwareLightingOwner.RearmSoftwareLighting();
+        SelectedDevice?.RearmSoftwareLighting();
+    }
+
     /// <summary>
     /// A device-page software effect can outlive the selected row. Background
     /// profile restores must not mistake that live pump for an unapplied profile.
@@ -544,6 +714,8 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         {
             return;
         }
+        if (_mouseDockLighting is not null)
+            await _mouseDockLighting.SuspendAsync(null).ConfigureAwait(false);
         if (SelectedDevice is { } selected)
             await selected.StopLightingRuntimeAsync(CancellationToken.None, restore: false);
         await _softwareLightingOwner.StopAllAsync(CancellationToken.None, restore: false);
@@ -559,6 +731,8 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
             }
             var ids = new HashSet<string>(instanceIds, StringComparer.OrdinalIgnoreCase);
             if (ids.Count == 0) return;
+            if (_mouseDockLighting is not null)
+                await _mouseDockLighting.SuspendAsync(ids).ConfigureAwait(false);
             if (SelectedDevice is { } selected && ids.Contains(selected.InstanceId))
                 await selected.StopLightingRuntimeAsync(CancellationToken.None, restore: false);
             await _softwareLightingOwner.StopAllAsync(
@@ -653,6 +827,8 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
     {
         try
         {
+            if (_mouseDockLighting is not null)
+                await _mouseDockLighting.SuspendAsync(null, cancellationToken).ConfigureAwait(false);
             await _softwareLightingOwner.StopAllAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
@@ -750,6 +926,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
     {
         _selectionCancellation?.Cancel();
         _selectionCancellation?.Dispose();
+        await DisposeCommandDialHostAsync().ConfigureAwait(false);
         if (SelectedDevice is { } calibrationDevice)
             await calibrationDevice.CancelSurfaceCalibrationAsync().ConfigureAwait(false);
         await _privateKeyRuntime.ResetAsync().ConfigureAwait(false);
@@ -767,7 +944,34 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         {
             await _deviceService.StopKeypadMappingsAsync().ConfigureAwait(false);
             _deviceService.KeypadMappingProfileResolver = null;
+            _deviceService.KeypadKeymapProfileResolver = null;
+            _deviceService.KeypadKeymapsChanged -= OnKeypadKeymapsChanged;
         }
+        if (_mouseDockLighting is not null)
+            await _mouseDockLighting.DisposeAsync().ConfigureAwait(false);
+        if (_hapticBrowserRuntime is not null)
+        {
+            Volatile.Write(ref _hapticBrowserDisposed, 1);
+            _hapticBrowserEvents?.Dispose();
+            await _hapticBrowserGate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                var targets = CurrentConnections
+                    .Where(connection => connection.IsReady &&
+                        RazerHidDeviceService.SupportsHapticCurve(connection.Definition.ProductId) &&
+                        connection.Capabilities.Contains(RazerHidBackendCapability.HapticBrowserModeWrite))
+                    .Select(connection => new HapticBrowserModeTarget(
+                        connection, new MouseHapticBrowserModeProfile()))
+                    .ToArray();
+                await _hapticBrowserRuntime.RestoreAsync(targets).ConfigureAwait(false);
+            }
+            finally
+            {
+                _hapticBrowserGate.Release();
+            }
+            _hapticBrowserRuntime.Dispose();
+        }
+        _hapticBrowserEvents?.Dispose();
         await _softwareLightingOwner.DisposeAsync().ConfigureAwait(false);
         if (SelectedDevice is { AnalogJoystickActive: true } joystickDevice)
         {
@@ -797,6 +1001,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
     /// </summary>
     internal async Task HandleUnhandledRazerKeyAsync(MacroInput input, bool hyperShift)
     {
+        if (IsDeviceIoPaused) return;
         if (input.Kind != MacroInputKind.RazerKey ||
             input.DeviceId is not (> 0 and <= 0xFFFF) ||
             RazerLegacyMouseMappingCatalog.Find((ushort)input.DeviceId) is not null)

@@ -8,6 +8,11 @@ public sealed partial class RazerHeadsetAudioViewModel
     [ProfileSetting("headset.mic-monitoring", DeviceCategory.Headset, powerScoped: true)]
     public async Task ApplyMicMonitoringAsync(CancellationToken cancellationToken = default)
     {
+        if (IsSimpleServiceAudio)
+        {
+            await WriteSimpleServiceMicMonitoringAsync(cancellationToken);
+            return;
+        }
         if (IsNxp)
         {
             await SaveNxpMicMonitoringAsync(cancellationToken);

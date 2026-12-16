@@ -33,6 +33,7 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
     private Func<RazerHidDeviceConnection, IReadOnlyList<StudioLayerRender>>? _layersForDevice;
     private long _layersVersion;
     private HashSet<string>? _targetIds;
+    private int _invalidateOutputState;
     private double _inputSeconds;
     private long _inputTimestamp;
     private int _stopped;
@@ -43,6 +44,13 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
     /// Rewriting an unchanged frame keeps the custom effect armed.
     /// </summary>
     internal int KeepAliveIntervalMilliseconds { get; set; } = 2000;
+
+    /// <summary>
+    /// Firmware can leave the custom effect on its own (wireless idle sleep, display
+    /// power, re-enumeration) and then silently ignore row writes. Re-arm it
+    /// periodically so streaming recovers without the user re-applying the project.
+    /// </summary>
+    internal long CustomEffectRefreshIntervalMilliseconds { get; set; } = 5_000;
 
     // Keep input on the frame timeline, including time spent waiting for HID writes.
     internal double InputSeconds
@@ -88,6 +96,16 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
     /// <summary>Connections the next apply would write to.</summary>
     public IReadOnlyList<RazerHidDeviceConnection> GetTargets() =>
         _connections().Where(IsTarget).ToArray();
+
+    /// <summary>
+    /// Asks the next apply to forget the last frame, the custom-effect latch and
+    /// the take-over marker of every device. Sleep, a wireless idle timeout or a
+    /// display power change lets the firmware drop the custom effect, and a router
+    /// that still believes its frame is live keeps writing rows into an effect
+    /// nothing selected. The flag is consumed under the apply gate: the caller
+    /// runs on the UI thread, which the write path can be waiting on.
+    /// </summary>
+    public void InvalidateOutputState() => Volatile.Write(ref _invalidateOutputState, 1);
 
     /// <summary>Attaches the shared world canvas; null keeps the per-device renderer.</summary>
     public void AttachWorld(StudioWorldRenderer world) =>
@@ -192,6 +210,22 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
         try
         {
             if (Volatile.Read(ref _stopped) != 0) return false;
+            if (Interlocked.Exchange(ref _invalidateOutputState, 0) != 0)
+            {
+                foreach (var output in _outputs.Values)
+                {
+                    if (output.Queue is { } queue)
+                    {
+                        await queue.StopAsync().ConfigureAwait(false);
+                        output.Queue = null;
+                    }
+                    output.Frame = null;
+                    output.LastWriteTimestamp = 0;
+                    output.CustomEffectPrepared = false;
+                    output.CustomEffectPreparedAt = 0;
+                    output.TakeOverPrepared = false;
+                }
+            }
             await RestoreOutputsAsync(false, true, cancellationToken).ConfigureAwait(false);
             var targets = _connections().Where(IsTarget).ToArray();
             if (targets.Length == 0) return false;
@@ -277,6 +311,7 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
                             previousOutput.Connection?.IsSameEndpoint(target) == true;
                         output.CustomEffectPrepared = previousOutput.CustomEffectPrepared &&
                             previousOutput.Connection?.IsSameEndpoint(target) == true;
+                        output.CustomEffectPreparedAt = previousOutput.CustomEffectPreparedAt;
                     }
                     lock (_inputGate)
                     {
@@ -318,7 +353,8 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
                 // work before it is queued; the keepalive still re-sends a static frame.
                 if (output.Frame is { } previous &&
                     previous.AsSpan().SequenceEqual(frameBuffer) &&
-                    Environment.TickCount64 - output.LastWriteTimestamp < KeepAliveIntervalMilliseconds)
+                    Environment.TickCount64 - output.LastWriteTimestamp < KeepAliveIntervalMilliseconds &&
+                    !NeedsEffectReArm(output, target, Environment.TickCount64))
                 {
                     continue;
                 }
@@ -331,8 +367,10 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
                 {
                     if (Volatile.Read(ref _stopped) != 0 || !IsTarget(target)) return false;
                     if (!_connections().Any(current => current.IsReady && current.IsSameEndpoint(target))) return false;
+                    var now = Environment.TickCount64;
+                    var rearmEffect = NeedsEffectReArm(currentOutput, target, now);
                     var unchanged = currentOutput.Frame is { } previous && previous.AsSpan().SequenceEqual(frame);
-                    if (unchanged && Environment.TickCount64 - currentOutput.LastWriteTimestamp < KeepAliveIntervalMilliseconds)
+                    if (!rearmEffect && unchanged && now - currentOutput.LastWriteTimestamp < KeepAliveIntervalMilliseconds)
                         return false;
                     if (!currentOutput.BaselineAttempted)
                     {
@@ -350,10 +388,11 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
                         }
                         if (isMatrix)
                         {
-                            if (!currentOutput.CustomEffectPrepared && !RazerHidLightingProtocol.RequiresCustomFrameLatch(target.Definition))
+                            if (rearmEffect)
                             {
                                 await _service.SetCustomFrameEffectAsync(target, token).ConfigureAwait(false);
                                 currentOutput.CustomEffectPrepared = true;
+                                currentOutput.CustomEffectPreparedAt = Environment.TickCount64;
                             }
                             await _service.SetCustomFrameAsync(target, frame, token, prepareEffect: false)
                                 .ConfigureAwait(false);
@@ -370,6 +409,7 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
                     {
                         currentOutput.Frame = null;
                         currentOutput.CustomEffectPrepared = false;
+                        currentOutput.CustomEffectPreparedAt = 0;
                         throw;
                     }
                 }, cancellationToken));
@@ -382,6 +422,17 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
         if (waitForWrites) await Task.WhenAll(writes).ConfigureAwait(false);
         return true;
     }
+
+    /// <summary>
+    /// A device that commits the custom-effect selector with every frame re-arms
+    /// itself; the others must be re-armed once the firmware can have dropped it.
+    /// </summary>
+    private bool NeedsEffectReArm(DeviceOutput output, RazerHidDeviceConnection target, long now) =>
+        target.Definition.MatrixDimensions is not null &&
+        target.Capabilities.Contains(RazerHidBackendCapability.MatrixFrameWrite) &&
+        !RazerHidLightingProtocol.RequiresCustomFrameLatch(target.Definition) &&
+        (!output.CustomEffectPrepared ||
+         now - output.CustomEffectPreparedAt >= CustomEffectRefreshIntervalMilliseconds);
 
     /// <summary>
     /// Stops accepting frames and waits for the in-flight write to finish.
@@ -423,6 +474,7 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
             output.Frame = null;
             output.TakeOverPrepared = false;
             output.CustomEffectPrepared = false;
+            output.CustomEffectPreparedAt = 0;
             if (!output.Touched || output.Connection is null)
             {
                 _outputs.TryRemove(key, out _);
@@ -592,6 +644,7 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
         internal bool Touched { get; set; }
         internal bool TakeOverPrepared { get; set; }
         internal bool CustomEffectPrepared { get; set; }
+        internal long CustomEffectPreparedAt { get; set; }
         internal bool ClockStarted { get; set; }
         internal DeviceLightingFrameQueue? Queue { get; set; }
     }

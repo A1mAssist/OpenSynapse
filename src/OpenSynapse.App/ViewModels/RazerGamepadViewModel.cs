@@ -422,6 +422,8 @@ public sealed partial class RazerGamepadViewModel : INotifyPropertyChanged
         {
             if (!SetField(ref _isBusy, value)) return;
             OnPropertyChanged(nameof(CanEdit));
+            OnPropertyChanged(nameof(CanStartCalibration));
+            OnPropertyChanged(nameof(CanApplyCalibration));
         }
     }
 
@@ -477,6 +479,7 @@ public sealed partial class RazerGamepadViewModel : INotifyPropertyChanged
                 ApplyButtonAssignments([]);
             }
             await ApplyPersistedProfileAsync(PowerSourceKind.Unknown, cancellationToken);
+            await LoadCalibrationCoreAsync(cancellationToken);
             ErrorText = Sticks.All(row => !row.IsAvailable) &&
                 Triggers.All(row => !row.IsAvailable) &&
                 !_hasDpad && !_hasVibration && !_hasAdc && !_hasRaw

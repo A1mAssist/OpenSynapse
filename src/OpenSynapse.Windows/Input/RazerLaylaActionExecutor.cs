@@ -10,6 +10,8 @@ public sealed class RazerLaylaActionExecutor : IAsyncDisposable
     private readonly IMacroInputSink _media;
     private readonly MacroRuntime _macros;
     private readonly Action _cyclePlayback;
+    private readonly Func<int, CancellationToken, Task> _cyclePlaybackDirection;
+    private readonly Func<RazerLaylaAction, CancellationToken, Task> _globalBrightness;
     private readonly Action<string>? _error;
     private readonly object _gate = new();
     private IReadOnlyDictionary<RazerLaylaInput, RazerLaylaBinding> _bindings = RazerLaylaMappings.Defaults();
@@ -17,14 +19,69 @@ public sealed class RazerLaylaActionExecutor : IAsyncDisposable
     private readonly List<Task> _playbacks = [];
     private bool _disposed;
 
-    public RazerLaylaActionExecutor(Action<string>? error = null)
-        : this(new WindowsMacroInputSink(), new WindowsMacroInputSink(), WindowsCoreAudioMuteEventSource.CyclePlaybackDevice, error) { }
+    public RazerLaylaActionExecutor(
+        Action<string>? error = null,
+        RazerLaylaHostActions? hostActions = null)
+        : this(
+            new WindowsMacroInputSink(),
+            new WindowsMacroInputSink(),
+            () => WindowsCoreAudioMuteEventSource.CyclePlaybackDevice(),
+            (direction, token) => hostActions is null
+                ? RunCyclePlaybackAsync(direction, token)
+                : hostActions.CycleSoundDeviceAsync(direction, token),
+            (action, token) => hostActions is null
+                ? Task.FromException(new NotSupportedException(
+                    "Global lighting brightness is unavailable in this executor."))
+                : hostActions.GlobalBrightnessAsync(action, token),
+            error) { }
 
     internal RazerLaylaActionExecutor(IMacroInputSink media, IMacroInputSink macros, Action cyclePlayback, Action<string>? error = null)
+        : this(
+            media,
+            macros,
+            cyclePlayback,
+            (_, _) => Task.FromException(new NotSupportedException(
+                "Directional playback cycling is unavailable in this executor.")),
+            (_, _) => Task.FromException(new NotSupportedException(
+                "Global brightness is unavailable in this executor.")),
+            error) { }
+
+    internal RazerLaylaActionExecutor(
+        IMacroInputSink media,
+        IMacroInputSink macros,
+        Action cyclePlayback,
+        Action<int> cyclePlaybackDirection,
+        Action<RazerLaylaAction> globalBrightness,
+        Action<string>? error = null)
+        : this(
+            media,
+            macros,
+            cyclePlayback,
+            (direction, _) =>
+            {
+                cyclePlaybackDirection(direction);
+                return Task.CompletedTask;
+            },
+            (action, _) =>
+            {
+                globalBrightness(action);
+                return Task.CompletedTask;
+            },
+            error) { }
+
+    private RazerLaylaActionExecutor(
+        IMacroInputSink media,
+        IMacroInputSink macros,
+        Action cyclePlayback,
+        Func<int, CancellationToken, Task> cyclePlaybackDirection,
+        Func<RazerLaylaAction, CancellationToken, Task> globalBrightness,
+        Action<string>? error = null)
     {
         _media = media;
         _macros = new(sink: macros, installInputHooks: false);
         _cyclePlayback = cyclePlayback;
+        _cyclePlaybackDirection = cyclePlaybackDirection;
+        _globalBrightness = globalBrightness;
         _error = error;
     }
 
@@ -63,7 +120,30 @@ public sealed class RazerLaylaActionExecutor : IAsyncDisposable
             }
         }
         if (binding.Action == RazerLaylaAction.Disabled) return;
-        if (binding.Action == RazerLaylaAction.CyclePlayback) { _cyclePlayback(); return; }
+        if (binding.Action == RazerLaylaAction.CyclePlayback)
+        {
+            _cyclePlayback();
+            return;
+        }
+        if (binding.Action is RazerLaylaAction.CycleSoundDeviceUp or RazerLaylaAction.CyclePlaybackPrevious)
+        {
+            await _cyclePlaybackDirection(RazerLaylaHostActions.CycleUp, token).ConfigureAwait(false);
+            return;
+        }
+        if (binding.Action is RazerLaylaAction.CycleSoundDeviceDown or RazerLaylaAction.CyclePlaybackNext)
+        {
+            await _cyclePlaybackDirection(RazerLaylaHostActions.CycleDown, token).ConfigureAwait(false);
+            return;
+        }
+        if (binding.Action == RazerLaylaAction.TogglePlaybackDevice)
+            throw new NotSupportedException(
+                "Toggling two playback devices requires a configured device pair.");
+        if (binding.Action is RazerLaylaAction.GlobalBrightnessUp or
+            RazerLaylaAction.GlobalBrightnessDown or RazerLaylaAction.GlobalBrightnessToggle)
+        {
+            await _globalBrightness(binding.Action, token).ConfigureAwait(false);
+            return;
+        }
         var key = binding.Action switch
         {
             RazerLaylaAction.Mute => 0xAD, RazerLaylaAction.VolumeDown => 0xAE,
@@ -94,6 +174,17 @@ public sealed class RazerLaylaActionExecutor : IAsyncDisposable
         try { await _macros.PlayAsync(macro, token).ConfigureAwait(false); }
         catch (OperationCanceledException) { }
         catch (Exception exception) { _error?.Invoke(exception.Message); }
+    }
+
+    private static Task RunCyclePlaybackAsync(int direction, CancellationToken token)
+    {
+        if (direction is not (RazerLaylaHostActions.CycleUp or RazerLaylaHostActions.CycleDown))
+            return Task.FromException(new ArgumentOutOfRangeException(nameof(direction)));
+        return Task.Run(() =>
+        {
+            token.ThrowIfCancellationRequested();
+            WindowsCoreAudioMuteEventSource.CyclePlaybackDevice(direction);
+        }, token);
     }
 
     public async ValueTask DisposeAsync()

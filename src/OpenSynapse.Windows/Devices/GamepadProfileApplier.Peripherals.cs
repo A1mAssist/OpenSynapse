@@ -217,6 +217,54 @@ public sealed partial class GamepadProfileApplier
         }
     }
 
+    private static async Task ApplyCalibrationAsync(
+        GamepadProfileSettings profile,
+        RazerGamepadService service,
+        List<ProfileSettingApplyResult> results,
+        CancellationToken cancellationToken)
+    {
+        if (profile.Calibration?.Values is not { } stored)
+        {
+            return;
+        }
+
+        const string key = "gamepad.calibration";
+        if (!service.SupportsCalibration)
+        {
+            results.Add(new(
+                key,
+                ProfileSettingApplyStatus.Skipped,
+                "This gamepad model does not expose the Wolverine V4 calibration flow."));
+            return;
+        }
+
+        if (stored.Count != 16 || stored.Any(value => value is < 0 or > 8192))
+        {
+            results.Add(new(
+                key,
+                ProfileSettingApplyStatus.Failed,
+                "Gamepad calibration requires sixteen values between 0 and 8192."));
+            return;
+        }
+
+        try
+        {
+            var values = stored.Select(value => (ushort)value).ToArray();
+            var result = await service.SetCalibrationSnapshotAsync(
+                RazerGamepadCalibrationRules.ForControl(
+                    RazerGamepadCalibrationControl.LeftJoystick,
+                    values),
+                cancellationToken);
+            results.Add(new(
+                key,
+                result.Changed ? ProfileSettingApplyStatus.Applied : ProfileSettingApplyStatus.Skipped));
+        }
+        catch (Exception exception) when (IsExpected(exception))
+        {
+            results.Add(new(key, ProfileSettingApplyStatus.Failed, exception.Message));
+        }
+    }
+
     private static bool TryParseCircularity(
         string text,
         out RazerGamepadCircularity circularity) =>

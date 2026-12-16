@@ -6,6 +6,7 @@ public sealed partial class MainViewModel
 
     internal Func<Task>? SuspendStudioLightingForDisplay { get; set; }
     internal Func<Task>? ResumeStudioLightingForDisplay { get; set; }
+    internal Func<Task>? InvalidateStudioLightingState { get; set; }
 
     internal async Task SuspendPeripheralLightingForDisplayAsync()
     {
@@ -30,6 +31,10 @@ public sealed partial class MainViewModel
     {
         if (!_peripheralLightingSuspended)
         {
+            // Sleep never suspends the studio pump, so the routers still believe
+            // their last frame is live while the firmware has dropped it.
+            await RunDisplayLightingStepAsync("studio invalidate", InvalidateStudioLightingState)
+                .ConfigureAwait(true);
             return;
         }
 
@@ -41,6 +46,8 @@ public sealed partial class MainViewModel
                 "chroma restore", () => Accessories.SetDisplayLightingAvailableAsync(true))
             .ConfigureAwait(true);
         await RunDisplayLightingStepAsync("studio resume", ResumeStudioLightingForDisplay)
+            .ConfigureAwait(true);
+        await RunDisplayLightingStepAsync("studio invalidate", InvalidateStudioLightingState)
             .ConfigureAwait(true);
     }
 

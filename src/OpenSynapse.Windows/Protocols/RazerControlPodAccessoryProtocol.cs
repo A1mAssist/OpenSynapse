@@ -14,8 +14,9 @@ internal sealed record RazerControlPodState(
 internal readonly record struct RazerControlPodScreensaver(byte Mode, byte Item);
 
 /// <summary>
-/// OLED controls for the Wireless Control Pod (0566). These are class 0x17 commands;
-/// the one-byte and two-byte layouts match the 0566/0567 OLED bundles.
+/// Shared class 0x17 helpers present in the 0566/0567 bundles. The 0566 Wireless
+/// Control Pod declares no OLED component, so OpenSynapse does not expose this as
+/// a display surface for that accessory.
 /// </summary>
 internal static class RazerControlPodAccessoryProtocol
 {

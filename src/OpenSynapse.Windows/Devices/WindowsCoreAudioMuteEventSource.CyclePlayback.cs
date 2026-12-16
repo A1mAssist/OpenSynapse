@@ -4,22 +4,27 @@ namespace OpenSynapse.Windows.Devices;
 
 public sealed partial class WindowsCoreAudioMuteEventSource
 {
-    internal static void CyclePlaybackDevice()
+    internal static void CyclePlaybackDevice(int direction = 1)
     {
         using var reader = new CoreAudioMuteSnapshotReader(observe: false);
-        reader.CyclePlayback();
+        reader.CyclePlayback(direction);
     }
 
-    internal static string NextPlaybackDevice(IReadOnlyList<string> ids, string current)
+    internal static string NextPlaybackDevice(
+        IReadOnlyList<string> ids,
+        string current,
+        int direction = 1)
     {
         if (ids.Count == 0) throw new InvalidOperationException("No active playback device is available.");
         var index = ids.ToList().FindIndex(id => StringComparer.OrdinalIgnoreCase.Equals(id, current));
-        return ids[(index + 1) % ids.Count];
+        if (index < 0) return ids[0];
+        var next = (index + Math.Sign(direction) + ids.Count) % ids.Count;
+        return ids[next];
     }
 
     private sealed partial class CoreAudioMuteSnapshotReader
     {
-        internal void CyclePlayback()
+        internal void CyclePlayback(int direction)
         {
             var current = ReadPlayback().EndpointId;
             ILaylaDeviceCollection? collection = null;
@@ -37,7 +42,7 @@ public sealed partial class WindowsCoreAudioMuteEventSource
                     try { ThrowIfFailed(device.GetId(out var id)); ids.Add(id); }
                     finally { Release(device); }
                 }
-                var next = NextPlaybackDevice(ids, current);
+                var next = NextPlaybackDevice(ids, current, direction);
                 if (next == current) return;
                 policyObject = Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("870AF99C-171D-4F9E-AF0D-E63DF40C2BC9"), true)!)!;
                 var policy = (ILaylaPolicyConfig)policyObject;

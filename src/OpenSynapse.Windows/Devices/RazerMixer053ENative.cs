@@ -1,16 +1,30 @@
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using OpenSynapse.Windows.Lighting;
+using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
 
+internal interface IRazerMixer053ENative : IDisposable
+{
+    bool IsAvailable { get; }
+    Task<bool> InitializeAsync(CancellationToken cancellationToken = default);
+    IReadOnlyList<RazerMixer053ENativeDevice> EnumerateDevices(int dataFlow);
+    RazerMixer053ENativePeak? ReadPeak(RazerMixer053ENativeDevice device);
+    bool? ReadRoute(int input, int output);
+    bool SetRoute(int input, int output, bool enabled);
+    bool? ReadMicEqEnabled();
+    int? ReadMicEqBand(int bandIndex);
+}
+
 /// <summary>
-/// Optional read-only bridge to Razer's 053E mixer DLL. The DLL is not
-/// redistributed; when it is absent the provider is simply unavailable and the
-/// existing HID subset remains authoritative. No method in this type writes a
-/// mixer property.
+/// Optional bridge to Razer's 053E mixer DLL. The DLL is not redistributed; when
+/// it is absent the provider is unavailable and route/EQ writes stay disabled.
+/// The routing and microphone-EQ calls mirror the bundle's PropertyControl
+/// encodings exactly; the returned JSON is validated byte for byte.
 /// </summary>
-public sealed class RazerMixer053ENative : IDisposable
+public sealed class RazerMixer053ENative : IRazerMixer053ENative
 {
     public const string DllFileName = "RzNative_053E.dll";
 
@@ -287,6 +301,140 @@ public sealed class RazerMixer053ENative : IDisposable
         }
     }
 
+    public bool? ReadRoute(int input, int output)
+    {
+        ValidateRoute(input, output);
+        if (!_initialized || _disposed)
+        {
+            return null;
+        }
+
+        try
+        {
+            var pointer = CallProperty(
+                "RazerT2MixerSettingControl",
+                BuildInt32Value(0),
+                BuildInt32Pair(input, output),
+                extraLength: 8,
+                isSet: 0);
+            var json = ReadString(pointer);
+            if (TryDecodeRouteJson(json, out var enabled))
+            {
+                return enabled;
+            }
+
+            _diagnostic?.Invoke(
+                $"053E native route read ({input}->{output}) response was not recognized: {json}");
+            return null;
+        }
+        catch (Exception exception)
+        {
+            _diagnostic?.Invoke($"053E native route read ({input}->{output}) failed: {exception.Message}");
+            return null;
+        }
+    }
+
+    public bool SetRoute(int input, int output, bool enabled)
+    {
+        ValidateRoute(input, output);
+        if (!_initialized || _disposed)
+        {
+            return false;
+        }
+
+        try
+        {
+            var pointer = CallProperty(
+                "RazerT2MixerSettingControl",
+                BuildInt32Value(enabled ? 1 : 0),
+                BuildInt32Pair(input, output),
+                extraLength: 8,
+                isSet: 1);
+            var json = ReadString(pointer);
+            if (IsPropertySuccessJson(json))
+            {
+                return true;
+            }
+
+            _diagnostic?.Invoke(
+                $"053E native route write ({input}->{output}={enabled}) was rejected: {json}");
+            return false;
+        }
+        catch (Exception exception)
+        {
+            _diagnostic?.Invoke($"053E native route write ({input}->{output}) failed: {exception.Message}");
+            return false;
+        }
+    }
+
+    public bool? ReadMicEqEnabled()
+    {
+        if (!_initialized || _disposed)
+        {
+            return null;
+        }
+
+        try
+        {
+            var pointer = CallProperty(
+                "RazerT2DSPEQEnable",
+                new byte[8],
+                new byte[8],
+                extraLength: -1,
+                isSet: 0);
+            var json = ReadString(pointer);
+            if (TryDecodeMicEqEnabledJson(json, out var enabled))
+            {
+                return enabled;
+            }
+
+            _diagnostic?.Invoke($"053E native microphone EQ enable response was not recognized: {json}");
+            return null;
+        }
+        catch (Exception exception)
+        {
+            _diagnostic?.Invoke($"053E native microphone EQ enable read failed: {exception.Message}");
+            return null;
+        }
+    }
+
+    public int? ReadMicEqBand(int bandIndex)
+    {
+        if (bandIndex is < 0 or >= RazerMixer053EProtocol.MicEqBandCount)
+        {
+            throw new ArgumentOutOfRangeException(nameof(bandIndex), "053E microphone EQ band must be 0..9.");
+        }
+
+        if (!_initialized || _disposed)
+        {
+            return null;
+        }
+
+        try
+        {
+            var pointer = CallProperty(
+                "RazerT2DSPEQBandControl",
+                new byte[8],
+                BuildInt32Pair(bandIndex, 0),
+                extraLength: 8,
+                isSet: 0);
+            var json = ReadString(pointer);
+            if (TryDecodeMicEqBandJson(json, out var level))
+            {
+                return level;
+            }
+
+            _diagnostic?.Invoke(
+                $"053E native microphone EQ band {bandIndex} response was not recognized: {json}");
+            return null;
+        }
+        catch (Exception exception)
+        {
+            _diagnostic?.Invoke($"053E native microphone EQ band {bandIndex} read failed: {exception.Message}");
+            return null;
+        }
+    }
+
     public void Dispose()
     {
         if (_disposed)
@@ -315,42 +463,60 @@ public sealed class RazerMixer053ENative : IDisposable
         }
     }
 
-    internal static IReadOnlyList<string> BuildCandidatePaths(string? appDirectory, string? localAppData)
+    internal static IReadOnlyList<string> BuildCandidatePaths(string? appDirectory, string? localAppData) =>
+        BuildSearchRoots(appDirectory, localAppData)
+            .Select(root => Path.Combine(root, DllFileName))
+            .ToArray();
+
+    internal static string? FindDll(string? appDirectory, string? localAppData) =>
+        RazerNativeFileSearch.FindDll(DllFileName, BuildSearchRoots(appDirectory, localAppData));
+
+    private static IReadOnlyList<string> BuildSearchRoots(string? appDirectory, string? localAppData)
     {
-        var candidates = new List<string>(3);
+        var roots = new List<string>(8);
         if (!string.IsNullOrWhiteSpace(localAppData))
         {
-            candidates.Add(Path.Combine(
-                localAppData,
-                "Razer",
-                "Synapse3",
-                "Apps",
-                "Synapse",
-                DllFileName));
+            roots.Add(Path.Combine(localAppData, "Razer", "Synapse3", "Apps", "Synapse"));
         }
 
         if (!string.IsNullOrWhiteSpace(appDirectory))
         {
-            candidates.Add(Path.Combine(appDirectory, DllFileName));
+            roots.Add(appDirectory);
         }
 
         if (!string.IsNullOrWhiteSpace(localAppData))
         {
-            candidates.Add(Path.Combine(
+            roots.Add(Path.Combine(
                 localAppData,
                 "Razer",
                 "RazerAppEngine",
                 "User Data",
                 "Apps",
-                "Synapse",
-                DllFileName));
+                "Synapse"));
+            // MW resource manifests keep the version suffix and may save the
+            // RzNative_1342 resource under Apps\Common by PID or decimal path.
+            roots.Add(Path.Combine(localAppData, "Razer", "Synapse3", "Apps", "Common", "053E"));
+            roots.Add(Path.Combine(localAppData, "Razer", "Synapse3", "Apps", "Common", "1342"));
+            roots.Add(Path.Combine(
+                localAppData,
+                "Razer",
+                "RazerAppEngine",
+                "User Data",
+                "Apps",
+                "Common",
+                "053E"));
+            roots.Add(Path.Combine(
+                localAppData,
+                "Razer",
+                "RazerAppEngine",
+                "User Data",
+                "Apps",
+                "Common",
+                "1342"));
         }
 
-        return candidates.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        return roots.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     }
-
-    internal static string? FindDll(string? appDirectory, string? localAppData) =>
-        BuildCandidatePaths(appDirectory, localAppData).FirstOrDefault(File.Exists);
 
     internal static bool TryParseDevice(
         string? json,
@@ -440,6 +606,229 @@ public sealed class RazerMixer053ENative : IDisposable
 
         peak = new RazerMixer053ENativePeak(left, right);
         return true;
+    }
+
+    internal static byte[] BuildInt32Value(int value)
+    {
+        var bytes = new byte[4];
+        BinaryPrimitives.WriteInt32LittleEndian(bytes, value);
+        return bytes;
+    }
+
+    internal static byte[] BuildInt32Pair(int first, int second)
+    {
+        var bytes = new byte[8];
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(0, 4), first);
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(4, 4), second);
+        return bytes;
+    }
+
+    internal static bool TryDecodeRouteJson(string? json, out bool enabled)
+    {
+        enabled = false;
+        if (!TryDecodePropertyData(json, out var data) ||
+            !TryParseLeadingAsciiInt(data, out var value))
+        {
+            return false;
+        }
+
+        enabled = value > 0;
+        return true;
+    }
+
+    internal static bool TryDecodeMicEqEnabledJson(string? json, out bool enabled)
+    {
+        enabled = false;
+        if (!TryDecodePropertyData(json, out var data) ||
+            !TryParseLeadingAsciiInt(data, out var value))
+        {
+            return false;
+        }
+
+        enabled = value > 0;
+        return true;
+    }
+
+    internal static bool TryDecodeMicEqBandJson(string? json, out int level)
+    {
+        level = 0;
+        if (!TryDecodePropertyData(json, out var data) || data.Length < 8)
+        {
+            return false;
+        }
+
+        // The bundle reads a signed 32-bit value from data offset 5 (1-based),
+        // which is index 4 in the zero-based JSON byte array.
+        var decoded = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(4, 4));
+        if (decoded is < RazerMixer053EProtocol.MicEqMinLevel or
+            > RazerMixer053EProtocol.MicEqMaxLevel)
+        {
+            return false;
+        }
+
+        level = decoded;
+        return true;
+    }
+
+    private IntPtr CallProperty(
+        string propertyName,
+        byte[] valueBytes,
+        byte[] extraBytes,
+        int extraLength,
+        int isSet)
+    {
+        var value = Marshal.AllocHGlobal(Math.Max(1, valueBytes.Length));
+        var extra = Marshal.AllocHGlobal(Math.Max(1, extraBytes.Length));
+        try
+        {
+            if (valueBytes.Length > 0)
+            {
+                Marshal.Copy(valueBytes, 0, value, valueBytes.Length);
+            }
+
+            if (extraBytes.Length > 0)
+            {
+                Marshal.Copy(extraBytes, 0, extra, extraBytes.Length);
+            }
+
+            lock (_nativeGate)
+            {
+                return _exports!.PropertyControl(
+                    0,
+                    0,
+                    0,
+                    0,
+                    propertyName,
+                    value,
+                    valueBytes.Length,
+                    extra,
+                    extraLength,
+                    isSet);
+            }
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(value);
+            Marshal.FreeHGlobal(extra);
+        }
+    }
+
+    private static void ValidateRoute(int input, int output)
+    {
+        if (input is < 0 or >= RazerMixer053EProtocol.RouteInputCount)
+        {
+            throw new ArgumentOutOfRangeException(nameof(input), "053E routing input must be 0..7.");
+        }
+
+        if (output is < 0 or >= RazerMixer053EProtocol.RouteOutputCount)
+        {
+            throw new ArgumentOutOfRangeException(nameof(output), "053E routing output must be 0..3.");
+        }
+    }
+
+    private static bool TryDecodePropertyData(string? json, out byte[] data)
+    {
+        data = [];
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+
+            if (root.TryGetProperty("status", out var status) &&
+                status.ValueKind == JsonValueKind.String &&
+                string.Equals(status.GetString(), "FAIL", StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            if (!root.TryGetProperty("data", out var payload) ||
+                payload.ValueKind != JsonValueKind.Array)
+            {
+                return false;
+            }
+
+            var bytes = new byte[payload.GetArrayLength()];
+            var index = 0;
+            foreach (var item in payload.EnumerateArray())
+            {
+                if (!item.TryGetInt32(out var value) || value is < 0 or > 255)
+                {
+                    return false;
+                }
+
+                bytes[index++] = (byte)value;
+            }
+
+            data = bytes;
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static bool TryParseLeadingAsciiInt(ReadOnlySpan<byte> data, out int value)
+    {
+        value = 0;
+        var index = 0;
+        while (index < data.Length && data[index] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n')
+        {
+            index++;
+        }
+
+        var start = index;
+        if (index < data.Length && data[index] is (byte)'+' or (byte)'-')
+        {
+            index++;
+        }
+
+        var digits = 0;
+        while (index + digits < data.Length && data[index + digits] is >= (byte)'0' and <= (byte)'9')
+        {
+            digits++;
+        }
+
+        return digits > 0 &&
+            int.TryParse(
+                System.Text.Encoding.ASCII.GetString(data.Slice(start, index - start + digits)),
+                System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out value);
+    }
+
+    private static bool IsPropertySuccessJson(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+
+            return !document.RootElement.TryGetProperty("status", out var status) ||
+                status.ValueKind != JsonValueKind.String ||
+                !string.Equals(status.GetString(), "FAIL", StringComparison.Ordinal);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     private bool InitializeCore()

@@ -19,6 +19,7 @@ public sealed partial class RazerHidDeviceViewModel
 
         _activeProfileRefreshing = true;
         _nextActiveProfileRead = DateTimeOffset.UtcNow.AddSeconds(2);
+        var profileChanged = false;
         try
         {
             await _service.RunExclusiveAsync(Connection, async token =>
@@ -27,7 +28,7 @@ public sealed partial class RazerHidDeviceViewModel
                 if (active == 0 || (!_profileReadoutsPending &&
                     _activeOnboardProfileKnown && active == ActiveOnboardProfileId)) return;
 
-                var profileChanged = active != ActiveOnboardProfileId;
+                profileChanged = active != ActiveOnboardProfileId;
                 // Update the edit context first so queued edits for the previous slot are cancelled.
                 ActiveOnboardProfileId = active;
                 _activeOnboardProfileKnown = true;
@@ -68,6 +69,12 @@ public sealed partial class RazerHidDeviceViewModel
                     IsOnboardProfileBusy = false;
                 }
             }, cancellationToken);
+            if (profileChanged)
+            {
+                // Smart dimming tracks the active onboard slot; re-read it outside
+                // the exclusive section once the hardware profile switch is observed.
+                await LoadSmartDimmingAsync(cancellationToken);
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

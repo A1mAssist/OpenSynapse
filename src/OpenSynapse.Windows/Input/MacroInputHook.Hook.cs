@@ -76,7 +76,7 @@ public sealed partial class MacroInputHook : IDisposable
     private nint _keyboardHook;
     private nint _mouseHook;
     private RazerDeviceButtonInput? _razerDeviceButtons;
-    private RazerPrivateKeyInput? _razerPrivateKeys;
+    private volatile RazerPrivateKeyInput? _razerPrivateKeys;
     private Exception? _startupError;
     private volatile bool _captureMouseMoves;
     private byte _modifierBits;
@@ -98,8 +98,8 @@ public sealed partial class MacroInputHook : IDisposable
     internal bool SkipRazerDeviceReaders { get; set; }
 
     /// <summary>
-    /// Device power policy can pause private-key scans while the session is
-    /// locked or the user is idle. Open readers keep their pending reports.
+    /// Device power policy can close private-key readers and ignore device
+    /// reports while the session is locked or the user is idle.
     /// </summary>
     internal Func<bool>? SuspendRazerReaders { get; set; }
 
@@ -132,6 +132,14 @@ public sealed partial class MacroInputHook : IDisposable
     internal Action? WirelessConnectionChanged { get; set; }
 
     private bool PlaybackActive() => IsPlaybackActive?.Invoke() == true;
+
+    internal void NotifyDeviceIoPaused(bool paused)
+    {
+        var readers = _razerPrivateKeys;
+        if (readers is null) return;
+        if (paused) readers.Suspend();
+        else readers.Resume();
+    }
 
     internal Task<Task?> GetPrivateKeyReaderCompletionAsync(
         ushort productId, string instanceId, CancellationToken cancellationToken) =>
@@ -230,7 +238,8 @@ public sealed partial class MacroInputHook : IDisposable
             _modifierBits = ReadModifierBits();
             if (!SkipRazerDeviceReaders)
             {
-                var razerDeviceButtons = new RazerDeviceButtonInput(HandleRazerDeviceButton, _log);
+                var razerDeviceButtons = new RazerDeviceButtonInput(
+                    HandleRazerDeviceButton, _log, () => SuspendRazerReaders?.Invoke() == true);
                 try
                 {
                     razerDeviceButtons.Start();
@@ -368,7 +377,7 @@ public sealed partial class MacroInputHook : IDisposable
             }
             if (!injected)
             {
-                PhysicalInputTracker.Note();
+                PhysicalInputTracker.NoteKeyboard();
             }
 
             var message = unchecked((uint)wParam);
@@ -419,9 +428,9 @@ public sealed partial class MacroInputHook : IDisposable
                 var moveData = Marshal.PtrToStructure<MsLlHookStruct>(lParam);
                 if ((moveData.Flags & LlMhInjected) == 0)
                 {
-                    PhysicalInputTracker.Note();
+                    PhysicalInputTracker.NoteMouse();
+                    QueuePointerActivity();
                 }
-                QueuePointerActivity();
                 return HandleMouseMove(code, wParam, lParam);
             }
 
@@ -441,7 +450,7 @@ public sealed partial class MacroInputHook : IDisposable
             }
             if ((data.Flags & LlMhInjected) == 0)
             {
-                PhysicalInputTracker.Note();
+                PhysicalInputTracker.NoteMouse();
             }
 
             if (message is WmMouseWheel or WmMouseHWheel)

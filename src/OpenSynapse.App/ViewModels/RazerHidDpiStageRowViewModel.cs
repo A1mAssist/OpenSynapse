@@ -14,23 +14,36 @@ public sealed class RazerHidDpiStageRowViewModel : INotifyPropertyChanged
     private bool _canRemove;
 
     public RazerHidDpiStageRowViewModel(byte number, int x, int y, bool isEditable)
-        : this(number, x, y, 0, isEditable)
+        : this(number, x, y, 0, isEditable, 100)
     {
     }
 
     public RazerHidDpiStageRowViewModel(byte number, int x, int y, int z, bool isEditable)
+        : this(number, x, y, z, isEditable, 100)
+    {
+    }
+
+    public RazerHidDpiStageRowViewModel(
+        byte number,
+        int x,
+        int y,
+        int z,
+        bool isEditable,
+        int step)
     {
         Number = number;
         _x = x;
         _y = y;
         Z = z;
         _isEditable = isEditable;
+        Step = step;
         StageBrush = new SolidColorBrush(StageColor(number));
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
     public byte Number { get; }
     public int Z { get; }
+    public int Step { get; }
     public bool IsEditable => _isEditable;
     public bool IsActive => _isActive;
     public bool CanRemove => _canRemove;

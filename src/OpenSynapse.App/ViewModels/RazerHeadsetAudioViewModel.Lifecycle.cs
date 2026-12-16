@@ -5,6 +5,12 @@ public sealed partial class RazerHeadsetAudioViewModel
     public async ValueTask DisposeAsync()
     {
         if (_seirenMini is { } microphone) await microphone.DisposeAsync();
+        var simpleServiceAudio = _simpleServiceAudio;
+        _simpleServiceAudio = null;
+        if (simpleServiceAudio is not null)
+        {
+            await simpleServiceAudio.DisposeAsync();
+        }
         try
         {
             await StopSoftwareEffectCoreAsync();

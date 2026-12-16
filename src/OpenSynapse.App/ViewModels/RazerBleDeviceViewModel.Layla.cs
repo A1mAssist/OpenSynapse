@@ -20,7 +20,7 @@ public sealed partial class RazerBleDeviceViewModel
             if (_getProfile is null || _saveProfile is null) throw new InvalidOperationException("Control Pod profile storage is unavailable.");
             if (Layla is null)
             {
-                Layla = new(_device, _getProfile, _saveProfile, _diagnostic);
+                Layla = new(_device, _getProfile, _saveProfile, _diagnostic, _laylaHostActions);
                 Layla.PropertyChanged += (_, _) =>
                 {
                     if (Layla is not null) ErrorText = Layla.ErrorText;

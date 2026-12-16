@@ -15,6 +15,7 @@ public enum DeviceSelectorItemKind
     AwBleHeadset,
     ApBleHeadset,
     Kiyo,
+    Iot,
 }
 
 public sealed class DeviceSelectorItemViewModel

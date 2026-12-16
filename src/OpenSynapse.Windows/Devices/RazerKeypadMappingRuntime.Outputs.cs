@@ -69,6 +69,9 @@ public sealed partial class RazerKeypadMappingRuntime
         }
     }
 
+    internal static IEnumerable<MacroInput> KeyboardOutputsForHost(byte modifiers, byte usage) =>
+        KeyboardOutputs(modifiers, usage).Select(input => input.Clone()).ToArray();
+
     private static MacroInput KeyboardInput(byte usage)
     {
         // Pause has an E1 sequence; the shared E0 scancode entry means Break.

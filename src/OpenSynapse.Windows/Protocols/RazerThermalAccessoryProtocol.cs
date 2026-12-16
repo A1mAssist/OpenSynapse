@@ -28,6 +28,10 @@ internal static class RazerThermalAccessoryProtocol
     internal const int PwmMaximumRpm = 3000;
     internal const int PwmChannelCount = 8;
     internal const int CurvePointCount = 9;
+    internal const byte PwmModeManual = 4;
+    internal const byte PwmModeQuiet = 5;
+    internal const byte PwmModeNormal = 6;
+    internal const byte PwmModePerformance = 7;
 
     internal static byte[] CreateHanboGetDeviceInfo() => CreateElsa(0x01);
     internal static byte[] CreateHanboGetFanInfo() => CreateElsa(0x20);
@@ -131,6 +135,51 @@ internal static class RazerThermalAccessoryProtocol
 
     internal static byte[] CreatePwmGetFanInformation(byte classId) =>
         RazerAccessoryProtocol.CreateRequest(65, 7, 0x1F, 8, 0x0D, 0x83, [classId]);
+
+    // Shared rzDevice25 protocol: setThermalFanDutyCycle / getThermalFanDutyCycle.
+    // Duty is percentage 0..100 and is distinct from the RPM 0D:01 path.
+    internal static byte[] CreatePwmGetDutyCycle(byte classId, byte thermalId) =>
+        RazerAccessoryProtocol.CreateRequest(65, 7, 0x1F, 3, 0x0D, 0x8D, [classId, thermalId]);
+
+    internal static byte[] CreatePwmSetDutyCycle(byte classId, byte thermalId, int dutyPercent)
+    {
+        if (dutyPercent is < 0 or > 100)
+            throw new ArgumentOutOfRangeException(nameof(dutyPercent), dutyPercent, "PWM duty is 0..100%.");
+        return RazerAccessoryProtocol.CreateRequest(65, 7, 0x1F, 3, 0x0D, 0x0D,
+            [classId, thermalId, checked((byte)dutyPercent)]);
+    }
+
+    internal static int ReadPwmDutyCycle(byte[] response, byte expectedClass, byte expectedThermal)
+    {
+        var data = RazerAccessoryProtocol.Arguments(response);
+        if (data.Length < 3 || data[0] != expectedClass || data[1] != expectedThermal)
+            throw new InvalidDataException("PWM duty response has an unexpected thermal object.");
+        if (data[2] > 100)
+            throw new InvalidDataException($"PWM duty response {data[2]}% is out of range.");
+        return data[2];
+    }
+
+    // getThermalFanMode / setThermalFanMode use the shared 0D:82 / 0D:02 pair.
+    internal static byte[] CreatePwmGetMode(byte classId, byte thermalId) =>
+        RazerAccessoryProtocol.CreateRequest(65, 7, 0x1F, 4, 0x0D, 0x82, [classId, thermalId]);
+
+    internal static byte[] CreatePwmSetMode(byte classId, byte thermalId, byte mode)
+    {
+        if (mode is < PwmModeManual or > PwmModePerformance)
+            throw new ArgumentOutOfRangeException(nameof(mode), mode, "PWM mode must be 4..7.");
+        return RazerAccessoryProtocol.CreateRequest(65, 7, 0x1F, 4, 0x0D, 0x02,
+            [classId, thermalId, mode, 0]);
+    }
+
+    internal static byte ReadPwmMode(byte[] response, byte expectedClass, byte expectedThermal)
+    {
+        var data = RazerAccessoryProtocol.Arguments(response);
+        if (data.Length < 3 || data[0] != expectedClass || data[1] != expectedThermal)
+            throw new InvalidDataException("PWM mode response has an unexpected thermal object.");
+        if (data[2] is < PwmModeManual or > PwmModePerformance)
+            throw new InvalidDataException($"PWM mode response 0x{data[2]:X2} is out of range.");
+        return data[2];
+    }
 
     internal static (int CurrentRpm, int TargetRpm) ReadPwmSpeed(byte[] response, byte expectedClass, byte expectedThermal)
     {

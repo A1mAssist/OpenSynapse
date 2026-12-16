@@ -48,15 +48,18 @@ public sealed partial class HeadsetAudioPanel
         AttachAudioSetting(GipMicPresetGroup, HeadsetAudioSetting.GipMicPreset);
         AttachAudioSetting(BassGroup, HeadsetAudioSetting.Bass);
         AttachAudioSetting(SpatialModeGroup, HeadsetAudioSetting.SpatialMode);
+        AttachAudioSetting(AudioOutputSourceGroup, HeadsetAudioSetting.AudioOutputSource);
         AttachAudioSetting(MicrophoneGroup, HeadsetAudioSetting.Microphone);
         AttachAudioSetting(SeirenSampleRateGroup, HeadsetAudioSetting.MicrophoneSampleRate);
         AttachAudioSetting(SourceGroup, HeadsetAudioSetting.Source);
         AttachAudioSetting(NoiseGroup, HeadsetAudioSetting.Noise);
         AttachAudioSetting(AncGroup, HeadsetAudioSetting.Anc);
         AttachAudioSetting(AdvancedGroup, HeadsetAudioSetting.Advanced);
+        AttachAudioSetting(TouchControlsGroup, HeadsetAudioSetting.TapSpeed);
         AttachAudioSetting(MicProcessingGroup, HeadsetAudioSetting.MicProcessing);
         AttachAudioSetting(CamyT1Group, HeadsetAudioSetting.CamyT1);
         AttachAudioSetting(MicMonitoringGroup, HeadsetAudioSetting.MicMonitoring);
+        AttachAudioSetting(MicMonitoringVolumeGroup, HeadsetAudioSetting.MicMonitoringVolume);
         AttachAudioSetting(ParametricEqGroup, HeadsetAudioSetting.ParametricEq);
         AttachAudioSetting(CompressorGroup, HeadsetAudioSetting.Compressor);
         AttachAudioSetting(HapticsGroup, HeadsetAudioSetting.Haptics);

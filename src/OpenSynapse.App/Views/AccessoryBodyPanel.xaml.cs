@@ -78,6 +78,17 @@ public sealed partial class AccessoryBodyPanel : UserControl
         }
     }
 
+    private async void HapticsRegionPreviewClick(object sender, RoutedEventArgs e)
+    {
+        if (Body?.Haptics is not { } haptics ||
+            sender is not Button { Tag: RazerHapticsRegionViewModel region })
+        {
+            return;
+        }
+
+        await haptics.PreviewRegionAsync(region, CancellationToken.None);
+    }
+
     private async void SpeakerRefreshClick(object sender, RoutedEventArgs e)
     {
         if (Body?.Speaker is { } speaker)
@@ -139,6 +150,30 @@ public sealed partial class AccessoryBodyPanel : UserControl
         if (Body?.DockPower is { } dockPower)
         {
             await dockPower.ApplyAsync(CancellationToken.None);
+        }
+    }
+
+    private async void MonitorStandApplyClick(object sender, RoutedEventArgs e)
+    {
+        if (Body?.MonitorStand is { } monitorStand)
+        {
+            await monitorStand.ApplyAsync(CancellationToken.None);
+        }
+    }
+
+    private async void RaptorRefreshClick(object sender, RoutedEventArgs e)
+    {
+        if (Body?.Raptor is { } raptor)
+        {
+            await raptor.RefreshAsync(CancellationToken.None);
+        }
+    }
+
+    private async void RaptorApplyClick(object sender, RoutedEventArgs e)
+    {
+        if (Body?.Raptor is { } raptor)
+        {
+            await raptor.ApplyAsync(CancellationToken.None);
         }
     }
 

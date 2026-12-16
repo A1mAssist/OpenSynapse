@@ -40,6 +40,7 @@ internal sealed partial class MacroRuntime : IDisposable
     private bool _isPlaying;
     private bool _isPaused;
     private bool _isHolding;
+    private int _deviceIoPaused;
     private IReadOnlyList<MacroInput>? _heldInputs;
     private string? _activePlaybackMacroId;
     private bool _disposed;
@@ -99,6 +100,29 @@ internal sealed partial class MacroRuntime : IDisposable
 
     internal Func<MacroInput, bool, bool>? MousePrivateInputHandler { get; set; }
     internal Func<MacroInput, bool>? IsMouseHostInputOwned { get; set; }
+
+    /// <summary>
+    /// Consumes host-owned accessory buttons before normal macro triggers so
+    /// short/long press arbitration owns the complete down/up/cancel sequence.
+    /// Parameters: input, isDown, isCancellation.
+    /// </summary>
+    internal Func<MacroInput, bool, bool, bool>? AccessoryButtonInputHandler
+    {
+        get => _accessoryButtonInputHandler;
+        set
+        {
+            MacroInputHook? detached = null;
+            lock (_gate)
+            {
+                if (_disposed) return;
+                _accessoryButtonInputHandler = value;
+                if (CanDetachHookLocked()) detached = DetachHookLocked();
+                else EnsureHookLocked();
+            }
+            DisposeHook(detached);
+        }
+    }
+    private Func<MacroInput, bool, bool, bool>? _accessoryButtonInputHandler;
 
     /// <summary>
     /// Raised on the hook thread when the pointer moves after a pause. The app

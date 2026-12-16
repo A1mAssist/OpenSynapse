@@ -96,6 +96,11 @@ public sealed partial class RazerKeyboardViewModel
         {
             await ApplyPersistedMappingsAsync(mappings, cancellationToken);
         }
+
+        if (keyboard.Oled is not null)
+        {
+            await ApplyPersistedOledAsync(keyboard, cancellationToken);
+        }
     }
 
     [NotProfileScoped]
@@ -446,7 +451,7 @@ public sealed partial class RazerKeyboardViewModel
         }
     }
 
-    private async Task SaveKeyboardSettingAsync(
+    private async Task<bool> SaveKeyboardSettingAsync(
         Action<KeyboardProfileSettings> edit,
         Action<KeyboardProfileSettings> revert,
         Action? revertUi,
@@ -455,7 +460,7 @@ public sealed partial class RazerKeyboardViewModel
     {
         if (_getProfile is null || _saveProfile is null)
         {
-            return;
+            return false;
         }
 
         var document = _getProfile();
@@ -481,7 +486,7 @@ public sealed partial class RazerKeyboardViewModel
         }
         if (saved)
         {
-            return;
+            return true;
         }
 
         revert(device.Keyboard);
@@ -505,5 +510,6 @@ public sealed partial class RazerKeyboardViewModel
         ErrorText = AppStrings.Text(rollbackFailed
             ? "RazerHidSettingProfileSaveRollbackFailed"
             : "RazerHidSettingProfileSaveFailed");
+        return false;
     }
 }

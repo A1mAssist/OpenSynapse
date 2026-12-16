@@ -56,6 +56,13 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             await RestoreAsync(attempted).ConfigureAwait(true);
         }
         var previousRows = Rows.Select(row => (Row: row, row.SoftwareMacroId, row.LoadedOptionIndex, row.CurrentActionText)).ToArray();
+        var activeKeymapId = ActiveKeymapDefinition()?.Id ?? RazerKeypadMappingRuntime.DefaultKeymapId;
+        var previousGamepadBindings = ActiveKeymapDefinition()?.GamepadBindings?
+            .Select(binding => binding.Copy() with { KeymapId = activeKeymapId })
+            .ToArray() ?? [];
+        RazerKeypadGamepadBinding[]? nextGamepadBindings = null;
+        var gamepadBindingsChanged = false;
+        var gamepadMutationAttempted = false;
         _softwareWrites.Clear();
         _softwareSnapshots.Clear();
         var keypadMutationStarted = false;
@@ -102,6 +109,13 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 row.Group == RazerHidMappingGroup.Macro && row.HasMacroError);
             if (invalidMacro is not null)
                 throw new InvalidOperationException(invalidMacro.MacroErrorText);
+            var invalidGamepadCurve = defaults is null ? Rows.FirstOrDefault(row =>
+                row.IsAssignmentReadable &&
+                row.Group == RazerHidMappingGroup.GamepadAxis &&
+                !row.ValidateGamepadBinding()) : null;
+            if (invalidGamepadCurve is not null)
+                throw new InvalidOperationException(
+                    AppStrings.Text("RazerMappingGamepadCurveInvalid"));
 
             // Mouse write sessions can enter driver mode before invoking their callback.
             var deviceScopedInput = defaults is null ? Rows.Where(row => row.CanApply &&
@@ -148,6 +162,31 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                                row.MacroTarget == MacroExecutionTarget.Onboard) &&
                               (!IsBuiltInAction(row) || firmwareShortcutRows.Contains(row)))
                 .ToArray();
+            if (SupportsKeymaps && _productId == RazerKeypadInputCatalog.ProductId)
+            {
+                var bindings = previousGamepadBindings
+                    .ToDictionary(binding => (binding.ButtonId, binding.Mode));
+                foreach (var row in assignmentRows)
+                {
+                    var key = (row.ButtonId, Mode);
+                    var binding = defaults is null && row.Group is
+                        (RazerHidMappingGroup.GamepadAxis or RazerHidMappingGroup.GamepadButton)
+                        ? row.BuildGamepadBinding()
+                        : null;
+                    if (binding is null)
+                    {
+                        bindings.Remove(key);
+                    }
+                    else
+                    {
+                        bindings[key] = binding with { KeymapId = activeKeymapId, Mode = Mode };
+                    }
+                }
+
+                nextGamepadBindings = bindings.Values.ToArray();
+                gamepadBindingsChanged = !SameGamepadBindingsInUi(
+                    previousGamepadBindings, nextGamepadBindings);
+            }
             // A target key that already runs a host trigger must keep that trigger;
             // the source key is rewritten to call the target's native function once.
             var hostRemapPlans = defaults is null ? BuildHostRemapPlans(assignmentRows) : [];
@@ -375,6 +414,14 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                     row.SoftwareMacroId = BuiltInAction(row)!.Id;
                     row.LoadedOptionIndex = row.OptionIndex;
                 }
+
+                if (gamepadBindingsChanged && nextGamepadBindings is not null)
+                {
+                    gamepadMutationAttempted = true;
+                    await _transport.ReplaceGamepadBindingsAsync(
+                        activeKeymapId, nextGamepadBindings, cancellationToken).ConfigureAwait(true);
+                    UpdateKeymapGamepadBindings(activeKeymapId, nextGamepadBindings);
+                }
             }
             catch
             {
@@ -502,9 +549,23 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                     binding.OriginalData = original.Data;
                 }
                 if (keypadMutationStarted)
+                {
                     await RestoreAssignmentsAsync(attempted).ConfigureAwait(true);
+                    if (gamepadMutationAttempted)
+                    {
+                        await RestoreGamepadBindingsSafeAsync(
+                            activeKeymapId, previousGamepadBindings).ConfigureAwait(true);
+                    }
+                }
                 else
+                {
                     await RollbackAsync().ConfigureAwait(true);
+                    if (gamepadMutationAttempted)
+                    {
+                        await RestoreGamepadBindingsSafeAsync(
+                            activeKeymapId, previousGamepadBindings).ConfigureAwait(true);
+                    }
+                }
                 foreach (var previous in previousRows)
                 {
                     previous.Row.SoftwareMacroId = previous.SoftwareMacroId;

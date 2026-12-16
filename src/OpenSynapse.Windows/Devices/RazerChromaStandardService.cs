@@ -9,7 +9,8 @@ public sealed record RazerChromaDeviceConnection(
     ushort ProductId,
     string Name,
     DeviceCategory Category,
-    RazerChromaChannel Channel = RazerChromaChannel.Standard);
+    RazerChromaChannel Channel = RazerChromaChannel.Standard,
+    string? InstanceId = null);
 
 public sealed record RazerChromaStandardState(
     byte? BrightnessPercent,
@@ -112,6 +113,7 @@ public sealed partial class RazerChromaStandardService : IRazerHeadsetLightingSe
             [0x00F1] = ("Razer Mouse Dock V2 Pro", DeviceCategory.Accessory),
             [0x0F1F] = ("Razer Chroma Addressable RGB Controller", DeviceCategory.Accessory),
             [0x0F27] = ("Tomahawk Gaming Desktop", DeviceCategory.Accessory),
+            [0x0F12] = ("Razer Raptor 27", DeviceCategory.Monitor),
             [0x0F28] = ("Razer Raptor 27", DeviceCategory.Monitor),
             [0x0F2C] = ("Razer Chroma Wireless ARGB Controller", DeviceCategory.Accessory),
             [0x0F2E] = ("Razer Chroma Wireless ARGB Controller", DeviceCategory.Accessory),
@@ -486,11 +488,71 @@ public sealed partial class RazerChromaStandardService : IRazerHeadsetLightingSe
         {
             return;
         }
-        if (_channel != RazerChromaChannel.Standard) return;
-        await QueryAsync(
-            _ => RazerLegacyChromaProtocol.SetCustomFrameMode(0x3F),
-            "enter custom frame mode",
-            cancellationToken).ConfigureAwait(false);
+        if (_channel == RazerChromaChannel.Standard)
+        {
+            await QueryAsync(
+                _ => RazerLegacyChromaProtocol.SetCustomFrameMode(0x3F),
+                "enter custom frame mode",
+                cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        // GlitterWireless inherits rzDevice25's 0F:02 path: effect id 8 is the
+        // custom-frame effect that makes the 381-byte frame writes visible.
+        if (_channel != RazerChromaChannel.LegacyBrightness ||
+            _productId is not { } productId ||
+            !IsWirelessArgbProduct(productId))
+        {
+            return;
+        }
+
+        var previous = await TryReadLegacyEffectAsync(cancellationToken).ConfigureAwait(false);
+        var canRestore = true;
+        if (previous is { } snapshot)
+        {
+            try
+            {
+                EnsureLegacyEffectRestorable(snapshot);
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                canRestore = false;
+            }
+        }
+
+        try
+        {
+            await QueryAsync(
+                _ => RazerLegacyChromaProtocol.SetCustomFrameMode(0x3F),
+                "enter custom frame mode",
+                cancellationToken).ConfigureAwait(false);
+            var stored = await TryReadLegacyEffectAsync(cancellationToken).ConfigureAwait(false);
+            if (stored is { } actual &&
+                actual.EffectId != RazerWirelessArgbProtocol.CustomFrameEffectId)
+            {
+                throw new InvalidOperationException(
+                    $"Custom frame mode readback was effect {actual.EffectId:X2}; expected 08.");
+            }
+        }
+        catch (Exception updateException) when (
+            updateException is OperationCanceledException || IsExpected(updateException))
+        {
+            if (previous is { } oldState && canRestore)
+            {
+                try
+                {
+                    await RestoreLegacyEffectAsync(oldState).ConfigureAwait(false);
+                }
+                catch (Exception restoreException)
+                {
+                    throw new InvalidOperationException(
+                        "Custom frame mode failed and the previous effect could not be restored.",
+                        new AggregateException(updateException, restoreException));
+                }
+            }
+
+            throw;
+        }
     }
 
     private async Task SetLegacyEffectAsync(
@@ -612,6 +674,25 @@ public sealed partial class RazerChromaStandardService : IRazerHeadsetLightingSe
         (byte EffectId, byte Flags, byte Rate, byte[] Colors) previous)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        if (_productId is { } productId &&
+            IsWirelessArgbProduct(productId) &&
+            previous.EffectId == RazerWirelessArgbProtocol.CustomFrameEffectId)
+        {
+            await QueryAsync(
+                _ => RazerLegacyChromaProtocol.SetCustomFrameMode(0x3F),
+                "restore custom frame mode",
+                timeout.Token).ConfigureAwait(false);
+            var custom = await TryReadLegacyEffectAsync(timeout.Token).ConfigureAwait(false);
+            if (custom is null ||
+                custom.Value.EffectId != RazerWirelessArgbProtocol.CustomFrameEffectId)
+            {
+                throw new InvalidOperationException(
+                    "Previous custom frame mode did not read back as effect 08 after restore.");
+            }
+
+            return;
+        }
+
         var effect = (RazerChromaEffect)previous.EffectId;
         await QueryAsync(
             transaction => RazerLegacyChromaProtocol.SetEffect(
@@ -686,11 +767,20 @@ public sealed partial class RazerChromaStandardService : IRazerHeadsetLightingSe
         _ = RazerChromaStandardProtocol.SetEffect(
             0, previous.Effect, previous.Colors, previous.Flags, previous.Rate);
 
-    private static void EnsureLegacyEffectRestorable(
-        (byte EffectId, byte Flags, byte Rate, byte[] Colors) previous) =>
+    private void EnsureLegacyEffectRestorable(
+        (byte EffectId, byte Flags, byte Rate, byte[] Colors) previous)
+    {
+        if (_productId is { } productId &&
+            IsWirelessArgbProduct(productId) &&
+            previous.EffectId == RazerWirelessArgbProtocol.CustomFrameEffectId)
+        {
+            return;
+        }
+
         _ = RazerLegacyChromaProtocol.SetEffect(
             0, (RazerChromaEffect)previous.EffectId, previous.Colors,
             flags: previous.Flags, rate: previous.Rate);
+    }
 
     private async Task<byte[]> QueryAsync(
         Func<byte, byte[]> request,

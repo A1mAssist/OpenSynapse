@@ -34,6 +34,7 @@ internal sealed class RazerMousePrivateKeyRuntime
     private readonly Func<CancellationToken, Task<IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor>>> _findInterfaces;
     private readonly Action<string>? _log;
     private readonly Func<TimeSpan, CancellationToken, Task> _retryDelay;
+    private readonly Func<bool>? _isDeviceIoPaused;
     private readonly object _gate = new();
     private readonly CancellationTokenSource _lifetime = new();
     private readonly SemaphoreSlim _syncGate = new(1, 1);
@@ -66,13 +67,15 @@ internal sealed class RazerMousePrivateKeyRuntime
         IRazerFeatureTransport? transport = null,
         Func<CancellationToken, Task<IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor>>>? findInterfaces = null,
         IDriverModeOwnershipStore? modeStore = null,
-        Func<TimeSpan, CancellationToken, Task>? retryDelay = null)
+        Func<TimeSpan, CancellationToken, Task>? retryDelay = null,
+        Func<bool>? isDeviceIoPaused = null)
     {
         _log = log;
         _transport = transport ?? new RazerFeatureTransport();
         _findInterfaces = findInterfaces ?? (token => WindowsHidDiscovery.FindVendorInterfacesAsync(RazerVendorId, token));
         _modeStore = modeStore;
         _retryDelay = retryDelay ?? Task.Delay;
+        _isDeviceIoPaused = isDeviceIoPaused;
     }
 
     internal enum DeviceModeAction
@@ -135,6 +138,13 @@ internal sealed class RazerMousePrivateKeyRuntime
         IReadOnlyCollection<ushort> wanted,
         CancellationToken cancellationToken)
     {
+        // An empty request is the pause/release path. Any non-empty request is
+        // an attempt to arm private keys and must not write hardware while the
+        // session is locked or the user is idle.
+        if (wanted.Count > 0 && _isDeviceIoPaused?.Invoke() == true)
+        {
+            return;
+        }
         if (_pendingRecovery.Count > 0)
             await RecoverPersistedAsync(cancellationToken).ConfigureAwait(false);
         var targets = new HashSet<ushort>(wanted.Where(productId =>
@@ -155,6 +165,10 @@ internal sealed class RazerMousePrivateKeyRuntime
             using var calibrationExclusion = RazerSurfaceCalibrationOperations.TryAcquireDeviceMode(productId);
             if (calibrationExclusion is null) continue;
             var enable = wanted.Contains(productId);
+            if (enable && _isDeviceIoPaused?.Invoke() == true)
+            {
+                continue;
+            }
             if (!enable)
             {
                 lock (_gate)
@@ -269,6 +283,7 @@ internal sealed class RazerMousePrivateKeyRuntime
     /// </summary>
     private void EnsureRetry()
     {
+        if (_isDeviceIoPaused?.Invoke() == true) return;
         lock (_gate)
         {
             if (_lifetime.IsCancellationRequested || _retrying || !NeedsRetryCore())
@@ -290,6 +305,10 @@ internal sealed class RazerMousePrivateKeyRuntime
                 try
                 {
                     await _retryDelay(delay, _lifetime.Token).ConfigureAwait(false);
+                    if (_isDeviceIoPaused?.Invoke() == true)
+                    {
+                        return;
+                    }
                     // Slow down once an unattended dongle stays silent: the switch
                     // itself is cheap, a failed probe is not.
                     delay = TimeSpan.FromSeconds(Math.Min(delay.TotalSeconds * 2, 30));
@@ -527,12 +546,53 @@ internal sealed class RazerMousePrivateKeyRuntime
         byte keyCode,
         CancellationToken cancellationToken)
     {
+        if (_isDeviceIoPaused?.Invoke() == true)
+        {
+            return false;
+        }
         if (keyCode is not (DpiStageUpKey or DpiStageDownKey or DpiCycleKey) ||
             !IsDriverMode(productId))
         {
             return false;
         }
 
+        return await StepDpiStageAsync(
+            productId, keyCode == DpiStageDownKey ? -1 : 1, wrap: true, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Applies a DPI action reassigned through the mapping table. The legacy and
+    /// rzDevice30 stage commands are already owned here for the firmware DPI keys,
+    /// so reassigned actions reuse them instead of requiring a catalog transaction
+    /// that many older mice never declare.
+    /// </summary>
+    internal Task<bool> HandleDpiActionAsync(
+        ushort productId,
+        byte action,
+        CancellationToken cancellationToken)
+    {
+        if (_isDeviceIoPaused?.Invoke() == true || !IsDriverMode(productId))
+        {
+            return Task.FromResult(false);
+        }
+
+        return action switch
+        {
+            0x01 => StepDpiStageAsync(productId, 1, wrap: false, cancellationToken),
+            0x02 => StepDpiStageAsync(productId, -1, wrap: false, cancellationToken),
+            0x06 => StepDpiStageAsync(productId, 1, wrap: true, cancellationToken),
+            0x07 => StepDpiStageAsync(productId, -1, wrap: true, cancellationToken),
+            _ => Task.FromResult(false),
+        };
+    }
+
+    private async Task<bool> StepDpiStageAsync(
+        ushort productId,
+        int step,
+        bool wrap,
+        CancellationToken cancellationToken)
+    {
         var table = await ReadStagesAsync(productId, cancellationToken).ConfigureAwait(false);
         if (table is null)
         {
@@ -555,7 +615,7 @@ internal sealed class RazerMousePrivateKeyRuntime
             return true;
         }
 
-        if (NextStage(table, keyCode) is not { } nextStage || nextStage == active)
+        if (NextStageByStep(table, step, wrap) is not { } nextStage || nextStage == active)
         {
             return false;
         }
@@ -578,6 +638,12 @@ internal sealed class RazerMousePrivateKeyRuntime
     /// answer. Keys 32 and 33 step one stage; 82 cycles forward like the firmware.
     /// </summary>
     internal static byte? NextStage(byte[] table, byte keyCode)
+    {
+        var step = keyCode == DpiStageDownKey ? -1 : 1;
+        return NextStageByStep(table, step, wrap: true);
+    }
+
+    private static byte? NextStageByStep(byte[] table, int step, bool wrap)
     {
         if (table.Length < 10)
         {
@@ -605,8 +671,10 @@ internal sealed class RazerMousePrivateKeyRuntime
             return null;
         }
 
-        var step = keyCode == DpiStageDownKey ? -1 : 1;
-        return table[3 + ((((index + step) % count) + count) % count) * 7];
+        var next = wrap
+            ? (((index + step) % count) + count) % count
+            : Math.Clamp(index + step, 0, count - 1);
+        return table[3 + (next * 7)];
     }
 
     private static bool UsesRzDevice30DpiStages(ushort productId) =>
@@ -964,7 +1032,7 @@ internal sealed class RazerMousePrivateKeyRuntime
                 return response;
             }
             catch (Exception exception) when (
-                exception is Win32Exception or IOException or InvalidOperationException)
+                exception is Win32Exception or IOException or InvalidOperationException or NotSupportedException)
             {
                 // A collection that does not answer for this pid must not mask the
                 // one that does; the path cache is rebuilt on the next call.

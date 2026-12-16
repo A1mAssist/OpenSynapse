@@ -11,10 +11,15 @@ internal sealed class RazerHidSoftwareLightingOwner : IAsyncDisposable
     private readonly Dictionary<string, RazerHidDeviceViewModel> _devices =
         new(StringComparer.OrdinalIgnoreCase);
     private readonly Func<RazerHidDeviceConnection, RazerHidDeviceViewModel> _create;
+    private readonly Action<string>? _diagnostic;
 
     internal RazerHidSoftwareLightingOwner(
-        Func<RazerHidDeviceConnection, RazerHidDeviceViewModel> create) =>
+        Func<RazerHidDeviceConnection, RazerHidDeviceViewModel> create,
+        Action<string>? diagnostic = null)
+    {
         _create = create ?? throw new ArgumentNullException(nameof(create));
+        _diagnostic = diagnostic;
+    }
 
     internal RazerHidDeviceViewModel? Take(string instanceId) =>
         _devices.Remove(instanceId, out var device) ? device : null;
@@ -45,6 +50,12 @@ internal sealed class RazerHidSoftwareLightingOwner : IAsyncDisposable
 
     internal bool HasAnyRunning =>
         _devices.Values.Any(device => device.HasRunningSoftwareLighting);
+
+    internal void RearmSoftwareLighting()
+    {
+        foreach (var device in _devices.Values)
+            device.RearmSoftwareLighting();
+    }
 
     internal async Task<IReadOnlySet<string>> RestoreAsync(
         IReadOnlyList<RazerHidDeviceConnection> connections,
@@ -188,10 +199,24 @@ internal sealed class RazerHidSoftwareLightingOwner : IAsyncDisposable
         bool restore = true,
         IReadOnlySet<string>? instanceIds = null)
     {
+        Exception? firstFailure = null;
         foreach (var device in _devices.Values.ToArray())
         {
             if (instanceIds is not null && !instanceIds.Contains(device.InstanceId)) continue;
-            await device.StopLightingRuntimeAsync(cancellationToken, restore).ConfigureAwait(true);
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                await device.StopLightingRuntimeAsync(cancellationToken, restore).ConfigureAwait(true);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                firstFailure ??= exception;
+                _diagnostic?.Invoke($"{device.InstanceId}: stop failed: {exception.Message}");
+            }
+        }
+        if (firstFailure is not null)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(firstFailure).Throw();
         }
     }
 

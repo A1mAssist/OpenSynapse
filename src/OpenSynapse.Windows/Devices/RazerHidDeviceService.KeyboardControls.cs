@@ -376,6 +376,53 @@ public sealed partial class RazerHidDeviceService
             cancellationToken);
     }
 
+    /// <summary>
+    /// Only the 02D1 bundle has been checked through the native get/set call sites.
+    /// Other products carrying the shared feature flag need their own call trace.
+    /// </summary>
+    internal static bool SupportsDynamicKeystrokeInterrupts(ushort productId) =>
+        productId == 0x02D1;
+
+    public async Task<RazerDynamicKeystrokeInterruptSettings> GetDynamicKeystrokeInterruptsAsync(
+        RazerHidDeviceConnection connection,
+        byte profileId,
+        CancellationToken cancellationToken = default)
+    {
+        RequireReady(connection);
+        if (!SupportsDynamicKeystrokeInterrupts(connection.Definition.ProductId))
+        {
+            throw new NotSupportedException(
+                "Dynamic keystroke interrupt settings are enabled only for Huntsman V3 Pro Mini 8KHz (02D1).");
+        }
+        var request = RazerAnalogKeyProtocol.CreateGetDynamicKeystrokeInterruptsRequest(
+            MiddlewareTransactionId, profileId);
+        var response = await ExecuteAsync(connection,
+            new RazerHidRequest("razer_analog_get_dynamic_keystroke_interrupts", request),
+            cancellationToken).ConfigureAwait(false);
+        return RazerAnalogKeyProtocol.ParseDynamicKeystrokeInterrupts(response);
+    }
+
+    public Task SetDynamicKeystrokeInterruptsAsync(
+        RazerHidDeviceConnection connection,
+        byte profileId,
+        bool enabled,
+        RazerDynamicKeystrokeInterruptMode mode,
+        IReadOnlyList<byte> keyIds,
+        CancellationToken cancellationToken = default)
+    {
+        RequireReady(connection);
+        if (!SupportsDynamicKeystrokeInterrupts(connection.Definition.ProductId))
+        {
+            throw new NotSupportedException(
+                "Dynamic keystroke interrupt settings are enabled only for Huntsman V3 Pro Mini 8KHz (02D1).");
+        }
+        return ExecuteKeyboardWriteAsync(connection,
+            new RazerHidRequest("razer_analog_set_dynamic_keystroke_interrupts",
+                RazerAnalogKeyProtocol.CreateSetDynamicKeystrokeInterruptsRequest(
+                    MiddlewareTransactionId, profileId, enabled, mode, keyIds)),
+            cancellationToken);
+    }
+
     internal async Task ProbeKnobAsync(
         RazerHidDeviceDefinition definition,
         string devicePath,

@@ -56,7 +56,11 @@ public sealed partial class RazerKeypadMappingRuntime
         RazerHidMappingFunctions.ModeButtonkey or
         RazerHidMappingFunctions.TurboModeKey or
         RazerHidMappingFunctions.TurboModeButton or
-        RazerHidMappingFunctions.Win8ShortcutsKey;
+        RazerHidMappingFunctions.Win8ShortcutsKey or
+        RazerKeypadInputCatalog.HostNextKeymapFunction or
+        RazerKeypadInputCatalog.HostPreviousKeymapFunction or
+        RazerKeypadInputCatalog.HostGamepadAxisFunction or
+        RazerKeypadInputCatalog.HostGamepadButtonFunction;
 
     private static bool IsSupportedMouseAction(byte functionId, IReadOnlyList<byte>? data) =>
         data is not null && functionId switch

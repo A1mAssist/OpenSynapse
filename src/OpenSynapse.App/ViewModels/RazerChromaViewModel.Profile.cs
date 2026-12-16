@@ -43,6 +43,120 @@ public sealed partial class RazerChromaViewModel
                 powerSource,
                 ProfileResolver.Resolve(document, descriptor, powerSource)),
             cancellationToken);
+
+        if (Body?.Thermal is { IsPwm: true } thermal && HasExplicitThermal(document, powerSource))
+        {
+            var resolved = ProfileResolver.ResolveWithDeviceKey(
+                document, descriptor, powerSource, ProfileDeviceKey).Thermal;
+            await thermal.ApplyPersistedThermalAsync(resolved, cancellationToken);
+        }
+        if (Body?.MonitorStand is { } monitorStand)
+        {
+            await monitorStand.ApplyPersistedProfileAsync(powerSource, cancellationToken);
+        }
+        if (Body?.Haptics is { } haptics)
+        {
+            try
+            {
+                await haptics.ApplyPersistedProfileAsync(
+                    document,
+                    descriptor,
+                    powerSource,
+                    cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (
+                IsExpectedException(exception) || exception is InvalidDataException or
+                    NotSupportedException or TimeoutException)
+            {
+                _diagnostic?.Invoke($"haptics profile replay failed: {exception.Message}");
+                if (string.IsNullOrEmpty(ErrorText)) ErrorText = exception.Message;
+            }
+        }
+        if (RazerChromaStandardService.IsWirelessArgbProduct(_connection.ProductId))
+        {
+            try
+            {
+                await RestoreWirelessProfileAsync(
+                    document,
+                    descriptor,
+                    powerSource,
+                    cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (
+                IsExpectedException(exception) || exception is InvalidDataException or
+                    NotSupportedException or TimeoutException)
+            {
+                _diagnostic?.Invoke($"wireless-argb profile replay failed: {exception.Message}");
+                if (string.IsNullOrEmpty(ErrorText)) ErrorText = exception.Message;
+            }
+        }
+        if (Body?.Raptor is { } raptor)
+        {
+            try
+            {
+                await raptor.ApplyPersistedProfileAsync(powerSource, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception) when (
+                IsExpectedException(exception) || exception is InvalidDataException or
+                    NotSupportedException or TimeoutException)
+            {
+                _diagnostic?.Invoke($"raptor panel profile replay failed: {exception.Message}");
+                if (string.IsNullOrEmpty(ErrorText)) ErrorText = exception.Message;
+            }
+        }
+    }
+
+    private bool HasExplicitThermal(ProfileDocument document, PowerSourceKind powerSource)
+    {
+        var active = ActiveProfileDefinition(document);
+        var power = powerSource switch
+        {
+            PowerSourceKind.FullPowerAdapter => active.PluggedIn?.Thermal,
+            PowerSourceKind.LowPowerAdapter => active.LowPowerAdapter?.Thermal,
+            PowerSourceKind.Battery => active.OnBattery?.Thermal,
+            _ => null,
+        };
+        DeviceProfileSettings? device = null;
+        if (active.Devices.TryGetValue(ProfileDeviceKey, out var exact))
+        {
+            device = exact;
+        }
+        else
+        {
+            foreach (var pair in active.Devices)
+            {
+                if (StringComparer.OrdinalIgnoreCase.Equals(pair.Key, ProfileDeviceKey))
+                {
+                    device = pair.Value;
+                    break;
+                }
+            }
+        }
+        return RazerPwmThermalDefaults.IsExplicitlyConfigured(power) ||
+            RazerPwmThermalDefaults.IsExplicitlyConfigured(device?.Thermal) ||
+            RazerPwmThermalDefaults.IsExplicitlyConfigured(active.Global?.Thermal);
+    }
+
+    private static ProfileDefinition ActiveProfileDefinition(ProfileDocument document)
+    {
+        if (document.Profiles.TryGetValue(document.ActiveProfileName, out var active) &&
+            active is not null)
+        {
+            return active;
+        }
+        return new ProfileDefinition
+        {
+            Global = document.Global,
+            Devices = document.Devices,
+            PluggedIn = document.PluggedIn,
+            LowPowerAdapter = document.LowPowerAdapter,
+            OnBattery = document.OnBattery,
+        };
     }
 
     private static string ToHex(Color color) =>

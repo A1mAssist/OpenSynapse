@@ -42,6 +42,34 @@ public sealed partial class RazerHidDeviceService
             await ExecuteOnceWithoutResultAsync(connection,
                 RazerHidStandardProtocol.SetDeviceMode(connection.Definition,
                     RazerHidStandardProtocol.DriverDeviceMode), cancellationToken).ConfigureAwait(false);
+        if (RazerGlitterLightingProtocol.IsGlitterDevice(connection.Definition.ProductId))
+        {
+            RequireGlitterFramePaths(connection);
+            var glitterReports = new byte[dimensions.Rows][];
+            var glitterRow = new RazerHidColor[dimensions.Columns];
+            for (var row = 0; row < dimensions.Rows; row++)
+            {
+                var rowOffset = row * dimensions.Columns;
+                for (var column = 0; column < dimensions.Columns; column++)
+                {
+                    glitterRow[column] = frame[rowOffset + column];
+                }
+                glitterReports[row] = RazerGlitterLightingProtocol.CreateRow(
+                    connection.Definition,
+                    checked((byte)row),
+                    0,
+                    glitterRow);
+            }
+            if (prepareEffect && RazerHidLightingProtocol.TryCreateCustomEffectRequest(connection) is not null)
+            {
+                await SetCustomFrameEffectAsync(connection, cancellationToken).ConfigureAwait(false);
+            }
+            foreach (var report in glitterReports)
+            {
+                await SendGlitterFrameAsync(connection, report, cancellationToken).ConfigureAwait(false);
+            }
+            return;
+        }
         // Streaming owners prepare extended effects once; legacy matrices latch after every frame.
         var latchAfterRows = RazerHidLightingProtocol.RequiresCustomFrameLatch(connection.Definition);
         var selector = prepareEffect || latchAfterRows
@@ -150,6 +178,67 @@ public sealed partial class RazerHidDeviceService
         {
             sessionState.Gate.Release();
         }
+    }
+
+    private async Task SendGlitterFrameAsync(
+        RazerHidDeviceConnection connection,
+        ReadOnlyMemory<byte> frame,
+        CancellationToken cancellationToken)
+    {
+        RequireGlitterFramePaths(connection);
+        var paths = connection.FrameDevicePaths;
+
+        var attempted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        Exception? lastError = null;
+        var preferred = connection.FrameDevicePath;
+
+        async Task<bool> TryPathAsync(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !attempted.Add(path))
+            {
+                return false;
+            }
+            try
+            {
+                await _frameSender(path, frame, cancellationToken).ConfigureAwait(false);
+                connection.FrameDevicePath = path;
+                return true;
+            }
+            catch (Exception exception) when (
+                exception is Win32Exception or IOException or COMException or TimeoutException ||
+                exception is OperationCanceledException && !cancellationToken.IsCancellationRequested)
+            {
+                lastError = exception;
+                return false;
+            }
+        }
+
+        if (preferred is not null && await TryPathAsync(preferred).ConfigureAwait(false))
+        {
+            return;
+        }
+        foreach (var path in paths)
+        {
+            if (await TryPathAsync(path).ConfigureAwait(false))
+            {
+                return;
+            }
+        }
+        throw new InvalidOperationException(
+            $"Could not send the Glitter lighting frame to 1532:{connection.Definition.ProductId:X4}; " +
+            $"tried {attempted.Count} USB interface 1 HID collection(s).",
+            lastError);
+    }
+
+    private static void RequireGlitterFramePaths(RazerHidDeviceConnection connection)
+    {
+        if (!RazerGlitterLightingProtocol.IsGlitterDevice(connection.Definition.ProductId) ||
+            connection.FrameDevicePaths.Count > 0)
+        {
+            return;
+        }
+        throw new NotSupportedException(
+            $"RazerHid device 1532:{connection.Definition.ProductId:X4} requires an available USB interface 1 HID collection for Glitter frames, but none was discovered.");
     }
 
     private static async Task DropFrameSessionAsync(FrameSession state)

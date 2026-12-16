@@ -67,8 +67,8 @@ internal sealed class DisplayGpuReadback : IDisposable
             _context = immediate.QueryInterface<ID3D11DeviceContext3>();
             using var multithread = _context.QueryInterface<ID3D11Multithread>();
             multithread.SetMultithreadProtected(true);
-            using var dxgi = device.QueryInterface<IDXGIDevice>();
-            _ = dxgi.SetGPUThreadPriority(-2);
+            // Keep the normal GPU priority: this context shares the WGC capture device.
+            // Demoting it can leave the producer waiting on our copy to reuse a frame buffer.
             _shader = device.CreateComputeShader(Shader.Value);
             _sampler = device.CreateSamplerState(SamplerDescription.LinearClamp);
         }

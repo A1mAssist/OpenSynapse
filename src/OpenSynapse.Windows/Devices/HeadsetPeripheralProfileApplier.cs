@@ -303,6 +303,35 @@ public sealed class HeadsetPeripheralProfileApplier : IDeviceProfileApplier
                 token => service.SetGameChatAsync(gameChat, token), cancellationToken);
         }
 
+        if (settings.BlackSharkMicEq is { } micEq)
+        {
+            var micMatches = state.MicEqPreset is byte preset && state.MicEqBands is { } currentBands
+                ? preset == micEq.Preset &&
+                  (preset != BlackSharkMicEqualizerSettings.CustomPreset ||
+                   currentBands.SequenceEqual(micEq.Levels))
+                : (bool?)null;
+            await ApplyBlackSharkSettingAsync(
+                results, "headset.mic-eq", micMatches,
+                token => service.SetMicEqualizerAsync(micEq, token), cancellationToken);
+        }
+
+        if (settings.HyperSpeedMode is int hyperSpeedMode)
+        {
+            if (!BlackSharkV3ProProtocol.SupportsHyperSpeedMode(service.Connection.ProductId))
+            {
+                results.Add(Failed("headset.hyper-speed",
+                    "HyperSpeed mode is only available on the BlackShark V3 Pro wireless receiver."));
+            }
+            else
+            {
+                var mode = (BlackSharkHyperSpeedMode)hyperSpeedMode;
+                await ApplyBlackSharkSettingAsync(
+                    results, "headset.hyper-speed",
+                    state.HyperSpeedMode is { } current ? current == mode : null,
+                    token => service.SetHyperSpeedModeAsync(mode, token), cancellationToken);
+            }
+        }
+
         return Summary(context.Device.Id, results);
     }
 

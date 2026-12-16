@@ -64,14 +64,18 @@ public sealed partial class BlackSharkHeadsetViewModel : INotifyPropertyChanged
     public string StatusText => _linkConnected is false
         ? AppStrings.Text("BlackSharkStatusReceiverOnly")
         : AppStrings.Text("BlackSharkStatusConnected");
-    public int ProtocolTotalCount => HasSpeakerEq ? 7 : 6;
+    public int ProtocolTotalCount =>
+        6 + (HasSpeakerEq ? 1 : 0) + (SupportsMicEq ? 1 : 0) + (SupportsHyperSpeed ? 1 : 0);
     public int ProtocolAvailableCount =>
         (_hasBattery ? 1 : 0) +
         (_hasCharging ? 1 : 0) +
         (_hasSidetone ? 1 : 0) +
         (_hasThx ? 1 : 0) +
         (_hasAnc ? 1 : 0) +
-        (_hasGameChat ? 1 : 0) + (_eqSlots.Length > 0 ? 1 : 0);
+        (_hasGameChat ? 1 : 0) +
+        (_eqSlots.Length > 0 ? 1 : 0) +
+        (_hasMicEq ? 1 : 0) +
+        (_hasHyperSpeed ? 1 : 0);
     public string CapabilityText =>
         AppStrings.FormatText("ProtocolAvailableCount", ProtocolAvailableCount, ProtocolTotalCount);
     public string? Serial { get => _serial; private set => SetField(ref _serial, value); }
@@ -462,6 +466,8 @@ public sealed partial class BlackSharkHeadsetViewModel : INotifyPropertyChanged
         }
         if (state.AncLevel is int ancLevel) AncLevel = ancLevel;
         if (state.GameChatBalance is int balance) GameChatBalance = balance;
+        ApplyMicEqState(state);
+        ApplyHyperSpeedState(state);
         OnPropertyChanged(nameof(SidetoneText));
         OnPropertyChanged(nameof(GameChatBalanceText));
         NotifyEditAvailability();
@@ -475,6 +481,7 @@ public sealed partial class BlackSharkHeadsetViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(CanEditAnc));
         OnPropertyChanged(nameof(CanEditGameChat));
         OnPropertyChanged(nameof(CanEditThx));
+        NotifyMicEqEditAvailability();
     }
 
     private bool BeginOperation()

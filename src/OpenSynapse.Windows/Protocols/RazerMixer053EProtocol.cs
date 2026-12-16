@@ -15,6 +15,11 @@ public static class RazerMixer053EProtocol
     public const int StatusReportLength = 16;
     public const int OutputReportLength = 66;
     public const byte CompanionReportId = 0x03;
+    public const int RouteInputCount = 8;
+    public const int RouteOutputCount = 4;
+    public const int MicEqBandCount = 10;
+    public const int MicEqMinLevel = -12;
+    public const int MicEqMaxLevel = 12;
 
     public static readonly byte[] AllLightingRegions = [4, 5, 6, 7, 8, 9, 16, 10, 33, 32];
 
@@ -39,6 +44,37 @@ public static class RazerMixer053EProtocol
     private static readonly byte[] ConnectRequest = [4, 95, 252, 0, 28];
     private static readonly byte[] MicMuteOnCompanion = [3, 24, 0, 192, 148, 196, 192];
     private static readonly byte[] MicMuteOffCompanion = [3, 24, 0, 192, 148, 68, 64];
+    private static readonly byte[] MicEqOn = [19, 95, 252, 0, 52, 64, 0, 0, 145];
+    private static readonly byte[] MicEqOff = [19, 95, 252, 0, 52, 64, 0, 0, 144];
+    // AudioMixer's sn() chooses K when encoded == 0 and P otherwise. Each band's
+    // K/P pair also carries band-specific fixed bytes at indexes 7 and 8, not just
+    // a trailer byte; copying the exact bundle frames avoids corrupting bands 3..9.
+    private static readonly byte[][] MicEqBandZeroFrames =
+    [
+        [19, 95, 252, 0, 112, 0, 0, 0, 60],
+        [19, 95, 252, 0, 116, 0, 0, 0, 120],
+        [19, 95, 252, 0, 120, 0, 0, 0, 240],
+        [19, 95, 252, 0, 124, 0, 0, 1, 244],
+        [19, 95, 252, 0, 128, 0, 0, 3, 232],
+        [19, 95, 252, 0, 132, 0, 0, 7, 208],
+        [19, 95, 252, 0, 136, 0, 0, 15, 160],
+        [19, 95, 252, 0, 140, 0, 0, 31, 64],
+        [19, 95, 252, 0, 144, 0, 0, 62, 128],
+        [19, 95, 252, 0, 148, 0, 0, 125, 0],
+    ];
+    private static readonly byte[][] MicEqBandNonZeroFrames =
+    [
+        [19, 95, 252, 0, 112, 0, 0, 0, 61],
+        [19, 95, 252, 0, 116, 0, 0, 0, 121],
+        [19, 95, 252, 0, 120, 0, 0, 0, 241],
+        [19, 95, 252, 0, 124, 0, 0, 1, 245],
+        [19, 95, 252, 0, 128, 0, 0, 3, 233],
+        [19, 95, 252, 0, 132, 0, 0, 7, 209],
+        [19, 95, 252, 0, 136, 0, 0, 15, 161],
+        [19, 95, 252, 0, 140, 0, 0, 31, 65],
+        [19, 95, 252, 0, 144, 0, 0, 62, 129],
+        [19, 95, 252, 0, 148, 0, 0, 125, 1],
+    ];
 
     /// <summary>Bundle-aligned connect handshake: 66-byte output report, report id 4.</summary>
     public static byte[] CreateConnectHandshake() => CreateOutput(ConnectRequest);
@@ -108,6 +144,41 @@ public static class RazerMixer053EProtocol
     /// </summary>
     public static byte[] CreateMicMuteCompanion(bool muted) =>
         CreateOutput(muted ? MicMuteOnCompanion : MicMuteOffCompanion);
+
+    /// <summary>
+    /// Bundle-aligned native microphone EQ enable frame. The AudioMixer bundle sends
+    /// this as a 66-byte HID output report (not a feature report).
+    /// </summary>
+    public static byte[] CreateSetMicEqEnabled(bool enabled) =>
+        CreateOutput(enabled ? MicEqOn : MicEqOff);
+
+    /// <summary>
+    /// Bundle-aligned ten-band microphone EQ gain frame. Levels are -12..12 dB.
+    /// The bundle encodes negative values as 63 + level + 1 in byte 6 and keeps
+    /// each band's fixed zero/non-zero trailer byte (K for zero, P otherwise).
+    /// </summary>
+    public static byte[] CreateSetMicEqBand(int bandIndex, int level)
+    {
+        if (bandIndex is < 0 or >= MicEqBandCount)
+        {
+            throw new ArgumentOutOfRangeException(nameof(bandIndex), "053E microphone EQ band must be 0..9.");
+        }
+
+        if (level is < MicEqMinLevel or > MicEqMaxLevel)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(level),
+                "053E microphone EQ level must be between -12 and 12 dB.");
+        }
+
+        var encoded = level < 0 ? (byte)(63 + level + 1) : (byte)level;
+        var template = encoded == 0
+            ? MicEqBandZeroFrames[bandIndex]
+            : MicEqBandNonZeroFrames[bandIndex];
+        var report = CreateOutput(template);
+        report[6] = encoded;
+        return report;
+    }
 
     public static bool MatchesFirmwareResponse(ReadOnlySpan<byte> response) =>
         MatchesResponse(response, 0x00, 0x81);

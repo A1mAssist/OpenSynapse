@@ -39,12 +39,15 @@ internal static partial class ProfileSettingsRegistration
         ProfileSettingCatalog.Register(new("headset.game-mode", DeviceCategory.Headset, true));
         ProfileSettingCatalog.Register(new("headset.gesture-control", DeviceCategory.Headset, true));
         ProfileSettingCatalog.Register(new("headset.haptics", DeviceCategory.Headset, true));
+        ProfileSettingCatalog.Register(new("headset.hyper-speed", DeviceCategory.Headset, true));
         ProfileSettingCatalog.Register(new("headset.lighting.brightness", DeviceCategory.Headset, true));
         ProfileSettingCatalog.Register(new("headset.lighting.effect", DeviceCategory.Headset, true));
         ProfileSettingCatalog.Register(new("headset.mic-compressor", DeviceCategory.Headset, true));
         ProfileSettingCatalog.Register(new("headset.mic-custom-eq", DeviceCategory.Headset, true));
+        ProfileSettingCatalog.Register(new("headset.mic-eq", DeviceCategory.Headset, true));
         ProfileSettingCatalog.Register(new("headset.mic-eq-preset", DeviceCategory.Headset, true));
         ProfileSettingCatalog.Register(new("headset.mic-monitoring", DeviceCategory.Headset, true));
+        ProfileSettingCatalog.Register(new("headset.mic-monitoring-volume", DeviceCategory.Headset, true));
         ProfileSettingCatalog.Register(new("headset.mic-processing", DeviceCategory.Headset, true));
         ProfileSettingCatalog.Register(new("headset.mic.de-esser", DeviceCategory.Headset, true));
         ProfileSettingCatalog.Register(new("headset.mic.eq-bands", DeviceCategory.Headset, true));
@@ -56,6 +59,8 @@ internal static partial class ProfileSettingsRegistration
         ProfileSettingCatalog.Register(new("headset.parametric-eq", DeviceCategory.Headset, true));
         ProfileSettingCatalog.Register(new("headset.sidetone", DeviceCategory.Headset, true));
         ProfileSettingCatalog.Register(new("headset.source", DeviceCategory.Headset, true));
+        ProfileSettingCatalog.Register(new("headset.audio-output-source", DeviceCategory.Headset, true));
+        ProfileSettingCatalog.Register(new("headset.tap-speed", DeviceCategory.Headset, true));
         ProfileSettingCatalog.Register(new("headset.thx", DeviceCategory.Headset, true));
         ProfileSettingCatalog.Register(new("headset.thx.bands", DeviceCategory.Headset, true));
         ProfileSettingCatalog.Register(new("headset.thx.bass-boost", DeviceCategory.Headset, true));
@@ -76,6 +81,7 @@ internal static partial class ProfileSettingsRegistration
         ProfileSettingCatalog.Register(new("coolingpad.lighting", DeviceCategory.CoolingPad, false));
         ProfileSettingCatalog.Register(new("gamepad.dpad", DeviceCategory.Gamepad, false));
         ProfileSettingCatalog.Register(new("gamepad.buttons", DeviceCategory.Gamepad, false));
+        ProfileSettingCatalog.Register(new("gamepad.calibration", DeviceCategory.Gamepad, false));
         ProfileSettingCatalog.Register(new("gamepad.lighting", DeviceCategory.Gamepad, false));
         ProfileSettingCatalog.Register(new("gamepad.polling-rate", DeviceCategory.Gamepad, false));
         ProfileSettingCatalog.Register(new("gamepad.stick-deadzone", DeviceCategory.Gamepad, false));
@@ -88,10 +94,19 @@ internal static partial class ProfileSettingsRegistration
         ProfileSettingCatalog.Register(new("chroma.argb-frame", DeviceCategory.Lighting, false));
         ProfileSettingCatalog.Register(new("chroma.brightness", DeviceCategory.Lighting, false));
         ProfileSettingCatalog.Register(new("chroma.effect", DeviceCategory.Lighting, false));
+        ProfileSettingCatalog.Register(new("chroma.wireless-argb", DeviceCategory.Lighting, false));
+        ProfileSettingCatalog.Register(new("haptics.accessory", DeviceCategory.Accessory, true));
         ProfileSettingCatalog.Register(new("mixer.brightness", DeviceCategory.Accessory, false));
         ProfileSettingCatalog.Register(new("mixer.channel-mutes", DeviceCategory.Accessory, false));
+        ProfileSettingCatalog.Register(new("mixer.mic-eq", DeviceCategory.Accessory, false));
         ProfileSettingCatalog.Register(new("mixer.mic-mute", DeviceCategory.Accessory, false));
-        ProfileSettingCatalog.Register(new("kiyo.white-balance", DeviceCategory.Accessory, false));
+        ProfileSettingCatalog.Register(new("mixer.routing", DeviceCategory.Accessory, false));
+        ProfileSettingCatalog.Register(new("kiyo.camera", DeviceCategory.Accessory, false));
+        ProfileSettingCatalog.Register(new("raptor.panel", DeviceCategory.Monitor, false));
+        ProfileSettingCatalog.Register(new("thermal.pwm", DeviceCategory.Accessory, true));
+        ProfileSettingCatalog.Register(new("monitorstand.button", DeviceCategory.Accessory, false));
+        ProfileSettingCatalog.Register(new("razeriot.lighting", DeviceCategory.Accessory, false));
+        ProfileSettingCatalog.Register(new("razerasrock.lighting", DeviceCategory.Accessory, false));
     }
 
     static partial void RegisterMappingSettings()

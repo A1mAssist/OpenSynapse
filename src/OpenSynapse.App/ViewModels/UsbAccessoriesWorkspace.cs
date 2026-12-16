@@ -3,9 +3,12 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using OpenSynapse.Core.Diagnostics;
+using OpenSynapse.Core.Devices;
+using OpenSynapse.Core.Macros;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Core.Sensors;
 using OpenSynapse.Windows.Devices;
+using OpenSynapse.Windows.Input;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.App.ViewModels;
@@ -20,6 +23,19 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
     private readonly Func<CancellationToken, Task<bool>>? _saveProfile;
     private readonly Action? _refreshDeviceUi;
     private readonly IPerformanceMonitor? _performanceMonitor;
+    private readonly Func<PowerSourceKind>? _currentPowerSource;
+    private readonly Action<Action>? _postToUi;
+    private readonly ConcurrentDictionary<string, MonitorStandButtonViewModel> _monitorStands =
+        new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, PwmThermalSession> _pwmSessions =
+        new(StringComparer.OrdinalIgnoreCase);
+    private readonly SemaphoreSlim _monitorStandGate = new(1, 1);
+    private readonly SemaphoreSlim _pwmGate = new(1, 1);
+
+    private sealed record PwmThermalSession(
+        RazerChromaDeviceConnection Connection,
+        RazerPwmThermalRuntime Runtime,
+        string DeviceKey);
 
     internal UsbAccessoriesWorkspace(
         LocalDiagnosticLog log,
@@ -28,7 +44,8 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
         Func<ProfileDocument>? getActiveProfile = null,
         Func<CancellationToken, Task<bool>>? saveProfileAsync = null,
         Action? refreshDeviceUi = null,
-        IPerformanceMonitor? performanceMonitor = null)
+        IPerformanceMonitor? performanceMonitor = null,
+        Func<PowerSourceKind>? currentPowerSource = null)
     {
         _diagnosticLog = log;
         _razerHid = razerHid;
@@ -37,9 +54,25 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
         _saveProfile = saveProfileAsync;
         _refreshDeviceUi = refreshDeviceUi;
         _performanceMonitor = performanceMonitor;
+        _currentPowerSource = currentPowerSource;
+        var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+        _postToUi = dispatcher is null
+            ? null
+            : action =>
+            {
+                if (dispatcher.HasThreadAccess) action();
+                else _ = dispatcher.TryEnqueue(() => action());
+            };
+        _macros.SetAccessoryButtonInputHandler(HandleMonitorStandInput);
+        RazerIot = new RazerIotWorkspace(
+            message => _diagnosticLog.TryWrite("razer-iot", message),
+            _getProfile,
+            _saveProfile,
+            _refreshDeviceUi);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
+    public RazerIotWorkspace RazerIot { get; }
     private RazerHeadsetAudioDeviceRowViewModel? _selectedHeadsetAudioDevice;
     private RazerHeadsetAudioViewModel? _selectedHeadsetAudio;
     private int _headsetSelectionVersion;
@@ -167,7 +200,8 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
         {
             _headsetSessions[connection.DevicePath] = new HeadsetAudioSession(new RazerHeadsetAudioViewModel(
                 connection, message => _diagnosticLog.TryWrite("headset-audio", message),
-                _razerHid.CreateKrakenLighting(connection), _getProfile, _saveProfile)
+                _razerHid.CreateKrakenLighting(connection), _getProfile, _saveProfile,
+                performanceMonitor: _performanceMonitor)
                 { ProfileNameOverride = () => HeadsetRuleProfileName?.Invoke(connection) });
             row = new RazerHeadsetAudioDeviceRowViewModel(connection);
             HeadsetAudioDevices.Add(row);
@@ -516,7 +550,8 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
                 connection,
                 message => _diagnosticLog.TryWrite("keyboard", message),
                 _getProfile,
-                _saveProfile));
+                _saveProfile,
+                _performanceMonitor));
         }
 
         foreach (var row in KeyboardDevices)
@@ -579,6 +614,9 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
             return;
         }
 
+        await SyncMonitorStandsAsync(connections, cancellationToken).ConfigureAwait(true);
+        await SyncPwmRuntimesAsync(connections, cancellationToken).ConfigureAwait(true);
+
         if (connections.Count == 0)
         {
             if (ChromaDevices.Count == 0 && SelectedChroma is null) return;
@@ -626,19 +664,449 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
 
         var previous = SelectedChroma;
         _selectedChromaDevice = row;
+        MonitorStandButtonViewModel? monitorStand = null;
+        if (row.Connection.ProductId is 0x0F59 or 0x0F5A)
+        {
+            monitorStand = await GetOrCreateMonitorStandAsync(row.Connection, cancellationToken)
+                .ConfigureAwait(true);
+        }
+        RazerPwmThermalRuntime? pwmRuntime = null;
+        if (row.Connection.ProductId == RazerThermalAccessoryProtocol.PwmProductId)
+        {
+            var session = await GetOrCreatePwmSessionAsync(row.Connection, cancellationToken)
+                .ConfigureAwait(true);
+            pwmRuntime = session?.Runtime;
+        }
         SelectedChroma = new RazerChromaViewModel(
             row.Connection,
             message => _diagnosticLog.TryWrite("chroma", message),
             _razerHid.SpecialLightingService,
             _getProfile,
             _saveProfile,
-            _performanceMonitor);
+            _performanceMonitor,
+            monitorStand,
+            pwmRuntime,
+            _currentPowerSource);
         if (previous is not null)
         {
             await previous.DisposeAsync().ConfigureAwait(true);
         }
         await SelectedChroma.LoadAsync(cancellationToken);
     }
+
+    internal bool HasMonitorStandControllers => !_monitorStands.IsEmpty;
+    internal bool HasPwmControllers => !_pwmSessions.IsEmpty;
+
+    internal Task RefreshRazerIotAsync(CancellationToken cancellationToken) =>
+        RazerIot.ScanAsync(cancellationToken);
+
+    [NotProfileScoped]
+    internal async Task ApplyMonitorStandProfilesAsync(
+        PowerSourceKind powerSource,
+        CancellationToken cancellationToken)
+    {
+        foreach (var controller in _monitorStands.Values.ToArray())
+        {
+            try
+            {
+                await controller.ApplyPersistedProfileAsync(powerSource, cancellationToken)
+                    .ConfigureAwait(true);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception) when (IsExpectedRuntimeException(exception))
+            {
+                _diagnosticLog.TryWrite(
+                    "chroma", $"monitor stand profile apply failed: {exception.Message}");
+            }
+        }
+    }
+
+    [NotProfileScoped]
+    internal async Task ApplyPwmProfilesAsync(
+        PowerSourceKind powerSource,
+        CancellationToken cancellationToken)
+    {
+        foreach (var session in _pwmSessions.Values.ToArray())
+        {
+            try
+            {
+                await ApplyPwmProfileCoreAsync(
+                    session,
+                    powerSource,
+                    cancellationToken,
+                    applyDefaultIfInactive: true).ConfigureAwait(true);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception) when (IsExpectedRuntimeException(exception))
+            {
+                _diagnosticLog.TryWrite(
+                    "thermal", $"PWM fan profile apply failed: {exception.Message}");
+            }
+        }
+    }
+
+    private async Task SyncMonitorStandsAsync(
+        IReadOnlyList<RazerChromaDeviceConnection> connections,
+        CancellationToken cancellationToken)
+    {
+        var standConnections = connections
+            .Where(connection => connection.ProductId is 0x0F59 or 0x0F5A)
+            .ToArray();
+        var present = standConnections
+            .Select(connection => connection.DevicePath)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        await _monitorStandGate.WaitAsync(cancellationToken).ConfigureAwait(true);
+        try
+        {
+            foreach (var stale in _monitorStands.Keys.Where(path => !present.Contains(path)).ToArray())
+            {
+                if (_monitorStands.TryRemove(stale, out var controller))
+                {
+                    await controller.DisposeAsync().ConfigureAwait(true);
+                }
+            }
+
+            foreach (var connection in standConnections)
+            {
+                await GetOrCreateMonitorStandCoreAsync(connection, cancellationToken)
+                    .ConfigureAwait(true);
+            }
+        }
+        finally
+        {
+            _monitorStandGate.Release();
+        }
+    }
+
+    private async Task<MonitorStandButtonViewModel?> GetOrCreateMonitorStandAsync(
+        RazerChromaDeviceConnection connection,
+        CancellationToken cancellationToken)
+    {
+        await _monitorStandGate.WaitAsync(cancellationToken).ConfigureAwait(true);
+        try
+        {
+            return await GetOrCreateMonitorStandCoreAsync(connection, cancellationToken)
+                .ConfigureAwait(true);
+        }
+        finally
+        {
+            _monitorStandGate.Release();
+        }
+    }
+
+    private async Task<MonitorStandButtonViewModel?> GetOrCreateMonitorStandCoreAsync(
+        RazerChromaDeviceConnection connection,
+        CancellationToken cancellationToken)
+    {
+        if (_monitorStands.TryGetValue(connection.DevicePath, out var existing))
+        {
+            return existing;
+        }
+        var controller = new MonitorStandButtonViewModel(
+            connection,
+            message => _diagnosticLog.TryWrite("chroma", message),
+            _getProfile,
+            _saveProfile,
+            getMacros: _macros.GetMonitorStandMacroOptions,
+            playMacro: _macros.PlayMonitorStandMacroAsync,
+            postToUi: _postToUi);
+        _monitorStands[connection.DevicePath] = controller;
+        try
+        {
+            await controller.ApplyPersistedProfileAsync(
+                _currentPowerSource?.Invoke() ?? PowerSourceKind.Unknown,
+                cancellationToken).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception) when (IsExpectedRuntimeException(exception))
+        {
+            _diagnosticLog.TryWrite(
+                "chroma", $"monitor stand init failed: {exception.Message}");
+        }
+        return controller;
+    }
+
+    private async Task SyncPwmRuntimesAsync(
+        IReadOnlyList<RazerChromaDeviceConnection> connections,
+        CancellationToken cancellationToken)
+    {
+        var pwmConnections = connections
+            .Where(connection => connection.ProductId == RazerThermalAccessoryProtocol.PwmProductId)
+            .ToArray();
+        var present = pwmConnections
+            .Select(connection => connection.DevicePath)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        await _pwmGate.WaitAsync(cancellationToken).ConfigureAwait(true);
+        try
+        {
+            foreach (var stale in _pwmSessions.Keys.Where(path => !present.Contains(path)).ToArray())
+            {
+                if (_pwmSessions.TryRemove(stale, out var session))
+                {
+                    await session.Runtime.DisposeAsync().ConfigureAwait(true);
+                }
+            }
+            foreach (var connection in pwmConnections)
+            {
+                try
+                {
+                    await GetOrCreatePwmSessionCoreAsync(connection, cancellationToken)
+                        .ConfigureAwait(true);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception exception) when (IsExpectedRuntimeException(exception))
+                {
+                    _diagnosticLog.TryWrite(
+                        "thermal", $"PWM fan controller discovery failed: {exception.Message}");
+                }
+            }
+        }
+        finally
+        {
+            _pwmGate.Release();
+        }
+    }
+
+    private async Task<PwmThermalSession?> GetOrCreatePwmSessionAsync(
+        RazerChromaDeviceConnection connection,
+        CancellationToken cancellationToken)
+    {
+        await _pwmGate.WaitAsync(cancellationToken).ConfigureAwait(true);
+        try
+        {
+            return await GetOrCreatePwmSessionCoreAsync(connection, cancellationToken)
+                .ConfigureAwait(true);
+        }
+        finally
+        {
+            _pwmGate.Release();
+        }
+    }
+
+    private async Task<PwmThermalSession?> GetOrCreatePwmSessionCoreAsync(
+        RazerChromaDeviceConnection connection,
+        CancellationToken cancellationToken)
+    {
+        if (_pwmSessions.TryGetValue(connection.DevicePath, out var existing))
+        {
+            return existing;
+        }
+
+        RazerThermalAccessoryService? service;
+        try
+        {
+            service = await RazerThermalAccessoryService.ConnectAsync(
+                connection.ProductId,
+                connection.InstanceId,
+                message => _diagnosticLog.TryWrite("thermal", message),
+                cancellationToken).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception) when (IsExpectedRuntimeException(exception))
+        {
+            _diagnosticLog.TryWrite(
+                "thermal", $"PWM fan controller connect failed: {exception.Message}");
+            return null;
+        }
+        if (service is null)
+        {
+            _diagnosticLog.TryWrite("thermal", "PWM fan controller control channel was not found.");
+            return null;
+        }
+
+        var runtime = new RazerPwmThermalRuntime(
+            service,
+            CreateCpuTemperatureSampler(),
+            diagnostic: message => _diagnosticLog.TryWrite("thermal", message));
+        var deviceKey = await ResolvePwmDeviceKeyAsync(connection, cancellationToken)
+            .ConfigureAwait(true);
+        var session = new PwmThermalSession(connection, runtime, deviceKey);
+        _pwmSessions[connection.DevicePath] = session;
+        try
+        {
+            await ApplyPwmProfileCoreAsync(
+                session,
+                _currentPowerSource?.Invoke() ?? PowerSourceKind.Unknown,
+                cancellationToken,
+                applyDefaultIfInactive: false).ConfigureAwait(true);
+            return session;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            if (_pwmSessions.TryRemove(connection.DevicePath, out var removed))
+            {
+                await removed.Runtime.DisposeAsync().ConfigureAwait(true);
+            }
+            throw;
+        }
+        catch (Exception exception) when (IsExpectedRuntimeException(exception))
+        {
+            _diagnosticLog.TryWrite(
+                "thermal", $"PWM fan profile init failed: {exception.Message}");
+            return session;
+        }
+    }
+
+    private Func<CancellationToken, ValueTask<double?>>? CreateCpuTemperatureSampler()
+    {
+        if (_performanceMonitor is null) return null;
+        var monitor = _performanceMonitor;
+        return async token =>
+        {
+            var (cpu, _) = await monitor.SampleTemperaturesAsync(
+                includeCpu: true, includeGpu: false, token).ConfigureAwait(false);
+            return cpu;
+        };
+    }
+
+    private async Task<string> ResolvePwmDeviceKeyAsync(
+        RazerChromaDeviceConnection connection,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var service = new RazerChromaStandardService(
+                new RazerFeatureTransport(),
+                connection.DevicePath,
+                TimeSpan.FromMilliseconds(20),
+                message => _diagnosticLog.TryWrite("thermal", message),
+                connection.Channel,
+                connection.ProductId);
+            var state = await service.ReadStateAsync(cancellationToken).ConfigureAwait(true);
+            if (!string.IsNullOrWhiteSpace(state.SerialNumber))
+            {
+                return state.SerialNumber.Trim();
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception) when (IsExpectedRuntimeException(exception))
+        {
+            _diagnosticLog.TryWrite(
+                "thermal", $"PWM fan controller identity read failed: {exception.Message}");
+        }
+        return $"1532:{connection.ProductId:X4}";
+    }
+
+    [NotProfileScoped]
+    private async Task ApplyPwmProfileCoreAsync(
+        PwmThermalSession session,
+        PowerSourceKind powerSource,
+        CancellationToken cancellationToken,
+        bool applyDefaultIfInactive)
+    {
+        if (_getProfile?.Invoke() is not { } document) return;
+        var active = ActiveProfileDefinition(document);
+        var powerLayer = powerSource switch
+        {
+            PowerSourceKind.FullPowerAdapter => active.PluggedIn,
+            PowerSourceKind.LowPowerAdapter => active.LowPowerAdapter,
+            PowerSourceKind.Battery => active.OnBattery,
+            _ => null,
+        };
+        var deviceSettings = FindProfileDevice(active, session.DeviceKey);
+        var explicitConfigured =
+            RazerPwmThermalDefaults.IsExplicitlyConfigured(powerLayer?.Thermal) ||
+            RazerPwmThermalDefaults.IsExplicitlyConfigured(deviceSettings?.Thermal) ||
+            RazerPwmThermalDefaults.IsExplicitlyConfigured(active.Global?.Thermal);
+        if (!explicitConfigured &&
+            !(applyDefaultIfInactive && session.Runtime.HasAppliedSettings))
+        {
+            return;
+        }
+
+        var target = explicitConfigured
+            ? ProfileResolver.ResolveWithDeviceKey(
+                document,
+                new DeviceDescriptor(
+                    session.Connection.DevicePath,
+                    session.Connection.Name,
+                    0x1532,
+                    session.Connection.ProductId,
+                    DeviceAccessState.Available,
+                    DeviceCapabilityState.PendingValidation,
+                    65,
+                    0,
+                    0,
+                    "thermal",
+                    DeviceCategory.Accessory,
+                    session.Connection.InstanceId),
+                powerSource,
+                session.DeviceKey).Thermal
+            : RazerPwmThermalDefaults.Create();
+        await session.Runtime.ApplySettingsAsync(target, cancellationToken).ConfigureAwait(true);
+    }
+
+    private static ProfileDefinition ActiveProfileDefinition(ProfileDocument document)
+    {
+        if (document.Profiles.TryGetValue(document.ActiveProfileName, out var active) &&
+            active is not null)
+        {
+            return active;
+        }
+        return new ProfileDefinition
+        {
+            Global = document.Global,
+            Devices = document.Devices,
+            PluggedIn = document.PluggedIn,
+            LowPowerAdapter = document.LowPowerAdapter,
+            OnBattery = document.OnBattery,
+        };
+    }
+
+    private static DeviceProfileSettings? FindProfileDevice(
+        ProfileDefinition profile,
+        string deviceKey)
+    {
+        if (profile.Devices.TryGetValue(deviceKey, out var exact))
+        {
+            return exact;
+        }
+        foreach (var pair in profile.Devices)
+        {
+            if (StringComparer.OrdinalIgnoreCase.Equals(pair.Key, deviceKey))
+            {
+                return pair.Value;
+            }
+        }
+        return null;
+    }
+
+    private bool HandleMonitorStandInput(MacroInput input, bool isDown, bool isCancellation)
+    {
+        if (input.Kind != MacroInputKind.RazerKey ||
+            input.DeviceId is not (0x0F59 or 0x0F5A) ||
+            input.RazerKeyCode != RazerMonitorStandDefaults.ButtonKeyCode)
+        {
+            return false;
+        }
+        var candidates = _monitorStands.Values
+            .Where(controller => controller.ProductId == input.DeviceId)
+            .ToArray();
+        var controller = candidates.FirstOrDefault(item => item.MatchesInstance(input.InstanceId)) ??
+            candidates.FirstOrDefault();
+        // Consume the stand key even during discovery so it never leaks into a
+        // generic macro trigger or double-executes with the default action.
+        return controller?.HandleInput(input, isDown, isCancellation) ?? true;
+    }
+
     private async Task ClearSelectedChromaAsync()
     {
         var stale = SelectedChroma;
@@ -662,6 +1130,18 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
         {
             await chroma.DisposeAsync();
         }
+        _macros.SetAccessoryButtonInputHandler(null);
+        await RazerIot.DisposeAsync().ConfigureAwait(true);
+        foreach (var controller in _monitorStands.Values.ToArray())
+        {
+            await controller.DisposeAsync();
+        }
+        _monitorStands.Clear();
+        foreach (var session in _pwmSessions.Values.ToArray())
+        {
+            await session.Runtime.DisposeAsync();
+        }
+        _pwmSessions.Clear();
         var sessions = _headsetSessions.Values.ToArray();
         _headsetSessions.Clear();
         Volatile.Write(ref _headsetConnections, []);
@@ -677,7 +1157,9 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
                 : StringComparer.OrdinalIgnoreCase.Equals(left.DevicePath, right.DevicePath));
 
     private static bool IsExpectedRuntimeException(Exception exception) =>
-        RuntimeErrors.IsExpected(exception) || exception is System.Runtime.InteropServices.COMException;
+        RuntimeErrors.IsExpected(exception) ||
+        exception is InvalidDataException or TimeoutException or
+            System.Runtime.InteropServices.COMException;
 
     private void SetField<T>(ref T field, T value, [CallerMemberName] string? name = null)
     {

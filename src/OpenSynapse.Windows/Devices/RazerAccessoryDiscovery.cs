@@ -20,13 +20,16 @@ internal static class RazerAccessoryDiscovery
         ushort productId,
         int preferredReportLength,
         Action<string>? diagnostic = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? instanceId = null)
     {
         var interfaces = await WindowsHidDiscovery.FindVendorInterfacesAsync(
             0x1532,
             cancellationToken).ConfigureAwait(false);
         var candidates = interfaces
             .Where(item => item.ProductId == productId)
+            .Where(item => string.IsNullOrWhiteSpace(instanceId) ||
+                StringComparer.OrdinalIgnoreCase.Equals(item.PhysicalDeviceKey, instanceId))
             .Where(item => item.FeatureReportByteLength is 65 or 91)
             .OrderByDescending(item => item.Access == DeviceAccessState.Available)
             .ThenByDescending(item => item.FeatureReportByteLength == preferredReportLength)

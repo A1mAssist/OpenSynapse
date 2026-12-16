@@ -27,6 +27,13 @@ public sealed partial class DevicesPage : UserControl
         await (ViewModel.Accessories.SelectedKeyboard?.ApplyLightingAsync(Lifetime) ?? Task.CompletedTask);
     }
 
+    private async void KeyboardApplyOledClick(object sender, RoutedEventArgs e) =>
+        await (ViewModel.Accessories.SelectedKeyboard?.ApplyOledAsync(Lifetime) ?? Task.CompletedTask);
+
+    private async void KeyboardPublishOledSystemInfoClick(object sender, RoutedEventArgs e) =>
+        await (ViewModel.Accessories.SelectedKeyboard?.PublishOledSystemInformationAsync(Lifetime)
+            ?? Task.CompletedTask);
+
     private async void KeyboardReadOnboardMacrosClick(object sender, RoutedEventArgs e) =>
         await (ViewModel.Accessories.SelectedKeyboard?.LoadOnboardMacrosAsync(Lifetime) ?? Task.CompletedTask);
 

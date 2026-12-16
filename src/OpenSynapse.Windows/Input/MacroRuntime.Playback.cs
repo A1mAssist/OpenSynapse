@@ -69,6 +69,7 @@ internal sealed partial class MacroRuntime
     {
         ArgumentNullException.ThrowIfNull(macro);
         cancellationToken.ThrowIfCancellationRequested();
+        if (Volatile.Read(ref _deviceIoPaused) != 0) return;
         if (SoftwareShortcutCatalog.ActionOf(macro.Id) is null)
         {
             await PlayCoreAsync(
@@ -111,6 +112,10 @@ internal sealed partial class MacroRuntime
     {
         ArgumentNullException.ThrowIfNull(macro);
         cancellationToken.ThrowIfCancellationRequested();
+        if (Volatile.Read(ref _deviceIoPaused) != 0)
+        {
+            return;
+        }
         if (ProfileSwitchActionCatalog.TargetOf(macro.Id) is { } target)
         {
             Task request;
@@ -158,6 +163,10 @@ internal sealed partial class MacroRuntime
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            if (Volatile.Read(ref _deviceIoPaused) != 0)
+            {
+                return;
+            }
             if (_recording is not null || _recordingPending)
             {
                 throw new InvalidOperationException(
@@ -210,6 +219,12 @@ internal sealed partial class MacroRuntime
             // Even a cancelled replacement waits for the earlier owner's key-up.
             await previous.ConfigureAwait(false);
             playback.Cancellation.Token.ThrowIfCancellationRequested();
+            if (Volatile.Read(ref _deviceIoPaused) != 0)
+            {
+                playback.Cancellation.Cancel();
+                throw new OperationCanceledException(
+                    "Device input is paused.", playback.Cancellation.Token);
+            }
             try
             {
                 if (!hookStarted)
@@ -237,6 +252,12 @@ internal sealed partial class MacroRuntime
             do
             {
                 playback.Cancellation.Token.ThrowIfCancellationRequested();
+                if (Volatile.Read(ref _deviceIoPaused) != 0)
+                {
+                    playback.Cancellation.Cancel();
+                    throw new OperationCanceledException(
+                        "Device input is paused.", playback.Cancellation.Token);
+                }
                 heldInputs = await ExecutePlanAsync(plan, playback).ConfigureAwait(false);
                 if (heldInputs.Count > 0)
                 {

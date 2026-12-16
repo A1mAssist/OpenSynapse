@@ -53,6 +53,9 @@ public sealed partial class MainViewModel
                         hid.Connection.Definition.ProductId == chroma.Connection.ProductId))
                 .Select(device => new ConnectedDeviceRowViewModel(device)))
             .Concat(BleDevices.Select(device => new ConnectedDeviceRowViewModel(device)))
+            .Concat(Accessories.RazerIot.HasDevices || !Accessories.RazerIot.IsIotUnavailable
+                ? [new ConnectedDeviceRowViewModel(Accessories.RazerIot)]
+                : [])
             .Concat(AwBleHeadsetDevices.Select(device => new ConnectedDeviceRowViewModel(device)))
             .Concat(ApBleHeadsetDevices.Select(device => new ConnectedDeviceRowViewModel(device)))
             .Concat([new ConnectedDeviceRowViewModel(Hue)])

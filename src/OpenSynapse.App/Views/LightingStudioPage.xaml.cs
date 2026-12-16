@@ -109,7 +109,9 @@ public sealed partial class LightingStudioPage : UserControl
         StudioArgbOutputRouter? argbRouter = null,
         StudioHeadsetOutputRouter? headsetRouter = null,
         StudioChromaStandardOutputRouter? chromaRouter = null,
-        Func<IReadOnlyCollection<string>, Task>? restoreAfterExternal = null)
+        Func<IReadOnlyCollection<string>, Task>? restoreAfterExternal = null,
+        StudioIotOutputRouter? iotRouter = null,
+        StudioASRockOutputRouter? asrockRouter = null)
     {
         StopStudioTiming();
         _viewModel?.Dispose();
@@ -118,7 +120,7 @@ public sealed partial class LightingStudioPage : UserControl
         _inputSampler = inputSampler;
         _viewModel = new LightingStudioViewModel(
             lighting, devices, matrixDevices, hidRouter, inputSampler, argbRouter,
-            headsetRouter, chromaRouter, restoreAfterExternal);
+            headsetRouter, chromaRouter, restoreAfterExternal, iotRouter, asrockRouter);
         SetPreviewSuspended(Host?.IsMainWindowVisible == false);
         RefreshDevicesWithTiming("initialize");
         _ = RefreshDevicesFromHostAsync();

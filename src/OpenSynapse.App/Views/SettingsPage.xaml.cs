@@ -67,6 +67,7 @@ public sealed partial class SettingsPage : UserControl
         var settings = Host.BehaviorSettings;
         _behaviorUiReady = false;
         LiteModeToggle.IsOn = settings.LiteModeEnabled;
+        LightThemeToggle.IsOn = settings.LightThemeEnabled;
         AdvancedFeaturesToggle.IsOn = settings.AdvancedFeaturesEnabled;
         BladePerformanceCompatibilityToggle.IsOn = settings.BladePerformanceCompatibilityEnabled;
         ModeNotificationToggle.IsOn = settings.ModeChangeNotificationsEnabled;
@@ -541,6 +542,41 @@ public sealed partial class SettingsPage : UserControl
         }
     }
 
+    private void LightThemeToggled(object sender, RoutedEventArgs e)
+    {
+        if (!_behaviorUiReady || sender is not ToggleSwitch toggle)
+        {
+            return;
+        }
+
+        var settings = Host.BehaviorSettings;
+        var previous = settings.LightThemeEnabled;
+        if (toggle.IsOn == previous)
+        {
+            return;
+        }
+
+        try
+        {
+            settings.LightThemeEnabled = toggle.IsOn;
+            settings.Save();
+            AppThemeService.SetTheme(toggle.IsOn);
+            Host.RefreshTheme();
+        }
+        catch (Exception exception) when (
+            exception is IOException or UnauthorizedAccessException or
+            InvalidOperationException or System.Security.SecurityException)
+        {
+            settings.LightThemeEnabled = previous;
+            _behaviorUiReady = false;
+            toggle.IsOn = previous;
+            AppThemeService.SetTheme(previous);
+            Host.RefreshTheme();
+            _behaviorUiReady = true;
+            ViewModel.ReportApplicationError(AppStrings.FormatText("BehaviorSettingError",
+                exception.Message));
+        }
+    }
     private void ChromaRestoreToggled(object sender, RoutedEventArgs e)
     {
         if (!_behaviorUiReady || sender is not ToggleSwitch toggle)

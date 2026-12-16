@@ -60,9 +60,7 @@ public sealed class WindowsPerformanceMonitor : IPerformanceMonitor, IDisposable
         var memoryClock = _memoryClockMegahertz.Value;
         ReadStorageThrottled(out var storageUsed, out var storageTotal);
         var windowsGpus = _gpuActivity.Read();
-        var nvidiaActive = WindowsGpuActivityReader.IsNvidiaActive(windowsGpus);
-        var nvidia = nvidiaActive ? ReadNvidiaGpuThrottled() : null;
-        var selected = WindowsGpuActivityReader.SelectDisplayGpu(windowsGpus);
+        var (selected, nvidia) = ReadDisplayGpu(windowsGpus, ReadNvidiaGpuThrottled);
         var amd = selected?.VendorId == 0x1002 ? _amdGpu.Read() : default;
         var intel = selected?.VendorId == 0x8086 ? _intelGpu.Read() : default;
         var gpuName = nvidia?.Name ?? selected?.Name ?? "GPU";
@@ -94,12 +92,20 @@ public sealed class WindowsPerformanceMonitor : IPerformanceMonitor, IDisposable
             DateTimeOffset.UtcNow,
             windowsGpus.Count == 0
                 ? "Could not read Windows GPU performance counters; other metrics are still updating."
-                : nvidiaActive && nvidia is null
-                    ? "NVIDIA is active, but detailed temperature, power, and frequency data are temporarily unavailable."
+                : selected?.VendorId == 0x10DE && nvidia is null
+                    ? "Detailed NVIDIA telemetry is temporarily unavailable."
                     : null,
             selected?.IsIntegrated == true ? "Shared memory" : "Dedicated memory",
             memoryClock,
             hottestGpuTemperature);
+    }
+
+    internal static (WindowsGpuSample? Adapter, NvidiaGpuSample? Nvidia) ReadDisplayGpu(
+        IReadOnlyList<WindowsGpuSample> samples, Func<NvidiaGpuSample?> readNvidia)
+    {
+        // Follow the selected adapter so hybrid laptops can leave an idle dGPU asleep.
+        var adapter = WindowsGpuActivityReader.SelectDisplayGpu(samples);
+        return (adapter, adapter?.VendorId == 0x10DE ? readNvidia() : null);
     }
 
     public async ValueTask<(double? CpuTemperatureCelsius, double? GpuTemperatureCelsius)> SampleTemperaturesAsync(

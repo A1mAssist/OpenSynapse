@@ -160,6 +160,74 @@ public sealed class AccessoryProfileApplier : IDeviceProfileApplier
             }
         }
 
+        if (settings.Routing is { Count: MixerProfileSettings.RoutingCellCount } routing)
+        {
+            const string itemKey = "mixer.routing";
+            try
+            {
+                var current = await service.ReadRoutingAsync(cancellationToken);
+                if (!current.Available || current.Values is not { Count: MixerProfileSettings.RoutingCellCount } values)
+                {
+                    results.Add(new(
+                        itemKey,
+                        ProfileSettingApplyStatus.Failed,
+                        current.Error ?? "The native mixer routing control is unavailable."));
+                }
+                else if (values.SequenceEqual(routing))
+                {
+                    results.Add(new(itemKey, ProfileSettingApplyStatus.Skipped));
+                }
+                else
+                {
+                    await service.SetRoutingAsync(routing, cancellationToken);
+                    results.Add(new(itemKey, ProfileSettingApplyStatus.Applied));
+                }
+            }
+            catch (Exception exception) when (IsExpected(exception))
+            {
+                results.Add(new(itemKey, ProfileSettingApplyStatus.Failed, exception.Message));
+            }
+        }
+
+        if (settings.MicEqEnabled is not null || settings.MicEqBands is not null)
+        {
+            const string itemKey = "mixer.mic-eq";
+            try
+            {
+                var current = await service.ReadMicEqAsync(cancellationToken);
+                if (!current.Available ||
+                    current.Enabled is not { } enabled ||
+                    current.Bands is not { Count: MixerProfileSettings.MicEqBandCount } bands)
+                {
+                    results.Add(new(
+                        itemKey,
+                        ProfileSettingApplyStatus.Failed,
+                        current.Error ?? "The native mixer microphone EQ control is unavailable."));
+                }
+                else
+                {
+                    var desiredEnabled = settings.MicEqEnabled ?? enabled;
+                    var desiredBands = settings.MicEqBands ?? bands;
+                    if (desiredEnabled == enabled && desiredBands.SequenceEqual(bands))
+                    {
+                        results.Add(new(itemKey, ProfileSettingApplyStatus.Skipped));
+                    }
+                    else
+                    {
+                        await service.SetMicEqAsync(
+                            settings.MicEqEnabled,
+                            settings.MicEqBands,
+                            cancellationToken);
+                        results.Add(new(itemKey, ProfileSettingApplyStatus.Applied));
+                    }
+                }
+            }
+            catch (Exception exception) when (IsExpected(exception))
+            {
+                results.Add(new(itemKey, ProfileSettingApplyStatus.Failed, exception.Message));
+            }
+        }
+
         return new ProfileDeviceApplyResult(context.Device.Id, Status(results), results);
     }
 
@@ -168,6 +236,7 @@ public sealed class AccessoryProfileApplier : IDeviceProfileApplier
         IKiyoProfileDevice service,
         CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         RazerKiyoSnapshot snapshot;
         try
         {
@@ -176,11 +245,6 @@ public sealed class AccessoryProfileApplier : IDeviceProfileApplier
         catch (Exception exception) when (IsExpected(exception))
         {
             return Task.FromResult(Failed(context.Device.Id, exception.Message));
-        }
-
-        if (snapshot.WhiteBalance is not { } current)
-        {
-            return Task.FromResult(Failed(context.Device.Id, "White balance is not available."));
         }
 
         var key = string.IsNullOrWhiteSpace(snapshot.SerialNumber)
@@ -192,23 +256,105 @@ public sealed class AccessoryProfileApplier : IDeviceProfileApplier
             context.PowerSource,
             key).Kiyo;
         var results = new List<ProfileSettingApplyResult>();
+        var current = snapshot;
 
-        if (settings.WhiteBalanceAuto is { } auto)
+        var hasWhiteBalanceAuto = settings.WhiteBalanceAuto is not null;
+        var hasWhiteBalanceTemperature = settings.WhiteBalanceTemperature is not null;
+        if (hasWhiteBalanceAuto || hasWhiteBalanceTemperature)
         {
-            const string itemKey = "kiyo.white-balance-auto";
-            if (current.IsAuto == auto)
+            const string autoKey = "kiyo.white-balance-auto";
+            const string temperatureKey = "kiyo.white-balance-temperature";
+            if (current.WhiteBalance is not { } whiteBalance)
+            {
+                if (hasWhiteBalanceAuto)
+                {
+                    results.Add(new(autoKey, ProfileSettingApplyStatus.Failed,
+                        "White balance is not available."));
+                }
+                if (hasWhiteBalanceTemperature)
+                {
+                    results.Add(new(temperatureKey, ProfileSettingApplyStatus.Failed,
+                        "White balance is not available."));
+                }
+            }
+            else
+            {
+                var auto = settings.WhiteBalanceAuto ?? whiteBalance.IsAuto;
+                var temperature = settings.WhiteBalanceTemperature ?? whiteBalance.Value;
+                var target = new RazerKiyoValue(temperature, auto);
+                if (whiteBalance == target)
+                {
+                    if (hasWhiteBalanceAuto)
+                    {
+                        results.Add(new(autoKey, ProfileSettingApplyStatus.Skipped));
+                    }
+                    if (hasWhiteBalanceTemperature)
+                    {
+                        results.Add(new(temperatureKey, ProfileSettingApplyStatus.Skipped));
+                    }
+                }
+                else if (!service.Api.HasFlag(RazerKiyoApi.WriteWhiteBalance))
+                {
+                    if (hasWhiteBalanceAuto)
+                    {
+                        results.Add(new(autoKey, ProfileSettingApplyStatus.Failed,
+                            "White balance is read-only."));
+                    }
+                    if (hasWhiteBalanceTemperature)
+                    {
+                        results.Add(new(temperatureKey, ProfileSettingApplyStatus.Failed,
+                            "White balance is read-only."));
+                    }
+                }
+                else
+                {
+                    try
+                    {
+                        var updated = service.SetWhiteBalance(temperature, auto);
+                        current = current with { WhiteBalance = updated };
+                        if (hasWhiteBalanceAuto)
+                        {
+                            results.Add(new(autoKey, ProfileSettingApplyStatus.Applied));
+                        }
+                        if (hasWhiteBalanceTemperature)
+                        {
+                            results.Add(new(temperatureKey, ProfileSettingApplyStatus.Applied));
+                        }
+                    }
+                    catch (Exception exception) when (IsExpected(exception))
+                    {
+                        if (hasWhiteBalanceAuto)
+                        {
+                            results.Add(new(autoKey, ProfileSettingApplyStatus.Failed,
+                                exception.Message));
+                        }
+                        if (hasWhiteBalanceTemperature)
+                        {
+                            results.Add(new(temperatureKey, ProfileSettingApplyStatus.Failed,
+                                exception.Message));
+                        }
+                    }
+                }
+            }
+        }
+
+        if (settings.Brightness is { } brightness)
+        {
+            const string itemKey = "kiyo.brightness";
+            if (current.Brightness?.Value == brightness)
             {
                 results.Add(new(itemKey, ProfileSettingApplyStatus.Skipped));
             }
-            else if (!service.Api.HasFlag(RazerKiyoApi.WriteWhiteBalance))
+            else if (!service.Api.HasFlag(RazerKiyoApi.WriteBrightness))
             {
-                results.Add(new(itemKey, ProfileSettingApplyStatus.Failed, "White balance is read-only."));
+                results.Add(new(itemKey, ProfileSettingApplyStatus.Failed,
+                    "Brightness is read-only."));
             }
             else
             {
                 try
                 {
-                    current = service.SetWhiteBalanceAuto(auto);
+                    current = current with { Brightness = service.SetBrightness(brightness) };
                     results.Add(new(itemKey, ProfileSettingApplyStatus.Applied));
                 }
                 catch (Exception exception) when (IsExpected(exception))
@@ -218,15 +364,91 @@ public sealed class AccessoryProfileApplier : IDeviceProfileApplier
             }
         }
 
-        if (settings.WhiteBalanceTemperature is { } temperature && !current.IsAuto)
+        if (settings.Contrast is { } contrast)
         {
-            const string itemKey = "kiyo.white-balance-temperature";
-            results.Add(current.Value == temperature
-                ? new(itemKey, ProfileSettingApplyStatus.Skipped)
-                : new(
-                    itemKey,
-                    ProfileSettingApplyStatus.Failed,
-                    "The camera DLL exposes no direct temperature write; use the native settings dialog."));
+            const string itemKey = "kiyo.contrast";
+            if (current.Contrast?.Value == contrast)
+            {
+                results.Add(new(itemKey, ProfileSettingApplyStatus.Skipped));
+            }
+            else if (!service.Api.HasFlag(RazerKiyoApi.WriteContrast))
+            {
+                results.Add(new(itemKey, ProfileSettingApplyStatus.Failed,
+                    "Contrast is read-only."));
+            }
+            else
+            {
+                try
+                {
+                    current = current with { Contrast = service.SetContrast(contrast) };
+                    results.Add(new(itemKey, ProfileSettingApplyStatus.Applied));
+                }
+                catch (Exception exception) when (IsExpected(exception))
+                {
+                    results.Add(new(itemKey, ProfileSettingApplyStatus.Failed, exception.Message));
+                }
+            }
+        }
+
+        if (settings.Saturation is { } saturation)
+        {
+            const string itemKey = "kiyo.saturation";
+            if (current.Saturation?.Value == saturation)
+            {
+                results.Add(new(itemKey, ProfileSettingApplyStatus.Skipped));
+            }
+            else if (!service.Api.HasFlag(RazerKiyoApi.WriteSaturation))
+            {
+                results.Add(new(itemKey, ProfileSettingApplyStatus.Failed,
+                    "Saturation is read-only."));
+            }
+            else
+            {
+                try
+                {
+                    current = current with { Saturation = service.SetSaturation(saturation) };
+                    results.Add(new(itemKey, ProfileSettingApplyStatus.Applied));
+                }
+                catch (Exception exception) when (IsExpected(exception))
+                {
+                    results.Add(new(itemKey, ProfileSettingApplyStatus.Failed, exception.Message));
+                }
+            }
+        }
+
+        if (settings.FocusAuto is not null || settings.FocusValue is not null)
+        {
+            const string itemKey = "kiyo.focus";
+            if (current.Focus is not { } focus)
+            {
+                results.Add(new(itemKey, ProfileSettingApplyStatus.Failed, "Focus is not available."));
+            }
+            else
+            {
+                var auto = settings.FocusAuto ?? focus.IsAuto;
+                var value = settings.FocusValue ?? focus.Value;
+                var target = new RazerKiyoValue(value, auto);
+                if (focus == target)
+                {
+                    results.Add(new(itemKey, ProfileSettingApplyStatus.Skipped));
+                }
+                else if (!service.Api.HasFlag(RazerKiyoApi.WriteCameraFocus))
+                {
+                    results.Add(new(itemKey, ProfileSettingApplyStatus.Failed, "Focus is read-only."));
+                }
+                else
+                {
+                    try
+                    {
+                        current = current with { Focus = service.SetCameraFocus(value, auto) };
+                        results.Add(new(itemKey, ProfileSettingApplyStatus.Applied));
+                    }
+                    catch (Exception exception) when (IsExpected(exception))
+                    {
+                        results.Add(new(itemKey, ProfileSettingApplyStatus.Failed, exception.Message));
+                    }
+                }
+            }
         }
 
         return Task.FromResult(new ProfileDeviceApplyResult(context.Device.Id, Status(results), results));
@@ -296,7 +518,11 @@ internal interface IKiyoProfileDevice : IDisposable
     int ProductId { get; }
     RazerKiyoApi Api { get; }
     RazerKiyoSnapshot ReadSnapshot();
-    RazerKiyoValue SetWhiteBalanceAuto(bool auto);
+    RazerKiyoValue SetBrightness(int value);
+    RazerKiyoValue SetContrast(int value);
+    RazerKiyoValue SetSaturation(int value);
+    RazerKiyoValue SetWhiteBalance(int temperature, bool auto);
+    RazerKiyoValue SetCameraFocus(int value, bool auto);
 }
 
 internal sealed class KiyoProfileDevice(RazerKiyoService service) : IKiyoProfileDevice
@@ -304,6 +530,12 @@ internal sealed class KiyoProfileDevice(RazerKiyoService service) : IKiyoProfile
     public int ProductId => service.ProductId;
     public RazerKiyoApi Api => service.Api;
     public RazerKiyoSnapshot ReadSnapshot() => service.ReadSnapshot();
-    public RazerKiyoValue SetWhiteBalanceAuto(bool auto) => service.SetWhiteBalanceAuto(auto);
+    public RazerKiyoValue SetBrightness(int value) => service.SetBrightness(value);
+    public RazerKiyoValue SetContrast(int value) => service.SetContrast(value);
+    public RazerKiyoValue SetSaturation(int value) => service.SetSaturation(value);
+    public RazerKiyoValue SetWhiteBalance(int temperature, bool auto) =>
+        service.SetWhiteBalance(temperature, auto);
+    public RazerKiyoValue SetCameraFocus(int value, bool auto) =>
+        service.SetCameraFocus(value, auto);
     public void Dispose() => service.Dispose();
 }

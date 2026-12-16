@@ -141,5 +141,104 @@
         </Grid>
       </StackPanel>
     </Border>
+    <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}"
+            BorderThickness="1" CornerRadius="4" Padding="12"
+            AutomationProperties.AutomationId="AnalogDynamicKeystrokePanel"
+            Visibility="{Binding AnalogDynamicKeystrokeVisibility}">
+      <StackPanel x:Name="AnalogDynamicKeystrokeGroup" Spacing="8">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+          <StackPanel Spacing="2">
+            <TextBlock local:Localized.Uid="AnalogDynamicKeystrokeTitle" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding AnalogDynamicKeystrokeKeyLabel}" Style="{StaticResource MetricLabelStyle}" />
+          </StackPanel>
+          <ToggleSwitch Grid.Column="1" local:Localized.Uid="CommonEnabled"
+                        IsOn="{Binding AnalogDynamicKeystrokeEnabled, Mode=TwoWay}"
+                        IsEnabled="{Binding CanEditAnalogKey}" />
+        </Grid>
+        <TextBlock local:Localized.Uid="AnalogDynamicKeystrokeDescription"
+                   Style="{StaticResource MetricLabelStyle}" TextWrapping="Wrap" />
+        <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="8">
+          <NumberBox local:Localized.Uid="AnalogDynamicDownTopMm" Value="{Binding AnalogDynamicDownTopMillimeters, Mode=TwoWay}"
+                     Minimum="0.1" Maximum="4" SmallChange="0.1" SpinButtonPlacementMode="Inline"
+                     IsEnabled="{Binding CanEditAnalogKey}" />
+          <NumberBox Grid.Column="1" local:Localized.Uid="AnalogDynamicDownBottomMm" Value="{Binding AnalogDynamicDownBottomMillimeters, Mode=TwoWay}"
+                     Minimum="0.1" Maximum="4" SmallChange="0.1" SpinButtonPlacementMode="Inline"
+                     IsEnabled="{Binding CanEditAnalogKey}" />
+          <NumberBox Grid.Column="2" local:Localized.Uid="AnalogDynamicUpBottomMm" Value="{Binding AnalogDynamicUpBottomMillimeters, Mode=TwoWay}"
+                     Minimum="0.1" Maximum="4" SmallChange="0.1" SpinButtonPlacementMode="Inline"
+                     IsEnabled="{Binding CanEditAnalogKey}" />
+          <NumberBox Grid.Column="3" local:Localized.Uid="AnalogDynamicUpTopMm" Value="{Binding AnalogDynamicUpTopMillimeters, Mode=TwoWay}"
+                     Minimum="0.1" Maximum="4" SmallChange="0.1" SpinButtonPlacementMode="Inline"
+                     IsEnabled="{Binding CanEditAnalogKey}" />
+        </Grid>
+        <ItemsControl ItemsSource="{Binding AnalogDynamicKeystrokeSlots}" IsEnabled="{Binding CanEditAnalogKey}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Border Background="{StaticResource SurfaceRaisedBrush}" BorderBrush="{StaticResource LineBrush}"
+                      BorderThickness="1" CornerRadius="4" Padding="8" Margin="0,0,0,6">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="{Binding Title}" FontFamily="{StaticResource AppFontSemiBoldFamily}" />
+                  <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                    <ComboBox ItemsSource="{Binding ActionChoices}"
+                              SelectedItem="{Binding SelectedAction, Mode=TwoWay}"
+                              DisplayMemberPath="Label" HorizontalAlignment="Stretch" />
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding ModifierChoices}"
+                              SelectedItem="{Binding SelectedModifier, Mode=TwoWay}"
+                              DisplayMemberPath="Label" HorizontalAlignment="Stretch" />
+                  </Grid>
+                  <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="8">
+                    <StackPanel Spacing="2">
+                      <TextBlock local:Localized.Uid="AnalogDynamicStageDownTop" Style="{StaticResource MetricLabelStyle}" />
+                      <ComboBox ItemsSource="{Binding TriggerChoices}" SelectedItem="{Binding DownTop, Mode=TwoWay}" DisplayMemberPath="Label" HorizontalAlignment="Stretch" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="2">
+                      <TextBlock local:Localized.Uid="AnalogDynamicStageDownBottom" Style="{StaticResource MetricLabelStyle}" />
+                      <ComboBox ItemsSource="{Binding TriggerChoices}" SelectedItem="{Binding DownBottom, Mode=TwoWay}" DisplayMemberPath="Label" HorizontalAlignment="Stretch" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Spacing="2">
+                      <TextBlock local:Localized.Uid="AnalogDynamicStageUpBottom" Style="{StaticResource MetricLabelStyle}" />
+                      <ComboBox ItemsSource="{Binding TriggerChoices}" SelectedItem="{Binding UpBottom, Mode=TwoWay}" DisplayMemberPath="Label" HorizontalAlignment="Stretch" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="3" Spacing="2">
+                      <TextBlock local:Localized.Uid="AnalogDynamicStageUpTop" Style="{StaticResource MetricLabelStyle}" />
+                      <ComboBox ItemsSource="{Binding TriggerChoices}" SelectedItem="{Binding UpTop, Mode=TwoWay}" DisplayMemberPath="Label" HorizontalAlignment="Stretch" />
+                    </StackPanel>
+                  </Grid>
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+          <StackPanel Spacing="2">
+            <TextBlock local:Localized.Uid="AnalogDynamicInterruptTitle" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
+            <TextBlock local:Localized.Uid="AnalogDynamicInterruptDescription" Style="{StaticResource MetricLabelStyle}" TextWrapping="Wrap" />
+          </StackPanel>
+          <ToggleSwitch Grid.Column="1" local:Localized.Uid="CommonEnabled"
+                        IsOn="{Binding AnalogDynamicInterruptsEnabled, Mode=TwoWay}"
+                        IsEnabled="{Binding CanEditAnalogKey}" />
+        </Grid>
+        <ComboBox ItemsSource="{Binding AnalogDynamicModeChoices}"
+                  SelectedItem="{Binding AnalogDynamicInterruptMode, Mode=TwoWay}"
+                  DisplayMemberPath="Label" HorizontalAlignment="Stretch"
+                  IsEnabled="{Binding CanEditAnalogKey}" />
+        <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="8">
+          <ComboBox ItemsSource="{Binding AnalogDynamicInterruptKeyChoices}" SelectedItem="{Binding AnalogDynamicInterruptKey1, Mode=TwoWay}" DisplayMemberPath="Label" HorizontalAlignment="Stretch" IsEnabled="{Binding CanEditAnalogKey}" />
+          <ComboBox Grid.Column="1" ItemsSource="{Binding AnalogDynamicInterruptKeyChoices}" SelectedItem="{Binding AnalogDynamicInterruptKey2, Mode=TwoWay}" DisplayMemberPath="Label" HorizontalAlignment="Stretch" IsEnabled="{Binding CanEditAnalogKey}" />
+          <ComboBox Grid.Column="2" ItemsSource="{Binding AnalogDynamicInterruptKeyChoices}" SelectedItem="{Binding AnalogDynamicInterruptKey3, Mode=TwoWay}" DisplayMemberPath="Label" HorizontalAlignment="Stretch" IsEnabled="{Binding CanEditAnalogKey}" />
+          <ComboBox Grid.Column="3" ItemsSource="{Binding AnalogDynamicInterruptKeyChoices}" SelectedItem="{Binding AnalogDynamicInterruptKey4, Mode=TwoWay}" DisplayMemberPath="Label" HorizontalAlignment="Stretch" IsEnabled="{Binding CanEditAnalogKey}" />
+        </Grid>
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+          <TextBlock Text="{Binding AnalogDynamicKeystrokeStatusText}" Style="{StaticResource MetricLabelStyle}"
+                     VerticalAlignment="Center" TextWrapping="Wrap" />
+          <Button Grid.Column="1" local:Localized.Uid="RazerKeyboardRefreshButton"
+                  Click="ReloadDynamicKeystrokeClick" Style="{StaticResource SecondaryButtonStyle}"
+                  MinHeight="30" Padding="10,0" IsEnabled="{Binding CanEditAnalogKey}" />
+          <Button Grid.Column="2" local:Localized.Uid="AnalogDynamicApply"
+                  Click="ApplyDynamicKeystrokeClick" Style="{StaticResource RazerHidSaveButtonStyle}"
+                  IsEnabled="{Binding CanEditAnalogKey}" />
+        </Grid>
+      </StackPanel>
+    </Border>
   </StackPanel>
 </UserControl>

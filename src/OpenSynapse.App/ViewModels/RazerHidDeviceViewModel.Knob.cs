@@ -110,9 +110,19 @@ public sealed partial class RazerHidDeviceViewModel
                 }
                 if (target is { } applied)
                 {
+                    var previousDialEntry =
+                        RazerCommandDialProfile.Capture(PeekDeviceProfileSettings());
                     await SaveProfileAsync(
-                        settings => settings.Keyboard.KnobMode = applied.ModeId,
-                        settings => settings.Keyboard.KnobMode = previousProfile,
+                        settings =>
+                        {
+                            settings.Keyboard.KnobMode = applied.ModeId;
+                            WriteBuiltInActiveMode(settings, applied.ModeId);
+                        },
+                        settings =>
+                        {
+                            settings.Keyboard.KnobMode = previousProfile;
+                            RazerCommandDialProfile.Restore(settings, previousDialEntry);
+                        },
                         () =>
                         {
                             KnobStages.Clear();
@@ -139,6 +149,8 @@ public sealed partial class RazerHidDeviceViewModel
                         cancellationToken);
                 }
                 ConfirmKnob();
+                await SyncCommandDialAfterKnobApplyAsync(
+                    KnobStages.Select(row => row.ToStage()).ToArray(), cancellationToken);
             }, cancellationToken);
 
     private async Task RefreshKnobAsync(CancellationToken cancellationToken, byte? profileId = null)
@@ -178,6 +190,7 @@ public sealed partial class RazerHidDeviceViewModel
                 ?? KnobStages.FirstOrDefault();
             _knobCurrentStage = SelectedKnobStage?.ToStage();
             ConfirmKnob();
+            ReloadCommandDialFromProfile();
             return;
         }
 
@@ -187,6 +200,7 @@ public sealed partial class RazerHidDeviceViewModel
         SelectedKnobStage = KnobStages.FirstOrDefault(row => row.Stage == mode.Stage.Stage)
             ?? KnobStages.FirstOrDefault();
         ConfirmKnob();
+        ReloadCommandDialFromProfile();
     }
 
     private async Task ApplyKnobStateAsync(

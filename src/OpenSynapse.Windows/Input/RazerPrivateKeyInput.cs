@@ -14,6 +14,13 @@ namespace OpenSynapse.Windows.Input;
 /// </summary>
 internal sealed class RazerPrivateKeyInput : IDisposable
 {
+    /// <summary>
+    /// Allows a host runtime to observe decoded private keys without taking ownership
+    /// of the reader. Subscribers must catch their own failures; a broken observer
+    /// must not stop macro or profile-key handling.
+    /// </summary>
+    internal static event Action<MacroInput, bool>? Observed;
+
     private const ushort RazerVendorId = 0x1532;
     // Product 710 (0x02C6) is the only Blade whose private keys are owned by the
     // filter-driven runtime. Mice use the same MI_01 Col04/05 collections for
@@ -23,6 +30,8 @@ internal sealed class RazerPrivateKeyInput : IDisposable
     private const byte SlaveKeyReportId = 8;
     private const byte DevicePickUpKey = 93;
     private const byte DevicePutDownKey = 94;
+    private const ushort MonitorStandProductId = 0x0F59;
+    private const ushort LaptopMonitorStandProductId = 0x0F5A;
     // A collection that stays unreadable is the difference between "the mouse
     // never sent the key" and "we stopped listening", and it used to be logged
     // once for the whole session.
@@ -48,10 +57,14 @@ internal sealed class RazerPrivateKeyInput : IDisposable
     private readonly HashSet<(string DevicePath, byte ReportId)> _loggedReports = [];
     private readonly object _gate = new();
     private long _noCollectionsLoggedAt;
+    private CancellationTokenSource _readerSuspension = new();
+    private int _readersSuspended;
     private Task? _completion;
     private bool _started;
     private bool _disposed;
     internal TimeSpan ReaderReadTimeout { get; set; } = TimeSpan.FromMinutes(5);
+    internal TimeSpan ScanInterval { get; set; } = TimeSpan.FromSeconds(5);
+    internal TimeSpan SuspendPollInterval { get; set; } = TimeSpan.FromMilliseconds(500);
 
     internal RazerPrivateKeyInput(Action<MacroInput, bool> handler, Action<string>? log = null,
         Action<MacroInput>? cancelled = null,
@@ -75,6 +88,11 @@ internal sealed class RazerPrivateKeyInput : IDisposable
         ushort productId, string instanceId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        if (_suspended?.Invoke() == true || Volatile.Read(ref _readersSuspended) != 0)
+        {
+            return null;
+        }
+
         Task? FindReader()
         {
             lock (_gate)
@@ -122,15 +140,51 @@ internal sealed class RazerPrivateKeyInput : IDisposable
         _stop.Dispose();
     }
 
+    /// <summary>
+    /// Closes active read streams immediately. Pending overlapped reads on the
+    /// receiver keep the HID collection open past the display idle timeout, so
+    /// skipping new scans alone is not enough to let Windows power down the link.
+    /// </summary>
+    internal void Suspend()
+    {
+        if (_disposed) return;
+        CancellationTokenSource suspension;
+        List<Stream> streams;
+        lock (_gate)
+        {
+            if (_readersSuspended != 0) return;
+            _readersSuspended = 1;
+            suspension = _readerSuspension;
+            _readerSuspension = new CancellationTokenSource();
+            streams = _readers.Values.Select(reader => reader.Stream).ToList();
+            _readers.Clear();
+            _pressed.Clear();
+        }
+
+        suspension.Cancel();
+        foreach (var stream in streams)
+        {
+            try { stream.Dispose(); }
+            catch { /* The reader may already have torn down the handle. */ }
+        }
+    }
+
+    internal void Resume()
+    {
+        if (_disposed) return;
+        Volatile.Write(ref _readersSuspended, 0);
+    }
+
     private async Task RunAsync(CancellationToken cancellationToken)
     {
         while (!cancellationToken.IsCancellationRequested)
         {
             if (_suspended?.Invoke() == true)
             {
+                Suspend();
                 try
                 {
-                    await Task.Delay(TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(false);
+                    await Task.Delay(SuspendPollInterval, cancellationToken).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
@@ -138,6 +192,7 @@ internal sealed class RazerPrivateKeyInput : IDisposable
                 }
                 continue;
             }
+            Resume();
             try
             {
                 // Readers now live across scans, so clearing held keys here
@@ -155,7 +210,7 @@ internal sealed class RazerPrivateKeyInput : IDisposable
 
             try
             {
-                await Task.Delay(TimeSpan.FromSeconds(5), cancellationToken)
+                await Task.Delay(ScanInterval, cancellationToken)
                     .ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -174,8 +229,9 @@ internal sealed class RazerPrivateKeyInput : IDisposable
 
     private async Task ReadAvailableCoreAsync(CancellationToken cancellationToken)
     {
-        if (_disposed) return;
+        if (_disposed || Volatile.Read(ref _readersSuspended) != 0) return;
         var interfaces = await _findInterfaces(cancellationToken).ConfigureAwait(false);
+        if (_disposed || Volatile.Read(ref _readersSuspended) != 0) return;
         var candidates = interfaces
             .Where(IsPrivateCollection)
             .GroupBy(device => device.DevicePath, StringComparer.OrdinalIgnoreCase)
@@ -198,6 +254,10 @@ internal sealed class RazerPrivateKeyInput : IDisposable
             {
                 break;
             }
+            if (Volatile.Read(ref _readersSuspended) != 0)
+            {
+                break;
+            }
 
             lock (_gate)
             {
@@ -212,11 +272,24 @@ internal sealed class RazerPrivateKeyInput : IDisposable
             try
             {
                 var stream = _openStream(device);
-                // A save cancellation must not stop the long-lived input reader.
-                var completion = ReadLoopAsync(device, stream, _lifetimeToken);
+                CancellationToken suspensionToken;
                 lock (_gate)
                 {
-                    if (_disposed)
+                    if (_disposed || Volatile.Read(ref _readersSuspended) != 0)
+                    {
+                        stream.Dispose();
+                        break;
+                    }
+
+                    suspensionToken = _readerSuspension.Token;
+                }
+
+                // Both process shutdown and a display/lock suspend release the
+                // pending overlapped read instead of waiting for a 5-minute timeout.
+                var completion = ReadLoopWithSuspensionAsync(device, stream, suspensionToken);
+                lock (_gate)
+                {
+                    if (_disposed || Volatile.Read(ref _readersSuspended) != 0)
                     {
                         stream.Dispose();
                         break;
@@ -250,6 +323,15 @@ internal sealed class RazerPrivateKeyInput : IDisposable
                 }
             }
         }
+    }
+
+    private async Task ReadLoopWithSuspensionAsync(
+        WindowsHidDiscovery.HidInterfaceDescriptor device,
+        Stream stream,
+        CancellationToken suspensionToken)
+    {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(_lifetimeToken, suspensionToken);
+        await ReadLoopAsync(device, stream, linked.Token).ConfigureAwait(false);
     }
 
     private void RemoveReader(string devicePath, Stream stream)
@@ -294,6 +376,11 @@ internal sealed class RazerPrivateKeyInput : IDisposable
                         $"No private HID report arrived within {ReaderReadTimeout}.");
                 }
                 readTimeout.CancelAfter(ReaderReadTimeout);
+                if (Volatile.Read(ref _readersSuspended) != 0 ||
+                    _suspended?.Invoke() == true)
+                {
+                    break;
+                }
 
                 if (length == 0)
                 {
@@ -381,6 +468,39 @@ internal sealed class RazerPrivateKeyInput : IDisposable
         {
             return;
         }
+        if (_disposed)
+        {
+            return;
+        }
+
+        var input = new MacroInput
+        {
+            Kind = MacroInputKind.RazerKey,
+            DeviceId = device.ProductId,
+            InstanceId = device.PhysicalDeviceKey,
+            DeviceName = string.IsNullOrWhiteSpace(device.ProductName)
+                ? $"Razer {device.ProductId:X4}"
+                : device.ProductName,
+            RazerKeyCode = key,
+        };
+        // Suspension clears the live pressed sets, but a reader that was torn
+        // down still owns the keys it saw go down. Deliver those cancellations
+        // so macro state releases without injecting anything into Windows.
+        if (cancelled)
+        {
+            lock (_gate)
+            {
+                if (_pressed.TryGetValue(device.PhysicalDeviceKey, out var keys))
+                    keys.Remove(key);
+            }
+            if (_cancelled is not null) _cancelled(input);
+            else if (Volatile.Read(ref _readersSuspended) == 0) _handler(input, false);
+            return;
+        }
+        if (Volatile.Read(ref _readersSuspended) != 0)
+        {
+            return;
+        }
 
         lock (_gate)
         {
@@ -396,18 +516,12 @@ internal sealed class RazerPrivateKeyInput : IDisposable
             }
         }
 
-        var input = new MacroInput
+        _handler(input, isDown);
+        if (Observed is { } observed)
         {
-            Kind = MacroInputKind.RazerKey,
-            DeviceId = device.ProductId,
-            InstanceId = device.PhysicalDeviceKey,
-            DeviceName = string.IsNullOrWhiteSpace(device.ProductName)
-                ? $"Razer {device.ProductId:X4}"
-                : device.ProductName,
-            RazerKeyCode = key,
-        };
-        if (cancelled && _cancelled is not null) _cancelled(input);
-        else _handler(input, isDown);
+            try { observed(input, isDown); }
+            catch { /* Observation is best effort and must not take down the reader. */ }
+        }
     }
 
     internal static bool IsWirelessConnectionNotification(ReadOnlySpan<byte> report) =>
@@ -434,7 +548,9 @@ internal sealed class RazerPrivateKeyInput : IDisposable
          device.UsagePage == 0x0001 &&
          device.Usage == 0x0006 &&
          device.InputReportByteLength == 16 &&
-         IsMouseProduct(device.ProductId)) &&
+         IsMouseProduct(device.ProductId) ||
+         IsMonitorStandProduct(device.ProductId) &&
+         device.InputReportByteLength >= 5) &&
         // Blade keyboards publish every M-key, Fn shortcut and the microphone indicator
         // as report 4 on MI_01 Col04/Col05. The Product 710 filter runtime owns that
         // stream, and a second reader takes the reports away from it. Mice put their
@@ -453,6 +569,9 @@ internal sealed class RazerPrivateKeyInput : IDisposable
         return RazerDeviceRegistry.BuiltIn.Find(RazerVendorId, productId)?.Category ==
             DeviceCategory.Mouse;
     }
+
+    internal static bool IsMonitorStandProduct(ushort productId) =>
+        productId is MonitorStandProductId or LaptopMonitorStandProductId;
 
     private static bool IsBladeVendorEventCollection(string path) =>
         path.Contains("&MI_01&COL04#", StringComparison.OrdinalIgnoreCase) ||

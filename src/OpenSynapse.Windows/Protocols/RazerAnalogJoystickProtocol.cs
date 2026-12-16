@@ -30,6 +30,10 @@ public enum RazerControllerButton : byte
     LeftStickDown = 129,
     LeftStickLeft = 130,
     LeftStickRight = 131,
+    RightStickUp = 132,
+    RightStickDown = 133,
+    RightStickLeft = 134,
+    RightStickRight = 135,
 }
 
 /// <summary>
@@ -43,6 +47,62 @@ public static class RazerAnalogJoystickProtocol
     private const byte SetReportMode = 0x38;
     private const byte GetMappingMode = 0xB9;
     private const byte SetMappingMode = 0x39;
+    private const ushort HuntsmanV3ProProductId = 0x02A6;
+    private const byte HuntsmanV3ProKeyLFirmwareId = 39;
+
+    /// <summary>
+    /// Firmware key ids exposed by the existing analog-joystick editor for every
+    /// analog keyboard generation.
+    /// </summary>
+    public static IReadOnlyList<byte> DefaultJoystickKeyIds { get; } = Array.AsReadOnly<byte>(
+    [
+        18, 31, 32, 33, 17, 19, 20, 26, 21, 35,
+        61, 44, 58, 60, 16, 2, 3, 4, 5,
+    ]);
+
+    /// <summary>
+    /// Bundle 6737 for 02A6 defines these four controller inputs with firmware ids
+    /// 132..135. Other analog-keyboard bundles share the conversion code, so the
+    /// extra directions stay scoped to the product whose controller table was verified.
+    /// </summary>
+    public static bool SupportsRightStickDirections(ushort productId) =>
+        productId == HuntsmanV3ProProductId;
+
+    /// <summary>
+    /// 02A6 bundle 6737 maps KEY_L to firmware id 39. The key is only offered in
+    /// the joystick editor after the keyboard has answered actuation plus rapid
+    /// trigger readbacks for that id; the shared AnalogInput marker alone is not
+    /// enough evidence for hardware support.
+    /// </summary>
+    public static bool SupportsExtraJoystickKey(
+        ushort productId,
+        byte keyId,
+        bool readbackConfirmed) =>
+        productId == HuntsmanV3ProProductId &&
+        keyId == HuntsmanV3ProKeyLFirmwareId &&
+        readbackConfirmed;
+
+    public static IReadOnlyList<byte> GetJoystickKeyIds(
+        ushort productId,
+        bool huntsmanKeyLReadbackConfirmed)
+    {
+        if (!SupportsExtraJoystickKey(
+                productId,
+                HuntsmanV3ProKeyLFirmwareId,
+                huntsmanKeyLReadbackConfirmed))
+        {
+            return DefaultJoystickKeyIds;
+        }
+
+        return Array.AsReadOnly<byte>(
+            [.. DefaultJoystickKeyIds, HuntsmanV3ProKeyLFirmwareId]);
+    }
+
+    public static bool IsRightStickDirection(RazerControllerButton button) =>
+        button is RazerControllerButton.RightStickUp or
+            RazerControllerButton.RightStickDown or
+            RazerControllerButton.RightStickLeft or
+            RazerControllerButton.RightStickRight;
 
     public static byte[] CreateGetReportModeRequest(byte transactionId) =>
         RazerFeatureReport.CreateRequest(

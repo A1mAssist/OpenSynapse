@@ -40,6 +40,20 @@ public sealed partial class RazerHeadsetAudioViewModel
         IsJolie && IsSoftwareRenderedEffect(effect) ||
         IsNariUltimate && effect is RazerChromaEffect.Breathing or RazerChromaEffect.Spectrum;
 
+    internal bool HasRunningSoftwareEffect => _softwarePump is { IsCompleted: false };
+
+    /// <summary>
+    /// Stops a 25 fps light stream for an idle/locked session without fading or
+    /// writing Off. The saved effect remains selected and is replayed on resume.
+    /// </summary>
+    internal Task StopSoftwareEffectForSystemPauseAsync() =>
+        IsJolie || IsNariUltimate
+            ? StopSoftwareEffectCoreAsync(fadeOut: false)
+            : Task.CompletedTask;
+
+    internal Task ResumeSoftwareEffectAfterSystemPauseAsync(CancellationToken cancellationToken) =>
+        ResumeSoftwareEffectIfNeededAsync(cancellationToken);
+
     /// <summary>
     /// Effects Synapse 4 renders in its lighting engine and streams as per-LED
     /// frames on the Mako X (the page's setChromaEffect call always carries the

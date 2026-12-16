@@ -83,8 +83,13 @@ public static partial class ProfileResolver
                 global?.Gamepad, deviceSettings?.Gamepad, powerSettings?.Gamepad, lightingFallback),
             ResolveChroma(
                 global?.Chroma, deviceSettings?.Chroma, powerSettings?.Chroma, lightingFallback.Chroma),
+            ResolveHaptics(global?.Haptics, deviceSettings?.Haptics, powerSettings?.Haptics),
             ResolveMixer(global?.Mixer, deviceSettings?.Mixer, powerSettings?.Mixer),
+            ResolveRaptor(global?.Raptor, deviceSettings?.Raptor, powerSettings?.Raptor),
             ResolveKiyo(global?.Kiyo, deviceSettings?.Kiyo, powerSettings?.Kiyo),
+            ResolveThermal(global?.Thermal, deviceSettings?.Thermal, powerSettings?.Thermal),
+            ResolveMonitorStand(
+                global?.MonitorStand, deviceSettings?.MonitorStand, powerSettings?.MonitorStand),
             ResolveDisplay(global?.Display, deviceSettings?.Display, powerSettings?.Display),
             ResolveLightingZones(
                 global?.LightingZones,
@@ -364,6 +369,10 @@ public static partial class ProfileResolver
             global?.ThxCaptureVoiceGateLevel),
         EqPreset = power?.EqPreset ?? device?.EqPreset ?? global?.EqPreset,
         BlackSharkEq = (power?.BlackSharkEq ?? device?.BlackSharkEq ?? global?.BlackSharkEq)?.Clone(),
+        BlackSharkMicEq = (power?.BlackSharkMicEq ?? device?.BlackSharkMicEq ?? global?.BlackSharkMicEq)?.Clone(),
+        HyperSpeedMode = First(power?.HyperSpeedMode, device?.HyperSpeedMode, global?.HyperSpeedMode),
+        AudioOutputSource = First(power?.AudioOutputSource, device?.AudioOutputSource, global?.AudioOutputSource),
+        TapSpeed = First(power?.TapSpeed, device?.TapSpeed, global?.TapSpeed),
         EqBands = CloneMap(FirstEqBandSource(power, device, global)?.EqBands),
         EqBandsTenths = CloneMap(FirstEqBandSource(power, device, global)?.EqBandsTenths),
         EqBandsByPreset = ProfileDefinition.CloneBandsByPreset(
@@ -446,6 +455,9 @@ public static partial class ProfileResolver
             power?.ParametricEqFilterType,
             device?.ParametricEqFilterType,
             global?.ParametricEqFilterType),
+        SeirenParametricEq = (power?.SeirenParametricEq ??
+            device?.SeirenParametricEq ??
+            global?.SeirenParametricEq)?.Clone(),
         HapticsStrength = First(power?.HapticsStrength, device?.HapticsStrength, global?.HapticsStrength),
         HapticsEnabled = First(power?.HapticsEnabled, device?.HapticsEnabled, global?.HapticsEnabled),
         AutoPause = First(power?.AutoPause, device?.AutoPause, global?.AutoPause),
@@ -459,6 +471,7 @@ public static partial class ProfileResolver
             global?.AutoSleepEnabled),
         Dnd = First(power?.Dnd, device?.Dnd, global?.Dnd),
         GestureControl = First(power?.GestureControl, device?.GestureControl, global?.GestureControl),
+        KrakenOled = OledProfileSettings.Merge(global?.KrakenOled, device?.KrakenOled, power?.KrakenOled),
     };
 
     private static HeadsetProfileSettings? FirstEqBandSource(
@@ -702,7 +715,11 @@ public sealed record ResolvedProfile(
     CoolingPadProfileSettings CoolingPad,
     GamepadProfileSettings Gamepad,
     ChromaProfileSettings Chroma,
+    HapticsProfileSettings Haptics,
     MixerProfileSettings Mixer,
+    RaptorProfileSettings Raptor,
     KiyoProfileSettings Kiyo,
+    ThermalProfileSettings Thermal,
+    MonitorStandProfileSettings MonitorStand,
     DisplayProfileSettings Display,
     IReadOnlyDictionary<string, LightingProfile> LightingZones);

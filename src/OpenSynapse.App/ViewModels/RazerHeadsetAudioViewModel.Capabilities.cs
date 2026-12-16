@@ -40,6 +40,7 @@ public sealed partial class RazerHeadsetAudioViewModel
         Dnd,
         AutoPause,
         GestureControl,
+        TapSpeed,
         Dolby,
         NightMode,
         VoicePrompts,
@@ -53,6 +54,7 @@ public sealed partial class RazerHeadsetAudioViewModel
         AutoSleep,
         ExternalPower,
         SpatialMode,
+        AudioOutputSource,
     }
 
     private static readonly HeadsetCapability[] Feature91Capabilities =
@@ -174,7 +176,17 @@ public sealed partial class RazerHeadsetAudioViewModel
                 HeadsetCapability.MicMonitoring,
                 HeadsetCapability.Dnd,
             ],
-            0x0A61 or 0x0A64 or 0x0A68 or 0x0A6C or 0x0A81 =>
+            0x0A61 =>
+            [
+                HeadsetCapability.Battery,
+                HeadsetCapability.Charging,
+                HeadsetCapability.EqPreset,
+                HeadsetCapability.EqBands,
+                HeadsetCapability.Dnd,
+                HeadsetCapability.GestureControl,
+                HeadsetCapability.TapSpeed,
+            ],
+            0x0A64 or 0x0A68 or 0x0A6C or 0x0A81 =>
             [
                 HeadsetCapability.Battery,
                 HeadsetCapability.Charging,
@@ -312,7 +324,12 @@ public sealed partial class RazerHeadsetAudioViewModel
                 }
             }
 
-            if (_connection.ProductId == 0x0548) capabilities.Add(HeadsetCapability.SpatialMode);
+            if (_connection.ProductId == 0x0548)
+            {
+                capabilities.Add(HeadsetCapability.SpatialMode);
+                capabilities.Add(HeadsetCapability.AudioOutputSource);
+            }
+            if (IsSeirenV3Pro) capabilities.Add(HeadsetCapability.ParametricEq);
 
             return capabilities.ToArray();
         }
@@ -371,6 +388,13 @@ public sealed partial class RazerHeadsetAudioViewModel
             {
                 capabilities.Add(HeadsetCapability.Anc);
             }
+            if (_connection.ProductId == 0x059F)
+            {
+                // 059F microphone volume and sidetone are provided by Simple Service
+                // on the headset's own "- Chat" / "- Game" Windows audio endpoints.
+                capabilities.Add(HeadsetCapability.MicVolume);
+                capabilities.Add(HeadsetCapability.MicMonitoring);
+            }
 
             return capabilities.ToArray();
         }
@@ -426,12 +450,13 @@ public sealed partial class RazerHeadsetAudioViewModel
         HeadsetCapability.Anc => _hasAnc,
         HeadsetCapability.Lighting => _hasLighting,
         HeadsetCapability.Haptics => _hasHaptics,
-        HeadsetCapability.ParametricEq => _hasParametricEq,
+        HeadsetCapability.ParametricEq => _hasParametricEq || _hasSeirenV3ProParametricEq,
         HeadsetCapability.MicCompressor => _hasMicCompressor,
         HeadsetCapability.MicMonitoring => _hasMicMonitoring,
         HeadsetCapability.Dnd => _hasDnd,
         HeadsetCapability.AutoPause => _hasAutoPause,
         HeadsetCapability.GestureControl => _hasGestureControl,
+        HeadsetCapability.TapSpeed => _hasTapSpeed,
         HeadsetCapability.Dolby => _hasDolby,
         HeadsetCapability.NightMode => _hasNightMode,
         HeadsetCapability.VoicePrompts => _hasVoicePrompts,
@@ -445,6 +470,8 @@ public sealed partial class RazerHeadsetAudioViewModel
         HeadsetCapability.AutoSleep => _hasCarolPower,
         HeadsetCapability.ExternalPower => _carolExternalPowerStatus is not null,
         HeadsetCapability.SpatialMode => _spatialMode is not null,
+        HeadsetCapability.AudioOutputSource => _audioOutputSource is not null &&
+            _audioIoStatus is not null && _connection.ProductId == 0x0548,
         _ => false,
     };
 
@@ -459,6 +486,8 @@ public sealed partial class RazerHeadsetAudioViewModel
         _hasEqPreset = false;
         _hasEqBands = false;
         _spatialMode = null;
+        _audioOutputSource = null;
+        _audioIoStatus = null;
         _hasBass = false;
         _hasMicMuted = false;
         _hasMicVolume = false;
@@ -468,11 +497,15 @@ public sealed partial class RazerHeadsetAudioViewModel
         _hasLighting = false;
         _hasHaptics = false;
         _hasParametricEq = false;
+        ClearSeirenV3ProParametricEqState();
         _hasMicCompressor = false;
         _hasMicMonitoring = false;
+        _hasSimpleServiceSidetone = false;
         _hasDnd = false;
         _hasAutoPause = false;
         _hasGestureControl = false;
+        _tapSpeed = null;
+        _hasTapSpeed = false;
         _hasDolby = false;
         _hasNightMode = false;
         _hasVoicePrompts = false;
@@ -506,8 +539,11 @@ public sealed partial class RazerHeadsetAudioViewModel
         OnPropertyChanged(nameof(StatusText));
         OnPropertyChanged(nameof(CanEdit));
         OnPropertyChanged(nameof(CanEditSpatialMode));
+        OnPropertyChanged(nameof(CanEditAudioOutputSource));
+        OnPropertyChanged(nameof(CanEditTapSpeed));
         OnPropertyChanged(nameof(CanRefresh));
         OnPropertyChanged(nameof(CanApplyLighting));
+        OnPropertyChanged(nameof(CanApplySeirenV3Pro));
         OnPropertyChanged(nameof(EqPresetVisibility));
         OnPropertyChanged(nameof(GenericStatusVisibility));
         OnPropertyChanged(nameof(LightingVisibility));
@@ -517,12 +553,14 @@ public sealed partial class RazerHeadsetAudioViewModel
         state.Firmware is not null || state.BatteryPercent is not null || state.Charging is not null ||
         state.EqPreset is not null || state.EqBands is not null || state.MicBands is not null ||
         state.Bass is not null || state.MicMuted is not null || state.MicVolume is not null ||
-        state.AudioSource is not null || state.SpatialMode is not null || state.NoiseSuppression is not null || state.AncState is not null ||
+        state.AudioSource is not null || state.SpatialMode is not null || state.OutputSource is not null ||
+        state.AudioIoStatus is not null || state.NoiseSuppression is not null || state.AncState is not null ||
         state.AncLevel is not null || state.ParametricEq is not null || state.MicCompressor is not null ||
         state.MicDeEsser is not null || state.MicReverb is not null || state.MicLimiter is not null ||
         state.MicHpf is not null || state.MicLimiterEnabled is not null ||
         state.Dnd is not null || state.VoicePrompts is not null || state.AutoPause is not null ||
-        state.GestureControl is not null || state.Dolby is not null || state.NightMode is not null ||
+        state.GestureControl is not null || state.TapSpeed is not null ||
+        state.Dolby is not null || state.NightMode is not null ||
         state.Haptics is not null || state.MicReturnSwitch is not null || state.SidetonePercent is not null ||
         state.SerialNumber is not null || state.Edition is not null || state.LinkStatus is not null ||
         state.DockFirmware is not null || state.DockSerialNumber is not null || state.DockEdition is not null ||

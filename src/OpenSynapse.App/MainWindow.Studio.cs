@@ -20,6 +20,73 @@ public sealed partial class MainWindow
     internal Task SuspendStudioLightingAsync() =>
         _lightingStudioPage?.SuspendAppliedEffectAsync() ?? Task.CompletedTask;
 
+    private bool _studioOwnedLightingBeforeDeviceIoPause;
+
+    private async Task OnRazerDeviceIoPauseChangedAsync(bool paused)
+    {
+        if (paused)
+        {
+            _studioOwnedLightingBeforeDeviceIoPause = _lightingStudioPage?.ViewModel is { } studio &&
+                (studio.IsApplied || studio.HasSuspendedOutput);
+            if (Application.Current is App app)
+            {
+                try
+                {
+                    await app.SetBladeDeviceIoPausedAsync(true).ConfigureAwait(true);
+                }
+                catch (Exception error) when (RuntimeErrors.IsExpected(error))
+                {
+                    _diagnosticLog.TryWrite("audio-mute-sync", $"Idle Fn suspend failed: {error.Message}");
+                }
+            }
+            try
+            {
+                await SuspendStudioLightingForDisplayAsync().ConfigureAwait(true);
+            }
+            catch (Exception error) when (RuntimeErrors.IsExpected(error))
+            {
+                _diagnosticLog.TryWrite("lighting-studio", $"Idle suspend failed: {error.Message}");
+            }
+            try
+            {
+                await _viewModel.Accessories.SuspendLightingForSystemPauseAsync().ConfigureAwait(true);
+            }
+            catch (Exception error) when (RuntimeErrors.IsExpected(error))
+            {
+                _diagnosticLog.TryWrite("lighting-chroma", $"Idle accessory suspend failed: {error.Message}");
+            }
+            return;
+        }
+
+        var studioClaimed = _studioOwnedLightingBeforeDeviceIoPause;
+        _studioOwnedLightingBeforeDeviceIoPause = false;
+        var externalOwner = _viewModel.RuleLightingActive ||
+            _viewModel.ChromaLightingActive?.Invoke() == true;
+        if (!studioClaimed && !externalOwner)
+        {
+            try
+            {
+                await _viewModel.Accessories.ResumeLightingForSystemPauseAsync().ConfigureAwait(true);
+            }
+            catch (Exception error) when (RuntimeErrors.IsExpected(error))
+            {
+                _diagnosticLog.TryWrite("lighting-chroma", $"Idle accessory resume failed: {error.Message}");
+            }
+        }
+        await ResumeStudioLightingAfterExternalAsync().ConfigureAwait(true);
+        if (Application.Current is App resumingApp)
+        {
+            try
+            {
+                await resumingApp.SetBladeDeviceIoPausedAsync(false).ConfigureAwait(true);
+            }
+            catch (Exception error) when (RuntimeErrors.IsExpected(error))
+            {
+                _diagnosticLog.TryWrite("audio-mute-sync", $"Idle Fn resume failed: {error.Message}");
+            }
+        }
+    }
+
     /// <summary>
     /// Replays the studio project that was live at the last exit. The page is
     /// created hidden; nothing is applied when the user never pressed Apply.
@@ -145,6 +212,27 @@ public sealed partial class MainWindow
 
     private Task SuspendStudioLightingForDisplayAsync() =>
         _lightingStudioPage?.ViewModel?.SuspendForExternalAsync() ?? Task.CompletedTask;
+
+    private Task InvalidateStudioLightingStateAsync() =>
+        _lightingStudioPage?.ViewModel?.InvalidateOutputStateAsync() ?? Task.CompletedTask;
+
+    private async Task RearmStudioLightingAfterWakeAsync()
+    {
+        if (_lightingStudioPage?.ViewModel is not { } studio) return;
+        try
+        {
+            if (await studio.RearmOutputAfterWakeAsync())
+            {
+                _studioDevicesDirty = true;
+                _diagnosticLog.TryWrite("lighting-studio", "Output rearmed after peripheral wake.");
+            }
+        }
+        catch (Exception error) when (RuntimeErrors.IsExpected(error))
+        {
+            _studioDevicesDirty = true;
+            _diagnosticLog.TryWrite("lighting-studio", $"Wake rearm failed: {error.Message}");
+        }
+    }
 
     private async Task ResumeStudioLightingAfterExternalAsync()
     {
@@ -284,6 +372,23 @@ public sealed partial class MainWindow
 
         AddHeadsetStudioDevice(options);
 
+        foreach (var option in _viewModel.Accessories.RazerIot.GetStudioDeviceOptions())
+        {
+            options.Add(new StudioDeviceOption(
+                option.Name,
+                null,
+                option.InstanceId,
+                option.ProductId,
+                option.Rows,
+                option.Columns,
+                IsArgb: true,
+                Layout: option.Layout,
+                Category: option.Category)
+            {
+                IsOutputAvailable = option.IsOutputAvailable,
+            });
+        }
+
         return options;
     }
 
@@ -342,6 +447,14 @@ public sealed partial class MainWindow
                 .Select(row => row.Connection)
                 .Where(connection => connection.ProductId != StudioArgbDevice.ProductId)
                 .ToArray(),
+            (rows, columns) => sampler.Sample(rows, columns));
+
+    private StudioIotOutputRouter CreateStudioIotRouter(StudioInputSampler sampler) =>
+        _viewModel.Accessories.RazerIot.CreateStudioIotRouter(
+            (rows, columns) => sampler.Sample(rows, columns));
+
+    private StudioASRockOutputRouter? CreateStudioAsRockRouter(StudioInputSampler sampler) =>
+        _viewModel.Accessories.RazerIot.CreateStudioAsRockRouter(
             (rows, columns) => sampler.Sample(rows, columns));
 
     internal void ForwardBladeMappingInput(BladeMappingInputEvent input)

@@ -25,10 +25,12 @@ public sealed class RazerKeyboardDeviceRowViewModel : INotifyPropertyChanged, ID
         RazerKeyboardConnection connection,
         Action<string>? diagnostic = null,
         Func<ProfileDocument>? getProfile = null,
-        Func<CancellationToken, Task<bool>>? saveProfile = null)
+        Func<CancellationToken, Task<bool>>? saveProfile = null,
+        IPerformanceMonitor? performanceMonitor = null)
     {
         Connection = connection;
         Detail = new RazerKeyboardViewModel(connection, diagnostic, getProfile, saveProfile);
+        Detail.PerformanceMonitor = performanceMonitor;
         Detail.PropertyChanged += DetailPropertyChanged;
     }
 
@@ -135,6 +137,25 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
         _diagnostic = diagnostic;
         _getProfile = getProfile;
         _saveProfile = saveProfile;
+        OledContent = new OledContentViewModel(
+            BuildOledContentCapability,
+            () => OpenService() as IRazerOledContentService,
+            () => PerformanceMonitor,
+            (payload, token) => OpenService().SetOledSystemInformationAsync(payload, token),
+            (visualizerType, amplitudes, token) =>
+                OpenService().SetOledAudioMeterAsync(visualizerType, amplitudes, token),
+            () => 0,
+            () => OledDisplayOptions.ToTimeFormatWire(OledSystemInfoTimeFormatIndex),
+            () => checked((byte)OledVisualizerType),
+            () => new OpenSynapse.Windows.Sensors.WindowsPowerSourceProvider().BatteryPercent,
+            () =>
+            {
+                if (!BeginOperation()) return false;
+                IsBusy = true;
+                return true;
+            },
+            () => IsBusy = false,
+            diagnostic);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -246,6 +267,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
         {
             if (!SetField(ref _isBusy, value)) return;
             OnPropertyChanged(nameof(CanEdit));
+            OledContent?.RefreshCapability();
         }
     }
 
@@ -375,6 +397,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
             }
 
             ApplyLighting(lighting);
+            await LoadOledAsync(cancellationToken).ConfigureAwait(true);
             await RefreshMappingAvailabilityAsync(cancellationToken).ConfigureAwait(true);
             if (MappingVisibility == Microsoft.UI.Xaml.Visibility.Visible && !Mapping.IsLoaded)
             {
@@ -536,7 +559,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
 
     private RazerKeyboardService OpenService() =>
         new(_transport, _connection.DevicePath, TimeSpan.FromMilliseconds(20), _diagnostic,
-            _connection.ProductId);
+            _connection.ProductId, oledFlashDevicePath: _connection.OledFlashDevicePath);
 
     private async Task RunWriteAsync(
         Func<RazerKeyboardService, CancellationToken, Task> write,

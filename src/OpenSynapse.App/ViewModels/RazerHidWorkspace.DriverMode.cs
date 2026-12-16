@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Macros;
 using OpenSynapse.Core.Profiles;
+using OpenSynapse.Core.Storage;
 using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Input;
 using OpenSynapse.Windows.Protocols;
@@ -16,6 +17,8 @@ public sealed partial class RazerHidWorkspace
     private readonly ConcurrentDictionary<string, string> _mouseHostProfileIds = new(StringComparer.OrdinalIgnoreCase);
     internal Func<MacroInput, bool, bool, bool>? MouseHostInputHandler { get; set; }
     internal Func<ushort, string, CancellationToken, Task<Task?>>? MousePrivateReaderCompletion { get; set; }
+    internal Action<bool>? DeviceIoPauseChanged { get; set; }
+    internal Func<bool, Task>? DeviceIoPauseAsyncHandler { get; set; }
 
     internal bool IsMouseHostInputOwned(MacroInput input) =>
         input.Kind == MacroInputKind.NagaSideButton && !string.IsNullOrWhiteSpace(input.InstanceId) &&
@@ -82,6 +85,7 @@ public sealed partial class RazerHidWorkspace
         await _mouseModeSyncGate.WaitAsync(cancellationToken).ConfigureAwait(true);
         try
         {
+            if (IsDeviceIoPaused) return;
             foreach (var pair in _mouseHostSessions.Where(pair => pair.Value.ProductId == productId))
                 _mouseHostProfileIds.TryRemove(pair.Key, out _);
             await SyncPrivateKeyDriverModeCoreAsync(cancellationToken).ConfigureAwait(true);
@@ -108,10 +112,11 @@ public sealed partial class RazerHidWorkspace
     }
 
     internal Task KeepAliveDriverModeAsync(CancellationToken cancellationToken) =>
-        SyncPrivateKeyDriverModeAsync(cancellationToken);
+        IsDeviceIoPaused ? Task.CompletedTask : SyncPrivateKeyDriverModeAsync(cancellationToken);
 
     private int _deviceIoPaused;
     internal bool IsDeviceIoPaused => Volatile.Read(ref _deviceIoPaused) != 0;
+    private readonly SemaphoreSlim _deviceIoLifecycleGate = new(1, 1);
 
     /// <summary>
     /// Lock-screen and long idle periods must not keep a wireless mouse or the
@@ -120,26 +125,167 @@ public sealed partial class RazerHidWorkspace
     /// </summary>
     internal async Task PauseDeviceIoAsync(CancellationToken cancellationToken)
     {
-        if (Interlocked.Exchange(ref _deviceIoPaused, 1) != 0) return;
-        _diagnosticLog.TryWrite("device-watch", "paused Razer device I/O (session lock or idle)");
+        await _deviceIoLifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(true);
         try
         {
-            await _privateKeyRuntime.SyncAsync(
-                [], cancellationToken, PrepareMouseHostMappingAsync, StopMouseHostMappingAsync).ConfigureAwait(true);
+            if (Volatile.Read(ref _deviceIoPaused) != 0) return;
+            Volatile.Write(ref _deviceIoPaused, 1);
+            _diagnosticLog.TryWrite("device-watch", "paused Razer device I/O (session lock or idle)");
+            _deviceService?.SetHostMappingsPaused(true);
+            try
+            {
+                DeviceIoPauseChanged?.Invoke(true);
+            }
+            catch (Exception exception)
+            {
+                _diagnosticLog.TryWrite("device-watch", $"input suspend failed: {exception.Message}");
+            }
+            await InvokeDeviceIoPauseAsyncHandlerAsync(true).ConfigureAwait(true);
+            await PauseLightingForDeviceIoAsync(cancellationToken).ConfigureAwait(true);
+            await PauseCommandDialForDeviceIoAsync(cancellationToken).ConfigureAwait(true);
+            await _mouseModeSyncGate.WaitAsync(cancellationToken).ConfigureAwait(true);
+            try
+            {
+                try
+                {
+                    await StopAllMouseHostMappingsAsync().ConfigureAwait(true);
+                    if (_deviceService is not null)
+                    {
+                        await _deviceService.PauseHostMappingsAsync(cancellationToken).ConfigureAwait(true);
+                    }
+                }
+                catch (Exception exception) when (
+                    exception is System.ComponentModel.Win32Exception or IOException or
+                        InvalidOperationException or OperationCanceledException)
+                {
+                    _diagnosticLog.TryWrite("device-watch", $"host mapping pause failed: {exception.Message}");
+                }
+                try
+                {
+                    await _privateKeyRuntime.SyncAsync(
+                        [], cancellationToken, PrepareMouseHostMappingAsync, StopMouseHostMappingAsync)
+                        .ConfigureAwait(true);
+                }
+                catch (Exception exception) when (
+                    exception is System.ComponentModel.Win32Exception or IOException or
+                        InvalidOperationException or OperationCanceledException)
+                {
+                    _diagnosticLog.TryWrite("device-watch", $"pause failed: {exception.Message}");
+                }
+            }
+            finally
+            {
+                _mouseModeSyncGate.Release();
+            }
+        }
+        finally
+        {
+            _deviceIoLifecycleGate.Release();
+        }
+    }
+
+    internal async Task ResumeDeviceIoAsync(
+        CancellationToken cancellationToken,
+        Func<bool>? canResume = null)
+    {
+        await _deviceIoLifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(true);
+        try
+        {
+            if (Volatile.Read(ref _deviceIoPaused) == 0) return;
+            // A lock, display transition, or fresh idle sample can arrive while
+            // waiting for an earlier pause to finish. Do not undo that newer
+            // pause using a stale "active" decision from the caller.
+            if (canResume?.Invoke() == false) return;
+            Volatile.Write(ref _deviceIoPaused, 0);
+            _diagnosticLog.TryWrite("device-watch", "resumed Razer device I/O");
+            _deviceService?.SetHostMappingsPaused(false);
+            InvalidateInitialLightingRestore();
+            RearmSoftwareLighting();
+            try
+            {
+                DeviceIoPauseChanged?.Invoke(false);
+            }
+            catch (Exception exception)
+            {
+                _diagnosticLog.TryWrite("device-watch", $"input resume failed: {exception.Message}");
+            }
+            await InvokeDeviceIoPauseAsyncHandlerAsync(false).ConfigureAwait(true);
+            await ResumeCommandDialAfterDeviceIoAsync(cancellationToken).ConfigureAwait(true);
+            await _mouseModeSyncGate.WaitAsync(cancellationToken).ConfigureAwait(true);
+            try
+            {
+                await SyncPrivateKeyDriverModeCoreAsync(cancellationToken).ConfigureAwait(true);
+            }
+            finally
+            {
+                _mouseModeSyncGate.Release();
+            }
+        }
+        finally
+        {
+            _deviceIoLifecycleGate.Release();
+        }
+    }
+
+    private async Task InvokeDeviceIoPauseAsyncHandlerAsync(bool paused)
+    {
+        if (DeviceIoPauseAsyncHandler is not { } handler) return;
+        try
+        {
+            await handler(paused).ConfigureAwait(true);
         }
         catch (Exception exception) when (
             exception is System.ComponentModel.Win32Exception or IOException or
                 InvalidOperationException or OperationCanceledException)
         {
-            _diagnosticLog.TryWrite("device-watch", $"pause failed: {exception.Message}");
+            _diagnosticLog.TryWrite(
+                "device-watch",
+                $"device I/O {(paused ? "suspend" : "resume")} handler failed: {exception.Message}");
         }
     }
 
-    internal async Task ResumeDeviceIoAsync(CancellationToken cancellationToken)
+    private async Task PauseLightingForDeviceIoAsync(CancellationToken cancellationToken)
     {
-        if (Interlocked.Exchange(ref _deviceIoPaused, 0) == 0) return;
-        _diagnosticLog.TryWrite("device-watch", "resumed Razer device I/O");
-        await SyncPrivateKeyDriverModeAsync(cancellationToken).ConfigureAwait(true);
+        if (LightingHardwareControlPolicy.IsDisabled) return;
+        if (_mouseDockLighting is not null)
+        {
+            try
+            {
+                await _mouseDockLighting.SuspendAsync(null, cancellationToken).ConfigureAwait(true);
+            }
+            catch (Exception exception) when (
+                exception is System.ComponentModel.Win32Exception or IOException or
+                    InvalidOperationException or OperationCanceledException)
+            {
+                _diagnosticLog.TryWrite("device-watch", $"dock lighting pause failed: {exception.Message}");
+            }
+        }
+        try
+        {
+            await _softwareLightingOwner.StopAllAsync(
+                cancellationToken, restore: false).ConfigureAwait(true);
+        }
+        catch (Exception exception) when (
+            exception is System.ComponentModel.Win32Exception or IOException or
+                InvalidOperationException or OperationCanceledException)
+        {
+            _diagnosticLog.TryWrite("device-watch", $"software lighting pause failed: {exception.Message}");
+        }
+        if (SelectedDevice is { } selected)
+        {
+            try
+            {
+                await selected.StopLightingRuntimeAsync(cancellationToken, restore: false)
+                    .ConfigureAwait(true);
+            }
+            catch (Exception exception) when (
+                exception is System.ComponentModel.Win32Exception or IOException or
+                    InvalidOperationException or OperationCanceledException)
+            {
+                _diagnosticLog.TryWrite(
+                    "device-watch", $"{selected.InstanceId}: lighting pause failed: {exception.Message}");
+            }
+        }
     }
 
     internal Task<bool> RestoreMouseNormalModeAsync(ushort productId, CancellationToken cancellationToken) =>
@@ -147,6 +293,7 @@ public sealed partial class RazerHidWorkspace
 
     internal bool TryHandleMousePrivateInput(MacroInput input, bool isDown)
     {
+        if (IsDeviceIoPaused) return false;
         if (input.Kind != MacroInputKind.RazerKey || string.IsNullOrWhiteSpace(input.InstanceId) ||
             !_mouseHostSessions.TryGetValue(input.InstanceId, out var session)) return false;
         try { return session.TryProcessPrivateInput(input, isDown); }
@@ -182,6 +329,7 @@ public sealed partial class RazerHidWorkspace
             Task? privateInputCompletion = MousePrivateReaderCompletion is { } getPrivateCompletion
                 ? await getPrivateCompletion(productId, connection.InstanceId, cancellationToken).ConfigureAwait(false)
                 : null;
+            if (IsDeviceIoPaused) return false;
             if (!nagaKeyboard && (privateInputCompletion is null || privateInputCompletion.IsCompleted))
                 throw new IOException("The private-key HID input channel for this mouse is unavailable.");
             if (nagaKeyboard && privateInputCompletion?.IsCompleted == true) privateInputCompletion = null;
@@ -198,6 +346,7 @@ public sealed partial class RazerHidWorkspace
                     }).ToList();
                 return Task.CompletedTask;
             }).ConfigureAwait(false);
+            if (IsDeviceIoPaused) return false;
             if (_mouseHostSessions.TryGetValue(connection.InstanceId, out var existing) &&
                 _mouseHostProfileIds.GetValueOrDefault(connection.InstanceId) == profileId &&
                 existing.Matches(connection.DevicePath!, profileMappings, privateInputCompletion)) return true;
@@ -225,6 +374,7 @@ public sealed partial class RazerHidWorkspace
                     };
                 }
             }
+            if (IsDeviceIoPaused) return false;
             // The OBM readback includes pending edits that have not been persisted yet.
             (int X, int Y)? clutchRestore = null;
             var session = await RazerMouseHostMappingSession.StartAsync(
@@ -267,18 +417,23 @@ public sealed partial class RazerHidWorkspace
                     }
                     if (assignment.FunctionId == RazerHidMappingFunctions.Dpi)
                     {
-                        var stages = await _deviceService.GetDpiStagesAsync(connection, token).ConfigureAwait(false);
-                        var index = stages.Stages.ToList().FindIndex(stage => stage.Number == stages.ActiveStage);
-                        if (index < 0 || stages.Stages.Count == 0) throw new IOException("The active DPI stage is unavailable.");
-                        var step = data[0] is 2 or 7 ? -1 : 1;
-                        var next = data[0] is 6 or 7 ? (index + step + stages.Stages.Count) % stages.Stages.Count
-                            : Math.Clamp(index + step, 0, stages.Stages.Count - 1);
-                        await _deviceService.SetDpiStagesAsync(connection, stages with { ActiveStage = stages.Stages[next].Number }, token)
+                        if (data.Count == 0) return;
+                        await _privateKeyRuntime.HandleDpiActionAsync(productId, data[0], token)
                             .ConfigureAwait(false);
                     }
                     else await _privateKeyRuntime.HandleAsync(productId, data[0], token).ConfigureAwait(false);
                 },
                 message => _diagnosticLog.TryWrite("mouse-host-mapping", message), cancellationToken).ConfigureAwait(false);
+            if (IsDeviceIoPaused)
+            {
+                try { await session.DisposeAsync().ConfigureAwait(false); }
+                catch (Exception exception)
+                {
+                    _diagnosticLog.TryWrite(
+                        "mouse-host-mapping", $"paused startup cleanup failed: {exception.Message}");
+                }
+                return false;
+            }
             _mouseHostSessions[connection.InstanceId] = session;
             _mouseHostProfileIds[connection.InstanceId] = profileId;
             _mouseHostErrors.TryRemove(productId, out _);
@@ -306,6 +461,20 @@ public sealed partial class RazerHidWorkspace
             catch (Exception exception)
             {
                 _diagnosticLog.TryWrite("mouse-host-mapping", $"stop failed: {exception.Message}");
+            }
+        }
+    }
+
+    private async Task StopAllMouseHostMappingsAsync()
+    {
+        foreach (var (instance, session) in _mouseHostSessions.ToArray())
+        {
+            if (!_mouseHostSessions.TryRemove(instance, out _)) continue;
+            _mouseHostProfileIds.TryRemove(instance, out _);
+            try { await session.DisposeAsync().ConfigureAwait(false); }
+            catch (Exception exception)
+            {
+                _diagnosticLog.TryWrite("mouse-host-mapping", $"pause stop failed: {exception.Message}");
             }
         }
     }

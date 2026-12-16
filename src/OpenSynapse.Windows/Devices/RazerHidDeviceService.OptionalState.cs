@@ -28,6 +28,10 @@ public sealed partial class RazerHidDeviceService
             RazerHidBackendCapability.SensorRotationWrite,
             RazerHidBackendCapability.DynamicSensitivityRead,
             RazerHidBackendCapability.DynamicSensitivityWrite,
+            RazerHidBackendCapability.SmartDimmingRead,
+            RazerHidBackendCapability.SmartDimmingWrite,
+            RazerHidBackendCapability.HapticBrowserModeRead,
+            RazerHidBackendCapability.HapticBrowserModeWrite,
         }.ToFrozenSet();
 
     internal static bool ShouldExposeProximity(ushort productId, bool probeSucceeded) =>
@@ -84,6 +88,13 @@ public sealed partial class RazerHidDeviceService
                 result.Add(RazerHidBackendCapability.DynamicSensitivityRead);
                 result.Add(RazerHidBackendCapability.DynamicSensitivityWrite);
             }
+
+            if (RazerHidDeviceService.SupportsSmartDimming(definition.ProductId) &&
+                await ProbeSmartDimmingAsync(definition, devicePath, cancellationToken).ConfigureAwait(false))
+            {
+                result.Add(RazerHidBackendCapability.SmartDimmingRead);
+                result.Add(RazerHidBackendCapability.SmartDimmingWrite);
+            }
         }
 
         if (definition.HasSourceCapability("get_auto_sleep") &&
@@ -122,6 +133,31 @@ public sealed partial class RazerHidDeviceService
         }
 
         return result.ToFrozenSet();
+    }
+
+    private Task<bool> ProbeSmartDimmingAsync(
+        RazerHidDeviceDefinition definition,
+        string devicePath,
+        CancellationToken cancellationToken)
+    {
+        if (!SupportsSmartDimming(definition.ProductId))
+        {
+            return Task.FromResult(false);
+        }
+
+        var request = RazerSmartDimmingProtocol.CreateGetRequest(MiddlewareTransactionId, 1);
+        return ProbeMiddlewareAsync(
+            definition.ProductId,
+            devicePath,
+            definition.DeviceWait,
+            "mouse.smartDimming",
+            request,
+            response =>
+            {
+                _ = RazerSmartDimmingProtocol.Parse(response, request);
+                return true;
+            },
+            cancellationToken);
     }
 
     private async Task<bool?> ProbeIndicatorLedAsync(

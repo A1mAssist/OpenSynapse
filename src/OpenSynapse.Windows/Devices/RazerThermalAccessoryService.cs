@@ -7,13 +7,19 @@ internal sealed class RazerThermalAccessoryService : IAsyncDisposable
     private readonly RazerAccessoryCommandClient? _client;
     private readonly Func<byte[], bool, CancellationToken, Task<byte[]>>? _elsa;
     private readonly Action<string>? _diagnostic;
+    private readonly TimeSpan _pwmCommandSettleDelay;
+    private readonly SemaphoreSlim _pwmGate = new(1, 1);
 
     internal RazerThermalAccessoryService(
         RazerAccessoryCommandClient client,
-        Action<string>? diagnostic = null)
+        Action<string>? diagnostic = null,
+        TimeSpan? pwmCommandSettleDelay = null)
     {
         _client = client;
         _diagnostic = diagnostic;
+        _pwmCommandSettleDelay = pwmCommandSettleDelay ?? TimeSpan.FromMilliseconds(200);
+        if (_pwmCommandSettleDelay < TimeSpan.Zero)
+            throw new ArgumentOutOfRangeException(nameof(pwmCommandSettleDelay));
     }
 
     internal RazerThermalAccessoryService(Func<byte[], bool, CancellationToken, Task<byte[]>> elsa)
@@ -25,6 +31,13 @@ internal sealed class RazerThermalAccessoryService : IAsyncDisposable
 
     internal static async Task<RazerThermalAccessoryService?> ConnectAsync(
         ushort productId,
+        Action<string>? diagnostic = null,
+        CancellationToken cancellationToken = default) =>
+        await ConnectAsync(productId, null, diagnostic, cancellationToken).ConfigureAwait(false);
+
+    internal static async Task<RazerThermalAccessoryService?> ConnectAsync(
+        ushort productId,
+        string? instanceId,
         Action<string>? diagnostic = null,
         CancellationToken cancellationToken = default)
     {
@@ -40,14 +53,16 @@ internal sealed class RazerThermalAccessoryService : IAsyncDisposable
             productId,
             65,
             diagnostic,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            instanceId).ConfigureAwait(false);
         if (connection is null)
         {
             connection = await RazerAccessoryDiscovery.FindAsync(
                 productId,
                 91,
                 diagnostic,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                instanceId).ConfigureAwait(false);
         }
 
         return connection is null
@@ -100,23 +115,126 @@ internal sealed class RazerThermalAccessoryService : IAsyncDisposable
         int rpm,
         CancellationToken cancellationToken = default)
     {
-        var thermalId = RazerThermalAccessoryProtocol.PwmThermalId(channelNumber);
-        var request = RazerThermalAccessoryProtocol.CreatePwmSetFanSpeed(0x01, thermalId, rpm);
-        await _client!.QueryAsync(
-            6,
-            0x0D,
-            0x01,
-            request.AsMemory(RazerAccessoryProtocol.ArgumentsOffset, 3),
-            response => RazerAccessoryProtocol.MatchesCommand(response, 0x0D, 0x01),
-            cancellationToken).ConfigureAwait(false);
-        var readback = await ReadPwmChannelAsync(channelNumber, cancellationToken).ConfigureAwait(false);
-        if (readback.TargetRpm != rpm)
+        await _pwmGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            throw new InvalidOperationException(
-                $"PWM fan {channelNumber} target readback was {readback.TargetRpm} RPM, expected {rpm}.");
-        }
+            var thermalId = RazerThermalAccessoryProtocol.PwmThermalId(channelNumber);
+            var request = RazerThermalAccessoryProtocol.CreatePwmSetFanSpeed(0x01, thermalId, rpm);
+            await _client!.QueryAsync(
+                6,
+                0x0D,
+                0x01,
+                request.AsMemory(RazerAccessoryProtocol.ArgumentsOffset, 3),
+                response => RazerAccessoryProtocol.MatchesCommand(response, 0x0D, 0x01),
+                cancellationToken).ConfigureAwait(false);
+            var readback = await ReadPwmChannelCoreAsync(channelNumber, cancellationToken).ConfigureAwait(false);
+            if (readback.TargetRpm != rpm)
+            {
+                throw new InvalidOperationException(
+                    $"PWM fan {channelNumber} target readback was {readback.TargetRpm} RPM, expected {rpm}.");
+            }
 
-        return readback.TargetRpm.Value;
+            return readback.TargetRpm.Value;
+        }
+        finally
+        {
+            _pwmGate.Release();
+        }
+    }
+
+    internal async Task<byte> ReadPwmModeAsync(
+        byte channelNumber,
+        CancellationToken cancellationToken = default)
+    {
+        await _pwmGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await ReadPwmModeCoreAsync(channelNumber, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _pwmGate.Release();
+        }
+    }
+
+    internal async Task SetPwmModeAsync(
+        byte channelNumber,
+        byte mode,
+        CancellationToken cancellationToken = default)
+    {
+        var thermalId = RazerThermalAccessoryProtocol.PwmThermalId(channelNumber);
+        var request = RazerThermalAccessoryProtocol.CreatePwmSetMode(0x01, thermalId, mode);
+        await _pwmGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await _client!.QueryAsync(
+                4,
+                0x0D,
+                0x02,
+                request.AsMemory(RazerAccessoryProtocol.ArgumentsOffset, 4),
+                response => RazerAccessoryProtocol.MatchesCommand(response, 0x0D, 0x02),
+                cancellationToken).ConfigureAwait(false);
+            if (_pwmCommandSettleDelay > TimeSpan.Zero)
+            {
+                await Task.Delay(_pwmCommandSettleDelay, cancellationToken).ConfigureAwait(false);
+            }
+            var actual = await ReadPwmModeCoreAsync(channelNumber, cancellationToken).ConfigureAwait(false);
+            if (actual != mode)
+            {
+                throw new InvalidOperationException(
+                    $"PWM fan {channelNumber} mode readback was 0x{actual:X2}, expected 0x{mode:X2}.");
+            }
+        }
+        finally
+        {
+            _pwmGate.Release();
+        }
+    }
+
+    internal async Task<int> ReadPwmDutyCycleAsync(
+        byte channelNumber,
+        CancellationToken cancellationToken = default)
+    {
+        await _pwmGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await ReadPwmDutyCycleCoreAsync(channelNumber, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _pwmGate.Release();
+        }
+    }
+
+    internal async Task<int> SetPwmDutyCycleAsync(
+        byte channelNumber,
+        int dutyPercent,
+        CancellationToken cancellationToken = default)
+    {
+        var thermalId = RazerThermalAccessoryProtocol.PwmThermalId(channelNumber);
+        var request = RazerThermalAccessoryProtocol.CreatePwmSetDutyCycle(0x01, thermalId, dutyPercent);
+        await _pwmGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await _client!.QueryAsync(
+                3,
+                0x0D,
+                0x0D,
+                request.AsMemory(RazerAccessoryProtocol.ArgumentsOffset, 3),
+                response => RazerAccessoryProtocol.MatchesCommand(response, 0x0D, 0x0D),
+                cancellationToken).ConfigureAwait(false);
+            var actual = await ReadPwmDutyCycleCoreAsync(channelNumber, cancellationToken).ConfigureAwait(false);
+            if (actual != dutyPercent)
+            {
+                throw new InvalidOperationException(
+                    $"PWM fan {channelNumber} duty readback was {actual}%, expected {dutyPercent}%.");
+            }
+            return actual;
+        }
+        finally
+        {
+            _pwmGate.Release();
+        }
     }
 
     internal async Task<IReadOnlyList<byte>> ReadHanboCurveAsync(
@@ -132,6 +250,23 @@ internal sealed class RazerThermalAccessoryService : IAsyncDisposable
             request[2],
             cancellationToken).ConfigureAwait(false);
         return RazerThermalAccessoryProtocol.ReadCurve(response);
+    }
+
+    internal async Task<int> ReadPwmTargetRpmAsync(
+        byte channelNumber,
+        CancellationToken cancellationToken = default)
+    {
+        await _pwmGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var channel = await ReadPwmChannelCoreAsync(channelNumber, cancellationToken).ConfigureAwait(false);
+            return channel.TargetRpm ??
+                throw new InvalidDataException($"PWM fan {channelNumber} did not report a target RPM.");
+        }
+        finally
+        {
+            _pwmGate.Release();
+        }
     }
 
     internal async Task<(int Pump, int Fan)> ReadHanboLedBrightnessAsync(
@@ -282,7 +417,8 @@ internal sealed class RazerThermalAccessoryService : IAsyncDisposable
         {
             try
             {
-                channels.Add(await ReadPwmChannelAsync(channel, cancellationToken).ConfigureAwait(false));
+                channels.Add(await ReadPwmChannelAsync(channel, true, cancellationToken)
+                    .ConfigureAwait(false));
             }
             catch (Exception exception) when (IsExpected(exception))
             {
@@ -303,7 +439,25 @@ internal sealed class RazerThermalAccessoryService : IAsyncDisposable
 
     private async Task<RazerThermalChannel> ReadPwmChannelAsync(
         byte channelNumber,
+        bool includeState,
         CancellationToken cancellationToken)
+    {
+        await _pwmGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await ReadPwmChannelCoreAsync(channelNumber, cancellationToken, includeState)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            _pwmGate.Release();
+        }
+    }
+
+    private async Task<RazerThermalChannel> ReadPwmChannelCoreAsync(
+        byte channelNumber,
+        CancellationToken cancellationToken,
+        bool includeState = false)
     {
         var thermalId = RazerThermalAccessoryProtocol.PwmThermalId(channelNumber);
         var request = RazerThermalAccessoryProtocol.CreatePwmGetFanSpeed(0x01, thermalId);
@@ -315,15 +469,68 @@ internal sealed class RazerThermalAccessoryService : IAsyncDisposable
             candidate => RazerAccessoryProtocol.MatchesCommand(candidate, 0x0D, 0x81),
             cancellationToken).ConfigureAwait(false);
         var (current, target) = RazerThermalAccessoryProtocol.ReadPwmSpeed(response, 0x01, thermalId);
+        int? mode = null;
+        int? duty = null;
+        if (includeState)
+        {
+            try
+            {
+                mode = await ReadPwmModeCoreAsync(channelNumber, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (IsExpected(exception))
+            {
+                _diagnostic?.Invoke($"PWM fan {channelNumber} mode read failed: {exception.Message}");
+            }
+            try
+            {
+                duty = await ReadPwmDutyCycleCoreAsync(channelNumber, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (IsExpected(exception))
+            {
+                _diagnostic?.Invoke($"PWM fan {channelNumber} duty read failed: {exception.Message}");
+            }
+        }
         return new RazerThermalChannel(
             channelNumber,
             $"Fan {channelNumber}",
             RazerThermalChannelKind.Fan,
             current,
             null,
-            null,
-            null,
+            duty,
+            mode,
             true) { TargetRpm = target };
+    }
+
+    private async Task<byte> ReadPwmModeCoreAsync(
+        byte channelNumber,
+        CancellationToken cancellationToken)
+    {
+        var thermalId = RazerThermalAccessoryProtocol.PwmThermalId(channelNumber);
+        var request = RazerThermalAccessoryProtocol.CreatePwmGetMode(0x01, thermalId);
+        var response = await _client!.QueryAsync(
+            4,
+            0x0D,
+            0x82,
+            request.AsMemory(RazerAccessoryProtocol.ArgumentsOffset, 2),
+            candidate => RazerAccessoryProtocol.MatchesCommand(candidate, 0x0D, 0x82),
+            cancellationToken).ConfigureAwait(false);
+        return RazerThermalAccessoryProtocol.ReadPwmMode(response, 0x01, thermalId);
+    }
+
+    private async Task<int> ReadPwmDutyCycleCoreAsync(
+        byte channelNumber,
+        CancellationToken cancellationToken)
+    {
+        var thermalId = RazerThermalAccessoryProtocol.PwmThermalId(channelNumber);
+        var request = RazerThermalAccessoryProtocol.CreatePwmGetDutyCycle(0x01, thermalId);
+        var response = await _client!.QueryAsync(
+            3,
+            0x0D,
+            0x8D,
+            request.AsMemory(RazerAccessoryProtocol.ArgumentsOffset, 2),
+            candidate => RazerAccessoryProtocol.MatchesCommand(candidate, 0x0D, 0x8D),
+            cancellationToken).ConfigureAwait(false);
+        return RazerThermalAccessoryProtocol.ReadPwmDutyCycle(response, 0x01, thermalId);
     }
 
     private async Task<byte[]> QueryHanboAsync(

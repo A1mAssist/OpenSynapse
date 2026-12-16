@@ -40,6 +40,7 @@ public sealed class StudioArgbOutputRouter : IAsyncDisposable
     private RazerHidSpecialLightingConnection? _connection;
     private string? _preparedKey;
     private HashSet<string>? _targetIds;
+    private int _invalidateOutputState;
     private readonly ConcurrentDictionary<string, byte> _ownedIds = new(StringComparer.OrdinalIgnoreCase);
     private int _stopped;
     private int _disposed;
@@ -87,6 +88,13 @@ public sealed class StudioArgbOutputRouter : IAsyncDisposable
     /// <summary>Ports the next apply would write to.</summary>
     public IReadOnlyList<StudioArgbPort> GetTargets() =>
         Volatile.Read(ref _ports).Where(port => IsSelected(port.InstanceId)).ToArray();
+
+    /// <summary>
+    /// Forgets the last frame per port and the custom-frame mode latch of the
+    /// controller. Sleep or a wireless idle timeout returns the controller to its
+    /// own effect, and rows written without re-entering custom-frame mode stay dark.
+    /// </summary>
+    public void InvalidateOutputState() => Volatile.Write(ref _invalidateOutputState, 1);
 
     /// <summary>Null means All; empty selects nothing. IDs identify controllers, not channels.</summary>
     public async Task SetTargetsAsync(
@@ -213,6 +221,14 @@ public sealed class StudioArgbOutputRouter : IAsyncDisposable
         try
         {
             if (Volatile.Read(ref _stopped) != 0) return false;
+            if (Interlocked.Exchange(ref _invalidateOutputState, 0) != 0)
+            {
+                _preparedKey = null;
+                foreach (var output in _outputs.Values)
+                {
+                    output.Frame = null;
+                }
+            }
             await RestoreControllersAsync(false, false, cancellationToken).ConfigureAwait(false);
             if (_connection is not { } connection || !IsSelected(connection.InstanceId))
             {

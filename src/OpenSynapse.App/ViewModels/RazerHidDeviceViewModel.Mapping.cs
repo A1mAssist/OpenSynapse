@@ -201,6 +201,38 @@ public sealed partial class RazerHidDeviceViewModel
         var mode = mappings.Count > 0 ? mappings[0].Mode ?? 0 : (byte)0;
         if (IsKeyboard)
         {
+            if (RazerKeypadKeymapProfiles.SupportsKeymaps(Connection.Definition.ProductId) &&
+                RazerHidDeviceService.UsesHostKeypadMapping(Connection))
+            {
+                var previousKeymaps = settings.Keyboard.Keymaps;
+                var previousActiveKeymap = settings.Keyboard.ActiveKeymapId;
+                var previousMappings = settings.Keyboard.ButtonMappings;
+                var hadGamepadExtra = settings.Extras.TryGetValue(RazerKeypadGamepadProfiles.SettingKey, out var previousGamepadExtra);
+                var keymaps = await _service.GetKeypadKeymapSetAsync(Connection, cancellationToken)
+                    .ConfigureAwait(true);
+                RazerKeypadKeymapProfiles.WriteToSettings(settings, keymaps);
+                var keymapSaved = false;
+                try
+                {
+                    keymapSaved = await _saveProfileAsync(cancellationToken).ConfigureAwait(true);
+                    if (keymapSaved) return;
+                    throw new IOException("RazerHid keymaps could not be saved to the profile.");
+                }
+                finally
+                {
+                    if (!keymapSaved)
+                    {
+                        settings.Keyboard.Keymaps = previousKeymaps;
+                        settings.Keyboard.ActiveKeymapId = previousActiveKeymap;
+                        settings.Keyboard.ButtonMappings = previousMappings;
+                        if (hadGamepadExtra && previousGamepadExtra is not null)
+                            settings.Extras[RazerKeypadGamepadProfiles.SettingKey] = previousGamepadExtra;
+                        else
+                            settings.Extras.Remove(RazerKeypadGamepadProfiles.SettingKey);
+                    }
+                }
+            }
+
             var previous = settings.Keyboard.ButtonMappings;
             var previousSlot = settings.Keyboard.MappingOnboardProfileId;
             var slot = Has(RazerHidBackendCapability.OnboardProfileRead)

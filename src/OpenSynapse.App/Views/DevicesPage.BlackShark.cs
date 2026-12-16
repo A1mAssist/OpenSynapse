@@ -26,6 +26,12 @@ public sealed partial class DevicesPage : UserControl
     private async void BlackSharkApplyEqClick(object sender, RoutedEventArgs e) =>
         await (ViewModel.SelectedBlackShark?.ApplySpeakerEqAsync(Lifetime) ?? Task.CompletedTask);
 
+    private async void BlackSharkApplyMicEqClick(object sender, RoutedEventArgs e) =>
+        await (ViewModel.SelectedBlackShark?.ApplyMicEqAsync(Lifetime) ?? Task.CompletedTask);
+
+    private async void BlackSharkApplyHyperSpeedClick(object sender, RoutedEventArgs e) =>
+        await (ViewModel.SelectedBlackShark?.ApplyHyperSpeedAsync(Lifetime) ?? Task.CompletedTask);
+
     private async void BlackSharkRefreshClick(object sender, RoutedEventArgs e) =>
         await (ViewModel.SelectedBlackShark?.LoadAsync(Lifetime) ?? Task.CompletedTask);
 }

@@ -74,6 +74,20 @@ public sealed partial class DevicesPage : UserControl
     private async void WirelessArgbApplyClick(object sender, RoutedEventArgs e) =>
         await (ViewModel.Accessories.SelectedChroma?.ApplyWirelessArgbAsync(Lifetime) ?? Task.CompletedTask);
 
+    private void WirelessArgbLedClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: WirelessArgbLedViewModel led })
+        {
+            ViewModel.Accessories.SelectedChroma?.SelectWirelessArgbLed(led);
+        }
+    }
+
+    private void WirelessArgbFillClick(object sender, RoutedEventArgs e) =>
+        ViewModel.Accessories.SelectedChroma?.FillWirelessArgbPort();
+
+    private void WirelessArgbClearClick(object sender, RoutedEventArgs e) =>
+        ViewModel.Accessories.SelectedChroma?.ClearWirelessArgbPort();
+
     private async void ArgbInstallDriverClick(object sender, RoutedEventArgs e)
     {
         if (ViewModel.Accessories.SelectedChroma is { ArgbDriverUri: { Length: > 0 } uri })

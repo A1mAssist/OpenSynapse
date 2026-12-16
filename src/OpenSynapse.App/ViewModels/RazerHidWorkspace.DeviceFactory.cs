@@ -45,7 +45,8 @@ public sealed partial class RazerHidWorkspace
             profileOperationGate: _profileOperationGate,
             mappingFactory: MappingFactory is { } factory ? () => factory(connection) : null,
             driverModeResolver: productId => _privateKeyRuntime.IsDriverMode(productId),
-            driverModeRestore: RestoreMouseNormalModeAsync);
+            driverModeRestore: RestoreMouseNormalModeAsync,
+            mouseDockLighting: _mouseDockLighting);
         if (connection.Definition.Category == OpenSynapse.Core.Devices.DeviceCategory.Mouse)
         {
             if (OpenSynapse.Windows.Protocols.RazerLegacyMouseMappingCatalog.Find(connection.Definition.ProductId) is not null)
@@ -62,6 +63,13 @@ public sealed partial class RazerHidWorkspace
         device.AttachMatrixLayout((pid, token) => _matrixLayoutLoader.LoadLayoutAsync(pid, token,
             OpenSynapse.Core.Devices.RazerProductEditions.ArtworkEdition(pid, connection.EditionId)), _dispatcherQueue);
         device.KeyboardMappingPolicy = KeyboardMappingPolicy;
+        if (CommandDialHost is { } commandDialHost)
+        {
+            device.AttachCommandDial(
+                commandDialHost,
+                token => LoadCommandDialSettingsAsync(connection, token),
+                (settings, token) => SaveCommandDialSettingsAsync(connection, settings, token));
+        }
         device.Onboard.LocalMacroProvider = _localMacros;
         device.SoftwareMacroBinder = _softwareMacroBinder;
         device.SoftwareMacroClearer = _softwareMacroClearer;
@@ -69,6 +77,14 @@ public sealed partial class RazerHidWorkspace
         device.ChromaOutputRetry = token =>
             ChromaOutputRetry?.Invoke(connection.InstanceId, token) ?? Task.CompletedTask;
         device.SetChromaOutputError(_chromaOutputErrors.GetValueOrDefault(connection.InstanceId));
+        device.HapticBrowserForegroundCandidateProvider = () =>
+            _hapticBrowserEvents?.RecentExecutables.FirstOrDefault();
+        device.HapticBrowserRuntimeRefresh = token =>
+            EvaluateHapticBrowserModesAsync(force: true, token);
+        device.DpiMatcherMouseProvider = () => CurrentConnections
+            .Where(item => item.IsReady && item.Definition.Category == OpenSynapse.Core.Devices.DeviceCategory.Mouse)
+            .Select(item => (item.InstanceId, item.DisplayName))
+            .ToArray();
         return device;
     }
 }

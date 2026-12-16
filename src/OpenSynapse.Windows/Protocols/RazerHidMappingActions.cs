@@ -28,6 +28,9 @@ public enum RazerHidMappingGroup
     DpiClutch,
     ProfileSpecific,
     SoftwareProfile,
+    Keymap,
+    GamepadAxis,
+    GamepadButton,
 }
 
 public sealed record RazerHidMappingAction(string Name, byte FunctionId, byte[] Data);

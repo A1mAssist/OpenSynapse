@@ -59,6 +59,7 @@ internal sealed class RazerHidSoftwareLightingRuntime : IAsyncDisposable
     private CancellationTokenSource? _runCancellation;
     private Task? _runTask;
     private int _disposed;
+    private int _invalidateOutputState;
 
     internal RazerHidSoftwareLightingRuntime(
         RazerHidDeviceService service,
@@ -79,6 +80,13 @@ internal sealed class RazerHidSoftwareLightingRuntime : IAsyncDisposable
     }
 
     internal bool IsRunning => _runTask is { IsCompleted: false };
+
+    /// <summary>
+    /// A sleeping wireless device can keep its endpoint while dropping the armed
+    /// custom effect. Forget the cached frame and retry backoff so the next tick
+    /// selects the effect again and rewrites the current frame immediately.
+    /// </summary>
+    internal void InvalidateOutputState() => Volatile.Write(ref _invalidateOutputState, 1);
 
     /// <summary>
     /// Starts a single frame loop. The provider is called once per interval;
@@ -150,16 +158,18 @@ internal sealed class RazerHidSoftwareLightingRuntime : IAsyncDisposable
     internal async Task StopAsync(CancellationToken cancellationToken = default)
     {
         Task? runTask;
+        CancellationTokenSource? runCancellation;
         lock (_lifecycleGate)
         {
-            _runCancellation?.Cancel();
+            runCancellation = _runCancellation;
+            runCancellation?.Cancel();
             runTask = _runTask;
         }
 
         if (runTask is not null)
         {
-            try { await runTask.WaitAsync(cancellationToken).ConfigureAwait(false); }
-            catch (OperationCanceledException) when (_runCancellation?.IsCancellationRequested == true) { }
+            try { await runTask.ConfigureAwait(false); }
+            catch (OperationCanceledException) when (runCancellation?.IsCancellationRequested == true) { }
         }
 
         lock (_lifecycleGate)
@@ -167,12 +177,18 @@ internal sealed class RazerHidSoftwareLightingRuntime : IAsyncDisposable
             if (ReferenceEquals(_runTask, runTask))
             {
                 _runTask = null;
-                _runCancellation?.Dispose();
-                _runCancellation = null;
+                if (ReferenceEquals(_runCancellation, runCancellation))
+                {
+                    runCancellation?.Dispose();
+                    _runCancellation = null;
+                }
             }
         }
 
-        await ClearStateAsync(cancellationToken).ConfigureAwait(false);
+        // Stopping the frame queues is part of reaching the stopped state, not
+        // optional work cancelled by the caller's timeout. Skipping it left
+        // failed frames retrying in the background after a display/lock pause.
+        await ClearStateAsync(CancellationToken.None).ConfigureAwait(false);
     }
 
     internal Task StopAllAsync(CancellationToken cancellationToken = default) => StopAsync(cancellationToken);
@@ -208,6 +224,14 @@ internal sealed class RazerHidSoftwareLightingRuntime : IAsyncDisposable
         await _applyGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            if (Interlocked.Exchange(ref _invalidateOutputState, 0) != 0)
+            {
+                foreach (var queue in _frameQueues.Values)
+                    await queue.StopAsync().ConfigureAwait(false);
+                _frameQueues.Clear();
+                _lastFrames.Clear();
+                _customEffectPreparedAt.Clear();
+            }
             var targetIds = targets.Select(target => target.InstanceId)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
             foreach (var staleId in _frameQueues.Keys.Where(id => !targetIds.Contains(id)).ToArray())

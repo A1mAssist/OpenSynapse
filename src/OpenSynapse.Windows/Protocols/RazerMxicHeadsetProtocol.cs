@@ -215,11 +215,12 @@ public static class RazerMxicHeadsetProtocol
     public static bool UsesJolietCommands(ushort productId) => JolietProductIds.Contains(productId);
 
     // rzDevice40 constants: He=[2,24,128] Be=[4,24,0] [12,24,129] Ve=[12,24,1]
-    // Ye=[2,24,132] Xe=[3,24,4]. TD={Speaker:1,Mic:2}; the bundle reads and writes the
-    // live profile 0 (getEQPreset(0), setEQPreset(0,...)), so the readback matches.
+    // Ye=[2,24,132] Xe=[3,24,4]. TD={Speaker:1,Mic:2}. The Class18 devices read
+    // and write the live profile 0; Joliet overrides that with profile 1 below.
     private const byte Class18 = 0x18;
     public const byte ValkyrieReportId = 7;
     private const byte LiveProfile = 0x00;
+    private const byte ControlProfile = 0x01;
     private const byte SpeakerSource = 0x01;
     private const byte MicrophoneSource = 0x02;
 
@@ -228,7 +229,9 @@ public static class RazerMxicHeadsetProtocol
     public static readonly byte[] EqBandsRequestClass18 = [12, Class18, 0x81];
     public static readonly byte[] EqBandsHeaderClass18 = [LiveProfile, SpeakerSource];
     public static readonly byte[] MicMuteRequestClass18 = [2, Class18, 0x84];
-    public static readonly byte[] MicMuteHeaderClass18 = [LiveProfile, MicrophoneSource];
+    // BillieT3H's Protocol40DeviceInterface reads and writes the microphone through
+    // profile 1 (getMicMuteState(1)/setMicMuteState(1, ...)).
+    public static readonly byte[] MicMuteHeaderClass18 = [ControlProfile, MicrophoneSource];
     public static readonly byte[] AudioDndRequestClass18 = [1, Class18, 0x85];
     public static readonly byte[] AudioDndRequestValkyrie = [2, Class18, 0x85];
     public static readonly byte[] AudioDndHeaderClass18 = [LiveProfile];
@@ -265,10 +268,10 @@ public static class RazerMxicHeadsetProtocol
     }
 
     public static byte[] CreateGetMicMuteClass18(byte reportId = ReportId) =>
-        RazerProtocol40HeadsetProtocol.CreateRequest(MicMuteRequestClass18, [LiveProfile, MicrophoneSource]);
+        RazerProtocol40HeadsetProtocol.CreateRequest(MicMuteRequestClass18, [ControlProfile, MicrophoneSource]);
 
     public static byte[] CreateSetMicMuteClass18(bool muted, byte reportId = ReportId) =>
-        RazerProtocol40HeadsetProtocol.CreateRequest([3, Class18, 0x04], [LiveProfile, MicrophoneSource, muted ? (byte)1 : (byte)0]);
+        RazerProtocol40HeadsetProtocol.CreateRequest([3, Class18, 0x04], [ControlProfile, MicrophoneSource, muted ? (byte)1 : (byte)0]);
 
     public static byte[] CreateGetAudioDnd(ushort productId) =>
         UsesValkyrieT3Commands(productId)
@@ -363,27 +366,33 @@ public static class RazerMxicHeadsetProtocol
         return RazerValkyrieT3Protocol.Create(0x01, payload);
     }
 
-    // rzDeviceJolie.setEQSetting allocates 14 bytes:
-    // [profile, speaker, group, preset, ten unsigned/0x80|abs band levels].
+    // rzDeviceJolie inherits rzDevice40's Bass channel, which stays on profile 0.
     public static readonly byte[] JolietBassHeader = [LiveProfile];
 
-    // Jolie inherits the two-byte getter; the response adds source/group/preset.
+    // AudioLindaT3's rzDeviceJolie overrides defaultProfileId = 1. Its EQ reads
+    // and writes use profile 1, while Bass and the shared Class18 mic path keep
+    // their own profile 0 / [0,1] headers.
+    private const byte JolietProfile = ControlProfile;
+    public static readonly byte[] EqPresetHeaderJoliet = [JolietProfile, SpeakerSource];
+    public static readonly byte[] EqBandsHeaderJoliet = [JolietProfile, SpeakerSource];
+
+    // getEQPreset(1): [profile, 0]; reply: [profile, source, group, preset].
     public static byte[] CreateGetEqPresetJoliet() =>
-        RazerValkyrieT3Protocol.Create(0x80, [LiveProfile, 0x00]);
+        RazerValkyrieT3Protocol.Create(0x80, [JolietProfile, 0x00]);
 
     public static byte[] CreateSetEqPresetJoliet(byte preset) =>
-        RazerValkyrieT3Protocol.Create(0x00, [LiveProfile, SpeakerSource, 0x00, preset]);
+        RazerValkyrieT3Protocol.Create(0x00, [JolietProfile, SpeakerSource, 0x00, preset]);
 
-    // 05AD answers the staged twelve-byte getter. The two-byte
-    // [profile, speaker] form returns no matching ACK on the same unit.
+    // getEQSetting(1): rzDeviceJolie allocates 12 bytes with only [0] set to
+    // the profile, so the second byte stays 0. Reply: [profile, speaker, bands].
     public static byte[] CreateGetEqBandsJoliet()
     {
         var payload = new byte[EqBandsRequestClass18[0]];
-        payload[0] = LiveProfile;
-        payload[1] = SpeakerSource;
+        payload[0] = JolietProfile;
         return RazerValkyrieT3Protocol.Create(0x81, payload);
     }
 
+    // setEQSetting(1): [profile, speaker, group, preset, ten encoded bands].
     public static byte[] CreateSetEqBandsJoliet(byte preset, ReadOnlySpan<byte> bands)
     {
         if (bands.Length != TenBandCount)
@@ -392,7 +401,7 @@ public static class RazerMxicHeadsetProtocol
         }
 
         var payload = new byte[14];
-        payload[0] = LiveProfile;
+        payload[0] = JolietProfile;
         payload[1] = SpeakerSource;
         payload[2] = 0x00;
         payload[3] = preset;

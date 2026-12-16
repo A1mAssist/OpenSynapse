@@ -88,7 +88,7 @@ public sealed partial class RazerHidDeviceService
         }
 
         byte[]? request = null;
-        if (await ProbeMiddlewareAsync(definition.ProductId, devicePath, definition.DeviceWait,
+        var scrollSupported = await ProbeMiddlewareAsync(definition.ProductId, devicePath, definition.DeviceWait,
                 "mouse.hapticScroll", async token =>
                 {
                     var profileId = await ResolveProbeProfileIdAsync(
@@ -101,10 +101,107 @@ public sealed partial class RazerHidDeviceService
                     if (active.ProfileId != request![RazerFeatureReport.ArgumentsOffset])
                         throw new InvalidDataException("Hapticore returned a different onboard profile.");
                     return true;
-                }, cancellationToken).ConfigureAwait(false))
+                }, cancellationToken).ConfigureAwait(false);
+        if (scrollSupported)
         {
             result.Add(RazerHidBackendCapability.HapticScrollRead);
             result.Add(RazerHidBackendCapability.HapticScrollWrite);
         }
+
+        var browserRequest = RazerHapticoreScrollProtocol.CreateGetBrowserModeRequest(MiddlewareTransactionId);
+        if (await ProbeMiddlewareAsync(definition.ProductId, devicePath, definition.DeviceWait,
+                "mouse.hapticBrowserMode",
+                browserRequest,
+                response =>
+                {
+                    _ = RazerHapticoreScrollProtocol.ParseBrowserMode(response, browserRequest);
+                    return true;
+                },
+                cancellationToken).ConfigureAwait(false))
+        {
+            result.Add(RazerHidBackendCapability.HapticBrowserModeRead);
+            result.Add(RazerHidBackendCapability.HapticBrowserModeWrite);
+        }
     }
+
+    public async Task<RazerHapticoreScrollBrowserModeState> GetHapticScrollBrowserModeAsync(
+        RazerHidDeviceConnection connection,
+        CancellationToken cancellationToken = default)
+    {
+        RequireHapticCurve(connection);
+        var request = RazerHapticoreScrollProtocol.CreateGetBrowserModeRequest(MiddlewareTransactionId);
+        var response = await ExecuteAsync(connection,
+            new RazerHidRequest("razer_hapticore_get_browser_mode", request),
+            cancellationToken).ConfigureAwait(false);
+        return RazerHapticoreScrollProtocol.ParseBrowserMode(response, request);
+    }
+
+    /// <summary>
+    /// Sets Hapticore browser mode and verifies the read-back. The firmware has no
+    /// separate "unchanged" answer, so any rejected write or mismatched read-back
+    /// restores the previous mode before surfacing the failure.
+    /// </summary>
+    public Task SetHapticScrollBrowserModeAsync(
+        RazerHidDeviceConnection connection,
+        bool enabled,
+        CancellationToken cancellationToken = default) =>
+        RunExclusiveAsync(connection, async token =>
+        {
+            RequireHapticCurve(connection);
+            var previous = await GetHapticScrollBrowserModeAsync(connection, token).ConfigureAwait(false);
+            if (previous.Enabled == enabled)
+            {
+                return;
+            }
+
+            try
+            {
+                var request = RazerHapticoreScrollProtocol.CreateSetBrowserModeRequest(
+                    MiddlewareTransactionId, enabled);
+                var response = await ExecuteAsync(connection,
+                    new RazerHidRequest("razer_hapticore_set_browser_mode", request), token).ConfigureAwait(false);
+                if (!RazerFeatureReport.IsSuccessfulResponse(request, response, 0))
+                {
+                    throw new IOException("Hapticore rejected the browser mode write.");
+                }
+
+                var applied = await GetHapticScrollBrowserModeAsync(connection, token).ConfigureAwait(false);
+                if (applied.Enabled != enabled)
+                {
+                    throw new RazerReportMismatchException(
+                        $"Hapticore browser mode readback mismatch: requested={enabled}, read={applied.Enabled}.");
+                }
+            }
+            catch (Exception error)
+            {
+                try
+                {
+                    var restoreRequest = RazerHapticoreScrollProtocol.CreateSetBrowserModeRequest(
+                        MiddlewareTransactionId, previous.Enabled);
+                    var restoreResponse = await ExecuteAsync(connection,
+                        new RazerHidRequest("razer_hapticore_set_browser_mode", restoreRequest),
+                        CancellationToken.None).ConfigureAwait(false);
+                    if (!RazerFeatureReport.IsSuccessfulResponse(restoreRequest, restoreResponse, 0))
+                    {
+                        throw new IOException("Hapticore rejected the browser mode rollback.");
+                    }
+
+                    var restored = await GetHapticScrollBrowserModeAsync(
+                        connection, CancellationToken.None).ConfigureAwait(false);
+                    if (restored.Enabled != previous.Enabled)
+                    {
+                        throw new RazerReportMismatchException(
+                            "Hapticore browser mode rollback readback did not match the snapshot.");
+                    }
+                }
+                catch (Exception rollback)
+                {
+                    throw new IOException(
+                        $"Hapticore browser mode apply failed: {error.Message} Restore also failed: {rollback.Message}",
+                        new AggregateException(error, rollback));
+                }
+
+                throw;
+            }
+        }, cancellationToken);
 }

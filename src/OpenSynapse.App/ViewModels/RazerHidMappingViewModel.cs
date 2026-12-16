@@ -141,6 +141,9 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(BusyVisibility));
             OnPropertyChanged(nameof(ContentOpacity));
             OnPropertyChanged(nameof(CanRestoreNormalMode));
+            OnPropertyChanged(nameof(CanManageKeymaps));
+            OnPropertyChanged(nameof(CanRenameSelectedKeymap));
+            OnPropertyChanged(nameof(CanRemoveSelectedKeymap));
         }
     }
     public Visibility BusyVisibility => IsBusy ? Visibility.Visible : Visibility.Collapsed;

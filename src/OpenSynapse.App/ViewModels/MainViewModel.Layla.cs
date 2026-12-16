@@ -1,6 +1,7 @@
 using OpenSynapse.Core.Sensors;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Windows.Devices;
+using OpenSynapse.Windows.Input;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.App.ViewModels;
@@ -9,6 +10,7 @@ public sealed partial class MainViewModel
 {
     private readonly Dictionary<string, RazerBleDeviceViewModel> _laylaDevices = new(StringComparer.OrdinalIgnoreCase);
     private readonly RazerLaylaLifetime _laylaLifetime = new();
+    private readonly RazerLaylaHostActions _laylaHostActions = new();
 
     private Task<bool> SyncLaylaAsync(IReadOnlyList<RazerBleDevice> devices, CancellationToken token) =>
         _laylaLifetime.RunAsync(async lifetime =>
@@ -25,7 +27,12 @@ public sealed partial class MainViewModel
             lifetime.ThrowIfCancellationRequested();
             if (!_laylaDevices.TryGetValue(device.Id, out var vm))
             {
-                vm = new(device, message => _diagnosticLog.TryWrite("layla", message), () => _profile, SaveProfileAsync);
+                vm = new(
+                    device,
+                    message => _diagnosticLog.TryWrite("layla", message),
+                    () => _profile,
+                    SaveProfileAsync,
+                    laylaHostActions: _laylaHostActions);
                 _laylaDevices.Add(device.Id, vm);
             }
             if (vm.Layla?.IsRunning != true) await vm.LoadAsync(lifetime);

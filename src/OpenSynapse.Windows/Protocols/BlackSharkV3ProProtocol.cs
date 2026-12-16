@@ -7,6 +7,12 @@ public enum BlackSharkAncMode : byte
     Ambient = 0x50,
 }
 
+public enum BlackSharkHyperSpeedMode : byte
+{
+    Range = 0x00,
+    UltraLowLatency = 0x01,
+}
+
 public sealed record BlackSharkV3ProResponse(
     byte Status,
     byte CommandClass,
@@ -58,9 +64,25 @@ public static class BlackSharkV3ProProtocol
     internal const byte GetSerial = 0x00;
     internal const byte GetSpeakerEqEnabled = 0x1E, SetSpeakerEqEnabled = 0x9E;
     internal const byte GetEqOrder = 0x60, SetEqOrder = 0xE0, EqBatch = 0xE1;
+    internal const byte GetMicEqPreset = 0x16, SetMicEqPreset = 0x96;
+    internal const byte GetMicEqBands = 0x17, SetMicEqBands = 0x97;
+    internal const byte GetHyperSpeedMode = 0x5F, SetHyperSpeedMode = 0xDF;
+    public const int MicEqBandCount = 10;
+    public const int MicEqMaxGain = 12;
+    public const byte MicPresetDefault = 32;
+    public const byte MicPresetFlat = 33;
+    public const byte MicPresetBroadcast = 34;
+    public const byte MicPresetEsports = 35;
+    public const byte MicPresetCustom = 255;
 
     public static bool SupportsSpeakerEq(ushort productId) =>
         productId is WiredProductId or WirelessProductId or DongleProductId or UsbProductId;
+
+    public static bool SupportsMicEq(ushort productId) =>
+        productId is WiredProductId or WirelessProductId or DongleProductId or UsbProductId;
+
+    public static bool SupportsHyperSpeedMode(ushort productId) =>
+        productId is WirelessProductId or DongleProductId;
 
     public static bool IsWiredProductId(ushort productId) =>
         productId is WiredProductId or UsbProductId or HyperSpeedUsbProductId;
@@ -144,6 +166,123 @@ public static class BlackSharkV3ProProtocol
         return Create(GameChatSetClass, 0x01, wireless, checked((byte)balance));
     }
 
+    public static byte[] CreateGetMicEqPreset(bool wireless = true) =>
+        Create(GetMicEqPreset, 0x00, wireless);
+
+    public static byte[] CreateSetMicEqPreset(byte preset, bool wireless = true)
+    {
+        if (!IsKnownMicPreset(preset))
+        {
+            throw new ArgumentOutOfRangeException(nameof(preset), "Unknown BlackShark microphone EQ preset.");
+        }
+
+        return Create(SetMicEqPreset, 0x01, wireless, preset);
+    }
+
+    public static byte[] CreateGetMicEqBands(bool wireless = true) =>
+        Create(GetMicEqBands, 0x00, wireless);
+
+    public static byte[] CreateSetMicEqBands(IReadOnlyList<int> levels, bool wireless = true)
+    {
+        ArgumentNullException.ThrowIfNull(levels);
+        if (levels.Count != MicEqBandCount)
+        {
+            throw new ArgumentException(
+                $"BlackShark microphone EQ requires {MicEqBandCount} bands.", nameof(levels));
+        }
+
+        var encoded = new byte[MicEqBandCount];
+        for (var index = 0; index < levels.Count; index++)
+        {
+            var level = levels[index];
+            if (level is < -MicEqMaxGain or > MicEqMaxGain)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(levels),
+                    $"BlackShark microphone EQ gain must be between -{MicEqMaxGain} and {MicEqMaxGain} dB.");
+            }
+
+            encoded[index] = RazerValkyrieHeadsetProtocol.EncodeEqBandLevel(checked((sbyte)level));
+        }
+
+        return Create(SetMicEqBands, checked((byte)encoded.Length), wireless, encoded);
+    }
+
+    public static byte[] CreateGetHyperSpeedMode(bool wireless = true) =>
+        Create(GetHyperSpeedMode, 0x00, wireless);
+
+    public static byte[] CreateSetHyperSpeedMode(BlackSharkHyperSpeedMode mode, bool wireless = true)
+    {
+        if (!Enum.IsDefined(mode))
+        {
+            throw new ArgumentOutOfRangeException(nameof(mode));
+        }
+
+        return Create(SetHyperSpeedMode, 0x01, wireless, (byte)mode);
+    }
+
+    public static bool IsKnownMicPreset(byte preset) =>
+        preset is MicPresetDefault or MicPresetFlat or MicPresetBroadcast or MicPresetEsports or MicPresetCustom;
+
+    public static byte ReadMicEqPreset(ReadOnlySpan<byte> arguments)
+    {
+        if (arguments.Length < 1)
+        {
+            throw new InvalidDataException("BlackShark microphone EQ preset response is short.");
+        }
+
+        var preset = arguments[0];
+        if (!IsKnownMicPreset(preset))
+        {
+            throw new InvalidDataException($"Unknown BlackShark microphone EQ preset: {preset}.");
+        }
+
+        return preset;
+    }
+
+    public static int[] ReadMicEqBands(ReadOnlySpan<byte> arguments)
+    {
+        if (arguments.Length < MicEqBandCount)
+        {
+            throw new InvalidDataException("BlackShark microphone EQ band response is short.");
+        }
+
+        var levels = new int[MicEqBandCount];
+        for (var index = 0; index < levels.Length; index++)
+        {
+            var level = (int)RazerValkyrieHeadsetProtocol.DecodeEqBandLevel(arguments[index]);
+            if (level is < -MicEqMaxGain or > MicEqMaxGain)
+            {
+                throw new InvalidDataException(
+                    $"Invalid BlackShark microphone EQ gain at band {index + 1}: {level} dB.");
+            }
+
+            levels[index] = level;
+        }
+
+        return levels;
+    }
+
+    public static BlackSharkHyperSpeedMode ReadHyperSpeedMode(ReadOnlySpan<byte> arguments)
+    {
+        if (arguments.Length < 1 || arguments[0] > 1)
+        {
+            throw new InvalidDataException("Invalid BlackShark HyperSpeed mode response.");
+        }
+
+        return (BlackSharkHyperSpeedMode)arguments[0];
+    }
+
+    public static int[] GetNativeMicPresetLevels(byte preset) => preset switch
+    {
+        MicPresetDefault => [-5, -4, -4, -3, -2, 1, 2, 3, 3, 3],
+        MicPresetFlat => [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        MicPresetBroadcast => [5, 4, 3, 1, -1, 0, 2, 3, 4, 4],
+        MicPresetEsports => [-6, -5, -5, -4, 0, 1, 1, 1, 1, 1],
+        MicPresetCustom => [],
+        _ => throw new ArgumentOutOfRangeException(nameof(preset)),
+    };
+
     public static bool TryParseResponse(ReadOnlySpan<byte> report, out BlackSharkV3ProResponse response)
     {
         response = default!;
@@ -219,6 +358,8 @@ public static class BlackSharkV3ProProtocol
         0x02 => 24,
         GetEqOrder => 6,
         GetEqCurve => 11,
+        GetMicEqBands => 10,
+        GetMicEqPreset or SetMicEqPreset or SetMicEqBands or GetHyperSpeedMode or SetHyperSpeedMode => 1,
         WirelessStatusClass => 1,
         SetEqCurve or SetEqOrder or EqBatch or GetSpeakerEqEnabled or SetSpeakerEqEnabled => 1,
         AncReadClass or AncSetClass => 2,

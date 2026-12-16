@@ -536,6 +536,12 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
                 continue;
             }
 
+            if (status == 5)
+            {
+                throw new NotSupportedException(
+                    $"AudioValkyrie {label} is not supported by this device (status 5).");
+            }
+
             throw new InvalidDataException(
                 $"AudioValkyrie {label} failed with status {status}.");
         }

@@ -24,6 +24,7 @@ public sealed partial class HeadsetAudioProfileApplier : IDeviceProfileApplier
 
     private readonly Func<DeviceDescriptor, RazerHeadsetAudioConnection?> _resolveConnection;
     private readonly IRazerFeatureTransport _transport;
+    private readonly IRazerProtocol25FeatureTransport? _protocol25Transport;
     private readonly TimeSpan _deviceWait;
     private readonly Func<RazerHeadsetAudioConnection, ISeirenMiniAudioController> _seirenMini;
     private readonly Action<ThxAudioStatus>? _thxReadback;
@@ -41,10 +42,12 @@ public sealed partial class HeadsetAudioProfileApplier : IDeviceProfileApplier
         IRazerFeatureTransport transport,
         TimeSpan deviceWait,
         Func<RazerHeadsetAudioConnection, ISeirenMiniAudioController>? seirenMini = null,
-        Action<ThxAudioStatus>? thxReadback = null)
+        Action<ThxAudioStatus>? thxReadback = null,
+        IRazerProtocol25FeatureTransport? protocol25Transport = null)
     {
         _resolveConnection = resolveConnection ?? throw new ArgumentNullException(nameof(resolveConnection));
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
+        _protocol25Transport = protocol25Transport;
         _deviceWait = deviceWait;
         _seirenMini = seirenMini ?? (connection => new WindowsSeirenMiniController(connection.ContainerId));
         _thxReadback = thxReadback;
@@ -54,13 +57,15 @@ public sealed partial class HeadsetAudioProfileApplier : IDeviceProfileApplier
 
     public bool Accepts(DeviceDescriptor device) =>
         (device.Category == DeviceCategory.Headset ||
-            device.Category == DeviceCategory.Microphone && device.ProductId == 0x056A ||
+            device.Category == DeviceCategory.Microphone &&
+            device.ProductId is 0x056A or RazerSeirenV3ProProtocol.ProductId ||
             device.Category == DeviceCategory.Speaker &&
             (RazerCarolAudioProtocol.IsSupported(device.ProductId) ||
              RazerAudioFeatureProtocol.HasProductCapabilities(device.ProductId))) &&
         !device.Id.StartsWith("ble:", StringComparison.OrdinalIgnoreCase) &&
         !device.Name.Contains("BlackShark", StringComparison.OrdinalIgnoreCase) &&
-        (device.ProductId == 0x056A || RazerHeadsetAudioService.UsesFeatureReportTransport(device.ProductId) ||
+        (device.ProductId is 0x056A or RazerSeirenV3ProProtocol.ProductId ||
+            RazerHeadsetAudioService.UsesFeatureReportTransport(device.ProductId) ||
             RazerNxpHeadsetProtocol.IsSupported(device.ProductId) || RazerCarolAudioProtocol.IsSupported(device.ProductId));
 
     public async Task<ProfileDeviceApplyResult> ApplyAsync(
@@ -122,8 +127,18 @@ public sealed partial class HeadsetAudioProfileApplier : IDeviceProfileApplier
                 RazerCarolAudioProtocol.IsSupported(connection.ProductId))
             {
                 var carol = new RazerHeadsetAudioService(_transport, connection.DevicePath, _deviceWait,
-                    transportKind: connection.Transport, productId: connection.ProductId);
+                    transportKind: connection.Transport, productId: connection.ProductId,
+                    protocol25Transport: _protocol25Transport);
                 await ApplyCarolAsync(carol, profile, results, cancellationToken);
+                return CreateResult(context.Device.Id, results);
+            }
+            if (connection.Transport == RazerHeadsetAudioTransport.Protocol25Feature65 &&
+                connection.ProductId == RazerSeirenV3ProProtocol.ProductId)
+            {
+                var seiren = new RazerHeadsetAudioService(_transport, connection.DevicePath, _deviceWait,
+                    transportKind: connection.Transport, productId: connection.ProductId,
+                    protocol25Transport: _protocol25Transport);
+                await ApplySeirenV3ProAsync(seiren, profile, results, cancellationToken);
                 return CreateResult(context.Device.Id, results);
             }
             // THX is a Windows-side component keyed by PID/container, so it still
@@ -172,7 +187,8 @@ public sealed partial class HeadsetAudioProfileApplier : IDeviceProfileApplier
     {
         if (profile.Dnd is not { } dnd ||
             connection.Transport is not (RazerHeadsetAudioTransport.Mxic64 or RazerHeadsetAudioTransport.ValkyrieT3Feature64) ||
-            RazerProtocol40HeadsetProtocol.IsSupported(connection.ProductId))
+            (RazerProtocol40HeadsetProtocol.IsSupported(connection.ProductId) &&
+             !RazerProtocol40HeadsetProtocol.SupportsDnd(connection.ProductId)))
         {
             return;
         }

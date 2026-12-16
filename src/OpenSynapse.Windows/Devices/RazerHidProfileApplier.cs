@@ -16,28 +16,45 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         "The RazerHid connection is not ready; the saved profile will apply when it reconnects.";
 
     private static readonly DeviceCategory[] SupportedCategories =
-        [DeviceCategory.Mouse, DeviceCategory.Keyboard];
+        [DeviceCategory.Mouse, DeviceCategory.Keyboard, DeviceCategory.Accessory];
     private readonly Func<DeviceDescriptor, RazerHidDeviceConnection?> _resolveConnection;
     private readonly RazerHidDeviceService _service;
     private readonly Func<bool>? _isLightingSuspended;
     private readonly KeyboardMappingStartupPolicy? _keyboardMappingPolicy;
+    private readonly RazerMouseDockLightingController? _mouseDockLighting;
+    private readonly RazerCommandDialRuntimeHost? _commandDialHost;
 
     public RazerHidProfileApplier(
         RazerHidDeviceService service,
         Func<DeviceDescriptor, RazerHidDeviceConnection?> resolveConnection,
         Func<bool>? isLightingSuspended = null,
         KeyboardMappingStartupPolicy? keyboardMappingPolicy = null)
+        : this(service, resolveConnection, isLightingSuspended, keyboardMappingPolicy, null)
+    {
+    }
+
+    internal RazerHidProfileApplier(
+        RazerHidDeviceService service,
+        Func<DeviceDescriptor, RazerHidDeviceConnection?> resolveConnection,
+        Func<bool>? isLightingSuspended,
+        KeyboardMappingStartupPolicy? keyboardMappingPolicy,
+        RazerMouseDockLightingController? mouseDockLighting,
+        RazerCommandDialRuntimeHost? commandDialHost = null)
     {
         _service = service ?? throw new ArgumentNullException(nameof(service));
         _resolveConnection = resolveConnection ?? throw new ArgumentNullException(nameof(resolveConnection));
         _isLightingSuspended = isLightingSuspended;
         _keyboardMappingPolicy = keyboardMappingPolicy;
+        _mouseDockLighting = mouseDockLighting;
+        _commandDialHost = commandDialHost;
     }
 
     public IReadOnlyCollection<DeviceCategory> Categories => SupportedCategories;
 
     public bool Accepts(DeviceDescriptor device) =>
-        !device.Id.StartsWith("ble:", StringComparison.OrdinalIgnoreCase);
+        !device.Id.StartsWith("ble:", StringComparison.OrdinalIgnoreCase) &&
+        (device.Category != DeviceCategory.Accessory ||
+         _mouseDockLighting is not null && device.ProductId == 0x007E);
 
     // Refreshing the table enters keyboard driver mode; unrelated or unchanged
     // settings keep its cache.
@@ -60,7 +77,9 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         DeviceProfileApplyContext context, CancellationToken cancellationToken, bool lightingOnly)
     {
         ArgumentNullException.ThrowIfNull(context);
-        if (context.Device.Category is not (DeviceCategory.Mouse or DeviceCategory.Keyboard))
+        if (context.Device.Category is not (DeviceCategory.Mouse or DeviceCategory.Keyboard or DeviceCategory.Accessory) ||
+            context.Device.Category == DeviceCategory.Accessory &&
+            (_mouseDockLighting is null || context.Device.ProductId != 0x007E))
         {
             return new ProfileDeviceApplyResult(context.Device.Id, ProfileDeviceApplyStatus.Skipped, []);
         }
@@ -187,7 +206,7 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         {
             await ApplyMouseAsync(context, connection, results, cancellationToken);
         }
-        else
+        else if (context.Device.Category == DeviceCategory.Keyboard)
         {
             var applyMappings = context.Profile.Keyboard.ButtonMappings is not { Count: > 0 } ||
                 !context.IsAutomatic || _keyboardMappingPolicy?.TryBegin(connection.InstanceId) != false;
@@ -199,7 +218,12 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
             }
             else
                 await ApplyKeyboardAsync(
-                    context.Profile.Keyboard, context.Profile.Lighting, connection, results, applyMappings, cancellationToken);
+                    context.Profile.Keyboard, context.Profile.Lighting,
+                    ProfileResolver.ResolveDeviceExtras(
+                        context.Document, context.Device, context.Document.ActiveProfileName),
+                    connection, results, applyMappings, cancellationToken);
+            await ApplyCommandDialAsync(
+                context, connection, results, cancellationToken);
         }
 
         await ApplyLightingAsync(context, connection, results, cancellationToken);
@@ -458,6 +482,11 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         if (profile.HapticScroll is not null || profile.HapticScrollLevel is not null)
         {
             await ApplyHapticScrollAsync(connection, profile, results, cancellationToken);
+        }
+
+        if (profile.SmartDimming is { } smartDimming)
+        {
+            await ApplySmartDimmingAsync(connection, smartDimming, results, cancellationToken);
         }
 
         if (RazerLegacyMouseMappingCatalog.Find(connection.Definition.ProductId) is null)
@@ -779,6 +808,44 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                 if (profile.HapticScroll is null) desired.ActiveStage = checked((byte)profile.HapticScrollLevel!.Value);
                 await _service.ApplyHapticScrollProfileAsync(connection, desired, profileId, cancellationToken: token);
             }, cancellationToken);
+            results.Add(Applied(key));
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            results.Add(Failed(key, exception));
+        }
+    }
+
+    private async Task ApplySmartDimmingAsync(
+        RazerHidDeviceConnection connection,
+        MouseSmartDimmingProfile desired,
+        List<ProfileSettingApplyResult> results,
+        CancellationToken cancellationToken)
+    {
+        const string key = "mouse.smart-dimming";
+        if (!RazerHidDeviceService.SupportsSmartDimming(connection.Definition.ProductId) ||
+            !Has(connection, RazerHidBackendCapability.SmartDimmingWrite))
+        {
+            results.Add(Unsupported(key, RazerHidBackendCapability.SmartDimmingWrite));
+            return;
+        }
+
+        try
+        {
+            desired.Validate();
+            var mode = desired.Mode switch
+            {
+                MouseSmartDimmingMode.Off => RazerSmartDimmingMode.Off,
+                MouseSmartDimmingMode.Quarter => RazerSmartDimmingMode.Quarter,
+                MouseSmartDimmingMode.Half => RazerSmartDimmingMode.Half,
+                _ => throw new InvalidDataException("Unknown smart dimming mode."),
+            };
+            await _service.ApplySmartDimmingAsync(
+                connection, desired.Enabled, mode, rollbackEnabled: null, cancellationToken).ConfigureAwait(false);
             results.Add(Applied(key));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

@@ -69,6 +69,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
     private byte _brightness = 255;
     private RazerHidLedZone _selectedLightingZone;
     private RazerHidLightingEffect _selectedLightingEffect;
+    private RazerMouseDockLightingMode _mouseDockLightingMode;
     private Color _primaryColor = DefaultPrimaryColor;
     private Color _secondaryColor = DefaultSecondaryColor;
     private Color _tertiaryColor = DefaultTertiaryColor;
@@ -102,6 +103,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
     private readonly Func<CancellationToken, Task<bool>>? _saveMachineSettingsAsync;
     private readonly Func<ushort, bool>? _driverModeResolver;
     private readonly Func<ushort, CancellationToken, Task<bool>>? _driverModeRestore;
+    private readonly RazerMouseDockLightingController? _mouseDockLighting;
     private readonly RazerHidSoftwareLightingRuntime? _softwareLightingRuntime;
     private WasapiAudioMeterAdapter? _softwareAudioInput;
     private TimeSpan _softwareLightingElapsed;
@@ -139,7 +141,8 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         DeviceOperationGate? profileOperationGate = null,
         Func<RazerHidMappingViewModel?>? mappingFactory = null,
         Func<ushort, bool>? driverModeResolver = null,
-        Func<ushort, CancellationToken, Task<bool>>? driverModeRestore = null)
+        Func<ushort, CancellationToken, Task<bool>>? driverModeRestore = null,
+        RazerMouseDockLightingController? mouseDockLighting = null)
     {
         _service = service ?? throw new ArgumentNullException(nameof(service));
         Connection = connection ?? throw new ArgumentNullException(nameof(connection));
@@ -180,6 +183,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         _mappingFactory = mappingFactory;
         _driverModeResolver = driverModeResolver;
         _driverModeRestore = driverModeRestore;
+        _mouseDockLighting = mouseDockLighting;
         _lightingEnabled = lightingEnabledResolver?.Invoke() ?? true;
         _chromaOverrideEnabled = chromaOverrideResolver?.Invoke() ?? true;
         _chromaIntegrationEnabled = chromaIntegrationEnabled;
@@ -203,7 +207,11 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         }
 
         _firmware?.Dispose();
-        DisposeMatrixEditor(); CancelRotationCalibration();
+        DisposeMatrixEditor(); CancelRotationCalibration(); CancelDpiMatcherRuntimeOnly();
+        // A dynamic-keystroke session holds host key injections and an open analog
+        // input stream. Removing or replacing the device row must release both before
+        // anything else, otherwise a held output survives the device disappearing.
+        await StopAnalogDynamicKeystrokeAsync().ConfigureAwait(false);
         if (_calibration is not null) await _calibration.DisposeAsync().ConfigureAwait(false);
         try
         {
@@ -278,6 +286,32 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         ChromaOverrideEnabled;
     private bool HasBatteryData => HasAny(
         RazerHidBackendCapability.BatteryRead, RazerHidBackendCapability.ChargingRead);
+    private bool IsMouseDock => _mouseDockLighting is not null && RazerMouseDockLightingController.IsDock(Connection);
+    private bool IsMouseDockAutomated => IsMouseDock && _mouseDockLightingMode != RazerMouseDockLightingMode.Independent;
+    public Visibility MouseDockModeVisibility => VisibleWhen(IsMouseDock);
+    public IReadOnlyList<string> MouseDockModeOptions => AppStrings.Texts(
+        "RazerHidDockModeIndependent",
+        "RazerHidDockModeBattery",
+        "RazerHidDockModeFollowMouse");
+    public int MouseDockModeIndex
+    {
+        get => (int)_mouseDockLightingMode;
+        set
+        {
+            if (!IsMouseDock || value is < 0 or > 2 || (int)_mouseDockLightingMode == value) return;
+            _mouseDockLightingMode = (RazerMouseDockLightingMode)value;
+            OnPropertyChanged(nameof(MouseDockModeIndex));
+            OnPropertyChanged(nameof(MouseDockLightingHelp));
+            OnLightingSelectionChanged();
+        }
+    }
+    public string MouseDockLightingHelp => _mouseDockLightingMode switch
+    {
+        RazerMouseDockLightingMode.Battery => AppStrings.Text("RazerHidDockModeBatteryHelp"),
+        RazerMouseDockLightingMode.FollowMouse => AppStrings.Text("RazerHidDockModeFollowMouseHelp"),
+        _ => string.Empty,
+    };
+    public Visibility MouseDockLightingHelpVisibility => VisibleWhen(IsMouseDockAutomated);
     private bool HasPollingSection => PollingVisibility == Visibility.Visible;
     public bool HasBasicSection => HasAny(
         RazerHidBackendCapability.FirmwareRead,
@@ -346,7 +380,25 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         }
     }
     public string PollingRateText => _basicState?.PollingRate is { } value ? $"{value} Hz" : "--";
-    public bool IsPollingBusy { get => _isPollingBusy; private set => SetBusy(ref _isPollingBusy, value, nameof(CanEditPolling), nameof(CanWritePolling), nameof(CanEditFullscreenPolling)); }
+    public bool IsPollingBusy
+    {
+        get => _isPollingBusy;
+        private set
+        {
+            var changed = _isPollingBusy != value;
+            SetBusy(
+                ref _isPollingBusy,
+                value,
+                nameof(CanEditPolling),
+                nameof(CanWritePolling));
+            if (changed)
+            {
+                OnPropertyChanged(nameof(CanEditFullscreenPolling));
+                OnPropertyChanged(nameof(CanEditInGamePolling));
+                OnPropertyChanged(nameof(CanEditInGamePollingRates));
+            }
+        }
+    }
     public bool CanWritePolling => CanUse(RazerHidBackendCapability.PollingRateWrite) &&
         PollingOptions.Count > 0 && !IsPollingBusy;
     public bool CanEditPolling => CanUse(RazerHidBackendCapability.PollingRateWrite) &&
@@ -383,6 +435,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
             }
         }
     }
+    public int DpiStep => Connection.Definition.DpiStep;
     public int MaximumDpi => Connection.Definition.MaximumDpi ?? ushort.MaxValue;
     public string DpiText => _basicState?.DpiX is { } x && _basicState.DpiY is { } y ? $"{x} x {y} DPI" : "--";
     public bool IsDpiBusy
@@ -662,7 +715,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
             : [])
         .Concat(SupportsSoftwareLighting ? SoftwareLightingEffects : [])
         .ToArray();
-    public Visibility LightingEffectVisibility => VisibleWhen(LightingEffects.Count > 0);
+    public Visibility LightingEffectVisibility => VisibleWhen(LightingEffects.Count > 0 && !IsMouseDockAutomated);
     public Visibility LightingPowerProfileVisibility => VisibleWhen(LightingZones.Any(zone =>
         Connection.LightingZones.TryGetValue(zone, out var capabilities) &&
         ((Has(RazerHidBackendCapability.LightingEffectWrite) || SupportsSoftwareLighting) &&
@@ -791,7 +844,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
     public Visibility LightingPresetVisibility => VisibleWhen(SecondaryColorVisibility == Visibility.Visible ||
         (PrimaryColorVisibility == Visibility.Visible && SelectedLightingEffect == RazerHidLightingEffect.StarlightSingle &&
          LightingEffects.Contains(RazerHidLightingEffect.StarlightDual)));
-    public Visibility PrimaryColorVisibility => VisibleWhen(LightingEffects.Contains(SelectedLightingEffect) &&
+    public Visibility PrimaryColorVisibility => VisibleWhen(!IsMouseDockAutomated && LightingEffects.Contains(SelectedLightingEffect) &&
         SelectedLightingEffect is
         RazerHidLightingEffect.Static or RazerHidLightingEffect.Reactive or RazerHidLightingEffect.Blinking or
         RazerHidLightingEffect.BreathingSingle or RazerHidLightingEffect.BreathingDual or
@@ -801,7 +854,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         RazerHidLightingEffect.SoftwareWheel or RazerHidLightingEffect.SoftwareGradient or
         RazerHidLightingEffect.SoftwareRipple or RazerHidLightingEffect.SoftwareTidal or
         RazerHidLightingEffect.SoftwareRadiate);
-    public Visibility SecondaryColorVisibility => VisibleWhen(LightingEffects.Contains(SelectedLightingEffect) &&
+    public Visibility SecondaryColorVisibility => VisibleWhen(!IsMouseDockAutomated && LightingEffects.Contains(SelectedLightingEffect) &&
         SelectedLightingEffect is
         RazerHidLightingEffect.BreathingDual or RazerHidLightingEffect.StarlightDual or
         RazerHidLightingEffect.SoftwareAudioMeter or RazerHidLightingEffect.SoftwareSpectrum or
@@ -809,13 +862,13 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         RazerHidLightingEffect.SoftwareWheel or RazerHidLightingEffect.SoftwareGradient or
         RazerHidLightingEffect.SoftwareRipple or RazerHidLightingEffect.SoftwareTidal or
         RazerHidLightingEffect.SoftwareRadiate);
-    public Visibility TertiaryColorVisibility => VisibleWhen(LightingEffects.Contains(SelectedLightingEffect) &&
+    public Visibility TertiaryColorVisibility => VisibleWhen(!IsMouseDockAutomated && LightingEffects.Contains(SelectedLightingEffect) &&
         SelectedLightingEffect is
         RazerHidLightingEffect.SoftwareAudioMeter or RazerHidLightingEffect.SoftwareSpectrum or
         RazerHidLightingEffect.SoftwareWave or RazerHidLightingEffect.SoftwareFire or
         RazerHidLightingEffect.SoftwareWheel or RazerHidLightingEffect.SoftwareRipple or
         RazerHidLightingEffect.SoftwareTidal or RazerHidLightingEffect.SoftwareRadiate);
-    public Visibility LightingSpeedVisibility => VisibleWhen(LightingEffects.Contains(SelectedLightingEffect) &&
+    public Visibility LightingSpeedVisibility => VisibleWhen(!IsMouseDockAutomated && LightingEffects.Contains(SelectedLightingEffect) &&
         SelectedLightingEffect is
         RazerHidLightingEffect.Reactive or
         RazerHidLightingEffect.StarlightRandom or RazerHidLightingEffect.StarlightSingle or
@@ -827,7 +880,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         RazerHidLightingEffect.SoftwareWave or
         RazerHidLightingEffect.SoftwareRipple or RazerHidLightingEffect.SoftwareTidal);
     public byte MaximumLightingSpeed => SelectedLightingEffect == RazerHidLightingEffect.Reactive ? (byte)4 : (byte)3;
-    public Visibility LightingDirectionVisibility => VisibleWhen(LightingEffects.Contains(SelectedLightingEffect) &&
+    public Visibility LightingDirectionVisibility => VisibleWhen(!IsMouseDockAutomated && LightingEffects.Contains(SelectedLightingEffect) &&
         SelectedLightingEffect is
         RazerHidLightingEffect.Wave or RazerHidLightingEffect.Wheel or
         RazerHidLightingEffect.SoftwareWave or RazerHidLightingEffect.SoftwareWheel);

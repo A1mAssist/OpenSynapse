@@ -198,6 +198,18 @@ public sealed class ConnectedDeviceRowViewModel : INotifyPropertyChanged
         IsVisible = source.IsConfigured;
     }
 
+    public ConnectedDeviceRowViewModel(RazerIotWorkspace source)
+    {
+        Source = source;
+        Name = source.TitleText;
+        Identity = $"iot:{source.IotDevices.FirstOrDefault()?.Host ?? "asrock"}";
+        Access = source.IotStatusText;
+        IconGlyph = "\uE945";
+        Category = DeviceCategory.Accessory;
+        IsReady = !source.IsIotUnavailable || source.HasAsRock;
+        IsVisible = source.HasDevices || !source.IsIotUnavailable;
+    }
+
     public object Source { get; }
     /// <summary>
     /// The live row behind this snapshot. Cards bind through it so a poll result repaints

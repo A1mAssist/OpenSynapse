@@ -26,6 +26,7 @@ internal sealed class RazerDeviceButtonInput : IDisposable
 
     private readonly Action<MacroInput, bool> _handler;
     private readonly Action<string>? _log;
+    private readonly Func<bool>? _suspended;
     private readonly Dictionary<string, RazerDeviceInfo?> _devices =
         new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, long> _failedDeviceAt =
@@ -38,10 +39,12 @@ internal sealed class RazerDeviceButtonInput : IDisposable
     private bool _started;
     private bool _disposed;
 
-    internal RazerDeviceButtonInput(Action<MacroInput, bool> handler, Action<string>? log = null)
+    internal RazerDeviceButtonInput(Action<MacroInput, bool> handler, Action<string>? log = null,
+        Func<bool>? suspended = null)
     {
         _handler = handler ?? throw new ArgumentNullException(nameof(handler));
         _log = log;
+        _suspended = suspended;
     }
 
     public void Start()
@@ -69,6 +72,8 @@ internal sealed class RazerDeviceButtonInput : IDisposable
         _disposed = true;
         _subscription?.Dispose();
         _subscription = null;
+        _pressed.Clear();
+        _pressedExtraMouseButtons.Clear();
         _started = false;
     }
 
@@ -76,6 +81,12 @@ internal sealed class RazerDeviceButtonInput : IDisposable
     {
         if (_disposed)
         {
+            return;
+        }
+        if (_suspended?.Invoke() == true)
+        {
+            _pressed.Clear();
+            _pressedExtraMouseButtons.Clear();
             return;
         }
 

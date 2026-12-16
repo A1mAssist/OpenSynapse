@@ -4,6 +4,9 @@ namespace OpenSynapse.Windows.Devices;
 
 public sealed partial class RazerHidDeviceService
 {
+    /// <summary>Last lighting effect accepted by a device, observed after the write succeeds.</summary>
+    internal event Action<RazerHidDeviceConnection, RazerHidLightingSettings>? LightingEffectApplied;
+
     public async Task<byte> GetBrightnessAsync(
         RazerHidDeviceConnection connection,
         RazerHidStorage? storage = null,
@@ -126,6 +129,7 @@ public sealed partial class RazerHidDeviceService
                     LeviathanV2XProtocol.CreateEffect(region, settings.Effect, settings.Direction,
                         settings.Primary, settings.Secondary)),
                 cancellationToken).ConfigureAwait(false);
+            LightingEffectApplied?.Invoke(connection, settings);
             return;
         }
 
@@ -146,6 +150,7 @@ public sealed partial class RazerHidDeviceService
         {
             await ExecuteEffectAsync(connection, request, cancellationToken).ConfigureAwait(false);
         }
+        LightingEffectApplied?.Invoke(connection, settings);
     }
 
     /// <summary>
@@ -176,16 +181,30 @@ public sealed partial class RazerHidDeviceService
         }
     }
 
-    public Task SetCustomRowAsync(
+    public async Task SetCustomRowAsync(
         RazerHidDeviceConnection connection,
         byte row,
         byte startColumn,
         IReadOnlyList<RazerHidColor> colors,
-        CancellationToken cancellationToken = default) =>
-        LightingHardwareControlDisabled
-            ? Task.CompletedTask
-            : ExecuteOnceWithoutResultAsync(connection,
-                RazerHidLightingProtocol.SetCustomRow(connection.Definition, row, startColumn, colors), cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        if (LightingHardwareControlDisabled)
+        {
+            return;
+        }
+        ArgumentNullException.ThrowIfNull(colors);
+        if (RazerGlitterLightingProtocol.IsGlitterDevice(connection.Definition.ProductId))
+        {
+            RequireReady(connection);
+            var frame = RazerGlitterLightingProtocol.CreateRow(
+                connection.Definition, row, startColumn, colors);
+            await SendGlitterFrameAsync(connection, frame, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+        await ExecuteOnceWithoutResultAsync(connection,
+            RazerHidLightingProtocol.SetCustomRow(connection.Definition, row, startColumn, colors),
+            cancellationToken).ConfigureAwait(false);
+    }
 
     /// <summary>
     /// Matrix rows only display while the device is on its custom-frame effect.
@@ -200,6 +219,7 @@ public sealed partial class RazerHidDeviceService
             return;
         }
         ArgumentNullException.ThrowIfNull(connection);
+        RequireGlitterFramePaths(connection);
         if (RazerHidLightingProtocol.TryCreateCustomEffectRequest(connection) is not { } request) return;
 
         if (connection.Definition.ProductId == 0x00A4)

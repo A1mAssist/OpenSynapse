@@ -1,9 +1,13 @@
+using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
 
 public sealed partial class RazerHidDeviceService
 {
+    public static bool SupportsDpiMatcher(ushort productId) =>
+        RazerProductAliases.Canonical(productId) == 0x00C0 && productId is 0x00C0 or 0x00C1;
+
     public async Task<int> GetPollingRateAsync(RazerHidDeviceConnection connection, CancellationToken cancellationToken = default)
     {
         var definition = connection.Definition;

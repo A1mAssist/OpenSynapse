@@ -66,7 +66,10 @@ public sealed partial class MainWindow
         _viewModel.DeviceRules.EnabledChanged += enabled => _viewModel.SetApplicationSwitchingEnabled(enabled);
         _viewModel.SuspendStudioLightingForDisplay = SuspendStudioLightingForDisplayAsync;
         _viewModel.ResumeStudioLightingForDisplay = ResumeStudioLightingAfterExternalAsync;
+        _viewModel.InvalidateStudioLightingState = InvalidateStudioLightingStateAsync;
+        _viewModel.RazerHid.DeviceIoPauseAsyncHandler = OnRazerDeviceIoPauseChangedAsync;
         _viewModel.Refresh.SetStudioLightingTarget = SetStudioLightingTargetAsync;
+        _viewModel.Refresh.RearmStudioLighting = RearmStudioLightingAfterWakeAsync;
         _viewModel.Profiles.CaptureStudioLightingAsync = CaptureProfileStudioLightingAsync;
         _viewModel.SuspendStudioForChroma = () =>
             _lightingStudioPage?.ViewModel?.SuspendForExternalAsync() ?? Task.CompletedTask;
@@ -115,12 +118,15 @@ public sealed partial class MainWindow
             CreateStudioArgbRouter(sampler),
             CreateStudioHeadsetRouter(sampler),
             CreateStudioChromaRouter(sampler),
-            _viewModel.RestoreStudioLightingAsync);
+            _viewModel.RestoreStudioLightingAsync,
+            CreateStudioIotRouter(sampler),
+            CreateStudioAsRockRouter(sampler));
         if (page.ViewModel is { } studio)
         {
             studio.BeforeApply = () => _viewModel.CancelRuleLightingTakeoverAsync();
             studio.IsRuleLightingActive = () => _viewModel.RuleLightingActive;
             studio.IsExternalLightingActive = () => !_viewModel.Refresh.IsDisplayAvailable ||
+                _viewModel.Refresh.IsDeviceIoPaused ||
                 (!_viewModel.RuleLightingActive && _viewModel.ChromaLightingActive?.Invoke() == true);
         }
         _studioDevicesDirty = true;

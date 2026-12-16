@@ -270,6 +270,7 @@ public sealed class RazerFilterMacroInputSink : IMacroInputSink, IAsyncDisposabl
         {
             for (var index = 0; index < steps; index++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 if (await TryWriteDriverLockedAsync(
                         RazerFilterInputProtocol.CreateMouseInput(0, input.WheelHorizontal ? (ushort)0x0800 : (ushort)0x0400,
                             0, 0, wheel, MouseInjectionTag),
@@ -380,12 +381,14 @@ public sealed class RazerFilterMacroInputSink : IMacroInputSink, IAsyncDisposabl
         {
             return false;
         }
+        cancellationToken.ThrowIfCancellationRequested();
 
         var driver = await EnsureDriverAsync(mouse, cancellationToken).ConfigureAwait(false);
         if (driver is null)
         {
             return false;
         }
+        cancellationToken.ThrowIfCancellationRequested();
 
         try
         {
@@ -443,6 +446,7 @@ public sealed class RazerFilterMacroInputSink : IMacroInputSink, IAsyncDisposabl
         bool mouse,
         CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var now = Environment.TickCount64;
         if (mouse)
         {
@@ -472,6 +476,11 @@ public sealed class RazerFilterMacroInputSink : IMacroInputSink, IAsyncDisposabl
         try
         {
             var driver = await _open(mouse, cancellationToken).ConfigureAwait(false);
+            if (cancellationToken.IsCancellationRequested)
+            {
+                driver?.Dispose();
+                cancellationToken.ThrowIfCancellationRequested();
+            }
             if (mouse)
             {
                 _mouseDriver = driver;

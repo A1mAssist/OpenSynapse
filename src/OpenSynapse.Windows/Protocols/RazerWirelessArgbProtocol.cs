@@ -8,9 +8,15 @@ namespace OpenSynapse.Windows.Protocols;
 internal static class RazerWirelessArgbProtocol
 {
     internal const int ReportLength = 381;
+    internal const int FeatureReportLength = 91;
     internal const int PortCount = 3;
-    internal const int MaxColorsPerPort = 125;
+    // The 381-byte report has room for 125 RGB triples, but 0F2C runtimeData
+    // declares maxLedSupported:120 and that is the controller's LED ceiling.
+    internal const int MaxColorsPerPort = 120;
     internal const byte FirstRegionId = 26;
+    internal const byte CustomFrameEffectId = 8;
+    internal const byte GetLedCountCommand = 0x88;
+    internal const byte SetLedCountCommand = 0x08;
 
     internal static byte RegionId(int port)
     {
@@ -48,5 +54,131 @@ internal static class RazerWirelessArgbProtocol
         }
 
         return frame;
+    }
+
+    internal static byte[] CreateGetLedCounts(byte transactionId) =>
+        RazerFeatureReport.CreateRequest(
+            transactionId,
+            1 + (PortCount * 2),
+            RazerLegacyChromaProtocol.CommandClass,
+            GetLedCountCommand,
+            [PortCount, 0, 0, 0, 0, 0, 0]);
+
+    internal static byte[] CreateSetLedCounts(
+        byte transactionId,
+        IReadOnlyList<int> counts)
+    {
+        ArgumentNullException.ThrowIfNull(counts);
+        if (counts.Count != PortCount)
+        {
+            throw new ArgumentException(
+                $"Wireless ARGB needs exactly {PortCount} LED counts.", nameof(counts));
+        }
+
+        var payload = new byte[1 + (PortCount * 2)];
+        payload[0] = PortCount;
+        for (var port = 0; port < PortCount; port++)
+        {
+            var count = counts[port];
+            if (count is < 0 or > MaxColorsPerPort)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(counts),
+                    count,
+                    $"Wireless ARGB LED counts must be 0..{MaxColorsPerPort}.");
+            }
+
+            payload[1 + (port * 2)] = RegionId(port);
+            payload[2 + (port * 2)] = (byte)count;
+        }
+
+        return RazerFeatureReport.CreateRequest(
+            transactionId,
+            (byte)payload.Length,
+            RazerLegacyChromaProtocol.CommandClass,
+            SetLedCountCommand,
+            payload);
+    }
+
+    internal static int[] ReadLedCounts(byte[] response) => ReadLedCounts(response.AsSpan());
+
+    internal static int[] ReadLedCounts(ReadOnlySpan<byte> response)
+    {
+        var data = RazerAccessoryProtocol.Arguments(response);
+        if (data.Length != 1 + (PortCount * 2) || data[0] != PortCount)
+        {
+            throw new InvalidDataException(
+                "Wireless ARGB LED count response must describe exactly three ports.");
+        }
+
+        var counts = new int[PortCount];
+        for (var port = 0; port < PortCount; port++)
+        {
+            var regionId = data[1 + (port * 2)];
+            var expectedRegion = RegionId(port);
+            if (regionId != expectedRegion)
+            {
+                throw new InvalidDataException(
+                    $"Wireless ARGB LED count port {port} reported region {regionId}; " +
+                    $"expected {expectedRegion}.");
+            }
+
+            var count = data[2 + (port * 2)];
+            if (count > MaxColorsPerPort)
+            {
+                throw new InvalidDataException(
+                    $"Wireless ARGB port {port} reported {count} LEDs; " +
+                    $"maximum is {MaxColorsPerPort}.");
+            }
+
+            counts[port] = count;
+        }
+
+        return counts;
+    }
+
+    internal static void ValidateFrameCounts(
+        IReadOnlyList<int> counts,
+        IReadOnlyDictionary<int, IReadOnlyList<RazerHidColor>> frames)
+    {
+        ArgumentNullException.ThrowIfNull(counts);
+        ArgumentNullException.ThrowIfNull(frames);
+        if (counts.Count != PortCount)
+        {
+            throw new ArgumentException(
+                $"Wireless ARGB needs exactly {PortCount} LED counts.", nameof(counts));
+        }
+
+        for (var port = 0; port < PortCount; port++)
+        {
+            var count = counts[port];
+            if (count is < 0 or > MaxColorsPerPort)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(counts),
+                    count,
+                    $"Wireless ARGB LED counts must be 0..{MaxColorsPerPort}.");
+            }
+
+            if (count == 0)
+            {
+                continue;
+            }
+
+            if (!frames.TryGetValue(port, out var colors) || colors is null)
+            {
+                throw new ArgumentException(
+                    $"Wireless ARGB port {port} needs a frame for its {count} LEDs.",
+                    nameof(frames));
+            }
+
+            if (colors.Count != count)
+            {
+                throw new ArgumentException(
+                    $"Wireless ARGB port {port} frame has {colors.Count} LEDs; " +
+                    $"its layout declares {count}.",
+                    nameof(frames));
+            }
+        }
     }
 }

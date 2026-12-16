@@ -24,27 +24,22 @@ public static class FullscreenPollingPolicy
         int? normalRate,
         int? current)
     {
-        if (fullscreen && fullscreenRate is int target)
-        {
-            if (!applied)
-            {
-                return current == target
-                    ? new FullscreenPollingDecision(null, true, true)
-                    : new FullscreenPollingDecision(target, true, true);
-            }
-
-            return configChanged && current != target
-                ? new FullscreenPollingDecision(target, false, true)
-                : new FullscreenPollingDecision(null, false, true);
-        }
-
-        if (!applied || (captured ?? normalRate) is not int restore)
-        {
-            return FullscreenPollingDecision.None;
-        }
-
-        return current == restore
-            ? FullscreenPollingDecision.None
-            : new FullscreenPollingDecision(restore, false, false);
+        var decision = PollingRateOverridePolicy.Decide(
+            gameRunning: false,
+            fullscreen,
+            applied,
+            applied ? PollingRateOverrideKind.Fullscreen : PollingRateOverrideKind.None,
+            applied ? fullscreenRate : null,
+            configChanged,
+            normalRate,
+            fullscreenRate,
+            inGameRate: null,
+            inGameSupported: false,
+            captured,
+            current);
+        return new FullscreenPollingDecision(
+            decision.WriteRate,
+            decision.CaptureCurrent,
+            decision.Applied);
     }
 }

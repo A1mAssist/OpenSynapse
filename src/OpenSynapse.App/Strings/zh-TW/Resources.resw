@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype">
     <value>text/microsoft-resx</value>
@@ -2140,6 +2140,13 @@
   <data name="RazerHidZoneFullyCharged" xml:space="preserve"><value>已充滿</value></data>
   <data name="RazerHidEffectOff" xml:space="preserve"><value>關閉</value></data>
   <data name="RazerHidEffectStatic" xml:space="preserve"><value>靜態</value></data>
+  <data name="RazerHidDockModeLabel" xml:space="preserve"><value>座充燈光模式</value></data>
+  <data name="RazerHidDockMode" xml:space="preserve"><value>燈光模式</value></data>
+  <data name="RazerHidDockModeIndependent" xml:space="preserve"><value>獨立控制</value></data>
+  <data name="RazerHidDockModeBattery" xml:space="preserve"><value>滑鼠電量</value></data>
+  <data name="RazerHidDockModeFollowMouse" xml:space="preserve"><value>跟隨滑鼠燈光</value></data>
+  <data name="RazerHidDockModeBatteryHelp" xml:space="preserve"><value>紅燈 ≤20%，琥珀色 21–50%，綠燈 51–100%；充電時呼吸，未充電時常亮。使用毒蝰終極版的電量讀取。</value></data>
+  <data name="RazerHidDockModeFollowMouseHelp" xml:space="preserve"><value>跟隨毒蝰終極版最近套用的燈效與顏色；座充不支援的效果會以相近效果顯示。請在 OpenSynapse 中調整滑鼠燈光；座充亮度仍可單獨調節。</value></data>
   <data name="RazerHidEffectSpectrum" xml:space="preserve"><value>光譜迴圈</value></data>
   <data name="RazerHidEffectWave" xml:space="preserve"><value>波浪</value></data>
   <data name="RazerHidEffectReactive" xml:space="preserve"><value>響應</value></data>
@@ -2361,6 +2368,7 @@
   <data name="RazerHidCapabilityLkScrollWheelModeWrite" xml:space="preserve"><value>滾輪模式寫入</value></data>
   <data name="RazerHidCapabilityMappingRead" xml:space="preserve"><value>按鍵對映讀取</value></data>
   <data name="RazerHidCapabilityMappingWrite" xml:space="preserve"><value>按鍵對映寫入</value></data>
+  <data name="RazerHidCapabilityHostButtonMapping" xml:space="preserve"><value>主機按鍵對映</value></data>
   <data name="RazerHidCapabilityScrollFreeNotchedModeRead" xml:space="preserve"><value>自由捲動模式讀取</value></data>
   <data name="RazerHidCapabilityScrollFreeNotchedModeWrite" xml:space="preserve"><value>自由捲動模式寫入</value></data>
   <data name="RazerHidCapabilityScrollTactileModeRead" xml:space="preserve"><value>滾輪觸感模式讀取</value></data>
@@ -2449,6 +2457,7 @@
   <data name="CpuPowerLimitPl2" xml:space="preserve"><value>PL2 短時功耗</value></data>
   <data name="CpuPowerLimitApply" xml:space="preserve"><value>套用</value></data>
   <data name="CpuPowerLimitSinglePpt" xml:space="preserve"><value>目前 AMD 後端只提供一個 PPT 值，PL2 跟隨 PL1。</value></data>
+  <data name="CpuPowerLimitSeparateUnsupported" xml:space="preserve"><value>目前 CPU 後端不支援分別設定 PL1 與 PL2，請改用合併功耗上限。</value></data>
   <data name="CpuPowerLimitInvalid" xml:space="preserve"><value>PL2 不能低於 PL1，且兩者都必須介於 {0:0.###}–{1:0.###} W。</value></data>
   <data name="CpuPowerLimitAutoBaselineMissing" xml:space="preserve"><value>目前效能模式還沒有可信的韌體基線。請先切換一次效能模式，再試自動。</value></data>
   <data name="CpuPowerLimitProfileInactive" xml:space="preserve"><value>已儲存到此設定，啟用該設定後生效。</value></data>
@@ -3564,15 +3573,20 @@
   <data name="AccessoryDockDescription/Text" xml:space="preserve"><value>底座同步與充電燈效；讀不到的命令不會顯示為可寫。</value></data>
   <data name="AccessoryDockSync/Text" xml:space="preserve"><value>底座燈光同步</value></data>
   <data name="AccessoryDockChargingEffect/Text" xml:space="preserve"><value>充電燈效</value></data>
-  <data name="AccessoryControlPodDescription/Text" xml:space="preserve"><value>OLED 亮度、旋鈕方向與低電量提醒；其餘 OLED 列舉仍保留給原生控制。</value></data>
+  <data name="AccessoryControlPodDescription/Text" xml:space="preserve"><value>將旋鈕與按鍵映射為本機的媒體控制、播放裝置切換、燈光亮度調整與巨集。</value></data>
   <data name="KrakenOledTitle/Text" xml:space="preserve"><value>OLED 顯示器</value></data>
   <data name="KrakenOledDescription/Text" xml:space="preserve"><value>設定 Kraken V4 Pro 螢幕的亮度、回首頁時間、語言與螢幕保護。</value></data>
-  <data name="AccessoryControlPodBrightness/Text" xml:space="preserve"><value>OLED 亮度</value></data>
+  <data name="AccessoryControlPodBrightness/Text" xml:space="preserve"><value>螢幕亮度</value></data>
   <data name="AccessoryControlPodDirection/Text" xml:space="preserve"><value>旋鈕方向</value></data>
-  <data name="AccessoryControlPodLowBattery/Text" xml:space="preserve"><value>低電量提醒 (%)</value></data>
+  <data name="AccessoryControlPodLowBattery/Text" xml:space="preserve"><value>低電量提醒</value></data>
   <data name="AccessoryControlPodLanguage" xml:space="preserve"><value>OLED 語言</value></data>
   <data name="AccessoryControlPodTimeToHome" xml:space="preserve"><value>回首頁時間（分鐘）</value></data>
   <data name="AccessoryControlPodTimeToDim" xml:space="preserve"><value>熄屏時間（分鐘）</value></data>
+  <data name="KrakenOledTimeToHome" xml:space="preserve"><value>回首頁時間</value></data>
+  <data name="KrakenOledTimeToDim" xml:space="preserve"><value>調暗時間</value></data>
+  <data name="OledSecondsFormat" xml:space="preserve"><value>{0} 秒</value></data>
+  <data name="OledMinutesFormat" xml:space="preserve"><value>{0} 分鐘</value></data>
+  <data name="OledUnknownRawValue" xml:space="preserve"><value>未知值（{0}）</value></data>
   <data name="AccessoryControlPodScreensaver" xml:space="preserve"><value>螢幕保護</value></data>
   <data name="AccessoryControlPodScreensaverMode" xml:space="preserve"><value>模式</value></data>
   <data name="AccessoryControlPodScreensaverItem" xml:space="preserve"><value>項目</value></data>
@@ -3684,8 +3698,8 @@
   <data name="KiyoAuto" xml:space="preserve"><value>自動</value></data>
   <data name="KiyoStatusRead" xml:space="preserve"><value>已讀取相機設定</value></data>
   <data name="KiyoErrorRead" xml:space="preserve"><value>讀取相機失敗：{0}</value></data>
-  <data name="KiyoWhiteBalanceApplied" xml:space="preserve"><value>白平衡已寫入並回讀</value></data>
-  <data name="KiyoWhiteBalanceError" xml:space="preserve"><value>白平衡寫入失敗：{0}</value></data>
+  <data name="KiyoWhiteBalanceApplied" xml:space="preserve"><value>相機設定已寫入並回讀</value></data>
+  <data name="KiyoWhiteBalanceError" xml:space="preserve"><value>相機設定寫入失敗：{0}</value></data>
   <data name="KiyoSettingsError" xml:space="preserve"><value>無法開啟雷蛇相機設定</value></data>
   <data name="KiyoSettingsErrorText" xml:space="preserve"><value>開啟雷蛇相機設定失敗：{0}</value></data>
   <data name="KiyoImageSettingsTitle/Text" xml:space="preserve"><value>影象設定</value></data>
@@ -3696,8 +3710,17 @@
   <data name="KiyoFocusLabel/Text" xml:space="preserve"><value>對焦</value></data>
   <data name="KiyoZoomLabel/Text" xml:space="preserve"><value>縮放</value></data>
   <data name="KiyoAutoWhiteBalance/Text" xml:space="preserve"><value>自動白平衡</value></data>
-  <data name="KiyoSettingsDescription/Text" xml:space="preserve"><value>亮度和對比度寫入使用雷蛇原生設定頁；這裡讀取目前值並套用白平衡。</value></data>
-  <data name="KiyoApplyWhiteBalance/Text" xml:space="preserve"><value>套用白平衡</value></data>
+  <data name="KiyoPresetLabel/Text" xml:space="preserve"><value>預設</value></data>
+  <data name="KiyoPresetDefault" xml:space="preserve"><value>預設</value></data>
+  <data name="KiyoPresetCool" xml:space="preserve"><value>冷色</value></data>
+  <data name="KiyoPresetVibrant" xml:space="preserve"><value>鮮豔</value></data>
+  <data name="KiyoPresetWarm" xml:space="preserve"><value>暖色</value></data>
+  <data name="KiyoPresetCustom" xml:space="preserve"><value>自訂</value></data>
+  <data name="KiyoWhiteBalanceTemperatureLabel/Text" xml:space="preserve"><value>色溫 (K)</value></data>
+  <data name="KiyoAutoFocusLabel/Text" xml:space="preserve"><value>自動對焦</value></data>
+  <data name="KiyoFocusValueLabel/Text" xml:space="preserve"><value>對焦值</value></data>
+  <data name="KiyoSettingsDescription/Text" xml:space="preserve"><value>可在此調整影像、白平衡與對焦，寫入後會從相機回讀確認。</value></data>
+  <data name="KiyoApplyWhiteBalance/Text" xml:space="preserve"><value>套用相機設定</value></data>
   <data name="KiyoOpenSettings/Text" xml:space="preserve"><value>開啟雷蛇相機設定</value></data>
   <data name="RazerMixer053ETitle/Text" xml:space="preserve"><value>音訊混音器</value></data>
   <data name="RazerMixer053EInfoFormat" xml:space="preserve"><value>韌體 {0} · 序列號 {1} · 模式 {2}</value></data>
@@ -3824,7 +3847,7 @@
   <data name="GpuModeRestart.Content" xml:space="preserve"><value>重啟獨顯裝置</value></data>
   <data name="HueBridgeComboView.Header" xml:space="preserve"><value>Hue 橋</value></data>
   <data name="HueBridgeComboView.PlaceholderText" xml:space="preserve"><value>掃描區域網或手動輸入地址</value></data>
-  <data name="KiyoApplyWhiteBalance.Content" xml:space="preserve"><value>套用白平衡</value></data>
+  <data name="KiyoApplyWhiteBalance.Content" xml:space="preserve"><value>套用相機設定</value></data>
   <data name="KiyoOpenSettings.Content" xml:space="preserve"><value>開啟雷蛇相機設定</value></data>
   <data name="Loc_0E422F6A72.Header" xml:space="preserve"><value>Usage 0–255</value></data>
   <data name="MacroAddDelayButton.Text" xml:space="preserve"><value>新增等待</value></data>
@@ -4598,6 +4621,8 @@
   <data name="ProfileSummary_Item_MixerMicMute" xml:space="preserve"><value>麥克風靜音</value></data>
   <data name="ProfileSummary_Item_MixerBrightness" xml:space="preserve"><value>混音器亮度</value></data>
   <data name="ProfileSummary_Item_KiyoWhiteBalance" xml:space="preserve"><value>白平衡</value></data>
+  <data name="ProfileSummary_Item_KiyoImage" xml:space="preserve"><value>影像設定</value></data>
+  <data name="ProfileSummary_Item_KiyoFocus" xml:space="preserve"><value>對焦</value></data>
   <data name="SavedToCurrentProfile" xml:space="preserve"><value>已儲存到目前設定</value></data>
   <data name="A11yChooseEffectColor3.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>燈效顏色 3</value></data>
   <data name="A11yChooseEffectColor3.[using:Microsoft.UI.Xaml.Controls]ToolTipService/ToolTip" xml:space="preserve"><value>選擇燈效顏色 3</value></data>
@@ -4726,6 +4751,9 @@
   <data name="KeyboardGamepadFailed" xml:space="preserve"><value>Windows 拒絕修改該裝置，請確認 OpenSynapse 服務正在執行。</value></data>
   <data name="KeyboardGamepadError" xml:space="preserve"><value>操作失敗：{0}</value></data>
   <data name="LiteModeToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Lite 模式</value></data>
+  <data name="LightThemeTitle.Text" xml:space="preserve"><value>浅色主題</value></data>
+  <data name="LightThemeDescription.Text" xml:space="preserve"><value>將整個應用程式切換為浅色配色。變更立即生效。</value></data>
+  <data name="LightThemeToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>切換到浅色主題</value></data>
   <data name="LiteModeRestartTitle.Text" xml:space="preserve"><value>切換 Lite 模式</value></data>
   <data name="LiteModeRestartPrompt.Text" xml:space="preserve"><value>切換 Lite 模式需要重啟 OpenSynapse。
 未儲存的宏編輯會丟失。</value></data>
@@ -4871,6 +4899,10 @@
   <data name="LaylaActive" xml:space="preserve"><value>對應已啟用</value></data>
   <data name="LaylaStopped" xml:space="preserve"><value>對應已停止 · 重新整理以連線</value></data>
   <data name="LaylaDisabled" xml:space="preserve"><value>停用</value></data>
+  <data name="LaylaBrightnessToggle" xml:space="preserve"><value>切換燈光亮度</value></data>
+  <data name="LaylaSoundDeviceUp" xml:space="preserve"><value>上一個音訊裝置</value></data>
+  <data name="LaylaSoundDeviceDown" xml:space="preserve"><value>下一個音訊裝置</value></data>
+  <data name="LaylaSoundDeviceToggle" xml:space="preserve"><value>切換音訊裝置</value></data>
   <data name="LaylaCyclePlayback" xml:space="preserve"><value>下一個播放裝置</value></data>
   <data name="LaylaSelectAction" xml:space="preserve"><value>請為每個手勢選擇動作。</value></data>
   <data name="LaylaSaveFailed" xml:space="preserve"><value>對應儲存失敗，原對應繼續生效。</value></data>
@@ -5599,6 +5631,9 @@
   <data name="HapticBleDescription.Text" xml:space="preserve"><value>選擇目前板載設定中已啟用模式的位置。自訂曲線和模式名稱透過 USB 或接收器設定。修改後會自動套用並儲存。</value></data>
   <data name="RazerMappingRestoreDefaults" xml:space="preserve"><value>恢復預設</value></data>
   <data name="RazerMappingRestoreDefaultsHint" xml:space="preserve"><value>還原並儲存此頁目前圖層的預設按鍵對應。保留本機巨集綁定。</value></data>
+  <data name="RazerMappingRestoreDefaultsConfirmTitle" xml:space="preserve"><value>恢復預設按鍵對應？</value></data>
+  <data name="RazerMappingRestoreDefaultsConfirmBody" xml:space="preserve"><value>將目前圖層的按鍵對應還原為裝置預設值，並立即儲存到裝置。未儲存的變更會遺失，本機巨集綁定會保留，此操作無法復原。</value></data>
+  <data name="RazerMappingRestoreDefaultsConfirmAction" xml:space="preserve"><value>恢復預設</value></data>
   <data name="RazerMappingMacroDisabled" xml:space="preserve"><value>巨集「{0}」已停用</value></data>
   <data name="RazerMappingMacroBindingChanged" xml:space="preserve"><value>巨集綁定已變更，本次未儲存。請確認按鍵對應後再儲存。</value></data>
   <data name="RazerMappingDefaultsUnavailable" xml:space="preserve"><value>未恢復預設。請重新讀取頁面；以下按鍵無法讀取或缺少已確認的原生預設對應：{0}。</value></data>
@@ -5883,4 +5918,495 @@
   <data name="PeripheralFirmwareEndConfirm" xml:space="preserve"><value>工具已結束，重新偵測</value></data>
   <data name="Help_getting_started_first_launch_Note1" xml:space="preserve"><value>本機設定和記錄位於 %LOCALAPPDATA%\A1mAssist\OpenSynapse。應用程式更新與裝置韌體更新分別處理。支援的周邊裝置可在軟體內檢查並下載韌體，寫入由官方更新程式執行。目前不提供 Razer 帳號登入或雲端同步。</value></data>
   <data name="Help_devices_overview_Faq3A" xml:space="preserve"><value>裝置的韌體面板會顯示可用的官方版本、更新說明和升級步驟。OpenSynapse 下載並驗證官方更新程式，再啟動它執行升級；工具結束後，請結束維護並重新偵測裝置版本。Blade BIOS／EC 使用獨立流程，設定頁的應用程式更新針對 OpenSynapse 本身。</value></data>
+  <data name="GamepadRemapRightStickUp" xml:space="preserve"><value>右搖桿上</value></data>
+  <data name="GamepadRemapRightStickDown" xml:space="preserve"><value>右搖桿下</value></data>
+  <data name="GamepadRemapRightStickLeft" xml:space="preserve"><value>右搖桿左</value></data>
+  <data name="GamepadRemapRightStickRight" xml:space="preserve"><value>右搖桿右</value></data>
+  <data name="RazerMappingGroupKeymap" xml:space="preserve"><value>鍵位對應</value></data>
+  <data name="RazerMappingKeymapNext" xml:space="preserve"><value>下一個鍵位對應</value></data>
+  <data name="RazerMappingKeymapPrevious" xml:space="preserve"><value>上一個鍵位對應</value></data>
+  <data name="RazerMappingKeymapSection" xml:space="preserve"><value>鍵位對應</value></data>
+  <data name="RazerMappingKeymapNamePlaceholder" xml:space="preserve"><value>新鍵位對應或所選名稱</value></data>
+  <data name="RazerMappingKeymapAdd" xml:space="preserve"><value>新增</value></data>
+  <data name="RazerMappingKeymapRename" xml:space="preserve"><value>重新命名</value></data>
+  <data name="RazerMappingKeymapRemove" xml:space="preserve"><value>刪除</value></data>
+  <data name="RazerMixer053ERoutingTitle/Text" xml:space="preserve"><value>輸入路由</value></data>
+  <data name="RazerMixer053ERoutingUnavailable" xml:space="preserve"><value>原生混音控制不可用，路由為唯讀。</value></data>
+  <data name="RazerMixer053EMicEqTitle/Text" xml:space="preserve"><value>麥克風等化器</value></data>
+  <data name="RazerMixer053EMicEqEnable" xml:space="preserve"><value>啟用麥克風等化器</value></data>
+  <data name="RazerMixer053EMicEqUnavailable" xml:space="preserve"><value>原生混音控制不可用，麥克風等化器為唯讀。</value></data>
+  <data name="RazerMixer053EApplyMicEq/Content" xml:space="preserve"><value>套用麥克風等化器</value></data>
+  <data name="RazerMixer053ERouteCellFormat" xml:space="preserve"><value>{0} → {1}：{2}</value></data>
+  <data name="RazerMixer053EInputMic" xml:space="preserve"><value>麥克風</value></data>
+  <data name="RazerMixer053EInputChat" xml:space="preserve"><value>聊天</value></data>
+  <data name="RazerMixer053EInputMusic" xml:space="preserve"><value>音樂</value></data>
+  <data name="RazerMixer053EInputGame" xml:space="preserve"><value>遊戲</value></data>
+  <data name="RazerMixer053EInputConsole" xml:space="preserve"><value>主機</value></data>
+  <data name="RazerMixer053EInputLineIn" xml:space="preserve"><value>線路輸入</value></data>
+  <data name="RazerMixer053EInputSystem" xml:space="preserve"><value>系統</value></data>
+  <data name="RazerMixer053EInputSamples" xml:space="preserve"><value>取樣</value></data>
+  <data name="RazerMixer053EOutputHeadphones" xml:space="preserve"><value>耳機</value></data>
+  <data name="RazerMixer053EOutputBroadcast" xml:space="preserve"><value>廣播</value></data>
+  <data name="RazerMixer053EOutputLineOut" xml:space="preserve"><value>線路輸出</value></data>
+  <data name="RazerMixer053EOutputChatMic" xml:space="preserve"><value>聊天麥克風</value></data>
+  <data name="RazerGamepadCalibrationTitle" xml:space="preserve"><value>控制器校準</value></data>
+  <data name="RazerGamepadCalibrationDescription" xml:space="preserve"><value>使用即時輸入校準搖桿與類比扳機。完成取樣並套用前，舊校準不會改變。</value></data>
+  <data name="RazerGamepadCalibrationPart" xml:space="preserve"><value>校準項目</value></data>
+  <data name="RazerGamepadCalibrationStart" xml:space="preserve"><value>開始校準</value></data>
+  <data name="RazerGamepadCalibrationCancel" xml:space="preserve"><value>取消校準</value></data>
+  <data name="RazerGamepadCalibrationApply" xml:space="preserve"><value>儲存校準</value></data>
+  <data name="RazerGamepadCalibrationIdlePrompt" xml:space="preserve"><value>選擇校準項目後開始校準。</value></data>
+  <data name="RazerGamepadCalibrationCenterPrompt" xml:space="preserve"><value>將所選搖桿保持在靜止中心位置。</value></data>
+  <data name="RazerGamepadCalibrationRightPrompt" xml:space="preserve"><value>將搖桿推到最右側，然後回到中心。</value></data>
+  <data name="RazerGamepadCalibrationDownPrompt" xml:space="preserve"><value>將搖桿推到最下方，然後回到中心。</value></data>
+  <data name="RazerGamepadCalibrationLeftPrompt" xml:space="preserve"><value>將搖桿推到最左側，然後回到中心。</value></data>
+  <data name="RazerGamepadCalibrationUpPrompt" xml:space="preserve"><value>將搖桿推到最上方，然後回到中心。</value></data>
+  <data name="RazerGamepadCalibrationRotatePrompt" xml:space="preserve"><value>沿搖桿外緣緩慢轉滿一圈，直到四個方向都完成取樣。</value></data>
+  <data name="RazerGamepadCalibrationPressPrompt" xml:space="preserve"><value>將所選扳機完全按下並保持，直到進入下一步。</value></data>
+  <data name="RazerGamepadCalibrationReleasePrompt" xml:space="preserve"><value>完全鬆開扳機並保持靜止。</value></data>
+  <data name="RazerGamepadCalibrationCompletePrompt" xml:space="preserve"><value>取樣完成。點擊「儲存校準」寫入並驗證。</value></data>
+  <data name="RazerGamepadCalibrationCurrent" xml:space="preserve"><value>目前校準</value></data>
+  <data name="RazerGamepadCalibrationSaved" xml:space="preserve"><value>校準已儲存並套用。</value></data>
+  <data name="RazerGamepadCalibrationCancelled" xml:space="preserve"><value>已取消校準，舊校準未變更。</value></data>
+  <data name="RazerGamepadCalibrationRestored" xml:space="preserve"><value>校準寫入失敗，已還原舊校準。</value></data>
+  <data name="RazerGamepadCalibrationRestoreFailed" xml:space="preserve"><value>校準寫入失敗，且無法確認舊校準已還原。</value></data>
+  <data name="RazerHidCapabilitySmartDimmingRead" xml:space="preserve"><value>智慧調光讀取</value></data>
+  <data name="RazerHidCapabilitySmartDimmingWrite" xml:space="preserve"><value>智慧調光寫入</value></data>
+  <data name="RazerHidCapabilityHapticBrowserModeRead" xml:space="preserve"><value>觸覺瀏覽模式讀取</value></data>
+  <data name="RazerHidCapabilityHapticBrowserModeWrite" xml:space="preserve"><value>觸覺瀏覽模式寫入</value></data>
+  <data name="RazerHidSmartDimmingTitle" xml:space="preserve"><value>智慧調光</value></data>
+  <data name="RazerHidSmartDimmingDescription" xml:space="preserve"><value>無操作後降低燈光亮度。各板載槽位保留各自儲存的檔位，原有的逾時調暗設定不受影響。</value></data>
+  <data name="RazerHidSmartDimmingEnabled" xml:space="preserve"><value>啟用智慧調光</value></data>
+  <data name="RazerHidSmartDimmingLevel" xml:space="preserve"><value>調光檔位</value></data>
+  <data name="RazerHidSmartDimmingOff" xml:space="preserve"><value>關閉（0%）</value></data>
+  <data name="RazerHidSmartDimmingQuarter" xml:space="preserve"><value>四分之一（25%）</value></data>
+  <data name="RazerHidSmartDimmingHalf" xml:space="preserve"><value>一半（50%）</value></data>
+  <data name="RazerHidSmartDimmingHardwareLabel" xml:space="preserve"><value>裝置目前檔位</value></data>
+  <data name="RazerHidSmartDimmingApply" xml:space="preserve"><value>套用智慧調光</value></data>
+  <data name="RazerHidHapticBrowserTitle" xml:space="preserve"><value>觸覺滾輪瀏覽模式</value></data>
+  <data name="RazerHidHapticBrowserDescription" xml:space="preserve"><value>僅在指定應用程式位於前景時啟用 Hapticore 瀏覽模式。應用程式清單會隨目前設定檔儲存。</value></data>
+  <data name="RazerHidHapticBrowserEnableAuto" xml:space="preserve"><value>依前景應用程式自動切換</value></data>
+  <data name="RazerHidHapticBrowserHighResolution" xml:space="preserve"><value>高精度捲動時每次捲動一行</value></data>
+  <data name="RazerHidHapticBrowserApplications" xml:space="preserve"><value>應用程式清單</value></data>
+  <data name="RazerHidHapticBrowserAddCurrent" xml:space="preserve"><value>加入上一個前景應用程式</value></data>
+  <data name="RazerHidHapticBrowserRemove" xml:space="preserve"><value>移除</value></data>
+  <data name="RazerHidHapticBrowserNoApplications" xml:space="preserve"><value>尚未加入應用程式。</value></data>
+  <data name="RazerHidHapticBrowserCurrentMode" xml:space="preserve"><value>裝置瀏覽模式</value></data>
+  <data name="RazerHidHapticBrowserModeOn" xml:space="preserve"><value>已啟用</value></data>
+  <data name="RazerHidHapticBrowserModeOff" xml:space="preserve"><value>未啟用</value></data>
+  <data name="RazerHidHapticBrowserNoForeground" xml:space="preserve"><value>未偵測到最近的前景應用程式。</value></data>
+  <data name="RazerHidHapticBrowserApply" xml:space="preserve"><value>套用瀏覽模式設定</value></data>
+  <data name="RazerHidDpiMatcherTitle" xml:space="preserve"><value>跨滑鼠 DPI 靈敏度匹配</value></data>
+  <data name="RazerHidDpiMatcherDescription" xml:space="preserve"><value>同時移動目標滑鼠與參考滑鼠。OpenSynapse 只計算建議 DPI，確認後才會寫入。</value></data>
+  <data name="RazerHidDpiMatcherTarget" xml:space="preserve"><value>目標滑鼠</value></data>
+  <data name="RazerHidDpiMatcherSource" xml:space="preserve"><value>參考滑鼠</value></data>
+  <data name="RazerHidDpiMatcherStart" xml:space="preserve"><value>開始取樣</value></data>
+  <data name="RazerHidDpiMatcherStop" xml:space="preserve"><value>停止</value></data>
+  <data name="RazerHidDpiMatcherConfirm" xml:space="preserve"><value>套用建議 DPI</value></data>
+  <data name="RazerHidDpiMatcherCancel" xml:space="preserve"><value>取消</value></data>
+  <data name="RazerHidDpiMatcherHint" xml:space="preserve"><value>將兩隻滑鼠同向沿直線移動約 13 公分（5 吋）。任一隻滑鼠 500 毫秒未移動會自動停止取樣。</value></data>
+  <data name="RazerHidDpiMatcherProgressFormat" xml:space="preserve"><value>進度：{0}% · {1} / {2} 計數</value></data>
+  <data name="RazerHidDpiMatcherSuggestedFormat" xml:space="preserve"><value>建議 DPI：{0}（目前 {1}）</value></data>
+  <data name="RazerHidDpiMatcherInsufficient" xml:space="preserve"><value>未取得足夠的同步移動，未修改 DPI。</value></data>
+  <data name="RazerHidDpiMatcherTimeout" xml:space="preserve"><value>有一隻滑鼠 500 毫秒未移動，取樣已停止，未修改 DPI。</value></data>
+  <data name="RazerHidDpiMatcherOutOfRange" xml:space="preserve"><value>測得的 DPI 超出此滑鼠支援範圍，未修改 DPI。</value></data>
+  <data name="RazerHidDpiMatcherConfirmedFormat" xml:space="preserve"><value>已套用 {0} DPI 並儲存目前設定檔。</value></data>
+  <data name="RazerHidDpiMatcherNoSecond" xml:space="preserve"><value>請連接第二隻滑鼠作為參考裝置。</value></data>
+  <data name="ProfileSummary_Item_SmartDimming" xml:space="preserve"><value>智慧調光</value></data>
+  <data name="ProfileSummary_Item_HapticBrowserMode" xml:space="preserve"><value>觸覺瀏覽模式</value></data>
+  <data name="AccessoryThermalPortLabel/Text" xml:space="preserve"><value>風扇連接埠</value></data>
+  <data name="AccessoryThermalLinkPorts/Text" xml:space="preserve"><value>連動所有風扇連接埠</value></data>
+  <data name="AccessoryThermalIndicator/Text" xml:space="preserve"><value>啟用溫控</value></data>
+  <data name="AccessoryThermalManualDuty/Text" xml:space="preserve"><value>手動占空比</value></data>
+  <data name="AccessoryThermalModeNormal/Text" xml:space="preserve"><value>一般</value></data>
+  <data name="AccessoryThermalModeAdvanced/Text" xml:space="preserve"><value>自訂曲線</value></data>
+  <data name="AccessoryThermalPwmCurveDescription/Text" xml:space="preserve"><value>九個點（溫度 °C / 占空比 %）。曲線由本機每 2.5 秒執行；溫度缺失時維持受控手動占空比。啟用連動後，所有連接埠使用目前連接埠設定。</value></data>
+  <data name="AccessoryMonitorStandTitle/Text" xml:space="preserve"><value>增高架幻彩版實體按鍵</value></data>
+  <data name="AccessoryMonitorStandDescription/Text" xml:space="preserve"><value>短按切換燈效；長按 3 秒切換亮度。長按一律控制亮度，不會同時觸發短按動作。</value></data>
+  <data name="AccessoryMonitorStandButton/Text" xml:space="preserve"><value>實體 Chroma 按鍵</value></data>
+  <data name="AccessoryMonitorStandActionLabel/Text" xml:space="preserve"><value>短按動作</value></data>
+  <data name="AccessoryMonitorStandActionDefault/Text" xml:space="preserve"><value>切換燈效</value></data>
+  <data name="AccessoryMonitorStandActionMacro/Text" xml:space="preserve"><value>播放巨集</value></data>
+  <data name="AccessoryMonitorStandActionApplication/Text" xml:space="preserve"><value>啟動應用程式</value></data>
+  <data name="AccessoryMonitorStandMacroLabel/Text" xml:space="preserve"><value>巨集</value></data>
+  <data name="AccessoryMonitorStandApplicationLabel/Text" xml:space="preserve"><value>應用程式路徑</value></data>
+  <data name="AccessoryMonitorStandMacroRequired/Text" xml:space="preserve"><value>請先選擇已啟用的巨集。</value></data>
+  <data name="AccessoryMonitorStandApplicationRequired/Text" xml:space="preserve"><value>請輸入應用程式路徑。</value></data>
+  <data name="AccessoryMonitorStandApplicationInvalid/Text" xml:space="preserve"><value>應用程式路徑無效或過長。</value></data>
+  <data name="AccessoryMonitorStandApplicationNotFound/Text" xml:space="preserve"><value>找不到設定的應用程式。</value></data>
+  <data name="AccessoryMonitorStandMacroUnavailable/Text" xml:space="preserve"><value>綁定的巨集已停用、為空或正在播放。</value></data>
+  <data name="AccessoryMonitorStandActionApplied/Text" xml:space="preserve"><value>已執行按鍵動作。</value></data>
+  <data name="AccessoryHapticsApplyToAll/Text" xml:space="preserve"><value>將分區強度套用到全部</value></data>
+  <data name="AccessoryHapticsRegionHint/Text" xml:space="preserve"><value>開啟後，修改任一分區的開關與強度會同步到四個分區；全域觸覺關閉時啟用某個分區，會開啟全域並僅啟用該分區。</value></data>
+  <data name="AccessoryHapticsRegionChest/Text" xml:space="preserve"><value>胸部</value></data>
+  <data name="AccessoryHapticsRegionWaist/Text" xml:space="preserve"><value>腰部</value></data>
+  <data name="AccessoryHapticsRegionRightLeg/Text" xml:space="preserve"><value>右腿</value></data>
+  <data name="AccessoryHapticsRegionLeftLeg/Text" xml:space="preserve"><value>左腿</value></data>
+  <data name="AccessoryHapticsPreview/Text" xml:space="preserve"><value>試播</value></data>
+  <data name="AccessoryHapticsStopPreview/Text" xml:space="preserve"><value>取消試播傳送</value></data>
+  <data name="AccessoryHapticsPreviewSending/Text" xml:space="preserve"><value>正在傳送試播…</value></data>
+  <data name="AccessoryHapticsPreviewSent/Text" xml:space="preserve"><value>已傳送試播：{0}</value></data>
+  <data name="AccessoryHapticsPreviewStopped/Text" xml:space="preserve"><value>已取消試播傳送</value></data>
+  <data name="RazerWirelessArgbAdvancedDescription/Text" xml:space="preserve"><value>從控制器讀取三個連接埠的 LED 數量。燈條與風扇版面分別儲存 LED 數量與逐燈顏色，切換版面不會修改硬體，套用後生效。</value></data>
+  <data name="RazerWirelessArgbLayoutLabel/Text" xml:space="preserve"><value>版面</value></data>
+  <data name="RazerWirelessArgbLayoutStrip/Text" xml:space="preserve"><value>燈條</value></data>
+  <data name="RazerWirelessArgbLayoutFan/Text" xml:space="preserve"><value>風扇</value></data>
+  <data name="RazerHeadsetPresetArena" xml:space="preserve"><value>競技場</value></data>
+  <data name="RazerHeadsetPresetFpsCallout" xml:space="preserve"><value>射擊提示</value></data>
+  <data name="RazerHeadsetPresetStudio" xml:space="preserve"><value>錄音室</value></data>
+  <data name="RazerHeadsetPresetInstrument" xml:space="preserve"><value>樂器</value></data>
+  <data name="RazerHeadsetSeirenTitle.Text" xml:space="preserve"><value>參數等化器</value></data>
+  <data name="RazerHeadsetSeirenDescription.Text" xml:space="preserve"><value>Seiren V3 Pro 八段參數等化器、預設與高通濾波器。</value></data>
+  <data name="RazerHeadsetSeirenPresetLabel.Header" xml:space="preserve"><value>預設</value></data>
+  <data name="RazerHeadsetSeirenSwitchPreset.Content" xml:space="preserve"><value>切換預設</value></data>
+  <data name="RazerHeadsetSeirenApplyCustom.Content" xml:space="preserve"><value>套用自訂曲線</value></data>
+  <data name="RazerHeadsetSeirenHelp.Text" xml:space="preserve"><value>切換預設會從裝置讀回全部八個頻段。套用自訂曲線會把下方數值寫入「自訂」預設。頻率 20-20000 Hz，增益 ±12 dB（0.1 dB 步進），Q 0.1-25.5（0.1 步進）；濾波類型 3/4/5 依韌體原始值顯示。</value></data>
+  <data name="RazerHeadsetSeirenHighPassToggle.Header" xml:space="preserve"><value>高通濾波器</value></data>
+  <data name="RazerHeadsetSeirenHighPassValue.Header" xml:space="preserve"><value>高通狀態（1-5）</value></data>
+  <data name="RazerHeadsetSeirenBandsTitle.Text" xml:space="preserve"><value>頻段</value></data>
+  <data name="RazerHeadsetSeirenColumnBand.Text" xml:space="preserve"><value>頻段</value></data>
+  <data name="RazerHeadsetSeirenColumnFrequency.Text" xml:space="preserve"><value>頻率 (Hz)</value></data>
+  <data name="RazerHeadsetSeirenColumnGain.Text" xml:space="preserve"><value>增益 (dB)</value></data>
+  <data name="RazerHeadsetSeirenColumnQ.Text" xml:space="preserve"><value>Q 值</value></data>
+  <data name="RazerHeadsetSeirenColumnFilterType.Text" xml:space="preserve"><value>類型</value></data>
+  <data name="RazerHeadsetSeirenColumnEnabled.Text" xml:space="preserve"><value>啟用</value></data>
+  <data name="RazerHeadsetSeirenBandLabel" xml:space="preserve"><value>頻段 {0}</value></data>
+  <data name="RazerHeadsetSeirenInvalidSettings" xml:space="preserve"><value>參數等化器數值無效：頻率須為 20-20000 Hz 的整數，增益須為 -12 到 12 dB 之間且步進 0.1 dB，Q 須為 0.1 到 25.5 之間且步進 0.1，濾波類型須為 3、4 或 5。</value></data>
+  <data name="RazerHeadsetSeirenApplyFailed" xml:space="preserve"><value>套用參數等化器失敗，已還原之前的設定。</value></data>
+  <data name="RazerHeadsetSeirenRecoveryFailed" xml:space="preserve"><value>套用參數等化器失敗，且未能完整還原之前的硬體狀態。</value></data>
+  <data name="RazerHeadsetSeirenReadFailed" xml:space="preserve"><value>無法從此裝置讀取參數等化器。</value></data>
+  <data name="LaylaLightingBrightnessUp" xml:space="preserve"><value>燈光亮度 +</value></data>
+  <data name="LaylaLightingBrightnessDown" xml:space="preserve"><value>燈光亮度 −</value></data>
+  <data name="OledActiveHomeItem" xml:space="preserve"><value>目前首頁項目</value></data>
+  <data name="OledAdvancedSection" xml:space="preserve"><value>進階顯示設定</value></data>
+  <data name="OledAnimationSlots" xml:space="preserve"><value>動畫槽位</value></data>
+  <data name="OledApply" xml:space="preserve"><value>套用</value></data>
+  <data name="OledAudioDisplayLayout" xml:space="preserve"><value>音訊與媒體版面</value></data>
+  <data name="OledAudioPosition" xml:space="preserve"><value>音訊位置</value></data>
+  <data name="OledBannerImage" xml:space="preserve"><value>橫幅影像</value></data>
+  <data name="OledBannerImageFormat" xml:space="preserve"><value>影像 {0}</value></data>
+  <data name="OledBannerImageState" xml:space="preserve"><value>橫幅影像</value></data>
+  <data name="OledBannerLayout" xml:space="preserve"><value>捲動橫幅版面</value></data>
+  <data name="OledBannerPosition" xml:space="preserve"><value>橫幅位置</value></data>
+  <data name="OledBannerScrollDirection" xml:space="preserve"><value>捲動方向</value></data>
+  <data name="OledDialActiveMode" xml:space="preserve"><value>旋鈕目前模式</value></data>
+  <data name="OledDialModeAudioEq" xml:space="preserve"><value>音訊等化器</value></data>
+  <data name="OledDialModeChromaBrightness" xml:space="preserve"><value>燈光亮度</value></data>
+  <data name="OledDialModeGameChat" xml:space="preserve"><value>遊戲／語音平衡</value></data>
+  <data name="OledDialModeHapticLevel" xml:space="preserve"><value>觸覺強度</value></data>
+  <data name="OledDialModeHapticProfile" xml:space="preserve"><value>觸覺設定檔</value></data>
+  <data name="OledDialModeInputSource" xml:space="preserve"><value>輸入來源</value></data>
+  <data name="OledDialModeMicSidetone" xml:space="preserve"><value>麥克風監聽</value></data>
+  <data name="OledDialModeOledBrightness" xml:space="preserve"><value>螢幕亮度</value></data>
+  <data name="OledDialModeState" xml:space="preserve"><value>旋鈕可啟用模式</value></data>
+  <data name="OledDialModeVolume" xml:space="preserve"><value>音量</value></data>
+  <data name="OledDimAfter" xml:space="preserve"><value>調暗時間</value></data>
+  <data name="OledHomeLayoutSection" xml:space="preserve"><value>自訂首頁版面</value></data>
+  <data name="OledHomeLayoutType" xml:space="preserve"><value>首頁內容</value></data>
+  <data name="OledHomeTypeAnimation" xml:space="preserve"><value>動畫</value></data>
+  <data name="OledHomeTypeAudioDisplay" xml:space="preserve"><value>音訊顯示</value></data>
+  <data name="OledHomeTypeBanner" xml:space="preserve"><value>捲動橫幅</value></data>
+  <data name="OledHomeTypeDeviceInfo" xml:space="preserve"><value>裝置資訊</value></data>
+  <data name="OledHomeTypeEmote" xml:space="preserve"><value>表情</value></data>
+  <data name="OledHomeTypeImage" xml:space="preserve"><value>影像</value></data>
+  <data name="OledHomeTypeOff" xml:space="preserve"><value>關閉</value></data>
+  <data name="OledHomeTypeSystemInfo" xml:space="preserve"><value>系統資訊</value></data>
+  <data name="OledImageSlots" xml:space="preserve"><value>影像槽位</value></data>
+  <data name="OledKeyboardDescription" xml:space="preserve"><value>在此設定鍵盤顯示器。計時選項僅使用此鍵盤已驗證的範圍。</value></data>
+  <data name="OledLowBatteryReminder" xml:space="preserve"><value>低電量提醒</value></data>
+  <data name="OledLowBatteryThreshold" xml:space="preserve"><value>低電量閾值 (%)</value></data>
+  <data name="OledMediaInformationState" xml:space="preserve"><value>媒體資訊</value></data>
+  <data name="OledOptionOff" xml:space="preserve"><value>關閉</value></data>
+  <data name="OledOptionOn" xml:space="preserve"><value>開啟</value></data>
+  <data name="OledPositionBottom" xml:space="preserve"><value>底部</value></data>
+  <data name="OledPositionTop" xml:space="preserve"><value>頂部</value></data>
+  <data name="OledPublishSystemInfo" xml:space="preserve"><value>發佈系統資訊</value></data>
+  <data name="OledReturnHome" xml:space="preserve"><value>返回首頁</value></data>
+  <data name="OledScreensaver" xml:space="preserve"><value>螢幕保護程式</value></data>
+  <data name="OledScreensaverItem" xml:space="preserve"><value>螢幕保護項目</value></data>
+  <data name="OledScrollBottomToTop" xml:space="preserve"><value>由下到上</value></data>
+  <data name="OledScrollLeftToRight" xml:space="preserve"><value>由左到右</value></data>
+  <data name="OledScrollRightToLeft" xml:space="preserve"><value>由右到左</value></data>
+  <data name="OledScrollTopToBottom" xml:space="preserve"><value>由上到下</value></data>
+  <data name="OledSlotFormat" xml:space="preserve"><value>槽位 {0}</value></data>
+  <data name="OledSystemInfoInterval" xml:space="preserve"><value>輪換間隔</value></data>
+  <data name="OledSystemInfoItemCpuTemperature" xml:space="preserve"><value>CPU 溫度</value></data>
+  <data name="OledSystemInfoItemCpuUsage" xml:space="preserve"><value>CPU 使用率</value></data>
+  <data name="OledSystemInfoItemDate" xml:space="preserve"><value>日期</value></data>
+  <data name="OledSystemInfoItemGpuTemperature" xml:space="preserve"><value>GPU 溫度</value></data>
+  <data name="OledSystemInfoItemGpuUsage" xml:space="preserve"><value>GPU 使用率</value></data>
+  <data name="OledSystemInfoItemKeyboardBattery" xml:space="preserve"><value>鍵盤電池</value></data>
+  <data name="OledSystemInfoItemLaptopBattery" xml:space="preserve"><value>筆電電池</value></data>
+  <data name="OledSystemInfoItemMemoryUsage" xml:space="preserve"><value>記憶體使用率</value></data>
+  <data name="OledSystemInfoItemNone" xml:space="preserve"><value>無</value></data>
+  <data name="OledSystemInfoItemTime" xml:space="preserve"><value>時間</value></data>
+  <data name="OledSystemInfoLayout" xml:space="preserve"><value>系統資訊輪換項目</value></data>
+  <data name="OledSystemInfoNotifications" xml:space="preserve"><value>通知旗標</value></data>
+  <data name="OledSystemInfoSlotLabel" xml:space="preserve"><value>項目 {0}</value></data>
+  <data name="OledTemperatureCelsius" xml:space="preserve"><value>攝氏 (°C)</value></data>
+  <data name="OledTemperatureFahrenheit" xml:space="preserve"><value>華氏 (°F)</value></data>
+  <data name="OledTemperatureFormat" xml:space="preserve"><value>溫度格式</value></data>
+  <data name="OledTimeFormat" xml:space="preserve"><value>時間格式</value></data>
+  <data name="OledTimeFormat12Hour" xml:space="preserve"><value>12 小時制</value></data>
+  <data name="OledTimeFormat24Hour" xml:space="preserve"><value>24 小時制</value></data>
+  <data name="OledTimeToDimOff" xml:space="preserve"><value>永不</value></data>
+  <data name="OledTimeToHomeOff" xml:space="preserve"><value>永不</value></data>
+  <data name="OledTitle" xml:space="preserve"><value>OLED 顯示器</value></data>
+  <data name="OledVisualizerState" xml:space="preserve"><value>視覺化</value></data>
+  <data name="OledVisualizerType" xml:space="preserve"><value>視覺化類型</value></data>
+  <data name="OledEnabledToggle/OnContent" xml:space="preserve"><value>開啟</value></data>
+  <data name="OledEnabledToggle/OffContent" xml:space="preserve"><value>關閉</value></data>
+  <data name="RaptorTitle.Text" xml:space="preserve"><value>Raptor 27 顯示面板調校</value></data>
+  <data name="RaptorDescription.Text" xml:space="preserve"><value>透過 Razer 可選的 ScarlettNative 元件調整顯示器面板。未安裝此元件時，Chroma 燈效仍可正常使用。</value></data>
+  <data name="RaptorDisplayMode.Text" xml:space="preserve"><value>顯示模式</value></data>
+  <data name="RaptorContrast.Text" xml:space="preserve"><value>對比度</value></data>
+  <data name="RaptorOverdrive.Text" xml:space="preserve"><value>過驅</value></data>
+  <data name="RaptorGamma.Text" xml:space="preserve"><value>Gamma</value></data>
+  <data name="RaptorGamut.Text" xml:space="preserve"><value>色域</value></data>
+  <data name="RaptorColorPreset.Text" xml:space="preserve"><value>色彩預設</value></data>
+  <data name="RaptorRed.Text" xml:space="preserve"><value>紅</value></data>
+  <data name="RaptorGreen.Text" xml:space="preserve"><value>綠</value></data>
+  <data name="RaptorBlue.Text" xml:space="preserve"><value>藍</value></data>
+  <data name="RaptorThxCinema.Text" xml:space="preserve"><value>THX 劇院</value></data>
+  <data name="RaptorGamma14" xml:space="preserve"><value>Gamma 1.4</value></data>
+  <data name="RaptorGamma18" xml:space="preserve"><value>Gamma 1.8</value></data>
+  <data name="RaptorGamma22" xml:space="preserve"><value>Gamma 2.2</value></data>
+  <data name="RaptorDisplayDefault" xml:space="preserve"><value>預設</value></data>
+  <data name="RaptorDisplayFps" xml:space="preserve"><value>FPS</value></data>
+  <data name="RaptorDisplayRacing" xml:space="preserve"><value>競速</value></data>
+  <data name="RaptorDisplayMmo" xml:space="preserve"><value>MMO</value></data>
+  <data name="RaptorDisplayStreaming" xml:space="preserve"><value>串流</value></data>
+  <data name="RaptorDisplayCustom" xml:space="preserve"><value>自訂</value></data>
+  <data name="RaptorOverdriveNative" xml:space="preserve"><value>原生</value></data>
+  <data name="RaptorOverdriveWeak" xml:space="preserve"><value>弱</value></data>
+  <data name="RaptorOverdriveStrong" xml:space="preserve"><value>強</value></data>
+  <data name="RaptorColorNormal" xml:space="preserve"><value>一般</value></data>
+  <data name="RaptorColorLowBlueLight" xml:space="preserve"><value>低藍光</value></data>
+  <data name="RaptorColorWarm" xml:space="preserve"><value>暖色</value></data>
+  <data name="RaptorColorCool" xml:space="preserve"><value>冷色</value></data>
+  <data name="RaptorColorSrgb" xml:space="preserve"><value>sRGB</value></data>
+  <data name="RaptorColorCustom" xml:space="preserve"><value>自訂</value></data>
+  <data name="RaptorGamutNative" xml:space="preserve"><value>原生</value></data>
+  <data name="RaptorGamutDciP3" xml:space="preserve"><value>DCI-P3</value></data>
+  <data name="RaptorGamutRec709" xml:space="preserve"><value>Rec. 709</value></data>
+  <data name="BlackSharkMicEqTitle.Text" xml:space="preserve"><value>麥克風等化器</value></data>
+  <data name="BlackSharkMicEqPreset.Header" xml:space="preserve"><value>麥克風預設</value></data>
+  <data name="BlackSharkHyperSpeedTitle.Text" xml:space="preserve"><value>HyperSpeed 模式</value></data>
+  <data name="BlackSharkHyperSpeedMode.Header" xml:space="preserve"><value>連線優先順序</value></data>
+  <data name="RazerHeadsetTouchControlsTitle.Text" xml:space="preserve"><value>觸控</value></data>
+  <data name="RazerHeadsetTapSpeedLabel.Text" xml:space="preserve"><value>點擊速度</value></data>
+  <data name="RazerHeadsetAudioOutputTitle.Text" xml:space="preserve"><value>音訊輸出</value></data>
+  <data name="RazerHeadsetAudioOutputLabel.Text" xml:space="preserve"><value>輸出來源</value></data>
+  <data name="RazerHeadsetMicMonitoringVolumeLabel.Text" xml:space="preserve"><value>側音音量</value></data>
+  <data name="BlackSharkMicPresetDefault" xml:space="preserve"><value>預設</value></data>
+  <data name="BlackSharkMicPresetFlat" xml:space="preserve"><value>平坦</value></data>
+  <data name="BlackSharkMicPresetBroadcast" xml:space="preserve"><value>廣播</value></data>
+  <data name="BlackSharkMicPresetEsports" xml:space="preserve"><value>電競</value></data>
+  <data name="BlackSharkMicPresetCustom" xml:space="preserve"><value>自訂</value></data>
+  <data name="BlackSharkHyperSpeedRange" xml:space="preserve"><value>距離優先</value></data>
+  <data name="BlackSharkHyperSpeedUltraLowLatency" xml:space="preserve"><value>超低延遲</value></data>
+  <data name="RazerHeadsetTapSpeedFast" xml:space="preserve"><value>快</value></data>
+  <data name="RazerHeadsetTapSpeedNormal" xml:space="preserve"><value>一般</value></data>
+  <data name="RazerHeadsetTapSpeedSlow" xml:space="preserve"><value>慢</value></data>
+  <data name="RazerHeadsetTapSpeedSlowest" xml:space="preserve"><value>最慢</value></data>
+  <data name="ProfileSummary_Item_HyperSpeed" xml:space="preserve"><value>HyperSpeed 模式</value></data>
+  <data name="ProfileSummary_Item_TapSpeed" xml:space="preserve"><value>點擊速度</value></data>
+  <data name="ProfileSummary_Item_AudioOutputSource" xml:space="preserve"><value>音訊輸出來源</value></data>
+  <data name="OledContentSection" xml:space="preserve"><value>影像與動畫內容</value></data>
+  <data name="OledImageFormatHint" xml:space="preserve"><value>影像會縮放為 232 x 64 灰階畫面；GIF 動畫最多 150 幀。</value></data>
+  <data name="OledChooseImageFile" xml:space="preserve"><value>選擇檔案</value></data>
+  <data name="OledUploadImage" xml:space="preserve"><value>上傳到裝置</value></data>
+  <data name="OledImageUploadSlot" xml:space="preserve"><value>影像槽位</value></data>
+  <data name="OledAnimationUploadSlot" xml:space="preserve"><value>動畫槽位</value></data>
+  <data name="OledFrameInterval" xml:space="preserve"><value>幀間隔（毫秒）</value></data>
+  <data name="OledContentKindImage" xml:space="preserve"><value>影像</value></data>
+  <data name="OledContentKindAnimation" xml:space="preserve"><value>動畫</value></data>
+  <data name="OledUploadInProgress" xml:space="preserve"><value>正在上傳…</value></data>
+  <data name="OledUploadComplete" xml:space="preserve"><value>上傳完成</value></data>
+  <data name="OledUploadFailed" xml:space="preserve"><value>上傳失敗</value></data>
+  <data name="OledFlashUnavailable" xml:space="preserve"><value>此裝置不支援影像上傳。</value></data>
+  <data name="OledLiveSystemInfoSection" xml:space="preserve"><value>即時系統資訊</value></data>
+  <data name="OledLiveSystemInfoToggle" xml:space="preserve"><value>在 OLED 上顯示即時系統資訊</value></data>
+  <data name="OledLiveSystemInfoUnavailable" xml:space="preserve"><value>此裝置無法使用即時系統資訊。</value></data>
+  <data name="OledLiveSystemInfoEnableLayout" xml:space="preserve"><value>請先將首頁畫面設為「系統資訊」並套用，然後再啟用即時系統資訊。</value></data>
+  <data name="OledLiveAudioToggle" xml:space="preserve"><value>在 OLED 上顯示音訊視覺化</value></data>
+  <data name="OledLiveAudioLocalSource" xml:space="preserve"><value>音訊視覺化使用本機的音訊輸出。</value></data>
+  <data name="OledLiveAudioUnavailable" xml:space="preserve"><value>此裝置無法使用音訊視覺化。</value></data>
+  <data name="OledLiveAudioEnableLayout" xml:space="preserve"><value>請先將首頁畫面設為「音訊與媒體」、開啟視覺化並套用，然後再啟用音訊視覺化。</value></data>
+  <data name="OledAudioMeterUnsupported" xml:space="preserve"><value>此裝置不支援音訊視覺化。</value></data>
+  <data name="OledLiveRunning" xml:space="preserve"><value>執行中</value></data>
+  <data name="OledLiveStopped" xml:space="preserve"><value>已停止</value></data>
+  <data name="OledLiveFailed" xml:space="preserve"><value>失敗</value></data>
+  <data name="OledLiveRetry" xml:space="preserve"><value>{0} 秒後重試</value></data>
+  <data name="RazerHidKnobCustomModeDefaultName" xml:space="preserve"><value>自訂 {0}</value></data>
+  <data name="RazerHidKnobCustomModeLimit" xml:space="preserve"><value>最多支援 {0} 個自訂模式。</value></data>
+  <data name="RazerHidKnobCustomModeMissing" xml:space="preserve"><value>該自訂模式已不存在。</value></data>
+  <data name="RazerHidKnobCustomModeDisabled" xml:space="preserve"><value>該模式已停用，請先啟用。</value></data>
+  <data name="RazerHidKnobCustomInvalidName" xml:space="preserve"><value>模式名稱不能為空。</value></data>
+  <data name="RazerHidKnobCustomInvalidAction" xml:space="preserve"><value>左右旋動作設定不完整。</value></data>
+  <data name="RazerHidKnobCustomInvalidSettings" xml:space="preserve"><value>自訂旋鈕設定無效，已還原為預設值。</value></data>
+  <data name="RazerHidKnobCustomSaved" xml:space="preserve"><value>自訂旋鈕模式已儲存。</value></data>
+  <data name="RazerHidKnobCustomSaveFailed" xml:space="preserve"><value>自訂旋鈕模式儲存失敗。</value></data>
+  <data name="RazerHidKnobCustomActionMedia" xml:space="preserve"><value>媒體鍵</value></data>
+  <data name="RazerHidKnobMouseLeft" xml:space="preserve"><value>滑鼠左鍵</value></data>
+  <data name="RazerHidKnobMouseRight" xml:space="preserve"><value>滑鼠右鍵</value></data>
+  <data name="RazerHidKnobMouseMiddle" xml:space="preserve"><value>滑鼠中鍵</value></data>
+  <data name="RazerHidKnobMouseBack" xml:space="preserve"><value>滑鼠後退鍵</value></data>
+  <data name="RazerHidKnobMouseForward" xml:space="preserve"><value>滑鼠前進鍵</value></data>
+  <data name="RazerHidKnobMediaMute" xml:space="preserve"><value>靜音</value></data>
+  <data name="RazerHidKnobMediaVolumeDown" xml:space="preserve"><value>音量降低</value></data>
+  <data name="RazerHidKnobMediaVolumeUp" xml:space="preserve"><value>音量增加</value></data>
+  <data name="RazerHidKnobMediaPlayPause" xml:space="preserve"><value>播放/暫停</value></data>
+  <data name="RazerHidKnobMediaNext" xml:space="preserve"><value>下一首</value></data>
+  <data name="RazerHidKnobMediaPrevious" xml:space="preserve"><value>上一首</value></data>
+  <data name="RazerMappingGamepadCurveInvalid" xml:space="preserve"><value>虛擬手柄軸的反應曲線無效，請先修正曲線再套用。</value></data>
+  <data name="RazerMappingCurveLinear" xml:space="preserve"><value>線性</value></data>
+  <data name="RazerMappingCurveOfficial" xml:space="preserve"><value>官方</value></data>
+  <data name="RazerMappingCurveCustom" xml:space="preserve"><value>自訂</value></data>
+  <data name="RazerMappingGamepadRightTrigger" xml:space="preserve"><value>右扳機</value></data>
+  <data name="RazerMappingGamepadLeftTrigger" xml:space="preserve"><value>左扳機</value></data>
+  <data name="RazerMappingGamepadLeftStickXPositive" xml:space="preserve"><value>左搖桿 X+</value></data>
+  <data name="RazerMappingGamepadLeftStickXNegative" xml:space="preserve"><value>左搖桿 X-</value></data>
+  <data name="RazerMappingGamepadLeftStickYPositive" xml:space="preserve"><value>左搖桿 Y+</value></data>
+  <data name="RazerMappingGamepadLeftStickYNegative" xml:space="preserve"><value>左搖桿 Y-</value></data>
+  <data name="RazerMappingGamepadRightStickXPositive" xml:space="preserve"><value>右搖桿 X+</value></data>
+  <data name="RazerMappingGamepadRightStickXNegative" xml:space="preserve"><value>右搖桿 X-</value></data>
+  <data name="RazerMappingGamepadRightStickYPositive" xml:space="preserve"><value>右搖桿 Y+</value></data>
+  <data name="RazerMappingGamepadRightStickYNegative" xml:space="preserve"><value>右搖桿 Y-</value></data>
+  <data name="RazerMappingGamepadA" xml:space="preserve"><value>A</value></data>
+  <data name="RazerMappingGamepadB" xml:space="preserve"><value>B</value></data>
+  <data name="RazerMappingGamepadX" xml:space="preserve"><value>X</value></data>
+  <data name="RazerMappingGamepadY" xml:space="preserve"><value>Y</value></data>
+  <data name="RazerMappingGamepadLeftBumper" xml:space="preserve"><value>左肩鍵</value></data>
+  <data name="RazerMappingGamepadRightBumper" xml:space="preserve"><value>右肩鍵</value></data>
+  <data name="RazerMappingGamepadView" xml:space="preserve"><value>檢視鍵</value></data>
+  <data name="RazerMappingGamepadMenu" xml:space="preserve"><value>選單鍵</value></data>
+  <data name="RazerMappingGamepadLeftStick" xml:space="preserve"><value>左搖桿按下</value></data>
+  <data name="RazerMappingGamepadRightStick" xml:space="preserve"><value>右搖桿按下</value></data>
+  <data name="RazerMappingGamepadDpadUp" xml:space="preserve"><value>方向鍵上</value></data>
+  <data name="RazerMappingGamepadDpadDown" xml:space="preserve"><value>方向鍵下</value></data>
+  <data name="RazerMappingGamepadDpadLeft" xml:space="preserve"><value>方向鍵左</value></data>
+  <data name="RazerMappingGamepadDpadRight" xml:space="preserve"><value>方向鍵右</value></data>
+  <data name="RazerMappingGamepadGuide" xml:space="preserve"><value>導覽鍵</value></data>
+  <data name="RazerMappingGamepadAxisTitle/Text" xml:space="preserve"><value>虛擬手柄軸</value></data>
+  <data name="RazerMappingGamepadAxisHint/Text" xml:space="preserve"><value>類比鍵按下的深度決定所選軸的輸出；曲線和死區決定反應形態。</value></data>
+  <data name="RazerMappingGamepadRequiresViGEm/Text" xml:space="preserve"><value>虛擬手柄輸出需要另行安裝 ViGEmBus 驅動。OpenSynapse 不會自動安裝；沒有該驅動時，按鍵保持原有的鍵盤和滑鼠映射。</value></data>
+  <data name="RazerMappingGamepadCurveMode/Header" xml:space="preserve"><value>反應曲線</value></data>
+  <data name="RazerMappingGamepadDeadZone/Header" xml:space="preserve"><value>死區（%）</value></data>
+  <data name="RazerMappingGamepadCurvePoints/Text" xml:space="preserve"><value>曲線點：左側為輸入百分比，右側為輸出百分比。第一個點固定為 0%，最後一個點固定為 100%。</value></data>
+  <data name="RazerMappingGamepadCurveInput/Text" xml:space="preserve"><value>輸入</value></data>
+  <data name="RazerMappingGamepadAddPoint/Content" xml:space="preserve"><value>新增點</value></data>
+  <data name="RazerMappingGamepadRemovePoint/Content" xml:space="preserve"><value>刪除點</value></data>
+  <data name="InGamePollingTitle/Text" xml:space="preserve"><value>遊戲內回報率</value></data>
+  <data name="InGamePollingDescription/Text" xml:space="preserve"><value>在已確認的遊戲執行時（視窗或全螢幕）覆蓋滑鼠回報率。有線與無線接收器分別設定；遊戲結束後還原回報率。</value></data>
+  <data name="InGamePollingToggle/Header" xml:space="preserve"><value>啟用</value></data>
+  <data name="InGamePollingWiredLabel/Text" xml:space="preserve"><value>有線回報率</value></data>
+  <data name="InGamePollingWirelessLabel/Text" xml:space="preserve"><value>無線回報率</value></data>
+  <data name="RazerMappingGamepadOutputUnavailable" xml:space="preserve"><value>虚擬手棘輸出在本機不可用，這些綁定不會生效。請安裝 ViGEmBus 驅動後重新開啟本頁。</value></data>
+  <data name="RazerMappingGamepadOutputUnavailableDetail" xml:space="preserve"><value>虚擬手棘輸出在本機不可用，這些綁定不會生效。請安裝 ViGEmBus 驅動後重新開啟本頁。詳情：{0}</value></data>
+  <data name="AnalogDynamicSelectKey" xml:space="preserve"><value>請先選擇一個按鍵</value></data>
+  <data name="AnalogDynamicEditingKey" xml:space="preserve"><value>正在編輯：{0}</value></data>
+  <data name="AnalogDynamicInvalidSaved" xml:space="preserve"><value>儲存的動態按鍵設定無效。</value></data>
+  <data name="AnalogDynamicReloaded" xml:space="preserve"><value>已重新載入儲存的動態按鍵設定。</value></data>
+  <data name="AnalogDynamicOptionNone" xml:space="preserve"><value>無</value></data>
+  <data name="AnalogDynamicModifierCtrl" xml:space="preserve"><value>Ctrl</value></data>
+  <data name="AnalogDynamicModifierShift" xml:space="preserve"><value>Shift</value></data>
+  <data name="AnalogDynamicModifierAlt" xml:space="preserve"><value>Alt</value></data>
+  <data name="AnalogDynamicModifierWin" xml:space="preserve"><value>Win</value></data>
+  <data name="AnalogDynamicModifierCtrlShift" xml:space="preserve"><value>Ctrl+Shift</value></data>
+  <data name="AnalogDynamicModifierCtrlAlt" xml:space="preserve"><value>Ctrl+Alt</value></data>
+  <data name="AnalogDynamicModifierShiftAlt" xml:space="preserve"><value>Shift+Alt</value></data>
+  <data name="AnalogDynamicModifierCtrlShiftAlt" xml:space="preserve"><value>Ctrl+Shift+Alt</value></data>
+  <data name="AnalogDynamicTriggerNone" xml:space="preserve"><value>無</value></data>
+  <data name="AnalogDynamicTriggerOnce" xml:space="preserve"><value>單次</value></data>
+  <data name="AnalogDynamicTriggerContinuous" xml:space="preserve"><value>持續</value></data>
+  <data name="AnalogDynamicInterruptAny" xml:space="preserve"><value>任意按鍵</value></data>
+  <data name="AnalogDynamicInterruptDedicated" xml:space="preserve"><value>指定按鍵</value></data>
+  <data name="AnalogDynamicSlotTitle" xml:space="preserve"><value>按鍵 {0}</value></data>
+  <data name="AnalogDynamicKeystrokeTitle.Text" xml:space="preserve"><value>動態按鍵</value></data>
+  <data name="AnalogDynamicKeystrokeDescription.Text" xml:space="preserve"><value>四階段動作：按下淺觸點、按下深觸點、回彈深觸點、回彈淺觸點。單次傳送一個短脈衝；持續會保持到該階段範圍結束。</value></data>
+  <data name="AnalogDynamicDownTopMm.Header" xml:space="preserve"><value>按下淺觸點 (mm)</value></data>
+  <data name="AnalogDynamicDownBottomMm.Header" xml:space="preserve"><value>按下深觸點 (mm)</value></data>
+  <data name="AnalogDynamicUpBottomMm.Header" xml:space="preserve"><value>回彈深觸點 (mm)</value></data>
+  <data name="AnalogDynamicUpTopMm.Header" xml:space="preserve"><value>回彈淺觸點 (mm)</value></data>
+  <data name="AnalogDynamicStageDownTop.Text" xml:space="preserve"><value>按下淺觸點</value></data>
+  <data name="AnalogDynamicStageDownBottom.Text" xml:space="preserve"><value>按下深觸點</value></data>
+  <data name="AnalogDynamicStageUpBottom.Text" xml:space="preserve"><value>回彈深觸點</value></data>
+  <data name="AnalogDynamicStageUpTop.Text" xml:space="preserve"><value>回彈淺觸點</value></data>
+  <data name="AnalogDynamicInterruptTitle.Text" xml:space="preserve"><value>可中斷的動態按鍵</value></data>
+  <data name="AnalogDynamicInterruptDescription.Text" xml:space="preserve"><value>按下中斷鍵會釋放目前的動態按鍵輸出，直到原按鍵抬起。</value></data>
+  <data name="AnalogDynamicApply.Content" xml:space="preserve"><value>應用</value></data>
+  <data name="RazerHidKnobCustomDeleteTitle" xml:space="preserve"><value>刪除自訂模式</value></data>
+  <data name="RazerHidKnobCustomDeleteBody" xml:space="preserve"><value>將刪除「{0}」及其左右旋動作，無法復原。</value></data>
+  <data name="RazerHidKnobCustomResetTitle" xml:space="preserve"><value>重設自訂模式</value></data>
+  <data name="RazerHidKnobCustomResetBody" xml:space="preserve"><value>將清除全部自訂模式並回到內建模式，無法復原。</value></data>
+  <data name="RazerIotPanelTitle" xml:space="preserve"><value>Razer IoT 與 ASRock Chroma</value></data>
+  <data name="RazerIotScan" xml:space="preserve"><value>掃描</value></data>
+  <data name="RazerIotScanning" xml:space="preserve"><value>正在掃描…</value></data>
+  <data name="RazerIotDevicesTitle" xml:space="preserve"><value>Razer IoT 裝置</value></data>
+  <data name="RazerIotConnectedDevicesTitle" xml:space="preserve"><value>已連線的 Razer IoT 燈光</value></data>
+  <data name="RazerIotAsRockTitle" xml:space="preserve"><value>ASRock Chroma (030A)</value></data>
+  <data name="RazerIotNotConnected" xml:space="preserve"><value>未連線</value></data>
+  <data name="RazerIotConnected" xml:space="preserve"><value>已連線</value></data>
+  <data name="RazerIotConnect" xml:space="preserve"><value>連線</value></data>
+  <data name="RazerIotDisconnect" xml:space="preserve"><value>中斷連線</value></data>
+  <data name="RazerIotApply" xml:space="preserve"><value>套用燈光</value></data>
+  <data name="RazerIotFirmware" xml:space="preserve"><value>韌體版本</value></data>
+  <data name="RazerIotSerial" xml:space="preserve"><value>序號</value></data>
+  <data name="RazerIotRegion" xml:space="preserve"><value>區域</value></data>
+  <data name="RazerIotUpdateRate" xml:space="preserve"><value>更新率</value></data>
+  <data name="RazerIotBrightness" xml:space="preserve"><value>亮度</value></data>
+  <data name="RazerIotEffect" xml:space="preserve"><value>燈效</value></data>
+  <data name="RazerIotColor" xml:space="preserve"><value>顏色</value></data>
+  <data name="RazerIotEffectStarlight" xml:space="preserve"><value>星光</value></data>
+  <data name="RazerIotEffectCustomFrame" xml:space="preserve"><value>自訂影格</value></data>
+  <data name="RazerIotEffectUnknown" xml:space="preserve"><value>燈效 0x{0:X2}</value></data>
+  <data name="RazerIotStatusConnecting" xml:space="preserve"><value>正在連線…</value></data>
+  <data name="RazerIotStatusProbeFailed" xml:space="preserve"><value>連線失敗</value></data>
+  <data name="RazerIotAsRockReadyForEdit" xml:space="preserve"><value>就緒</value></data>
+  <data name="RazerIotAsRockSpeed" xml:space="preserve"><value>速度</value></data>
+  <data name="RazerIotAsRockRollbackNotice" xml:space="preserve"><value>ASRock Chroma 不支援硬體回讀。還原時將使用已儲存的設定檔或最後一次確認的工作階段狀態，而不是任意先前的硬體狀態。</value></data>
+  <data name="RazerIotAsRockNoSaved" xml:space="preserve"><value>無硬體回讀</value></data>
+  <data name="RazerIotProfileSaveFailed" xml:space="preserve"><value>已套用到裝置，但無法儲存設定檔；設定檔項目與硬體狀態已還原：{0}</value></data>
+  <data name="RazerIotIotStatusScanning" xml:space="preserve"><value>正在本機網路中掃描受支援的 Razer IoT 裝置…</value></data>
+  <data name="RazerIotIotScanFailed" xml:space="preserve"><value>Razer IoT 探索失敗：{0}</value></data>
+  <data name="RazerIotIotStatusNotChecked" xml:space="preserve"><value>尚未檢查 Razer IoT。請選擇「掃描」。</value></data>
+  <data name="RazerIotIotNativeMissing" xml:space="preserve"><value>未安裝 Razer IoT 原生程式庫 (IoTNative.dll)。請安裝所需的 Razer 元件後重試。</value></data>
+  <data name="RazerIotIotNativeLoadFailed" xml:space="preserve"><value>無法載入 Razer IoT 原生程式庫。</value></data>
+  <data name="RazerIotIotCallbackFailed" xml:space="preserve"><value>Razer IoT 事件回呼註冊失敗。</value></data>
+  <data name="RazerIotIotInitFailed" xml:space="preserve"><value>Razer IoT 傳輸初始化失敗。</value></data>
+  <data name="RazerIotIotStatusEmpty" xml:space="preserve"><value>在本機網路中找不到受支援的 Razer IoT 裝置。</value></data>
+  <data name="RazerIotIotStatusReady" xml:space="preserve"><value>Razer IoT 傳輸可用。</value></data>
+  <data name="RazerIotAsRockNotChecked" xml:space="preserve"><value>尚未檢查 ASRock Chroma。請選擇「掃描」。</value></data>
+  <data name="RazerIotAsRockReady" xml:space="preserve"><value>ASRock Chroma 已在 {0} 上就緒。</value></data>
+  <data name="RazerIotAsRockNativeMissing" xml:space="preserve"><value>找不到 RzASRock.dll。請安裝所需的 Razer 元件；OpenSynapse 不會安裝該元件。</value></data>
+  <data name="RazerIotAsRockNativeLoadFailed" xml:space="preserve"><value>無法載入 RzASRock.dll。</value></data>
+  <data name="RazerIotAsRockServiceUnavailable" xml:space="preserve"><value>Razer 背景服務 (RzDLLService) 未執行。請啟動該服務後重試；OpenSynapse 不會啟動它。</value></data>
+  <data name="RazerIotAsRockUnsupportedBoard" xml:space="preserve"><value>此主機板不是受支援的 ASRock Taichi Razer Edition ({0})。</value></data>
+  <data name="RazerIotAsRockBoardQueryFailed" xml:space="preserve"><value>無法識別主機板：{0}</value></data>
+  <data name="RazerIotAsRockEditionFailed" xml:space="preserve"><value>已安裝的 Razer Edition 驅動程式與此主機板不相符。</value></data>
+  <data name="RazerIotAsRockInitFailed" xml:space="preserve"><value>ASRock Chroma 初始化失敗 ({0})。</value></data>
+  <data name="RazerASRockEffectOff" xml:space="preserve"><value>關閉</value></data>
+  <data name="RazerASRockEffectStatic" xml:space="preserve"><value>靜態</value></data>
+  <data name="RazerASRockEffectBreathing" xml:space="preserve"><value>呼吸</value></data>
+  <data name="RazerASRockEffectStrobe" xml:space="preserve"><value>頻閃</value></data>
+  <data name="RazerASRockEffectCycling" xml:space="preserve"><value>循環</value></data>
+  <data name="RazerASRockEffectRandom" xml:space="preserve"><value>隨機</value></data>
+  <data name="RazerASRockEffectMusic" xml:space="preserve"><value>音樂</value></data>
+  <data name="RazerASRockEffectWave" xml:space="preserve"><value>波浪</value></data>
+  <data name="RazerASRockEffectSpring" xml:space="preserve"><value>春季</value></data>
+  <data name="RazerASRockEffectStack" xml:space="preserve"><value>堆疊</value></data>
+  <data name="RazerASRockEffectCram" xml:space="preserve"><value>填滿</value></data>
+  <data name="RazerASRockEffectScan" xml:space="preserve"><value>掃描</value></data>
+  <data name="RazerASRockEffectNeon" xml:space="preserve"><value>霓虹</value></data>
+  <data name="RazerASRockEffectWater" xml:space="preserve"><value>水流</value></data>
+  <data name="RazerASRockEffectRainbow" xml:space="preserve"><value>彩虹</value></data>
+  <data name="RazerIotLedCount" xml:space="preserve"><value>{0} 個 LED</value></data>
+  <data name="RazerIotAsRockChannel12V1" xml:space="preserve"><value>12V RGB 1</value></data>
+  <data name="RazerIotAsRockChannel12V2" xml:space="preserve"><value>12V RGB 2</value></data>
+  <data name="RazerIotAsRockChannel5V1" xml:space="preserve"><value>5V ARGB 1</value></data>
+  <data name="RazerIotAsRockChannel5V2" xml:space="preserve"><value>5V ARGB 2</value></data>
+  <data name="RazerIotAsRockChannelPch" xml:space="preserve"><value>PCH</value></data>
+  <data name="RazerIotAsRockChannelIoCover" xml:space="preserve"><value>I/O 蓋板</value></data>
+  <data name="RazerIotAsRockChannelSide" xml:space="preserve"><value>側邊</value></data>
 </root>

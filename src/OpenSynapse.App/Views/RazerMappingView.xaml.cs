@@ -42,6 +42,18 @@ public sealed partial class RazerMappingView : UserControl
     private async void ApplyAllActuationsClick(object sender, RoutedEventArgs e) =>
         await (Mapping?.ApplyActuationAsync(allKeys: true) ?? Task.CompletedTask);
 
+    private void AddGamepadCurvePointClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: RazerHidMappingRowViewModel row })
+            row.AddGamepadCurvePoint();
+    }
+
+    private void RemoveGamepadCurvePointClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: RazerHidMappingRowViewModel row })
+            row.RemoveGamepadCurvePoint();
+    }
+
     internal void ExpandEditor()
     {
         MappingBody.Visibility = Visibility.Visible;
@@ -60,11 +72,34 @@ public sealed partial class RazerMappingView : UserControl
     private async void ApplyClick(object sender, RoutedEventArgs e) =>
         await (Mapping?.ApplyAsync() ?? Task.CompletedTask);
 
-    private async void RestoreDefaultsClick(object sender, RoutedEventArgs e) =>
-        await (Mapping?.RestoreDefaultsAsync() ?? Task.CompletedTask);
+    private async void RestoreDefaultsClick(object sender, RoutedEventArgs e)
+    {
+        if (Mapping is not { CanRestoreDefaults: true } mapping) return;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = AppStrings.Text("RazerMappingRestoreDefaultsConfirmTitle"),
+            Content = AppStrings.Text("RazerMappingRestoreDefaultsConfirmBody"),
+            PrimaryButtonText = AppStrings.Text("RazerMappingRestoreDefaultsConfirmAction"),
+            CloseButtonText = AppStrings.Text("Text_949856B3"),
+            DefaultButton = ContentDialogButton.Close,
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        if (!ReferenceEquals(Mapping, mapping) || !mapping.CanRestoreDefaults) return;
+        await mapping.RestoreDefaultsAsync();
+    }
 
     private async void RestoreNormalModeClick(object sender, RoutedEventArgs e) =>
         await (Mapping?.RestoreNormalModeAsync() ?? Task.CompletedTask);
+
+    private async void AddKeymapClick(object sender, RoutedEventArgs e) =>
+        await (Mapping?.AddKeymapAsync() ?? Task.CompletedTask);
+
+    private async void RenameKeymapClick(object sender, RoutedEventArgs e) =>
+        await (Mapping?.RenameKeymapAsync() ?? Task.CompletedTask);
+
+    private async void RemoveKeymapClick(object sender, RoutedEventArgs e) =>
+        await (Mapping?.RemoveKeymapAsync() ?? Task.CompletedTask);
 
     private void CollapseClick(object sender, RoutedEventArgs e)
     {

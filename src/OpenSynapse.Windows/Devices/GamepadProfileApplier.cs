@@ -73,6 +73,7 @@ public sealed partial class GamepadProfileApplier : IDeviceProfileApplier
             await ApplyVibrationAsync(profile, service, state, results, cancellationToken);
         }
 
+        await ApplyCalibrationAsync(profile, service, results, cancellationToken);
         await ApplyLightingAsync(profile, service, results, cancellationToken);
         return new ProfileDeviceApplyResult(context.Device.Id, Status(results), results);
     }

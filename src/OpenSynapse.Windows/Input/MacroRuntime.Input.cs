@@ -14,6 +14,10 @@ internal sealed partial class MacroRuntime
 
     public void SetHyperShiftHeld(bool held)
     {
+        if (held && Volatile.Read(ref _deviceIoPaused) != 0)
+        {
+            return;
+        }
         var stopPlayback = false;
         lock (_gate)
         {
@@ -73,6 +77,14 @@ internal sealed partial class MacroRuntime
 
     private bool HandleInputCore(MacroInputEvent value, ref bool refreshHooks)
     {
+        // While the session is locked or the user is idle, neither physical
+        // triggers nor reports replayed by a device runtime may start output.
+        // Releases are already flushed by SetDeviceIoPaused; allowing them back
+        // into the trigger matcher would recreate stale suppressed entries.
+        if (Volatile.Read(ref _deviceIoPaused) != 0)
+        {
+            return false;
+        }
         // Raw Input and the filter see the same side key; only its owning instance is deduplicated.
         if (value.HyperShiftLayer is null && value.Input.Kind == MacroInputKind.NagaSideButton &&
             IsMouseHostInputOwned?.Invoke(value.Input) == true) return false;
@@ -108,6 +120,11 @@ internal sealed partial class MacroRuntime
 
         if (value.HyperShiftLayer is null && value.Input.Kind == MacroInputKind.RazerKey &&
             MousePrivateInputHandler?.Invoke(value.Input, value.IsDown) == true) return true;
+        if (value.Input.Kind == MacroInputKind.RazerKey &&
+            _accessoryButtonInputHandler?.Invoke(value.Input, value.IsDown, value.IsCancellation) == true)
+        {
+            return true;
+        }
 
         // A profile reload may change shortcuts and triggers before this key comes back up.
         if (TryHandleProfileSwitchInput(value))

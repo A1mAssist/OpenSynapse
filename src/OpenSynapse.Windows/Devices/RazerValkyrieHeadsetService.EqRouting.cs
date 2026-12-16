@@ -2,10 +2,12 @@ using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
 
-public sealed record RazerValkyrieEqSelection(byte Group, byte Preset, bool Enabled);
+public sealed record RazerValkyrieEqSelection(byte? Group, byte Preset, bool Enabled);
 
 public sealed partial class RazerValkyrieHeadsetService
 {
+    private bool _eqGroupUnavailable;
+
     // Odessa's Standard bank and hardware-EQ switch are independent of preset/curve.
     public async Task<RazerValkyrieEqSelection?> ReadEqSelectionAsync(CancellationToken cancellationToken = default)
     {
@@ -26,9 +28,25 @@ public sealed partial class RazerValkyrieHeadsetService
     private async Task<RazerValkyrieEqSelection?> ReadEqSelectionCoreAsync(CancellationToken token)
     {
         if (_profile != HeadsetProfile.OdessaT2Wireless) return null;
-        var group = (await QueryAsync(
-            RazerValkyrieHeadsetProtocol.CreateRequest([0x1D, 0, 0]), [0x1D, 1, 1],
-            "read EQ group", token).ConfigureAwait(false))[0];
+        byte? group = null;
+        if (!_eqGroupUnavailable)
+        {
+            try
+            {
+                group = (await QueryAsync(
+                    RazerValkyrieHeadsetProtocol.CreateRequest([0x1D, 0, 0]), [0x1D, 1, 1],
+                    "read EQ group", token).ConfigureAwait(false))[0];
+            }
+            catch (NotSupportedException)
+            {
+                // BlackShark V2 HyperSpeed declares one standard bank and rejects the
+                // shared multi-group query with status 5. Keep group routing disabled
+                // for this firmware; preset, bands and hardware EQ stay usable.
+                _eqGroupUnavailable = true;
+                _diagnostic?.Invoke(
+                    $"{_profile} has no readable EQ group; using its active standard bank.");
+            }
+        }
         var preset = RazerValkyrieHeadsetProtocol.ReadEqPreset(await QueryAsync(
             RazerValkyrieHeadsetProtocol.CreateGetEqPreset(), RazerValkyrieHeadsetProtocol.EqPresetHeader,
             "snapshot EQ selection", token).ConfigureAwait(false));
@@ -50,7 +68,8 @@ public sealed partial class RazerValkyrieHeadsetService
         try
         {
             // Same order as setAllPresetEQToOBM: group, preset, bare ten-band curve.
-            await SetEqRouteFieldAsync(0x1D, 1, "EQ group", token).ConfigureAwait(false);
+            if (previous.Group is not null)
+                await SetEqRouteFieldAsync(0x1D, 1, "EQ group", token).ConfigureAwait(false);
             await SetEqRouteFieldAsync(0x1E, 1, "hardware EQ enabled", token).ConfigureAwait(false);
             await operation(token).ConfigureAwait(false);
         }
@@ -70,8 +89,8 @@ public sealed partial class RazerValkyrieHeadsetService
 
     private async Task<string?> RestoreEqSelectionCoreAsync(RazerValkyrieEqSelection selection)
     {
-        var groupError = await RestoreEqFieldAsync(
-            () => SetEqRouteFieldAsync(0x1D, selection.Group, "EQ group", CancellationToken.None), "group").ConfigureAwait(false);
+        var groupError = selection.Group is not { } group ? null : await RestoreEqFieldAsync(
+            () => SetEqRouteFieldAsync(0x1D, group, "EQ group", CancellationToken.None), "group").ConfigureAwait(false);
         // Do not select a preset in a group whose restoration failed.
         var presetError = groupError is null ? await RestoreEqFieldAsync(
             () => ReplayEqPresetAsync(selection.Preset), "preset").ConfigureAwait(false) : null;

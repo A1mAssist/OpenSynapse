@@ -8,7 +8,92 @@ namespace OpenSynapse.App.ViewModels;
 public sealed partial class RazerHidWorkspace
 {
     private readonly SemaphoreSlim _mouseModeSyncGate = new(1, 1);
+    private readonly SemaphoreSlim _keypadKeymapPersistGate = new(1, 1);
     private volatile bool _profileMappingTransition;
+
+    private void OnKeypadKeymapsChanged(
+        RazerHidDeviceConnection connection,
+        RazerKeypadKeymapSet keymaps)
+    {
+        void Persist() => _ = PersistActiveKeymapAsync(connection, keymaps);
+        if (_dispatcherQueue is null || !_dispatcherQueue.TryEnqueue(Persist))
+        {
+            Persist();
+        }
+    }
+
+    private async Task PersistActiveKeymapAsync(
+        RazerHidDeviceConnection connection,
+        RazerKeypadKeymapSet _)
+    {
+        await _keypadKeymapPersistGate.WaitAsync().ConfigureAwait(true);
+        DeviceProfileSettings? settings = null;
+        string? key = null;
+        var created = false;
+        try
+        {
+            if (_deviceService is null || _profileMappingTransition ||
+                !CurrentConnections.Any(item => item.IsSameEndpoint(connection)))
+            {
+                return;
+            }
+
+            // Serialize snapshots as well as saves. A quick keymap switch followed by
+            // a rename must not let the older snapshot overwrite the newer one.
+            var keymaps = await _deviceService.GetKeypadKeymapSetAsync(connection).ConfigureAwait(true);
+            if (_getActiveProfile() is not { } profile)
+            {
+                return;
+            }
+
+            key = ProfileResolver.GetDeviceKey(connection.ToDescriptor());
+            if (!profile.Devices.TryGetValue(key, out settings))
+            {
+                created = true;
+                settings = new DeviceProfileSettings();
+                profile.Devices[key] = settings;
+            }
+            var previousKeymaps = settings.Keyboard.Keymaps;
+            var previousActive = settings.Keyboard.ActiveKeymapId;
+            var previousMappings = settings.Keyboard.ButtonMappings;
+            var hadGamepadExtra = settings.Extras.TryGetValue(RazerKeypadGamepadProfiles.SettingKey, out var previousGamepadExtra);
+            var saved = false;
+            try
+            {
+                RazerKeypadKeymapProfiles.WriteToSettings(settings, keymaps);
+                saved = await _saveProfileAsync(CancellationToken.None).ConfigureAwait(true);
+                if (!saved)
+                {
+                    _diagnosticLog.TryWrite("mapping", "keypad active keymap was not saved to the profile");
+                }
+            }
+            finally
+            {
+                if (!saved)
+                {
+                    settings.Keyboard.Keymaps = previousKeymaps;
+                    settings.Keyboard.ActiveKeymapId = previousActive;
+                    settings.Keyboard.ButtonMappings = previousMappings;
+                    if (hadGamepadExtra && previousGamepadExtra is not null)
+                        settings.Extras[RazerKeypadGamepadProfiles.SettingKey] = previousGamepadExtra;
+                    else
+                        settings.Extras.Remove(RazerKeypadGamepadProfiles.SettingKey);
+                    if (created && key is not null)
+                    {
+                        profile.Devices.Remove(key);
+                    }
+                }
+            }
+        }
+        catch (Exception exception)
+        {
+            _diagnosticLog.TryWrite("mapping", $"keypad keymap persistence failed: {exception.Message}");
+        }
+        finally
+        {
+            _keypadKeymapPersistGate.Release();
+        }
+    }
 
     internal Task<bool> CaptureMappingProfileAsync(RazerHidDeviceConnection connection,
         string profileName, CancellationToken token, PowerSourceKind? power = null) =>
