@@ -110,7 +110,8 @@ public sealed partial class RazerHeadsetAudioViewModel
         }
         else
         {
-            await using var service = new RazerMxicHeadsetService(_connection.ProductId, _connection.DevicePath, _diagnostic);
+            await using var service = new RazerMxicHeadsetService(
+                _connection.ProductId, _connection.DevicePath, _diagnostic, _connection.ContainerId);
             return await service.SetPresetEqAsync(preset, bands, token);
         }
     }

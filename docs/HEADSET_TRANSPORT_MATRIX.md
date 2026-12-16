@@ -35,7 +35,7 @@
 | 0542、0543 | `AudioCamyT1`、`AudioCamyT2` | — | **已分派** `CamyT1` → `RazerHeadsetAudioService.CamyT1.cs` / `RazerCamyT1Protocol`，8-byte HID output。 |
 | 0F1B | `AudioCamyT3Device` | — | **已分派** `Feature91` → `RazerHeadsetAudioService`；main 另注册 `audioProtocol:mappingEngine`。 |
 | 0539、053B | `AudioMxicDevice` | 0539→053A；053B→053C | **已分派** `Mxic64` → Mxic `MabelT1` dialect，保留该族 report 1 与 `50 41` envelope，不能仅按 channel 名写死 report 2。 |
-| 0555、0583、0584 | `AudioMxicDevice` | —；0583/0584 dongleId 为自身 | **已分派** `Mxic64` → Mxic legacy dialect。 |
+| 0555、0583、0584 | `AudioMxicDevice` | —；0583/0584 dongleId 为自身 | **已分派** `Mxic64` → Mxic legacy dialect；0555 的麦克风静音使用同容器的 Windows 录音端点，见下文。 |
 | 059F | `rzDevice40BillieT3H` | — | **已分派** `Mxic64` → Mxic 的 `Class18` dialect。 |
 | 057C、05B6、0A54、1022 | `rzDevice25ValkyrieT3` | 057C→057D；0A54→0A5B；1022→1021 | **已分派** `ValkyrieT3Feature64` → Mxic T3 dialect，64-byte report 7 / class 0x18。0A54 的 BLE 0A56 单列。 |
 | 05AB、05AD | `rzDeviceJolie` | — | **已分派** `Jolie64` → Mxic Jolie 分支，64-byte report 7；十段 EQ setter 保留 group/preset 字节。 |
@@ -146,6 +146,24 @@ notify   416d0001-2d52-617a-6572-424c4501f40a
 **0A49（当前任务所指 Xbox V2 身份）在两份本地 bundles 中都没有目录／main，也没有可核验的本地 Xbox 协议类。** `HeadsetUsbFallbackTests.cs` 的 `No verified Xbox V2 protocol` 注释，以及 `HeadsetDiscoveryTests.MatchingReportLengthsDoNotInventAnAudioProtocol` 记录了当前有意不按相似 HID report 长度接入的行为。测试是现有行为依据，不能充当协议来源。
 
 恢复条件是补到该 PID 的原始设备 bundle／协议类，或实机请求应答及接口证据；由主线程安排实现者确认通道后接发现和完整消费链路。目前保持未支持，不推断产品名、不套用别的 Xbox／Valkyrie 报文。
+
+## 0555 系统麦克风静音（2026-12-16）
+
+BlackShark V2 Pro 2023（0555）的 `main.2adb5dc943e9684f57e5.js` 启用
+`isUsingSystemMute=yes`、`useTHXDeviceInterface=yes` 与 `rzDeviceType=AudioMxicDevice`；
+`onLoad.0c3a54ee4af095c7b11c.js` 未覆盖该路径。共享
+`3487.37096e55dcf2562a409f.js` 的 micVolume 分支按此特性调用
+`getCaptureMuteBySystem/setCaptureMuteBySystem`，THX 未初始化时使用指定
+`captureDeviceId` 的 Simple Service 麦克风控制。共享类中的 HID `55/E9`
+静音命令不代表此设备页面使用它；它的读回值不能用于否决系统端点的静音操作。
+
+OpenSynapse 通过 Core Audio 的 `IAudioEndpointVolume.GetMute/SetMute` 读写 0555
+静音，只选择与该耳机 container GUID 相同且唯一的活动录音端点，不依赖 THX 安装。
+容器缺失、无端点或多端点时明确报错，EQ、电量、侧音仍独立工作。页面操作、重载、
+配置回放与保存失败恢复共用此路径。写入后在同一端点确认，失败或取消时恢复原值；
+恢复失败保留两次错误。059F 的 `- Chat/- Game` 选择规则及其他型号的 HID 静音路径保持原有契约。
+
+已完成协议分支核对、定向模拟回归及应用编译；尚未在用户的 0555 实机上验证。
 
 ## 验证记录
 

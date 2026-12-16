@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using OpenSynapse.Windows.Audio;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
@@ -25,13 +26,16 @@ public sealed partial class RazerMxicHeadsetService : IRazerHeadsetControlServic
     private readonly Action<string>? _diagnostic;
     private readonly MxicDialect _dialect;
     private readonly ushort _productId;
+    private readonly IRazerSystemMicrophoneMute? _systemMicrophoneMute;
     private bool _remoteMode;
 
-    public RazerMxicHeadsetService(ushort productId, string devicePath, Action<string>? diagnostic = null)
+    public RazerMxicHeadsetService(ushort productId, string devicePath, Action<string>? diagnostic = null,
+        string? containerId = null)
         : this(
             CreateTransport(productId, devicePath, diagnostic),
             productId,
-            diagnostic)
+            diagnostic,
+            productId == 0x0555 ? new WindowsRazerSimpleServiceAudio(containerId, diagnostic) : null)
     {
     }
 
@@ -61,10 +65,14 @@ public sealed partial class RazerMxicHeadsetService : IRazerHeadsetControlServic
     internal RazerMxicHeadsetService(
         IRazerMxicHeadsetTransport transport,
         ushort productId,
-        Action<string>? diagnostic = null)
+        Action<string>? diagnostic = null,
+        IRazerSystemMicrophoneMute? systemMicrophoneMute = null)
     {
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
         _productId = productId;
+        _systemMicrophoneMute = productId == 0x0555
+            ? systemMicrophoneMute ?? new WindowsRazerSimpleServiceAudio(null, diagnostic)
+            : null;
         _dialect = RazerProtocol40HeadsetProtocol.IsSupported(productId) ? MxicDialect.Protocol40
             : RazerMxicHeadsetProtocol.UsesMabelT1(productId) ? MxicDialect.MabelT1
             : RazerMxicHeadsetProtocol.UsesValkyrieT3Commands(productId) ? MxicDialect.ValkyrieT3
@@ -248,7 +256,19 @@ public sealed partial class RazerMxicHeadsetService : IRazerHeadsetControlServic
         // The Valkyrie T3 chunk defines Get Mute State for its own source ids but no setter,
         // so the page leaves the toggle out instead of offering a write it cannot confirm.
         var micMute = (Ok: false, Value: false);
-        if (_dialect == MxicDialect.ValkyrieT3)
+        if (_systemMicrophoneMute is not null)
+        {
+            try
+            {
+                micMute = (true, await _systemMicrophoneMute.ReadMuteAsync(cancellationToken).ConfigureAwait(false));
+            }
+            catch (Exception exception) when (IsExpected(exception))
+            {
+                errors.Add($"microphone mute: {exception.Message}");
+                _diagnostic?.Invoke($"mxic read system microphone mute failed: {exception.Message}");
+            }
+        }
+        else if (_dialect == MxicDialect.ValkyrieT3)
         {
             micMute = await ProbeAsync("microphone mute",
                 RazerValkyrieT3Protocol.Create(0x84, [0, 2, 0]), [0, 2],
@@ -453,7 +473,9 @@ public sealed partial class RazerMxicHeadsetService : IRazerHeadsetControlServic
     }
 
     public Task SetMicMuteAsync(bool muted, CancellationToken cancellationToken = default) =>
-        _dialect switch
+        _systemMicrophoneMute is not null
+            ? _systemMicrophoneMute.SetMuteAsync(muted, cancellationToken)
+            : _dialect switch
         {
             MxicDialect.Protocol40 => Task.FromException(new InvalidOperationException(
                 "The protocol40 headset bundle does not expose a microphone mute command.")),

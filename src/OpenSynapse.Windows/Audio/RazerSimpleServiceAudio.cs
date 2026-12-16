@@ -72,11 +72,11 @@ internal static class RazerSimpleServiceAudioRules
 }
 
 /// <summary>
-/// Windows implementation of the 059F Simple Service audio contract. It binds only to
-/// the capture endpoint named "- Chat" and render endpoint named "- Game" that share
-/// the headset's container GUID, so other recording and playback devices stay untouched.
+/// Container-bound Windows audio controls. The 059F Simple Service contract uses
+/// "- Chat" capture and "- Game" render endpoints. The separate system microphone
+/// mute contract uses the unique capture endpoint in the same device container.
 /// </summary>
-public sealed class WindowsRazerSimpleServiceAudio : IRazerSimpleServiceAudioController
+public sealed partial class WindowsRazerSimpleServiceAudio : IRazerSimpleServiceAudioController
 {
     private const uint ClsCtxAll = 23;
     private const uint StateActive = 1;
@@ -328,14 +328,18 @@ public sealed class WindowsRazerSimpleServiceAudio : IRazerSimpleServiceAudioCon
         IMMDeviceEnumerator enumerator,
         int flow,
         bool capture,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool requireNameMarker = true)
     {
         IMMDeviceCollection? devices = null;
+        IMMDevice? selected = null;
+        var endpointKind = requireNameMarker
+            ? capture ? RazerSimpleServiceAudioRules.CaptureMarker : RazerSimpleServiceAudioRules.RenderMarker
+            : capture ? "capture" : "render";
         try
         {
             Marshal.ThrowExceptionForHR(enumerator.EnumAudioEndpoints(flow, StateActive, out devices));
             Marshal.ThrowExceptionForHR(devices.GetCount(out var count));
-            IMMDevice? selected = null;
             for (uint index = 0; index < count; index++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -344,11 +348,14 @@ public sealed class WindowsRazerSimpleServiceAudio : IRazerSimpleServiceAudioCon
                 try
                 {
                     if (ReadContainer(device) != _containerId) continue;
-                    var name = ReadFriendlyName(device);
-                    if (name is null || !ContainsMarker(name, capture)) continue;
+                    if (requireNameMarker)
+                    {
+                        var name = ReadFriendlyName(device);
+                        if (name is null || !ContainsMarker(name, capture)) continue;
+                    }
                     if (selected is not null)
                         throw new InvalidOperationException(
-                            $"More than one {(capture ? RazerSimpleServiceAudioRules.CaptureMarker : RazerSimpleServiceAudioRules.RenderMarker)} endpoint belongs to this audio device.");
+                            $"More than one {endpointKind} endpoint belongs to this audio device.");
                     selected = device;
                     keep = true;
                 }
@@ -358,10 +365,13 @@ public sealed class WindowsRazerSimpleServiceAudio : IRazerSimpleServiceAudioCon
                 }
             }
 
-            return selected;
+            var result = selected;
+            selected = null;
+            return result;
         }
         finally
         {
+            Release(selected);
             Release(devices);
         }
     }

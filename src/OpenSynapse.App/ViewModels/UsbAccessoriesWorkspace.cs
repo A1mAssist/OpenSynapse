@@ -414,7 +414,7 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
                 }
             default:
                 await using (var mxic = new RazerMxicHeadsetService(
-                    connection.ProductId, connection.DevicePath, Diagnostic))
+                    connection.ProductId, connection.DevicePath, Diagnostic, connection.ContainerId))
                 {
                     return await mxic.TryReadWirelessConnectionAsync(cancellationToken).ConfigureAwait(false);
                 }

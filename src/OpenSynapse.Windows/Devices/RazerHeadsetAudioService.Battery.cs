@@ -106,7 +106,7 @@ public sealed partial class RazerHeadsetAudioService
                 case RazerHeadsetAudioTransport.Jolie64:
                 {
                     await using var service = new RazerMxicHeadsetService(
-                        connection.ProductId, connection.DevicePath, diagnostic);
+                        connection.ProductId, connection.DevicePath, diagnostic, connection.ContainerId);
                     return await service.TryReadBatteryPercentAsync(cancellationToken).ConfigureAwait(false);
                 }
                 case RazerHeadsetAudioTransport.AvneraFeature65:

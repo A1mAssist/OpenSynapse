@@ -33,7 +33,7 @@ public sealed partial class RazerHeadsetAudioViewModel
         IsGip
             ? new RazerGipHeadsetService(_connection, _diagnostic)
             : new RazerMxicHeadsetService(
-                _connection.ProductId, _connection.DevicePath, _diagnostic);
+                _connection.ProductId, _connection.DevicePath, _diagnostic, _connection.ContainerId);
 
     private RazerAvneraHeadsetService OpenAvneraService() =>
         new(_connection.DevicePath, _diagnostic, _connection.FeatureReportByteLength, _connection.ProductId);

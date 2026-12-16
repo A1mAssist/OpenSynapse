@@ -194,7 +194,7 @@ public sealed partial class HeadsetAudioProfileApplier : IDeviceProfileApplier
         }
 
         await using var service = new RazerMxicHeadsetService(
-            connection.ProductId, connection.DevicePath);
+            connection.ProductId, connection.DevicePath, containerId: connection.ContainerId);
         await ApplyAsync(
             "headset.dnd",
             token => service.SetAudioDndAsync(dnd, token),
