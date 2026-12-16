@@ -24,5 +24,6 @@ public sealed partial class RazerHidDeviceViewModel
             new RazerFeatureTransport(),
             Connection.DevicePath ??
                 throw new InvalidOperationException("The device has no HID control path."),
-            TimeSpan.FromMilliseconds(20));
+            TimeSpan.FromMilliseconds(20),
+            productId: Connection.Definition.ProductId);
 }

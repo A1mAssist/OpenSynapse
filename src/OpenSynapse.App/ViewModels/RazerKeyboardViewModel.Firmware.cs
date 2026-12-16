@@ -56,7 +56,7 @@ public sealed partial class RazerKeyboardViewModel
                 RazerPeripheralFirmwareMaintenance.GetInstanceId(candidate.DisplayProductId, candidate.DevicePath));
             if (!sameInstance && !WindowsHidDiscovery.IsUsableSerial(_firmwareSerial)) continue;
             var service = new RazerKeyboardService(_transport, candidate.DevicePath, TimeSpan.FromMilliseconds(20),
-                _diagnostic, candidate.ProductId);
+                _diagnostic, candidate.DisplayProductId);
             var state = await service.ReadStateAsync(token);
             if (!sameInstance && !StringComparer.OrdinalIgnoreCase.Equals(state.Serial, _firmwareSerial)) continue;
             FirmwareText = state.Firmware?.ToString() ?? "--";

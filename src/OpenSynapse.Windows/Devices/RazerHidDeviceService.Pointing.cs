@@ -10,6 +10,8 @@ public sealed partial class RazerHidDeviceService
 
     public async Task<int> GetPollingRateAsync(RazerHidDeviceConnection connection, CancellationToken cancellationToken = default)
     {
+        if (connection.Definition.Category == DeviceCategory.Keyboard)
+            return await GetKeyboardPollingRateAsync(connection, cancellationToken).ConfigureAwait(false);
         var definition = connection.Definition;
         var highRate = connection.PollingRateUsesHighRate ??
             RazerHidMouseProtocol.PrefersHighRate(definition);
@@ -47,6 +49,9 @@ public sealed partial class RazerHidDeviceService
     /// <returns>The reported rate, or null when the device cannot be read back.</returns>
     public async Task<int?> SetPollingRateAsync(RazerHidDeviceConnection connection, int hertz, CancellationToken cancellationToken = default)
     {
+        if (connection.Definition.Category == DeviceCategory.Keyboard)
+            return await SetKeyboardPollingRateAsync(connection, hertz, cancellationToken).ConfigureAwait(false);
+        RazerMousePollingPolicy.ValidateRate(connection, hertz);
         var definition = connection.Definition;
         // Rates above 1000 Hz only exist in the high-speed ladder. A legacy fallback that
         // happened during a read must not make this write throw on EncodePollingRate.

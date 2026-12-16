@@ -121,8 +121,9 @@ public sealed partial class RazerHidDeviceCatalog
     /// isHyperpollingDevice is set, and to a dongle when isHyperpollingWireless is set
     /// or the dongle is a dual-link HyperPolling master. These are the dongle halves of
     /// bundles whose feature is on but whose RazerHid rows still declare only the
-    /// legacy 00:85/00:05 pair. Bodies stay on legacy; 00DF stays legacy because its
-    /// bundle sets isHyperpollingWireless:false.
+    /// legacy 00:85/00:05 pair. Bodies stay on legacy; 00DF's stock receiver stays
+    /// legacy because its bundle sets isHyperpollingWireless:false. The connection
+    /// policy adds the high-rate pair when 00DF uses an accelerated master.
     /// </summary>
     private static void AddDongleHighRatePolling(IDictionary<ushort, RazerHidDeviceDefinition> devices)
     {
@@ -152,7 +153,11 @@ public sealed partial class RazerHidDeviceCatalog
         {
             return;
         }
+        devices[productId] = WithHighRatePolling(device);
+    }
 
+    internal static RazerHidDeviceDefinition WithHighRatePolling(RazerHidDeviceDefinition device)
+    {
         var transactions = new Dictionary<string, byte>(device.Transactions, StringComparer.Ordinal)
         {
             ["razer_chroma_misc_get_polling_rate2"] = 0x00,
@@ -170,7 +175,7 @@ public sealed partial class RazerHidDeviceCatalog
             ["razer_chroma_misc_set_polling_rate2"] = 0x02,
         };
 
-        devices[productId] = new RazerHidDeviceDefinition(
+        return new RazerHidDeviceDefinition(
             device.ProductId,
             device.DisplayName,
             device.Category,

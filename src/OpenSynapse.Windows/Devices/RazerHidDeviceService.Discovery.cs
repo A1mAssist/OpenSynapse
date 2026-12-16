@@ -14,6 +14,7 @@ public sealed partial class RazerHidDeviceService
     /// </summary>
     public void InvalidateUnresolvedEndpointCache()
     {
+        Interlocked.Increment(ref _keyboardMappingEpoch);
         _unresolvedEndpointCache.Clear();
         foreach (var entry in _editions)
             if (entry.Value.Edition is null) _editions.TryRemove(entry);
@@ -64,6 +65,8 @@ public sealed partial class RazerHidDeviceService
                 .Where(candidate => candidate.FeatureReportByteLength == RazerFeatureReport.Length)
                 .ToArray();
             var catalogued = _catalog.Find(RazerHidDeviceDefinition.VendorId, group.Key.ProductId);
+            var linkedHost = RazerDualDongleCatalog.TryGetHost(group.Key.ProductId, out var host) &&
+                host.Buddies.Count > 0 ? host : null;
             var legacyMouse = RazerLegacyMouseMappingCatalog.Find(group.Key.ProductId);
             if (catalogued is null && RazerProtocol25FeatureProtocol.UsesNoaEqualizer(group.Key.ProductId))
             {
@@ -75,15 +78,29 @@ public sealed partial class RazerHidDeviceService
             {
                 WriteDiagnostic(group.Key.ProductId,
                     "skipping generic HID probe: product is handled by the protocol-25 keyboard page");
+                if (linkedHost is not null)
+                {
+                    var parentDefinition = CreateProbeDefinition(group.Key.ProductId,
+                        RazerDualDongleCatalog.DisplayName(group.Key.ProductId), linkedHost.Category);
+                    using var linkedMaintenance = RazerPeripheralFirmwareMaintenance.TryEnterOperation(
+                        group.Key.ProductId, group.Key.PhysicalDeviceKey);
+                    if (linkedMaintenance is null)
+                        AddRememberedLinkedConnections(results, parentDefinition, group.Key.PhysicalDeviceKey);
+                    else
+                        await AddLinkedConnectionsAsync(results, parentDefinition, null,
+                            controlCollections.Where(candidate => candidate.Access == DeviceAccessState.Available).ToArray(),
+                            group.Key.PhysicalDeviceKey, cancellationToken).ConfigureAwait(false);
+                }
                 continue;
             }
-            if (catalogued is null && controlCollections.Length == 0 && legacyMouse is null) continue;
+            if (catalogued is null && controlCollections.Length == 0 && legacyMouse is null && linkedHost is null) continue;
             var definition = catalogued ??
                 CreateProbeDefinition(
                     group.Key.ProductId,
-                    legacyMouse?.Name ?? candidates.FirstOrDefault(candidate => !string.IsNullOrWhiteSpace(candidate.ProductName))
-                        ?.ProductName,
-                    legacyMouse is not null ? DeviceCategory.Mouse : InferCategory(candidates));
+                    legacyMouse?.Name ?? (linkedHost is not null
+                        ? RazerDualDongleCatalog.DisplayName(group.Key.ProductId)
+                        : candidates.FirstOrDefault(candidate => !string.IsNullOrWhiteSpace(candidate.ProductName))?.ProductName),
+                    legacyMouse is not null ? DeviceCategory.Mouse : linkedHost?.Category ?? InferCategory(candidates));
             var frameDevicePaths = SelectGlitterFrameDevicePaths(definition.ProductId, candidates);
             var restartPending = RazerDriverRestartState.IsPending(definition.ProductId) ||
                 candidates.Any(candidate => candidate.RequiresRestart);
@@ -188,7 +205,7 @@ public sealed partial class RazerHidDeviceService
                     results.Add(legacyConnection);
                     continue;
                 }
-                if (catalogued is null) continue;
+                if (catalogued is null && linkedHost is null) continue;
                 _endpointCache.TryRemove(group.Key.PhysicalDeviceKey, out _);
                 foreach (var candidate in available)
                 {
@@ -216,7 +233,7 @@ public sealed partial class RazerHidDeviceService
                     resolvedDefinition, resolvedPath, cancellationToken).ConfigureAwait(false);
                 var optionalCapabilities = await ProbeOptionalStateCapabilitiesAsync(
                     resolvedDefinition, resolvedPath, cancellationToken).ConfigureAwait(false);
-                if (catalogued is null &&
+                if (catalogued is null && linkedHost is null &&
                     !probedCapabilities.Contains(RazerHidBackendCapability.MappingRead))
                 {
                     continue;
@@ -317,7 +334,7 @@ public sealed partial class RazerHidDeviceService
         string? displayName,
         DeviceCategory category)
     {
-        var resolvedCategory = category is DeviceCategory.Mouse or DeviceCategory.Keyboard
+        var resolvedCategory = category is DeviceCategory.Mouse or DeviceCategory.Keyboard or DeviceCategory.Accessory
             ? category
             : DeviceCategory.Mouse;
         return new RazerHidDeviceDefinition(

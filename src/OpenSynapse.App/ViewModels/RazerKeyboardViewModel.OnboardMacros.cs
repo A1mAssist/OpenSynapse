@@ -23,5 +23,6 @@ public sealed partial class RazerKeyboardViewModel
             new RazerFeatureTransport(),
             _connection.DevicePath,
             TimeSpan.FromMilliseconds(20),
-            _diagnostic);
+            _diagnostic,
+            productId: _connection.DisplayProductId);
 }

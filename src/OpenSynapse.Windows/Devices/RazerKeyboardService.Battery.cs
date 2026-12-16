@@ -29,7 +29,7 @@ public sealed partial class RazerKeyboardService
             connection.DevicePath,
             TimeSpan.FromMilliseconds(20),
             diagnostic,
-            connection.ProductId);
+            connection.DisplayProductId);
         try
         {
             return await service.TryReadBatteryPercentAsync(cancellationToken).ConfigureAwait(false);

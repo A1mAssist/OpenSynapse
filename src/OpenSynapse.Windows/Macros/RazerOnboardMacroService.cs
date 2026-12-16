@@ -18,13 +18,15 @@ public sealed class RazerOnboardMacroService
     private readonly string _devicePath;
     private readonly TimeSpan _deviceWait;
     private readonly Action<string>? _diagnostic;
+    private readonly ushort? _productId;
     private byte _transactionId = 0x1F;
 
     public RazerOnboardMacroService(
         IRazerFeatureTransport transport,
         string devicePath,
         TimeSpan deviceWait,
-        Action<string>? diagnostic = null)
+        Action<string>? diagnostic = null,
+        ushort? productId = null)
     {
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
         _devicePath = string.IsNullOrWhiteSpace(devicePath)
@@ -32,6 +34,7 @@ public sealed class RazerOnboardMacroService
             : devicePath;
         _deviceWait = deviceWait;
         _diagnostic = diagnostic;
+        _productId = productId;
     }
 
     public static bool IsSupportedProduct(ushort productId) =>
@@ -460,8 +463,11 @@ public sealed class RazerOnboardMacroService
         var report = request(NextTransactionId());
         _diagnostic?.Invoke(
             $"onboard macro {label}: size={report[6]}, class=0x{report[7]:X2}, command=0x{report[8]:X2}");
-        return await _transport.QueryPreparedAsync(
-            _devicePath, report, _deviceWait, cancellationToken).ConfigureAwait(false);
+        return await (_productId is { } productId
+            ? _transport.QueryPreparedForProductAsync(
+                _devicePath, productId, report, _deviceWait, cancellationToken)
+            : _transport.QueryPreparedAsync(
+                _devicePath, report, _deviceWait, cancellationToken)).ConfigureAwait(false);
     }
 
     private byte NextTransactionId()

@@ -221,6 +221,7 @@ public sealed class RazerHidDeviceConnection
         string? error,
         IReadOnlyList<string>? frameDevicePaths = null)
     {
+        definition = RazerMousePollingPolicy.ForConnection(definition, devicePath: devicePath);
         Definition = definition;
         DevicePath = devicePath;
         FrameDevicePaths = frameDevicePaths is { Count: > 0 }
@@ -304,23 +305,11 @@ public sealed class RazerHidDeviceConnection
     /// </summary>
     internal bool? PollingRateUsesHighRate { get; set; }
 
-    private static readonly int[] HighSpeedPollingSteps = [2_000, 4_000, 8_000];
-
     /// <summary>
-    /// The rates this endpoint can actually take. The bundle only lists the stock
-    /// wireless ladder (max 1000); the faster steps are real only after the endpoint
-    /// answered the high-rate pair, which is what a HyperPolling dock does.
+    /// The model ladder resolved for the physical connection. The command family
+    /// accepted by a read does not establish a higher supported rate.
     /// </summary>
-    public IReadOnlyList<int> EffectivePollingRates
-    {
-        get
-        {
-            var declared = Definition.PollingRates;
-            return PollingRateUsesHighRate == true && declared.Count > 0 && declared[^1] <= 1_000
-                ? [.. declared, .. HighSpeedPollingSteps]
-                : declared;
-        }
-    }
+    public IReadOnlyList<int> EffectivePollingRates => Definition.PollingRates;
 
     /// <summary>
     /// A rescan rebuilds the connection object even when the endpoint did not change.

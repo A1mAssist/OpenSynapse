@@ -29,9 +29,14 @@ public sealed partial class RazerHidDeviceService
         RequireReady(connection);
         var request =
             RazerPairingProtocol.CreateGetMultipleDeviceWirelessConnectionStatusV2Request(MiddlewareTransactionId);
-        var response = await ExecuteAsync(connection,
-            new RazerHidRequest("razer_device_get_multiple_wireless_connection_status_v2", request),
-            cancellationToken).ConfigureAwait(false);
+        // The list belongs to the physical receiver even when a child asks for it.
+        // Keep ordinary child commands on their own bank and target this GET at the linker.
+        var productId = DeviceIdParser.TryParse(connection.DevicePath, out var vendorId, out var endpointId) &&
+            vendorId == RazerHidDeviceDefinition.VendorId && IsLinkedDeviceParent(endpointId)
+                ? endpointId : connection.Definition.ProductId;
+        var response = await _executor.ExecuteAsync(connection,
+            new RazerHidRequest(WirelessLinkProbe, request),
+            cancellationToken, logicalProductId: productId).ConfigureAwait(false);
         return RazerPairingProtocol.ParseMultipleDeviceWirelessConnectionStatusV2(response, request);
     }
 

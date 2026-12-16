@@ -423,8 +423,10 @@ public sealed partial class RazerHidDeviceService
                 $"safe probe builder={probe.BuilderName}, declared-txn=0x{probe.Report[2]:X2}, class=0x{probe.Report[7]:X2}, command=0x{probe.Report[8]:X2}");
             try
             {
-                await _transport.QueryPreparedAsync(devicePath, probe.Report, definition.DeviceWait,
+                var response = await _transport.QueryPreparedForProductAsync(devicePath, definition.ProductId, probe.Report, definition.DeviceWait,
                     cancellationToken).ConfigureAwait(false);
+                if (probe.BuilderName == LinkedStatusProbe)
+                    _ = RazerPairingProtocol.ParseMultipleDeviceWirelessConnectionStatusV2(response, probe.Report);
                 return new(EndpointProbeOutcome.Answered, null);
             }
             catch (NotSupportedException exception)
@@ -456,8 +458,9 @@ public sealed partial class RazerHidDeviceService
             var mapping = RazerHidMappingProtocol.GetButtonList();
             try
             {
-                await _transport.QueryPreparedAsync(
+                await _transport.QueryPreparedForProductAsync(
                     devicePath,
+                    definition.ProductId,
                     mapping.Report,
                     definition.DeviceWait,
                     cancellationToken).ConfigureAwait(false);
@@ -602,6 +605,14 @@ public sealed partial class RazerHidDeviceService
         AddIfResolved("razer_chroma_misc_get_dpi_xy_byte", () => RazerHidMouseProtocol.GetDpi(definition));
         AddIfResolved("razer_chroma_misc_get_polling_rate2", () => RazerHidMouseProtocol.GetPollingRate(definition));
         AddIfResolved("razer_chroma_misc_get_polling_rate", () => RazerHidMouseProtocol.GetPollingRate(definition));
+        if (definition.Category == DeviceCategory.Accessory && IsLinkedDeviceParent(definition.ProductId))
+        {
+            // Dedicated receivers have a linker even without a generic HID catalog entry.
+            // Its status GET identifies the channel without admitting controls for a mouse.
+            probes.Add(new(LinkedStatusProbe,
+                RazerPairingProtocol.CreateGetMultipleDeviceWirelessConnectionStatusV2Request(
+                    MiddlewareTransactionId)));
+        }
         if (!LightingHardwareControlDisabled)
         {
             // The soundbar has no All region: the firmware only answers a real region id, so

@@ -40,7 +40,8 @@ internal sealed class RazerHidRequestExecutor
     public async Task<byte[]> ExecuteAsync(
         RazerHidDeviceConnection connection,
         RazerHidRequest request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        ushort? logicalProductId = null)
     {
         RequireReady(connection);
         RazerPeripheralFirmwareMaintenance.RegisterEndpoint(
@@ -58,7 +59,7 @@ internal sealed class RazerHidRequestExecutor
         try
         {
             return await _transport.QueryPreparedForProductAsync(
-                connection.DevicePath!, connection.Definition.ProductId, request.Report,
+                connection.DevicePath!, logicalProductId ?? connection.Definition.ProductId, request.Report,
                 connection.Definition.DeviceWait,
                 cancellationToken).ConfigureAwait(false);
         }

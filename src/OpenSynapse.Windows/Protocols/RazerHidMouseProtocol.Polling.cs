@@ -1,3 +1,4 @@
+using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Devices;
 
 namespace OpenSynapse.Windows.Protocols;
@@ -45,11 +46,11 @@ internal static partial class RazerHidMouseProtocol
         bool? useHighRate = null)
     {
         var highRate = useHighRate ?? PrefersHighRate(device);
-        // A HyperPolling dock accepts rates that the wireless identity's stock ladder
-        // does not list. The encoder still rejects steps that exist in neither table.
-        if (device.PollingRates.Count > 0 &&
-            !device.PollingRates.Contains(hertz) &&
-            !(highRate && hertz > 1_000))
+        // Discovery resolves the model ladder for the actual receiver before this
+        // encoder is used. Sharing a high-speed encoding does not authorize its top rate.
+        if (!device.PollingRates.Contains(hertz) &&
+            (device.Category == DeviceCategory.Mouse ||
+             device.PollingRates.Count > 0 && !(highRate && hertz > 1_000)))
         {
             throw new ArgumentOutOfRangeException(nameof(hertz), "Polling rate is not declared for this device.");
         }

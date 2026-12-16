@@ -42,8 +42,7 @@ public sealed partial class RazerHidDeviceService
             if (!connected) _disconnectedCalibrationLinks.TryAdd(key, 0);
             else if (_disconnectedCalibrationLinks.TryRemove(key, out _))
                 _calibrationLinkGenerations.AddOrUpdate(key, 1, static (_, value) => value + 1);
-            if (connection.DevicePath is { } path)
-                _wirelessLinkProbeCache[path] = (!connected, DateTimeOffset.UtcNow + WirelessLinkProbeLifetime);
+            _wirelessLinkProbeCache[key] = (!connected, DateTimeOffset.UtcNow + WirelessLinkProbeLifetime);
             return connected;
         }
         catch (Exception exception) when (exception is NotSupportedException or InvalidDataException)
@@ -73,7 +72,7 @@ public sealed partial class RazerHidDeviceService
                 _disconnectedCalibrationLinks.TryRemove(CalibrationLinkKey(connection), out _))
             {
                 _calibrationLinkGenerations.AddOrUpdate(CalibrationLinkKey(connection), 1, static (_, value) => value + 1);
-                if (connection.DevicePath is { } path) _wirelessLinkProbeCache.TryRemove(path, out _);
+                _wirelessLinkProbeCache.TryRemove(CalibrationLinkKey(connection), out _);
             }
             return response;
         }
@@ -97,11 +96,12 @@ public sealed partial class RazerHidDeviceService
         CancellationToken cancellationToken)
     {
         if (connection.Definition.Category is not (DeviceCategory.Mouse or DeviceCategory.Keyboard) ||
-            connection.DevicePath is not { Length: > 0 } path)
+            connection.DevicePath is not { Length: > 0 })
         {
             return false;
         }
-        if (_wirelessLinkProbeCache.TryGetValue(path, out var cached) &&
+        var key = CalibrationLinkKey(connection);
+        if (_wirelessLinkProbeCache.TryGetValue(key, out var cached) &&
             cached.ExpiresAt > DateTimeOffset.UtcNow)
         {
             return cached.Down;
@@ -110,11 +110,8 @@ public sealed partial class RazerHidDeviceService
         var down = false;
         try
         {
-            var request = RazerPairingProtocol.CreateGetMultipleDeviceWirelessConnectionStatusV2Request(
-                MiddlewareTransactionId);
-            var response = await _executor.ExecuteAsync(connection,
-                new RazerHidRequest(WirelessLinkProbe, request), cancellationToken).ConfigureAwait(false);
-            var statuses = RazerPairingProtocol.ParseMultipleDeviceWirelessConnectionStatusV2(response, request);
+            var statuses = await GetMultipleDeviceWirelessConnectionStatusV2Async(
+                connection, cancellationToken).ConfigureAwait(false);
             down = statuses.Any(status =>
                 status.ProductId == connection.Definition.ProductId &&
                 status.Status != RazerPairingProtocol.WirelessLinkConnected);
@@ -125,7 +122,7 @@ public sealed partial class RazerHidDeviceService
             // timeout rather than guessing at a state the hardware never reported.
         }
 
-        _wirelessLinkProbeCache[path] = (down, DateTimeOffset.UtcNow + WirelessLinkProbeLifetime);
+        _wirelessLinkProbeCache[key] = (down, DateTimeOffset.UtcNow + WirelessLinkProbeLifetime);
         return down;
     }
 }

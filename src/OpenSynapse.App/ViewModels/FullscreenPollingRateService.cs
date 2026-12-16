@@ -16,8 +16,6 @@ internal sealed class FullscreenPollingRateService
 {
     private static readonly TimeSpan SampleInterval = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan RestoreTimeout = TimeSpan.FromSeconds(2);
-    private static readonly IReadOnlyList<int> KeyboardPollingRates =
-        RazerKeyboardProtocol.PollingRates.Select(item => item.Hertz).ToArray();
 
     private readonly Func<ProfileDocument> _getProfile;
     private readonly Func<PowerSourceKind> _currentPowerSource;
@@ -294,6 +292,8 @@ internal sealed class FullscreenPollingRateService
         foreach (var connection in _accessories.KeyboardConnections)
         {
             var productId = RazerProductAliases.Canonical(connection.ProductId);
+            var pollingRates = connection.SupportedPollingRates;
+            if (pollingRates.Count == 0) continue;
             var descriptor = new DeviceDescriptor(
                 connection.DevicePath,
                 connection.Name,
@@ -322,7 +322,7 @@ internal sealed class FullscreenPollingRateService
                 key,
                 connection.DisplayProductId,
                 resolved.Keyboard.FullscreenPollingRateHertz,
-                KeyboardPollingRates,
+                pollingRates,
                 _coordinator.StableFullscreen,
                 "fullscreen");
 
@@ -332,11 +332,11 @@ internal sealed class FullscreenPollingRateService
                 connection.DevicePath,
                 TimeSpan.FromMilliseconds(20),
                 message => _log.TryWrite("fullscreen-polling", message),
-                connection.ProductId);
+                connection.DisplayProductId);
             targets.Add(new PollingRateOverrideTarget(
                 key,
                 connection.DisplayProductId,
-                KeyboardPollingRates,
+                pollingRates,
                 resolved.Keyboard.PollingRateHertz,
                 resolved.Keyboard.FullscreenPollingRateHertz,
                 null,

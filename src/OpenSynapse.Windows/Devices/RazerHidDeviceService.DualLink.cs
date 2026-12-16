@@ -15,7 +15,7 @@ public sealed partial class RazerHidDeviceService
     // setting; the dongle only forwards it. Reading the link status first yields the
     // mouse's product id, whose definition carries the high-rate pair.
     private const ushort HyperPollingDongleProductId = 0x00B3;
-    private static readonly int[] HyperPollingDongleRates = [125, 500, 1_000, 2_000, 4_000, 8_000];
+    private const string LinkedStatusProbe = "linked.deviceStatus";
 
     // A host that rejects 0xBF stays rejected until its HID path changes; rescanning
     // all 42 hosts every 10 s must not cost one timeout each.
@@ -60,8 +60,8 @@ public sealed partial class RazerHidDeviceService
             {
                 try
                 {
-                    var response = await _transport.QueryPreparedAsync(
-                        devicePath, request, parentDefinition.DeviceWait, cancellationToken).ConfigureAwait(false);
+                    var response = await _transport.QueryPreparedForProductAsync(
+                        devicePath, parentDefinition.ProductId, request, parentDefinition.DeviceWait, cancellationToken).ConfigureAwait(false);
                     var statuses = RazerPairingProtocol.ParseMultipleDeviceWirelessConnectionStatusV2(
                         response, request);
                     WriteDiagnostic(parentDefinition.ProductId,
@@ -176,88 +176,15 @@ public sealed partial class RazerHidDeviceService
     internal static bool IsLinkedDeviceParent(ushort productId) =>
         RazerDualDongleCatalog.CanHost(productId);
 
-    internal async Task<RazerHidDeviceConnection?> TryCreateHyperPollingConnectionAsync(
+    internal Task<RazerHidDeviceConnection?> TryCreateHyperPollingConnectionAsync(
         ushort productId,
         string parentPath,
         string parentDeviceKey,
-        CancellationToken cancellationToken)
-    {
-        var definition = _catalog.Find(RazerHidDeviceDefinition.VendorId, productId);
-        if (definition is null || definition.Category != DeviceCategory.Mouse)
-        {
-            WriteDiagnostic(productId, "hyperpolling child is not a known mouse; skipped");
-            return null;
-        }
-        if (!definition.Transactions.ContainsKey("razer_chroma_misc_get_battery_level"))
-        {
-            WriteDiagnostic(productId, "hyperpolling child has no battery command; skipped");
-            return null;
-        }
-
-        try
-        {
-            var probe = RazerHidMouseProtocol.GetBattery(definition);
-            var response = await _transport.QueryPreparedAsync(
-                parentPath, probe.Report, definition.DeviceWait, cancellationToken).ConfigureAwait(false);
-            if (!RazerFeatureReport.IsSuccessfulResponse(probe.Report, response, 2))
-                throw new InvalidDataException("HyperPolling child battery response did not match the request.");
-            _ = RazerHidMouseProtocol.ParseBatteryPercent(response);
-        }
-        catch (Exception exception) when (exception is Win32Exception or IOException or
-            InvalidOperationException or NotSupportedException or InvalidDataException or TimeoutException or
-            UnauthorizedAccessException)
-        {
-            WriteDiagnostic(productId,
-                $"hyperpolling child battery probe failed path={RazerFeatureTransport.DescribeDevicePath(parentPath)}: {exception.GetType().Name}: {exception.Message}");
-            return null;
-        }
-
-        WriteDiagnostic(productId,
-            $"hyperpolling child resolved path={RazerFeatureTransport.DescribeDevicePath(parentPath)}");
-        // Synapse exposes the HyperPolling ladder on the paired mouse, not on the
-        // dongle. A stock wireless identity lists only 125/500/1000 even though the
-        // mouse answers the high-rate pair through this dongle.
-        var linkedDefinition = definition;
-        if (definition.PollingRates.Count > 0 &&
-            definition.PollingRates[^1] <= 1_000 &&
-            definition.Transactions.ContainsKey("razer_chroma_misc_set_polling_rate2"))
-        {
-            linkedDefinition = definition.WithPollingRates(HyperPollingDongleRates);
-            WriteDiagnostic(productId,
-                $"hyperpolling child polling ladder={string.Join(",", linkedDefinition.PollingRates)}");
-        }
-        // Mapping is discovered at runtime, including on a mouse behind this bridge.
-        var extraCapabilities = new HashSet<RazerHidBackendCapability>();
-        await ProbeOnboardProfileAsync(
-            linkedDefinition, parentPath, extraCapabilities, cancellationToken).ConfigureAwait(false);
-        if (await ProbeMappingAsync(
-                linkedDefinition, parentPath, extraCapabilities, cancellationToken).ConfigureAwait(false))
-        {
-            extraCapabilities.UnionWith(MappingCapabilities.Where(
-                capability => capability != RazerHidBackendCapability.MappingWrite ||
-                    !RazerHidDeviceCatalog.IsMiddlewareMouseReadOnly(productId)));
-        }
-        var dynamicSensitivityProbeSucceeded = await ProbeDynamicSensitivityAsync(
-                linkedDefinition, parentPath, cancellationToken)
-            .ConfigureAwait(false);
-        if (RazerCapabilityExposure.ShouldExpose(
-                linkedDefinition.ProductId,
-                RazerHidBackendCapability.DynamicSensitivityRead,
-                dynamicSensitivityProbeSucceeded))
-        {
-            extraCapabilities.Add(RazerHidBackendCapability.DynamicSensitivityRead);
-            extraCapabilities.Add(RazerHidBackendCapability.DynamicSensitivityWrite);
-        }
-        return CreateConnection(
-            linkedDefinition,
-            parentPath,
-            $"{parentDeviceKey}#linked-{productId:X4}",
-            RazerHidEndpointState.Resolved,
-            null,
-            extraCapabilities,
-            await ProbeIndicatorLedAsync(linkedDefinition, parentPath, cancellationToken).ConfigureAwait(false) == false
-                ? IndicatorLedCapabilities : null);
-    }
+        CancellationToken cancellationToken) =>
+        TryCreateLinkedConnectionAsync(
+            new(RazerPairingProtocol.WirelessLinkConnected, productId),
+            HyperPollingDongleProductId, [parentPath], parentDeviceKey, cancellationToken,
+            allowDockLinker: true);
 
     internal async Task<RazerHidDeviceConnection?> TryCreateLinkedConnectionAsync(
         RazerWirelessDeviceConnectionStatus status,
@@ -309,13 +236,14 @@ public sealed partial class RazerHidDeviceService
                 "The paired device has no battery or firmware command.");
         }
 
-        // The native bundle selects productId/container/interface separately. 00A4
-        // exposes the paired mouse over the dock's own linker collection, so probe
-        // that path when Windows does not enumerate a separate child HID.
+        // The native bundle selects productId/container/interface separately. Linkers
+        // expose each paired child over the parent's collection with a logical PID;
+        // prefer an independently enumerated child endpoint when one is available.
         string? linkedPath = null;
         var viaDockLinker = false;
         string? lastError = null;
-        foreach (var devicePath in devicePaths)
+        foreach (var devicePath in devicePaths.OrderBy(path =>
+                     DeviceIdParser.TryParse(path, out _, out var endpointId) && endpointId == productId ? 0 : 1))
         {
             if (!DeviceIdParser.TryParse(devicePath, out var vendorId, out var endpointProductId) ||
                 vendorId != RazerHidDeviceDefinition.VendorId)
@@ -359,6 +287,9 @@ public sealed partial class RazerHidDeviceService
             $"linked child resolved pid={productId:X4} path={RazerFeatureTransport.DescribeDevicePath(linkedPath)} viaDockLinker={viaDockLinker}");
         if (!connected)
             WriteDiagnostic(productId, "linked child answered battery while dock reports disconnected; using live endpoint");
+
+        linkedDefinition = RazerMousePollingPolicy.ForConnection(
+            linkedDefinition, parentProductId, linkedPath);
 
         var extraCapabilities = viaDockLinker
             ? (await ProbeMiddlewareCapabilitiesAsync(
@@ -460,10 +391,6 @@ public sealed partial class RazerHidDeviceService
         var linkedStatuses = statuses
             .Where(status => status.ProductId != ushort.MaxValue)
             .Where(status => status.ProductId != dockDefinition.ProductId)
-            // The single-device 00B3 bridge only publishes a child while its paired
-            // mouse is connected. The dock keeps the previous all-status behavior.
-            .Where(status => dockDefinition.ProductId != HyperPollingDongleProductId ||
-                status.Status == RazerPairingProtocol.WirelessLinkConnected)
             .GroupBy(status => status.ProductId)
             .Select(group => group.OrderByDescending(status => status.Status).First())
             .ToArray();
@@ -481,14 +408,9 @@ public sealed partial class RazerHidDeviceService
             .ToArray();
         foreach (var status in linkedStatuses)
         {
-            var definition = _catalog.Find(RazerHidDeviceDefinition.VendorId, status.ProductId);
-            var linked = dockDefinition.ProductId == HyperPollingDongleProductId &&
-                definition?.Category == DeviceCategory.Mouse
-                ? await TryCreateHyperPollingConnectionAsync(
-                    status.ProductId, resolvedPath!, parentDeviceKey, cancellationToken).ConfigureAwait(false)
-                : await TryCreateLinkedConnectionAsync(
-                    status, dockDefinition.ProductId, linkedPaths, parentDeviceKey,
-                    cancellationToken, allowDockLinker: true).ConfigureAwait(false);
+            var linked = await TryCreateLinkedConnectionAsync(
+                status, dockDefinition.ProductId, linkedPaths, parentDeviceKey,
+                cancellationToken, allowDockLinker: true).ConfigureAwait(false);
             if (linked is not null)
             {
                 results.Add(linked);

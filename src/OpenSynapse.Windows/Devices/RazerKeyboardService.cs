@@ -15,6 +15,9 @@ public sealed record RazerKeyboardConnection(
 {
     /// <summary>PID Windows enumerated; the dongle and BLE links use their own.</summary>
     public ushort DisplayProductId => ReportedProductId == 0 ? ProductId : ReportedProductId;
+
+    public IReadOnlyList<int> SupportedPollingRates =>
+        RazerKeyboardService.GetSupportedPollingRates(DisplayProductId);
 }
 
 public sealed record RazerKeyboardState(
@@ -40,6 +43,9 @@ public enum RazerKeyboardMappingProtocol
 /// </summary>
 public sealed partial class RazerKeyboardService
 {
+    public static IReadOnlyList<int> GetSupportedPollingRates(ushort productId) =>
+        RazerKeyboardPollingCapabilities.ForProduct(productId).Rates;
+
     public static readonly IReadOnlyDictionary<ushort, string> Products =
         new Dictionary<ushort, string>
         {
@@ -120,6 +126,8 @@ public sealed partial class RazerKeyboardService
     private byte _profileId;
     private readonly ushort _requestedProductId;
     private readonly ushort _productId;
+    private RazerKeyboardPollingCapabilities Polling =>
+        RazerKeyboardPollingCapabilities.ForProduct(_requestedProductId);
     private readonly IRazerOledFlashTransport? _oledFlashTransport;
     private readonly string? _oledFlashDevicePath;
 
@@ -345,11 +353,16 @@ public sealed partial class RazerKeyboardService
             _profileId = profile.Value;
         }
 
-        var polling = await ProbeAsync(
-            "polling rate",
-            transaction => RazerKeyboardProtocol.GetPollingRate(transaction, _profileId),
-            RazerKeyboardProtocol.ReadPollingRate,
-            errors, cancellationToken).ConfigureAwait(false);
+        int? polling = null;
+        if (Polling.IsSupported)
+        {
+            var result = await ProbeAsync(
+                "polling rate",
+                transaction => PollingReadRequest(transaction, _profileId),
+                ReadPollingResponse,
+                errors, cancellationToken).ConfigureAwait(false);
+            if (result.Ok) polling = result.Value;
+        }
 
         return new RazerKeyboardState(
             firmware.Ok ? firmware.Value : null,
@@ -357,20 +370,20 @@ public sealed partial class RazerKeyboardService
             battery.Ok ? battery.Value : null,
             charging.Ok ? charging.Value : null,
             gameMode.Ok ? gameMode.Value : null,
-            polling.Ok ? polling.Value : null,
+            polling,
             errors);
     }
 
     public async Task SetPollingRateAsync(int hertz, CancellationToken cancellationToken = default)
     {
+        Polling.ValidateRate(hertz);
+
         using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(_devicePath);
-        var code = RazerKeyboardProtocol.PollingCode(hertz)
-            ?? throw new ArgumentOutOfRangeException(nameof(hertz), "Unsupported polling rate.");
         _profileId = await TryReadActiveProfileAsync(cancellationToken).ConfigureAwait(false);
         var profileId = _profileId;
-        var previous = RazerKeyboardProtocol.ReadPollingRate(
+        var previous = ReadPollingResponse(
             await QueryAsync(
-                transaction => RazerKeyboardProtocol.GetPollingRate(transaction, profileId),
+                transaction => PollingReadRequest(transaction, profileId),
                 "read polling rate",
                 cancellationToken).ConfigureAwait(false));
         if (previous == hertz)
@@ -381,43 +394,63 @@ public sealed partial class RazerKeyboardService
         try
         {
             await QueryAsync(
-                transaction => RazerKeyboardProtocol.SetPollingRate(transaction, profileId, code),
+                transaction => PollingWriteRequest(transaction, profileId, hertz),
                 "set polling rate",
                 cancellationToken).ConfigureAwait(false);
-            var actual = RazerKeyboardProtocol.ReadPollingRate(
+            var actual = ReadPollingResponse(
                 await QueryAsync(
-                    transaction => RazerKeyboardProtocol.GetPollingRate(transaction, profileId),
+                    transaction => PollingReadRequest(transaction, profileId),
                     "read back polling rate",
                     cancellationToken).ConfigureAwait(false));
             if (actual != hertz)
             {
-                throw new InvalidOperationException($"Polling readback was {actual?.ToString() ?? "unknown"}, expected {hertz}.");
+                throw new InvalidOperationException($"Polling readback was {actual}, expected {hertz}.");
             }
         }
-        catch
+        catch (Exception failure)
         {
-            if (previous is int restore && RazerKeyboardProtocol.PollingCode(restore) is byte restoreCode)
+            try
             {
-                await TryRestoreAsync(
-                    transaction => RazerKeyboardProtocol.SetPollingRate(transaction, profileId, restoreCode),
-                    "restore polling rate").ConfigureAwait(false);
+                using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                await QueryAsync(
+                    transaction => PollingWriteRequest(transaction, profileId, previous),
+                    "restore polling rate", cleanup.Token).ConfigureAwait(false);
+                var restored = ReadPollingResponse(await QueryAsync(
+                    transaction => PollingReadRequest(transaction, profileId),
+                    "verify restored polling rate", cleanup.Token).ConfigureAwait(false));
+                if (restored != previous)
+                    throw new InvalidOperationException(
+                        $"Keyboard polling restore readback was {restored} Hz, expected {previous} Hz.");
             }
-
+            catch (Exception recovery)
+            {
+                throw new IOException("The keyboard polling write failed and could not be restored.",
+                    new AggregateException(failure, recovery));
+            }
             throw;
         }
     }
 
     public async Task<int?> GetPollingRateAsync(CancellationToken cancellationToken = default)
     {
+        if (!Polling.IsSupported) return null;
         using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(_devicePath);
         _profileId = await TryReadActiveProfileAsync(cancellationToken).ConfigureAwait(false);
         var profileId = _profileId;
-        return RazerKeyboardProtocol.ReadPollingRate(
+        return ReadPollingResponse(
             await QueryAsync(
-                transaction => RazerKeyboardProtocol.GetPollingRate(transaction, profileId),
+                transaction => PollingReadRequest(transaction, profileId),
                 "read polling rate",
                 cancellationToken).ConfigureAwait(false));
     }
+
+    private byte[] PollingReadRequest(byte transactionId, byte profileId) =>
+        Polling.CreateReadRequest(transactionId, profileId);
+
+    private byte[] PollingWriteRequest(byte transactionId, byte profileId, int hertz) =>
+        Polling.CreateWriteRequest(transactionId, profileId, hertz);
+
+    private int ReadPollingResponse(ReadOnlySpan<byte> response) => Polling.ReadResponse(response);
 
     private RazerKeyboardMappingProtocol? _mappingProtocol;
     private IReadOnlyList<byte>? _mappingButtonIds;
@@ -741,8 +774,11 @@ public sealed partial class RazerKeyboardService
         using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(_devicePath);
         _diagnostic?.Invoke(
             $"keyboard {label}: size={report[6]}, class=0x{report[7]:X2}, command=0x{report[8]:X2}");
-        return await _transport.QueryPreparedAsync(
-            _devicePath, report, _deviceWait, cancellationToken).ConfigureAwait(false);
+        return _requestedProductId == 0
+            ? await _transport.QueryPreparedAsync(
+                _devicePath, report, _deviceWait, cancellationToken).ConfigureAwait(false)
+            : await _transport.QueryPreparedForProductAsync(
+                _devicePath, _requestedProductId, report, _deviceWait, cancellationToken).ConfigureAwait(false);
     }
 
     private byte NextTransactionId()

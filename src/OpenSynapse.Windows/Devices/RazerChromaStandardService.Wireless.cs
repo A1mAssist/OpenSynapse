@@ -22,8 +22,8 @@ public sealed partial class RazerChromaStandardService
             _diagnostic?.Invoke(
                 $"chroma wireless state: size={request[6]}, " +
                 $"class=0x{request[7]:X2}, command=0x{request[8]:X2}");
-            var response = await _transport.QueryPreparedAsync(
-                _devicePath, request, _deviceWait, cancellationToken).ConfigureAwait(false);
+            var response = await _transport.QueryPreparedForProductAsync(
+                _devicePath, productId, request, _deviceWait, cancellationToken).ConfigureAwait(false);
             var state = RazerPairingProtocol.ParseActiveWirelessConnectionState(response, request);
             return state.Status == RazerPairingProtocol.WirelessLinkConnected;
         }

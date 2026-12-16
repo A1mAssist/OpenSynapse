@@ -298,13 +298,21 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
 
         if (profile.PollingRateHertz is { } polling)
         {
-            await ApplySettingAsync(
-                results, "mouse.polling-rate", connection,
-                RazerHidBackendCapability.PollingRateRead,
-                RazerHidBackendCapability.PollingRateWrite,
-                token => _service.GetPollingRateAsync(connection, token),
-                async (value, token) => _ = await _service.SetPollingRateAsync(connection, value, token),
-                polling, (left, right) => left == right, cancellationToken);
+            if (!connection.EffectivePollingRates.Contains(polling))
+            {
+                results.Add(new("mouse.polling-rate", ProfileSettingApplyStatus.Skipped,
+                    $"Polling rate {polling} Hz is not supported by this mouse connection."));
+            }
+            else
+            {
+                await ApplySettingAsync(
+                    results, "mouse.polling-rate", connection,
+                    RazerHidBackendCapability.PollingRateRead,
+                    RazerHidBackendCapability.PollingRateWrite,
+                    token => _service.GetPollingRateAsync(connection, token),
+                    async (value, token) => _ = await _service.SetPollingRateAsync(connection, value, token),
+                    polling, (left, right) => left == right, cancellationToken);
+            }
         }
 
         if (profile.IdleSeconds is { } idle)

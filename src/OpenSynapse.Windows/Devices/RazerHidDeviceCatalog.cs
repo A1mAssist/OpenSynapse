@@ -246,6 +246,7 @@ public sealed partial class RazerHidDeviceCatalog
 
         AddLocallyAdmittedDevices(devices);
         AddReceiverIndicatorCommands(devices);
+        ApplyKeyboardPollingCapabilities(devices);
 
         return new RazerHidDeviceCatalog(devices);
     }

@@ -21,14 +21,16 @@ public sealed partial class RazerKeyboardViewModel
         get => _selectedFullscreenPollingIndex;
         set
         {
-            if (SetField(ref _selectedFullscreenPollingIndex, Math.Clamp(value, 0, PollingRates.Length - 1)))
+            if (SetField(ref _selectedFullscreenPollingIndex, PollingRates.Length == 0
+                ? 0 : Math.Clamp(value, 0, PollingRates.Length - 1)))
             {
                 OnPropertyChanged(nameof(FullscreenPollingRateText));
             }
         }
     }
 
-    public string FullscreenPollingRateText => $"{PollingRates[SelectedFullscreenPollingIndex]} Hz";
+    public string FullscreenPollingRateText => PollingRates.Length == 0 ? string.Empty
+        : $"{PollingRates[SelectedFullscreenPollingIndex]} Hz";
     public IReadOnlyList<string> FullscreenPollingOptions => PollingOptions;
 
     private void LoadFullscreenPollingState(KeyboardProfileSettings keyboard)

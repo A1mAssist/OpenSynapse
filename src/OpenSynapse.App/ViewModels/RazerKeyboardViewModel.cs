@@ -85,7 +85,7 @@ public sealed class RazerKeyboardDeviceRowViewModel : INotifyPropertyChanged, ID
 
 public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
 {
-    private static readonly int[] PollingRates = [8_000, 4_000, 2_000, 1_000, 500, 250, 125];
+    private readonly int[] PollingRates;
 
     private readonly RazerKeyboardConnection _connection;
     private readonly Action<string>? _diagnostic;
@@ -134,6 +134,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
         Func<CancellationToken, Task<bool>>? saveProfile = null)
     {
         _connection = connection;
+        PollingRates = connection.SupportedPollingRates.ToArray();
         _diagnostic = diagnostic;
         _getProfile = getProfile;
         _saveProfile = saveProfile;
@@ -171,7 +172,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
     public string StatusText => AppStrings.Text("BlackSharkStatusConnected");
     public bool HasCapabilityProbe => _capabilityProbed;
     // Firmware, serial, game mode, polling, lighting, brightness and mapping.
-    public int ProtocolTotalCount => 7;
+    public int ProtocolTotalCount => PollingRates.Length > 0 ? 7 : 6;
     public int ProtocolAvailableCount =>
         (_hasFirmware ? 1 : 0) +
         (_hasSerial ? 1 : 0) +
@@ -199,10 +200,12 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
     public int SelectedPollingIndex
     {
         get => _selectedPollingIndex;
-        set => SetField(ref _selectedPollingIndex, Math.Clamp(value, 0, PollingRates.Length - 1));
+        set => SetField(ref _selectedPollingIndex, PollingRates.Length == 0
+            ? 0 : Math.Clamp(value, 0, PollingRates.Length - 1));
     }
 
-    public string PollingRateText => $"{PollingRates[SelectedPollingIndex]} Hz";
+    public string PollingRateText => PollingRates.Length == 0 ? string.Empty
+        : $"{PollingRates[SelectedPollingIndex]} Hz";
 
     private static readonly RazerChromaEffect[] Effects =
         [RazerChromaEffect.Off, RazerChromaEffect.Static, RazerChromaEffect.Breathing, RazerChromaEffect.Spectrum];
@@ -498,7 +501,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
             TimeSpan.FromMilliseconds(20),
             _diagnostic,
             _connection.UsesLegacyChroma ? RazerChromaChannel.Legacy : RazerChromaChannel.Standard,
-            _connection.ProductId);
+            _connection.DisplayProductId);
 
     private void ApplyLighting(RazerChromaStandardState state)
     {
@@ -559,7 +562,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
 
     private RazerKeyboardService OpenService() =>
         new(_transport, _connection.DevicePath, TimeSpan.FromMilliseconds(20), _diagnostic,
-            _connection.ProductId, oledFlashDevicePath: _connection.OledFlashDevicePath);
+            _connection.DisplayProductId, oledFlashDevicePath: _connection.OledFlashDevicePath);
 
     private async Task RunWriteAsync(
         Func<RazerKeyboardService, CancellationToken, Task> write,
