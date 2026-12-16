@@ -110,7 +110,7 @@ public sealed partial class MainViewModel
                 row));
         }
 
-        if (!Accessories.RazerIot.IsIotUnavailable || Accessories.RazerIot.HasDevices)
+        if (Accessories.RazerIot.HasDevices)
         {
             DeviceSelectorItems.Add(new DeviceSelectorItemViewModel(
                 DeviceSelectorItemKind.Iot,

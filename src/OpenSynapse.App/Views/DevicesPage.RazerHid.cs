@@ -145,7 +145,7 @@ public sealed partial class DevicesPage : UserControl
                 SelectDevice("chroma");
                 await ViewModel.Accessories.SelectChromaAsync(row, Lifetime);
                 break;
-            case RazerIotWorkspace iot when iot.HasDevices || !iot.IsIotUnavailable:
+            case RazerIotWorkspace iot when iot.HasDevices:
                 SelectDevice("iot");
                 _ = ViewModel.Accessories.RazerIot.ScanAsync(Lifetime);
                 break;

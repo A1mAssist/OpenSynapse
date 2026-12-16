@@ -338,6 +338,17 @@
                     <Button local:Localized.Uid="HueConfigureButton" Grid.Column="1" Click="HueSettingsClick" Style="{StaticResource SecondaryButtonStyle}" VerticalAlignment="Center" />
                   </Grid>
                 </Border>
+                <Border Style="{StaticResource CardStyle}" Padding="16" Tag="SettingsGroupLighting">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                    <TextBlock Text="{Binding Accessories.RazerIot.TitleText}" FontSize="18"
+                               FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold"
+                               VerticalAlignment="Center" TextWrapping="Wrap" />
+                    <Button Grid.Column="1" Content="{Binding Accessories.RazerIot.ScanButtonText}"
+                            Click="IotSettingsClick" IsEnabled="{Binding Accessories.RazerIot.CanScan}"
+                            Style="{StaticResource SecondaryButtonStyle}" VerticalAlignment="Center"
+                            AutomationProperties.AutomationId="IotSettingsScan" />
+                  </Grid>
+                </Border>
                 <Border Style="{StaticResource CardStyle}" Padding="16" Tag="SettingsGroupGeneral">
                   <Grid ColumnDefinitions="*,220" ColumnSpacing="16">
                     <StackPanel Spacing="4">

@@ -203,11 +203,12 @@ public sealed class ConnectedDeviceRowViewModel : INotifyPropertyChanged
         Source = source;
         Name = source.TitleText;
         Identity = $"iot:{source.IotDevices.FirstOrDefault()?.Host ?? "asrock"}";
-        Access = source.IotStatusText;
+        Access = source.HasAsRock && !source.HasIotDevices
+            ? source.AsRockStatusText : source.IotStatusText;
         IconGlyph = "\uE945";
         Category = DeviceCategory.Accessory;
-        IsReady = !source.IsIotUnavailable || source.HasAsRock;
-        IsVisible = source.HasDevices || !source.IsIotUnavailable;
+        IsReady = source.HasAsRock || (source.HasIotDevices && source.IotAvailability.IsReady);
+        IsVisible = source.HasDevices;
     }
 
     public object Source { get; }
