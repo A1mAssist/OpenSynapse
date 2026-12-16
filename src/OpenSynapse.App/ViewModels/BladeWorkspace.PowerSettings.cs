@@ -288,20 +288,25 @@ public sealed partial class BladeWorkspace
 
         await RunDeviceOperationAsync(AppStrings.Text("BladeNativeDisplayModeTitle/Text"), async () =>
         {
-            var target = EditablePlatformProfile;
+            var target = BladeModelCapabilities.SupportsNativeDisplayModeProfiles(_blade._bladeProductId)
+                ? EditablePlatformProfile
+                : null;
             var previousHardware = _blade._bladeNativeDisplayMode;
             var actual = await _deviceTelemetryReader.SetBladeNativeDisplayModeAsync(
                 ActiveDescriptors,
                 (BladeNativeDisplayMode)NativeDisplayModeIndex,
                 cancellationToken);
-            await SavePlatformSettingAsync(
-                () => target.NativeDisplayModeEnabled,
-                value => target.NativeDisplayModeEnabled = value,
-                (bool?)(actual == BladeNativeDisplayMode.Fhd),
-                (_, token) => previousHardware is { } previous
-                    ? RestoreNativeDisplayModeAsync(previous == BladeNativeDisplayMode.Fhd, token)
-                    : Task.CompletedTask,
-                cancellationToken);
+            if (target is not null)
+            {
+                await SavePlatformSettingAsync(
+                    () => target.NativeDisplayModeEnabled,
+                    value => target.NativeDisplayModeEnabled = value,
+                    (bool?)(actual == BladeNativeDisplayMode.Fhd),
+                    (_, token) => previousHardware is { } previous
+                        ? RestoreNativeDisplayModeAsync(previous == BladeNativeDisplayMode.Fhd, token)
+                        : Task.CompletedTask,
+                    cancellationToken);
+            }
             _blade._bladeNativeDisplayMode = actual;
             NativeDisplayModeIndex = (int)actual;
             OnPropertyChanged(nameof(CanSetNativeDisplayMode));

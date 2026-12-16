@@ -237,8 +237,12 @@ public static partial class BladeModelCapabilities
         productId is 0x029F or 0x02A0 or 0x02B6 or 0x02B7 or 0x02B8 or
             0x02C5 or 0x02C6 or 0x02C7 or 0x02E0 or 0x02E1;
 
-    /// <summary>Blade 18 (02C7) reports the mode for telemetry, but must not be switched by software.</summary>
+    /// <summary>Models whose native panel mode can be changed manually.</summary>
     public static bool AllowsNativeDisplayModeWrite(ushort productId) =>
+        SupportsNativeDisplayMode(productId);
+
+    /// <summary>02C7 panel-mode changes are manual only; profiles must not switch its panel.</summary>
+    public static bool SupportsNativeDisplayModeProfiles(ushort productId) =>
         SupportsNativeDisplayMode(productId) && productId != 0x02C7;
 
     /// <summary>

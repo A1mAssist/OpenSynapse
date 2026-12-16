@@ -245,7 +245,7 @@ public sealed class BladeAudioMuteRuntime : IAsyncDisposable
     private void NotifySynchronizationFailed(Exception exception) =>
         SynchronizationFailed?.Invoke(exception);
 
-    internal static Task InitializeSessionAsync(
+    internal static async Task InitializeSessionAsync(
         IRazerFeatureSession session,
         CancellationToken cancellationToken)
     {
@@ -256,7 +256,20 @@ public sealed class BladeAudioMuteRuntime : IAsyncDisposable
             commandId: 0x81,
             arguments: []);
         request[0] = 0x02;
-        return session.SendAsync(request, cancellationToken);
+        // The firmware answers this handshake. Leaving its receipt unread makes
+        // the next command on the endpoint read the handshake reply instead of
+        // its own response (Fn mode recovery, fan writes, and normal-mode restore
+        // then fail with a transaction/class mismatch).
+        var response = await session.QueryPreparedFastAsync(
+            request,
+            DeviceWait,
+            responseReportId: 0x02,
+            cancellationToken).ConfigureAwait(false);
+        if (!RazerFeatureReport.IsSuccessfulResponse(request, response, minimumArguments: 2))
+        {
+            throw new InvalidOperationException(
+                "Blade session initialization did not receive a successful response.");
+        }
     }
 
     internal static async Task SetDeviceModeAsync(

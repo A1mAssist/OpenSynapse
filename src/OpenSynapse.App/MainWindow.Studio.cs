@@ -62,6 +62,21 @@ public sealed partial class MainWindow
             return succeeded;
         }
 
+        // Restore keyboard input before lighting: a failed or stalled Studio
+        // replay must not leave the Fn runtime latched in its paused state.
+        if (Application.Current is App resumingApp)
+        {
+            try
+            {
+                await resumingApp.SetBladeDeviceIoPausedAsync(false).ConfigureAwait(true);
+            }
+            catch (Exception error) when (RuntimeErrors.IsExpected(error))
+            {
+                succeeded = false;
+                _diagnosticLog.TryWrite("audio-mute-sync", $"Idle Fn resume failed: {error.Message}");
+            }
+        }
+
         var studioClaimed = _studioOwnedLightingBeforeDeviceIoPause;
         _studioOwnedLightingBeforeDeviceIoPause = false;
         var externalOwner = _viewModel.RuleLightingActive ||
@@ -79,18 +94,6 @@ public sealed partial class MainWindow
             }
         }
         await ResumeStudioLightingAfterExternalAsync().ConfigureAwait(true);
-        if (Application.Current is App resumingApp)
-        {
-            try
-            {
-                await resumingApp.SetBladeDeviceIoPausedAsync(false).ConfigureAwait(true);
-            }
-            catch (Exception error) when (RuntimeErrors.IsExpected(error))
-            {
-                succeeded = false;
-                _diagnosticLog.TryWrite("audio-mute-sync", $"Idle Fn resume failed: {error.Message}");
-            }
-        }
         return succeeded;
     }
 

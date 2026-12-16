@@ -284,11 +284,21 @@ public partial class App
                     $"audio indicator synchronization failed: {exception}");
                 await audioRuntime.StartAsync(
                     Volatile.Read(ref _displayAvailable) != 0).ConfigureAwait(false);
+                // A surviving lighting lease does not prove that firmware kept
+                // software mode through a reset. Verify it on the fresh session
+                // before publishing a replacement Fn stack as running.
+                if (await audioRuntime.ReassertSessionModeAsync().ConfigureAwait(false) is { } modeError)
+                    throw new InvalidOperationException("Blade Fn software-mode recovery failed.", modeError);
 
                 // Mode takeover resets function lighting; restore it after both runtimes are ready.
                 if (Volatile.Read(ref _displayAvailable) != 0 &&
                     generation == Volatile.Read(ref _audioMuteGeneration))
+                {
                     await fnRuntime.ReassertFunctionRowAsync().ConfigureAwait(false);
+                    // Re-entering software mode can clear an indicator already
+                    // published by the endpoint observer during startup.
+                    await audioRuntime.SetDisplayAvailableAsync(true).ConfigureAwait(false);
+                }
                 _audioMuteViewModel?.Blade.ReassertTouchpadIndicator();
 
                 fnRuntime = null;
@@ -536,47 +546,6 @@ public partial class App
         catch (Exception exception)
         {
             _diagnosticLog.TryWrite("keyboard-lighting", $"Emergency lighting cleanup failed: {exception}");
-        }
-    }
-
-    private async Task SetBladeIndicatorDisplayAvailableAsync(bool available)
-    {
-        Volatile.Write(ref _displayAvailable, available ? 1 : 0);
-        await _audioMuteRuntimeGate.WaitAsync().ConfigureAwait(false);
-        try
-        {
-            if (available)
-            {
-                if (!LightingHardwareControlPolicy.IsDisabled && _audioMuteRuntime is not null)
-                {
-                    var error = await _audioMuteRuntime
-                        .ReassertSessionModeAsync()
-                        .ConfigureAwait(false);
-                    if (error is not null)
-                    {
-                        _diagnosticLog.TryWrite(
-                            "audio-mute-sync",
-                            $"display wake software-mode reassert failed: {error}");
-                    }
-                }
-
-                if (_bladeFnRuntime is not null)
-                    await _bladeFnRuntime.ReassertFunctionRowAsync().ConfigureAwait(false);
-            }
-
-            if (!LightingHardwareControlPolicy.IsDisabled && _audioMuteRuntime is not null)
-                await _audioMuteRuntime.SetDisplayAvailableAsync(available).ConfigureAwait(false);
-        }
-        catch (Exception exception)
-        {
-            _diagnosticLog.TryWrite(
-                "audio-mute-sync",
-                $"display-state indicator transition failed: {exception}");
-            throw;
-        }
-        finally
-        {
-            _audioMuteRuntimeGate.Release();
         }
     }
 
