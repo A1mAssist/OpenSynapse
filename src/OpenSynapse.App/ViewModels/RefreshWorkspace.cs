@@ -712,7 +712,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
                     ? new BladeFanProfileApplyResult(
                         await _fan.StopAsync("profile-error"),
                         Changed: true)
-                    : await _fan.ApplyProfileAsync(blade, powerState, cancellationToken, writeStoredTarget: false);
+                    : await _fan.ApplyProfileAsync(blade, powerState, cancellationToken);
             var viperMappingError = ApplyViperMapping is { } applyViperMapping
                 && !viperRuleTargeted
                 ? await applyViperMapping(viper, powerState, cancellationToken)

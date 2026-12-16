@@ -88,6 +88,8 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         if (connection is null || !connection.IsReady ||
             RazerPeripheralFirmwareMaintenance.IsMaintained(connection.Definition.ProductId, connection.InstanceId))
         {
+            _keyboardMappingReplays.TryRemove(context.Device.Id, out _);
+            if (connection is not null) _keyboardMappingReplays.TryRemove(connection.InstanceId, out _);
             // A wireless mouse that is asleep keeps its receiver enumerated. That is
             // an idle device, not a failed profile: telemetry already treats it the
             // same way, and the diagnostics card owns the unresolved-channel warning.
@@ -210,6 +212,11 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         {
             var applyMappings = context.Profile.Keyboard.ButtonMappings is not { Count: > 0 } ||
                 !context.IsAutomatic || _keyboardMappingPolicy?.TryBegin(connection.InstanceId) != false;
+            var unchangedMappings = applyMappings && context.IsAutomatic &&
+                context.Profile.Keyboard.ButtonMappings is { Count: > 0 } &&
+                await KeyboardMappingsUnchangedAsync(connection, context.Profile.Keyboard, cancellationToken);
+            if (unchangedMappings) applyMappings = false;
+            if (applyMappings) _keyboardMappingReplays.TryRemove(connection.InstanceId, out _);
             if (applyMappings && RazerHidDeviceService.SupportsKeyboardMappingSlots(connection) &&
                 (context.Profile.Keyboard.ButtonMappings is { Count: > 0 } || context.Profile.Keyboard.MappingOnboardProfileId.HasValue))
             {
@@ -222,6 +229,16 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                     ProfileResolver.ResolveDeviceExtras(
                         context.Document, context.Device, context.Document.ActiveProfileName),
                     connection, results, applyMappings, cancellationToken);
+            if (applyMappings) RememberKeyboardMappings(connection, context.Profile.Keyboard, results);
+            else if (unchangedMappings)
+            {
+                var index = results.FindIndex(item => item.Key == "mapping");
+                if (index >= 0) results[index] = results[index] with
+                {
+                    Changed = false,
+                    Error = "The keyboard mappings are already applied and unchanged.",
+                };
+            }
             await ApplyCommandDialAsync(
                 context, connection, results, cancellationToken);
         }

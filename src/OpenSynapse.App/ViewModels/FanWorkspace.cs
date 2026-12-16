@@ -16,6 +16,7 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
     private readonly BladeFanCurveRuntime _bladeFanRuntime;
     private readonly DispatcherQueue? _dispatcherQueue;
     private readonly Func<ProfileDocument> _getProfile;
+    private readonly Func<DeviceDescriptor, string>? _getDeviceProfileName;
     private readonly Func<BladeProfileSettings> _editablePerformanceBladeProfile;
     private readonly Func<CancellationToken, Task<bool>> _saveProfileAsync;
     private readonly Action _refreshBladePerformanceEditor;
@@ -57,11 +58,13 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
         Func<CancellationToken, Task> disableMaxFanAsync,
         LocalDiagnosticLog diagnosticLog,
         Func<string, Func<Task>, CancellationToken, Action?, Task> runDeviceOperation,
-        Action requestDeviceRefresh)
+        Action requestDeviceRefresh,
+        Func<DeviceDescriptor, string>? getDeviceProfileName = null)
     {
         _bladeFanRuntime = new BladeFanCurveRuntime(deviceTelemetryReader, performanceMonitor);
         _dispatcherQueue = DispatcherQueue.GetForCurrentThread();
         _getProfile = getProfile;
+        _getDeviceProfileName = getDeviceProfileName;
         _editablePerformanceBladeProfile = editablePerformanceBladeProfile;
         _saveProfileAsync = saveProfileAsync;
         _refreshBladePerformanceEditor = refreshBladePerformanceEditor;
@@ -198,12 +201,12 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
             // The device is authoritative. A stale profile must not show Manual while
             // the firmware is running the fans automatically (or the reverse).
             BladeFanMode.Automatic => BladeFanControlMode.Automatic,
-            BladeFanMode.Manual => _editablePerformanceBladeProfile().ResolvedFanControlMode ==
+            BladeFanMode.Manual => EditableFanProfile().ResolvedFanControlMode ==
                 BladeFanControlMode.Curve
                 ? BladeFanControlMode.Curve
                 : BladeFanControlMode.Fixed,
             _ when _blade._bladeTelemetryFanModeRaw.HasValue => null,
-            _ => _editablePerformanceBladeProfile().ResolvedFanControlMode ??
+            _ => EditableFanProfile().ResolvedFanControlMode ??
                 BladeFanControlMode.Automatic,
         };
 
@@ -241,7 +244,10 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
             catch (ArgumentException exception) { throw new InvalidOperationException(exception.Message, exception); }
             // The curve lives in the same card as Max Fan, so it follows the performance
             // power profile. Writing the global slot would drop a per-power-source curve.
-            var target = _editablePerformanceBladeProfile();
+            var document = _getProfile();
+            var profileName = FanProfileName();
+            var power = _selectedPerformancePowerState();
+            var target = EditableFanProfile();
             var edit = new BladeFanProfileEdit(target);
             await DisableMaxFanForManualControlAsync(target, cancellationToken);
             target.FanControlMode = BladeFanControlMode.Curve;
@@ -254,7 +260,8 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
             _diagnosticLog.TryWrite("blade-fan",
                 $"Curve apply: mode={curve.TemperatureMode}, points={curve.CpuPoints.Count}/{curve.GpuPoints.Count}, " +
                 $"power={_currentPowerSource()}, active={_isSelectedPerformancePowerActive()}, blade={blade?.Id ?? "none"}.");
-            await PersistBladeFanEditAsync(edit, blade, cancellationToken, AppStrings.Text("Text_BA5FB914"));
+            await PersistBladeFanEditAsync(edit, blade, document, profileName, power,
+                cancellationToken, AppStrings.Text("Text_BA5FB914"));
             _bladeFanCurveBaseline = curve;
             ClearPendingMode();
             _refreshBladePerformanceEditor();
@@ -269,8 +276,8 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
         var blade = _deviceDescriptors().FirstOrDefault(device =>
             DeviceProtocolFamilies.IsBlade(device.ProtocolFamily));
         var resolved = blade is null
-            ? _editablePerformanceBladeProfile()
-            : ProfileResolver.Resolve(_getProfile(), blade, _selectedPerformancePowerState()).Blade;
+            ? EditableFanProfile()
+            : ProfileResolver.Resolve(SelectedFanDocument(), blade, _selectedPerformancePowerState()).Blade;
 
         // The editor owns the value until Apply. Seeding it from the stored profile must
         // not override a target the user is currently typing.
@@ -407,16 +414,13 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
     }
 
     /// <summary>
-    /// Pushes the resolved fan profile to the device. A stored fixed target or automatic
-    /// mode is only written on an explicit user action, because a profile persisted from an
-    /// earlier session must not pin the fans on the next launch. A curve is different: the
-    /// runtime has to keep driving it, so it stays eligible for a profile apply.
+    /// Restores explicit fan settings on startup and profile or power changes. An unchanged
+    /// live owner is reused so discovery refreshes never restart its curve.
     /// </summary>
     internal async Task<BladeFanProfileApplyResult> ApplyProfileAsync(
         DeviceDescriptor? blade,
         PowerSourceKind powerState,
         CancellationToken cancellationToken,
-        bool writeStoredTarget = true,
         ProfileDocument? document = null)
     {
         if (blade is null || blade.Access != DeviceAccessState.Available)
@@ -435,7 +439,7 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
             return new(await StopAsync("read-only-device"), Changed: controlled);
         }
 
-        document ??= _getProfile();
+        document ??= SelectedFanDocument();
         var profile = ProfileResolver.Resolve(document, blade, powerState).Blade;
         var fingerprint = BladeFanProfileFingerprint.Create(profile, blade.Id, powerState, document.ActiveProfileName);
         var changedOwner = false;
@@ -487,19 +491,6 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
             return new(exception.Message, Changed: changedOwner);
         }
 
-        // A stored fixed target or automatic mode is not a command to the hardware: it only
-        // records what the user last asked for. Pushing it on every refresh would pin the
-        // fans at that speed as soon as the app starts, with no way to tell why.
-        if (!writeStoredTarget && curve is null)
-        {
-            // Explicit Apply already recorded the live owner. Refresh history is irrelevant:
-            // a newly applied Battery fixed target must survive the first Battery refresh.
-            if (BladeFanProfileFingerprint.MatchesRunning(_bladeFanControlFingerprint, fingerprint,
-                _bladeFanControlCompletion is { IsCompleted: false })) return new(null, Changed: false);
-            var hadRuntime = _bladeFanRuntime.IsRunning || _bladeFanControlFingerprint.Length > 0;
-            return new(await StopAsync("profile-refresh-release"), Changed: changedOwner || hadRuntime);
-        }
-
         if (BladeFanProfileFingerprint.MatchesRunning(_bladeFanControlFingerprint, fingerprint,
             _bladeFanControlCompletion is { IsCompleted: false }))
         {
@@ -535,7 +526,7 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
                 await _bladeFanRuntime.StartFixedAsync(
                     _deviceDescriptors(),
                     mode,
-                    profile.FanTargetRpm,
+                    mode == BladeFanMode.Manual ? profile.FanTargetRpm : null,
                     cancellationToken);
             }
 
@@ -595,7 +586,10 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
     {
         await _runDeviceOperation(AppStrings.Text("Text_B436A1F2"), async () =>
         {
-            var target = _editablePerformanceBladeProfile();
+            var document = _getProfile();
+            var profileName = FanProfileName();
+            var power = _selectedPerformancePowerState();
+            var target = EditableFanProfile();
             var requiresCustom = mode == BladeFanMode.Manual &&
                 BladeModelCapabilities.FixedFanRequiresCustomMode(_blade._bladeProductId);
             var edit = new BladeFanProfileEdit(target, restorePerformance: requiresCustom);
@@ -625,7 +619,8 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
                 $"Fixed fan apply: mode={mode}, target={targetRpm?.ToString() ?? "automatic"}, " +
                 $"power={_currentPowerSource()}, active={_isSelectedPerformancePowerActive()}, " +
                 $"blade={blade?.Id ?? "none"}.");
-            await PersistBladeFanEditAsync(edit, blade, cancellationToken, AppStrings.Text("Text_3D32CBBD"));
+            await PersistBladeFanEditAsync(edit, blade, document, profileName, power,
+                cancellationToken, AppStrings.Text("Text_3D32CBBD"));
             _refreshBladePerformanceEditor();
         }, cancellationToken, null);
     }
@@ -694,7 +689,7 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
 
     private static bool IsExpectedFanException(Exception exception) =>
         RuntimeErrors.IsExpected(exception) ||
-        exception is ArgumentException or AggregateException or ObjectDisposedException;
+        exception is ArgumentException or AggregateException or ObjectDisposedException or TimeoutException;
 
     private bool SetField<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
     {

@@ -201,7 +201,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             Blade.DisableMaxFanForFanControlAsync,
             _diagnosticLog,
             RunDeviceOperation,
-            () => Refresh!.RequestDeviceRefresh());
+            () => Refresh!.RequestDeviceRefresh(),
+            device => Refresh!.GetDeviceProfileName(new DeviceBindingKey(
+                device.VendorId, device.ProductId, device.Id)));
         Lighting = new LightingWorkspace(
             bladeLightingController,
             _deviceTelemetryReader,

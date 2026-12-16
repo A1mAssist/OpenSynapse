@@ -18,6 +18,7 @@ public sealed partial class RazerHidDeviceService
         // Calibration waits do not hold the gate; reject competing settings while allowing reads and lighting.
         if (request.Report[8] < 0x80 && request.Report[7] is not (0x03 or 0x0F))
             ThrowIfCalibrationWriteConflicts(connection);
+        TrackKeyboardMappingWrite(connection, request);
         return ExecuteWithWirelessLinkClassificationAsync(connection, request, cancellationToken);
     }
 

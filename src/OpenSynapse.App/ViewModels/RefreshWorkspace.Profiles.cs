@@ -354,7 +354,7 @@ public sealed partial class RefreshWorkspace
         var fan = _liteMode
             ? new BladeFanProfileApplyResult(null, Changed: false)
             : await _fan.ApplyProfileAsync(
-                blade, powerState, token, writeStoredTarget: false, document: selected);
+                blade, powerState, token, document: selected);
         var text = string.Join("; ", result.Errors.Select(DeviceErrorPresenter.FormatBladeModes)
             .Concat(lightingError is null ? Array.Empty<string>() : new[] { lightingError })
             .Concat(fan.Error is null ? Array.Empty<string>() : new[] { fan.Error }));

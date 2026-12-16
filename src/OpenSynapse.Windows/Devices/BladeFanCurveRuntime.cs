@@ -7,6 +7,7 @@ public sealed class BladeFanCurveRuntime : IAsyncDisposable
 {
     private static readonly TimeSpan DefaultInterval = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan DefaultFixedKeepAliveInterval = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan DefaultSampleTimeout = TimeSpan.FromSeconds(10);
     private const int MaximumConsecutiveMissingSamples = 3;
     private readonly Func<IReadOnlyList<DeviceDescriptor>, CancellationToken, ValueTask<BladeFanControlSnapshot>> _read;
     private readonly Func<IReadOnlyList<DeviceDescriptor>, BladeFanMode, int, int, CancellationToken, ValueTask<BladeFanControlSnapshot>> _set;
@@ -15,6 +16,8 @@ public sealed class BladeFanCurveRuntime : IAsyncDisposable
     private readonly Func<bool, bool, CancellationToken, ValueTask<(double? CpuTemperatureCelsius, double? GpuTemperatureCelsius)>> _sample;
     private readonly TimeSpan _interval;
     private readonly TimeSpan _fixedKeepAliveInterval;
+    private readonly TimeSpan _sampleTimeout;
+    private Task<(double? CpuTemperatureCelsius, double? GpuTemperatureCelsius)>? _temperatureSample;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly object _disposeSync = new();
     private CancellationTokenSource? _stop;
@@ -52,7 +55,8 @@ public sealed class BladeFanCurveRuntime : IAsyncDisposable
         Func<bool, bool, CancellationToken, ValueTask<(double? CpuTemperatureCelsius, double? GpuTemperatureCelsius)>> sample,
         TimeSpan interval,
         TimeSpan? fixedKeepAliveInterval = null,
-        Func<IReadOnlyList<DeviceDescriptor>, BladeFanMode, int, int, CancellationToken, ValueTask<BladeFanControlSnapshot>>? setPrimed = null)
+        Func<IReadOnlyList<DeviceDescriptor>, BladeFanMode, int, int, CancellationToken, ValueTask<BladeFanControlSnapshot>>? setPrimed = null,
+        TimeSpan? sampleTimeout = null)
     {
         _read = read ?? throw new ArgumentNullException(nameof(read));
         _set = set ?? throw new ArgumentNullException(nameof(set));
@@ -67,8 +71,10 @@ public sealed class BladeFanCurveRuntime : IAsyncDisposable
         {
             throw new ArgumentOutOfRangeException(nameof(fixedKeepAliveInterval));
         }
+        if (sampleTimeout <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(sampleTimeout));
         _interval = interval;
         _fixedKeepAliveInterval = fixedKeepAliveInterval ?? DefaultFixedKeepAliveInterval;
+        _sampleTimeout = sampleTimeout ?? DefaultSampleTimeout;
     }
 
     public Task Completion => _worker ?? Task.CompletedTask;
@@ -329,7 +335,7 @@ public sealed class BladeFanCurveRuntime : IAsyncDisposable
             using var timer = new PeriodicTimer(_interval);
             do
             {
-                var sample = await _sample(
+                var sample = await SampleTemperaturesAsync(
                     curve.TemperatureMode != BladeFanCurveTemperatureMode.Gpu,
                     curve.TemperatureMode != BladeFanCurveTemperatureMode.Cpu,
                     cancellationToken).ConfigureAwait(false);
@@ -347,7 +353,7 @@ public sealed class BladeFanCurveRuntime : IAsyncDisposable
                     if (missingSamples >= MaximumConsecutiveMissingSamples)
                     {
                         throw new InvalidOperationException(
-                            $"Temperature required by the fan curve could not be read for {missingSamples} consecutive samples; the curve was stopped and the previous state restored.",
+                            $"Temperature required by the fan curve could not be read for {missingSamples} consecutive samples; the fans were returned to automatic control.",
                             exception);
                     }
                     continue;
@@ -430,6 +436,44 @@ public sealed class BladeFanCurveRuntime : IAsyncDisposable
         {
             System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
         }
+    }
+
+    private async Task<(double? CpuTemperatureCelsius, double? GpuTemperatureCelsius)> SampleTemperaturesAsync(
+        bool includeCpu, bool includeGpu, CancellationToken cancellationToken)
+    {
+        if (_temperatureSample is { IsCompleted: false })
+            throw new InvalidOperationException(
+                "The previous temperature query is still unresponsive; the fans remain under automatic control.");
+
+        var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        // Sensor drivers may block synchronously before returning a ValueTask. Keep that
+        // work off the control loop so a stalled query cannot pin the last manual target.
+        var sampling = Task.Run(async () =>
+            await _sample(includeCpu, includeGpu, stop.Token).ConfigureAwait(false), CancellationToken.None);
+        _temperatureSample = sampling;
+        try
+        {
+            return await sampling.WaitAsync(_sampleTimeout, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TimeoutException exception)
+        {
+            throw new TimeoutException(
+                "The fan curve temperature query timed out; the fans were returned to automatic control.", exception);
+        }
+        finally
+        {
+            stop.Cancel();
+            // A native sensor may ignore cancellation. Never start more queries behind it;
+            // observe its eventual completion and keep its cancellation source alive.
+            _ = FinishTemperatureSampleAsync(sampling, stop);
+        }
+    }
+
+    private static async Task FinishTemperatureSampleAsync(Task sampling, CancellationTokenSource stop)
+    {
+        try { await sampling.ConfigureAwait(false); }
+        catch (Exception) { /* The waiting control loop already reported this failure. */ }
+        finally { stop.Dispose(); }
     }
 
     private async Task HoldFixedAsync(
