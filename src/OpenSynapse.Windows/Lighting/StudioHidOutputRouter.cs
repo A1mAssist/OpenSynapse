@@ -19,12 +19,15 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
     private readonly Func<RazerHidDeviceConnection, bool> _isEnabled;
     private readonly Func<RazerHidDeviceConnection, bool> _isOverrideEnabled;
     private readonly Func<int, int, StudioEffectInput>? _inputProvider;
+    private readonly Func<RazerHidDeviceConnection, RazerHidLedZone, byte?>? _brightnessProvider;
     private readonly StudioHidInputBridge _inputBridge;
     private StudioWorldRenderer? _world;
     private readonly SemaphoreSlim _applyGate = new(1, 1);
     private readonly ConcurrentDictionary<string, DeviceOutput> _outputs =
         new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, StudioLedLayout> _layouts =
+        new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, byte> _desiredBrightness =
         new(StringComparer.OrdinalIgnoreCase);
     private readonly object _updateGate = new();
     private readonly object _inputGate = new();
@@ -68,13 +71,15 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
         Func<IReadOnlyList<RazerHidDeviceConnection>> connections,
         Func<RazerHidDeviceConnection, bool>? isEnabled = null,
         Func<RazerHidDeviceConnection, bool>? isOverrideEnabled = null,
-        Func<int, int, StudioEffectInput>? inputProvider = null)
+        Func<int, int, StudioEffectInput>? inputProvider = null,
+        Func<RazerHidDeviceConnection, RazerHidLedZone, byte?>? brightnessProvider = null)
     {
         _service = service ?? throw new ArgumentNullException(nameof(service));
         _connections = connections ?? throw new ArgumentNullException(nameof(connections));
         _isEnabled = isEnabled ?? (static _ => true);
         _isOverrideEnabled = isOverrideEnabled ?? (static _ => true);
         _inputProvider = inputProvider;
+        _brightnessProvider = brightnessProvider;
         _inputBridge = new StudioHidInputBridge(this);
         _inputBridge.Attach();
     }
@@ -97,6 +102,70 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
     /// <summary>Connections the next apply would write to.</summary>
     public IReadOnlyList<RazerHidDeviceConnection> GetTargets() =>
         _connections().Where(IsTarget).ToArray();
+
+    /// <summary>Changes a device's hardware brightness without taking over its Studio effect.</summary>
+    public async Task<bool> ApplyBrightnessAsync(
+        string instanceId, RazerHidLedZone zone, byte brightness,
+        CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        ArgumentException.ThrowIfNullOrWhiteSpace(instanceId);
+        cancellationToken.ThrowIfCancellationRequested();
+        await _applyGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (Volatile.Read(ref _stopped) != 0 || !IsSelected(instanceId)) return false;
+            // Keep the desired value even while the endpoint is asleep or not yet
+            // enumerated. A later output inherits it instead of reverting to 100%.
+            _desiredBrightness[instanceId] = brightness;
+            _outputs.TryGetValue(instanceId, out var output);
+            // Virtual brightness is carried by the frames. Update an existing output
+            // before the suspended fast path so resuming the same endpoint does not
+            // keep rendering with its previous brightness.
+            if (output is not null &&
+                output.Connection?.LightingZones.GetValueOrDefault(zone)?.CanWriteBrightness != true)
+            {
+                Volatile.Write(ref output.Brightness, brightness);
+                output.Frame = null;
+            }
+            if (IsOutputSuspended?.Invoke(instanceId) == true) return true;
+            var connections = _connections();
+            var current = connections.FirstOrDefault(connection =>
+                connection.IsReady && StringComparer.OrdinalIgnoreCase.Equals(connection.InstanceId, instanceId) &&
+                (output?.Connection is null || connection.IsSameEndpoint(output.Connection)));
+            if (current is null) return true;
+            if (!IsTarget(current)) return false;
+            if (current.LightingZones.GetValueOrDefault(zone)?.CanWriteBrightness != true)
+            {
+                if (output is not null)
+                {
+                    Volatile.Write(ref output.Brightness, brightness);
+                    output.Frame = null;
+                }
+                return true;
+            }
+
+            // Serialize with both the frame pump lifecycle and the complete frame
+            // writes of this device without re-selecting an effect or pausing Studio.
+            if (output?.Queue is not null)
+            {
+                if (await output.Queue.RunExclusiveAsync(token => _service.SetBrightnessAsync(
+                    current, brightness, current.Definition.DefaultStorage, zone, token), cancellationToken)
+                    .ConfigureAwait(false))
+                {
+                    return true;
+                }
+            }
+            await _service.SetBrightnessAsync(
+                current, brightness, current.Definition.DefaultStorage, zone, cancellationToken)
+                .ConfigureAwait(false);
+            return true;
+        }
+        finally
+        {
+            _applyGate.Release();
+        }
+    }
 
     /// <summary>
     /// Asks the next apply to forget the last frame, the custom-effect latch and
@@ -302,6 +371,14 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
                         Queue = new DeviceLightingFrameQueue(DeviceLightingFrameQueue.IntervalFor(target.Definition),
                             exception => WriteFailed?.Invoke(target.Definition.DisplayName, exception)),
                     };
+                    var brightnessZone = target.Definition.DefaultLedZone;
+                    var hardwareBrightness = target.LightingZones.GetValueOrDefault(brightnessZone)
+                        ?.CanWriteBrightness == true;
+                    output.Brightness = hardwareBrightness
+                        ? byte.MaxValue
+                        : _desiredBrightness.TryGetValue(target.InstanceId, out var desired)
+                            ? desired
+                            : _brightnessProvider?.Invoke(target, brightnessZone) ?? byte.MaxValue;
                     if (previousOutput is not null)
                     {
                         // The physical instance owns the baseline even when the endpoint
@@ -346,10 +423,16 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
                 {
                     output.FrameBuffer = frameBuffer = new RazerHidColor[colors.Count];
                 }
+                var brightness = Math.Clamp(Volatile.Read(ref output.Brightness), 0, byte.MaxValue);
                 for (var index = 0; index < frameBuffer.Length; index++)
                 {
                     var color = colors[index];
-                    frameBuffer[index] = new RazerHidColor(color.Red, color.Green, color.Blue);
+                    frameBuffer[index] = brightness == byte.MaxValue
+                        ? new RazerHidColor(color.Red, color.Green, color.Blue)
+                        : new RazerHidColor(
+                            (byte)(color.Red * brightness / byte.MaxValue),
+                            (byte)(color.Green * brightness / byte.MaxValue),
+                            (byte)(color.Blue * brightness / byte.MaxValue));
                 }
                 // The queue already keeps one in-flight and one latest frame. Skip identical
                 // work before it is queued; the keepalive still re-sends a static frame.
@@ -411,6 +494,10 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
                     catch
                     {
                         currentOutput.Frame = null;
+                        // Preparation may have failed before the device accepted the
+                        // custom effect. Run it again on the next attempt instead of
+                        // leaving a shutdown-off or software-owned device latched dark.
+                        currentOutput.TakeOverPrepared = false;
                         currentOutput.CustomEffectPrepared = false;
                         currentOutput.CustomEffectPreparedAt = 0;
                         throw;
@@ -643,6 +730,7 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
         internal RazerHidColor[]? Frame { get; set; }
         internal RazerHidColor[]? FrameBuffer { get; set; }
         internal long LastWriteTimestamp { get; set; }
+        internal int Brightness = byte.MaxValue;
         internal long LayersVersion { get; set; } = -1;
         internal long WorldGeneration { get; set; } = -1;
         internal RazerHidLightingBaseline? Baseline { get; set; }

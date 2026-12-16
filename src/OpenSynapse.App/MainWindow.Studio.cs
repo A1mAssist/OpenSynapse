@@ -422,7 +422,7 @@ public sealed partial class MainWindow
     {
         var service = _viewModel.RazerHid.DeviceService;
         if (service is null) return null;
-        return new StudioHidOutputRouter(
+        var router = new StudioHidOutputRouter(
             service,
             () => _viewModel.RazerHid.CurrentConnections
                 .Where(connection =>
@@ -433,11 +433,17 @@ public sealed partial class MainWindow
                     .Where(connection => connection is not null)
                     .Select(connection => connection!))
                 .ToArray(),
-            inputProvider: (rows, columns) => sampler.Sample(rows, columns))
+            inputProvider: (rows, columns) => sampler.Sample(rows, columns),
+            brightnessProvider: _viewModel.RazerHid.GetSavedLightingBrightness);
+        router.BeforeTakeOverAsync = _viewModel.RazerHid.PrepareStudioLightingAsync;
+        router.IsOutputSuspended = _viewModel.Refresh.IsMouseLightingSuspended;
+        _viewModel.RazerHid.BrightnessStudioApplier = async (instanceId, zone, brightness, token) =>
         {
-            BeforeTakeOverAsync = _viewModel.RazerHid.PrepareStudioLightingAsync,
-            IsOutputSuspended = _viewModel.Refresh.IsMouseLightingSuspended,
+            var studio = _lightingStudioPage?.ViewModel;
+            return studio?.AppliedOutputIncludes(instanceId) == true &&
+                await router.ApplyBrightnessAsync(instanceId, zone, brightness, token);
         };
+        return router;
     }
 
     private StudioArgbOutputRouter? CreateStudioArgbRouter(StudioInputSampler sampler)

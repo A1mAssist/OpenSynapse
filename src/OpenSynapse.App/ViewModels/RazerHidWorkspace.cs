@@ -19,6 +19,8 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
 {
     /// <summary>Set while the Lighting Studio output pump owns the devices.</summary>
     internal Func<bool>? StudioLightingActive { get; set; }
+    internal Func<string, RazerHidLedZone, byte, CancellationToken, Task<bool>>?
+        BrightnessStudioApplier { get; set; }
 
     private readonly RazerHidDeviceService? _deviceService;
     private readonly RazerHidChromaFrameSink? _chromaFrameSink;
@@ -692,6 +694,11 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
             if (SelectedDevice is { } selected && ids.Contains(selected.InstanceId))
                 await selected.StopLightingRuntimeAsync(CancellationToken.None, restore: false);
             await _softwareLightingOwner.StopAllAsync(CancellationToken.None, restore: false, instanceIds: ids);
+            if (LightingHardwareControlPolicy.IsDisabled ||
+                _deviceService is null ||
+                CurrentConnections.FirstOrDefault(connection =>
+                    connection.IsReady && ids.Contains(connection.InstanceId)) is not { } connection) return;
+            await RestoreStudioHardwareLightingAsync(connection);
         });
 
     internal void RearmSoftwareLighting()

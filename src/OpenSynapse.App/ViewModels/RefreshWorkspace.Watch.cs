@@ -144,10 +144,6 @@ public sealed partial class RefreshWorkspace
             {
                 return;
             }
-            if (Interlocked.Exchange(ref _peripheralWakeRequested, 0) != 0)
-            {
-                await RearmPeripheralLightingAsync(cancellationToken);
-            }
             var active = Volatile.Read(ref _deviceWatchActive) != 0;
             var readyRazerHidIds = CaptureReadyRazerHidIds();
             var availableDevices = CaptureAvailableDeviceIds(readyRazerHidIds);
@@ -214,6 +210,12 @@ public sealed partial class RefreshWorkspace
                 }
                 await RefreshDeviceReadoutsAsync(cancellationToken);
                 await _razerHid.KeepAliveDriverModeAsync(cancellationToken);
+            }
+            // A cold-start wireless wake can replace an unresolved connection during
+            // discovery. Replay against that new connection, not the sleeping snapshot.
+            if (Interlocked.Exchange(ref _peripheralWakeRequested, 0) != 0)
+            {
+                await RearmPeripheralLightingAsync(cancellationToken);
             }
             await MaintainSurfaceCalibrationsAsync(cancellationToken);
             var linkedDeviceReturned = await _razerHid.RefreshLinkedDevicesAsync(cancellationToken);

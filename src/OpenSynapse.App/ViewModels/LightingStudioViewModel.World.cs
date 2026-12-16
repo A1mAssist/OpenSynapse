@@ -54,7 +54,8 @@ public sealed partial class LightingStudioViewModel
         foreach (var option in Devices)
         {
             var instanceId = option.EffectiveInstanceId;
-            if (!option.HasMatrix || !option.IsOutputAvailable ||
+            var deferredOutput = output && ScopeIncludes(scope, option);
+            if (!option.HasMatrix || (!option.IsOutputAvailable && !deferredOutput) ||
                 option.HasNoPixelOutput ||
                 option.EffectiveProductId == 0 ||
                 string.IsNullOrWhiteSpace(instanceId) || !ScopeIncludes(scope, option))

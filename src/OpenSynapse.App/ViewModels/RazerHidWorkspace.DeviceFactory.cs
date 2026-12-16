@@ -50,6 +50,11 @@ public sealed partial class RazerHidWorkspace
         device.LightingPowerProfile = () => _getProfile().Profiles[
             MouseLightingProfileName?.Invoke(connection) ?? _getProfile().ActiveProfileName];
         device.LoadLightingPower();
+        device.BrightnessProfileSaver = (power, zone, profile, token) =>
+            SaveLightingBrightnessAsync(connection, power, zone, profile, token);
+        device.StudioBrightnessApplier = (zone, brightness, token) =>
+            BrightnessStudioApplier?.Invoke(connection.InstanceId, zone, brightness, token) ??
+            Task.FromResult(false);
         if (connection.Definition.Category == OpenSynapse.Core.Devices.DeviceCategory.Mouse)
         {
             if (OpenSynapse.Windows.Protocols.RazerLegacyMouseMappingCatalog.Find(connection.Definition.ProductId) is not null)

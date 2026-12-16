@@ -15,6 +15,9 @@ public sealed partial class MainViewModel
     private void OnPhysicalInputActivityResumed()
     {
         if (Volatile.Read(ref _disposed) != 0) return;
+        // A peripheral that woke after app startup may have been negatively cached
+        // as an unresolved endpoint before it was ready to answer probes.
+        RazerHid.InvalidateUnresolvedEndpointCache();
         Refresh.RequestDeviceRefresh("peripheral-input-wake");
     }
 

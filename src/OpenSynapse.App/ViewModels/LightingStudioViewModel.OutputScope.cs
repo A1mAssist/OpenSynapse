@@ -14,6 +14,9 @@ public sealed partial class LightingStudioViewModel
 
     private StudioOutputScope PendingScope => _project.SelectedProfile?.OutputScope ?? new();
 
+    internal bool AppliedOutputIncludes(string instanceId) =>
+        IsApplied && _appliedScope.Includes(instanceId);
+
     private static bool ScopeIncludes(StudioOutputScope scope, StudioDeviceOption device) =>
         device.EffectiveInstanceId is { Length: > 0 } id && scope.Includes(id);
 

@@ -93,6 +93,8 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         }
         if (SelectedLightingZone != selectedZone && !cancellationToken.IsCancellationRequested)
             await LoadLightingAsync(cancellationToken);
+        else if (SelectedLightingZone == selectedZone && !cancellationToken.IsCancellationRequested)
+            RememberLightingEditor();
     }
 
     /// <summary>
@@ -392,6 +394,26 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
             }).ConfigureAwait(true);
     }
 
+    private async Task ApplyBrightnessEffectAsync(
+        RazerHidLedZone zone, CancellationToken cancellationToken)
+    {
+        if (LightingHardwareControlPolicy.IsDisabled || !LightingEnabled ||
+            !Connection.LightingZones.TryGetValue(zone, out var capabilities)) return;
+        var effect = SelectedLightingEffect;
+        if (IsSoftwareLightingEffect(effect))
+        {
+            await ApplySoftwareLightingAsync(effect, cancellationToken, persistProfile: false);
+            return;
+        }
+        if (!capabilities.LightingEffects.Contains(effect) ||
+            !Connection.Capabilities.Contains(RazerHidBackendCapability.LightingEffectWrite)) return;
+        await StopSoftwareLightingAsync(cancellationToken).ConfigureAwait(true);
+        await _service.SetLightingAsync(Connection, new RazerHidLightingSettings(
+            effect, LightingSpeed, LightingDirection,
+            ToRazerHidColor(PrimaryColor), ToRazerHidColor(SecondaryColor),
+            null, zone, Brightness: EffectBrightness), cancellationToken).ConfigureAwait(true);
+    }
+
     [NotProfileScoped]
     private async Task ApplyMouseDockLightingAsync(CancellationToken cancellationToken)
     {
@@ -420,7 +442,8 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
 
     private async Task ApplySoftwareLightingAsync(
         RazerHidLightingEffect effect,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool persistProfile = true)
     {
         if (LightingHardwareControlPolicy.IsDisabled)
         {
@@ -439,7 +462,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         {
             if (!IsSelectedLightingPowerActive)
             {
-                await SaveLightingProfileAsync(cancellationToken);
+                if (persistProfile) await SaveLightingProfileAsync(cancellationToken);
                 return;
             }
             await StopSoftwareLightingAsync(cancellationToken, restore: false);
@@ -517,7 +540,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                 SoftwareLightingFrameInterval,
                 cancellationToken);
 
-            await SaveLightingProfileAsync(cancellationToken);
+            if (persistProfile) await SaveLightingProfileAsync(cancellationToken);
             ErrorText = string.Empty;
             _operationSucceeded = true;
             OnPropertyChanged(nameof(OperationStatusText));
@@ -640,6 +663,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         }
         if (profile.Parameters.TryGetValue("enabled", out var rawEnabled) &&
             bool.TryParse(rawEnabled, out var enabled)) LedEnabled = enabled;
+        RememberLightingEditor();
     }
 
     private async Task ApplyLightingProfileToHardwareAsync(
@@ -732,17 +756,23 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
 
     private async Task SaveLightingProfileAsync(CancellationToken cancellationToken)
     {
+        var profile = CreateLightingProfile();
+        var wristRest = (WristRestEnabled, WristRestColor);
         if (_lightingProfileSaver is not null)
         {
             if (!await _lightingProfileSaver(
                 SelectedLightingPowerState,
                 SelectedLightingZone,
-                CreateLightingProfile(),
+                profile,
                 cancellationToken))
             {
                 throw new RazerHidProfileSaveException("RazerHid lighting profile could not be saved.");
             }
         }
+        // Keep the saved snapshot as the baseline: an edit made while the save was
+        // awaiting persistence is still unsaved and must not be folded into it.
+        _lightingEditorBaseline = profile;
+        _wristRestEditorBaseline = wristRest;
     }
 
     private LightingProfile CreateLightingProfile()

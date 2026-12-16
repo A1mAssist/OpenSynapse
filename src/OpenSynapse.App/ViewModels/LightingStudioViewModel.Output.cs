@@ -235,6 +235,15 @@ public sealed partial class LightingStudioViewModel
             snapshots[target.InstanceId] = BuildLayersFor(
                 target.Definition.ProductId, target.InstanceId, rows, columns, role, output: true);
         }
+        // Other outputs can already be playing when a wireless endpoint is still
+        // asleep. Freeze its layers too: the pump may see it become ready before
+        // the UI receives a device-list change, including an unchanged receiver path.
+        foreach (var device in Devices.Where(device => device.HasMatrix &&
+                     !device.HasNoPixelOutput && ScopeIncludes(_appliedScope, device)))
+        {
+            if (device.EffectiveInstanceId is { Length: > 0 } id && !snapshots.ContainsKey(id))
+                snapshots[id] = BuildLayersFor(device, output: true);
+        }
 
         _hidRouter.Update(connection => snapshots.TryGetValue(connection.InstanceId, out var layers) ? layers : []);
     }

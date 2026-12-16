@@ -10,6 +10,7 @@ internal sealed class DeviceLightingFrameQueue(TimeSpan interval, Action<Excepti
     private readonly object _gate = new();
     private readonly CancellationTokenSource _stop = new();
     private readonly SemaphoreSlim _wake = new(0, 1);
+    private readonly SemaphoreSlim _writeGate = new(1, 1);
     private TimeSpan _interval = interval;
     private Frame? _pending;
     private Frame? _latest;
@@ -76,6 +77,25 @@ internal sealed class DeviceLightingFrameQueue(TimeSpan interval, Action<Excepti
         }
     }
 
+    /// <summary>Runs a one-off device command between complete lighting frame writes.</summary>
+    internal async Task<bool> RunExclusiveAsync(
+        Func<CancellationToken, Task> operation, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        await _writeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            lock (_gate)
+                if (_stopped) return false;
+            await operation(cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        finally
+        {
+            _writeGate.Release();
+        }
+    }
+
     internal async Task StopAsync()
     {
         Task? worker;
@@ -88,6 +108,8 @@ internal sealed class DeviceLightingFrameQueue(TimeSpan interval, Action<Excepti
             worker = _worker;
         }
         if (worker is not null) await worker.ConfigureAwait(false);
+        await _writeGate.WaitAsync().ConfigureAwait(false);
+        _writeGate.Release();
         ReportStatistics(force: true);
     }
 
@@ -130,7 +152,17 @@ internal sealed class DeviceLightingFrameQueue(TimeSpan interval, Action<Excepti
             {
                 cancellation.Token.ThrowIfCancellationRequested();
                 _lastStarted = Stopwatch.GetTimestamp();
-                if (await frame.Write(cancellation.Token).ConfigureAwait(false))
+                await _writeGate.WaitAsync(cancellation.Token).ConfigureAwait(false);
+                bool written;
+                try
+                {
+                    written = await frame.Write(cancellation.Token).ConfigureAwait(false);
+                }
+                finally
+                {
+                    _writeGate.Release();
+                }
+                if (written)
                 {
                     Interlocked.Increment(ref _sent);
                     recovered?.Invoke();

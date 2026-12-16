@@ -317,6 +317,11 @@ public sealed partial class DevicesPage : UserControl
             return;
         }
 
+        if (device.HasOnlyBrightnessChanges)
+        {
+            await device.ApplyBrightnessAsync(Lifetime);
+            return;
+        }
         if (device.LightingEnabled) await SuspendStudioLightingAsync();
         await device.ApplyLightingAsync(Lifetime);
         if (!device.LightingEnabled) return;
