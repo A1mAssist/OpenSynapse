@@ -329,8 +329,9 @@ public sealed partial class RazerHidDeviceService
         }
     }
 
-    internal async Task PauseHostMappingsAsync(CancellationToken cancellationToken = default)
+    internal async Task<bool> PauseHostMappingsAsync(CancellationToken cancellationToken = default)
     {
+        var succeeded = true;
         await _keypadGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -340,12 +341,13 @@ public sealed partial class RazerHidDeviceService
                 try { await pair.Value.DisposeAsync().ConfigureAwait(false); }
                 catch (Exception exception)
                 {
+                    succeeded = false;
                     WriteDiagnostic(pair.Value.Runtime.ProductId, $"keypad suspend cleanup: {exception.Message}");
                 }
             }
         }
         finally { _keypadGate.Release(); }
-        await PauseDynamicKeystrokeAsync(cancellationToken).ConfigureAwait(false);
+        return await PauseDynamicKeystrokeAsync(cancellationToken).ConfigureAwait(false) && succeeded;
     }
 
     internal async Task StopKeypadMappingsAsync()

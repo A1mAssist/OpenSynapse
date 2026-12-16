@@ -198,8 +198,9 @@ public sealed partial class RazerHidDeviceService
         }
     }
 
-    internal async Task PauseDynamicKeystrokeAsync(CancellationToken cancellationToken = default)
+    internal async Task<bool> PauseDynamicKeystrokeAsync(CancellationToken cancellationToken = default)
     {
+        var succeeded = true;
         await _dynamicKeystrokeLifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -209,6 +210,7 @@ public sealed partial class RazerHidDeviceService
                 try { await session.DisposeAsync().ConfigureAwait(false); }
                 catch (Exception exception)
                 {
+                    succeeded = false;
                     WriteDiagnostic(pair.Value.Configuration.ProductId,
                         $"dynamic keystroke suspend cleanup: {exception.Message}");
                 }
@@ -218,6 +220,7 @@ public sealed partial class RazerHidDeviceService
         {
             _dynamicKeystrokeLifecycleGate.Release();
         }
+        return succeeded;
     }
 
     public async Task StopDynamicKeystrokeAsync(

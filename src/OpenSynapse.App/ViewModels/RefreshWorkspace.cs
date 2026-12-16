@@ -331,7 +331,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         else if (!idle && _razerHid.IsDeviceIoPaused)
         {
             await _razerHid.ResumeDeviceIoAsync(
-                cancellationToken, () => !IsDeviceIoIdle()).ConfigureAwait(false);
+                cancellationToken, () => IsDisplayAvailable && !IsDeviceIoIdle()).ConfigureAwait(false);
             if (_razerHid.IsDeviceIoPaused)
             {
                 return true;

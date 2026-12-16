@@ -64,13 +64,14 @@ public sealed partial class RazerHidWorkspace
         }
     }
 
-    private async Task PauseCommandDialForDeviceIoAsync(CancellationToken cancellationToken)
+    private async Task<bool> PauseCommandDialForDeviceIoAsync(CancellationToken cancellationToken)
     {
         var host = _commandDialHost;
-        if (host is null) return;
+        if (host is null) return true;
         try
         {
             await host.PauseAsync(cancellationToken).ConfigureAwait(true);
+            return true;
         }
         catch (Exception exception) when (
             exception is System.ComponentModel.Win32Exception or IOException or
@@ -78,6 +79,7 @@ public sealed partial class RazerHidWorkspace
         {
             _diagnosticLog.TryWrite(
                 "command-dial", $"device I/O pause failed: {exception.Message}");
+            return false;
         }
     }
 

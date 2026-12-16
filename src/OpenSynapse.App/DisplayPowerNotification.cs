@@ -6,15 +6,12 @@ using System.Runtime.InteropServices;
 
 namespace OpenSynapse.App;
 
-internal sealed class DisplayPowerNotification
+internal sealed partial class DisplayPowerNotification
 {
     private const uint WmDeviceChange = 0x0219;
     private const uint WmDisplayChange = 0x007E;
     private const uint WmPowerBroadcast = 0x0218;
     private const uint WmEndSession = 0x0016;
-    private const uint WmWtsSessionChange = 0x02B1;
-    private const int WtsSessionLock = 1;
-    private const int WtsSessionUnlock = 2;
     private const nuint DbtDeviceArrival = 0x8000;
     private const nuint DbtDeviceRemoveComplete = 0x8004;
     private const nuint DbtDevNodesChanged = 0x0007;
@@ -159,17 +156,10 @@ internal sealed class DisplayPowerNotification
             _viewModel.Refresh.RequestDeviceRefresh("display-change");
         }
 
-        if (message == WmWtsSessionChange)
+        if (GetSessionLockState(message, wParam) is { } locked)
         {
-            switch (unchecked((int)wParam.ToInt64()))
-            {
-                case WtsSessionLock:
-                    _viewModel.SetSessionLocked(true);
-                    break;
-                case WtsSessionUnlock:
-                    _viewModel.SetSessionLocked(false);
-                    break;
-            }
+            _diagnostic?.Invoke(locked ? "Session locked." : "Session unlocked.");
+            _viewModel.SetSessionLocked(locked);
         }
 
         if (message == WmPowerBroadcast)

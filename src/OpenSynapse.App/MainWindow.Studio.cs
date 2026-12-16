@@ -22,8 +22,9 @@ public sealed partial class MainWindow
 
     private bool _studioOwnedLightingBeforeDeviceIoPause;
 
-    private async Task OnRazerDeviceIoPauseChangedAsync(bool paused)
+    private async Task<bool> OnRazerDeviceIoPauseChangedAsync(bool paused)
     {
+        var succeeded = true;
         if (paused)
         {
             _studioOwnedLightingBeforeDeviceIoPause = _lightingStudioPage?.ViewModel is { } studio &&
@@ -36,6 +37,7 @@ public sealed partial class MainWindow
                 }
                 catch (Exception error) when (RuntimeErrors.IsExpected(error))
                 {
+                    succeeded = false;
                     _diagnosticLog.TryWrite("audio-mute-sync", $"Idle Fn suspend failed: {error.Message}");
                 }
             }
@@ -45,6 +47,7 @@ public sealed partial class MainWindow
             }
             catch (Exception error) when (RuntimeErrors.IsExpected(error))
             {
+                succeeded = false;
                 _diagnosticLog.TryWrite("lighting-studio", $"Idle suspend failed: {error.Message}");
             }
             try
@@ -53,9 +56,10 @@ public sealed partial class MainWindow
             }
             catch (Exception error) when (RuntimeErrors.IsExpected(error))
             {
+                succeeded = false;
                 _diagnosticLog.TryWrite("lighting-chroma", $"Idle accessory suspend failed: {error.Message}");
             }
-            return;
+            return succeeded;
         }
 
         var studioClaimed = _studioOwnedLightingBeforeDeviceIoPause;
@@ -70,6 +74,7 @@ public sealed partial class MainWindow
             }
             catch (Exception error) when (RuntimeErrors.IsExpected(error))
             {
+                succeeded = false;
                 _diagnosticLog.TryWrite("lighting-chroma", $"Idle accessory resume failed: {error.Message}");
             }
         }
@@ -82,9 +87,11 @@ public sealed partial class MainWindow
             }
             catch (Exception error) when (RuntimeErrors.IsExpected(error))
             {
+                succeeded = false;
                 _diagnosticLog.TryWrite("audio-mute-sync", $"Idle Fn resume failed: {error.Message}");
             }
         }
+        return succeeded;
     }
 
     /// <summary>

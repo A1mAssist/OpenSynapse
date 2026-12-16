@@ -94,6 +94,14 @@ internal sealed class RazerMousePrivateKeyRuntime
         }
     }
 
+    internal bool HasPendingModeRestore
+    {
+        get
+        {
+            lock (_gate) return _originalModes.Count != 0 || _pendingRecovery.Count != 0;
+        }
+    }
+
     internal bool IsNormalModeRestoreRequested(ushort productId)
     {
         lock (_gate) return _restoreRequested.Contains(productId);
