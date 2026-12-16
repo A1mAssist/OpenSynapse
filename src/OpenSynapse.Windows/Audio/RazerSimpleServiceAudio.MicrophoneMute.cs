@@ -56,7 +56,7 @@ public sealed partial class WindowsRazerSimpleServiceAudio : IRazerSystemMicroph
             volume = (IAudioEndpointVolume)instance;
             return action(volume);
         }
-        catch (COMException exception)
+        catch (Exception exception) when (exception is COMException or InvalidCastException)
         {
             throw new InvalidOperationException(
                 $"The headset microphone endpoint could not be accessed: {exception.Message}", exception);

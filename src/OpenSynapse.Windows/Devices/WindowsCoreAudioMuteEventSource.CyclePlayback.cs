@@ -61,7 +61,7 @@ public sealed partial class WindowsCoreAudioMuteEventSource
         }
     }
 
-    [ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-C0A3B2B46B0E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    [ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface ILaylaDeviceCollection
     {
         [PreserveSig] int GetCount(out uint count);

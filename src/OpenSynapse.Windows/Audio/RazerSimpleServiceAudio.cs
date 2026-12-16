@@ -134,7 +134,7 @@ public sealed partial class WindowsRazerSimpleServiceAudio : IRazerSimpleService
                 TryReadMicrophone(enumerator, cancellationToken),
                 TryReadSidetone(enumerator, cancellationToken));
         }
-        catch (COMException exception)
+        catch (Exception exception) when (exception is COMException or InvalidCastException)
         {
             throw new InvalidOperationException(
                 $"The headset audio endpoints could not be read: {exception.Message}", exception);
@@ -171,7 +171,7 @@ public sealed partial class WindowsRazerSimpleServiceAudio : IRazerSimpleService
                 throw new InvalidOperationException(
                     "The headset microphone endpoint did not retain the requested volume.");
         }
-        catch (COMException exception)
+        catch (Exception exception) when (exception is COMException or InvalidCastException)
         {
             throw new InvalidOperationException(
                 $"The headset microphone endpoint could not be updated: {exception.Message}", exception);
@@ -208,9 +208,9 @@ public sealed partial class WindowsRazerSimpleServiceAudio : IRazerSimpleService
             topology = (IDeviceTopology)topologyInstance;
             Marshal.ThrowExceptionForHR(topology.GetPartById(SidetoneMutePartId, out mutePart));
             Marshal.ThrowExceptionForHR(topology.GetPartById(SidetoneVolumePartId, out volumePart));
-            Marshal.ThrowExceptionForHR(mutePart.Activate(ref AudioMuteIid, ClsCtxAll, 0, out var muteInstance));
+            Marshal.ThrowExceptionForHR(mutePart.Activate(ClsCtxAll, ref AudioMuteIid, out var muteInstance));
             muteNode = (IAudioMute)muteInstance;
-            Marshal.ThrowExceptionForHR(volumePart.Activate(ref AudioVolumeLevelIid, ClsCtxAll, 0, out var volumeInstance));
+            Marshal.ThrowExceptionForHR(volumePart.Activate(ClsCtxAll, ref AudioVolumeLevelIid, out var volumeInstance));
             volumeNode = (IAudioVolumeLevel)volumeInstance;
 
             Marshal.ThrowExceptionForHR(volumeNode.GetChannelCount(out var channels));
@@ -228,7 +228,7 @@ public sealed partial class WindowsRazerSimpleServiceAudio : IRazerSimpleService
                 throw new InvalidOperationException(
                     "The headset sidetone node did not retain the requested volume or mute.");
         }
-        catch (COMException exception)
+        catch (Exception exception) when (exception is COMException or InvalidCastException)
         {
             throw new InvalidOperationException(
                 $"The headset sidetone node could not be updated: {exception.Message}", exception);
@@ -263,7 +263,7 @@ public sealed partial class WindowsRazerSimpleServiceAudio : IRazerSimpleService
             var percent = (byte)Math.Clamp((int)Math.Round(scalar * 100), 0, 100);
             return new RazerSimpleServiceMicrophoneState(muted, percent);
         }
-        catch (Exception exception) when (exception is COMException or InvalidOperationException)
+        catch (Exception exception) when (exception is COMException or InvalidCastException or InvalidOperationException)
         {
             _diagnostic?.Invoke($"simpleService microphone read failed: {exception.Message}");
             return null;
@@ -297,9 +297,9 @@ public sealed partial class WindowsRazerSimpleServiceAudio : IRazerSimpleService
                 return null;
             }
 
-            Marshal.ThrowExceptionForHR(mutePart.Activate(ref AudioMuteIid, ClsCtxAll, 0, out var muteInstance));
+            Marshal.ThrowExceptionForHR(mutePart.Activate(ClsCtxAll, ref AudioMuteIid, out var muteInstance));
             muteNode = (IAudioMute)muteInstance;
-            Marshal.ThrowExceptionForHR(volumePart.Activate(ref AudioVolumeLevelIid, ClsCtxAll, 0, out var volumeInstance));
+            Marshal.ThrowExceptionForHR(volumePart.Activate(ClsCtxAll, ref AudioVolumeLevelIid, out var volumeInstance));
             volumeNode = (IAudioVolumeLevel)volumeInstance;
             Marshal.ThrowExceptionForHR(muteNode.GetMute(out var muted));
             Marshal.ThrowExceptionForHR(volumeNode.GetLevelRange(0, out var minimum, out var maximum, out _));
@@ -308,7 +308,7 @@ public sealed partial class WindowsRazerSimpleServiceAudio : IRazerSimpleService
                 muted,
                 RazerSimpleServiceAudioRules.PercentFromDb(level, minimum, maximum));
         }
-        catch (Exception exception) when (exception is COMException or InvalidOperationException)
+        catch (Exception exception) when (exception is COMException or InvalidCastException or InvalidOperationException)
         {
             _diagnostic?.Invoke($"simpleService sidetone read failed: {exception.Message}");
             return null;
@@ -452,7 +452,7 @@ public sealed partial class WindowsRazerSimpleServiceAudio : IRazerSimpleService
         [PreserveSig] int EnumAudioEndpoints(int flow, uint state, out IMMDeviceCollection devices);
     }
 
-    [ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-C0A3B2B46B0E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    [ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IMMDeviceCollection
     {
         [PreserveSig] int GetCount(out uint count);
@@ -505,7 +505,7 @@ public sealed partial class WindowsRazerSimpleServiceAudio : IRazerSimpleService
         [PreserveSig] int GetSignalPath(nint input, nint output, int reuse, out nint parts);
     }
 
-    [ComImport, Guid("AE2DE060-8C0A-4B7B-9D1D-8E8B3F0D4D92"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    [ComImport, Guid("AE2DE0E4-5BCA-4F2D-AA46-5D13F8FDB3A9"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IPart
     {
         [PreserveSig] int GetName(out nint name);
@@ -518,7 +518,7 @@ public sealed partial class WindowsRazerSimpleServiceAudio : IRazerSimpleService
         [PreserveSig] int EnumPartsIncoming(out nint parts);
         [PreserveSig] int EnumPartsOutgoing(out nint parts);
         [PreserveSig] int GetTopologyObject(out nint topology);
-        [PreserveSig] int Activate(ref Guid iid, uint context, nint parameters,
+        [PreserveSig] int Activate(uint context, ref Guid iid,
             [MarshalAs(UnmanagedType.IUnknown)] out object value);
         [PreserveSig] int RegisterControlChangeCallback(ref Guid iid, nint notify);
         [PreserveSig] int UnregisterControlChangeCallback(nint notify);

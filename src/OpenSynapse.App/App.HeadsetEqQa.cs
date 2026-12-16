@@ -1,4 +1,5 @@
 #if DEBUG
+using System.Reflection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -31,6 +32,7 @@ public partial class App
             ((ushort)0x0555, "BlackShark V2 Pro 2023", RazerHeadsetAudioTransport.Mxic64, (byte)250),
             ((ushort)0x05B6, "Kraken Kitty V3", RazerHeadsetAudioTransport.ValkyrieT3Feature64, (byte)31),
             ((ushort)0x0574, "Barracuda X Chroma", RazerHeadsetAudioTransport.Billie64, (byte)0),
+            ((ushort)0x053E, "Audio Mixer", RazerHeadsetAudioTransport.Mixer053E, (byte)0),
         })
         {
             var button = new Button { Content = label, Style = (Style)Resources["SecondaryButtonStyle"] };
@@ -41,7 +43,7 @@ public partial class App
                 {
                     var profile = ProfileDocument.CreateDefault();
                     var vm = new RazerHeadsetAudioViewModel(new RazerHeadsetAudioConnection(
-                        "qa-no-hardware", productId, label, 64, HasControlInterface: false, Transport: transport),
+                        "qa-no-hardware", productId, label, 64, HasControlInterface: productId == 0x053E, Transport: transport),
                         lighting: productId == 0x0574 ? new RazerHidKrakenViewModel(
                             new RazerHidSpecialLightingService((_, _, _) =>
                                 throw new InvalidOperationException("Lighting preview must not write hardware.")),
@@ -59,6 +61,25 @@ public partial class App
                         null, null, null, null, null, null, null, []));
                     if (productId == 0x0555) await vm.CheckOnboardEqQaAsync();
                     panel.DataContext = vm;
+                    panel.UpdateLayout();
+                    var mixerCard = (Border)panel.FindName("MixerControlsCard");
+                    var mixerControls = (StackPanel)panel.FindName("MixerControlsContent");
+                    if (vm.Mixer053E is { } mixer)
+                    {
+                        if (mixerCard.Visibility != Visibility.Visible || mixerControls.Visibility != Visibility.Collapsed)
+                            throw new InvalidOperationException("Unread mixer controls must stay hidden.");
+                        typeof(RazerMixer053EViewModel).GetMethod("ApplyState", BindingFlags.Instance | BindingFlags.NonPublic)!
+                            .Invoke(mixer, [new RazerMixer053EState(true, new Version(1, 2), "QA", 1, 50,
+                                new(false, false, false, false, false, false, false, false, false, 10, 20, 30, 40), [])]);
+                        panel.UpdateLayout();
+                        if (mixerControls.Visibility != Visibility.Visible || mixerControls.DataContext != mixer)
+                            throw new InvalidOperationException("Ready mixer controls must be visible and bound to the mixer.");
+                        mixerCard.StartBringIntoView();
+                        status.Text = "PASS Mixer controls hidden before readback / visible after readback";
+                        return;
+                    }
+                    if (mixerCard.Visibility != Visibility.Collapsed || mixerCard.DataContext != vm)
+                        throw new InvalidOperationException("Mixer-only controls appeared on a headset.");
                     var combo = ((StackPanel)panel.FindName("EqPresetGroup")).Children.OfType<ComboBox>().Single();
                     AutomationProperties.SetAutomationId(combo, "QaEqPresets");
                     panel.UpdateLayout();
