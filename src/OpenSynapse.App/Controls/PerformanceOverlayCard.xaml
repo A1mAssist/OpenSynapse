@@ -14,9 +14,9 @@
           <FontIcon x:Name="ModeIcon" Glyph="&#xE945;" FontFamily="{StaticResource IconFontFamily}"
                     FontSize="13" Foreground="{StaticResource AccentBrush}" />
         </Border>
-        <TextBlock Grid.Column="1" Text="{Binding Blade.PerformanceModeText}"
+        <TextBlock x:Name="ModeText" Grid.Column="1" Text="{Binding Blade.PerformanceModeText}"
                    FontFamily="{StaticResource AppFontSemiBoldFamily}" FontSize="14"
-                   Foreground="{StaticResource DataBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                   Foreground="#FFFFFFFF" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
       </Grid>
       <Grid x:Name="MetricsGrid" ColumnDefinitions="*,*" ColumnSpacing="12" RowSpacing="6" />
       <ScrollViewer x:Name="HorizontalMetricsScroll" HorizontalScrollMode="Auto"
@@ -27,7 +27,7 @@
       <Border x:Name="GraphPanel" Padding="8" Background="#14FFFFFF" CornerRadius="6">
         <StackPanel Spacing="6">
           <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
-            <TextBlock x:Name="GraphLabel" FontSize="11" Foreground="#A8FFFFFF" />
+            <TextBlock x:Name="GraphLabel" FontSize="11" Foreground="#FFFFFFFF" />
             <TextBlock Grid.Column="1" Text="CPU" FontSize="11" Foreground="{StaticResource AccentBrush}" />
             <TextBlock Grid.Column="2" Text="GPU" FontSize="11" Foreground="{StaticResource GpuBrush}" />
           </Grid>
@@ -41,7 +41,7 @@
         </StackPanel>
       </Border>
       <StackPanel x:Name="BatteryPanel" Spacing="6" />
-      <TextBlock x:Name="EmptyHint" FontSize="12" Foreground="#A8FFFFFF" TextWrapping="Wrap" />
+    <TextBlock x:Name="EmptyHint" FontSize="12" Foreground="#FFFFFFFF" TextWrapping="Wrap" />
     </StackPanel>
   </Border>
 </UserControl>

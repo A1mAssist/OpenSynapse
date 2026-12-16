@@ -5450,6 +5450,7 @@
   <data name="BladeColorCurrent" xml:space="preserve"><value>現在：{0}</value></data>
   <data name="PerformanceOverlayBackgroundTransparency" xml:space="preserve"><value>背景の透明度</value></data>
   <data name="PerformanceOverlayBackgroundTransparencyPercent" xml:space="preserve"><value>背景の透明度：{0}%</value></data>
+  <data name="PerformanceOverlayCustomTextColor" xml:space="preserve"><value>テキストの色をカスタマイズ</value></data>
   <data name="PerformanceOverlayResize" xml:space="preserve"><value>右下の隅をドラッグしてサイズ変更。矢印キーで微調整</value></data>
   <data name="RazerHidDpiStageAdd.Content" xml:space="preserve"><value>ステージを追加</value></data>
   <data name="RazerHidDpiStageRemoveLabel" xml:space="preserve"><value>ステージ {0} を削除</value></data>

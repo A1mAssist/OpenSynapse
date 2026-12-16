@@ -19,6 +19,8 @@ public sealed partial class PerformanceOverlayCard : UserControl
     private readonly Queue<double> _gpuHistory = new();
     private readonly Dictionary<string, TextBlock> _batteryValues = new(StringComparer.OrdinalIgnoreCase);
     private readonly DispatcherQueueTimer _batteryTimer;
+    private readonly Brush _batteryOfflineBrush = new SolidColorBrush(global::Windows.UI.Color.FromArgb(0xA8, 0xFF, 0xFF, 0xFF));
+    private Brush _textBrush = new SolidColorBrush(global::Windows.UI.Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF));
     private MainViewModel? _model;
     private PerformanceOverlaySettings _options = new();
     private bool _observing;
@@ -67,6 +69,10 @@ public sealed partial class PerformanceOverlayCard : UserControl
         _options = options;
         CardBorder.Width = CardWidthFor(options);
         CardBackground.Opacity = 1 - options.BackgroundTransparencyPercent / 100d;
+        _textBrush = TextBrush;
+        ModeText.Foreground = _textBrush;
+        GraphLabel.Foreground = _textBrush;
+        EmptyHint.Foreground = _textBrush;
         ModeHeader.Visibility = options.Shows(PerformanceOverlayMetric.PerformanceMode) ? Visibility.Visible : Visibility.Collapsed;
         GraphPanel.Visibility = options.ShowGraph ? Visibility.Visible : Visibility.Collapsed;
         GraphLabel.Text = AppStrings.Text("PerformanceOverlayGraphLabel");
@@ -148,6 +154,9 @@ public sealed partial class PerformanceOverlayCard : UserControl
         RefreshBatteries();
     }
 
+    /// <summary>The card background stays dark regardless of the app theme; default to white text unless customized.</summary>
+    internal Brush TextBrush => TryGetTextColorBrush(_options.TextColor);
+
     private static Grid Row()
     {
         var row = new Grid { ColumnSpacing = 6 };
@@ -162,11 +171,17 @@ public sealed partial class PerformanceOverlayCard : UserControl
         return cell;
     }
 
-    private static TextBlock Label(string text, double size)
+    internal static Brush TryGetTextColorBrush(string? value) => PerformanceOverlaySettings.TryGetTextColor(value, out var red, out var green, out var blue)
+        ? new SolidColorBrush(global::Windows.UI.Color.FromArgb(0xFF, red, green, blue))
+        : WhiteTextBrush;
+
+    private static readonly Brush WhiteTextBrush = new SolidColorBrush(global::Windows.UI.Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF));
+
+    private TextBlock Label(string text, double size)
     {
         var label = new TextBlock
         {
-            Text = text, FontSize = size, Foreground = (Brush)Application.Current.Resources["DataBrush"],
+            Text = text, FontSize = size, Foreground = _textBrush,
             TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center,
         };
         if (text.Length > 0) ToolTipService.SetToolTip(label, text);
@@ -221,7 +236,9 @@ public sealed partial class PerformanceOverlayCard : UserControl
             value.Text = !connected.TryGetValue(key, out var battery)
                 ? AppStrings.Text("PerformanceOverlayBatteryOffline")
                 : battery.Percent is { } percent ? $"{percent}%" : "--";
-            value.Foreground = (Brush)Application.Current.Resources[battery?.Percent is not null ? "AccentBrush" : "MutedBrush"];
+            value.Foreground = battery?.Percent is not null
+                ? (Brush)Application.Current.Resources["AccentBrush"]
+                : _batteryOfflineBrush;
             if (battery?.IsCharging == true) value.Text += " ⚡";
         }
     }

@@ -43,6 +43,8 @@ public sealed record PerformanceOverlaySettings
     public bool ShowGraph { get; init; }
     public int ScalePercent { get; init; } = 100;
     public int BackgroundTransparencyPercent { get; init; } = 10;
+    /// <summary>Custom card text color as <c>#RRGGBB</c>; null keeps the default white text.</summary>
+    public string? TextColor { get; init; }
     public List<PerformanceOverlayBatteryPreference> Batteries { get; init; } = [];
 
     private const PerformanceOverlayMetric CompactMetrics = BladeMetrics |
@@ -68,6 +70,7 @@ public sealed record PerformanceOverlaySettings
         Layout = Enum.IsDefined(Layout) ? Layout : PerformanceOverlayLayout.CompactGrid,
         ScalePercent = Math.Clamp(ScalePercent, MinimumScale, MaximumScale),
         BackgroundTransparencyPercent = Math.Clamp(BackgroundTransparencyPercent, 0, 100),
+        TextColor = NormalizeTextColor(TextColor),
         Batteries = (Batteries ?? []).OfType<PerformanceOverlayBatteryPreference>()
             .Where(item => !string.IsNullOrWhiteSpace(item.Key))
             .Select(item => new PerformanceOverlayBatteryPreference(
@@ -75,4 +78,19 @@ public sealed record PerformanceOverlaySettings
             .GroupBy(item => item.Key, StringComparer.OrdinalIgnoreCase)
             .Select(group => group.First()).ToList(),
     };
+
+    /// <summary>Validates the saved color so an unparsable legacy value falls back to the default white text.</summary>
+    public static bool TryGetTextColor(string? value, out byte red, out byte green, out byte blue)
+    {
+        red = green = blue = 0;
+        var hex = value?.Trim().TrimStart('#');
+        if (hex is null || hex.Length != 6 ||
+            !byte.TryParse(hex[..2], System.Globalization.NumberStyles.HexNumber, null, out red) ||
+            !byte.TryParse(hex[2..4], System.Globalization.NumberStyles.HexNumber, null, out green) ||
+            !byte.TryParse(hex[4..], System.Globalization.NumberStyles.HexNumber, null, out blue)) return false;
+        return true;
+    }
+
+    private static string? NormalizeTextColor(string? value) => TryGetTextColor(value, out var red, out var green, out var blue)
+        ? $"#{red:X2}{green:X2}{blue:X2}" : null;
 }

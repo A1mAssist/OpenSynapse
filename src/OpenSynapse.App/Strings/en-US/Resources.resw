@@ -6403,6 +6403,7 @@
   <data name="BladeColorCurrent" xml:space="preserve"><value>Current: {0}</value></data>
   <data name="PerformanceOverlayBackgroundTransparency" xml:space="preserve"><value>Background transparency</value></data>
   <data name="PerformanceOverlayBackgroundTransparencyPercent" xml:space="preserve"><value>Background transparency: {0}%</value></data>
+  <data name="PerformanceOverlayCustomTextColor" xml:space="preserve"><value>Custom text color</value></data>
   <data name="PerformanceOverlayResize" xml:space="preserve"><value>Drag the bottom-right corner to resize; use arrow keys to adjust</value></data>
   <data name="RazerHidDpiStageAdd.Content" xml:space="preserve"><value>Add stage</value></data>
   <data name="RazerHidDpiStageRemoveLabel" xml:space="preserve"><value>Remove stage {0}</value></data>

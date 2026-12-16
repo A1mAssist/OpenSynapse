@@ -45,9 +45,11 @@ public partial class App
             var loaded = AppBehaviorSettings.Load().GetPerformanceOverlay();
             if (loaded.Layout != editor.Options.Layout ||
                 loaded.ScalePercent != editor.Options.ScalePercent ||
-                loaded.BackgroundTransparencyPercent != editor.Options.BackgroundTransparencyPercent)
+                loaded.BackgroundTransparencyPercent != editor.Options.BackgroundTransparencyPercent ||
+                loaded.TextColor != editor.Options.TextColor)
                 throw new InvalidOperationException("Appearance did not survive reload.");
             overlay.VerifyBackgroundTransparency(loaded.BackgroundTransparencyPercent);
+            overlay.VerifyTextColor(loaded.TextColor);
             status.Text = $"SAVED {loaded.ScalePercent}% / {loaded.BackgroundTransparencyPercent}%";
         });
         Add("OverlayQaCancel", "Cancel preview", () =>
@@ -102,6 +104,14 @@ public sealed partial class PerformanceOverlayWindow
         if (Math.Abs(((Brush)OverlayCard.FindName("CardBackground")).Opacity - (1 - transparency / 100d)) > .001 ||
             OverlayCard.Opacity != 1)
             throw new InvalidOperationException("Background transparency faded the readings or did not apply.");
+    }
+
+    internal void VerifyTextColor(string? color)
+    {
+        var expected = PerformanceOverlayCard.TryGetTextColorBrush(color) is SolidColorBrush expectedBrush
+            ? expectedBrush.Color : global::Windows.UI.Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF);
+        if (OverlayCard.TextBrush is not SolidColorBrush brush || brush.Color != expected)
+            throw new InvalidOperationException("Overlay text color did not apply.");
     }
 
     internal void VerifyOverlayResize()

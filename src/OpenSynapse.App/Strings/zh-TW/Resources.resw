@@ -5880,6 +5880,7 @@
   <data name="BladeColorCurrent" xml:space="preserve"><value>目前：{0}</value></data>
   <data name="PerformanceOverlayBackgroundTransparency" xml:space="preserve"><value>背景透明度</value></data>
   <data name="PerformanceOverlayBackgroundTransparencyPercent" xml:space="preserve"><value>背景透明度：{0}%</value></data>
+  <data name="PerformanceOverlayCustomTextColor" xml:space="preserve"><value>自訂文字顏色</value></data>
   <data name="PerformanceOverlayResize" xml:space="preserve"><value>拖動右下角調整大小；方向鍵微調</value></data>
   <data name="RazerHidDpiStageAdd.Content" xml:space="preserve"><value>新增檔位</value></data>
   <data name="RazerHidDpiStageRemoveLabel" xml:space="preserve"><value>刪除檔位 {0}</value></data>

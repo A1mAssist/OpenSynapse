@@ -5429,6 +5429,7 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="BladeColorCurrent" xml:space="preserve"><value>Actuel : {0}</value></data>
   <data name="PerformanceOverlayBackgroundTransparency" xml:space="preserve"><value>Transparence de l’arrière-plan</value></data>
   <data name="PerformanceOverlayBackgroundTransparencyPercent" xml:space="preserve"><value>Transparence de l’arrière-plan : {0} %</value></data>
+  <data name="PerformanceOverlayCustomTextColor" xml:space="preserve"><value>Couleur du texte personnalisée</value></data>
   <data name="PerformanceOverlayResize" xml:space="preserve"><value>Faites glisser le coin inférieur droit pour redimensionner ; utilisez les flèches pour ajuster</value></data>
   <data name="RazerHidDpiStageAdd.Content" xml:space="preserve"><value>Ajouter un palier</value></data>
   <data name="RazerHidDpiStageRemoveLabel" xml:space="preserve"><value>Supprimer le palier {0}</value></data>

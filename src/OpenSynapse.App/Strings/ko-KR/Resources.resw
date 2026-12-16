@@ -5429,6 +5429,7 @@
   <data name="BladeColorCurrent" xml:space="preserve"><value>현재: {0}</value></data>
   <data name="PerformanceOverlayBackgroundTransparency" xml:space="preserve"><value>배경 투명도</value></data>
   <data name="PerformanceOverlayBackgroundTransparencyPercent" xml:space="preserve"><value>배경 투명도: {0}%</value></data>
+  <data name="PerformanceOverlayCustomTextColor" xml:space="preserve"><value>텍스트 색 사용자 지정</value></data>
   <data name="PerformanceOverlayResize" xml:space="preserve"><value>오른쪽 아래 모서리를 드래그하여 크기 변경; 방향키로 미세 조정</value></data>
   <data name="RazerHidDpiStageAdd.Content" xml:space="preserve"><value>단계 추가</value></data>
   <data name="RazerHidDpiStageRemoveLabel" xml:space="preserve"><value>단계 {0} 삭제</value></data>

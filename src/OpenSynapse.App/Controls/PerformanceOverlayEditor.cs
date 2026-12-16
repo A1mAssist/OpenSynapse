@@ -27,6 +27,13 @@ internal sealed class PerformanceOverlayEditor : UserControl
         Minimum = 0, Maximum = 100, StepFrequency = 1, TickFrequency = 10, IsThumbToolTipEnabled = true,
     };
     private readonly TextBlock _transparencyLabel = new();
+    private readonly CheckBox _textColorChoice = new();
+    private readonly ColorPicker _textColorPicker = new()
+    {
+        Width = 280, HorizontalAlignment = HorizontalAlignment.Left,
+        IsAlphaEnabled = false, IsColorChannelTextInputVisible = false,
+        IsHexInputVisible = true, IsMoreButtonVisible = false,
+    };
     private readonly TextBlock _error = new() { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
     private readonly PerformanceOverlayCard _preview = new();
     private readonly Viewbox _previewScale = new() { Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left };
@@ -120,6 +127,13 @@ internal sealed class PerformanceOverlayEditor : UserControl
         AutomationProperties.SetName(_transparency, AppStrings.Text("PerformanceOverlayBackgroundTransparency"));
         _transparency.ValueChanged += ScaleChanged;
         content.Children.Add(_transparency);
+        _textColorChoice.Content = Text("PerformanceOverlayCustomTextColor");
+        AutomationProperties.SetAutomationId(_textColorChoice, "OverlayCustomTextColor");
+        _textColorChoice.Checked += ChoiceChanged;
+        _textColorChoice.Unchecked += ChoiceChanged;
+        content.Children.Add(_textColorChoice);
+        _textColorPicker.ColorChanged += TextColorChanged;
+        content.Children.Add(_textColorPicker);
         content.Children.Add(Text("PerformanceOverlayPreview", 16));
         content.Children.Add(new ScrollViewer
         {
@@ -153,6 +167,11 @@ internal sealed class PerformanceOverlayEditor : UserControl
         _layout.SelectedIndex = (int)options.Layout;
         _scale.Value = options.ScalePercent;
         _transparency.Value = options.BackgroundTransparencyPercent;
+        var hasTextColor = PerformanceOverlaySettings.TryGetTextColor(options.TextColor, out var red, out var green, out var blue);
+        var textColor = global::Windows.UI.Color.FromArgb(0xFF, red, green, blue);
+        _textColorChoice.IsChecked = hasTextColor;
+        _textColorPicker.Color = hasTextColor ? textColor : Microsoft.UI.Colors.White;
+        _textColorPicker.IsEnabled = hasTextColor;
         UpdatePreset();
         _updating = false;
         UpdatePreview();
@@ -160,6 +179,7 @@ internal sealed class PerformanceOverlayEditor : UserControl
 
     private void ChoiceChanged(object sender, RoutedEventArgs args) => Changed();
     private void ScaleChanged(object sender, RangeBaseValueChangedEventArgs args) => Changed();
+    private void TextColorChanged(ColorPicker sender, ColorChangedEventArgs args) => Changed();
 
     private void Changed()
     {
@@ -171,6 +191,7 @@ internal sealed class PerformanceOverlayEditor : UserControl
             Metrics = metrics, Layout = (PerformanceOverlayLayout)Math.Max(0, _layout.SelectedIndex),
             ShowGraph = _graph.IsChecked == true, ScalePercent = (int)Math.Round(_scale.Value),
             BackgroundTransparencyPercent = (int)Math.Round(_transparency.Value),
+            TextColor = _textColorChoice.IsChecked == true ? ToHex(_textColorPicker.Color) : null,
             Batteries = _batteries.Where(item => item.Value.Choice.IsChecked == true)
                 .Select(item => new PerformanceOverlayBatteryPreference(item.Key, item.Value.Name)).ToList(),
         };
@@ -186,6 +207,8 @@ internal sealed class PerformanceOverlayEditor : UserControl
     {
         _scaleLabel.Text = AppStrings.FormatText("PerformanceOverlayScalePercent", Options.ScalePercent);
         _transparencyLabel.Text = AppStrings.FormatText("PerformanceOverlayBackgroundTransparencyPercent", Options.BackgroundTransparencyPercent);
+        _textColorChoice.IsEnabled = true;
+        _textColorPicker.IsEnabled = _textColorChoice.IsChecked == true;
         _preview.UpdateOptions(Options);
         var width = PerformanceOverlayCard.CardWidthFor(Options);
         _preview.Measure(new global::Windows.Foundation.Size(width, double.PositiveInfinity));
@@ -196,6 +219,8 @@ internal sealed class PerformanceOverlayEditor : UserControl
     private void UpdatePreset() => _preset.SelectedIndex =
         Options.Metrics == PerformanceOverlayMetric.All && Options.ShowGraph ? 2 :
         Options.Metrics == PerformanceOverlaySettings.Preset(false).Metrics && !Options.ShowGraph ? 1 : 0;
+
+    private static string ToHex(global::Windows.UI.Color color) => $"#{color.R:X2}{color.G:X2}{color.B:X2}";
 
     internal void ShowError(string text)
     {
