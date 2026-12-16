@@ -1,5 +1,28 @@
 namespace OpenSynapse.Core.Profiles;
 
+public sealed class MouseLightingPowerProfile
+{
+    public bool OffWhenDisplayOff { get; set; } = true;
+    public bool IdleEnabled { get; set; }
+    public int IdleMinutes { get; set; } = 3;
+
+    public MouseLightingPowerProfile Clone() => new()
+    {
+        OffWhenDisplayOff = OffWhenDisplayOff,
+        IdleEnabled = IdleEnabled,
+        IdleMinutes = IdleMinutes,
+    };
+
+    public void Validate()
+    {
+        if (IdleMinutes is < 1 or > 15)
+            throw new InvalidDataException("Lighting idle time must be between 1 and 15 minutes.");
+    }
+
+    public bool ShouldTurnOff(bool displayAvailable, TimeSpan idle) =>
+        OffWhenDisplayOff && !displayAvailable || IdleEnabled && idle >= TimeSpan.FromMinutes(IdleMinutes);
+}
+
 public enum MouseSmartDimmingMode
 {
     Off,

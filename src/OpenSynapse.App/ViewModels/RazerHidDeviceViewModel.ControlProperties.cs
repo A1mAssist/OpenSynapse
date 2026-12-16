@@ -27,7 +27,23 @@ public sealed partial class RazerHidDeviceViewModel
     public Visibility ScrollAccelerationVisibility => VisibleWhen(HasAny(
         RazerHidBackendCapability.ScrollAccelerationRead, RazerHidBackendCapability.ScrollAccelerationWrite));
     public Visibility ScrollAccelerationWriteVisibility => VisibleWhen(Has(RazerHidBackendCapability.ScrollAccelerationWrite));
-    public Visibility SmartReelVisibility => Visibility.Collapsed;
+    public Visibility SmartReelVisibility => VisibleWhen(UsesIndependentSmartReel && HasSmartReel);
+    public int ScrollLevelMinimum => RazerMouseFeatureCatalog.SupportsScrollLevels(Connection.Definition.ProductId) ? 1 : 0;
+    public int ScrollLevelMaximum => RazerMouseFeatureCatalog.SupportsScrollLevels(Connection.Definition.ProductId) ? 3 : 255;
+    public Visibility ScrollLevelPresetVisibility => VisibleWhen(ScrollLevelMaximum == 3);
+    public Visibility ScrollRawLevelVisibility => VisibleWhen(ScrollLevelMaximum != 3);
+    public IReadOnlyList<string> ScrollLevelOptions =>
+        [AppStrings.Text("RazerHidSmartTrackingLow"), AppStrings.Text("RazerHidSmartTrackingMedium"), AppStrings.Text("RazerHidSmartTrackingHigh")];
+    public int ScrollAccelerationLevelIndex
+    {
+        get => ScrollAccelerationLevel - 1;
+        set { if (value is >= 0 and <= 2) ScrollAccelerationLevel = (byte)(value + 1); }
+    }
+    public int SmartReelLevelIndex
+    {
+        get => SmartReelThreshold - 1;
+        set { if (value is >= 0 and <= 2) SmartReelThreshold = (byte)(value + 1); }
+    }
     public Visibility SmartReelWriteVisibility => VisibleWhen(Has(RazerHidBackendCapability.SmartReelWrite));
     public Visibility SmartReelThresholdVisibility => VisibleWhen(HasAny(
         RazerHidBackendCapability.SmartReelThresholdRead, RazerHidBackendCapability.SmartReelThresholdWrite));
@@ -45,7 +61,11 @@ public sealed partial class RazerHidDeviceViewModel
     public byte ScrollMode { get => _scrollMode; set => SetField(ref _scrollMode, value); }
     public bool ScrollAccelerationEnabled { get => _scrollAccelerationEnabled; set => SetField(ref _scrollAccelerationEnabled, value); }
     public bool SmartReelEnabled { get => _smartReelEnabled; set => SetField(ref _smartReelEnabled, value); }
-    public byte SmartReelThreshold { get => _smartReelThreshold; set => SetField(ref _smartReelThreshold, value); }
+    public byte SmartReelThreshold
+    {
+        get => _smartReelThreshold;
+        set { if (SetField(ref _smartReelThreshold, value)) OnPropertyChanged(nameof(SmartReelLevelIndex)); }
+    }
     public int ScrollFreeNotchedModeIndex
     {
         get => _scrollFreeNotchedModeIndex;
@@ -54,7 +74,7 @@ public sealed partial class RazerHidDeviceViewModel
     public byte ScrollAccelerationLevel
     {
         get => _scrollAccelerationLevel;
-        set => SetField(ref _scrollAccelerationLevel, value);
+        set { if (SetField(ref _scrollAccelerationLevel, value)) OnPropertyChanged(nameof(ScrollAccelerationLevelIndex)); }
     }
     public bool IsScrollFreeNotchedBusy { get => _isScrollFreeNotchedBusy; private set => SetBusy(ref _isScrollFreeNotchedBusy, value, nameof(CanEditScrollFreeNotched), nameof(CanWriteScrollFreeNotched)); }
     public bool IsScrollAccelerationLevelBusy { get => _isScrollAccelerationLevelBusy; private set => SetBusy(ref _isScrollAccelerationLevelBusy, value, nameof(CanEditScrollAccelerationLevel), nameof(CanWriteScrollAccelerationLevel)); }

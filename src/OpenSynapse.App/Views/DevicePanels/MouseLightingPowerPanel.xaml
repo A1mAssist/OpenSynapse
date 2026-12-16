@@ -1,0 +1,24 @@
+<UserControl x:Class="OpenSynapse.App.Views.DevicePanels.MouseLightingPowerPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:OpenSynapse.App">
+  <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding LightingPowerVisibility}">
+    <StackPanel Spacing="12">
+      <TextBlock local:Localized.Uid="MouseLightingPowerTitle" FontSize="18"
+                 FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
+      <TextBlock local:Localized.Uid="MouseLightingPowerDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+      <ToggleSwitch local:Localized.Uid="MouseLightingDisplayOff"
+                    IsOn="{Binding LightingOffWhenDisplayOff, Mode=TwoWay}"
+                    IsEnabled="{Binding CanEditLightingPower}" OnContent="" OffContent="" />
+      <ToggleSwitch local:Localized.Uid="MouseLightingIdleOff"
+                    IsOn="{Binding LightingIdleEnabled, Mode=TwoWay}"
+                    IsEnabled="{Binding CanEditLightingPower}" OnContent="" OffContent="" />
+      <NumberBox local:Localized.Uid="MouseLightingIdleMinutes" Value="{Binding LightingIdleMinutes, Mode=TwoWay}"
+                 Minimum="1" Maximum="15" SmallChange="1" SpinButtonPlacementMode="Inline"
+                 IsEnabled="{Binding CanEditLightingPower}" HorizontalAlignment="Stretch" />
+      <Button local:Localized.Uid="RazerHidSaveButton" Click="ApplyClick"
+              IsEnabled="{Binding CanEditLightingPower}" Style="{StaticResource SecondaryButtonStyle}" />
+      <TextBlock Text="{Binding LightingPowerStatusText}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+    </StackPanel>
+  </Border>
+</UserControl>

@@ -19,6 +19,7 @@ public sealed partial class UsbAccessoriesWorkspace
         new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim _displayLightingGate = new(1, 1);
     private bool _displayLightingAvailable = true;
+    internal Func<RazerChromaDeviceConnection, bool>? MouseLightingPowerManaged { get; set; }
     private readonly HashSet<string> _headsetDisplayLightingOff = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _headsetSoftwareEffectsPaused = new(StringComparer.OrdinalIgnoreCase);
 
@@ -47,7 +48,8 @@ public sealed partial class UsbAccessoriesWorkspace
     private async Task TurnOffDisplayLightingAsync()
     {
         _chromaDisplaySnapshots.Clear();
-        var connections = ChromaDevices.Select(row => row.Connection).ToArray();
+        var connections = ChromaDevices.Select(row => row.Connection)
+            .Where(connection => MouseLightingPowerManaged?.Invoke(connection) != true).ToArray();
         var turnedOff = 0;
         var failed = 0;
         await Task.WhenAll(connections.Select(async connection =>

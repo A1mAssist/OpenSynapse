@@ -584,6 +584,9 @@ public sealed partial class DevicesPage : UserControl
     private async void RazerHidApplySmartReelThresholdClick(object sender, RoutedEventArgs e) =>
         await (SelectedRazerHidDevice?.ApplySmartReelThresholdAsync(Lifetime) ?? Task.CompletedTask);
 
+    private async void RazerHidApplySmartReelClick(object sender, RoutedEventArgs e) =>
+        await (SelectedRazerHidDevice?.ApplySmartReelAsync(Lifetime) ?? Task.CompletedTask);
+
     private async void RazerHidKeyswitchExpanding(Expander sender, ExpanderExpandingEventArgs args) =>
         await (SelectedRazerHidDevice?.LoadKeyswitchAsync(Lifetime) ?? Task.CompletedTask);
 

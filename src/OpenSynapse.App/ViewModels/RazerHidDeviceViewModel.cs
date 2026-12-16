@@ -195,6 +195,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         RefreshPollingOptions();
         InitializeMatrixEditor();
         RebuildScrollWheelModeChoices();
+        LoadLightingPower();
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

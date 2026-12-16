@@ -115,7 +115,9 @@ public sealed partial class RazerHidDeviceService
             return result.ToFrozenSet();
         }
 
-        if (definition.Category == DeviceCategory.Mouse)
+        if (definition.Category == DeviceCategory.Mouse &&
+            !RazerMouseFeatureCatalog.UsesProfiledScroll(definition.ProductId) &&
+            !RazerMouseFeatureCatalog.DeclaresNoScrollControls(definition.ProductId))
         {
             var freeNotched = RazerScrollWheelProtocol.CreateGetScrollFreeNotchedModeRequest(MiddlewareTransactionId);
             if (await ProbeMiddlewareAsync(definition.ProductId, devicePath, definition.DeviceWait,
@@ -161,6 +163,10 @@ public sealed partial class RazerHidDeviceService
             }
 
         }
+
+        if (definition.Category == DeviceCategory.Mouse &&
+            RazerMouseFeatureCatalog.UsesProfiledScroll(definition.ProductId))
+            await ProbeProfiledScrollAsync(definition, devicePath, result, cancellationToken).ConfigureAwait(false);
 
         await ProbeWirelessPairingAsync(definition, devicePath, result, cancellationToken).ConfigureAwait(false);
         await ProbeKnobAsync(definition, devicePath, result, cancellationToken).ConfigureAwait(false);
@@ -324,6 +330,8 @@ public sealed partial class RazerHidDeviceService
         CancellationToken cancellationToken)
     {
         if (definition.Category != DeviceCategory.Mouse ||
+            RazerMouseFeatureCatalog.UsesProfiledScroll(definition.ProductId) ||
+            RazerMouseFeatureCatalog.DeclaresNoScrollControls(definition.ProductId) ||
             !definition.Transactions.ContainsKey("razer_chroma_misc_get_scroll_smart_reel"))
         {
             return;

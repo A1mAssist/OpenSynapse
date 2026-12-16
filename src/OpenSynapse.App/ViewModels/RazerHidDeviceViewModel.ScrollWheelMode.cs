@@ -45,10 +45,14 @@ public sealed partial class RazerHidDeviceViewModel
     public bool IsScrollWheelModeBusy
     {
         get => _isScrollWheelModeBusy;
-        private set => SetBusy(
-            ref _isScrollWheelModeBusy, value,
-            nameof(CanApplyScrollWheelMode),
-            nameof(CanEditScrollWheelMode));
+        private set
+        {
+            if (!SetField(ref _isScrollWheelModeBusy, value)) return;
+            OnPropertyChanged(nameof(CanApplyScrollWheelMode));
+            OnPropertyChanged(nameof(CanEditScrollWheelMode));
+            OnPropertyChanged(nameof(CanWriteLkScroll));
+            OnPropertyChanged(nameof(CanEditLkScroll));
+        }
     }
 
     public bool CanApplyScrollWheelMode =>
@@ -122,6 +126,9 @@ public sealed partial class RazerHidDeviceViewModel
         RazerHidBackendCapability.SmartReelRead,
         RazerHidBackendCapability.SmartReelWrite);
 
+    private bool UsesThreeWayScroll => RazerMouseFeatureCatalog.SupportsThreeWayScroll(Connection.Definition.ProductId);
+    private bool UsesIndependentSmartReel => RazerMouseFeatureCatalog.UsesProfiledScroll(Connection.Definition.ProductId);
+
     private void RebuildScrollWheelModeChoices()
     {
         var choices = new List<RazerHidScrollWheelModeChoice>();
@@ -146,7 +153,7 @@ public sealed partial class RazerHidDeviceViewModel
             AddMode(choices, RazerHidScrollWheelModeKind.FreeSpin, "BleScrollFreeSpin");
         }
 
-        if (HasSmartReel)
+        if (HasSmartReel && !UsesIndependentSmartReel)
         {
             AddMode(choices, RazerHidScrollWheelModeKind.SmartReel, "RazerHidScrollModeSmartReel");
         }
@@ -181,7 +188,16 @@ public sealed partial class RazerHidDeviceViewModel
         }
 
         RazerHidScrollWheelModeKind kind;
-        if (HasSmartReel && SmartReelEnabled)
+        if (UsesThreeWayScroll)
+        {
+            kind = ScrollMode switch
+            {
+                2 => RazerHidScrollWheelModeKind.MicroTactile,
+                1 => RazerHidScrollWheelModeKind.FreeSpin,
+                _ => RazerHidScrollWheelModeKind.Tactile,
+            };
+        }
+        else if (!UsesIndependentSmartReel && HasSmartReel && SmartReelEnabled)
         {
             kind = RazerHidScrollWheelModeKind.SmartReel;
         }
@@ -229,6 +245,13 @@ public sealed partial class RazerHidDeviceViewModel
         if (!CanEditScrollWheelMode || SelectedScrollWheelMode is not { } choice)
         {
             return Task.CompletedTask;
+        }
+        if (UsesThreeWayScroll)
+            return ApplyThreeWayScrollSelectionAsync((RazerScrollTactileMode)ScrollModeForPreset(choice.Kind), null, cancellationToken);
+        if (UsesIndependentSmartReel && HasFreeNotchedScrollMode)
+        {
+            ScrollFreeNotchedModeIndex = (int)FreeNotchedModeForPreset(choice.Kind);
+            return ApplyScrollFreeNotchedModeAsync(cancellationToken);
         }
 
         var capability = Has(RazerHidBackendCapability.LkScrollWheelModeWrite)
@@ -305,7 +328,7 @@ public sealed partial class RazerHidDeviceViewModel
                         await _service.SetScrollFreeNotchedModeAsync(
                             Connection, FreeNotchedModeForPreset(choice.Kind), cancellationToken);
                     }
-                    if (Has(RazerHidBackendCapability.SmartReelWrite))
+                    if (!UsesIndependentSmartReel && Has(RazerHidBackendCapability.SmartReelWrite))
                     {
                         await _service.SetSmartReelAsync(Connection, false, cancellationToken);
                     }
@@ -384,7 +407,7 @@ public sealed partial class RazerHidDeviceViewModel
                             settings.Viper.ScrollFreeNotched =
                                 choice.Kind == RazerHidScrollWheelModeKind.FreeSpin;
                         }
-                        if (Has(RazerHidBackendCapability.SmartReelWrite))
+                        if (!UsesIndependentSmartReel && Has(RazerHidBackendCapability.SmartReelWrite))
                         {
                             settings.Viper.SmartReelEnabled = isSmartReel;
                         }
@@ -401,6 +424,43 @@ public sealed partial class RazerHidDeviceViewModel
                 ScrollWheelModeStatusText = AppStrings.Text("RazerHidScrollModeApplied");
             }, cancellationToken),
             cancellationToken);
+    }
+
+    private Task ApplyThreeWayScrollSelectionAsync(RazerScrollTactileMode? mode, byte? mask, CancellationToken cancellationToken) =>
+        RunWriteAsync(RazerHidBackendCapability.LkScrollWheelModeWrite,
+            () => IsScrollWheelModeBusy || IsLkScrollBusy, value => IsScrollWheelModeBusy = value,
+            () => _service.RunExclusiveAsync(Connection, async _ =>
+            {
+                // The user may select another software profile while HID I/O is
+                // in flight. Save and roll back the profile this edit started on.
+                var profile = _getActiveProfile?.Invoke();
+                var previous = ReadProfile(settings => (settings.Viper.ScrollMode, settings.Viper.ScrollModeMask, settings.Viper.ScrollFreeNotched), profile);
+                var update = await _service.ApplyThreeWayScrollAsync(Connection, mode, mask, cancellationToken);
+                ApplyThreeWayScrollState(update.State);
+                await SaveProfileAsync(
+                    settings =>
+                    {
+                        settings.Viper.ScrollMode = ToProfileScrollMode((byte)update.State.Mode);
+                        settings.Viper.ScrollModeMask = update.State.EnabledModes;
+                        settings.Viper.ScrollFreeNotched = null;
+                    },
+                    settings =>
+                    {
+                        settings.Viper.ScrollMode = previous.ScrollMode;
+                        settings.Viper.ScrollModeMask = previous.ScrollModeMask;
+                        settings.Viper.ScrollFreeNotched = previous.ScrollFreeNotched;
+                    },
+                    () => ApplyThreeWayScrollState(update.Previous.Values.Last()),
+                    token => _service.RestoreThreeWayScrollAsync(Connection, update, token), cancellationToken, profile);
+                ScrollWheelModeStatusText = AppStrings.Text("RazerHidScrollModeApplied");
+            }, cancellationToken), cancellationToken);
+
+    private void ApplyThreeWayScrollState(RazerMouseScrollState state)
+    {
+        ScrollMode = (byte)state.Mode;
+        SetLkScrollMask(state.EnabledModes);
+        UpdateBasic(current => current with { LkScrollWheelModeMask = state.EnabledModes });
+        RefreshScrollWheelModeSelection();
     }
 
     /// <summary>

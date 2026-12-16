@@ -106,6 +106,9 @@ public sealed partial class RefreshWorkspace
     {
         try
         {
+            // This policy must run even after the two-minute peripheral I/O pause,
+            // otherwise longer lighting timeouts and display-off preferences never fire.
+            await EvaluateMouseLightingPowerAsync(cancellationToken);
             if (!IsDisplayAvailable)
             {
                 if (!_razerHid.IsDeviceIoPaused)

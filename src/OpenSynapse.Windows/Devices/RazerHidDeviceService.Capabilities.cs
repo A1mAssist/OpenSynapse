@@ -167,6 +167,11 @@ public sealed partial class RazerHidDeviceService
             result.Add(RazerHidBackendCapability.HyperPollingPairWrite);
         Add(RazerHidBackendCapability.HyperPollingUnpairWrite, "set_hyperpolling_wireless_dongle_unpair",
             "razer_chroma_misc_set_hyperpolling_wireless_dongle_unpair");
+        // These products use profile-addressed commands; expose only successfully
+        // probed pairs, never an inherited builder that the firmware may reject.
+        if (RazerMouseFeatureCatalog.UsesProfiledScroll(device.ProductId) ||
+            RazerMouseFeatureCatalog.DeclaresNoScrollControls(device.ProductId))
+            result.RemoveWhere(IsProfiledScrollCapability);
         return result.ToFrozenSet();
 
         bool Has(string builder) => device.Transactions.ContainsKey(builder) || device.CommandSequences.ContainsKey(builder);

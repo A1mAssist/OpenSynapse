@@ -267,16 +267,14 @@ public sealed partial class RazerHidDeviceViewModel
         ? $"maxId {info.MaxId}, available {CombineMemory(info.AvailableMemoryLow, info.AvailableMemoryHigh)} / {CombineMemory(info.MaxMemoryLow, info.MaxMemoryHigh)}"
         : "--";
 
-    // The preset card owns the visible mode controls. Keep the raw LK mask
-    // toggles out of the page so one device does not show two competing mode UIs.
-    public Visibility LkScrollVisibility => Visibility.Collapsed;
+    public Visibility LkScrollVisibility => VisibleWhen(UsesThreeWayScroll && HasLkScrollMode);
     public Visibility LkScrollWriteVisibility => VisibleWhen(Has(RazerHidBackendCapability.LkScrollWheelModeWrite));
     public bool LkScrollTactileEnabled { get => _lkScrollTactileEnabled; set => SetLkScrollFlag(ref _lkScrollTactileEnabled, value); }
     public bool LkScrollFreeSpinEnabled { get => _lkScrollFreeSpinEnabled; set => SetLkScrollFlag(ref _lkScrollFreeSpinEnabled, value); }
     public bool LkScrollMicroTactileEnabled { get => _lkScrollMicroTactileEnabled; set => SetLkScrollFlag(ref _lkScrollMicroTactileEnabled, value); }
     public string LkScrollText => _basicState?.LkScrollWheelModeMask is { } mask ? FormatLkScrollMask(mask) : "--";
     public bool IsLkScrollBusy { get => _isLkScrollBusy; private set => SetBusy(ref _isLkScrollBusy, value, nameof(CanEditLkScroll), nameof(CanWriteLkScroll)); }
-    public bool CanWriteLkScroll => CanUse(RazerHidBackendCapability.LkScrollWheelModeWrite) && !IsLkScrollBusy;
+    public bool CanWriteLkScroll => CanUse(RazerHidBackendCapability.LkScrollWheelModeWrite) && !IsLkScrollBusy && !IsScrollWheelModeBusy;
     public bool CanEditLkScroll => CanWriteLkScroll && LkScrollMask != 0;
 
     public Task ApplyTimeToDimAsync(CancellationToken cancellationToken = default) =>
@@ -442,7 +440,9 @@ public sealed partial class RazerHidDeviceViewModel
             }, cancellationToken);
 
     public Task ApplyLkScrollAsync(CancellationToken cancellationToken = default) =>
-        RunWriteAsync(RazerHidBackendCapability.LkScrollWheelModeWrite,
+        UsesThreeWayScroll
+        ? ApplyThreeWayScrollSelectionAsync(null, LkScrollMask, cancellationToken)
+        : RunWriteAsync(RazerHidBackendCapability.LkScrollWheelModeWrite,
             () => IsLkScrollBusy, value => IsLkScrollBusy = value,
             async () =>
             {

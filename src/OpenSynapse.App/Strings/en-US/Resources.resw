@@ -6497,7 +6497,7 @@
   <data name="RazerHidCapabilityHapticBrowserModeRead" xml:space="preserve"><value>Haptic browser mode read</value></data>
   <data name="RazerHidCapabilityHapticBrowserModeWrite" xml:space="preserve"><value>Haptic browser mode write</value></data>
   <data name="RazerHidSmartDimmingTitle" xml:space="preserve"><value>Smart dimming</value></data>
-  <data name="RazerHidSmartDimmingDescription" xml:space="preserve"><value>Reduce lighting after inactivity. Each onboard slot keeps its own saved level; the separate auto-dim timeout is unchanged.</value></data>
+  <data name="RazerHidSmartDimmingDescription" xml:space="preserve"><value>Choose 0%, 25%, or 50% for smart dimming during inactivity. The mouse sleep timeout is unchanged.</value></data>
   <data name="RazerHidSmartDimmingEnabled" xml:space="preserve"><value>Enable smart dimming</value></data>
   <data name="RazerHidSmartDimmingLevel" xml:space="preserve"><value>Dim level</value></data>
   <data name="RazerHidSmartDimmingOff" xml:space="preserve"><value>Off</value></data>
@@ -6931,4 +6931,16 @@
   <data name="RazerIotAsRockChannelPch" xml:space="preserve"><value>PCH</value></data>
   <data name="RazerIotAsRockChannelIoCover" xml:space="preserve"><value>I/O Cover</value></data>
   <data name="RazerIotAsRockChannelSide" xml:space="preserve"><value>Side</value></data>
+  <data name="MouseLightingPowerTitle" xml:space="preserve"><value>Lighting power saving</value></data>
+  <data name="MouseLightingDisplayOff" xml:space="preserve"><value>Turn off lighting when the display is off</value></data>
+  <data name="MouseLightingIdleOff" xml:space="preserve"><value>Turn off lighting after inactivity</value></data>
+  <data name="MouseLightingIdleMinutes" xml:space="preserve"><value>Idle time (1–15 minutes)</value></data>
+  <data name="MouseSmartReelEnabled" xml:space="preserve"><value>Smart Reel</value></data>
+  <data name="MouseScrollAllowedModes" xml:space="preserve"><value>Available scroll modes</value></data>
+  <data name="MouseScrollAllowedModesHint" xml:space="preserve"><value>Keep at least one mode enabled. Disabling the current mode selects an available mode.</value></data>
+  <data name="MouseScrollTactileEnabled" xml:space="preserve"><value>Tactile</value></data>
+  <data name="MouseScrollFreeSpinEnabled" xml:space="preserve"><value>Free spin</value></data>
+  <data name="MouseScrollMicroTactileEnabled" xml:space="preserve"><value>Precise tactile</value></data>
+  <data name="MouseLightingPowerDescription" xml:space="preserve"><value>Active while OpenSynapse runs in the background. Resuming activity restores the previous lighting.</value></data>
+  <data name="MouseLightingPowerProfileChanged" xml:space="preserve"><value>The device profile changed. Lighting power settings were reloaded. Adjust and save them in the current profile.</value></data>
 </root>

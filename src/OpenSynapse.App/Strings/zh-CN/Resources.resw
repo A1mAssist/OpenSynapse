@@ -6938,7 +6938,7 @@
   <data name="RazerHidCapabilityHapticBrowserModeRead" xml:space="preserve"><value>触觉浏览模式读取</value></data>
   <data name="RazerHidCapabilityHapticBrowserModeWrite" xml:space="preserve"><value>触觉浏览模式写入</value></data>
   <data name="RazerHidSmartDimmingTitle" xml:space="preserve"><value>智能调光</value></data>
-  <data name="RazerHidSmartDimmingDescription" xml:space="preserve"><value>无操作后降低灯光亮度。各板载槽保持各自保存的档位，原有的超时调暗设置不受影响。</value></data>
+  <data name="RazerHidSmartDimmingDescription" xml:space="preserve"><value>无操作时降低灯光亮度，可选 0%、25% 或 50%。不改变鼠标的休眠时间。</value></data>
   <data name="RazerHidSmartDimmingEnabled" xml:space="preserve"><value>启用智能调光</value></data>
   <data name="RazerHidSmartDimmingLevel" xml:space="preserve"><value>调光档位</value></data>
   <data name="RazerHidSmartDimmingOff" xml:space="preserve"><value>关闭（0%）</value></data>
@@ -7372,4 +7372,16 @@
   <data name="RazerIotAsRockChannelPch" xml:space="preserve"><value>PCH</value></data>
   <data name="RazerIotAsRockChannelIoCover" xml:space="preserve"><value>I/O 盖板</value></data>
   <data name="RazerIotAsRockChannelSide" xml:space="preserve"><value>侧边</value></data>
+  <data name="MouseLightingPowerTitle" xml:space="preserve"><value>灯光节能</value></data>
+  <data name="MouseLightingDisplayOff" xml:space="preserve"><value>显示器关闭时关闭灯光</value></data>
+  <data name="MouseLightingIdleOff" xml:space="preserve"><value>闲置后关闭灯光</value></data>
+  <data name="MouseLightingIdleMinutes" xml:space="preserve"><value>闲置时间（1–15 分钟）</value></data>
+  <data name="MouseSmartReelEnabled" xml:space="preserve"><value>智能滚动</value></data>
+  <data name="MouseScrollAllowedModes" xml:space="preserve"><value>允许切换的滚轮模式</value></data>
+  <data name="MouseScrollAllowedModesHint" xml:space="preserve"><value>至少保留一种模式。关闭当前模式时将切换到可用模式。</value></data>
+  <data name="MouseScrollTactileEnabled" xml:space="preserve"><value>触觉</value></data>
+  <data name="MouseScrollFreeSpinEnabled" xml:space="preserve"><value>自由滚动</value></data>
+  <data name="MouseScrollMicroTactileEnabled" xml:space="preserve"><value>精确触觉</value></data>
+  <data name="MouseLightingPowerDescription" xml:space="preserve"><value>OpenSynapse 在后台运行时生效，恢复操作后还原原有灯光。</value></data>
+  <data name="MouseLightingPowerProfileChanged" xml:space="preserve"><value>设备已切换配置，已重新载入灯光节能设置。请在当前配置中重新调整并保存。</value></data>
 </root>

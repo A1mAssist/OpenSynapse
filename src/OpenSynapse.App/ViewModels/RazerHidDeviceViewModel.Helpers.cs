@@ -544,6 +544,8 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(CanSaveLighting));
         OnPropertyChanged(nameof(CanEditLightingSettings));
         OnPropertyChanged(nameof(ScrollVisibility));
+        OnPropertyChanged(nameof(LightingPowerVisibility));
+        OnPropertyChanged(nameof(CanEditLightingPower));
         OnPropertyChanged(nameof(ScrollModeVisibility));
         OnPropertyChanged(nameof(ScrollModeWriteVisibility));
         OnPropertyChanged(nameof(ScrollAccelerationVisibility));

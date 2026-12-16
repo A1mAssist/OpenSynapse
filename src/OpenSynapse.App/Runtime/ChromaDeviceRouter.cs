@@ -46,6 +46,7 @@ internal sealed partial class ChromaDeviceRouter
     private readonly Func<IReadOnlyList<RazerHidSpecialLightingConnection>> _krakenConnections;
     private readonly Func<IReadOnlyList<RazerHeadsetAudioConnection>> _headsetConnections;
     private readonly Func<RazerHidDeviceConnection, bool> _isHidOverrideEnabled;
+    private readonly Func<string, bool>? _isOutputSuspended;
     private readonly Func<RazerHidDeviceConnection, int?>? _frameRateLimit;
     private readonly Action<string>? _diagnostic;
     private readonly ConcurrentDictionary<string, RazerChromaStandardService> _standardServices = new(StringComparer.OrdinalIgnoreCase);
@@ -85,7 +86,8 @@ internal sealed partial class ChromaDeviceRouter
         Func<IReadOnlyList<RazerHeadsetAudioConnection>> headsetConnections,
         Action<string>? diagnostic = null,
         Func<RazerHidDeviceConnection, bool>? isHidOverrideEnabled = null,
-        Func<RazerHidDeviceConnection, int?>? frameRateLimit = null)
+        Func<RazerHidDeviceConnection, int?>? frameRateLimit = null,
+        Func<string, bool>? isOutputSuspended = null)
     {
         _hid = hid;
         _special = special;
@@ -97,6 +99,7 @@ internal sealed partial class ChromaDeviceRouter
         _diagnostic = diagnostic;
         _isHidOverrideEnabled = isHidOverrideEnabled ?? (static _ => true);
         _frameRateLimit = frameRateLimit;
+        _isOutputSuspended = isOutputSuspended;
     }
 
     internal event Action<string, string?>? OutputErrorChanged;
@@ -509,8 +512,9 @@ internal sealed partial class ChromaDeviceRouter
             .FirstOrDefault(connection => connection is not null);
 
     private bool IsTargetEnabled(ChromaTarget target) =>
-        target.Transport is not (ChromaTargetTransport.HidMatrix or ChromaTargetTransport.HidStatic) ||
-        FindHid(target.InstanceId) is { } connection && _isHidOverrideEnabled(connection);
+        _isOutputSuspended?.Invoke(target.InstanceId) != true &&
+        (target.Transport is not (ChromaTargetTransport.HidMatrix or ChromaTargetTransport.HidStatic) ||
+         FindHid(target.InstanceId) is { } connection && _isHidOverrideEnabled(connection));
 
     private IReadOnlyList<ChromaTarget> BuildTargets()
     {

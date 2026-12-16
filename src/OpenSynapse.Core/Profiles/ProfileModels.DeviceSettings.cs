@@ -26,6 +26,7 @@ public sealed class MouseProfileSettings
     public int? ChargeLimitPercent { get; set; }
     public byte? BatteryChemistry { get; set; }
     public string? ScrollMode { get; set; }
+    public byte? ScrollModeMask { get; set; }
     public bool? ScrollFreeNotched { get; set; }
     public bool? ScrollAccelerationEnabled { get; set; }
     public int? ScrollAccelerationLevel { get; set; }
@@ -39,6 +40,7 @@ public sealed class MouseProfileSettings
     public string? PowerPlan { get; set; }
     public bool? SmartIlluminationEnabled { get; set; }
     public MouseSmartDimmingProfile? SmartDimming { get; set; }
+    public MouseLightingPowerProfile? LightingPower { get; set; }
     public int? SleepTimeoutSeconds { get; set; }
     public bool? SnapTapEnabled { get; set; }
     public int? DebounceMilliseconds { get; set; }
@@ -86,6 +88,8 @@ public sealed class MouseProfileSettings
             ScrollMode = scrollMode.ToString();
         }
         ValidateByte(ScrollAccelerationLevel, nameof(ScrollAccelerationLevel));
+        if (ScrollModeMask is < 1 or > 7)
+            throw new InvalidDataException("At least one of the three scroll modes must remain enabled.");
         ValidateByte(SmartReelThreshold, nameof(SmartReelThreshold));
         ValidateByte(ActiveOnboardProfileId, nameof(ActiveOnboardProfileId));
         if (HapticScrollLevel is < 1 or > 6)
@@ -95,6 +99,7 @@ public sealed class MouseProfileSettings
         HapticScroll?.Validate();
         HapticBrowserMode?.Validate();
         SmartDimming?.Validate();
+        LightingPower?.Validate();
         if (HapticProfileId is < 1 or > 5)
             throw new InvalidDataException("Hapticore profile must be between 1 and 5.");
         if (!string.IsNullOrWhiteSpace(PowerPlan))

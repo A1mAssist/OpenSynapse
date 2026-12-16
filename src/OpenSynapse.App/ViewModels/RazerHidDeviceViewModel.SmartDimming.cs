@@ -116,7 +116,7 @@ public sealed partial class RazerHidDeviceViewModel
     public Task ApplySmartDimmingAsync(CancellationToken cancellationToken = default) =>
         RunWriteAsync(RazerHidBackendCapability.SmartDimmingWrite,
             () => IsSmartDimmingBusy, value => IsSmartDimmingBusy = value,
-            async () =>
+            () => _service.RunExclusiveAsync(Connection, async _ =>
             {
                 if (SelectedSmartDimmingModeIndex is < 0 or > 2)
                 {
@@ -126,10 +126,11 @@ public sealed partial class RazerHidDeviceViewModel
                 var enabled = SmartDimmingEnabled;
                 var mode = SmartDimmingModes[SelectedSmartDimmingModeIndex];
                 var protocolMode = ToProtocolMode(mode);
-                var previousSaved = ReadProfile(settings => settings.Viper.SmartDimming);
+                var profile = _getActiveProfile?.Invoke();
+                var previousSaved = ReadProfile(settings => settings.Viper.SmartDimming, profile);
                 var previousMode = _confirmedSmartDimmingMode ?? mode;
                 var previousEnabled = _confirmedSmartDimmingEnabled;
-                await _service.ApplySmartDimmingAsync(
+                var update = await _service.ApplySmartDimmingWithSnapshotAsync(
                     Connection, enabled, protocolMode, previousEnabled, cancellationToken);
                 await SaveProfileAsync(
                     settings => settings.Viper.SmartDimming = new MouseSmartDimmingProfile
@@ -143,13 +144,12 @@ public sealed partial class RazerHidDeviceViewModel
                         SmartDimmingEnabled = previousEnabled;
                         SelectedSmartDimmingModeIndex = ModeIndex(previousMode);
                     },
-                    token => _service.ApplySmartDimmingAsync(
-                        Connection, previousEnabled, ToProtocolMode(previousMode), previousEnabled, token),
-                    cancellationToken);
+                    token => _service.RestoreSmartDimmingAsync(Connection, update, token),
+                    cancellationToken, profile);
                 _confirmedSmartDimmingMode = mode;
                 _confirmedSmartDimmingEnabled = enabled;
                 SmartDimmingHardwareText = StateText(mode);
-            }, cancellationToken);
+            }, cancellationToken), cancellationToken);
 
     private static MouseSmartDimmingMode FromProtocolMode(RazerSmartDimmingMode mode) => mode switch
     {

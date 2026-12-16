@@ -159,7 +159,8 @@ public partial class App
             message => _diagnosticLog.TryWrite("chroma", message),
             connection => viewModel.RazerHid.IsLightingEnabled(connection) &&
                 viewModel.RazerHid.IsChromaOverrideEnabled(connection),
-            viewModel.RazerHid.GetChromaFrameRateLimit);
+            viewModel.RazerHid.GetChromaFrameRateLimit,
+            id => viewModel.Refresh.IsMouseLightingSuspended(id));
         router.OutputErrorChanged += viewModel.RazerHid.UpdateChromaOutputError;
         return router;
     }

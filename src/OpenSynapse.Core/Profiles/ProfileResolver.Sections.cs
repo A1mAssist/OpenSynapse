@@ -131,6 +131,7 @@ public static partial class ProfileResolver
             ChargeLimitPercent = First(power?.ChargeLimitPercent, device?.ChargeLimitPercent, global?.ChargeLimitPercent),
             BatteryChemistry = First(power?.BatteryChemistry, device?.BatteryChemistry, global?.BatteryChemistry),
             ScrollMode = power?.ScrollMode ?? device?.ScrollMode ?? global?.ScrollMode,
+            ScrollModeMask = First(power?.ScrollModeMask, device?.ScrollModeMask, global?.ScrollModeMask),
             ScrollFreeNotched = First(power?.ScrollFreeNotched, device?.ScrollFreeNotched, global?.ScrollFreeNotched),
             ScrollAccelerationEnabled = First(
                 power?.ScrollAccelerationEnabled,
@@ -162,6 +163,7 @@ public static partial class ProfileResolver
                 device?.SmartIlluminationEnabled,
                 global?.SmartIlluminationEnabled),
             SmartDimming = ResolveSmartDimming(global, device, power),
+            LightingPower = (power?.LightingPower ?? device?.LightingPower ?? global?.LightingPower)?.Clone(),
             SleepTimeoutSeconds = First(
                 power?.SleepTimeoutSeconds,
                 device?.SleepTimeoutSeconds,

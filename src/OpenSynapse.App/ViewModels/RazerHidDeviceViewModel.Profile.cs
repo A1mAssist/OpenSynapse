@@ -5,14 +5,14 @@ namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class RazerHidDeviceViewModel
 {
-    private DeviceProfileSettings? ResolveDeviceProfileSettings()
+    private DeviceProfileSettings? ResolveDeviceProfileSettings(ProfileDefinition? profile = null)
     {
-        if (_getActiveProfile is null)
+        var active = profile ?? _getActiveProfile?.Invoke();
+        if (active is null)
         {
             return null;
         }
 
-        var active = _getActiveProfile();
         var key = ProfileResolver.GetDeviceKey(Connection.ToDescriptor());
         if (!active.Devices.TryGetValue(key, out var settings))
         {
@@ -23,14 +23,14 @@ public sealed partial class RazerHidDeviceViewModel
         return settings;
     }
 
-    private T ReadProfile<T>(Func<DeviceProfileSettings, T> read)
+    private T ReadProfile<T>(Func<DeviceProfileSettings, T> read, ProfileDefinition? profile = null)
     {
-        if (_getActiveProfile is null)
+        var active = profile ?? _getActiveProfile?.Invoke();
+        if (active is null)
         {
             return default!;
         }
 
-        var active = _getActiveProfile();
         var key = ProfileResolver.GetDeviceKey(Connection.ToDescriptor());
         return active.Devices.TryGetValue(key, out var settings) ? read(settings) : default!;
     }
@@ -53,23 +53,25 @@ public sealed partial class RazerHidDeviceViewModel
         Action<DeviceProfileSettings> revert,
         Action? revertUi,
         Func<CancellationToken, Task>? revertHardware,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        ProfileDefinition? profile = null)
     {
         if (_getActiveProfile is null || _saveProfileAsync is null)
         {
             return;
         }
 
-        var settings = ResolveDeviceProfileSettings()!;
+        var settings = ResolveDeviceProfileSettings(profile)!;
         edit(settings);
         var saved = false;
         try
         {
             saved = await _saveProfileAsync(cancellationToken);
         }
-        catch (InvalidDataException)
+        catch (Exception exception) when (RuntimeErrors.IsExpected(exception) || exception is OperationCanceledException)
         {
-            // Profile validation is a save failure, not a malformed device reply.
+            // Cancellation or a storage exception must restore hardware just like a
+            // failed validation. The device write has already succeeded.
         }
         if (saved)
         {

@@ -47,6 +47,9 @@ public sealed partial class RazerHidWorkspace
             driverModeResolver: productId => _privateKeyRuntime.IsDriverMode(productId),
             driverModeRestore: RestoreMouseNormalModeAsync,
             mouseDockLighting: _mouseDockLighting);
+        device.LightingPowerProfile = () => _getProfile().Profiles[
+            MouseLightingProfileName?.Invoke(connection) ?? _getProfile().ActiveProfileName];
+        device.LoadLightingPower();
         if (connection.Definition.Category == OpenSynapse.Core.Devices.DeviceCategory.Mouse)
         {
             if (OpenSynapse.Windows.Protocols.RazerLegacyMouseMappingCatalog.Find(connection.Definition.ProductId) is not null)

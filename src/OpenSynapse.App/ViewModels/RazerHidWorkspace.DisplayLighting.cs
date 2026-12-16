@@ -20,6 +20,9 @@ public sealed partial class RazerHidWorkspace
         new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim _displayLightingGate = new(1, 1);
     private bool _displayLightingAvailable = true;
+    internal Func<RazerHidDeviceConnection, bool>? MouseLightingPowerManaged { get; set; }
+    internal Func<string, bool>? MouseLightingSuspended { get; set; }
+    internal Func<RazerHidDeviceConnection, string>? MouseLightingProfileName { get; set; }
 
     internal async Task SetDisplayLightingAvailableAsync(bool available)
     {
@@ -117,7 +120,8 @@ public sealed partial class RazerHidWorkspace
         var failed = 0;
         foreach (var connection in connections.Where(connection =>
                      connection.IsReady &&
-                     connection.Definition.Category != DeviceCategory.Laptop))
+                     connection.Definition.Category != DeviceCategory.Laptop &&
+                     MouseLightingPowerManaged?.Invoke(connection) != true))
         {
             var storage = connection.Definition.DefaultStorage;
             var needsBaseline = connection.LightingZones.Any(pair =>

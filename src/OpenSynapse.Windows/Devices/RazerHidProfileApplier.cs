@@ -396,7 +396,23 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         var hasScrollModeWrite = Has(connection, RazerHidBackendCapability.ScrollModeWrite);
         var hasTactileModeWrite = Has(connection, RazerHidBackendCapability.ScrollTactileModeWrite);
         var hasFreeNotchedWrite = Has(connection, RazerHidBackendCapability.ScrollFreeNotchedModeWrite);
-        if (parsedScrollMode && hasScrollModeWrite)
+        if (RazerMouseFeatureCatalog.SupportsThreeWayScroll(connection.Definition.ProductId) &&
+            (profile.ScrollModeMask is not null || parsedScrollMode || profile.ScrollFreeNotched is not null))
+        {
+            try
+            {
+                if (!Has(connection, RazerHidBackendCapability.LkScrollWheelModeWrite) || !hasScrollModeWrite)
+                    throw new NotSupportedException("Three-way scroll mode is not writable.");
+                await _service.ApplyThreeWayScrollAsync(connection,
+                    parsedScrollMode ? (RazerScrollTactileMode)scrollMode :
+                        profile.ScrollFreeNotched is { } free ? free ? RazerScrollTactileMode.FreeSpin : RazerScrollTactileMode.Tactile : null,
+                    profile.ScrollModeMask, cancellationToken);
+                results.Add(new ProfileSettingApplyResult("mouse.scroll-mode", ProfileSettingApplyStatus.Applied));
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+            catch (Exception exception) { results.Add(Failed("mouse.scroll-mode", exception)); }
+        }
+        else if (parsedScrollMode && hasScrollModeWrite)
         {
             await ApplySettingAsync(
                 results, "mouse.scroll-mode", connection,

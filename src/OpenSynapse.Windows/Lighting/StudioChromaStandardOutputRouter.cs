@@ -61,6 +61,7 @@ public sealed class StudioChromaStandardOutputRouter : IAsyncDisposable
 
     /// <summary>Optional card restore, called under the gate for live owned targets only.</summary>
     public Func<IReadOnlyCollection<string>, Task>? RestoreTargetsAsync { get; set; }
+    public Func<string, bool>? IsOutputSuspended { get; set; }
 
     /// <summary>Devices the next apply would write to.</summary>
     public IReadOnlyList<RazerChromaDeviceConnection> GetTargets() =>
@@ -151,6 +152,7 @@ public sealed class StudioChromaStandardOutputRouter : IAsyncDisposable
             var worldGeneration = _world?.Generation ?? 0;
             foreach (var target in targets)
             {
+                if (IsOutputSuspended?.Invoke(target.OutputId) == true) continue;
                 _outputs.TryGetValue(target.DevicePath, out var output);
                 if (output is not null && output.Source is not StudioWorldDeviceFrameSource &&
                     _world?.Canvas?.HasDevice(target.DevicePath) != true)
@@ -268,6 +270,7 @@ public sealed class StudioChromaStandardOutputRouter : IAsyncDisposable
             var current = _connections().FirstOrDefault(target =>
                 string.Equals(target.DevicePath, key, StringComparison.OrdinalIgnoreCase));
             if (current is null) continue;
+            if (IsOutputSuspended?.Invoke(current.OutputId) == true) continue;
             try
             {
                 if (RestoreTargetsAsync is { } restore)

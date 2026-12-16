@@ -164,6 +164,10 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         _lighting = lighting;
         _razerHid = razerHid;
         _accessories = accessories;
+        _razerHid.MouseLightingPowerManaged = HasMouseLightingPower;
+        _razerHid.MouseLightingSuspended = IsMouseLightingSuspended;
+        _razerHid.MouseLightingProfileName = GetMappingProfileName;
+        if (_accessories is not null) _accessories.MouseLightingPowerManaged = HasMouseLightingPower;
         _telemetry = telemetry;
         _profiles = profiles;
         _firmware = firmware;
@@ -186,6 +190,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         _rulesChanged = rulesChanged ?? (() => { });
         if (razerHid.DeviceService is { } razerHidService)
         {
+            razerHidService.LightingPowerSuspended = IsMouseLightingSuspended;
             _hidSettingsApplier = new RazerHidProfileApplier(
                 razerHidService, razerHid.ResolveConnection,
                 () => StudioLightingActive?.Invoke() == true, razerHid.KeyboardMappingPolicy,

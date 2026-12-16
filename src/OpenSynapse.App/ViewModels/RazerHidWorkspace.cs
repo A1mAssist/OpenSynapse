@@ -147,7 +147,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
             _chromaFrameSink = new RazerHidChromaFrameSink(
                 _deviceService,
                 () => CurrentConnections,
-                IsLightingEnabled,
+                connection => IsLightingEnabled(connection) && MouseLightingSuspended?.Invoke(connection.InstanceId) != true,
                 IsChromaOverrideEnabled,
                 GetChromaFrameRateLimit,
                 message => _diagnosticLog.TryWrite("chroma", message));

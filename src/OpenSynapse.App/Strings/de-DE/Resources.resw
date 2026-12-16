@@ -5546,7 +5546,7 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="RazerHidCapabilityHapticBrowserModeRead" xml:space="preserve"><value>Haptischer Browsermodus lesen</value></data>
   <data name="RazerHidCapabilityHapticBrowserModeWrite" xml:space="preserve"><value>Haptischer Browsermodus schreiben</value></data>
   <data name="RazerHidSmartDimmingTitle" xml:space="preserve"><value>Intelligentes Dimmen</value></data>
-  <data name="RazerHidSmartDimmingDescription" xml:space="preserve"><value>Beleuchtung nach Inaktivität reduzieren. Jeder Onboard-Slot behält seine Stufe; die automatische Abschaltung bleibt unverändert.</value></data>
+  <data name="RazerHidSmartDimmingDescription" xml:space="preserve"><value>Intelligentes Dimmen bei Inaktivität auf 0 %, 25 % oder 50 %. Der Ruhezustand-Timer der Maus bleibt unverändert.</value></data>
   <data name="RazerHidSmartDimmingEnabled" xml:space="preserve"><value>Intelligentes Dimmen aktivieren</value></data>
   <data name="RazerHidSmartDimmingLevel" xml:space="preserve"><value>Dimmstufe</value></data>
   <data name="RazerHidSmartDimmingOff" xml:space="preserve"><value>Aus (0%)</value></data>
@@ -5980,4 +5980,16 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="RazerIotAsRockChannelPch" xml:space="preserve"><value>PCH</value></data>
   <data name="RazerIotAsRockChannelIoCover" xml:space="preserve"><value>E/A-Abdeckung</value></data>
   <data name="RazerIotAsRockChannelSide" xml:space="preserve"><value>Seite</value></data>
+  <data name="MouseLightingPowerTitle" xml:space="preserve"><value>Energiesparende Beleuchtung</value></data>
+  <data name="MouseLightingDisplayOff" xml:space="preserve"><value>Beleuchtung bei ausgeschaltetem Bildschirm ausschalten</value></data>
+  <data name="MouseLightingIdleOff" xml:space="preserve"><value>Beleuchtung bei Inaktivität ausschalten</value></data>
+  <data name="MouseLightingIdleMinutes" xml:space="preserve"><value>Leerlaufzeit (1–15 Minuten)</value></data>
+  <data name="MouseSmartReelEnabled" xml:space="preserve"><value>Smart Reel</value></data>
+  <data name="MouseScrollAllowedModes" xml:space="preserve"><value>Verfügbare Scrollmodi</value></data>
+  <data name="MouseScrollAllowedModesHint" xml:space="preserve"><value>Mindestens einen Modus aktiviert lassen. Wird der aktuelle Modus deaktiviert, wird ein verfügbarer Modus gewählt.</value></data>
+  <data name="MouseScrollTactileEnabled" xml:space="preserve"><value>Taktil</value></data>
+  <data name="MouseScrollFreeSpinEnabled" xml:space="preserve"><value>Freilauf</value></data>
+  <data name="MouseScrollMicroTactileEnabled" xml:space="preserve"><value>Präzise taktil</value></data>
+  <data name="MouseLightingPowerDescription" xml:space="preserve"><value>Wirkt, solange OpenSynapse im Hintergrund läuft. Bei erneuter Aktivität wird die vorherige Beleuchtung wiederhergestellt.</value></data>
+  <data name="MouseLightingPowerProfileChanged" xml:space="preserve"><value>Das Geräteprofil wurde gewechselt. Die Beleuchtungs-Energiespareinstellungen wurden neu geladen. Passen Sie sie im aktuellen Profil an und speichern Sie sie.</value></data>
 </root>

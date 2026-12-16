@@ -436,6 +436,7 @@ public sealed partial class MainWindow
             inputProvider: (rows, columns) => sampler.Sample(rows, columns))
         {
             BeforeTakeOverAsync = _viewModel.RazerHid.PrepareStudioLightingAsync,
+            IsOutputSuspended = _viewModel.Refresh.IsMouseLightingSuspended,
         };
     }
 
@@ -455,7 +456,10 @@ public sealed partial class MainWindow
                 .Select(row => row.Connection)
                 .Where(connection => connection.ProductId != StudioArgbDevice.ProductId)
                 .ToArray(),
-            (rows, columns) => sampler.Sample(rows, columns));
+            (rows, columns) => sampler.Sample(rows, columns))
+        {
+            IsOutputSuspended = _viewModel.Refresh.IsMouseLightingSuspended,
+        };
 
     private StudioIotOutputRouter CreateStudioIotRouter(StudioInputSampler sampler) =>
         _viewModel.Accessories.RazerIot.CreateStudioIotRouter(

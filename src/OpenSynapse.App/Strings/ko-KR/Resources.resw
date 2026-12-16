@@ -5525,7 +5525,7 @@
   <data name="RazerHidCapabilityHapticBrowserModeRead" xml:space="preserve"><value>햅틱 브라우저 모드 읽기</value></data>
   <data name="RazerHidCapabilityHapticBrowserModeWrite" xml:space="preserve"><value>햅틱 브라우저 모드 쓰기</value></data>
   <data name="RazerHidSmartDimmingTitle" xml:space="preserve"><value>스마트 디밍</value></data>
-  <data name="RazerHidSmartDimmingDescription" xml:space="preserve"><value>비활성 후 조명을 줄입니다. 각 온보드 슬롯은 자체 단계를 유지하며 자동 꺼짐 시간은 변경되지 않습니다.</value></data>
+  <data name="RazerHidSmartDimmingDescription" xml:space="preserve"><value>미사용 시 스마트 조광 밝기를 0%, 25%, 50% 중에서 선택합니다. 마우스 절전 시간은 변경되지 않습니다.</value></data>
   <data name="RazerHidSmartDimmingEnabled" xml:space="preserve"><value>스마트 디밍 사용</value></data>
   <data name="RazerHidSmartDimmingLevel" xml:space="preserve"><value>디밍 단계</value></data>
   <data name="RazerHidSmartDimmingOff" xml:space="preserve"><value>끔(0%)</value></data>
@@ -5959,4 +5959,16 @@
   <data name="RazerIotAsRockChannelPch" xml:space="preserve"><value>PCH</value></data>
   <data name="RazerIotAsRockChannelIoCover" xml:space="preserve"><value>I/O 커버</value></data>
   <data name="RazerIotAsRockChannelSide" xml:space="preserve"><value>사이드</value></data>
+  <data name="MouseLightingPowerTitle" xml:space="preserve"><value>조명 절전</value></data>
+  <data name="MouseLightingDisplayOff" xml:space="preserve"><value>화면이 꺼지면 조명 끄기</value></data>
+  <data name="MouseLightingIdleOff" xml:space="preserve"><value>일정 시간 사용하지 않으면 조명 끄기</value></data>
+  <data name="MouseLightingIdleMinutes" xml:space="preserve"><value>유휴 시간(1~15분)</value></data>
+  <data name="MouseSmartReelEnabled" xml:space="preserve"><value>스마트 릴</value></data>
+  <data name="MouseScrollAllowedModes" xml:space="preserve"><value>전환 가능한 스크롤 모드</value></data>
+  <data name="MouseScrollAllowedModesHint" xml:space="preserve"><value>하나 이상의 모드를 활성화하세요. 현재 모드를 끄면 사용 가능한 모드로 전환됩니다.</value></data>
+  <data name="MouseScrollTactileEnabled" xml:space="preserve"><value>택타일</value></data>
+  <data name="MouseScrollFreeSpinEnabled" xml:space="preserve"><value>프리 스핀</value></data>
+  <data name="MouseScrollMicroTactileEnabled" xml:space="preserve"><value>정밀 택타일</value></data>
+  <data name="MouseLightingPowerDescription" xml:space="preserve"><value>OpenSynapse가 백그라운드에서 실행되는 동안 적용됩니다. 사용을 재개하면 이전 조명으로 복원됩니다.</value></data>
+  <data name="MouseLightingPowerProfileChanged" xml:space="preserve"><value>장치 프로필이 변경되어 조명 절전 설정을 다시 불러왔습니다. 현재 프로필에서 조정한 후 저장하세요.</value></data>
 </root>

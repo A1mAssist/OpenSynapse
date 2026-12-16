@@ -11156,7 +11156,7 @@
   <data name="RazerHidCapabilityHapticBrowserModeRead" xml:space="preserve"><value>Чтение тактильного режима браузера</value></data>
   <data name="RazerHidCapabilityHapticBrowserModeWrite" xml:space="preserve"><value>Запись тактильного режима браузера</value></data>
   <data name="RazerHidSmartDimmingTitle" xml:space="preserve"><value>Умное затемнение</value></data>
-  <data name="RazerHidSmartDimmingDescription" xml:space="preserve"><value>Уменьшает яркость после бездействия. Каждый встроенный слот сохраняет свой уровень; отдельный таймер затемнения не меняется.</value></data>
+  <data name="RazerHidSmartDimmingDescription" xml:space="preserve"><value>Выберите 0 %, 25 % или 50 % для умного затемнения при бездействии. Таймер сна мыши не изменяется.</value></data>
   <data name="RazerHidSmartDimmingEnabled" xml:space="preserve"><value>Включить умное затемнение</value></data>
   <data name="RazerHidSmartDimmingLevel" xml:space="preserve"><value>Уровень затемнения</value></data>
   <data name="RazerHidSmartDimmingOff" xml:space="preserve"><value>Выкл. (0%)</value></data>
@@ -11590,4 +11590,16 @@
   <data name="RazerIotAsRockChannelPch" xml:space="preserve"><value>PCH</value></data>
   <data name="RazerIotAsRockChannelIoCover" xml:space="preserve"><value>Крышка ввода-вывода</value></data>
   <data name="RazerIotAsRockChannelSide" xml:space="preserve"><value>Боковая</value></data>
+  <data name="MouseLightingPowerTitle" xml:space="preserve"><value>Энергосбережение подсветки</value></data>
+  <data name="MouseLightingDisplayOff" xml:space="preserve"><value>Выключать подсветку при выключении экрана</value></data>
+  <data name="MouseLightingIdleOff" xml:space="preserve"><value>Выключать подсветку при бездействии</value></data>
+  <data name="MouseLightingIdleMinutes" xml:space="preserve"><value>Время бездействия (1–15 минут)</value></data>
+  <data name="MouseSmartReelEnabled" xml:space="preserve"><value>Smart Reel</value></data>
+  <data name="MouseScrollAllowedModes" xml:space="preserve"><value>Доступные режимы прокрутки</value></data>
+  <data name="MouseScrollAllowedModesHint" xml:space="preserve"><value>Оставьте включённым хотя бы один режим. При отключении текущего режима будет выбран доступный.</value></data>
+  <data name="MouseScrollTactileEnabled" xml:space="preserve"><value>Тактильный</value></data>
+  <data name="MouseScrollFreeSpinEnabled" xml:space="preserve"><value>Свободная прокрутка</value></data>
+  <data name="MouseScrollMicroTactileEnabled" xml:space="preserve"><value>Точный тактильный</value></data>
+  <data name="MouseLightingPowerDescription" xml:space="preserve"><value>Действует, пока OpenSynapse работает в фоне. При возобновлении активности восстанавливается прежняя подсветка.</value></data>
+  <data name="MouseLightingPowerProfileChanged" xml:space="preserve"><value>Профиль устройства изменён. Настройки энергосбережения подсветки загружены заново. Измените и сохраните их в текущем профиле.</value></data>
 </root>

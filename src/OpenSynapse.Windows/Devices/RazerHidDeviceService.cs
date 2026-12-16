@@ -615,50 +615,84 @@ public sealed partial class RazerHidDeviceService
             RazerHidMouseProtocol.GetMacroStorageInfo(connection.Definition), cancellationToken).ConfigureAwait(false));
 
     public async Task<RazerHidLkScrollWheelMode> GetLkScrollWheelModeAsync(
-        RazerHidDeviceConnection connection, CancellationToken cancellationToken = default) =>
-        RazerHidMouseProtocol.ParseLkScrollWheelMode(await ExecuteAsync(connection,
+        RazerHidDeviceConnection connection, CancellationToken cancellationToken = default)
+    {
+        if (RazerMouseFeatureCatalog.SupportsThreeWayScroll(connection.Definition.ProductId))
+            return await RunExclusiveAsync(connection, async token =>
+            {
+                RequireThreeWayScroll(connection);
+                var profile = await ResolveActiveProfileIdAsync(connection, allowFallback: false, cancellationToken: token)
+                    .ConfigureAwait(false);
+                var mask = await ReadProfiledScrollValueAsync(connection, profile, RazerProfiledScrollSetting.EnabledModes, token)
+                    .ConfigureAwait(false);
+                return new RazerHidLkScrollWheelMode(profile, mask);
+            }, cancellationToken).ConfigureAwait(false);
+
+        return RazerHidMouseProtocol.ParseLkScrollWheelMode(await ExecuteAsync(connection,
             RazerHidMouseProtocol.GetLkScrollWheelMode(connection.Definition, LkScrollProfileId), cancellationToken).ConfigureAwait(false));
+    }
 
     public Task SetLkScrollWheelModeAsync(
         RazerHidDeviceConnection connection, byte modeMask, CancellationToken cancellationToken = default) =>
-        ExecuteWithoutResultAsync(connection,
+        RazerMouseFeatureCatalog.SupportsThreeWayScroll(connection.Definition.ProductId)
+            ? ApplyThreeWayScrollAsync(connection, null, modeMask, cancellationToken)
+            : ExecuteWithoutResultAsync(connection,
             RazerHidMouseProtocol.SetLkScrollWheelMode(connection.Definition, modeMask, LkScrollProfileId), cancellationToken);
 
     public async Task<byte> GetScrollModeAsync(RazerHidDeviceConnection connection, CancellationToken cancellationToken = default) =>
-        RazerHidMouseProtocol.ParseSecondArgument(await ExecuteAsync(connection,
+        RazerMouseFeatureCatalog.SupportsThreeWayScroll(connection.Definition.ProductId)
+            ? (byte)(await GetThreeWayScrollAsync(connection, cancellationToken).ConfigureAwait(false)).Mode
+            : RazerHidMouseProtocol.ParseSecondArgument(await ExecuteAsync(connection,
             RazerHidMouseProtocol.GetScrollMode(connection.Definition), cancellationToken).ConfigureAwait(false));
 
     public Task SetScrollModeAsync(RazerHidDeviceConnection connection, byte mode, CancellationToken cancellationToken = default) =>
-        ExecuteWithoutResultAsync(connection,
+        RazerMouseFeatureCatalog.SupportsThreeWayScroll(connection.Definition.ProductId)
+            ? ApplyThreeWayScrollAsync(connection, (RazerScrollTactileMode)mode, null, cancellationToken)
+            : ExecuteWithoutResultAsync(connection,
             RazerHidMouseProtocol.SetScrollMode(connection.Definition, mode), cancellationToken);
 
     public async Task<bool> GetScrollAccelerationAsync(RazerHidDeviceConnection connection, CancellationToken cancellationToken = default) =>
-        RazerHidMouseProtocol.ParseBooleanSecondArgument(await ExecuteAsync(connection,
+        RazerMouseFeatureCatalog.UsesProfiledScroll(connection.Definition.ProductId)
+            ? await GetProfiledScrollValueAsync(connection, RazerProfiledScrollSetting.Acceleration, cancellationToken).ConfigureAwait(false) != 0
+            : RazerHidMouseProtocol.ParseBooleanSecondArgument(await ExecuteAsync(connection,
             RazerHidMouseProtocol.GetScrollAcceleration(connection.Definition), cancellationToken).ConfigureAwait(false));
 
     public Task SetScrollAccelerationAsync(RazerHidDeviceConnection connection, bool enabled, CancellationToken cancellationToken = default) =>
-        ExecuteWithoutResultAsync(connection,
+        RazerMouseFeatureCatalog.UsesProfiledScroll(connection.Definition.ProductId)
+            ? SetProfiledScrollValueAsync(connection, RazerProfiledScrollSetting.Acceleration, enabled ? (byte)1 : (byte)0, cancellationToken)
+            : ExecuteWithoutResultAsync(connection,
             RazerHidMouseProtocol.SetScrollAcceleration(connection.Definition, enabled), cancellationToken);
 
     public async Task<bool> GetSmartReelAsync(RazerHidDeviceConnection connection, CancellationToken cancellationToken = default) =>
-        RazerHidMouseProtocol.ParseBooleanSecondArgument(await ExecuteAsync(connection,
+        RazerMouseFeatureCatalog.UsesProfiledScroll(connection.Definition.ProductId)
+            ? await GetProfiledScrollValueAsync(connection, RazerProfiledScrollSetting.SmartReel, cancellationToken).ConfigureAwait(false) != 0
+            : RazerHidMouseProtocol.ParseBooleanSecondArgument(await ExecuteAsync(connection,
             RazerHidMouseProtocol.GetSmartReel(connection.Definition), cancellationToken).ConfigureAwait(false));
 
     public Task SetSmartReelAsync(RazerHidDeviceConnection connection, bool enabled, CancellationToken cancellationToken = default) =>
-        ExecuteWithoutResultAsync(connection,
+        RazerMouseFeatureCatalog.UsesProfiledScroll(connection.Definition.ProductId)
+            ? SetProfiledScrollValueAsync(connection, RazerProfiledScrollSetting.SmartReel, enabled ? (byte)1 : (byte)0, cancellationToken)
+            : ExecuteWithoutResultAsync(connection,
             RazerHidMouseProtocol.SetSmartReel(connection.Definition, enabled), cancellationToken);
 
     public async Task<byte> GetSmartReelThresholdAsync(RazerHidDeviceConnection connection, CancellationToken cancellationToken = default) =>
-        RazerHidMouseProtocol.ParseSecondArgument(await ExecuteAsync(connection,
+        RazerMouseFeatureCatalog.SupportsScrollLevels(connection.Definition.ProductId)
+            ? await GetProfiledScrollValueAsync(connection, RazerProfiledScrollSetting.SmartReelLevel, cancellationToken).ConfigureAwait(false)
+            : RazerHidMouseProtocol.ParseSecondArgument(await ExecuteAsync(connection,
             RazerHidMouseProtocol.GetSmartReelThreshold(connection.Definition), cancellationToken).ConfigureAwait(false));
 
     public Task SetSmartReelThresholdAsync(RazerHidDeviceConnection connection, byte level, CancellationToken cancellationToken = default) =>
-        ExecuteWithoutResultAsync(connection,
+        RazerMouseFeatureCatalog.SupportsScrollLevels(connection.Definition.ProductId)
+            ? SetProfiledScrollValueAsync(connection, RazerProfiledScrollSetting.SmartReelLevel, level, cancellationToken)
+            : ExecuteWithoutResultAsync(connection,
             RazerHidMouseProtocol.SetSmartReelThreshold(connection.Definition, level), cancellationToken);
 
     public async Task<RazerScrollFreeNotchedMode> GetScrollFreeNotchedModeAsync(
         RazerHidDeviceConnection connection, CancellationToken cancellationToken = default)
     {
+        if (RazerMouseFeatureCatalog.UsesProfiledScroll(connection.Definition.ProductId))
+            return (RazerScrollFreeNotchedMode)await GetProfiledScrollValueAsync(
+                connection, RazerProfiledScrollSetting.FreeNotchedMode, cancellationToken).ConfigureAwait(false);
         var request = RazerScrollWheelProtocol.CreateGetScrollFreeNotchedModeRequest(MiddlewareTransactionId);
         var response = await ExecuteAsync(connection,
             new RazerHidRequest("razer_scroll_get_free_notched_mode", request), cancellationToken).ConfigureAwait(false);
@@ -669,7 +703,9 @@ public sealed partial class RazerHidDeviceService
         RazerHidDeviceConnection connection,
         RazerScrollFreeNotchedMode mode,
         CancellationToken cancellationToken = default) =>
-        ExecuteWithoutResultAsync(connection,
+        RazerMouseFeatureCatalog.UsesProfiledScroll(connection.Definition.ProductId)
+            ? SetProfiledScrollValueAsync(connection, RazerProfiledScrollSetting.FreeNotchedMode, (byte)mode, cancellationToken)
+            : ExecuteWithoutResultAsync(connection,
             new RazerHidRequest("razer_scroll_set_free_notched_mode",
                 RazerScrollWheelProtocol.CreateSetScrollFreeNotchedModeRequest(MiddlewareTransactionId, mode)),
             cancellationToken);
@@ -677,6 +713,8 @@ public sealed partial class RazerHidDeviceService
     public async Task<byte> GetScrollVirtualAccelerationLevelAsync(
         RazerHidDeviceConnection connection, CancellationToken cancellationToken = default)
     {
+        if (RazerMouseFeatureCatalog.SupportsScrollLevels(connection.Definition.ProductId))
+            return await GetProfiledScrollValueAsync(connection, RazerProfiledScrollSetting.AccelerationLevel, cancellationToken).ConfigureAwait(false);
         var request =
             RazerScrollWheelProtocol.CreateGetScrollVirtualAccelerationLevelRequest(MiddlewareTransactionId);
         var response = await ExecuteAsync(connection,
@@ -688,7 +726,9 @@ public sealed partial class RazerHidDeviceService
         RazerHidDeviceConnection connection,
         byte level,
         CancellationToken cancellationToken = default) =>
-        ExecuteWithoutResultAsync(connection,
+        RazerMouseFeatureCatalog.SupportsScrollLevels(connection.Definition.ProductId)
+            ? SetProfiledScrollValueAsync(connection, RazerProfiledScrollSetting.AccelerationLevel, level, cancellationToken)
+            : ExecuteWithoutResultAsync(connection,
             new RazerHidRequest("razer_scroll_set_acceleration_level",
                 RazerScrollWheelProtocol.CreateSetScrollVirtualAccelerationLevelRequest(
                     MiddlewareTransactionId, level)),

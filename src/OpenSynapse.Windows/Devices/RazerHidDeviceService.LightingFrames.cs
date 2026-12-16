@@ -23,7 +23,7 @@ public sealed partial class RazerHidDeviceService
         CancellationToken cancellationToken = default,
         bool prepareEffect = true)
     {
-        if (LightingHardwareControlDisabled)
+        if (LightingHardwareControlDisabled || LightingPowerSuspended?.Invoke(connection.InstanceId) == true)
         {
             return;
         }

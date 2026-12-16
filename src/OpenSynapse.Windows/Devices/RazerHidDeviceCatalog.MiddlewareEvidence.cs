@@ -71,9 +71,10 @@ public sealed partial class RazerHidDeviceCatalog
         0x00E0 => ["dpi", "dpi_stages", "poll", "idle", "low_battery", "battery_curve"],
         0x00DD or 0x00E5 or 0x00E6 or 0x00EF or 0x00F0 or 0xB005 or 0xB007 =>
             ["dpi", "dpi_stages", "poll", "idle", "low_battery"],
-        0x00E2 or 0x00E3 or 0x00EA or 0x00EB =>
+        0x00E2 or 0x00E3 =>
             ["dpi", "dpi_stages", "poll", "idle", "low_battery",
              "scroll_mode", "scroll_acceleration", "scroll_smart_reel"],
+        0x00EA or 0x00EB => ["dpi", "dpi_stages", "poll", "idle", "low_battery"],
         // This directory's main declares productId:163 (00A3), not target 00A2.
         0x00A2 => [],
         0xB00A or 0xB00B =>

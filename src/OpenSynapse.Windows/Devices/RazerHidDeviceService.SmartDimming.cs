@@ -2,10 +2,15 @@ using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
 
+public sealed record RazerSmartDimmingUpdate(
+    RazerSmartDimmingState State,
+    bool PreviousEnabled,
+    IReadOnlyDictionary<byte, RazerSmartDimmingState> Previous);
+
 public sealed partial class RazerHidDeviceService
 {
     public static bool SupportsSmartDimming(ushort productId) =>
-        productId is 0x00CC or 0x00CD;
+        RazerMouseFeatureCatalog.SupportsSmartDimming(productId);
 
     public Task<RazerSmartDimmingState> GetSmartDimmingAsync(
         RazerHidDeviceConnection connection,
@@ -25,15 +30,23 @@ public sealed partial class RazerHidDeviceService
         }, cancellationToken);
 
     /// <summary>
-    /// Mirrors 00CC/7846: always writes live profile 1, plus the active onboard slot
-    /// that corresponds to the selected application profile. Other onboard slots are
-    /// left untouched. A failed write or readback restores every slot already changed.
+    /// Writes the live profile, plus the selected onboard slot only on products
+    /// whose task runner persists dimming there. Restores changed slots on failure.
     /// </summary>
-    public Task<RazerSmartDimmingState> ApplySmartDimmingAsync(
+    public async Task<RazerSmartDimmingState> ApplySmartDimmingAsync(
         RazerHidDeviceConnection connection,
         bool enabled,
         RazerSmartDimmingMode mode,
         bool? rollbackEnabled = null,
+        CancellationToken cancellationToken = default) =>
+        (await ApplySmartDimmingWithSnapshotAsync(
+            connection, enabled, mode, rollbackEnabled ?? enabled, cancellationToken).ConfigureAwait(false)).State;
+
+    public Task<RazerSmartDimmingUpdate> ApplySmartDimmingWithSnapshotAsync(
+        RazerHidDeviceConnection connection,
+        bool enabled,
+        RazerSmartDimmingMode mode,
+        bool previousEnabled,
         CancellationToken cancellationToken = default) =>
         RunExclusiveAsync(connection, async token =>
         {
@@ -51,14 +64,14 @@ public sealed partial class RazerHidDeviceService
                 previous[profileId] = await GetSmartDimmingCoreAsync(connection, profileId, token).ConfigureAwait(false);
             }
 
-            var changed = new List<byte>();
+            var changed = new Dictionary<byte, RazerSmartDimmingState>();
             try
             {
                 foreach (var profileId in targets)
                 {
                     // Track the slot before the write: a transport or response-parse
                     // failure after the device accepted the command must still roll it back.
-                    changed.Add(profileId);
+                    changed[profileId] = previous[profileId];
                     var request = RazerSmartDimmingProtocol.CreateSetRequest(
                         MiddlewareTransactionId, profileId, enabled, mode);
                     var response = await ExecuteAsync(connection, new RazerHidRequest(
@@ -73,37 +86,17 @@ public sealed partial class RazerHidDeviceService
                     }
                 }
 
-                return new RazerSmartDimmingState(targetId, 0, mode);
+                return new RazerSmartDimmingUpdate(
+                    new RazerSmartDimmingState(targetId, 0, mode), previousEnabled, previous);
             }
             catch (Exception error)
             {
-                Exception? restoreError = null;
-                foreach (var profileId in changed.AsEnumerable().Reverse())
+                try
                 {
-                    try
-                    {
-                        var snapshot = previous[profileId];
-                        var request = RazerSmartDimmingProtocol.CreateSetRequest(
-                            MiddlewareTransactionId, profileId, rollbackEnabled ?? enabled, snapshot.Mode);
-                        var response = await ExecuteAsync(connection, new RazerHidRequest(
-                            "razer_chroma_misc_set_smart_illumination_control", request),
-                            CancellationToken.None).ConfigureAwait(false);
-                        _ = RazerSmartDimmingProtocol.Parse(response, request);
-                        var restored = await GetSmartDimmingCoreAsync(
-                            connection, profileId, CancellationToken.None).ConfigureAwait(false);
-                        if (restored.Mode != snapshot.Mode)
-                        {
-                            throw new RazerReportMismatchException(
-                                $"Smart dimming rollback readback mismatch on profile {profileId}.");
-                        }
-                    }
-                    catch (Exception rollback)
-                    {
-                        restoreError = restoreError is null ? rollback : new AggregateException(restoreError, rollback);
-                    }
+                    await RestoreSmartDimmingCoreAsync(
+                        connection, changed, previousEnabled, CancellationToken.None).ConfigureAwait(false);
                 }
-
-                if (restoreError is not null)
+                catch (Exception restoreError)
                 {
                     throw new IOException(
                         $"Smart dimming apply failed: {error.Message} Restore also failed: {restoreError.Message}",
@@ -113,6 +106,44 @@ public sealed partial class RazerHidDeviceService
                 throw;
             }
         }, cancellationToken);
+
+    public Task RestoreSmartDimmingAsync(
+        RazerHidDeviceConnection connection,
+        RazerSmartDimmingUpdate update,
+        CancellationToken cancellationToken = default) =>
+        RunExclusiveAsync(connection, async token =>
+        {
+            RequireSmartDimming(connection);
+            await RestoreSmartDimmingCoreAsync(
+                connection, update.Previous, update.PreviousEnabled, token).ConfigureAwait(false);
+            return true;
+        }, cancellationToken);
+
+    private async Task RestoreSmartDimmingCoreAsync(
+        RazerHidDeviceConnection connection,
+        IReadOnlyDictionary<byte, RazerSmartDimmingState> snapshots,
+        bool enabled,
+        CancellationToken token)
+    {
+        var errors = new List<Exception>();
+        foreach (var (profileId, snapshot) in snapshots.Reverse())
+        {
+            try
+            {
+                var request = RazerSmartDimmingProtocol.CreateSetRequest(
+                    MiddlewareTransactionId, profileId, enabled, snapshot.Mode);
+                var response = await ExecuteAsync(connection, new RazerHidRequest(
+                    "razer_chroma_misc_set_smart_illumination_control", request), token).ConfigureAwait(false);
+                _ = RazerSmartDimmingProtocol.Parse(response, request);
+                var restored = await GetSmartDimmingCoreAsync(connection, profileId, token).ConfigureAwait(false);
+                if (restored.Mode != snapshot.Mode)
+                    throw new RazerReportMismatchException(
+                        $"Smart dimming rollback readback mismatch on profile {profileId}.");
+            }
+            catch (Exception error) { errors.Add(error); }
+        }
+        if (errors.Count > 0) throw new AggregateException("Could not restore smart dimming settings.", errors);
+    }
 
     private async Task<RazerSmartDimmingState> GetSmartDimmingCoreAsync(
         RazerHidDeviceConnection connection,
@@ -130,6 +161,9 @@ public sealed partial class RazerHidDeviceService
         RazerHidDeviceConnection connection,
         CancellationToken token)
     {
+        if (RazerMouseFeatureCatalog.UsesLiveOnlySmartDimming(connection.Definition.ProductId) ||
+            SingleOnboardProfileProducts.Contains(connection.Definition.ProductId))
+            return 1;
         try
         {
             var profileId = await ReadActiveOnboardProfileIdAsync(connection, token).ConfigureAwait(false);
@@ -148,7 +182,7 @@ public sealed partial class RazerHidDeviceService
         if (!SupportsSmartDimming(connection.Definition.ProductId))
         {
             throw new NotSupportedException(
-                "Smart dimming is supported only on Basilisk V3 Pro 35K 00CC and receiver 00CD.");
+                $"Smart dimming is not declared for mouse 1532:{connection.Definition.ProductId:X4}.");
         }
     }
 }

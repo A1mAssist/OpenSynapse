@@ -86,6 +86,7 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
     public event Action<string, Exception>? RestoreFailed;
 
     public Func<string, Task>? BeforeTakeOverAsync { get; set; }
+    public Func<string, bool>? IsOutputSuspended { get; set; }
 
     /// <summary>Mapped physical input, also available to the preview before Apply.</summary>
     internal event Action<string, StudioTriggerInput>? InputObserved;
@@ -243,6 +244,7 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
 
             foreach (var target in targets)
             {
+                if (IsOutputSuspended?.Invoke(target.InstanceId) == true) continue;
                 var isMatrix = target.Definition.MatrixDimensions is not null &&
                     target.Capabilities.Contains(RazerHidBackendCapability.MatrixFrameWrite);
                 // A device that cannot accept a frame gets one representative cell.
@@ -365,7 +367,8 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
                 var currentOutput = output;
                 writes.Add(output.Queue!.Publish(async token =>
                 {
-                    if (Volatile.Read(ref _stopped) != 0 || !IsTarget(target)) return false;
+                    if (Volatile.Read(ref _stopped) != 0 || !IsTarget(target) ||
+                        IsOutputSuspended?.Invoke(target.InstanceId) == true) return false;
                     if (!_connections().Any(current => current.IsReady && current.IsSameEndpoint(target))) return false;
                     var now = Environment.TickCount64;
                     var rearmEffect = NeedsEffectReArm(currentOutput, target, now);
@@ -494,6 +497,9 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
                 // Keep the baseline so a later Stop can restore the reconnected instance.
                 continue;
             }
+            // A power-policy pause retains the original baseline. Restoring its
+            // brightness here would undo the user's display/idle light-off setting.
+            if (IsOutputSuspended?.Invoke(key) == true) continue;
 
             if (RestoreTargetsAsync is { } restore)
             {
