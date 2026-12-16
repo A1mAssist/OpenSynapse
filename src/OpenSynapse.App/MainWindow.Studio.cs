@@ -327,11 +327,12 @@ public sealed partial class MainWindow
         foreach (var chroma in _viewModel.Accessories.ChromaDevices)
         {
             var connection = chroma.Connection;
-            if (connection.ProductId == StudioArgbDevice.ProductId) continue;
+            if (connection.ProductId == StudioArgbDevice.ProductId ||
+                connection.Channel == RazerChromaChannel.None) continue;
             options.Add(new StudioDeviceOption(
                 connection.Name,
                 null,
-                connection.DevicePath,
+                connection.OutputId,
                 connection.ProductId,
                 1,
                 1,

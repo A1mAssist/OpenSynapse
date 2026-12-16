@@ -178,6 +178,7 @@ public sealed partial class RazerChromaViewModel : INotifyPropertyChanged, IAsyn
     };
     public string Identity => $"VID_1532 / PID_{_connection.ProductId:X4}";
     public string DevicePath => _connection.DevicePath;
+    internal RazerChromaDeviceConnection Connection => _connection;
     public string StatusText => _wirelessOnline switch
     {
         true => AppStrings.Text("RazerChromaWirelessConnected"),

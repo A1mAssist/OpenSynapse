@@ -606,7 +606,8 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
         try
         {
             connections = await RazerChromaStandardService.FindAllAsync(
-                message => _diagnosticLog.TryWrite("chroma", message), cancellationToken);
+                message => _diagnosticLog.TryWrite("chroma", message), cancellationToken,
+                _razerHid.Devices.Select(row => row.Connection).ToArray());
         }
         catch (Exception exception) when (IsExpectedRuntimeException(exception))
         {
@@ -628,14 +629,12 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
 
         if (ChromaDevices.Count == connections.Count &&
             ChromaDevices.Zip(connections).All(pair =>
-                StringComparer.OrdinalIgnoreCase.Equals(
-                    pair.First.Connection.DevicePath, pair.Second.DevicePath) &&
-                pair.First.Connection.ProductId == pair.Second.ProductId))
+                pair.First.Connection == pair.Second))
         {
             return;
         }
 
-        var selectedPath = _selectedChromaDevice?.Connection.DevicePath;
+        var selectedConnection = _selectedChromaDevice?.Connection;
         ChromaDevices.Clear();
         foreach (var connection in connections)
         {
@@ -643,7 +642,7 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
         }
 
         _selectedChromaDevice = ChromaDevices.FirstOrDefault(row =>
-            StringComparer.OrdinalIgnoreCase.Equals(row.Connection.DevicePath, selectedPath));
+            row.Connection == selectedConnection);
         if (_selectedChromaDevice is null)
         {
             await ClearSelectedChromaAsync().ConfigureAwait(true);
@@ -656,8 +655,7 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
     {
         if (_selectedChromaDevice is not null &&
             SelectedChroma is not null &&
-            StringComparer.OrdinalIgnoreCase.Equals(
-                _selectedChromaDevice.Connection.DevicePath, row.Connection.DevicePath))
+            _selectedChromaDevice.Connection == row.Connection)
         {
             return;
         }
@@ -677,7 +675,7 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
                 .ConfigureAwait(true);
             pwmRuntime = session?.Runtime;
         }
-        SelectedChroma = new RazerChromaViewModel(
+        var selected = new RazerChromaViewModel(
             row.Connection,
             message => _diagnosticLog.TryWrite("chroma", message),
             _razerHid.SpecialLightingService,
@@ -687,11 +685,12 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
             monitorStand,
             pwmRuntime,
             _currentPowerSource);
+        SelectedChroma = selected;
         if (previous is not null)
         {
             await previous.DisposeAsync().ConfigureAwait(true);
         }
-        await SelectedChroma.LoadAsync(cancellationToken);
+        await selected.LoadAsync(cancellationToken);
     }
 
     internal bool HasMonitorStandControllers => !_monitorStands.IsEmpty;

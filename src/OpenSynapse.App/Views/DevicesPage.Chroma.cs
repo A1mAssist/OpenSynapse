@@ -31,25 +31,58 @@ public sealed partial class DevicesPage : UserControl
         await (ViewModel.Accessories.SelectedChroma?.ApplyEffectAsync(Lifetime) ?? Task.CompletedTask);
     }
 
+    private bool _chromaLightingSyncQueued;
+
+    private void QueueChromaLightingSync()
+    {
+        if (_chromaLightingSyncQueued || Host is null ||
+            RazerHidDevicePanel.Visibility != Visibility.Visible) return;
+        _chromaLightingSyncQueued = DispatcherQueue.TryEnqueue(async () =>
+        {
+            _chromaLightingSyncQueued = false;
+            try
+            {
+                await SyncChromaLightingAsync();
+            }
+            catch (OperationCanceledException) when (Lifetime.IsCancellationRequested)
+            {
+            }
+            catch (Exception exception)
+            {
+                ViewModel.ReportApplicationError(exception.Message);
+            }
+        });
+    }
+
     /// <summary>
-    /// A class-0x10 device (Basilisk V4 Pro and friends) owns no native lighting
+    /// A shared-lighting device (Basilisk V4 Pro and friends) owns no native lighting
     /// zone, so a Chroma card would be a second entry for the same mouse. Its
     /// lighting card rides under the native page instead.
     /// </summary>
     private async Task SyncChromaLightingAsync()
     {
+        if (Host is null || RazerHidDevicePanel.Visibility != Visibility.Visible) return;
+        var revision = _deviceSelectionRevision;
         var device = ViewModel.RazerHid.SelectedDevice;
-        var twin = device is { LightingZones.Count: 0 }
+        var twin = device is not null && !device.Connection.CapabilitySnapshot.SupportsFirmwareLighting
             ? ViewModel.Accessories.ChromaDevices.FirstOrDefault(row =>
-                row.Connection.ProductId == device.Connection.Definition.ProductId)
+                row.Connection.IsForDevice(device.Connection))
             : null;
-        if (twin is null) return;
+        if (twin is null)
+        {
+            ChromaPanel.Visibility = Visibility.Collapsed;
+            return;
+        }
 
-        if (!StringComparer.OrdinalIgnoreCase.Equals(
-                ViewModel.Accessories.SelectedChroma?.DevicePath, twin.Connection.DevicePath))
+        if (ViewModel.Accessories.SelectedChroma?.Connection != twin.Connection)
         {
             await ViewModel.Accessories.SelectChromaAsync(twin, Lifetime);
         }
+
+        if (revision != _deviceSelectionRevision ||
+            RazerHidDevicePanel.Visibility != Visibility.Visible ||
+            !ReferenceEquals(device, ViewModel.RazerHid.SelectedDevice) ||
+            ViewModel.Accessories.SelectedChroma?.Connection != twin.Connection) return;
 
         ChromaHeaderGrid.Visibility = Visibility.Collapsed;
         ChromaPanel.Visibility = Visibility.Visible;

@@ -92,7 +92,7 @@ public sealed partial class MainViewModel
 
         foreach (var row in Accessories.ChromaDevices.Where(row =>
                      !RazerHid.Devices.Any(hid =>
-                         hid.Connection.Definition.ProductId == row.Connection.ProductId)))
+                         row.Connection.IsForDevice(hid.Connection))))
         {
             DeviceSelectorItems.Add(new DeviceSelectorItemViewModel(
                 DeviceSelectorItemKind.Chroma,

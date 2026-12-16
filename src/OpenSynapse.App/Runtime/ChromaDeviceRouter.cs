@@ -370,12 +370,12 @@ internal sealed partial class ChromaDeviceRouter
             case ChromaTargetTransport.StandardEffect:
             {
                 var connection = _standardConnections().FirstOrDefault(candidate =>
-                    StringComparer.OrdinalIgnoreCase.Equals(candidate.DevicePath, target.InstanceId));
+                    StringComparer.OrdinalIgnoreCase.Equals(candidate.OutputId, target.InstanceId));
                 if (connection is null) return false;
-                var service = _standardServices.GetOrAdd(connection.DevicePath, path =>
+                var service = _standardServices.GetOrAdd(connection.OutputId, _ =>
                     new RazerChromaStandardService(
                         new RazerFeatureTransport(),
-                        path,
+                        connection.DevicePath,
                         TimeSpan.FromMilliseconds(20),
                         _diagnostic,
                         connection.Channel,
@@ -574,10 +574,11 @@ internal sealed partial class ChromaDeviceRouter
 
         foreach (var connection in _standardConnections())
         {
+            if (connection.Channel == RazerChromaChannel.None) continue;
             var kind = ChromaDeviceCatalog.Resolve(connection.ProductId) ??
                 MapCategory(connection.Category) ?? ChromaDeviceKind.ChromaLink;
             targets.Add(new ChromaTarget(
-                connection.DevicePath,
+                connection.OutputId,
                 connection.Name,
                 kind,
                 1,

@@ -45,12 +45,12 @@ public sealed partial class MainViewModel
             // A device that already has a native row answers Chroma discovery too; its
             // lighting page opens from there, so list the device once.
             .Concat(Accessories.ChromaDevices
-                // The Viper and the Basilisk V4 family own a RazerHid card; the class-0x10
+                // The Viper and the Basilisk V4 family own a RazerHid card; the shared
                 // lighting card is embedded in that page, not listed beside it.
                 .Where(chroma =>
                     !Devices.Any(native => native.ProductId == chroma.Connection.ProductId) &&
                     !RazerHid.Devices.Any(hid =>
-                        hid.Connection.Definition.ProductId == chroma.Connection.ProductId))
+                        chroma.Connection.IsForDevice(hid.Connection)))
                 .Select(device => new ConnectedDeviceRowViewModel(device)))
             .Concat(BleDevices.Select(device => new ConnectedDeviceRowViewModel(device)))
             .Concat(Accessories.RazerIot.HasDevices

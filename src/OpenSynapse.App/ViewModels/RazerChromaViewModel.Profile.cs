@@ -35,7 +35,9 @@ public sealed partial class RazerChromaViewModel
             2,
             "chroma",
             DeviceCategory.Lighting);
-        var applier = new ChromaProfileApplier(_diagnostic);
+        var applier = new ChromaProfileApplier(
+            (_, _) => Task.FromResult<RazerChromaStandardService?>(OpenService()),
+            diagnostic: _diagnostic);
         await applier.ApplyAsync(
             new DeviceProfileApplyContext(
                 document,

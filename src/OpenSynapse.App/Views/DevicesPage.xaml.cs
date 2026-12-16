@@ -169,6 +169,7 @@ public sealed partial class DevicesPage : UserControl
         // A rescan can replace the selected device while this page is hidden;
         // refresh the lighting controls now that they are visible again.
         _ = ReloadSelectedRazerHidLightingAsync();
+        QueueChromaLightingSync();
     }
 
     private void SyncApplicationRules(MainViewModel viewModel)
@@ -308,6 +309,11 @@ public sealed partial class DevicesPage : UserControl
 
     internal void OnViewModelPropertyChanged(string? propertyName)
     {
+        if (propertyName is nameof(RazerHidWorkspace.SelectedDevice) or
+            nameof(MainViewModel.ConnectedDevices) or nameof(UsbAccessoriesWorkspace.SelectedChroma))
+        {
+            QueueChromaLightingSync();
+        }
         if (propertyName == nameof(ProfilesWorkspace.CanDeleteProfile))
             ProfileContextCard.Visibility = ViewModel.Profiles.CanDeleteProfile && CurrentDeviceRoute().Length > 0
                 ? Visibility.Visible : Visibility.Collapsed;
@@ -410,6 +416,7 @@ public sealed partial class DevicesPage : UserControl
         }
         if (propertyName == nameof(UsbAccessoriesWorkspace.SelectedChroma) &&
             ViewModel.Accessories.SelectedChroma is null &&
+            RazerHidDevicePanel.Visibility != Visibility.Visible &&
             ChromaPanel.Visibility == Visibility.Visible)
         {
             DispatcherQueue.TryEnqueue(() => SelectDevice("none"));

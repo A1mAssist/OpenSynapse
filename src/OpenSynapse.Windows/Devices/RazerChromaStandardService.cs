@@ -10,7 +10,31 @@ public sealed record RazerChromaDeviceConnection(
     string Name,
     DeviceCategory Category,
     RazerChromaChannel Channel = RazerChromaChannel.Standard,
-    string? InstanceId = null);
+    string? InstanceId = null)
+{
+    // Keep stored direct-USB studio targets stable. Forwarded children need an
+    // output key distinct from the receiver and from other children on its path.
+    public string OutputId =>
+        DeviceIdParser.TryParse(DevicePath, out var vendorId, out var endpointProductId) &&
+        vendorId == 0x1532 && endpointProductId != ProductId
+            ? $"{DevicePath}#linked-{ProductId:X4}"
+            : DevicePath;
+
+    public bool IsForDevice(RazerHidDeviceConnection device)
+    {
+        // A model's wired and wireless identities can coexist, as can two mice
+        // of the same model. Neither the canonical PID nor the PID alone identifies
+        // the physical endpoint that owns these controls.
+        if (ProductId != device.Definition.ProductId) return false;
+        if (!string.IsNullOrWhiteSpace(InstanceId))
+            return StringComparer.OrdinalIgnoreCase.Equals(InstanceId, device.InstanceId);
+
+        return !string.IsNullOrWhiteSpace(device.DevicePath) &&
+            StringComparer.OrdinalIgnoreCase.Equals(
+                WindowsHidDiscovery.GetPhysicalDeviceKey(DevicePath),
+                WindowsHidDiscovery.GetPhysicalDeviceKey(device.DevicePath));
+    }
+}
 
 public sealed record RazerChromaStandardState(
     byte? BrightnessPercent,
@@ -132,7 +156,8 @@ public sealed partial class RazerChromaStandardService : IRazerHeadsetLightingSe
             [0x0F6D] = ("Razer Soma Sensa HD Haptics", DeviceCategory.Accessory),
         };
 
-    public static bool IsSupported(ushort productId) => Products.ContainsKey(productId);
+    public static bool IsSupported(ushort productId) =>
+        TryGetProduct(productId, out _);
 
     public static async Task<RazerChromaDeviceConnection?> FindAsync(
         Action<string>? diagnostic = null,
@@ -145,13 +170,14 @@ public sealed partial class RazerChromaStandardService : IRazerHeadsetLightingSe
     /// </summary>
     public static async Task<IReadOnlyList<RazerChromaDeviceConnection>> FindAllAsync(
         Action<string>? diagnostic = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IReadOnlyList<RazerHidDeviceConnection>? nativeConnections = null)
     {
         var interfaces = await WindowsHidDiscovery.FindVendorInterfacesAsync(
             0x1532,
             cancellationToken).ConfigureAwait(false);
 
-        var connections = SelectConnections(interfaces);
+        var connections = SelectConnections(interfaces, nativeConnections);
         if (connections.Count == 0)
         {
             diagnostic?.Invoke(
@@ -792,8 +818,11 @@ public sealed partial class RazerChromaStandardService : IRazerHeadsetLightingSe
         if (_productId == 0x0F19) report[2] = 0x1F;
         _diagnostic?.Invoke(
             $"chroma {label}: size={report[6]}, class=0x{report[7]:X2}, command=0x{report[8]:X2}");
-        return await _transport.QueryPreparedAsync(
-            _devicePath, report, _deviceWait, cancellationToken).ConfigureAwait(false);
+        return await (_productId is { } productId
+            ? _transport.QueryPreparedForProductAsync(
+                _devicePath, productId, report, _deviceWait, cancellationToken)
+            : _transport.QueryPreparedAsync(
+                _devicePath, report, _deviceWait, cancellationToken)).ConfigureAwait(false);
     }
 
     private byte NextTransactionId()
