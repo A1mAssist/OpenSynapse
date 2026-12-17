@@ -347,7 +347,9 @@ public sealed partial class RazerHidDeviceService
             }
         }
         finally { _keypadGate.Release(); }
-        return await PauseDynamicKeystrokeAsync(cancellationToken).ConfigureAwait(false) && succeeded;
+        var framesSucceeded = await PauseFrameSessionsAsync(cancellationToken).ConfigureAwait(false);
+        return await PauseDynamicKeystrokeAsync(cancellationToken).ConfigureAwait(false) &&
+            framesSucceeded && succeeded;
     }
 
     internal async Task StopKeypadMappingsAsync()

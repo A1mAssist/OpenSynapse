@@ -171,6 +171,15 @@ public sealed partial class RazerHidWorkspace
                     await _privateKeyRuntime.SyncAsync(
                         [], cancellationToken, PrepareMouseHostMappingAsync, StopMouseHostMappingAsync)
                         .ConfigureAwait(true);
+                    var connectedMice = CurrentConnections
+                        .Where(connection => connection.IsReady &&
+                            connection.Definition.Category == DeviceCategory.Mouse)
+                        .Select(connection => connection.Definition.ProductId)
+                        .Distinct()
+                        .ToArray();
+                    cleanupSucceeded &= await _privateKeyRuntime
+                        .SuspendConnectedMiceAsync(connectedMice, cancellationToken)
+                        .ConfigureAwait(true);
                     if (_privateKeyRuntime.HasPendingModeRestore)
                     {
                         cleanupSucceeded = false;
@@ -234,6 +243,8 @@ public sealed partial class RazerHidWorkspace
             await _mouseModeSyncGate.WaitAsync(cancellationToken).ConfigureAwait(true);
             try
             {
+                if (!await _privateKeyRuntime.ResumePausedMiceAsync(cancellationToken).ConfigureAwait(true))
+                    _diagnosticLog.TryWrite("device-watch", "mouse driver mode restore remains pending after resume");
                 await SyncPrivateKeyDriverModeCoreAsync(cancellationToken).ConfigureAwait(true);
             }
             finally

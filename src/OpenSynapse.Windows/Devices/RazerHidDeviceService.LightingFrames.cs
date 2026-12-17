@@ -23,7 +23,8 @@ public sealed partial class RazerHidDeviceService
         CancellationToken cancellationToken = default,
         bool prepareEffect = true)
     {
-        if (LightingHardwareControlDisabled || LightingPowerSuspended?.Invoke(connection.InstanceId) == true)
+        if (LightingHardwareControlDisabled || HostMappingsPaused ||
+            LightingPowerSuspended?.Invoke(connection.InstanceId) == true)
         {
             return;
         }
@@ -97,6 +98,11 @@ public sealed partial class RazerHidDeviceService
         await sessionState.Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            if (HostMappingsPaused)
+            {
+                await DropFrameSessionAsync(sessionState).ConfigureAwait(false);
+                return;
+            }
             var session = sessionState.Session;
             if (session is null || sessionState.ProductId != connection.Definition.ProductId)
             {
@@ -178,6 +184,35 @@ public sealed partial class RazerHidDeviceService
         {
             sessionState.Gate.Release();
         }
+    }
+
+    internal async Task<bool> PauseFrameSessionsAsync(CancellationToken cancellationToken = default)
+    {
+        var succeeded = true;
+        foreach (var pair in _frameSessions.ToArray())
+        {
+            if (!_frameSessions.TryRemove(pair.Key, out var state)) continue;
+            await state.Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                var session = state.Session;
+                state.Session = null;
+                if (session is null) continue;
+                try
+                {
+                    await session.DisposeAsync().ConfigureAwait(false);
+                }
+                catch (Exception exception) when (
+                    exception is IOException or Win32Exception or COMException or ObjectDisposedException)
+                {
+                    succeeded = false;
+                    WriteDiagnostic(state.ProductId,
+                        $"lighting frame suspend cleanup failed: {exception.Message}");
+                }
+            }
+            finally { state.Gate.Release(); }
+        }
+        return succeeded;
     }
 
     private async Task SendGlitterFrameAsync(

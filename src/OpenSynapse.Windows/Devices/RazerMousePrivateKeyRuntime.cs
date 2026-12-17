@@ -57,6 +57,10 @@ internal sealed class RazerMousePrivateKeyRuntime
     // devices a concurrent caller already armed.
     private HashSet<ushort> _wanted = [];
     private readonly Dictionary<ushort, byte> _pendingRecovery = [];
+    // Driver modes observed during a system pause that were not owned by this
+    // run. They are temporarily returned to normal mode to stop device wake
+    // traffic and restored only after I/O resumes.
+    private readonly Dictionary<ushort, byte> _pauseRestoreModes = [];
     private Func<ushort, CancellationToken, Task<bool>>? _prepareHost;
     private Func<ushort, CancellationToken, Task>? _stopHost;
     private bool _retrying;
@@ -133,6 +137,8 @@ internal sealed class RazerMousePrivateKeyRuntime
                 _recovered = true;
                 foreach (var (productId, mode) in _modeStore.Load()) _pendingRecovery[productId] = mode;
             }
+            if (_isDeviceIoPaused?.Invoke() != true)
+                await RestorePausedModesCoreAsync(cancellationToken).ConfigureAwait(false);
             await SyncCoreAsync(wanted, cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -140,6 +146,139 @@ internal sealed class RazerMousePrivateKeyRuntime
             _syncGate.Release();
             EnsureRetry();
         }
+    }
+
+    /// <summary>
+    /// Lock and idle suspension must take the same device-side path as an app
+    /// exit. SyncAsync([], ...) only restores modes owned by this runtime, so a
+    /// mouse that another Synapse session left in driver mode would keep emitting
+    /// device traffic. Temporarily return those mice to normal mode and remember
+    /// the observed driver state for resume.
+    /// </summary>
+    internal async Task<bool> SuspendConnectedMiceAsync(
+        IReadOnlyCollection<ushort> connectedProductIds,
+        CancellationToken cancellationToken)
+    {
+        await _syncGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_lifetime.IsCancellationRequested) return false;
+            var succeeded = true;
+            foreach (var productId in connectedProductIds.Distinct())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!IsMouseProduct(productId) || OwnsItsOwnMode(productId)) continue;
+                bool owned;
+                lock (_gate)
+                {
+                    owned = _originalModes.ContainsKey(productId) ||
+                        _pendingRecovery.ContainsKey(productId) ||
+                        _pauseRestoreModes.ContainsKey(productId);
+                }
+                if (owned) continue;
+
+                using var calibrationExclusion =
+                    RazerSurfaceCalibrationOperations.TryAcquireDeviceMode(productId);
+                if (calibrationExclusion is null) continue;
+                var paths = await ResolvePathsAsync(productId, cancellationToken).ConfigureAwait(false);
+                if (paths.Count == 0) continue;
+                var mode = await ReadModeAsync(productId, cancellationToken).ConfigureAwait(false);
+                if (mode != DriverDeviceMode) continue;
+
+                var written = await WriteModeAsync(
+                    productId, NormalDeviceMode, cancellationToken).ConfigureAwait(false);
+                var readback = written
+                    ? NormalDeviceMode
+                    : await ReadModeAsync(productId, cancellationToken).ConfigureAwait(false);
+                if (readback == NormalDeviceMode)
+                {
+                    lock (_gate) _pauseRestoreModes[productId] = DriverDeviceMode;
+                    _log?.Invoke(
+                        $"1532:{productId:X4} device mode 0x03 -> 0x00 for system suspend");
+                }
+                else
+                {
+                    succeeded = false;
+                    _log?.Invoke(
+                        $"1532:{productId:X4} device mode could not enter suspend state; " +
+                        $"readback is {(readback is { } value ? $"0x{value:X2}" : "unknown")}");
+                }
+            }
+            return succeeded;
+        }
+        finally { _syncGate.Release(); }
+    }
+
+    /// <summary>
+    /// Restores only the driver modes this runtime temporarily released for a
+    /// system pause. A failure stays pending and is retried by the normal
+    /// device-mode retry loop after input resumes.
+    /// </summary>
+    internal async Task<bool> ResumePausedMiceAsync(CancellationToken cancellationToken)
+    {
+        await _syncGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_lifetime.IsCancellationRequested) return false;
+            if (_isDeviceIoPaused?.Invoke() == true) return false;
+            var restored = await RestorePausedModesCoreAsync(cancellationToken).ConfigureAwait(false);
+            EnsureRetry();
+            return restored;
+        }
+        finally { _syncGate.Release(); }
+    }
+
+    private async Task<bool> RestorePausedModesCoreAsync(CancellationToken cancellationToken)
+    {
+        ushort[] pending;
+        lock (_gate) pending = _pauseRestoreModes.Keys.ToArray();
+        if (pending.Length == 0) return true;
+
+        var succeeded = true;
+        foreach (var productId in pending)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            using var calibrationExclusion =
+                RazerSurfaceCalibrationOperations.TryAcquireDeviceMode(productId);
+            if (calibrationExclusion is null)
+            {
+                succeeded = false;
+                continue;
+            }
+
+            byte target;
+            lock (_gate)
+            {
+                if (!_pauseRestoreModes.TryGetValue(productId, out target)) continue;
+            }
+            var current = await ReadModeAsync(productId, cancellationToken).ConfigureAwait(false);
+            if (current is null)
+            {
+                succeeded = false;
+                continue;
+            }
+            if (current == target)
+            {
+                lock (_gate) _pauseRestoreModes.Remove(productId);
+                continue;
+            }
+            // Another owner changed the mode while we were suspended. Leave its
+            // choice alone rather than overwriting an unrelated firmware state.
+            if (current != NormalDeviceMode)
+            {
+                lock (_gate) _pauseRestoreModes.Remove(productId);
+                continue;
+            }
+            if (!await WriteModeAsync(productId, target, cancellationToken).ConfigureAwait(false))
+            {
+                succeeded = false;
+                continue;
+            }
+            lock (_gate) _pauseRestoreModes.Remove(productId);
+            _log?.Invoke(
+                $"1532:{productId:X4} device mode 0x00 -> 0x{target:X2} after system resume");
+        }
+        return succeeded;
     }
 
     private async Task SyncCoreAsync(
@@ -334,6 +473,8 @@ internal sealed class RazerMousePrivateKeyRuntime
                         }
                         // Read the desired set after acquiring the gate; a deleted binding
                         // must not be rearmed by a retry queued before its removal.
+                        if (_isDeviceIoPaused?.Invoke() != true)
+                            await RestorePausedModesCoreAsync(_lifetime.Token).ConfigureAwait(false);
                         await SyncCoreAsync(wanted, _lifetime.Token).ConfigureAwait(false);
                     }
                     finally
@@ -373,7 +514,7 @@ internal sealed class RazerMousePrivateKeyRuntime
             !OwnsItsOwnMode(productId) &&
             !applied.GetValueOrDefault(productId));
 
-    private bool NeedsRetryCore() => _pendingRecovery.Count > 0 ||
+    private bool NeedsRetryCore() => _pendingRecovery.Count > 0 || _pauseRestoreModes.Count > 0 ||
         NeedsRetry(_wanted.Except(_restoreRequested).ToArray(), _applied) ||
         _originalModes.Keys.Any(productId => !_wanted.Contains(productId) ||
             !_applied.GetValueOrDefault(productId));
@@ -407,6 +548,7 @@ internal sealed class RazerMousePrivateKeyRuntime
             lock (_gate)
             {
                 restore = _originalModes.ToArray();
+                _pauseRestoreModes.Clear();
             }
             if (restore.Length == 0)
             {
