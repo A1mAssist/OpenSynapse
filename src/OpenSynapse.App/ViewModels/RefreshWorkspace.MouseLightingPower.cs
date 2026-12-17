@@ -86,8 +86,7 @@ public sealed partial class RefreshWorkspace
         }
         Volatile.Write(ref _mouseLightingOutputOwners, outputOwners);
         _razerHid.SelectedDevice?.RefreshLightingPowerProfile();
-        var idle = PhysicalInputTracker.IsTracking
-            ? PhysicalInputTracker.IdleFor : TimeSpan.FromMilliseconds(ReadSystemIdleMilliseconds());
+        var idle = CurrentInputIdleTime();
         if (await _mouseLightingPower.UpdateAsync(targets, restore || IsDisplayAvailable, restore ? TimeSpan.Zero : idle,
                 (id, error) => _diagnosticLog.TryWrite("mouse-lighting-power", $"{id}: {error.Message}"), cancellationToken))
             Interlocked.Exchange(ref _peripheralWakeRequested, 1);

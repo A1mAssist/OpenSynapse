@@ -91,11 +91,15 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
     private int _deviceWatchActive = 1;
     private int _displayAvailable = 1;
     private int _sessionLocked;
+    private int _deviceIoWakeEpoch;
     private int _peripheralWakeRequested;
     private int _displayBrightnessRestorePending;
     private long _lastReadoutLogTimestamp;
     private bool _startupDeviceDiscoveryPending = true;
-    private const long DeviceIdleSuspendMilliseconds = 120_000;
+    private const long DeviceIdleSuspendMilliseconds =
+        OpenSynapse.Windows.Input.DeviceIoIdlePolicy.SuspendMilliseconds;
+    private int _deviceIoPausedForIdle;
+    private uint _idlePauseInputTick;
     internal RefreshWorkspace(
         IDeviceDiscovery discovery,
         IRazerDeviceTelemetryReader deviceTelemetryReader,
@@ -279,7 +283,11 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
     /// </summary>
     internal void SetSessionLocked(bool locked)
     {
-        Volatile.Write(ref _sessionLocked, locked ? 1 : 0);
+        var previous = Interlocked.Exchange(ref _sessionLocked, locked ? 1 : 0);
+        if (previous != (locked ? 1 : 0))
+        {
+            Interlocked.Increment(ref _deviceIoWakeEpoch);
+        }
         SignalDeviceWatch();
         if (locked)
         {
@@ -290,6 +298,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         }
         else
         {
+            Volatile.Write(ref _deviceIoPausedForIdle, 0);
             OpenSynapse.Windows.Input.PhysicalInputTracker.NoteSystemActivity();
             RequestDeviceRefresh("session-unlock");
         }
@@ -308,23 +317,66 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         }
     }
 
-    private static long ReadSystemIdleMilliseconds()
+    private static bool TryReadSystemLastInput(out uint tick, out long idleMilliseconds)
     {
         var info = new LastInputInfo { Size = (uint)Marshal.SizeOf<LastInputInfo>() };
         if (!GetLastInputInfo(ref info))
         {
+            tick = 0;
+            idleMilliseconds = 0;
+            return false;
+        }
+        tick = info.Tick;
+        idleMilliseconds = unchecked((uint)Environment.TickCount - info.Tick);
+        return true;
+    }
+
+    private static long ReadSystemIdleMilliseconds()
+    {
+        if (!TryReadSystemLastInput(out _, out var idleMilliseconds))
+        {
             return 0;
         }
-        return unchecked((uint)Environment.TickCount - info.Tick);
+        return idleMilliseconds;
     }
 
     private bool IsDeviceIoIdle()
     {
         var locked = Volatile.Read(ref _sessionLocked) != 0;
-        return locked ||
-            (OpenSynapse.Windows.Input.PhysicalInputTracker.IsTracking
-                ? OpenSynapse.Windows.Input.PhysicalInputTracker.IdleFor.TotalMilliseconds >= DeviceIdleSuspendMilliseconds
-                : ReadSystemIdleMilliseconds() >= DeviceIdleSuspendMilliseconds);
+        if (locked) return true;
+        if (Volatile.Read(ref _deviceIoPausedForIdle) != 0 && _razerHid.IsDeviceIoPaused)
+        {
+            // The hook is gone while paused for idle. Only input newer than the
+            // pause baseline can represent the user returning; the system idle
+            // timer itself starts near zero because the pause just stopped the
+            // device heartbeat that had been resetting it.
+            var baselineTick = Volatile.Read(ref _idlePauseInputTick);
+            if (!TryReadSystemLastInput(out var tick, out var systemIdleMilliseconds))
+            {
+                return false;
+            }
+            return OpenSynapse.Windows.Input.DeviceIoIdlePolicy.IsIdleWhilePausedForIdle(
+                locked: false,
+                newInputSincePause: tick != baselineTick,
+                systemIdleMilliseconds);
+        }
+        return OpenSynapse.Windows.Input.DeviceIoIdlePolicy.IsIdle(
+            locked: false,
+            tracking: OpenSynapse.Windows.Input.PhysicalInputTracker.IsTracking,
+            physicalIdleMilliseconds: (long)OpenSynapse.Windows.Input.PhysicalInputTracker.IdleFor.TotalMilliseconds,
+            systemIdleMilliseconds: ReadSystemIdleMilliseconds());
+    }
+
+    private TimeSpan CurrentInputIdleTime()
+    {
+        // Device I/O pause disposes the input hook, so its physical timestamp
+        // freezes while paused. Keep using that accumulated idle duration instead
+        // of falling back to a system timer that was recently reset by the device.
+        if (OpenSynapse.Windows.Input.PhysicalInputTracker.IsTracking || _razerHid.IsDeviceIoPaused)
+        {
+            return OpenSynapse.Windows.Input.PhysicalInputTracker.IdleFor;
+        }
+        return TimeSpan.FromMilliseconds(ReadSystemIdleMilliseconds());
     }
 
     private async Task<bool> UpdateDeviceIoPauseAsync(CancellationToken cancellationToken)
@@ -332,7 +384,17 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         var idle = IsDeviceIoIdle();
         if (idle && !_razerHid.IsDeviceIoPaused)
         {
+            var idlePauseCandidate = Volatile.Read(ref _sessionLocked) == 0 && IsDisplayAvailable;
+            var wakeEpoch = Volatile.Read(ref _deviceIoWakeEpoch);
             await _razerHid.PauseDeviceIoAsync(cancellationToken).ConfigureAwait(false);
+            if (idlePauseCandidate &&
+                Volatile.Read(ref _deviceIoWakeEpoch) == wakeEpoch &&
+                Volatile.Read(ref _sessionLocked) == 0 && IsDisplayAvailable &&
+                TryReadSystemLastInput(out var tick, out _))
+            {
+                Volatile.Write(ref _idlePauseInputTick, tick);
+                Volatile.Write(ref _deviceIoPausedForIdle, 1);
+            }
         }
         else if (!idle && _razerHid.IsDeviceIoPaused)
         {
@@ -342,6 +404,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
             {
                 return true;
             }
+            Volatile.Write(ref _deviceIoPausedForIdle, 0);
             RequestDeviceRefresh("device-io-resumed");
         }
         return idle;
@@ -401,9 +464,10 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
 
     internal void SetDisplayAvailableFlag(bool available)
     {
-        if (Interlocked.Exchange(ref _displayAvailable, available ? 1 : 0) !=
-            (available ? 1 : 0))
+        var previous = Interlocked.Exchange(ref _displayAvailable, available ? 1 : 0);
+        if (previous != (available ? 1 : 0))
         {
+            Interlocked.Increment(ref _deviceIoWakeEpoch);
             _telemetry.NotifySamplingStateChanged();
         }
         var lightingHardwareControlDisabled =
@@ -421,6 +485,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         }
         if (available)
         {
+            Volatile.Write(ref _deviceIoPausedForIdle, 0);
             OpenSynapse.Windows.Input.PhysicalInputTracker.NoteSystemActivity();
         }
         // Wake immediately for both transitions: display-off releases HID readers,
