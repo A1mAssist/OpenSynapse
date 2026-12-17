@@ -3412,6 +3412,8 @@
   <data name="BladePerformanceModeBalancedDcDescription" xml:space="preserve"><value>Balanced on battery</value></data>
   <data name="BladePerformanceModeTurboDescription" xml:space="preserve"><value>Turbo performance</value></data>
   <data name="BladeFanSpeedHelp" xml:space="preserve"><value>Current CPU and GPU fan speeds reported by the controller.</value></data>
+  <data name="BladeFanSpeedUnavailable" xml:space="preserve"><value>Not reported</value></data>
+  <data name="BladeFanSpeedUnavailableHelp" xml:space="preserve"><value>The firmware does not report live RPM for the unavailable fan channel(s); fan mode and target speed controls remain available.</value></data>
   <data name="BladeFanControlHelp" xml:space="preserve"><value>Automatic follows firmware; fixed speed and manual curves override it.</value></data>
   <data name="BladePerformanceModeHelp" xml:space="preserve"><value>Switching applies the mode and reads it back.</value></data>
   <data name="BladeFanSummaryHelp" xml:space="preserve"><value>Current fan mode, target, and measured speed.</value></data>
@@ -4333,9 +4335,12 @@
   <data name="KeyboardGamepadFailed" xml:space="preserve"><value>Windows refused the device change. Make sure the OpenSynapse service is running.</value></data>
   <data name="KeyboardGamepadError" xml:space="preserve"><value>Could not change the setting: {0}</value></data>
   <data name="LiteModeToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Lite mode</value></data>
-  <data name="LightThemeTitle.Text" xml:space="preserve"><value>Light theme</value></data>
-  <data name="LightThemeDescription.Text" xml:space="preserve"><value>Switch the whole app to light colors. The change applies immediately.</value></data>
-  <data name="LightThemeToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Switch to the light theme</value></data>
+  <data name="ThemeTitle.Text" xml:space="preserve"><value>Theme</value></data>
+  <data name="ThemeDescription.Text" xml:space="preserve"><value>Follows Windows light or dark mode by default, or choose a fixed theme. Changes apply immediately.</value></data>
+  <data name="ThemeModePicker.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>App theme</value></data>
+  <data name="ThemeModeSystem.Content" xml:space="preserve"><value>Follow system</value></data>
+  <data name="ThemeModeLight.Content" xml:space="preserve"><value>Light</value></data>
+  <data name="ThemeModeDark.Content" xml:space="preserve"><value>Dark</value></data>
   <data name="LiteModeRestartTitle.Text" xml:space="preserve"><value>Switch to Lite mode</value></data>
   <data name="LiteModeRestartPrompt.Text" xml:space="preserve"><value>Switching Lite mode restarts OpenSynapse.&#10;Unsaved macro edits will be lost.</value></data>
   <data name="LiteModeRestartElevated.Text" xml:space="preserve"><value>This process is running as administrator; the restarted app will stay elevated.</value></data>

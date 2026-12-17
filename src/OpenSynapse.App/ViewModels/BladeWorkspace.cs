@@ -397,6 +397,11 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
     public string FanTargetRpmText { get => _blade._bladeFanTargetRpmText; private set => SetField(ref _blade._bladeFanTargetRpmText, value); }
     public string CurrentFanCpuRpmText { get => _blade._bladeCurrentFanCpuRpmText; private set => SetField(ref _blade._bladeCurrentFanCpuRpmText, value); }
     public string CurrentFanGpuRpmText { get => _blade._bladeCurrentFanGpuRpmText; private set => SetField(ref _blade._bladeCurrentFanGpuRpmText, value); }
+    public string FanSpeedUnavailableHelpText => AppStrings.Text("BladeFanSpeedUnavailableHelp");
+    public Visibility FanSpeedUnavailableVisibility =>
+        _blade._bladeCurrentFanCpuRpmUnsupported || _blade._bladeCurrentFanGpuRpmUnsupported
+            ? Visibility.Visible
+            : Visibility.Collapsed;
     internal int? CurrentFanCpuRpm { get; private set; }
     internal int? CurrentFanGpuRpm { get; private set; }
     public string AdvancedFanCpuModeRawText { get => _blade._bladeAdvancedFanCpuModeRawText; private set => SetField(ref _blade._bladeAdvancedFanCpuModeRawText, value); }

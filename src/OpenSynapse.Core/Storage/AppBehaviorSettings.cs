@@ -58,6 +58,11 @@ public sealed class AppBehaviorSettings
     /// </summary>
     public bool LightingHardwareControlDisabled { get; set; }
     public bool LiteModeEnabled { get; set; }
+    public AppThemeMode? ThemeMode { get; set; }
+    /// <summary>
+    /// Legacy light-theme switch from versions before the tri-state theme setting.
+    /// Kept in sync so older builds still honor an explicit light theme override.
+    /// </summary>
     public bool LightThemeEnabled { get; set; }
     public bool PerformanceOverlayEnabled { get; set; }
     public bool PerformanceOverlayDetailed { get; set; }
@@ -128,6 +133,7 @@ public sealed class AppBehaviorSettings
                 settings.RefreshRateCycleHertz = null;
             }
             settings.TaskbarAppearance = (settings.TaskbarAppearance ?? new()).Normalize();
+            settings.SetThemeMode(settings.GetThemeMode());
             settings.DeviceNavigationOrder = (settings.DeviceNavigationOrder ?? [])
                 .Where(key => !string.IsNullOrWhiteSpace(key))
                 .Select(key => key.Trim())
@@ -192,11 +198,28 @@ public sealed class AppBehaviorSettings
     public void Save() => Save(SettingsPath);
     public void Save(string filePath) => Save(filePath, null);
 
+    public AppThemeMode GetThemeMode()
+    {
+        if (ThemeMode is { } mode && Enum.IsDefined(mode))
+        {
+            return mode;
+        }
+
+        return LightThemeEnabled ? AppThemeMode.Light : AppThemeMode.System;
+    }
+
+    public void SetThemeMode(AppThemeMode mode)
+    {
+        ThemeMode = AppThemePolicy.Normalize(mode);
+        LightThemeEnabled = ThemeMode == AppThemeMode.Light;
+    }
+
     internal void Save(string filePath, Action<string>? beforeCommit)
     {
         BladePowerModes.Validate();
         ValidateGpuRecoveryHotkey();
         TaskbarAppearance = (TaskbarAppearance ?? new()).Normalize();
+        SetThemeMode(GetThemeMode());
         filePath = Path.GetFullPath(filePath);
         if (StringComparer.OrdinalIgnoreCase.Equals(filePath, _blockedSavePath))
             throw new IOException("Unreadable behavior settings were not backed up; reload or recover them before saving.");

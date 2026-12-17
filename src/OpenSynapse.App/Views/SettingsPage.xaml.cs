@@ -67,7 +67,7 @@ public sealed partial class SettingsPage : UserControl
         var settings = Host.BehaviorSettings;
         _behaviorUiReady = false;
         LiteModeToggle.IsOn = settings.LiteModeEnabled;
-        LightThemeToggle.IsOn = settings.LightThemeEnabled;
+        ThemeModeComboBox.SelectedIndex = (int)settings.GetThemeMode();
         AdvancedFeaturesToggle.IsOn = settings.AdvancedFeaturesEnabled;
         BladePerformanceCompatibilityToggle.IsOn = settings.BladePerformanceCompatibilityEnabled;
         ModeNotificationToggle.IsOn = settings.ModeChangeNotificationsEnabled;
@@ -542,36 +542,40 @@ public sealed partial class SettingsPage : UserControl
         }
     }
 
-    private void LightThemeToggled(object sender, RoutedEventArgs e)
+    private void ThemeModeSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!_behaviorUiReady || sender is not ToggleSwitch toggle)
+        if (!_behaviorUiReady || sender is not ComboBox comboBox)
         {
             return;
         }
 
+        var selected = comboBox.SelectedIndex switch
+        {
+            (int)AppThemeMode.Light => AppThemeMode.Light,
+            (int)AppThemeMode.Dark => AppThemeMode.Dark,
+            _ => AppThemeMode.System,
+        };
         var settings = Host.BehaviorSettings;
-        var previous = settings.LightThemeEnabled;
-        if (toggle.IsOn == previous)
+        var previous = settings.GetThemeMode();
+        if (selected == previous)
         {
             return;
         }
 
         try
         {
-            settings.LightThemeEnabled = toggle.IsOn;
+            settings.SetThemeMode(selected);
             settings.Save();
-            AppThemeService.SetTheme(toggle.IsOn);
-            Host.RefreshTheme();
+            AppThemeService.SetTheme(selected);
         }
         catch (Exception exception) when (
             exception is IOException or UnauthorizedAccessException or
             InvalidOperationException or System.Security.SecurityException)
         {
-            settings.LightThemeEnabled = previous;
+            settings.SetThemeMode(previous);
             _behaviorUiReady = false;
-            toggle.IsOn = previous;
+            comboBox.SelectedIndex = (int)previous;
             AppThemeService.SetTheme(previous);
-            Host.RefreshTheme();
             _behaviorUiReady = true;
             ViewModel.ReportApplicationError(AppStrings.FormatText("BehaviorSettingError",
                 exception.Message));

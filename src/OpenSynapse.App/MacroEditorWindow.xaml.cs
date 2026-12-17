@@ -47,9 +47,7 @@ public sealed partial class MacroEditorWindow : Window
         {
             RootLayout.Background = (Brush)Application.Current.Resources["CanvasBrush"];
         }
-        RootLayout.RequestedTheme = AppThemeService.IsLightTheme
-            ? ElementTheme.Light
-            : ElementTheme.Dark;
+        RefreshTheme();
 
         var appIconPath = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "OpenSynapse.ico");
         if (File.Exists(appIconPath))
@@ -72,13 +70,22 @@ public sealed partial class MacroEditorWindow : Window
         // primary display instead.
         var workArea = DisplayArea.Primary.WorkArea;
         ConfigurePresenter(scale, workArea);
-        ApplyTitleBarColors();
         PositionOnOwnerDisplay(workArea, scale);
         BuildMacroKeyboard();
         BuildMacroExtendedFunctionKeys();
         BuildMacroMediaKeys();
         InitializeMacroMouse();
         RefreshLocalization();
+    }
+
+    internal void RefreshTheme()
+    {
+        RootLayout.RequestedTheme = AppThemeService.IsLightTheme
+            ? ElementTheme.Light
+            : ElementTheme.Dark;
+        ApplyTitleBarColors();
+        WindowAppearance.Refresh(this);
+        _mousePathEditorWindow?.RefreshTheme();
     }
 
     internal nint Handle => WinRT.Interop.WindowNative.GetWindowHandle(this);

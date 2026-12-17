@@ -151,6 +151,7 @@ public sealed partial class MainWindow : Window
         ApplyTitleBarColors();
         Activated += OnActivated;
         Closed += OnClosed;
+        AppThemeService.ThemeChanged += OnAppThemeChanged;
         AppWindow.Closing += OnAppWindowClosing;
         AppWindow.Changed += OnAppWindowChanged;
         _displayPowerNotification = new DisplayPowerNotification(
@@ -190,14 +191,30 @@ public sealed partial class MainWindow : Window
     internal void RefreshLightingPresetOptions() => _devicesPage?.RefreshLightingPresetOptions();
 
     /// <summary>
-    /// Repaints surfaces that do not use the shared theme brushes: the native
-    /// title bar and the tray menu window. XAML re-reads brush instances on the
-    /// next frame, so only these two need an explicit refresh.
+    /// Repaints the native title bars and tray menu, and propagates the active
+    /// theme to already-open secondary windows. XAML re-reads the shared brush
+    /// instances on the next frame.
     /// </summary>
     internal void RefreshTheme()
     {
         ApplyDarkTheme();
+        WindowAppearance.Refresh(this);
         ((App)Application.Current).RefreshTrayLocalization();
+        _bladeFanCurveWindow?.RefreshTheme();
+        _macroEditorWindow?.RefreshTheme();
+        _presetEditorWindow?.RefreshTheme();
+    }
+
+    private void OnAppThemeChanged()
+    {
+        if (_dispatcherQueue.HasThreadAccess)
+        {
+            RefreshTheme();
+        }
+        else
+        {
+            _dispatcherQueue.TryEnqueue(RefreshTheme);
+        }
     }
 
     internal void RefreshAdvancedFeaturesVisibility() => _devicesPage?.RefreshAdvancedFeaturesVisibility();
@@ -561,6 +578,7 @@ public sealed partial class MainWindow : Window
 
     private void OnClosed(object sender, WindowEventArgs args)
     {
+        AppThemeService.ThemeChanged -= OnAppThemeChanged;
         StopGpuRecovery();
         StopBladePowerModes();
         _batteryPrimingEnabled = false;

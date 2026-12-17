@@ -1637,6 +1637,7 @@
                             <TextBlock Text="{Binding Blade.CurrentFanGpuRpmText}" FontFamily="Cascadia Mono,Consolas" FontSize="22" FontWeight="SemiBold" TextWrapping="NoWrap" />
                           </StackPanel>
                         </Grid>
+                        <TextBlock Text="{Binding Blade.FanSpeedUnavailableHelpText}" Visibility="{Binding Blade.FanSpeedUnavailableVisibility}" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
                         <TextBlock Text="{Binding Blade.FanModeText}" Foreground="{StaticResource AccentBrush}" FontSize="13" />
                         <StackPanel Spacing="10" Visibility="{Binding Blade.FanControlVisibility}">
                           <RadioButton local:Localized.Uid="BladeFanModeAutomatic" FontSize="14" IsChecked="{Binding Fan.BladeFanAutomaticModeSelected, Mode=OneWay}" Click="BladeFanAutomaticModeClick" GroupName="BladeFanControl" />

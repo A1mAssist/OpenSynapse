@@ -32,9 +32,7 @@ public sealed partial class MousePathEditorWindow : Window
         _apply = apply;
         RootLayout.DataContext = editor;
         WindowAppearance.Apply(this);
-        RootLayout.RequestedTheme = AppThemeService.IsLightTheme
-            ? ElementTheme.Light
-            : ElementTheme.Dark;
+        RefreshTheme();
         var appIconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "OpenSynapse.ico");
         if (File.Exists(appIconPath))
         {
@@ -42,9 +40,17 @@ public sealed partial class MousePathEditorWindow : Window
         }
 
         ConfigurePresenter(scale);
-        ApplyTitleBarColors();
         PositionOnOwnerDisplay(owner, scale);
         RefreshLocalization();
+    }
+
+    internal void RefreshTheme()
+    {
+        RootLayout.RequestedTheme = AppThemeService.IsLightTheme
+            ? ElementTheme.Light
+            : ElementTheme.Dark;
+        ApplyTitleBarColors();
+        WindowAppearance.Refresh(this);
     }
 
     internal nint Handle => WinRT.Interop.WindowNative.GetWindowHandle(this);

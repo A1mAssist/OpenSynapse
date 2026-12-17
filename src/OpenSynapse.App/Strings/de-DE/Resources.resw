@@ -3397,6 +3397,8 @@
   <data name="BladePerformanceModeBalancedDcDescription" xml:space="preserve"><value>Ausgewogen im Akkubetrieb</value></data>
   <data name="BladePerformanceModeTurboDescription" xml:space="preserve"><value>Turbo-Leistung</value></data>
   <data name="BladeFanSpeedHelp" xml:space="preserve"><value>Vom Controller gemeldete aktuelle CPU- und GPU-Lüfterdrehzahlen.</value></data>
+  <data name="BladeFanSpeedUnavailable" xml:space="preserve"><value>Nicht verfügbar</value></data>
+  <data name="BladeFanSpeedUnavailableHelp" xml:space="preserve"><value>Die Firmware meldet keine Live-Drehzahlen für die nicht verfügbaren Lüfterkanäle; Lüftermodus und Zieldrehzahl bleiben verfügbar.</value></data>
   <data name="BladeFanControlHelp" xml:space="preserve"><value>„Automatisch“ folgt der Firmware; feste Drehzahlen und manuelle Kurven haben Vorrang.</value></data>
   <data name="BladePerformanceModeHelp" xml:space="preserve"><value>Beim Umschalten wird der Modus angewendet und zurückgelesen.</value></data>
   <data name="BladeFanSummaryHelp" xml:space="preserve"><value>Aktueller Lüftermodus, Zieldrehzahl und gemessene Drehzahl.</value></data>
@@ -4301,9 +4303,12 @@
   <data name="LiteModeTitle.Text" xml:space="preserve"><value>Lite-Modus (nur Peripheriegeräte)</value></data>
   <data name="LiteModeDescription.Text" xml:space="preserve"><value>Blendet Laptop-Steuerungen, Leistungsbereiche und erweiterte Einstellungen aus. Nach dem Wechsel ist ein Neustart erforderlich.</value></data>
   <data name="LiteModeToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Lite-Modus</value></data>
-  <data name="LightThemeTitle.Text" xml:space="preserve"><value>Helles Design</value></data>
-  <data name="LightThemeDescription.Text" xml:space="preserve"><value>Wechselt die gesamte Oberfläche zu hellen Farben. Die Änderung wird sofort übernommen.</value></data>
-  <data name="LightThemeToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Zu hellem Design wechseln</value></data>
+  <data name="ThemeTitle.Text" xml:space="preserve"><value>Design</value></data>
+  <data name="ThemeDescription.Text" xml:space="preserve"><value>Folgt standardmäßig dem hellen oder dunklen Modus von Windows oder legt ein festes Design fest. Änderungen werden sofort übernommen.</value></data>
+  <data name="ThemeModePicker.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>App-Design</value></data>
+  <data name="ThemeModeSystem.Content" xml:space="preserve"><value>Systemstandard</value></data>
+  <data name="ThemeModeLight.Content" xml:space="preserve"><value>Hell</value></data>
+  <data name="ThemeModeDark.Content" xml:space="preserve"><value>Dunkel</value></data>
   <data name="LiteModeRestartTitle.Text" xml:space="preserve"><value>Zum Lite-Modus wechseln</value></data>
   <data name="LiteModeRestartPrompt.Text" xml:space="preserve"><value>Der Wechsel in den Lite-Modus startet OpenSynapse neu.
 Nicht gespeicherte Makroänderungen gehen verloren.</value></data>

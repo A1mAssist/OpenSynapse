@@ -29,9 +29,7 @@ public sealed partial class BladeFanCurveWindow : Window
         Closed += (_, _) => RootLayout.DataContext = null;
         Closed += (_, _) => CurvePlot.DetachLiveTelemetry();
         WindowAppearance.Apply(this);
-        RootLayout.RequestedTheme = AppThemeService.IsLightTheme
-            ? ElementTheme.Light
-            : ElementTheme.Dark;
+        RefreshTheme();
         var appIconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "OpenSynapse.ico");
         if (File.Exists(appIconPath))
         {
@@ -39,9 +37,17 @@ public sealed partial class BladeFanCurveWindow : Window
         }
 
         ConfigurePresenter(scale);
-        ApplyTitleBarColors();
         PositionOnOwnerDisplay(owner, scale);
         RefreshLocalization();
+    }
+
+    internal void RefreshTheme()
+    {
+        RootLayout.RequestedTheme = AppThemeService.IsLightTheme
+            ? ElementTheme.Light
+            : ElementTheme.Dark;
+        ApplyTitleBarColors();
+        WindowAppearance.Refresh(this);
     }
 
     internal void BringToFront()

@@ -15,4 +15,9 @@ public sealed record RazerDeviceLiveTelemetry(
     bool BladeLightingSuspended = false)
 {
     public byte? BladeFanModeRaw { get; init; }
+    // Firmware can reject the two tachometer selectors independently. Keep the
+    // unsupported state on live reads too, so the page does not replace an
+    // explicit "not reported" state with an unexplained missing value.
+    public bool BladeCpuTachometerUnsupported { get; init; }
+    public bool BladeGpuTachometerUnsupported { get; init; }
 }

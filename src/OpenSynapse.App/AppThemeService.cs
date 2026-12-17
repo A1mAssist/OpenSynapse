@@ -1,7 +1,9 @@
-using Microsoft.UI;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
+using OpenSynapse.Core.Storage;
 using Windows.UI;
+using Windows.UI.ViewManagement;
 
 namespace OpenSynapse.App;
 
@@ -25,18 +27,38 @@ internal static class AppThemeService
         ("MutedBrush", Color.FromArgb(255, 0xB6, 0xB6, 0xB6), Color.FromArgb(255, 0x5D, 0x5D, 0x5D)),
     ];
 
-    public static bool IsLightTheme { get; private set; }
+    private static UISettings? _uiSettings;
+    private static DispatcherQueue? _dispatcherQueue;
+    private static AppThemeMode _mode = AppThemeMode.System;
+    private static bool _systemIsLight;
 
-    public static void Initialize(bool lightTheme)
+    public static AppThemeMode Mode => _mode;
+    public static bool IsLightTheme { get; private set; }
+    public static event Action? ThemeChanged;
+
+    public static void Initialize(AppThemeMode mode)
     {
-        IsLightTheme = lightTheme;
-        ApplyPalette(lightTheme);
+        _dispatcherQueue = DispatcherQueue.GetForCurrentThread();
+        if (_uiSettings is null)
+        {
+            _uiSettings = new UISettings();
+            _uiSettings.ColorValuesChanged += OnSystemColorValuesChanged;
+        }
+
+        _mode = AppThemePolicy.Normalize(mode);
+        _systemIsLight = ReadSystemLightTheme(_uiSettings);
+        IsLightTheme = AppThemePolicy.IsLightTheme(_mode, _systemIsLight);
+        ApplyPalette(IsLightTheme);
     }
 
-    public static void SetTheme(bool lightTheme)
+    public static void SetTheme(AppThemeMode mode)
     {
-        IsLightTheme = lightTheme;
-        ApplyPalette(lightTheme);
+        _mode = AppThemePolicy.Normalize(mode);
+        if (_mode == AppThemeMode.System && _uiSettings is not null)
+        {
+            _systemIsLight = ReadSystemLightTheme(_uiSettings);
+        }
+        ApplyEffectiveTheme();
     }
 
     public static Color GetCanvasColor() => IsLightTheme
@@ -58,6 +80,59 @@ internal static class AppThemeService
     public static Color GetPressedColor() => IsLightTheme
         ? Color.FromArgb(255, 0xD1, 0xD1, 0xD1)
         : Color.FromArgb(255, 0x4C, 0x4C, 0x4C);
+
+    private static void ApplyEffectiveTheme()
+    {
+        var lightTheme = AppThemePolicy.IsLightTheme(_mode, _systemIsLight);
+        if (lightTheme == IsLightTheme)
+        {
+            return;
+        }
+
+        IsLightTheme = lightTheme;
+        ApplyPalette(lightTheme);
+        ThemeChanged?.Invoke();
+    }
+
+    private static void OnSystemColorValuesChanged(UISettings sender, object args)
+    {
+        var dispatcher = _dispatcherQueue;
+        if (dispatcher is null || dispatcher.HasThreadAccess)
+        {
+            RefreshSystemTheme();
+        }
+        else
+        {
+            dispatcher.TryEnqueue(RefreshSystemTheme);
+        }
+    }
+
+    private static void RefreshSystemTheme()
+    {
+        if (_uiSettings is null)
+        {
+            return;
+        }
+
+        var systemIsLight = ReadSystemLightTheme(_uiSettings);
+        if (systemIsLight == _systemIsLight)
+        {
+            return;
+        }
+
+        _systemIsLight = systemIsLight;
+        if (_mode == AppThemeMode.System)
+        {
+            ApplyEffectiveTheme();
+        }
+    }
+
+    private static bool ReadSystemLightTheme(UISettings settings)
+    {
+        var background = settings.GetColorValue(UIColorType.Background);
+        var luminance = (2126 * background.R + 7152 * background.G + 722 * background.B) / 10000;
+        return luminance >= 128;
+    }
 
     private static void ApplyPalette(bool lightTheme)
     {

@@ -3397,6 +3397,8 @@
   <data name="BladePerformanceModeBalancedDcDescription" xml:space="preserve"><value>Équilibré sur batterie</value></data>
   <data name="BladePerformanceModeTurboDescription" xml:space="preserve"><value>Performances Turbo</value></data>
   <data name="BladeFanSpeedHelp" xml:space="preserve"><value>Vitesses actuelles des ventilateurs CPU et GPU signalées par le contrôleur.</value></data>
+  <data name="BladeFanSpeedUnavailable" xml:space="preserve"><value>Non signalé</value></data>
+  <data name="BladeFanSpeedUnavailableHelp" xml:space="preserve"><value>Le micrologiciel ne fournit pas de régime en temps réel pour les canaux de ventilateur indisponibles ; le mode et la vitesse cible restent réglables.</value></data>
   <data name="BladeFanControlHelp" xml:space="preserve"><value>Le mode automatique suit le micrologiciel ; une vitesse fixe ou une courbe manuelle le remplace.</value></data>
   <data name="BladePerformanceModeHelp" xml:space="preserve"><value>Le changement applique le mode et le relit.</value></data>
   <data name="BladeFanSummaryHelp" xml:space="preserve"><value>Mode ventilateur actuel, cible et vitesse mesurée.</value></data>
@@ -4301,9 +4303,12 @@
   <data name="LiteModeTitle.Text" xml:space="preserve"><value>Mode Lite (périphériques uniquement)</value></data>
   <data name="LiteModeDescription.Text" xml:space="preserve"><value>Masque les commandes de l’ordinateur portable, les panneaux de performances et les paramètres avancés. Redémarrage requis après le changement.</value></data>
   <data name="LiteModeToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Mode Lite</value></data>
-  <data name="LightThemeTitle.Text" xml:space="preserve"><value>Thème clair</value></data>
-  <data name="LightThemeDescription.Text" xml:space="preserve"><value>Passe toute l’application en couleurs claires. Le changement est immédiat.</value></data>
-  <data name="LightThemeToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Passer au thème clair</value></data>
+  <data name="ThemeTitle.Text" xml:space="preserve"><value>Thème</value></data>
+  <data name="ThemeDescription.Text" xml:space="preserve"><value>Suit par défaut le mode clair ou sombre de Windows, ou choisissez un thème fixe. Le changement est immédiat.</value></data>
+  <data name="ThemeModePicker.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Thème de l’application</value></data>
+  <data name="ThemeModeSystem.Content" xml:space="preserve"><value>Suivre le système</value></data>
+  <data name="ThemeModeLight.Content" xml:space="preserve"><value>Clair</value></data>
+  <data name="ThemeModeDark.Content" xml:space="preserve"><value>Sombre</value></data>
   <data name="LiteModeRestartTitle.Text" xml:space="preserve"><value>Passer en mode Lite</value></data>
   <data name="LiteModeRestartPrompt.Text" xml:space="preserve"><value>Le passage en mode Lite redémarre OpenSynapse.
 Les modifications de macro non enregistrées seront perdues.</value></data>

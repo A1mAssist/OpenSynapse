@@ -58,9 +58,7 @@ public sealed partial class PresetEditorWindow : Window
         {
             RootLayout.Background = (Brush)Application.Current.Resources["CanvasBrush"];
         }
-        RootLayout.RequestedTheme = AppThemeService.IsLightTheme
-            ? ElementTheme.Light
-            : ElementTheme.Dark;
+        RefreshTheme();
 
         var appIconPath = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "OpenSynapse.ico");
         if (File.Exists(appIconPath)) AppWindow.SetIcon(appIconPath);
@@ -70,7 +68,6 @@ public sealed partial class PresetEditorWindow : Window
         Closed += OnClosed;
         RootLayout.Loaded += OnRootLoaded;
         ConfigurePresenter(scale);
-        ApplyTitleBarColors();
         PositionOnOwnerDisplay(scale);
         _previewTimer.Tick += (_, _) => RenderPreviewTick();
         _autosaveTimer.Tick += (_, _) => AutosaveIfDirty();
@@ -81,6 +78,15 @@ public sealed partial class PresetEditorWindow : Window
         SpeedSlider.Minimum = 0.1;
         RefreshLocalization();
         PreviewSurface.SizeChanged += (_, _) => LayoutPreviewSurface();
+    }
+
+    internal void RefreshTheme()
+    {
+        RootLayout.RequestedTheme = AppThemeService.IsLightTheme
+            ? ElementTheme.Light
+            : ElementTheme.Dark;
+        ApplyTitleBarColors();
+        WindowAppearance.Refresh(this);
     }
 
     internal nint Handle => WinRT.Interop.WindowNative.GetWindowHandle(this);

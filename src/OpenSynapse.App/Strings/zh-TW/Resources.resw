@@ -3833,6 +3833,8 @@
   <data name="BladePerformanceModeBalancedDcDescription" xml:space="preserve"><value>電池平衡</value></data>
   <data name="BladePerformanceModeTurboDescription" xml:space="preserve"><value>Turbo 效能</value></data>
   <data name="BladeFanSpeedHelp" xml:space="preserve"><value>風扇控制器目前報告的 CPU 與 GPU 轉速。</value></data>
+  <data name="BladeFanSpeedUnavailable" xml:space="preserve"><value>未提供</value></data>
+  <data name="BladeFanSpeedUnavailableHelp" xml:space="preserve"><value>韌體未提供所缺風道的即時轉速讀數；仍可切換風扇模式並設定目標轉速。</value></data>
   <data name="BladeFanControlHelp" xml:space="preserve"><value>自動模式交給韌體；固定轉速和手動曲線會覆蓋韌體策略。</value></data>
   <data name="BladePerformanceModeHelp" xml:space="preserve"><value>切換後會立即寫入並回讀目前供電設定。</value></data>
   <data name="BladeFanSummaryHelp" xml:space="preserve"><value>目前風扇模式、目標轉速與實測轉速。</value></data>
@@ -4752,9 +4754,12 @@
   <data name="KeyboardGamepadFailed" xml:space="preserve"><value>Windows 拒絕修改該裝置，請確認 OpenSynapse 服務正在執行。</value></data>
   <data name="KeyboardGamepadError" xml:space="preserve"><value>操作失敗：{0}</value></data>
   <data name="LiteModeToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Lite 模式</value></data>
-  <data name="LightThemeTitle.Text" xml:space="preserve"><value>浅色主題</value></data>
-  <data name="LightThemeDescription.Text" xml:space="preserve"><value>將整個應用程式切換為浅色配色。變更立即生效。</value></data>
-  <data name="LightThemeToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>切換到浅色主題</value></data>
+  <data name="ThemeTitle.Text" xml:space="preserve"><value>主題</value></data>
+  <data name="ThemeDescription.Text" xml:space="preserve"><value>預設跟隨 Windows 的亮暗模式，也可以固定為淺色或深色。變更立即生效。</value></data>
+  <data name="ThemeModePicker.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>套用主題</value></data>
+  <data name="ThemeModeSystem.Content" xml:space="preserve"><value>跟隨系統</value></data>
+  <data name="ThemeModeLight.Content" xml:space="preserve"><value>淺色</value></data>
+  <data name="ThemeModeDark.Content" xml:space="preserve"><value>深色</value></data>
   <data name="LiteModeRestartTitle.Text" xml:space="preserve"><value>切換 Lite 模式</value></data>
   <data name="LiteModeRestartPrompt.Text" xml:space="preserve"><value>切換 Lite 模式需要重啟 OpenSynapse。
 未儲存的宏編輯會丟失。</value></data>

@@ -17,6 +17,12 @@ internal static class WindowAppearance
             window.SystemBackdrop = new MicaBackdrop();
         }
 
+        Refresh(window);
+        return micaApplied;
+    }
+
+    internal static void Refresh(Window window)
+    {
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
         {
             var enabled = 1;
@@ -31,8 +37,6 @@ internal static class WindowAppearance
                 ref enabled,
                 sizeof(int));
         }
-
-        return micaApplied;
     }
 
     [DllImport("dwmapi.dll")]

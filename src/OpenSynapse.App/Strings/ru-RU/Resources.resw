@@ -6996,6 +6996,12 @@
   <data name="BladeFanSpeedHelp" xml:space="preserve">
     <value>Текущая скорость вращения вентиляторов ЦП и графического процессора, сообщаемая контроллером.</value>
   </data>
+  <data name="BladeFanSpeedUnavailable" xml:space="preserve">
+    <value>Не передаётся</value>
+  </data>
+  <data name="BladeFanSpeedUnavailableHelp" xml:space="preserve">
+    <value>Прошивка не передаёт текущую скорость недоступных каналов вентиляторов; режим и целевая скорость по-прежнему доступны.</value>
+  </data>
   <data name="BladeFanControlHelp" xml:space="preserve">
     <value>Автоматически следует за прошивкой; фиксированная скорость и ручные кривые отменяют ее.</value>
   </data>
@@ -9684,9 +9690,12 @@
   <data name="LiteModeToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve">
     <value>Облегчённый режим</value>
   </data>
-  <data name="LightThemeTitle.Text" xml:space="preserve"><value>Светлая тема</value></data>
-  <data name="LightThemeDescription.Text" xml:space="preserve"><value>Переключает всё приложение на светлые цвета. Изменение применяется сразу.</value></data>
-  <data name="LightThemeToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Включить светлую тему</value></data>
+  <data name="ThemeTitle.Text" xml:space="preserve"><value>Тема</value></data>
+  <data name="ThemeDescription.Text" xml:space="preserve"><value>По умолчанию следует светлой или тёмной теме Windows; можно выбрать постоянную тему. Изменение применяется сразу.</value></data>
+  <data name="ThemeModePicker.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Тема приложения</value></data>
+  <data name="ThemeModeSystem.Content" xml:space="preserve"><value>Как в системе</value></data>
+  <data name="ThemeModeLight.Content" xml:space="preserve"><value>Светлая</value></data>
+  <data name="ThemeModeDark.Content" xml:space="preserve"><value>Тёмная</value></data>
   <data name="LiteModeRestartTitle.Text" xml:space="preserve">
     <value>Переключиться в упрощенный режим</value>
   </data>

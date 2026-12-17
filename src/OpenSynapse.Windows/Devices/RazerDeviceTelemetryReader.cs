@@ -214,6 +214,8 @@ public sealed partial class RazerDeviceTelemetryReader : IRazerDeviceTelemetryRe
             bladeResult?.LightingSuspended ?? false)
         {
             BladeFanModeRaw = bladeResult?.FanModeRaw,
+            BladeCpuTachometerUnsupported = _unsupportedFanIds.Contains(BladeThermalProtocol.CpuFanId),
+            BladeGpuTachometerUnsupported = _unsupportedFanIds.Contains(BladeThermalProtocol.GpuFanId),
         };
     }
 

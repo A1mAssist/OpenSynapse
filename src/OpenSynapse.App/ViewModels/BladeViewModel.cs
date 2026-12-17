@@ -30,6 +30,8 @@ internal sealed class BladeViewModel
     internal int? _bladeTelemetryFanTargetRpm;
     internal string _bladeCurrentFanCpuRpmText = "--";
     internal string _bladeCurrentFanGpuRpmText = "--";
+    internal bool _bladeCurrentFanCpuRpmUnsupported;
+    internal bool _bladeCurrentFanGpuRpmUnsupported;
     internal string _bladeAdvancedFanCpuModeRawText = "--";
     internal string _bladeAdvancedFanGpuModeRawText = "--";
     internal string _bladeGameModeText = "--";
@@ -151,6 +153,13 @@ internal sealed class BladeViewModel
     }
 
     internal BladePerformanceMode LastNonHyperboostMode { get; private set; } = BladePerformanceMode.Balanced;
+
+    internal static string FormatCurrentFanRpm(int? rpm, bool unsupported) =>
+        rpm is int value
+            ? $"{value:N0} RPM"
+            : unsupported
+                ? AppStrings.Text("BladeFanSpeedUnavailable")
+                : "--";
 
     private static int IndexOf(IReadOnlyList<BladePerformanceMode> modes, BladePerformanceMode mode)
     {

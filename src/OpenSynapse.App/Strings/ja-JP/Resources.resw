@@ -3397,6 +3397,8 @@
   <data name="BladePerformanceModeBalancedDcDescription" xml:space="preserve"><value>バッテリー駆動時はバランス</value></data>
   <data name="BladePerformanceModeTurboDescription" xml:space="preserve"><value>ターボ パフォーマンス</value></data>
   <data name="BladeFanSpeedHelp" xml:space="preserve"><value>コントローラーが報告する現在の CPU ファン速度と GPU ファン速度。</value></data>
+  <data name="BladeFanSpeedUnavailable" xml:space="preserve"><value>未提供</value></data>
+  <data name="BladeFanSpeedUnavailableHelp" xml:space="preserve"><value>利用できないファン系統のリアルタイム回転数は報告されません。ファンモードと目標回転数は引き続き設定できます。</value></data>
   <data name="BladeFanControlHelp" xml:space="preserve"><value>自動はファームウェアに従います。固定速度と手動カーブはそれを上書きします。</value></data>
   <data name="BladePerformanceModeHelp" xml:space="preserve"><value>切り替えるとモードが適用され、読み戻されます。</value></data>
   <data name="BladeFanSummaryHelp" xml:space="preserve"><value>現在のファン モード、目標、測定速度。</value></data>
@@ -4301,9 +4303,12 @@
   <data name="LiteModeTitle.Text" xml:space="preserve"><value>Lite モード（周辺デバイスのみ）</value></data>
   <data name="LiteModeDescription.Text" xml:space="preserve"><value>ノート PC のコントロール、パフォーマンス パネル、詳細設定を非表示にします。切り替え後は再起動が必要です。</value></data>
   <data name="LiteModeToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Lite モード</value></data>
-  <data name="LightThemeTitle.Text" xml:space="preserve"><value>ライトテーマ</value></data>
-  <data name="LightThemeDescription.Text" xml:space="preserve"><value>アプリ全体を明るい配色に切り替えます。変更はすぐに反映されます。</value></data>
-  <data name="LightThemeToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>ライトテーマに切り替える</value></data>
+  <data name="ThemeTitle.Text" xml:space="preserve"><value>テーマ</value></data>
+  <data name="ThemeDescription.Text" xml:space="preserve"><value>既定では Windows の明暗モードに従います。ライトまたはダークに固定することもできます。変更はすぐに反映されます。</value></data>
+  <data name="ThemeModePicker.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>アプリのテーマ</value></data>
+  <data name="ThemeModeSystem.Content" xml:space="preserve"><value>システムに従う</value></data>
+  <data name="ThemeModeLight.Content" xml:space="preserve"><value>ライト</value></data>
+  <data name="ThemeModeDark.Content" xml:space="preserve"><value>ダーク</value></data>
   <data name="LiteModeRestartTitle.Text" xml:space="preserve"><value>Lite モードに切り替え</value></data>
   <data name="LiteModeRestartPrompt.Text" xml:space="preserve"><value>Lite モードに切り替えると OpenSynapse が再起動します。
 保存されていないマクロの変更は失われます。</value></data>

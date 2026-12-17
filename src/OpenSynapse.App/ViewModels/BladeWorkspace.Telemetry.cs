@@ -131,7 +131,8 @@ public sealed partial class BladeWorkspace
             CanSetVcLed = true;
         }
         ApplyFanTelemetry(telemetry.BladeFanMode, telemetry.BladeFanModeRaw, telemetry.BladeFanTargetRpm,
-            telemetry.BladeCurrentFanCpuRpm, telemetry.BladeCurrentFanGpuRpm, telemetry.BladePerformanceMode.HasValue);
+            telemetry.BladeCurrentFanCpuRpm, telemetry.BladeCurrentFanGpuRpm, telemetry.BladePerformanceMode.HasValue,
+            telemetry.BladeCpuTachometerUnsupported, telemetry.BladeGpuTachometerUnsupported);
         if (telemetry.BladeAdvancedFanCpuModeRaw is byte cpuFanMode)
         {
             AdvancedFanCpuModeRawText = FormatRawByte(cpuFanMode);
@@ -357,7 +358,8 @@ public sealed partial class BladeWorkspace
             }
         }
         ApplyFanTelemetry(telemetry.BladeFanMode, telemetry.BladeFanModeRaw, telemetry.BladeFanTargetRpm,
-            telemetry.BladeCurrentFanCpuRpm, telemetry.BladeCurrentFanGpuRpm, telemetry.BladePerformanceMode.HasValue);
+            telemetry.BladeCurrentFanCpuRpm, telemetry.BladeCurrentFanGpuRpm, telemetry.BladePerformanceMode.HasValue,
+            telemetry.BladeCpuTachometerUnsupported, telemetry.BladeGpuTachometerUnsupported);
     }
 
     private void SetFanReading(BladeFanMode? mode, byte? rawMode, int? targetRpm, bool performanceRead)
@@ -384,9 +386,14 @@ public sealed partial class BladeWorkspace
     }
 
     private void ApplyFanTelemetry(BladeFanMode? mode, byte? rawMode, int? targetRpm, int? cpuRpm, int? gpuRpm,
-        bool performanceRead)
+        bool performanceRead, bool? cpuUnsupported = null, bool? gpuUnsupported = null)
     {
         var previousVisibility = FanCardVisibility;
+        var previousUnavailableVisibility = FanSpeedUnavailableVisibility;
+        var cpuRpmUnsupported = cpuUnsupported ?? _blade._bladeCurrentFanCpuRpmUnsupported;
+        var gpuRpmUnsupported = gpuUnsupported ?? _blade._bladeCurrentFanGpuRpmUnsupported;
+        _blade._bladeCurrentFanCpuRpmUnsupported = cpuRpmUnsupported;
+        _blade._bladeCurrentFanGpuRpmUnsupported = gpuRpmUnsupported;
         SetFanReading(mode, rawMode, targetRpm, performanceRead);
         var status = rawMode is byte raw ? AppStrings.FormatText("BladeFanFirmwareStatus", raw) : "--";
         if (rawMode.HasValue && !CanSetFan)
@@ -412,12 +419,15 @@ public sealed partial class BladeWorkspace
         CurrentFanCpuRpm = cpuRpm;
         CurrentFanGpuRpm = gpuRpm;
         if (previousVisibility != FanCardVisibility) OnPropertyChanged(nameof(FanCardVisibility));
-        CurrentFanCpuRpmText = cpuRpm.HasValue ? $"{cpuRpm:N0} RPM" : "--";
-        CurrentFanGpuRpmText = gpuRpm.HasValue ? $"{gpuRpm:N0} RPM" : "--";
+        CurrentFanCpuRpmText = BladeViewModel.FormatCurrentFanRpm(cpuRpm, cpuRpmUnsupported);
+        CurrentFanGpuRpmText = BladeViewModel.FormatCurrentFanRpm(gpuRpm, gpuRpmUnsupported);
+        if (previousUnavailableVisibility != FanSpeedUnavailableVisibility)
+            OnPropertyChanged(nameof(FanSpeedUnavailableVisibility));
     }
 
     internal void ResetTelemetry()
     {
+        var previousUnavailableVisibility = FanSpeedUnavailableVisibility;
         StatusText = AppStrings.Text("Text_4626A505");
         BrightnessText = "--";
         BrightnessPercent = 0;
@@ -437,6 +447,10 @@ public sealed partial class BladeWorkspace
         CurrentFanGpuRpmText = "--";
         CurrentFanCpuRpm = null;
         CurrentFanGpuRpm = null;
+        _blade._bladeCurrentFanCpuRpmUnsupported = false;
+        _blade._bladeCurrentFanGpuRpmUnsupported = false;
+        if (previousUnavailableVisibility != FanSpeedUnavailableVisibility)
+            OnPropertyChanged(nameof(FanSpeedUnavailableVisibility));
         AdvancedFanCpuModeRawText = "--";
         AdvancedFanGpuModeRawText = "--";
         _gameModeReadFromDevice = false;

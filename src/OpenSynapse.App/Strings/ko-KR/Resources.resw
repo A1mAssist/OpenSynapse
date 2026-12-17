@@ -3397,6 +3397,8 @@
   <data name="BladePerformanceModeBalancedDcDescription" xml:space="preserve"><value>배터리 사용 시 균형</value></data>
   <data name="BladePerformanceModeTurboDescription" xml:space="preserve"><value>터보 성능</value></data>
   <data name="BladeFanSpeedHelp" xml:space="preserve"><value>컨트롤러가 보고한 현재 CPU 및 GPU 팬 속도입니다.</value></data>
+  <data name="BladeFanSpeedUnavailable" xml:space="preserve"><value>제공 안 됨</value></data>
+  <data name="BladeFanSpeedUnavailableHelp" xml:space="preserve"><value>펌웨어가 제공하지 않는 팬 채널의 실시간 RPM을 보고하지 않습니다. 팬 모드와 목표 속도는 계속 설정할 수 있습니다.</value></data>
   <data name="BladeFanControlHelp" xml:space="preserve"><value>자동은 펌웨어를 따르며 고정 속도와 수동 곡선이 이를 재정의합니다.</value></data>
   <data name="BladePerformanceModeHelp" xml:space="preserve"><value>전환하면 모드가 적용되고 다시 읽어 확인합니다.</value></data>
   <data name="BladeFanSummaryHelp" xml:space="preserve"><value>현재 팬 모드, 목표 및 측정 속도입니다.</value></data>
@@ -4301,9 +4303,12 @@
   <data name="LiteModeTitle.Text" xml:space="preserve"><value>라이트 모드(주변 장치만)</value></data>
   <data name="LiteModeDescription.Text" xml:space="preserve"><value>노트북 제어, 성능 패널 및 고급 설정을 숨깁니다. 전환 후 다시 시작해야 합니다.</value></data>
   <data name="LiteModeToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>라이트 모드</value></data>
-  <data name="LightThemeTitle.Text" xml:space="preserve"><value>라이트 테마</value></data>
-  <data name="LightThemeDescription.Text" xml:space="preserve"><value>앱 전체를 밝은 색상으로 전환합니다. 변경 사항은 즉시 적용됩니다.</value></data>
-  <data name="LightThemeToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>라이트 테마로 전환</value></data>
+  <data name="ThemeTitle.Text" xml:space="preserve"><value>테마</value></data>
+  <data name="ThemeDescription.Text" xml:space="preserve"><value>기본적으로 Windows의 밝기 모드를 따르며, 라이트 또는 다크로 고정할 수도 있습니다. 변경 사항은 즉시 적용됩니다.</value></data>
+  <data name="ThemeModePicker.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>앱 테마</value></data>
+  <data name="ThemeModeSystem.Content" xml:space="preserve"><value>시스템 설정 따르기</value></data>
+  <data name="ThemeModeLight.Content" xml:space="preserve"><value>라이트</value></data>
+  <data name="ThemeModeDark.Content" xml:space="preserve"><value>다크</value></data>
   <data name="LiteModeRestartTitle.Text" xml:space="preserve"><value>라이트 모드로 전환</value></data>
   <data name="LiteModeRestartPrompt.Text" xml:space="preserve"><value>라이트 모드를 전환하면 OpenSynapse가 다시 시작됩니다.
 저장하지 않은 매크로 편집 내용은 손실됩니다.</value></data>
