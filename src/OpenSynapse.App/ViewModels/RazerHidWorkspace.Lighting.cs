@@ -119,7 +119,7 @@ public sealed partial class RazerHidWorkspace
         LightingProfile profile,
         CancellationToken cancellationToken)
     {
-        var active = _getActiveProfile();
+        var active = GetDeviceProfileDefinition(connection);
         var key = ProfileResolver.GetDeviceKey(connection.ToDescriptor());
         var zoneKey = ((byte)zone).ToString(CultureInfo.InvariantCulture);
         var defaultZoneKey = ((byte)connection.Definition.DefaultLedZone).ToString(CultureInfo.InvariantCulture);
@@ -195,7 +195,7 @@ public sealed partial class RazerHidWorkspace
             return false;
         }
         var rollback = SetLightingBrightness(
-            _getActiveProfile(), connection, powerState, zone, brightness, editorProfile);
+            GetDeviceProfileDefinition(connection), connection, powerState, zone, brightness, editorProfile);
         if (_saveProfileAsync is null)
         {
             rollback();
@@ -361,7 +361,10 @@ public sealed partial class RazerHidWorkspace
 
     private LightingProfile? ResolveLightingProfile(
         RazerHidDeviceConnection connection, RazerHidLedZone zone) =>
-        ProfileResolver.ResolveRazerHidLighting(_getProfile(), connection.ToDescriptor(), _currentPowerSource(),
+        ProfileResolver.ResolveRazerHidLighting(
+            GetDeviceProfileDocument(connection),
+            connection.ToDescriptor(),
+            _currentPowerSource(),
             ((byte)zone).ToString(CultureInfo.InvariantCulture),
             ((byte)connection.Definition.DefaultLedZone).ToString(CultureInfo.InvariantCulture));
 

@@ -100,9 +100,12 @@ public sealed partial class RazerHidWorkspace
         if (RazerMousePrivateKeyRuntime.OwnsItsOwnMode(productId) ||
             _privateKeyRuntime.IsNormalModeRestoreRequested(productId)) return;
         var connections = CurrentConnections.Where(connection => connection.Definition.ProductId == productId).ToArray();
-        var required = _getActiveProfile().Macros.Concat(_getActiveProfile().SystemMacros).Any(macro => macro.Enabled &&
-            macro.AllTriggers.Any(trigger => connections.Any(connection =>
-                RequiresMouseHostMapping(macro, trigger, connection))));
+        var required = connections.Any(connection =>
+        {
+            var profile = GetDeviceProfileDefinition(connection);
+            return profile.Macros.Concat(profile.SystemMacros).Any(macro => macro.Enabled &&
+                macro.AllTriggers.Any(trigger => RequiresMouseHostMapping(macro, trigger, connection)));
+        });
         if (!required || _privateKeyRuntime.IsDriverMode(productId) &&
             connections.Any(connection => _mouseHostSessions.TryGetValue(connection.InstanceId, out var session) && session.IsRunning)) return;
         var name = CurrentConnections.FirstOrDefault(connection => connection.Definition.ProductId == productId)?.Definition.DisplayName
@@ -374,8 +377,9 @@ public sealed partial class RazerHidWorkspace
             string profileId = "";
             await RunOnDispatcherAsync(() =>
             {
-                profileId = _getProfile().ActiveProfileName;
-                profileMappings = (ProfileResolver.Resolve(_getProfile(), connection.ToDescriptor(), _currentPowerSource())
+                var document = GetDeviceProfileDocument(connection);
+                profileId = document.ActiveProfileName;
+                profileMappings = (ProfileResolver.Resolve(document, connection.ToDescriptor(), _currentPowerSource())
                     .Viper.ButtonMappings ?? []).Select(row => new ButtonMappingProfile
                     {
                         ButtonId = row.ButtonId, Mode = row.Mode, FunctionId = row.FunctionId,

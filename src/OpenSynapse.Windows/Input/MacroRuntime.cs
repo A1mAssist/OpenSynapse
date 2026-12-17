@@ -100,6 +100,7 @@ internal sealed partial class MacroRuntime : IDisposable
 
     internal Func<MacroInput, bool, bool>? MousePrivateInputHandler { get; set; }
     internal Func<MacroInput, bool>? IsMouseHostInputOwned { get; set; }
+    internal Func<MacroInput, IReadOnlyList<MacroDefinition>?>? DeviceMacroResolver { get; set; }
 
     /// <summary>
     /// Consumes host-owned accessory buttons before normal macro triggers so

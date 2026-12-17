@@ -179,7 +179,7 @@ public sealed partial class RazerHidWorkspace
         RazerHidDeviceConnection connection, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var document = _getProfile();
+        var document = GetDeviceProfileDocument(connection);
         var descriptor = connection.ToDescriptor();
         var resolved = ProfileResolver.Resolve(
             document, descriptor, _currentPowerSource());
@@ -229,7 +229,7 @@ public sealed partial class RazerHidWorkspace
         if (!RazerCommandDialProfile.Supports(productId))
             throw new NotSupportedException(
                 "Custom Command Dial modes are enabled only for BlackWidow V4 Pro (028D).");
-        var activeProfile = _getActiveProfile();
+        var activeProfile = GetDeviceProfileDefinition(connection);
         var descriptor = connection.ToDescriptor();
         var deviceKey = ProfileResolver.GetDeviceKey(descriptor);
         var existed = activeProfile.Devices.TryGetValue(deviceKey, out var deviceSettings);
@@ -348,7 +348,7 @@ public sealed partial class RazerHidWorkspace
                     connection,
                     normalized,
                     configuration?.Stages ?? [],
-                    ActiveCommandDialMacros(),
+                    ActiveCommandDialMacros(connection),
                     cancellationToken).ConfigureAwait(true);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -363,9 +363,9 @@ public sealed partial class RazerHidWorkspace
         }
     }
 
-    private IReadOnlyList<MacroDefinition> ActiveCommandDialMacros()
+    private IReadOnlyList<MacroDefinition> ActiveCommandDialMacros(RazerHidDeviceConnection connection)
     {
-        var profile = _getActiveProfile();
+        var profile = GetDeviceProfileDefinition(connection);
         return profile.Macros.Concat(profile.SystemMacros)
             .Select(MacroDocumentService.Clone).ToArray();
     }

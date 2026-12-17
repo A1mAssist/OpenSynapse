@@ -199,9 +199,6 @@ public sealed partial class RefreshWorkspace
                 var result = await _razerHidProfileApplier.ApplyAsync(
                     selected, [device.Descriptor], _currentPowerSource(), token,
                     forceLighting: forceLighting, isAutomatic: true);
-                if (result.Devices.Any(deviceResult =>
-                        RazerHidProfileApplier.ShouldRefreshMappings(deviceResult)))
-                    _razerHid.InvalidateMappings(change.Device.InstanceId);
                 switchErrors.AddRange(result.Errors);
                 if (!result.Succeeded) hadFailure = true;
                 // A skipped device with a reason (an asleep wireless mouse) did not
@@ -230,6 +227,13 @@ public sealed partial class RefreshWorkspace
                     }
                 }
                 _applicationSwitch.Complete(change.Device, change.ProfileName, change.RuleId, applied);
+                if (result.Devices.Any(deviceResult =>
+                        RazerHidProfileApplier.ShouldRefreshMappings(deviceResult)))
+                    _razerHid.InvalidateMappings(change.Device.InstanceId);
+            }
+            if (changes.Count > 0)
+            {
+                await _razerHid.SyncPrivateKeyDriverModeAsync(token).ConfigureAwait(true);
             }
 
             // The old Studio session handed its devices back to their manual lighting.
@@ -437,8 +441,7 @@ public sealed partial class RefreshWorkspace
 
     internal string GetDeviceProfileName(DeviceBindingKey device)
     {
-        var key = $"{device.VendorId:X4}:{device.ProductId:X4}:{device.InstanceId.Trim()}";
-        _applicationSwitch.States.TryGetValue(key, out var state);
+        var state = _applicationSwitch.GetState(device);
         return state is { ActiveRuleId: not null, HasManualOverride: false, AppliedProfileName: { } name } && Profile.Profiles.ContainsKey(name)
             ? name : Profile.ActiveProfileName;
     }

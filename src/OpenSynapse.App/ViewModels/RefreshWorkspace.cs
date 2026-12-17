@@ -167,6 +167,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         _razerHid.MouseLightingPowerManaged = HasMouseLightingPower;
         _razerHid.MouseLightingSuspended = IsMouseLightingSuspended;
         _razerHid.MouseLightingProfileName = GetMappingProfileName;
+        _razerHid.DeviceProfileNameResolver = GetMappingProfileName;
         if (_accessories is not null) _accessories.MouseLightingPowerManaged = HasMouseLightingPower;
         _telemetry = telemetry;
         _profiles = profiles;

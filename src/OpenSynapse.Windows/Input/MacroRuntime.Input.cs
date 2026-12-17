@@ -274,6 +274,24 @@ internal sealed partial class MacroRuntime
             return true;
         }
 
+        IReadOnlyList<MacroDefinition>? scopedMacros = null;
+        IReadOnlyDictionary<string, MacroDefinition>? scopedMacroMap = null;
+        if (value.IsDown &&
+            !string.IsNullOrWhiteSpace(value.Input.InstanceId) &&
+            value.Input.Kind is (MacroInputKind.RazerKey or MacroInputKind.NagaSideButton
+                or MacroInputKind.MouseButton or MacroInputKind.MouseWheel) &&
+            DeviceMacroResolver is { } deviceMacroResolver)
+        {
+            scopedMacros = deviceMacroResolver(value.Input);
+            if (scopedMacros is not null)
+            {
+                var map = new Dictionary<string, MacroDefinition>(StringComparer.Ordinal);
+                foreach (var macro in scopedMacros)
+                    map.TryAdd(macro.Id, macro);
+                scopedMacroMap = map;
+            }
+        }
+
         lock (_gate)
         {
             if (_disposed)
@@ -457,7 +475,7 @@ internal sealed partial class MacroRuntime
                 return false;
             }
 
-            foreach (var macro in _macros)
+            foreach (var macro in scopedMacros ?? _macros)
             {
                 if (!macro.Enabled)
                 {
@@ -622,7 +640,7 @@ internal sealed partial class MacroRuntime
             // would stall until the plan finishes.
             _ = Task.Run(() => ObservePlaybackAsync(
                 playMacro, playModifiers, holdCancellation, holdInput, playTrigger,
-                value.HyperShiftLayer.HasValue));
+                value.HyperShiftLayer.HasValue, scopedMacroMap));
         }
         if (unhandledRazerKey is not null)
         {

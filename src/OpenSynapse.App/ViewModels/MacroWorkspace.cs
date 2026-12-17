@@ -542,6 +542,7 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
     {
         if (_elevatedInputSink is not null)
             _elevatedInputSink.AvailabilityChanged -= OnElevatedInputAvailabilityChanged;
+        _macroRuntime.DeviceMacroResolver = null;
         _macroRuntime.Dispose();
     }
 
@@ -584,6 +585,10 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
 
     internal void SetMouseHostInputOwner(Func<MacroInput, bool> isOwned) =>
         _macroRuntime.IsMouseHostInputOwned = isOwned;
+
+    internal void SetDeviceMacroResolver(
+        Func<MacroInput, IReadOnlyList<MacroDefinition>?>? resolver) =>
+        _macroRuntime.DeviceMacroResolver = resolver;
 
     internal Task<Task?> GetPrivateKeyReaderCompletionAsync(
         ushort productId, string instanceId, CancellationToken cancellationToken) =>

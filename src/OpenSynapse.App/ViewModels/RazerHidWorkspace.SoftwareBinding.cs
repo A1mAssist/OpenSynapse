@@ -13,7 +13,6 @@ public sealed partial class RazerHidWorkspace
         IReadOnlyList<MacroSoftwareBinding> bindings, CancellationToken cancellationToken)
     {
         if (_deviceService is null) return null;
-        var profile = _getActiveProfile();
         var undo = new List<Func<Task>>();
         async Task RollbackAsync()
         {
@@ -40,6 +39,7 @@ public sealed partial class RazerHidWorkspace
                 }
                 var connection = FindBindingConnection(binding) ?? throw new InvalidOperationException(
                     "The software binding does not identify one connected device.");
+                var profile = GetDeviceProfileDefinition(connection);
                 if (!legacyMouse && !RazerKeypadInputCatalog.UsesHostMapping(binding.ProductId))
                 {
                     if (connection.Definition.Category != DeviceCategory.Mouse)
@@ -54,7 +54,10 @@ public sealed partial class RazerHidWorkspace
                 var created = !profile.Devices.TryGetValue(key, out var settings);
                 settings ??= new DeviceProfileSettings();
                 var previousMappings = legacyMouse ? settings.Viper.ButtonMappings : settings.Keyboard.ButtonMappings;
-                var resolved = ProfileResolver.Resolve(_getProfile(), connection.ToDescriptor(), _currentPowerSource());
+                var resolved = ProfileResolver.Resolve(
+                    GetDeviceProfileDocument(connection),
+                    connection.ToDescriptor(),
+                    _currentPowerSource());
                 var mappings = (previousMappings ?? (legacyMouse ? resolved.Viper.ButtonMappings : resolved.Keyboard.ButtonMappings) ?? [])
                     .Where(item => item.ButtonId != binding.ButtonId || (item.Mode ?? 0) != binding.Layer)
                     .Select(item => item.Clone()).ToList();

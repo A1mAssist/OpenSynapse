@@ -20,7 +20,11 @@ public sealed partial class RazerHidWorkspace
                     continue;
                 }
                 await using var service = RazerSpeakerAccessoryService.OpenNommo(connection);
-                await service.ApplyNommoProfileAsync(_getProfile(), connection.ToDescriptor(), powerSource, cancellationToken);
+                await service.ApplyNommoProfileAsync(
+                    GetDeviceProfileDocument(connection),
+                    connection.ToDescriptor(),
+                    powerSource,
+                    cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
             catch (Exception exception)

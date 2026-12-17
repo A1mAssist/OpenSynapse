@@ -41,10 +41,7 @@ public sealed partial class RazerHidWorkspace
             // Serialize snapshots as well as saves. A quick keymap switch followed by
             // a rename must not let the older snapshot overwrite the newer one.
             var keymaps = await _deviceService.GetKeypadKeymapSetAsync(connection).ConfigureAwait(true);
-            if (_getActiveProfile() is not { } profile)
-            {
-                return;
-            }
+            var profile = GetDeviceProfileDefinition(connection);
 
             key = ProfileResolver.GetDeviceKey(connection.ToDescriptor());
             if (!profile.Devices.TryGetValue(key, out settings))

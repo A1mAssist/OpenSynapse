@@ -65,7 +65,8 @@ internal sealed partial class MacroRuntime
         MacroModifierKeys triggerModifiers,
         CancellationToken cancellationToken = default,
         MacroTrigger? trigger = null,
-        bool usesDeviceLayer = false)
+        bool usesDeviceLayer = false,
+        IReadOnlyDictionary<string, MacroDefinition>? macroMapOverride = null)
     {
         ArgumentNullException.ThrowIfNull(macro);
         cancellationToken.ThrowIfCancellationRequested();
@@ -74,7 +75,7 @@ internal sealed partial class MacroRuntime
         {
             await PlayCoreAsync(
                 macro, triggerModifiers, cancellationToken, trigger, usesDeviceLayer,
-                shortcutGeneration: null).ConfigureAwait(false);
+                shortcutGeneration: null, macroMapOverride).ConfigureAwait(false);
             return;
         }
 
@@ -94,7 +95,7 @@ internal sealed partial class MacroRuntime
             await previous.WaitAsync(cancellationToken).ConfigureAwait(false);
             await PlayCoreAsync(
                 macro, triggerModifiers, cancellationToken, trigger, usesDeviceLayer,
-                generation).ConfigureAwait(false);
+                generation, macroMapOverride).ConfigureAwait(false);
         }
         finally
         {
@@ -108,7 +109,8 @@ internal sealed partial class MacroRuntime
         CancellationToken cancellationToken,
         MacroTrigger? trigger,
         bool usesDeviceLayer,
-        long? shortcutGeneration)
+        long? shortcutGeneration,
+        IReadOnlyDictionary<string, MacroDefinition>? macroMapOverride)
     {
         ArgumentNullException.ThrowIfNull(macro);
         cancellationToken.ThrowIfCancellationRequested();
@@ -129,7 +131,7 @@ internal sealed partial class MacroRuntime
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            macroMap = _macroMap;
+            macroMap = macroMapOverride ?? _macroMap;
         }
         var plan = MacroPlaybackPlan.Build(
             macro,
@@ -444,7 +446,8 @@ internal sealed partial class MacroRuntime
         CancellationTokenSource? holdCancellation,
         MacroInput? holdInput,
         MacroTrigger? trigger,
-        bool usesDeviceLayer)
+        bool usesDeviceLayer,
+        IReadOnlyDictionary<string, MacroDefinition>? macroMapOverride)
     {
         // A filter mouse's XBUTTON state can be up; poll only when it is actually down.
         var holdMonitor = holdCancellation is { } hold && holdInput is { } input &&
@@ -458,7 +461,8 @@ internal sealed partial class MacroRuntime
                 triggerModifiers,
                 holdCancellation?.Token ?? CancellationToken.None,
                 trigger,
-                usesDeviceLayer).ConfigureAwait(false);
+                usesDeviceLayer,
+                macroMapOverride).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {

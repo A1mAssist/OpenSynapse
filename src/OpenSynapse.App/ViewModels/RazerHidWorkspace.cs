@@ -57,7 +57,6 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
     private readonly ForegroundApplicationEvents? _hapticBrowserEvents;
     private readonly SemaphoreSlim _hapticBrowserGate = new(1, 1);
     private string? _lastHapticBrowserForeground;
-    private ProfileDefinition? _lastHapticBrowserProfile;
     private PowerSourceKind? _lastHapticBrowserPower;
     private HapticBrowserModeTarget[] _lastHapticBrowserTargets = [];
     private int _hapticBrowserDisposed;
@@ -129,7 +128,10 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         {
             _deviceService.KeypadMappingProfileResolver = connection =>
             {
-                var resolved = ProfileResolver.Resolve(_getProfile(), connection.ToDescriptor(), _currentPowerSource());
+                var resolved = ProfileResolver.Resolve(
+                    GetDeviceProfileDocument(connection),
+                    connection.ToDescriptor(),
+                    _currentPowerSource());
                 if (RazerLegacyMouseMappingCatalog.Find(connection.Definition.ProductId) is not null)
                     return resolved.Viper.ButtonMappings ?? [];
                 return resolved.Keyboard.ButtonMappings ?? [];
@@ -138,7 +140,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
             {
                 if (!RazerKeypadKeymapProfiles.SupportsKeymaps(connection.Definition.ProductId))
                     return null;
-                var document = _getProfile();
+                var document = GetDeviceProfileDocument(connection);
                 var descriptor = connection.ToDescriptor();
                 var resolved = ProfileResolver.Resolve(document, descriptor, _currentPowerSource());
                 var extras = ProfileResolver.ResolveDeviceExtras(document, descriptor, document.ActiveProfileName);
@@ -292,7 +294,6 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
             }
 
             var foreground = _activeApplicationProvider.ExecutablePath;
-            var profile = _getActiveProfile();
             var power = _currentPowerSource();
             var targets = BuildHapticBrowserTargets(power);
 
@@ -307,7 +308,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
                 _hapticBrowserEvents?.Dispose();
             }
 
-            if (!force && HapticBrowserStateMatches(profile, foreground, power, targets))
+            if (!force && HapticBrowserStateMatches(foreground, power, targets))
             {
                 return;
             }
@@ -315,7 +316,6 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
             await _hapticBrowserRuntime.ApplyAsync(targets, foreground, cancellationToken)
                 .ConfigureAwait(false);
             _lastHapticBrowserForeground = foreground;
-            _lastHapticBrowserProfile = profile;
             _lastHapticBrowserPower = power;
             _lastHapticBrowserTargets = targets
                 .Select(target => new HapticBrowserModeTarget(
@@ -339,7 +339,6 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
 
     private HapticBrowserModeTarget[] BuildHapticBrowserTargets(PowerSourceKind power)
     {
-        var document = _getProfile();
         return _connectionSnapshot
             .Where(connection => connection.IsReady &&
                 RazerHidDeviceService.SupportsHapticCurve(connection.Definition.ProductId) &&
@@ -347,7 +346,10 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
                 connection.Capabilities.Contains(RazerHidBackendCapability.HapticBrowserModeWrite))
             .Select(connection =>
             {
-                var resolved = ProfileResolver.Resolve(document, connection.ToDescriptor(), power);
+                var resolved = ProfileResolver.Resolve(
+                    GetDeviceProfileDocument(connection),
+                    connection.ToDescriptor(),
+                    power);
                 return new HapticBrowserModeTarget(
                     connection,
                     resolved.Viper.HapticBrowserMode?.Clone() ?? new MouseHapticBrowserModeProfile());
@@ -356,13 +358,11 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
     }
 
     private bool HapticBrowserStateMatches(
-        ProfileDefinition profile,
         string? foreground,
         PowerSourceKind power,
         IReadOnlyList<HapticBrowserModeTarget> targets)
     {
-        if (!ReferenceEquals(profile, _lastHapticBrowserProfile) ||
-            _lastHapticBrowserPower != power ||
+        if (_lastHapticBrowserPower != power ||
             !StringComparer.OrdinalIgnoreCase.Equals(foreground, _lastHapticBrowserForeground) ||
             _lastHapticBrowserTargets.Length != targets.Count)
         {
@@ -1137,7 +1137,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         bool chromaOverrideEnabled,
         CancellationToken cancellationToken)
     {
-        var active = _getActiveProfile();
+        var active = GetDeviceProfileDefinition(connection);
         var key = ProfileResolver.GetDeviceKey(connection.ToDescriptor());
         if (!active.Devices.TryGetValue(key, out var settings))
         {
@@ -1168,7 +1168,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
     private DeviceProfileSettings GetDeviceSettings(RazerHidDeviceConnection connection)
     {
         var key = ProfileResolver.GetDeviceKey(connection.ToDescriptor());
-        return _getActiveProfile().Devices.TryGetValue(key, out var settings)
+        return GetDeviceProfileDefinition(connection).Devices.TryGetValue(key, out var settings)
             ? settings
             : new DeviceProfileSettings();
     }

@@ -11,6 +11,9 @@ public sealed partial class RazerHidDeviceService
     private readonly Dictionary<string, RazerKeypadMappingSession> _keypadSessions = new(StringComparer.OrdinalIgnoreCase);
     private bool _keypadStopped;
     private int _hostMappingsPaused;
+    private readonly object _profileMappingReplacementGate = new();
+    private readonly Dictionary<string, int> _profileMappingReplacements =
+        new(StringComparer.OrdinalIgnoreCase);
     internal bool HostMappingsPaused => Volatile.Read(ref _hostMappingsPaused) != 0;
     internal void SetHostMappingsPaused(bool paused) =>
         Volatile.Write(ref _hostMappingsPaused, paused ? 1 : 0);
@@ -133,30 +136,48 @@ public sealed partial class RazerHidDeviceService
         CancellationToken cancellationToken,
         RazerKeypadKeymapSet? keymaps = null)
     {
-        var supportsKeymaps = connection.Definition.ProductId == 0x0244;
-        var hasKeymaps = keymaps is { Keymaps.Count: > 0 };
-        var assignments = hasKeymaps ? ActiveKeymapAssignments(keymaps!) :
-            ToKeypadAssignments(mappings, connection.Definition.ProductId);
-        RazerKeypadKeymapSet? replacement = null;
-        if (supportsKeymaps)
+        var instanceId = connection.InstanceId;
+        lock (_profileMappingReplacementGate)
         {
-            replacement = hasKeymaps
-                ? keymaps!
-                : new RazerKeypadKeymapSet(
-                    [new RazerKeypadKeymapDefinition(
-                        RazerKeypadMappingRuntime.DefaultKeymapId, "Keymap 1", assignments)],
-                    RazerKeypadMappingRuntime.DefaultKeymapId);
+            _profileMappingReplacements[instanceId] =
+                _profileMappingReplacements.GetValueOrDefault(instanceId) + 1;
         }
-        var runtime = await GetKeypadRuntimeAsync(
-            connection, cancellationToken, assignments, replacement).ConfigureAwait(false);
-        if (replacement is not null)
+        try
         {
-            await runtime.ReplaceKeymapsAsync(
-                replacement.Keymaps, replacement.ActiveKeymapId, cancellationToken).ConfigureAwait(false);
+            var supportsKeymaps = connection.Definition.ProductId == 0x0244;
+            var hasKeymaps = keymaps is { Keymaps.Count: > 0 };
+            var assignments = hasKeymaps ? ActiveKeymapAssignments(keymaps!) :
+                ToKeypadAssignments(mappings, connection.Definition.ProductId);
+            RazerKeypadKeymapSet? replacement = null;
+            if (supportsKeymaps)
+            {
+                replacement = hasKeymaps
+                    ? keymaps!
+                    : new RazerKeypadKeymapSet(
+                        [new RazerKeypadKeymapDefinition(
+                            RazerKeypadMappingRuntime.DefaultKeymapId, "Keymap 1", assignments)],
+                        RazerKeypadMappingRuntime.DefaultKeymapId);
+            }
+            var runtime = await GetKeypadRuntimeAsync(
+                connection, cancellationToken, assignments, replacement).ConfigureAwait(false);
+            if (replacement is not null)
+            {
+                await runtime.ReplaceKeymapsAsync(
+                    replacement.Keymaps, replacement.ActiveKeymapId, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await runtime.ReplaceAssignmentsAsync(assignments, cancellationToken).ConfigureAwait(false);
+            }
         }
-        else
+        finally
         {
-            await runtime.ReplaceAssignmentsAsync(assignments, cancellationToken).ConfigureAwait(false);
+            lock (_profileMappingReplacementGate)
+            {
+                var remaining = _profileMappingReplacements.GetValueOrDefault(instanceId) - 1;
+                if (remaining > 0) _profileMappingReplacements[instanceId] = remaining;
+                else _profileMappingReplacements.Remove(instanceId);
+            }
         }
     }
 
@@ -232,6 +253,10 @@ public sealed partial class RazerHidDeviceService
         RazerHidDeviceConnection connection,
         RazerKeypadMappingRuntime runtime)
     {
+        lock (_profileMappingReplacementGate)
+        {
+            if (_profileMappingReplacements.GetValueOrDefault(connection.InstanceId) > 0) return;
+        }
         if (!_keypadSessions.TryGetValue(connection.InstanceId, out var current) ||
             !ReferenceEquals(current.Runtime, runtime))
         {

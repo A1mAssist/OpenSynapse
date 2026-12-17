@@ -44,17 +44,17 @@ public sealed partial class RazerHidWorkspace
         var wanted = new HashSet<ushort>();
         await RunOnDispatcherAsync(() =>
         {
-            // Built-in actions need the same mode ownership as user macros.
-            foreach (var macro in _getActiveProfile().Macros.Concat(_getActiveProfile().SystemMacros))
+            var connections = CurrentConnections;
+            foreach (var connection in connections)
             {
-                if (!macro.Enabled) continue;
-                foreach (var trigger in macro.AllTriggers)
-                {
-                    // Binding identities may be BLE aliases; only the actual USB connection selects a mode.
-                    foreach (var connection in CurrentConnections.Where(connection =>
-                        RequiresMouseHostMapping(macro, trigger, connection)))
-                        wanted.Add(connection.Definition.ProductId);
-                }
+                var profile = GetDeviceProfileDefinition(connection);
+                // Built-in actions need the same mode ownership as user macros.
+                var required = profile.Macros.Concat(profile.SystemMacros).Any(macro =>
+                    macro.Enabled && macro.AllTriggers.Any(trigger =>
+                        RequiresMouseHostMapping(macro, trigger, connection)));
+                if (!required) continue;
+                // Binding identities may be BLE aliases; only the actual USB connection selects a mode.
+                wanted.Add(connection.Definition.ProductId);
             }
             return Task.CompletedTask;
         }).ConfigureAwait(true);
@@ -153,7 +153,7 @@ public sealed partial class RazerHidWorkspace
         if (_mouseHostSessions.TryGetValue(connection.InstanceId, out var session) && session.IsRunning) return null;
 
         var key = ProfileResolver.GetDeviceKey(connection.ToDescriptor());
-        return _getActiveProfile().Devices.TryGetValue(key, out var settings) &&
+        return GetDeviceProfileDefinition(connection).Devices.TryGetValue(key, out var settings) &&
                settings.Viper.ButtonMappings is { } mappings
             ? RazerTurboBindingResolver.Resolve(
                 mappings, productId, input.RazerKeyCode, IsNaga(connection), hyperShift)

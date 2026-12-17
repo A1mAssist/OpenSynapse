@@ -16,9 +16,31 @@ public sealed record DeviceApplicationSwitchChange(
 /// <summary>Computes one target per physical device; callers own the device write gate.</summary>
 public sealed class DeviceApplicationSwitchCoordinator
 {
+    private readonly object _gate = new();
     private readonly Dictionary<string, DeviceApplicationSwitchState> _states = new(StringComparer.OrdinalIgnoreCase);
 
-    public IReadOnlyDictionary<string, DeviceApplicationSwitchState> States => _states;
+    public IReadOnlyDictionary<string, DeviceApplicationSwitchState> States
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _states.ToDictionary(
+                    pair => pair.Key,
+                    pair => Snapshot(pair.Value),
+                    StringComparer.OrdinalIgnoreCase);
+            }
+        }
+    }
+
+    /// <summary>Returns a detached copy of one device's state for input-thread readers.</summary>
+    public DeviceApplicationSwitchState? GetState(DeviceBindingKey device)
+    {
+        lock (_gate)
+        {
+            return _states.TryGetValue(Key(device), out var state) ? Snapshot(state) : null;
+        }
+    }
 
     public IReadOnlyList<DeviceApplicationSwitchChange> Update(
         DeviceApplicationRuleDocument rules,
@@ -31,6 +53,20 @@ public sealed class DeviceApplicationSwitchCoordinator
         ArgumentNullException.ThrowIfNull(rules);
         ArgumentNullException.ThrowIfNull(connected);
         ArgumentNullException.ThrowIfNull(profiles);
+        lock (_gate)
+        {
+            return UpdateLocked(rules, connected, profiles, executablePath, manualChange, foregroundChanged);
+        }
+    }
+
+    private IReadOnlyList<DeviceApplicationSwitchChange> UpdateLocked(
+        DeviceApplicationRuleDocument rules,
+        IReadOnlyList<DeviceApplicationSwitchDevice> connected,
+        ProfileDocument profiles,
+        string? executablePath,
+        bool manualChange,
+        bool foregroundChanged)
+    {
         var online = connected.ToDictionary(
             device => Key(device.Binding), device => device, StringComparer.OrdinalIgnoreCase);
         var changes = new List<DeviceApplicationSwitchChange>();
@@ -62,7 +98,7 @@ public sealed class DeviceApplicationSwitchCoordinator
 
         foreach (var device in connected)
         {
-            var state = State(device.Binding);
+            var state = StateLocked(device.Binding);
             var rule = DeviceApplicationRuleCatalog.FindForExecutable(rules, executablePath);
             if (manualChange && state.ActiveRuleId is not null)
             {
@@ -142,39 +178,48 @@ public sealed class DeviceApplicationSwitchCoordinator
 
     public void Complete(DeviceBindingKey device, string profileName, string? ruleId, bool succeeded)
     {
-        var state = State(device);
-        if (!succeeded)
+        lock (_gate)
         {
-            state.Status = DeviceApplicationSwitchStatus.ApplyFailed;
-            // A failed rule apply is still owned by that rule; otherwise the next
-            // pass would hand lighting back while the game is still foreground.
-            if (ruleId is not null) state.ActiveRuleId = ruleId;
-            return;
-        }
+            var state = StateLocked(device);
+            if (!succeeded)
+            {
+                state.Status = DeviceApplicationSwitchStatus.ApplyFailed;
+                // A failed rule apply is still owned by that rule; otherwise the next
+                // pass would hand lighting back while the game is still foreground.
+                if (ruleId is not null) state.ActiveRuleId = ruleId;
+                return;
+            }
 
-        state.AppliedProfileName = profileName;
-        state.ActiveRuleId = ruleId;
-        if (ruleId is null)
-        {
-            state.FallbackProfileName = null;
-            state.Status = DeviceApplicationSwitchStatus.Restored;
-        }
-        else
-        {
-            state.Status = DeviceApplicationSwitchStatus.Applied;
+            state.AppliedProfileName = profileName;
+            state.ActiveRuleId = ruleId;
+            if (ruleId is null)
+            {
+                state.FallbackProfileName = null;
+                state.Status = DeviceApplicationSwitchStatus.Restored;
+            }
+            else
+            {
+                state.Status = DeviceApplicationSwitchStatus.Applied;
+            }
         }
     }
 
-    public void MarkManualOverride(DeviceBindingKey device) => State(device).HasManualOverride = true;
+    public void MarkManualOverride(DeviceBindingKey device)
+    {
+        lock (_gate) StateLocked(device).HasManualOverride = true;
+    }
 
     public void MarkManualOverrides(IEnumerable<DeviceBindingKey> devices)
     {
-        foreach (var device in devices)
-            if (_states.TryGetValue(Key(device), out var state) && state.ActiveRuleId is not null)
-                state.HasManualOverride = true;
+        lock (_gate)
+        {
+            foreach (var device in devices)
+                if (_states.TryGetValue(Key(device), out var state) && state.ActiveRuleId is not null)
+                    state.HasManualOverride = true;
+        }
     }
 
-    private DeviceApplicationSwitchState State(DeviceBindingKey device)
+    private DeviceApplicationSwitchState StateLocked(DeviceBindingKey device)
     {
         var key = Key(device);
         if (!_states.TryGetValue(key, out var state))
@@ -186,6 +231,15 @@ public sealed class DeviceApplicationSwitchCoordinator
 
     private static string Key(DeviceBindingKey device) =>
         $"{device.VendorId:X4}:{device.ProductId:X4}:{device.InstanceId.Trim()}";
+
+    private static DeviceApplicationSwitchState Snapshot(DeviceApplicationSwitchState state) => new()
+    {
+        ActiveRuleId = state.ActiveRuleId,
+        FallbackProfileName = state.FallbackProfileName,
+        HasManualOverride = state.HasManualOverride,
+        Status = state.Status,
+        AppliedProfileName = state.AppliedProfileName,
+    };
 
     private static string? ResolveFallback(ProfileDocument profiles, string? fallback)
     {

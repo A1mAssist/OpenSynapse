@@ -15,7 +15,7 @@ public sealed partial class RazerHidWorkspace
             connection,
             _currentPowerSource,
             (powerState, zone) => ProfileResolver.ResolveRazerHidLighting(
-                _getProfile(),
+                GetDeviceProfileDocument(connection),
                 connection.ToDescriptor(),
                 powerState,
                 ((byte)zone).ToString(CultureInfo.InvariantCulture),
@@ -34,12 +34,12 @@ public sealed partial class RazerHidWorkspace
                 chromaOverrideEnabled,
                 token),
             _chromaIntegrationEnabled(),
-            _localMacros,
-            _getActiveProfile,
+            () => GetDeviceProfileDefinition(connection).Macros,
+            () => GetDeviceProfileDefinition(connection),
             _saveProfileAsync,
             _getMachineSettings,
             _saveMachineSettingsAsync,
-            _getProfile,
+            () => GetDeviceProfileDocument(connection),
             message => _diagnosticLog.TryWrite("mapping", message),
             (apply, token) => ChromaLightingSettingsApplier?.Invoke(connection.InstanceId, apply, token) ?? apply(),
             profileOperationGate: _profileOperationGate,
@@ -47,8 +47,7 @@ public sealed partial class RazerHidWorkspace
             driverModeResolver: productId => _privateKeyRuntime.IsDriverMode(productId),
             driverModeRestore: RestoreMouseNormalModeAsync,
             mouseDockLighting: _mouseDockLighting);
-        device.LightingPowerProfile = () => _getProfile().Profiles[
-            MouseLightingProfileName?.Invoke(connection) ?? _getProfile().ActiveProfileName];
+        device.LightingPowerProfile = () => GetDeviceProfileDefinition(connection);
         device.LoadLightingPower();
         device.BrightnessProfileSaver = (power, zone, profile, token) =>
             SaveLightingBrightnessAsync(connection, power, zone, profile, token);
