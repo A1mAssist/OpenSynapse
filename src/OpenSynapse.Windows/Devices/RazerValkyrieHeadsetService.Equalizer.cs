@@ -129,8 +129,9 @@ public sealed partial class RazerValkyrieHeadsetService
     }
     private async Task ReplayEqBandsAsync(byte[] bands)
     {
-        await QueryAsync(RazerValkyrieHeadsetProtocol.CreateSetEqBands(bands, _eqBandsWithProfile), RazerValkyrieHeadsetProtocol.SetEqBandsHeader, "restore EQ bands", CancellationToken.None).ConfigureAwait(false);
+        var normalized = NormalizeEqBands(bands);
+        await QueryAsync(CreateEqBandsWriteRequest(normalized), RazerValkyrieHeadsetProtocol.SetEqBandsHeader, "restore EQ bands", CancellationToken.None).ConfigureAwait(false);
         var actual = RazerValkyrieHeadsetProtocol.ReadEqBands(await QueryAsync(RazerValkyrieHeadsetProtocol.CreateGetEqBands(_eqBandsWithProfile), _eqBandsWithProfile ? RazerValkyrieHeadsetProtocol.EqBandsWithProfileHeader : RazerValkyrieHeadsetProtocol.EqBandsBareHeader, "verify restored EQ bands", CancellationToken.None).ConfigureAwait(false), _eqBandsWithProfile);
-        if (!actual.SequenceEqual(bands)) throw new InvalidOperationException("Restored EQ bands did not match.");
+        if (!actual.SequenceEqual(normalized)) throw new InvalidOperationException("Restored EQ bands did not match.");
     }
 }

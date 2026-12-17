@@ -12,9 +12,10 @@ public sealed partial class RazerHeadsetAudioViewModel
         var frequencies = bands.Count == 10
             ? RazerHeadsetAudioProtocol.TenBandFrequencies
             : RazerHeadsetAudioProtocol.EightBandFrequencies;
+        var signedMinimum = _connection.ProductId is 0x0565 or 0x056E ? -9d : -12d;
         var (minimum, maximum, step) = IsGip ? RazerGipHeadsetProtocol.EqRange(_connection.ProductId)
             : IsProtocol40 || RazerHeadsetEqCatalog.UsesSignedBands(_connection.ProductId)
-            ? (-12d, 12d, 1d)
+            ? (signedMinimum, 12d, 1d)
             : _connection.Transport switch
         {
             RazerHeadsetAudioTransport.Feature91 when IsMarciAudio => (-12.8d, 12.7d, 0.1d),

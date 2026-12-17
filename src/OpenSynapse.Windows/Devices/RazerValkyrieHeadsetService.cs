@@ -27,6 +27,11 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
     private readonly bool _eqBandsWithProfile;
     private readonly bool _usesRollingTransaction;
     private int _transactionCounter;
+    // Odessa firmware (0565/056E) applies a 5 dB attenuation and a -9 dB floor
+    // to the curve before exposing it through getCustomerEQBand. Compensate
+    // writes so the device readback matches the curve shown to the user.
+    private const int OdessaEqWriteCompensationDb = 5;
+    private const int OdessaEqMinimumDb = -9;
 
     public RazerValkyrieHeadsetService(
         ushort productId,
@@ -357,7 +362,7 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
             throw new ArgumentException("Equalizer data must contain 10 bands.", nameof(bands));
         }
 
-        var requested = bands.ToArray();
+        var requested = NormalizeEqBands(bands);
         await WriteAsync(
             RazerValkyrieHeadsetProtocol.CreateGetEqBands(_eqBandsWithProfile),
             _eqBandsWithProfile
@@ -365,11 +370,50 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
                 : RazerValkyrieHeadsetProtocol.EqBandsBareHeader,
             value => RazerValkyrieHeadsetProtocol.ReadEqBands(value, _eqBandsWithProfile),
             requested,
-            value => RazerValkyrieHeadsetProtocol.CreateSetEqBands(value, _eqBandsWithProfile),
+            CreateEqBandsWriteRequest,
             RazerValkyrieHeadsetProtocol.SetEqBandsHeader,
             actual => actual.SequenceEqual(requested),
             "EQ bands",
             cancellationToken).ConfigureAwait(false);
+    }
+
+    private byte[] NormalizeEqBands(IReadOnlyList<byte> bands)
+    {
+        if (_profile != HeadsetProfile.OdessaT2Wireless)
+        {
+            return bands.ToArray();
+        }
+
+        var normalized = new byte[bands.Count];
+        for (var index = 0; index < bands.Count; index++)
+        {
+            var level = unchecked((sbyte)bands[index]);
+            normalized[index] = level < OdessaEqMinimumDb
+                ? unchecked((byte)(sbyte)OdessaEqMinimumDb)
+                : bands[index];
+        }
+
+        return normalized;
+    }
+
+    private byte[] CreateEqBandsWriteRequest(byte[] bands)
+    {
+        if (_profile != HeadsetProfile.OdessaT2Wireless)
+        {
+            return RazerValkyrieHeadsetProtocol.CreateSetEqBands(bands, _eqBandsWithProfile);
+        }
+
+        var encoded = new byte[bands.Length];
+        for (var index = 0; index < bands.Length; index++)
+        {
+            var level = Math.Clamp(
+                (int)unchecked((sbyte)bands[index]),
+                OdessaEqMinimumDb,
+                sbyte.MaxValue - OdessaEqWriteCompensationDb);
+            encoded[index] = unchecked((byte)(sbyte)(level + OdessaEqWriteCompensationDb));
+        }
+
+        return RazerValkyrieHeadsetProtocol.CreateSetEqBands(encoded, _eqBandsWithProfile);
     }
 
     public async Task SetMicBandsAsync(
