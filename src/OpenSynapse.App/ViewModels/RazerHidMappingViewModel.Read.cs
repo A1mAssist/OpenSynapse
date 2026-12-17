@@ -334,6 +334,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             var unsupported = 0;
             var lightingConflict = false;
             var softwareProfiles = _softwareProfileProvider?.Invoke();
+            var onboardProfiles = _onboardProfileProvider?.Invoke() ?? [];
             foreach (var id in ids.Where(id => id != 0))
             {
                 var softwareTrigger = ResolveSoftwareTrigger(id);
@@ -354,7 +355,8 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                     (LayerIndex == 0 || _canObserveHyperShiftLayer),
                     _catalog,
                     hostOnly: false,
-                    softwareProfiles: softwareProfiles);
+                    softwareProfiles: softwareProfiles,
+                    onboardProfiles: onboardProfiles);
                 row.PropertyChanged += OnRowPropertyChanged;
                 byte? assignedSlot = null;
                 bool? assignmentIsOff = null;
@@ -467,13 +469,28 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 var profileSwitch = softwareTrigger is not null &&
                     (LayerIndex == 0 || _canObserveHyperShiftLayer)
                     ? FindProfileSwitchMacro(softwareTrigger, LayerIndex == 1, id) : null;
-                if (ProfileSwitchActionCatalog.TargetOf(profileSwitch?.Id) is { } target)
+                if (profileSwitch is not null &&
+                    ProfileSwitchActionCatalog.TryParse(profileSwitch.Id, out var switchRequest))
                 {
-                    if (row.CanUseSoftwareMacro) row.UseSoftwareProfile(target);
-                    else row.GroupIndex = (int)RazerHidMappingGroup.Keep;
+                    if (row.CanUseSoftwareMacro)
+                    {
+                        if (switchRequest.Kind == ProfileSwitchKind.Specific &&
+                            switchRequest.TargetName is { } target)
+                            row.UseSoftwareProfile(target);
+                        else if (switchRequest.Kind != ProfileSwitchKind.Specific)
+                            row.UseSoftwareNavigation(switchRequest.Kind);
+                        else
+                            row.GroupIndex = (int)RazerHidMappingGroup.Keep;
+                    }
+                    else
+                    {
+                        row.GroupIndex = (int)RazerHidMappingGroup.Keep;
+                    }
                     row.SoftwareMacroId = profileSwitch!.Id;
                     row.LoadedOptionIndex = row.OptionIndex;
-                    row.CurrentActionText = AppStrings.FormatText("RazerMappingSoftwareProfileApplied", target);
+                    row.CurrentActionText = switchRequest.Kind == ProfileSwitchKind.Specific
+                        ? AppStrings.FormatText("RazerMappingSoftwareProfileApplied", switchRequest.TargetName!)
+                        : RazerMappingActionNames.SoftwareProfileNavigationName(switchRequest.Kind);
                 }
 
                 var shortcutIndex = -1;

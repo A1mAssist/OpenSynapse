@@ -600,6 +600,8 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             ? AppStrings.Text("RazerHidMappingUnreadable")
             : row.Group == RazerHidMappingGroup.SoftwareProfile && !row.HasSoftwareProfileTarget
             ? row.SoftwareProfileHint
+            : row.Group == RazerHidMappingGroup.SoftwareProfileNavigation && !row.CanUseSoftwareMacro
+            ? AppStrings.Text("RazerMappingButtonMacroUnavailable")
             : row.Group == RazerHidMappingGroup.Macro &&
               row.MacroTarget == MacroExecutionTarget.Software &&
               !row.CanUseSoftwareMacro

@@ -4034,6 +4034,7 @@
   <data name="RazerMappingMacroSlotInUse" xml:space="preserve"><value>L’emplacement de macro {0} est utilisé. Choisissez un emplacement libre.</value></data>
   <data name="RazerMappingTurboHeader" xml:space="preserve"><value>Turbo par seconde</value></data>
   <data name="RazerMappingProfileIdHeader" xml:space="preserve"><value>ID de profil</value></data>
+  <data name="RazerMappingProfileChoiceHeader" xml:space="preserve"><value>Profil embarqué</value></data>
   <data name="RazerMappingDpiXHeader" xml:space="preserve"><value>DPI X</value></data>
   <data name="RazerMappingDpiYHeader" xml:space="preserve"><value>DPI Y</value></data>
   <data name="RazerMappingMacroRepeatHeader" xml:space="preserve"><value>Répétitions de la macro</value></data>
@@ -5240,6 +5241,13 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="ProfileStudioLightingHint" xml:space="preserve"><value>Dans la règle de l’application, cochez « Appliquer l'éclairage de ce profil ». Désactiver Studio rétablit l’éclairage de l’appareil et conserve l’effet Studio enregistré.</value></data>
   <data name="AboutStarOnGitHub.Text" xml:space="preserve"><value>Laissez-nous une Star sur GitHub</value></data>
   <data name="RazerMappingGroupSoftwareProfile" xml:space="preserve"><value>Changer de profil logiciel</value></data>
+  <data name="RazerMappingGroupSoftwareProfileNavigation" xml:space="preserve"><value>Changer de profil logiciel en séquence</value></data>
+  <data name="RazerMappingSoftwareProfileNext" xml:space="preserve"><value>Profil suivant</value></data>
+  <data name="RazerMappingSoftwareProfilePrevious" xml:space="preserve"><value>Profil précédent</value></data>
+  <data name="RazerMappingSoftwareProfileCycleNext" xml:space="preserve"><value>Profil suivant (boucle)</value></data>
+  <data name="RazerMappingSoftwareProfileCyclePrevious" xml:space="preserve"><value>Profil précédent (boucle)</value></data>
+  <data name="RazerMappingSoftwareProfileNavHint" xml:space="preserve"><value>Change dans l’ordre affiché dans la liste des profils tant qu’OpenSynapse est en cours d’exécution.</value></data>
+  <data name="RazerMappingSoftwareProfileNavNeedsTwo" xml:space="preserve"><value>Ajoutez au moins deux profils pour utiliser ce changement.</value></data>
   <data name="RazerMappingSoftwareProfileTarget" xml:space="preserve"><value>Profil cible</value></data>
   <data name="RazerMappingSoftwareProfileHint" xml:space="preserve"><value>Change le profil complet tant qu’OpenSynapse est ouvert. Gardez une touche de retour ou de changement dans les deux profils.</value></data>
   <data name="RazerMappingSoftwareProfileMissing" xml:space="preserve"><value>Le profil cible « {0} » est introuvable. Choisissez un autre profil.</value></data>

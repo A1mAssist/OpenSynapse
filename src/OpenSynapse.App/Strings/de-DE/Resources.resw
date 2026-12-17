@@ -4034,6 +4034,7 @@
   <data name="RazerMappingMacroSlotInUse" xml:space="preserve"><value>Makro-Slot {0} ist belegt. Wählen Sie einen freien Slot.</value></data>
   <data name="RazerMappingTurboHeader" xml:space="preserve"><value>Turbo pro Sekunde</value></data>
   <data name="RazerMappingProfileIdHeader" xml:space="preserve"><value>Profil-ID</value></data>
+  <data name="RazerMappingProfileChoiceHeader" xml:space="preserve"><value>Onboard-Profil</value></data>
   <data name="RazerMappingDpiXHeader" xml:space="preserve"><value>DPI X</value></data>
   <data name="RazerMappingDpiYHeader" xml:space="preserve"><value>DPI Y</value></data>
   <data name="RazerMappingMacroRepeatHeader" xml:space="preserve"><value>Makrowiederholungen</value></data>
@@ -5261,6 +5262,13 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="LightingStudioRotateDeviceButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Um 90° drehen</value></data>
   <data name="AboutStarOnGitHub.Text" xml:space="preserve"><value>Gib uns einen Star auf GitHub</value></data>
   <data name="RazerMappingGroupSoftwareProfile" xml:space="preserve"><value>Softwareprofil wechseln</value></data>
+  <data name="RazerMappingGroupSoftwareProfileNavigation" xml:space="preserve"><value>Softwareprofil der Reihe nach wechseln</value></data>
+  <data name="RazerMappingSoftwareProfileNext" xml:space="preserve"><value>Nächstes Profil</value></data>
+  <data name="RazerMappingSoftwareProfilePrevious" xml:space="preserve"><value>Vorheriges Profil</value></data>
+  <data name="RazerMappingSoftwareProfileCycleNext" xml:space="preserve"><value>Nächstes Profil (Schleife)</value></data>
+  <data name="RazerMappingSoftwareProfileCyclePrevious" xml:space="preserve"><value>Vorheriges Profil (Schleife)</value></data>
+  <data name="RazerMappingSoftwareProfileNavHint" xml:space="preserve"><value>Wechselt in der Reihenfolge der Profilliste, solange OpenSynapse läuft.</value></data>
+  <data name="RazerMappingSoftwareProfileNavNeedsTwo" xml:space="preserve"><value>Zum Wechseln sind mindestens zwei Profile erforderlich.</value></data>
   <data name="RazerMappingSoftwareProfileTarget" xml:space="preserve"><value>Zielprofil</value></data>
   <data name="RazerMappingSoftwareProfileHint" xml:space="preserve"><value>Wechselt das gesamte Profil, solange OpenSynapse läuft. Behalten Sie in beiden Profilen eine Taste zum Zurück- oder Umschalten.</value></data>
   <data name="RazerMappingSoftwareProfileMissing" xml:space="preserve"><value>Das Zielprofil „{0}“ fehlt. Wählen Sie ein anderes Profil.</value></data>

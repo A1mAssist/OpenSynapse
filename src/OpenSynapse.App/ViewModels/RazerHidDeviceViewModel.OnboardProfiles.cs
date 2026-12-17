@@ -63,6 +63,9 @@ public sealed partial class RazerHidDeviceViewModel
     public IReadOnlyList<string> OnboardProfileOptions =>
         _onboardProfileIds.Select(OnboardProfileLabel).ToArray();
 
+    private IReadOnlyList<RazerOnboardProfileOption> CurrentOnboardProfileChoices() =>
+        _onboardProfileIds.Select(id => new RazerOnboardProfileOption(id, OnboardProfileLabel(id))).ToArray();
+
     private string OnboardProfileLabel(byte id) =>
         _onboardProfileNames.TryGetValue(id, out var name)
             ? $"{name} ({id.ToString(CultureInfo.InvariantCulture)})"
@@ -304,7 +307,10 @@ public sealed partial class RazerHidDeviceViewModel
         var idsChanged = !_onboardProfileIds.SequenceEqual(newIds);
         _onboardProfileIds = newIds;
         if (idsChanged || namesChanged || !previousOptions.SequenceEqual(OnboardProfileOptions))
+        {
             OnPropertyChanged(nameof(OnboardProfileOptions));
+            _mapping?.RefreshOnboardProfiles(CurrentOnboardProfileChoices());
+        }
         OnPropertyChanged(nameof(ActiveOnboardProfileText));
 
         if (idsUnavailable && OnboardMaxProfiles > 0)

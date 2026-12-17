@@ -29,11 +29,12 @@ public sealed partial class RazerHidMappingViewModel
 
     private MacroDefinition? FindProfileSwitchMacro(MacroInput input, bool hyperShiftLayer, byte buttonId) =>
         _systemMacros.FirstOrDefault(macro =>
-            macro.Enabled && ProfileSwitchActionCatalog.TargetOf(macro.Id) is not null &&
+            macro.Enabled && ProfileSwitchActionCatalog.IsProfileSwitch(macro.Id) &&
             RazerSoftwareMacroTriggerMatcher.FindTrigger(macro, input, hyperShiftLayer, buttonId) is not null);
 
     private static bool IsBuiltInAction(RazerHidMappingRowViewModel row) =>
-        row.Group is RazerHidMappingGroup.WindowsShortcut or RazerHidMappingGroup.SoftwareProfile;
+        row.Group is RazerHidMappingGroup.WindowsShortcut or RazerHidMappingGroup.SoftwareProfile or
+            RazerHidMappingGroup.SoftwareProfileNavigation;
 
     /// <summary>
     /// A mouse preset made of a plain Ctrl/Alt chord is written to the firmware,
@@ -53,6 +54,8 @@ public sealed partial class RazerHidMappingViewModel
     {
         RazerHidMappingGroup.SoftwareProfile when row.HasSoftwareProfileTarget =>
             ProfileSwitchActionCatalog.CreateMacro(row.SoftwareProfile!),
+        RazerHidMappingGroup.SoftwareProfileNavigation when row.SoftwareNavigation is { } navigation =>
+            ProfileSwitchActionCatalog.CreateNavigationMacro(navigation),
         RazerHidMappingGroup.WindowsShortcut when row.OptionIndex >= 0 &&
             row.OptionIndex < SoftwareShortcutCatalog.Actions.Count =>
             SoftwareShortcutCatalog.Actions[row.OptionIndex].CreateMacro(),
@@ -60,9 +63,14 @@ public sealed partial class RazerHidMappingViewModel
     };
 
     private static string BuiltInActionText(RazerHidMappingRowViewModel row) =>
-        row.Group == RazerHidMappingGroup.SoftwareProfile
-            ? AppStrings.FormatText("RazerMappingSoftwareProfileApplied", row.SoftwareProfile!)
-            : RazerMappingActionNames.Localize(SoftwareShortcutCatalog.Actions[row.OptionIndex].Name);
+        row.Group switch
+        {
+            RazerHidMappingGroup.SoftwareProfile =>
+                AppStrings.FormatText("RazerMappingSoftwareProfileApplied", row.SoftwareProfile!),
+            RazerHidMappingGroup.SoftwareProfileNavigation when row.SoftwareNavigation is { } navigation =>
+                RazerMappingActionNames.SoftwareProfileNavigationName(navigation),
+            _ => RazerMappingActionNames.Localize(SoftwareShortcutCatalog.Actions[row.OptionIndex].Name),
+        };
 
     private MacroDefinition? FindNativeMouseMacro(MacroInput input, bool hyperShiftLayer, byte buttonId) =>
         _systemMacros.FirstOrDefault(macro =>

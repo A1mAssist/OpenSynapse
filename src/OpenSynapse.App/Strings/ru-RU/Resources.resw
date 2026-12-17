@@ -8893,6 +8893,9 @@
   <data name="RazerMappingProfileIdHeader" xml:space="preserve">
     <value>Идентификатор профиля</value>
   </data>
+  <data name="RazerMappingProfileChoiceHeader" xml:space="preserve">
+    <value>Встроенный профиль</value>
+  </data>
   <data name="RazerMappingDpiXHeader" xml:space="preserve">
     <value>разрешение X</value>
   </data>
@@ -10877,6 +10880,13 @@
   <data name="ProfileStudioLightingHint" xml:space="preserve"><value>В правиле приложения выберите «Применять подсветку этого профиля». При отключении Studio включится подсветка устройства, а сохранённый эффект Studio останется в профиле.</value></data>
   <data name="AboutStarOnGitHub.Text" xml:space="preserve"><value>Поставьте нам Star на GitHub</value></data>
   <data name="RazerMappingGroupSoftwareProfile" xml:space="preserve"><value>Переключение программного профиля</value></data>
+  <data name="RazerMappingGroupSoftwareProfileNavigation" xml:space="preserve"><value>Переключение профилей по порядку</value></data>
+  <data name="RazerMappingSoftwareProfileNext" xml:space="preserve"><value>Следующий профиль</value></data>
+  <data name="RazerMappingSoftwareProfilePrevious" xml:space="preserve"><value>Предыдущий профиль</value></data>
+  <data name="RazerMappingSoftwareProfileCycleNext" xml:space="preserve"><value>Следующий профиль (по кругу)</value></data>
+  <data name="RazerMappingSoftwareProfileCyclePrevious" xml:space="preserve"><value>Предыдущий профиль (по кругу)</value></data>
+  <data name="RazerMappingSoftwareProfileNavHint" xml:space="preserve"><value>Переключает профили в порядке списка, пока запущен OpenSynapse.</value></data>
+  <data name="RazerMappingSoftwareProfileNavNeedsTwo" xml:space="preserve"><value>Для этого переключения нужно как минимум два профиля.</value></data>
   <data name="RazerMappingSoftwareProfileTarget" xml:space="preserve"><value>Целевой профиль</value></data>
   <data name="RazerMappingSoftwareProfileHint" xml:space="preserve"><value>Переключает весь профиль, пока OpenSynapse работает. Оставьте клавишу возврата или переключения в обоих профилях.</value></data>
   <data name="RazerMappingSoftwareProfileMissing" xml:space="preserve"><value>Целевой профиль «{0}» не найден. Выберите другой профиль.</value></data>

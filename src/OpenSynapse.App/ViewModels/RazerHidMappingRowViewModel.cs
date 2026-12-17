@@ -37,6 +37,7 @@ internal static class RazerMappingText
         "RazerMappingGroupKeymap",
         "RazerMappingGroupGamepadAxis",
         "RazerMappingGroupGamepadButton",
+        "RazerMappingGroupSoftwareProfileNavigation",
     ];
 
     public static IReadOnlyList<RazerMappingGroupOption> GroupOptions(
@@ -53,12 +54,16 @@ internal static class RazerMappingText
                     RazerHidMappingGroup.Off or
                     RazerHidMappingGroup.WindowsShortcut or
                     RazerHidMappingGroup.SoftwareProfile or
+                    RazerHidMappingGroup.SoftwareProfileNavigation or
                     RazerHidMappingGroup.Macro)
             .ToArray();
 }
 
 /// <summary>One selectable onboard macro slot.</summary>
 public sealed record RazerMacroSlotOption(byte Id, string Name);
+
+/// <summary>One real onboard profile slot reported by the connected device.</summary>
+public sealed record RazerOnboardProfileOption(byte Id, string Name);
 
 public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
 {
@@ -88,6 +93,7 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
     private IReadOnlyList<string> _softwareProfiles;
     private string? _softwareProfile;
     private bool _refreshingProfileOptions;
+    private IReadOnlyList<RazerOnboardProfileOption> _onboardProfileChoices = [];
 
     internal RazerHidMappingRowViewModel(
         byte buttonId,
@@ -96,10 +102,12 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
         bool canUseSoftwareMacro,
         IRazerMappingActionCatalog catalog,
         bool hostOnly = false,
-        IReadOnlyList<string>? softwareProfiles = null)
+        IReadOnlyList<string>? softwareProfiles = null,
+        IReadOnlyList<RazerOnboardProfileOption>? onboardProfiles = null)
     {
         _localMacros = localMacros;
         _softwareProfiles = softwareProfiles ?? [];
+        _onboardProfileChoices = onboardProfiles ?? [];
         IsHostOnly = hostOnly;
         _canUseOnboardMacro = canUseOnboardMacro && localMacros.Count > 0 && !hostOnly;
         _macroUnsupported = !canUseSoftwareMacro && !canUseOnboardMacro;
@@ -110,8 +118,10 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
         _catalog = catalog;
         _groupOptions = RazerMappingText.GroupOptions(
             _canUseOnboardMacro || _canUseSoftwareMacro, hostOnly)
-            .Where(option => option.Group == RazerHidMappingGroup.SoftwareProfile
-                ? canUseSoftwareMacro && softwareProfiles is not null
+            .Where(option => option.Group is RazerHidMappingGroup.SoftwareProfile or
+                    RazerHidMappingGroup.SoftwareProfileNavigation
+                ? canUseSoftwareMacro &&
+                  (option.Group == RazerHidMappingGroup.SoftwareProfileNavigation || softwareProfiles is not null)
                 : catalog.SupportsGroup(option.Group))
             .Where(option => catalog is not RazerNagaMappingActionCatalog || canUseSoftwareMacro ||
                 option.Group != RazerHidMappingGroup.WindowsShortcut).ToArray();
@@ -192,6 +202,10 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
                 return _softwareProfile is { } profile
                     ? AppStrings.FormatText("RazerMappingSoftwareProfileApplied", profile)
                     : CurrentActionText;
+            if (Group == RazerHidMappingGroup.SoftwareProfileNavigation)
+                return SoftwareNavigation is { } navigation
+                    ? RazerMappingActionNames.SoftwareProfileNavigationName(navigation)
+                    : CurrentActionText;
             if (Group == RazerHidMappingGroup.Macro)
             {
                 if (_optionIndex < 0 || _optionIndex >= _localMacros.Count) return CurrentActionText;
@@ -262,6 +276,10 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
                 _softwareProfile ??= _softwareProfiles.FirstOrDefault();
                 RefreshSoftwareProfiles(_softwareProfiles);
             }
+            else if (Group == RazerHidMappingGroup.SoftwareProfileNavigation)
+            {
+                OptionNames = SoftwareProfileNavigationNames;
+            }
             else
             {
                 OptionNames = _catalog.OptionNames(Group, _localMacros);
@@ -274,6 +292,10 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(ModifierVisibility));
             OnPropertyChanged(nameof(TurboRateVisibility));
             OnPropertyChanged(nameof(ProfileIdVisibility));
+            OnPropertyChanged(nameof(ProfileChoiceVisibility));
+            OnPropertyChanged(nameof(ProfileChoiceNames));
+            OnPropertyChanged(nameof(SelectedProfileChoiceIndex));
+            OnPropertyChanged(nameof(SoftwareNavigation));
             OnPropertyChanged(nameof(DpiClutchVisibility));
             OnPropertyChanged(nameof(OptionVisibility));
             OnPropertyChanged(nameof(MacroPlaybackVisibility));
@@ -314,6 +336,7 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
             if (Group == RazerHidMappingGroup.SoftwareProfile && value < _optionNames.Count)
                 _softwareProfile = _optionNames[value];
             OnPropertyChanged();
+            OnPropertyChanged(nameof(SoftwareNavigation));
             OnPropertyChanged(nameof(CanApply));
             OnPropertyChanged(nameof(CanSelectAction));
             OnPropertyChanged(nameof(SoftwareProfileHint));
@@ -353,11 +376,61 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
         get => _profileId;
         set
         {
-            var normalized = double.IsFinite(value) ? Math.Clamp(Math.Round(value), 1, 5) : _profileId;
+            var normalized = double.IsFinite(value) ? Math.Clamp(Math.Round(value), 1, 255) : _profileId;
             if (_profileId == normalized) return;
             _profileId = normalized;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(ProfileChoiceNames));
+            OnPropertyChanged(nameof(SelectedProfileChoiceIndex));
         }
+    }
+
+    private IReadOnlyList<RazerOnboardProfileOption> EffectiveOnboardProfileChoices()
+    {
+        if (_onboardProfileChoices.Count == 0) return _onboardProfileChoices;
+        if (Group != RazerHidMappingGroup.ProfileSpecific ||
+            _profileId < 1 || _profileId > byte.MaxValue) return _onboardProfileChoices;
+        var id = (byte)_profileId;
+        if (_onboardProfileChoices.Any(choice => choice.Id == id)) return _onboardProfileChoices;
+        return [.._onboardProfileChoices, new RazerOnboardProfileOption(
+            id, id.ToString(System.Globalization.CultureInfo.InvariantCulture))];
+    }
+
+    public IReadOnlyList<string> ProfileChoiceNames =>
+        EffectiveOnboardProfileChoices().Select(choice => choice.Name).ToArray();
+
+    public int SelectedProfileChoiceIndex
+    {
+        get
+        {
+            if (Group != RazerHidMappingGroup.ProfileSpecific) return -1;
+            var choices = EffectiveOnboardProfileChoices();
+            var id = (byte)Math.Clamp(Math.Round(_profileId), 1, byte.MaxValue);
+            for (var index = 0; index < choices.Count; index++)
+            {
+                if (choices[index].Id == id) return index;
+            }
+            return -1;
+        }
+        set
+        {
+            if (Group != RazerHidMappingGroup.ProfileSpecific || value < 0) return;
+            var choices = EffectiveOnboardProfileChoices();
+            if (value >= choices.Count) return;
+            if (choices[value].Id == (byte)Math.Clamp(Math.Round(_profileId), 1, byte.MaxValue)) return;
+            ProfileId = choices[value].Id;
+        }
+    }
+
+    internal void SetOnboardProfileChoices(IReadOnlyList<RazerOnboardProfileOption> choices)
+    {
+        if (_onboardProfileChoices.SequenceEqual(choices)) return;
+        _onboardProfileChoices = choices;
+        OnPropertyChanged(nameof(ProfileChoiceVisibility));
+        OnPropertyChanged(nameof(ProfileIdVisibility));
+        OnPropertyChanged(nameof(ProfileChoiceNames));
+        OnPropertyChanged(nameof(SelectedProfileChoiceIndex));
+        OnPropertyChanged(nameof(AdvancedSectionVisibility));
     }
 
     public double DpiClutchX
@@ -489,6 +562,16 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
 
     internal string? SoftwareProfile => _softwareProfile;
 
+    private static IReadOnlyList<string> SoftwareProfileNavigationNames =>
+        ProfileSwitchActionCatalog.NavigationKinds
+            .Select(RazerMappingActionNames.SoftwareProfileNavigationName).ToArray();
+
+    internal ProfileSwitchKind? SoftwareNavigation =>
+        Group == RazerHidMappingGroup.SoftwareProfileNavigation &&
+        _optionIndex >= 0 && _optionIndex < ProfileSwitchActionCatalog.NavigationKinds.Count
+            ? ProfileSwitchActionCatalog.NavigationKinds[_optionIndex]
+            : null;
+
     internal void UseSoftwareProfile(string profileName)
     {
         _softwareProfile = profileName;
@@ -496,9 +579,29 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
         RefreshSoftwareProfiles(_softwareProfiles);
     }
 
+    internal void UseSoftwareNavigation(ProfileSwitchKind kind)
+    {
+        var kinds = ProfileSwitchActionCatalog.NavigationKinds;
+        var index = 0;
+        while (index < kinds.Count && kinds[index] != kind) index++;
+        if (index >= kinds.Count) return;
+        GroupIndex = (int)RazerHidMappingGroup.SoftwareProfileNavigation;
+        if (Group == RazerHidMappingGroup.SoftwareProfileNavigation)
+        {
+            if (_optionNames.Count != kinds.Count)
+                OptionNames = SoftwareProfileNavigationNames;
+            OptionIndex = index;
+        }
+    }
+
     internal void RefreshSoftwareProfiles(IReadOnlyList<string> profiles)
     {
         _softwareProfiles = profiles;
+        if (Group == RazerHidMappingGroup.SoftwareProfileNavigation)
+        {
+            OnPropertyChanged(nameof(SoftwareProfileHint));
+            return;
+        }
         if (Group != RazerHidMappingGroup.SoftwareProfile) return;
         var names = profiles.ToList();
         if (_softwareProfile is not null && !names.Contains(_softwareProfile, StringComparer.Ordinal))
@@ -516,12 +619,17 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(SoftwareProfileHint));
     }
 
-    public Visibility SoftwareProfileHintVisibility => Group == RazerHidMappingGroup.SoftwareProfile
+    public Visibility SoftwareProfileHintVisibility => Group is RazerHidMappingGroup.SoftwareProfile or
+        RazerHidMappingGroup.SoftwareProfileNavigation
         ? Visibility.Visible : Visibility.Collapsed;
 
-    public string SoftwareProfileHint => HasSoftwareProfileTarget
-        ? AppStrings.Text("RazerMappingSoftwareProfileHint")
-        : AppStrings.FormatText("RazerMappingSoftwareProfileMissing", _softwareProfile ?? string.Empty);
+    public string SoftwareProfileHint => Group == RazerHidMappingGroup.SoftwareProfileNavigation
+        ? _softwareProfiles.Count < 2
+            ? AppStrings.Text("RazerMappingSoftwareProfileNavNeedsTwo")
+            : AppStrings.Text("RazerMappingSoftwareProfileNavHint")
+        : HasSoftwareProfileTarget
+            ? AppStrings.Text("RazerMappingSoftwareProfileHint")
+            : AppStrings.FormatText("RazerMappingSoftwareProfileMissing", _softwareProfile ?? string.Empty);
 
     internal bool HasSoftwareProfileTarget => _softwareProfile is not null &&
         _softwareProfiles.Contains(_softwareProfile, StringComparer.Ordinal);
@@ -556,7 +664,12 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
         _groupIndex == (int)RazerHidMappingGroup.TurboButton
         ? Visibility.Visible
         : Visibility.Collapsed;
-    public Visibility ProfileIdVisibility => _groupIndex == (int)RazerHidMappingGroup.ProfileSpecific
+    public Visibility ProfileChoiceVisibility =>
+        _groupIndex == (int)RazerHidMappingGroup.ProfileSpecific && _onboardProfileChoices.Count > 0
+        ? Visibility.Visible
+        : Visibility.Collapsed;
+    public Visibility ProfileIdVisibility =>
+        _groupIndex == (int)RazerHidMappingGroup.ProfileSpecific && _onboardProfileChoices.Count == 0
         ? Visibility.Visible
         : Visibility.Collapsed;
     public Visibility DpiClutchVisibility => _groupIndex == (int)RazerHidMappingGroup.DpiClutch
@@ -577,6 +690,7 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
         ? Visibility.Visible : Visibility.Collapsed;
     public Visibility AdvancedSectionVisibility =>
         TurboRateVisibility == Visibility.Visible || ProfileIdVisibility == Visibility.Visible ||
+        ProfileChoiceVisibility == Visibility.Visible ||
         DpiClutchVisibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
     public Visibility SoftwareTriggerVisibility =>
         _groupIndex == (int)RazerHidMappingGroup.Macro && MacroTarget == MacroExecutionTarget.Software
@@ -627,6 +741,8 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
     public bool CanApply => IsAssignmentReadable && _groupIndex > 0 &&
         (Group == RazerHidMappingGroup.SoftwareProfile
             ? _canUseSoftwareMacro && HasSoftwareProfileTarget
+            : Group == RazerHidMappingGroup.SoftwareProfileNavigation
+            ? _canUseSoftwareMacro && SoftwareNavigation is not null
             : _catalog.SupportsGroup(Group)) &&
         (_catalog is not RazerNagaMappingActionCatalog ||
          Group != RazerHidMappingGroup.WindowsShortcut || _canUseSoftwareMacro) &&
@@ -733,6 +849,7 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
                 checked((int)MacroRepeatCount)),
             RazerHidMappingGroup.Macro => null,
             RazerHidMappingGroup.SoftwareProfile => null,
+            RazerHidMappingGroup.SoftwareProfileNavigation => null,
             RazerHidMappingGroup.Keep => null,
             var group => _catalog.CreateAction(
                 group,

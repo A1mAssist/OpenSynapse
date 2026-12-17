@@ -1,9 +1,19 @@
 using System.Globalization;
+using OpenSynapse.Core.Macros;
 
 namespace OpenSynapse.App.ViewModels;
 
 internal static class RazerMappingActionNames
 {
+    internal static string SoftwareProfileNavigationName(ProfileSwitchKind kind) => kind switch
+    {
+        ProfileSwitchKind.Next => AppStrings.Text("RazerMappingSoftwareProfileNext"),
+        ProfileSwitchKind.Previous => AppStrings.Text("RazerMappingSoftwareProfilePrevious"),
+        ProfileSwitchKind.CycleUp => AppStrings.Text("RazerMappingSoftwareProfileCycleNext"),
+        ProfileSwitchKind.CycleDown => AppStrings.Text("RazerMappingSoftwareProfileCyclePrevious"),
+        _ => string.Empty,
+    };
+
     internal static string Localize(string name)
     {
         if (string.IsNullOrEmpty(name)) return name;

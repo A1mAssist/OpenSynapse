@@ -4497,6 +4497,7 @@
   <data name="RazerMappingMacroSlotInUse" xml:space="preserve"><value>宏槽 {0} 已被占用，请选择空闲槽。</value></data>
   <data name="RazerMappingTurboHeader" xml:space="preserve"><value>Turbo 次/秒</value></data>
   <data name="RazerMappingProfileIdHeader" xml:space="preserve"><value>配置 ID</value></data>
+  <data name="RazerMappingProfileChoiceHeader" xml:space="preserve"><value>板载配置</value></data>
   <data name="RazerMappingDpiXHeader" xml:space="preserve"><value>DPI X</value></data>
   <data name="RazerMappingDpiYHeader" xml:space="preserve"><value>DPI Y</value></data>
   <data name="RazerMappingMacroRepeatHeader" xml:space="preserve"><value>宏次数</value></data>
@@ -6655,6 +6656,13 @@
   <data name="LightingStudioRotateDeviceButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>旋转 90°</value></data>
   <data name="AboutStarOnGitHub.Text" xml:space="preserve"><value>为我们点亮 Star</value></data>
   <data name="RazerMappingGroupSoftwareProfile" xml:space="preserve"><value>切换软件配置</value></data>
+  <data name="RazerMappingGroupSoftwareProfileNavigation" xml:space="preserve"><value>按顺序切换软件配置</value></data>
+  <data name="RazerMappingSoftwareProfileNext" xml:space="preserve"><value>下一个配置</value></data>
+  <data name="RazerMappingSoftwareProfilePrevious" xml:space="preserve"><value>上一个配置</value></data>
+  <data name="RazerMappingSoftwareProfileCycleNext" xml:space="preserve"><value>下一个配置（循环）</value></data>
+  <data name="RazerMappingSoftwareProfileCyclePrevious" xml:space="preserve"><value>上一个配置（循环）</value></data>
+  <data name="RazerMappingSoftwareProfileNavHint" xml:space="preserve"><value>按配置列表的显示顺序切换，仅在 OpenSynapse 运行时生效。</value></data>
+  <data name="RazerMappingSoftwareProfileNavNeedsTwo" xml:space="preserve"><value>至少需要两个配置才能使用此切换动作。</value></data>
   <data name="RazerMappingSoftwareProfileTarget" xml:space="preserve"><value>目标配置</value></data>
   <data name="RazerMappingSoftwareProfileHint" xml:space="preserve"><value>在 OpenSynapse 运行时切换整套配置。请在两个配置中都保留返回或切换按键。</value></data>
   <data name="RazerMappingSoftwareProfileMissing" xml:space="preserve"><value>目标配置“{0}”不存在，请重新选择。</value></data>

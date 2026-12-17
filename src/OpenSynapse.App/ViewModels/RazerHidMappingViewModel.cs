@@ -30,6 +30,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
     private readonly Func<IReadOnlyList<MacroDefinition>>? _localMacroProvider;
     private readonly Func<IReadOnlyList<MacroDefinition>>? _systemMacroProvider;
     private readonly Func<IReadOnlyList<string>>? _softwareProfileProvider;
+    private readonly Func<IReadOnlyList<RazerOnboardProfileOption>>? _onboardProfileProvider;
     private readonly Func<CancellationToken, Task>? _afterApplyAsync;
     private readonly Func<CancellationToken, Task>? _mappingCompletedAsync;
     private readonly Func<CancellationToken, Task>? _softwareMappingPreflightAsync;
@@ -88,7 +89,8 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         Func<CancellationToken, Task<bool>>? restoreNormalMode = null,
         Func<IReadOnlyList<string>>? softwareProfiles = null,
         Func<CancellationToken, Task>? mappingCompletedAsync = null,
-        Func<CancellationToken, Task>? softwareMappingPreflightAsync = null)
+        Func<CancellationToken, Task>? softwareMappingPreflightAsync = null,
+        Func<IReadOnlyList<RazerOnboardProfileOption>>? onboardProfiles = null)
     {
         _transport = transport;
         _catalog = actionCatalog ?? RazerHidMappingActionCatalog.Instance;
@@ -103,6 +105,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         _localMacroProvider = localMacros;
         _systemMacroProvider = systemMacros;
         _softwareProfileProvider = softwareProfiles;
+        _onboardProfileProvider = onboardProfiles;
         _afterApplyAsync = afterApplyAsync;
         _mappingCompletedAsync = mappingCompletedAsync;
         _softwareMappingPreflightAsync = softwareMappingPreflightAsync;

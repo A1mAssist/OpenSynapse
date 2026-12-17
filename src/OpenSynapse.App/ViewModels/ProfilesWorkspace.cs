@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using OpenSynapse.Core.Devices;
+using OpenSynapse.Core.Macros;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Windows.Lifecycle;
 using static OpenSynapse.App.ViewModels.DeviceUiCatalog;
@@ -167,6 +168,28 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
             RefreshProfileState();
             return Task.CompletedTask;
         }, cancellationToken, switchMappings: true);
+    }
+
+    /// <summary>
+    /// Executes a built-in profile switch request. Navigation follows the same
+    /// ordered list the profiles page displays; cycle actions wrap, while
+    /// Next/Previous stop at the ends. The actual switch uses the normal
+    /// SelectProfileAsync path so saving, mapping apply and rollback stay shared.
+    /// </summary>
+    public async Task SelectProfileAsync(
+        ProfileSwitchRequest request, CancellationToken cancellationToken = default)
+    {
+        if (request.Kind == ProfileSwitchKind.Specific)
+        {
+            await SelectProfileAsync(request.TargetName, cancellationToken);
+            return;
+        }
+
+        if (IsRefreshingProfiles) return;
+        var document = _getProfile();
+        var target = ProfileCatalog.Navigate(document, request.Kind);
+        if (target is null) return;
+        await SelectProfileAsync(target, cancellationToken);
     }
 
     public async Task CreateProfileAsync(CancellationToken cancellationToken = default)

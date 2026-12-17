@@ -4056,6 +4056,7 @@
   <data name="RazerMappingMacroSlotInUse" xml:space="preserve"><value>Macro slot {0} is in use. Choose a free slot.</value></data>
   <data name="RazerMappingTurboHeader" xml:space="preserve"><value>Turbo per second</value></data>
   <data name="RazerMappingProfileIdHeader" xml:space="preserve"><value>Profile ID</value></data>
+  <data name="RazerMappingProfileChoiceHeader" xml:space="preserve"><value>Onboard profile</value></data>
   <data name="RazerMappingDpiXHeader" xml:space="preserve"><value>DPI X</value></data>
   <data name="RazerMappingDpiYHeader" xml:space="preserve"><value>DPI Y</value></data>
   <data name="RazerMappingMacroRepeatHeader" xml:space="preserve"><value>Macro repeats</value></data>
@@ -6214,6 +6215,13 @@
   <data name="LightingStudioRotateDeviceButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Rotate 90°</value></data>
   <data name="AboutStarOnGitHub.Text" xml:space="preserve"><value>Star us on GitHub</value></data>
   <data name="RazerMappingGroupSoftwareProfile" xml:space="preserve"><value>Switch software profile</value></data>
+  <data name="RazerMappingGroupSoftwareProfileNavigation" xml:space="preserve"><value>Switch software profile in order</value></data>
+  <data name="RazerMappingSoftwareProfileNext" xml:space="preserve"><value>Next profile</value></data>
+  <data name="RazerMappingSoftwareProfilePrevious" xml:space="preserve"><value>Previous profile</value></data>
+  <data name="RazerMappingSoftwareProfileCycleNext" xml:space="preserve"><value>Next profile (cycle)</value></data>
+  <data name="RazerMappingSoftwareProfileCyclePrevious" xml:space="preserve"><value>Previous profile (cycle)</value></data>
+  <data name="RazerMappingSoftwareProfileNavHint" xml:space="preserve"><value>Switches in the order shown in the profile list while OpenSynapse is running.</value></data>
+  <data name="RazerMappingSoftwareProfileNavNeedsTwo" xml:space="preserve"><value>Add at least two profiles to use this switch.</value></data>
   <data name="RazerMappingSoftwareProfileTarget" xml:space="preserve"><value>Target profile</value></data>
   <data name="RazerMappingSoftwareProfileHint" xml:space="preserve"><value>Switch the full profile while OpenSynapse is running. Keep a return or switch key in both profiles.</value></data>
   <data name="RazerMappingSoftwareProfileMissing" xml:space="preserve"><value>The target profile “{0}” is missing. Choose another profile.</value></data>

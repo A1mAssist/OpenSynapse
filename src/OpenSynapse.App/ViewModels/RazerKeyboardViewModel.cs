@@ -326,7 +326,9 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
                 RazerKeyboardMacroTriggerResolver.Resolve(buttonId, _connection.ProductId),
             softwareTriggerBinder: SoftwareMacroBinder,
             softwareTriggerClearer: SoftwareMacroClearer,
-            softwareProfiles: () => _getProfile?.Invoke().Profiles.Keys.ToArray() ?? [],
+            softwareProfiles: () => _getProfile is null
+                ? []
+                : ProfileCatalog.GetNames(_getProfile()),
             systemMacros: ActiveSystemMacros);
 
     private IReadOnlyList<OpenSynapse.Core.Macros.MacroDefinition> ActiveSystemMacros()

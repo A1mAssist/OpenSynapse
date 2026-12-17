@@ -118,10 +118,10 @@ internal sealed partial class MacroRuntime
         {
             return;
         }
-        if (ProfileSwitchActionCatalog.TargetOf(macro.Id) is { } target)
+        if (ProfileSwitchActionCatalog.TryParse(macro.Id, out var profileRequest))
         {
             Task request;
-            lock (_gate) request = QueueProfileSwitchLocked(target, cancellationToken);
+            lock (_gate) request = QueueProfileSwitchLocked(profileRequest, cancellationToken);
             await request.ConfigureAwait(false);
             return;
         }

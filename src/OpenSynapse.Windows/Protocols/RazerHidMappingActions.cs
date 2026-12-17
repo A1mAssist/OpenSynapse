@@ -31,6 +31,7 @@ public enum RazerHidMappingGroup
     Keymap,
     GamepadAxis,
     GamepadButton,
+    SoftwareProfileNavigation,
 }
 
 public sealed record RazerHidMappingAction(string Name, byte FunctionId, byte[] Data);
@@ -276,7 +277,7 @@ public static partial class RazerHidMappingActions
                     [0x05, High(clutchX), Low(clutchX), High(clutchY), Low(clutchY)]);
             case RazerHidMappingGroup.ProfileSpecific:
                 return new("Specific profile", RazerHidMappingFunctions.Profile,
-                    [0x03, (byte)Math.Clamp(profileId, 1, 5)]);
+                    [0x03, (byte)Math.Clamp(profileId, 1, 255)]);
             default:
                 return null;
         }

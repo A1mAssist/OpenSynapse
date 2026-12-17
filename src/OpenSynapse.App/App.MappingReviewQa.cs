@@ -78,8 +78,10 @@ public partial class App
                 var macro = id == legacyMacro.Id ? legacyMacro : systemMacros.FirstOrDefault(item => item.Id == id);
                 if (macro is null)
                 {
-                    macro = ProfileSwitchActionCatalog.TargetOf(id) is { } target
-                        ? ProfileSwitchActionCatalog.CreateMacro(target)
+                    macro = ProfileSwitchActionCatalog.TryParse(id, out var profileSwitch)
+                        ? profileSwitch.Kind == ProfileSwitchKind.Specific
+                            ? ProfileSwitchActionCatalog.CreateMacro(profileSwitch.TargetName!)
+                            : ProfileSwitchActionCatalog.CreateNavigationMacro(profileSwitch.Kind)
                         : SoftwareShortcutCatalog.ActionOf(id)?.CreateMacro() ?? NativeMouseButtonCatalog.ActionOf(id)!.CreateMacro();
                     systemMacros.Add(macro);
                 }

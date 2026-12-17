@@ -102,7 +102,10 @@ public sealed partial class RazerHidDeviceViewModel
             softwareTriggerResolver: ResolveSoftwareMacroTrigger,
             softwareTriggerBinder: SoftwareMacroBinder,
             softwareTriggerClearer: SoftwareMacroClearer,
-            softwareProfiles: () => _getAutoApplyProfileDocument?.Invoke().Profiles.Keys.ToArray() ?? [],
+            softwareProfiles: () => _getAutoApplyProfileDocument?.Invoke() is { } document
+                ? ProfileCatalog.GetNames(document)
+                : [],
+            onboardProfiles: CurrentOnboardProfileChoices,
             keypadMacroTransactionFactory: KeypadMacroTransactionFactory,
             log: _log,
             systemMacros: () => _getActiveProfile is null

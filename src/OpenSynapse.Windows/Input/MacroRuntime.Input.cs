@@ -436,7 +436,7 @@ internal sealed partial class MacroRuntime
             var key = KeyOf(value.Input);
             if (_suppressedInputs.TryGetValue(key, out var suppressed))
             {
-                if (ProfileSwitchActionCatalog.TargetOf(suppressed.MacroId) is not null)
+                if (ProfileSwitchActionCatalog.IsProfileSwitch(suppressed.MacroId))
                     return TryHandleProfileSwitchInput(value);
 
                 // A second down without an up is normal auto-repeat for the
@@ -505,11 +505,11 @@ internal sealed partial class MacroRuntime
                 suppress = true;
                 _pendingProfileKeys.Remove(key);
                 playModifiers = trigger.Modifiers;
-                if (ProfileSwitchActionCatalog.TargetOf(macro.Id) is { } target)
+                if (ProfileSwitchActionCatalog.TryParse(macro.Id, out var profileRequest))
                 {
                     if (!isWheelInput)
                         _suppressedInputs[key] = new SuppressedInput(MacroTriggerMode.Press, macro.Id);
-                    profileSwitch = QueueProfileSwitchLocked(target, CancellationToken.None);
+                    profileSwitch = QueueProfileSwitchLocked(profileRequest, CancellationToken.None);
                     break;
                 }
                 if (!isWheelInput)

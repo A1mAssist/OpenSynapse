@@ -4034,6 +4034,7 @@
   <data name="RazerMappingMacroSlotInUse" xml:space="preserve"><value>マクロ スロット {0} は使用中です。空きスロットを選択してください。</value></data>
   <data name="RazerMappingTurboHeader" xml:space="preserve"><value>1 秒あたりのターボ回数</value></data>
   <data name="RazerMappingProfileIdHeader" xml:space="preserve"><value>プロファイル ID</value></data>
+  <data name="RazerMappingProfileChoiceHeader" xml:space="preserve"><value>オンボードプロファイル</value></data>
   <data name="RazerMappingDpiXHeader" xml:space="preserve"><value>DPI X</value></data>
   <data name="RazerMappingDpiYHeader" xml:space="preserve"><value>DPI Y</value></data>
   <data name="RazerMappingMacroRepeatHeader" xml:space="preserve"><value>マクロの繰り返し回数</value></data>
@@ -5261,6 +5262,13 @@
   <data name="LightingStudioRotateDeviceButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>90° 回転</value></data>
   <data name="AboutStarOnGitHub.Text" xml:space="preserve"><value>GitHub で Star をお願いします</value></data>
   <data name="RazerMappingGroupSoftwareProfile" xml:space="preserve"><value>ソフトウェアプロファイル切替</value></data>
+  <data name="RazerMappingGroupSoftwareProfileNavigation" xml:space="preserve"><value>ソフトウェアプロファイルを順に切り替え</value></data>
+  <data name="RazerMappingSoftwareProfileNext" xml:space="preserve"><value>次のプロファイル</value></data>
+  <data name="RazerMappingSoftwareProfilePrevious" xml:space="preserve"><value>前のプロファイル</value></data>
+  <data name="RazerMappingSoftwareProfileCycleNext" xml:space="preserve"><value>次のプロファイル（ループ）</value></data>
+  <data name="RazerMappingSoftwareProfileCyclePrevious" xml:space="preserve"><value>前のプロファイル（ループ）</value></data>
+  <data name="RazerMappingSoftwareProfileNavHint" xml:space="preserve"><value>OpenSynapse の実行中に、プロファイル一覧の表示順で切り替えます。</value></data>
+  <data name="RazerMappingSoftwareProfileNavNeedsTwo" xml:space="preserve"><value>この切り替えを使うには、プロファイルが 2 つ以上必要です。</value></data>
   <data name="RazerMappingSoftwareProfileTarget" xml:space="preserve"><value>切替先プロファイル</value></data>
   <data name="RazerMappingSoftwareProfileHint" xml:space="preserve"><value>OpenSynapse の実行中にプロファイル全体を切り替えます。両方のプロファイルに戻るキーまたは切替キーを設定してください。</value></data>
   <data name="RazerMappingSoftwareProfileMissing" xml:space="preserve"><value>切替先の「{0}」が見つかりません。別のプロファイルを選んでください。</value></data>

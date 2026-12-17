@@ -6,6 +6,10 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **Quick profile switching from a key**: button mappings can now switch to the next, previous, next (cycle) or previous (cycle) software profile in the profile-list order while OpenSynapse is running, without binding a fixed target. Navigation bindings survive profile renames and deletions. “Specific onboard profile” now chooses from the device’s real onboard slot list and names, falling back to a numeric ID only when the device cannot report its slots.
+
 ## [1.7.8] - 2026-12-17
 
 ### Added

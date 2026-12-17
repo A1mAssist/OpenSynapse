@@ -4,11 +4,11 @@ namespace OpenSynapse.Windows.Input;
 
 internal sealed partial class MacroRuntime
 {
-    private Func<string, CancellationToken, Task>? _profileSwitchHandler;
+    private Func<ProfileSwitchRequest, CancellationToken, Task>? _profileSwitchHandler;
     private Task _profileSwitchCompletion = Task.CompletedTask;
     private readonly CancellationTokenSource _profileSwitchCancellation = new();
 
-    internal Func<string, CancellationToken, Task>? ProfileSwitchHandler
+    internal Func<ProfileSwitchRequest, CancellationToken, Task>? ProfileSwitchHandler
     {
         get { lock (_gate) return _profileSwitchHandler; }
         set
@@ -26,12 +26,12 @@ internal sealed partial class MacroRuntime
     }
 
     private bool CanRunMacro(MacroDefinition macro) =>
-        ProfileSwitchActionCatalog.TargetOf(macro.Id) is not null
+        ProfileSwitchActionCatalog.IsProfileSwitch(macro.Id)
             ? _profileSwitchHandler is not null
             : macro.Steps.Count > 0;
 
     // Queue while holding _gate, so Task.Run scheduling cannot reorder physical presses.
-    private Task QueueProfileSwitchLocked(string target, CancellationToken cancellationToken)
+    private Task QueueProfileSwitchLocked(ProfileSwitchRequest request, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_profileSwitchHandler is not { } handler) return Task.CompletedTask;
@@ -47,7 +47,7 @@ internal sealed partial class MacroRuntime
             using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime);
             cancellation.Token.ThrowIfCancellationRequested();
             // Independent of _playbackCompletion: the app may stop playback and reload bindings here.
-            await handler(target, cancellation.Token).ConfigureAwait(false);
+            await handler(request, cancellation.Token).ConfigureAwait(false);
         });
     }
 
@@ -66,7 +66,7 @@ internal sealed partial class MacroRuntime
         {
             var key = KeyOf(value.Input);
             if (!_suppressedInputs.TryGetValue(key, out var suppressed) ||
-                ProfileSwitchActionCatalog.TargetOf(suppressed.MacroId) is null)
+                !ProfileSwitchActionCatalog.IsProfileSwitch(suppressed.MacroId))
                 return false;
             if (value.IsDown) return true;
 

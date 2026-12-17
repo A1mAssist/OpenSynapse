@@ -60,7 +60,7 @@ public partial class App
                 if (keyboard)
                     await transport.SetAssignmentAsync(buttonId, 0, RazerHidMappingFunctions.MacroTypeI, [0, 1, 1]);
                 var mapping = new RazerHidMappingViewModel(transport, true,
-                    productId: productId, softwareProfiles: () => document.Profiles.Keys.ToArray(),
+                    productId: productId, softwareProfiles: () => ProfileCatalog.GetNames(document),
                     deviceKind: keyboard ? RazerMappingDeviceKind.Keyboard : RazerMappingDeviceKind.Mouse,
                     actionCatalog: keyboard ? new RazerKeyboardMappingActionCatalog(productId) : null,
                     localMacros: () => document.Profiles[document.ActiveProfileName].Macros,

@@ -549,15 +549,20 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
     internal void SetMacroDispatcher(DispatcherQueue dispatcherQueue) =>
         _macroDispatcherQueue = dispatcherQueue;
 
-    internal void SetProfileSwitchHandler(Func<string, CancellationToken, Task> handler) =>
-        _macroRuntime.ProfileSwitchHandler = (name, token) =>
+    internal void SetProfileSwitchHandler(Func<ProfileSwitchRequest, CancellationToken, Task> handler) =>
+        _macroRuntime.ProfileSwitchHandler = (request, token) =>
         {
             async Task SwitchAsync()
             {
                 token.ThrowIfCancellationRequested();
-                if (_getDocument?.Invoke()?.Profiles.ContainsKey(name) != true)
-                    throw new InvalidOperationException(AppStrings.FormatText("RazerMappingSoftwareProfileMissing", name));
-                await handler(name, token);
+                if (request.Kind == ProfileSwitchKind.Specific)
+                {
+                    var name = request.TargetName ?? string.Empty;
+                    if (_getDocument?.Invoke()?.Profiles.ContainsKey(name) != true)
+                        throw new InvalidOperationException(
+                            AppStrings.FormatText("RazerMappingSoftwareProfileMissing", name));
+                }
+                await handler(request, token);
             }
 
             if (_macroDispatcherQueue is not { HasThreadAccess: false } dispatcher)

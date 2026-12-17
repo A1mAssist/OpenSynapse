@@ -20,12 +20,21 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
 {
     private IReadOnlyList<MacroDefinition> _systemMacros = [];
 
+    internal void RefreshOnboardProfiles(IReadOnlyList<RazerOnboardProfileOption> choices)
+    {
+        foreach (var row in Rows)
+        {
+            row.SetOnboardProfileChoices(choices);
+        }
+    }
+
     private async Task RefreshMacroContextAsync(CancellationToken cancellationToken)
     {
         var previousMacros = _localMacros;
         _localMacros = _localMacroProvider?.Invoke().ToArray() ?? [];
         _systemMacros = _systemMacroProvider?.Invoke() ?? [];
         var softwareProfiles = _softwareProfileProvider?.Invoke() ?? [];
+        var onboardProfiles = _onboardProfileProvider?.Invoke() ?? [];
         _localMacroOptions = _localMacros
             .Select((macro, index) => new RazerHidMacroOption(
                 (byte)Math.Min(index + 1, byte.MaxValue),
@@ -33,6 +42,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             .ToArray();
         foreach (var row in Rows)
         {
+            row.SetOnboardProfileChoices(onboardProfiles);
             row.RefreshSoftwareProfiles(softwareProfiles);
             if (row.Group == RazerHidMappingGroup.SoftwareProfile &&
                 StringComparer.Ordinal.Equals(row.SoftwareProfile, ProfileSwitchActionCatalog.TargetOf(row.SoftwareMacroId)) &&
@@ -42,6 +52,17 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             {
                 row.UseSoftwareProfile(target);
                 row.SoftwareMacroId = profileSwitch.Id;
+            }
+            else if (row.Group == RazerHidMappingGroup.SoftwareProfileNavigation &&
+                     row.SoftwareNavigation is { } shownNavigation &&
+                     ProfileSwitchActionCatalog.NavigationOf(row.SoftwareMacroId) == shownNavigation &&
+                     ResolveSoftwareTrigger(row.ButtonId) is { } navigationInput &&
+                     FindProfileSwitchMacro(navigationInput, LayerIndex == 1, row.ButtonId) is { } navigationSwitch &&
+                     ProfileSwitchActionCatalog.NavigationOf(navigationSwitch.Id) is { } storedNavigation &&
+                     storedNavigation == shownNavigation)
+            {
+                row.UseSoftwareNavigation(storedNavigation);
+                row.SoftwareMacroId = navigationSwitch.Id;
             }
             var selectedId = row.Group == RazerHidMappingGroup.Macro &&
                 row.OptionIndex >= 0 && row.OptionIndex < previousMacros.Count

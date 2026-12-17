@@ -13,6 +13,38 @@ public static class ProfileCatalog
         return document.Profiles.Keys.OrderBy(name => name, StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
+    /// <summary>
+    /// The profile a navigation action moves to, following the profile list order.
+    /// Next/Previous stop at the ends; CycleUp/CycleDown wrap around.
+    /// </summary>
+    public static string? Navigate(ProfileDocument document, ProfileSwitchKind kind)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        if (kind == ProfileSwitchKind.Specific) return null;
+        var names = GetNames(document);
+        if (names.Count < 2) return null;
+
+        var currentIndex = -1;
+        for (var index = 0; index < names.Count; index++)
+        {
+            if (StringComparer.OrdinalIgnoreCase.Equals(names[index], document.ActiveProfileName))
+            {
+                currentIndex = index;
+                break;
+            }
+        }
+        if (currentIndex < 0) currentIndex = 0;
+
+        return kind switch
+        {
+            ProfileSwitchKind.Next when currentIndex + 1 < names.Count => names[currentIndex + 1],
+            ProfileSwitchKind.Previous when currentIndex > 0 => names[currentIndex - 1],
+            ProfileSwitchKind.CycleUp => names[(currentIndex + 1) % names.Count],
+            ProfileSwitchKind.CycleDown => names[(currentIndex - 1 + names.Count) % names.Count],
+            _ => null,
+        };
+    }
+
     public static void Select(ProfileDocument document, string name)
     {
         ArgumentNullException.ThrowIfNull(document);

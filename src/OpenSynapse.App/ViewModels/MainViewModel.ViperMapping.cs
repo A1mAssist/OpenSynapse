@@ -37,7 +37,7 @@ public sealed partial class MainViewModel
                 RazerMouseMacroTriggerResolver.Resolve(0x00B8, buttonId, isNaga: false),
             softwareTriggerBinder: Macros.TryApplyMacroBindingAsync,
             softwareTriggerClearer: Macros.TryClearMacroTriggerAsync,
-            softwareProfiles: () => _profile.Profiles.Keys.ToArray(),
+            softwareProfiles: () => ProfileCatalog.GetNames(_profile),
             afterApplyAsync: PersistViperMappingProfileAsync,
             mappingCompletedAsync: token => RazerHid.EnsureMouseHostMappingAsync(0x00B8, token))
         { DeviceInstanceId = connection.InstanceId };

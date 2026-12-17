@@ -340,7 +340,7 @@ public sealed class MacroDefinition
     public void ApplySafeDefaults()
     {
         if (string.IsNullOrWhiteSpace(Id) ||
-            Id.Length > 64 && ProfileSwitchActionCatalog.TargetOf(Id) is null)
+            Id.Length > 64 && !ProfileSwitchActionCatalog.IsProfileSwitch(Id))
         {
             Id = Guid.NewGuid().ToString("N");
         }

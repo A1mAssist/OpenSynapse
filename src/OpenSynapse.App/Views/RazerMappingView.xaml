@@ -190,11 +190,16 @@
                        Visibility="{Binding TurboRateVisibility}" />
             <NumberBox local:Localized.Uid="RazerMappingProfileIdHeader"
                        Minimum="1"
-                       Maximum="5"
+                       Maximum="255"
                        SmallChange="1"
                        SpinButtonPlacementMode="Inline"
                        Value="{Binding ProfileId, Mode=TwoWay}"
                        Visibility="{Binding ProfileIdVisibility}" />
+            <ComboBox local:Localized.Uid="RazerMappingProfileChoiceHeader"
+                      ItemsSource="{Binding ProfileChoiceNames}"
+                      SelectedIndex="{Binding SelectedProfileChoiceIndex, Mode=TwoWay}"
+                      Visibility="{Binding ProfileChoiceVisibility}"
+                      HorizontalAlignment="Stretch" />
             <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{Binding DpiClutchVisibility}">
               <NumberBox local:Localized.Uid="RazerMappingDpiXHeader"
                          Header="DPI X"
@@ -656,7 +661,8 @@
                   <TextBlock local:Localized.Uid="MacroExecutionManagedHint" Visibility="{Binding SoftwareTriggerVisibility}" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
                   <ComboBox local:Localized.Uid="A11yOnboardButtonBehavior" ItemsSource="{Binding MacroPlaybackOptions}" SelectedIndex="{Binding MacroPlaybackIndex, Mode=TwoWay}" Visibility="{Binding MacroPlaybackVisibility}" HorizontalAlignment="Stretch" />
                   <NumberBox local:Localized.Uid="RazerMappingTurboHeader" Minimum="1" Maximum="{Binding TurboRateMaximum}" SmallChange="1" SpinButtonPlacementMode="Inline" Value="{Binding TurboRate, Mode=TwoWay}" Visibility="{Binding TurboRateVisibility}" />
-                  <NumberBox local:Localized.Uid="RazerMappingProfileIdHeader" Minimum="1" Maximum="5" SmallChange="1" SpinButtonPlacementMode="Inline" Value="{Binding ProfileId, Mode=TwoWay}" Visibility="{Binding ProfileIdVisibility}" />
+                  <ComboBox local:Localized.Uid="RazerMappingProfileChoiceHeader" ItemsSource="{Binding ProfileChoiceNames}" SelectedIndex="{Binding SelectedProfileChoiceIndex, Mode=TwoWay}" Visibility="{Binding ProfileChoiceVisibility}" HorizontalAlignment="Stretch" />
+                  <NumberBox local:Localized.Uid="RazerMappingProfileIdHeader" Minimum="1" Maximum="255" SmallChange="1" SpinButtonPlacementMode="Inline" Value="{Binding ProfileId, Mode=TwoWay}" Visibility="{Binding ProfileIdVisibility}" />
                   <StackPanel Orientation="Horizontal" Spacing="4" Visibility="{Binding DpiClutchVisibility}">
                     <NumberBox local:Localized.Uid="RazerMappingDpiXHeader" Header="DPI X" Minimum="100" Maximum="{Binding DpiClutchMaximum}" SmallChange="50" SpinButtonPlacementMode="Inline" Value="{Binding DpiClutchX, Mode=TwoWay}" />
                     <NumberBox local:Localized.Uid="RazerMappingDpiYHeader" Header="DPI Y" Minimum="100" Maximum="{Binding DpiClutchMaximum}" SmallChange="50" SpinButtonPlacementMode="Inline" Value="{Binding DpiClutchY, Mode=TwoWay}" />
