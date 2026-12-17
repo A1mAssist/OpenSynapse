@@ -5269,6 +5269,8 @@
   <data name="BladePowerLinkTitle.Text" xml:space="preserve"><value>パフォーマンス連動とショートカット</value></data>
   <data name="BladePowerLinkDescription.Text" xml:space="preserve"><value>Blade と Windows の電源モードを双方向に連動します。OpenSynapse の実行中にアプリ全体で有効です。Fn+P は引き続き使えます。有効にすると現在の Blade モードから同期します。</value></data>
   <data name="BladePowerLinkToggle.Header" xml:space="preserve"><value>Windows の電源モードと連動</value></data>
+  <data name="BladePowerLinkToggle.OffContent" xml:space="preserve"><value>オフ</value></data>
+  <data name="BladePowerLinkToggle.OnContent" xml:space="preserve"><value>オン</value></data>
   <data name="BladePowerLinkBindings.Header" xml:space="preserve"><value>モードの対応</value></data>
   <data name="BladePowerLinkForward.Text" xml:space="preserve"><value>Blade → Windows</value></data>
   <data name="BladePowerLinkReverse.Text" xml:space="preserve"><value>Windows → Blade</value></data>

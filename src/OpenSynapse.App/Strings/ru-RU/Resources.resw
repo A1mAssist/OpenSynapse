@@ -10881,6 +10881,8 @@
   <data name="BladePowerLinkTitle.Text" xml:space="preserve"><value>Режимы производительности и сочетания клавиш</value></data>
   <data name="BladePowerLinkDescription.Text" xml:space="preserve"><value>Двусторонняя связь режимов Blade и Windows. Настройки действуют во всём приложении, пока работает OpenSynapse. Fn+P сохраняется. При включении используется текущий режим Blade.</value></data>
   <data name="BladePowerLinkToggle.Header" xml:space="preserve"><value>Связать режимы питания Windows</value></data>
+  <data name="BladePowerLinkToggle.OffContent" xml:space="preserve"><value>Выкл.</value></data>
+  <data name="BladePowerLinkToggle.OnContent" xml:space="preserve"><value>Вкл.</value></data>
   <data name="BladePowerLinkBindings.Header" xml:space="preserve"><value>Соответствие режимов</value></data>
   <data name="BladePowerLinkForward.Text" xml:space="preserve"><value>Blade → Windows</value></data>
   <data name="BladePowerLinkReverse.Text" xml:space="preserve"><value>Windows → Blade</value></data>

@@ -5248,6 +5248,8 @@
   <data name="BladePowerLinkTitle.Text" xml:space="preserve"><value>성능 모드 연동 및 바로 가기</value></data>
   <data name="BladePowerLinkDescription.Text" xml:space="preserve"><value>Blade 성능 모드와 Windows 전원 모드를 양방향으로 연동합니다. OpenSynapse 실행 중 앱 전체에 적용되며 기존 Fn+P도 유지됩니다. 활성화하면 현재 Blade 모드를 기준으로 동기화합니다.</value></data>
   <data name="BladePowerLinkToggle.Header" xml:space="preserve"><value>Windows 전원 모드 연동</value></data>
+  <data name="BladePowerLinkToggle.OffContent" xml:space="preserve"><value>끄기</value></data>
+  <data name="BladePowerLinkToggle.OnContent" xml:space="preserve"><value>켜기</value></data>
   <data name="BladePowerLinkBindings.Header" xml:space="preserve"><value>모드 연결</value></data>
   <data name="BladePowerLinkForward.Text" xml:space="preserve"><value>Blade → Windows</value></data>
   <data name="BladePowerLinkReverse.Text" xml:space="preserve"><value>Windows → Blade</value></data>

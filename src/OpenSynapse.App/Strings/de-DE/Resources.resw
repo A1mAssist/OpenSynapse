@@ -5269,6 +5269,8 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="BladePowerLinkTitle.Text" xml:space="preserve"><value>Leistungsmodi und Tastenkürzel</value></data>
   <data name="BladePowerLinkDescription.Text" xml:space="preserve"><value>Blade- und Windows-Leistungsmodi in beide Richtungen koppeln. Diese App-Einstellungen gelten, solange OpenSynapse läuft. Fn+P bleibt verfügbar. Beim Aktivieren hat der aktuelle Blade-Modus Vorrang.</value></data>
   <data name="BladePowerLinkToggle.Header" xml:space="preserve"><value>Windows-Energiemodi koppeln</value></data>
+  <data name="BladePowerLinkToggle.OffContent" xml:space="preserve"><value>Aus</value></data>
+  <data name="BladePowerLinkToggle.OnContent" xml:space="preserve"><value>Ein</value></data>
   <data name="BladePowerLinkBindings.Header" xml:space="preserve"><value>Moduszuordnung</value></data>
   <data name="BladePowerLinkForward.Text" xml:space="preserve"><value>Blade → Windows</value></data>
   <data name="BladePowerLinkReverse.Text" xml:space="preserve"><value>Windows → Blade</value></data>

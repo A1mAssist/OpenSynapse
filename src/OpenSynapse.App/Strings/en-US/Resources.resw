@@ -6222,6 +6222,8 @@
   <data name="BladePowerLinkTitle.Text" xml:space="preserve"><value>Performance linking and hotkeys</value></data>
   <data name="BladePowerLinkDescription.Text" xml:space="preserve"><value>Link Blade performance modes with Windows power modes in both directions. These app-wide settings apply while OpenSynapse is running; Fn+P stays available. Enabling starts from the current Blade mode.</value></data>
   <data name="BladePowerLinkToggle.Header" xml:space="preserve"><value>Link Windows power modes</value></data>
+  <data name="BladePowerLinkToggle.OffContent" xml:space="preserve"><value>Off</value></data>
+  <data name="BladePowerLinkToggle.OnContent" xml:space="preserve"><value>On</value></data>
   <data name="BladePowerLinkBindings.Header" xml:space="preserve"><value>Mode bindings</value></data>
   <data name="BladePowerLinkForward.Text" xml:space="preserve"><value>Blade → Windows</value></data>
   <data name="BladePowerLinkReverse.Text" xml:space="preserve"><value>Windows → Blade</value></data>

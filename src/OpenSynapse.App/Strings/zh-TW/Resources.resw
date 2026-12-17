@@ -5699,6 +5699,8 @@
   <data name="BladePowerLinkTitle.Text" xml:space="preserve"><value>效能模式連動與快捷鍵</value></data>
   <data name="BladePowerLinkDescription.Text" xml:space="preserve"><value>靈刃效能模式與 Windows 電源模式雙向連動。這些設定對整個應用程式生效，需要 OpenSynapse 在背景執行，原有 Fn+P 保留。啟用時以目前靈刃模式為準。</value></data>
   <data name="BladePowerLinkToggle.Header" xml:space="preserve"><value>連動 Windows 電源模式</value></data>
+  <data name="BladePowerLinkToggle.OffContent" xml:space="preserve"><value>關閉</value></data>
+  <data name="BladePowerLinkToggle.OnContent" xml:space="preserve"><value>開啟</value></data>
   <data name="BladePowerLinkBindings.Header" xml:space="preserve"><value>模式對應關係</value></data>
   <data name="BladePowerLinkForward.Text" xml:space="preserve"><value>靈刃 → Windows</value></data>
   <data name="BladePowerLinkReverse.Text" xml:space="preserve"><value>Windows → 靈刃</value></data>

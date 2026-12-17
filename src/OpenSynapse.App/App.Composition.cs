@@ -23,6 +23,7 @@ public partial class App
     {
         AppStrings.Enable();
 #if DEBUG
+        if (TryLaunchReadmeScreenshotQa()) return;
         if (TryLaunchMacroAgentQa()) return;
         if (TryLaunchMacroPreviewQa()) return;
         if (TryLaunchTaskbarStartupQa()) return;

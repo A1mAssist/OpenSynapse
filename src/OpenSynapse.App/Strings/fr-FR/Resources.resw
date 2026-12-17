@@ -5248,6 +5248,8 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="BladePowerLinkTitle.Text" xml:space="preserve"><value>Modes de performance et raccourcis</value></data>
   <data name="BladePowerLinkDescription.Text" xml:space="preserve"><value>Lier les modes Blade et Windows dans les deux sens. Ces réglages globaux fonctionnent tant qu’OpenSynapse est actif. Fn+P reste disponible. À l’activation, le mode Blade actuel est prioritaire.</value></data>
   <data name="BladePowerLinkToggle.Header" xml:space="preserve"><value>Lier les modes d’alimentation Windows</value></data>
+  <data name="BladePowerLinkToggle.OffContent" xml:space="preserve"><value>Désactivé</value></data>
+  <data name="BladePowerLinkToggle.OnContent" xml:space="preserve"><value>Activé</value></data>
   <data name="BladePowerLinkBindings.Header" xml:space="preserve"><value>Correspondance des modes</value></data>
   <data name="BladePowerLinkForward.Text" xml:space="preserve"><value>Blade → Windows</value></data>
   <data name="BladePowerLinkReverse.Text" xml:space="preserve"><value>Windows → Blade</value></data>

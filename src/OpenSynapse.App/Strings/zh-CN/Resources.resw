@@ -6663,6 +6663,8 @@
   <data name="BladePowerLinkTitle.Text" xml:space="preserve"><value>性能模式联动与快捷键</value></data>
   <data name="BladePowerLinkDescription.Text" xml:space="preserve"><value>灵刃性能模式与 Windows 电源模式双向联动。这些设置对整个应用生效，需要 OpenSynapse 在后台运行，原有 Fn+P 保留。启用时以当前灵刃模式为准。</value></data>
   <data name="BladePowerLinkToggle.Header" xml:space="preserve"><value>联动 Windows 电源模式</value></data>
+  <data name="BladePowerLinkToggle.OffContent" xml:space="preserve"><value>关闭</value></data>
+  <data name="BladePowerLinkToggle.OnContent" xml:space="preserve"><value>开启</value></data>
   <data name="BladePowerLinkBindings.Header" xml:space="preserve"><value>模式对应关系</value></data>
   <data name="BladePowerLinkForward.Text" xml:space="preserve"><value>灵刃 → Windows</value></data>
   <data name="BladePowerLinkReverse.Text" xml:space="preserve"><value>Windows → 灵刃</value></data>
