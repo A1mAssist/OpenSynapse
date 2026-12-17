@@ -140,10 +140,31 @@ public sealed partial class RazerHidDeviceService
         if (connection.Definition.ProductId == 0x00A4)
         {
             // Mouse Dock Pro ignores custom frames outside driver mode and firmware effects inside it.
-            await EnsureLightingDeviceModeAsync(connection,
-                settings.Effect == RazerHidLightingEffect.Custom
-                    ? RazerHidStandardProtocol.DriverDeviceMode
-                    : RazerHidStandardProtocol.NormalDeviceMode, cancellationToken).ConfigureAwait(false);
+            // Off is the shutdown fallback and must not depend on a mode read that can
+            // be overwritten by an in-flight frame or another lighting owner.
+            if (settings.Effect == RazerHidLightingEffect.Off)
+            {
+                try
+                {
+                    await ExecuteOnceWithoutResultAsync(connection,
+                        RazerHidStandardProtocol.SetDeviceMode(connection.Definition,
+                            RazerHidStandardProtocol.NormalDeviceMode), cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    // The mode write may have reached the dock even if its receipt was
+                    // overwritten; still send Off rather than leaving the ring lit.
+                    WriteDiagnostic(connection.Definition.ProductId,
+                        $"normal mode write before Off failed: {exception.Message}");
+                }
+            }
+            else
+            {
+                await EnsureLightingDeviceModeAsync(connection,
+                    settings.Effect == RazerHidLightingEffect.Custom
+                        ? RazerHidStandardProtocol.DriverDeviceMode
+                        : RazerHidStandardProtocol.NormalDeviceMode, cancellationToken).ConfigureAwait(false);
+            }
         }
         foreach (var request in RazerHidLightingProtocol.CreateEffectRequests(connection.Definition, settings))
         {

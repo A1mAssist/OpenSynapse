@@ -136,9 +136,23 @@ internal sealed partial class DisplayPowerNotification
         if (message == WmEndSession && wParam != 0 &&
             _turnOffLightingOnSessionEnding?.Invoke() == true)
         {
-            _viewModel.Accessories.TurnOffHeadsetLightingForShutdown(TimeSpan.FromSeconds(1));
-            _viewModel.Accessories.TurnOffChromaLightingForShutdown(TimeSpan.FromSeconds(1));
-            _viewModel.RazerHid.TurnOffLightingForShutdown(TimeSpan.FromSeconds(2));
+            // Turn off the main RazerHid peripheral sweep first; an accessory timeout
+            // must not consume the session-end window or skip the dock/mouse blackout.
+            try { _viewModel.RazerHid.TurnOffLightingForShutdown(TimeSpan.FromSeconds(2)); }
+            catch (Exception exception)
+            {
+                _diagnostic?.Invoke($"RazerHid shutdown lighting failed: {exception.Message}");
+            }
+            try { _viewModel.Accessories.TurnOffHeadsetLightingForShutdown(TimeSpan.FromSeconds(1)); }
+            catch (Exception exception)
+            {
+                _diagnostic?.Invoke($"Headset shutdown lighting failed: {exception.Message}");
+            }
+            try { _viewModel.Accessories.TurnOffChromaLightingForShutdown(TimeSpan.FromSeconds(1)); }
+            catch (Exception exception)
+            {
+                _diagnostic?.Invoke($"Chroma shutdown lighting failed: {exception.Message}");
+            }
         }
 
         if (message == WmDeviceChange &&

@@ -428,8 +428,9 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         _gates.GetOrAdd(devicePath, static _ => new SemaphoreSlim(1, 1));
 
     /// <summary>
-    /// Identify fixed-transaction matrix writers and the rolling row/latch receipts
-    /// seen on Blade Stealth and Viper Ultimate. Never accept them as query results.
+    /// Identify lighting frames written through another transaction bank, including the
+    /// fixed middle/FF banks used by mice and docks, so they are never accepted as the
+    /// reply to an unrelated query.
     /// </summary>
     internal static bool IsForeignLightingResponse(
         ReadOnlySpan<byte> request,
@@ -440,14 +441,41 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         {
             return false;
         }
-        if (candidate[7] == 0x03 && candidate[8] is 0x0A or 0x0B)
+        var classicLighting = candidate[7] == 0x03 && candidate[8] is 0x0A or 0x0B;
+        if (classicLighting)
         {
             if (request[7] == 0x03 && request[8] is 0x0A or 0x0B) return false;
             // Existing fixed-bank writers also leave zero-status receipts.
             if (candidate[2] == 0x3F) return true;
         }
-        else if (candidate[7] != 0x0F || candidate[8] != 0x03 ||
-                 request[7] == 0x0F && request[8] == 0x03) return false;
+        else
+        {
+            if (candidate[7] != 0x0F) return false;
+            if (candidate[0] != request[0]) return false;
+            if (candidate[2] is 0x1F or 0xFF or 0x3F)
+            {
+                // Same-exchange replies, 0xFF wildcard requests, and the legacy
+                // latched 0x3F receipt keep their existing retry path.
+                if (request[7] == candidate[7] && request[8] == candidate[8] &&
+                    (request[2] == candidate[2] || request[2] == 0xFF || candidate[2] == 0x3F))
+                {
+                    return false;
+                }
+                if (candidate[1] is not (0x00 or 0x01 or 0x02) ||
+                    !RazerFeatureReport.IsAcceptedChecksum(candidate))
+                {
+                    return false;
+                }
+                return candidate[8] switch
+                {
+                    0x02 => candidate[6] is >= 3 and <= 12,
+                    0x03 => candidate[6] is >= 8 and <= 80,
+                    0x04 => candidate[6] == 3,
+                    _ => false,
+                };
+            }
+            if (candidate[8] != 0x03 || request[7] == 0x0F && request[8] == 0x03) return false;
+        }
 
         if (candidate[0] != request[0] || candidate[1] != 0x02 || candidate[2] > 0x1E ||
             candidate[89] != RazerFeatureReport.CalculateCrc(candidate)) return false;
@@ -529,6 +557,7 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         var busyResponses = 0;
         var foreignLightingResponses = 0;
         byte? firstLightingTransaction = null;
+        byte[]? firstLightingFrame = null;
         var rollingLightingStream = false;
         var nextWait = deviceWait;
         var maxReads = MaxReadAttempts;
@@ -582,6 +611,14 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
                     // single latched receipt are not proof of a continuous writer.
                     foreignLightingResponses++;
                     firstLightingTransaction ??= candidate[2];
+                    if (firstLightingFrame is null)
+                    {
+                        firstLightingFrame = candidate.ToArray();
+                    }
+                    else if (!firstLightingFrame.AsSpan(2, 87).SequenceEqual(candidate.AsSpan(2, 87)))
+                    {
+                        rollingLightingStream = true;
+                    }
                     rollingLightingStream |= firstLightingTransaction != candidate[2];
                     maxReads = MaxForeignLightingReads;
                     readError = $"status=0x{candidate[1]:X2}, txn=0x{candidate[2]:X2}, class=0x{candidate[7]:X2}, command=0x{candidate[8]:X2}, len={candidate[6]}";
@@ -611,6 +648,7 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
                 // Count consecutive lighting receipts only, including across a GET retry.
                 foreignLightingResponses = 0;
                 firstLightingTransaction = null;
+                firstLightingFrame = null;
                 rollingLightingStream = false;
                 maxReads = MaxReadAttempts;
                 var classification = ClassifyResponse(request, candidate, responseReportId,

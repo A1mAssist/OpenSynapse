@@ -808,12 +808,14 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
 
         var connections = CurrentConnections;
         var selected = SelectedDevice;
+        var cancellation = new CancellationTokenSource(timeout);
         var task = Task.Run(() => TurnOffLightingForShutdownAsync(
-            connections, selected, CancellationToken.None));
+            connections, selected, cancellation.Token));
         try
         {
             if (!task.Wait(timeout))
             {
+                cancellation.Cancel();
                 _diagnosticLog.TryWrite(
                     "lighting-shutdown",
                     $"timed out after {timeout.TotalSeconds:0.#}s.");
@@ -825,6 +827,15 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
                 "lighting-shutdown",
                 $"failed: {exception.GetBaseException().Message}");
         }
+        finally
+        {
+            if (task.IsCompleted) cancellation.Dispose();
+            else _ = task.ContinueWith(
+                _ => cancellation.Dispose(),
+                CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+        }
     }
 
     private async Task TurnOffLightingForShutdownAsync(
@@ -832,80 +843,112 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         RazerHidDeviceViewModel? selected,
         CancellationToken cancellationToken)
     {
+        var readyConnections = connections
+            .Where(connection => connection.IsReady &&
+                connection.Definition.Category != DeviceCategory.Laptop)
+            .OrderBy(connection => connection.Definition.ProductId == 0x00A4 ? 0 : 1)
+            .ToArray();
+        var turnedOff = 0;
         try
         {
-            if (_mouseDockLighting is not null)
-                await _mouseDockLighting.SuspendAsync(null, cancellationToken).ConfigureAwait(false);
-            await _softwareLightingOwner.StopAllAsync(cancellationToken).ConfigureAwait(false);
+            await RunShutdownStepAsync(
+                "mouse dock lighting suspend",
+                TimeSpan.FromMilliseconds(350),
+                async token =>
+                {
+                    if (_mouseDockLighting is not null)
+                        await _mouseDockLighting.SuspendAsync(null, token).ConfigureAwait(false);
+                },
+                cancellationToken).ConfigureAwait(false);
+            await RunShutdownStepAsync(
+                "software lighting stop",
+                TimeSpan.FromMilliseconds(700),
+                token => _softwareLightingOwner.StopAllAsync(token, restore: false),
+                cancellationToken).ConfigureAwait(false);
+            if (selected is not null)
+            {
+                await RunShutdownStepAsync(
+                    "selected lighting stop",
+                    TimeSpan.FromMilliseconds(300),
+                    token => selected.StopLightingRuntimeAsync(token, restore: false),
+                    cancellationToken).ConfigureAwait(false);
+            }
+
+            var service = _deviceService;
+            if (service is null) return;
+
+            foreach (var connection in readyConnections)
+            {
+                foreach (var (zone, capabilities) in connection.LightingZones)
+                {
+                    if (cancellationToken.IsCancellationRequested) break;
+                    using var zoneTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    zoneTimeout.CancelAfter(TimeSpan.FromMilliseconds(400));
+                    try
+                    {
+                        if (capabilities.CanWriteState)
+                        {
+                            await service.SetLedStateAsync(
+                                connection,
+                                connection.Definition.DefaultStorage,
+                                zone,
+                                false,
+                                zoneTimeout.Token).ConfigureAwait(false);
+                            turnedOff++;
+                        }
+                        else if (capabilities.LightingEffects.Contains(RazerHidLightingEffect.Off))
+                        {
+                            await service.SetLightingAsync(
+                                connection,
+                                new RazerHidLightingSettings(RazerHidLightingEffect.Off, Zone: zone),
+                                zoneTimeout.Token).ConfigureAwait(false);
+                            turnedOff++;
+                        }
+                    }
+                    catch (OperationCanceledException) when (zoneTimeout.IsCancellationRequested)
+                    {
+                        _diagnosticLog.TryWrite(
+                            "lighting-shutdown",
+                            $"1532:{connection.Definition.ProductId:X4} {zone}: timed out.");
+                    }
+                    catch (Exception exception)
+                    {
+                        _diagnosticLog.TryWrite(
+                            "lighting-shutdown",
+                            $"1532:{connection.Definition.ProductId:X4} {zone}: {exception.Message}");
+                    }
+                }
+            }
         }
-        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        finally
         {
             _diagnosticLog.TryWrite(
                 "lighting-shutdown",
-                $"software runtime stop failed: {exception.Message}");
+                $"off requests sent for {turnedOff} zone(s) across {readyConnections.Length} ready device(s).");
         }
+    }
 
-        if (selected is not null)
+    private async Task RunShutdownStepAsync(
+        string label,
+        TimeSpan timeout,
+        Func<CancellationToken, Task> step,
+        CancellationToken cancellationToken)
+    {
+        if (cancellationToken.IsCancellationRequested) return;
+        using var stepTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        stepTimeout.CancelAfter(timeout);
+        try
         {
-            try
-            {
-                await selected.StopLightingRuntimeAsync(cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
-            {
-                _diagnosticLog.TryWrite(
-                    "lighting-shutdown",
-                    $"selected runtime stop failed: {exception.Message}");
-            }
+            await step(stepTimeout.Token).ConfigureAwait(false);
         }
-
-        var service = _deviceService;
-        if (service is null)
+        catch (OperationCanceledException) when (stepTimeout.IsCancellationRequested)
         {
-            return;
+            _diagnosticLog.TryWrite("lighting-shutdown", $"{label} timed out.");
         }
-
-        var turnedOff = 0;
-        foreach (var connection in connections.Where(connection =>
-                     connection.IsReady &&
-                     connection.Definition.Category != DeviceCategory.Laptop))
+        catch (Exception exception)
         {
-            foreach (var (zone, capabilities) in connection.LightingZones)
-            {
-                try
-                {
-                    if (capabilities.CanWriteState)
-                    {
-                        await service.SetLedStateAsync(
-                            connection,
-                            connection.Definition.DefaultStorage,
-                            zone,
-                            false,
-                            cancellationToken).ConfigureAwait(false);
-                        turnedOff++;
-                    }
-                    else if (capabilities.LightingEffects.Contains(RazerHidLightingEffect.Off))
-                    {
-                        await service.SetLightingAsync(
-                            connection,
-                            new RazerHidLightingSettings(RazerHidLightingEffect.Off, Zone: zone),
-                            cancellationToken).ConfigureAwait(false);
-                        turnedOff++;
-                    }
-                }
-                catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
-                {
-                    _diagnosticLog.TryWrite(
-                        "lighting-shutdown",
-                        $"1532:{connection.Definition.ProductId:X4} {zone}: {exception.Message}");
-                }
-            }
+            _diagnosticLog.TryWrite("lighting-shutdown", $"{label} failed: {exception.Message}");
         }
-
-        _diagnosticLog.TryWrite(
-            "lighting-shutdown",
-            $"off requests sent for {turnedOff} zone(s) across " +
-            $"{connections.Count(connection => connection.IsReady)} ready device(s).");
     }
 
     internal RazerHidKrakenViewModel? CreateKrakenLighting(RazerHeadsetAudioConnection connection)

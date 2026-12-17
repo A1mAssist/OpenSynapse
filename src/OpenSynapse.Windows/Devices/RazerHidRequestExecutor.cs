@@ -77,7 +77,7 @@ internal sealed class RazerHidRequestExecutor
                 exception.IsRetryableBusy);
         }
         catch (Exception exception) when (exception is Win32Exception or IOException or COMException or
-            (InvalidOperationException and not RazerEndpointContentionException))
+            (InvalidOperationException and not (RazerEndpointContentionException or RazerReportMismatchException)))
         {
             _endpointCache.TryRemove(connection.InstanceId, out _);
             throw;

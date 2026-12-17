@@ -556,7 +556,8 @@ public sealed partial class RazerHidDeviceService
         }
         catch (Exception exception) when (
             exception is System.IO.InvalidDataException or NotSupportedException or
-            RazerCommandRejectedException or RazerDeviceTimeoutException)
+            RazerCommandRejectedException or RazerDeviceTimeoutException or
+            RazerEndpointContentionException or RazerReportMismatchException)
         {
             WriteDiagnostic(connection.Definition.ProductId,
                 $"device mode unavailable: {exception.Message}");

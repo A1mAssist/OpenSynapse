@@ -17,11 +17,16 @@ public sealed partial class RazerMxicHeadsetService
         }
         var preset = ReadEqPreset(await QueryReportAsync(
             CreateEqPresetRead(), EqPresetHeader, "EQ preset", cancellationToken).ConfigureAwait(false));
-        var bands = bandCount == 0 ? null : await QueryReportAsync(
-            CreateEqBandsRead(), EqBandsHeader, "EQ bands", cancellationToken).ConfigureAwait(false);
-        return new(preset, bands is null ? null : _dialect == MxicDialect.Protocol40
-            ? RazerProtocol40HeadsetProtocol.ReadEqBands(bands)
-            : RazerMxicHeadsetProtocol.ReadEqBands(bands));
+        byte[]? bands = null;
+        if (bandCount != 0 && SupportsEqBandReadback)
+        {
+            var raw = await QueryReportAsync(
+                CreateEqBandsRead(), EqBandsHeader, "EQ bands", cancellationToken).ConfigureAwait(false);
+            bands = _dialect == MxicDialect.Protocol40
+                ? RazerProtocol40HeadsetProtocol.ReadEqBands(raw)
+                : RazerMxicHeadsetProtocol.ReadEqBands(raw);
+        }
+        return new(preset, bands);
     }
 
     private readonly SemaphoreSlim _eqGate = new(1, 1);
@@ -47,8 +52,12 @@ public sealed partial class RazerMxicHeadsetService
                 throw new InvalidOperationException("The protocol40 bundle does not expose EQ writes.");
             var previousPreset = ReadEqPreset(await QueryReportAsync(
                 CreateEqPresetRead(), EqPresetHeader, "snapshot EQ preset", token).ConfigureAwait(false));
-            var previousBands = RazerMxicHeadsetProtocol.ReadEqBands(await QueryReportAsync(
-                CreateEqBandsRead(), EqBandsHeader, "snapshot EQ bands", token).ConfigureAwait(false));
+            byte[]? previousBands = null;
+            if (SupportsEqBandReadback)
+            {
+                previousBands = RazerMxicHeadsetProtocol.ReadEqBands(await QueryReportAsync(
+                    CreateEqBandsRead(), EqBandsHeader, "snapshot EQ bands", token).ConfigureAwait(false));
+            }
             try
             {
                 await SetEqPresetCoreAsync(preset, token).ConfigureAwait(false);
@@ -70,7 +79,9 @@ public sealed partial class RazerMxicHeadsetService
             {
                 // Both fields belong to this operation. A failed restoration must not
                 // prevent the other field from being restored or hide the original error.
-                var bandsError = await RestoreEqFieldAsync(() => ReplayEqBandsAsync(previousPreset, previousBands), "bands").ConfigureAwait(false);
+                var bandsError = previousBands is null
+                    ? null
+                    : await RestoreEqFieldAsync(() => ReplayEqBandsAsync(previousPreset, previousBands), "bands").ConfigureAwait(false);
                 var presetError = await RestoreEqFieldAsync(() => ReplayEqPresetAsync(previousPreset), "preset").ConfigureAwait(false);
                 if (bandsError is not null || presetError is not null)
                     throw new InvalidOperationException($"Custom EQ failed: {original.Message}. Previous EQ could not be fully restored: {bandsError} {presetError}", original);

@@ -410,8 +410,10 @@ public static class RazerMxicHeadsetProtocol
     }
 
     // Joliet inherits rzDevice40's bass commands, which live on class 0x08.
+    // getBassLevel allocates Qt.IL[0] (two bytes) and only fills [0], so the
+    // second payload byte stays zero.
     public static byte[] CreateGetBassJoliet() =>
-        RazerValkyrieT3Protocol.Create(0x08, 0x87, [LiveProfile]);
+        RazerValkyrieT3Protocol.Create(0x08, 0x87, [LiveProfile, 0x00]);
 
     public static byte[] CreateSetBassJoliet(byte level)
     {

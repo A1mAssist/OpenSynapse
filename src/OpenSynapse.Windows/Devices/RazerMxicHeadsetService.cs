@@ -94,6 +94,11 @@ public sealed partial class RazerMxicHeadsetService : IRazerHeadsetControlServic
         _ => RazerMxicHeadsetProtocol.ReportId,
     };
 
+    // Mako X (05AD) rejects getEQSetting (0x81) with status 0x05; its writes
+    // carry the preset and curve together instead of reading the old curve.
+    private bool SupportsEqBandReadback =>
+        _dialect != MxicDialect.Joliet || _productId != 0x05AD;
+
     private byte[] CreateEqPresetRead() => _dialect switch
     {
         MxicDialect.ValkyrieT3 => RazerMxicHeadsetProtocol.CreateGetEqPresetValkyrie(),
@@ -321,13 +326,18 @@ public sealed partial class RazerMxicHeadsetService : IRazerHeadsetControlServic
             ReadEqPreset,
             errors,
             cancellationToken).ConfigureAwait(false);
-        var bands = await ProbeAsync(
-            "EQ bands",
-            CreateEqBandsRead(),
-            EqBandsHeader,
-            RazerMxicHeadsetProtocol.ReadEqBands,
-            errors,
-            cancellationToken).ConfigureAwait(false);
+        byte[]? bands = null;
+        if (SupportsEqBandReadback)
+        {
+            var bandProbe = await ProbeAsync(
+                "EQ bands",
+                CreateEqBandsRead(),
+                EqBandsHeader,
+                RazerMxicHeadsetProtocol.ReadEqBands,
+                errors,
+                cancellationToken).ConfigureAwait(false);
+            if (bandProbe.Ok) bands = bandProbe.Value;
+        }
         var bass = await ProbeAsync(
             "bass",
             RazerMxicHeadsetProtocol.CreateGetBassJoliet(),
@@ -341,7 +351,7 @@ public sealed partial class RazerMxicHeadsetService : IRazerHeadsetControlServic
             BatteryPercent: null,
             Charging: null,
             EqPreset: preset.Ok ? preset.Value : null,
-            EqBands: bands.Ok ? bands.Value : null,
+            EqBands: bands,
             Bass: bass.Ok ? bass.Value : null,
             MicMuted: null,
             MicVolume: null,
@@ -589,10 +599,14 @@ public sealed partial class RazerMxicHeadsetService : IRazerHeadsetControlServic
     {
         await EnsureRemoteModeAsync(cancellationToken).ConfigureAwait(false);
         var commandOffset = _dialect == MxicDialect.MabelT1 ? 8 : 10;
-        _diagnostic?.Invoke(_dialect is MxicDialect.Protocol40 or MxicDialect.Class18
-            ? $"protocol40 {label}: size=0x{report[6]:X2} class=0x{report[7]:X2} id=0x{report[8]:X2}"
-            : $"mxic {label}: reportId={report[0]} length={report.Length} " +
-                $"command=0x{report[commandOffset]:X2} 0x{report[commandOffset + 1]:X2} 0x{report[commandOffset + 2]:X2}");
+        _diagnostic?.Invoke(
+            _dialect is MxicDialect.Protocol40 or MxicDialect.Class18
+                ? $"protocol40 {label}: size=0x{report[6]:X2} class=0x{report[7]:X2} id=0x{report[8]:X2}"
+                : report[0] == RazerMxicHeadsetProtocol.ValkyrieReportId
+                    ? $"mxic {label}: reportId={report[0]} length={report.Length} " +
+                        $"class=0x{report[7]:X2} command=0x{report[8]:X2}"
+                    : $"mxic {label}: reportId={report[0]} length={report.Length} " +
+                        $"command=0x{report[commandOffset]:X2} 0x{report[commandOffset + 1]:X2} 0x{report[commandOffset + 2]:X2}");
         var value = await _transport.QueryAsync(report, expectedHeader, cancellationToken)
             .ConfigureAwait(false);
         return value ?? throw new InvalidOperationException(
