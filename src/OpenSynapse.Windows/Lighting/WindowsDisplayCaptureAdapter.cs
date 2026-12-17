@@ -55,6 +55,10 @@ internal sealed record RawDisplayFrame(
     int Stride)
 {
     public TimeSpan ReadbackDuration { get; init; }
+
+    public TimeSpan FrameWaitDuration { get; init; }
+
+    public string? CapturePath { get; init; }
 }
 
 internal interface IDisplayCaptureSession : IAsyncDisposable
@@ -304,12 +308,18 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
                     cooldown = captureInterval - elapsed;
                     if (raw.ReadbackDuration >= CaptureInterval)
                         cooldown = captureInterval;
-                    if (raw.ReadbackDuration.TotalMilliseconds > 150 &&
+                    var readbackMilliseconds = raw.ReadbackDuration.TotalMilliseconds;
+                    var wait = raw.FrameWaitDuration > TimeSpan.Zero
+                        ? raw.FrameWaitDuration
+                        : TimeSpan.FromMilliseconds(Math.Max(0, elapsed.TotalMilliseconds - readbackMilliseconds));
+                    if ((readbackMilliseconds > 33 || wait.TotalMilliseconds > 150) &&
                         (lastSlowLog == 0 || Stopwatch.GetElapsedTime(lastSlowLog).TotalSeconds >= 5))
                     {
                         _log?.TryWrite("ambient-capture",
                             $"Slow capture read: {elapsed.TotalMilliseconds:0} ms at {raw.Width}x{raw.Height}; " +
-                            $"readback={raw.ReadbackDuration.TotalMilliseconds:0} ms, interval={captureInterval.TotalMilliseconds:0} ms.");
+                            $"wait={wait.TotalMilliseconds:0} ms, readback={readbackMilliseconds:0} ms, " +
+                            $"interval={captureInterval.TotalMilliseconds:0} ms, " +
+                            $"path={raw.CapturePath ?? session.GetType().Name}.");
                         lastSlowLog = Stopwatch.GetTimestamp();
                     }
                     hasSessionFrame = true;
@@ -473,7 +483,7 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
 
     private sealed class WindowsGraphicsCaptureSession : IDisplayCaptureSession
     {
-        private const int FramePoolCapacity = 2;
+        private const int FramePoolCapacity = 3;
         private const string GraphicsCaptureItemRuntimeClass = "Windows.Graphics.Capture.GraphicsCaptureItem";
         private const uint D3d11CreateDeviceBgraSupport = 0x20;
         private const uint D3d11SdkVersion = 7;
@@ -521,6 +531,10 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
         internal static async ValueTask<IDisplayCaptureSession> OpenInternalDisplayAsync(
             CancellationToken cancellationToken)
         {
+            var sourceName = ResolveInternalDisplaySourceName();
+            var duplicated = DxgiDesktopCaptureSession.TryOpen(sourceName);
+            if (duplicated is not null) return duplicated;
+
             var borderless = false;
             if (ApiInformation.IsTypePresent("Windows.Graphics.Capture.GraphicsCaptureAccess") &&
                 ApiInformation.IsPropertyPresent(
@@ -544,7 +558,7 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
 
             try
             {
-                return OpenInternalDisplay(borderless);
+                return OpenInternalDisplay(borderless, sourceName);
             }
             catch (Exception exception) when (
                 !cancellationToken.IsCancellationRequested &&
@@ -565,26 +579,18 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
             }
         }
 
-        private static IDisplayCaptureSession OpenInternalDisplay(bool borderless)
+        private static string ResolveInternalDisplaySourceName()
         {
-            if (!GraphicsCaptureSession.IsSupported())
-            {
-                throw new AmbientCaptureException(
-                    AmbientCaptureFailure.Unsupported,
-                    "The current Windows version or graphics driver does not support Graphics Capture.");
-            }
-
-            string sourceName;
             try
             {
-                sourceName = new WindowsInternalDisplayController().ResolveSourceName();
+                return new WindowsInternalDisplayController().ResolveSourceName();
             }
             catch (NoActiveInternalDisplayException)
             {
                 // Desktops and clamshell laptops have no internal panel. Ambient
                 // Awareness still has to sample something, so follow the primary
                 // monitor instead of reporting that capture is unavailable.
-                sourceName = ResolvePrimarySourceName();
+                return ResolvePrimarySourceName();
             }
             catch (Exception exception) when (exception is InvalidOperationException or Win32Exception)
             {
@@ -592,6 +598,16 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
                     AmbientCaptureFailure.TopologyUnavailable,
                     "Could not uniquely identify the current internal display.",
                     exception);
+            }
+        }
+
+        private static IDisplayCaptureSession OpenInternalDisplay(bool borderless, string sourceName)
+        {
+            if (!GraphicsCaptureSession.IsSupported())
+            {
+                throw new AmbientCaptureException(
+                    AmbientCaptureFailure.Unsupported,
+                    "The current Windows version or graphics driver does not support Graphics Capture.");
             }
 
             var monitor = FindMonitor(sourceName);
@@ -669,6 +685,13 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
                 session = null;
                 try
                 {
+                    var minInterval = SupportsMinUpdateInterval
+                        ? $"{CaptureInterval.TotalMilliseconds:0} ms"
+                        : "unsupported";
+                    LocalDiagnosticLog.Default.TryWrite(
+                        "ambient-capture",
+                        $"Windows Graphics Capture config: pool={FramePoolCapacity}; " +
+                        $"minUpdateInterval={minInterval}; borderless={borderless}.");
                     result._session.StartCapture();
                     return result;
                 }
@@ -704,6 +727,7 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
         public async ValueTask<RawDisplayFrame> ReadFrameAsync(CancellationToken cancellationToken)
         {
             ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+            var frameWaitStarted = Stopwatch.GetTimestamp();
             while (true)
             {
                 try
@@ -723,9 +747,11 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
                 {
                     continue;
                 }
+                var frameWait = Stopwatch.GetElapsedTime(frameWaitStarted);
 
                 global::Windows.Graphics.SizeInt32 contentSize;
                 IDirect3DSurface? surface = null;
+                DisplayGpuReadback? pending = null;
                 try
                 {
                     cancellationToken.ThrowIfCancellationRequested();
@@ -739,15 +765,19 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
                     if (contentSize.Width == _size.Width && contentSize.Height == _size.Height)
                     {
                         surface = latest.Surface;
-                        var pending = _readback.TrySubmit(surface, contentSize.Width, contentSize.Height);
+                        pending = _readback.TrySubmit(surface, contentSize.Width, contentSize.Height);
                         if (pending is null)
-                            return await _readback.ReadMediaAsync(
+                        {
+                            var media = await _readback.ReadMediaAsync(
                                 surface, contentSize.Width, contentSize.Height, cancellationToken)
                                 .ConfigureAwait(false);
-                        // Keep both the WGC frame and its surface alive until the GPU copy has
-                        // finished. Returning them earlier lets the pool reuse the source texture
-                        // while our command list still reads it.
-                        return await pending.CompleteAsync(cancellationToken).ConfigureAwait(false);
+                            return media with
+                            {
+                                FrameWaitDuration = frameWait,
+                                CapturePath = "wgc-media",
+                            };
+                        }
+                        await pending.WaitForGpuAsync(cancellationToken).ConfigureAwait(false);
                     }
                 }
                 catch (Exception exception) when (exception is COMException or SharpGen.Runtime.SharpGenException)
@@ -763,6 +793,27 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
                 {
                     surface?.Dispose();
                     latest.Dispose();
+                }
+                if (pending is not null)
+                {
+                    try
+                    {
+                        var raw = await pending.FinishReadback(cancellationToken).ConfigureAwait(false);
+                        return raw with
+                        {
+                            FrameWaitDuration = frameWait,
+                            CapturePath = "wgc-gpu",
+                        };
+                    }
+                    catch (Exception exception) when (exception is COMException or SharpGen.Runtime.SharpGenException)
+                    {
+                        throw new AmbientCaptureException(
+                            exception.HResult == unchecked((int)0x80070005)
+                                ? AmbientCaptureFailure.PermissionDenied
+                                : AmbientCaptureFailure.CaptureFailed,
+                            "Failed to map an internal display capture frame.",
+                            exception);
+                    }
                 }
                 // A transition frame still owns an old-size surface; release it before recreating the pool.
                 _framePool.Recreate(_device, DirectXPixelFormat.B8G8R8A8UIntNormalized, FramePoolCapacity, contentSize);

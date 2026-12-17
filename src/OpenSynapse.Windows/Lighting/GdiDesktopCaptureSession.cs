@@ -111,7 +111,11 @@ internal sealed class GdiDesktopCaptureSession : IDisplayCaptureSession
         Marshal.Copy(_bits, _pixels, 0, _pixels.Length);
         var readbackDuration = Stopwatch.GetElapsedTime(readbackStarted);
         await Task.Delay(WindowsDisplayCaptureAdapter.CaptureInterval, cancellationToken).ConfigureAwait(false);
-        return new RawDisplayFrame(_pixels, _width, _height, _stride) { ReadbackDuration = readbackDuration };
+        return new RawDisplayFrame(_pixels, _width, _height, _stride)
+        {
+            ReadbackDuration = readbackDuration,
+            CapturePath = "gdi",
+        };
     }
 
     public ValueTask DisposeAsync()

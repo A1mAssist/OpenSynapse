@@ -30,8 +30,8 @@ internal sealed class DisplayFrameReadback(IDirect3DDevice device) : IDisposable
             Math.Max(1, (int)Math.Round(height * scale)));
     }
 
-    // Submit synchronously while the frame belongs to us. The caller returns it to WGC
-    // before awaiting the small staging texture, even if the desktop never changes again.
+    // Submit synchronously while the frame belongs to us. Once the GPU has consumed the
+    // source texture, the session can return the capture frame before the CPU Map pass.
     internal DisplayGpuReadback? TrySubmit(IDirect3DSurface surface, int width, int height)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -46,6 +46,9 @@ internal sealed class DisplayFrameReadback(IDirect3DDevice device) : IDisposable
                 description.Format != Vortice.DXGI.Format.B8G8R8A8_UNorm ||
                 description.Usage != ResourceUsage.Default)
                 throw new NotSupportedException("The capture surface cannot be sampled directly.");
+            if (!description.BindFlags.HasFlag(BindFlags.ShaderResource))
+                throw new NotSupportedException(
+                    "The capture surface does not expose shader resource binding; falling back without copying the full frame.");
 
             var gpu = _gpu ?? (created = new DisplayGpuReadback(NativeInterface<ID3D11Device>(device)));
             gpu.Submit(source, width, height);

@@ -50,10 +50,9 @@ internal sealed class DisplayGpuReadback : IDisposable
     private ID3D11Texture2D? _output;
     private ID3D11UnorderedAccessView? _view;
     private ID3D11Texture2D? _staging;
-    private ID3D11Texture2D? _inputCopy;
-    private (uint Width, uint Height, Format Format) _inputCopyKey;
     private RawDisplayFrame? _frame;
     private long _submitted;
+    private bool _gpuReady;
 
     // Takes ownership of the capture device reference, including on initialization failure.
     internal DisplayGpuReadback(ID3D11Device device)
@@ -88,27 +87,13 @@ internal sealed class DisplayGpuReadback : IDisposable
         if (_frame is null || _frame.Width != size.Width || _frame.Height != size.Height)
             Resize(size.Width, size.Height);
 
-        var sampleSource = source;
         if (!source.Description.BindFlags.HasFlag(BindFlags.ShaderResource))
-        {
-            var desc = source.Description;
-            var key = (desc.Width, desc.Height, desc.Format);
-            if (_inputCopy is null || _inputCopyKey != key)
-            {
-                _inputCopy?.Dispose();
-                desc.BindFlags = BindFlags.ShaderResource;
-                desc.Usage = ResourceUsage.Default;
-                desc.CPUAccessFlags = CpuAccessFlags.None;
-                desc.MiscFlags = ResourceOptionFlags.None;
-                _inputCopy = _device.CreateTexture2D(desc);
-                _inputCopyKey = key;
-            }
-            _context.CopyResource(_inputCopy!, source);
-            sampleSource = _inputCopy!;
-        }
+            throw new NotSupportedException(
+                "The display texture does not expose shader resource binding; a full-frame copy is not used.");
 
-        using var input = _device.CreateShaderResourceView(sampleSource);
+        using var input = _device.CreateShaderResourceView(source);
         _submitted = started;
+        _gpuReady = false;
         try
         {
             _context.CSSetShader(_shader);
@@ -130,10 +115,18 @@ internal sealed class DisplayGpuReadback : IDisposable
         }
     }
 
-    internal async ValueTask<RawDisplayFrame> CompleteAsync(CancellationToken cancellationToken)
+    internal async ValueTask WaitForGpuAsync(CancellationToken cancellationToken)
     {
         if (_submitted == 0) throw new InvalidOperationException("No display read is pending.");
+        if (_gpuReady) return;
         await WaitForGpuAsync(_ready, cancellationToken).ConfigureAwait(false);
+        _gpuReady = true;
+    }
+
+    internal async ValueTask<RawDisplayFrame> FinishReadback(CancellationToken cancellationToken)
+    {
+        if (_submitted == 0) throw new InvalidOperationException("No display read is pending.");
+        if (!_gpuReady) throw new InvalidOperationException("The GPU display read has not completed.");
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -162,8 +155,15 @@ internal sealed class DisplayGpuReadback : IDisposable
             }
             var duration = Stopwatch.GetElapsedTime(_submitted);
             _submitted = 0;
+            _gpuReady = false;
             return frame with { ReadbackDuration = duration };
         }
+    }
+
+    internal async ValueTask<RawDisplayFrame> CompleteAsync(CancellationToken cancellationToken)
+    {
+        await WaitForGpuAsync(cancellationToken).ConfigureAwait(false);
+        return await FinishReadback(cancellationToken).ConfigureAwait(false);
     }
 
     internal static async ValueTask WaitForGpuAsync(WaitHandle ready, CancellationToken cancellationToken)
@@ -206,7 +206,6 @@ internal sealed class DisplayGpuReadback : IDisposable
         _view?.Dispose();
         _output?.Dispose();
         _staging?.Dispose();
-        _inputCopy?.Dispose();
         _sampler?.Dispose();
         _shader?.Dispose();
         _context?.Dispose();
