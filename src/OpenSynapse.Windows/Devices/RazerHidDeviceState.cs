@@ -273,6 +273,17 @@ public sealed class RazerHidDeviceConnection
     public bool IsReady => EndpointState == RazerHidEndpointState.Resolved;
 
     /// <summary>
+    /// Whether the native RazerHid page will render a card for this connection.
+    /// A resolved accessory such as the 00F1 dock can answer discovery without
+    /// exposing any native controls; its Chroma card must then remain visible.
+    /// </summary>
+    public bool ShowsDeviceCard =>
+        IsReady
+            ? Capabilities.Count > 0
+            : Definition.Category == DeviceCategory.Keyboard || IsPlaceholder ||
+              EndpointState is RazerHidEndpointState.RestartRequired or RazerHidEndpointState.BusyOrUnavailable;
+
+    /// <summary>
     /// A row kept only so a device whose link is gone stays visible and recoverable.
     /// It is not usable, but hiding it would leave the user with no explanation.
     /// </summary>

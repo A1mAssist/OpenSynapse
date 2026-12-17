@@ -50,6 +50,7 @@ public sealed partial class MainViewModel
                 .Where(chroma =>
                     !Devices.Any(native => native.ProductId == chroma.Connection.ProductId) &&
                     !RazerHid.Devices.Any(hid =>
+                        hid.Connection.ShowsDeviceCard &&
                         chroma.Connection.IsForDevice(hid.Connection)))
                 .Select(device => new ConnectedDeviceRowViewModel(device)))
             .Concat(BleDevices.Select(device => new ConnectedDeviceRowViewModel(device)))
