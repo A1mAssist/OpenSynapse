@@ -105,7 +105,9 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
     /// This is a display of the stored profile, not an editable selection: the radio buttons
     /// each own their own commit, so picking one must never silently reinterpret the others.
     /// </summary>
-    public int BladeFanControlModeIndex => (_pendingMode ?? StoredBladeFanControlMode) is { } mode ? (int)mode : -1;
+    public int BladeFanControlModeIndex => IsHyperBoostFanControlLocked
+        ? (int)BladeFanControlMode.Automatic
+        : (_pendingMode ?? StoredBladeFanControlMode) is { } mode ? (int)mode : -1;
 
     /// <summary>
     /// Fixed-speed target, snapped to the protocol step so the stored value is always one
@@ -152,7 +154,9 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
     public bool BladeFanAutomaticModeSelected => BladeFanControlModeIndex == (int)BladeFanControlMode.Automatic;
 
     public Visibility BladeFanFixedVisibility =>
-        _blade.SupportsFixedFan && _canSetBladeFan() ? Visibility.Visible : Visibility.Collapsed;
+        _blade.SupportsFixedFan && _canSetBladeFan() && !IsHyperBoostFanControlLocked
+            ? Visibility.Visible
+            : Visibility.Collapsed;
 
     public Visibility BladeFanFixedRpmVisibility =>
         BladeFanFixedVisibility == Visibility.Visible && BladeFanFixedModeSelected
@@ -161,7 +165,15 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
 
     /// <summary>Collapses the curve block on models with no audited fan-target protocol.</summary>
     public Visibility BladeFanCurveVisibility =>
-        _blade.SupportsFanCurve && _canSetBladeFan() ? Visibility.Visible : Visibility.Collapsed;
+        _blade.SupportsFanCurve && _canSetBladeFan() && !IsHyperBoostFanControlLocked
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+    /// <summary>Explains why only automatic fan control is exposed under HyperBoost.</summary>
+    public Visibility BladeFanHyperBoostHintVisibility =>
+        IsHyperBoostFanControlLocked && _canSetBladeFan() ? Visibility.Visible : Visibility.Collapsed;
+
+    public bool CanApplyBladeFanCurve => !IsHyperBoostFanControlLocked;
 
     /// <summary>The editor itself only shows while curve mode is the selected control.</summary>
     public Visibility BladeFanCurvePanelVisibility =>
@@ -171,7 +183,7 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
 
     /// <summary>True once a curve is applied, so the card can say so instead of showing defaults.</summary>
     public bool BladeFanCurveActive =>
-        StoredBladeFanControlMode == BladeFanControlMode.Curve;
+        !IsHyperBoostFanControlLocked && StoredBladeFanControlMode == BladeFanControlMode.Curve;
 
     public IReadOnlyList<string> BladeFanCurveModeOptions =>
         AppStrings.Texts(
@@ -211,6 +223,15 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
         };
 
     /// <summary>
+    /// HyperBoost's EC preset drives the fans automatically; fixed speeds and manual
+    /// curves are unavailable while it is active. The stored profile is kept so leaving
+    /// HyperBoost can restore the user's previous fan setting.
+    /// </summary>
+    private bool IsHyperBoostFanControlLocked =>
+        BladeModelCapabilities.RequiresAutomaticFanControl(
+            _blade._bladeProductId, CurrentBladePerformanceMode);
+
+    /// <summary>
     /// Synapse publishes a separate fixed-speed range per performance mode, so the slider
     /// follows the mode the device is currently in instead of one model-wide range.
     /// </summary>
@@ -239,6 +260,12 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
     {
         await _runDeviceOperation(AppStrings.Text("Text_0982EC10"), async () =>
         {
+            if (IsHyperBoostFanControlLocked)
+            {
+                throw new InvalidOperationException(
+                    AppStrings.Text("BladeFanUnavailableInHyperBoost"));
+            }
+
             BladeFanCurve curve;
             try { curve = ClampBladeFanCurve(createCurve()); }
             catch (ArgumentException exception) { throw new InvalidOperationException(exception.Message, exception); }
@@ -268,7 +295,8 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
         }, cancellationToken, null);
     }
 
-    public Task StopBladeFanControlAsync() => StopAsync("explicit-stop");
+    public Task StopBladeFanControlAsync() =>
+        StopAsync("explicit-stop", restoreAutomatic: IsHyperBoostFanControlLocked);
 
     /// <summary>Loads the resolved curve into the editor so the UI shows the configured tiers.</summary>
     public void RefreshBladeFanCurveEditor()
@@ -340,7 +368,7 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
     /// <summary>Shows the fixed-speed surface without committing a speed yet.</summary>
     public void ShowBladeFanFixedMode()
     {
-        if (!_blade.SupportsFixedFan)
+        if (!_blade.SupportsFixedFan || IsHyperBoostFanControlLocked)
         {
             return;
         }
@@ -352,6 +380,14 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
     /// <summary>Hands the fans back to firmware automatic control.</summary>
     public async Task SelectBladeFanAutomaticModeAsync(CancellationToken cancellationToken = default)
     {
+        if (IsHyperBoostFanControlLocked)
+        {
+            _pendingMode = null;
+            RaiseBladeFanModeSelection();
+            OnPropertyChanged(nameof(BladeFanCurveActive));
+            return;
+        }
+
         _pendingMode = BladeFanControlMode.Automatic;
         try
         {
@@ -371,8 +407,10 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
     /// </summary>
     public async Task SelectBladeFanFixedModeAsync(CancellationToken cancellationToken = default)
     {
-        if (!_blade.SupportsFixedFan)
+        if (!_blade.SupportsFixedFan || IsHyperBoostFanControlLocked)
         {
+            _pendingMode = null;
+            RaiseBladeFanModeSelection();
             return;
         }
 
@@ -402,7 +440,25 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
     {
         OnPropertyChanged(nameof(BladeFanFixedVisibility));
         OnPropertyChanged(nameof(BladeFanCurveVisibility));
+        OnPropertyChanged(nameof(BladeFanFixedRpmVisibility));
+        OnPropertyChanged(nameof(BladeFanCurvePanelVisibility));
+        OnPropertyChanged(nameof(BladeFanHyperBoostHintVisibility));
         OnPropertyChanged(nameof(BladeFanCurveActive));
+        OnPropertyChanged(nameof(BladeFanControlModeIndex));
+        OnPropertyChanged(nameof(BladeFanAutomaticModeSelected));
+        OnPropertyChanged(nameof(BladeFanFixedModeSelected));
+        OnPropertyChanged(nameof(BladeFanCurveModeSelected));
+        OnPropertyChanged(nameof(CanApplyBladeFanCurve));
+    }
+
+    internal void OnPerformanceModeChanged()
+    {
+        if (IsHyperBoostFanControlLocked)
+        {
+            _pendingMode = null;
+        }
+
+        RaiseCurveStateChanged();
     }
 
     /// <summary>The fixed-speed range is per mode, so re-clamp the stored target on a switch.</summary>
@@ -421,7 +477,8 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
         DeviceDescriptor? blade,
         PowerSourceKind powerState,
         CancellationToken cancellationToken,
-        ProfileDocument? document = null)
+        ProfileDocument? document = null,
+        BladePerformanceMode? effectivePerformanceMode = null)
     {
         if (blade is null || blade.Access != DeviceAccessState.Available)
         {
@@ -437,6 +494,13 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
         {
             var controlled = _bladeFanRuntime.IsRunning || _bladeFanControlFingerprint.Length > 0;
             return new(await StopAsync("read-only-device"), Changed: controlled);
+        }
+
+        var fanPerformanceMode = effectivePerformanceMode ?? CurrentBladePerformanceMode;
+        if (BladeModelCapabilities.RequiresAutomaticFanControl(blade.ProductId, fanPerformanceMode))
+        {
+            var controlled = _bladeFanRuntime.IsRunning || _bladeFanControlFingerprint.Length > 0;
+            return new(await StopAsync("hyperboost", restoreAutomatic: true), Changed: controlled);
         }
 
         document ??= SelectedFanDocument();
@@ -545,7 +609,7 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
         }
     }
 
-    internal async Task<string?> StopAsync(string reason)
+    internal async Task<string?> StopAsync(string reason, bool restoreAutomatic = false)
     {
         _bladeFanControlCompletion = null;
         _bladeFanControlFingerprint = string.Empty;
@@ -556,7 +620,7 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
 
         try
         {
-            await _bladeFanRuntime.StopAsync().ConfigureAwait(false);
+            await _bladeFanRuntime.StopAsync(restoreAutomatic).ConfigureAwait(false);
             SetBladeFanRuntimeError(null);
             return null;
         }
@@ -586,6 +650,12 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
     {
         await _runDeviceOperation(AppStrings.Text("Text_B436A1F2"), async () =>
         {
+            if (mode == BladeFanMode.Manual && IsHyperBoostFanControlLocked)
+            {
+                throw new InvalidOperationException(
+                    AppStrings.Text("BladeFanUnavailableInHyperBoost"));
+            }
+
             var document = _getProfile();
             var profileName = FanProfileName();
             var power = _selectedPerformancePowerState();
@@ -660,8 +730,11 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
         OnPropertyChanged(nameof(BladeFanFixedModeSelected));
         OnPropertyChanged(nameof(BladeFanCurveModeSelected));
         OnPropertyChanged(nameof(BladeFanFixedVisibility));
+        OnPropertyChanged(nameof(BladeFanCurveVisibility));
         OnPropertyChanged(nameof(BladeFanFixedRpmVisibility));
         OnPropertyChanged(nameof(BladeFanCurvePanelVisibility));
+        OnPropertyChanged(nameof(BladeFanHyperBoostHintVisibility));
+        OnPropertyChanged(nameof(CanApplyBladeFanCurve));
         NotifyStateChanged();
     }
 

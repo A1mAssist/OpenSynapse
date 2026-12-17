@@ -918,6 +918,7 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
             return;
         }
 
+        _fan().OnPerformanceModeChanged();
         OnPropertyChanged(nameof(PerformanceModeText));
         OnPropertyChanged(nameof(PerformanceModeIndex));
         RefreshPerformanceModeCardSelection();

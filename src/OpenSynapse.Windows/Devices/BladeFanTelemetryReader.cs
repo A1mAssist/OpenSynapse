@@ -77,6 +77,13 @@ internal sealed partial class BladeFanTelemetryReader
             throw new InvalidOperationException("Fixed fan control is not admitted for this Blade model.");
         }
         var original = await ReadFanTransactionStateAsync(blade, cancellationToken);
+        if (mode == BladeFanMode.Manual &&
+            BladeModelCapabilities.RequiresAutomaticFanControl(
+                blade.Descriptor.ProductId, original.Thermal.PerformanceMode))
+        {
+            throw new InvalidOperationException(
+                "Fixed fan control is not available while HyperBoost is enabled.");
+        }
         if (mode == BladeFanMode.Manual)
         {
             // Synapse publishes a different fixed-speed range per performance mode, so the
@@ -131,6 +138,14 @@ internal sealed partial class BladeFanTelemetryReader
         BladeFanTransactionState original,
         CancellationToken cancellationToken)
     {
+        if (mode == BladeFanMode.Manual &&
+            BladeModelCapabilities.RequiresAutomaticFanControl(
+                blade.Descriptor.ProductId, original.Thermal.PerformanceMode))
+        {
+            throw new InvalidOperationException(
+                "Manual fan control is not available while HyperBoost is enabled.");
+        }
+
         BladeBoostState? boost = null;
         try
         {
@@ -237,7 +252,11 @@ internal sealed partial class BladeFanTelemetryReader
                     restorationException);
             }
 
-            var message = $"Fan update failed: {operationException.Message} {original.Thermal.RestorationMessage}";
+            var restorationMessage = original.Thermal.Fan.Mode == BladeFanMode.Manual &&
+                !CanRestoreCapturedManualState(blade, original)
+                    ? "The previous fan setting was released to automatic control."
+                    : original.Thermal.RestorationMessage;
+            var message = $"Fan update failed: {operationException.Message} {restorationMessage}";
 
             if (operationException is OperationCanceledException)
             {
@@ -448,6 +467,15 @@ internal sealed partial class BladeFanTelemetryReader
         BladeFanTransactionState original)
     {
         var errors = new List<Exception>();
+        // A captured Manual snapshot can be incomplete (for example GPU target 0 on a
+        // firmware transition). Writing that value is rejected before it reaches the
+        // wire, and comparing its readback can never succeed. Restore Automatic instead
+        // so the EC stays in a safe state and the caller can retry fan control later.
+        var restoreManual = CanRestoreCapturedManualState(device, original);
+        var expectedThermal = original.Thermal with
+        {
+            FanCommand = restoreManual ? BladeFanMode.Manual : BladeFanMode.Automatic,
+        };
 
         async Task AttemptAsync(string operation, Func<Task> action)
         {
@@ -464,16 +492,16 @@ internal sealed partial class BladeFanTelemetryReader
         await AttemptAsync("Restore CPU fan mode", () => WriteThermalZoneAsync(
             device,
             BladeFanProtocol.ZoneCpu,
-            original.Thermal.PerformanceModeByte,
-            original.Thermal.FanCommand,
+            expectedThermal.PerformanceModeByte,
+            expectedThermal.FanCommand,
             CancellationToken.None));
         await AttemptAsync("Restore GPU fan mode", () => WriteThermalZoneAsync(
             device,
             BladeFanProtocol.ZoneGpu,
-            original.Thermal.PerformanceModeByte,
-            original.Thermal.FanCommand,
+            expectedThermal.PerformanceModeByte,
+            expectedThermal.FanCommand,
             CancellationToken.None));
-        if (original.Thermal.Fan.Mode == BladeFanMode.Manual)
+        if (restoreManual)
         {
             await Task.Delay(200, CancellationToken.None);
             await AttemptAsync("Restore CPU fan target", () => WriteFanTargetAsync(
@@ -492,13 +520,17 @@ internal sealed partial class BladeFanTelemetryReader
         await AttemptAsync("Restore readback", async () =>
         {
             var restored = await ReadFanTransactionStateAsync(device, CancellationToken.None);
-            if (!original.Thermal.MatchesRestore(restored.Thermal) ||
-                (original.Thermal.Fan.Mode == BladeFanMode.Manual &&
+            if (!expectedThermal.MatchesRestore(restored.Thermal) ||
+                (restoreManual &&
                     (restored.CpuTargetRpm != original.CpuTargetRpm || restored.GpuTargetRpm != original.GpuTargetRpm)))
             {
-                throw new InvalidOperationException(
-                    $"Expected {original.Thermal.Fan} / CPU {original.CpuTargetRpm} / GPU {original.GpuTargetRpm} RPM, " +
-                    $"read {restored.Thermal.Fan} / CPU {restored.CpuTargetRpm} / GPU {restored.GpuTargetRpm} RPM.");
+                var expected = restoreManual
+                    ? $"Expected {expectedThermal.FanCommand} / CPU {original.CpuTargetRpm} / GPU {original.GpuTargetRpm} RPM"
+                    : $"Expected {expectedThermal.FanCommand} fan mode";
+                var actual = restoreManual
+                    ? $"read {restored.Thermal.Fan} / CPU {restored.CpuTargetRpm} / GPU {restored.GpuTargetRpm} RPM"
+                    : $"read {restored.Thermal.Fan}";
+                throw new InvalidOperationException($"{expected}, {actual}.");
             }
         });
 
@@ -509,6 +541,20 @@ internal sealed partial class BladeFanTelemetryReader
             _ => new AggregateException("Restoring the original fixed-fan state produced multiple failures.", errors),
         };
     }
+
+    private static bool IsValidCurveTarget(ResolvedRazerDevice device, int rpm) =>
+        rpm >= BladeFanProtocol.MinimumCurveRpm &&
+        rpm <= device.MaximumWritableFanTargetRpm &&
+        rpm % BladeFanLimits.StepRpm == 0;
+
+    private static bool CanRestoreCapturedManualState(
+        ResolvedRazerDevice device,
+        BladeFanTransactionState original) =>
+        original.Thermal.Fan.Mode == BladeFanMode.Manual &&
+        !BladeModelCapabilities.RequiresAutomaticFanControl(
+            device.Descriptor.ProductId, original.Thermal.PerformanceMode) &&
+        IsValidCurveTarget(device, original.CpuTargetRpm) &&
+        IsValidCurveTarget(device, original.GpuTargetRpm);
 
     internal async Task<int> ReadCurrentFanRpmAsync(
         ResolvedRazerDevice device,
@@ -566,6 +612,14 @@ internal sealed partial class BladeFanTelemetryReader
     {
         if (fanMode is not (BladeFanMode.Automatic or BladeFanMode.Manual))
             throw new ArgumentOutOfRangeException(nameof(fanMode));
+        if (fanMode == BladeFanMode.Manual &&
+            rawPerformanceMode == (byte)BladePerformanceMode.Hyperboost &&
+            BladeModelCapabilities.RequiresAutomaticFanControl(
+                device.Descriptor.ProductId, BladePerformanceMode.Hyperboost))
+        {
+            throw new InvalidOperationException(
+                "Manual fan control is not available while HyperBoost is enabled.");
+        }
 
         return _client.QueryAsync(
             device,
@@ -578,14 +632,19 @@ internal sealed partial class BladeFanTelemetryReader
         ResolvedRazerDevice device,
         BladeThermalState state)
     {
+        var restoreFanCommand = BladeModelCapabilities.RequiresAutomaticFanControl(
+            device.Descriptor.ProductId, state.PerformanceMode)
+                ? BladeFanMode.Automatic
+                : state.FanCommand;
+        var expected = state with { FanCommand = restoreFanCommand };
         try
         {
             await WriteThermalZoneAsync(
-                device, 0x01, state.PerformanceModeByte, state.FanCommand, CancellationToken.None);
+                device, 0x01, expected.PerformanceModeByte, expected.FanCommand, CancellationToken.None);
             await WriteThermalZoneAsync(
-                device, 0x02, state.PerformanceModeByte, state.FanCommand, CancellationToken.None);
+                device, 0x02, expected.PerformanceModeByte, expected.FanCommand, CancellationToken.None);
             var restored = await ReadThermalStateAsync(device, CancellationToken.None);
-            return state.MatchesRestore(restored);
+            return expected.MatchesRestore(restored);
         }
         catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
         {

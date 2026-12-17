@@ -3400,6 +3400,8 @@
   <data name="BladeFanSpeedUnavailable" xml:space="preserve"><value>Non signalé</value></data>
   <data name="BladeFanSpeedUnavailableHelp" xml:space="preserve"><value>Le micrologiciel ne fournit pas de régime en temps réel pour les canaux de ventilateur indisponibles ; le mode et la vitesse cible restent réglables.</value></data>
   <data name="BladeFanControlHelp" xml:space="preserve"><value>Le mode automatique suit le micrologiciel ; une vitesse fixe ou une courbe manuelle le remplace.</value></data>
+  <data name="BladeFanUnavailableInHyperBoost" xml:space="preserve"><value>La vitesse fixe et les courbes manuelles du ventilateur ne sont pas disponibles lorsque HyperBoost est activé.</value></data>
+  <data name="BladeFanHyperBoostAutoHint" xml:space="preserve"><value>HyperBoost contrôle automatiquement les ventilateurs via le micrologiciel. La vitesse fixe et les courbes manuelles redeviennent disponibles lorsque vous quittez HyperBoost.</value></data>
   <data name="BladePerformanceModeHelp" xml:space="preserve"><value>Le changement applique le mode et le relit.</value></data>
   <data name="BladeFanSummaryHelp" xml:space="preserve"><value>Mode ventilateur actuel, cible et vitesse mesurée.</value></data>
   <data name="BladeFanTargetRpmLabel" xml:space="preserve"><value>Vitesse cible</value></data>

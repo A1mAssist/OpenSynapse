@@ -339,6 +339,19 @@ public sealed partial class RefreshWorkspace
             _powerSourceProvider.IsPluggedIn,
             telemetry.BladeAdapterPower);
         var selected = DeviceProfileSelection.For(Profile, profileName);
+        var configuredMode = ProfileResolver.Resolve(selected, blade, powerState).Blade.PerformanceMode;
+        if (configuredMode is byte rawMode &&
+            Enum.IsDefined(typeof(BladePerformanceMode), rawMode) &&
+            BladeModelCapabilities.RequiresAutomaticFanControl(
+                blade.ProductId, (BladePerformanceMode)rawMode) &&
+            telemetry.BladePerformanceMode is not null &&
+            powerState == PowerSourceKind.FullPowerAdapter &&
+            PowerSourceResolver.IsVerifiedFullPower(evidence) &&
+            (_blade.CoolingPadConnected || _blade.PadlessHyperBoostAccepted))
+        {
+            var stopError = await _fan.StopAsync("hyperboost-profile", restoreAutomatic: true);
+            if (stopError is not null) return (false, stopError);
+        }
         var result = await _profileApplier.ApplyAsync(
             selected,
             [blade],
@@ -358,7 +371,9 @@ public sealed partial class RefreshWorkspace
         var fan = _liteMode
             ? new BladeFanProfileApplyResult(null, Changed: false)
             : await _fan.ApplyProfileAsync(
-                blade, powerState, token, document: selected);
+                blade, powerState, token, document: selected,
+                effectivePerformanceMode:
+                    result.EffectiveBladePerformanceMode ?? telemetry.BladePerformanceMode);
         var text = string.Join("; ", result.Errors.Select(DeviceErrorPresenter.FormatBladeModes)
             .Concat(lightingError is null ? Array.Empty<string>() : new[] { lightingError })
             .Concat(fan.Error is null ? Array.Empty<string>() : new[] { fan.Error }));
@@ -511,7 +526,8 @@ public sealed partial class RefreshWorkspace
             : [];
         return new ProfileApplyResult(
             result.AppliedCount + applied,
-            result.Errors.Concat(razerHid.Errors).Concat(unapplied).ToArray());
+            result.Errors.Concat(razerHid.Errors).Concat(unapplied).ToArray(),
+            result.EffectiveBladePerformanceMode);
     }
 
     [NotProfileScoped]

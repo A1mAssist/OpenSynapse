@@ -3415,6 +3415,8 @@
   <data name="BladeFanSpeedUnavailable" xml:space="preserve"><value>Not reported</value></data>
   <data name="BladeFanSpeedUnavailableHelp" xml:space="preserve"><value>The firmware does not report live RPM for the unavailable fan channel(s); fan mode and target speed controls remain available.</value></data>
   <data name="BladeFanControlHelp" xml:space="preserve"><value>Automatic follows firmware; fixed speed and manual curves override it.</value></data>
+  <data name="BladeFanUnavailableInHyperBoost" xml:space="preserve"><value>Fixed fan speed and manual fan curves are not available while HyperBoost is enabled.</value></data>
+  <data name="BladeFanHyperBoostAutoHint" xml:space="preserve"><value>HyperBoost controls the fans automatically. Fixed speed and manual fan curves are unavailable until you leave HyperBoost.</value></data>
   <data name="BladePerformanceModeHelp" xml:space="preserve"><value>Switching applies the mode and reads it back.</value></data>
   <data name="BladeFanSummaryHelp" xml:space="preserve"><value>Current fan mode, target, and measured speed.</value></data>
   <data name="BladeFanTargetRpmLabel" xml:space="preserve"><value>Target speed</value></data>

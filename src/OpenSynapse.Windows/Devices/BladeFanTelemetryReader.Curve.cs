@@ -33,12 +33,19 @@ internal sealed partial class BladeFanTelemetryReader
         {
             throw new InvalidOperationException("Fan-curve control is not admitted for this Blade model.");
         }
+        var original = await ReadFanTransactionStateAsync(blade, cancellationToken);
+        if (mode == BladeFanMode.Manual &&
+            BladeModelCapabilities.RequiresAutomaticFanControl(
+                blade.Descriptor.ProductId, original.Thermal.PerformanceMode))
+        {
+            throw new InvalidOperationException(
+                "Fan-curve control is not available while HyperBoost is enabled.");
+        }
         if (mode == BladeFanMode.Manual)
         {
             BladeFanProtocol.ValidateCurveTargetRpm(cpuTargetRpm, blade.MaximumWritableFanTargetRpm);
             BladeFanProtocol.ValidateCurveTargetRpm(gpuTargetRpm, blade.MaximumWritableFanTargetRpm);
         }
-        var original = await ReadFanTransactionStateAsync(blade, cancellationToken);
         if (mode == BladeFanMode.Manual)
         {
             // The EC stops answering the target report below its published floor.

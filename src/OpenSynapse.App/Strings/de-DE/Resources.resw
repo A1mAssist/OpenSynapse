@@ -3400,6 +3400,8 @@
   <data name="BladeFanSpeedUnavailable" xml:space="preserve"><value>Nicht verfügbar</value></data>
   <data name="BladeFanSpeedUnavailableHelp" xml:space="preserve"><value>Die Firmware meldet keine Live-Drehzahlen für die nicht verfügbaren Lüfterkanäle; Lüftermodus und Zieldrehzahl bleiben verfügbar.</value></data>
   <data name="BladeFanControlHelp" xml:space="preserve"><value>„Automatisch“ folgt der Firmware; feste Drehzahlen und manuelle Kurven haben Vorrang.</value></data>
+  <data name="BladeFanUnavailableInHyperBoost" xml:space="preserve"><value>Bei aktiviertem HyperBoost sind feste Lüfterdrehzahlen und manuelle Lüfterkurven nicht verfügbar.</value></data>
+  <data name="BladeFanHyperBoostAutoHint" xml:space="preserve"><value>HyperBoost steuert die Lüfter automatisch über die Firmware. Feste Drehzahlen und manuelle Kurven sind erst wieder verfügbar, wenn Sie HyperBoost verlassen.</value></data>
   <data name="BladePerformanceModeHelp" xml:space="preserve"><value>Beim Umschalten wird der Modus angewendet und zurückgelesen.</value></data>
   <data name="BladeFanSummaryHelp" xml:space="preserve"><value>Aktueller Lüftermodus, Zieldrehzahl und gemessene Drehzahl.</value></data>
   <data name="BladeFanTargetRpmLabel" xml:space="preserve"><value>Zieldrehzahl</value></data>

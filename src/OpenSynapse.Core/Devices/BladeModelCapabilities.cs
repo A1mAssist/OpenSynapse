@@ -163,6 +163,13 @@ public static partial class BladeModelCapabilities
         SupportsHyperBoost(productId);
 
     /// <summary>
+    /// HyperBoost's EC preset owns both fans; fixed speeds and manual curves are
+    /// rejected while it is active. Every model that lists the preset follows this rule.
+    /// </summary>
+    public static bool RequiresAutomaticFanControl(ushort productId, BladePerformanceMode mode) =>
+        mode == BladePerformanceMode.Hyperboost && SupportsHyperBoost(productId);
+
+    /// <summary>
     /// Upper bound for parsing a stored fan target, covering every per-mode range
     /// the model publishes, including modes the UI does not expose.
     /// </summary>

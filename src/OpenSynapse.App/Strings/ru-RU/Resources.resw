@@ -7005,6 +7005,12 @@
   <data name="BladeFanControlHelp" xml:space="preserve">
     <value>Автоматически следует за прошивкой; фиксированная скорость и ручные кривые отменяют ее.</value>
   </data>
+  <data name="BladeFanUnavailableInHyperBoost" xml:space="preserve">
+    <value>При включённом HyperBoost фиксированная скорость и ручные кривые вентиляторов недоступны.</value>
+  </data>
+  <data name="BladeFanHyperBoostAutoHint" xml:space="preserve">
+    <value>HyperBoost автоматически управляет вентиляторами через прошивку. Фиксированная скорость и ручные кривые снова станут доступны после выхода из HyperBoost.</value>
+  </data>
   <data name="BladePerformanceModeHelp" xml:space="preserve">
     <value>Переключение применяет режим и считывает его обратно.</value>
   </data>

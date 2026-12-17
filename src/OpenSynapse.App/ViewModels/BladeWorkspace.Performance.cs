@@ -146,14 +146,58 @@ public sealed partial class BladeWorkspace
                 return;
             }
 
+            var previousMode = ConfirmedPerformanceMode;
+            var enteringHyperBoost = BladeModelCapabilities.RequiresAutomaticFanControl(
+                _blade._bladeProductId, requested);
+            if (enteringHyperBoost)
+            {
+                // HyperBoost's EC preset owns the fans. Stop any fixed/curve owner before
+                // the mode write, and hand them back to Automatic instead of restoring a
+                // Manual target that the preset rejects.
+                var stopError = await _fan().StopAsync("hyperboost-entry", restoreAutomatic: true);
+                if (stopError is not null) throw new InvalidOperationException(stopError);
+            }
+
             var target = activeMode is not null
                 ? CurrentPowerOverrides?.Blade ?? GetActiveProfile().Global.Blade
                 : EditablePerformanceProfile;
             var previousFan = (target.FanMode, target.FanTargetRpm, target.FanCurve);
-            var actual = await _deviceTelemetryReader.SetBladePerformanceModeAsync(
-                ActiveDescriptors, requested, cancellationToken, _bladeCoolingPadConnected);
+            BladePerformanceMode actual;
+            try
+            {
+                actual = await _deviceTelemetryReader.SetBladePerformanceModeAsync(
+                    ActiveDescriptors, requested, cancellationToken, _bladeCoolingPadConnected);
+            }
+            catch
+            {
+                if (enteringHyperBoost && BladeDescriptor is { } stoppedBlade &&
+                    previousMode is { } priorMode &&
+                    !BladeModelCapabilities.RequiresAutomaticFanControl(
+                        _blade._bladeProductId, priorMode))
+                {
+                    // The reader restored the previous mode; bring back the fan owner we
+                    // suspended for the failed switch.
+                    var restart = await _fan().ApplyProfileAsync(
+                        stoppedBlade, CurrentPowerSource, CancellationToken.None,
+                        effectivePerformanceMode: priorMode);
+                    if (restart.Error is not null)
+                    {
+                        _diagnosticLog.TryWrite("blade-fan",
+                            $"Fan control restart after failed HyperBoost switch failed: {restart.Error}");
+                    }
+                }
+                throw;
+            }
+
+            var leavingHyperBoost = previousMode is { } fromMode &&
+                BladeModelCapabilities.RequiresAutomaticFanControl(
+                    _blade._bladeProductId, fromMode);
             SetPerformanceMode(actual);
-            await _fan().ReapplyAfterPerformanceModeChangeAsync(cancellationToken);
+            if (!BladeModelCapabilities.RequiresAutomaticFanControl(
+                    _blade._bladeProductId, actual))
+            {
+                await _fan().ReapplyAfterPerformanceModeChangeAsync(cancellationToken);
+            }
             var clearedFan = ClearFixedFanWhenLeavingCustom(actual, target);
             // The EC applies the mode's own levels when the fan write touches the mode
             // byte, so the profile's Custom levels must be the last write of the switch.
@@ -170,6 +214,17 @@ public sealed partial class BladeWorkspace
                 throw;
             }
             if (clearedFan && ReferenceEquals(target, EditablePerformanceProfile)) _fan().ClearPendingMode();
+            if (leavingHyperBoost && BladeDescriptor is { } resumedBlade &&
+                !BladeModelCapabilities.RequiresAutomaticFanControl(
+                    _blade._bladeProductId, actual))
+            {
+                // The runtime was suspended when HyperBoost took ownership; restore the
+                // profile's saved fixed speed or curve now that the preset has left.
+                var resumed = await _fan().ApplyProfileAsync(
+                    resumedBlade, CurrentPowerSource, cancellationToken,
+                    effectivePerformanceMode: actual);
+                if (resumed.Error is not null) throw new InvalidOperationException(resumed.Error);
+            }
             RequestDeviceRefresh();
             applied = actual == requested;
             PerformanceModeChangedByUser?.Invoke(actual);
@@ -185,6 +240,7 @@ public sealed partial class BladeWorkspace
     private bool ClearFixedFanWhenLeavingCustom(BladePerformanceMode mode, BladeProfileSettings target)
     {
         if (mode == BladePerformanceMode.Custom ||
+            BladeModelCapabilities.RequiresAutomaticFanControl(_blade._bladeProductId, mode) ||
             !BladeModelCapabilities.FixedFanRequiresCustomMode(_blade._bladeProductId) ||
             target.ResolvedFanControlMode is null or BladeFanControlMode.Automatic)
         {
@@ -439,15 +495,51 @@ public sealed partial class BladeWorkspace
             // Paint the switch before the write: the EC answers in ~100 ms and the
             // shortcut must not feel like a blocking call.
             SetPerformanceMode(nextMode, confirm: false);
+            var priorMode = previousMode.Value;
+            var enteringHyperBoost = BladeModelCapabilities.RequiresAutomaticFanControl(
+                _blade._bladeProductId, nextMode);
+            if (enteringHyperBoost)
+            {
+                var stopError = await _fan().StopAsync("hyperboost-entry", restoreAutomatic: true);
+                if (stopError is not null) throw new InvalidOperationException(stopError);
+            }
             var target = CurrentPowerOverrides?.Blade ?? GetActiveProfile().Global.Blade;
             var previousFan = (target.FanMode, target.FanTargetRpm, target.FanCurve);
-            var actual = await _deviceTelemetryReader.SetBladePerformanceModeFastAsync(
-                ActiveDescriptors,
-                nextMode,
-                cancellationToken,
-                _bladeCoolingPadConnected);
+            BladePerformanceMode actual;
+            try
+            {
+                actual = await _deviceTelemetryReader.SetBladePerformanceModeFastAsync(
+                    ActiveDescriptors,
+                    nextMode,
+                    cancellationToken,
+                    _bladeCoolingPadConnected);
+            }
+            catch
+            {
+                if (enteringHyperBoost && BladeDescriptor is { } stoppedBlade &&
+                    !BladeModelCapabilities.RequiresAutomaticFanControl(
+                        _blade._bladeProductId, priorMode))
+                {
+                    var restart = await _fan().ApplyProfileAsync(
+                        stoppedBlade, CurrentPowerSource, CancellationToken.None,
+                        effectivePerformanceMode: priorMode);
+                    if (restart.Error is not null)
+                    {
+                        _diagnosticLog.TryWrite("blade-fan",
+                            $"Fan control restart after failed HyperBoost shortcut failed: {restart.Error}");
+                    }
+                }
+                throw;
+            }
+
+            var leavingHyperBoost = BladeModelCapabilities.RequiresAutomaticFanControl(
+                _blade._bladeProductId, priorMode);
             SetPerformanceMode(actual);
-            await _fan().ReapplyAfterPerformanceModeChangeAsync(cancellationToken);
+            if (!BladeModelCapabilities.RequiresAutomaticFanControl(
+                    _blade._bladeProductId, actual))
+            {
+                await _fan().ReapplyAfterPerformanceModeChangeAsync(cancellationToken);
+            }
             var clearedFan = ClearFixedFanWhenLeavingCustom(actual, target);
             await ReapplyCustomPowerLevelsAsync(cancellationToken);
             try
@@ -461,6 +553,15 @@ public sealed partial class BladeWorkspace
                 throw;
             }
             if (clearedFan && ReferenceEquals(target, EditablePerformanceProfile)) _fan().ClearPendingMode();
+            if (leavingHyperBoost && BladeDescriptor is { } resumedBlade &&
+                !BladeModelCapabilities.RequiresAutomaticFanControl(
+                    _blade._bladeProductId, actual))
+            {
+                var resumed = await _fan().ApplyProfileAsync(
+                    resumedBlade, CurrentPowerSource, cancellationToken,
+                    effectivePerformanceMode: actual);
+                if (resumed.Error is not null) throw new InvalidOperationException(resumed.Error);
+            }
             PerformanceModeChangedByUser?.Invoke(actual);
         }, cancellationToken, () =>
         {

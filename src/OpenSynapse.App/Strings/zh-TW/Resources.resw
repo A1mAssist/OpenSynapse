@@ -3836,6 +3836,8 @@
   <data name="BladeFanSpeedUnavailable" xml:space="preserve"><value>未提供</value></data>
   <data name="BladeFanSpeedUnavailableHelp" xml:space="preserve"><value>韌體未提供所缺風道的即時轉速讀數；仍可切換風扇模式並設定目標轉速。</value></data>
   <data name="BladeFanControlHelp" xml:space="preserve"><value>自動模式交給韌體；固定轉速和手動曲線會覆蓋韌體策略。</value></data>
+  <data name="BladeFanUnavailableInHyperBoost" xml:space="preserve"><value>HyperBoost 開啟時無法使用固定風扇轉速和手動風扇曲線。</value></data>
+  <data name="BladeFanHyperBoostAutoHint" xml:space="preserve"><value>HyperBoost 模式下風扇由韌體自動控制；切換到其他效能模式後可恢復固定轉速或手動曲線。</value></data>
   <data name="BladePerformanceModeHelp" xml:space="preserve"><value>切換後會立即寫入並回讀目前供電設定。</value></data>
   <data name="BladeFanSummaryHelp" xml:space="preserve"><value>目前風扇模式、目標轉速與實測轉速。</value></data>
   <data name="BladeFanTargetRpmLabel" xml:space="preserve"><value>目標轉速</value></data>

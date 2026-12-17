@@ -23,6 +23,7 @@ public sealed class BladeFanCurveRuntime : IAsyncDisposable
     private CancellationTokenSource? _stop;
     private Task? _worker;
     private Task? _disposeTask;
+    private bool _restoreAutomaticOnStop;
     private IReadOnlyList<DeviceDescriptor> _devices = [];
     private BladeFanTargets? _lastTargets;
     private BladeFanMode? _fixedMode;
@@ -115,6 +116,7 @@ public sealed class BladeFanCurveRuntime : IAsyncDisposable
         {
             ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
             EnsureStopped();
+            _restoreAutomaticOnStop = false;
 
             var deviceSnapshot = devices.ToArray();
             var original = await _read(deviceSnapshot, cancellationToken).ConfigureAwait(false);
@@ -192,6 +194,7 @@ public sealed class BladeFanCurveRuntime : IAsyncDisposable
         {
             ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
             EnsureStopped();
+            _restoreAutomaticOnStop = false;
 
             var deviceSnapshot = devices.ToArray();
             var original = await _read(deviceSnapshot, cancellationToken).ConfigureAwait(false);
@@ -233,6 +236,17 @@ public sealed class BladeFanCurveRuntime : IAsyncDisposable
                 return;
             }
 
+            var current = await _read(_devices, cancellationToken).ConfigureAwait(false);
+            var blade = _devices.FirstOrDefault(device =>
+                DeviceProtocolFamilies.IsBlade(device.ProtocolFamily));
+            if (blade is not null &&
+                BladeModelCapabilities.RequiresAutomaticFanControl(
+                    blade.ProductId, current.PerformanceMode))
+            {
+                // HyperBoost owns the fans; never reassert a manual target over its preset.
+                return;
+            }
+
             if (_lastTargets is { } targets)
             {
                 await _setPrimed(
@@ -258,13 +272,17 @@ public sealed class BladeFanCurveRuntime : IAsyncDisposable
         }
     }
 
-    public async Task StopAsync()
+    public async Task StopAsync(bool restoreAutomatic = false)
     {
         Task? worker;
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
             worker = _worker;
+            if (worker is not null && restoreAutomatic)
+            {
+                _restoreAutomaticOnStop = true;
+            }
             _stop?.Cancel();
         }
         finally
@@ -294,6 +312,7 @@ public sealed class BladeFanCurveRuntime : IAsyncDisposable
                     _devices = [];
                     _lastTargets = null;
                     _fixedMode = null;
+                    _restoreAutomaticOnStop = false;
                 }
             }
             finally
@@ -413,11 +432,25 @@ public sealed class BladeFanCurveRuntime : IAsyncDisposable
                     // A failed curve must hand the fans back to firmware control. Restoring
                     // the previous manual target would leave them pinned at the last fixed
                     // speed with no curve actually running.
-                    if (failure is not null || original.Mode == BladeFanMode.Automatic)
+                    if (failure is not null || original.Mode == BladeFanMode.Automatic ||
+                        _restoreAutomaticOnStop || ShouldRestoreAutomatic(devices, original))
+                    {
                         await _setFixed(devices, BladeFanMode.Automatic, null, null, CancellationToken.None).ConfigureAwait(false);
+                    }
                     else
-                        await _set(devices, original.Mode, original.CpuTargetRpm, original.GpuTargetRpm,
-                            CancellationToken.None).ConfigureAwait(false);
+                    {
+                        try
+                        {
+                            await _set(devices, original.Mode, original.CpuTargetRpm, original.GpuTargetRpm,
+                                CancellationToken.None).ConfigureAwait(false);
+                        }
+                        catch (Exception)
+                        {
+                            // HyperBoost (or another EC preset) may reject the old manual
+                            // state during a mode transition. Hand the fans back to firmware.
+                            await _setFixed(devices, BladeFanMode.Automatic, null, null, CancellationToken.None).ConfigureAwait(false);
+                        }
+                    }
                 }
                 finally
                 {
@@ -515,7 +548,16 @@ public sealed class BladeFanCurveRuntime : IAsyncDisposable
 
         try
         {
-            await RestoreFixedAsync(devices, original).ConfigureAwait(false);
+            try
+            {
+                await RestoreFixedAsync(devices, original, _restoreAutomaticOnStop).ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // A rejected manual restore (for example after entering HyperBoost) must
+                // still release the fans instead of leaving them unowned or pinned.
+                await _setFixed(devices, BladeFanMode.Automatic, null, null, CancellationToken.None).ConfigureAwait(false);
+            }
         }
         catch (Exception exception)
         {
@@ -525,13 +567,51 @@ public sealed class BladeFanCurveRuntime : IAsyncDisposable
 
     private ValueTask RestoreFixedAsync(
         IReadOnlyList<DeviceDescriptor> devices,
-        BladeFanControlSnapshot original) =>
-        _setFixed(
+        BladeFanControlSnapshot original,
+        bool restoreAutomatic = false)
+    {
+        if (restoreAutomatic || ShouldRestoreAutomatic(devices, original))
+        {
+            return _setFixed(devices, BladeFanMode.Automatic, null, null, CancellationToken.None);
+        }
+
+        return _setFixed(
             devices,
             original.Mode,
             original.Mode == BladeFanMode.Manual ? original.CpuTargetRpm : null,
             original.Mode == BladeFanMode.Manual ? original.GpuTargetRpm : null,
             CancellationToken.None);
+    }
+
+    private static bool ShouldRestoreAutomatic(
+        IReadOnlyList<DeviceDescriptor> devices,
+        BladeFanControlSnapshot original)
+    {
+        if (original.Mode != BladeFanMode.Manual)
+        {
+            return false;
+        }
+
+        var blade = devices.FirstOrDefault(device =>
+            DeviceProtocolFamilies.IsBlade(device.ProtocolFamily));
+        if (blade is null)
+        {
+            return false;
+        }
+
+        if (BladeModelCapabilities.RequiresAutomaticFanControl(
+                blade.ProductId, original.PerformanceMode))
+        {
+            return true;
+        }
+
+        var range = BladeModelCapabilities.FanTargetRangeFor(
+            blade.ProductId, original.PerformanceMode);
+        bool Valid(int rpm) =>
+            rpm >= range.MinimumRpm && rpm <= range.MaximumRpm &&
+            rpm % BladeFanLimits.StepRpm == 0;
+        return !Valid(original.CpuTargetRpm) || !Valid(original.GpuTargetRpm);
+    }
 
     private void EnsureStopped()
     {

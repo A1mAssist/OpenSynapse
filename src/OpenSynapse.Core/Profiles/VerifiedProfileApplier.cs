@@ -7,7 +7,8 @@ namespace OpenSynapse.Core.Profiles;
 
 public sealed record ProfileApplyResult(
     int AppliedCount,
-    IReadOnlyList<string> Errors)
+    IReadOnlyList<string> Errors,
+    BladePerformanceMode? EffectiveBladePerformanceMode = null)
 {
     public bool Succeeded => Errors.Count == 0;
 }
@@ -81,6 +82,7 @@ public sealed class VerifiedProfileApplier
         async ValueTask<bool> SetGpuCardDetectionAsync(bool value, CancellationToken token) =>
             (await reader.SetBladeGpuCardDetectionAsync(devices, value, token)).Enabled;
 
+        BladePerformanceMode? effectivePerformanceMode = telemetry.BladePerformanceMode;
         var blade = devices.FirstOrDefault(device =>
             DeviceProtocolFamilies.IsBlade(device.ProtocolFamily) &&
             device.Access == DeviceAccessState.Available);
@@ -88,7 +90,6 @@ public sealed class VerifiedProfileApplier
         {
             var bladeErrors = new List<string>();
             var profile = ProfileResolver.Resolve(document, blade, powerSource);
-            var effectivePerformanceMode = telemetry.BladePerformanceMode;
             var performanceValueInvalid = false;
             if (profile.Blade.PerformanceMode is byte rawPerformanceMode)
             {
@@ -368,7 +369,7 @@ public sealed class VerifiedProfileApplier
             errors.AddRange(bladeErrors);
         }
 
-        return new ProfileApplyResult(applied, errors);
+        return new ProfileApplyResult(applied, errors, effectivePerformanceMode);
     }
 
     private static bool IsExpectedHardwareException(Exception exception) =>

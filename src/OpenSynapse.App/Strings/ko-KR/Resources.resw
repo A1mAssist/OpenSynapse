@@ -3400,6 +3400,8 @@
   <data name="BladeFanSpeedUnavailable" xml:space="preserve"><value>제공 안 됨</value></data>
   <data name="BladeFanSpeedUnavailableHelp" xml:space="preserve"><value>펌웨어가 제공하지 않는 팬 채널의 실시간 RPM을 보고하지 않습니다. 팬 모드와 목표 속도는 계속 설정할 수 있습니다.</value></data>
   <data name="BladeFanControlHelp" xml:space="preserve"><value>자동은 펌웨어를 따르며 고정 속도와 수동 곡선이 이를 재정의합니다.</value></data>
+  <data name="BladeFanUnavailableInHyperBoost" xml:space="preserve"><value>HyperBoost가 활성화된 동안에는 고정 팬 속도와 수동 팬 곡선을 사용할 수 없습니다.</value></data>
+  <data name="BladeFanHyperBoostAutoHint" xml:space="preserve"><value>HyperBoost에서는 펌웨어가 팬을 자동으로 제어합니다. 다른 성능 모드로 전환하면 고정 속도와 수동 곡선을 다시 사용할 수 있습니다.</value></data>
   <data name="BladePerformanceModeHelp" xml:space="preserve"><value>전환하면 모드가 적용되고 다시 읽어 확인합니다.</value></data>
   <data name="BladeFanSummaryHelp" xml:space="preserve"><value>현재 팬 모드, 목표 및 측정 속도입니다.</value></data>
   <data name="BladeFanTargetRpmLabel" xml:space="preserve"><value>목표 속도</value></data>

@@ -37,7 +37,7 @@
         <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="10">
           <Button local:Localized.Uid="BladeFanCurveAddTier" Click="AddBladeFanCurveTierClick" Style="{StaticResource SecondaryButtonStyle}" />
           <Button Grid.Column="1" local:Localized.Uid="BladeFanCurveReset" Click="ResetBladeFanCurveClick" Style="{StaticResource SecondaryButtonStyle}" />
-          <Button Grid.Column="2" local:Localized.Uid="BladeFanCurveApply" Click="ApplyBladeFanCurveClick" Style="{StaticResource PrimaryButtonStyle}" HorizontalAlignment="Right" />
+          <Button Grid.Column="2" local:Localized.Uid="BladeFanCurveApply" Click="ApplyBladeFanCurveClick" IsEnabled="{Binding Fan.CanApplyBladeFanCurve}" Style="{StaticResource PrimaryButtonStyle}" HorizontalAlignment="Right" />
         </Grid>
       </StackPanel>
     </ScrollViewer>

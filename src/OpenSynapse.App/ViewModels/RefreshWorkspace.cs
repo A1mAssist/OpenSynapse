@@ -667,6 +667,27 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
             }
             var ruleTargets = ResolveRuleTargetInstanceIds();
             var profileOutputErrors = new List<string>();
+            if (!_liteMode && blade is not null && !ruleTargets.Contains(blade.Id))
+            {
+                var configuredMode = ProfileResolver.Resolve(Profile, blade, powerState).Blade.PerformanceMode;
+                var evidence = PowerSourceResolver.ResolveEvidence(
+                    _powerSourceProvider.IsPluggedIn, telemetry.BladeAdapterPower);
+                if (configuredMode is byte rawMode &&
+                    Enum.IsDefined(typeof(BladePerformanceMode), rawMode) &&
+                    BladeModelCapabilities.RequiresAutomaticFanControl(
+                        blade.ProductId, (BladePerformanceMode)rawMode) &&
+                    telemetry.BladePerformanceMode is not null &&
+                    powerState == PowerSourceKind.FullPowerAdapter &&
+                    PowerSourceResolver.IsVerifiedFullPower(evidence) &&
+                    (_blade.CoolingPadConnected || _blade.PadlessHyperBoostAccepted))
+                {
+                    // The profile is about to hand the fans to HyperBoost. Stop the
+                    // fixed/curve owner first so its next tick cannot race the EC preset.
+                    var stopError = await _fan.StopAsync("hyperboost-profile", restoreAutomatic: true);
+                    if (stopError is not null)
+                        profileOutputErrors.Add(AppStrings.FormatText("FanControlError", stopError));
+                }
+            }
             if (applyDisplayProfile && StudioLightingActive?.Invoke() != true)
             {
                 try
@@ -718,7 +739,10 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
                     ? new BladeFanProfileApplyResult(
                         await _fan.StopAsync("profile-error"),
                         Changed: true)
-                    : await _fan.ApplyProfileAsync(blade, powerState, cancellationToken);
+                    : await _fan.ApplyProfileAsync(
+                        blade, powerState, cancellationToken,
+                        effectivePerformanceMode:
+                            profileApply?.EffectiveBladePerformanceMode ?? telemetry.BladePerformanceMode);
             var viperMappingError = ApplyViperMapping is { } applyViperMapping
                 && !viperRuleTargeted
                 ? await applyViperMapping(viper, powerState, cancellationToken)

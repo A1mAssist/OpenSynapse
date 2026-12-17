@@ -3400,6 +3400,8 @@
   <data name="BladeFanSpeedUnavailable" xml:space="preserve"><value>未提供</value></data>
   <data name="BladeFanSpeedUnavailableHelp" xml:space="preserve"><value>利用できないファン系統のリアルタイム回転数は報告されません。ファンモードと目標回転数は引き続き設定できます。</value></data>
   <data name="BladeFanControlHelp" xml:space="preserve"><value>自動はファームウェアに従います。固定速度と手動カーブはそれを上書きします。</value></data>
+  <data name="BladeFanUnavailableInHyperBoost" xml:space="preserve"><value>HyperBoost が有効な間は、固定ファン速度と手動ファン カーブは使用できません。</value></data>
+  <data name="BladeFanHyperBoostAutoHint" xml:space="preserve"><value>HyperBoost ではファンがファームウェアによって自動制御されます。別のパフォーマンス モードに切り替えると、固定速度や手動カーブを再び使用できます。</value></data>
   <data name="BladePerformanceModeHelp" xml:space="preserve"><value>切り替えるとモードが適用され、読み戻されます。</value></data>
   <data name="BladeFanSummaryHelp" xml:space="preserve"><value>現在のファン モード、目標、測定速度。</value></data>
   <data name="BladeFanTargetRpmLabel" xml:space="preserve"><value>目標速度</value></data>

@@ -1643,6 +1643,7 @@
                           <RadioButton local:Localized.Uid="BladeFanModeAutomatic" FontSize="14" IsChecked="{Binding Fan.BladeFanAutomaticModeSelected, Mode=OneWay}" Click="BladeFanAutomaticModeClick" GroupName="BladeFanControl" />
                           <RadioButton local:Localized.Uid="BladeFanModeFixed" FontSize="14" IsChecked="{Binding Fan.BladeFanFixedModeSelected, Mode=OneWay}" Click="BladeFanFixedModeClick" GroupName="BladeFanControl" Visibility="{Binding Fan.BladeFanFixedVisibility}" />
                           <RadioButton local:Localized.Uid="BladeFanModeCurve" FontSize="14" IsChecked="{Binding Fan.BladeFanCurveModeSelected, Mode=OneWay}" Click="BladeFanCurveModeClick" GroupName="BladeFanControl" Visibility="{Binding Fan.BladeFanCurveVisibility}" />
+                          <TextBlock local:Localized.Uid="BladeFanHyperBoostAutoHint" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="12" Visibility="{Binding Fan.BladeFanHyperBoostHintVisibility}" />
                           <StackPanel Spacing="6" Visibility="{Binding Fan.BladeFanFixedRpmVisibility}">
                             <TextBlock local:Localized.Uid="BladeFanFixedAutoApplyHint" Foreground="{StaticResource MutedBrush}" FontSize="11" />
                             <Grid ColumnDefinitions="36,*,36" ColumnSpacing="6">

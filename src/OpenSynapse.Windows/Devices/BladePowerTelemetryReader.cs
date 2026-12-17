@@ -74,9 +74,7 @@ internal sealed partial class BladePowerTelemetryReader
         var original = await _fan.ReadThermalStateAsync(blade, cancellationToken);
         // Same fan rule as the full path: a model that pins fixed fans to Custom must
         // hand them back to firmware when it leaves Custom.
-        var fanMode = blade.FixedFanRequiresCustomMode && mode != BladePerformanceMode.Custom
-            ? BladeFanMode.Automatic
-            : original.FanCommand;
+        var fanMode = FanCommandForTransition(blade, mode, original);
 
         try
         {
@@ -140,12 +138,10 @@ internal sealed partial class BladePowerTelemetryReader
             if (originalPowerMask is not null)
                 await BladePowerTelemetryShared.SetPerformanceMaxFanAsync(_client, blade, enabled: false,
                     mode == BladePerformanceMode.Custom && original.Fan.Mode == BladeFanMode.Automatic, cancellationToken);
-            // The 028C EC keeps a stale manual flag when a preset leaves Custom mode, so
-            // the fans must go back to firmware automatic instead of carrying it over.
-            var fanMode = blade.FixedFanRequiresCustomMode &&
-                mode != BladePerformanceMode.Custom
-                    ? BladeFanMode.Automatic
-                    : original.FanCommand;
+            // The 028C EC keeps a stale manual flag when a preset leaves Custom mode, and
+            // HyperBoost's preset owns both fans, so those transitions hand them back to
+            // the firmware instead of carrying a manual command over.
+            var fanMode = FanCommandForTransition(blade, mode, original);
             if (transitionViaCustom)
             {
                 // Some ECs retain the quiet preset's power limits until Custom is entered.
@@ -222,6 +218,24 @@ internal sealed partial class BladePowerTelemetryReader
         return exception is OperationCanceledException
             ? new OperationCanceledException(message, exception, cancellationToken)
             : new InvalidOperationException(message, exception);
+    }
+
+    private static BladeFanMode FanCommandForTransition(
+        ResolvedRazerDevice blade,
+        BladePerformanceMode target,
+        BladeThermalState original)
+    {
+        // HyperBoost owns the fans on every model that lists it: entering it and leaving
+        // it both need an explicit Automatic command so a stale Manual flag cannot make
+        // the EC fall back to a different performance preset during readback.
+        if (BladeModelCapabilities.RequiresAutomaticFanControl(blade.Descriptor.ProductId, target) ||
+            BladeModelCapabilities.RequiresAutomaticFanControl(blade.Descriptor.ProductId, original.PerformanceMode) ||
+            (blade.FixedFanRequiresCustomMode && target != BladePerformanceMode.Custom))
+        {
+            return BladeFanMode.Automatic;
+        }
+
+        return original.FanCommand;
     }
 
     public ValueTask<bool> SetBladeLocalDimmingAsync(
