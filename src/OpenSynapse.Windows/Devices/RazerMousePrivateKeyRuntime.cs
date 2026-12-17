@@ -175,15 +175,41 @@ internal sealed class RazerMousePrivateKeyRuntime
                         _pendingRecovery.ContainsKey(productId) ||
                         _pauseRestoreModes.ContainsKey(productId);
                 }
-                if (owned) continue;
+                if (owned)
+                {
+                    _log?.Invoke(
+                        $"1532:{productId:X4} device mode suspend skipped: runtime still owns mode recovery");
+                    continue;
+                }
 
                 using var calibrationExclusion =
                     RazerSurfaceCalibrationOperations.TryAcquireDeviceMode(productId);
-                if (calibrationExclusion is null) continue;
+                if (calibrationExclusion is null)
+                {
+                    _log?.Invoke(
+                        $"1532:{productId:X4} device mode suspend skipped: device mode is busy");
+                    continue;
+                }
                 var paths = await ResolvePathsAsync(productId, cancellationToken).ConfigureAwait(false);
-                if (paths.Count == 0) continue;
+                if (paths.Count == 0)
+                {
+                    _log?.Invoke(
+                        $"1532:{productId:X4} device mode suspend skipped: no feature path");
+                    continue;
+                }
                 var mode = await ReadModeAsync(productId, cancellationToken).ConfigureAwait(false);
-                if (mode != DriverDeviceMode) continue;
+                if (mode is not { } currentMode)
+                {
+                    _log?.Invoke(
+                        $"1532:{productId:X4} device mode suspend skipped: mode is unreadable");
+                    continue;
+                }
+                if (currentMode != DriverDeviceMode)
+                {
+                    _log?.Invoke(
+                        $"1532:{productId:X4} device mode is already 0x{currentMode:X2} for system suspend");
+                    continue;
+                }
 
                 var written = await WriteModeAsync(
                     productId, NormalDeviceMode, cancellationToken).ConfigureAwait(false);

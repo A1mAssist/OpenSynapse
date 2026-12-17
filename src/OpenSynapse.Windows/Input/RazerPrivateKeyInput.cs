@@ -65,6 +65,14 @@ internal sealed class RazerPrivateKeyInput : IDisposable
     internal TimeSpan ReaderReadTimeout { get; set; } = TimeSpan.FromMinutes(5);
     internal TimeSpan ScanInterval { get; set; } = TimeSpan.FromSeconds(5);
     internal TimeSpan SuspendPollInterval { get; set; } = TimeSpan.FromMilliseconds(500);
+    internal int ActiveReaderCount
+    {
+        get
+        {
+            lock (_gate)
+                return _readers.Values.Count(reader => !reader.Completion.IsCompleted);
+        }
+    }
 
     internal RazerPrivateKeyInput(Action<MacroInput, bool> handler, Action<string>? log = null,
         Action<MacroInput>? cancelled = null,
@@ -128,7 +136,9 @@ internal sealed class RazerPrivateKeyInput : IDisposable
 
         _disposed = true;
         _stop.Cancel();
-        DisposeStreams();
+        var closed = DisposeStreams();
+        if (closed > 0)
+            _log?.Invoke($"Razer private key input: closed {closed} reader(s)");
 
         try
         {
@@ -145,14 +155,14 @@ internal sealed class RazerPrivateKeyInput : IDisposable
     /// receiver keep the HID collection open past the display idle timeout, so
     /// skipping new scans alone is not enough to let Windows power down the link.
     /// </summary>
-    internal void Suspend()
+    internal int Suspend()
     {
-        if (_disposed) return;
+        if (_disposed) return 0;
         CancellationTokenSource suspension;
         List<Stream> streams;
         lock (_gate)
         {
-            if (_readersSuspended != 0) return;
+            if (_readersSuspended != 0) return 0;
             _readersSuspended = 1;
             suspension = _readerSuspension;
             _readerSuspension = new CancellationTokenSource();
@@ -167,6 +177,8 @@ internal sealed class RazerPrivateKeyInput : IDisposable
             try { stream.Dispose(); }
             catch { /* The reader may already have torn down the handle. */ }
         }
+        _log?.Invoke($"Razer private key input: suspended {streams.Count} reader(s)");
+        return streams.Count;
     }
 
     internal void Resume()
@@ -593,7 +605,7 @@ internal sealed class RazerPrivateKeyInput : IDisposable
         }
     }
 
-    private void DisposeStreams()
+    private int DisposeStreams()
     {
         List<Stream> streams;
         lock (_gate)
@@ -606,11 +618,13 @@ internal sealed class RazerPrivateKeyInput : IDisposable
         // would otherwise wait on the same lock from the continuation.
         foreach (var stream in streams)
         {
-            stream.Dispose();
+            try { stream.Dispose(); }
+            catch { /* Keep releasing the remaining collections. */ }
         }
+        return streams.Count;
     }
 
-    private static FileStream OpenReadStream(WindowsHidDiscovery.HidInterfaceDescriptor device)
+    private static Stream OpenReadStream(WindowsHidDiscovery.HidInterfaceDescriptor device)
     {
         var handle = NativeMethods.CreateFile(
             device.DevicePath,
@@ -628,11 +642,65 @@ internal sealed class RazerPrivateKeyInput : IDisposable
                 $"Could not open a Razer private HID collection: win32={error} ({new Win32Exception(error).Message}).");
         }
 
-        return new FileStream(
+        var inner = new FileStream(
             handle,
             FileAccess.Read,
             Math.Max(16, (int)device.InputReportByteLength),
             isAsync: true);
+        return new CancellableHidReadStream(inner);
+    }
+
+    /// <summary>
+    /// FileStream cancellation is cooperative. Closing a HID collection while an
+    /// overlapped read is still pending can leave the receiver handle open until
+    /// its read timeout fires. CancelIoEx completes that pending IRP first so
+    /// suspend/dispose actually release the collection.
+    /// </summary>
+    private sealed class CancellableHidReadStream : Stream
+    {
+        private readonly FileStream _inner;
+        private readonly SafeFileHandle _handle;
+        private int _disposed;
+
+        internal CancellableHidReadStream(FileStream inner)
+        {
+            _inner = inner;
+            _handle = inner.SafeFileHandle;
+        }
+
+        public override bool CanRead => _inner.CanRead;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush() => _inner.Flush();
+        public override int Read(byte[] buffer, int offset, int count) =>
+            _inner.Read(buffer, offset, count);
+        public override ValueTask<int> ReadAsync(
+            Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            _inner.ReadAsync(buffer, cancellationToken);
+        public override Task<int> ReadAsync(
+            byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            _inner.ReadAsync(buffer, offset, count, cancellationToken);
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && Interlocked.Exchange(ref _disposed, 1) == 0)
+            {
+                try { NativeMethods.CancelIoEx(_handle, IntPtr.Zero); }
+                catch { /* The read may already have completed. */ }
+                _inner.Dispose();
+            }
+            base.Dispose(disposing);
+        }
     }
 
     private static class NativeMethods
@@ -653,5 +721,8 @@ internal sealed class RazerPrivateKeyInput : IDisposable
             uint flagsAndAttributes,
             IntPtr templateFile);
 
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool CancelIoEx(SafeFileHandle file, IntPtr overlapped);
     }
 }

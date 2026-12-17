@@ -22,12 +22,24 @@ internal sealed partial class MacroRuntime
     {
         Volatile.Write(ref _deviceIoPaused, paused ? 1 : 0);
         MacroInputHook? hook;
+        MacroInputHook? disposedHook = null;
         List<CancellationTokenSource> heldCancellations = [];
         lock (_gate)
         {
             hook = _disposed ? null : _hook;
             if (paused)
             {
+                // A private HID read can stay pending at the kernel even after
+                // its managed stream is disposed. Tear the whole hook down so
+                // the receiver handle is closed before the display idle timer
+                // is allowed to run, then rebuild it on resume.
+                if (hook is not null)
+                {
+                    _hook = null;
+                    hook.CaptureMouseMoves = false;
+                    disposedHook = hook;
+                    hook = null;
+                }
                 foreach (var suppressed in _suppressedInputs.Values)
                 {
                     if (suppressed.HoldCancellation is { } hold)
@@ -53,8 +65,22 @@ internal sealed partial class MacroRuntime
             }
             StopAllTurbo();
             StopPlayback("system-idle");
+            DisposeHook(disposedHook);
+            if (disposedHook is not null)
+                _log?.Invoke("device I/O paused: input hook and private HID readers disposed");
         }
-        hook?.NotifyDeviceIoPaused(paused);
+        else
+        {
+            var rearmed = false;
+            lock (_gate)
+            {
+                if (!_disposed && _installInputHooks && _hook is null && !CanDetachHookLocked())
+                    EnsureHookLocked();
+                rearmed = _hook is not null;
+            }
+            if (rearmed)
+                _log?.Invoke("device I/O resumed: input hook re-armed");
+        }
     }
 
     private bool EnsureHookLocked()
@@ -63,6 +89,12 @@ internal sealed partial class MacroRuntime
         if (_disposed)
         {
             return false;
+        }
+        // Device I/O pause owns the lifecycle: a hook must not reopen private
+        // HID readers while the screen is idle or the session is locked.
+        if (Volatile.Read(ref _deviceIoPaused) != 0)
+        {
+            return true;
         }
 
         MacroInputHook? created = null;
@@ -139,7 +171,7 @@ internal sealed partial class MacroRuntime
         {
             hook = DetachHookLocked();
             // Nothing to restart when no macro needed the hook in the first place.
-            if (hook is not null)
+            if (hook is not null && Volatile.Read(ref _deviceIoPaused) == 0)
             {
                 EnsureHookLocked();
             }
