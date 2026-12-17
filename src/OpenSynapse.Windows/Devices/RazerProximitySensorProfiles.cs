@@ -60,6 +60,8 @@ public static class RazerProximitySensorProfiles
     public static bool TryGetMetadata(ushort productId, out RazerProximitySensorProfile profile) =>
         TryGet(productId, out profile) || BleProfiles.TryGetValue(productId, out profile);
 
+    internal static bool IsBleProductId(ushort productId) => BleProfiles.ContainsKey(productId);
+
     public static RazerCalibrationSupport GetConnectionSupport(
         ushort productId,
         RazerCalibrationConnection connection)

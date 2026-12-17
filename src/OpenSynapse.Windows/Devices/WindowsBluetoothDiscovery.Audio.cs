@@ -4,6 +4,8 @@ internal static class WindowsBluetoothDiscovery
 {
     internal static bool IsAwAudioDevice(RazerBleDevice device)
     {
+        if (device.IsAudioWiseBle) return true;
+
         if (device.ProductId != 0)
         {
             return RazerAwBleHeadsetService.IsSupported(device.ProductId);
