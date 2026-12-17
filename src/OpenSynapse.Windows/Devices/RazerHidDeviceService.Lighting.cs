@@ -140,11 +140,10 @@ public sealed partial class RazerHidDeviceService
         if (connection.Definition.ProductId == 0x00A4)
         {
             // Mouse Dock Pro ignores custom frames outside driver mode and firmware effects inside it.
-            await ExecuteOnceWithoutResultAsync(connection,
-                RazerHidStandardProtocol.SetDeviceMode(connection.Definition,
-                    settings.Effect == RazerHidLightingEffect.Custom
-                        ? RazerHidStandardProtocol.DriverDeviceMode
-                        : RazerHidStandardProtocol.NormalDeviceMode), cancellationToken).ConfigureAwait(false);
+            await EnsureLightingDeviceModeAsync(connection,
+                settings.Effect == RazerHidLightingEffect.Custom
+                    ? RazerHidStandardProtocol.DriverDeviceMode
+                    : RazerHidStandardProtocol.NormalDeviceMode, cancellationToken).ConfigureAwait(false);
         }
         foreach (var request in RazerHidLightingProtocol.CreateEffectRequests(connection.Definition, settings))
         {
@@ -223,10 +222,31 @@ public sealed partial class RazerHidDeviceService
         if (RazerHidLightingProtocol.TryCreateCustomEffectRequest(connection) is not { } request) return;
 
         if (connection.Definition.ProductId == 0x00A4)
-            await ExecuteOnceWithoutResultAsync(connection,
-                RazerHidStandardProtocol.SetDeviceMode(connection.Definition,
-                    RazerHidStandardProtocol.DriverDeviceMode), cancellationToken).ConfigureAwait(false);
+            await EnsureLightingDeviceModeAsync(connection,
+                RazerHidStandardProtocol.DriverDeviceMode, cancellationToken).ConfigureAwait(false);
         await ExecuteEffectAsync(connection, request, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Mouse Dock Pro needs driver mode for custom frames and normal mode for firmware
+    /// effects. Writing the mode it already has briefly blanks the ring, so only switch
+    /// when the current mode is different or cannot be read.
+    /// </summary>
+    private async Task EnsureLightingDeviceModeAsync(
+        RazerHidDeviceConnection connection,
+        byte mode,
+        CancellationToken cancellationToken)
+    {
+        if (connection.Definition.ProductId != 0x00A4)
+            return;
+
+        var current = await TryReadDeviceModeAsync(connection, cancellationToken).ConfigureAwait(false);
+        if (current == mode)
+            return;
+
+        await ExecuteOnceWithoutResultAsync(connection,
+            RazerHidStandardProtocol.SetDeviceMode(connection.Definition, mode),
+            cancellationToken).ConfigureAwait(false);
     }
 
 

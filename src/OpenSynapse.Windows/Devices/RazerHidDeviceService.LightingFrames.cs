@@ -40,9 +40,8 @@ public sealed partial class RazerHidDeviceService
 
         RequireReady(connection);
         if (prepareEffect && connection.Definition.ProductId == 0x00A4)
-            await ExecuteOnceWithoutResultAsync(connection,
-                RazerHidStandardProtocol.SetDeviceMode(connection.Definition,
-                    RazerHidStandardProtocol.DriverDeviceMode), cancellationToken).ConfigureAwait(false);
+            await EnsureLightingDeviceModeAsync(connection,
+                RazerHidStandardProtocol.DriverDeviceMode, cancellationToken).ConfigureAwait(false);
         if (RazerGlitterLightingProtocol.IsGlitterDevice(connection.Definition.ProductId))
         {
             RequireGlitterFramePaths(connection);
