@@ -115,6 +115,8 @@ public sealed partial class RazerHidProfileApplier
         }
 
         connection.LightingZones.TryGetValue(zone, out var capabilities);
+        var softwareBrightness = RazerGlitterLightingProtocol.UsesSoftwareBrightness(
+            connection.Definition.ProductId);
         var parts = new List<ProfileSettingApplyResult>();
 
         // A dock's battery gauge and follower are software-owned effects. Their
@@ -160,6 +162,16 @@ public sealed partial class RazerHidProfileApplier
                 parts.Add(new ProfileSettingApplyResult(
                     $"{key}.brightness", ProfileSettingApplyStatus.Failed,
                     $"Invalid brightness '{rawBrightness}'."));
+            }
+            else if (softwareBrightness)
+            {
+                var effectResult = parts.FirstOrDefault(part => part.Key == $"{key}.effect");
+                parts.Add(effectResult?.Status is
+                        ProfileSettingApplyStatus.Applied or ProfileSettingApplyStatus.AppliedUnverified
+                    ? Applied($"{key}.brightness")
+                    : new ProfileSettingApplyResult(
+                        $"{key}.brightness", ProfileSettingApplyStatus.Skipped,
+                        "Brightness is applied with the lighting effect."));
             }
             else
             {
@@ -248,7 +260,7 @@ public sealed partial class RazerHidProfileApplier
         try
         {
             await _service.SetLightingAsync(
-                connection, CreateLightingSettings(profile, effect, zone), cancellationToken);
+                connection, CreateLightingSettings(connection, profile, effect, zone), cancellationToken);
             if (!canRead)
             {
                 parts.Add(new ProfileSettingApplyResult(
@@ -302,9 +314,15 @@ public sealed partial class RazerHidProfileApplier
             return false;
         }
 
+        var expectedColor = ParameterColor(profile, "color");
+        if (RazerGlitterLightingProtocol.UsesSoftwareBrightness(connection.Definition.ProductId))
+        {
+            expectedColor = RazerHidLightingProtocol.Dim(
+                expectedColor, ParameterByte(profile, "brightness", byte.MaxValue));
+        }
         return await _service.GetLedColorAsync(
             connection, connection.Definition.DefaultStorage, zone, cancellationToken) ==
-            ParameterColor(profile, "color");
+            expectedColor;
     }
 
     private async Task DisableLightingAsync(
@@ -436,7 +454,10 @@ public sealed partial class RazerHidProfileApplier
     }
 
     private static RazerHidLightingSettings CreateLightingSettings(
-        LightingProfile profile, RazerHidLightingEffect effect, RazerHidLedZone zone) =>
+        RazerHidDeviceConnection connection,
+        LightingProfile profile,
+        RazerHidLightingEffect effect,
+        RazerHidLedZone zone) =>
         new(
             effect,
             ParameterByte(profile, "speed", 2),
@@ -445,7 +466,10 @@ public sealed partial class RazerHidProfileApplier
             ParameterColor(profile, "color2"),
             Storage: null,
             Zone: zone,
-            ParameterColor(profile, "color3"));
+            ParameterColor(profile, "color3"),
+            Brightness: RazerGlitterLightingProtocol.UsesSoftwareBrightness(connection.Definition.ProductId)
+                ? ParameterByte(profile, "brightness", byte.MaxValue)
+                : byte.MaxValue);
 
     private static bool TryParseEffect(string value, out RazerHidLightingEffect effect) =>
         Enum.TryParse(value, ignoreCase: true, out effect) && Enum.IsDefined(effect);

@@ -722,7 +722,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         ((Has(RazerHidBackendCapability.LightingEffectWrite) || SupportsSoftwareLighting) &&
          capabilities.LightingEffects.Any(effect => effect != RazerHidLightingEffect.Custom &&
             !_unsupportedLighting.Contains((zone, effect))) ||
-         capabilities.CanWriteBrightness && !_unsupportedBrightnessWrites.Contains(zone) ||
+         !UsesSoftwareBrightness && capabilities.CanWriteBrightness && !_unsupportedBrightnessWrites.Contains(zone) ||
          capabilities.CanWriteState && !_unsupportedLedStateWrites.Contains(zone))));
     private IReadOnlyList<RazerHidLightingEffect> LightingEffectChoices => LightingEffects
         .Where(effect => NativeCounterpart(effect) is not { } native || !LightingEffects.Contains(native))
@@ -898,11 +898,12 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         LedStateWriteVisibility == Visibility.Visible);
     public bool CanSaveLighting => CanApplyLightingEffect || CanEditBrightness || CanWriteLedState;
     public bool CanApplyLighting => LightingEnabled && CanSaveLighting;
-    public Visibility BrightnessVisibility => VisibleWhen(SelectedZoneCapabilities is { } zone &&
+    public Visibility BrightnessVisibility => VisibleWhen(
+        SupportsVirtualBrightness ||
+        !UsesSoftwareBrightness && SelectedZoneCapabilities is { } zone &&
         (zone.CanReadBrightness && !_unsupportedBrightnessReads.Contains(SelectedLightingZone) ||
-         zone.CanWriteBrightness && !_unsupportedBrightnessWrites.Contains(SelectedLightingZone) || SupportsVirtualBrightness));
-    public Visibility BrightnessWriteVisibility => VisibleWhen(SelectedZoneCapabilities?.CanWriteBrightness == true &&
-        !_unsupportedBrightnessWrites.Contains(SelectedLightingZone) || SupportsVirtualBrightness);
+         zone.CanWriteBrightness && !_unsupportedBrightnessWrites.Contains(SelectedLightingZone)));
+    public Visibility BrightnessWriteVisibility => VisibleWhen(SupportsBrightnessWrite);
     public Visibility BrightnessEditorVisibility => BrightnessWriteVisibility;
     public byte Brightness
     {
@@ -912,16 +913,12 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
             if (SetField(ref _brightness, value)) OnPropertyChanged(nameof(BrightnessText));
         }
     }
-    public string BrightnessText => _brightnessKnown || SupportsVirtualBrightness || CanWriteBrightness
+    public string BrightnessText => _brightnessKnown || SupportsBrightnessWrite
         ? $"{Math.Round(Brightness / 255d * 100)}%"
         : "--";
     public bool IsBrightnessBusy { get => _isBrightnessBusy; private set => SetBusy(ref _isBrightnessBusy, value, nameof(CanEditBrightness), nameof(CanWriteBrightness)); }
-    public bool CanWriteBrightness => CanWrite && !IsBrightnessBusy &&
-        (SelectedZoneCapabilities?.CanWriteBrightness == true &&
-        !_unsupportedBrightnessWrites.Contains(SelectedLightingZone) || SupportsVirtualBrightness);
-    public bool CanEditBrightness => CanWrite &&
-        (SelectedZoneCapabilities?.CanWriteBrightness == true &&
-        !_unsupportedBrightnessWrites.Contains(SelectedLightingZone) || SupportsVirtualBrightness);
+    public bool CanWriteBrightness => CanWrite && !IsBrightnessBusy && SupportsBrightnessWrite;
+    public bool CanEditBrightness => CanWrite && SupportsBrightnessWrite;
     public Visibility LedStateVisibility => VisibleWhen(SelectedZoneCapabilities is { } zone &&
         (zone.CanReadState && !_unsupportedLedStateReads.Contains(SelectedLightingZone) ||
          zone.CanWriteState && !_unsupportedLedStateWrites.Contains(SelectedLightingZone)));

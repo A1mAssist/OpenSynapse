@@ -18,6 +18,14 @@ internal static class RazerGlitterLightingProtocol
     internal static bool IsGlitterDevice(ushort productId) => productId is
         0x00AA or 0x00AB or 0x00CC or 0x00CD or 0x00D6 or 0x00D7;
 
+    /// <summary>
+    /// Glitter-family firmware does not provide a working hardware brightness
+    /// control. Their official implementations dim the RGB bytes before sending
+    /// each frame, so brightness belongs in the colour data, not 0F:04.
+    /// </summary>
+    internal static bool UsesSoftwareBrightness(ushort productId) =>
+        IsGlitterDevice(productId);
+
     private static bool UsesWirelessReportLength(ushort productId) => productId is
         0x00AB or 0x00CD or 0x00D7;
 

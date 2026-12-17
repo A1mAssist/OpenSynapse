@@ -302,6 +302,8 @@ public sealed partial class RazerHidWorkspace
     internal async Task RestoreStudioHardwareLightingAsync(RazerHidDeviceConnection connection)
     {
         if (_deviceService is not { } service) return;
+        var usesSoftwareBrightness = RazerGlitterLightingProtocol.UsesSoftwareBrightness(
+            connection.Definition.ProductId);
         var restore = new List<(RazerHidLedZone Zone, bool EnableState, byte? Brightness)>();
         foreach (var (zone, capabilities) in connection.LightingZones)
         {
@@ -311,10 +313,12 @@ public sealed partial class RazerHidWorkspace
             var profile = ResolveLightingProfile(connection, zone);
             if (IsLightingProfileDisabled(profile)) continue;
             var brightness = ParseBrightness(profile);
-            if (!capabilities.CanWriteState && (!capabilities.CanWriteBrightness || brightness is null))
+            var restoreBrightness = !usesSoftwareBrightness && capabilities.CanWriteBrightness
+                ? brightness
+                : null;
+            if (!capabilities.CanWriteState && restoreBrightness is null)
                 continue;
-            restore.Add((zone, capabilities.CanWriteState,
-                capabilities.CanWriteBrightness ? brightness : null));
+            restore.Add((zone, capabilities.CanWriteState, restoreBrightness));
         }
         foreach (var (zone, enableState, brightness) in restore)
         {

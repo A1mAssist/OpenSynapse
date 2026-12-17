@@ -621,7 +621,8 @@ public sealed partial class RazerHidDeviceService
                 RazerPairingProtocol.CreateGetMultipleDeviceWirelessConnectionStatusV2Request(
                     MiddlewareTransactionId)));
         }
-        if (!LightingHardwareControlDisabled)
+        if (!LightingHardwareControlDisabled &&
+            !RazerGlitterLightingProtocol.UsesSoftwareBrightness(definition.ProductId))
         {
             // The soundbar has no All region: the firmware only answers a real region id, so
             // probing with region 0 fails on every unit. Its brightness path reads the region

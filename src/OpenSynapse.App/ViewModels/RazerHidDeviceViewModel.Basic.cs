@@ -54,6 +54,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
             if (state.BatteryChargeLimiterPercent is { } limiter) ChargeLimiterPercent = limiter;
             ApplyMiddlewareState(state);
             if (state.Brightness is { } brightness &&
+                !UsesSoftwareBrightness &&
                 SelectedLightingZone == Connection.Definition.DefaultLedZone)
             {
                 _brightnessKnown = true;

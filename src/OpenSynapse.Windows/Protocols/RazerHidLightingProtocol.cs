@@ -92,7 +92,7 @@ internal static class RazerHidLightingProtocol
                 : CreateMouse(device, builder, settings, storage, zone);
     }
 
-    private static RazerHidColor Dim(RazerHidColor color, byte brightness) =>
+    internal static RazerHidColor Dim(RazerHidColor color, byte brightness) =>
         brightness == 255
             ? color
             : new RazerHidColor(

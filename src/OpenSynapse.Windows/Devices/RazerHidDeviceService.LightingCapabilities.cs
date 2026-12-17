@@ -42,13 +42,19 @@ public sealed partial class RazerHidDeviceService
 
         var output = new Dictionary<RazerHidLedZone, RazerHidLightingZoneCapabilities>();
         var effectsByZone = GetLightingEffectsByZone(device);
+        // Glitter firmware has no hardware brightness transaction. Dimming is
+        // applied to the RGB bytes in the frame, so do not advertise a capability
+        // the hardware cannot answer.
+        var softwareBrightness = RazerGlitterLightingProtocol.UsesSoftwareBrightness(device.ProductId);
         foreach (var zone in zones.Order())
         {
             var effects = effectsByZone.GetValueOrDefault(zone) ?? FrozenSet<RazerHidLightingEffect>.Empty;
-            var canReadBrightness = HasSourceBrightness(device, zone, write: false) &&
+            var canReadBrightness = !softwareBrightness &&
+                HasSourceBrightness(device, zone, write: false) &&
                 CanBuild(() => RazerHidLightingProtocol.GetBrightness(
                 device, device.DefaultStorage, zone));
-            var canWriteBrightness = (HasSourceBrightness(device, zone, write: true) ||
+            var canWriteBrightness = !softwareBrightness &&
+                (HasSourceBrightness(device, zone, write: true) ||
                     zone == RazerHidLedZone.All &&
                     effects.Any(effect => effect != RazerHidLightingEffect.Custom) &&
                     HasAnyBrightnessWriter(device)) &&

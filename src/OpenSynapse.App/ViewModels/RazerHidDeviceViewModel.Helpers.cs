@@ -65,11 +65,12 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
     {
         if (RequiresRescan) return false;
         if (!Connection.LightingZones.TryGetValue(zone, out var capabilities)) return false;
+        var hardwareBrightness = !UsesSoftwareBrightness;
         return Has(RazerHidBackendCapability.LightingEffectWrite) &&
                 capabilities.LightingEffects.Any(effect => effect != RazerHidLightingEffect.Custom &&
                 !_unsupportedLighting.Contains((zone, effect))) ||
-            capabilities.CanReadBrightness && !_unsupportedBrightnessReads.Contains(zone) ||
-            capabilities.CanWriteBrightness && !_unsupportedBrightnessWrites.Contains(zone) ||
+            hardwareBrightness && capabilities.CanReadBrightness && !_unsupportedBrightnessReads.Contains(zone) ||
+            hardwareBrightness && capabilities.CanWriteBrightness && !_unsupportedBrightnessWrites.Contains(zone) ||
             capabilities.CanReadState && !_unsupportedLedStateReads.Contains(zone) ||
             capabilities.CanWriteState && !_unsupportedLedStateWrites.Contains(zone);
     }

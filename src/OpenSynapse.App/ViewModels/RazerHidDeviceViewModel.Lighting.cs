@@ -37,7 +37,8 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         try
         {
             var zone = SelectedZoneCapabilities;
-            if (zone.CanReadBrightness && !_unsupportedBrightnessReads.Contains(selectedZone))
+            if (!UsesSoftwareBrightness && zone.CanReadBrightness &&
+                !_unsupportedBrightnessReads.Contains(selectedZone))
                 await ReadZoneAsync(selectedZone, _unsupportedBrightnessReads, async () =>
                 {
                     var brightness = await _service.GetBrightnessAsync(Connection,
@@ -58,7 +59,9 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                     _ledStateKnown = true;
                     OnPropertyChanged(nameof(LedStateText));
                 });
-            if (SelectedLightingZone == selectedZone && zone.CanReadColor &&
+            // Glitter stores the software-dimmed colour in hardware, so reading it back
+            // would replace the base colour with an already scaled value.
+            if (SelectedLightingZone == selectedZone && !UsesSoftwareBrightness && zone.CanReadColor &&
                 !_unsupportedLedColorReads.Contains(selectedZone))
                 await ReadZoneAsync(selectedZone, _unsupportedLedColorReads, async () =>
                 {
@@ -644,7 +647,11 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
             }
         }
 
-        if (TryGetByte(profile, "brightness", out var brightness)) Brightness = brightness;
+        if (TryGetByte(profile, "brightness", out var brightness))
+        {
+            Brightness = brightness;
+            _brightnessKnown = true;
+        }
         if (TryGetByte(profile, "speed", out var speed)) LightingSpeed = speed;
         if (TryGetByte(profile, "direction", out var direction)) LightingDirection = direction;
         if (profile.Parameters.TryGetValue("width", out var rawWidth) &&
@@ -716,6 +723,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         }
 
         if (TryGetByte(profile, "brightness", out var brightness) &&
+            !UsesSoftwareBrightness &&
             Connection.LightingZones.GetValueOrDefault(zone)?.CanWriteBrightness == true &&
             !_unsupportedBrightnessWrites.Contains(zone))
         {

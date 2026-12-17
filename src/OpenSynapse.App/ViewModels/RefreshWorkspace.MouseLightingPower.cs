@@ -21,6 +21,7 @@ public sealed partial class RefreshWorkspace
 
     private static bool HasMouseLightingPower(RazerHidDeviceConnection connection) =>
         connection.Definition.Category == DeviceCategory.Mouse &&
+        !RazerGlitterLightingProtocol.UsesSoftwareBrightness(connection.Definition.ProductId) &&
         connection.LightingZones.Values.Any(zone => zone.CanReadBrightness && zone.CanWriteBrightness);
 
     private static bool HasMouseLightingPower(RazerChromaDeviceConnection connection) =>

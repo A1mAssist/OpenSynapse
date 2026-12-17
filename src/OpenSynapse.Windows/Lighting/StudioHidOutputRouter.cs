@@ -123,7 +123,8 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
             // before the suspended fast path so resuming the same endpoint does not
             // keep rendering with its previous brightness.
             if (output is not null &&
-                output.Connection?.LightingZones.GetValueOrDefault(zone)?.CanWriteBrightness != true)
+                (UsesSoftwareBrightness(output.Connection) ||
+                 output.Connection?.LightingZones.GetValueOrDefault(zone)?.CanWriteBrightness != true))
             {
                 Volatile.Write(ref output.Brightness, brightness);
                 output.Frame = null;
@@ -135,6 +136,15 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
                 (output?.Connection is null || connection.IsSameEndpoint(output.Connection)));
             if (current is null) return true;
             if (!IsTarget(current)) return false;
+            if (UsesSoftwareBrightness(current))
+            {
+                if (output is not null)
+                {
+                    Volatile.Write(ref output.Brightness, brightness);
+                    output.Frame = null;
+                }
+                return true;
+            }
             if (current.LightingZones.GetValueOrDefault(zone)?.CanWriteBrightness != true)
             {
                 if (output is not null)
@@ -372,8 +382,9 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
                             exception => WriteFailed?.Invoke(target.Definition.DisplayName, exception)),
                     };
                     var brightnessZone = target.Definition.DefaultLedZone;
-                    var hardwareBrightness = target.LightingZones.GetValueOrDefault(brightnessZone)
-                        ?.CanWriteBrightness == true;
+                    var hardwareBrightness = !UsesSoftwareBrightness(target) &&
+                        target.LightingZones.GetValueOrDefault(brightnessZone)
+                            ?.CanWriteBrightness == true;
                     output.Brightness = hardwareBrightness
                         ? byte.MaxValue
                         : _desiredBrightness.TryGetValue(target.InstanceId, out var desired)
@@ -703,6 +714,10 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
         _isEnabled(connection) &&
         _isOverrideEnabled(connection) &&
         (IsMatrixTarget(connection) || FindStaticZone(connection) is not null);
+
+    private static bool UsesSoftwareBrightness(RazerHidDeviceConnection? connection) =>
+        connection is not null &&
+        RazerGlitterLightingProtocol.UsesSoftwareBrightness(connection.Definition.ProductId);
 
     private static bool IsMatrixTarget(RazerHidDeviceConnection connection) =>
         connection.Definition.MatrixDimensions is not null &&

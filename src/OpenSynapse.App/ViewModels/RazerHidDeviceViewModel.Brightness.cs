@@ -43,9 +43,21 @@ public sealed partial class RazerHidDeviceViewModel
     /// </summary>
     public bool IsVirtualBrightness => SupportsVirtualBrightness;
 
+    private bool UsesSoftwareBrightness =>
+        RazerGlitterLightingProtocol.UsesSoftwareBrightness(Connection.Definition.ProductId);
+
+    private bool SupportsHardwareBrightness =>
+        !UsesSoftwareBrightness &&
+        SelectedZoneCapabilities?.CanWriteBrightness == true &&
+        !_unsupportedBrightnessWrites.Contains(SelectedLightingZone);
+
     private bool SupportsVirtualBrightness =>
-        SelectedZoneCapabilities is { CanWriteBrightness: false } &&
+        (UsesSoftwareBrightness ||
+         SelectedZoneCapabilities is { CanWriteBrightness: false }) &&
         UsesColor(SelectedLightingEffect);
+
+    private bool SupportsBrightnessWrite =>
+        SupportsHardwareBrightness || SupportsVirtualBrightness;
 
     private byte EffectBrightness => SupportsVirtualBrightness ? Brightness : byte.MaxValue;
 
@@ -67,13 +79,14 @@ public sealed partial class RazerHidDeviceViewModel
         OnPropertyChanged(nameof(CanWriteBrightness));
         OnPropertyChanged(nameof(CanEditBrightness));
         OnPropertyChanged(nameof(BrightnessText));
+        OnPropertyChanged(nameof(IsVirtualBrightness));
     }
 
     public Task ApplyBrightnessAsync(CancellationToken cancellationToken = default)
     {
         var zone = SelectedLightingZone;
         var capabilities = SelectedZoneCapabilities;
-        var hardware = capabilities?.CanWriteBrightness == true && !_unsupportedBrightnessWrites.Contains(zone);
+        var hardware = SupportsHardwareBrightness;
         var virtualBrightness = SupportsVirtualBrightness;
         var brightness = Brightness;
         var power = SelectedLightingPowerState;
