@@ -261,6 +261,12 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
             DeviceCategory.CoolingPad);
         var service = _service;
         var profile = ProfileResolver.Resolve(document, descriptor, powerSource);
+        var custom = string.Equals(
+            profile.CoolingPad.FanMode, "Custom", StringComparison.OrdinalIgnoreCase);
+        if (!custom && _curveActive && _activeCustomCurve.Count > 0)
+        {
+            StopCurveAndSelectManual();
+        }
         var applier = new CoolingPadProfileApplier(
             (_, _) => Task.FromResult<RazerCoolingPadService?>(service));
         var (result, confirmed) = await applier.ApplyWithFanTargetAsync(
@@ -291,6 +297,10 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
             if (_curveActive && (_activeCustomCurve.Count > 0 || (int)_activeCurveMode + 3 != (int)smartMode))
                 StopCurveAndSelectManual();
             await RefreshTargetAfterModeChangeAsync(service, cancellationToken);
+        }
+        if (custom)
+        {
+            ReplayCustomCurveFromProfile(profile.CoolingPad);
         }
     }
 
@@ -360,7 +370,6 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         {
             _targetRpm = NormalizeTarget(rpm);
             _hasInitialTarget = true;
-            RestoreCustomCurveFromProfile();
             OnPropertyChanged(nameof(TargetRpm));
         }
     }

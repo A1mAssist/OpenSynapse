@@ -3247,6 +3247,7 @@
   <data name="CoolingPadCurveSourceBoth/Text" xml:space="preserve"><value>CPU + GPU</value></data>
   <data name="CoolingPadCurveApplied/Text" xml:space="preserve"><value>Courbe {0} activée ; en attente de la température</value></data>
   <data name="CoolingPadCurveActive/Text" xml:space="preserve"><value>{0} : {1} RPM</value></data>
+  <data name="CoolingPadCurveConfirming/Text" xml:space="preserve"><value>Confirmation de la cible {0} tr/min (valeur lue : {1} tr/min)</value></data>
   <data name="CoolingPadCurveManualStatus/Text" xml:space="preserve"><value>Passé en manuel</value></data>
   <data name="CoolingPadCurveTemperatureUnavailable/Text" xml:space="preserve"><value>Température indisponible ; cycle ignoré</value></data>
   <data name="CoolingPadCurveError/Text" xml:space="preserve"><value>Échec de l’écriture de la courbe : {0}</value></data>

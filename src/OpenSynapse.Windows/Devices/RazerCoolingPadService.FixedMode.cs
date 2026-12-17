@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
@@ -66,16 +67,8 @@ public sealed partial class RazerCoolingPadService
                 RazerCoolingPadProtocol.CreateSetCoolingModeRequest(modeId, source, speedUnits),
                 label,
                 cancellationToken).ConfigureAwait(false);
-            var actual = await ReadCoolingModeAsync(cancellationToken).ConfigureAwait(false);
-            // Firmware owns the target in smart modes. It can change immediately
-            // after the mode write, so only fixed presets verify the speed byte.
-            if (actual.ModeId != modeId ||
-                (verifySpeedUnits && actual.SpeedUnits != speedUnits))
-            {
-                throw new InvalidOperationException(
-                    $"Cooling pad {label} readback mismatch: wrote mode {modeId}/{speedUnits} units, " +
-                    $"read mode {actual.ModeId}/{actual.SpeedUnits} units.");
-            }
+            var actual = await WaitForCoolingModeAsync(
+                modeId, speedUnits, verifySpeedUnits, label, cancellationToken).ConfigureAwait(false);
 
             _diagnostic?.Invoke($"cooling pad {label} set (readback {actual.ModeId}/{actual.Rpm} RPM)");
             return actual;
@@ -94,8 +87,14 @@ public sealed partial class RazerCoolingPadService
                             restore.ModeId, restore.Source, restore.SpeedUnits),
                         "restore cooling mode",
                         CancellationToken.None).ConfigureAwait(false);
+                    var restored = await WaitForCoolingModeAsync(
+                        restore.ModeId,
+                        restore.SpeedUnits,
+                        restore.ModeId is <= 2 or 6,
+                        "restore cooling mode",
+                        CancellationToken.None).ConfigureAwait(false);
                     _diagnostic?.Invoke(
-                        $"cooling pad {label} restored mode {restore.ModeId}/{restore.SpeedUnits} units after a failed update");
+                        $"cooling pad {label} verified restored mode {restored.ModeId}/{restored.SpeedUnits} after a failed update");
                 }
                 catch (Exception restoreException) when (IsExpected(restoreException))
                 {
@@ -107,5 +106,39 @@ public sealed partial class RazerCoolingPadService
             throw new InvalidOperationException(
                 $"Cooling pad {label} update failed: {exception.Message}", exception);
         }
+    }
+
+    private async Task<RazerCoolingPadCoolingMode> WaitForCoolingModeAsync(
+        byte modeId,
+        byte speedUnits,
+        bool verifySpeedUnits,
+        string label,
+        CancellationToken cancellationToken)
+    {
+        var started = Stopwatch.GetTimestamp();
+        var samples = 0;
+        RazerCoolingPadCoolingMode actual = default;
+        while (samples < ModeReadbackAttempts)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            actual = await ReadCoolingModeAsync(cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            samples++;
+            // Firmware owns the speed byte in smart modes. Fixed presets and Off
+            // must confirm both the selected mode and its stored units.
+            if (actual.ModeId == modeId &&
+                (!verifySpeedUnits || actual.SpeedUnits == speedUnits))
+            {
+                return actual;
+            }
+
+            if (samples >= ModeReadbackAttempts || Stopwatch.GetElapsedTime(started) >= ModeReadbackBudget)
+                break;
+            await Task.Delay(ReadbackPollIntervalMs, cancellationToken).ConfigureAwait(false);
+        }
+
+        throw new InvalidOperationException(
+            $"Cooling pad {label} readback mismatch: wrote mode {modeId}/{speedUnits} units, " +
+            $"read mode {actual.ModeId}/{actual.SpeedUnits} units after {samples} samples.");
     }
 }

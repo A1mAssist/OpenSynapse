@@ -6546,6 +6546,9 @@
   <data name="CoolingPadCurveActive/Text" xml:space="preserve">
     <value>{0}: {1} об/мин</value>
   </data>
+  <data name="CoolingPadCurveConfirming/Text" xml:space="preserve">
+    <value>Подтверждение цели {0} об/мин (сейчас считано {1} об/мин)</value>
+  </data>
   <data name="CoolingPadCurveManualStatus/Text" xml:space="preserve">
     <value>Перешел на ручной режим</value>
   </data>

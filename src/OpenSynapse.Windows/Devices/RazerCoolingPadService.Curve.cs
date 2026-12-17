@@ -14,6 +14,8 @@ public sealed partial class RazerCoolingPadService
                 RazerCoolingPadProtocol.CreateSetSpeedRequest(target),
                 target,
                 "set curve speed",
+                CurveReadbackAttempts,
+                CurveReadbackBudget,
                 cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (IsExpected(exception))

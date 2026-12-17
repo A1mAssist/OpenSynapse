@@ -3703,6 +3703,7 @@
   <data name="CoolingPadCurveSourceBoth/Text" xml:space="preserve"><value>CPU + GPU</value></data>
   <data name="CoolingPadCurveApplied/Text" xml:space="preserve"><value>已启用{0}曲线，等待温度</value></data>
   <data name="CoolingPadCurveActive/Text" xml:space="preserve"><value>{0}：{1} RPM</value></data>
+  <data name="CoolingPadCurveConfirming/Text" xml:space="preserve"><value>正在确认目标 {0} RPM（当前回读 {1} RPM）</value></data>
   <data name="CoolingPadCurveManualStatus/Text" xml:space="preserve"><value>已切回手动</value></data>
   <data name="CoolingPadCurveTemperatureUnavailable/Text" xml:space="preserve"><value>温度不可用，本轮不写入</value></data>
   <data name="CoolingPadCurveError/Text" xml:space="preserve"><value>曲线写入失败：{0}</value></data>

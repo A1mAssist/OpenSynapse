@@ -3247,6 +3247,7 @@
   <data name="CoolingPadCurveSourceBoth/Text" xml:space="preserve"><value>CPU + GPU</value></data>
   <data name="CoolingPadCurveApplied/Text" xml:space="preserve"><value>{0} 곡선 사용, 온도 대기 중</value></data>
   <data name="CoolingPadCurveActive/Text" xml:space="preserve"><value>{0}: {1} RPM</value></data>
+  <data name="CoolingPadCurveConfirming/Text" xml:space="preserve"><value>목표 {0} RPM 확인 중(현재 읽은 값 {1} RPM)</value></data>
   <data name="CoolingPadCurveManualStatus/Text" xml:space="preserve"><value>수동으로 전환됨</value></data>
   <data name="CoolingPadCurveTemperatureUnavailable/Text" xml:space="preserve"><value>온도를 사용할 수 없어 이 주기를 건너뜀</value></data>
   <data name="CoolingPadCurveError/Text" xml:space="preserve"><value>곡선 쓰기 실패: {0}</value></data>

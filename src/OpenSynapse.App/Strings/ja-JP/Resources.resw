@@ -3247,6 +3247,7 @@
   <data name="CoolingPadCurveSourceBoth/Text" xml:space="preserve"><value>CPU + GPU</value></data>
   <data name="CoolingPadCurveApplied/Text" xml:space="preserve"><value>{0} カーブを有効にしました。温度を待機しています</value></data>
   <data name="CoolingPadCurveActive/Text" xml:space="preserve"><value>{0}: {1} RPM</value></data>
+  <data name="CoolingPadCurveConfirming/Text" xml:space="preserve"><value>目標 {0} RPM を確認中（現在の読み戻り {1} RPM）</value></data>
   <data name="CoolingPadCurveManualStatus/Text" xml:space="preserve"><value>手動に切り替えました</value></data>
   <data name="CoolingPadCurveTemperatureUnavailable/Text" xml:space="preserve"><value>温度を利用できません。このサイクルをスキップしました</value></data>
   <data name="CoolingPadCurveError/Text" xml:space="preserve"><value>カーブの書き込みに失敗しました: {0}</value></data>

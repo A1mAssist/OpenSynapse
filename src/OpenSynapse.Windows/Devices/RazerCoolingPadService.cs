@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Protocols;
 
@@ -18,10 +19,18 @@ public sealed partial class RazerCoolingPadService
 {
     public const string DeviceName = "Razer Laptop Cooling Pad";
     public static readonly TimeSpan DefaultDeviceWait = TimeSpan.FromMilliseconds(500);
+    private const int ReadbackPollIntervalMs = 75;
+    private const int SpeedReadbackAttempts = 14;
+    private static readonly TimeSpan SpeedReadbackBudget = TimeSpan.FromSeconds(8);
+    private const int CurveReadbackAttempts = 4;
+    private static readonly TimeSpan CurveReadbackBudget = TimeSpan.FromMilliseconds(2400);
+    private const int ModeReadbackAttempts = 6;
+    private static readonly TimeSpan ModeReadbackBudget = TimeSpan.FromMilliseconds(3600);
 
     private readonly IRazerFeatureTransport _transport;
     private readonly TimeSpan _deviceWait;
     private readonly Action<string>? _diagnostic;
+    private int _fanSampleUnsupported;
 
     internal RazerCoolingPadService(
         IRazerFeatureTransport transport,
@@ -50,12 +59,20 @@ public sealed partial class RazerCoolingPadService
     internal async Task LogFanSampleAsync(CancellationToken cancellationToken)
     {
         if (_diagnostic is null) return;
+        if (Volatile.Read(ref _fanSampleUnsupported) != 0) return;
         try
         {
             var response = await QueryAsync(RazerCoolingPadProtocol.CreateGetCurrentSpeedRequest(),
                 "read Fan1 sample", cancellationToken).ConfigureAwait(false);
             var raw = RazerCoolingPadProtocol.ParseCurrentSpeedRaw(response);
             _diagnostic($"cooling pad Fan1 0D:88 raw=0x{raw:X2} (scale unknown)");
+        }
+        catch (NotSupportedException exception)
+        {
+            // 0D:88 is optional and unsupported by at least one firmware. Remember
+            // that answer for this connection instead of logging it on every refresh.
+            Volatile.Write(ref _fanSampleUnsupported, 1);
+            _diagnostic($"cooling pad Fan1 0D:88 unavailable: unsupported; skipping until reconnect: {exception.Message}");
         }
         catch (Exception exception) when (IsExpected(exception) || exception is TimeoutException)
         {
@@ -87,7 +104,9 @@ public sealed partial class RazerCoolingPadService
         try
         {
             original = await ReadTargetRpmAsync(cancellationToken).ConfigureAwait(false);
-            return await WriteAndVerifyTargetAsync(request, rpm, "set speed", cancellationToken)
+            return await WriteAndVerifyTargetAsync(
+                    request, rpm, "set speed",
+                    SpeedReadbackAttempts, SpeedReadbackBudget, cancellationToken)
                 .ConfigureAwait(false);
         }
         catch (Exception exception) when (IsExpected(exception))
@@ -100,6 +119,8 @@ public sealed partial class RazerCoolingPadService
                         RazerCoolingPadProtocol.CreateSetSpeedRequest(restore),
                         restore,
                         "restore speed",
+                        SpeedReadbackAttempts,
+                        SpeedReadbackBudget,
                         CancellationToken.None).ConfigureAwait(false);
                 }
                 catch (Exception restoreException) when (IsExpected(restoreException))
@@ -113,18 +134,74 @@ public sealed partial class RazerCoolingPadService
     }
 
     private async Task<int> WriteAndVerifyTargetAsync(
-        byte[] request, int targetRpm, string label, CancellationToken cancellationToken)
+        byte[] request,
+        int targetRpm,
+        string label,
+        int attempts,
+        TimeSpan budget,
+        CancellationToken cancellationToken)
     {
         await QueryAsync(request, label, cancellationToken).ConfigureAwait(false);
-        var readback = await ReadTargetRpmAsync(cancellationToken).ConfigureAwait(false);
-        if (readback != targetRpm)
+        return await WaitForTargetRpmAsync(targetRpm, label, attempts, budget, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Firmware can acknowledge a target write before 0D:81 reflects it. Re-read a
+    /// valid but lagging value within a bounded budget; never repeat the write here.
+    /// </summary>
+    private async Task<int> WaitForTargetRpmAsync(
+        int targetRpm,
+        string label,
+        int attempts,
+        TimeSpan budget,
+        CancellationToken cancellationToken)
+    {
+        var started = Stopwatch.GetTimestamp();
+        var samples = 0;
+        var readback = -1;
+        while (samples < attempts)
         {
-            throw new InvalidOperationException(
-                $"Cooling pad target readback mismatch: wrote {targetRpm}, read {readback} RPM.");
+            cancellationToken.ThrowIfCancellationRequested();
+            readback = await ReadTargetRpmAsync(cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            samples++;
+            if (readback == targetRpm)
+            {
+                _diagnostic?.Invoke($"cooling pad {label}: verified target {readback} RPM");
+                return readback;
+            }
+
+            if (samples >= attempts || Stopwatch.GetElapsedTime(started) >= budget) break;
+            await Task.Delay(ReadbackPollIntervalMs, cancellationToken).ConfigureAwait(false);
         }
 
-        _diagnostic?.Invoke($"cooling pad {label}: verified target {readback} RPM");
-        return readback;
+        _diagnostic?.Invoke(
+            $"cooling pad {label} unconfirmed after {samples} samples: wanted={targetRpm} last={readback}");
+        throw new InvalidOperationException(
+            $"Cooling pad target readback mismatch: wrote {targetRpm}, read {readback} RPM after {samples} samples.");
+    }
+
+    /// <summary>
+    /// One custom-curve tick: optionally write the target, then take one readback.
+    /// The view model owns confirmation timing so a slow downward transition does not
+    /// repeat writes or block a timely increase to a higher temperature step.
+    /// </summary>
+    internal async Task<int> ExchangeCurveTargetAsync(
+        int rpm,
+        bool writeTarget,
+        CancellationToken cancellationToken = default)
+    {
+        var target = RazerCoolingPadProtocol.QuantizeTargetRpm(rpm);
+        if (writeTarget)
+        {
+            await QueryAsync(
+                RazerCoolingPadProtocol.CreateSetSpeedRequest(target),
+                "set custom curve speed",
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        return await ReadTargetRpmAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public static async Task<RazerCoolingPadConnection?> FindAsync(
