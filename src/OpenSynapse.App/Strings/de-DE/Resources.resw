@@ -4332,6 +4332,9 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="RazerDualDongleInvalid" xml:space="preserve"><value>Die Kopplung ist fehlgeschlagen. Der Empfänger sucht möglicherweise noch oder wird von Razer Synapse gesteuert; schließen Sie Synapse und versuchen Sie es erneut. Wenn Sie ein Mouse Dock Pro mit Firmware 1.xx verwenden, aktualisieren Sie es zuerst.</value></data>
   <data name="DeviceIdentityUnavailable" xml:space="preserve"><value>Geräteidentität nicht verfügbar</value></data>
   <data name="ProfileDeleteDeviceBindings" xml:space="preserve"><value>{0} Geräteanwendungsregeln verwenden dieses Profil. Beim Löschen bleiben die Regeln erhalten und werden als fehlend markiert.</value></data>
+  <data name="ProfileDeviceConnected" xml:space="preserve"><value>Verbunden</value></data>
+  <data name="ProfileDeviceNotConnected" xml:space="preserve"><value>Nicht verbunden</value></data>
+  <data name="ProfileRemoveDeviceSettings" xml:space="preserve"><value>Geräteeinstellungen entfernen</value></data>
   <data name="HomeLayoutLoadFailed" xml:space="preserve"><value>Das Startseitenlayout konnte nicht geladen werden: {0}</value></data>
   <data name="HomeLayoutSaved" xml:space="preserve"><value>Startseitenlayout gespeichert.</value></data>
   <data name="HomeLayoutNotSaved" xml:space="preserve"><value>Das Startseitenlayout wurde nicht gespeichert.</value></data>

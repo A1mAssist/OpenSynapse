@@ -10,7 +10,10 @@ public sealed record ProfileLibraryRow(string Name, string Summary, string Rules
     public Visibility CurrentVisibility => IsCurrent ? Visibility.Visible : Visibility.Collapsed;
     public Visibility RulesVisibility => string.IsNullOrWhiteSpace(Rules) ? Visibility.Collapsed : Visibility.Visible;
 }
-public sealed record ProfileDetailGroup(string Title, IReadOnlyList<string> Items);
+public sealed record ProfileDetailGroup(string Title, IReadOnlyList<string> Items, string? DeviceKey = null)
+{
+    public Visibility RemoveVisibility => DeviceKey is null ? Visibility.Collapsed : Visibility.Visible;
+}
 
 public sealed partial class ProfilesWorkspace
 {
@@ -21,11 +24,14 @@ public sealed partial class ProfilesWorkspace
     internal bool IsApplicationPending => _applicationPending;
     internal Func<string, string> RuleSummary { get; set; } = _ => string.Empty;
     public IReadOnlyList<ProfileLibraryRow> Library => _getProfile().Profiles.Select(pair =>
-        new ProfileLibraryRow(pair.Key,
-            pair.Value.Devices.Count == 0
+    {
+        var deviceCount = ProfileDeviceBindings.VisibleDeviceKeys(pair.Value).Count;
+        return new ProfileLibraryRow(pair.Key,
+            deviceCount == 0
                 ? AppStrings.FormatText("ProfileLibraryGeneral", pair.Value.Macros.Count(m => m.AllTriggers.Any()))
-                : AppStrings.FormatText("ProfileLibraryCounts", pair.Value.Devices.Count, pair.Value.Macros.Count(m => m.AllTriggers.Any())),
-            RuleSummary(pair.Key), StringComparer.OrdinalIgnoreCase.Equals(pair.Key, ActiveProfileName)))
+                : AppStrings.FormatText("ProfileLibraryCounts", deviceCount, pair.Value.Macros.Count(m => m.AllTriggers.Any())),
+            RuleSummary(pair.Key), StringComparer.OrdinalIgnoreCase.Equals(pair.Key, ActiveProfileName));
+    })
         .OrderByDescending(row => row.IsCurrent).ThenBy(row => row.Name, StringComparer.OrdinalIgnoreCase).ToArray();
     public string BrowsedProfileName => _browsedProfileName ?? ActiveProfileName;
     public string SaveContext => AppStrings.FormatText("ProfileSaveContext", ActiveProfileName);
@@ -46,25 +52,66 @@ public sealed partial class ProfilesWorkspace
                 LowPowerAdapter = profile.LowPowerAdapter, OnBattery = profile.OnBattery };
             var groups = ProfileSummaryBuilder.Build(document, general, includeLaptopSettings: !_liteMode).Select(group => new ProfileDetailGroup(
                 AppStrings.Text(group.TitleKey), group.Items.Select(DescribeSetting).ToArray())).ToList();
-            foreach (var (key, settings) in profile.Devices)
+            var connectedKeys = _connectedDeviceKeys?.Invoke() ??
+                new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var deviceGroups = new List<(string Key, string Name, string[] Items)>();
+            foreach (var key in ProfileDeviceBindings.VisibleDeviceKeys(profile))
             {
+                var settings = profile.Devices[key];
                 var device = new ProfileDefinition { Devices = new(StringComparer.OrdinalIgnoreCase) { [key] = settings } };
                 var items = ProfileSummaryBuilder.Build(document, device, includeLaptopSettings: !_liteMode)
                     .SelectMany(group => group.Items).Select(DescribeSetting).ToArray();
                 if (items.Length == 0) continue;
-                var name = key;
-                var parts = key.Split(':', 3);
-                if (parts.Length >= 2 && ushort.TryParse(parts[0], System.Globalization.NumberStyles.HexNumber, null, out var vid) &&
-                    ushort.TryParse(parts[1], System.Globalization.NumberStyles.HexNumber, null, out var pid))
-                    name = OpenSynapse.Windows.Devices.RazerHidDeviceCatalog.BuiltIn.Find(vid, pid)?.DisplayName
-                        ?? (vid == 0x1532 ? OpenSynapse.Windows.Devices.RazerHeadsetAudioService.Products.GetValueOrDefault(pid) : null)
-                        ?? key;
-                groups.Add(new ProfileDetailGroup(name, items));
+                deviceGroups.Add((key, DeviceDisplayName(key), items));
+            }
+
+            var duplicateNames = deviceGroups
+                .GroupBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase)
+                .Where(group => group.Count() > 1)
+                .Select(group => group.Key)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var deviceTitles = deviceGroups.Select(entry => (
+                entry.Key,
+                entry.Items,
+                Title: duplicateNames.Contains(entry.Name)
+                    ? $"{entry.Name} · {AppStrings.Text(connectedKeys.Contains(entry.Key) ? "ProfileDeviceConnected" : "ProfileDeviceNotConnected")}"
+                    : entry.Name)).ToArray();
+            var repeatedTitles = deviceTitles
+                .GroupBy(entry => entry.Title, StringComparer.OrdinalIgnoreCase)
+                .Where(group => group.Count() > 1)
+                .Select(group => group.Key)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var titleOrdinals = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (var deviceGroup in deviceTitles)
+            {
+                var title = deviceGroup.Title;
+                if (repeatedTitles.Contains(title))
+                {
+                    var ordinal = titleOrdinals.GetValueOrDefault(title) + 1;
+                    titleOrdinals[title] = ordinal;
+                    title += $" ({ordinal})";
+                }
+                groups.Add(new ProfileDetailGroup(title, deviceGroup.Items, deviceGroup.Key));
             }
             var macros = profile.Macros.Where(macro => macro.AllTriggers.Any()).Select(macro => macro.Name).ToArray();
             if (macros.Length > 0) groups.Add(new ProfileDetailGroup(AppStrings.Text("ProfileMacrosGroup"), macros));
             return groups;
         }
+    }
+
+    private static string DeviceDisplayName(string key)
+    {
+        var parts = key.Split(':', 3);
+        if (parts.Length >= 2 &&
+            ushort.TryParse(parts[0], System.Globalization.NumberStyles.HexNumber, null, out var vid) &&
+            ushort.TryParse(parts[1], System.Globalization.NumberStyles.HexNumber, null, out var pid))
+        {
+            return OpenSynapse.Windows.Devices.RazerHidDeviceCatalog.BuiltIn.Find(vid, pid)?.DisplayName
+                ?? (vid == 0x1532 ? OpenSynapse.Windows.Devices.RazerHeadsetAudioService.Products.GetValueOrDefault(pid) : null)
+                ?? key;
+        }
+
+        return key;
     }
 
     internal Func<CancellationToken, Task<ProfileStudioLighting?>>? CaptureStudioLightingAsync { get; set; }
@@ -160,6 +207,28 @@ public sealed partial class ProfilesWorkspace
     {
         OnPropertyChanged(nameof(Library));
         RefreshSelection();
+    }
+
+    internal void RefreshDeviceDetails()
+    {
+        OnPropertyChanged(nameof(Details));
+        OnPropertyChanged(nameof(EmptyDetailsVisibility));
+    }
+
+    public async Task RemoveBrowsedDeviceAsync(string deviceKey, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(deviceKey)) return;
+        var profileName = BrowsedProfileName;
+        if (!_getProfile().Profiles.TryGetValue(profileName, out var profile) ||
+            !profile.Devices.ContainsKey(deviceKey)) return;
+
+        await RunProfileOperationAsync(AppStrings.Text("ProfileRemoveDeviceSettings"), () =>
+        {
+            if (_getProfile().Profiles.TryGetValue(profileName, out var current))
+                ProfileDeviceBindings.Remove(current, deviceKey);
+            RefreshProfileState();
+            return Task.CompletedTask;
+        }, cancellationToken);
     }
 
     private void RefreshSelection()

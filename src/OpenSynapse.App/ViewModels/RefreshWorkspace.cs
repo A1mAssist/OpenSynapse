@@ -692,6 +692,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
             // A sleeping wireless mouse can hold endpoint probing for seconds. Read the
             // Blade first so its lighting and brightness never wait on another device.
             await _razerHid.RefreshAsync(cancellationToken);
+            _profiles.RefreshDeviceDetails();
             // Headset sessions attach lighting from the HID discovery snapshot.
             await _refreshAccessoriesAsync(cancellationToken);
             // The pre-read only has the previous snapshot; this reading came with the

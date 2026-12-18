@@ -4332,6 +4332,9 @@
   <data name="RazerDualDongleInvalid" xml:space="preserve"><value>ペアリングに失敗しました。レシーバーがまだスキャン中か、Razer Synapse によって制御されている可能性があります。Synapse を閉じて再試行してください。ファームウェア 1.xx の Mouse Dock Pro を使用している場合は、先に更新してください。</value></data>
   <data name="DeviceIdentityUnavailable" xml:space="preserve"><value>デバイスの識別情報を利用できません</value></data>
   <data name="ProfileDeleteDeviceBindings" xml:space="preserve"><value>{0} 個のデバイス アプリケーション ルールがこのプロファイルを使用しています。削除してもルールは保持され、見つからないものとしてマークされます。</value></data>
+  <data name="ProfileDeviceConnected" xml:space="preserve"><value>接続済み</value></data>
+  <data name="ProfileDeviceNotConnected" xml:space="preserve"><value>未接続</value></data>
+  <data name="ProfileRemoveDeviceSettings" xml:space="preserve"><value>デバイス設定を削除</value></data>
   <data name="HomeLayoutLoadFailed" xml:space="preserve"><value>ホーム レイアウトを読み込めませんでした: {0}</value></data>
   <data name="HomeLayoutSaved" xml:space="preserve"><value>ホーム レイアウトを保存しました。</value></data>
   <data name="HomeLayoutNotSaved" xml:space="preserve"><value>ホーム レイアウトは保存されませんでした。</value></data>

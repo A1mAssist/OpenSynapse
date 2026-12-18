@@ -4363,6 +4363,9 @@
   <data name="RazerDualDongleInvalid" xml:space="preserve"><value>Pairing failed. The receiver may still be scanning or controlled by Razer Synapse; close Synapse and retry. If you use a Mouse Dock Pro on firmware 1.xx, update it first.</value></data>
   <data name="DeviceIdentityUnavailable" xml:space="preserve"><value>Device identity unavailable</value></data>
   <data name="ProfileDeleteDeviceBindings" xml:space="preserve"><value>{0} device application rules use this profile. Deletion keeps the rules and marks them as missing.</value></data>
+  <data name="ProfileDeviceConnected" xml:space="preserve"><value>Connected</value></data>
+  <data name="ProfileDeviceNotConnected" xml:space="preserve"><value>Not connected</value></data>
+  <data name="ProfileRemoveDeviceSettings" xml:space="preserve"><value>Remove device settings</value></data>
   <data name="HomeLayoutLoadFailed" xml:space="preserve"><value>Could not load the home layout: {0}</value></data>
   <data name="HomeLayoutSaved" xml:space="preserve"><value>Home layout saved.</value></data>
   <data name="HomeLayoutNotSaved" xml:space="preserve"><value>Home layout was not saved.</value></data>

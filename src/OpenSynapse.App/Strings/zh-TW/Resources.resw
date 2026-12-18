@@ -4783,6 +4783,9 @@
   <data name="RazerDualDongleInvalid" xml:space="preserve"><value>配對失敗。接收器可能仍在掃描或正被雷雲佔用；請關閉雷雲後重試。Mouse Dock Pro 如果還是 1.xx 韌體，請先升級。</value></data>
   <data name="DeviceIdentityUnavailable" xml:space="preserve"><value>裝置標識不可用</value></data>
   <data name="ProfileDeleteDeviceBindings" xml:space="preserve"><value>此設定有 {0} 條裝置程式繫結。刪除後繫結會保留並標記為設定缺失。</value></data>
+  <data name="ProfileDeviceConnected" xml:space="preserve"><value>已連線</value></data>
+  <data name="ProfileDeviceNotConnected" xml:space="preserve"><value>未連線</value></data>
+  <data name="ProfileRemoveDeviceSettings" xml:space="preserve"><value>移除裝置設定</value></data>
   <data name="HomeLayoutLoadFailed" xml:space="preserve"><value>主頁佈局無法讀取：{0}</value></data>
   <data name="HomeLayoutSaved" xml:space="preserve"><value>主頁佈局已儲存。</value></data>
   <data name="HomeLayoutNotSaved" xml:space="preserve"><value>主頁佈局未儲存。</value></data>

@@ -9763,6 +9763,9 @@
   <data name="ProfileDeleteDeviceBindings" xml:space="preserve">
     <value>Правила приложения устройства {0} используют этот профиль. При удалении правила сохраняются и помечаются как отсутствующие.</value>
   </data>
+  <data name="ProfileDeviceConnected" xml:space="preserve"><value>Подключено</value></data>
+  <data name="ProfileDeviceNotConnected" xml:space="preserve"><value>Не подключено</value></data>
+  <data name="ProfileRemoveDeviceSettings" xml:space="preserve"><value>Удалить настройки устройства</value></data>
   <data name="HomeLayoutLoadFailed" xml:space="preserve">
     <value>Не удалось загрузить макет дома: {0}.</value>
   </data>

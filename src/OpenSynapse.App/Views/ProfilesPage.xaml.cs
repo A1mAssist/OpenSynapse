@@ -26,6 +26,7 @@ public sealed partial class ProfilesPage : UserControl
         _profiles.RuleSummary = name => string.Join(" · ", _rules.Document.Rules
             .Where(rule => StringComparer.OrdinalIgnoreCase.Equals(rule.ProfileName, name))
             .Select(rule => System.IO.Path.GetFileNameWithoutExtension(rule.ExecutablePath)).Distinct());
+        _profiles.RefreshDeviceDetails();
         RefreshStudioLighting();
         _profiles.PropertyChanged += ProfilesChanged;
         _rules.PropertyChanged += RulesChanged;
@@ -94,6 +95,12 @@ public sealed partial class ProfilesPage : UserControl
 
     private async void SaveProfileStudioLightingClick(object sender, RoutedEventArgs e) =>
         await ViewModel.Profiles.SaveBrowseStudioLightingAsync(Lifetime);
+
+    private async void RemoveProfileDeviceClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string deviceKey })
+            await ViewModel.Profiles.RemoveBrowsedDeviceAsync(deviceKey, Lifetime);
+    }
 
     private async void ProfileSelectionChanged(object sender, SelectionChangedEventArgs e)
     {

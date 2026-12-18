@@ -39,6 +39,7 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
     private readonly Func<string, int> _countProfileReferences;
     private readonly Func<IEnumerable<string>, int> _countMissingProfileReferences;
     private readonly Action<bool, bool>? _persistStartup;
+    private readonly Func<IReadOnlySet<string>>? _connectedDeviceKeys;
     private readonly bool _liteMode;
     private string _profileStatusText = AppStrings.Text("Text_A9AE645B");
     private string _activeProfileName = ProfileCatalog.DefaultProfileName;
@@ -70,7 +71,8 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
         Action<bool, bool>? persistStartup = null,
         Func<string, int>? countProfileReferences = null,
         Func<IEnumerable<string>, int>? countMissingProfileReferences = null,
-        bool liteMode = false)
+        bool liteMode = false,
+        Func<IReadOnlySet<string>>? connectedDeviceKeys = null)
     {
         _profileStore = profileStore;
         _getProfile = getProfile;
@@ -95,6 +97,7 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
         _countProfileReferences = countProfileReferences ?? (_ => 0);
         _countMissingProfileReferences = countMissingProfileReferences ?? (_ => 0);
         _persistStartup = persistStartup;
+        _connectedDeviceKeys = connectedDeviceKeys;
         _liteMode = liteMode;
         CpuPowerEditor = new CpuPowerLimitProfileEditor(
             () => _getProfile().Profiles.TryGetValue(BrowsedProfileName, out var profile)

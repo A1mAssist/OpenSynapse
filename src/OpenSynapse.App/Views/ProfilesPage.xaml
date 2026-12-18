@@ -111,7 +111,13 @@
             <ItemsControl ItemsSource="{Binding Profiles.Details}">
               <ItemsControl.ItemTemplate><DataTemplate>
                 <StackPanel Spacing="8" Margin="0,0,0,20">
-                  <TextBlock Text="{Binding Title}" FontSize="16" FontFamily="{StaticResource AppFontSemiBoldFamily}" />
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <TextBlock Text="{Binding Title}" FontSize="16" FontFamily="{StaticResource AppFontSemiBoldFamily}"
+                               TextWrapping="Wrap" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" local:Localized.Uid="CommonRemove" Tag="{Binding DeviceKey}"
+                            Visibility="{Binding RemoveVisibility}" Click="RemoveProfileDeviceClick"
+                            Style="{StaticResource SecondaryButtonStyle}" />
+                  </Grid>
                   <ItemsControl ItemsSource="{Binding Items}"><ItemsControl.ItemTemplate><DataTemplate>
                     <TextBlock Text="{Binding}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,5" />
                   </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>

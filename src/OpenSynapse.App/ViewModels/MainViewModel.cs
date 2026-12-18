@@ -182,7 +182,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
                 RequireDeviceRules().CountProfileReferences(profileName),
             countMissingProfileReferences: profileNames =>
                 RequireDeviceRules().CountMissingProfileReferences(profileNames),
-            liteMode: liteMode);
+            liteMode: liteMode,
+            connectedDeviceKeys: ConnectedProfileDeviceKeys);
         Macros.SetProfileSwitchHandler(Profiles.SelectProfileAsync);
         Fan = new FanWorkspace(
             deviceTelemetryReader,
@@ -692,6 +693,16 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         PowerSourceResolver.Resolve(
             _powerSourceProvider.IsPluggedIn,
             _lastDeviceTelemetry?.BladeAdapterPower);
+
+    private IReadOnlySet<string> ConnectedProfileDeviceKeys()
+    {
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var descriptor in _deviceDescriptors)
+            keys.Add(ProfileResolver.GetDeviceKey(descriptor));
+        foreach (var connection in RazerHid.CurrentConnections)
+            keys.Add(ProfileResolver.GetDeviceKey(connection.ToDescriptor()));
+        return keys;
+    }
 
     private PowerSourceResolver.PowerSourceEvidence CurrentPowerSourceEvidence =>
         PowerSourceResolver.ResolveEvidence(

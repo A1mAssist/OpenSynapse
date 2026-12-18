@@ -4332,6 +4332,9 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="RazerDualDongleInvalid" xml:space="preserve"><value>Échec de l’association. Le récepteur peut encore rechercher ou être contrôlé par Razer Synapse ; fermez Synapse et réessayez. Si vous utilisez un Mouse Dock Pro avec un micrologiciel 1.xx, mettez-le à jour d’abord.</value></data>
   <data name="DeviceIdentityUnavailable" xml:space="preserve"><value>Identité de l’appareil indisponible</value></data>
   <data name="ProfileDeleteDeviceBindings" xml:space="preserve"><value>{0} règles d’application d’appareil utilisent ce profil. La suppression conserve les règles et les marque comme manquantes.</value></data>
+  <data name="ProfileDeviceConnected" xml:space="preserve"><value>Connecté</value></data>
+  <data name="ProfileDeviceNotConnected" xml:space="preserve"><value>Non connecté</value></data>
+  <data name="ProfileRemoveDeviceSettings" xml:space="preserve"><value>Retirer les paramètres de l’appareil</value></data>
   <data name="HomeLayoutLoadFailed" xml:space="preserve"><value>Impossible de charger la disposition de l’accueil : {0}</value></data>
   <data name="HomeLayoutSaved" xml:space="preserve"><value>Disposition de l’accueil enregistrée.</value></data>
   <data name="HomeLayoutNotSaved" xml:space="preserve"><value>La disposition de l’accueil n’a pas été enregistrée.</value></data>
