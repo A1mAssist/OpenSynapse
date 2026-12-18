@@ -71,7 +71,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         bool liteMode = false,
         Action<bool, bool>? persistStartup = null,
         RazerGamepadSessionFactory? gamepadSessionFactory = null,
-        IRazerFeatureTransport? razerTransport = null)
+        IRazerFeatureTransport? razerTransport = null,
+        IMacroInputSink? mappingInputFallback = null)
     {
         ProfileSettingsRegistration.EnsureRegistered();
         IsLiteMode = liteMode;
@@ -243,7 +244,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             SetDeviceOperationError,
             DispatcherQueue.GetForCurrentThread(),
             _deviceOperationGate,
-            activeApplicationProvider);
+            activeApplicationProvider,
+            mappingInputFallback);
         RazerHid.MappingFactory = connection =>
             connection.Definition.ProductId == ViperProduct184Protocol.ProductId
                 ? CreateViperMappingViewModel(connection)

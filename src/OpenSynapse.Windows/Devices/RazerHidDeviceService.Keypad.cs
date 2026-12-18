@@ -98,11 +98,12 @@ public sealed partial class RazerHidDeviceService
                     : RazerLegacyMouseMappingCatalog.Find(connection.Definition.ProductId) is not null
                     ? await RazerKeypadMappingSession.StartLegacyMouseAsync(connection, assignments,
                         RaiseHostMappingInput, CreateLegacyMouseNativeAction(connection),
-                        message => WriteDiagnostic(connection.Definition.ProductId, message), cancellationToken).ConfigureAwait(false)
+                        message => WriteDiagnostic(connection.Definition.ProductId, message), cancellationToken,
+                        _mappingInputFallback).ConfigureAwait(false)
                     : await RazerKeypadMappingSession.StartAsync(connection, _transport, assignments,
                         (input, down, layer) => HostMappingInput?.Invoke(input, down, layer),
                         message => WriteDiagnostic(connection.Definition.ProductId, message), cancellationToken,
-                        keymapSet).ConfigureAwait(false);
+                        keymapSet, mappingInputFallback: _mappingInputFallback).ConfigureAwait(false);
                 // Pause can flip while the asynchronous session factory is
                 // creating hooks and filter handles. Do not publish a session
                 // that would keep injecting after the watchdog returned idle.

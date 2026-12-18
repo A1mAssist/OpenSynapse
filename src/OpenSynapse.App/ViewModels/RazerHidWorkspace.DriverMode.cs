@@ -472,7 +472,8 @@ public sealed partial class RazerHidWorkspace
                     }
                     else await _privateKeyRuntime.HandleAsync(productId, data[0], token).ConfigureAwait(false);
                 },
-                message => _diagnosticLog.TryWrite("mouse-host-mapping", message), cancellationToken).ConfigureAwait(false);
+                message => _diagnosticLog.TryWrite("mouse-host-mapping", message), cancellationToken,
+                keyboardFallback: _mappingInputFallback).ConfigureAwait(false);
             if (IsDeviceIoPaused)
             {
                 try { await session.DisposeAsync().ConfigureAwait(false); }

@@ -147,7 +147,8 @@ public partial class App
         _razerHidDeviceService = new RazerHidDeviceService(
             RazerHidDeviceCatalog.BuiltIn, razerTransport, _diagnosticLog,
             new FileDriverModeOwnershipStore(
-                AppDataPaths.Combine("keyboard-mapping-mode-armed.json")));
+                AppDataPaths.Combine("keyboard-mapping-mode-armed.json")),
+            mappingInputFallback: _elevatedMacroSink);
         _razerHidDeviceService.BatteryObserved += OnPeripheralBatteryObserved;
         var viewModel = new MainViewModel(
             new WindowsHidDiscovery(
@@ -175,7 +176,8 @@ public partial class App
             liteMode: liteMode,
             persistStartup: SaveStartupIntent,
             gamepadSessionFactory: new RazerGamepadSessionFactory(razerTransport),
-            razerTransport: razerTransport);
+            razerTransport: razerTransport,
+            mappingInputFallback: _elevatedMacroSink);
         viewModel.Macros.SetElevatedInputSink(_elevatedMacroSink);
         _ = EnsureMacroAgentAsync();
         _audioMuteViewModel = viewModel;

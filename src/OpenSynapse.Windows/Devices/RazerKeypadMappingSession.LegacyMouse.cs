@@ -41,7 +41,8 @@ internal sealed partial class RazerKeypadMappingSession
         RazerHidDeviceConnection connection, IReadOnlyList<RazerHidButtonAssignment> assignments,
         Action<MacroInput, bool, bool> onInput,
         Func<RazerHidButtonAssignment, bool, CancellationToken, Task> nativeAction,
-        Action<string>? log, CancellationToken cancellationToken)
+        Action<string>? log, CancellationToken cancellationToken,
+        IMacroInputSink? mappingInputFallback = null)
     {
         var protocol = RazerLegacyMouseMappingProtocol.ForProduct(connection.Definition.ProductId);
         foreach (var assignment in assignments) protocol.ValidateAssignment(assignment);
@@ -65,7 +66,8 @@ internal sealed partial class RazerKeypadMappingSession
         RazerKeypadMappingRuntime? runtime = null;
         try
         {
-            runtime = CreateLegacyMouseRuntime(connection.Definition.ProductId, connection.InstanceId, new WindowsMacroInputSink(),
+            runtime = CreateLegacyMouseRuntime(connection.Definition.ProductId, connection.InstanceId,
+                mappingInputFallback ?? new WindowsMacroInputSink(),
                 onInput, keys => recovery.UpdateSyntheticKeys(keys.Select(ToRecoveryKey).ToArray()),
                 nativeAction);
             var legacy = new RazerLegacyKeypadInputHost(

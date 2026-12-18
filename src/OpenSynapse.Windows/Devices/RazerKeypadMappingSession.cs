@@ -73,7 +73,8 @@ internal sealed partial class RazerKeypadMappingSession : IAsyncDisposable
         Action<string>? log,
         CancellationToken cancellationToken,
         RazerKeypadKeymapSet? keymaps = null,
-        IRazerVirtualGamepadOutput? virtualGamepad = null)
+        IRazerVirtualGamepadOutput? virtualGamepad = null,
+        IMacroInputSink? mappingInputFallback = null)
     {
         var featurePath = connection.DevicePath!;
         var useAnalogInput = connection.Definition.ProductId == RazerKeypadInputCatalog.ProductId;
@@ -115,8 +116,9 @@ internal sealed partial class RazerKeypadMappingSession : IAsyncDisposable
         {
             if (useAnalogInput)
                 analog = await RazerKeypadAnalogInput.OpenAsync(connection, log, cancellationToken).ConfigureAwait(false);
-            if (legacyControl is null) sink = RazerFilterMacroInputSink.CreateForKeypad(filterPath, log);
-            IMacroInputSink output = sink is not null ? sink : new WindowsMacroInputSink();
+            if (legacyControl is null)
+                sink = RazerFilterMacroInputSink.CreateForKeypad(filterPath, log, mappingInputFallback);
+            IMacroInputSink output = sink is not null ? sink : mappingInputFallback ?? new WindowsMacroInputSink();
             runtime = new RazerKeypadMappingRuntime(
                 connection.InstanceId, output, onInput,
                 inputs => recovery.UpdateSyntheticKeys(inputs.Select(ToRecoveryKey).ToArray()),

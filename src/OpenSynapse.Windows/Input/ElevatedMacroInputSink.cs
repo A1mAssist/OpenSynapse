@@ -22,7 +22,6 @@ public sealed class ElevatedMacroInputSink : IMacroInputSink
     private bool _useElevated;
     private bool _agentReached;
     private bool _needsAgentRelease;
-    private long _probedEpoch;
     private long _nextProbeAt;
 
     public ElevatedMacroInputSink(ElevatedMacroClient client, Action<string>? diagnostic = null)
@@ -79,7 +78,6 @@ public sealed class ElevatedMacroInputSink : IMacroInputSink
 
     private async Task<bool> EnableAgentAsync(CancellationToken cancellationToken, TimeSpan? timeout)
     {
-        _probedEpoch = MacroPlaybackEpoch.Current;
         var elevated = await _client.IsElevatedAsync(cancellationToken, timeout ?? CleanupTimeout)
             .ConfigureAwait(false);
         if (!elevated && _startAgent is not null)
@@ -162,7 +160,7 @@ public sealed class ElevatedMacroInputSink : IMacroInputSink
             return;
         }
 
-        await ProbeForPlaybackAsync(cancellationToken).ConfigureAwait(false);
+        await ProbeIfNeededAsync(cancellationToken).ConfigureAwait(false);
         if (_useElevated && step.Input is { } input)
         {
             if (input.Kind is MacroInputKind.NagaSideButton or MacroInputKind.DeviceButton or
@@ -196,7 +194,7 @@ public sealed class ElevatedMacroInputSink : IMacroInputSink
     public async Task SendTextAsync(string text, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(text);
-        await ProbeForPlaybackAsync(cancellationToken).ConfigureAwait(false);
+        await ProbeIfNeededAsync(cancellationToken).ConfigureAwait(false);
         if (_useElevated)
         {
             var response = await _client.SendTextAsync(text, cancellationToken).ConfigureAwait(false);
@@ -226,7 +224,7 @@ public sealed class ElevatedMacroInputSink : IMacroInputSink
         int y,
         CancellationToken cancellationToken = default)
     {
-        await ProbeForPlaybackAsync(cancellationToken).ConfigureAwait(false);
+        await ProbeIfNeededAsync(cancellationToken).ConfigureAwait(false);
         if (_useElevated)
         {
             var response = await _client.SendMouseMoveAsync(mode, x, y, cancellationToken)
@@ -289,23 +287,15 @@ public sealed class ElevatedMacroInputSink : IMacroInputSink
         }
     }
 
-    private async Task ProbeForPlaybackAsync(CancellationToken cancellationToken)
+    private async Task ProbeIfNeededAsync(CancellationToken cancellationToken)
     {
-        var epoch = MacroPlaybackEpoch.Current;
-        if (epoch == _probedEpoch && _probeGate.CurrentCount != 0)
-        {
-            return;
-        }
-
-        _probedEpoch = epoch;
         if (_useElevated || Environment.TickCount64 < _nextProbeAt)
         {
             return;
         }
 
-        // The agent answered before and then timed out. Give it a short chance
-        // to recover on the next playback instead of staying on the direct path
-        // for the rest of the process lifetime.
+        // Retry on the next event, including direct key mappings that do not
+        // advance the macro playback epoch.
         await TryEnableCoreAsync(cancellationToken, CleanupTimeout).ConfigureAwait(false);
     }
 }

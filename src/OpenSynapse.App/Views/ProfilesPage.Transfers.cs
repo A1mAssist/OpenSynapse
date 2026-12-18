@@ -107,7 +107,8 @@ public sealed partial class ProfilesPage
         try { await operation(); }
         catch (OperationCanceledException) when (Lifetime.IsCancellationRequested) { }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or
-            InvalidOperationException or System.Text.Json.JsonException or NotSupportedException)
+            InvalidOperationException or System.Text.Json.JsonException or NotSupportedException or
+            InvalidDataException)
         {
             await new ContentDialog { Title = AppStrings.Text("ProfileTransferError"), Content = ex.Message,
                 CloseButtonText = AppStrings.Text("ProfileConfirm"), XamlRoot = XamlRoot }.ShowAsync();

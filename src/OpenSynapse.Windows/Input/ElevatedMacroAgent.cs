@@ -20,6 +20,7 @@ namespace OpenSynapse.Windows.Input;
 /// </summary>
 public static class ElevatedMacroAgent
 {
+    private static readonly TimeSpan ResponseDrainTimeout = TimeSpan.FromSeconds(2);
     private static readonly JsonSerializerOptions SerializerOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -81,8 +82,7 @@ public static class ElevatedMacroAgent
                         requestTimeout.CancelAfter(TimeSpan.FromSeconds(10));
                         var response = await HandleAsync(pipe, sink, pressed, requestTimeout.Token).ConfigureAwait(false);
                         if (!response.Ok) await ReleasePressedAsync(sink, pressed).ConfigureAwait(false);
-                        await WriteResponseAsync(pipe, response, requestTimeout.Token).ConfigureAwait(false);
-                        pipe.Disconnect();
+                        await WriteResponseAndDisconnectAsync(pipe, response, requestTimeout.Token).ConfigureAwait(false);
                         if (response.ShutdownRequested) break;
                     }
                     catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { break; }
@@ -393,6 +393,38 @@ public static class ElevatedMacroAgent
         await writer.WriteLineAsync(
             JsonSerializer.Serialize(response, SerializerOptions).AsMemory(),
             cancellationToken).ConfigureAwait(false);
+    }
+
+    internal static async Task WriteResponseAndDisconnectAsync(
+        NamedPipeServerStream pipe,
+        ElevatedMacroResponse response,
+        CancellationToken cancellationToken)
+    {
+        await WriteResponseAsync(pipe, response, cancellationToken).ConfigureAwait(false);
+        // DisconnectNamedPipe discards bytes the client has not read yet. Wait for
+        // the response to drain so a valid request is not reported as broken pipe.
+        var drain = Task.Run(() =>
+        {
+            try { pipe.WaitForPipeDrain(); }
+            catch (IOException) { }
+            catch (ObjectDisposedException) { }
+        });
+        var drained = false;
+        try
+        {
+            await drain.WaitAsync(ResponseDrainTimeout).ConfigureAwait(false);
+            drained = true;
+        }
+        catch (TimeoutException)
+        {
+            // A stalled client must not hold the single agent loop forever.
+        }
+        pipe.Disconnect();
+        if (!drained)
+        {
+            // Do not reuse a pipe whose drain task may still be waiting on it.
+            throw new IOException("The macro agent timed out draining its response.");
+        }
     }
 
     private static NamedPipeServerStream CreatePipe()

@@ -195,7 +195,8 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
         Task? privateInputCompletion,
         Func<MacroInput, bool, bool, bool> onInput,
         Func<RazerHidButtonAssignment, bool, CancellationToken, Task> nativeAction,
-        Action<string>? log, CancellationToken cancellationToken)
+        Action<string>? log, CancellationToken cancellationToken,
+        IMacroInputSink? keyboardFallback = null)
     {
         if (!IsEnabled(productId)) throw new NotSupportedException("Host mapping is not enabled for this mouse.");
         var assignments = PrepareAssignments(productId, mappings);
@@ -222,7 +223,7 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
         RazerMouseHostMappingSession? session = null;
         try
         {
-            sink = RazerFilterMacroInputSink.CreateForMouse(endpoint, log);
+            sink = RazerFilterMacroInputSink.CreateForMouse(endpoint, log, keyboardFallback);
             runtime = RazerKeypadMappingRuntime.CreateForMouse(instanceId, productId, assignments, sink,
                 tryHandleInput: onInput,
                 heldOutputsChanged: keys => recovery.UpdateSyntheticKeys(keys.Select(RazerKeypadMappingSession.ToRecoveryKey).ToArray()),

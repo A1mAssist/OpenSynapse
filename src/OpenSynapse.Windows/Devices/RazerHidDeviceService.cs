@@ -7,6 +7,7 @@ using System.Text;
 using System.ComponentModel;
 using OpenSynapse.Core.Diagnostics;
 using OpenSynapse.Core.Devices;
+using OpenSynapse.Windows.Input;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
@@ -29,6 +30,7 @@ public sealed partial class RazerHidDeviceService
     private readonly IRazerFeatureTransport _transport;
     private readonly LocalDiagnosticLog? _diagnosticLog;
     private readonly IDriverModeOwnershipStore? _keyboardModeStore;
+    private readonly IMacroInputSink? _mappingInputFallback;
     private readonly Func<string, ReadOnlyMemory<byte>, CancellationToken, Task> _frameSender;
     private readonly ConcurrentDictionary<string, string> _endpointCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, (ushort ProductId, string Path, int? Edition)> _editions =
@@ -75,12 +77,14 @@ public sealed partial class RazerHidDeviceService
         IRazerFeatureTransport transport,
         LocalDiagnosticLog? diagnosticLog = null,
         IDriverModeOwnershipStore? keyboardModeStore = null,
-        Func<string, ReadOnlyMemory<byte>, CancellationToken, Task>? frameSender = null)
+        Func<string, ReadOnlyMemory<byte>, CancellationToken, Task>? frameSender = null,
+        IMacroInputSink? mappingInputFallback = null)
     {
         _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
         _diagnosticLog = diagnosticLog;
         _keyboardModeStore = keyboardModeStore;
+        _mappingInputFallback = mappingInputFallback;
         _frameSender = frameSender ?? new RazerHidHidReportTransport().SendFeatureAsync;
         _executor = new RazerHidRequestExecutor(transport, _endpointCache, WriteDiagnostic);
     }

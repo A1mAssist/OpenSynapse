@@ -48,16 +48,22 @@ public sealed class RazerFilterMacroInputSink : IMacroInputSink, IAsyncDisposabl
     {
     }
 
-    internal static RazerFilterMacroInputSink CreateForKeypad(string filterPath, Action<string>? log = null) =>
-        new(new WindowsMacroInputSink(), (_, token) =>
+    internal static RazerFilterMacroInputSink CreateForKeypad(
+        string filterPath,
+        Action<string>? log = null,
+        IMacroInputSink? fallback = null) =>
+        new(fallback ?? new WindowsMacroInputSink(), (_, token) =>
         {
             token.ThrowIfCancellationRequested();
             return new ValueTask<IRazerFilterDriverChannel?>(new WindowsRazerFilterDriverChannel(filterPath));
         }, log);
 
     // A mouse endpoint accepts keyboard IOCTLs but silently discards their payload.
-    internal static RazerFilterMacroInputSink CreateForMouse(string filterPath, Action<string>? log = null) =>
-        new(new WindowsMacroInputSink(), (mouse, token) => mouse
+    internal static RazerFilterMacroInputSink CreateForMouse(
+        string filterPath,
+        Action<string>? log = null,
+        IMacroInputSink? fallback = null) =>
+        new(fallback ?? new WindowsMacroInputSink(), (mouse, token) => mouse
             ? new ValueTask<IRazerFilterDriverChannel?>(new WindowsRazerFilterDriverChannel(filterPath))
             : OpenDriverAsync(mouse: false, log, token), log);
 

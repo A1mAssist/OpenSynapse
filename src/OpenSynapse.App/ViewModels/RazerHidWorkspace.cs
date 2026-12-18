@@ -39,6 +39,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
     private readonly Func<MachineSettings> _getMachineSettings;
     private readonly Func<CancellationToken, Task<bool>> _saveMachineSettingsAsync;
     private readonly Func<CancellationToken, Task> _refreshDevicesAsync;
+    private readonly IMacroInputSink? _mappingInputFallback;
     private readonly Action _refreshDeviceOverview;
     private readonly Action<string> _setDeviceOperationError;
     private readonly DispatcherQueue? _dispatcherQueue;
@@ -85,7 +86,8 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         Action<string> setDeviceOperationError,
         DispatcherQueue? dispatcherQueue,
         DeviceOperationGate? profileOperationGate = null,
-        IActiveApplicationProvider? activeApplicationProvider = null)
+        IActiveApplicationProvider? activeApplicationProvider = null,
+        IMacroInputSink? mappingInputFallback = null)
     {
         _deviceService = deviceService;
         _specialLightingService = specialLightingService;
@@ -102,6 +104,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         _getMachineSettings = getMachineSettings;
         _saveMachineSettingsAsync = saveMachineSettingsAsync;
         _refreshDevicesAsync = refreshDevicesAsync;
+        _mappingInputFallback = mappingInputFallback;
         _refreshDeviceOverview = refreshDeviceOverview;
         _setDeviceOperationError = setDeviceOperationError;
         _dispatcherQueue = dispatcherQueue;
