@@ -98,6 +98,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
     private readonly Func<Func<Task>, CancellationToken, Task> _lightingSettingsApplier;
     private readonly Func<IReadOnlyList<MacroDefinition>>? _localMacros;
     private readonly Func<ProfileDefinition>? _getActiveProfile;
+    private readonly Func<IReadOnlyList<string>>? _getSoftwareProfileNames;
     private readonly Func<CancellationToken, Task<bool>>? _saveProfileAsync;
     private readonly Func<MachineSettings>? _getMachineSettings;
     private readonly Func<CancellationToken, Task<bool>>? _saveMachineSettingsAsync;
@@ -142,7 +143,8 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         Func<RazerHidMappingViewModel?>? mappingFactory = null,
         Func<ushort, bool>? driverModeResolver = null,
         Func<ushort, CancellationToken, Task<bool>>? driverModeRestore = null,
-        RazerMouseDockLightingController? mouseDockLighting = null)
+        RazerMouseDockLightingController? mouseDockLighting = null,
+        Func<IReadOnlyList<string>>? getSoftwareProfileNames = null)
     {
         _service = service ?? throw new ArgumentNullException(nameof(service));
         Connection = connection ?? throw new ArgumentNullException(nameof(connection));
@@ -171,6 +173,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         _lightingSettingsApplier = lightingSettingsApplier ?? (static (apply, _) => apply());
         _localMacros = localMacros;
         _getActiveProfile = getActiveProfile;
+        _getSoftwareProfileNames = getSoftwareProfileNames;
         SelectedBatteryCurveIndex = ReadProfile(settings => settings.Viper.BatteryChemistry) is { } chemistry ? chemistry : -1;
         _getAutoApplyProfileDocument = getProfileDocument;
         _saveProfileAsync = saveProfileAsync;

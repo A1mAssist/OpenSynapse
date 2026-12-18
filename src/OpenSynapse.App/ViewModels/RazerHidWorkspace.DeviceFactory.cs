@@ -46,7 +46,8 @@ public sealed partial class RazerHidWorkspace
             mappingFactory: MappingFactory is { } factory ? () => factory(connection) : null,
             driverModeResolver: productId => _privateKeyRuntime.IsDriverMode(productId),
             driverModeRestore: RestoreMouseNormalModeAsync,
-            mouseDockLighting: _mouseDockLighting);
+            mouseDockLighting: _mouseDockLighting,
+            getSoftwareProfileNames: () => ProfileCatalog.GetNames(_getProfile()));
         device.LightingPowerProfile = () => GetDeviceProfileDefinition(connection);
         device.LoadLightingPower();
         device.BrightnessProfileSaver = (power, zone, profile, token) =>

@@ -441,15 +441,23 @@ public sealed partial class RazerHidWorkspace
                         }
                         return;
                     }
-                    if (assignment.FunctionId == RazerHidMappingFunctions.Profile ||
-                        assignment.FunctionId == RazerHidMappingFunctions.RazerKey && data[0] == 80)
+                    if (assignment.FunctionId == RazerHidMappingFunctions.Profile)
                     {
-                        if (!down) await _deviceService.HandleProfileButtonAsync(connection, 80, assignment.Mode == 1, token).ConfigureAwait(false);
+                        if (!down) await _deviceService.HandleProfileAssignmentAsync(
+                            connection, data, assignment.Mode == 1, token).ConfigureAwait(false);
+                        return;
+                    }
+                    if (assignment.FunctionId == RazerHidMappingFunctions.RazerKey &&
+                        data.Count == 1 && data[0] == 80)
+                    {
+                        if (!down) await _deviceService.HandleProfileButtonAsync(
+                            connection, 80, assignment.Mode == 1, token).ConfigureAwait(false);
                         return;
                     }
                     if (!down) return;
                     if (assignment.FunctionId == RazerHidMappingFunctions.ScrollWheelMode ||
-                        assignment.FunctionId == RazerHidMappingFunctions.RazerKey && data[0] == 84)
+                        assignment.FunctionId == RazerHidMappingFunctions.RazerKey &&
+                        data.Count == 1 && data[0] == 84)
                     {
                         var mode = await _deviceService.GetScrollModeAsync(connection, token).ConfigureAwait(false);
                         if (mode > 1) throw new NotSupportedException("Unknown scroll wheel mode.");

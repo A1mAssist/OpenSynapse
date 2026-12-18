@@ -117,16 +117,16 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
                 };
             }
             var isPrivate = RazerSpecialKeyMap.TryResolve(productId, row.ButtonId, out _);
-            if ((isPrivate || isNaga && input is not null) &&
-                IsNativePrivateAssignment(row.FunctionId.Value, row.FunctionData ?? []))
+            var isNagaButton = isNaga && input is not null;
+            if (!isPrivate && !isNagaButton &&
+                row.ButtonId is not (>= 1 and <= 5) && !RazerKeypadMappingRuntime.IsMouseWheelButton(row.ButtonId))
+                throw new NotSupportedException($"Mouse host mapping cannot identify button 0x{row.ButtonId:X2}.");
+            if (IsNativeAssignment(row.FunctionId.Value, row.FunctionData ?? []))
             {
                 nativeRows[(row.ButtonId, row.Mode ?? 0)] = new(row.ButtonId, row.Mode ?? 0,
                     row.FunctionId.Value, row.FunctionData?.ToArray() ?? []);
                 continue;
             }
-            if (!isPrivate && input?.Kind != MacroInputKind.NagaSideButton &&
-                row.ButtonId is not (>= 1 and <= 5) && !RazerKeypadMappingRuntime.IsMouseWheelButton(row.ButtonId))
-                throw new NotSupportedException($"Mouse host mapping cannot identify button 0x{row.ButtonId:X2}.");
             hostRows.Add(row);
         }
         var assignments = RazerKeypadMappingRuntime.ToMouseAssignments(hostRows, out var unsupported);
@@ -146,7 +146,7 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
     }
 
     // The assigned action, not the physical key's factory purpose, selects the native handler.
-    private static bool IsNativePrivateAssignment(byte function, IReadOnlyList<byte> data) =>
+    private static bool IsNativeAssignment(byte function, IReadOnlyList<byte> data) =>
         function == RazerHidMappingFunctions.RazerKey && data.Count == 1 && data[0] is 32 or 33 or 80 or 82 or 84 ||
         function == RazerHidMappingFunctions.Profile && data.Count > 0 ||
         function == RazerHidMappingFunctions.Dpi && data.Count == 1 && data[0] is 1 or 2 or 6 or 7 ||

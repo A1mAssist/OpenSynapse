@@ -58,10 +58,23 @@ public sealed partial class RazerHidDeviceService
     internal Task<byte?> HandleProfileButtonAsync(
         RazerHidDeviceConnection connection, byte keyCode, bool hyperShift,
         CancellationToken cancellationToken = default) =>
+        HandleProfileAsync(connection, keyCode, null, hyperShift, cancellationToken);
+
+    internal Task<byte?> HandleProfileAssignmentAsync(
+        RazerHidDeviceConnection connection, IReadOnlyList<byte> action, bool hyperShift = false,
+        CancellationToken cancellationToken = default) =>
+        action.Count == 0
+            ? Task.FromResult<byte?>(null)
+            : HandleProfileAsync(connection, null, action.ToArray(), hyperShift, cancellationToken);
+
+    private Task<byte?> HandleProfileAsync(
+        RazerHidDeviceConnection connection, byte? keyCode, IReadOnlyList<byte>? explicitAction,
+        bool hyperShift, CancellationToken cancellationToken) =>
         RunExclusiveAsync<byte?>(connection, async token =>
         {
             if (connection.Definition.Category != DeviceCategory.Mouse ||
-                !RazerPrivateKeyCatalog.IsProfileSwitch(connection.Definition.ProductId, keyCode) ||
+                keyCode is { } code &&
+                    !RazerPrivateKeyCatalog.IsProfileSwitch(connection.Definition.ProductId, code) ||
                 !connection.Capabilities.Contains(RazerHidBackendCapability.OnboardProfileRead))
                 return null;
 
@@ -79,8 +92,10 @@ public sealed partial class RazerHidDeviceService
             var ids = await GetOnboardProfileIdsAsync(connection, token).ConfigureAwait(false);
             if (ids is not { Count: > 1 }) return current;
 
-            IReadOnlyList<byte> action = [0x04];
-            if (RazerSpecialKeyMap.TryResolveButtonId(connection.Definition.ProductId, keyCode, out var buttonId))
+            IReadOnlyList<byte> action = explicitAction ?? [0x04];
+            if (explicitAction is null &&
+                keyCode is { } pressedCode &&
+                RazerSpecialKeyMap.TryResolveButtonId(connection.Definition.ProductId, pressedCode, out var buttonId))
             {
                 var assignment = await GetButtonAssignmentCoreAsync(
                     connection, buttonId, hyperShift ? (byte)1 : (byte)0, token).ConfigureAwait(false);
@@ -90,7 +105,7 @@ public sealed partial class RazerHidDeviceService
                 if (assignment.FunctionId == RazerHidMappingFunctions.Profile)
                     action = assignment.Data;
                 else if (assignment.FunctionId != RazerHidMappingFunctions.RazerKey ||
-                    assignment.Data.Count != 1 || assignment.Data[0] != keyCode)
+                    assignment.Data.Count != 1 || assignment.Data[0] != pressedCode)
                     return null;
             }
             var target = ResolveProfileButtonTarget(ids, current, action);
