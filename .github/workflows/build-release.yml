@@ -37,6 +37,14 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Check structure budget
+        shell: pwsh
+        run: ./scripts/check-structure.ps1
+
+      - name: Check localization keys
+        shell: pwsh
+        run: ./scripts/check-localization.ps1
+
       - name: Validate signing policy
         shell: pwsh
         run: |

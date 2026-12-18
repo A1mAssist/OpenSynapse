@@ -173,7 +173,9 @@ public partial class App
             thxAudioSupported: WindowsThxAudioController.IsSupportedModel(),
             macroInputSink: _razerFilterMacroSink,
             liteMode: liteMode,
-            persistStartup: SaveStartupIntent);
+            persistStartup: SaveStartupIntent,
+            gamepadSessionFactory: new RazerGamepadSessionFactory(razerTransport),
+            razerTransport: razerTransport);
         viewModel.Macros.SetElevatedInputSink(_elevatedMacroSink);
         _ = EnsureMacroAgentAsync();
         _audioMuteViewModel = viewModel;

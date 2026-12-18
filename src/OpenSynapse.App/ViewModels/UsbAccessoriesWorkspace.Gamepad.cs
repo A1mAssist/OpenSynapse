@@ -5,6 +5,7 @@ namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class UsbAccessoriesWorkspace
 {
+    private readonly RazerGamepadSessionFactory _gamepadSessions;
     private RazerGamepadDeviceRowViewModel? _selectedGamepadDevice;
     private RazerGamepadViewModel? _selectedGamepad;
 
@@ -76,7 +77,7 @@ public sealed partial class UsbAccessoriesWorkspace
         }
 
         _selectedGamepadDevice = row;
-        SelectedGamepad = new RazerGamepadViewModel(
+        SelectedGamepad = _gamepadSessions.Create(
             row.Connection,
             message => _diagnosticLog.TryWrite("gamepad", message),
             _getProfile,

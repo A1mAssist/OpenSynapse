@@ -69,7 +69,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         IMacroInputSink? macroInputSink = null,
         MachineSettingsStore? machineSettingsStore = null,
         bool liteMode = false,
-        Action<bool, bool>? persistStartup = null)
+        Action<bool, bool>? persistStartup = null,
+        RazerGamepadSessionFactory? gamepadSessionFactory = null,
+        IRazerFeatureTransport? razerTransport = null)
     {
         ProfileSettingsRegistration.EnsureRegistered();
         IsLiteMode = liteMode;
@@ -301,8 +303,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
                 RefreshDeviceSelectorItems();
                 RefreshDeviceOverviewVisibility();
             },
-            performanceMonitor,
-            () => CurrentPowerSource);
+            performanceMonitor, () => CurrentPowerSource, gamepadSessionFactory, razerTransport);
         Accessories.PropertyChanged += (_, _) => OnPropertyChanged(nameof(Accessories));
         Diagnostics = new DiagnosticsWorkspace(
             RazerHid,
@@ -676,15 +677,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
 
     public string ActivePowerSourceText => AppStrings.FormatText(
         "ActivePowerSource",
-        FormatPowerSource(CurrentPowerSource));
-
-    private static string FormatPowerSource(PowerSourceKind source) => source switch
-    {
-        PowerSourceKind.FullPowerAdapter => AppStrings.Text("BladeLightingPowerPluggedIn"),
-        PowerSourceKind.LowPowerAdapter => AppStrings.Text("BladeLightingPowerLowAdapter"),
-        PowerSourceKind.Battery => AppStrings.Text("BladeLightingPowerBattery"),
-        _ => "--",
-    };
+        PowerSourcePresentation.Format(CurrentPowerSource));
 
     /// <summary>Chroma ownership also gates the selected RazerHid device's software lighting.</summary>
     private void SetRazerHidChromaEnabled(bool enabled) =>

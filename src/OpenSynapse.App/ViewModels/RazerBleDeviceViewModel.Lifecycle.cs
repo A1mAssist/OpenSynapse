@@ -29,7 +29,7 @@ public sealed partial class RazerBleDeviceViewModel
         {
             if (_service is null)
             {
-                var service = await RazerBleDeviceService.OpenAsync(_device, _diagnostic, cancellationToken, DiscoveredEditionId);
+                var service = await _sessions.OpenAsync(_device, _diagnostic, cancellationToken, DiscoveredEditionId);
                 if (cancellationToken.IsCancellationRequested)
                 {
                     await Task.Run(service.Dispose);

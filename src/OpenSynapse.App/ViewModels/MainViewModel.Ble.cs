@@ -9,6 +9,7 @@ public sealed partial class MainViewModel
     private RazerBleDeviceRowViewModel? _selectedBleDevice;
     private RazerBleDeviceViewModel? _selectedBle;
     private int _bleSelectionVersion;
+    private readonly RazerBleSessionFactory _bleSessions = new();
 
     public ObservableCollection<RazerBleDeviceRowViewModel> BleDevices { get; } = new();
 
@@ -101,7 +102,7 @@ public sealed partial class MainViewModel
             !ReferenceEquals(SelectedBle, previous) || !BleDevices.Contains(row) || cancellationToken.IsCancellationRequested) return;
 
         _selectedBleDevice = row;
-        var viewModel = new RazerBleDeviceViewModel(
+        var viewModel = _bleSessions.Create(
             row.Device,
             message => _diagnosticLog.TryWrite("ble", message),
             () => _profile,

@@ -52,8 +52,11 @@ second source of truth.
 
 Before merging:
 
-- scan application source for user-visible CJK string literals;
-- verify the key sets of both `.resw` files are equal;
+- run `./scripts/check-structure.ps1`; dependency direction, per-file limits,
+  and partial-family aggregate budgets must pass;
+- run `./scripts/check-localization.ps1`; `en-US` and `zh-CN` key sets must
+  match and static XAML/AppStrings references must resolve;
+- review new code for user-visible strings that bypass resource keys;
 - run the Core/Windows test project;
 - build the x64 Release application with
   `Platform=x64` and `RuntimeIdentifier=win-x64`;
@@ -61,3 +64,9 @@ Before merging:
   tools, secrets, and release bundles.
 - confirm the changelog entry and the release body both carry Chinese and
   English for the version being released;
+
+Existing files and partial families listed in `.structure-budget.json` are a
+frozen ratchet. A feature change must not increase a saved limit, and new
+partial files must not be added to an already budgeted family to bypass its
+aggregate limit. Lowering a limit after extracting a cohesive collaborator is
+the expected direction.

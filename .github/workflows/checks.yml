@@ -1,0 +1,52 @@
+name: Repository checks
+
+"on":
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+
+jobs:
+  checks:
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Check structure budget
+        shell: pwsh
+        run: ./scripts/check-structure.ps1
+
+      - name: Check localization keys
+        shell: pwsh
+        run: ./scripts/check-localization.ps1
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Test repository governance
+        run: node --test scripts/governance.test.mjs
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build solution
+        shell: pwsh
+        run: dotnet build OpenSynapse.slnx -c Release

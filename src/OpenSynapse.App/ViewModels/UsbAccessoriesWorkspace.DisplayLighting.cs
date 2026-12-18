@@ -207,7 +207,7 @@ public sealed partial class UsbAccessoriesWorkspace
     private RazerChromaStandardService CreateChromaDisplayService(
         RazerChromaDeviceConnection connection) =>
         new(
-            new RazerFeatureTransport(),
+            _featureTransport,
             connection.DevicePath,
             TimeSpan.FromMilliseconds(20),
             message => _diagnosticLog.TryWrite("chroma", message),
@@ -358,9 +358,9 @@ public sealed partial class UsbAccessoriesWorkspace
             }
         }
 
-        if (targets is null) return;
+        if (targets is null || pending is null) return;
 
-        foreach (var instanceId in pending!.Where(id =>
+        foreach (var instanceId in pending.Where(id =>
                      id.StartsWith("iot:", StringComparison.OrdinalIgnoreCase) ||
                      id.StartsWith("asrock:", StringComparison.OrdinalIgnoreCase)).ToArray())
         {
@@ -382,7 +382,7 @@ public sealed partial class UsbAccessoriesWorkspace
             }
         }
 
-        foreach (var instanceId in pending!.ToArray())
+        foreach (var instanceId in pending.ToArray())
         {
             try
             {
@@ -412,7 +412,7 @@ public sealed partial class UsbAccessoriesWorkspace
         var document = _getProfile?.Invoke() ??
             throw new InvalidOperationException("The Chroma lighting profile is unavailable.");
         var service = connection is not null ? CreateChromaDisplayService(connection) :
-            new RazerChromaStandardService(new RazerFeatureTransport(), argb!.FeatureDevicePath!,
+            new RazerChromaStandardService(_featureTransport, argb!.FeatureDevicePath!,
                 TimeSpan.FromMilliseconds(20));
         var state = await service.ReadStateAsync(cancellationToken).ConfigureAwait(false);
         var descriptor = new DeviceDescriptor(

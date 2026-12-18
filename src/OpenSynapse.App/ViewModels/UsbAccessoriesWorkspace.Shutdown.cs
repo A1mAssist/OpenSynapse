@@ -31,7 +31,7 @@ public sealed partial class UsbAccessoriesWorkspace
                     using var deviceTimeout =
                         new CancellationTokenSource(TimeSpan.FromMilliseconds(700));
                     var service = new RazerChromaStandardService(
-                        new RazerFeatureTransport(),
+                        _featureTransport,
                         connection.DevicePath,
                         TimeSpan.FromMilliseconds(20),
                         message => _diagnosticLog.TryWrite("chroma", message),

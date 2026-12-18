@@ -1,0 +1,76 @@
+# Architecture
+
+OpenSynapse is a Windows-first .NET 10 and WinUI 3 desktop application. The
+repository is a layered monolith with a small set of helper processes; it is
+not a plugin or module-per-feature system.
+
+## Dependency direction
+
+```
+OpenSynapse.App  ->  OpenSynapse.Windows  ->  OpenSynapse.Core
+OpenSynapse.App  ->  OpenSynapse.ChromaSdk.Protocol
+OpenSynapse.Windows  ->  OpenSynapse.ChromaSdk.Protocol
+OpenSynapse.ChromaBroker  ->  OpenSynapse.ChromaSdk.Protocol
+```
+
+- `Core` contains platform-independent models, profile resolution and
+  persistence, lighting composition and render modules, macro formats,
+  diagnostics, and storage policies. It must not reference `App`, `Windows`,
+  or WinUI types.
+- `Windows` contains hardware and operating-system adapters: HID/BLE/chassis
+  transports, device services, profile appliers, lighting output routers,
+  input hooks, lifecycle helpers, and sensors. It must not reference `App`.
+- `App` owns WinUI pages, presentation state, commands, settings, and startup
+  composition. A ViewModel may depend on a device service, but the service
+  must not own UI state.
+- `ChromaBroker`, `RecoveryHost`, and `ThxHelper` are separate helper projects
+  because they need independent process lifetimes or privilege boundaries.
+
+`scripts/check-structure.ps1` enforces the project-reference and source-import
+direction above.
+
+## Composition and ownership
+
+`Program.Main` dispatches installation, service, elevated-agent, and helper
+modes before normal WinUI startup. `App.OnLaunched` is the composition root
+for the interactive application; there is no DI container. Device services
+that are shared across features, especially the Razer feature transport,
+should be created there or in an app-level session coordinator and passed in.
+
+ViewModels own presentation state and user commands. Long-lived hardware
+sessions, reconnect logic, shared transport gates, and shutdown coordination
+belong in an app-level session/service object, not in view-only state.
+
+## Device data and protocols
+
+Chassis definitions are driven by the 42 Blade manifests under
+`src/OpenSynapse.Windows/Devices/Manifests`. RazerHid catalog and mapping data
+live in the JSON resources under `src/OpenSynapse.Windows/Devices/RazerHid`.
+Model differences should be expressed in those resources or a protocol-family
+capability contract before adding a PID-specific branch in a ViewModel.
+
+Protocol code belongs in `Windows/Protocols`; stateful device operations belong
+in `Windows/Devices`; policy and parsing that can run without Windows APIs
+belong in `Core`.
+
+## Profiles and lighting
+
+Profile application has three stages:
+
+1. `Core/Profiles` resolves the effective profile for a device, power state,
+   and application rule.
+2. `Windows` profile appliers write the selected settings and verify readback.
+3. `App` workspaces coordinate user actions, device refresh, and foreground or
+   power transitions.
+
+Lighting Studio separates the portable document, compositor, and render-module
+registry in `Core/Lighting` from capture, playback, Chroma, and device output
+routers in `Windows/Lighting`.
+
+## Structure ratchet
+
+New files are capped at 600 lines and 100 public members. Existing oversized
+files and the major partial-class families are frozen in
+`.structure-budget.json`. Partial files are an organization tool, not a way to
+grow an aggregate without bound. See `docs/MAINTAINABILITY-PLAN.md` for the
+ratchet policy and the next extraction order.

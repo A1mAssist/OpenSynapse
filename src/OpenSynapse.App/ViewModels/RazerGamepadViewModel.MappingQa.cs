@@ -15,8 +15,11 @@ public sealed partial class RazerGamepadViewModel
         IReadOnlyList<RazerGamepadButtonAssignment>? assignments = null)
     {
         var transport = new MappingPreviewTransport();
+        var connection = new RazerGamepadConnection("qa-gamepad-no-device", productId, "Gamepad mapping QA", 91);
+        var service = new RazerGamepadService(transport, connection.DevicePath, TimeSpan.Zero,
+            productId: connection.ProductId);
         var model = new RazerGamepadViewModel(
-            new RazerGamepadConnection("qa-gamepad-no-device", productId, "Gamepad mapping QA", 91), transport)
+            connection, service)
         {
             _mappingPreviewTransport = transport,
         };

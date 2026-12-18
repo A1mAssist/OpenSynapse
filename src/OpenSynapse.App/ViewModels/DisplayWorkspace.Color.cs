@@ -9,7 +9,9 @@ public sealed partial class DisplayWorkspace
     private WindowsBladeDisplayColorController? _colorController;
     private BladeDisplayColorSnapshot? _colorSnapshot;
     private bool _colorBusy;
+#if DEBUG
     private bool _colorPreview;
+#endif
     private int _colorProfileIndex = -1;
     private string _colorStatusText = AppStrings.Text("BladeColorNotRead");
 
@@ -30,7 +32,13 @@ public sealed partial class DisplayWorkspace
         (_colorSnapshot?.CurrentProfileId is { } id && id.StartsWith("icc:", StringComparison.Ordinal)
             ? Path.GetFileNameWithoutExtension(id[4..]) : "—"));
     public bool IsColorBusy => _colorBusy;
-    public bool CanRefreshColor => !_colorBusy && !_colorPreview && !_isDisposed();
+    private bool IsColorPreview =>
+#if DEBUG
+        _colorPreview;
+#else
+        false;
+#endif
+    public bool CanRefreshColor => !_colorBusy && !IsColorPreview && !_isDisposed();
     public bool CanChooseColor => CanRefreshColor && ColorProfiles.Count > 0 &&
         _colorSnapshot?.State is not (BladeDisplayColorState.HdrEnabled or BladeDisplayColorState.Failed);
     public bool CanApplyColor => CanChooseColor && ColorProfileIndex >= 0 && ColorProfileIndex < ColorProfiles.Count &&

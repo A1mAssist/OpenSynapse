@@ -25,17 +25,13 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
     private readonly IPerformanceMonitor? _performanceMonitor;
     private readonly Func<PowerSourceKind>? _currentPowerSource;
     private readonly Action<Action>? _postToUi;
+    private readonly IRazerFeatureTransport _featureTransport;
     private readonly ConcurrentDictionary<string, MonitorStandButtonViewModel> _monitorStands =
         new(StringComparer.OrdinalIgnoreCase);
-    private readonly ConcurrentDictionary<string, PwmThermalSession> _pwmSessions =
+    private readonly ConcurrentDictionary<string, RazerPwmThermalSession> _pwmSessions =
         new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim _monitorStandGate = new(1, 1);
     private readonly SemaphoreSlim _pwmGate = new(1, 1);
-
-    private sealed record PwmThermalSession(
-        RazerChromaDeviceConnection Connection,
-        RazerPwmThermalRuntime Runtime,
-        string DeviceKey);
 
     internal UsbAccessoriesWorkspace(
         LocalDiagnosticLog log,
@@ -45,7 +41,9 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
         Func<CancellationToken, Task<bool>>? saveProfileAsync = null,
         Action? refreshDeviceUi = null,
         IPerformanceMonitor? performanceMonitor = null,
-        Func<PowerSourceKind>? currentPowerSource = null)
+        Func<PowerSourceKind>? currentPowerSource = null,
+        RazerGamepadSessionFactory? gamepadSessionFactory = null,
+        IRazerFeatureTransport? featureTransport = null)
     {
         _diagnosticLog = log;
         _razerHid = razerHid;
@@ -55,6 +53,8 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
         _refreshDeviceUi = refreshDeviceUi;
         _performanceMonitor = performanceMonitor;
         _currentPowerSource = currentPowerSource;
+        _featureTransport = featureTransport ?? new RazerFeatureTransport();
+        _gamepadSessions = gamepadSessionFactory ?? new RazerGamepadSessionFactory(_featureTransport);
         var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
         _postToUi = dispatcher is null
             ? null
@@ -70,7 +70,6 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
             _saveProfile,
             _refreshDeviceUi);
     }
-
     public event PropertyChangedEventHandler? PropertyChanged;
     public RazerIotWorkspace RazerIot { get; }
     private RazerHeadsetAudioDeviceRowViewModel? _selectedHeadsetAudioDevice;
@@ -422,7 +421,7 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
     }
 
     private RazerHeadsetAudioService OpenCarolService(RazerHeadsetAudioConnection connection) =>
-        new(new RazerFeatureTransport(), connection.DevicePath, TimeSpan.FromMilliseconds(20),
+        new(_featureTransport, connection.DevicePath, TimeSpan.FromMilliseconds(20),
             message => _diagnosticLog.TryWrite("headset-audio", message), connection.Transport, connection.ProductId);
 
     private async Task MaintainCarolPowerAsync(RazerHeadsetAudioConnection connection, CancellationToken cancellationToken)
@@ -878,7 +877,7 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
         }
     }
 
-    private async Task<PwmThermalSession?> GetOrCreatePwmSessionAsync(
+    private async Task<RazerPwmThermalSession?> GetOrCreatePwmSessionAsync(
         RazerChromaDeviceConnection connection,
         CancellationToken cancellationToken)
     {
@@ -894,7 +893,7 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
         }
     }
 
-    private async Task<PwmThermalSession?> GetOrCreatePwmSessionCoreAsync(
+    private async Task<RazerPwmThermalSession?> GetOrCreatePwmSessionCoreAsync(
         RazerChromaDeviceConnection connection,
         CancellationToken cancellationToken)
     {
@@ -934,7 +933,7 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
             diagnostic: message => _diagnosticLog.TryWrite("thermal", message));
         var deviceKey = await ResolvePwmDeviceKeyAsync(connection, cancellationToken)
             .ConfigureAwait(true);
-        var session = new PwmThermalSession(connection, runtime, deviceKey);
+        var session = new RazerPwmThermalSession(connection, runtime, deviceKey);
         _pwmSessions[connection.DevicePath] = session;
         try
         {
@@ -980,7 +979,7 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
         try
         {
             var service = new RazerChromaStandardService(
-                new RazerFeatureTransport(),
+                _featureTransport,
                 connection.DevicePath,
                 TimeSpan.FromMilliseconds(20),
                 message => _diagnosticLog.TryWrite("thermal", message),
@@ -1006,7 +1005,7 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
 
     [NotProfileScoped]
     private async Task ApplyPwmProfileCoreAsync(
-        PwmThermalSession session,
+        RazerPwmThermalSession session,
         PowerSourceKind powerSource,
         CancellationToken cancellationToken,
         bool applyDefaultIfInactive)

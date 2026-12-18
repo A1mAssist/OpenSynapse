@@ -119,7 +119,7 @@ public sealed partial class MainViewModel
                 if (active is not null) percent = await active.ReadBatteryForOverlayAsync(timeout.Token);
                 else
                 {
-                    using var service = await RazerBleDeviceService.OpenAsync(row.Device, null, timeout.Token);
+                    using var service = await _bleSessions.OpenAsync(row.Device, null, timeout.Token, null);
                     percent = await service.TryReadBatteryPercentAsync(timeout.Token);
                     if (percent.HasValue && row.BatteryPercent is null && row.EditionId is null)
                     {
