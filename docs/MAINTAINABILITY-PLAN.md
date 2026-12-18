@@ -13,7 +13,7 @@ extractions that keep hardware behavior stable.
   `App -> Windows -> Core`.
 - `scripts/check-localization.ps1` checks `en-US`/`zh-CN` key parity and
   static XAML and `AppStrings` resource references.
-- `.github/workflows/checks.yml` runs both checks, the repository governance
+- `.github/workflows/checks.yml` runs both checks, the structure-governance
   tests and `dotnet build OpenSynapse.slnx -c Release` on pushes and pull
   requests. The signing workflow runs the same static checks before packaging.
 

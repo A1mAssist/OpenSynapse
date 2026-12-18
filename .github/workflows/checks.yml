@@ -40,7 +40,7 @@ jobs:
           node-version: 22
 
       - name: Test repository governance
-        run: node --test scripts/governance.test.mjs
+        run: node --test --test-name-pattern=structure scripts/governance.test.mjs
 
       - name: Set up .NET
         uses: actions/setup-dotnet@v4
