@@ -6,9 +6,31 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ## [Unreleased]
 
+## [1.7.9] - 2026-12-18
+
 ### Added
 
+- **System-aware theme**: Settings now offers System, Light and Dark; System follows live Windows theme changes and secondary windows refresh with the main window.
 - **Quick profile switching from a key**: button mappings can now switch to the next, previous, next (cycle) or previous (cycle) software profile in the profile-list order while OpenSynapse is running, without binding a fixed target. Navigation bindings survive profile renames and deletions. “Specific onboard profile” now chooses from the device’s real onboard slot list and names, falling back to a numeric ID only when the device cannot report its slots.
+
+### Fixed
+
+- **Idle and lock power handling**: when the system pauses for idle or lock, OpenSynapse temporarily releases mouse driver modes, cancels pending private-HID reads and closes their handles, and releases lighting modes. The idle pause now stays active until fresh user input instead of being reset by device heartbeat traffic, and device modes are restored when input returns.
+- **Cooling pad fan control**: fixed speeds and custom curve targets now wait for bounded readback confirmation and throttle retries. Custom curves remain active after saving, restoring or reconnecting; invalid temperature readings are skipped and unsupported live-speed queries are remembered for the connection.
+- **Blade HyperBoost fan ownership**: HyperBoost now leaves fan control to the EC preset, hides fixed-speed and manual-curve controls while active, and restores the previously saved fixed speed or curve after leaving; failed mode or shortcut switches roll back.
+- **Blade fan telemetry**: missing tachometer channels are shown as unavailable with an explanation instead of appearing as zero or a failed hardware read.
+- **Ambient lighting smoothness**: desktop capture now uses DXGI Desktop Duplication with GPU downscale and falls back to Windows Graphics Capture only when needed, avoiding capture backpressure that caused stutter during video playback.
+- **Profiles and device state**: device settings, software triggers and macros now follow the device's effective profile, including active per-application rules. Mouse driver mode, lighting, keypad/keyboard mappings and macro resolution switch with that profile instead of mixing in the manual profile's state.
+- **HyperShift profile switching and lists**: HyperShift assignments using the Profile action now switch the intended onboard profile, and software/onboard profile choices show the complete available list instead of only the current profile.
+- **Macro playback**: held keyboard actions repeat at the Windows keyboard delay and rate. Inputs without stored scan codes use mapped scan codes with extended-key flags (excluding Pause's multi-byte sequence), and filter-driver repeat handling no longer double-repeats.
+- **Huntsman V3 Pro onboard presets**: the last-used profile pointer in slot 1 is separated from real presets in slots 2..n. Reading, selecting and creating presets now persists the active preset instead of overwriting the pointer slot.
+- **Mouse Dock Pro lighting**: the lighting mode is written only when it differs from the current mode, avoiding repeated driver/normal mode switches that briefly blanked the ring.
+- **Glitter-family mouse brightness**: brightness is now applied by dimming RGB data in software, matching official behavior across direct edits, saved profiles, readback verification and Lighting Studio output.
+- **BlackShark / Odessa headset EQ**: compensate the firmware readback offset and -9 dB floor on 0565/056E, and align the signed equalizer range with the device.
+- **Mako X equalizer**: 05AD no longer calls the unsupported EQ-band read command; custom curves are written with the preset, restoring custom EQ without a failed-query banner.
+- **Razer BLE discovery on Windows**: correlate GATT services, BLE advertisements and Bluetooth HID identities by Bluetooth address to recover Razer BLE mice, keyboards and Control Pods that Windows exposes without the protocol-30 service selector; confirm protocol access before showing a device.
+- **Chroma-only accessories**: docks such as 00F1 remain visible when they expose no native RazerHid controls.
+- **Shutdown lighting**: run the main RazerHid peripheral blackout first, then isolate headset and Chroma sweeps with per-zone timeouts so a slow accessory cannot prevent dock and mouse lighting from turning off.
 
 ## [1.7.8] - 2026-12-17
 
