@@ -32,6 +32,7 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
     // writes so the device readback matches the curve shown to the user.
     private const int OdessaEqWriteCompensationDb = 5;
     private const int OdessaEqMinimumDb = -9;
+    private const int OdessaEqMaximumDb = 6;
 
     public RazerValkyrieHeadsetService(
         ushort productId,
@@ -387,10 +388,9 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
         var normalized = new byte[bands.Count];
         for (var index = 0; index < bands.Count; index++)
         {
-            var level = unchecked((sbyte)bands[index]);
-            normalized[index] = level < OdessaEqMinimumDb
-                ? unchecked((byte)(sbyte)OdessaEqMinimumDb)
-                : bands[index];
+            var level = (int)unchecked((sbyte)bands[index]);
+            normalized[index] = unchecked((byte)(sbyte)Math.Clamp(
+                level, OdessaEqMinimumDb, OdessaEqMaximumDb));
         }
 
         return normalized;
@@ -409,7 +409,7 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
             var level = Math.Clamp(
                 (int)unchecked((sbyte)bands[index]),
                 OdessaEqMinimumDb,
-                sbyte.MaxValue - OdessaEqWriteCompensationDb);
+                OdessaEqMaximumDb);
             encoded[index] = unchecked((byte)(sbyte)(level + OdessaEqWriteCompensationDb));
         }
 

@@ -1,4 +1,5 @@
 using System.Globalization;
+using OpenSynapse.Core.Audio;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Core.Sensors;
@@ -151,11 +152,12 @@ public sealed partial class RazerHeadsetAudioViewModel
         if (IsNxp || IsCarol) return;
         if (IsGip) { await ApplyPersistedGipProfileAsync(profile, cancellationToken); return; }
 
-        async Task AttemptAsync(string key, Func<CancellationToken, Task> write)
+        async Task<bool> AttemptAsync(string key, Func<CancellationToken, Task> write)
         {
             try
             {
                 await write(cancellationToken);
+                return true;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -165,6 +167,7 @@ public sealed partial class RazerHeadsetAudioViewModel
             {
                 _diagnostic?.Invoke($"profile {key}: {exception.Message}");
             }
+            return false;
         }
 
         if (IsJolie)
@@ -205,9 +208,11 @@ public sealed partial class RazerHeadsetAudioViewModel
             await AttemptAsync("headset.audio-output-source",
                 token => OpenService().SetAudioOutputSourceAsync((byte)audioOutputSource, token));
 
+        var replayedEq = false;
         if (!IsSeirenV3Pro && RazerHeadsetEqCatalog.HasPresetBanks(_connection.ProductId))
         {
-            await AttemptAsync("headset.eq.banks", token => ApplyPersistedOnboardEqAsync(profile, token));
+            replayedEq = await AttemptAsync(
+                "headset.eq.banks", token => ApplyPersistedOnboardEqAsync(profile, token));
         }
         else if (!IsSeirenV3Pro &&
             (IsGip && profile.EqBandsTenths is { } tenths
@@ -217,11 +222,11 @@ public sealed partial class RazerHeadsetAudioViewModel
             var bands = levels.Select(level => ToFirmwareBand(level)).ToArray();
             if (IsT3 || IsGip && !RazerGipHeadsetProtocol.SupportsCustomEqPreset(_connection.ProductId))
             {
-                await AttemptAsync("headset.eq.bands", async token =>
+                if (await AttemptAsync("headset.eq.bands", async token =>
                 {
                     await using var service = OpenMxicService();
                     await service.SetEqBandsAsync(bands, token);
-                });
+                })) replayedEq = true;
             }
             else if (!IsKrakenBase)
             {
@@ -229,9 +234,9 @@ public sealed partial class RazerHeadsetAudioViewModel
                 if (customIndex >= 0)
                 {
                     var customPreset = ActivePresets[customIndex].Value;
-                    await AttemptAsync(
+                    if (await AttemptAsync(
                         "headset.eq.bands",
-                        token => WriteCustomEqHardwareAsync(customPreset, bands, token));
+                        token => WriteCustomEqHardwareAsync(customPreset, bands, token))) replayedEq = true;
                 }
             }
         }
@@ -242,7 +247,15 @@ public sealed partial class RazerHeadsetAudioViewModel
             (!IsGip || RazerGipHeadsetProtocol.SupportsEqPreset(_connection.ProductId)) &&
             TryParseHexByte(profile.EqPreset) is { } preset)
         {
-            await AttemptAsync("headset.eq.preset", token => WriteEqPresetHardwareAsync(preset, token));
+            if (await AttemptAsync(
+                "headset.eq.preset", token => WriteEqPresetHardwareAsync(preset, token))) replayedEq = true;
+        }
+        var hasStoredThxEq = !string.IsNullOrWhiteSpace(profile.ThxPreset) ||
+            profile.ThxBands is { Count: > 0 } ||
+            profile.ThxBandsByPreset is { Count: > 0 };
+        if (replayedEq && !hasStoredThxEq)
+        {
+            await AttemptAsync("headset.eq.thx-render", ApplyPersistedThxRenderEqAsync);
         }
 
         if (IsValkyrie && ReadBandLevels(profile.MicEqBands) is { } micLevels)
@@ -342,6 +355,45 @@ public sealed partial class RazerHeadsetAudioViewModel
             }
         }
 
+    }
+
+    private async Task ApplyPersistedThxRenderEqAsync(CancellationToken cancellationToken)
+    {
+        if (!ThxRenderEqBridge.SupportsFirmwareSync(_connection.ProductId))
+        {
+            return;
+        }
+        var previous = await ReadThxRenderEqSnapshotAsync(cancellationToken);
+        if (previous is null)
+        {
+            return;
+        }
+        await using var service = OpenValkyrieService();
+        var equalizer = await service.ReadEqualizerAsync(10, cancellationToken);
+        if (equalizer.Preset is not { } preset || equalizer.Bands is not { Count: 10 } bands)
+        {
+            throw new InvalidDataException("EQ curve is unavailable for THX render replay.");
+        }
+        try
+        {
+            ApplyThxStatus(await ApplyThxRenderEqAsync(
+                previous,
+                preset,
+                bands.Select(FromFirmwareBand).ToArray(),
+                cancellationToken));
+        }
+        catch
+        {
+            try
+            {
+                ApplyThxStatus(await RestoreThxRenderEqAsync(previous, CancellationToken.None));
+            }
+            catch (Exception error)
+            {
+                _diagnostic?.Invoke($"thx render EQ restore failed: {error.Message}");
+            }
+            throw;
+        }
     }
 
     private async Task WriteMicMuteAsync(bool muted, CancellationToken cancellationToken)

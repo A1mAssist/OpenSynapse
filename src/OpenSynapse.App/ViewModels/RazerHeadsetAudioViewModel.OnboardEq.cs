@@ -1,4 +1,5 @@
 using System.Globalization;
+using OpenSynapse.Core.Audio;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Windows.Devices;
@@ -26,7 +27,11 @@ public sealed partial class RazerHeadsetAudioViewModel
     {
         var previousIndex = ConfirmedAudioValue(HeadsetAudioSetting.EqPreset, SelectedEqPresetIndex);
         var previousLevels = ConfirmedAudioValue(HeadsetAudioSetting.EqBands, EqBands.Select(band => band.Level).ToArray());
-        var target = RazerHeadsetEqCatalog.EditTarget(_connection.ProductId, ActivePresets[SelectedEqPresetIndex].Value);
+        // 0565/056E firmware only stores band edits in Custom; writes to the
+        // fixed Game/Music/Movie presets are acknowledged but ignored.
+        var target = _connection.ProductId is 0x0565 or 0x056E
+            ? (byte)0xFF
+            : RazerHeadsetEqCatalog.EditTarget(_connection.ProductId, ActivePresets[SelectedEqPresetIndex].Value);
         var bands = EqBands.Select(band => ToFirmwareBand(band.Level)).ToArray();
         var levels = bands.Select(FromFirmwareBand).ToArray();
         var settingsBefore = ResolveHeadsetProfileSettings();
@@ -35,6 +40,9 @@ public sealed partial class RazerHeadsetAudioViewModel
         var storedBanks = settingsBefore?.EqBandsByPreset;
         RazerHeadsetEqSnapshot? snapshot = null;
         RazerValkyrieEqSelection? selection = null;
+        RazerHeadsetEqualizerState? equalizer = null;
+        ThxAudioState? previousThx = null;
+        ThxAudioStatus? thxStatus = null;
         var applied = await RunWriteCoreAsync(
             async token =>
             {
@@ -44,9 +52,44 @@ public sealed partial class RazerHeadsetAudioViewModel
 #endif
                 if (IsValkyrie)
                 {
-                    await using var service = OpenValkyrieService();
-                    selection = await service.ReadEqSelectionAsync(token);
-                    snapshot = await service.SetPresetEqAsync(target, bands, token);
+                    previousThx = await ReadThxRenderEqSnapshotAsync(token);
+                    try
+                    {
+                        await using (var service = OpenValkyrieService())
+                        {
+                            selection = await service.ReadEqSelectionAsync(token);
+                            snapshot = await service.SetPresetEqAsync(target, bands, token);
+                            if (previousThx is not null && snapshot is not null)
+                            {
+                                equalizer = await service.ReadEqualizerAsync(10, token);
+                            }
+                        }
+                        if (previousThx is not null && snapshot is not null)
+                        {
+                            if (equalizer is null || equalizer.Preset != target ||
+                                equalizer.Bands is not { Count: 10 } currentBands)
+                            {
+                                throw new IOException("EQ curve readback did not match the edited preset.");
+                            }
+                            levels = currentBands.Select(FromFirmwareBand).ToArray();
+                            thxStatus = await ApplyThxRenderEqAsync(previousThx, target, levels, token);
+                        }
+                    }
+                    catch (Exception original) when (previousThx is not null && snapshot is not null)
+                    {
+                        var failures = new List<string>();
+                        try { await RestoreOnboardEqSnapshotAsync(snapshot, selection, CancellationToken.None); }
+                        catch (Exception error) { failures.Add(error.Message); }
+                        try { await RestoreThxRenderEqAsync(previousThx, CancellationToken.None); }
+                        catch (Exception error) { failures.Add(error.Message); }
+                        if (failures.Count > 0)
+                        {
+                            throw new InvalidOperationException(
+                                $"EQ edit failed: {original.Message}. Restore failed: {string.Join("; ", failures)}",
+                                original);
+                        }
+                        throw;
+                    }
                 }
                 else snapshot = await WriteOnboardEqAsync(target, bands, token);
             }, cancellationToken);
@@ -59,6 +102,15 @@ public sealed partial class RazerHeadsetAudioViewModel
 
         SelectEqReadback(target);
         var targetIndex = SelectedEqPresetIndex;
+        var thxSettingsBefore = thxStatus is null ? null : ResolveHeadsetProfileSettings();
+        var storedThxPreset = thxSettingsBefore?.ThxPreset;
+        var storedThxBands = thxSettingsBefore?.ThxBands;
+        var storedThxBanks = thxSettingsBefore?.ThxBandsByPreset;
+        var appliedThxState = thxStatus?.State;
+        var thxPresetToStore = appliedThxState?.SelectedPresetId;
+        var thxLevels = appliedThxState is { EqualizerBands.Count: 10 }
+            ? appliedThxState.EqualizerBands.Select(band => band.GainDb).ToArray()
+            : null;
         var saved = await SaveHeadsetSettingAsync(
             settings =>
             {
@@ -70,12 +122,28 @@ public sealed partial class RazerHeadsetAudioViewModel
                 };
                 if (target == RazerHeadsetEqCatalog.EditTarget(_connection.ProductId, 0))
                     settings.EqBands = ToBandMap(levels);
+                if (thxPresetToStore is not null && thxLevels is not null)
+                {
+                    settings.ThxPreset = thxPresetToStore;
+                    settings.ThxBands = ToThxBandMap(thxLevels);
+                    settings.ThxBandsByPreset = new(
+                        settings.ThxBandsByPreset ?? [], StringComparer.OrdinalIgnoreCase)
+                    {
+                        [thxPresetToStore] = ToThxBandMap(thxLevels),
+                    };
+                }
             },
             settings =>
             {
                 settings.EqPreset = storedPreset;
                 settings.EqBands = storedBands;
                 settings.EqBandsByPreset = storedBanks;
+                if (thxPresetToStore is not null && thxLevels is not null)
+                {
+                    settings.ThxPreset = storedThxPreset;
+                    settings.ThxBands = storedThxBands;
+                    settings.ThxBandsByPreset = storedThxBanks;
+                }
             },
             () =>
             {
@@ -84,18 +152,35 @@ public sealed partial class RazerHeadsetAudioViewModel
             },
             async token =>
             {
-                try
+                Exception? rollbackFailure = null;
+                try { await RestoreOnboardEqSnapshotAsync(snapshot, selection, token); }
+                catch (Exception error) { rollbackFailure = error; }
+                if (previousThx is not null)
                 {
-                    try { await WriteOnboardEqAsync(snapshot.EditedPreset, snapshot.EditedBands, token); }
-                    finally { await WriteEqPresetHardwareAsync(snapshot.SelectedPreset, token); }
+                    try { ApplyThxStatus(await RestoreThxRenderEqAsync(previousThx, token)); }
+                    catch (Exception error) { rollbackFailure ??= error; }
                 }
-                finally { await RestoreValkyrieEqSelectionAsync(selection); }
+                if (rollbackFailure is not null) throw rollbackFailure;
             }, cancellationToken);
         if (!saved) return;
         RestoreAudioBands(EqBands, levels);
         _eqReadback.Accept(targetIndex.ToString(CultureInfo.InvariantCulture), levels);
         ConfirmAudioSetting(HeadsetAudioSetting.EqPreset, targetIndex);
         ConfirmAudioSetting(HeadsetAudioSetting.EqBands, levels);
+        if (thxStatus is not null) ApplyThxStatus(thxStatus);
+    }
+
+    private async Task RestoreOnboardEqSnapshotAsync(
+        RazerHeadsetEqSnapshot snapshot,
+        RazerValkyrieEqSelection? selection,
+        CancellationToken token)
+    {
+        try
+        {
+            try { await WriteOnboardEqAsync(snapshot.EditedPreset, snapshot.EditedBands, token); }
+            finally { await WriteEqPresetHardwareAsync(snapshot.SelectedPreset, token); }
+        }
+        finally { await RestoreValkyrieEqSelectionAsync(selection); }
     }
 
     private async Task<RazerHeadsetEqSnapshot> WriteOnboardEqAsync(byte preset, IReadOnlyList<byte> bands, CancellationToken token)
@@ -149,6 +234,8 @@ public sealed partial class RazerHeadsetAudioViewModel
             {
                 if (TryParseHexByte(key) is not { } preset || !RazerHeadsetEqCatalog.CanEdit(_connection.ProductId, preset))
                     throw new InvalidDataException($"Unsupported EQ bank {key} for {_connection.ProductId:X4}.");
+                if (_connection.ProductId is 0x0565 or 0x056E && preset != custom)
+                    continue;
                 if (curve.Count != 10 || Enumerable.Range(0, 10).Any(index => !curve.ContainsKey(index.ToString(CultureInfo.InvariantCulture))))
                     throw new InvalidDataException($"EQ bank {key} must contain ten bands.");
                 var bands = Enumerable.Range(0, 10)

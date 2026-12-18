@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using OpenSynapse.Core.Audio;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Windows.Devices;
@@ -20,6 +21,8 @@ public sealed partial class RazerHeadsetAudioViewModel
         var previous = ActivePresets[previousIndex].Value;
         var preset = ActivePresets[SelectedEqPresetIndex].Value;
         RazerValkyrieEqSelection? selection = null;
+        ThxAudioState? previousThx = null;
+        ThxAudioStatus? thxStatus = null;
         var applied = _connection.Transport switch
         {
             RazerHeadsetAudioTransport.Jolie64 =>
@@ -36,8 +39,38 @@ public sealed partial class RazerHeadsetAudioViewModel
             RazerHeadsetAudioTransport.Valkyrie64 or RazerHeadsetAudioTransport.Billie64 =>
                 await RunValkyrieWriteAsync(async (service, token) =>
                 {
+                    previousThx = await ReadThxRenderEqSnapshotAsync(token);
                     selection = await service.ReadEqSelectionAsync(token);
                     await service.SetEqPresetAsync(preset, token);
+                    if (previousThx is null) return;
+                    try
+                    {
+                        var equalizer = await service.ReadEqualizerAsync(10, token);
+                        if (equalizer.Preset != preset || equalizer.Bands is not { Count: 10 } currentBands)
+                        {
+                            throw new IOException("EQ preset curve readback did not match the selected preset.");
+                        }
+                        thxStatus = await ApplyThxRenderEqAsync(
+                            previousThx, preset, currentBands.Select(FromFirmwareBand).ToArray(), token);
+                    }
+                    catch (Exception original)
+                    {
+                        var failures = new List<string>();
+                        if (selection is not null)
+                        {
+                            try { await service.RestoreEqSelectionAsync(selection, CancellationToken.None); }
+                            catch (Exception error) { failures.Add(error.Message); }
+                        }
+                        try { await RestoreThxRenderEqAsync(previousThx, CancellationToken.None); }
+                        catch (Exception error) { failures.Add(error.Message); }
+                        if (failures.Count > 0)
+                        {
+                            throw new InvalidOperationException(
+                                $"EQ preset edit failed: {original.Message}. Restore failed: {string.Join("; ", failures)}",
+                                original);
+                        }
+                        throw;
+                    }
                 }, cancellationToken),
             _ => await RunWriteAsync(async (service, token) =>
             {
@@ -57,9 +90,40 @@ public sealed partial class RazerHeadsetAudioViewModel
         }
 
         var persistedPreset = IsNommoV2Audio ? ResolveHeadsetProfileSettings()?.EqPreset : null;
+        var thxSettingsBefore = thxStatus is null ? null : ResolveHeadsetProfileSettings();
+        var storedThxPreset = thxSettingsBefore?.ThxPreset;
+        var storedThxBands = thxSettingsBefore?.ThxBands;
+        var storedThxBanks = thxSettingsBefore?.ThxBandsByPreset;
+        var appliedThxState = thxStatus?.State;
+        var thxPresetToStore = appliedThxState?.SelectedPresetId;
+        var thxLevels = appliedThxState is { EqualizerBands.Count: 10 }
+            ? appliedThxState.EqualizerBands.Select(band => band.GainDb).ToArray()
+            : null;
         var saved = await SaveHeadsetSettingAsync(
-            settings => settings.EqPreset = preset.ToString("X2"),
-            settings => settings.EqPreset = IsNommoV2Audio ? persistedPreset : previous.ToString("X2"),
+            settings =>
+            {
+                settings.EqPreset = preset.ToString("X2");
+                if (thxPresetToStore is not null && thxLevels is not null)
+                {
+                    settings.ThxPreset = thxPresetToStore;
+                    settings.ThxBands = ToThxBandMap(thxLevels);
+                    settings.ThxBandsByPreset = new(
+                        settings.ThxBandsByPreset ?? [], StringComparer.OrdinalIgnoreCase)
+                    {
+                        [thxPresetToStore] = ToThxBandMap(thxLevels),
+                    };
+                }
+            },
+            settings =>
+            {
+                settings.EqPreset = IsNommoV2Audio ? persistedPreset : previous.ToString("X2");
+                if (thxPresetToStore is not null && thxLevels is not null)
+                {
+                    settings.ThxPreset = storedThxPreset;
+                    settings.ThxBands = storedThxBands;
+                    settings.ThxBandsByPreset = storedThxBanks;
+                }
+            },
             () =>
             {
                 SelectedEqPresetIndex = previousIndex;
@@ -67,13 +131,22 @@ public sealed partial class RazerHeadsetAudioViewModel
             },
             async token =>
             {
+                Exception? rollbackFailure = null;
                 try
                 {
                     if (IsJolie) await WriteCustomEqHardwareAsync(
                         previous, JolietCurveForPreset(previous).Select(ToFirmwareBand).ToArray(), token);
                     else await WriteEqPresetHardwareAsync(previous, token);
                 }
-                finally { await RestoreValkyrieEqSelectionAsync(selection); }
+                catch (Exception error) { rollbackFailure = error; }
+                try { await RestoreValkyrieEqSelectionAsync(selection); }
+                catch (Exception error) { rollbackFailure ??= error; }
+                if (previousThx is not null)
+                {
+                    try { ApplyThxStatus(await RestoreThxRenderEqAsync(previousThx, token)); }
+                    catch (Exception error) { rollbackFailure ??= error; }
+                }
+                if (rollbackFailure is not null) throw rollbackFailure;
             },
             cancellationToken);
         if (!saved) return;
@@ -81,6 +154,7 @@ public sealed partial class RazerHeadsetAudioViewModel
         _eqReadback.AcceptPreset(Array.FindIndex(ActivePresets, item => item.Value == preset)
             .ToString(System.Globalization.CultureInfo.InvariantCulture));
         ConfirmAudioSetting(HeadsetAudioSetting.EqPreset, Array.FindIndex(ActivePresets, item => item.Value == preset));
+        if (thxStatus is not null) ApplyThxStatus(thxStatus);
 
         if (IsJolie)
         {

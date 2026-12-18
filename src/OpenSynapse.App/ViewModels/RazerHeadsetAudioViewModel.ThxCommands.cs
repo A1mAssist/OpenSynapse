@@ -193,6 +193,58 @@ public sealed partial class RazerHeadsetAudioViewModel
         return gains;
     }
 
+    private bool SupportsThxRenderEqBridge =>
+        ThxRenderEqBridge.SupportsFirmwareSync(_connection.ProductId);
+
+    private async Task<ThxAudioState?> ReadThxRenderEqSnapshotAsync(CancellationToken cancellationToken)
+    {
+        if (!SupportsThxRenderEqBridge)
+        {
+            return null;
+        }
+
+        var status = await ThxController.ReadAsync(
+            ThxAudioEndpoint.Headphones, cancellationToken).ConfigureAwait(true);
+        if (status.Availability != ThxAudioAvailability.Available &&
+            _thxStatus.Availability != ThxHeadsetAvailability.Available &&
+            _thxState is null)
+        {
+            _diagnostic?.Invoke(
+                $"thx render EQ sync skipped availability={status.Availability} " +
+                $"error={status.Error ?? "-"}");
+            return null;
+        }
+        return ThxRenderEqBridge.ValidateSnapshot(status);
+    }
+
+    private async Task<ThxAudioStatus> ApplyThxRenderEqAsync(
+        ThxAudioState previous,
+        byte firmwarePreset,
+        IReadOnlyList<double> gains,
+        CancellationToken cancellationToken)
+    {
+        _diagnostic?.Invoke(
+            $"thx render EQ sync requested={ThxRenderEqBridge.RenderPresetName(firmwarePreset)} " +
+            $"firmware=0x{firmwarePreset:X2} current={previous.SelectedPresetId ?? "-"}");
+        var status = await ThxRenderEqBridge.ApplyAsync(
+            ThxController, previous, firmwarePreset, gains, cancellationToken).ConfigureAwait(true);
+        _diagnostic?.Invoke(
+            $"thx render EQ sync result availability={status.Availability} " +
+            $"preset={status.State?.SelectedPresetId ?? "-"} error={status.Error ?? "-"}");
+        return status;
+    }
+
+    private async Task<ThxAudioStatus> RestoreThxRenderEqAsync(
+        ThxAudioState previous,
+        CancellationToken cancellationToken)
+    {
+        var status = await ThxRenderEqBridge.RestoreAsync(ThxController, previous, cancellationToken)
+            .ConfigureAwait(true);
+        _diagnostic?.Invoke(
+            $"thx render EQ restored preset={status.State?.SelectedPresetId ?? "-"}");
+        return status;
+    }
+
     /// <summary>
     /// Synapse 3 ran these headsets with VirtualSurround off and its Game EQ on
     /// the headset firmware. Synapse 4 keeps spatial on for the Kitty and uses a
