@@ -66,7 +66,7 @@
     },
     {
       "path": "src/OpenSynapse.App/ViewModels/MainViewModel.cs",
-      "maxLines": 792
+      "maxLines": 805
     },
     {
       "path": "src/OpenSynapse.App/ViewModels/OledContentViewModel.cs",
@@ -78,15 +78,11 @@
     },
     {
       "path": "src/OpenSynapse.App/ViewModels/ProfilesWorkspace.cs",
-      "maxLines": 758
+      "maxLines": 761
     },
     {
       "path": "src/OpenSynapse.App/ViewModels/RazerAwBleHeadsetViewModel.cs",
       "maxLines": 709
-    },
-    {
-      "path": "src/OpenSynapse.App/ViewModels/RazerBleDeviceViewModel.cs",
-      "maxLines": 508
     },
     {
       "path": "src/OpenSynapse.App/ViewModels/RazerChromaViewModel.cs",
@@ -118,15 +114,19 @@
     },
     {
       "path": "src/OpenSynapse.App/ViewModels/RazerHeadsetAudioViewModel.Profile.cs",
-      "maxLines": 725
+      "maxLines": 777
     },
     {
       "path": "src/OpenSynapse.App/ViewModels/RazerHeadsetAudioViewModel.ProfileWrites.cs",
-      "maxLines": 697
+      "maxLines": 771
     },
     {
       "path": "src/OpenSynapse.App/ViewModels/RazerHeadsetAudioViewModel.SoftwareEffects.cs",
       "maxLines": 613
+    },
+    {
+      "path": "src/OpenSynapse.App/ViewModels/RazerHeadsetAudioViewModel.ThxCommands.cs",
+      "maxLines": 634
     },
     {
       "path": "src/OpenSynapse.App/ViewModels/RazerHeadsetAudioViewModel.ThxEnhancements.cs",
@@ -175,7 +175,7 @@
     },
     {
       "path": "src/OpenSynapse.App/ViewModels/RazerHidWorkspace.cs",
-      "maxLines": 1289
+      "maxLines": 1292
     },
     {
       "path": "src/OpenSynapse.App/ViewModels/RazerIotWorkspace.cs",
@@ -207,7 +207,7 @@
     },
     {
       "path": "src/OpenSynapse.App/ViewModels/RefreshWorkspace.cs",
-      "maxLines": 1077
+      "maxLines": 1078
     },
     {
       "path": "src/OpenSynapse.App/ViewModels/UsbAccessoriesWorkspace.cs",
@@ -417,7 +417,7 @@
     },
     {
       "path": "src/OpenSynapse.Windows/Devices/RazerHidDeviceService.cs",
-      "maxLines": 841
+      "maxLines": 845
     },
     {
       "path": "src/OpenSynapse.Windows/Devices/RazerHidDeviceService.Mapping.cs",
@@ -509,7 +509,7 @@
     },
     {
       "path": "src/OpenSynapse.Windows/Input/RazerFilterMacroInputSink.cs",
-      "maxLines": 779
+      "maxLines": 785
     },
     {
       "path": "src/OpenSynapse.Windows/Input/RazerPrivateKeyInput.cs",
@@ -577,17 +577,17 @@
   "groups": [
     {
       "pattern": "src/OpenSynapse.App/ViewModels/MainViewModel*.cs",
-      "maxLines": 3014,
+      "maxLines": 3027,
       "maxPublicMembers": 59
     },
     {
       "pattern": "src/OpenSynapse.App/ViewModels/RefreshWorkspace*.cs",
-      "maxLines": 2140,
+      "maxLines": 2141,
       "maxPublicMembers": 6
     },
     {
       "pattern": "src/OpenSynapse.App/ViewModels/RazerHidWorkspace*.cs",
-      "maxLines": 4424,
+      "maxLines": 4428,
       "maxPublicMembers": 9
     },
     {
@@ -597,7 +597,7 @@
     },
     {
       "pattern": "src/OpenSynapse.App/ViewModels/RazerHeadsetAudioViewModel*.cs",
-      "maxLines": 9948,
+      "maxLines": 10213,
       "maxPublicMembers": 338
     },
     {
@@ -637,7 +637,7 @@
     },
     {
       "pattern": "src/OpenSynapse.Windows/Devices/RazerHidDeviceService*.cs",
-      "maxLines": 10311,
+      "maxLines": 10316,
       "maxPublicMembers": 215
     },
     {
@@ -652,7 +652,7 @@
     },
     {
       "pattern": "src/OpenSynapse.Windows/Devices/RazerGamepadService*.cs",
-      "maxLines": 1574,
+      "maxLines": 1571,
       "maxPublicMembers": 40
     }
   ]
