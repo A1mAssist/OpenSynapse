@@ -222,10 +222,8 @@ public partial class App
             {
                 startInfo.ArgumentList.Add(argument);
             }
-            if (Process.Start(startInfo) is null)
-            {
+            using var process = Process.Start(startInfo) ??
                 throw new InvalidOperationException("The restarted process did not start.");
-            }
             _diagnosticLog.TryWrite("application", "Restarted to apply Lite mode.");
         }
         catch (Exception exception)
@@ -290,7 +288,7 @@ public partial class App
                     attempt.Error ?? "The OpenSynapse service could not start the update task.");
             }
 
-            _ = MachineWideUpdateLauncher.Start(
+            MachineWideUpdateLauncher.Start(
                 Path.Combine(root, "Update.exe"),
                 packagePath,
                 root,

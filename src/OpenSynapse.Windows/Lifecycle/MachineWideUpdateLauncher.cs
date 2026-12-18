@@ -10,7 +10,7 @@ namespace OpenSynapse.Windows.Lifecycle;
 /// </summary>
 internal static class MachineWideUpdateLauncher
 {
-    internal static Process Start(
+    internal static void Start(
         string updateExePath,
         string packagePath,
         string rootDirectory,
@@ -23,7 +23,7 @@ internal static class MachineWideUpdateLauncher
             rootDirectory,
             packagesDirectory,
             waitPid);
-        return Process.Start(startInfo)
+        using var process = Process.Start(startInfo)
             ?? throw new InvalidOperationException("The elevated OpenSynapse updater did not start.");
     }
 

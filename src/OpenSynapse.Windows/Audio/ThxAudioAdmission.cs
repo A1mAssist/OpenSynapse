@@ -380,10 +380,20 @@ internal static class ThxAudioAdmission
     {
         foreach (var name in new[] { "RazerAppEngine", "Razer Synapse Service", "RazerSynapseService", "THXSpatialAudioClient" })
         {
-            using var process = Process.GetProcessesByName(name).FirstOrDefault();
-            if (process is not null)
+            var processes = Process.GetProcessesByName(name);
+            try
             {
-                return true;
+                if (processes.Length > 0)
+                {
+                    return true;
+                }
+            }
+            finally
+            {
+                foreach (var process in processes)
+                {
+                    process.Dispose();
+                }
             }
         }
         return false;

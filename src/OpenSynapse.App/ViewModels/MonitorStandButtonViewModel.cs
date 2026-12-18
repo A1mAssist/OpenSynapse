@@ -474,7 +474,7 @@ public sealed class MonitorStandButtonViewModel : INotifyPropertyChanged, IAsync
                 ? path
                 : Path.GetDirectoryName(path) ?? string.Empty,
         };
-        if (Process.Start(info) is null)
+        using var process = Process.Start(info) ??
             throw new InvalidOperationException(
                 AppStrings.Text("AccessoryMonitorStandApplicationNotFound"));
     }

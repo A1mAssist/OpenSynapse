@@ -37,8 +37,9 @@ public sealed partial class LightingStudioPage
             Directory.CreateDirectory(Path.GetDirectoryName(_studioTimingPath)!);
             StudioTimingClock.Restart();
             File.WriteAllText(_studioTimingPath, string.Empty);
+            using var currentProcess = Process.GetCurrentProcess();
             StudioTimingMark("timing-start",
-                $"processStart={Process.GetCurrentProcess().StartTime:O};pid={Environment.ProcessId};exe={Environment.ProcessPath}");
+                $"processStart={currentProcess.StartTime:O};pid={Environment.ProcessId};exe={Environment.ProcessPath}");
             var cache = AppDataPaths.Combine("lighting-studio", "manifests", "710_0.json");
             StudioTimingMark("manifest-cache-file",
                 File.Exists(cache)

@@ -133,7 +133,7 @@ public sealed partial class DiagnosticsPage : UserControl
             DiagnosticsCopyStatusText.Text = AppStrings.Text("DiagnosticsLogsExported");
             try
             {
-                Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"")
+                using var process = Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"")
                 {
                     UseShellExecute = true,
                 });

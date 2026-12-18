@@ -288,7 +288,11 @@ public static partial class RazerPeripheralFirmwareClient
 
     public static RazerFirmwareInstallResult LaunchVerifiedUpdater(string path) =>
         LaunchVerifiedUpdaterCore(path, candidate => RazerDriverInstaller.VerifyPackage(candidate),
-            startInfo => Process.Start(startInfo) is not null);
+            startInfo =>
+            {
+                using var process = Process.Start(startInfo);
+                return process is not null;
+            });
 
     internal static RazerFirmwareInstallResult LaunchVerifiedUpdaterCore(
         string path, Action<string> verifyPackage, Func<ProcessStartInfo, bool> start)

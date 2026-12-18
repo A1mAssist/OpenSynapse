@@ -408,6 +408,7 @@ internal static class ThxComponentInstaller
                 {
                 }
             }
+            process?.Dispose();
         }
     }
 
