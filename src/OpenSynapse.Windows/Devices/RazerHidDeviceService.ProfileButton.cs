@@ -20,6 +20,7 @@ public sealed partial class RazerHidDeviceService
     {
         _manualOnboardProfiles.Clear();
         _observedOnboardProfiles.Clear();
+        _onboardProfilePointerMaps.Clear();
     }
 
     private void ObserveOnboardProfile(string instanceId, byte profileId)

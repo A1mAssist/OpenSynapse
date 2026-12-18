@@ -47,6 +47,7 @@ public static class RazerOnboardProfileProtocol
     private const byte SetProfileColorCommand = 0x0C;
     private const byte GetProfileColorCommand = 0x8C;
     private const byte GetProfileNameCommand = 0x88;
+    private const byte SetProfileNameCommand = 0x08;
     private const byte ProfileNameHeaderSize = 5;
     private const int ProfileNameGuidSize = 16;
     private const int ProfileNameTextSize = 100;
@@ -216,6 +217,46 @@ public static class RazerOnboardProfileProtocol
             ]);
     }
 
+    /// <summary>
+    /// Writes one chunk of the 250-byte GUID/name/owner/hash structure. The middleware
+    /// pads its staging buffer to 80 bytes but declares only the five-byte header plus
+    /// the chunk on the wire, so the last chunk declares 63 bytes rather than 80.
+    /// </summary>
+    public static byte[] CreateSetProfileNameRequest(
+        byte transactionId,
+        byte profileId,
+        int offset,
+        int totalLength,
+        ReadOnlySpan<byte> chunk)
+    {
+        if (totalLength is < 1 or > ProfileNameStructureLength)
+        {
+            throw new ArgumentOutOfRangeException(nameof(totalLength));
+        }
+        if (offset < 0 || offset > totalLength)
+        {
+            throw new ArgumentOutOfRangeException(nameof(offset));
+        }
+        if (chunk.Length is < 1 or > ProfileNameChunkSize || chunk.Length > totalLength - offset)
+        {
+            throw new ArgumentOutOfRangeException(nameof(chunk));
+        }
+
+        var arguments = new byte[ProfileNameHeaderSize + chunk.Length];
+        arguments[0] = profileId;
+        arguments[1] = (byte)(offset >> 8);
+        arguments[2] = (byte)offset;
+        arguments[3] = (byte)(totalLength >> 8);
+        arguments[4] = (byte)totalLength;
+        chunk.CopyTo(arguments.AsSpan(ProfileNameHeaderSize));
+        return RazerFeatureReport.CreateRequest(
+            transactionId,
+            (byte)arguments.Length,
+            CommandClass,
+            SetProfileNameCommand,
+            arguments);
+    }
+
     public static byte ParseNumberOfProfiles(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request) =>
         Arguments(response, request, ProfileIdSize, "Number of profiles")[0];
 
@@ -240,6 +281,31 @@ public static class RazerOnboardProfileProtocol
         }
 
         return payload[ProfileNameHeaderSize..].ToArray();
+    }
+
+    /// <summary>
+    /// GUIDs are kept in firmware byte order end to end. The value is only used as an
+    /// opaque identity, so no text/endianness conversion is applied.
+    /// </summary>
+    public static Guid DecodeProfileGuid(ReadOnlySpan<byte> structure)
+    {
+        if (structure.Length < ProfileNameGuidSize)
+        {
+            throw new InvalidOperationException("Profile name structure is shorter than its GUID.");
+        }
+
+        return new Guid(structure[..ProfileNameGuidSize]);
+    }
+
+    public static byte[] CreateProfilePointerStructure(Guid profileGuid)
+    {
+        var structure = new byte[ProfileNameStructureLength];
+        if (!profileGuid.TryWriteBytes(structure))
+        {
+            throw new InvalidOperationException("The profile GUID could not be encoded.");
+        }
+
+        return structure;
     }
 
     public static string DecodeProfileName(ReadOnlySpan<byte> structure)

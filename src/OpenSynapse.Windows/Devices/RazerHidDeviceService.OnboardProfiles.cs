@@ -29,18 +29,8 @@ public sealed partial class RazerHidDeviceService
         0xB008,
     };
 
-    /// <summary>
-    /// The Huntsman V3 Pro family applies a profile switch asynchronously and answers
-    /// 0x01 busy while it commits. Resending queues more switches and keeps it busy,
-    /// so send once and confirm through the active-profile read instead.
-    /// </summary>
-    private static readonly IReadOnlySet<ushort> AsyncProfileSwitchProducts =
-        new HashSet<ushort> { 0x02A6, 0x02A7, 0x02B0, 0x02CF };
-    private const int ProfileSwitchConfirmAttempts = 16;
-    private static readonly TimeSpan ProfileSwitchConfirmDelay = TimeSpan.FromMilliseconds(250);
-
     public static bool ConfirmsProfileSwitch(ushort productId) =>
-        AsyncProfileSwitchProducts.Contains(productId);
+        UsesOnboardProfilePointer(productId);
 
     private static bool UsesAltProfileClass(RazerHidDeviceConnection connection) =>
         AltProfileClassProducts.Contains(connection.Definition.ProductId);
@@ -121,7 +111,9 @@ public sealed partial class RazerHidDeviceService
         RazerHidDeviceConnection connection,
         CancellationToken cancellationToken = default)
     {
-        var active = await ReadActiveOnboardProfileIdAsync(connection, cancellationToken).ConfigureAwait(false);
+        var active = UsesOnboardProfilePointer(connection.Definition.ProductId)
+            ? await ReadOnboardProfilePointerActiveIdAsync(connection, cancellationToken).ConfigureAwait(false)
+            : await ReadActiveOnboardProfileIdAsync(connection, cancellationToken).ConfigureAwait(false);
         ObserveOnboardProfile(connection.InstanceId, active);
         return active;
     }
@@ -150,27 +142,8 @@ public sealed partial class RazerHidDeviceService
         byte profileId,
         CancellationToken cancellationToken = default)
     {
-        RequireReady(connection);
-        if (UsesAltProfileClass(connection))
-        {
-            throw new NotSupportedException(
-                "The class 0x03 profile dialect has no profile name structure.");
-        }
-
-        var structure = new byte[RazerOnboardProfileProtocol.ProfileNameStructureLength];
-        for (var offset = 0; offset < structure.Length; offset += RazerOnboardProfileProtocol.ProfileNameChunkSize)
-        {
-            var size = Math.Min(
-                RazerOnboardProfileProtocol.ProfileNameChunkSize, structure.Length - offset);
-            var request = RazerOnboardProfileProtocol.CreateGetProfileNameRequest(
-                MiddlewareTransactionId, profileId, offset, size);
-            var response = await ExecuteAsync(connection,
-                new RazerHidRequest("razer_onboard_get_profile_name", request), cancellationToken).ConfigureAwait(false);
-            var chunk = RazerOnboardProfileProtocol.ParseProfileNameChunk(
-                response, request, profileId, offset);
-            chunk.AsSpan(0, Math.Min(chunk.Length, size)).CopyTo(structure.AsSpan(offset));
-        }
-
+        var structure = await ReadOnboardProfileStructureAsync(
+            connection, profileId, requireComplete: false, cancellationToken).ConfigureAwait(false);
         return RazerOnboardProfileProtocol.DecodeProfileName(structure);
     }
 
@@ -258,113 +231,65 @@ public sealed partial class RazerHidDeviceService
         RazerHidDeviceConnection connection, byte profileId, CancellationToken cancellationToken)
     {
         RequireReady(connection);
+        if (UsesOnboardProfilePointer(connection.Definition.ProductId))
+        {
+            await RunExclusiveAsync(connection,
+                token => SetOnboardProfilePointerAsync(connection, profileId, token), cancellationToken)
+                .ConfigureAwait(false);
+            return;
+        }
         var request = new RazerHidRequest("razer_onboard_set_active_profile",
             UsesAltProfileClass(connection)
                 ? RazerOnboardProfileProtocol.CreateAltSetActiveProfileIdRequest(MiddlewareTransactionId, profileId)
                 : RazerOnboardProfileProtocol.CreateSetActiveProfileIdRequest(MiddlewareTransactionId, profileId));
-        if (!AsyncProfileSwitchProducts.Contains(connection.Definition.ProductId))
-        {
-            await ExecuteWithoutResultAsync(connection, request, cancellationToken)
-                .ConfigureAwait(false);
-            return;
-        }
-
-        var writeAcknowledged = false;
-        try
-        {
-            _ = await ExecuteAsync(connection, request, cancellationToken).ConfigureAwait(false);
-            writeAcknowledged = true;
-        }
-        catch (RazerDeviceTimeoutException exception) when (exception.IsRetryableBusy)
-        {
-            WriteDiagnostic(connection.Definition.ProductId,
-                $"onboard set active busy: {exception.Message}; verifying profile {profileId}");
-        }
-
-        RazerDeviceTimeoutException? lastBusy = null;
-        var sawOtherProfile = false;
-        for (var attempt = 0; attempt < ProfileSwitchConfirmAttempts; attempt++)
-        {
-            await Task.Delay(ProfileSwitchConfirmDelay, cancellationToken).ConfigureAwait(false);
-            try
-            {
-                var active = await ReadActiveOnboardProfileIdAsync(connection, cancellationToken)
-                    .ConfigureAwait(false);
-                if (active == profileId)
-                {
-                    return;
-                }
-                // Zero means "not reported", which is no evidence either way.
-                sawOtherProfile |= active != 0;
-            }
-            catch (RazerDeviceTimeoutException exception) when (exception.IsRetryableBusy)
-            {
-                lastBusy = exception;
-            }
-            catch (Exception exception) when (
-                exception is NotSupportedException or RazerCommandRejectedException or
-                    RazerReportMismatchException or InvalidOperationException or IOException)
-            {
-                break;
-            }
-        }
-
-        if (writeAcknowledged && !sawOtherProfile)
-        {
-            // The firmware accepted the switch; a busy read-back only means the
-            // status lane is occupied, not that the write was lost.
-            WriteDiagnostic(connection.Definition.ProductId,
-                $"onboard set active acknowledged for profile {profileId}; read-back stayed busy");
-            return;
-        }
-
-        throw lastBusy ?? new RazerDeviceTimeoutException(
-            $"The device did not confirm onboard profile {profileId}.",
-            retryableBusy: true);
+        await ExecuteWithoutResultAsync(connection, request, cancellationToken).ConfigureAwait(false);
     }
 
-    public Task CreateOnboardProfileAsync(
+    public async Task CreateOnboardProfileAsync(
         RazerHidDeviceConnection connection,
         byte profileId,
         CancellationToken cancellationToken = default)
     {
         RequireReady(connection);
-        return ExecuteWithoutResultAsync(connection,
+        await ExecuteWithoutResultAsync(connection,
             new RazerHidRequest("razer_onboard_create_profile",
                 UsesAltProfileClass(connection)
                     ? RazerOnboardProfileProtocol.CreateAltCreateNewProfileRequest(MiddlewareTransactionId, profileId)
                     : RazerOnboardProfileProtocol.CreateNewProfileRequest(MiddlewareTransactionId, profileId)),
-            cancellationToken);
+            cancellationToken).ConfigureAwait(false);
+        InvalidateOnboardProfilePointerMap(connection);
     }
 
-    public Task DeleteOnboardProfileAsync(
+    public async Task DeleteOnboardProfileAsync(
         RazerHidDeviceConnection connection,
         byte profileId,
         CancellationToken cancellationToken = default)
     {
         RequireReady(connection);
-        return ExecuteWithoutResultAsync(connection,
+        await ExecuteWithoutResultAsync(connection,
             new RazerHidRequest("razer_onboard_delete_profile",
                 UsesAltProfileClass(connection)
                     ? RazerOnboardProfileProtocol.CreateAltDeleteProfileRequest(MiddlewareTransactionId, profileId)
                     : RazerOnboardProfileProtocol.CreateDeleteProfileRequest(MiddlewareTransactionId, profileId)),
-            cancellationToken);
+            cancellationToken).ConfigureAwait(false);
+        InvalidateOnboardProfilePointerMap(connection);
     }
 
-    public Task ResetOnboardProfileAsync(
+    public async Task ResetOnboardProfileAsync(
         RazerHidDeviceConnection connection,
         byte profileId,
         CancellationToken cancellationToken = default)
     {
         RequireReady(connection);
-        return ExecuteWithoutResultAsync(connection,
+        await ExecuteWithoutResultAsync(connection,
             new RazerHidRequest("razer_onboard_reset_profile",
                 // The class 0x03 dialect has no reset command, so a DeathAdder V4 Pro
                 // reports the unsupported command instead of writing the wrong table.
                 UsesAltProfileClass(connection)
                     ? throw new NotSupportedException("This device does not support resetting a profile.")
                     : RazerOnboardProfileProtocol.CreateSetProfileResetRequest(MiddlewareTransactionId, profileId)),
-            cancellationToken);
+            cancellationToken).ConfigureAwait(false);
+        InvalidateOnboardProfilePointerMap(connection);
     }
 
     public Task SetOnboardProfileColorAsync(

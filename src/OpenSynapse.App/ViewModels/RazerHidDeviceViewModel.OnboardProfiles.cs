@@ -124,7 +124,8 @@ public sealed partial class RazerHidDeviceViewModel
 
     private byte? FindFreeOnboardProfileId()
     {
-        for (var id = 1; id <= OnboardProfileMaximumId; id++)
+        var firstId = RazerHidDeviceService.UsesOnboardProfilePointer(Connection.Definition.ProductId) ? 2 : 1;
+        for (var id = firstId; id <= OnboardProfileMaximumId; id++)
         {
             if (!_onboardProfileIds.Contains((byte)id))
             {
@@ -235,12 +236,17 @@ public sealed partial class RazerHidDeviceViewModel
             idsUnavailable = true;
         }
 
+        var pointerSlots = RazerHidDeviceService.UsesOnboardProfilePointer(Connection.Definition.ProductId);
+        var newIds = ids is null
+            ? BuildFallbackProfileIds(OnboardProfileCount, OnboardMaxProfiles, pointerSlots)
+            : pointerSlots ? ids.Where(id => id >= 2).ToArray() : ids;
+
         try
         {
             var active = await _service.GetActiveOnboardProfileIdAsync(Connection, cancellationToken);
             ActiveOnboardProfileId = active;
             _activeOnboardProfileKnown = active != 0 && active <= OnboardMaxProfiles &&
-                (ids is null || ids.Contains(active));
+                (pointerSlots ? newIds.Contains(active) : ids is null || ids.Contains(active));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -303,7 +309,6 @@ public sealed partial class RazerHidDeviceViewModel
 
         var currentId = SelectedOnboardProfileId;
         var previousOptions = OnboardProfileOptions;
-        var newIds = ids ?? BuildFallbackProfileIds(OnboardProfileCount, OnboardMaxProfiles);
         var idsChanged = !_onboardProfileIds.SequenceEqual(newIds);
         _onboardProfileIds = newIds;
         if (idsChanged || namesChanged || !previousOptions.SequenceEqual(OnboardProfileOptions))
@@ -332,11 +337,12 @@ public sealed partial class RazerHidDeviceViewModel
     /// Without 0x81 the best available approximation is ids 1..count. Create still
     /// picks the first id outside this range, so it never reuses the selected slot.
     /// </summary>
-    private static IReadOnlyList<byte> BuildFallbackProfileIds(byte count, byte max)
+    private static IReadOnlyList<byte> BuildFallbackProfileIds(byte count, byte max, bool skipPointerSlot)
     {
         var limit = Math.Min(count, Math.Max(max, (byte)1));
-        var ids = new List<byte>(limit);
-        for (var id = 1; id <= limit; id++)
+        var firstId = skipPointerSlot ? 2 : 1;
+        var ids = new List<byte>(Math.Max(0, limit - firstId + 1));
+        for (var id = firstId; id <= limit; id++)
         {
             ids.Add((byte)id);
         }
