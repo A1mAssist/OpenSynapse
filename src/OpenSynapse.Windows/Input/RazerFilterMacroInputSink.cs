@@ -40,6 +40,7 @@ public sealed class RazerFilterMacroInputSink : IMacroInputSink, IAsyncDisposabl
     private readonly long _retryMilliseconds;
     private long _driverRetryAtTicks;
     private long _mouseDriverRetryAtTicks;
+    private int _nativeKeyboardRepeat;
     private bool _disposed;
 
     public RazerFilterMacroInputSink(IMacroInputSink fallback, Action<string>? log = null)
@@ -92,10 +93,14 @@ public sealed class RazerFilterMacroInputSink : IMacroInputSink, IAsyncDisposabl
             return;
         }
 
-        if (step.Input is { Kind: MacroInputKind.Keyboard } input &&
-            await TrySendKeyboardAsync(input, step.IsDown, cancellationToken).ConfigureAwait(false))
+        if (step.Input is { Kind: MacroInputKind.Keyboard } input)
         {
-            return;
+            if (await TrySendKeyboardAsync(input, step.IsDown, cancellationToken).ConfigureAwait(false))
+            {
+                return;
+            }
+            // SendInput cannot auto-repeat held keys; let the runtime replay key-downs.
+            Volatile.Write(ref _nativeKeyboardRepeat, 0);
         }
 
         await _fallback.SendAsync(step, cancellationToken).ConfigureAwait(false);
@@ -103,6 +108,9 @@ public sealed class RazerFilterMacroInputSink : IMacroInputSink, IAsyncDisposabl
 
     public Task SendTextAsync(string text, CancellationToken cancellationToken = default) =>
         _fallback.SendTextAsync(text, cancellationToken);
+
+    internal bool NativeKeyboardRepeatActive =>
+        Volatile.Read(ref _nativeKeyboardRepeat) != 0;
 
     public async Task SendMouseMoveAsync(
         MacroMouseMoveMode mode,
@@ -182,6 +190,8 @@ public sealed class RazerFilterMacroInputSink : IMacroInputSink, IAsyncDisposabl
                 return false;
             }
 
+            // SubmitInput feeds the keyboard stack, which generates native repeat.
+            Volatile.Write(ref _nativeKeyboardRepeat, 1);
             if (isDown)
             {
                 _pressed[(scanCode, extended)] = input;

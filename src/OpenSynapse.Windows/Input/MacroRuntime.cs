@@ -7,6 +7,8 @@ internal sealed partial class MacroRuntime : IDisposable
 {
     private const int DefaultStopPlaybackVirtualKey = 0x79;
     private const int HoldReleaseCheckMilliseconds = 100;
+    internal int KeyboardRepeatDelayMilliseconds { get; set; }
+    internal int KeyboardRepeatIntervalMilliseconds { get; set; }
     private readonly object _gate = new();
     private readonly IMacroInputSink _sink;
     private readonly bool _installInputHooks;
@@ -63,6 +65,8 @@ internal sealed partial class MacroRuntime : IDisposable
         _installInputHooks = installInputHooks;
         _log = log;
         _suspendRazerReaders = suspendRazerReaders;
+        KeyboardRepeatDelayMilliseconds = ReadKeyboardRepeatDelayMilliseconds();
+        KeyboardRepeatIntervalMilliseconds = ReadKeyboardRepeatIntervalMilliseconds();
     }
 
     public event Action<string>? Error;

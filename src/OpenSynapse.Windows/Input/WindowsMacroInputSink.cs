@@ -34,6 +34,8 @@ public sealed class WindowsMacroInputSink : IMacroInputSink
     private const int SmCyVirtualScreen = 79;
 
     private const int TextChunkLength = 256;
+    private const uint MapVkToVscEx = 4;
+    private const int VkPause = 0x13;
 
     private const int VkLShift = 0xA0;
     private const int VkRShift = 0xA1;
@@ -208,10 +210,14 @@ public sealed class WindowsMacroInputSink : IMacroInputSink
             (step.IsDown ? 0u : KeyEventKeyUp);
         ushort virtualKey = 0;
         ushort scanCode = 0;
-        if (input.ScanCode > 0)
+        if (TryGetKeyboardScanCode(input, out var mappedScanCode, out var mappedExtended))
         {
             flags |= KeyEventScanCode;
-            scanCode = checked((ushort)input.ScanCode);
+            if (mappedExtended)
+            {
+                flags |= KeyEventExtended;
+            }
+            scanCode = mappedScanCode;
         }
         else
         {
@@ -232,6 +238,36 @@ public sealed class WindowsMacroInputSink : IMacroInputSink
                 },
             },
         };
+    }
+
+    internal static bool TryGetKeyboardScanCode(
+        MacroInput input,
+        out ushort scanCode,
+        out bool extended)
+    {
+        extended = input.Extended;
+        scanCode = 0;
+        if (input.ScanCode > 0)
+        {
+            scanCode = (ushort)(input.ScanCode & 0xFF);
+            extended |= input.ScanCode > 0xFF;
+            return scanCode != 0;
+        }
+
+        // Pause is an E1-prefixed sequence and cannot be injected as one scan-code event.
+        if (input.VirtualKey is <= 0 or > 0xFF || input.VirtualKey == VkPause)
+        {
+            return false;
+        }
+
+        var mapped = MapVirtualKey((uint)input.VirtualKey, MapVkToVscEx);
+        if (mapped == 0)
+        {
+            return false;
+        }
+        scanCode = (ushort)(mapped & 0xFF);
+        extended |= (mapped & 0xFF00) == 0xE000;
+        return scanCode != 0;
     }
 
     private static Input CreateUnicodeInput(char codeUnit, bool isDown) => new()
@@ -369,6 +405,9 @@ public sealed class WindowsMacroInputSink : IMacroInputSink
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern uint SendInput(uint inputCount, Input[] inputs, int inputSize);
+
+    [DllImport("user32.dll")]
+    private static extern uint MapVirtualKey(uint code, uint mapType);
 
     [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int virtualKey);

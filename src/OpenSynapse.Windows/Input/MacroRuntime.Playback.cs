@@ -293,10 +293,48 @@ internal sealed partial class MacroRuntime
                 PlaybackStateChanged?.Invoke();
                 _log?.Invoke(
                     $"hold engaged macro={macro.Id} keys={heldInputs.Count}");
-                while (true)
+                var repeatable = heldInputs
+                    .Where(static input =>
+                        input.Kind == MacroInputKind.Keyboard && !input.IsModifierKey)
+                    .ToArray();
+                var needsRepeat = repeatable.Length > 0 &&
+                    _sink is not RazerFilterMacroInputSink { NativeKeyboardRepeatActive: true };
+                if (!needsRepeat)
                 {
-                    await Task.Delay(HoldReleaseCheckMilliseconds, playback.Cancellation.Token)
-                        .ConfigureAwait(false);
+                    while (true)
+                    {
+                        await Task.Delay(HoldReleaseCheckMilliseconds, playback.Cancellation.Token)
+                            .ConfigureAwait(false);
+                    }
+                }
+                else
+                {
+                    // SendInput keeps the key state down but never auto-repeats; replay
+                    // key-downs at the user's Windows repeat cadence until stop.
+                    await Task.Delay(
+                        Math.Max(1, KeyboardRepeatDelayMilliseconds),
+                        playback.Cancellation.Token).ConfigureAwait(false);
+                    var repeatInterval = Math.Max(1, KeyboardRepeatIntervalMilliseconds);
+                    while (true)
+                    {
+                        if (_sink is RazerFilterMacroInputSink { NativeKeyboardRepeatActive: true })
+                        {
+                            while (true)
+                            {
+                                await Task.Delay(
+                                    HoldReleaseCheckMilliseconds,
+                                    playback.Cancellation.Token).ConfigureAwait(false);
+                            }
+                        }
+                        playback.Cancellation.Token.ThrowIfCancellationRequested();
+                        foreach (var input in repeatable)
+                        {
+                            await SendInputAsync(input, isDown: true, playback.Cancellation.Token)
+                                .ConfigureAwait(false);
+                        }
+                        await Task.Delay(repeatInterval, playback.Cancellation.Token)
+                            .ConfigureAwait(false);
+                    }
                 }
             }
         }
@@ -936,6 +974,34 @@ internal sealed partial class MacroRuntime
         _ = GetWindowThreadProcessId(window, out var processId);
         return new MacroPlaybackTarget(window, processId);
     }
+
+    private static int ReadKeyboardRepeatDelayMilliseconds()
+    {
+        uint delayIndex = 1;
+        return SystemParametersInfo(SpiGetKeyboardDelay, 0, ref delayIndex, 0)
+            ? 250 + (int)Math.Min(delayIndex, 3u) * 250
+            : 500;
+    }
+
+    private static int ReadKeyboardRepeatIntervalMilliseconds()
+    {
+        uint speed = 31;
+        if (!SystemParametersInfo(SpiGetKeyboardSpeed, 0, ref speed, 0))
+        {
+            return 34;
+        }
+        speed = Math.Min(speed, 31u);
+        var charsPerSecond = 2.5 + speed * 27.5 / 31.0;
+        return Math.Clamp((int)Math.Ceiling(1000.0 / charsPerSecond), 20, 400);
+    }
+
+    private const uint SpiGetKeyboardSpeed = 0x000A;
+    private const uint SpiGetKeyboardDelay = 0x0016;
+
+    [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SystemParametersInfo(
+        uint action, uint parameter, ref uint value, uint flags);
 
     [DllImport("user32.dll")]
     private static extern nint GetForegroundWindow();
