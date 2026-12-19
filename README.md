@@ -16,20 +16,18 @@
 
 OpenSynapse reads connected devices first, then exposes only the controls resolved for that exact USB device and HID endpoint. It recognizes 389 device IDs across mice, keyboards, laptops, headsets, speakers, microphones, mouse pads, monitors, accessories, and network lighting.
 
-> Current release `v1.7.9` · Windows 11 x64
+> Current release `v1.7.10` · Windows 11 x64
 
 **[Code signing policy](CODE_SIGNING_POLICY.md)** — Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org). See the [Privacy policy](PRIVACY.md) for local data and network requests.
 
 See [CHANGELOG.md](CHANGELOG.md) for release history, or read it in [简体中文](CHANGELOG.zh-CN.md).
 
-### Highlights in 1.7.9
+### Highlights in 1.7.10
 
-- Add System, Light and Dark theme modes with live Windows theme tracking and secondary-window refresh; clarify Blade channels that do not report live fan speed.
-- Add next/previous/cycle software-profile switching from mapped keys, full software and onboard profile choices, reliable HyperShift profile switching, and persistent Huntsman V3 Pro active presets.
-- Release mouse driver modes, private-HID handles and lighting modes during idle or lock pause, keep the pause until fresh input, and restore device state on resume.
-- Align Blade HyperBoost fan ownership and rollback, confirm cooling-pad targets with reliable custom-curve restoration, and switch ambient capture to DXGI with WGC fallback for smoother video playback.
-- Fix Mouse Dock Pro mode flicker, Glitter-family software brightness, BlackShark/Odessa and Mako X equalizers, shutdown lighting blackout, Windows BLE discovery and Chroma-only dock visibility.
-- Bind device settings, mappings and macros to the effective profile, restore held-key repeat and scan-code fallback, and add maintainable structure and localization checks to CI.
+- Add anchor-based custom dynamic-sensitivity editing with 0.2–1.6 ratios, neutral 1.0 curves and preservation of existing device curves.
+- Restore Wolverine V4 Pro (0A74) controls with correct HID report-id interface selection, 0..30 transactions, canonical aliases and battery support.
+- Fix Wolverine V3 Pro onboard-profile reloads, separate wired/wireless polling for 0A4C/1025/1030, audio-haptics persistence and PlayStation labels for 1025.
+- Fix Odessa/THX equalizer persistence and render sync, active-profile mapping writes, duplicate profile device bindings and elevated macro input recovery.
 
 ## What it supports
 
@@ -82,7 +80,7 @@ Download one of these files from [GitHub Releases](https://github.com/A1mAssist/
 
 Advanced: `OpenSynapse-<version>-win-AutoUpdate-PerUser.exe` is the per-user package. Do not download it for a normal install; use the MSI or Portable. It installs for the current user only and does not install the machine-wide service; use it only when you specifically need a per-user install. The MSI also supports in-app updates through the service registered at install time, without a UAC prompt.
 
-`<version>` is the release version, for example `1.7.9`.
+`<version>` is the release version, for example `1.7.10`.
 
 The MSI service runs as `LocalSystem` and uses the protected executable under `Program Files`. It accepts fixed status, GPU enable/disable/restart, CPU power/Curve Optimizer and GPU clock operations, the fixed macro-agent launch request, and verified update execution. The control pipe allows the configured installation-user SID, local Administrators and SYSTEM, and denies network logons. Available controls remain subject to model, driver and protocol admission; failed registration can still require the existing UAC fallback.
 
@@ -90,7 +88,7 @@ Profiles, logs, and device manifests live in `%LOCALAPPDATA%\A1mAssist\OpenSynap
 
 Exit Razer Synapse before scanning devices so both applications do not contend for the same HID endpoint. OpenSynapse reports access failures and does not terminate Synapse itself.
 
-The production certificate for [SignPath Foundation](https://signpath.org)'s open-source program is awaiting issuance. Version 1.7.9 is unsigned; Windows may show an unknown-publisher warning.
+The production certificate for [SignPath Foundation](https://signpath.org)'s open-source program is awaiting issuance. Version 1.7.10 is unsigned; Windows may show an unknown-publisher warning.
 
 ### Uninstall
 

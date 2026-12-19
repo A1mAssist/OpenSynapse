@@ -6,6 +6,22 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ## [Unreleased]
 
+## [1.7.10] - 2026-12-19
+
+### Added
+
+- **Custom dynamic sensitivity curve**: the mouse editor now uses editable anchors instead of painting over 250 points. Click to add anchors, drag them, and right-click or press Delete to remove internal anchors. Sub-1.0 ratios down to 0.2 are supported, neutral Custom starts at 1.0, old curves load with their shape preserved, and edits round-trip through profiles and the device.
+- **Gamepad battery and profile persistence**: bundle-declared battery percentage is shown for supported gamepads; Wolverine V3 Pro audio haptics can be saved to profiles and replayed; independent wired and wireless polling rates are stored separately where the hardware declares them.
+
+### Fixed
+
+- **Wolverine V4 Pro (0A74) and gamepad discovery**: choose the feature interface that advertises the required report id (10 for 0A57/0A74/0A7C, 4 for the others), roll transaction ids through 0..30 for single queries and persistent sessions, and canonicalize aliases. This restores controller controls that previously could leave only calibration visible.
+- **Wolverine V3 Pro (0A4C) onboard profiles**: switching profiles now reloads every hardware-backed row and rolls back on failure, preventing values from the previous profile from being written into the new one. Wired and wireless polling rates stay separate for 0A4C, 1025 and 1030; PlayStation models including 1025 use the correct button labels.
+- **Odessa / THX headset equalizer**: edits on 0565/056E stay in the custom firmware bank, synchronize the audible THX render EQ, survive startup and refresh, and roll back on failure.
+- **Mouse and keyboard mapping writes**: reads, writes and restores stay on the active onboard profile/slot, including driver-mode transitions and rollback.
+- **Profile device bindings**: profiles no longer duplicate bare-product and per-device entries in the details list; duplicate rows are identified as connected or disconnected and can be removed from device and power layers.
+- **Elevated macro input and profile imports**: mouse and keypad host mappings recover the elevated input agent, named-pipe replies drain before disconnect to avoid intermittent broken-pipe failures, and invalid profile imports show an error instead of crashing.
+
 ## [1.7.9] - 2026-12-18
 
 ### Added
