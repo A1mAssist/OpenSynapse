@@ -215,9 +215,10 @@ internal sealed class ThxHeadsetHelperSession
         }
         // Synapse has no separate switch for the headset microphone EQ; a curve
         // that was left disabled by another tool must not swallow the write.
-        if (!v3.GetCaptureEqEnabled(containerId!))
+        if (!v3.GetCaptureEqEnabled(containerId!) &&
+            !v3.SetCaptureEqEnabled(containerId!, true))
         {
-            v3.SetCaptureEqEnabled(containerId!, true);
+            return false;
         }
         return v3.SetCaptureEqGains(containerId!, JsonSerializer.Serialize(gains));
     }

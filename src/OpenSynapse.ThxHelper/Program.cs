@@ -13,7 +13,7 @@ using var input = new StreamReader(
     bufferSize: 4096,
     leaveOpen: false);
 
-while (await input.ReadLineAsync() is { } line)
+while (input.ReadLine() is { } line)
 {
     ThxAudioHelperResponse response;
     try
@@ -44,6 +44,6 @@ while (await input.ReadLineAsync() is { } line)
             "ThxHelperFailed");
     }
 
-    await output.WriteLineAsync(
+    output.WriteLine(
         ThxAudioHelperProtocol.ResponsePrefix + JsonSerializer.Serialize(response));
 }

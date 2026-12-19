@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using OpenSynapse.Core.Audio;
 
 namespace OpenSynapse.Windows.Audio;
@@ -8,14 +9,21 @@ namespace OpenSynapse.Windows.Audio;
 /// </summary>
 public sealed class WindowsThxHeadsetController : IThxAudioController, IAsyncDisposable
 {
+    // The vendor native client is process-affine per audio endpoint. Profile
+    // replay, probes and the page must share one helper so calls stay serialized.
+    private static readonly ConcurrentDictionary<string, ThxHelperProcess> SharedHelpers =
+        new(StringComparer.OrdinalIgnoreCase);
     private readonly ushort _productId;
     private readonly string? _containerId;
-    private readonly ThxHelperProcess _helper = new();
+    private readonly ThxHelperProcess _helper;
 
     public WindowsThxHeadsetController(ushort productId, string? containerId)
     {
         _productId = productId;
         _containerId = containerId;
+        _helper = SharedHelpers.GetOrAdd(
+            $"{productId:X4}:{containerId ?? string.Empty}",
+            static _ => new ThxHelperProcess());
     }
 
     public static bool IsSupported(ushort productId) => ThxHeadsetAdmission.IsSupported(productId);
@@ -157,7 +165,9 @@ public sealed class WindowsThxHeadsetController : IThxAudioController, IAsyncDis
         return await ReadAsync(endpoint, cancellationToken).ConfigureAwait(false);
     }
 
-    public ValueTask DisposeAsync() => _helper.DisposeAsync();
+    // The shared helper stops itself after its idle timeout; a temporary
+    // controller must not kill a helper another controller is still using.
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private async Task<ThxAudioStatus> SendAsync(
         string operation,
