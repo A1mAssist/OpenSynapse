@@ -6,9 +6,23 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-19
+
+### Added
+
+- **Lighting Studio follows keyboard onboard profiles**: bind a Studio profile to a keyboard onboard profile slot; while Studio output is active, switching the keyboard's onboard profile switches Studio to the bound profile.
+- **Separate Rapid Trigger press and release sensitivity**: the analog-key editor now shows both thresholds independently, and both values round-trip through profiles and the device.
+
 ### Fixed
 
 - **BlackShark V2 HyperSpeed (0565/056E) equalizer and presets**: Game, Music, Movie and Custom firmware banks now edit independently instead of all writing Custom; the firmware EQ switch follows THX spatial routing so both processors are not active together; THX preset and curve edits synchronize the matching firmware bank (other THX presets use Custom) with rollback on failure; profiles replay every saved bank.
+- **Dynamic sensitivity curve reselection**: a device whose previous custom curve was disabled can be selected again; choosing Custom starts from the neutral 1.0 curve instead of snapping back to the old preset.
+- **THX and microphone controls**: the signed helper's protocol output is isolated from native library stdout, and helper calls share one serialized session per headset endpoint; microphone EQ enablement is now verified. This fixes THX and microphone edits that failed after startup or on repeated changes.
+- **Tartarus Pro keymaps**: keymaps survive wake and profile switches, with rollback on failure.
+- **Single-slot mouse profiles**: the remaining single-slot mice always use onboard profile 1, so mapping and DPI reads and writes no longer land in a nonexistent slot.
+- **Ambient lighting capture**: when Desktop Duplication is unavailable, capture now uses a per-monitor GDI desktop copy before falling back to Windows Graphics Capture, avoiding compositor stalls that caused video stutter.
+- **Keyboard mapping replay**: replay is invalidated only on real device re-enumeration, wake or device changes, not on every physical input, and a profile without mapping entries no longer enters mapping mode. This removes the periodic wheel and key-mode dropouts.
+- **Fullscreen games**: a running fullscreen game (such as Delta Force) no longer triggers the idle device-I/O pause, so keyboard lighting stays active; the normal idle policy returns after the game exits or is windowed.
 
 ## [1.7.10] - 2026-12-19
 
