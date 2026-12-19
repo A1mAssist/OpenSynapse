@@ -30,7 +30,8 @@ public sealed partial class RazerHidDeviceViewModel
     private double _analogKeyBottomDeadZoneMillimeters = 0.3;
     private double _analogKeyActuationPointMillimeters = 2.0;
     private bool _analogKeyRapidTriggerEnabled;
-    private double _analogKeyRapidTriggerSensitivityMillimeters = 0.3;
+    private double _analogKeyRapidTriggerDownSensitivityMillimeters = 0.3;
+    private double _analogKeyRapidTriggerUpSensitivityMillimeters = 0.3;
     private string _analogKeyLayoutStatusText = AppStrings.Text("AnalogKeyLayoutPrompt");
 
     public Visibility AnalogKeyVisibility => VisibleWhen(HasAny(
@@ -119,10 +120,16 @@ public sealed partial class RazerHidDeviceViewModel
         set => SetField(ref _analogKeyRapidTriggerEnabled, value);
     }
 
-    public double AnalogKeyRapidTriggerSensitivityMillimeters
+    public double AnalogKeyRapidTriggerDownSensitivityMillimeters
     {
-        get => _analogKeyRapidTriggerSensitivityMillimeters;
-        set => SetField(ref _analogKeyRapidTriggerSensitivityMillimeters, Math.Clamp(value, 0.1, 4.0));
+        get => _analogKeyRapidTriggerDownSensitivityMillimeters;
+        set => SetField(ref _analogKeyRapidTriggerDownSensitivityMillimeters, Math.Clamp(value, 0.1, 4.0));
+    }
+
+    public double AnalogKeyRapidTriggerUpSensitivityMillimeters
+    {
+        get => _analogKeyRapidTriggerUpSensitivityMillimeters;
+        set => SetField(ref _analogKeyRapidTriggerUpSensitivityMillimeters, Math.Clamp(value, 0.1, 4.0));
     }
 
     public string AnalogKeyLayoutStatusText
@@ -183,7 +190,8 @@ public sealed partial class RazerHidDeviceViewModel
         {
             AnalogKeyActuationPointMillimeters = first.ActuationMillimeters;
             AnalogKeyRapidTriggerEnabled = first.RapidTriggerEnabled;
-            AnalogKeyRapidTriggerSensitivityMillimeters = first.RapidTriggerSensitivityMillimeters;
+            AnalogKeyRapidTriggerDownSensitivityMillimeters = first.RapidTriggerDownSensitivityMillimeters;
+            AnalogKeyRapidTriggerUpSensitivityMillimeters = first.RapidTriggerUpSensitivityMillimeters;
         }
 
         _lastFirstSelectedKeyId = first?.KeyId;
@@ -342,12 +350,16 @@ public sealed partial class RazerHidDeviceViewModel
                     throw new IOException(Mapping.ErrorText);
                 }
 
-                var sensitivity = RazerAnalogKeyProtocol.ToThreshold(
-                    draft.Sensitivity);
+                var downSensitivity = RazerAnalogKeyProtocol.ToThreshold(
+                    draft.DownSensitivity);
+                var upSensitivity = RazerAnalogKeyProtocol.ToThreshold(
+                    draft.UpSensitivity);
                 var rapidTriggerKeys = keys
                     .Where(key => key.RapidTriggerEnabled != draft.RapidTrigger ||
-                        Math.Abs(key.RapidTriggerSensitivityMillimeters -
-                            draft.Sensitivity) > AnalogKeyToleranceMillimeters)
+                        Math.Abs(key.RapidTriggerDownSensitivityMillimeters -
+                            draft.DownSensitivity) > AnalogKeyToleranceMillimeters ||
+                        Math.Abs(key.RapidTriggerUpSensitivityMillimeters -
+                            draft.UpSensitivity) > AnalogKeyToleranceMillimeters)
                     .ToArray();
                 foreach (var batch in rapidTriggerKeys.Chunk(
                     RazerAnalogKeyProtocol.MaxRapidTriggerKeys))
@@ -359,8 +371,8 @@ public sealed partial class RazerHidDeviceViewModel
                         batch.Select(key => new RazerAnalogRapidTrigger(
                             key.KeyId,
                             draft.RapidTrigger,
-                            sensitivity,
-                            sensitivity)).ToArray(),
+                            upSensitivity,
+                            downSensitivity)).ToArray(),
                         cancellationToken);
                 }
 
@@ -376,7 +388,8 @@ public sealed partial class RazerHidDeviceViewModel
                 {
                     key.ActuationMillimeters = draft.Actuation;
                     key.RapidTriggerEnabled = draft.RapidTrigger;
-                    key.RapidTriggerSensitivityMillimeters = draft.Sensitivity;
+                    key.RapidTriggerDownSensitivityMillimeters = draft.DownSensitivity;
+                    key.RapidTriggerUpSensitivityMillimeters = draft.UpSensitivity;
                     _confirmedAnalogKeys.Add(key.KeyId);
                 }
                 if (revision == _analogSelectionRevision) _analogSelectionBaseline = draft;
@@ -399,8 +412,11 @@ public sealed partial class RazerHidDeviceViewModel
                 var matches = read == keys.Count && keys.All(key =>
                     Math.Abs(key.ActuationMillimeters - draft.Actuation) <= AnalogKeyToleranceMillimeters &&
                     key.RapidTriggerEnabled == draft.RapidTrigger &&
-                    (!draft.RapidTrigger || Math.Abs(key.RapidTriggerSensitivityMillimeters - draft.Sensitivity) <=
-                        AnalogKeyToleranceMillimeters));
+                    (!draft.RapidTrigger ||
+                        Math.Abs(key.RapidTriggerDownSensitivityMillimeters - draft.DownSensitivity) <=
+                            AnalogKeyToleranceMillimeters &&
+                        Math.Abs(key.RapidTriggerUpSensitivityMillimeters - draft.UpSensitivity) <=
+                            AnalogKeyToleranceMillimeters));
                 AnalogKeyLayoutStatusText = matches
                     ? AppStrings.FormatText("AnalogKeyAppliedCount", keys.Count, values)
                     : AppStrings.FormatText("AnalogKeyApplyMismatch", keys.Count);
@@ -530,11 +546,17 @@ public sealed partial class RazerHidDeviceViewModel
                 }
 
                 key.RapidTriggerEnabled = entry.Enabled;
-                var sensitivity = entry.DownSensitivity != 0
+                // Firmware that only populates one direction uses that value for both.
+                var downSensitivity = entry.DownSensitivity != 0
                     ? entry.DownSensitivity
                     : entry.UpSensitivity;
-                key.RapidTriggerSensitivityMillimeters = Math.Round(
-                    RazerAnalogKeyProtocol.ToMillimeters(sensitivity), 1, MidpointRounding.AwayFromZero);
+                var upSensitivity = entry.UpSensitivity != 0
+                    ? entry.UpSensitivity
+                    : entry.DownSensitivity;
+                key.RapidTriggerDownSensitivityMillimeters = Math.Round(
+                    RazerAnalogKeyProtocol.ToMillimeters(downSensitivity), 1, MidpointRounding.AwayFromZero);
+                key.RapidTriggerUpSensitivityMillimeters = Math.Round(
+                    RazerAnalogKeyProtocol.ToMillimeters(upSensitivity), 1, MidpointRounding.AwayFromZero);
                 if (seen.Contains(key.KeyId))
                 {
                     _confirmedAnalogKeys.Add(key.KeyId);
@@ -554,18 +576,12 @@ public sealed partial class RazerHidDeviceViewModel
         return seen.Count;
     }
 
-    private bool MatchesAnalogKeyRequest(AnalogKeyKeyViewModel key) =>
-        Math.Abs(key.ActuationMillimeters - AnalogKeyActuationPointMillimeters) <= AnalogKeyToleranceMillimeters &&
-        key.RapidTriggerEnabled == AnalogKeyRapidTriggerEnabled &&
-        (!AnalogKeyRapidTriggerEnabled ||
-            Math.Abs(key.RapidTriggerSensitivityMillimeters - AnalogKeyRapidTriggerSensitivityMillimeters) <=
-                AnalogKeyToleranceMillimeters);
-
     private string AnalogKeyValueSummary() =>
         AppStrings.FormatText(
             AnalogKeyRapidTriggerEnabled ? "AnalogKeyTooltip" : "AnalogKeyTooltipRapidTriggerOff",
             AnalogKeyActuationPointMillimeters,
-            AnalogKeyRapidTriggerSensitivityMillimeters);
+            AnalogKeyRapidTriggerDownSensitivityMillimeters,
+            AnalogKeyRapidTriggerUpSensitivityMillimeters);
 
     private Task<byte> ResolveAnalogKeyProfileIdAsync(CancellationToken cancellationToken) =>
         _service.ResolveActiveProfileIdAsync(Connection, cancellationToken);

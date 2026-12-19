@@ -13,7 +13,8 @@ public sealed partial class RazerHidDeviceViewModel
     private (RazerKnobStage[] Stages, byte? Selected)? _confirmedKnob;
     private bool? _confirmedAnalogContinuous;
     private byte? _confirmedAnalogDeadZone;
-    private (double Actuation, bool RapidTrigger, double Sensitivity)? _analogSelectionBaseline;
+    private (double Actuation, bool RapidTrigger, double DownSensitivity, double UpSensitivity)?
+        _analogSelectionBaseline;
     private byte[] _analogSelectionIds = [];
     private long _analogSelectionRevision;
     private readonly HashSet<byte> _confirmedAnalogKeys = [];
@@ -79,8 +80,9 @@ public sealed partial class RazerHidDeviceViewModel
         }, ApplyAnalogKeyAsync, token);
     }
 
-    private (double Actuation, bool RapidTrigger, double Sensitivity) AnalogSelectionDraft =>
-        (AnalogKeyActuationPointMillimeters, AnalogKeyRapidTriggerEnabled, AnalogKeyRapidTriggerSensitivityMillimeters);
+    private (double Actuation, bool RapidTrigger, double DownSensitivity, double UpSensitivity) AnalogSelectionDraft =>
+        (AnalogKeyActuationPointMillimeters, AnalogKeyRapidTriggerEnabled,
+            AnalogKeyRapidTriggerDownSensitivityMillimeters, AnalogKeyRapidTriggerUpSensitivityMillimeters);
 
     internal Func<Task<string?>>? PrepareAnalogKeySelectionAutoApply(CancellationToken token)
     {
@@ -89,11 +91,12 @@ public sealed partial class RazerHidDeviceViewModel
         if (_analogSelectionBaseline is not { } baseline || draft == baseline || keys.Length == 0 ||
             keys.Any(key => !_confirmedAnalogKeys.Contains(key.KeyId)) ||
             !double.IsFinite(draft.Actuation) || draft.Actuation is < 0.1 or > 4 ||
-            !double.IsFinite(draft.Sensitivity) || draft.Sensitivity is < 0.1 or > 4) return null;
+            !double.IsFinite(draft.DownSensitivity) || draft.DownSensitivity is < 0.1 or > 4 ||
+            !double.IsFinite(draft.UpSensitivity) || draft.UpSensitivity is < 0.1 or > 4) return null;
         var revision = _analogSelectionRevision;
         return CaptureMouseApply(() => CanApplyAnalogKeySelection && revision == _analogSelectionRevision,
             () => (AnalogKeyActuationPointMillimeters, AnalogKeyRapidTriggerEnabled,
-                AnalogKeyRapidTriggerSensitivityMillimeters) = draft,
+                AnalogKeyRapidTriggerDownSensitivityMillimeters, AnalogKeyRapidTriggerUpSensitivityMillimeters) = draft,
             async cancellationToken =>
             {
                 await ApplyAnalogKeyToKeysAsync(keys, cancellationToken);
@@ -106,11 +109,12 @@ public sealed partial class RazerHidDeviceViewModel
         var draft = AnalogSelectionDraft;
         if (!CanEditAnalogKey || _analogKeyKeys.Count == 0 ||
             !double.IsFinite(draft.Actuation) || draft.Actuation is < 0.1 or > 4 ||
-            !double.IsFinite(draft.Sensitivity) || draft.Sensitivity is < 0.1 or > 4) return null;
+            !double.IsFinite(draft.DownSensitivity) || draft.DownSensitivity is < 0.1 or > 4 ||
+            !double.IsFinite(draft.UpSensitivity) || draft.UpSensitivity is < 0.1 or > 4) return null;
         var keys = _analogKeyKeys.ToArray();
         return CaptureMouseApply(() => CanEditAnalogKey,
             () => (AnalogKeyActuationPointMillimeters, AnalogKeyRapidTriggerEnabled,
-                AnalogKeyRapidTriggerSensitivityMillimeters) = draft,
+                AnalogKeyRapidTriggerDownSensitivityMillimeters, AnalogKeyRapidTriggerUpSensitivityMillimeters) = draft,
             cancellationToken => ApplyAnalogKeyToKeysAsync(keys, cancellationToken), token);
     }
 

@@ -9,7 +9,8 @@ public sealed class AnalogKeyKeyViewModel : INotifyPropertyChanged
     private bool _isSelected;
     private double _actuationMillimeters = 2.0;
     private bool _rapidTriggerEnabled;
-    private double _rapidTriggerSensitivityMillimeters = 0.3;
+    private double _rapidTriggerDownSensitivityMillimeters = 0.3;
+    private double _rapidTriggerUpSensitivityMillimeters = 0.3;
 
     public AnalogKeyKeyViewModel(byte keyId, string label, double width)
     {
@@ -42,17 +43,24 @@ public sealed class AnalogKeyKeyViewModel : INotifyPropertyChanged
         set => SetField(ref _rapidTriggerEnabled, value);
     }
 
-    public double RapidTriggerSensitivityMillimeters
+    public double RapidTriggerDownSensitivityMillimeters
     {
-        get => _rapidTriggerSensitivityMillimeters;
-        set => SetField(ref _rapidTriggerSensitivityMillimeters, Math.Clamp(value, 0.1, 4.0));
+        get => _rapidTriggerDownSensitivityMillimeters;
+        set => SetField(ref _rapidTriggerDownSensitivityMillimeters, Math.Clamp(value, 0.1, 4.0));
+    }
+
+    public double RapidTriggerUpSensitivityMillimeters
+    {
+        get => _rapidTriggerUpSensitivityMillimeters;
+        set => SetField(ref _rapidTriggerUpSensitivityMillimeters, Math.Clamp(value, 0.1, 4.0));
     }
 
     public string AnalogKeyTooltipText => RapidTriggerEnabled
         ? AppStrings.FormatText(
             "AnalogKeyTooltip",
             ActuationMillimeters,
-            RapidTriggerSensitivityMillimeters)
+            RapidTriggerDownSensitivityMillimeters,
+            RapidTriggerUpSensitivityMillimeters)
         : AppStrings.FormatText(
             "AnalogKeyTooltipRapidTriggerOff",
             ActuationMillimeters);
@@ -64,7 +72,8 @@ public sealed class AnalogKeyKeyViewModel : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         if (propertyName is nameof(ActuationMillimeters)
             or nameof(RapidTriggerEnabled)
-            or nameof(RapidTriggerSensitivityMillimeters))
+            or nameof(RapidTriggerDownSensitivityMillimeters)
+            or nameof(RapidTriggerUpSensitivityMillimeters))
         {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(AnalogKeyTooltipText)));
         }

@@ -4222,7 +4222,8 @@
   <data name="AnalogKeyChoice2.PlaceholderText" xml:space="preserve"><value>Taste 2</value></data>
   <data name="AnalogKeyPairHelp.Text" xml:space="preserve"><value>Zwei Tasten pro Paar; maximale Paaranzahl: {0}. Jede Taste kann nur einmal verwendet werden.</value></data>
   <data name="AnalogKeyPerKey.Text" xml:space="preserve"><value>Auslösepunkt pro Taste</value></data>
-  <data name="AnalogKeyRapidTriggerMm.Header" xml:space="preserve"><value>RT-Empfindlichkeit (mm)</value></data>
+  <data name="AnalogKeyRapidTriggerDownMm.Header" xml:space="preserve"><value>RT Drücken (mm)</value></data>
+  <data name="AnalogKeyRapidTriggerUpMm.Header" xml:space="preserve"><value>RT Loslassen (mm)</value></data>
   <data name="BleAccelerationLevel.Header" xml:space="preserve"><value>Beschleunigungsstufe</value></data>
   <data name="BleApplyBatteryType.Content" xml:space="preserve"><value>Akkutyp anwenden</value></data>
   <data name="BleApplyDpiStages.Content" xml:space="preserve"><value>DPI-Stufen anwenden</value></data>
@@ -4289,7 +4290,7 @@
   <data name="AnalogKeyAppliedUnverified" xml:space="preserve"><value>{0} Tasten geschrieben: {1}; das Zurücklesen ist fehlgeschlagen, daher sind die Werte unbestätigt.</value></data>
   <data name="AnalogKeyApplyMismatch" xml:space="preserve"><value>{0} Tasten geschrieben, aber der zurückgelesene Wert stimmte nicht überein; die Einstellungen wurden nicht angewendet.</value></data>
   <data name="AnalogKeyReadCount" xml:space="preserve"><value>Auslösepunkt und Rapid-Trigger-Einstellungen für {0} Tasten gelesen.</value></data>
-  <data name="AnalogKeyTooltip" xml:space="preserve"><value>Auslösepunkt {0:0.0} mm · RT {1:0.0} mm</value></data>
+  <data name="AnalogKeyTooltip" xml:space="preserve"><value>Auslösepunkt {0:0.0} mm · RT Drücken {1:0.0} / Loslassen {2:0.0} mm</value></data>
   <data name="AnalogKeyTooltipRapidTriggerOff" xml:space="preserve"><value>Auslösepunkt {0:0.0} mm · RT aus</value></data>
   <data name="AnalogKeySettingsApplied" xml:space="preserve"><value>Kontinuierlichen Rapid Trigger ({0}) und eine untere Totzone von {1:0.0} mm angewendet.</value></data>
   <data name="AnalogKeySettingsAppliedNoDeadZone" xml:space="preserve"><value>Kontinuierlichen Rapid Trigger ({0}) angewendet; die untere Totzone wurde nicht geschrieben.</value></data>

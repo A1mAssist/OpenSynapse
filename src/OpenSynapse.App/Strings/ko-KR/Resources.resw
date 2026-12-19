@@ -4222,7 +4222,8 @@
   <data name="AnalogKeyChoice2.PlaceholderText" xml:space="preserve"><value>키 2</value></data>
   <data name="AnalogKeyPairHelp.Text" xml:space="preserve"><value>쌍마다 키 두 개, 최대 {0}쌍이며 같은 키를 다시 사용할 수 없습니다.</value></data>
   <data name="AnalogKeyPerKey.Text" xml:space="preserve"><value>키별 작동</value></data>
-  <data name="AnalogKeyRapidTriggerMm.Header" xml:space="preserve"><value>RT 감도(mm)</value></data>
+  <data name="AnalogKeyRapidTriggerDownMm.Header" xml:space="preserve"><value>RT 누름(mm)</value></data>
+  <data name="AnalogKeyRapidTriggerUpMm.Header" xml:space="preserve"><value>RT 해제(mm)</value></data>
   <data name="BleAccelerationLevel.Header" xml:space="preserve"><value>가속 수준</value></data>
   <data name="BleApplyBatteryType.Content" xml:space="preserve"><value>배터리 유형 적용</value></data>
   <data name="BleApplyDpiStages.Content" xml:space="preserve"><value>DPI 단계 적용</value></data>
@@ -4289,7 +4290,7 @@
   <data name="AnalogKeyAppliedUnverified" xml:space="preserve"><value>키 {0}개 기록: {1}; 다시 읽기에 실패하여 값이 확인되지 않았습니다.</value></data>
   <data name="AnalogKeyApplyMismatch" xml:space="preserve"><value>키 {0}개를 기록했지만 다시 읽은 값이 일치하지 않아 설정이 적용되지 않았습니다.</value></data>
   <data name="AnalogKeyReadCount" xml:space="preserve"><value>키 {0}개의 트리거 및 Rapid Trigger 설정을 읽었습니다.</value></data>
-  <data name="AnalogKeyTooltip" xml:space="preserve"><value>작동 {0:0.0} mm · RT {1:0.0} mm</value></data>
+  <data name="AnalogKeyTooltip" xml:space="preserve"><value>작동 {0:0.0} mm · RT 누름 {1:0.0} / 해제 {2:0.0} mm</value></data>
   <data name="AnalogKeyTooltipRapidTriggerOff" xml:space="preserve"><value>작동 {0:0.0} mm · RT 끔</value></data>
   <data name="AnalogKeySettingsApplied" xml:space="preserve"><value>연속 Rapid Trigger({0})와 {1:0.0} mm 하단 데드 존을 적용했습니다.</value></data>
   <data name="AnalogKeySettingsAppliedNoDeadZone" xml:space="preserve"><value>연속 Rapid Trigger({0})를 적용했지만 하단 데드 존은 기록하지 않았습니다.</value></data>

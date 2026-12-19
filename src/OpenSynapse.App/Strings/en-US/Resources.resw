@@ -4244,7 +4244,8 @@
   <data name="AnalogKeyChoice2.PlaceholderText" xml:space="preserve"><value>Key 2</value></data>
   <data name="AnalogKeyPairHelp.Text" xml:space="preserve"><value>Two keys per pair; pair limit: {0}. Each key can be used once.</value></data>
   <data name="AnalogKeyPerKey.Text" xml:space="preserve"><value>Per-key actuation</value></data>
-  <data name="AnalogKeyRapidTriggerMm.Header" xml:space="preserve"><value>RT sensitivity (mm)</value></data>
+  <data name="AnalogKeyRapidTriggerDownMm.Header" xml:space="preserve"><value>RT press (mm)</value></data>
+  <data name="AnalogKeyRapidTriggerUpMm.Header" xml:space="preserve"><value>RT release (mm)</value></data>
   <data name="BleAccelerationLevel.Header" xml:space="preserve"><value>Acceleration level</value></data>
   <data name="BleApplyBatteryType.Content" xml:space="preserve"><value>Apply battery type</value></data>
   <data name="BleApplyDpiStages.Content" xml:space="preserve"><value>Apply DPI stages</value></data>
@@ -4311,7 +4312,7 @@
   <data name="AnalogKeyAppliedUnverified" xml:space="preserve"><value>Wrote {0} keys: {1}; readback failed, so the values are unconfirmed.</value></data>
   <data name="AnalogKeyApplyMismatch" xml:space="preserve"><value>Wrote {0} keys, but the readback did not match; the settings did not apply.</value></data>
   <data name="AnalogKeyReadCount" xml:space="preserve"><value>Read trigger and Rapid Trigger settings for {0} keys.</value></data>
-  <data name="AnalogKeyTooltip" xml:space="preserve"><value>Actuation {0:0.0} mm · RT {1:0.0} mm</value></data>
+  <data name="AnalogKeyTooltip" xml:space="preserve"><value>Actuation {0:0.0} mm · RT press {1:0.0} / release {2:0.0} mm</value></data>
   <data name="AnalogKeyTooltipRapidTriggerOff" xml:space="preserve"><value>Actuation {0:0.0} mm · RT off</value></data>
   <data name="AnalogKeySettingsApplied" xml:space="preserve"><value>Applied continuous Rapid Trigger ({0}) and a {1:0.0} mm bottom dead zone.</value></data>
   <data name="AnalogKeySettingsAppliedNoDeadZone" xml:space="preserve"><value>Applied continuous Rapid Trigger ({0}); the bottom dead zone was not written.</value></data>
@@ -5694,7 +5695,7 @@
   <data name="Help_devices_keyboard_actuation_Intro" xml:space="preserve"><value>Actuation travel controls how far a key moves before registering. Rapid Trigger changes repeated press/release behavior. Tune a few keys before the whole keyboard, since shallow travel can register light touches.</value></data>
   <data name="Help_devices_keyboard_actuation_Before" xml:space="preserve"><value>The page must expose Analog keys or Per-key actuation and successfully read the relevant keys. A missing-layout message means visual per-key editing is unavailable for that model.</value></data>
   <data name="Help_devices_keyboard_actuation_Step1" xml:space="preserve"><value>Open the keyboard's per-key section, select keys on the diagram, and check the selected count. Start with one or two keys.</value></data>
-  <data name="Help_devices_keyboard_actuation_Step2" xml:space="preserve"><value>Adjust Actuation travel (mm) and RT sensitivity (mm) within the offered range. Wait for automatic application or use Apply to selected where shown. Verify readback before using Apply to all.</value></data>
+  <data name="Help_devices_keyboard_actuation_Step2" xml:space="preserve"><value>Adjust Actuation travel (mm) and the separate RT press/release sensitivities (mm) within the offered range. Wait for automatic application or use Apply to selected where shown. Verify readback before using Apply to all.</value></data>
   <data name="Help_devices_keyboard_actuation_Step3" xml:space="preserve"><value>Adjust Continuous Rapid Trigger and bottom dead zone if needed. If the dead zone rejects writes or reports an out-of-range value, retain it and use the supported settings.</value></data>
   <data name="Help_devices_keyboard_actuation_Step4" xml:space="preserve"><value>For Snap Tap, select two different keys per pair, up to four pairs, with no key reused across pairs. Windows and Menu keys are excluded. Configure a pair before enabling it and wait for the result.</value></data>
   <data name="Help_devices_keyboard_actuation_Step5" xml:space="preserve"><value>Test pressing, releasing, and repeated input in a text window or target app. For accidental presses, increase travel or turn the relevant feature off, then read again.</value></data>

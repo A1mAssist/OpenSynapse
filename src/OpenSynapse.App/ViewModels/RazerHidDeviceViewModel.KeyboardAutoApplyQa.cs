@@ -23,7 +23,13 @@ public sealed partial class RazerHidDeviceViewModel
         var profile = new ProfileDefinition();
         await using var viewModel = new RazerHidDeviceViewModel(service, connection,
             getActiveProfile: () => profile, getProfileDocument: () => document);
-        var first = new AnalogKeyKeyViewModel(31, "A", 44) { ActuationMillimeters = 1.1 };
+        var first = new AnalogKeyKeyViewModel(31, "A", 44)
+        {
+            ActuationMillimeters = 1.1,
+            RapidTriggerEnabled = true,
+            RapidTriggerDownSensitivityMillimeters = 0.2,
+            RapidTriggerUpSensitivityMillimeters = 0.7,
+        };
         var second = new AnalogKeyKeyViewModel(33, "D", 44) { ActuationMillimeters = 2.5 };
         viewModel._analogKeyKeys.AddRange([first, second]);
         viewModel._confirmedAnalogKeys.UnionWith([first.KeyId, second.KeyId]);
@@ -31,6 +37,13 @@ public sealed partial class RazerHidDeviceViewModel
         first.IsSelected = true;
         viewModel.SynchronizeAnalogKeySelection();
         Require(viewModel.PrepareAnalogKeySelectionAutoApply(default) is null, "Selecting one key submitted a write.");
+        Require(viewModel.AnalogKeyRapidTriggerDownSensitivityMillimeters == 0.2 &&
+            viewModel.AnalogKeyRapidTriggerUpSensitivityMillimeters == 0.7,
+            "Selection did not keep separate RT press and release sensitivities.");
+        viewModel.AnalogKeyRapidTriggerUpSensitivityMillimeters = 0.8;
+        Require(viewModel.PrepareAnalogKeySelectionAutoApply(default) is not null,
+            "A release-only RT sensitivity edit was ignored.");
+        viewModel.AnalogKeyRapidTriggerUpSensitivityMillimeters = 0.7;
         second.IsSelected = true;
         viewModel.SynchronizeAnalogKeySelection();
         Require(viewModel.PrepareAnalogKeySelectionAutoApply(default) is null, "Selecting mixed-value keys submitted a write.");

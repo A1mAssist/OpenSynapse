@@ -9447,8 +9447,11 @@
   <data name="AnalogKeyPerKey.Text" xml:space="preserve">
     <value>Активация по клавишам</value>
   </data>
-  <data name="AnalogKeyRapidTriggerMm.Header" xml:space="preserve">
-    <value>Чувствительность RT (мм)</value>
+  <data name="AnalogKeyRapidTriggerDownMm.Header" xml:space="preserve">
+    <value>RT нажатие (мм)</value>
+  </data>
+  <data name="AnalogKeyRapidTriggerUpMm.Header" xml:space="preserve">
+    <value>RT отпускание (мм)</value>
   </data>
   <data name="BleAccelerationLevel.Header" xml:space="preserve">
     <value>Уровень ускорения</value>
@@ -9649,7 +9652,7 @@
     <value>Прочтите настройки триггера и быстрого триггера для клавиш {0}.</value>
   </data>
   <data name="AnalogKeyTooltip" xml:space="preserve">
-    <value>Срабатывание {0:0.0} мм · RT {1:0.0} мм</value>
+    <value>Срабатывание {0:0.0} мм · RT нажатие {1:0.0} / отпускание {2:0.0} мм</value>
   </data>
   <data name="AnalogKeyTooltipRapidTriggerOff" xml:space="preserve">
     <value>Срабатывание {0:0.0} мм · RT выкл.</value>

@@ -4222,7 +4222,8 @@
   <data name="AnalogKeyChoice2.PlaceholderText" xml:space="preserve"><value>キー 2</value></data>
   <data name="AnalogKeyPairHelp.Text" xml:space="preserve"><value>1 ペアにつき 2 つのキー、最大 {0} ペアまで設定できます。同じキーは再利用できません。</value></data>
   <data name="AnalogKeyPerKey.Text" xml:space="preserve"><value>キーごとの作動点</value></data>
-  <data name="AnalogKeyRapidTriggerMm.Header" xml:space="preserve"><value>RT 感度（mm）</value></data>
+  <data name="AnalogKeyRapidTriggerDownMm.Header" xml:space="preserve"><value>RT 押し込み (mm)</value></data>
+  <data name="AnalogKeyRapidTriggerUpMm.Header" xml:space="preserve"><value>RT 戻り (mm)</value></data>
   <data name="BleAccelerationLevel.Header" xml:space="preserve"><value>加速レベル</value></data>
   <data name="BleApplyBatteryType.Content" xml:space="preserve"><value>バッテリーの種類を適用</value></data>
   <data name="BleApplyDpiStages.Content" xml:space="preserve"><value>DPI ステージを適用</value></data>
@@ -4289,7 +4290,7 @@
   <data name="AnalogKeyAppliedUnverified" xml:space="preserve"><value>{0} 個のキーに書き込みましたが、読み戻しに失敗したため、値は未確認です: {1}。</value></data>
   <data name="AnalogKeyApplyMismatch" xml:space="preserve"><value>{0} 個のキーに書き込みましたが、読み戻した値が一致しませんでした。設定は適用されていません。</value></data>
   <data name="AnalogKeyReadCount" xml:space="preserve"><value>{0} 個のキーのトリガーと Rapid Trigger 設定を読み取りました。</value></data>
-  <data name="AnalogKeyTooltip" xml:space="preserve"><value>作動点 {0:0.0} mm · RT {1:0.0} mm</value></data>
+  <data name="AnalogKeyTooltip" xml:space="preserve"><value>作動点 {0:0.0} mm · RT 押し込み {1:0.0} / 戻り {2:0.0} mm</value></data>
   <data name="AnalogKeyTooltipRapidTriggerOff" xml:space="preserve"><value>作動点 {0:0.0} mm · RT オフ</value></data>
   <data name="AnalogKeySettingsApplied" xml:space="preserve"><value>連続 Rapid Trigger（{0}）と {1:0.0} mm のボトム デッド ゾーンを適用しました。</value></data>
   <data name="AnalogKeySettingsAppliedNoDeadZone" xml:space="preserve"><value>連続 Rapid Trigger（{0}）を適用しました。ボトム デッド ゾーンは書き込まれていません。</value></data>

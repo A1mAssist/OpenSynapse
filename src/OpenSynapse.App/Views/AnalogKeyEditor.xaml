@@ -75,7 +75,7 @@
     <views:GamepadRemapEditor />
 
     <StackPanel x:Name="AnalogKeySelectionGroup" Spacing="8">
-    <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
+    <Grid ColumnDefinitions="*,Auto,*,*" ColumnSpacing="12">
       <NumberBox local:Localized.Uid="AnalogKeyActuationMm"
                  Value="{Binding AnalogKeyActuationPointMillimeters, Mode=TwoWay}"
                  Minimum="0.1" Maximum="4" SmallChange="0.1"
@@ -87,9 +87,13 @@
                       OnContent="" OffContent=""
                       IsEnabled="{Binding CanEditAnalogKey}" />
       </StackPanel>
-      <NumberBox local:Localized.Uid="AnalogKeyRapidTriggerMm" Grid.Column="2"
-
-                 Value="{Binding AnalogKeyRapidTriggerSensitivityMillimeters, Mode=TwoWay}"
+      <NumberBox local:Localized.Uid="AnalogKeyRapidTriggerDownMm" Grid.Column="2"
+                 Value="{Binding AnalogKeyRapidTriggerDownSensitivityMillimeters, Mode=TwoWay}"
+                 Minimum="0.1" Maximum="4" SmallChange="0.1"
+                 SpinButtonPlacementMode="Inline"
+                 IsEnabled="{Binding CanEditAnalogKey}" />
+      <NumberBox local:Localized.Uid="AnalogKeyRapidTriggerUpMm" Grid.Column="3"
+                 Value="{Binding AnalogKeyRapidTriggerUpSensitivityMillimeters, Mode=TwoWay}"
                  Minimum="0.1" Maximum="4" SmallChange="0.1"
                  SpinButtonPlacementMode="Inline"
                  IsEnabled="{Binding CanEditAnalogKey}" />

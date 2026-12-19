@@ -4222,7 +4222,8 @@
   <data name="AnalogKeyChoice2.PlaceholderText" xml:space="preserve"><value>Touche 2</value></data>
   <data name="AnalogKeyPairHelp.Text" xml:space="preserve"><value>Deux touches par paire ; nombre maximal de paires : {0}. Chaque touche ne peut être utilisée qu’une fois.</value></data>
   <data name="AnalogKeyPerKey.Text" xml:space="preserve"><value>Déclenchement par touche</value></data>
-  <data name="AnalogKeyRapidTriggerMm.Header" xml:space="preserve"><value>Sensibilité RT (mm)</value></data>
+  <data name="AnalogKeyRapidTriggerDownMm.Header" xml:space="preserve"><value>RT appui (mm)</value></data>
+  <data name="AnalogKeyRapidTriggerUpMm.Header" xml:space="preserve"><value>RT relâchement (mm)</value></data>
   <data name="BleAccelerationLevel.Header" xml:space="preserve"><value>Niveau d’accélération</value></data>
   <data name="BleApplyBatteryType.Content" xml:space="preserve"><value>Appliquer le type de batterie</value></data>
   <data name="BleApplyDpiStages.Content" xml:space="preserve"><value>Appliquer les paliers de DPI</value></data>
@@ -4289,7 +4290,7 @@
   <data name="AnalogKeyAppliedUnverified" xml:space="preserve"><value>{0} touches écrites : {1} ; la relecture a échoué, les valeurs ne sont donc pas confirmées.</value></data>
   <data name="AnalogKeyApplyMismatch" xml:space="preserve"><value>{0} touches écrites, mais la relecture ne correspond pas ; les paramètres n’ont pas été appliqués.</value></data>
   <data name="AnalogKeyReadCount" xml:space="preserve"><value>Lisez les paramètres de déclenchement et Rapid Trigger de {0} touches.</value></data>
-  <data name="AnalogKeyTooltip" xml:space="preserve"><value>Déclenchement {0:0.0} mm · RT {1:0.0} mm</value></data>
+  <data name="AnalogKeyTooltip" xml:space="preserve"><value>Déclenchement {0:0.0} mm · RT appui {1:0.0} / relâchement {2:0.0} mm</value></data>
   <data name="AnalogKeyTooltipRapidTriggerOff" xml:space="preserve"><value>Déclenchement {0:0.0} mm · RT désactivé</value></data>
   <data name="AnalogKeySettingsApplied" xml:space="preserve"><value>Rapid Trigger continu appliqué ({0}) avec une zone morte basse de {1:0.0} mm.</value></data>
   <data name="AnalogKeySettingsAppliedNoDeadZone" xml:space="preserve"><value>Rapid Trigger continu appliqué ({0}) ; la zone morte basse n’a pas été écrite.</value></data>

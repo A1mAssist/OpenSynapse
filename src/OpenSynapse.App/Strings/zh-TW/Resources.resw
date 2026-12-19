@@ -4663,7 +4663,8 @@
   <data name="AnalogKeyChoice2.PlaceholderText" xml:space="preserve"><value>按鍵 2</value></data>
   <data name="AnalogKeyPairHelp.Text" xml:space="preserve"><value>兩鍵一組，最多 {0} 組；同一鍵不能重複使用。</value></data>
   <data name="AnalogKeyPerKey.Text" xml:space="preserve"><value>逐鍵觸發</value></data>
-  <data name="AnalogKeyRapidTriggerMm.Header" xml:space="preserve"><value>RT 靈敏度 (mm)</value></data>
+  <data name="AnalogKeyRapidTriggerDownMm.Header" xml:space="preserve"><value>RT 按下 (mm)</value></data>
+  <data name="AnalogKeyRapidTriggerUpMm.Header" xml:space="preserve"><value>RT 抬起 (mm)</value></data>
   <data name="BleAccelerationLevel.Header" xml:space="preserve"><value>加速等級</value></data>
   <data name="BleApplyBatteryType.Content" xml:space="preserve"><value>套用電池型別</value></data>
   <data name="BleApplyDpiStages.Content" xml:space="preserve"><value>套用 DPI 檔位</value></data>
@@ -4730,7 +4731,7 @@
   <data name="AnalogKeyAppliedUnverified" xml:space="preserve"><value>已寫入 {0} 個鍵：{1}；讀回失敗，無法確認是否生效。</value></data>
   <data name="AnalogKeyApplyMismatch" xml:space="preserve"><value>已寫入 {0} 個鍵，但讀回值與設定不一致；設定沒有生效。</value></data>
   <data name="AnalogKeyReadCount" xml:space="preserve"><value>已讀取 {0} 個鍵的觸發與 Rapid Trigger 設定。</value></data>
-  <data name="AnalogKeyTooltip" xml:space="preserve"><value>觸發行程 {0:0.0} mm · RT {1:0.0} mm</value></data>
+  <data name="AnalogKeyTooltip" xml:space="preserve"><value>觸發行程 {0:0.0} mm · RT 按下 {1:0.0} / 抬起 {2:0.0} mm</value></data>
   <data name="AnalogKeyTooltipRapidTriggerOff" xml:space="preserve"><value>觸發行程 {0:0.0} mm · RT 關閉</value></data>
   <data name="AnalogKeySettingsApplied" xml:space="preserve"><value>已套用連續 Rapid Trigger（{0}）、底部死區 {1:0.0} mm。</value></data>
   <data name="AnalogKeySettingsAppliedNoDeadZone" xml:space="preserve"><value>已套用連續 Rapid Trigger（{0}）；底部死區未寫入。</value></data>
