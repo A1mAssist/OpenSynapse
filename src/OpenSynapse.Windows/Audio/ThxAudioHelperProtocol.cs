@@ -6,6 +6,7 @@ internal static class ThxAudioHelperProtocol
 {
     internal const int Version = 1;
     internal const string ExecutableName = "OpenSynapse.ThxHelper.exe";
+    internal const string ResponsePrefix = "\u001e";
     internal const int MaximumLineCharacters = 64 * 1024;
 }
 

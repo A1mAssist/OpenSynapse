@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using OpenSynapse.Windows.Audio;
 
+using var output = ThxHelperProtocolOutput.Open();
 ThxAudioHelperSession? laptopSession = null;
 ThxHeadsetHelperSession? headsetSession = null;
 using var microphoneSession = new SeirenMiniHelperSession();
@@ -11,14 +12,6 @@ using var input = new StreamReader(
     detectEncodingFromByteOrderMarks: false,
     bufferSize: 4096,
     leaveOpen: false);
-using var output = new StreamWriter(
-    Console.OpenStandardOutput(),
-    new UTF8Encoding(false, true),
-    bufferSize: 4096,
-    leaveOpen: false)
-{
-    AutoFlush = true,
-};
 
 while (await input.ReadLineAsync() is { } line)
 {
@@ -51,5 +44,6 @@ while (await input.ReadLineAsync() is { } line)
             "ThxHelperFailed");
     }
 
-    await output.WriteLineAsync(JsonSerializer.Serialize(response));
+    await output.WriteLineAsync(
+        ThxAudioHelperProtocol.ResponsePrefix + JsonSerializer.Serialize(response));
 }

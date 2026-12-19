@@ -58,7 +58,7 @@ internal sealed class ThxHelperProcess : IAsyncDisposable
             {
                 await _input!.WriteLineAsync(JsonSerializer.Serialize(request).AsMemory(), cancellationToken)
                     .ConfigureAwait(false);
-                var line = await ReadLineWithTimeoutAsync(cancellationToken).ConfigureAwait(false);
+                var line = await ReadProtocolResponseAsync(cancellationToken).ConfigureAwait(false);
                 if (line is null)
                 {
                     await StopHelperAsync().ConfigureAwait(false);
@@ -147,7 +147,7 @@ internal sealed class ThxHelperProcess : IAsyncDisposable
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             StandardInputEncoding = new UTF8Encoding(false),
-            StandardOutputEncoding = new UTF8Encoding(false, true),
+            StandardOutputEncoding = new UTF8Encoding(false),
             StandardErrorEncoding = new UTF8Encoding(false, true),
             WorkingDirectory = AppContext.BaseDirectory,
         };
@@ -167,17 +167,32 @@ internal sealed class ThxHelperProcess : IAsyncDisposable
         return null;
     }
 
-    private async Task<string?> ReadLineWithTimeoutAsync(CancellationToken cancellationToken)
+    private async Task<string?> ReadProtocolResponseAsync(CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(RequestTimeout);
         try
         {
-            return await _output!.ReadLineAsync(timeout.Token).ConfigureAwait(false);
+            while (await _output!.ReadLineAsync(timeout.Token).ConfigureAwait(false) is { } line)
+            {
+                var marker = line.LastIndexOf(
+                    ThxAudioHelperProtocol.ResponsePrefix, StringComparison.Ordinal);
+                if (marker >= 0)
+                {
+                    return line[(marker + ThxAudioHelperProtocol.ResponsePrefix.Length)..];
+                }
+
+                var candidate = line.TrimStart();
+                if (candidate.StartsWith('{'))
+                {
+                    return candidate;
+                }
+            }
+
+            return null;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            await StopHelperAsync().ConfigureAwait(false);
             throw new TimeoutException("THX helper did not respond in time.");
         }
     }
