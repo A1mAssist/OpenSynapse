@@ -1,7 +1,9 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using OpenSynapse.App.ViewModels;
 using Windows.Storage.Pickers;
+using Windows.System;
 
 namespace OpenSynapse.App.Views.DevicePanels;
 
@@ -78,6 +80,30 @@ public sealed partial class HeadsetAudioPanel : UserControl
 #endif
         await (Accessories?.RefreshSelectedHeadsetAudioAsync(Lifetime) ?? Task.CompletedTask);
     }
+
+    // SelectedIndex is bound one-way: programmatic item rebuilds must never look
+    // like a user choice, and only completed gestures move the visible selection.
+    private void ThxPresetComboDropDownClosed(object sender, object e)
+    {
+        if (sender is ComboBox combo) CommitThxPresetSelection(combo);
+    }
+
+    private void ThxPresetComboKeyUp(object sender, KeyRoutedEventArgs e)
+    {
+        if (sender is ComboBox { IsDropDownOpen: false } combo &&
+            e.Key is VirtualKey.Up or VirtualKey.Down or VirtualKey.Home or VirtualKey.End)
+        {
+            CommitThxPresetSelection(combo);
+        }
+    }
+
+    private void ThxPresetComboPointerWheelChanged(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is ComboBox { IsDropDownOpen: false } combo) CommitThxPresetSelection(combo);
+    }
+
+    private void CommitThxPresetSelection(ComboBox combo) =>
+        ViewModel?.SelectThxPresetFromUser(combo.SelectedIndex);
 
     private async void HeadsetAudioInstallThxClick(object sender, RoutedEventArgs e) =>
         await RunAsync((vm, token) => vm.InstallThxComponentsAsync(token));

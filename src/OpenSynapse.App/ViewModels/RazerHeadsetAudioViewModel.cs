@@ -133,6 +133,8 @@ public sealed partial class RazerHeadsetAudioViewModel : INotifyPropertyChanged,
     private bool _hasLighting;
     private ThxHeadsetStatus _thxStatus = new(ThxHeadsetAvailability.UnsupportedDevice, null);
     private ThxAudioState? _thxState;
+    private IReadOnlyList<string> _thxPresetOptions = [];
+    private string _thxPresetOptionSignature = string.Empty;
     private WindowsThxHeadsetController? _thxController;
     private string _thxErrorText = string.Empty;
     private int _thxSelectedPresetIndex;

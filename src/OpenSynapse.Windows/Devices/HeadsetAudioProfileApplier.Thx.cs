@@ -93,6 +93,9 @@ public sealed partial class HeadsetAudioProfileApplier
             !StringComparer.Ordinal.Equals(preset, state.SelectedPresetId))
         {
             var bands = desiredBands;
+            _diagnostic?.Invoke(
+                $"thx replay preset={preset} previous={state.SelectedPresetId ?? "-"} " +
+                $"bands={(bands is null ? "none" : "saved")}");
             await ApplyAsync(
                 "headset.thx.preset",
                 async token =>
@@ -122,6 +125,8 @@ public sealed partial class HeadsetAudioProfileApplier
             }
             else if (!desiredBands.SequenceEqual(state.EqualizerBands.Select(band => band.GainDb)))
             {
+                _diagnostic?.Invoke(
+                    $"thx replay gains bands={desiredBands.Length} preset={state.SelectedPresetId ?? "-"}");
                 await ApplyAsync(
                     "headset.thx.bands",
                     async token =>

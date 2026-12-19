@@ -248,14 +248,28 @@ internal sealed class SettingAutoApply
                     };
                     return;
                 case ComboBox combo:
-                    SelectionChangedEventHandler selected = (_, _) =>
-                    {
-                        if (!combo.IsDropDownOpen) Schedule(TimeSpan.Zero);
-                    };
                     EventHandler<object> closed = (_, _) => Schedule(TimeSpan.Zero, userEdit: true);
-                    combo.SelectionChanged += selected;
+                    // Replacing ItemsSource re-selects an item without user intent;
+                    // only real input may start an apply.
+                    KeyEventHandler keyed = (_, args) =>
+                    {
+                        if (!combo.IsDropDownOpen &&
+                            args.Key is VirtualKey.Up or VirtualKey.Down or VirtualKey.Home or VirtualKey.End)
+                            Schedule(TimeSpan.Zero, userEdit: true);
+                    };
+                    PointerEventHandler wheeled = (_, _) =>
+                    {
+                        if (!combo.IsDropDownOpen) Schedule(TimeSpan.Zero, userEdit: true);
+                    };
                     combo.DropDownClosed += closed;
-                    _unhook[element] += () => { combo.SelectionChanged -= selected; combo.DropDownClosed -= closed; };
+                    combo.KeyUp += keyed;
+                    combo.AddHandler(UIElement.PointerWheelChangedEvent, wheeled, true);
+                    _unhook[element] += () =>
+                    {
+                        combo.DropDownClosed -= closed;
+                        combo.KeyUp -= keyed;
+                        combo.RemoveHandler(UIElement.PointerWheelChangedEvent, wheeled);
+                    };
                     return;
                 case Slider slider:
                     PointerEventHandler pressed = (_, _) => { _pointerDown = true; _delay.Stop(); };

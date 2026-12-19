@@ -79,7 +79,8 @@ public sealed partial class RazerHeadsetAudioViewModel
             {
                 // THX is a Windows-side component, so it replays through the applier even
                 // when the device settings themselves use a 37/64-byte transport.
-                var applier = new HeadsetAudioProfileApplier(_ => _connection, ApplyThxStatus);
+                var applier = new HeadsetAudioProfileApplier(
+                    _ => _connection, ApplyThxStatus, message => _diagnostic?.Invoke(message));
                 await applier.ApplyAsync(
                     new DeviceProfileApplyContext(document, descriptor, powerSource, resolved),
                     cancellationToken);
@@ -109,7 +110,8 @@ public sealed partial class RazerHeadsetAudioViewModel
 
             // THX is a Windows-side component, so it replays through the applier even
             // when the device settings themselves use a 37/64-byte transport.
-            var thxApplier = new HeadsetAudioProfileApplier(_ => _connection, ApplyThxStatus);
+            var thxApplier = new HeadsetAudioProfileApplier(
+                _ => _connection, ApplyThxStatus, message => _diagnostic?.Invoke(message));
             await thxApplier.ApplyAsync(
                 new DeviceProfileApplyContext(document, descriptor, powerSource, resolved),
                 cancellationToken);
@@ -128,7 +130,8 @@ public sealed partial class RazerHeadsetAudioViewModel
     {
         var descriptor = CreateProfileDescriptor(_connection);
         var resolved = ProfileResolver.Resolve(document, descriptor, powerSource);
-        var applier = _profileApplier ??= new HeadsetAudioProfileApplier(_ => _connection, ApplyThxStatus);
+        var applier = _profileApplier ??= new HeadsetAudioProfileApplier(
+            _ => _connection, ApplyThxStatus, message => _diagnostic?.Invoke(message));
         var result = await applier.ApplyAsync(
             new DeviceProfileApplyContext(document, descriptor, powerSource, resolved),
             cancellationToken);

@@ -119,8 +119,7 @@ public sealed partial class RazerHeadsetAudioViewModel
         set => SetField(ref _thxEqualizerEnabled, value);
     }
 
-    public IReadOnlyList<string> ThxPresetOptions =>
-        _thxState?.Presets.Select(ThxPresetDisplayNames.Get).ToArray() ?? [];
+    public IReadOnlyList<string> ThxPresetOptions => _thxPresetOptions;
 
     public int SelectedThxPresetIndex
     {

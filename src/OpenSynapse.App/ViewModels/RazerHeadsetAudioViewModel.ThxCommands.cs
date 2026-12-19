@@ -539,6 +539,7 @@ public sealed partial class RazerHeadsetAudioViewModel
     private void ApplyThxState(ThxAudioState state)
     {
         _thxState = state;
+        SyncThxPresetOptions(notify: false);
         _thxSpatialEnabled = state.SpatialEnabled;
         _thxEqualizerEnabled = state.EqualizerEnabled;
         ApplyThxEqualizerState(state);
@@ -618,7 +619,7 @@ public sealed partial class RazerHeadsetAudioViewModel
         OnPropertyChanged(nameof(CanInstallThx));
         OnPropertyChanged(nameof(CanApplyThx));
         NotifyThxEnhancementAvailability();
-        OnPropertyChanged(nameof(ThxPresetOptions));
+        SyncThxPresetOptions(notify: true);
         OnPropertyChanged(nameof(SelectedThxPresetIndex));
         OnPropertyChanged(nameof(ThxBandsVisibility));
         OnPropertyChanged(nameof(ThxNormalizationVisibility));
@@ -630,5 +631,45 @@ public sealed partial class RazerHeadsetAudioViewModel
         OnPropertyChanged(nameof(ThxCaptureVocalClarityVisibility));
         OnPropertyChanged(nameof(ThxCaptureNoiseReductionVisibility));
         OnPropertyChanged(nameof(ThxCaptureVoiceGateVisibility));
+    }
+
+    /// <summary>
+    /// Keeps the preset list reference stable so a readback does not rebuild the
+    /// ComboBox and drop the selected item.
+    /// </summary>
+    private void SyncThxPresetOptions(bool notify)
+    {
+        var presets = _thxState?.Presets;
+        var signature = presets is null
+            ? string.Empty
+            : string.Join('\u001f', presets.Select(preset =>
+                $"{preset.Id}\u001e{ThxPresetDisplayNames.Get(preset)}"));
+        if (StringComparer.Ordinal.Equals(_thxPresetOptionSignature, signature))
+        {
+            return;
+        }
+
+        _thxPresetOptionSignature = signature;
+        _thxPresetOptions = presets is null
+            ? []
+            : presets.Select(ThxPresetDisplayNames.Get).ToArray();
+        if (notify)
+        {
+            OnPropertyChanged(nameof(ThxPresetOptions));
+        }
+    }
+
+    /// <summary>Only a completed user gesture may move the draft preset.</summary>
+    internal void SelectThxPresetFromUser(int index)
+    {
+        if (_thxState is not { } state ||
+            index < 0 || index >= state.Presets.Count ||
+            index == _thxSelectedPresetIndex)
+        {
+            return;
+        }
+
+        _thxSelectedPresetIndex = index;
+        OnPropertyChanged(nameof(SelectedThxPresetIndex));
     }
 }

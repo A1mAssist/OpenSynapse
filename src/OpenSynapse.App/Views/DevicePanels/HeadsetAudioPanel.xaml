@@ -108,7 +108,7 @@
                             <ToggleSwitch local:Localized.Uid="RazerHeadsetThxSpatialToggle" IsOn="{Binding ThxSpatialEnabled, Mode=TwoWay}" IsEnabled="{Binding CanApplyThx}" />
                           </StackPanel>
                           <StackPanel x:Name="ThxPresetGroup" Grid.Column="1" Spacing="4">
-                            <ComboBox local:Localized.Uid="RazerHeadsetThxPresetLabel" ItemsSource="{Binding ThxPresetOptions}" SelectedIndex="{Binding SelectedThxPresetIndex, Mode=TwoWay}" IsEnabled="{Binding CanApplyThxEqualizer}" HorizontalAlignment="Stretch" />
+                            <ComboBox x:Name="ThxPresetCombo" local:Localized.Uid="RazerHeadsetThxPresetLabel" ItemsSource="{Binding ThxPresetOptions}" SelectedIndex="{Binding SelectedThxPresetIndex, Mode=OneWay}" IsEnabled="{Binding CanApplyThxEqualizer}" HorizontalAlignment="Stretch" DropDownClosed="ThxPresetComboDropDownClosed" KeyUp="ThxPresetComboKeyUp" PointerWheelChanged="ThxPresetComboPointerWheelChanged" />
                           </StackPanel>
                         </Grid>
                         <StackPanel Spacing="4" Visibility="{Binding ThxS3BaselineVisibility}">
