@@ -713,6 +713,15 @@ public sealed partial class RazerKeyboardService
         return _profileId == 0 ? RazerHidMappingProtocol.ProfileId : _profileId;
     }
 
+    /// <summary>Reads the current onboard profile slot without changing the keyboard.</summary>
+    public async Task<byte?> TryGetActiveOnboardProfileIdAsync(
+        CancellationToken cancellationToken = default)
+    {
+        using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(_devicePath);
+        var profileId = await TryReadActiveProfileAsync(cancellationToken).ConfigureAwait(false);
+        return profileId > 0 ? profileId : null;
+    }
+
     private async Task<byte> TryReadActiveProfileAsync(CancellationToken cancellationToken)
     {
         try

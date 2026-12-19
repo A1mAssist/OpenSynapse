@@ -218,7 +218,9 @@ public sealed partial class LightingStudioViewModel
         OnPropertyChanged(nameof(Profile));
         OnPropertyChanged(nameof(Profiles));
         OnPropertyChanged(nameof(SelectedProfile));
+        NotifyOnboardBindingChanged();
         NotifyDocumentChanged();
+        UpdateOnboardProfileWatch();
     }
 
     private void RebuildLayerRows()

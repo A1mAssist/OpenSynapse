@@ -3628,6 +3628,8 @@
   <data name="LightingStudioRegionName" xml:space="preserve"><value>Region {0}</value></data>
   <data name="LightingStudioRegionHint" xml:space="preserve"><value>Hervorgehobene LEDs gehören zur ausgewählten Region</value></data>
   <data name="LightingStudioProfileLabel" xml:space="preserve"><value>Profile</value></data>
+  <data name="LightingStudioOnboardBindingUnbound" xml:space="preserve"><value>Nicht gebunden</value></data>
+  <data name="LightingStudioOnboardBindingSlot" xml:space="preserve"><value>Onboard-Profil {0}</value></data>
   <data name="LightingStudioAddGroup" xml:space="preserve"><value>Gruppe</value></data>
   <data name="LightingStudioDuplicate" xml:space="preserve"><value>Duplizieren</value></data>
   <data name="LightingStudioMoveIntoGroup" xml:space="preserve"><value>In Gruppe</value></data>

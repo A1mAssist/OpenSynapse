@@ -109,7 +109,10 @@
       </Grid.ColumnDefinitions>
 
       <!-- Left rail: project settings stay tucked away; the editing surface gets the room. -->
-      <Grid RowSpacing="12">
+      <ScrollViewer x:Name="RailScroll" VerticalScrollBarVisibility="Auto" VerticalScrollMode="Auto"
+                    HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled"
+                    SizeChanged="RailScrollSizeChanged">
+      <Grid x:Name="RailContent" RowSpacing="12">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto" />
           <RowDefinition Height="*" />
@@ -159,6 +162,17 @@
               <TextBlock local:Localized.Uid="LightingStudioNameLabel"
                          FontSize="11" Foreground="{StaticResource MutedBrush}" />
               <TextBox Text="{Binding DocumentName, Mode=TwoWay}" FontSize="12" />
+              <StackPanel Spacing="6" Visibility="{Binding OnboardBindingVisibility}">
+                <TextBlock local:Localized.Uid="RazerHidOnboardProfileTitle"
+                           FontSize="11" Foreground="{StaticResource MutedBrush}" />
+                <TextBlock Text="{Binding OnboardBindingDeviceName}" FontSize="11"
+                           Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+                <ComboBox ItemsSource="{Binding OnboardSlotChoices}" DisplayMemberPath="Label"
+                          SelectedValuePath="Value"
+                          SelectedValue="{Binding SelectedOnboardProfileSlot, Mode=TwoWay}"
+                          AutomationProperties.AutomationId="StudioOnboardBindingSelector"
+                          HorizontalAlignment="Stretch" />
+              </StackPanel>
             </StackPanel>
           </Expander>
 
@@ -198,7 +212,7 @@
           </Grid.RowDefinitions>
           <TextBlock local:Localized.Uid="LightingStudioLayers"
                      FontSize="11" Foreground="{StaticResource MutedBrush}" />
-          <ListView x:Name="LayerList" Grid.Row="1" ItemsSource="{Binding LayerRows}"
+          <ListView x:Name="LayerList" Grid.Row="1" MaxHeight="360" ItemsSource="{Binding LayerRows}"
                     SelectedItem="{Binding SelectedLayerRow, Mode=TwoWay}"
                     SelectionMode="Single" BorderThickness="0" Background="Transparent"
                     CanDragItems="True" CanReorderItems="False" AllowDrop="True"
@@ -407,6 +421,7 @@
           </Button>
         </Grid>
       </Grid>
+      </ScrollViewer>
 
         <Border Grid.Column="1" Background="{StaticResource SurfaceBrush}" CornerRadius="12" Padding="0">
           <Grid>

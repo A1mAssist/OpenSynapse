@@ -81,6 +81,13 @@ public sealed partial class LightingStudioPage : UserControl
 
     internal LightingStudioViewModel? ViewModel => _viewModel;
 
+    private void RailScrollSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        // Keep star rows filling the viewport, while letting the rail itself scroll
+        // when the project expander or a short window leaves no room for the layer list.
+        RailContent.MinHeight = Math.Max(0, e.NewSize.Height);
+    }
+
     internal void RefreshPresetInspector() => Inspector.Refresh();
 
     internal void RefreshLocalization()
@@ -111,7 +118,8 @@ public sealed partial class LightingStudioPage : UserControl
         StudioChromaStandardOutputRouter? chromaRouter = null,
         Func<IReadOnlyCollection<string>, Task>? restoreAfterExternal = null,
         StudioIotOutputRouter? iotRouter = null,
-        StudioASRockOutputRouter? asrockRouter = null)
+        StudioASRockOutputRouter? asrockRouter = null,
+        Func<string, ushort, CancellationToken, Task<byte?>>? onboardProfileReader = null)
     {
         StopStudioTiming();
         _viewModel?.Dispose();
@@ -120,7 +128,8 @@ public sealed partial class LightingStudioPage : UserControl
         _inputSampler = inputSampler;
         _viewModel = new LightingStudioViewModel(
             lighting, devices, matrixDevices, hidRouter, inputSampler, argbRouter,
-            headsetRouter, chromaRouter, restoreAfterExternal, iotRouter, asrockRouter);
+            headsetRouter, chromaRouter, restoreAfterExternal, iotRouter, asrockRouter,
+            onboardProfileReader);
         SetPreviewSuspended(Host?.IsMainWindowVisible == false);
         RefreshDevicesWithTiming("initialize");
         _ = RefreshDevicesFromHostAsync();

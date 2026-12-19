@@ -10,6 +10,13 @@ public enum StudioLayerType
     Group,
 }
 
+/// <summary>Binds one Razer keyboard onboard profile slot to a Studio profile.</summary>
+public sealed record StudioOnboardBinding(
+    string DeviceId,
+    ushort ProductId,
+    byte OnboardProfileId,
+    string StudioProfileId);
+
 /// <summary>
 /// Chroma Studio document: named profiles, each with a top-first layer tree,
 /// regions that target specific device LEDs, and canvas device placement.
@@ -41,6 +48,9 @@ public sealed class StudioProject : INotifyPropertyChanged
     }
 
     public ObservableCollection<StudioProfile> Profiles { get; } = new();
+
+    /// <summary>Keyboard active onboard-profile slot bindings; each device slot maps to one profile.</summary>
+    public ObservableCollection<StudioOnboardBinding> OnboardProfileBindings { get; } = new();
 
     public string? SelectedProfileId
     {
@@ -115,7 +125,71 @@ public sealed class StudioProject : INotifyPropertyChanged
         if (SelectedProfileId == profile.Id)
             SelectedProfileId = Profiles[index + 1 < Profiles.Count ? index + 1 : index - 1].Id;
         Profiles.RemoveAt(index);
+        for (var bindingIndex = OnboardProfileBindings.Count - 1; bindingIndex >= 0; bindingIndex--)
+        {
+            if (string.Equals(OnboardProfileBindings[bindingIndex].StudioProfileId, profile.Id,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                OnboardProfileBindings.RemoveAt(bindingIndex);
+            }
+        }
         return SelectedProfile;
+    }
+
+    /// <summary>
+    /// Sets or clears the Studio profile bound to a keyboard board slot. A keyboard
+    /// board slot and a Studio profile each keep a single binding per device.
+    /// </summary>
+    public bool SetOnboardBinding(
+        string? deviceId,
+        ushort productId,
+        byte onboardProfileId,
+        string? studioProfileId)
+    {
+        if (string.IsNullOrWhiteSpace(deviceId)) return false;
+        var key = deviceId.Trim();
+        var profile = string.IsNullOrWhiteSpace(studioProfileId)
+            ? null
+            : Profiles.FirstOrDefault(item =>
+                string.Equals(item.Id, studioProfileId, StringComparison.OrdinalIgnoreCase));
+        if (onboardProfileId == 0 && profile is null) return false;
+
+        var changed = false;
+        for (var index = OnboardProfileBindings.Count - 1; index >= 0; index--)
+        {
+            var binding = OnboardProfileBindings[index];
+            if (!string.Equals(binding.DeviceId, key, StringComparison.OrdinalIgnoreCase)) continue;
+            var sameSlot = onboardProfileId != 0 && binding.OnboardProfileId == onboardProfileId;
+            var sameProfile = profile is not null &&
+                string.Equals(binding.StudioProfileId, profile.Id, StringComparison.OrdinalIgnoreCase);
+            if (sameSlot || sameProfile)
+            {
+                OnboardProfileBindings.RemoveAt(index);
+                changed = true;
+            }
+        }
+
+        if (onboardProfileId != 0 && profile is not null)
+        {
+            OnboardProfileBindings.Add(new StudioOnboardBinding(
+                key, productId, onboardProfileId, profile.Id));
+            changed = true;
+        }
+
+        return changed;
+    }
+
+    /// <summary>Resolves the Studio profile bound to a keyboard's active onboard slot.</summary>
+    public StudioProfile? ResolveOnboardProfile(string? deviceId, byte onboardProfileId)
+    {
+        if (string.IsNullOrWhiteSpace(deviceId) || onboardProfileId == 0) return null;
+        var binding = OnboardProfileBindings.LastOrDefault(item =>
+            item.OnboardProfileId == onboardProfileId &&
+            string.Equals(item.DeviceId, deviceId.Trim(), StringComparison.OrdinalIgnoreCase));
+        return binding is null
+            ? null
+            : Profiles.FirstOrDefault(profile =>
+                string.Equals(profile.Id, binding.StudioProfileId, StringComparison.OrdinalIgnoreCase));
     }
 
     private void OnProfilesChanged(object? sender, NotifyCollectionChangedEventArgs args)

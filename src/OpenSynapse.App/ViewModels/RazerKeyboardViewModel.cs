@@ -566,6 +566,9 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
         new(_transport, _connection.DevicePath, TimeSpan.FromMilliseconds(20), _diagnostic,
             _connection.DisplayProductId, oledFlashDevicePath: _connection.OledFlashDevicePath);
 
+    internal Task<byte?> ReadActiveOnboardProfileIdAsync(CancellationToken cancellationToken = default) =>
+        OpenService().TryGetActiveOnboardProfileIdAsync(cancellationToken);
+
     private async Task RunWriteAsync(
         Func<RazerKeyboardService, CancellationToken, Task> write,
         CancellationToken cancellationToken) =>

@@ -3628,6 +3628,8 @@
   <data name="LightingStudioRegionName" xml:space="preserve"><value>영역 {0}</value></data>
   <data name="LightingStudioRegionHint" xml:space="preserve"><value>강조 표시된 LED는 선택한 영역에 속합니다</value></data>
   <data name="LightingStudioProfileLabel" xml:space="preserve"><value>프로필</value></data>
+  <data name="LightingStudioOnboardBindingUnbound" xml:space="preserve"><value>연결 안 됨</value></data>
+  <data name="LightingStudioOnboardBindingSlot" xml:space="preserve"><value>온보드 프로필 {0}</value></data>
   <data name="LightingStudioAddGroup" xml:space="preserve"><value>그룹</value></data>
   <data name="LightingStudioDuplicate" xml:space="preserve"><value>복제</value></data>
   <data name="LightingStudioMoveIntoGroup" xml:space="preserve"><value>그룹으로</value></data>

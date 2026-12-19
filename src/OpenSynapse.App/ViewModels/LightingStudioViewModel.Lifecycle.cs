@@ -37,6 +37,13 @@ public sealed partial class LightingStudioViewModel
             _asrockRouter.RestoreFailed -= OnHidRestoreFailed;
         }
         if (_lighting is not null) _lighting.RestoreFailed -= OnHidRestoreFailed;
+        StopOnboardProfileWatch();
+        if (_onboardProfileTimer is { } onboardTimer)
+        {
+            onboardTimer.Tick -= OnOnboardProfileTimerTick;
+            _onboardProfileTimer = null;
+        }
+        _onboardSlotSnapshots.Clear();
         DetachProfile(_project.SelectedProfile);
         CancelMediaLoads();
         _visualCancellation?.Cancel();

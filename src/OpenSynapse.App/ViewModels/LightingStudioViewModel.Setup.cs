@@ -18,7 +18,8 @@ public sealed partial class LightingStudioViewModel
         StudioChromaStandardOutputRouter? chromaRouter = null,
         Func<IReadOnlyCollection<string>, Task>? restoreAfterExternal = null,
         StudioIotOutputRouter? iotRouter = null,
-        StudioASRockOutputRouter? asrockRouter = null)
+        StudioASRockOutputRouter? asrockRouter = null,
+        Func<string, ushort, CancellationToken, Task<byte?>>? onboardProfileReader = null)
     {
         _lighting = lighting;
         _devices = devices ?? throw new ArgumentNullException(nameof(devices));
@@ -30,6 +31,7 @@ public sealed partial class LightingStudioViewModel
         _iotRouter = iotRouter;
         _asrockRouter = asrockRouter;
         _inputSampler = inputSampler;
+        _readOnboardProfileAsync = onboardProfileReader;
         _world = new StudioWorldRenderer(
             (rows, columns) => _inputSampler?.Sample(rows, columns) ?? default);
         _outputWorld = new StudioWorldRenderer(

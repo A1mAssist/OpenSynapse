@@ -120,7 +120,8 @@ public sealed partial class MainWindow
             CreateStudioChromaRouter(sampler),
             _viewModel.RestoreStudioLightingAsync,
             CreateStudioIotRouter(sampler),
-            CreateStudioAsRockRouter(sampler));
+            CreateStudioAsRockRouter(sampler),
+            ReadStudioOnboardProfileAsync);
         if (page.ViewModel is { } studio)
         {
             studio.BeforeApply = () => _viewModel.CancelRuleLightingTakeoverAsync();

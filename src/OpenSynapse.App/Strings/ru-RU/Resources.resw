@@ -7689,6 +7689,12 @@
   <data name="LightingStudioProfileLabel" xml:space="preserve">
     <value>Профили</value>
   </data>
+  <data name="LightingStudioOnboardBindingUnbound" xml:space="preserve">
+    <value>Не привязано</value>
+  </data>
+  <data name="LightingStudioOnboardBindingSlot" xml:space="preserve">
+    <value>Встроенный профиль {0}</value>
+  </data>
   <data name="LightingStudioAddGroup" xml:space="preserve">
     <value>Группа</value>
   </data>

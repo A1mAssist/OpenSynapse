@@ -78,6 +78,8 @@ public sealed partial class LightingStudioViewModel
         OnPropertyChanged(nameof(PreviewColumns));
         OnPropertyChanged(nameof(DeviceVisuals));
         OnPropertyChanged(nameof(DeviceSummary));
+        NotifyOnboardBindingChanged();
+        UpdateOnboardProfileWatch();
         _ = LoadAllVisualsAsync();
         _ = LoadDeviceImagesAsync();
         RefreshBladeWorldSource();

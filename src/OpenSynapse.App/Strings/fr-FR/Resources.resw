@@ -3628,6 +3628,8 @@
   <data name="LightingStudioRegionName" xml:space="preserve"><value>Région {0}</value></data>
   <data name="LightingStudioRegionHint" xml:space="preserve"><value>Les LED en surbrillance appartiennent à la région sélectionnée</value></data>
   <data name="LightingStudioProfileLabel" xml:space="preserve"><value>Profils</value></data>
+  <data name="LightingStudioOnboardBindingUnbound" xml:space="preserve"><value>Non lié</value></data>
+  <data name="LightingStudioOnboardBindingSlot" xml:space="preserve"><value>Profil intégré {0}</value></data>
   <data name="LightingStudioAddGroup" xml:space="preserve"><value>Groupe</value></data>
   <data name="LightingStudioDuplicate" xml:space="preserve"><value>Dupliquer</value></data>
   <data name="LightingStudioMoveIntoGroup" xml:space="preserve"><value>Vers le groupe</value></data>

@@ -449,6 +449,60 @@ public sealed partial class MainWindow
         return router;
     }
 
+    private async Task<byte?> ReadStudioOnboardProfileAsync(
+        string instanceId,
+        ushort productId,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var workspace = _viewModel.RazerHid;
+            if (workspace.DeviceService is { } service)
+            {
+                var hidConnection = workspace.CurrentConnections.FirstOrDefault(item =>
+                    StudioLedSelection.SameInstance(item.InstanceId, instanceId));
+                if (hidConnection is not null)
+                {
+                    if (hidConnection.Definition.ProductId != productId ||
+                        !hidConnection.Capabilities.Contains(RazerHidBackendCapability.OnboardProfileRead))
+                    {
+                        return null;
+                    }
+                    byte? active = null;
+                    await service.RunExclusiveAsync(hidConnection, async token =>
+                    {
+                        var read = await service.GetActiveOnboardProfileIdAsync(hidConnection, token)
+                            .ConfigureAwait(false);
+                        active = read > 0 ? read : null;
+                    }, cancellationToken).ConfigureAwait(false);
+                    return active;
+                }
+            }
+
+            foreach (var row in _viewModel.Accessories.KeyboardDevices)
+            {
+                var keyboardConnection = StudioKeyboardCatalog.CreateConnection(row.Connection);
+                if (keyboardConnection is null ||
+                    !StudioLedSelection.SameInstance(keyboardConnection.InstanceId, instanceId) ||
+                    keyboardConnection.Definition.ProductId != productId)
+                {
+                    continue;
+                }
+                return await row.Detail.ReadActiveOnboardProfileIdAsync(cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            return null;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
+        {
+            return null;
+        }
+    }
+
     private StudioArgbOutputRouter? CreateStudioArgbRouter(StudioInputSampler sampler)
     {
         var service = _viewModel.RazerHid.SpecialLightingService;

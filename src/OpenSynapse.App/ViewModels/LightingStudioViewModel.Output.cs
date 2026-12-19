@@ -597,6 +597,8 @@ public sealed partial class LightingStudioViewModel
             await StopPartAsync(ReleaseBladeAsync);
             // Targeted hand-back already released only the devices this session owned.
             IsApplied = false;
+            StopOnboardProfileWatch();
+            if (!preserveAppliedState) _onboardSlotSnapshots.Clear();
             _appliedNames.Clear();
             _appliedScope = new StudioOutputScope { Mode = StudioOutputScopeMode.Selected };
             _outputWorld.Update(null);

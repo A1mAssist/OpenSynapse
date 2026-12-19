@@ -39,6 +39,19 @@ public static partial class StudioProjectCodec
             ? current
             : profiles.FirstOrDefault();
         var defaultProfile = profiles.FirstOrDefault(profile => profile.IsDefault) ?? selected;
+        var onboardBindings = project.OnboardProfileBindings
+            .Where(binding => profiles.Any(profile =>
+                string.Equals(profile.Id, binding.StudioProfileId, StringComparison.OrdinalIgnoreCase)))
+            .OrderBy(binding => binding.DeviceId, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(binding => binding.OnboardProfileId)
+            .Select(binding => new OnboardBindingDto
+            {
+                DeviceId = binding.DeviceId,
+                ProductId = binding.ProductId,
+                OnboardProfileId = binding.OnboardProfileId,
+                StudioProfileId = binding.StudioProfileId,
+            })
+            .ToList();
         return JsonSerializer.Serialize(new RootDto
         {
             Version = 1,
@@ -49,6 +62,7 @@ public static partial class StudioProjectCodec
                 SchemaVersion = StudioProject.CurrentSchemaVersion,
                 Name = project.Name,
                 SelectedProfileId = selected?.Id,
+                OnboardProfileBindings = onboardBindings.Count > 0 ? onboardBindings : null,
             },
         }, Options);
     }
@@ -101,6 +115,29 @@ public static partial class StudioProjectCodec
             project.SelectedProfileId = project.Profiles.Any(p => p.Id == selected)
                 ? selected
                 : project.Profiles.FirstOrDefault(p => p.IsDefault)?.Id ?? project.Profiles.FirstOrDefault()?.Id;
+            if (TryGet(root, "openSynapse", out var bindingExtras) &&
+                bindingExtras.ValueKind == JsonValueKind.Object &&
+                TryGet(bindingExtras, "onboardProfileBindings", out var bindings) &&
+                bindings.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var binding in bindings.EnumerateArray())
+                {
+                    if (binding.ValueKind != JsonValueKind.Object) continue;
+                    var deviceId = GetString(binding, "deviceId");
+                    var studioProfileId = GetString(binding, "studioProfileId");
+                    var slot = ReadNullableInt(binding, "onboardProfileId");
+                    if (string.IsNullOrWhiteSpace(deviceId) || string.IsNullOrWhiteSpace(studioProfileId) ||
+                        slot is not { } slotValue || slotValue is < 1 or > 255)
+                    {
+                        continue;
+                    }
+                    var profile = project.Profiles.FirstOrDefault(item =>
+                        string.Equals(item.Id, studioProfileId, StringComparison.OrdinalIgnoreCase));
+                    if (profile is null) continue;
+                    var productId = (ushort)Math.Clamp(ReadInt(binding, "productId"), 0, ushort.MaxValue);
+                    project.SetOnboardBinding(deviceId, productId, (byte)slotValue, profile.Id);
+                }
+            }
             return project;
         }
         catch (JsonException ex)

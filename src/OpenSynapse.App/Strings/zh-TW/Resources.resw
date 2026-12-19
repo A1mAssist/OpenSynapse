@@ -4064,6 +4064,8 @@
   <data name="LightingStudioRegionName" xml:space="preserve"><value>區域 {0}</value></data>
   <data name="LightingStudioRegionHint" xml:space="preserve"><value>畫布上高亮的燈屬於選中區域</value></data>
   <data name="LightingStudioProfileLabel" xml:space="preserve"><value>設定檔</value></data>
+  <data name="LightingStudioOnboardBindingUnbound" xml:space="preserve"><value>未綁定</value></data>
+  <data name="LightingStudioOnboardBindingSlot" xml:space="preserve"><value>板載設定 {0}</value></data>
   <data name="LightingStudioAddGroup" xml:space="preserve"><value>組</value></data>
   <data name="LightingStudioDuplicate" xml:space="preserve"><value>複製</value></data>
   <data name="LightingStudioMoveIntoGroup" xml:space="preserve"><value>入組</value></data>

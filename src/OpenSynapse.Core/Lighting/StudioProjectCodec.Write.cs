@@ -313,7 +313,20 @@ public static partial class StudioProjectCodec
     }
 
     private sealed class RootDto { public int Version { get; set; } public List<ProfileDto> Profiles { get; set; } = new(); public RootExtrasDto? OpenSynapse { get; set; } }
-    private sealed class RootExtrasDto { public int SchemaVersion { get; set; } public string Name { get; set; } = string.Empty; public string? SelectedProfileId { get; set; } }
+    private sealed class RootExtrasDto
+    {
+        public int SchemaVersion { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public string? SelectedProfileId { get; set; }
+        public List<OnboardBindingDto>? OnboardProfileBindings { get; set; }
+    }
+    private sealed class OnboardBindingDto
+    {
+        public string DeviceId { get; set; } = string.Empty;
+        public ushort ProductId { get; set; }
+        public int OnboardProfileId { get; set; }
+        public string StudioProfileId { get; set; } = string.Empty;
+    }
     private sealed class ProfileDto
     {
         public string Id { get; set; } = string.Empty;

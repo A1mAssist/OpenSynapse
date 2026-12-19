@@ -3628,6 +3628,8 @@
   <data name="LightingStudioRegionName" xml:space="preserve"><value>リージョン {0}</value></data>
   <data name="LightingStudioRegionHint" xml:space="preserve"><value>ハイライトされた LED は選択したリージョンに属します</value></data>
   <data name="LightingStudioProfileLabel" xml:space="preserve"><value>プロファイル</value></data>
+  <data name="LightingStudioOnboardBindingUnbound" xml:space="preserve"><value>未割り当て</value></data>
+  <data name="LightingStudioOnboardBindingSlot" xml:space="preserve"><value>オンボード プロファイル {0}</value></data>
   <data name="LightingStudioAddGroup" xml:space="preserve"><value>グループ</value></data>
   <data name="LightingStudioDuplicate" xml:space="preserve"><value>複製</value></data>
   <data name="LightingStudioMoveIntoGroup" xml:space="preserve"><value>グループ内へ</value></data>

@@ -92,6 +92,8 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
         {
             row.Layer.NotifyEffectChanged();
         }
+        OnPropertyChanged(nameof(OnboardSlotChoices));
+        NotifyOnboardBindingChanged();
         RefreshRegionChoices();
         StatusText = AppStrings.Text("LightingStudioStatusHint");
     }
@@ -131,6 +133,17 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
                 item.Hex,
                 new SolidColorBrush(ParseColor(item.Hex))))
             .ToArray();
+        var onboardSlots = new List<StudioOnboardSlotChoice>
+        {
+            new(0, AppStrings.Text("LightingStudioOnboardBindingUnbound")),
+        };
+        for (byte slot = 1; slot <= 5; slot++)
+        {
+            onboardSlots.Add(new StudioOnboardSlotChoice(
+                slot,
+                AppStrings.FormatText("LightingStudioOnboardBindingSlot", slot)));
+        }
+        OnboardSlotChoices = onboardSlots;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -211,6 +224,7 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
                 value?.EditionId != _selectedDevice?.EditionId || value?.Name != _selectedDevice?.Name;
             _selectedDevice = value;
             OnPropertyChanged();
+            NotifyOnboardBindingChanged();
             OnPropertyChanged(nameof(CanApply));
             OnPropertyChanged(nameof(PreviewRows));
             OnPropertyChanged(nameof(PreviewColumns));
@@ -600,6 +614,7 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
             _applyingOutput = false;
             IsBusy = false;
             NotifyOutputScope();
+            UpdateOnboardProfileWatch();
             await EnsureInputAsync();
         }
     }
@@ -691,6 +706,7 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
         ArgumentNullException.ThrowIfNull(project);
         DetachProfile(_project.SelectedProfile);
         _project = project;
+        _onboardSlotSnapshots.Clear();
         _previewKeys.Clear();
         _layerCache.Clear();
         InvalidateWorld();
@@ -718,7 +734,9 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
         OnPropertyChanged(nameof(Profile));
         OnPropertyChanged(nameof(Profiles));
         OnPropertyChanged(nameof(SelectedProfile));
+        NotifyOnboardBindingChanged();
         NotifyDocumentChanged();
+        UpdateOnboardProfileWatch();
     }
 
     private void AttachProfile(StudioProfile? profile)
