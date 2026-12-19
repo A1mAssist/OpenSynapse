@@ -194,7 +194,8 @@ public sealed class RazerHidMappingTransport(
         bool forWrite = false) =>
         !forWrite && service.IsMappingUnavailable(connection)
             ? action(cancellationToken)
-            : service.RunMappingModeSessionAsync(connection, action, cancellationToken, forWrite);
+            : service.RunMappingModeSessionAsync(
+                connection, action, cancellationToken, forWrite, pinMappingSlot: forWrite);
 
     public void MarkMappingUnavailable() => service.MarkMappingUnavailable(connection);
 

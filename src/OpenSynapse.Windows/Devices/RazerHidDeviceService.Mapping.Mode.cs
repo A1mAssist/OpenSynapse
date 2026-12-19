@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.ExceptionServices;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Protocols;
 
@@ -107,7 +108,8 @@ public sealed partial class RazerHidDeviceService
         RazerHidDeviceConnection connection,
         Func<CancellationToken, Task> action,
         CancellationToken cancellationToken = default,
-        bool forWrite = false)
+        bool forWrite = false,
+        bool pinMappingSlot = false)
     {
         ArgumentNullException.ThrowIfNull(action);
         using var maintenance = RazerPeripheralFirmwareMaintenance.EnterOperation(
@@ -130,8 +132,15 @@ public sealed partial class RazerHidDeviceService
         // normal mode. Switching it to driver mode makes the page read fail;
         // writes keep the blind switch below.
         var normalModeRead = !forWrite && connection.Definition.ProductId == 0x02CF;
+        MappingSlotPin slotPin = default;
+        Exception? failure = null;
+        Exception? restoreFailure = null;
         try
         {
+            if (forWrite && (connection.Definition.Category == DeviceCategory.Mouse || pinMappingSlot))
+            {
+                slotPin = await PinMappingSlotAsync(connection, cancellationToken).ConfigureAwait(false);
+            }
             if (connection.Definition.Category == DeviceCategory.Mouse
                 ? forWrite
                 : !normalModeRead)
@@ -171,8 +180,15 @@ public sealed partial class RazerHidDeviceService
                     .ConfigureAwait(false);
             }
         }
+        catch (Exception exception)
+        {
+            failure = exception;
+            throw;
+        }
         finally
         {
+            restoreFailure = await ReleaseMappingSlotAsync(connection, slotPin, failure)
+                .ConfigureAwait(false);
             _mouseMappingAccess.Value = previousAccess;
             if (_mappingModeSessions.AddOrUpdate(
                     connection.InstanceId, 0, static (_, value) => value - 1) == 0 &&
@@ -180,6 +196,10 @@ public sealed partial class RazerHidDeviceService
             {
                 _mappingProfileReadUnavailable.TryRemove(connection.InstanceId, out _);
             }
+        }
+        if (restoreFailure is not null)
+        {
+            ExceptionDispatchInfo.Capture(restoreFailure).Throw();
         }
     }
 

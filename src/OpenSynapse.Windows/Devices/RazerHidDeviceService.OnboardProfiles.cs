@@ -111,10 +111,36 @@ public sealed partial class RazerHidDeviceService
         RazerHidDeviceConnection connection,
         CancellationToken cancellationToken = default)
     {
+        // While a mapping write is in flight its slot is pinned before any
+        // driver-mode switch; UI refreshes must not observe a firmware default there.
+        if (SupportsMappingSlotPin(connection))
+        {
+            if (TryGetPinnedMappingSlot(connection, out var pinned))
+            {
+                return pinned;
+            }
+            if (connection.Definition.Category == DeviceCategory.Mouse &&
+                RazerDeviceModeOwnership.IsDriverModeHeld(connection.Definition.ProductId) &&
+                TryGetConfirmedOnboardProfileSlot(connection, out var held))
+            {
+                return held;
+            }
+        }
+        return await ReadActiveOnboardProfileFromDeviceAsync(connection, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<byte> ReadActiveOnboardProfileFromDeviceAsync(
+        RazerHidDeviceConnection connection,
+        CancellationToken cancellationToken,
+        bool observe = true)
+    {
         var active = UsesOnboardProfilePointer(connection.Definition.ProductId)
             ? await ReadOnboardProfilePointerActiveIdAsync(connection, cancellationToken).ConfigureAwait(false)
             : await ReadActiveOnboardProfileIdAsync(connection, cancellationToken).ConfigureAwait(false);
-        ObserveOnboardProfile(connection.InstanceId, active);
+        if (observe)
+        {
+            ObserveOnboardProfile(connection.InstanceId, active);
+        }
         return active;
     }
 

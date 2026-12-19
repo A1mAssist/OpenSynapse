@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.ExceptionServices;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Protocols;
 
@@ -20,9 +21,27 @@ public sealed partial class RazerHidDeviceService
         new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, bool> _mappingProfileReadUnavailable =
         new(StringComparer.OrdinalIgnoreCase);
+    // Mapping reads and writes must stay on the slot that was active before any
+    // driver-mode switch. Firmware can report profile 1 while in driver mode.
+    private readonly object _pinnedMappingSlotsSync = new();
+    private readonly Dictionary<string, PinnedMappingSlot> _pinnedMappingSlots =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    private sealed class PinnedMappingSlot(byte slot)
+    {
+        internal byte Slot { get; } = slot;
+        internal int Leases { get; set; } = 1;
+        internal TaskCompletionSource? RestoreCompletion { get; set; }
+    }
+
+    private readonly record struct MappingSlotPin(byte Slot, PinnedMappingSlot? Entry)
+    {
+        internal bool Pinned => Entry is not null;
+    }
     /// <summary>
-    /// Mapping tables are keyed by the profile the device is actually on. Profile 1 is only a
-    /// fallback: a user can delete it and keep working on a later profile.
+    /// Mapping tables are keyed by the profile the device is actually on. Profile 1 is
+    /// only the table for a device that has a single onboard slot. A multi-slot device
+    /// must confirm its active slot; guessing profile 1 would write the wrong table.
     /// </summary>
     private async Task<byte> ResolveMappingProfileIdAsync(
         RazerHidDeviceConnection connection,
@@ -36,40 +55,342 @@ public sealed partial class RazerHidDeviceService
             await VerifyKeyboardMappingSlotAsync(connection, expected, cancellationToken).ConfigureAwait(false);
             return expected;
         }
-        var profileId = RazerHidMappingProtocol.ProfileId;
+        if (TryGetPinnedMappingSlot(connection, out var pinnedSlot))
+        {
+            return pinnedSlot;
+        }
         // A single onboard profile is always id 1. Reading it only risks a
         // rejection such as the Naga V2 HyperSpeed's 05:84 response.
-        if (!SingleOnboardProfileProducts.Contains(connection.Definition.ProductId) &&
-            connection.Capabilities.Contains(RazerHidBackendCapability.OnboardProfileRead) &&
-            (!allowFallback || !_mappingProfileReadUnavailable.ContainsKey(connection.InstanceId)))
+        if (SingleOnboardProfileProducts.Contains(connection.Definition.ProductId) ||
+            !connection.Capabilities.Contains(RazerHidBackendCapability.OnboardProfileRead))
         {
-            try
+            return RazerHidMappingProtocol.ProfileId;
+        }
+        // A mouse held in driver mode by the private-key runtime cannot be trusted to
+        // answer 05:84 consistently. Use the last slot confirmed by the device/UI.
+        if (connection.Definition.Category == DeviceCategory.Mouse &&
+            RazerDeviceModeOwnership.IsDriverModeHeld(connection.Definition.ProductId) &&
+            TryGetConfirmedOnboardProfileSlot(connection, out var heldSlot))
+        {
+            return heldSlot;
+        }
+        if (allowFallback && _mappingProfileReadUnavailable.ContainsKey(connection.InstanceId))
+        {
+            if (connection.Definition.Category != DeviceCategory.Mouse)
             {
-                profileId = await GetActiveOnboardProfileIdAsync(connection, cancellationToken)
-                    .ConfigureAwait(false);
+                return RazerHidMappingProtocol.ProfileId;
             }
-            catch (Exception exception) when (allowFallback && exception is (RazerDeviceTimeoutException or
-                RazerCommandRejectedException or NotSupportedException or InvalidOperationException))
+            return ConfirmedMappingProfileIdOrThrow(connection, "The active onboard profile is unavailable.");
+        }
+
+        byte profileId;
+        try
+        {
+            profileId = await GetActiveOnboardProfileIdAsync(connection, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception) when (allowFallback && exception is (RazerDeviceTimeoutException or
+            RazerCommandRejectedException or NotSupportedException or InvalidOperationException))
+        {
+            // A rejected optional query must not consume every row's rollback budget.
+            // Only suppress it for this session; a later mode/connection may answer it.
+            if (_mappingModeSessions.ContainsKey(connection.InstanceId) &&
+                exception is RazerCommandRejectedException or NotSupportedException)
+                _mappingProfileReadUnavailable.TryAdd(connection.InstanceId, true);
+            WriteDiagnostic(connection.Definition.ProductId,
+                $"mapping.activeProfile read failed: {exception.Message}");
+            if (connection.Definition.Category != DeviceCategory.Mouse)
             {
-                // A rejected optional query must not consume every row's rollback budget.
-                // Only suppress it for this session; a later mode/connection may answer it.
-                if (_mappingModeSessions.ContainsKey(connection.InstanceId) &&
-                    exception is RazerCommandRejectedException or NotSupportedException)
-                    _mappingProfileReadUnavailable.TryAdd(connection.InstanceId, true);
-                WriteDiagnostic(connection.Definition.ProductId,
-                    $"mapping.activeProfile read failed: {exception.Message}");
+                return RazerHidMappingProtocol.ProfileId;
             }
+            if (!TryGetConfirmedOnboardProfileSlot(connection, out var confirmed))
+            {
+                throw new InvalidDataException(
+                    "The active onboard profile could not be confirmed; refusing to use profile 1.", exception);
+            }
+            WriteDiagnostic(connection.Definition.ProductId,
+                $"mapping.activeProfile using last confirmed profile {confirmed}");
+            return confirmed;
         }
 
         // Profile ids are one-based; a zero answer means the read did not resolve a table.
-        if (profileId == 0)
+        if (profileId != 0)
+        {
+            return profileId;
+        }
+        if (connection.Definition.Category != DeviceCategory.Mouse)
         {
             if (!allowFallback)
+            {
                 throw new InvalidDataException("The device did not report an active onboard profile.");
-            profileId = RazerHidMappingProtocol.ProfileId;
+            }
+            return RazerHidMappingProtocol.ProfileId;
+        }
+        if (!allowFallback)
+        {
+            throw new InvalidDataException("The device did not report an active onboard profile.");
+        }
+        if (TryGetConfirmedOnboardProfileSlot(connection, out var lastKnown))
+        {
+            WriteDiagnostic(connection.Definition.ProductId,
+                $"mapping.activeProfile returned no slot; using last confirmed profile {lastKnown}");
+            return lastKnown;
+        }
+        return ConfirmedMappingProfileIdOrThrow(connection, "The device did not report an active onboard profile.");
+    }
+
+    private static bool SupportsMappingSlotPin(RazerHidDeviceConnection connection) =>
+        connection.Definition.Category switch
+        {
+            DeviceCategory.Mouse => !SingleOnboardProfileProducts.Contains(connection.Definition.ProductId) &&
+                connection.Capabilities.Contains(RazerHidBackendCapability.OnboardProfileRead) &&
+                connection.Capabilities.Contains(RazerHidBackendCapability.OnboardProfileWrite),
+            DeviceCategory.Keyboard => SupportsKeyboardMappingSlots(connection),
+            _ => false,
+        };
+
+    private bool TryGetPinnedMappingSlot(RazerHidDeviceConnection connection, out byte slot)
+    {
+        lock (_pinnedMappingSlotsSync)
+        {
+            if (_pinnedMappingSlots.TryGetValue(connection.InstanceId, out var pin))
+            {
+                slot = pin.Slot;
+                return true;
+            }
+        }
+        slot = 0;
+        return false;
+    }
+
+    private bool TryGetConfirmedOnboardProfileSlot(RazerHidDeviceConnection connection, out byte slot)
+    {
+        if (_observedOnboardProfiles.TryGetValue(connection.InstanceId, out slot) && slot != 0)
+        {
+            return true;
+        }
+        if (_manualOnboardProfiles.TryGetValue(connection.InstanceId, out slot) && slot != 0)
+        {
+            return true;
+        }
+        slot = 0;
+        return false;
+    }
+
+    private byte ConfirmedMappingProfileIdOrThrow(RazerHidDeviceConnection connection, string message) =>
+        TryGetConfirmedOnboardProfileSlot(connection, out var confirmed)
+            ? confirmed
+            : throw new InvalidDataException(message);
+
+    private async Task<MappingSlotPin> PinMappingSlotAsync(
+        RazerHidDeviceConnection connection,
+        CancellationToken cancellationToken)
+    {
+        if (!SupportsMappingSlotPin(connection) ||
+            connection.Definition.Category == DeviceCategory.Keyboard && _requiredMappingSlots.ContainsKey(connection))
+        {
+            return default;
         }
 
-        return profileId;
+        while (true)
+        {
+            Task? restoreWait = null;
+            lock (_pinnedMappingSlotsSync)
+            {
+                if (_pinnedMappingSlots.TryGetValue(connection.InstanceId, out var existing))
+                {
+                    if (existing.RestoreCompletion is null)
+                    {
+                        existing.Leases++;
+                        return new MappingSlotPin(existing.Slot, existing);
+                    }
+                    restoreWait = existing.RestoreCompletion.Task;
+                }
+            }
+            if (restoreWait is not null)
+            {
+                await restoreWait.WaitAsync(cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+
+            byte slot;
+            var driverModeHeld = RazerDeviceModeOwnership.IsDriverModeHeld(connection.Definition.ProductId);
+            if (driverModeHeld && TryGetConfirmedOnboardProfileSlot(connection, out var knownHeldSlot))
+            {
+                slot = knownHeldSlot;
+            }
+            else
+            {
+                var driverMode = false;
+                if (RequiresMappingDriverMode(connection) || driverModeHeld)
+                {
+                    try
+                    {
+                        driverMode = await ReadMappingDeviceModeAsync(connection, cancellationToken).ConfigureAwait(false)
+                            == RazerHidStandardProtocol.DriverDeviceMode;
+                    }
+                    catch (Exception exception) when (exception is InvalidDataException or NotSupportedException or
+                        RazerCommandRejectedException or RazerDeviceTimeoutException or RazerReportMismatchException)
+                    {
+                        // A firmware that rejects the mode read can still answer the active profile.
+                    }
+                }
+                if (driverMode && TryGetConfirmedOnboardProfileSlot(connection, out var knownDriverSlot))
+                {
+                    slot = knownDriverSlot;
+                }
+                else if (driverMode)
+                {
+                    throw new InvalidDataException(
+                        "The device is in driver mode and its active onboard profile has not been confirmed.");
+                }
+                else
+                {
+                    try
+                    {
+                        slot = await GetActiveOnboardProfileIdAsync(connection, cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (Exception exception) when (exception is RazerDeviceTimeoutException or
+                        RazerCommandRejectedException or NotSupportedException or InvalidOperationException or
+                        RazerReportMismatchException or IOException)
+                    {
+                        if (!TryGetConfirmedOnboardProfileSlot(connection, out slot))
+                        {
+                            throw new InvalidDataException(
+                                "The active onboard profile could not be confirmed before writing mappings.", exception);
+                        }
+                    }
+                }
+            }
+
+            if (slot == 0 && !TryGetConfirmedOnboardProfileSlot(connection, out slot))
+            {
+                throw new InvalidDataException(
+                    "The active onboard profile could not be confirmed before writing mappings.");
+            }
+
+            lock (_pinnedMappingSlotsSync)
+            {
+                if (_pinnedMappingSlots.TryGetValue(connection.InstanceId, out var raced))
+                {
+                    if (raced.RestoreCompletion is null)
+                    {
+                        raced.Leases++;
+                        return new MappingSlotPin(raced.Slot, raced);
+                    }
+                    restoreWait = raced.RestoreCompletion.Task;
+                }
+                else
+                {
+                    var pin = new PinnedMappingSlot(slot);
+                    _pinnedMappingSlots.Add(connection.InstanceId, pin);
+                    return new MappingSlotPin(slot, pin);
+                }
+            }
+            await restoreWait!.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<Exception?> ReleaseMappingSlotAsync(
+        RazerHidDeviceConnection connection,
+        MappingSlotPin pin,
+        Exception? failure)
+    {
+        if (!pin.Pinned)
+        {
+            return null;
+        }
+
+        PinnedMappingSlot? restore = null;
+        lock (_pinnedMappingSlotsSync)
+        {
+            if (_pinnedMappingSlots.TryGetValue(connection.InstanceId, out var current) &&
+                ReferenceEquals(current, pin.Entry) &&
+                --current.Leases == 0 && current.RestoreCompletion is null)
+            {
+                current.RestoreCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                restore = current;
+            }
+        }
+        if (restore is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            await RestoreMappingSlotAsync(connection, pin.Slot, CancellationToken.None)
+                .ConfigureAwait(false);
+            return null;
+        }
+        catch (Exception exception)
+        {
+            if (failure is not null)
+            {
+                WriteDiagnostic(connection.Definition.ProductId,
+                    $"mapping slot restore failed: {exception.Message}");
+                return null;
+            }
+            return exception;
+        }
+        finally
+        {
+            TaskCompletionSource? completion;
+            lock (_pinnedMappingSlotsSync)
+            {
+                if (_pinnedMappingSlots.TryGetValue(connection.InstanceId, out var current) &&
+                    ReferenceEquals(current, restore))
+                {
+                    _pinnedMappingSlots.Remove(connection.InstanceId);
+                }
+                completion = restore.RestoreCompletion;
+                restore.RestoreCompletion = null;
+            }
+            completion?.TrySetResult();
+        }
+    }
+
+    private async Task RestoreMappingSlotAsync(
+        RazerHidDeviceConnection connection,
+        byte expected,
+        CancellationToken cancellationToken)
+    {
+        if (!SupportsMappingSlotPin(connection) ||
+            RazerDeviceModeOwnership.IsDriverModeHeld(connection.Definition.ProductId))
+        {
+            return;
+        }
+
+        byte actual;
+        try
+        {
+            actual = await ReadActiveOnboardProfileFromDeviceAsync(
+                connection, cancellationToken, observe: false).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is RazerDeviceTimeoutException or
+            RazerCommandRejectedException or NotSupportedException or InvalidOperationException or
+            RazerReportMismatchException or IOException)
+        {
+            WriteDiagnostic(connection.Definition.ProductId,
+                $"mapping slot verify failed after save: {exception.Message}");
+            actual = 0;
+        }
+        if (actual == expected)
+        {
+            return;
+        }
+
+        await SetActiveOnboardProfileIdAsync(connection, expected, cancellationToken).ConfigureAwait(false);
+        var verified = await ReadActiveOnboardProfileFromDeviceAsync(
+            connection, cancellationToken, observe: false).ConfigureAwait(false);
+        if (verified != expected)
+        {
+            throw new InvalidOperationException(
+                $"The device kept onboard profile {verified} instead of {expected} after saving mappings.");
+        }
+        KeepOnboardSelection(connection.InstanceId, expected);
+        WriteDiagnostic(connection.Definition.ProductId,
+            $"mapping restored active onboard profile {expected} after mode switch");
     }
 
     /// <summary>
@@ -330,8 +651,14 @@ public sealed partial class RazerHidDeviceService
         data = RazerHidMappingActions.NormalizeKeyData(
             functionId, data, connection.Definition.ProductId);
 
-        await WithMappingModeAsync(connection, async () =>
+        var slotPin = await PinMappingSlotAsync(connection, cancellationToken)
+            .ConfigureAwait(false);
+        Exception? failure = null;
+        Exception? restoreFailure = null;
+        try
         {
+            await WithMappingModeAsync(connection, async () =>
+            {
             var profileId = await ResolveMappingProfileIdAsync(connection, cancellationToken).ConfigureAwait(false);
             if (RazerKeyboardExtraKeyCatalog.TryGetDialProtocolId(
                     connection.Definition.ProductId, buttonId, out var dialButtonId))
@@ -383,7 +710,22 @@ public sealed partial class RazerHidDeviceService
                     "The device kept a different button assignment. Reconnect it over its 2.4 GHz " +
                     "receiver or USB cable, then retry; Bluetooth links cannot write onboard mappings.");
             }
-        }, cancellationToken).ConfigureAwait(false);
+            }, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            failure = exception;
+            throw;
+        }
+        finally
+        {
+            restoreFailure = await ReleaseMappingSlotAsync(connection, slotPin, failure)
+                .ConfigureAwait(false);
+        }
+        if (restoreFailure is not null)
+        {
+            ExceptionDispatchInfo.Capture(restoreFailure).Throw();
+        }
     }
 
     private async Task<(bool Supported, bool Unsupported)> ProbeKeyAssignmentAsync(
