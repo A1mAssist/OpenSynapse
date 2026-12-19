@@ -5995,4 +5995,5 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="MouseScrollMicroTactileEnabled" xml:space="preserve"><value>Tactile précis</value></data>
   <data name="MouseLightingPowerDescription" xml:space="preserve"><value>Actif tant qu’OpenSynapse fonctionne en arrière-plan. L’éclairage précédent est rétabli à la reprise de l’activité.</value></data>
   <data name="MouseLightingPowerProfileChanged" xml:space="preserve"><value>Le profil de l’appareil a changé. Les réglages d’économie d’énergie de l’éclairage ont été rechargés. Modifiez-les et enregistrez-les dans le profil actuel.</value></data>
+  <data name="LightingStudioFitView" xml:space="preserve"><value>Ajuster à la fenêtre</value></data>
 </root>

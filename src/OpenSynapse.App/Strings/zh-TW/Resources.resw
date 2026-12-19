@@ -6446,4 +6446,5 @@
   <data name="MouseScrollMicroTactileEnabled" xml:space="preserve"><value>精確觸覺</value></data>
   <data name="MouseLightingPowerDescription" xml:space="preserve"><value>OpenSynapse 在背景執行時生效，恢復操作後還原原有燈光。</value></data>
   <data name="MouseLightingPowerProfileChanged" xml:space="preserve"><value>裝置已切換設定檔，已重新載入燈光節能設定。請在目前的設定檔中重新調整並儲存。</value></data>
+  <data name="LightingStudioFitView" xml:space="preserve"><value>適應視窗</value></data>
 </root>

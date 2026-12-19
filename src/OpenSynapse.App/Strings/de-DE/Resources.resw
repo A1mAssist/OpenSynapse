@@ -6016,4 +6016,5 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="MouseScrollMicroTactileEnabled" xml:space="preserve"><value>Präzise taktil</value></data>
   <data name="MouseLightingPowerDescription" xml:space="preserve"><value>Wirkt, solange OpenSynapse im Hintergrund läuft. Bei erneuter Aktivität wird die vorherige Beleuchtung wiederhergestellt.</value></data>
   <data name="MouseLightingPowerProfileChanged" xml:space="preserve"><value>Das Geräteprofil wurde gewechselt. Die Beleuchtungs-Energiespareinstellungen wurden neu geladen. Passen Sie sie im aktuellen Profil an und speichern Sie sie.</value></data>
+  <data name="LightingStudioFitView" xml:space="preserve"><value>Ans Fenster anpassen</value></data>
 </root>

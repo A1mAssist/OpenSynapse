@@ -144,6 +144,7 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
                 AppStrings.FormatText("LightingStudioOnboardBindingSlot", slot)));
         }
         OnboardSlotChoices = onboardSlots;
+        UpdateOnboardSlotLabels();
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

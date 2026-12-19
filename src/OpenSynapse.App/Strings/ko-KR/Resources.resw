@@ -5995,4 +5995,5 @@
   <data name="MouseScrollMicroTactileEnabled" xml:space="preserve"><value>정밀 택타일</value></data>
   <data name="MouseLightingPowerDescription" xml:space="preserve"><value>OpenSynapse가 백그라운드에서 실행되는 동안 적용됩니다. 사용을 재개하면 이전 조명으로 복원됩니다.</value></data>
   <data name="MouseLightingPowerProfileChanged" xml:space="preserve"><value>장치 프로필이 변경되어 조명 절전 설정을 다시 불러왔습니다. 현재 프로필에서 조정한 후 저장하세요.</value></data>
+  <data name="LightingStudioFitView" xml:space="preserve"><value>창에 맞추기</value></data>
 </root>

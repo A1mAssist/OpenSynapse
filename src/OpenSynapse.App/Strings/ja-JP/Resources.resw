@@ -6016,4 +6016,5 @@
   <data name="MouseScrollMicroTactileEnabled" xml:space="preserve"><value>精密タクタイル</value></data>
   <data name="MouseLightingPowerDescription" xml:space="preserve"><value>OpenSynapse がバックグラウンドで動作している間に有効です。操作を再開すると元のライティングに戻ります。</value></data>
   <data name="MouseLightingPowerProfileChanged" xml:space="preserve"><value>デバイスのプロファイルが切り替わったため、ライティングの省電力設定を再読み込みしました。現在のプロファイルで調整して保存してください。</value></data>
+  <data name="LightingStudioFitView" xml:space="preserve"><value>ウィンドウに合わせる</value></data>
 </root>

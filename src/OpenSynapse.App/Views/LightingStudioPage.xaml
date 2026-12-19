@@ -115,7 +115,7 @@
       <Grid x:Name="RailContent" RowSpacing="12">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto" />
-          <RowDefinition Height="*" />
+          <RowDefinition Height="Auto" />
           <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
@@ -207,12 +207,12 @@
         <Grid x:Name="LayerPanel" Grid.Row="1" RowSpacing="6" Visibility="Collapsed">
           <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
           </Grid.RowDefinitions>
           <TextBlock local:Localized.Uid="LightingStudioLayers"
                      FontSize="11" Foreground="{StaticResource MutedBrush}" />
-          <ListView x:Name="LayerList" Grid.Row="1" MaxHeight="360" ItemsSource="{Binding LayerRows}"
+          <ListView x:Name="LayerList" Grid.Row="1" MinHeight="120" MaxHeight="360" ItemsSource="{Binding LayerRows}"
                     SelectedItem="{Binding SelectedLayerRow, Mode=TwoWay}"
                     SelectionMode="Single" BorderThickness="0" Background="Transparent"
                     CanDragItems="True" CanReorderItems="False" AllowDrop="True"
@@ -506,6 +506,12 @@
                           local:Localized.Uid="LightingStudioZoomInButton"
                           AutomationProperties.AutomationId="StudioZoomIn">
                     <FontIcon Glyph="&#xE12E;" FontFamily="{StaticResource IconFontFamily}" FontSize="14" />
+                  </Button>
+                  <Button x:Name="FitViewButton" Click="FitViewClick"
+                          Width="32" Height="32" MinWidth="32" MinHeight="32" Padding="0"
+                          Style="{StaticResource IconButtonStyle}"
+                          AutomationProperties.AutomationId="StudioFitView">
+                    <FontIcon Glyph="&#xE9A6;" FontFamily="{StaticResource IconFontFamily}" FontSize="14" />
                   </Button>
                   </StackPanel>
                   <StackPanel x:Name="CanvasDeviceActions" Grid.Column="1" Orientation="Horizontal" Spacing="4"

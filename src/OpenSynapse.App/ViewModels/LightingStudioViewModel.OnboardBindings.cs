@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -5,7 +6,33 @@ using OpenSynapse.Core.Lighting;
 
 namespace OpenSynapse.App.ViewModels;
 
-public sealed record StudioOnboardSlotChoice(byte Value, string Label);
+public sealed class StudioOnboardSlotChoice : INotifyPropertyChanged
+{
+    private string _label;
+
+    public StudioOnboardSlotChoice(byte value, string label)
+    {
+        Value = value;
+        _label = label;
+    }
+
+    public byte Value { get; }
+
+    public string Label
+    {
+        get => _label;
+        private set
+        {
+            if (string.Equals(_label, value, StringComparison.Ordinal)) return;
+            _label = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Label)));
+        }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    internal void UpdateLabel(string label) => Label = label;
+}
 
 public sealed partial class LightingStudioViewModel
 {
@@ -73,6 +100,8 @@ public sealed partial class LightingStudioViewModel
 
     private void NotifyOnboardBindingChanged()
     {
+        UpdateOnboardSlotLabels();
+        EnsureOnboardSlotNamesLoaded();
         OnPropertyChanged(nameof(OnboardBindingVisibility));
         OnPropertyChanged(nameof(OnboardBindingDeviceName));
         OnPropertyChanged(nameof(SelectedOnboardProfileSlot));

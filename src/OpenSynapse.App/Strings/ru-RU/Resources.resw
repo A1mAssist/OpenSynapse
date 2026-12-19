@@ -11644,4 +11644,5 @@
   <data name="MouseScrollMicroTactileEnabled" xml:space="preserve"><value>Точный тактильный</value></data>
   <data name="MouseLightingPowerDescription" xml:space="preserve"><value>Действует, пока OpenSynapse работает в фоне. При возобновлении активности восстанавливается прежняя подсветка.</value></data>
   <data name="MouseLightingPowerProfileChanged" xml:space="preserve"><value>Профиль устройства изменён. Настройки энергосбережения подсветки загружены заново. Измените и сохраните их в текущем профиле.</value></data>
+  <data name="LightingStudioFitView" xml:space="preserve"><value>Вписать в окно</value></data>
 </root>

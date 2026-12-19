@@ -6967,4 +6967,5 @@
   <data name="MouseScrollMicroTactileEnabled" xml:space="preserve"><value>Precise tactile</value></data>
   <data name="MouseLightingPowerDescription" xml:space="preserve"><value>Active while OpenSynapse runs in the background. Resuming activity restores the previous lighting.</value></data>
   <data name="MouseLightingPowerProfileChanged" xml:space="preserve"><value>The device profile changed. Lighting power settings were reloaded. Adjust and save them in the current profile.</value></data>
+  <data name="LightingStudioFitView" xml:space="preserve"><value>Fit to view</value></data>
 </root>

@@ -74,6 +74,8 @@ public sealed partial class StudioCanvas : UserControl
             UpdateCursor();
         };
         Loaded += (_, _) => UpdateCursor();
+        Scroller.ViewChanged += ScrollerViewChanged;
+        Scroller.SizeChanged += (_, _) => ClampScrollToReachableRange();
         Refresh();
     }
     public event EventHandler? SelectionChanged;

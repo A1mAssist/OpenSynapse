@@ -54,6 +54,7 @@ public sealed partial class LightingStudioPage
     {
         SetButtonLabel(ZoomOutButton, "LightingStudioZoomOut", tooltip: true);
         SetButtonLabel(ZoomInButton, "LightingStudioZoomIn", tooltip: true);
+        SetButtonLabel(FitViewButton, "LightingStudioFitView", tooltip: true);
         SetButtonLabel(RotateDeviceButton, "LightingStudioRotateDeviceLabel", tooltip: true);
         SetButtonLabel(InspectorToggleButton, "LightingStudioLayerProperties", tooltip: true);
         SetButtonLabel(UndoButton, "LightingStudioUndo", tooltip: true);

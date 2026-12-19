@@ -61,6 +61,7 @@ public sealed partial class StudioCanvas
     {
         var x = Math.Max(0, _panOffsetX - (position.X - _panStart.X));
         var y = Math.Max(0, _panOffsetY - (position.Y - _panStart.Y));
+        ClampToReachableRange(ref x, ref y);
         if (Math.Abs(x - Scroller.HorizontalOffset) < 0.5 &&
             Math.Abs(y - Scroller.VerticalOffset) < 0.5) return;
         ViewPanned?.Invoke(this, EventArgs.Empty);
