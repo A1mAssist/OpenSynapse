@@ -68,9 +68,11 @@ public sealed partial class RazerValkyrieHeadsetService
         try
         {
             // Same order as setAllPresetEQToOBM: group, preset, bare ten-band curve.
+            // The hardware EQ switch belongs to the THX spatial route (enable: THX
+            // off first; disable: firmware first); preset and curve edits must
+            // preserve it instead of re-enabling firmware EQ behind THX.
             if (previous.Group is not null)
                 await SetEqRouteFieldAsync(0x1D, 1, "EQ group", token).ConfigureAwait(false);
-            await SetEqRouteFieldAsync(0x1E, 1, "hardware EQ enabled", token).ConfigureAwait(false);
             await operation(token).ConfigureAwait(false);
         }
         catch (Exception original)
@@ -79,6 +81,17 @@ public sealed partial class RazerValkyrieHeadsetService
                 throw new InvalidOperationException($"EQ edit failed: {original.Message}. Restore failed: {error}", original);
             throw;
         }
+    }
+
+    public Task SetHardwareEqEnabledAsync(bool enabled, CancellationToken cancellationToken = default)
+    {
+        if (_profile != HeadsetProfile.OdessaT2Wireless)
+            return Task.FromException(new NotSupportedException(
+                "This headset has no Odessa hardware EQ switch."));
+        return ExecuteEqAsync(
+            token => SetEqRouteFieldAsync(
+                0x1E, enabled ? (byte)1 : (byte)0, "hardware EQ enabled", token),
+            cancellationToken);
     }
 
     private Task SetEqRouteFieldAsync(byte command, byte value, string label, CancellationToken token) =>

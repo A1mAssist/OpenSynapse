@@ -57,8 +57,8 @@ public sealed partial class HeadsetAudioProfileApplier
                 "headset.thx.spatial",
                 async token =>
                 {
-                    var status = await controller.SetSpatialAsync(
-                        ThxAudioEndpoint.Headphones, spatial, token);
+                    var status = await ApplySpatialWithOdessaFirmwareEqAsync(
+                        controller, connection, spatial, _diagnostic, token);
                     EnsureThxApplied(status);
                 },
                 results,
@@ -185,6 +185,28 @@ public sealed partial class HeadsetAudioProfileApplier
             profile.ThxCaptureVoiceGateEnabled, profile.ThxCaptureVoiceGateLevel,
             results, cancellationToken);
 
+        if (connection.ProductId is 0x0565 or 0x056E)
+        {
+            // Keep the firmware EQ switch tied to the live THX spatial route even
+            // when the profile did not request a spatial change (or older profiles
+            // were saved while both paths were on).
+            await ApplyAsync(
+                "headset.eq.hardware-switch",
+                async token =>
+                {
+                    var live = await controller.ReadAsync(
+                        ThxAudioEndpoint.Headphones, token).ConfigureAwait(false);
+                    if (live.State is not { } route)
+                        throw new IOException(live.Error ?? "THX state is unavailable.");
+                    await using var service = new RazerValkyrieHeadsetService(
+                        connection.ProductId, connection.DevicePath, _diagnostic);
+                    await service.SetHardwareEqEnabledAsync(
+                        !route.SpatialEnabled, token).ConfigureAwait(false);
+                },
+                results,
+                cancellationToken);
+        }
+
         if (_thxReadback is not null)
         {
             // Replay changes more than EQ; publish a full readback from the same controller.
@@ -250,6 +272,91 @@ public sealed partial class HeadsetAudioProfileApplier
         {
             throw new InvalidOperationException(status.Error ?? "THX rejected the setting.");
         }
+    }
+
+    internal static async Task<ThxAudioStatus> ApplySpatialWithOdessaFirmwareEqAsync(
+        WindowsThxHeadsetController controller,
+        RazerHeadsetAudioConnection connection,
+        bool enabled,
+        Action<string>? diagnostic,
+        CancellationToken cancellationToken)
+    {
+        if (connection.ProductId is not (0x0565 or 0x056E))
+            return await controller.SetSpatialAsync(
+                ThxAudioEndpoint.Headphones, enabled, cancellationToken).ConfigureAwait(false);
+
+        return await ApplySpatialRouteAsync(
+            async (value, token) =>
+            {
+                await using var service = new RazerValkyrieHeadsetService(
+                    connection.ProductId, connection.DevicePath, diagnostic);
+                await service.SetHardwareEqEnabledAsync(value, token).ConfigureAwait(false);
+            },
+            (value, token) => controller.SetSpatialAsync(
+                ThxAudioEndpoint.Headphones, value, token),
+            enabled,
+            diagnostic,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    internal static async Task<ThxAudioStatus> ApplySpatialRouteAsync(
+        Func<bool, CancellationToken, Task> setFirmwareEq,
+        Func<bool, CancellationToken, Task<ThxAudioStatus>> setSpatial,
+        bool enabled,
+        Action<string>? diagnostic,
+        CancellationToken cancellationToken)
+    {
+        async Task RestoreFirmwareAsync(bool value)
+        {
+            try { await setFirmwareEq(value, CancellationToken.None).ConfigureAwait(false); }
+            catch (Exception error)
+            {
+                diagnostic?.Invoke($"Odessa firmware EQ restore failed: {error.Message}");
+            }
+        }
+
+        async Task RestoreSpatialAsync(bool value)
+        {
+            try { await setSpatial(value, CancellationToken.None).ConfigureAwait(false); }
+            catch (Exception error)
+            {
+                diagnostic?.Invoke($"Odessa THX spatial restore failed: {error.Message}");
+            }
+        }
+
+        if (enabled)
+        {
+            // Same order as Razer's ThxV4_Fw_Sync: firmware EQ off before THX render EQ on.
+            await setFirmwareEq(false, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                var status = await setSpatial(true, cancellationToken).ConfigureAwait(false);
+                if (status.State is null || !status.IsAvailable)
+                    await RestoreFirmwareAsync(true).ConfigureAwait(false);
+                return status;
+            }
+            catch
+            {
+                await RestoreFirmwareAsync(true).ConfigureAwait(false);
+                throw;
+            }
+        }
+
+        // THX render EQ off first, then firmware EQ on.
+        var disabled = await setSpatial(false, cancellationToken).ConfigureAwait(false);
+        if (disabled.State is null || !disabled.IsAvailable)
+            return disabled;
+        try
+        {
+            await setFirmwareEq(true, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception error)
+        {
+            await RestoreSpatialAsync(true).ConfigureAwait(false);
+            if (error is OperationCanceledException) throw;
+            throw new IOException($"Firmware EQ route update failed: {error.Message}", error);
+        }
+        return disabled;
     }
 
     internal static double[]? ResolveThxBands(HeadsetProfileSettings profile)

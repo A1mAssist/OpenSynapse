@@ -27,11 +27,8 @@ public sealed partial class RazerHeadsetAudioViewModel
     {
         var previousIndex = ConfirmedAudioValue(HeadsetAudioSetting.EqPreset, SelectedEqPresetIndex);
         var previousLevels = ConfirmedAudioValue(HeadsetAudioSetting.EqBands, EqBands.Select(band => band.Level).ToArray());
-        // 0565/056E firmware only stores band edits in Custom; writes to the
-        // fixed Game/Music/Movie presets are acknowledged but ignored.
-        var target = _connection.ProductId is 0x0565 or 0x056E
-            ? (byte)0xFF
-            : RazerHeadsetEqCatalog.EditTarget(_connection.ProductId, ActivePresets[SelectedEqPresetIndex].Value);
+        var target = RazerHeadsetEqCatalog.EditTarget(
+            _connection.ProductId, ActivePresets[SelectedEqPresetIndex].Value);
         var bands = EqBands.Select(band => ToFirmwareBand(band.Level)).ToArray();
         var levels = bands.Select(FromFirmwareBand).ToArray();
         var settingsBefore = ResolveHeadsetProfileSettings();
@@ -234,8 +231,6 @@ public sealed partial class RazerHeadsetAudioViewModel
             {
                 if (TryParseHexByte(key) is not { } preset || !RazerHeadsetEqCatalog.CanEdit(_connection.ProductId, preset))
                     throw new InvalidDataException($"Unsupported EQ bank {key} for {_connection.ProductId:X4}.");
-                if (_connection.ProductId is 0x0565 or 0x056E && preset != custom)
-                    continue;
                 if (curve.Count != 10 || Enumerable.Range(0, 10).Any(index => !curve.ContainsKey(index.ToString(CultureInfo.InvariantCulture))))
                     throw new InvalidDataException($"EQ bank {key} must contain ten bands.");
                 var bands = Enumerable.Range(0, 10)

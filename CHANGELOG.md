@@ -6,6 +6,10 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **BlackShark V2 HyperSpeed (0565/056E) equalizer and presets**: Game, Music, Movie and Custom firmware banks now edit independently instead of all writing Custom; the firmware EQ switch follows THX spatial routing so both processors are not active together; THX preset and curve edits synchronize the matching firmware bank (other THX presets use Custom) with rollback on failure; profiles replay every saved bank.
+
 ## [1.7.10] - 2026-12-19
 
 ### Added

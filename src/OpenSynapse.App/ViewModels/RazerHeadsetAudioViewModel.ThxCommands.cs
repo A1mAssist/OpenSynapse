@@ -2,6 +2,7 @@ using OpenSynapse.Core.Audio;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Windows.Audio;
+using OpenSynapse.Windows.Devices;
 
 namespace OpenSynapse.App.ViewModels;
 
@@ -13,8 +14,8 @@ public sealed partial class RazerHeadsetAudioViewModel
         var desired = ThxSpatialEnabled;
         var previous = _thxState?.SpatialEnabled ?? !desired;
         if (!await RunThxAsync(
-                (controller, token) => controller.SetSpatialAsync(
-                    ThxAudioEndpoint.Headphones, desired, token),
+                (controller, token) => HeadsetAudioProfileApplier.ApplySpatialWithOdessaFirmwareEqAsync(
+                    controller, _connection, desired, _diagnostic, token),
                 cancellationToken))
         {
             SetThxSpatialDraft(_thxState?.SpatialEnabled ?? previous);
@@ -25,8 +26,8 @@ public sealed partial class RazerHeadsetAudioViewModel
             settings => settings.ThxSpatialEnabled = ThxSpatialEnabled,
             settings => settings.ThxSpatialEnabled = previous,
             () => SetThxSpatialDraft(previous),
-            async token => ApplyThxStatus(await ThxController.SetSpatialAsync(
-                ThxAudioEndpoint.Headphones, previous, token)),
+            async token => ApplyThxStatus(await HeadsetAudioProfileApplier.ApplySpatialWithOdessaFirmwareEqAsync(
+                ThxController, _connection, previous, _diagnostic, token)),
             cancellationToken);
     }
 
@@ -48,28 +49,136 @@ public sealed partial class RazerHeadsetAudioViewModel
         {
             return;
         }
-        var previousIndex = _thxState.Presets.ToList().FindIndex(item => item.Id == _thxState.SelectedPresetId);
-        var previousPreset = _thxState.Presets.ElementAtOrDefault(previousIndex);
-        _diagnostic?.Invoke($"thx select preset requested={preset.Id} current={_thxState.SelectedPresetId ?? "-"}");
+        var previousThx = _thxState;
+        var previousIndex = previousThx.Presets.ToList().FindIndex(item => item.Id == previousThx.SelectedPresetId);
+        var previousPreset = previousThx.Presets.ElementAtOrDefault(previousIndex);
+        var firmwareTarget = FirmwarePresetForThxPreset(preset);
+        var previousFirmwareIndex = ConfirmedAudioValue(HeadsetAudioSetting.EqPreset, SelectedEqPresetIndex);
+        var settingsBefore = firmwareTarget is null ? null : ResolveHeadsetProfileSettings();
+        var storedEqPreset = settingsBefore?.EqPreset;
+        var storedEqBands = settingsBefore?.EqBands;
+        var storedEqBanks = settingsBefore?.EqBandsByPreset;
+        RazerHeadsetEqSnapshot? firmwareSnapshot = null;
+        byte[]? firmwareBands = null;
+        _diagnostic?.Invoke($"thx select preset requested={preset.Id} current={previousThx.SelectedPresetId ?? "-"}");
         if (!await RunThxAsync(
-                (controller, token) => SelectThxPresetAsync(controller, preset.Id, token),
+                async (controller, token) =>
+                {
+                    if (firmwareTarget is not { } target)
+                        return await SelectThxPresetAsync(controller, preset.Id, token);
+
+                    var previousFirmware = await ReadValkyrieEqPresetAsync(token);
+                    var status = await SelectThxPresetAsync(controller, preset.Id, token);
+                    if (status.State is null || !status.IsAvailable)
+                        return status;
+
+                    try
+                    {
+                        if (status.State.EqualizerBands.Count != 10)
+                            throw new InvalidDataException("THX equalizer did not return ten bands.");
+                        var bands = status.State.EqualizerBands
+                            .Select(band => ToFirmwareBand(band.GainDb)).ToArray();
+                        firmwareSnapshot = await WriteOnboardEqAsync(target, bands, token);
+                        firmwareBands = await ReadValkyrieEqProfileAsync(target, token);
+                        return status;
+                    }
+                    catch (Exception original) when (
+                        IsExpectedException(original) || original is OperationCanceledException)
+                    {
+                        var failures = new List<string>();
+                        try
+                        {
+                            ApplyThxStatus(await RestoreThxRenderEqAsync(previousThx, CancellationToken.None));
+                        }
+                        catch (Exception error) { failures.Add(error.Message); }
+                        try
+                        {
+                            if (firmwareSnapshot is not null)
+                                await RestoreOnboardEqSnapshotAsync(
+                                    firmwareSnapshot, null, CancellationToken.None);
+                            else
+                                await WriteEqPresetHardwareAsync(previousFirmware, CancellationToken.None);
+                        }
+                        catch (Exception error) { failures.Add(error.Message); }
+                        if (failures.Count > 0)
+                        {
+                            throw new InvalidOperationException(
+                                $"THX preset sync failed: {original.Message}. Restore failed: {string.Join("; ", failures)}",
+                                original);
+                        }
+                        throw;
+                    }
+                },
                 cancellationToken))
         {
             return;
         }
 
-        await SaveHeadsetSettingAsync(
-            settings => settings.ThxPreset = preset.Id,
-            settings => settings.ThxPreset = previousPreset?.Id,
-            () => SelectedThxPresetIndex = previousIndex,
+        if (firmwareTarget is not { } appliedTarget || firmwareBands is null)
+        {
+            await SaveHeadsetSettingAsync(
+                settings => settings.ThxPreset = preset.Id,
+                settings => settings.ThxPreset = previousPreset?.Id,
+                () => SelectedThxPresetIndex = previousIndex,
+                async token =>
+                {
+                    if (previousPreset is not null)
+                    {
+                        ApplyThxStatus(await SelectThxPresetAsync(ThxController, previousPreset.Id, token));
+                    }
+                },
+                cancellationToken);
+            return;
+        }
+
+        var appliedLevels = firmwareBands.Select(FromFirmwareBand).ToArray();
+        var appliedHex = appliedTarget.ToString("X2");
+        var appliedIsCustom = appliedTarget ==
+            RazerHeadsetEqCatalog.EditTarget(_connection.ProductId, 0);
+        var saved = await SaveHeadsetSettingAsync(
+            settings =>
+            {
+                settings.ThxPreset = preset.Id;
+                settings.EqPreset = appliedHex;
+                settings.EqBandsByPreset = new(
+                    settings.EqBandsByPreset ?? [], StringComparer.OrdinalIgnoreCase)
+                {
+                    [appliedHex] = ToThxBandMap(appliedLevels),
+                };
+                if (appliedIsCustom) settings.EqBands = ToBandMap(appliedLevels);
+            },
+            settings =>
+            {
+                settings.ThxPreset = previousPreset?.Id;
+                settings.EqPreset = storedEqPreset;
+                settings.EqBands = storedEqBands;
+                settings.EqBandsByPreset = storedEqBanks;
+            },
+            () =>
+            {
+                SelectedThxPresetIndex = previousIndex;
+                ConfirmAudioSetting(HeadsetAudioSetting.EqPreset, previousFirmwareIndex);
+                SelectedEqPresetIndex = previousFirmwareIndex;
+            },
             async token =>
             {
-                if (previousPreset is not null)
+                Exception? rollbackFailure = null;
+                try
                 {
-                    ApplyThxStatus(await SelectThxPresetAsync(ThxController, previousPreset.Id, token));
+                    ApplyThxStatus(await RestoreThxRenderEqAsync(previousThx, token));
                 }
+                catch (Exception error) { rollbackFailure = error; }
+                try
+                {
+                    await RestoreOnboardEqSnapshotAsync(firmwareSnapshot!, null, token);
+                }
+                catch (Exception error) { rollbackFailure ??= error; }
+                if (rollbackFailure is not null) throw rollbackFailure;
             },
             cancellationToken);
+        if (!saved) return;
+
+        ApplyEqualizerReadback(new RazerHeadsetEqualizerState(appliedTarget, firmwareBands));
     }
 
     [ProfileSetting("headset.thx.bands", DeviceCategory.Headset, powerScoped: true)]
@@ -83,38 +192,102 @@ public sealed partial class RazerHeadsetAudioViewModel
 
         // THX keeps one live gain set; selecting a named preset reloads its factory
         // curve. Save this preset's edit in the profile and replay it on switch.
-        var previous = _thxState.EqualizerBands.Select(band => band.GainDb).ToArray();
+        var previousThx = _thxState;
+        var previous = previousThx.EqualizerBands.Select(band => band.GainDb).ToArray();
+        var thxDisplayName = previousThx.Presets.FirstOrDefault(item => item.Id == presetId)?.DisplayName;
+        var firmwareTarget = FirmwarePresetForThxPreset(presetId, thxDisplayName);
+        var previousFirmwareIndex = ConfirmedAudioValue(HeadsetAudioSetting.EqPreset, SelectedEqPresetIndex);
+        var previousFirmwareLevels = EqBands.Select(band => band.Level).ToArray();
+        var settingsBefore = ResolveHeadsetProfileSettings();
+        var storedThxPreset = settingsBefore?.ThxPreset;
+        var storedThxBands = settingsBefore?.ThxBands;
+        var storedThxBanks = settingsBefore?.ThxBandsByPreset;
+        var storedEqPreset = settingsBefore?.EqPreset;
+        var storedEqBands = settingsBefore?.EqBands;
+        var storedEqBanks = settingsBefore?.EqBandsByPreset;
+        RazerHeadsetEqSnapshot? firmwareSnapshot = null;
+        byte[]? firmwareBands = null;
         if (!await RunThxAsync(
-                (controller, token) => controller.SetGainsAsync(
-                    ThxAudioEndpoint.Headphones, gains, token),
+                async (controller, token) =>
+                {
+                    var status = await controller.SetGainsAsync(
+                        ThxAudioEndpoint.Headphones, gains, token);
+                    if (status.State is null || !status.IsAvailable || firmwareTarget is not { } target)
+                        return status;
+                    try
+                    {
+                        var bands = gains.Select(ToFirmwareBand).ToArray();
+                        firmwareSnapshot = await WriteOnboardEqAsync(target, bands, token);
+                        firmwareBands = await ReadValkyrieEqProfileAsync(target, token);
+                        return status;
+                    }
+                    catch (Exception original) when (
+                        IsExpectedException(original) || original is OperationCanceledException)
+                    {
+                        var failures = new List<string>();
+                        try
+                        {
+                            ApplyThxStatus(await RestoreThxRenderEqAsync(previousThx, CancellationToken.None));
+                        }
+                        catch (Exception error) { failures.Add(error.Message); }
+                        if (firmwareSnapshot is not null)
+                        {
+                            try
+                            {
+                                await RestoreOnboardEqSnapshotAsync(
+                                    firmwareSnapshot, null, CancellationToken.None);
+                            }
+                            catch (Exception error) { failures.Add(error.Message); }
+                        }
+                        if (failures.Count > 0)
+                        {
+                            throw new InvalidOperationException(
+                                $"THX EQ sync failed: {original.Message}. Restore failed: {string.Join("; ", failures)}",
+                                original);
+                        }
+                        throw;
+                    }
+                },
                 cancellationToken))
         {
             return;
         }
 
-        var previousStored = ReadStoredThxBands(presetId);
-        var previousSavedPreset = ResolveHeadsetProfileSettings()?.ThxPreset;
-        await SaveHeadsetSettingAsync(
+        var firmwareLevels = firmwareBands?.Select(FromFirmwareBand).ToArray();
+        var firmwareHex = firmwareTarget?.ToString("X2");
+        var firmwareIsCustom = firmwareTarget is { } targetPreset &&
+            targetPreset == RazerHeadsetEqCatalog.EditTarget(_connection.ProductId, 0);
+        var saved = await SaveHeadsetSettingAsync(
             settings =>
             {
                 settings.ThxPreset = presetId;
                 settings.ThxBands = ToThxBandMap(gains);
-                var map = settings.ThxBandsByPreset ??=
-                    new Dictionary<string, Dictionary<string, double>>(
-                        StringComparer.OrdinalIgnoreCase);
+                var map = settings.ThxBandsByPreset is null
+                    ? new Dictionary<string, Dictionary<string, double>>(StringComparer.OrdinalIgnoreCase)
+                    : new(settings.ThxBandsByPreset, StringComparer.OrdinalIgnoreCase);
                 map[presetId] = ToThxBandMap(gains);
+                settings.ThxBandsByPreset = map;
+                if (firmwareHex is not null && firmwareLevels is not null)
+                {
+                    settings.EqPreset = firmwareHex;
+                    settings.EqBandsByPreset = new(
+                        settings.EqBandsByPreset ?? [], StringComparer.OrdinalIgnoreCase)
+                    {
+                        [firmwareHex] = ToThxBandMap(firmwareLevels),
+                    };
+                    if (firmwareIsCustom) settings.EqBands = ToBandMap(firmwareLevels);
+                }
             },
             settings =>
             {
-                settings.ThxBands = ToThxBandMap(previous);
-                settings.ThxPreset = previousSavedPreset;
-                if (previousStored is null)
+                settings.ThxPreset = storedThxPreset;
+                settings.ThxBands = storedThxBands;
+                settings.ThxBandsByPreset = storedThxBanks;
+                if (firmwareHex is not null && firmwareLevels is not null)
                 {
-                    settings.ThxBandsByPreset?.Remove(presetId);
-                }
-                else if (settings.ThxBandsByPreset is { } map)
-                {
-                    map[presetId] = ToThxBandMap(previousStored);
+                    settings.EqPreset = storedEqPreset;
+                    settings.EqBands = storedEqBands;
+                    settings.EqBandsByPreset = storedEqBanks;
                 }
             },
             () =>
@@ -123,10 +296,37 @@ public sealed partial class RazerHeadsetAudioViewModel
                 {
                     ThxBands[index].Level = previous[index];
                 }
+                if (firmwareLevels is not null)
+                {
+                    ConfirmAudioSetting(HeadsetAudioSetting.EqPreset, previousFirmwareIndex);
+                    SelectedEqPresetIndex = previousFirmwareIndex;
+                    for (var index = 0; index < previousFirmwareLevels.Length && index < EqBands.Count; index++)
+                    {
+                        EqBands[index].Level = previousFirmwareLevels[index];
+                    }
+                }
             },
-            async token => ApplyThxStatus(await ThxController.SetGainsAsync(
-                ThxAudioEndpoint.Headphones, previous, token)),
+            async token =>
+            {
+                Exception? rollbackFailure = null;
+                try
+                {
+                    ApplyThxStatus(await RestoreThxRenderEqAsync(previousThx, token));
+                }
+                catch (Exception error) { rollbackFailure = error; }
+                if (firmwareSnapshot is not null)
+                {
+                    try { await RestoreOnboardEqSnapshotAsync(firmwareSnapshot, null, token); }
+                    catch (Exception error) { rollbackFailure ??= error; }
+                }
+                if (rollbackFailure is not null) throw rollbackFailure;
+            },
             cancellationToken);
+        if (!saved) return;
+        if (firmwareTarget is { } finalPreset && firmwareBands is not null)
+        {
+            ApplyEqualizerReadback(new RazerHeadsetEqualizerState(finalPreset, firmwareBands));
+        }
     }
 
     /// <summary>
@@ -286,6 +486,31 @@ public sealed partial class RazerHeadsetAudioViewModel
         _thxController ??= new WindowsThxHeadsetController(
             _connection.ProductId,
             _connection.ContainerId);
+
+    private byte? FirmwarePresetForThxPreset(ThxAudioPreset preset) =>
+        FirmwarePresetForThxPreset(preset.Id, preset.DisplayName);
+
+    private byte? FirmwarePresetForThxPreset(string? presetId, string? displayName = null) =>
+        SupportsThxRenderEqBridge
+            ? ThxRenderEqBridge.FirmwarePresetForRender(presetId, displayName)
+            : null;
+
+    private async Task<byte> ReadValkyrieEqPresetAsync(CancellationToken cancellationToken)
+    {
+        await using var service = OpenValkyrieService();
+        var state = await service.ReadEqualizerAsync(0, cancellationToken);
+        return state.Preset ?? throw new IOException("EQ preset is unavailable.");
+    }
+
+    private async Task<byte[]> ReadValkyrieEqProfileAsync(
+        byte expectedPreset, CancellationToken cancellationToken)
+    {
+        await using var service = OpenValkyrieService();
+        var state = await service.ReadEqualizerAsync(10, cancellationToken);
+        if (state.Preset != expectedPreset || state.Bands is not { Count: 10 } bands)
+            throw new IOException("EQ curve readback did not match the synced preset.");
+        return bands.ToArray();
+    }
 
     /// <summary>
     /// Reads the live preset while the THX card is visible. The headset's own

@@ -19,6 +19,23 @@ public static class ThxRenderEqBridge
         _ => "Custom",
     };
 
+    public static byte? FirmwarePresetForRender(string? presetId, string? displayName = null)
+    {
+        var named = false;
+        foreach (var name in new[] { presetId, displayName })
+        {
+            var normalized = name?.Trim().ToLowerInvariant();
+            if (string.IsNullOrEmpty(normalized)) continue;
+            named = true;
+            if (normalized is "game" or "game mode") return 0x07;
+            if (normalized is "music" or "music mode") return 0x08;
+            if (normalized is "movie" or "movie mode" or "cinema" or "cinema mode") return 0x09;
+            if (normalized is "custom") return 0xFF;
+        }
+        // Razer's Odessa hook falls back to the custom firmware bank for extra THX presets.
+        return named ? (byte)0xFF : null;
+    }
+
     public static string ResolvePresetId(ThxAudioState state, byte firmwarePreset)
     {
         var expected = RenderPresetName(firmwarePreset);
