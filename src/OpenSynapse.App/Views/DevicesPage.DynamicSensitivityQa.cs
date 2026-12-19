@@ -184,6 +184,35 @@ public sealed partial class DevicesPage
         Check(fixture.Transport.Mode == 0 && fixture.Transport.Enabled, "built-in curve remains available");
         await fixture.Vm.DisposeAsync();
 
+        // A disabled mouse can retain an unusable custom table from beta19 while
+        // the saved profile points at Classic. Choosing Custom must reset to a
+        // neutral curve instead of bouncing back to the previously selected preset.
+        fixture = new DynamicSensitivityQaFixture();
+        fixture.Transport.Enabled = false;
+        fixture.Transport.Mode = 0;
+        await fixture.OpenAsync();
+        fixture.Vm.SelectedDynamicSensitivityModeIndex = 1;
+        await ApplyAsync();
+        fixture.Vm.SelectedDynamicSensitivityModeIndex = 0;
+        await ApplyAsync();
+        fixture.Transport.Mode = RazerDynamicSensitivityProtocol.CustomMode;
+        Array.Fill(fixture.Transport.Curve, 1f);
+        await fixture.Vm.ReloadDynamicSensitivityAsync();
+        Check(!fixture.Vm.DynamicSensitivityEnabled && fixture.Vm.SelectedDynamicSensitivityModeIndex == 0,
+            "disabled legacy custom falls back to the saved built-in preset");
+        fixture.Vm.SelectedDynamicSensitivityModeIndex = RazerDynamicSensitivityProtocol.CustomMode;
+        Check(fixture.Vm.SelectedDynamicSensitivityModeIndex == RazerDynamicSensitivityProtocol.CustomMode &&
+            fixture.Vm.DynamicSensitivityCurvePoints is { Count: RazerDynamicSensitivityProtocol.CustomCurvePointCount } neutral &&
+            neutral.All(point => point == RazerDynamicSensitivityProtocol.CurveNeutralRatio) &&
+            fixture.Vm.CanToggleDynamicSensitivity,
+            "disabled legacy custom can be reselected from the saved preset");
+        fixture.Vm.DynamicSensitivityEnabled = true;
+        await ApplyAsync();
+        Check(fixture.Transport.Enabled && fixture.Transport.Mode == RazerDynamicSensitivityProtocol.CustomMode &&
+            fixture.Transport.Curve[^1] == RazerDynamicSensitivityProtocol.CurveInputSpeedMaximum,
+            "enabling the reselected custom mode rewrites a valid output table");
+        await fixture.Vm.DisposeAsync();
+
         async Task ApplyAsync() => Check(await fixture.Vm.PrepareDynamicSensitivityAutoApply(default)!() is null, "dynamic apply");
     }
 

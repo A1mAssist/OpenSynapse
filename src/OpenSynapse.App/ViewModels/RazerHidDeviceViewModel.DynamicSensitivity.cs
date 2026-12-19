@@ -59,7 +59,8 @@ public sealed partial class RazerHidDeviceViewModel
                 // key that has never used it has nothing to read. Start from a
                 // neutral 1.0 curve; an active custom mode whose curve failed to
                 // read stays locked so its stored table is not overwritten.
-                if (_confirmedDynamicSensitivity is { Mode: RazerDynamicSensitivityProtocol.CustomMode })
+                if (_confirmedDynamicSensitivity is
+                    { Enabled: true, Mode: RazerDynamicSensitivityProtocol.CustomMode })
                     return;
                 _dynamicSensitivityCurve = NeutralCustomCurve();
             }
