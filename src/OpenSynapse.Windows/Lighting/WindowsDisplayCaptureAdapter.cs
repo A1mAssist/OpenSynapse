@@ -535,6 +535,29 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
             var duplicated = DxgiDesktopCaptureSession.TryOpen(sourceName);
             if (duplicated is not null) return duplicated;
 
+            // Windows Graphics Capture shares its frame pool with DWM. Some Intel
+            // systems reject Desktop Duplication and then periodically stall the
+            // compositor while WGC waits for a frame. Prefer the desktop copy path
+            // when duplication is unavailable; WGC remains the fallback when the
+            // display cannot be copied directly.
+            try
+            {
+                var copied = new GdiDesktopCaptureSession(sourceName);
+                LocalDiagnosticLog.Default.TryWrite(
+                    "ambient-capture",
+                    $"Capture path: gdi-desktop-copy for {sourceName}; " +
+                    "selected after Desktop Duplication was unavailable.");
+                return copied;
+            }
+            catch (Exception copyError) when (
+                copyError is AmbientCaptureException or Win32Exception or InvalidOperationException)
+            {
+                LocalDiagnosticLog.Default.TryWrite(
+                    "ambient-capture",
+                    $"Desktop copy unavailable for {sourceName}: {copyError.Message}; " +
+                    "falling back to Windows Graphics Capture.");
+            }
+
             var borderless = false;
             if (ApiInformation.IsTypePresent("Windows.Graphics.Capture.GraphicsCaptureAccess") &&
                 ApiInformation.IsPropertyPresent(
@@ -566,7 +589,7 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
             {
                 try
                 {
-                    return new GdiDesktopCaptureSession();
+                    return new GdiDesktopCaptureSession(sourceName);
                 }
                 catch (Exception fallback) when (
                     fallback is AmbientCaptureException or Win32Exception or InvalidOperationException)

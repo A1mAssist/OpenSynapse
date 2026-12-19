@@ -76,6 +76,7 @@ public sealed partial class RefreshWorkspace
                     {
                         WindowsHidDiscovery.InvalidateInterfaceCache();
                         _razerHid.InvalidateUnresolvedEndpointCache();
+                        _razerHid.InvalidateKeyboardMappingReplay();
                         Volatile.Write(ref _deviceRefreshReason, $"startup-recovery-{startupRecovery.Attempts}");
                         Interlocked.Exchange(ref _deviceRefreshRequested, 1);
                     }
@@ -222,6 +223,7 @@ public sealed partial class RefreshWorkspace
             if (await _razerHid.RefreshBatteriesAsync(cancellationToken) || linkedDeviceReturned)
             {
                 _razerHid.InvalidateUnresolvedEndpointCache();
+                if (linkedDeviceReturned) _razerHid.InvalidateKeyboardMappingReplay();
                 RequestDeviceRefresh(linkedDeviceReturned ? "wireless-wake" : "battery-wake");
             }
         }

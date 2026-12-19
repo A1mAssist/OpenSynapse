@@ -27,24 +27,20 @@ internal sealed class GdiDesktopCaptureSession : IDisplayCaptureSession
     private readonly int _sourceWidth;
     private readonly int _sourceHeight;
     private readonly byte[] _pixels;
+    private readonly bool _ownsScreenDc;
     private bool _disposed;
 
-    internal GdiDesktopCaptureSession()
+    internal GdiDesktopCaptureSession(string? sourceName = null)
     {
-        _sourceWidth = GetSystemMetrics(SystemMetricCxScreen);
-        _sourceHeight = GetSystemMetrics(SystemMetricCyScreen);
-        if (_sourceWidth <= 0 || _sourceHeight <= 0)
+        if (string.IsNullOrWhiteSpace(sourceName))
         {
-            throw new AmbientCaptureException(
-                AmbientCaptureFailure.TopologyUnavailable,
-                "Windows did not report a primary display size to capture.");
+            _screen = GetDC(0);
         }
-
-        (_width, _height) = DisplayFrameReadback.SampleSize(_sourceWidth, _sourceHeight);
-        _stride = checked(_width * 4);
-        _pixels = new byte[_stride * _height];
-
-        _screen = GetDC(0);
+        else
+        {
+            _screen = CreateDC("DISPLAY", sourceName, null, 0);
+            _ownsScreenDc = true;
+        }
         if (_screen == 0)
         {
             throw new AmbientCaptureException(
@@ -52,6 +48,31 @@ internal sealed class GdiDesktopCaptureSession : IDisplayCaptureSession
                 "Windows did not provide a screen device context.",
                 new Win32Exception(Marshal.GetLastWin32Error()));
         }
+
+        _sourceWidth = GetDeviceCaps(_screen, HorzRes);
+        _sourceHeight = GetDeviceCaps(_screen, VertRes);
+        if (_sourceWidth <= 0 || _sourceHeight <= 0)
+        {
+            _sourceWidth = GetSystemMetrics(SystemMetricCxScreen);
+            _sourceHeight = GetSystemMetrics(SystemMetricCyScreen);
+        }
+        if (_sourceWidth <= 0 || _sourceHeight <= 0)
+        {
+            Release();
+            throw new AmbientCaptureException(
+                AmbientCaptureFailure.TopologyUnavailable,
+                "Windows did not report a primary display size to capture.");
+        }
+
+        // Match the GPU readback path's working size so the fallback does not
+        // trade a DWM wait for a much larger CPU reduction.
+        (_width, _height) = DisplayFrameReadback.SampleSize(
+            _sourceWidth,
+            _sourceHeight,
+            WindowsDisplayCaptureAdapter.ScreenSampleColumns * 8,
+            WindowsDisplayCaptureAdapter.ScreenSampleRows * 8);
+        _stride = checked(_width * 4);
+        _pixels = new byte[_stride * _height];
 
         _memory = CreateCompatibleDC(_screen);
         var header = new BitmapInfoHeader
@@ -81,8 +102,8 @@ internal sealed class GdiDesktopCaptureSession : IDisplayCaptureSession
     public async ValueTask<RawDisplayFrame> ReadFrameAsync(CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (GetSystemMetrics(SystemMetricCxScreen) != _sourceWidth ||
-            GetSystemMetrics(SystemMetricCyScreen) != _sourceHeight)
+        if (GetDeviceCaps(_screen, HorzRes) != _sourceWidth ||
+            GetDeviceCaps(_screen, VertRes) != _sourceHeight)
         {
             throw new AmbientCaptureException(
                 AmbientCaptureFailure.TopologyUnavailable,
@@ -138,9 +159,15 @@ internal sealed class GdiDesktopCaptureSession : IDisplayCaptureSession
 
         if (_bitmap != 0) _ = DeleteObject(_bitmap);
         if (_memory != 0) _ = DeleteDC(_memory);
-        if (_screen != 0) _ = ReleaseDC(0, _screen);
+        if (_screen != 0)
+        {
+            if (_ownsScreenDc) _ = DeleteDC(_screen);
+            else _ = ReleaseDC(0, _screen);
+        }
     }
 
+    private const int HorzRes = 8;
+    private const int VertRes = 10;
     private const int SystemMetricCxScreen = 0;
     private const int SystemMetricCyScreen = 1;
 
@@ -165,6 +192,12 @@ internal sealed class GdiDesktopCaptureSession : IDisplayCaptureSession
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern nint GetDC(nint window);
+
+    [DllImport("gdi32.dll", EntryPoint = "CreateDCW", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern nint CreateDC(string? driver, string? device, string? output, nint initData);
+
+    [DllImport("gdi32.dll")]
+    private static extern int GetDeviceCaps(nint deviceContext, int index);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern int ReleaseDC(nint window, nint deviceContext);

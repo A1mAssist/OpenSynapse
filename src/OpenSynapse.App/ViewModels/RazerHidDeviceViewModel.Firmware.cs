@@ -49,6 +49,7 @@ public sealed partial class RazerHidDeviceViewModel
     private async Task<string?> ReadFirmwareAfterUpdateAsync(CancellationToken token)
     {
         _service.InvalidateUnresolvedEndpointCache();
+        _service.InvalidateKeyboardMappingReplay();
         var candidates = (await _service.DiscoverAsync(token)).Where(candidate => candidate.IsReady &&
             RazerProductAliases.Canonical(candidate.Definition.ProductId) ==
             RazerProductAliases.Canonical(Connection.Definition.ProductId)).ToArray();

@@ -515,6 +515,7 @@ public sealed partial class MainWindow : Window
             {
                 WindowsHidDiscovery.InvalidateInterfaceCache();
                 _viewModel.RazerHid.InvalidateUnresolvedEndpointCache();
+                _viewModel.RazerHid.InvalidateKeyboardMappingReplay();
                 _viewModel.Refresh.RequestDeviceRefresh("startup-incomplete");
             }
             // The devices page may stay unloaded for the whole tray session; prime the

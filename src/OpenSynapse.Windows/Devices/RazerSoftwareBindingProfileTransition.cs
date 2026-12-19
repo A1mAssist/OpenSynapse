@@ -118,8 +118,13 @@ internal sealed class RazerSoftwareBindingProfileTransition(RazerHidDeviceServic
                 if (outgoing.Any(item => item.Device == device))
                     await keyboard.ApplyAsync(keyboard.Original, ReleaseAsync, token);
                 if (destination is { } slot)
-                    await keyboard.ApplyAsync(slot, ct => service.RunMappingModeSessionAsync(device,
-                        ReplayAsync, ct, forWrite: true), token);
+                {
+                    var hasReplay = mappings.Count > 0 ||
+                        incoming.Any(item => item.Device == device);
+                    await keyboard.ApplyAsync(slot, ct => hasReplay
+                        ? service.RunMappingModeSessionAsync(device, ReplayAsync, ct, forWrite: true)
+                        : Task.CompletedTask, token);
+                }
             }
             else
             {

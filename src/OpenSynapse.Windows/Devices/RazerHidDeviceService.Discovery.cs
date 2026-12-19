@@ -14,10 +14,21 @@ public sealed partial class RazerHidDeviceService
     /// </summary>
     public void InvalidateUnresolvedEndpointCache()
     {
-        Interlocked.Increment(ref _keyboardMappingEpoch);
         _unresolvedEndpointCache.Clear();
         foreach (var entry in _editions)
             if (entry.Value.Edition is null) _editions.TryRemove(entry);
+    }
+
+    /// <summary>
+    /// Clears the negative probe cache only when a device was actually left
+    /// unresolved. A normal first input after an idle period must not turn into
+    /// a full HID rescan when every endpoint is already usable.
+    /// </summary>
+    public bool InvalidateUnresolvedEndpointCacheIfNeeded()
+    {
+        if (_unresolvedEndpointCache.IsEmpty) return false;
+        InvalidateUnresolvedEndpointCache();
+        return true;
     }
 
     public async Task<IReadOnlyList<RazerHidDeviceConnection>> DiscoverAsync(

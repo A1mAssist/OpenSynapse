@@ -225,6 +225,9 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
 
     internal RazerHidDeviceService? DeviceService => _deviceService;
     internal void InvalidateUnresolvedEndpointCache() => _deviceService?.InvalidateUnresolvedEndpointCache();
+    internal bool InvalidateUnresolvedEndpointCacheIfNeeded() =>
+        _deviceService?.InvalidateUnresolvedEndpointCacheIfNeeded() == true;
+    internal void InvalidateKeyboardMappingReplay() => _deviceService?.InvalidateKeyboardMappingReplay();
     internal async Task<bool> RefreshLinkedDevicesAsync(CancellationToken cancellationToken)
     {
         if (IsDeviceIoPaused) return false;

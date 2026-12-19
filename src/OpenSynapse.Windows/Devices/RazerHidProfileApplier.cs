@@ -633,53 +633,56 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
 
         try
         {
+            var resolved = new List<(byte ButtonId, byte Mode, string Key,
+                byte FunctionId, byte[] Data, RazerAnalogActuation? Actuation)>();
+            foreach (var mapping in mappings)
+            {
+                if (!RazerHuntsmanV3ProKeys.TryResolveProfileButtonId(
+                        connection.Definition.ProductId,
+                        mapping.ButtonId,
+                        mapping.Extra,
+                        out var buttonId))
+                {
+                    results.Add(new ProfileSettingApplyResult(
+                        $"mapping.{mapping.Mode ?? 0}.{mapping.ButtonId}",
+                        ProfileSettingApplyStatus.Skipped,
+                        "The saved key id is not in this keyboard's firmware key table."));
+                    continue;
+                }
+
+                var mode = mapping.Mode ?? 0;
+                var key = $"mapping.{mode}.{buttonId}";
+                if (mapping.FunctionId is not { } functionId)
+                {
+                    results.Add(new ProfileSettingApplyResult(
+                        key, ProfileSettingApplyStatus.Skipped,
+                        "The mapping has no raw assignment to apply."));
+                    continue;
+                }
+
+                RazerAnalogActuation? actuation = null;
+                if (mapping.AnalogActuationThreshold is { } press &&
+                    mapping.AnalogReleaseThreshold is { } release)
+                {
+                    actuation = new RazerAnalogActuation(press, release);
+                }
+                resolved.Add((buttonId, mode, key, functionId,
+                    mapping.FunctionData?.ToArray() ?? [], actuation));
+            }
+
+            // Do not enter driver mode just to discover that no saved entry has
+            // a writable firmware assignment. The keyboard drops keys while in
+            // mapping mode, so a no-op replay must remain a true no-op.
+            if (resolved.Count == 0) return;
+            if (transaction is not null && resolved.DistinctBy(item => (item.Mode, item.ButtonId)).Count() != resolved.Count)
+                throw new InvalidDataException("The saved mappings contain duplicate keyboard keys.");
+
             // A profile sync writes several keys; one mode transition for the
             // whole set keeps the wheel from clicking after every assignment.
             await _service.RunMappingModeSessionAsync(
                 connection,
                 async token =>
                 {
-                    var resolved = new List<(byte ButtonId, byte Mode, string Key,
-                        byte FunctionId, byte[] Data, RazerAnalogActuation? Actuation)>();
-                    foreach (var mapping in mappings)
-                    {
-                        if (!RazerHuntsmanV3ProKeys.TryResolveProfileButtonId(
-                                connection.Definition.ProductId,
-                                mapping.ButtonId,
-                                mapping.Extra,
-                                out var buttonId))
-                        {
-                            results.Add(new ProfileSettingApplyResult(
-                                $"mapping.{mapping.Mode ?? 0}.{mapping.ButtonId}",
-                                ProfileSettingApplyStatus.Skipped,
-                                "The saved key id is not in this keyboard's firmware key table."));
-                            continue;
-                        }
-
-                        var mode = mapping.Mode ?? 0;
-                        var key = $"mapping.{mode}.{buttonId}";
-                        if (mapping.FunctionId is not { } functionId)
-                        {
-                            results.Add(new ProfileSettingApplyResult(
-                                key, ProfileSettingApplyStatus.Skipped,
-                                "The mapping has no raw assignment to apply."));
-                            continue;
-                        }
-
-                        RazerAnalogActuation? actuation = null;
-                        if (mapping.AnalogActuationThreshold is { } press &&
-                            mapping.AnalogReleaseThreshold is { } release)
-                        {
-                            actuation = new RazerAnalogActuation(press, release);
-                        }
-                        resolved.Add((buttonId, mode, key, functionId,
-                            mapping.FunctionData?.ToArray() ?? [], actuation));
-                    }
-
-                    if (resolved.Count == 0) return;
-                    if (transaction is not null && resolved.DistinctBy(item => (item.Mode, item.ButtonId)).Count() != resolved.Count)
-                        throw new InvalidDataException("The saved mappings contain duplicate keyboard keys.");
-
                     var currentAssignments = await ReadCurrentAssignmentsAsync(
                         connection, resolved.Select(item => (item.Mode, item.ButtonId)).ToArray(), token)
                         .ConfigureAwait(false);

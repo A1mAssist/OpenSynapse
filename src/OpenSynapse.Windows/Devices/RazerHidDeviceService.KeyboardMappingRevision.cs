@@ -10,6 +10,9 @@ public sealed partial class RazerHidDeviceService
         new(StringComparer.OrdinalIgnoreCase);
     private long _keyboardMappingEpoch;
 
+    public void InvalidateKeyboardMappingReplay() =>
+        Interlocked.Increment(ref _keyboardMappingEpoch);
+
     internal (long Epoch, long Revision, long LinkGeneration) KeyboardMappingRevision(RazerHidDeviceConnection connection) =>
         (Volatile.Read(ref _keyboardMappingEpoch), _keyboardMappingRevisions.GetValueOrDefault(connection.InstanceId),
             GetCalibrationConnectionGeneration(connection));
