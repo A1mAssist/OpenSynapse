@@ -82,6 +82,7 @@ internal static partial class ProfileSettingsRegistration
         ProfileSettingCatalog.Register(new("gamepad.dpad", DeviceCategory.Gamepad, false));
         ProfileSettingCatalog.Register(new("gamepad.buttons", DeviceCategory.Gamepad, false));
         ProfileSettingCatalog.Register(new("gamepad.calibration", DeviceCategory.Gamepad, false));
+        ProfileSettingCatalog.Register(new("gamepad.haptics", DeviceCategory.Gamepad, false));
         ProfileSettingCatalog.Register(new("gamepad.lighting", DeviceCategory.Gamepad, false));
         ProfileSettingCatalog.Register(new("gamepad.polling-rate", DeviceCategory.Gamepad, false));
         ProfileSettingCatalog.Register(new("gamepad.stick-deadzone", DeviceCategory.Gamepad, false));

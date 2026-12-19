@@ -220,13 +220,33 @@ public sealed partial class RazerGamepadViewModel
             // The save failure is what the caller must see; rollback is best effort.
         }
 
+        await RestoreActiveProfileContextAsync(state, CancellationToken.None);
+    }
+
+    private async Task RestoreActiveProfileContextAsync(
+        RazerGamepadPollingProfileState? previous,
+        CancellationToken cancellationToken)
+    {
+        if (previous?.ActiveProfileId is { } profileId)
+        {
+            try
+            {
+                await _service.SetActiveProfileAsync(profileId, cancellationToken);
+            }
+            catch (Exception exception) when (IsExpectedException(exception))
+            {
+                // The original error is what the caller must see; rollback is best effort.
+            }
+        }
+
         try
         {
-            await LoadPollingProfileCoreAsync(CancellationToken.None);
+            await ReloadActiveProfileContextAsync(cancellationToken, applyPersistedProfile: false);
         }
         catch (Exception exception) when (IsExpectedException(exception))
         {
-            // Keeping the save error visible matters more than a refresh failure.
+            // Never leave rows from the previous profile writable against a new one.
+            ClearProfileContext();
         }
     }
 

@@ -9,6 +9,7 @@ public static partial class RazerGamepadProtocol
     private const byte ProfilePollingSet = 0x0E;
     private const byte HighSpeedPollingGet = 0xC0;
     private const byte HighSpeedPollingSet = 0x40;
+    private const byte DockExtendedFirmwareGet = 0x93;
 
     public static byte[] CreateGetProfileIdListRequest(byte transactionId) =>
         CreateForClass(transactionId, 0x50, ProfileCommandClass, ProfileIdListGet, new byte[0x50]);
@@ -39,6 +40,14 @@ public static partial class RazerGamepadProtocol
 
     public static byte[] CreateSetHighSpeedPollingRateRequest(byte transactionId, byte profileId, byte code) =>
         CreateForClass(transactionId, 2, PollingCommandClass, HighSpeedPollingSet, [profileId, code]);
+
+    /// <summary>
+    /// Wolverine V3 Pro (0A4C) enumerates the same PID on USB and on its wireless
+    /// receiver. The bundle treats a successful "Get Dock Extended Firmware Version"
+    /// reply as the dongle-link probe.
+    /// </summary>
+    public static byte[] CreateGetDockExtendedFirmwareVersionRequest(byte transactionId) =>
+        CreateForClass(transactionId, 4, PollingCommandClass, DockExtendedFirmwareGet, new byte[4]);
 
     public static byte ReadPollingCode(ReadOnlySpan<byte> response, byte profileId)
     {

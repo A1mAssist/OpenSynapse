@@ -73,6 +73,7 @@ public sealed partial class GamepadProfileApplier : IDeviceProfileApplier
             await ApplyVibrationAsync(profile, service, state, results, cancellationToken);
         }
 
+        await ApplyAudioHapticsAsync(profile, service, results, cancellationToken);
         await ApplyCalibrationAsync(profile, service, results, cancellationToken);
         await ApplyLightingAsync(profile, service, results, cancellationToken);
         return new ProfileDeviceApplyResult(context.Device.Id, Status(results), results);
@@ -84,14 +85,15 @@ public sealed partial class GamepadProfileApplier : IDeviceProfileApplier
         List<ProfileSettingApplyResult> results,
         CancellationToken cancellationToken)
     {
-        if (profile.PollingRateHertz is not { } hertz)
-        {
-            return;
-        }
-
         const string key = "gamepad.polling-rate";
         try
         {
+            var link = await service.ResolveLinkAsync(cancellationToken);
+            if (RazerGamepadPollingPolicy.DesiredRate(profile, service.ProductId, link) is not { } hertz)
+            {
+                return;
+            }
+
             var current = await service.ReadPollingProfileAsync(cancellationToken);
             if (current.PollingRateHertz == hertz)
             {
@@ -100,6 +102,55 @@ public sealed partial class GamepadProfileApplier : IDeviceProfileApplier
             }
 
             await service.SetPollingRateAsync(hertz, cancellationToken);
+            results.Add(new(key, ProfileSettingApplyStatus.Applied));
+        }
+        catch (Exception exception) when (IsExpected(exception))
+        {
+            results.Add(new(key, ProfileSettingApplyStatus.Failed, exception.Message));
+        }
+    }
+
+    private static async Task ApplyAudioHapticsAsync(
+        GamepadProfileSettings profile,
+        RazerGamepadService service,
+        List<ProfileSettingApplyResult> results,
+        CancellationToken cancellationToken)
+    {
+        if (profile.AudioHapticsEnabled is null && profile.AudioHapticsIntensityPercent is null)
+        {
+            return;
+        }
+
+        const string key = "gamepad.haptics";
+        if (!RazerGamepadService.SupportsAudioHaptics(service.ProductId))
+        {
+            results.Add(new(key, ProfileSettingApplyStatus.Skipped,
+                "This gamepad does not expose audio haptics."));
+            return;
+        }
+
+        try
+        {
+            var current = await service.ReadHapticsAsync(cancellationToken);
+            if (current.Enabled is not { } enabled || current.Intensity is not { } intensity)
+            {
+                results.Add(new(key, ProfileSettingApplyStatus.Skipped,
+                    "The device did not report audio haptics."));
+                return;
+            }
+
+            var desiredEnabled = profile.AudioHapticsEnabled ?? enabled;
+            var desiredIntensity = (byte)Math.Clamp(
+                profile.AudioHapticsIntensityPercent ?? intensity,
+                0,
+                100);
+            if (enabled == desiredEnabled && intensity == desiredIntensity)
+            {
+                results.Add(new(key, ProfileSettingApplyStatus.Skipped));
+                return;
+            }
+
+            await service.SetHapticsAsync(desiredEnabled, desiredIntensity, cancellationToken);
             results.Add(new(key, ProfileSettingApplyStatus.Applied));
         }
         catch (Exception exception) when (IsExpected(exception))
@@ -582,7 +633,9 @@ public sealed partial class GamepadProfileApplier : IDeviceProfileApplier
                 connection.DevicePath,
                 TimeSpan.FromMilliseconds(20),
                 diagnostic,
-                connection.ProductId);
+                connection.ProductId,
+                connection.RawProductId,
+                connection.Link);
     }
 
     private static bool IsExpected(Exception exception) =>

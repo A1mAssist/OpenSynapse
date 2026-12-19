@@ -311,7 +311,10 @@ public sealed partial class ProfileDefinition
     private static GamepadProfileSettings CloneGamepad(GamepadProfileSettings source) => new()
     {
         PollingRateHertz = source.PollingRateHertz,
+        PollingRateWirelessHertz = source.PollingRateWirelessHertz,
         VibrationStrengthPercent = source.VibrationStrengthPercent,
+        AudioHapticsEnabled = source.AudioHapticsEnabled,
+        AudioHapticsIntensityPercent = source.AudioHapticsIntensityPercent,
         LeftStickDeadzone = source.LeftStickDeadzone,
         RightStickDeadzone = source.RightStickDeadzone,
         LeftStickSensitivity = source.LeftStickSensitivity,

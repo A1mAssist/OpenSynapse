@@ -154,37 +154,7 @@ public sealed partial class RazerGamepadViewModel : INotifyPropertyChanged
         if (!BeginOperation()) return;
         try
         {
-            var state = await _service.ReadStateAsync(cancellationToken);
-            ApplyState(state);
-            await LoadBatteryAsync(cancellationToken);
-            await LoadAudioHapticsAsync(cancellationToken);
-            await LoadPollingProfileCoreAsync(cancellationToken);
-            await LoadLightingCoreAsync(cancellationToken);
-            if (state.ButtonIds.Count > 0)
-            {
-                try
-                {
-                    var assignments = await _service.ReadButtonAssignmentsAsync(
-                        RazerGamepadButtonMode.Normal,
-                        cancellationToken);
-                    ApplyButtonAssignments(assignments);
-                }
-                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-                {
-                    throw;
-                }
-                catch (Exception exception) when (IsExpectedException(exception))
-                {
-                    // Mapping is optional; a device that refuses the read keeps the page usable.
-                    ApplyButtonAssignments([]);
-                }
-            }
-            else
-            {
-                ApplyButtonAssignments([]);
-            }
-            await ApplyPersistedProfileAsync(PowerSourceKind.Unknown, cancellationToken);
-            await LoadCalibrationCoreAsync(cancellationToken);
+            await ReloadActiveProfileContextAsync(cancellationToken, applyPersistedProfile: true);
             ErrorText = Sticks.All(row => !row.IsAvailable) &&
                 Triggers.All(row => !row.IsAvailable) &&
                 !_hasDpad && !_hasVibration && !_hasAdc && !_hasRaw
@@ -204,6 +174,82 @@ public sealed partial class RazerGamepadViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(ProtocolAvailableCount));
             OnPropertyChanged(nameof(CapabilityText));
         }
+    }
+
+    /// <summary>
+    /// Reads every hardware-backed row for the active on-device profile. A profile
+    /// switch uses this without replaying persisted settings, so old rows can never
+    /// be applied to the newly selected profile.
+    /// </summary>
+    private async Task ReloadActiveProfileContextAsync(
+        CancellationToken cancellationToken,
+        bool applyPersistedProfile)
+    {
+        var state = await _service.ReadStateAsync(cancellationToken);
+        ApplyState(state);
+        await LoadBatteryAsync(cancellationToken);
+        await LoadAudioHapticsAsync(cancellationToken);
+        await LoadPollingProfileCoreAsync(cancellationToken);
+        await LoadLightingCoreAsync(cancellationToken);
+        await LoadButtonAssignmentsCoreAsync(state, cancellationToken);
+        if (applyPersistedProfile)
+        {
+            await ApplyPersistedProfileAsync(PowerSourceKind.Unknown, cancellationToken);
+        }
+
+        await LoadCalibrationCoreAsync(cancellationToken);
+    }
+
+    private async Task LoadButtonAssignmentsCoreAsync(
+        RazerGamepadState state,
+        CancellationToken cancellationToken)
+    {
+        if (state.ButtonIds.Count > 0)
+        {
+            try
+            {
+                var assignments = await _service.ReadButtonAssignmentsAsync(
+                    RazerGamepadButtonMode.Normal,
+                    cancellationToken);
+                ApplyButtonAssignments(assignments);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception) when (IsExpectedException(exception))
+            {
+                // Mapping is optional; a device that refuses the read keeps the page usable.
+                ApplyButtonAssignments([]);
+            }
+        }
+        else
+        {
+            ApplyButtonAssignments([]);
+        }
+    }
+
+    private void ClearProfileContext()
+    {
+        Sticks.Clear();
+        Triggers.Clear();
+        ButtonAssignments.Clear();
+        _selectedMappingButton = null;
+        _isMappingEditorOpen = false;
+        _hasDpad = false;
+        _hasIgnoreDPad = false;
+        _hasSocd = false;
+        _hasVibration = false;
+        _hasAdc = false;
+        _hasRaw = false;
+        _hasLighting = false;
+        _lightingRegions = [];
+        _hasAudioHaptics = false;
+        _currentCalibration = null;
+        _hasPollingProfile = false;
+        _profileIds = [];
+        _activeProfileId = null;
+        OnPropertyChanged(string.Empty);
     }
 
     public async Task RefreshButtonAssignmentsAsync(CancellationToken cancellationToken = default)
@@ -233,7 +279,7 @@ public sealed partial class RazerGamepadViewModel : INotifyPropertyChanged
         }
     }
 
-    [NotProfileScoped]
+    [ProfileSetting("gamepad.buttons", DeviceCategory.Gamepad)]
     public async Task ApplyButtonAssignmentAsync(
         RazerGamepadButtonAssignmentRowViewModel row,
         CancellationToken cancellationToken = default)

@@ -201,10 +201,24 @@ public static partial class ProfileResolver
         PowerProfileOverrides? lightingFallback = null) => new()
     {
         PollingRateHertz = First(power?.PollingRateHertz, device?.PollingRateHertz, global?.PollingRateHertz),
+        PollingRateWirelessHertz = power?.PollingRateWirelessHertz ??
+            power?.PollingRateHertz ??
+            device?.PollingRateWirelessHertz ??
+            device?.PollingRateHertz ??
+            global?.PollingRateWirelessHertz ??
+            global?.PollingRateHertz,
         VibrationStrengthPercent = First(
             power?.VibrationStrengthPercent,
             device?.VibrationStrengthPercent,
             global?.VibrationStrengthPercent),
+        AudioHapticsEnabled = First(
+            power?.AudioHapticsEnabled,
+            device?.AudioHapticsEnabled,
+            global?.AudioHapticsEnabled),
+        AudioHapticsIntensityPercent = First(
+            power?.AudioHapticsIntensityPercent,
+            device?.AudioHapticsIntensityPercent,
+            global?.AudioHapticsIntensityPercent),
         LeftStickDeadzone = First(power?.LeftStickDeadzone, device?.LeftStickDeadzone, global?.LeftStickDeadzone),
         RightStickDeadzone = First(
             power?.RightStickDeadzone,

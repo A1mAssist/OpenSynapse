@@ -2,11 +2,22 @@ using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
 
+public enum RazerGamepadLink
+{
+    Wired,
+    Wireless,
+}
+
 public sealed record RazerGamepadConnection(
     string DevicePath,
     ushort ProductId,
     string Name,
-    ushort FeatureReportByteLength);
+    ushort FeatureReportByteLength,
+    ushort EndpointProductId = 0,
+    RazerGamepadLink? Link = null)
+{
+    public ushort RawProductId => EndpointProductId == 0 ? ProductId : EndpointProductId;
+}
 
 public sealed record RazerGamepadStickState(
     byte ControlId,

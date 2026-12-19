@@ -472,7 +472,10 @@ public sealed class GamepadCalibrationProfileSettings
 public sealed class GamepadProfileSettings
 {
     public int? PollingRateHertz { get; set; }
+    public int? PollingRateWirelessHertz { get; set; }
     public int? VibrationStrengthPercent { get; set; }
+    public bool? AudioHapticsEnabled { get; set; }
+    public int? AudioHapticsIntensityPercent { get; set; }
     public double? LeftStickDeadzone { get; set; }
     public double? RightStickDeadzone { get; set; }
     public int? LeftStickSensitivity { get; set; }
@@ -498,7 +501,14 @@ public sealed class GamepadProfileSettings
         {
             throw new InvalidDataException("Gamepad polling rate must be positive.");
         }
+        if (PollingRateWirelessHertz is <= 0)
+        {
+            throw new InvalidDataException("Gamepad wireless polling rate must be positive.");
+        }
         MouseProfileSettings.ValidatePercent(VibrationStrengthPercent, nameof(VibrationStrengthPercent));
+        MouseProfileSettings.ValidatePercent(
+            AudioHapticsIntensityPercent,
+            nameof(AudioHapticsIntensityPercent));
         ValidateDeadzone(LeftStickDeadzone, nameof(LeftStickDeadzone));
         ValidateDeadzone(RightStickDeadzone, nameof(RightStickDeadzone));
         MouseProfileSettings.ValidatePercent(LeftStickSensitivity, nameof(LeftStickSensitivity));

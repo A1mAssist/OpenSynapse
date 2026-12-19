@@ -81,21 +81,58 @@ public sealed partial class RazerGamepadViewModel
         try
         {
             previous = await _service.ReadPollingProfileAsync(cancellationToken);
+            var desiredRate = PollingVisibility == Visibility.Visible && PollingRates.Count > 0
+                ? PollingRates[Math.Clamp(SelectedPollingIndex, 0, PollingRates.Count - 1)]
+                : (int?)null;
+            var profileChanged = false;
             if (ProfileVisibility == Visibility.Visible && _profileIds.Count > 0)
             {
-                var selected = _profileIds[SelectedProfileIndex];
+                var selected = _profileIds[Math.Clamp(SelectedProfileIndex, 0, _profileIds.Count - 1)];
                 if (_activeProfileId != selected)
                 {
                     await _service.SetActiveProfileAsync(selected, cancellationToken);
                     _activeProfileId = selected;
+                    profileChanged = true;
                 }
             }
+
+            if (profileChanged)
+            {
+                try
+                {
+                    // The on-device profile is a complete hardware context: refresh
+                    // every row instead of leaving profile 1 values writable into it.
+                    await ReloadActiveProfileContextAsync(cancellationToken, applyPersistedProfile: false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    await RestoreActiveProfileContextAsync(previous, CancellationToken.None);
+                    throw;
+                }
+                catch (Exception exception) when (IsExpectedException(exception))
+                {
+                    await RestoreActiveProfileContextAsync(previous, CancellationToken.None);
+                    throw;
+                }
+
+                if (desiredRate is int selectedRate)
+                {
+                    var selectedIndex = PollingRates.ToList().IndexOf(selectedRate);
+                    if (selectedIndex >= 0 && PollingVisibility == Visibility.Visible)
+                    {
+                        SelectedPollingIndex = selectedIndex;
+                    }
+                }
+            }
+
             if (PollingVisibility == Visibility.Visible && PollingRates.Count > 0)
             {
-                var hertz = PollingRates[SelectedPollingIndex];
+                var hertz = desiredRate ?? PollingRates[SelectedPollingIndex];
                 await _service.SetPollingRateAsync(hertz, cancellationToken);
+                var link = await _service.ResolveLinkAsync(cancellationToken);
                 if (!await SaveProfileAsync(
-                        profile => profile.PollingRateHertz = hertz,
+                        profile => RazerGamepadPollingPolicy.StoreRate(
+                            profile, _connection.ProductId, link, hertz),
                         cancellationToken))
                 {
                     await RestorePollingProfileAsync(previous);

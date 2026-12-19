@@ -1,3 +1,4 @@
+using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
@@ -9,6 +10,9 @@ public sealed record RazerGamepadHapticsState(
 
 public sealed partial class RazerGamepadService
 {
+    public static bool SupportsAudioHaptics(ushort productId) =>
+        RazerProductAliases.Canonical(productId) == 0x0A4C;
+
     /// <summary>
     /// Wolverine V3 Pro's Sensa HD haptics. A model without the Interhaptics block
     /// simply fails the probe and keeps the page without the card.

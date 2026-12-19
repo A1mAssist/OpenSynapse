@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.UI.Xaml;
 using OpenSynapse.App.Views;
 using OpenSynapse.Core.Devices;
+using OpenSynapse.Windows.Devices;
 
 namespace OpenSynapse.App.ViewModels;
 
@@ -99,7 +100,7 @@ public sealed partial class RazerGamepadViewModel
 
     private string? MappingButtonLabel(byte buttonId)
     {
-        var playStation = RazerProductAliases.Canonical(_connection.ProductId) is 0x1013 or 0x1030;
+        var playStation = RazerGamepadService.UsesPlayStationButtonLabels(_connection.ProductId);
         var key = buttonId switch
         {
             40 => "RazerGamepadLeftStick",

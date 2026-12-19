@@ -7,6 +7,7 @@ public sealed record RazerGamepadPollingProfileState(
     IReadOnlyList<byte> ProfileIds,
     byte? ActiveProfileId,
     int? PollingRateHertz,
+    RazerGamepadLink Link,
     IReadOnlyList<string> Errors);
 
 public sealed partial class RazerGamepadService
@@ -22,9 +23,58 @@ public sealed partial class RazerGamepadService
     public static bool SupportsSingleProfile(ushort productId) => RazerProductAliases.Canonical(productId) is
         0x0A45 or 0x0A57 or 0x0A5A or 0x0A74 or 0x0A7C or 0x1025 or 0x1030 or 0x1013;
 
+    internal static RazerGamepadLink? LinkForEndpoint(ushort endpointProductId, ushort canonicalProductId)
+    {
+        if (endpointProductId != canonicalProductId && RazerProductAliases.IsWirelessAlias(endpointProductId))
+        {
+            return RazerGamepadLink.Wireless;
+        }
+
+        // 0A4C reports the same PID on both links, so the link is probed on first use.
+        return endpointProductId == 0x0A4C && canonicalProductId == 0x0A4C
+            ? null
+            : RazerGamepadLink.Wired;
+    }
+
+    public async Task<RazerGamepadLink> ResolveLinkAsync(CancellationToken cancellationToken = default)
+    {
+        if (_resolvedLink is { } known)
+        {
+            return known;
+        }
+
+        if (_linkOverride is { } overridden)
+        {
+            _resolvedLink = overridden;
+            return overridden;
+        }
+
+        var link = RazerGamepadLink.Wired;
+        if (_productId == 0x0A4C && _endpointProductId == 0x0A4C)
+        {
+            try
+            {
+                await QueryAsync(
+                    RazerGamepadProtocol.CreateGetDockExtendedFirmwareVersionRequest,
+                    "probe wireless link",
+                    cancellationToken).ConfigureAwait(false);
+                link = RazerGamepadLink.Wireless;
+            }
+            catch (Exception exception) when (IsExpected(exception) && !cancellationToken.IsCancellationRequested)
+            {
+                _diagnostic?.Invoke($"gamepad dock probe unavailable, treating as wired: {exception.Message}");
+            }
+        }
+
+        _resolvedLink = link;
+        _diagnostic?.Invoke($"gamepad link resolved: {link}");
+        return link;
+    }
+
     public async Task<RazerGamepadPollingProfileState> ReadPollingProfileAsync(
         CancellationToken cancellationToken = default)
     {
+        var link = await ResolveLinkAsync(cancellationToken).ConfigureAwait(false);
         var errors = new List<string>();
         IReadOnlyList<byte> profileIds = [];
         if (SupportsProfileSwitch(_productId))
@@ -87,6 +137,7 @@ public sealed partial class RazerGamepadService
             profileIds,
             active.Ok ? active.Value : null,
             polling,
+            link,
             errors);
     }
 

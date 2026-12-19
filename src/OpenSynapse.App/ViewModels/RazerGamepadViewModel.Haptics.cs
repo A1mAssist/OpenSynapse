@@ -1,4 +1,7 @@
 using Microsoft.UI.Xaml;
+using OpenSynapse.Core.Devices;
+using OpenSynapse.Core.Profiles;
+using OpenSynapse.Windows.Devices;
 
 namespace OpenSynapse.App.ViewModels;
 
@@ -32,7 +35,7 @@ public sealed partial class RazerGamepadViewModel
     private async Task LoadAudioHapticsAsync(CancellationToken cancellationToken)
     {
         // Only the Wolverine V3 Pro bundle declares the Interhaptics block.
-        if (_connection.ProductId != 0x0A4C) return;
+        if (!RazerGamepadService.SupportsAudioHaptics(_connection.ProductId)) return;
 
         try
         {
@@ -54,15 +57,54 @@ public sealed partial class RazerGamepadViewModel
         OnPropertyChanged(nameof(AudioHapticsIntensityText));
     }
 
+    [ProfileSetting("gamepad.haptics", DeviceCategory.Gamepad)]
     public async Task ApplyAudioHapticsAsync(CancellationToken cancellationToken = default)
     {
         if (!BeginOperation()) return;
+        if (!RazerGamepadService.SupportsAudioHaptics(_connection.ProductId))
+        {
+            IsBusy = false;
+            return;
+        }
+
+        RazerGamepadHapticsState? previous = null;
+        var intensity = (byte)Math.Round(AudioHapticsIntensity);
         try
         {
+            previous = await _service.ReadHapticsAsync(cancellationToken);
             await _service.SetHapticsAsync(
                 AudioHapticsEnabled,
-                (byte)Math.Round(AudioHapticsIntensity),
+                intensity,
                 cancellationToken);
+            if (!await SaveProfileAsync(profile =>
+                {
+                    profile.AudioHapticsEnabled = AudioHapticsEnabled;
+                    profile.AudioHapticsIntensityPercent = intensity;
+                }, cancellationToken))
+            {
+                if (previous.Enabled is { } previousEnabled &&
+                    previous.Intensity is { } previousIntensity)
+                {
+                    AudioHapticsEnabled = previousEnabled;
+                    AudioHapticsIntensity = previousIntensity;
+                    try
+                    {
+                        await _service.SetHapticsAsync(
+                            previousEnabled,
+                            previousIntensity,
+                            CancellationToken.None);
+                    }
+                    catch (Exception exception) when (IsExpectedException(exception))
+                    {
+                        // The save failure is what the caller must see; rollback is best effort.
+                    }
+                }
+
+                ErrorText = AppStrings.Text("RazerHidSettingProfileSaveFailed");
+                OperationStatusText = string.Empty;
+                return;
+            }
+
             ErrorText = string.Empty;
             OperationStatusText = AppStrings.Text("BlackSharkSaved");
         }

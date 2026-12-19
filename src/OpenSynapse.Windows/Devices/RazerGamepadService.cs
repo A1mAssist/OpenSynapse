@@ -37,6 +37,9 @@ public sealed partial class RazerGamepadService
     private readonly Action<string>? _diagnostic;
     private readonly byte _reportId;
     private readonly ushort _productId;
+    private readonly ushort _endpointProductId;
+    private readonly RazerGamepadLink? _linkOverride;
+    private RazerGamepadLink? _resolvedLink;
     private byte _transactionId = 0x1F;
     private byte _profileId;
 
@@ -45,7 +48,9 @@ public sealed partial class RazerGamepadService
         string devicePath,
         TimeSpan deviceWait,
         Action<string>? diagnostic = null,
-        ushort productId = 0)
+        ushort productId = 0,
+        ushort endpointProductId = 0,
+        RazerGamepadLink? link = null)
     {
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
         _devicePath = string.IsNullOrWhiteSpace(devicePath)
@@ -54,6 +59,9 @@ public sealed partial class RazerGamepadService
         _deviceWait = deviceWait;
         _diagnostic = diagnostic;
         _productId = RazerProductAliases.Canonical(productId);
+        _endpointProductId = endpointProductId == 0 ? productId : endpointProductId;
+        _linkOverride = link;
+        _resolvedLink = link ?? LinkForEndpoint(_endpointProductId, _productId);
         _reportId = ReportIdFor(_productId);
         _profileId = SupportsSingleProfile(_productId) ? (byte)1 : (byte)0;
     }
@@ -67,6 +75,9 @@ public sealed partial class RazerGamepadService
 
     public static bool SupportsBattery(ushort productId) =>
         RazerProductAliases.Canonical(productId) is 0x0A4C or 0x0A57 or 0x0A74 or 0x1025 or 0x1030;
+
+    public static bool UsesPlayStationButtonLabels(ushort productId) =>
+        RazerProductAliases.Canonical(productId) is 0x1013 or 0x1025 or 0x1030;
 
     public static async Task<RazerGamepadConnection?> FindAsync(
         Action<string>? diagnostic = null,
@@ -113,7 +124,12 @@ public sealed partial class RazerGamepadService
     {
         var canonical = RazerProductAliases.Canonical(item.ProductId);
         return new RazerGamepadConnection(
-            item.DevicePath, canonical, Products[canonical], item.FeatureReportByteLength);
+            item.DevicePath,
+            canonical,
+            Products[canonical],
+            item.FeatureReportByteLength,
+            item.ProductId,
+            LinkForEndpoint(item.ProductId, canonical));
     }
 
     internal static int FeatureInterfaceEvidenceRank(

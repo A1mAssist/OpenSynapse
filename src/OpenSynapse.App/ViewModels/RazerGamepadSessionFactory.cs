@@ -25,7 +25,9 @@ public sealed class RazerGamepadSessionFactory
             connection.DevicePath,
             TimeSpan.FromMilliseconds(20),
             diagnostic,
-            connection.ProductId);
+            connection.ProductId,
+            connection.RawProductId,
+            connection.Link);
         return new RazerGamepadViewModel(connection, service, getProfile, saveProfileAsync);
     }
 }
