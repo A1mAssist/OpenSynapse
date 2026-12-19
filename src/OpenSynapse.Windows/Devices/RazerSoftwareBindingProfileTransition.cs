@@ -12,6 +12,7 @@ internal sealed class RazerSoftwareBindingProfileTransition(RazerHidDeviceServic
 {
     private readonly List<(RazerHidDeviceConnection Device, RazerHidButtonAssignment? Assignment, byte? Profile)> _undo = [];
     private readonly List<RazerKeyboardMappingTransaction> _keyboards = [];
+    private readonly List<(RazerHidDeviceConnection Device, RazerKeypadKeymapSet? Previous)> _keypads = [];
     private bool _committed;
 
     private sealed record Binding(RazerHidDeviceConnection Device, RazerHidButtonAssignment Owned,
@@ -27,13 +28,34 @@ internal sealed class RazerSoftwareBindingProfileTransition(RazerHidDeviceServic
         var incoming = Bindings(target.Profiles[target.ActiveProfileName], connections, enabledOnly: true);
         var affected = outgoing.Concat(incoming).Select(binding => binding.Device).ToHashSet();
         var source = new ProfileDocument { Profiles = { ["source"] = previous }, ActiveProfileName = "source" };
+        List<(RazerHidDeviceConnection Device, RazerKeypadKeymapSet? Previous, RazerKeypadKeymapSet Target)> keypadPlans = [];
         var plans = new List<(RazerHidDeviceConnection Device, byte? Destination,
             RazerKeyboardMappingTransaction? Keyboard, List<RazerHidButtonAssignment> Mappings)>();
         foreach (var device in connections.Where(device => device.IsReady &&
-                     (device.Definition.Category == DeviceCategory.Mouse || affected.Contains(device))))
+                     (device.Definition.Category == DeviceCategory.Mouse || affected.Contains(device) ||
+                      RazerKeypadKeymapProfiles.SupportsKeymaps(device.Definition.ProductId) &&
+                      RazerHidDeviceService.UsesHostKeypadMapping(device))))
         {
             var descriptor = device.ToDescriptor();
             var resolved = ProfileResolver.Resolve(target, descriptor, power);
+            if (RazerKeypadKeymapProfiles.SupportsKeymaps(device.Definition.ProductId) &&
+                RazerHidDeviceService.UsesHostKeypadMapping(device))
+            {
+                var extras = ProfileResolver.ResolveDeviceExtras(target, descriptor, target.ActiveProfileName);
+                var targetKeymaps = RazerKeypadKeymapProfiles.FromSettings(
+                    resolved.Keyboard, extras, device.Definition.ProductId)
+                    ?? new RazerKeypadKeymapSet(
+                        [new RazerKeypadKeymapDefinition(
+                            RazerKeypadMappingRuntime.DefaultKeymapId, "Keymap 1",
+                            RazerHidDeviceService.ToKeypadAssignments(
+                                resolved.Keyboard.ButtonMappings ?? [], device.Definition.ProductId))],
+                        RazerKeypadMappingRuntime.DefaultKeymapId);
+                var previousKeymaps = service.HostMappingsPaused
+                    ? service.RememberedKeypadKeymaps(device)
+                    : await service.GetKeypadKeymapSetAsync(device, token).ConfigureAwait(false);
+                keypadPlans.Add((device, previousKeymaps, targetKeymaps));
+                continue;
+            }
             var mouse = device.Definition.Category == DeviceCategory.Mouse;
             var mappings = mouse ? resolved.Viper.ButtonMappings : resolved.Keyboard.ButtonMappings;
             var requested = mouse ? resolved.Viper.ActiveOnboardProfileId : null;
@@ -106,6 +128,15 @@ internal sealed class RazerSoftwareBindingProfileTransition(RazerHidDeviceServic
                 await ReplayAsync(token);
             }
         }
+        foreach (var (device, previousKeymaps, targetKeymaps) in keypadPlans)
+        {
+            _keypads.Add((device, previousKeymaps));
+            if (service.HostMappingsPaused)
+                service.RememberKeypadKeymaps(device, targetKeymaps);
+            else
+                await service.ReplaceKeypadMappingsAsync(
+                    device, [], token, targetKeymaps).ConfigureAwait(false);
+        }
         token.ThrowIfCancellationRequested();
     }
 
@@ -151,6 +182,7 @@ internal sealed class RazerSoftwareBindingProfileTransition(RazerHidDeviceServic
     internal void Commit()
     {
         foreach (var keyboard in _keyboards) keyboard.Commit();
+        _keypads.Clear();
         _committed = true;
     }
 
@@ -164,6 +196,19 @@ internal sealed class RazerSoftwareBindingProfileTransition(RazerHidDeviceServic
             catch (Exception error) { errors.Add(error); }
         }
         _keyboards.Clear();
+        foreach (var (device, previousKeymaps) in _keypads.AsEnumerable().Reverse())
+        {
+            try
+            {
+                if (service.HostMappingsPaused) service.RememberKeypadKeymaps(device, previousKeymaps);
+                else if (previousKeymaps is not null)
+                    await service.ReplaceKeypadMappingsAsync(
+                        device, [], CancellationToken.None, previousKeymaps).ConfigureAwait(false);
+                else service.RememberKeypadKeymaps(device, null);
+            }
+            catch (Exception error) { errors.Add(error); }
+        }
+        _keypads.Clear();
         var unavailableSlots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (device, assignment, profile) in _undo.AsEnumerable().Reverse())
         {

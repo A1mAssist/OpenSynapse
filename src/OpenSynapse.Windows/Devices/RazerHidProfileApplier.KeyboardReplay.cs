@@ -19,10 +19,21 @@ public sealed partial class RazerHidProfileApplier
     });
 
     private async Task<bool> KeyboardMappingsUnchangedAsync(
-        RazerHidDeviceConnection connection, KeyboardProfileSettings profile, CancellationToken token)
+        RazerHidDeviceConnection connection,
+        KeyboardProfileSettings profile,
+        IReadOnlyDictionary<string, DeviceSettingValue>? extras,
+        CancellationToken token)
     {
-        if (RazerHidDeviceService.UsesHostKeypadMapping(connection) ||
-            !_keyboardMappingReplays.TryGetValue(connection.InstanceId, out var previous)) return false;
+        if (RazerHidDeviceService.UsesHostKeypadMapping(connection))
+        {
+            if (!RazerKeypadKeymapProfiles.SupportsKeymaps(connection.Definition.ProductId)) return false;
+            var target = RazerKeypadKeymapProfiles.FromSettings(
+                profile, extras, connection.Definition.ProductId);
+            if (target is null) return true;
+            var current = await _service.GetKeypadKeymapSetAsync(connection, token).ConfigureAwait(false);
+            return SameKeymapSet(current, target);
+        }
+        if (!_keyboardMappingReplays.TryGetValue(connection.InstanceId, out var previous)) return false;
         var version = _service.KeyboardMappingRevision(connection);
         if (previous.Version != version ||
             !StringComparer.OrdinalIgnoreCase.Equals(previous.DevicePath, connection.DevicePath) ||
@@ -71,5 +82,29 @@ public sealed partial class RazerHidProfileApplier
             (item.Key is "mapping" or "mapping.onboard-profile") &&
             item.Status != ProfileSettingApplyStatus.Applied);
         return mappingResults.Length > 0 && !failed && !requiredMappingNotApplied;
+    }
+
+    private static bool SameKeymapSet(RazerKeypadKeymapSet left, RazerKeypadKeymapSet right)
+    {
+        if (!string.Equals(left.ActiveKeymapId, right.ActiveKeymapId, StringComparison.Ordinal) ||
+            left.Keymaps.Count != right.Keymaps.Count) return false;
+        for (var index = 0; index < left.Keymaps.Count; index++)
+        {
+            var a = left.Keymaps[index];
+            var b = right.Keymaps[index];
+            if (!string.Equals(a.Id, b.Id, StringComparison.Ordinal) ||
+                !string.Equals(a.Name, b.Name, StringComparison.Ordinal)) return false;
+            var leftAssignments = a.Assignments.ToDictionary(item => (item.ButtonId, item.Mode));
+            var rightAssignments = b.Assignments.ToDictionary(item => (item.ButtonId, item.Mode));
+            if (leftAssignments.Count != rightAssignments.Count) return false;
+            foreach (var (key, assignment) in leftAssignments)
+            {
+                if (!rightAssignments.TryGetValue(key, out var other) ||
+                    assignment.FunctionId != other.FunctionId ||
+                    assignment.Actuation != other.Actuation ||
+                    !assignment.Data.SequenceEqual(other.Data)) return false;
+            }
+        }
+        return true;
     }
 }

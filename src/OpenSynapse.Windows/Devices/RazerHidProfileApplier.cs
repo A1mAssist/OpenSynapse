@@ -210,8 +210,14 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
             var applyMappings = context.Profile.Keyboard.ButtonMappings is not { Count: > 0 } ||
                 !context.IsAutomatic || _keyboardMappingPolicy?.TryBegin(connection.InstanceId) != false;
             var unchangedMappings = applyMappings && context.IsAutomatic &&
-                context.Profile.Keyboard.ButtonMappings is { Count: > 0 } &&
-                await KeyboardMappingsUnchangedAsync(connection, context.Profile.Keyboard, cancellationToken);
+                (context.Profile.Keyboard.ButtonMappings is { Count: > 0 } ||
+                 RazerHidDeviceService.UsesHostKeypadMapping(connection)) &&
+                await KeyboardMappingsUnchangedAsync(
+                    connection,
+                    context.Profile.Keyboard,
+                    ProfileResolver.ResolveDeviceExtras(
+                        context.Document, context.Device, context.Document.ActiveProfileName),
+                    cancellationToken);
             if (unchangedMappings) applyMappings = false;
             if (applyMappings) _keyboardMappingReplays.TryRemove(connection.InstanceId, out _);
             if (applyMappings && RazerHidDeviceService.SupportsKeyboardMappingSlots(connection) &&
