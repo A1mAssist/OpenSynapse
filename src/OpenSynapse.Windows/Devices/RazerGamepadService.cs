@@ -54,11 +54,19 @@ public sealed partial class RazerGamepadService
         _deviceWait = deviceWait;
         _diagnostic = diagnostic;
         _productId = RazerProductAliases.Canonical(productId);
-        _reportId = _productId is 0x0A57 or 0x0A74 or 0x0A7C ? (byte)10 : RazerGamepadProtocol.ReportId;
+        _reportId = ReportIdFor(_productId);
         _profileId = SupportsSingleProfile(_productId) ? (byte)1 : (byte)0;
     }
 
     public static bool IsSupported(ushort productId) => Products.ContainsKey(RazerProductAliases.Canonical(productId));
+
+    public static byte ReportIdFor(ushort productId) =>
+        RazerProductAliases.Canonical(productId) is 0x0A57 or 0x0A74 or 0x0A7C
+            ? (byte)10
+            : RazerGamepadProtocol.ReportId;
+
+    public static bool SupportsBattery(ushort productId) =>
+        RazerProductAliases.Canonical(productId) is 0x0A4C or 0x0A57 or 0x0A74 or 0x1025 or 0x1030;
 
     public static async Task<RazerGamepadConnection?> FindAsync(
         Action<string>? diagnostic = null,
@@ -83,18 +91,38 @@ public sealed partial class RazerGamepadService
         {
             diagnostic?.Invoke(
                 "gamepad found no admitted 91-byte interface; " +
-                $"enumerated={string.Join(",", interfaces.Select(item => $"{item.ProductId:X4}"))}");
+                "enumerated=" + string.Join(",", interfaces.Select(item =>
+                    $"{item.ProductId:X4}:required={ReportIdFor(item.ProductId)}:" +
+                    $"featureIds={(item.FeatureReportIds is { } ids ? string.Join(",", ids.Order()) : "unknown")}")));
             return [];
         }
 
         diagnostic?.Invoke(
             "gamepad selected " + string.Join(", ", candidates.Select(item =>
-                $"pid={item.ProductId:X4} path={RazerFeatureTransport.DescribeDevicePath(item.DevicePath)} " +
+                $"pid={item.ProductId:X4} requiredReportId={ReportIdFor(item.ProductId)} " +
+                $"featureIds={(item.FeatureReportIds is { } ids ? string.Join(",", ids.Order()) : "unknown")} " +
+                $"path={RazerFeatureTransport.DescribeDevicePath(item.DevicePath)} " +
                 $"usage=0x{item.UsagePage:X4}:0x{item.Usage:X4} access={item.Access}")));
         return candidates
-            .Select(item => new RazerGamepadConnection(
-                item.DevicePath, item.ProductId, Products[RazerProductAliases.Canonical(item.ProductId)], item.FeatureReportByteLength))
+            .Select(CreateConnection)
             .ToArray();
+    }
+
+    internal static RazerGamepadConnection CreateConnection(
+        WindowsHidDiscovery.HidInterfaceDescriptor item)
+    {
+        var canonical = RazerProductAliases.Canonical(item.ProductId);
+        return new RazerGamepadConnection(
+            item.DevicePath, canonical, Products[canonical], item.FeatureReportByteLength);
+    }
+
+    internal static int FeatureInterfaceEvidenceRank(
+        WindowsHidDiscovery.HidInterfaceDescriptor item)
+    {
+        var required = ReportIdFor(item.ProductId);
+        return item.FeatureReportIds?.Contains(required) == true ? 2
+            : item.FeatureReportIds is null ? 1
+            : 0;
     }
 
     internal static IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor> SelectCandidates(
@@ -104,12 +132,28 @@ public sealed partial class RazerGamepadService
             .Where(item => RazerHidDeviceCatalog.BuiltIn.Find(0x1532, item.ProductId) is null)
             .GroupBy(item => item.PhysicalDeviceKey, StringComparer.OrdinalIgnoreCase)
             .Select(group => group
-                .OrderByDescending(item => item.Access == DeviceAccessState.Available)
+                .OrderByDescending(FeatureInterfaceEvidenceRank)
+                .ThenByDescending(item => item.Access == DeviceAccessState.Available)
                 .ThenBy(item => item.DevicePath, StringComparer.OrdinalIgnoreCase)
                 .First())
             .OrderBy(item => item.ProductId)
             .ThenBy(item => item.DevicePath, StringComparer.OrdinalIgnoreCase)
             .ToArray();
+
+    public async Task<int?> ReadBatteryPercentAsync(CancellationToken cancellationToken = default)
+    {
+        if (!SupportsBattery(_productId))
+        {
+            return null;
+        }
+
+        var battery = await TryReadAsync(
+            "battery",
+            RazerGamepadProtocol.CreateGetBatteryLevelRequest,
+            RazerGamepadProtocol.ReadBatteryPercent,
+            cancellationToken).ConfigureAwait(false);
+        return battery.Ok ? battery.Value : null;
+    }
 
     public async Task<RazerGamepadState> ReadStateAsync(CancellationToken cancellationToken = default)
     {

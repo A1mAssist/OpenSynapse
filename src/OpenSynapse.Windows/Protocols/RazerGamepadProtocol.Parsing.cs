@@ -135,6 +135,12 @@ public static partial class RazerGamepadProtocol
             ReadUInt16(data, 10));
     }
 
+    public static int ReadBatteryPercent(ReadOnlySpan<byte> response)
+    {
+        var data = ReadData(response, 2);
+        return data[1] * 100 / 255;
+    }
+
     public static RazerGamepadCalibration ReadCalibration(ReadOnlySpan<byte> response)
     {
         var data = ReadData(response);

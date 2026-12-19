@@ -55,6 +55,10 @@ public sealed partial class RazerFeatureTransport
         var rollingKeyboard = parsed && vendorId == 0x1532 &&
             UsesRzDevice25KeyboardCounter(transactionProductId, commandClass);
 
+        // rzDevice25Controller rolls 0..30 for every command; 0x1F is not in its sequence.
+        if (parsed && vendorId == 0x1532 && RazerGamepadService.IsSupported(transactionProductId))
+            return NextDockTransactionId(ref sequence);
+
         if (isHost && logicalProductId is { } linkedChildId &&
             RazerProductAliases.Canonical(linkedChildId) != RazerProductAliases.Canonical(pathProductId))
         {

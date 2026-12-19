@@ -32,6 +32,7 @@ public sealed partial class RazerGamepadViewModel : INotifyPropertyChanged
     private bool _hasVibration;
     private bool _hasAdc;
     private bool _hasRaw;
+    private int? _batteryPercent;
 
     internal RazerGamepadViewModel(
         RazerGamepadConnection connection,
@@ -78,6 +79,9 @@ public sealed partial class RazerGamepadViewModel : INotifyPropertyChanged
     public Visibility AdcVisibility => _hasAdc ? Visibility.Visible : Visibility.Collapsed;
     public Visibility RawInputVisibility => _hasRaw || _hasAdc ? Visibility.Visible : Visibility.Collapsed;
     public Visibility RawTextVisibility => _hasRaw ? Visibility.Visible : Visibility.Collapsed;
+    public string BatteryText => _batteryPercent is { } percent ? $"{percent}%" : "--";
+    public Visibility BatteryVisibility =>
+        _batteryPercent is not null ? Visibility.Visible : Visibility.Collapsed;
 
     public bool IgnoreDPadDiagonals
     {
@@ -152,6 +156,7 @@ public sealed partial class RazerGamepadViewModel : INotifyPropertyChanged
         {
             var state = await _service.ReadStateAsync(cancellationToken);
             ApplyState(state);
+            await LoadBatteryAsync(cancellationToken);
             await LoadAudioHapticsAsync(cancellationToken);
             await LoadPollingProfileCoreAsync(cancellationToken);
             await LoadLightingCoreAsync(cancellationToken);
@@ -388,6 +393,13 @@ public sealed partial class RazerGamepadViewModel : INotifyPropertyChanged
         IsBusy = true;
         OperationStatusText = string.Empty;
         return true;
+    }
+
+    private async Task LoadBatteryAsync(CancellationToken cancellationToken)
+    {
+        _batteryPercent = await _service.ReadBatteryPercentAsync(cancellationToken);
+        OnPropertyChanged(nameof(BatteryText));
+        OnPropertyChanged(nameof(BatteryVisibility));
     }
 
     private static bool IsExpectedException(Exception exception) =>

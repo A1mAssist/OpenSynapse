@@ -316,7 +316,8 @@ public sealed partial class RazerFeatureTransport
         var definition = RazerHidDeviceCatalog.BuiltIn.Find(vendorId, transactionProductId);
         if (UsesRzDevice25KeyboardCounter(transactionProductId, request[7]) ||
             definition?.UsesDynamicTransactions == true ||
-            definition?.Category == DeviceCategory.Mouse)
+            definition?.Category == DeviceCategory.Mouse ||
+            RazerGamepadService.IsSupported(transactionProductId))
         {
             // Keep batch frames on the same rolling sequence as single-command writes.
             PrepareStandardTransaction(devicePath, request, logicalProductId ?? transactionProductId);

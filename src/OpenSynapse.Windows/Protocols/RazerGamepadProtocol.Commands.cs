@@ -38,6 +38,11 @@ public static partial class RazerGamepadProtocol
     private const byte ButtonIdListGet = 0x84;
     private const byte SingleButtonAssignmentGet = 0x8C;
     private const byte SingleButtonAssignmentSet = 0x0C;
+    private const byte BatteryCommandClass = 0x07;
+    private const byte BatteryLevelGet = 0x80;
+
+    public static byte[] CreateGetBatteryLevelRequest(byte transactionId) =>
+        CreateForClass(transactionId, 2, BatteryCommandClass, BatteryLevelGet, [0, 0]);
 
     public static byte[] CreateGetControlIdListRequest(byte transactionId) =>
         Create(transactionId, 80, ControlIdListGet, new byte[80]);
