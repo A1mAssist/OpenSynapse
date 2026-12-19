@@ -3,6 +3,7 @@ using OpenSynapse.Core.Diagnostics;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Core.Sensors;
 using OpenSynapse.Windows.Devices;
+using OpenSynapse.Windows.Input;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.App.ViewModels;
@@ -25,6 +26,7 @@ internal sealed class FullscreenPollingRateService
     private readonly LocalDiagnosticLog _log;
     private readonly Func<IGameSessionSource> _gameSessionFactory;
     private readonly PollingRateOverrideCoordinator _coordinator = new();
+    private readonly FullscreenGameActivityWindow _fullscreenGameActivity = new();
     private readonly HashSet<string> _skippedRates = new(StringComparer.Ordinal);
     private readonly object _gate = new();
     private IGameSessionSource? _gameSource;
@@ -45,9 +47,12 @@ internal sealed class FullscreenPollingRateService
         _razerHid = razerHid;
         _accessories = accessories;
         _refresh = refresh;
+        _refresh.IsFullscreenGameActive = () => IsFullscreenGameActive;
         _log = log;
         _gameSessionFactory = gameSessionFactory ?? (static () => new WindowsGameSessionSource());
     }
+
+    internal bool IsFullscreenGameActive => _fullscreenGameActivity.IsActive(Environment.TickCount64);
 
     public void Start(CancellationToken cancellationToken)
     {
@@ -59,6 +64,7 @@ internal sealed class FullscreenPollingRateService
             }
 
             _coordinator.Reset();
+            _fullscreenGameActivity.Reset();
             IGameSessionSource? source = null;
             try
             {
@@ -120,6 +126,7 @@ internal sealed class FullscreenPollingRateService
         }
         run?.Dispose();
         TryDispose(gameSource, "game session source dispose failed");
+        _fullscreenGameActivity.Reset();
         await RestoreAsync().ConfigureAwait(false);
     }
 
@@ -174,6 +181,8 @@ internal sealed class FullscreenPollingRateService
         }
         var fullscreen = WindowsFullscreenState.IsFullscreen(out _);
         var game = ReadGameSession();
+        _fullscreenGameActivity.Observe(
+            fullscreen, game.IsAvailable, game.IsRunning, Environment.TickCount64);
         await _coordinator.TickAsync(
             BuildTargets,
             fullscreen,

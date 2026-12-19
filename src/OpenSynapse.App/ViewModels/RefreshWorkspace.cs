@@ -69,7 +69,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
 
     /// <summary>Set while the Lighting Studio output pump owns the devices.</summary>
     internal Func<bool>? StudioLightingActive { get; set; }
-
+    internal Func<bool>? IsFullscreenGameActive { get; set; }
     private DeviceApplicationSwitchCoordinator _applicationSwitch;
     private StudioLightingTarget? _lastStudioLightingTarget;
     private Func<DeviceApplicationRuleDocument> _rulesDocument;
@@ -342,8 +342,8 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
 
     private bool IsDeviceIoIdle()
     {
-        var locked = Volatile.Read(ref _sessionLocked) != 0;
-        if (locked) return true;
+        if (Volatile.Read(ref _sessionLocked) != 0) return true;
+        if (IsFullscreenGameActive?.Invoke() == true) return false;
         if (Volatile.Read(ref _deviceIoPausedForIdle) != 0 && _razerHid.IsDeviceIoPaused)
         {
             // The hook is gone while paused for idle. Only input newer than the
