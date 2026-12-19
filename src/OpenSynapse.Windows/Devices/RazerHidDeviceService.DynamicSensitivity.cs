@@ -71,11 +71,7 @@ public sealed partial class RazerHidDeviceService
         var ratios = state.Enabled && state.Mode == RazerDynamicSensitivityProtocol.CustomMode
             ? state.CustomCurve?.ToArray()
             : null;
-        // Zero input speed has no ratio; the table stores output 0 there.
-        if (ratios is not null) ratios[0] = RazerDynamicSensitivityProtocol.CurveMinimumRatio;
-        var desired = state.Enabled && state.Mode == RazerDynamicSensitivityProtocol.CustomMode
-            ? state with { CustomCurve = ratios }
-            : state;
+        var desired = ratios is null ? state : state with { CustomCurve = ratios };
         RazerDynamicSensitivityProtocol.Validate(desired);
         var table = ratios is null ? null : RazerDynamicSensitivityProtocol.ToSensorAccelerations(ratios);
         return RunExclusiveAsync(connection, async token =>

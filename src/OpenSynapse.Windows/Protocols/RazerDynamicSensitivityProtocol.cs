@@ -20,15 +20,28 @@ public static class RazerDynamicSensitivityProtocol
     // The firmware stores float32 verbatim, but a mismatch smaller than this is
     // below anything the editor can express and must not fail an otherwise good write.
     public const float CurveComparisonTolerance = 1e-4f;
-    public const float CurveMinimumRatio = 1.0f;
+    // Synapse stores the editor's anchors (CustomUserGraphPoints) separately from
+    // the 250-point sensor table; the available protocol artifacts do not expose
+    // its exact editor limits. 0.2 keeps sub-1.0 curves while the lowest supported
+    // curve still peaks at 70 * 0.2 = 14, above the legacy-table detection floor.
+    public const float CurveMinimumRatio = 0.2f;
     public const float CurveMaximumRatio = 1.6f;
+    public const float CurveNeutralRatio = 1.0f;
     // The device table is not the ratio drawn by the editor: it holds output speed
     // in counts/ms for 250 input speeds from 0 to 70 counts/ms. Writing the ratio
     // itself makes the firmware cap the pointer at roughly 1 count/ms.
     public const float CurveInputSpeedMaximum = 70f;
     // beta19 and earlier wrote the editor ratio into the output table; such a table
     // never reaches a usable speed and can be recognized without guessing.
+    // Any supported curve (minimum ratio 0.2) reaches at least 14 at input speed 70.
     public const float SensorAccelerationMinimumPlausiblePeak = 10f;
+
+    public static float[] CreateNeutralCurve()
+    {
+        var curve = new float[CustomCurvePointCount];
+        Array.Fill(curve, CurveNeutralRatio);
+        return curve;
+    }
 
     public static float[] ToSensorAccelerations(ReadOnlySpan<float> ratios)
     {
@@ -46,7 +59,7 @@ public static class RazerDynamicSensitivityProtocol
     /// <summary>
     /// Converts a stored output-speed table back to the editor's ratio curve.
     /// Returns null when the table cannot be a real acceleration table (for
-    /// example the 1.0..1.6 ratio values written by beta19 and earlier).
+    /// example ratio values written by beta19 and earlier).
     /// </summary>
     public static float[]? FromSensorAccelerations(ReadOnlySpan<float> table)
     {
@@ -60,12 +73,14 @@ public static class RazerDynamicSensitivityProtocol
         if (peak < SensorAccelerationMinimumPlausiblePeak) return null;
 
         var ratios = new float[CustomCurvePointCount];
-        ratios[0] = CurveMinimumRatio;
         for (var index = 1; index < ratios.Length; index++)
         {
             var inputSpeed = CurveInputSpeedMaximum * index / (ratios.Length - 1);
             ratios[index] = Math.Clamp(table[index] / inputSpeed, CurveMinimumRatio, CurveMaximumRatio);
         }
+        // table[0] is always 0 and carries no ratio; continue from the first
+        // measured sample so a loaded curve stays continuous at zero speed.
+        ratios[0] = ratios[1];
         return ratios;
     }
 
@@ -184,7 +199,8 @@ public static class RazerDynamicSensitivityProtocol
     {
         if (!float.IsFinite(ratio) || ratio < CurveMinimumRatio || ratio > CurveMaximumRatio)
             throw new ArgumentOutOfRangeException(nameof(ratio),
-                "Dynamic sensitivity ratios must stay between 1.0 and 1.6.");
+                FormattableString.Invariant(
+                    $"Dynamic sensitivity ratios must stay between {CurveMinimumRatio:0.0#} and {CurveMaximumRatio:0.0#}."));
         return ratio;
     }
 

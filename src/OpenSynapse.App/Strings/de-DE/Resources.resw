@@ -5233,7 +5233,7 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="DynamicSensitivityJump" xml:space="preserve"><value>Sprung</value></data>
   <data name="DynamicSensitivityCustom" xml:space="preserve"><value>Benutzerdefiniert</value></data>
   <data name="DynamicSensitivityCustomRetained" xml:space="preserve"><value>Verwendet die benutzerdefinierte Kurve; ziehen Sie im Diagramm unten, um sie anzupassen.</value></data>
-  <data name="DynamicSensitivityCurveHint" xml:space="preserve"><value>Ziehen Sie im Diagramm, um die Kurve zu formen; beim Loslassen wird sie auf das Gerät geschrieben. X ist die Eingabegeschwindigkeit (Counts/ms), Y das Ausgabe-/Eingabeverhältnis.</value></data>
+  <data name="DynamicSensitivityCurveHint" xml:space="preserve"><value>Klicken Sie auf eine freie Stelle, um einen Anker hinzuzufügen, ziehen Sie Anker, um die Kurve zu formen, und entfernen Sie innere Anker per Rechtsklick oder Delete-Taste. Beim Loslassen wird die Kurve auf das Gerät geschrieben. X ist die Eingabegeschwindigkeit (Counts/ms), Y das Ausgabe-/Eingabeverhältnis.</value></data>
   <data name="DynamicSensitivityCustomUnavailable" xml:space="preserve"><value>Die benutzerdefinierte Kurve wurde nicht gelesen. Ausschalten ist möglich. Vor dem Einschalten erneut lesen oder eine integrierte Kurve wählen.</value></data>
   <data name="RazerHidCapabilityDynamicSensitivityRead" xml:space="preserve"><value>Dynamische Empfindlichkeit lesen</value></data>
   <data name="RazerHidCapabilityDynamicSensitivityWrite" xml:space="preserve"><value>Dynamische Empfindlichkeit schreiben</value></data>

@@ -5233,7 +5233,7 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="DynamicSensitivityJump" xml:space="preserve"><value>Saut</value></data>
   <data name="DynamicSensitivityCustom" xml:space="preserve"><value>Personnalisée</value></data>
   <data name="DynamicSensitivityCustomRetained" xml:space="preserve"><value>Utilise la courbe personnalisée ; faites glisser sur le graphique ci-dessous pour l’ajuster.</value></data>
-  <data name="DynamicSensitivityCurveHint" xml:space="preserve"><value>Faites glisser sur le graphique pour dessiner la courbe ; relâchez pour l’écrire sur l’appareil. X est la vitesse d’entrée (counts/ms), Y le rapport sortie/entrée.</value></data>
+  <data name="DynamicSensitivityCurveHint" xml:space="preserve"><value>Cliquez sur une zone vide pour ajouter une ancre, faites glisser les ancres pour façonner la courbe, et supprimez une ancre interne par clic droit ou avec la touche Delete. Relâchez pour écrire la courbe sur l’appareil. X est la vitesse d’entrée (counts/ms), Y le rapport sortie/entrée.</value></data>
   <data name="DynamicSensitivityCustomUnavailable" xml:space="preserve"><value>La courbe personnalisée n’a pas été lue. Vous pouvez désactiver la fonction ; relisez-la ou choisissez une courbe intégrée avant de l’activer.</value></data>
   <data name="RazerHidCapabilityDynamicSensitivityRead" xml:space="preserve"><value>Lire la sensibilité dynamique</value></data>
   <data name="RazerHidCapabilityDynamicSensitivityWrite" xml:space="preserve"><value>Écrire la sensibilité dynamique</value></data>

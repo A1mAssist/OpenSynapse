@@ -106,7 +106,7 @@ public sealed partial class DevicesPage
         }
         fixture.Vm.SelectedDynamicSensitivityModeIndex = RazerDynamicSensitivityProtocol.CustomMode;
         Check(fixture.Vm.DynamicSensitivityCurvePoints is { Count: RazerDynamicSensitivityProtocol.CustomCurvePointCount } &&
-            fixture.Vm.DynamicSensitivityCurvePoints.All(point => point == RazerDynamicSensitivityProtocol.CurveMinimumRatio),
+            fixture.Vm.DynamicSensitivityCurvePoints.All(point => point == RazerDynamicSensitivityProtocol.CurveNeutralRatio),
             "custom starts from a neutral curve when the device has none");
         await ApplyAsync();
         Check(fixture.Transport.Mode == RazerDynamicSensitivityProtocol.CustomMode && fixture.Transport.Enabled,

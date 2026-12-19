@@ -10876,7 +10876,7 @@
   <data name="DynamicSensitivityJump" xml:space="preserve"><value>Скачок</value></data>
   <data name="DynamicSensitivityCustom" xml:space="preserve"><value>Пользовательская</value></data>
   <data name="DynamicSensitivityCustomRetained" xml:space="preserve"><value>Использует пользовательскую кривую; перетаскивайте по графику ниже, чтобы настроить её.</value></data>
-  <data name="DynamicSensitivityCurveHint" xml:space="preserve"><value>Перетаскивайте по графику, чтобы задать кривую; при отпускании она записывается на устройство. X — скорость ввода (отсчёты/мс), Y — отношение выход/вход.</value></data>
+  <data name="DynamicSensitivityCurveHint" xml:space="preserve"><value>Щёлкните по пустому месту, чтобы добавить опорную точку, перетаскивайте точки для изменения кривой, а внутренние точки удаляйте правой кнопкой мыши или клавишей Delete. При отпускании кривая записывается на устройство. X — скорость ввода (отсчёты/мс), Y — отношение выход/вход.</value></data>
   <data name="DynamicSensitivityCustomUnavailable" xml:space="preserve"><value>Пользовательская кривая не прочитана. Функцию можно отключить. Перед включением повторите чтение или выберите встроенную кривую.</value></data>
   <data name="RazerHidCapabilityDynamicSensitivityRead" xml:space="preserve"><value>Чтение динамической чувствительности</value></data>
   <data name="RazerHidCapabilityDynamicSensitivityWrite" xml:space="preserve"><value>Запись динамической чувствительности</value></data>

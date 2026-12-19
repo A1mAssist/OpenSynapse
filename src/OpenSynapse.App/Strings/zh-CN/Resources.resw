@@ -6597,7 +6597,7 @@
   <data name="DynamicSensitivityJump" xml:space="preserve"><value>跳跃</value></data>
   <data name="DynamicSensitivityCustom" xml:space="preserve"><value>自定义</value></data>
   <data name="DynamicSensitivityCustomRetained" xml:space="preserve"><value>使用自定义曲线；在下方图上拖动可调整。</value></data>
-  <data name="DynamicSensitivityCurveHint" xml:space="preserve"><value>在图上按住拖动可调整曲线，松手后写入设备。X 轴为输入速度（计数/毫秒），Y 轴为输出/输入比率。</value></data>
+  <data name="DynamicSensitivityCurveHint" xml:space="preserve"><value>单击空白处添加锚点，拖动锚点调整曲线，右键单击或按 Delete 键删除内部锚点；松手后写入设备。X 轴为输入速度（计数/毫秒），Y 轴为输出/输入比率。</value></data>
   <data name="DynamicSensitivityCustomUnavailable" xml:space="preserve"><value>自定义曲线尚未读取，仍可关闭此功能；重新启用前请重新读取或选择内置曲线。</value></data>
   <data name="RazerHidCapabilityDynamicSensitivityRead" xml:space="preserve"><value>动态灵敏度读取</value></data>
   <data name="RazerHidCapabilityDynamicSensitivityWrite" xml:space="preserve"><value>动态灵敏度写入</value></data>

@@ -5233,7 +5233,7 @@
   <data name="DynamicSensitivityJump" xml:space="preserve"><value>ジャンプ</value></data>
   <data name="DynamicSensitivityCustom" xml:space="preserve"><value>カスタム</value></data>
   <data name="DynamicSensitivityCustomRetained" xml:space="preserve"><value>カスタムカーブを使用します。下のグラフをドラッグして調整できます。</value></data>
-  <data name="DynamicSensitivityCurveHint" xml:space="preserve"><value>グラフ上をドラッグしてカーブを調整し、離すとデバイスに書き込みます。X 軸は入力速度（カウント/ms）、Y 軸は出力/入力比です。</value></data>
+  <data name="DynamicSensitivityCurveHint" xml:space="preserve"><value>空白をクリックしてアンカーを追加し、アンカーをドラッグしてカーブを調整します。内部アンカーは右クリックまたは Delete キーで削除できます。離すとデバイスに書き込みます。X 軸は入力速度（カウント/ms）、Y 軸は出力/入力比です。</value></data>
   <data name="DynamicSensitivityCustomUnavailable" xml:space="preserve"><value>カスタムカーブを読み取れていません。オフにはできます。オンにする前に再読み取りするか、内蔵カーブを選んでください。</value></data>
   <data name="RazerHidCapabilityDynamicSensitivityRead" xml:space="preserve"><value>ダイナミック感度の読み取り</value></data>
   <data name="RazerHidCapabilityDynamicSensitivityWrite" xml:space="preserve"><value>ダイナミック感度の書き込み</value></data>
