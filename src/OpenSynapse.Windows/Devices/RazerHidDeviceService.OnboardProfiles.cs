@@ -14,13 +14,15 @@ public sealed partial class RazerHidDeviceService
         new HashSet<ushort> { 0x00BE, 0x00BF };
 
     /// <summary>
-    /// These mice report the shared five-profile firmware limit but Razer's own device
-    /// definitions give them a single onboard slot. Creating id 2 is silently ignored.
+    /// These mice report the shared five-profile firmware limit (or reject the active
+    /// slot query) but Razer's own device definitions give them a single onboard slot.
+    /// Creating id 2 is silently ignored, so mappings and DPI stages always target profile 1.
     /// </summary>
     private static readonly IReadOnlySet<ushort> SingleOnboardProfileProducts = new HashSet<ushort>
     {
-        0x0065, 0x0076, 0x0077, 0x0078, 0x0080, 0x0082, 0x0083, 0x008A,
-        0x0094, 0x0095, 0x0096, 0x0098, 0x009A, 0x009B, 0x009E, 0x009F, 0x00A3,
+        0x0061, 0x0062, 0x0065, 0x0076, 0x0077, 0x0078, 0x0080, 0x0082, 0x0083, 0x008A,
+        0x008C, 0x0094, 0x0095, 0x0096, 0x0098, 0x009A, 0x009B, 0x009C, 0x009D, 0x009E, 0x009F,
+        0x00A1, 0x00A3,
         0x00A5, 0x00A6, 0x00B4, 0x00B5, 0x00B6, 0x00B7, 0x00B8, 0x00B9,
         0x00BA, 0x00BE, 0x00BF, 0x00C0, 0x00C1, 0x00C2, 0x00C3, 0x00C4,
         0x00C5, 0x00C7, 0x00C8, 0x00D0, 0x00D1,
