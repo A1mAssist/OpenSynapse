@@ -11,7 +11,9 @@ namespace OpenSynapse.App.ViewModels;
 /// <summary>
 /// Host-side polling-rate overrides for fullscreen applications and real game
 /// sessions. Both signals share one coordinator so game, fullscreen and normal
-/// rates have a deterministic priority and one restore point.
+/// rates have a deterministic priority and one restore point. The same tick
+/// feeds the media-playback activity window so watching a video is not
+/// mistaken for an absent user by the idle device-I/O pause.
 /// </summary>
 internal sealed class FullscreenPollingRateService
 {
@@ -27,6 +29,8 @@ internal sealed class FullscreenPollingRateService
     private readonly Func<IGameSessionSource> _gameSessionFactory;
     private readonly PollingRateOverrideCoordinator _coordinator = new();
     private readonly FullscreenGameActivityWindow _fullscreenGameActivity = new();
+    private readonly MediaPlaybackActivityWindow _mediaPlaybackActivity = new();
+    private readonly WindowsMediaPlaybackProbe _mediaPlayback;
     private readonly HashSet<string> _skippedRates = new(StringComparer.Ordinal);
     private readonly object _gate = new();
     private IGameSessionSource? _gameSource;
@@ -49,10 +53,14 @@ internal sealed class FullscreenPollingRateService
         _refresh = refresh;
         _refresh.IsFullscreenGameActive = () => IsFullscreenGameActive;
         _log = log;
+        _mediaPlayback = new WindowsMediaPlaybackProbe(
+            message => _log.TryWrite("fullscreen-polling", message));
+        _refresh.IsMediaPlaybackActive = () => IsMediaPlaybackActive;
         _gameSessionFactory = gameSessionFactory ?? (static () => new WindowsGameSessionSource());
     }
 
     internal bool IsFullscreenGameActive => _fullscreenGameActivity.IsActive(Environment.TickCount64);
+    internal bool IsMediaPlaybackActive => _mediaPlaybackActivity.IsActive(Environment.TickCount64);
 
     public void Start(CancellationToken cancellationToken)
     {
@@ -65,6 +73,7 @@ internal sealed class FullscreenPollingRateService
 
             _coordinator.Reset();
             _fullscreenGameActivity.Reset();
+            _mediaPlaybackActivity.Reset();
             IGameSessionSource? source = null;
             try
             {
@@ -127,6 +136,7 @@ internal sealed class FullscreenPollingRateService
         run?.Dispose();
         TryDispose(gameSource, "game session source dispose failed");
         _fullscreenGameActivity.Reset();
+        _mediaPlaybackActivity.Reset();
         await RestoreAsync().ConfigureAwait(false);
     }
 
@@ -175,6 +185,12 @@ internal sealed class FullscreenPollingRateService
 
     private async Task TickAsync(CancellationToken cancellationToken)
     {
+        if (_refresh.IsDisplayAvailable)
+        {
+            _mediaPlaybackActivity.Observe(
+                await _mediaPlayback.IsPlayingAsync(cancellationToken).ConfigureAwait(false),
+                Environment.TickCount64);
+        }
         if (_refresh.IsDeviceIoPaused || !_refresh.IsDisplayAvailable)
         {
             return;
