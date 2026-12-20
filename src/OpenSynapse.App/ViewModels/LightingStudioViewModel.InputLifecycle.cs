@@ -32,8 +32,9 @@ public sealed partial class LightingStudioViewModel
         if (_inputSampler is null || _disposed != 0) return;
         // The preview can remain visible behind a game. It must not reopen the
         // old project's capture after a lighting rule has taken over.
+        var liveOutput = IsApplied && HasAvailableOutput(_activeScope);
         var sources = !RuleOwnsLighting && IsExternalLightingActive?.Invoke() != true &&
-            ((_previewActive && _profileLighting is null) || IsApplied || _applyingOutput)
+            ((_previewActive && _profileLighting is null) || liveOutput || _applyingOutput)
             ? RequiredInputSources() : StudioInputSources.None;
         if (sources != StudioInputSources.None)
         {

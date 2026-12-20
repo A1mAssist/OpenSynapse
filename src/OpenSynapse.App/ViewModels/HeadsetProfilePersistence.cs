@@ -21,6 +21,12 @@ internal static class HeadsetProfilePersistence
             return true;
         }
 
+        if (document.Profiles.TryGetValue(document.ActiveProfileName, out var profile) &&
+            ProfileDeviceBindings.IsExcluded(profile, deviceKey))
+        {
+            return false;
+        }
+
         var profileName = document.ActiveProfileName;
         var created = !document.Devices.TryGetValue(deviceKey, out var device);
         device ??= new DeviceProfileSettings();

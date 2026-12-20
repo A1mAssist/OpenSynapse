@@ -10,6 +10,7 @@ public sealed partial class RazerKeyboardViewModel
     internal async Task RestoreLightingAfterExternalAsync(
         PowerSourceKind powerSource, CancellationToken cancellationToken)
     {
+        if (IsExcludedFromActiveProfile()) return;
         var document = _getProfile?.Invoke() ??
             throw new InvalidOperationException("The keyboard lighting profile is unavailable.");
         var descriptor = new DeviceDescriptor(

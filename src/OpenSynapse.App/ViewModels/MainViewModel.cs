@@ -703,6 +703,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             keys.Add(ProfileResolver.GetDeviceKey(descriptor));
         foreach (var connection in RazerHid.CurrentConnections)
             keys.Add(ProfileResolver.GetDeviceKey(connection.ToDescriptor()));
+        foreach (var keyboard in Accessories.KeyboardDevices)
+            keys.Add(keyboard.Detail.ProfileDeviceKey);
         return keys;
     }
 

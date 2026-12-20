@@ -28,6 +28,12 @@ public interface IRazerMappingTransport
     Task<IReadOnlyList<byte>> GetButtonIdsAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Supplies the product bundle's key list when firmware has no enumeration
+    /// command. Only multi-key table transports consume this fallback.
+    /// </summary>
+    void UseFallbackButtonIds(IReadOnlyList<byte> buttonIds) { }
+
+    /// <summary>
     /// Rows that live in a second firmware table (the 02CF volume dial's
     /// rotation). Empty when the device or transport has no such inputs.
     /// </summary>
@@ -370,6 +376,9 @@ public sealed class RazerKeyboardMappingTransport(RazerKeyboardService service) 
 
     public Task<IReadOnlyList<byte>> GetButtonIdsAsync(CancellationToken cancellationToken = default) =>
         service.GetMappingButtonIdsAsync(cancellationToken);
+
+    public void UseFallbackButtonIds(IReadOnlyList<byte> buttonIds) =>
+        service.SetMappingFallbackButtonIds(buttonIds);
 
     public async Task<RazerMappingAssignment> GetAssignmentAsync(
         byte buttonId,

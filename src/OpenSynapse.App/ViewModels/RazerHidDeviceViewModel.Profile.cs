@@ -14,6 +14,10 @@ public sealed partial class RazerHidDeviceViewModel
         }
 
         var key = ProfileResolver.GetDeviceKey(Connection.ToDescriptor());
+        if (ProfileDeviceBindings.IsExcluded(active, key))
+        {
+            return null;
+        }
         if (!active.Devices.TryGetValue(key, out var settings))
         {
             settings = new DeviceProfileSettings();
@@ -61,7 +65,10 @@ public sealed partial class RazerHidDeviceViewModel
             return;
         }
 
-        var settings = ResolveDeviceProfileSettings(profile)!;
+        if (ResolveDeviceProfileSettings(profile) is not { } settings)
+        {
+            return;
+        }
         edit(settings);
         var saved = false;
         try

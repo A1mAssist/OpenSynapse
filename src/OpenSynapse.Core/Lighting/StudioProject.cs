@@ -101,14 +101,23 @@ public sealed class StudioProject : INotifyPropertyChanged
         ArgumentNullException.ThrowIfNull(profile);
         var index = Profiles.IndexOf(profile);
         if (index < 0) return null;
-        var copy = new StudioProfile(profile.Title + " copy")
+        var copy = CloneProfile(profile, profile.Title + " copy")!;
+        Profiles.Insert(index + 1, copy);
+        SelectedProfileId = copy.Id;
+        return copy;
+    }
+
+    /// <summary>Copies a profile's layers, regions, devices and scope without adding it.</summary>
+    public StudioProfile? CloneProfile(StudioProfile profile, string? title = null)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        if (!Profiles.Contains(profile)) return null;
+        var copy = new StudioProfile(title ?? profile.Title)
         {
             OutputScope = profile.OutputScope.Clone(),
         };
         foreach (var item in profile.Items) copy.Items.Add(item.Clone());
         foreach (var device in profile.Devices) copy.Devices.Add(device.Clone());
-        Profiles.Insert(index + 1, copy);
-        SelectedProfileId = copy.Id;
         return copy;
     }
 
@@ -310,6 +319,38 @@ public sealed class StudioProfile : INotifyPropertyChanged
 
         container.Remove(item);
         Items.Insert(Math.Clamp(index, 0, Items.Count), item);
+        return true;
+    }
+
+    /// <summary>Whether a layer can be inserted before or after another item.</summary>
+    public bool CanMoveItemRelativeTo(StudioLayerItem item, StudioLayerItem target)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(target);
+        return !item.IsGroup && !ReferenceEquals(item, target) &&
+            FindContainer(item, out _) is not null &&
+            FindContainer(target, out _) is not null;
+    }
+
+    /// <summary>Inserts a layer immediately before or after a target item in its container.</summary>
+    public bool MoveItemRelativeTo(StudioLayerItem item, StudioLayerItem target, bool after)
+    {
+        if (!CanMoveItemRelativeTo(item, target)) return false;
+        var source = FindContainer(item, out _);
+        var destination = FindContainer(target, out var targetParent);
+        if (source is null || destination is null) return false;
+
+        source.Remove(item);
+        var targetIndex = destination.IndexOf(target);
+        if (targetIndex < 0)
+        {
+            source.Add(item);
+            return false;
+        }
+
+        destination.Insert(Math.Clamp(after ? targetIndex + 1 : targetIndex, 0, destination.Count), item);
+        if (targetParent is { IsGroup: true, Visible: false } && item.Visible)
+            item.Visible = false;
         return true;
     }
 

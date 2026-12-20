@@ -51,6 +51,7 @@ public sealed partial class RazerHidWorkspace
                 var previousAssignment = await _deviceService.GetButtonAssignmentAsync(
                     connection, binding.ButtonId, binding.Layer, cancellationToken).ConfigureAwait(true);
                 var key = ProfileResolver.GetDeviceKey(connection.ToDescriptor());
+                var excluded = ProfileDeviceBindings.IsExcluded(profile, key);
                 var created = !profile.Devices.TryGetValue(key, out var settings);
                 settings ??= new DeviceProfileSettings();
                 var previousMappings = legacyMouse ? settings.Viper.ButtonMappings : settings.Keyboard.ButtonMappings;
@@ -80,7 +81,7 @@ public sealed partial class RazerHidWorkspace
                     binding.OriginalFunctionId, binding.OriginalData, cancellationToken).ConfigureAwait(true);
                 if (legacyMouse) settings.Viper.ButtonMappings = mappings;
                 else settings.Keyboard.ButtonMappings = mappings;
-                if (created) profile.Devices[key] = settings;
+                if (created && !excluded) profile.Devices[key] = settings;
             }
             cancellationToken.ThrowIfCancellationRequested();
             return new SoftwareBindingRestoreTransaction(RollbackAsync);

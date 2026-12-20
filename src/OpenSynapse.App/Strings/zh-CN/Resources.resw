@@ -4096,6 +4096,7 @@
   <data name="LightingStudioProfileLabel" xml:space="preserve"><value>配置档</value></data>
   <data name="LightingStudioOnboardBindingUnbound" xml:space="preserve"><value>未绑定</value></data>
   <data name="LightingStudioOnboardBindingSlot" xml:space="preserve"><value>板载配置 {0}</value></data>
+  <data name="LightingStudioOnboardBindingHint" xml:space="preserve"><value>所选配置档会绑定到当前板载配置。已绑定其它板载配置的配置档会为新的板载配置自动新建配置档；删除配置档后，该板载配置恢复键盘默认灯效。</value></data>
   <data name="LightingStudioAddGroup" xml:space="preserve"><value>组</value></data>
   <data name="LightingStudioDuplicate" xml:space="preserve"><value>复制</value></data>
   <data name="LightingStudioMoveIntoGroup" xml:space="preserve"><value>入组</value></data>
@@ -4818,6 +4819,11 @@
   <data name="DeviceIdentityUnavailable" xml:space="preserve"><value>设备标识不可用</value></data>
   <data name="ProfileDeleteDeviceBindings" xml:space="preserve"><value>此配置有 {0} 条设备程序绑定。删除后绑定会保留并标记为配置缺失。</value></data>
   <data name="ProfileDeviceConnected" xml:space="preserve"><value>已连接</value></data>
+  <data name="ProfileDeviceAutoSwitch" xml:space="preserve"><value>跟随配置切换</value></data>
+  <data name="ProfileDeviceNotIncluded" xml:space="preserve"><value>此设备不参与当前配置</value></data>
+  <data name="ProfileDeviceNotConfigured" xml:space="preserve"><value>尚未保存设备设置</value></data>
+  <data name="ProfileDeviceIncludeAction" xml:space="preserve"><value>包含设备</value></data>
+  <data name="ProfileDeviceExcludeAction" xml:space="preserve"><value>排除设备</value></data>
   <data name="ProfileDeviceNotConnected" xml:space="preserve"><value>未连接</value></data>
   <data name="ProfileRemoveDeviceSettings" xml:space="preserve"><value>移除设备设置</value></data>
   <data name="HomeLayoutLoadFailed" xml:space="preserve"><value>主页布局无法读取：{0}</value></data>
@@ -5427,6 +5433,7 @@
   <data name="LightingStudioOutputSelectionHint" xml:space="preserve"><value>应用会更新设备输出；预览仅更新画面预览和待应用范围。</value></data>
   <data name="LightingStudioPendingOutputScope" xml:space="preserve"><value>待应用 · {0} 台设备 · {1}</value></data>
   <data name="LightingStudioAppliedOutputScope" xml:space="preserve"><value>已应用 · {0} 台设备 · {1}</value></data>
+  <data name="LightingStudioAppliedOnboardDefault" xml:space="preserve"><value>已应用 · 当前板载配置使用键盘默认灯效</value></data>
   <data name="LightingStudioOutputOffline" xml:space="preserve"><value>{0}（离线）</value></data>
   <data name="LightingStudioAmbientLayerScope" xml:space="preserve"><value>作用范围</value></data>
   <data name="LightingStudioAmbientScopeAll" xml:space="preserve"><value>全部设备</value></data>
@@ -7419,4 +7426,22 @@
   <data name="MouseLightingPowerDescription" xml:space="preserve"><value>OpenSynapse 在后台运行时生效，恢复操作后还原原有灯光。</value></data>
   <data name="MouseLightingPowerProfileChanged" xml:space="preserve"><value>设备已切换配置，已重新载入灯光节能设置。请在当前配置中重新调整并保存。</value></data>
   <data name="LightingStudioFitView" xml:space="preserve"><value>适应窗口</value></data>
+  <data name="AnalogSnapTapModeLastInput" xml:space="preserve"><value>最后输入优先</value></data>
+  <data name="AnalogSnapTapModePrioLeft" xml:space="preserve"><value>左键优先</value></data>
+  <data name="AnalogSnapTapModePrioRight" xml:space="preserve"><value>右键优先</value></data>
+  <data name="AnalogSnapTapModeNeutral" xml:space="preserve"><value>中性</value></data>
+  <data name="AnalogSnapTapModeCompareLevel" xml:space="preserve"><value>按压深度比较</value></data>
+  <data name="AnalogDeadZoneResponsive" xml:space="preserve"><value>灵敏</value></data>
+  <data name="AnalogDeadZoneMedium" xml:space="preserve"><value>均衡</value></data>
+  <data name="AnalogDeadZoneStable" xml:space="preserve"><value>稳定</value></data>
+  <data name="AnalogKeyApplyGlobal" xml:space="preserve"><value>应用全局设置</value></data>
+  <data name="AnalogKeyGlobalApplied" xml:space="preserve"><value>连续 Rapid Trigger：{0}；底部死区：{1}。</value></data>
+  <data name="RazerKeyboardGameModeDisableMenuKey" xml:space="preserve"><value>禁用菜单键</value></data>
+  <data name="RazerKeyboardGameModeDisableAltTab" xml:space="preserve"><value>禁用 Alt+Tab</value></data>
+  <data name="RazerKeyboardGameModeDisableAltF4" xml:space="preserve"><value>禁用 Alt+F4</value></data>
+  <data name="RazerKeyboardGameModeMenuFixed" xml:space="preserve"><value>菜单键在游戏模式中始终禁用，与雷云一致。</value></data>
+  <data name="RazerKeyboardGameModeSubDescription" xml:space="preserve"><value>游戏模式开启时由 OpenSynapse 拦截下列按键或组合键。</value></data>
+  <data name="RazerKeyboardOnboardMacroRecordStart" xml:space="preserve"><value>录制到板载槽</value></data>
+  <data name="RazerKeyboardOnboardMacroRecordStop" xml:space="preserve"><value>停止并写入板载槽</value></data>
+  <data name="RazerKeyboardOnboardMacroRecorded" xml:space="preserve"><value>已录制 {0} 个动作并写入板载槽 {1}。</value></data>
 </root>

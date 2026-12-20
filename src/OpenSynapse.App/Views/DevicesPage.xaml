@@ -194,7 +194,22 @@
                   </Grid>
                   <DevicePanels:PeripheralFirmwarePanel DataContext="{Binding Firmware}" Tag="DeviceGroupOther" />
                   <Grid x:Name="KeyboardControlsGrid" ColumnDefinitions="*,*" ColumnSpacing="16" Tag="DeviceGroupKeys">
-                    <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding GameModeVisibility}"><StackPanel x:Name="KeyboardGameModeAutoApply" Spacing="8"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Localized.Uid="RazerKeyboardGameModeTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /></StackPanel><ToggleSwitch local:Localized.Uid="RazerKeyboardGameModeToggle" IsOn="{Binding GameModeEnabled, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" /></StackPanel></Border>
+                    <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding GameModeVisibility}">
+                      <StackPanel x:Name="KeyboardGameModeAutoApply" Spacing="8">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                          <TextBlock local:Localized.Uid="RazerKeyboardGameModeTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                          <ToggleSwitch Grid.Column="1" local:Localized.Uid="CommonEnabled" IsOn="{Binding GameModeEnabled, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" />
+                        </Grid>
+                        <StackPanel x:Name="KeyboardGameModeOptionsAutoApply" Spacing="4" Visibility="{Binding GameModeOptionsVisibility}">
+                          <TextBlock local:Localized.Uid="RazerKeyboardGameModeSubDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" FontSize="12" />
+                          <ToggleSwitch local:Localized.Uid="RazerKeyboardGameModeToggle" IsOn="{Binding GameModeDisableWindowsKey, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" />
+                          <ToggleSwitch local:Localized.Uid="RazerKeyboardGameModeDisableMenuKey" IsOn="True" IsEnabled="False" />
+                          <ToggleSwitch local:Localized.Uid="RazerKeyboardGameModeDisableAltTab" IsOn="{Binding GameModeDisableAltTab, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" />
+                          <ToggleSwitch local:Localized.Uid="RazerKeyboardGameModeDisableAltF4" IsOn="{Binding GameModeDisableAltF4, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" />
+                          <TextBlock local:Localized.Uid="RazerKeyboardGameModeMenuFixed" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" FontSize="12" />
+                        </StackPanel>
+                      </StackPanel>
+                    </Border>
                     <Border Grid.Column="1" Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding PollingVisibility}"><StackPanel Spacing="8"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Localized.Uid="RazerKeyboardPollingTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /></StackPanel><StackPanel x:Name="KeyboardPollingAutoApply" Spacing="8"><ComboBox ItemsSource="{Binding PollingOptions}" SelectedIndex="{Binding SelectedPollingIndex, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" HorizontalAlignment="Stretch" /><TextBlock Text="{Binding PollingRateText}" FontFamily="Cascadia Mono,Consolas" Foreground="{StaticResource MutedBrush}" /></StackPanel><StackPanel Spacing="6"><TextBlock local:Localized.Uid="FullscreenPollingTitle" FontSize="14" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /><ToggleSwitch local:Localized.Uid="FullscreenPollingToggle" IsOn="{Binding FullscreenPollingEnabled, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" Toggled="KeyboardFullscreenPollingToggled" /><ComboBox local:Localized.Uid="FullscreenPollingRateLabel" ItemsSource="{Binding FullscreenPollingOptions}" SelectedIndex="{Binding SelectedFullscreenPollingIndex, Mode=TwoWay}" IsEnabled="{Binding FullscreenPollingEnabled}" SelectionChanged="KeyboardFullscreenPollingRateChanged" HorizontalAlignment="Stretch" /><TextBlock local:Localized.Uid="FullscreenPollingDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" FontSize="12" /></StackPanel></StackPanel></Border>
                   </Grid>
                   <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding ModTapVisibility}" Tag="DeviceGroupKeys">
@@ -342,10 +357,18 @@
                       <Button local:Localized.Uid="OledApply" Click="KeyboardApplyOledClick" IsEnabled="{Binding CanEditOled}" Style="{StaticResource RazerHidSaveButtonStyle}" HorizontalAlignment="Right" />
                     </StackPanel>
                   </Border>
+                  <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding AnalogVisibility}" Tag="DeviceGroupKeys">
+                    <views:KeyboardAnalogEditor DataContext="{Binding Analog}" />
+                  </Border>
                   <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding Onboard.Visibility}" Tag="DeviceGroupKeys">
                     <StackPanel Spacing="10">
                       <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Localized.Uid="RazerOnboardMacroTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /></StackPanel>
                       <TextBlock local:Localized.Uid="RazerOnboardMacroDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button local:Localized.Uid="RazerKeyboardOnboardMacroRecordStart" Click="KeyboardRecordOnboardMacroClick" Visibility="{Binding OnboardRecordStartVisibility}" IsEnabled="{Binding CanRecordOnboardMacro}" Style="{StaticResource SecondaryButtonStyle}" />
+                        <Button local:Localized.Uid="RazerKeyboardOnboardMacroRecordStop" Click="KeyboardRecordOnboardMacroClick" Visibility="{Binding OnboardRecordStopVisibility}" Style="{StaticResource PrimaryButtonStyle}" />
+                      </StackPanel>
+                      <TextBlock Text="{Binding OnboardRecordStatusText}" Foreground="{StaticResource AccentBrush}" TextWrapping="Wrap" />
                       <TextBlock Text="{Binding Onboard.StatusText}" Foreground="{StaticResource AccentBrush}" TextWrapping="Wrap" />
                       <TextBlock Text="{Binding Onboard.StorageSummary}" Visibility="{Binding Onboard.StorageSummaryVisibility}" FontFamily="Cascadia Mono,Consolas" FontSize="11" Foreground="{StaticResource MutedBrush}" />
                       <ItemsControl ItemsSource="{Binding Onboard.Rows}">
@@ -1223,7 +1246,7 @@
                       <StackPanel Spacing="12" Visibility="{Binding DynamicSensitivityControlsVisibility}">
                         <ToggleSwitch local:Localized.Uid="DynamicSensitivityEnabled" AutomationProperties.AutomationId="HidDynamicSensitivityEnabled" IsOn="{Binding DynamicSensitivityEnabled, Mode=TwoWay}" IsEnabled="{Binding CanToggleDynamicSensitivity}" OnContent="" OffContent="" />
                         <ComboBox local:Localized.Uid="DynamicSensitivityMode" AutomationProperties.AutomationId="HidDynamicSensitivityMode" ItemsSource="{Binding DynamicSensitivityModeOptions}" SelectedIndex="{Binding SelectedDynamicSensitivityModeIndex, Mode=TwoWay}" IsEnabled="{Binding CanEditDynamicSensitivity}" HorizontalAlignment="Left" Width="360" />
-                        <controls:DynamicSensitivityCurveEditor x:Name="HidDynamicSensitivityCurve" Visibility="{Binding DynamicSensitivityCurveVisibility}" IsEnabled="{Binding CanEditDynamicSensitivityCurve}" Curve="{Binding DynamicSensitivityCurvePoints}" CurveCommitted="DynamicSensitivityCurveCommitted" />
+                        <controls:DynamicSensitivityCurveEditor x:Name="HidDynamicSensitivityCurve" Visibility="{Binding DynamicSensitivityCurveVisibility}" IsEnabled="{Binding CanEditDynamicSensitivityCurve}" Curve="{Binding DynamicSensitivityCurvePoints}" Anchors="{Binding DynamicSensitivityAnchors}" CurveCommitted="DynamicSensitivityCurveCommitted" />
                         <TextBlock Text="{Binding DynamicSensitivityHint}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
                       </StackPanel>
                     </StackPanel>

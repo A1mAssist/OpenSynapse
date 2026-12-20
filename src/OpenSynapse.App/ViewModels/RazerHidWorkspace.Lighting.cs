@@ -41,6 +41,7 @@ public sealed partial class RazerHidWorkspace
         var pending = connections
             .Where(connection => connection.IsReady &&
                 excludedInstanceIds?.Contains(connection.InstanceId) != true &&
+                !IsDeviceExcluded(connection) &&
                 !_restoredLightingEndpoints.Contains(EndpointKey(connection)) &&
                 !IsSoftwareLightingRunning(connection))
             .ToArray();
@@ -121,6 +122,10 @@ public sealed partial class RazerHidWorkspace
     {
         var active = GetDeviceProfileDefinition(connection);
         var key = ProfileResolver.GetDeviceKey(connection.ToDescriptor());
+        if (ProfileDeviceBindings.IsExcluded(active, key))
+        {
+            return false;
+        }
         var zoneKey = ((byte)zone).ToString(CultureInfo.InvariantCulture);
         var defaultZoneKey = ((byte)connection.Definition.DefaultLedZone).ToString(CultureInfo.InvariantCulture);
         PowerProfileOverrides? power = powerState switch
@@ -228,6 +233,10 @@ public sealed partial class RazerHidWorkspace
         LightingProfile? fallbackProfile = null)
     {
         var key = ProfileResolver.GetDeviceKey(connection.ToDescriptor());
+        if (ProfileDeviceBindings.IsExcluded(active, key))
+        {
+            return () => { };
+        }
         var zoneKey = ((byte)zone).ToString(CultureInfo.InvariantCulture);
         var defaultZoneKey = ((byte)connection.Definition.DefaultLedZone).ToString(CultureInfo.InvariantCulture);
         var brightnessText = brightness.ToString(CultureInfo.InvariantCulture);

@@ -3640,6 +3640,7 @@
   <data name="LightingStudioProfileLabel" xml:space="preserve"><value>프로필</value></data>
   <data name="LightingStudioOnboardBindingUnbound" xml:space="preserve"><value>연결 안 됨</value></data>
   <data name="LightingStudioOnboardBindingSlot" xml:space="preserve"><value>온보드 프로필 {0}</value></data>
+  <data name="LightingStudioOnboardBindingHint" xml:space="preserve"><value>선택한 Studio 프로필이 선택한 온보드 슬롯에 연결됩니다. 다른 슬롯에 이미 연결된 프로필은 새 슬롯용 프로필이 자동으로 생성되며, 프로필을 삭제하면 키보드의 기본 조명으로 돌아갑니다.</value></data>
   <data name="LightingStudioAddGroup" xml:space="preserve"><value>그룹</value></data>
   <data name="LightingStudioDuplicate" xml:space="preserve"><value>복제</value></data>
   <data name="LightingStudioMoveIntoGroup" xml:space="preserve"><value>그룹으로</value></data>
@@ -4346,6 +4347,11 @@
   <data name="DeviceIdentityUnavailable" xml:space="preserve"><value>장치 ID를 사용할 수 없음</value></data>
   <data name="ProfileDeleteDeviceBindings" xml:space="preserve"><value>장치 애플리케이션 규칙 {0}개가 이 프로필을 사용합니다. 삭제해도 규칙은 유지되며 누락으로 표시됩니다.</value></data>
   <data name="ProfileDeviceConnected" xml:space="preserve"><value>연결됨</value></data>
+  <data name="ProfileDeviceAutoSwitch" xml:space="preserve"><value>프로필과 함께 전환</value></data>
+  <data name="ProfileDeviceNotIncluded" xml:space="preserve"><value>이 장치는 이 프로필에서 제외됩니다</value></data>
+  <data name="ProfileDeviceNotConfigured" xml:space="preserve"><value>저장된 장치 설정이 없습니다</value></data>
+  <data name="ProfileDeviceIncludeAction" xml:space="preserve"><value>장치 포함</value></data>
+  <data name="ProfileDeviceExcludeAction" xml:space="preserve"><value>장치 제외</value></data>
   <data name="ProfileDeviceNotConnected" xml:space="preserve"><value>연결되지 않음</value></data>
   <data name="ProfileRemoveDeviceSettings" xml:space="preserve"><value>장치 설정 제거</value></data>
   <data name="HomeLayoutLoadFailed" xml:space="preserve"><value>홈 레이아웃을 불러올 수 없습니다: {0}</value></data>
@@ -4951,6 +4957,7 @@
   <data name="LightingStudioOutputSelectionHint" xml:space="preserve"><value>적용하면 장치 출력이 업데이트됩니다. 미리 보기는 화면과 적용 대기 대상만 변경합니다.</value></data>
   <data name="LightingStudioPendingOutputScope" xml:space="preserve"><value>적용 대기 · 장치 {0}개 · {1}</value></data>
   <data name="LightingStudioAppliedOutputScope" xml:space="preserve"><value>적용됨 · 장치 {0}개 · {1}</value></data>
+  <data name="LightingStudioAppliedOnboardDefault" xml:space="preserve"><value>적용됨 · 현재 온보드 프로필은 키보드 기본 조명을 사용합니다</value></data>
   <data name="LightingStudioOutputOffline" xml:space="preserve"><value>{0} (오프라인)</value></data>
   <data name="LightingStudioAmbientLayerScope" xml:space="preserve"><value>레이어 범위</value></data>
   <data name="LightingStudioAmbientScopeAll" xml:space="preserve"><value>모든 장치</value></data>
@@ -6006,4 +6013,22 @@
   <data name="MouseLightingPowerDescription" xml:space="preserve"><value>OpenSynapse가 백그라운드에서 실행되는 동안 적용됩니다. 사용을 재개하면 이전 조명으로 복원됩니다.</value></data>
   <data name="MouseLightingPowerProfileChanged" xml:space="preserve"><value>장치 프로필이 변경되어 조명 절전 설정을 다시 불러왔습니다. 현재 프로필에서 조정한 후 저장하세요.</value></data>
   <data name="LightingStudioFitView" xml:space="preserve"><value>창에 맞추기</value></data>
+  <data name="AnalogSnapTapModeLastInput" xml:space="preserve"><value>마지막 입력 우선</value></data>
+  <data name="AnalogSnapTapModePrioLeft" xml:space="preserve"><value>왼쪽 키 우선</value></data>
+  <data name="AnalogSnapTapModePrioRight" xml:space="preserve"><value>오른쪽 키 우선</value></data>
+  <data name="AnalogSnapTapModeNeutral" xml:space="preserve"><value>중립</value></data>
+  <data name="AnalogSnapTapModeCompareLevel" xml:space="preserve"><value>누름 깊이 비교</value></data>
+  <data name="AnalogDeadZoneResponsive" xml:space="preserve"><value>반응형</value></data>
+  <data name="AnalogDeadZoneMedium" xml:space="preserve"><value>중간</value></data>
+  <data name="AnalogDeadZoneStable" xml:space="preserve"><value>안정</value></data>
+  <data name="AnalogKeyApplyGlobal" xml:space="preserve"><value>전역 설정 적용</value></data>
+  <data name="AnalogKeyGlobalApplied" xml:space="preserve"><value>연속 Rapid Trigger: {0}; 하단 데드존: {1}.</value></data>
+  <data name="RazerKeyboardGameModeDisableMenuKey" xml:space="preserve"><value>메뉴 키 비활성화</value></data>
+  <data name="RazerKeyboardGameModeDisableAltTab" xml:space="preserve"><value>Alt+Tab 비활성화</value></data>
+  <data name="RazerKeyboardGameModeDisableAltF4" xml:space="preserve"><value>Alt+F4 비활성화</value></data>
+  <data name="RazerKeyboardGameModeMenuFixed" xml:space="preserve"><value>게임 모드에서는 Razer Synapse와 동일하게 메뉴 키가 항상 비활성화됩니다.</value></data>
+  <data name="RazerKeyboardGameModeSubDescription" xml:space="preserve"><value>게임 모드가 켜져 있을 때 OpenSynapse에서 적용됩니다.</value></data>
+  <data name="RazerKeyboardOnboardMacroRecordStart" xml:space="preserve"><value>온보드 슬롯에 녹화</value></data>
+  <data name="RazerKeyboardOnboardMacroRecordStop" xml:space="preserve"><value>중지 및 온보드 슬롯에 기록</value></data>
+  <data name="RazerKeyboardOnboardMacroRecorded" xml:space="preserve"><value>{0}개 동작을 녹화하여 온보드 슬롯 {1}에 기록했습니다.</value></data>
 </root>

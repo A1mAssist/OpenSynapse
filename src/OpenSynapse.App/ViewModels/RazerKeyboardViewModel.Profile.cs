@@ -21,37 +21,61 @@ public sealed partial class RazerKeyboardViewModel
         PowerSourceKind powerSource,
         CancellationToken cancellationToken = default)
     {
+        if (_getProfile?.Invoke() is not { } document) return;
         _restoringProfile = true;
-        try { await RestoreProfileAsync(powerSource, cancellationToken); }
+        try { await RestoreProfileAsync(document, powerSource, cancellationToken); }
         finally { _restoringProfile = false; }
     }
 
-    private async Task RestoreProfileAsync(PowerSourceKind powerSource, CancellationToken cancellationToken)
+    [NotProfileScoped]
+    internal async Task<(bool Succeeded, string? Error)> ApplyRuleProfileAsync(
+        ProfileDocument document,
+        PowerSourceKind powerSource,
+        CancellationToken cancellationToken)
     {
-        if (_getProfile?.Invoke() is not { } document)
+        if (IsExcludedFrom(document)) return (true, null);
+        var errors = new List<string>();
+        _restoringProfile = true;
+        try { await RestoreProfileAsync(document, powerSource, cancellationToken, errors); }
+        finally { _restoringProfile = false; }
+        return (errors.Count == 0, errors.Count == 0 ? null : string.Join("; ", errors.Distinct()));
+    }
+
+    internal string RuleInstanceId =>
+        StudioKeyboardCatalog.CreateConnection(_connection)?.InstanceId ?? _connection.DevicePath;
+
+    internal DeviceDescriptor CreateProfileDescriptor() => new(
+        RuleInstanceId,
+        _connection.Name,
+        0x1532,
+        RazerProductAliases.Canonical(_connection.ProductId),
+        DeviceAccessState.Available,
+        DeviceCapabilityState.PendingValidation,
+        0,
+        0,
+        0,
+        "keyboard",
+        DeviceCategory.Keyboard);
+
+    private async Task RestoreProfileAsync(
+        ProfileDocument document,
+        PowerSourceKind powerSource,
+        CancellationToken cancellationToken,
+        List<string>? errors = null)
+    {
+        if (IsExcludedFrom(document))
         {
             return;
         }
 
-        var descriptor = new DeviceDescriptor(
-            ProfileDeviceKey,
-            _connection.Name,
-            0x1532,
-            _connection.ProductId,
-            DeviceAccessState.Available,
-            DeviceCapabilityState.PendingValidation,
-            0,
-            0,
-            0,
-            "keyboard",
-            DeviceCategory.Keyboard);
+        var descriptor = CreateProfileDescriptor();
         var resolved = ProfileResolver.ResolveWithDeviceKey(
             document, descriptor, powerSource, ProfileDeviceKey);
         var keyboard = resolved.Keyboard;
 
         if (_hasLighting)
         {
-            await ApplyPersistedChromaAsync(resolved.Chroma, cancellationToken);
+            await ApplyPersistedChromaAsync(resolved.Chroma, cancellationToken, errors);
         }
 
         if (keyboard.GamingModeEnabled is bool gameMode && _hasGameMode && gameMode != GameModeEnabled)
@@ -60,7 +84,8 @@ public sealed partial class RazerKeyboardViewModel
             if (await WriteProfileSettingAsync(
                     "keyboard.game-mode",
                     (service, token) => service.SetGameModeAsync(gameMode, token),
-                    cancellationToken))
+                    cancellationToken,
+                    errors))
             {
                 _appliedGameMode = gameMode;
             }
@@ -69,10 +94,13 @@ public sealed partial class RazerKeyboardViewModel
                 GameModeEnabled = _appliedGameMode;
             }
         }
-
+        if (_hasGameMode)
+        {
+            ApplyGameModeOptionsFromProfile(keyboard);
+        }
         if (keyboard.ModTapEnabled is bool modTap)
         {
-            await ApplyPersistedModTapAsync(modTap, cancellationToken)
+            await ApplyPersistedModTapAsync(modTap, cancellationToken, errors)
                 .ConfigureAwait(false);
         }
 
@@ -85,7 +113,8 @@ public sealed partial class RazerKeyboardViewModel
                 if (await WriteProfileSettingAsync(
                         "keyboard.polling-rate",
                         (service, token) => service.SetPollingRateAsync(rate, token),
-                        cancellationToken))
+                        cancellationToken,
+                        errors))
                 {
                     _appliedPollingIndex = index;
                 }
@@ -100,7 +129,7 @@ public sealed partial class RazerKeyboardViewModel
 
         if (keyboard.ButtonMappings is { Count: > 0 } mappings)
         {
-            await ApplyPersistedMappingsAsync(mappings, cancellationToken);
+            await ApplyPersistedMappingsAsync(mappings, cancellationToken, errors);
         }
 
         if (keyboard.Oled is not null)
@@ -112,7 +141,8 @@ public sealed partial class RazerKeyboardViewModel
     [NotProfileScoped]
     private async Task ApplyPersistedChromaAsync(
         ChromaProfileSettings settings,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        List<string>? errors = null)
     {
         if (_hasBrightness &&
             settings.BrightnessPercent is int brightness &&
@@ -120,7 +150,8 @@ public sealed partial class RazerKeyboardViewModel
             await WriteChromaProfileSettingAsync(
                 "chroma.brightness",
                 (service, token) => service.SetBrightnessAsync((byte)brightness, token),
-                cancellationToken))
+                cancellationToken,
+                errors))
         {
             _appliedBrightness = brightness;
             Brightness = brightness;
@@ -155,7 +186,8 @@ public sealed partial class RazerKeyboardViewModel
         if (!await WriteChromaProfileSettingAsync(
                 "chroma.effect",
                 (service, token) => service.SetEffectAsync(effect, colors, token),
-                cancellationToken))
+                cancellationToken,
+                errors))
         {
             return;
         }
@@ -264,21 +296,24 @@ public sealed partial class RazerKeyboardViewModel
             if (mutateProfile is not null)
             {
                 var saved = false;
-                try
+                if (!IsExcludedFromActiveProfile())
                 {
-                    saved = await PeripheralProfileStore.SaveAsync(
-                        _getProfile?.Invoke(),
-                        _saveProfile,
-                        ProfileDeviceKey,
-                        mutateProfile,
-                        cancellationToken);
-                }
-                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-                {
-                }
-                catch (Exception exception)
-                {
-                    _diagnostic?.Invoke($"profile chroma: {exception.Message}");
+                    try
+                    {
+                        saved = await PeripheralProfileStore.SaveAsync(
+                            _getProfile?.Invoke(),
+                            _saveProfile,
+                            ProfileDeviceKey,
+                            mutateProfile,
+                            cancellationToken);
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                    }
+                    catch (Exception exception)
+                    {
+                        _diagnostic?.Invoke($"profile chroma: {exception.Message}");
+                    }
                 }
 
                 if (!saved)
@@ -369,7 +404,8 @@ public sealed partial class RazerKeyboardViewModel
     private async Task<bool> WriteChromaProfileSettingAsync(
         string key,
         Func<RazerChromaStandardService, CancellationToken, Task> write,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        List<string>? errors = null)
     {
         try
         {
@@ -382,7 +418,9 @@ public sealed partial class RazerKeyboardViewModel
         }
         catch (Exception exception)
         {
-            _diagnostic?.Invoke($"profile {key}: {exception.Message}");
+            var message = $"profile {key}: {exception.Message}";
+            _diagnostic?.Invoke(message);
+            errors?.Add(message);
             return false;
         }
     }
@@ -390,9 +428,15 @@ public sealed partial class RazerKeyboardViewModel
     [NotProfileScoped]
     private async Task ApplyPersistedMappingsAsync(
         IReadOnlyList<ButtonMappingProfile> mappings,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        List<string>? errors = null)
     {
         var transport = new RazerKeyboardMappingTransport(OpenService());
+        var fallback = await RazerMappingAssetService.Shared.GetFallbackButtonIdsAsync(
+            RazerProductAliases.Canonical(_connection.ProductId),
+            RazerMappingDeviceKind.Keyboard,
+            cancellationToken).ConfigureAwait(false);
+        if (fallback.Length > 0) transport.UseFallbackButtonIds(fallback);
         foreach (var mapping in mappings)
         {
             if (mapping.FunctionId is not { } functionId)
@@ -431,7 +475,9 @@ public sealed partial class RazerKeyboardViewModel
             }
             catch (Exception exception) when (IsExpectedException(exception))
             {
-                _diagnostic?.Invoke($"profile {key}: {exception.Message}");
+                var message = $"profile {key}: {exception.Message}";
+                _diagnostic?.Invoke(message);
+                errors?.Add(message);
             }
         }
     }
@@ -439,7 +485,8 @@ public sealed partial class RazerKeyboardViewModel
     private async Task<bool> WriteProfileSettingAsync(
         string key,
         Func<RazerKeyboardService, CancellationToken, Task> write,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        List<string>? errors = null)
     {
         try
         {
@@ -452,7 +499,9 @@ public sealed partial class RazerKeyboardViewModel
         }
         catch (Exception exception) when (IsExpectedException(exception))
         {
-            _diagnostic?.Invoke($"profile {key}: {exception.Message}");
+            var message = $"profile {key}: {exception.Message}";
+            _diagnostic?.Invoke(message);
+            errors?.Add(message);
             return false;
         }
     }
@@ -464,7 +513,7 @@ public sealed partial class RazerKeyboardViewModel
         Func<CancellationToken, Task>? revertHardware,
         CancellationToken cancellationToken)
     {
-        if (_getProfile is null || _saveProfile is null)
+        if (_getProfile is null || _saveProfile is null || IsExcludedFromActiveProfile())
         {
             return false;
         }

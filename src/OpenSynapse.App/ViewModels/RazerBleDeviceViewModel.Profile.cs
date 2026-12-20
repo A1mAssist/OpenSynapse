@@ -44,6 +44,11 @@ public sealed partial class RazerBleDeviceViewModel
         {
             return;
         }
+        if (document.Profiles.TryGetValue(document.ActiveProfileName, out var activeProfile) &&
+            ProfileDeviceBindings.IsExcluded(activeProfile, ProfileDeviceKey))
+        {
+            return;
+        }
 
         var descriptor = new DeviceDescriptor(
             ProfileDeviceKey,
@@ -182,6 +187,11 @@ public sealed partial class RazerBleDeviceViewModel
         CancellationToken cancellationToken)
     {
         if (_getProfile?.Invoke() is not { } document || _saveProfile is null) return true;
+        if (document.Profiles.TryGetValue(document.ActiveProfileName, out var activeProfile) &&
+            ProfileDeviceBindings.IsExcluded(activeProfile, ProfileDeviceKey))
+        {
+            return false;
+        }
 
         var created = !document.Devices.TryGetValue(ProfileDeviceKey, out var device);
         device ??= new DeviceProfileSettings();

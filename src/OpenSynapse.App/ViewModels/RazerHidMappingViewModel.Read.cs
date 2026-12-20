@@ -181,6 +181,10 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                     .GetFallbackButtonIdsAsync(_productId, _deviceKind, cancellationToken, _transport.KnownEditionId ?? 0)
                     .ConfigureAwait(true);
             }
+            if (_layoutButtonIds is { Length: > 0 } fallbackIds)
+            {
+                _transport.UseFallbackButtonIds(fallbackIds);
+            }
 
             await _transport.RunInMappingModeAsync(async token =>
             {

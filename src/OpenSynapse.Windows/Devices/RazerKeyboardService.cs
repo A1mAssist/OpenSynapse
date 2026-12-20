@@ -338,10 +338,15 @@ public sealed partial class RazerKeyboardService
         var charging = await ProbeAsync(
             "charging", RazerKeyboardProtocol.GetChargingStatus, RazerKeyboardProtocol.ReadChargingStatus,
             errors, cancellationToken).ConfigureAwait(false);
-        var gameMode = await ProbeAsync(
-            "game mode", GameModeReadRequest,
-            ReadGameMode,
-            errors, cancellationToken).ConfigureAwait(false);
+        bool? gameMode = null;
+        try
+        {
+            gameMode = await ReadGameModeStateCoreAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (IsExpected(exception))
+        {
+            errors.Add($"game mode: {exception.Message}");
+        }
         var profile = await ProbeAsync(
             "active profile",
             RazerKeyboardProtocol.GetActiveProfile,
@@ -369,7 +374,7 @@ public sealed partial class RazerKeyboardService
             string.IsNullOrWhiteSpace(serial) ? null : serial,
             battery.Ok ? battery.Value : null,
             charging.Ok ? charging.Value : null,
-            gameMode.Ok ? gameMode.Value : null,
+            gameMode,
             polling,
             errors);
     }
@@ -454,6 +459,24 @@ public sealed partial class RazerKeyboardService
 
     private RazerKeyboardMappingProtocol? _mappingProtocol;
     private IReadOnlyList<byte>? _mappingButtonIds;
+    private IReadOnlyList<byte>? _mappingFallbackButtonIds;
+
+    /// <summary>
+    /// Product-bundle key ids for multi-key keyboards whose firmware does not
+    /// expose a button-list query. Rejects empty, duplicate, or zero ids so a
+    /// broken manifest cannot turn into a writable mapping table.
+    /// </summary>
+    public void SetMappingFallbackButtonIds(IReadOnlyList<byte> buttonIds)
+    {
+        ArgumentNullException.ThrowIfNull(buttonIds);
+        var normalized = buttonIds.Where(id => id != 0).Distinct().ToArray();
+        if (normalized.Length == 0 || normalized.Length != buttonIds.Count)
+        {
+            _mappingFallbackButtonIds = null;
+            return;
+        }
+        _mappingFallbackButtonIds = normalized;
+    }
 
     /// <summary>
     /// Probes the middleware key/button-assignment families in order. All are read-only
@@ -537,6 +560,16 @@ public sealed partial class RazerKeyboardService
             {
                 _diagnostic?.Invoke($"keyboard mapping probe {protocol} failed: {exception.Message}");
             }
+        }
+
+        // The analogV3 keyboards answer per-key 02:9E/02:0D but do not expose
+        // the 02:8F/02:84 list on every firmware. Their bundle still owns the
+        // mapping list; only use it after every firmware probe failed.
+        if (UsesMultiKeyTable && _mappingFallbackButtonIds is { Count: > 0 } fallback)
+        {
+            _mappingProtocol = RazerKeyboardMappingProtocol.KeyTable8F;
+            _mappingButtonIds = fallback;
+            return fallback;
         }
 
         return [];
@@ -705,12 +738,23 @@ public sealed partial class RazerKeyboardService
     /// </summary>
     private async Task<byte> ResolveProfileIdAsync(CancellationToken cancellationToken)
     {
-        if (_profileId == 0)
-        {
-            _profileId = await TryReadActiveProfileAsync(cancellationToken).ConfigureAwait(false);
-        }
-
+        _profileId = await TryReadActiveProfileAsync(cancellationToken).ConfigureAwait(false);
         return _profileId == 0 ? RazerHidMappingProtocol.ProfileId : _profileId;
+    }
+
+    /// <summary>Resolves the current onboard slot strictly, without falling back to a stale cache.</summary>
+    public async Task<byte> ResolveActiveProfileIdAsync(CancellationToken cancellationToken = default)
+    {
+        using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(_devicePath);
+        var response = await QueryAsync(
+            RazerKeyboardProtocol.GetActiveProfile,
+            "read active profile",
+            cancellationToken).ConfigureAwait(false);
+        var profileId = RazerKeyboardProtocol.ReadActiveProfileId(response);
+        if (profileId == 0)
+            throw new InvalidDataException("The keyboard returned onboard profile slot 0.");
+        _profileId = profileId;
+        return profileId;
     }
 
     /// <summary>Reads the current onboard profile slot without changing the keyboard.</summary>
@@ -719,7 +763,53 @@ public sealed partial class RazerKeyboardService
     {
         using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(_devicePath);
         var profileId = await TryReadActiveProfileAsync(cancellationToken).ConfigureAwait(false);
+        _profileId = profileId;
         return profileId > 0 ? profileId : null;
+    }
+
+    /// <summary>
+    /// Exact onboard slot ids for keyboards on this page. The protocol-25 keyboards
+    /// answer the same class 0x05 profile dialect as the HID catalogue; null means
+    /// the model rejects 0x81 and the caller should use its fallback range.
+    /// </summary>
+    public async Task<IReadOnlyList<byte>?> TryGetOnboardProfileIdsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(_devicePath);
+        try
+        {
+            var request = RazerOnboardProfileProtocol.CreateGetProfileIdsRequest(NextTransactionId());
+            var response = await QueryPreparedAsync(request, "onboard profile ids", cancellationToken)
+                .ConfigureAwait(false);
+            return RazerOnboardProfileProtocol.ParseProfileIds(response, request)
+                .Distinct().OrderBy(id => id).ToArray();
+        }
+        catch (Exception exception) when (IsExpected(exception))
+        {
+            _diagnostic?.Invoke($"keyboard onboard profile ids unavailable: {exception.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>Reads one onboard slot's stored name from its 250-byte structure.</summary>
+    public async Task<string> TryGetOnboardProfileNameAsync(
+        byte profileId,
+        CancellationToken cancellationToken = default)
+    {
+        using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(_devicePath);
+        var structure = new byte[RazerOnboardProfileProtocol.ProfileNameStructureLength];
+        for (var offset = 0; offset < structure.Length; offset += RazerOnboardProfileProtocol.ProfileNameChunkSize)
+        {
+            var size = Math.Min(RazerOnboardProfileProtocol.ProfileNameChunkSize, structure.Length - offset);
+            var request = RazerOnboardProfileProtocol.CreateGetProfileNameRequest(
+                NextTransactionId(), profileId, offset, size);
+            var response = await QueryPreparedAsync(request, "onboard profile name", cancellationToken)
+                .ConfigureAwait(false);
+            var chunk = RazerOnboardProfileProtocol.ParseProfileNameChunk(response, request, profileId, offset);
+            chunk.AsSpan(0, Math.Min(chunk.Length, size)).CopyTo(structure.AsSpan(offset));
+        }
+
+        return RazerOnboardProfileProtocol.DecodeProfileName(structure);
     }
 
     private async Task<byte> TryReadActiveProfileAsync(CancellationToken cancellationToken)

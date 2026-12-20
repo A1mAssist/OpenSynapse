@@ -10,9 +10,14 @@ public sealed record ProfileLibraryRow(string Name, string Summary, string Rules
     public Visibility CurrentVisibility => IsCurrent ? Visibility.Visible : Visibility.Collapsed;
     public Visibility RulesVisibility => string.IsNullOrWhiteSpace(Rules) ? Visibility.Collapsed : Visibility.Visible;
 }
-public sealed record ProfileDetailGroup(string Title, IReadOnlyList<string> Items, string? DeviceKey = null)
+public sealed record ProfileDetailGroup(
+    string Title,
+    IReadOnlyList<string> Items,
+    string? DeviceKey = null,
+    bool IsIncluded = false)
 {
     public Visibility RemoveVisibility => DeviceKey is null ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility IncludeVisibility => DeviceKey is null ? Visibility.Collapsed : Visibility.Visible;
 }
 
 public sealed partial class ProfilesWorkspace
@@ -25,7 +30,8 @@ public sealed partial class ProfilesWorkspace
     internal Func<string, string> RuleSummary { get; set; } = _ => string.Empty;
     public IReadOnlyList<ProfileLibraryRow> Library => _getProfile().Profiles.Select(pair =>
     {
-        var deviceCount = ProfileDeviceBindings.VisibleDeviceKeys(pair.Value).Count;
+        var deviceCount = ProfileDeviceBindings.VisibleDeviceKeys(pair.Value)
+            .Count(key => !ProfileDeviceBindings.IsExcluded(pair.Value, key));
         return new ProfileLibraryRow(pair.Key,
             deviceCount == 0
                 ? AppStrings.FormatText("ProfileLibraryGeneral", pair.Value.Macros.Count(m => m.AllTriggers.Any()))
@@ -54,15 +60,24 @@ public sealed partial class ProfilesWorkspace
                 AppStrings.Text(group.TitleKey), group.Items.Select(DescribeSetting).ToArray())).ToList();
             var connectedKeys = _connectedDeviceKeys?.Invoke() ??
                 new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var deviceGroups = new List<(string Key, string Name, string[] Items)>();
-            foreach (var key in ProfileDeviceBindings.VisibleDeviceKeys(profile))
+            var deviceGroups = new List<(string Key, string Name, string[] Items, bool Included)>();
+            foreach (var key in ProfileDeviceBindings.CandidateDeviceKeys(profile, connectedKeys))
             {
-                var settings = profile.Devices[key];
-                var device = new ProfileDefinition { Devices = new(StringComparer.OrdinalIgnoreCase) { [key] = settings } };
-                var items = ProfileSummaryBuilder.Build(document, device, includeLaptopSettings: !_liteMode)
-                    .SelectMany(group => group.Items).Select(DescribeSetting).ToArray();
-                if (items.Length == 0) continue;
-                deviceGroups.Add((key, DeviceDisplayName(key), items));
+                var included = !ProfileDeviceBindings.IsExcluded(profile, key);
+                profile.Devices.TryGetValue(key, out var settings);
+                string[] items;
+                if (included && settings is not null)
+                {
+                    var device = new ProfileDefinition { Devices = new(StringComparer.OrdinalIgnoreCase) { [key] = settings } };
+                    items = ProfileSummaryBuilder.Build(document, device, includeLaptopSettings: !_liteMode)
+                        .SelectMany(group => group.Items).Select(DescribeSetting).ToArray();
+                }
+                else items = [];
+                if (items.Length == 0)
+                {
+                    items = [AppStrings.Text(included ? "ProfileDeviceNotConfigured" : "ProfileDeviceNotIncluded")];
+                }
+                deviceGroups.Add((key, DeviceDisplayName(key), items, included));
             }
 
             var duplicateNames = deviceGroups
@@ -73,6 +88,7 @@ public sealed partial class ProfilesWorkspace
             var deviceTitles = deviceGroups.Select(entry => (
                 entry.Key,
                 entry.Items,
+                entry.Included,
                 Title: duplicateNames.Contains(entry.Name)
                     ? $"{entry.Name} · {AppStrings.Text(connectedKeys.Contains(entry.Key) ? "ProfileDeviceConnected" : "ProfileDeviceNotConnected")}"
                     : entry.Name)).ToArray();
@@ -91,7 +107,7 @@ public sealed partial class ProfilesWorkspace
                     titleOrdinals[title] = ordinal;
                     title += $" ({ordinal})";
                 }
-                groups.Add(new ProfileDetailGroup(title, deviceGroup.Items, deviceGroup.Key));
+                groups.Add(new ProfileDetailGroup(title, deviceGroup.Items, deviceGroup.Key, deviceGroup.Included));
             }
             var macros = profile.Macros.Where(macro => macro.AllTriggers.Any()).Select(macro => macro.Name).ToArray();
             if (macros.Length > 0) groups.Add(new ProfileDetailGroup(AppStrings.Text("ProfileMacrosGroup"), macros));
@@ -108,6 +124,7 @@ public sealed partial class ProfilesWorkspace
         {
             return OpenSynapse.Windows.Devices.RazerHidDeviceCatalog.BuiltIn.Find(vid, pid)?.DisplayName
                 ?? (vid == 0x1532 ? OpenSynapse.Windows.Devices.RazerHeadsetAudioService.Products.GetValueOrDefault(pid) : null)
+                ?? (vid == 0x1532 ? OpenSynapse.Windows.Devices.RazerKeyboardService.Products.GetValueOrDefault(pid) : null)
                 ?? key;
         }
 
@@ -225,10 +242,33 @@ public sealed partial class ProfilesWorkspace
         await RunProfileOperationAsync(AppStrings.Text("ProfileRemoveDeviceSettings"), () =>
         {
             if (_getProfile().Profiles.TryGetValue(profileName, out var current))
-                ProfileDeviceBindings.Remove(current, deviceKey);
+                ProfileDeviceBindings.Exclude(current, deviceKey);
             RefreshProfileState();
             return Task.CompletedTask;
         }, cancellationToken);
+    }
+
+    public async Task SetBrowsedDeviceIncludedAsync(
+        string deviceKey, bool included, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(deviceKey)) return;
+        var profileName = BrowsedProfileName;
+        if (!_getProfile().Profiles.TryGetValue(profileName, out var profile)) return;
+        if (!included && !profile.Devices.ContainsKey(deviceKey) &&
+            ProfileDeviceBindings.IsExcluded(profile, deviceKey)) return;
+
+        await RunProfileOperationAsync(
+            AppStrings.Text(included ? "ProfileDeviceIncludeAction" : "ProfileDeviceExcludeAction"),
+            () =>
+            {
+                if (_getProfile().Profiles.TryGetValue(profileName, out var current))
+                {
+                    if (included) ProfileDeviceBindings.Include(current, deviceKey);
+                    else ProfileDeviceBindings.Exclude(current, deviceKey);
+                }
+                RefreshProfileState();
+                return Task.CompletedTask;
+            }, cancellationToken, apply: false);
     }
 
     private void RefreshSelection()

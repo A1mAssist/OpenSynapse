@@ -21,11 +21,12 @@ public static class RazerDynamicSensitivityProtocol
     // below anything the editor can express and must not fail an otherwise good write.
     public const float CurveComparisonTolerance = 1e-4f;
     // Synapse stores the editor's anchors (CustomUserGraphPoints) separately from
-    // the 250-point sensor table; the available protocol artifacts do not expose
-    // its exact editor limits. 0.2 keeps sub-1.0 curves while the lowest supported
-    // curve still peaks at 70 * 0.2 = 14, above the legacy-table detection floor.
+    // the 250-point sensor table. Its custom chart reaches a ratio of 6.0 (the
+    // Classic preset only covers 1.0..1.6). 0.2 keeps sub-1.0 curves while the
+    // lowest supported curve still peaks at 70 * 0.2 = 14, above the legacy-table
+    // detection floor.
     public const float CurveMinimumRatio = 0.2f;
-    public const float CurveMaximumRatio = 1.6f;
+    public const float CurveMaximumRatio = 6.0f;
     public const float CurveNeutralRatio = 1.0f;
     // The device table is not the ratio drawn by the editor: it holds output speed
     // in counts/ms for 250 input speeds from 0 to 70 counts/ms. Writing the ratio

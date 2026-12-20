@@ -573,6 +573,10 @@ public static class PeripheralProfileStore
 
         ArgumentException.ThrowIfNullOrWhiteSpace(deviceKey);
         ArgumentNullException.ThrowIfNull(mutate);
+        if (ProfileDeviceBindings.IsExcluded(document.GetActiveProfileDefinition(), deviceKey))
+        {
+            return false;
+        }
 
         var created = !document.Devices.TryGetValue(deviceKey, out var device);
         device ??= new DeviceProfileSettings();

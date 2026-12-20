@@ -80,6 +80,11 @@ public sealed partial class RazerHidWorkspace
         return document.Profiles[document.ActiveProfileName];
     }
 
+    internal bool IsDeviceExcluded(RazerHidDeviceConnection connection) =>
+        ProfileDeviceBindings.IsExcluded(
+            GetDeviceProfileDefinition(connection),
+            ProfileResolver.GetDeviceKey(connection.ToDescriptor()));
+
     /// <summary>
     /// Device-scoped input must use the effective profile's triggers even when a
     /// per-application rule differs from the globally selected manual profile.

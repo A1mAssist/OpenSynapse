@@ -152,6 +152,7 @@ public sealed partial class DevicesPage : UserControl
         if (Visibility != Visibility.Visible && DataContext is MainViewModel hiddenModel)
         {
             _ = hiddenModel.RazerHid.SelectedDevice?.CancelSurfaceCalibrationAsync();
+            hiddenModel.Accessories.SelectedKeyboard?.CancelOnboardMacroRecording();
         }
         if (Visibility != Visibility.Visible) _restoreHeadsetPanel = false;
         if (Visibility != Visibility.Visible || Host is null ||
@@ -260,6 +261,7 @@ public sealed partial class DevicesPage : UserControl
             ArrangeBladeAuxCards();
         }
         if (device != "razer-hid") _ = ViewModel.RazerHid.SelectedDevice?.CancelSurfaceCalibrationAsync();
+        if (device != "keyboard") ViewModel.Accessories.SelectedKeyboard?.CancelOnboardMacroRecording();
         RazerHidDevicePanel.Visibility = device == "razer-hid" ? Visibility.Visible : Visibility.Collapsed;
         RazerHidKrakenPanel.Visibility = device == "kraken" ? Visibility.Visible : Visibility.Collapsed;
         BlackSharkPanel.Visibility = device == "blackshark" ? Visibility.Visible : Visibility.Collapsed;
@@ -525,6 +527,7 @@ public sealed partial class DevicesPage : UserControl
         {
             return;
         }
+        viewModel.Accessories.SelectedKeyboard?.CancelOnboardMacroRecording();
 
         if (_bladeFanTelemetryHooked)
         {

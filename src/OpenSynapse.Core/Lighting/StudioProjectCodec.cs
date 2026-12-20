@@ -4,6 +4,13 @@ using System.Text.Json.Serialization;
 namespace OpenSynapse.Core.Lighting;
 public static partial class StudioProjectCodec
 {
+    /// <summary>
+    /// Schema 3 shipped with an early slot-binding draft that implicitly bound
+    /// Default to whichever keyboard slot happened to be active. Only documents
+    /// that explicitly declare this version may restore onboard bindings.
+    /// </summary>
+    public const int CurrentOnboardBindingSchemaVersion = 2;
+
     private static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -62,6 +69,9 @@ public static partial class StudioProjectCodec
                 SchemaVersion = StudioProject.CurrentSchemaVersion,
                 Name = project.Name,
                 SelectedProfileId = selected?.Id,
+                OnboardBindingSchemaVersion = onboardBindings.Count > 0
+                    ? CurrentOnboardBindingSchemaVersion
+                    : null,
                 OnboardProfileBindings = onboardBindings.Count > 0 ? onboardBindings : null,
             },
         }, Options);
@@ -117,6 +127,8 @@ public static partial class StudioProjectCodec
                 : project.Profiles.FirstOrDefault(p => p.IsDefault)?.Id ?? project.Profiles.FirstOrDefault()?.Id;
             if (TryGet(root, "openSynapse", out var bindingExtras) &&
                 bindingExtras.ValueKind == JsonValueKind.Object &&
+                ReadNullableInt(bindingExtras, "onboardBindingSchemaVersion") >=
+                    CurrentOnboardBindingSchemaVersion &&
                 TryGet(bindingExtras, "onboardProfileBindings", out var bindings) &&
                 bindings.ValueKind == JsonValueKind.Array)
             {

@@ -115,9 +115,11 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
     private bool _hasFirmware;
     private bool _hasSerial;
     private bool _hasMapping;
+    private bool _gameModeRefreshInFlight;
     private bool _capabilityProbed;
     private RazerKeyboardService? _mappingService;
     private RazerHidMappingViewModel? _mapping;
+    private KeyboardAnalogViewModel? _analog;
     private Microsoft.UI.Xaml.Visibility _mappingVisibility = Microsoft.UI.Xaml.Visibility.Collapsed;
 
     public Func<string, OpenSynapse.Core.Macros.MacroInput,
@@ -171,6 +173,12 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
     public string DevicePath => _connection.DevicePath;
     public string StatusText => AppStrings.Text("BlackSharkStatusConnected");
     public bool HasCapabilityProbe => _capabilityProbed;
+    private bool IsAnalogKeyboard => RazerProductAliases.Canonical(_connection.ProductId) == 0x02D0;
+    public KeyboardAnalogViewModel? Analog => IsAnalogKeyboard
+        ? _analog ??= new KeyboardAnalogViewModel(OpenService)
+        : null;
+    public Visibility AnalogVisibility =>
+        IsAnalogKeyboard ? Visibility.Visible : Visibility.Collapsed;
     // Firmware, serial, game mode, polling, lighting, brightness and mapping.
     public int ProtocolTotalCount => PollingRates.Length > 0 ? 7 : 6;
     public int ProtocolAvailableCount =>
@@ -272,6 +280,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(CanEdit));
             OnPropertyChanged(nameof(CanReadModTap));
             OnPropertyChanged(nameof(CanEditModTap));
+            OnPropertyChanged(nameof(CanRecordOnboardMacro));
             OledContent?.RefreshCapability();
         }
     }
@@ -348,14 +357,37 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
 
     private RazerKeyboardService MappingService => _mappingService ??= OpenService();
 
-    private string ProfileDeviceKey =>
+    internal string ProfileDeviceKey =>
         $"{0x1532:X4}:{RazerProductAliases.Canonical(_connection.ProductId):X4}";
+
+    private bool IsExcludedFromActiveProfile()
+    {
+        return IsExcludedFrom(_getProfile?.Invoke());
+    }
+
+    private bool IsExcludedFrom(ProfileDocument? document)
+    {
+        if (document is null ||
+            !document.Profiles.TryGetValue(document.ActiveProfileName, out var profile))
+        {
+            return false;
+        }
+        return ProfileDeviceBindings.IsExcluded(profile, ProfileDeviceKey);
+    }
+
+    internal void Shutdown()
+    {
+        CancelOnboardMacroRecording();
+        ReleaseGameModeSuppression();
+        DisposeFirmware();
+    }
 
     private async Task PersistMappingProfileAsync(
         IReadOnlyList<ButtonMappingProfile> mappings,
         CancellationToken cancellationToken)
     {
-        if (mappings.Count == 0 || _getProfile is null || _saveProfile is null)
+        if (mappings.Count == 0 || _getProfile is null || _saveProfile is null ||
+            IsExcludedFromActiveProfile())
         {
             return;
         }
@@ -405,6 +437,10 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
 
             ApplyLighting(lighting);
             await LoadOledAsync(cancellationToken).ConfigureAwait(true);
+            if (Analog is { } analog)
+            {
+                await analog.LoadAsync(cancellationToken).ConfigureAwait(true);
+            }
             await LoadModTapAsync(cancellationToken).ConfigureAwait(true);
             await RefreshMappingAvailabilityAsync(cancellationToken).ConfigureAwait(true);
             if (MappingVisibility == Microsoft.UI.Xaml.Visibility.Visible && !Mapping.IsLoaded)
@@ -437,6 +473,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
         }
 
         await ApplyPersistedProfileAsync(PowerSourceKind.Unknown, cancellationToken);
+        UpdateGameModeSuppression();
     }
 
     [ProfileSetting("keyboard.game-mode", DeviceCategory.Keyboard)]
@@ -463,6 +500,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
             token => RunWriteResultAsync(
                 (service, rollbackToken) => service.SetGameModeAsync(previous, rollbackToken), token),
             cancellationToken);
+        UpdateGameModeSuppression();
     }
 
     [ProfileSetting("keyboard.polling-rate", DeviceCategory.Keyboard)]
@@ -497,6 +535,61 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
     {
         _firmware?.RefreshLocalization();
         OnPropertyChanged(string.Empty);
+    }
+
+    /// <summary>Poll the firmware's real game-mode state so Fn+F10 updates the toggle.</summary>
+    internal async Task RefreshGameModeAsync(CancellationToken cancellationToken = default)
+    {
+        if (!_hasGameMode || IsBusy || _gameModeRefreshInFlight) return;
+        _gameModeRefreshInFlight = true;
+        try
+        {
+            var enabled = await OpenService().ReadGameModeStateAsync(cancellationToken).ConfigureAwait(true);
+            if (enabled is { } state && GameModeEnabled != state)
+            {
+                _appliedGameMode = state;
+                GameModeEnabled = state;
+            }
+            UpdateGameModeSuppression();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception) when (IsExpectedException(exception))
+        {
+            _diagnostic?.Invoke($"game mode refresh failed: {exception.Message}");
+        }
+        finally
+        {
+            _gameModeRefreshInFlight = false;
+        }
+    }
+
+    internal async Task RefreshLiveStateAsync(CancellationToken cancellationToken = default)
+    {
+        await RefreshGameModeAsync(cancellationToken).ConfigureAwait(true);
+        await RefreshAnalogProfileAsync(cancellationToken).ConfigureAwait(true);
+        await RefreshModTapAsync(cancellationToken).ConfigureAwait(true);
+    }
+
+    private async Task RefreshAnalogProfileAsync(CancellationToken cancellationToken)
+    {
+        if (Analog is not { } analog || IsBusy) return;
+        try
+        {
+            var active = await OpenService()
+                .TryGetActiveOnboardProfileIdAsync(cancellationToken)
+                .ConfigureAwait(true);
+            if (active is { } slot)
+                await analog.RefreshForProfileAsync(slot, cancellationToken).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception) when (IsExpectedException(exception))
+        {
+            _diagnostic?.Invoke($"keyboard active profile refresh failed: {exception.Message}");
+        }
     }
 
     private RazerChromaStandardService OpenChromaService() =>
@@ -553,6 +646,18 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
         try
         {
             var ids = await MappingService.GetMappingButtonIdsAsync(cancellationToken).ConfigureAwait(true);
+            if (ids.Count == 0)
+            {
+                var fallback = await RazerMappingAssetService.Shared.GetFallbackButtonIdsAsync(
+                    RazerProductAliases.Canonical(_connection.ProductId),
+                    RazerMappingDeviceKind.Keyboard,
+                    cancellationToken).ConfigureAwait(true);
+                if (fallback.Length > 0)
+                {
+                    MappingService.SetMappingFallbackButtonIds(fallback);
+                    ids = await MappingService.GetMappingButtonIdsAsync(cancellationToken).ConfigureAwait(true);
+                }
+            }
             _hasMapping = ids.Any(id => id != 0);
             MappingVisibility = _hasMapping
                 ? Microsoft.UI.Xaml.Visibility.Visible
@@ -571,6 +676,58 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
 
     internal Task<byte?> ReadActiveOnboardProfileIdAsync(CancellationToken cancellationToken = default) =>
         OpenService().TryGetActiveOnboardProfileIdAsync(cancellationToken);
+
+    internal async Task<StudioOnboardSlotInfo?> ReadOnboardSlotInfoAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var service = OpenService();
+        try
+        {
+            IReadOnlyList<byte>? ids = null;
+            try
+            {
+                ids = await service.TryGetOnboardProfileIdsAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (IsExpectedException(exception))
+            {
+            }
+
+            var pointerSlots = RazerHidDeviceService.UsesOnboardProfilePointer(_connection.ProductId);
+            var slots = ids is { Count: > 0 }
+                ? (pointerSlots ? ids.Where(id => id >= 2) : ids).Distinct().OrderBy(id => id).ToArray()
+                : (pointerSlots ? new byte[] { 2, 3, 4, 5 } : new byte[] { 1, 2, 3, 4, 5 });
+
+            var names = new Dictionary<byte, string>();
+            foreach (var slot in slots)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    var name = await service.TryGetOnboardProfileNameAsync(slot, cancellationToken)
+                        .ConfigureAwait(false);
+                    if (!string.IsNullOrWhiteSpace(name)) names[slot] = name.Trim();
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception exception) when (IsExpectedException(exception))
+                {
+                }
+            }
+
+            return new StudioOnboardSlotInfo(slots, names);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception) when (IsExpectedException(exception))
+        {
+            _diagnostic?.Invoke($"keyboard onboard slots unavailable: {exception.Message}");
+            return null;
+        }
+    }
 
     private async Task RunWriteAsync(
         Func<RazerKeyboardService, CancellationToken, Task> write,

@@ -8,6 +8,8 @@ public sealed record StudioOutputChoice(string InstanceId, string Name, bool IsO
 public sealed partial class LightingStudioViewModel
 {
     private StudioOutputScope _appliedScope = new() { Mode = StudioOutputScopeMode.Selected };
+    private StudioOutputScope _activeScope = new() { Mode = StudioOutputScopeMode.Selected };
+    private readonly HashSet<string> _onboardDetachedDevices = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _appliedNames = new(StringComparer.OrdinalIgnoreCase);
     private string? _bladeRestoreId;
     private bool _retryingRestores;
@@ -15,7 +17,41 @@ public sealed partial class LightingStudioViewModel
     private StudioOutputScope PendingScope => _project.SelectedProfile?.OutputScope ?? new();
 
     internal bool AppliedOutputIncludes(string instanceId) =>
-        IsApplied && _appliedScope.Includes(instanceId);
+        IsApplied && _activeScope.Includes(instanceId);
+
+    /// <summary>
+    /// An onboard slot without a Studio binding must stay on the keyboard's own lighting.
+    /// Keep the saved output scope intact and remove that keyboard only from live routing.
+    /// </summary>
+    private StudioOutputScope EffectiveOutputScope(StudioOutputScope logicalScope)
+    {
+        if (_onboardDetachedDevices.Count == 0) return logicalScope.Clone();
+        var effective = new StudioOutputScope { Mode = StudioOutputScopeMode.Selected };
+        void Add(string id, string name)
+        {
+            if (string.IsNullOrWhiteSpace(id) || _onboardDetachedDevices.Contains(id) ||
+                effective.Targets.Any(target =>
+                    string.Equals(target.InstanceId, id, StringComparison.OrdinalIgnoreCase)))
+            {
+                return;
+            }
+            effective.Targets.Add(new StudioOutputTarget(id, name));
+        }
+
+        if (logicalScope.Mode == StudioOutputScopeMode.All)
+        {
+            foreach (var device in Devices.Where(device => device.HasMatrix &&
+                         !device.HasNoPixelOutput &&
+                         !string.IsNullOrWhiteSpace(device.EffectiveInstanceId)))
+                Add(device.EffectiveInstanceId!, device.Name);
+            foreach (var target in logicalScope.Targets) Add(target.InstanceId, target.Name);
+        }
+        else
+        {
+            foreach (var target in logicalScope.Targets) Add(target.InstanceId, target.Name);
+        }
+        return effective;
+    }
 
     private static bool ScopeIncludes(StudioOutputScope scope, StudioDeviceOption device) =>
         device.EffectiveInstanceId is { Length: > 0 } id && scope.Includes(id);
@@ -41,10 +77,12 @@ public sealed partial class LightingStudioViewModel
         GetOutputChoices().Count(choice => choice.IsSelected && choice.IsOnline));
 
     public string AppliedOutputSummary => IsApplied
-        ? FormatScopeSummary("LightingStudioAppliedOutputScope", _appliedNames.Select(pair =>
-            new StudioOutputChoice(pair.Key, pair.Value,
-                Devices.Any(device => device.IsOutputAvailable &&
-                    StudioLedSelection.SameInstance(device.EffectiveInstanceId, pair.Key)), true)))
+        ? _appliedNames.Count == 0
+            ? AppStrings.Text("LightingStudioAppliedOnboardDefault")
+            : FormatScopeSummary("LightingStudioAppliedOutputScope", _appliedNames.Select(pair =>
+                new StudioOutputChoice(pair.Key, pair.Value,
+                    Devices.Any(device => device.IsOutputAvailable &&
+                        StudioLedSelection.SameInstance(device.EffectiveInstanceId, pair.Key)), true)))
         : AppStrings.Text("LightingStudioStatusStopped");
 
     private static string FormatScopeSummary(string key, IEnumerable<StudioOutputChoice> choices)
@@ -95,7 +133,7 @@ public sealed partial class LightingStudioViewModel
     {
         if (IsApplied)
             foreach (var device in Devices.Where(device => !device.HasNoPixelOutput && device.HasMatrix &&
-                         ScopeIncludes(_appliedScope, device)))
+                         ScopeIncludes(_activeScope, device)))
                 _appliedNames[device.EffectiveInstanceId!] = device.Name;
         OnPropertyChanged(nameof(CanApply));
         OnPropertyChanged(nameof(ApplyButtonText));
@@ -138,13 +176,13 @@ public sealed partial class LightingStudioViewModel
             .Concat(_chromaRouter?.OwnedInstanceIds ?? [])
             .Concat(_iotRouter?.OwnedInstanceIds ?? [])
             .Concat(_asrockRouter?.OwnedInstanceIds ?? []);
-        if (_bladeRestoreId is null && !owned.Any(id => !_appliedScope.Includes(id))) return;
+        if (_bladeRestoreId is null && !owned.Any(id => !_activeScope.Includes(id))) return;
         _retryingRestores = true;
         await _outputUpdateGate.WaitAsync();
         try
         {
             if (_bladeRestoreId is not null) await TryReleaseBladeAsync();
-            await SetRouterTargetsAsync(_appliedScope);
+            await SetRouterTargetsAsync(_activeScope);
         }
         finally
         {

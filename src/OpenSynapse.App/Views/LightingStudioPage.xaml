@@ -149,7 +149,8 @@
                                       Click="AddProfileClick" />
                       <MenuFlyoutItem local:Localized.Uid="LightingStudioDuplicate"
                                       Click="DuplicateProfileClick" />
-                      <MenuFlyoutItem local:Localized.Uid="LightingStudioRemove"
+                      <MenuFlyoutItem x:Name="RemoveProfileMenuItem"
+                                      local:Localized.Uid="LightingStudioRemove"
                                       Click="RemoveProfileClick" />
                     </MenuFlyout>
                   </DropDownButton.Flyout>
@@ -159,9 +160,6 @@
                          FontSize="11" Foreground="{StaticResource MutedBrush}" />
               <TextBox Text="{Binding SelectedProfile.Title, Mode=TwoWay}"
                        LostFocus="NameBoxLostFocus" FontSize="12" />
-              <TextBlock local:Localized.Uid="LightingStudioNameLabel"
-                         FontSize="11" Foreground="{StaticResource MutedBrush}" />
-              <TextBox Text="{Binding DocumentName, Mode=TwoWay}" FontSize="12" />
               <StackPanel Spacing="6" Visibility="{Binding OnboardBindingVisibility}">
                 <TextBlock local:Localized.Uid="RazerHidOnboardProfileTitle"
                            FontSize="11" Foreground="{StaticResource MutedBrush}" />
@@ -172,6 +170,9 @@
                           SelectedValue="{Binding SelectedOnboardProfileSlot, Mode=TwoWay}"
                           AutomationProperties.AutomationId="StudioOnboardBindingSelector"
                           HorizontalAlignment="Stretch" />
+                <TextBlock local:Localized.Uid="LightingStudioOnboardBindingHint"
+                           FontSize="11" Foreground="{StaticResource MutedBrush}"
+                           TextWrapping="Wrap" />
               </StackPanel>
             </StackPanel>
           </Expander>

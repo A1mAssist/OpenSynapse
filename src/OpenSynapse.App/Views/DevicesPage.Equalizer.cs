@@ -37,6 +37,9 @@ public sealed partial class DevicesPage
             else if (ApBleHeadsetPanel.Visibility == Visibility.Visible && ViewModel.SelectedApBleHeadset is { } ap)
                 await ap.PollEqualizerAsync(() => CanPollEqualizer() &&
                     ApBleHeadsetPanel.Visibility == Visibility.Visible && ReferenceEquals(ViewModel.SelectedApBleHeadset, ap), timeout.Token);
+            else if (KeyboardPanel.Visibility == Visibility.Visible &&
+                     ViewModel.Accessories.SelectedKeyboard is { } keyboard)
+                await keyboard.RefreshLiveStateAsync(timeout.Token);
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested) { }
         finally { _equalizerPolling = false; }

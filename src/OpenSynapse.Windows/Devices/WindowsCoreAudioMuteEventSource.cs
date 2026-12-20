@@ -474,7 +474,7 @@ public sealed partial class WindowsCoreAudioMuteEventSource : IDisposable
         {
             if (value is not null && Marshal.IsComObject(value))
             {
-                TryComCleanup(() => _ = Marshal.FinalReleaseComObject(value));
+                TryComCleanup(() => _ = Marshal.ReleaseComObject(value));
             }
         }
 

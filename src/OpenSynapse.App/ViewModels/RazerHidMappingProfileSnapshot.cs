@@ -23,6 +23,12 @@ internal static class RazerHidMappingProfileSnapshot
             RazerLegacyMouseMappingCatalog.Find(productId) is not null) return false;
 
         var descriptor = connection.ToDescriptor();
+        var key = ProfileResolver.GetDeviceKey(descriptor);
+        if (document.Profiles.TryGetValue(profileName, out var excludedProfile) &&
+            ProfileDeviceBindings.IsExcluded(excludedProfile, key))
+        {
+            return false;
+        }
         var resolved = ProfileResolver.Resolve(DeviceProfileSelection.For(document, profileName), descriptor, power);
         var keyboard = connection.Definition.Category == DeviceCategory.Keyboard;
         var existing = keyboard ? resolved.Keyboard.ButtonMappings : resolved.Viper.ButtonMappings;
@@ -64,7 +70,6 @@ internal static class RazerHidMappingProfileSnapshot
             PowerSourceKind.Battery => profile.OnBattery,
             _ => null,
         };
-        var key = ProfileResolver.GetDeviceKey(descriptor);
         var hasDevice = profile.Devices.TryGetValue(key, out var settings);
         if (multipleKeyboards && activeKeyboardSlot.HasValue && powerSettings?.Keyboard.ButtonMappings is not null)
             throw new InvalidOperationException(

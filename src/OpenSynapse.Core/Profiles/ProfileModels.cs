@@ -201,6 +201,11 @@ public sealed partial class ProfileDefinition
 {
     public ProfileSettings Global { get; set; } = new();
     public Dictionary<string, DeviceProfileSettings> Devices { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>
+    /// Device keys the user opted out of this profile. Kept separate from Devices so
+    /// automatic mapping capture and profile replay do not add the device back.
+    /// </summary>
+    public List<string> ExcludedDeviceKeys { get; set; } = [];
     public PowerProfileOverrides PluggedIn { get; set; } = new();
     public PowerProfileOverrides LowPowerAdapter { get; set; } = new();
     public PowerProfileOverrides OnBattery { get; set; } = new();
@@ -220,6 +225,7 @@ public sealed partial class ProfileDefinition
     {
         Global ??= new ProfileSettings();
         Devices = ProfileDictionary.Normalize(Devices);
+        ExcludedDeviceKeys = NormalizeExcludedDeviceKeys(ExcludedDeviceKeys);
         PluggedIn ??= new PowerProfileOverrides();
         LowPowerAdapter ??= new PowerProfileOverrides();
         OnBattery ??= new PowerProfileOverrides();
@@ -260,6 +266,7 @@ public sealed partial class ProfileDefinition
     {
         Global = ProfileLoadSanitizer.Section(Global, settings => settings.ApplyLoadDefaults());
         Devices = ProfileDictionary.Normalize(Devices);
+        ExcludedDeviceKeys = NormalizeExcludedDeviceKeys(ExcludedDeviceKeys);
         ProfileLoadSanitizer.DropInvalid(
             Devices, settings => settings.ApplyLoadDefaults());
 
@@ -274,6 +281,13 @@ public sealed partial class ProfileDefinition
         Macros = ProfileLoadSanitizer.Macros(Macros);
         SystemMacros = ProfileLoadSanitizer.Macros(SystemMacros);
     }
+
+    private static List<string> NormalizeExcludedDeviceKeys(IEnumerable<string>? keys) =>
+        (keys ?? [])
+            .Where(key => !string.IsNullOrWhiteSpace(key))
+            .Select(key => key.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
 }
 

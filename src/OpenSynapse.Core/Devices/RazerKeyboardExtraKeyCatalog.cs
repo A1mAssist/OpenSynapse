@@ -67,6 +67,7 @@ public static class RazerKeyboardExtraKeyCatalog
             [0x02A6] = [MuteOrDialClick, PlayPause, Side2, Side3],
             [0x02A7] = [MuteOrDialClick, PlayPause, Side2],
             [0x02CF] = MediaAndSides,
+            [0x02D0] = MediaAndSides,
             [0x02D5] = [MuteOrDialClick],
             [0x02D7] = [MuteOrDialClick],
         }.ToFrozenDictionary();
@@ -95,6 +96,8 @@ public static class RazerKeyboardExtraKeyCatalog
             (0x0287 or 0x028D, "selMute") => [MuteOrDialClick],
             (0x02A7, "selMedia") => [PlayPause, Side2],
             (0x02A7, "selVolume") => [MuteOrDialClick],
+            (0x02D0, "selMedia") => [PlayPause, Side2],
+            (0x02D0, "selVolume") => [MuteOrDialClick],
             _ => [],
         };
 

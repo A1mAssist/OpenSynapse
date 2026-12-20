@@ -503,7 +503,12 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
     public RazerKeyboardViewModel? SelectedKeyboard
     {
         get => _selectedKeyboard;
-        private set => SetField(ref _selectedKeyboard, value);
+        private set
+        {
+            if (ReferenceEquals(_selectedKeyboard, value)) return;
+            _selectedKeyboard?.CancelOnboardMacroRecording();
+            SetField(ref _selectedKeyboard, value);
+        }
     }
 
     internal async Task RefreshKeyboardsAsync(CancellationToken cancellationToken)
@@ -524,7 +529,7 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
         if (connections.Count == 0)
         {
             if (KeyboardDevices.Count == 0 && SelectedKeyboard is null) return;
-            foreach (var row in KeyboardDevices) row.Detail.DisposeFirmware();
+            foreach (var row in KeyboardDevices) row.Detail.Shutdown();
             KeyboardDevices.Clear();
             _selectedKeyboardDevice = null;
             SelectedKeyboard = null;
@@ -541,7 +546,7 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
         }
 
         var selectedPath = _selectedKeyboardDevice?.Connection.DevicePath;
-        foreach (var row in KeyboardDevices) row.Detail.DisposeFirmware();
+        foreach (var row in KeyboardDevices) row.Detail.Shutdown();
         KeyboardDevices.Clear();
         foreach (var connection in connections)
         {
@@ -1117,7 +1122,7 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
 
     public async ValueTask DisposeAsync()
     {
-        foreach (var row in KeyboardDevices) row.Detail.DisposeFirmware();
+        foreach (var row in KeyboardDevices) row.Detail.Shutdown();
         _headsetsDisposed = true;
         _headsetSelectionVersion++;
         _selectedHeadsetAudioDevice = null;

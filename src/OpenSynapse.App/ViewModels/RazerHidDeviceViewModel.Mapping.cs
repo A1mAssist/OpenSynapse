@@ -202,7 +202,10 @@ public sealed partial class RazerHidDeviceViewModel
             return;
         }
 
-        var settings = ResolveDeviceProfileSettings()!;
+        if (ResolveDeviceProfileSettings() is not { } settings)
+        {
+            return;
+        }
         var mode = mappings.Count > 0 ? mappings[0].Mode ?? 0 : (byte)0;
         if (IsKeyboard)
         {

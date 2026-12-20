@@ -318,6 +318,7 @@ public static partial class StudioProjectCodec
         public int SchemaVersion { get; set; }
         public string Name { get; set; } = string.Empty;
         public string? SelectedProfileId { get; set; }
+        public int? OnboardBindingSchemaVersion { get; set; }
         public List<OnboardBindingDto>? OnboardProfileBindings { get; set; }
     }
     private sealed class OnboardBindingDto

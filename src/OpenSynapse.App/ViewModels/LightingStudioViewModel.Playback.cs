@@ -35,6 +35,8 @@ public sealed partial class LightingStudioViewModel
                 _profileLighting = null;
                 _profileEffect = null;
                 _manualOutputScope = null;
+                _onboardDetachedDevices.Clear();
+                _onboardSlotSnapshots.Clear();
                 InvalidateWorld();
                 _layerCache.Clear();
                 await EnsureMediaSamplerAsync();

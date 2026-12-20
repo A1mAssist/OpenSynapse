@@ -96,10 +96,10 @@ public sealed partial class ProfilesPage : UserControl
     private async void SaveProfileStudioLightingClick(object sender, RoutedEventArgs e) =>
         await ViewModel.Profiles.SaveBrowseStudioLightingAsync(Lifetime);
 
-    private async void RemoveProfileDeviceClick(object sender, RoutedEventArgs e)
+    private async void ProfileDeviceIncludeClick(object sender, RoutedEventArgs e)
     {
-        if (sender is Button { Tag: string deviceKey })
-            await ViewModel.Profiles.RemoveBrowsedDeviceAsync(deviceKey, Lifetime);
+        if (sender is CheckBox { Tag: string deviceKey } box)
+            await ViewModel.Profiles.SetBrowsedDeviceIncludedAsync(deviceKey, box.IsChecked == true, Lifetime);
     }
 
     private async void ProfileSelectionChanged(object sender, SelectionChangedEventArgs e)

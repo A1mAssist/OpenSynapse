@@ -307,6 +307,7 @@ public sealed partial class RazerHidDeviceViewModel
         RequireHapticContext(operation);
         if (operation.Profile is not { } profile || _saveProfileAsync is null) return;
         var key = ProfileResolver.GetDeviceKey(operation.Connection.ToDescriptor());
+        if (ProfileDeviceBindings.IsExcluded(profile, key)) return;
         var created = !profile.Devices.TryGetValue(key, out var settings);
         if (created) profile.Devices[key] = settings = new DeviceProfileSettings();
         var previous = settings!.Viper.HapticScroll;

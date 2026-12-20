@@ -185,7 +185,7 @@ internal sealed class WindowsMediaPlaybackProbe
     {
         if (value is not null && Marshal.IsComObject(value))
         {
-            _ = Marshal.FinalReleaseComObject(value);
+            _ = Marshal.ReleaseComObject(value);
         }
     }
 

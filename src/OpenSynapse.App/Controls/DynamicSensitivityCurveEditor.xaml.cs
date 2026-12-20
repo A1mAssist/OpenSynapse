@@ -12,10 +12,12 @@ using Windows.System;
 namespace OpenSynapse.App.Controls;
 
 /// <summary>
-/// Anchor editor for the 250-point dynamic sensitivity curve. X is input speed
-/// 0..70 counts/ms and Y is the output/input ratio 0.2..1.6. Endpoints keep
-/// their X position; internal anchors can be added, dragged, and removed.
-/// Writes are committed once after release or a keyboard action.
+/// Synapse-style editor for the custom dynamic sensitivity graph. X is input
+/// speed 0..70 counts/ms and Y is the output/input ratio 0..6. The graph is a
+/// smooth monotone cubic through its anchors, with a labelled 1.0 grid line.
+/// Endpoints keep their X position; internal anchors can be added, dragged,
+/// and removed. Pointer drags update only the existing visuals so the captured
+/// pointer is never interrupted by a visual-tree rebuild.
 /// </summary>
 public sealed partial class DynamicSensitivityCurveEditor : UserControl
 {
@@ -23,10 +25,18 @@ public sealed partial class DynamicSensitivityCurveEditor : UserControl
         nameof(Curve), typeof(object), typeof(DynamicSensitivityCurveEditor),
         new PropertyMetadata(null, OnCurveChanged));
 
-    private const double AnchorHitRadius = 14;
-    private const float KeyboardRatioStep = 0.05f;
+    public static readonly DependencyProperty AnchorsProperty = DependencyProperty.Register(
+        nameof(Anchors), typeof(object), typeof(DynamicSensitivityCurveEditor),
+        new PropertyMetadata(null, OnAnchorsChanged));
 
-    private readonly Polyline _curveLine = new() { StrokeThickness = 2, IsHitTestVisible = false };
+    private const double AnchorHitRadius = 16;
+    private const float KeyboardRatioStep = 0.1f;
+    private const int XAxisTickStep = 10;
+
+    private readonly Polyline _curveLine = new() { StrokeThickness = 2.5, IsHitTestVisible = false };
+    private readonly Polygon _areaFill = new() { IsHitTestVisible = false, Opacity = 0.16 };
+    private readonly TextBlock _valueLabel = new() { FontSize = 11, IsHitTestVisible = false };
+    private readonly List<Ellipse> _markers = new();
     private readonly string _hint;
     private RazerDynamicSensitivityAnchorCurve? _curveModel;
     private float[]? _working;
@@ -49,10 +59,20 @@ public sealed partial class DynamicSensitivityCurveEditor : UserControl
         AutomationProperties.SetHelpText(this, _hint);
         AutomationProperties.SetName(PlotCanvas, title);
         AutomationProperties.SetHelpText(PlotCanvas, _hint);
-        YAxisMin.Text = FormatRatio(RazerDynamicSensitivityProtocol.CurveMinimumRatio);
-        YAxisMax.Text = FormatRatio(RazerDynamicSensitivityProtocol.CurveMaximumRatio);
-        XAxisMax.Text = RazerDynamicSensitivityProtocol.CurveInputSpeedMaximum.ToString("0", CultureInfo.InvariantCulture);
-        Loaded += (_, _) => Draw();
+        PlotCanvas.ManipulationMode = ManipulationModes.None;
+        // AddHandler(handledEventsToo) keeps the drag alive even when a parent
+        // ScrollViewer marks a pointer event handled.
+        PlotCanvas.AddHandler(UIElement.PointerPressedEvent,
+            new PointerEventHandler(PlotCanvasPointerPressed), true);
+        PlotCanvas.AddHandler(UIElement.PointerMovedEvent,
+            new PointerEventHandler(PlotCanvasPointerMoved), true);
+        PlotCanvas.AddHandler(UIElement.PointerReleasedEvent,
+            new PointerEventHandler(PlotCanvasPointerReleased), true);
+        PlotCanvas.AddHandler(UIElement.PointerCaptureLostEvent,
+            new PointerEventHandler(PlotCanvasPointerCaptureLost), true);
+        PlotCanvas.AddHandler(UIElement.PointerCanceledEvent,
+            new PointerEventHandler(PlotCanvasPointerCaptureLost), true);
+        Loaded += (_, _) => RebuildVisuals();
         IsEnabledChanged += (_, _) =>
         {
             Opacity = IsEnabled ? 1 : 0.45;
@@ -66,11 +86,21 @@ public sealed partial class DynamicSensitivityCurveEditor : UserControl
         set => SetValue(CurveProperty, value);
     }
 
+    public object? Anchors
+    {
+        get => GetValue(AnchorsProperty);
+        set => SetValue(AnchorsProperty, value);
+    }
+
     public IReadOnlyList<float>? WorkingCurve => _working;
+
+    public IReadOnlyList<RazerDynamicSensitivityAnchor>? WorkingAnchors => _curveModel?.Anchors;
 
     public event EventHandler? CurveCommitted;
 
     private static string FormatRatio(float value) => value.ToString("0.0##", CultureInfo.InvariantCulture);
+
+    private static string FormatTick(float value) => value.ToString("0.0", CultureInfo.InvariantCulture);
 
     private static void OnCurveChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
     {
@@ -86,97 +116,191 @@ public sealed partial class DynamicSensitivityCurveEditor : UserControl
                 return;
             editor._working = incoming;
             editor._curveModel = RazerDynamicSensitivityAnchorCurve.FromCurve(incoming);
-            editor._selectedIndex = Math.Clamp(editor._selectedIndex, 0, editor._curveModel.Count - 1);
         }
         else
         {
             editor._working = null;
             editor._curveModel = null;
         }
-        editor.Draw();
+        editor.AfterModelReplaced();
     }
 
-    private void Draw()
+    private static void OnAnchorsChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
     {
-        PlotCanvas.Children.Clear();
-        var width = PlotCanvas.ActualWidth;
-        var height = PlotCanvas.ActualHeight;
-        if (width <= 0 || height <= 8) return;
-
-        var grid = (Brush)Application.Current.Resources["LineBrush"];
-        for (var index = 1; index < 4; index++)
+        var editor = (DynamicSensitivityCurveEditor)sender;
+        if (editor._editing) return;
+        var incoming = (args.NewValue as IEnumerable<RazerDynamicSensitivityAnchor>)?.ToArray();
+        if (incoming is not { Length: >= 2 }) return;
+        if (editor._curveModel is not null && editor._curveModel.Anchors.SequenceEqual(incoming)) return;
+        try
         {
-            var y = height * index / 4;
-            PlotCanvas.Children.Add(new Line
-            {
-                X1 = 0, X2 = width, Y1 = y, Y2 = y,
-                Stroke = grid, StrokeThickness = 1, Opacity = 0.55, IsHitTestVisible = false,
-            });
+            editor._curveModel = RazerDynamicSensitivityAnchorCurve.FromAnchors(incoming);
         }
-        for (var index = 1; index < 7; index++)
+        catch (ArgumentException)
         {
-            var x = width * index / 7;
-            PlotCanvas.Children.Add(new Line
-            {
-                X1 = x, X2 = x, Y1 = 0, Y2 = height,
-                Stroke = grid, StrokeThickness = 1, Opacity = 0.35, IsHitTestVisible = false,
-            });
+            return;
         }
-
-        if (_curveModel is null) return;
-        var accent = (Brush)Application.Current.Resources["AccentBrush"];
-        var card = (Brush)Application.Current.Resources["CardBrush"];
-        var muted = (Brush)Application.Current.Resources["MutedBrush"];
-        _curveLine.Stroke = accent;
-        _curveLine.Points = new PointCollection();
-        foreach (var anchor in _curveModel.Anchors)
-            _curveLine.Points.Add(ToCanvas(anchor));
-        PlotCanvas.Children.Add(_curveLine);
-
-        for (var index = 0; index < _curveModel.Count; index++)
-        {
-            var anchor = _curveModel.Anchors[index];
-            if (!float.IsFinite(anchor.InputSpeed) || !float.IsFinite(anchor.Ratio)) continue;
-            var point = ToCanvas(anchor);
-            var selected = index == _selectedIndex;
-            var size = selected ? 14d : 10d;
-            var marker = new Ellipse
-            {
-                Width = size, Height = size,
-                Fill = accent,
-                Stroke = selected ? muted : card,
-                StrokeThickness = selected ? 2 : 1.5,
-                IsHitTestVisible = false,
-            };
-            Canvas.SetLeft(marker, point.X - size / 2);
-            Canvas.SetTop(marker, point.Y - size / 2);
-            PlotCanvas.Children.Add(marker);
-        }
+        editor.AfterModelReplaced();
     }
+
+    private void AfterModelReplaced()
+    {
+        if (_curveModel is not null)
+            _selectedIndex = Math.Clamp(_selectedIndex, 0, _curveModel.Count - 1);
+        else
+            _selectedIndex = 0;
+        RebuildVisuals();
+    }
+
+    private float YFor(float ratio) => (float)(PlotCanvas.ActualHeight *
+        (1 - ratio / RazerDynamicSensitivityProtocol.CurveMaximumRatio));
 
     private Point ToCanvas(RazerDynamicSensitivityAnchor anchor)
     {
         var width = PlotCanvas.ActualWidth;
         var height = PlotCanvas.ActualHeight;
         var x = width * anchor.InputSpeed / RazerDynamicSensitivityProtocol.CurveInputSpeedMaximum;
-        var y = height * (1 - (anchor.Ratio - RazerDynamicSensitivityProtocol.CurveMinimumRatio) /
-            (RazerDynamicSensitivityProtocol.CurveMaximumRatio - RazerDynamicSensitivityProtocol.CurveMinimumRatio));
+        var y = height * (1 - anchor.Ratio / RazerDynamicSensitivityProtocol.CurveMaximumRatio);
         return new Point(Math.Clamp(x, 0, width), Math.Clamp(y, 0, height));
     }
 
     private float SpeedAt(double x)
     {
         var width = PlotCanvas.ActualWidth;
-        return width <= 0 ? 0 : (float)(Math.Clamp(x / width, 0, 1) * RazerDynamicSensitivityProtocol.CurveInputSpeedMaximum);
+        return width <= 0 ? 0 : (float)(Math.Clamp(x / width, 0, 1) *
+            RazerDynamicSensitivityProtocol.CurveInputSpeedMaximum);
     }
 
     private float RatioAt(double y)
     {
         var height = PlotCanvas.ActualHeight;
         if (height <= 0) return RazerDynamicSensitivityProtocol.CurveNeutralRatio;
-        return RazerDynamicSensitivityProtocol.CurveMaximumRatio -
-            (float)Math.Clamp(y / height, 0, 1) *
-            (RazerDynamicSensitivityProtocol.CurveMaximumRatio - RazerDynamicSensitivityProtocol.CurveMinimumRatio);
+        return (float)((1 - Math.Clamp(y / height, 0, 1)) *
+            RazerDynamicSensitivityProtocol.CurveMaximumRatio);
+    }
+
+    private void RebuildVisuals()
+    {
+        PlotCanvas.Children.Clear();
+        _markers.Clear();
+        YAxisCanvas.Children.Clear();
+        XAxisCanvas.Children.Clear();
+        if (_curveModel is null) return;
+        var width = PlotCanvas.ActualWidth;
+        var height = PlotCanvas.ActualHeight;
+        if (width <= 0 || height <= 8) return;
+
+        var grid = (Brush)Application.Current.Resources["LineBrush"];
+        var muted = (Brush)Application.Current.Resources["MutedBrush"];
+        var accent = (Brush)Application.Current.Resources["AccentBrush"];
+        var card = (Brush)Application.Current.Resources["CardBrush"];
+
+        var yTicks = (int)MathF.Round(RazerDynamicSensitivityProtocol.CurveMaximumRatio);
+        for (var index = 0; index <= yTicks; index++)
+        {
+            var value = RazerDynamicSensitivityProtocol.CurveMaximumRatio * index / yTicks;
+            var y = YFor(value);
+            if (index > 0 && index < yTicks)
+            {
+                PlotCanvas.Children.Add(new Line
+                {
+                    X1 = 0, X2 = width, Y1 = y, Y2 = y,
+                    Stroke = grid, StrokeThickness = 1, Opacity = index == 1 ? 0.9 : 0.5,
+                    IsHitTestVisible = false,
+                });
+            }
+            var label = new TextBlock
+            {
+                Text = FormatTick(value), FontSize = 11, Foreground = muted,
+                Width = 34, TextAlignment = TextAlignment.Right,
+            };
+            Canvas.SetLeft(label, 0);
+            Canvas.SetTop(label, Math.Clamp(y - 8, 0, Math.Max(0, height - 16)));
+            YAxisCanvas.Children.Add(label);
+        }
+
+        for (var speed = 0; speed <= RazerDynamicSensitivityProtocol.CurveInputSpeedMaximum;
+             speed += XAxisTickStep)
+        {
+            var x = width * speed / RazerDynamicSensitivityProtocol.CurveInputSpeedMaximum;
+            if (speed > 0 && speed < RazerDynamicSensitivityProtocol.CurveInputSpeedMaximum)
+            {
+                PlotCanvas.Children.Add(new Line
+                {
+                    X1 = x, X2 = x, Y1 = 0, Y2 = height,
+                    Stroke = grid, StrokeThickness = 1, Opacity = 0.35,
+                    IsHitTestVisible = false,
+                });
+            }
+            var label = new TextBlock
+            {
+                Text = speed.ToString("0", CultureInfo.InvariantCulture),
+                FontSize = 11, Foreground = muted,
+                Width = 32, TextAlignment = TextAlignment.Center,
+            };
+            Canvas.SetLeft(label, x - 16);
+            Canvas.SetTop(label, 2);
+            XAxisCanvas.Children.Add(label);
+        }
+
+        _areaFill.Fill = accent;
+        PlotCanvas.Children.Add(_areaFill);
+        _curveLine.Stroke = accent;
+        PlotCanvas.Children.Add(_curveLine);
+        for (var index = 0; index < _curveModel.Count; index++)
+        {
+            var marker = new Ellipse
+            {
+                Fill = accent, Stroke = card, StrokeThickness = 1.5, IsHitTestVisible = false,
+            };
+            _markers.Add(marker);
+            PlotCanvas.Children.Add(marker);
+        }
+        _valueLabel.Foreground = muted;
+        PlotCanvas.Children.Add(_valueLabel);
+        UpdateVisuals();
+    }
+
+    private void UpdateVisuals()
+    {
+        if (_curveModel is null) return;
+        var width = PlotCanvas.ActualWidth;
+        var height = PlotCanvas.ActualHeight;
+        if (width <= 0 || height <= 8 || _markers.Count != _curveModel.Count) return;
+
+        var samples = _curveModel.ToCurve();
+        var line = new PointCollection();
+        var area = new PointCollection { new Point(0, height) };
+        for (var index = 0; index < samples.Length; index++)
+        {
+            var point = new Point(width * index / (samples.Length - 1), YFor(samples[index]));
+            line.Add(point);
+            area.Add(point);
+        }
+        area.Add(new Point(width, height));
+        _curveLine.Points = line;
+        _areaFill.Points = area;
+
+        for (var index = 0; index < _curveModel.Count; index++)
+        {
+            var anchor = _curveModel.Anchors[index];
+            if (!float.IsFinite(anchor.InputSpeed) || !float.IsFinite(anchor.Ratio)) continue;
+            var point = ToCanvas(anchor);
+            var marker = _markers[index];
+            var selected = index == _selectedIndex;
+            var size = selected ? 16d : 12d;
+            marker.Width = size;
+            marker.Height = size;
+            marker.StrokeThickness = selected ? 2.5 : 1.5;
+            Canvas.SetLeft(marker, point.X - size / 2);
+            Canvas.SetTop(marker, point.Y - size / 2);
+        }
+
+        var chosen = _curveModel.Anchors[Math.Clamp(_selectedIndex, 0, _curveModel.Count - 1)];
+        _valueLabel.Text = chosen.Ratio.ToString("0.00", CultureInfo.InvariantCulture);
+        var labelPoint = ToCanvas(chosen);
+        Canvas.SetLeft(_valueLabel, Math.Clamp(labelPoint.X + 12, 0, Math.Max(0, width - 36)));
+        Canvas.SetTop(_valueLabel, Math.Clamp(labelPoint.Y - 22, 0, Math.Max(0, height - 16)));
     }
 
     private int AnchorAt(Point position)
@@ -199,7 +323,7 @@ public sealed partial class DynamicSensitivityCurveEditor : UserControl
         return found;
     }
 
-    private void PlotCanvasSizeChanged(object sender, SizeChangedEventArgs e) => Draw();
+    private void PlotCanvasSizeChanged(object sender, SizeChangedEventArgs e) => RebuildVisuals();
 
     private void PlotCanvasPointerPressed(object sender, PointerRoutedEventArgs e)
     {
@@ -215,7 +339,7 @@ public sealed partial class DynamicSensitivityCurveEditor : UserControl
             {
                 _selectedIndex = Math.Clamp(hit, 0, _curveModel.Count - 1);
                 _working = _curveModel.ToCurve();
-                Draw();
+                RebuildVisuals();
                 CommitWorkingCurve();
             }
             e.Handled = true;
@@ -240,13 +364,17 @@ public sealed partial class DynamicSensitivityCurveEditor : UserControl
         _snapshotModel = snapshotModel;
         _snapshotCurve = snapshotCurve;
         _pointerId = e.Pointer.PointerId;
-        if (added) _working = _curveModel.ToCurve();
+        if (added)
+        {
+            _working = _curveModel.ToCurve();
+            RebuildVisuals();
+        }
         if (!PlotCanvas.CapturePointer(e.Pointer))
         {
             CancelDrag();
             return;
         }
-        Draw();
+        UpdateVisuals();
         e.Handled = true;
     }
 
@@ -258,7 +386,9 @@ public sealed partial class DynamicSensitivityCurveEditor : UserControl
         {
             _working = _curveModel.ToCurve();
             _dragChanged = true;
-            Draw();
+            // Only reposition existing shapes here. Calling Children.Clear()
+            // while a pointer is captured makes WinUI drop the ongoing moves.
+            UpdateVisuals();
         }
         e.Handled = true;
     }
@@ -266,20 +396,24 @@ public sealed partial class DynamicSensitivityCurveEditor : UserControl
     private void PlotCanvasPointerReleased(object sender, PointerRoutedEventArgs e)
     {
         if (!_editing || e.Pointer.PointerId != _pointerId) return;
-        var commit = _dragChanged;
+        FinishDrag(_dragChanged);
+        PlotCanvas.ReleasePointerCapture(e.Pointer);
+        e.Handled = true;
+    }
+
+    private void PlotCanvasPointerCaptureLost(object sender, PointerRoutedEventArgs e)
+    {
+        if (_editing) FinishDrag(_dragChanged);
+    }
+
+    private void FinishDrag(bool commit)
+    {
         _editing = false;
         _dragIndex = -1;
         _dragChanged = false;
         _snapshotModel = null;
         _snapshotCurve = null;
-        PlotCanvas.ReleasePointerCapture(e.Pointer);
-        e.Handled = true;
         if (commit) CommitWorkingCurve();
-    }
-
-    private void PlotCanvasPointerCaptureLost(object sender, PointerRoutedEventArgs e)
-    {
-        if (_editing) CancelDrag();
     }
 
     private void CancelDrag()
@@ -296,7 +430,7 @@ public sealed partial class DynamicSensitivityCurveEditor : UserControl
         }
         _snapshotModel = null;
         _snapshotCurve = null;
-        Draw();
+        RebuildVisuals();
     }
 
     private void EditorKeyDown(object sender, KeyRoutedEventArgs e)
@@ -341,7 +475,7 @@ public sealed partial class DynamicSensitivityCurveEditor : UserControl
                 {
                     _selectedIndex = Math.Min(_selectedIndex, _curveModel.Count - 1);
                     _working = _curveModel.ToCurve();
-                    Draw();
+                    RebuildVisuals();
                     CommitWorkingCurve();
                 }
                 e.Handled = true;
@@ -372,7 +506,7 @@ public sealed partial class DynamicSensitivityCurveEditor : UserControl
     {
         if (_curveModel is null) return;
         _selectedIndex = Math.Clamp(index, 0, _curveModel.Count - 1);
-        Draw();
+        UpdateVisuals();
     }
 
     private void AdjustSelectedAnchor(float delta)
@@ -383,7 +517,7 @@ public sealed partial class DynamicSensitivityCurveEditor : UserControl
         {
             _working = _curveModel.ToCurve();
             _keyboardDirty = true;
-            Draw();
+            UpdateVisuals();
         }
     }
 
@@ -400,7 +534,7 @@ public sealed partial class DynamicSensitivityCurveEditor : UserControl
         if (index < 0) return;
         _selectedIndex = index;
         _working = _curveModel.ToCurve();
-        Draw();
+        RebuildVisuals();
         CommitWorkingCurve();
     }
 

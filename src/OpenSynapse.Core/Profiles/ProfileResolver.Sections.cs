@@ -244,6 +244,18 @@ public static partial class ProfileResolver
             device?.FullscreenPollingRateHertz,
             global?.FullscreenPollingRateHertz),
         GamingModeEnabled = First(power?.GamingModeEnabled, device?.GamingModeEnabled, global?.GamingModeEnabled),
+        GameModeDisableWindowsKey = First(
+            power?.GameModeDisableWindowsKey,
+            device?.GameModeDisableWindowsKey,
+            global?.GameModeDisableWindowsKey),
+        GameModeDisableAltTab = First(
+            power?.GameModeDisableAltTab,
+            device?.GameModeDisableAltTab,
+            global?.GameModeDisableAltTab),
+        GameModeDisableAltF4 = First(
+            power?.GameModeDisableAltF4,
+            device?.GameModeDisableAltF4,
+            global?.GameModeDisableAltF4),
         SwitchType = power?.SwitchType ?? device?.SwitchType ?? global?.SwitchType,
         AnalogKeyEnabled = First(power?.AnalogKeyEnabled, device?.AnalogKeyEnabled, global?.AnalogKeyEnabled),
         GamepadRemapEnabled = First(

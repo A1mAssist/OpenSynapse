@@ -40,7 +40,7 @@ public sealed partial class LightingStudioViewModel
             _worldInitialized = true;
         }
         var world = output ? _outputWorld : _world;
-        var scope = output ? _appliedScope : PendingScope;
+        var scope = output ? _activeScope : PendingScope;
 
         var profile = output ? _profileEffect ?? CurrentProfile : CurrentProfile;
         if (profile is null)

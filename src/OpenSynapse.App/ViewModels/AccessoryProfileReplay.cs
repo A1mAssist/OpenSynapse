@@ -30,8 +30,11 @@ internal static class AccessoryProfileReplay
             Add(true, () => blackShark.ApplyPersistedProfileAsync(powerSource, cancellationToken));
         Add(viewModel.Accessories.SelectedGamepad is not null, () =>
             viewModel.Accessories.SelectedGamepad!.ApplyPersistedProfileAsync(powerSource, cancellationToken));
-        Add(viewModel.Accessories.SelectedKeyboard is not null, () =>
-            viewModel.Accessories.SelectedKeyboard!.ApplyPersistedProfileAsync(powerSource, cancellationToken));
+        foreach (var keyboard in viewModel.Accessories.KeyboardDevices.ToArray())
+        {
+            Add(!ruleTargets.Contains(keyboard.Detail.RuleInstanceId), () =>
+                keyboard.Detail.ApplyPersistedProfileAsync(powerSource, cancellationToken));
+        }
         Add(viewModel.Accessories.SelectedChroma is not null, () =>
             viewModel.Accessories.SelectedChroma!.ApplyPersistedProfileAsync(powerSource, cancellationToken));
         Add(viewModel.Accessories.HasMonitorStandControllers, () =>

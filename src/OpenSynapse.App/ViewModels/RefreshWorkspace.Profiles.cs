@@ -37,8 +37,9 @@ public sealed partial class RefreshWorkspace
     }
 
     [NotProfileScoped]
-    private DeviceApplicationSwitchDevice[] GetApplicationRuleDevices() =>
-        _razerHid.CurrentConnections
+    private DeviceApplicationSwitchDevice[] GetApplicationRuleDevices()
+    {
+        var devices = _razerHid.CurrentConnections
             .Where(connection => connection.Definition.Category is DeviceCategory.Mouse or DeviceCategory.Keyboard)
             .Select(connection => new DeviceApplicationSwitchDevice(
                 new DeviceBindingKey(RazerHidDeviceDefinition.VendorId, connection.Definition.ProductId, connection.InstanceId),
@@ -49,7 +50,13 @@ public sealed partial class RefreshWorkspace
                 .Select(device => new DeviceApplicationSwitchDevice(
                     new DeviceBindingKey(device.VendorId, device.ProductId, device.Id), device)))
             .Concat(_accessories?.HeadsetRuleDevices ?? [])
+            .Concat(_accessories?.KeyboardRuleDevices ?? [])
             .ToArray();
+        return devices
+            .DistinctBy(device => $"{device.Binding.VendorId:X4}:{device.Binding.ProductId:X4}:{device.Binding.InstanceId}",
+                StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
 
     [NotProfileScoped]
     private async Task ApplyDeviceApplicationRulesCoreAsync(string? executablePath, CancellationToken token, List<string>? errors = null)
@@ -140,6 +147,12 @@ public sealed partial class RefreshWorkspace
 
             foreach (var change in changes)
             {
+                if (Profile.Profiles.TryGetValue(change.ProfileName, out var changedDefinition) &&
+                    ProfileDeviceBindings.IsExcluded(changedDefinition, change.Device))
+                {
+                    _applicationSwitch.Complete(change.Device, change.ProfileName, change.RuleId, succeeded: true);
+                    continue;
+                }
                 var forceLighting = IsRuleLightingActive?.Invoke() == true &&
                     (change.RuleId is null || ownsLighting);
                 var device = connections.Single(item => item.Binding.Equals(change.Device));
@@ -154,6 +167,32 @@ public sealed partial class RefreshWorkspace
                         succeeded = headsetResult.Status != ProfileDeviceApplyStatus.Failed &&
                             headsetResult.Items.All(item => item.Error is null);
                         switchErrors.AddRange(headsetResult.Items.Select(item => item.Error).OfType<string>());
+                    }
+                    catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
+                    {
+                        switchErrors.Add(RuntimeErrors.Format(exception));
+                    }
+                    if (!succeeded)
+                    {
+                        hadFailure = true;
+                        if (switchErrors.Count == 0)
+                            switchErrors.Add(AppStrings.Text("ProfileRuleState_ApplyFailed"));
+                    }
+                    _applicationSwitch.Complete(change.Device, change.ProfileName, change.RuleId, succeeded);
+                    continue;
+                }
+                if (device.Descriptor.Category == DeviceCategory.Keyboard && _accessories is not null &&
+                    _accessories.OwnsKeyboardRuleDevice(change.Device))
+                {
+                    var keyboardProfile = DeviceProfileSelection.For(Profile, change.ProfileName);
+                    var succeeded = false;
+                    try
+                    {
+                        var keyboardResult = await _accessories.ApplyKeyboardRuleProfileAsync(
+                            change.Device, keyboardProfile, _currentPowerSource(), token);
+                        succeeded = keyboardResult.Status != ProfileDeviceApplyStatus.Failed &&
+                            keyboardResult.Items.All(item => item.Error is null);
+                        switchErrors.AddRange(keyboardResult.Items.Select(item => item.Error).OfType<string>());
                     }
                     catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
                     {
@@ -306,6 +345,9 @@ public sealed partial class RefreshWorkspace
         if (DeviceProtocolFamilies.IsBlade(device.ProtocolFamily))
             return await _lighting.ApplyLoadedProfileAsync(device, power, token,
                 restoreFromStudio: true, bladeOnly: true, profileName: profileName);
+        if (_accessories?.OwnsKeyboardRuleDevice(
+                new DeviceBindingKey(device.VendorId, device.ProductId, device.Id)) == true)
+            return null;
         if (_hidSettingsApplier is null || device.Category is not (DeviceCategory.Mouse or DeviceCategory.Keyboard))
             return null;
         var selected = DeviceProfileSelection.For(Profile, profileName);
@@ -501,6 +543,10 @@ public sealed partial class RefreshWorkspace
         var razerHidDevices = _razerHid.CurrentConnections
             .Where(connection => connection.Definition.Category is DeviceCategory.Mouse or DeviceCategory.Keyboard)
             .Where(connection => excludedInstanceIds?.Contains(connection.InstanceId) != true)
+            .Where(connection =>
+                !Profile.Profiles.TryGetValue(Profile.ActiveProfileName, out var activeProfile) ||
+                !ProfileDeviceBindings.IsExcluded(
+                    activeProfile, ProfileResolver.GetDeviceKey(connection.ToDescriptor())))
             .Select(connection => connection.ToDescriptor())
             .ToArray();
         if (razerHidDevices.Length == 0)

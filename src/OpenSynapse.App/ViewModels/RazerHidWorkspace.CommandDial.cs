@@ -233,6 +233,10 @@ public sealed partial class RazerHidWorkspace
         var descriptor = connection.ToDescriptor();
         var deviceKey = ProfileResolver.GetDeviceKey(descriptor);
         var existed = activeProfile.Devices.TryGetValue(deviceKey, out var deviceSettings);
+        if (!existed && ProfileDeviceBindings.IsExcluded(activeProfile, deviceKey))
+        {
+            return;
+        }
         deviceSettings ??= new DeviceProfileSettings();
         var previousDialEntry = RazerCommandDialProfile.Capture(deviceSettings);
         var previousKnobMode = deviceSettings.Keyboard.KnobMode;

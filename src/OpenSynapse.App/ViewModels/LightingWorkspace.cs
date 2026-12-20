@@ -208,8 +208,14 @@ public sealed partial class LightingWorkspace : INotifyPropertyChanged
         }
 
         var profileDocument = document ?? _getProfile();
+        var effectiveProfileName = profileName ?? profileDocument.ActiveProfileName;
+        if (profileDocument.Profiles.TryGetValue(effectiveProfileName, out var selectedProfile) &&
+            ProfileDeviceBindings.IsExcluded(selectedProfile, ProfileResolver.GetDeviceKey(blade)))
+        {
+            return null;
+        }
         var resolved = ProfileResolver.Resolve(
-            profileDocument, blade, powerState, profileName ?? profileDocument.ActiveProfileName);
+            profileDocument, blade, powerState, effectiveProfileName);
         var profile = resolved.Lighting;
         var lightingEnabled = resolved.Blade.LightingEnabled ?? true;
         var chromaOverrideEnabled = resolved.Blade.ChromaOverrideEnabled ?? true;

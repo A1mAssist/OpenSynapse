@@ -12,7 +12,31 @@ public static class ProfileDeviceBindings
     public static IReadOnlyList<string> VisibleDeviceKeys(ProfileDefinition profile)
     {
         ArgumentNullException.ThrowIfNull(profile);
-        var instanceBases = profile.Devices.Keys
+        // Configured devices plus explicit exclusions, so the user can tick an
+        // excluded device back on without every connected device polluting each profile.
+        return FilterVisible(profile.Devices.Keys.Concat(profile.ExcludedDeviceKeys));
+    }
+
+    /// <summary>
+    /// Device rows shown on the profile page: saved devices, explicit exclusions,
+    /// and every currently connected device so a newly attached device can be
+    /// toggled without writing it into the profile just to display the row.
+    /// </summary>
+    public static IReadOnlyList<string> CandidateDeviceKeys(
+        ProfileDefinition profile,
+        IEnumerable<string> connectedDeviceKeys)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        ArgumentNullException.ThrowIfNull(connectedDeviceKeys);
+        return FilterVisible(profile.Devices.Keys
+            .Concat(profile.ExcludedDeviceKeys)
+            .Concat(connectedDeviceKeys));
+    }
+
+    private static IReadOnlyList<string> FilterVisible(IEnumerable<string> keys)
+    {
+        var source = keys.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var instanceBases = source
             .Where(IsInstanceKey)
             .Select(key =>
             {
@@ -20,9 +44,64 @@ public static class ProfileDeviceBindings
                 return baseKey;
             })
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return profile.Devices.Keys
+        return source
             .Where(key => !IsBareKey(key, out var baseKey) || !instanceBases.Contains(baseKey))
             .ToArray();
+    }
+
+    public static bool IsExcluded(ProfileDefinition profile, string deviceKey)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        if (string.IsNullOrWhiteSpace(deviceKey)) return false;
+        var key = deviceKey.Trim();
+        if (profile.ExcludedDeviceKeys.Contains(key, StringComparer.OrdinalIgnoreCase))
+            return true;
+        if (!TryGetBaseKey(key, out var baseKey)) return false;
+        return profile.ExcludedDeviceKeys.Any(excluded =>
+            TryGetBaseKey(excluded, out var excludedBase) &&
+            StringComparer.OrdinalIgnoreCase.Equals(baseKey, excludedBase) &&
+            (!IsInstanceKey(key) || !IsInstanceKey(excluded)));
+    }
+
+    public static bool IsExcluded(ProfileDefinition profile, DeviceBindingKey device)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        var key = $"{device.VendorId:X4}:{device.ProductId:X4}:" + device.InstanceId.Trim();
+        return IsExcluded(profile, key);
+    }
+
+    /// <summary>Removes the device and remembers that this profile should not re-add it.</summary>
+    public static bool Exclude(ProfileDefinition profile, string deviceKey)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        ArgumentException.ThrowIfNullOrWhiteSpace(deviceKey);
+        var key = deviceKey.Trim();
+        var removed = Remove(profile, key);
+        if (!profile.ExcludedDeviceKeys.Contains(key, StringComparer.OrdinalIgnoreCase))
+        {
+            profile.ExcludedDeviceKeys.Add(key);
+            removed = true;
+        }
+        return removed;
+    }
+
+    /// <summary>Lets the device participate in this profile again.</summary>
+    public static bool Include(ProfileDefinition profile, string deviceKey)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        ArgumentException.ThrowIfNullOrWhiteSpace(deviceKey);
+        var key = deviceKey.Trim();
+        return profile.ExcludedDeviceKeys.RemoveAll(item =>
+        {
+            if (StringComparer.OrdinalIgnoreCase.Equals(item, key)) return true;
+            if (!TryGetBaseKey(key, out var baseKey) ||
+                !TryGetBaseKey(item, out var itemBase) ||
+                !StringComparer.OrdinalIgnoreCase.Equals(baseKey, itemBase))
+            {
+                return false;
+            }
+            return !IsInstanceKey(key) || !IsInstanceKey(item);
+        }) > 0;
     }
 
     /// <summary>

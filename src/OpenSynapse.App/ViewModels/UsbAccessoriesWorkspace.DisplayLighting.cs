@@ -236,6 +236,50 @@ public sealed partial class UsbAccessoriesWorkspace
                 RazerHeadsetAudioViewModel.CreateProfileDescriptor(connection)))
             .ToArray();
 
+    internal IReadOnlyList<DeviceApplicationSwitchDevice> KeyboardRuleDevices =>
+        KeyboardDevices
+            .Select(row => row.Detail.CreateProfileDescriptor())
+            .Select(descriptor => new DeviceApplicationSwitchDevice(
+                new DeviceBindingKey(descriptor.VendorId, descriptor.ProductId, descriptor.Id), descriptor))
+            .ToArray();
+
+    internal bool OwnsKeyboardRuleDevice(DeviceBindingKey target) =>
+        KeyboardDevices.Any(row =>
+        {
+            var descriptor = row.Detail.CreateProfileDescriptor();
+            return descriptor.ProductId == target.ProductId &&
+                StringComparer.OrdinalIgnoreCase.Equals(descriptor.Id, target.InstanceId);
+        });
+
+    [NotProfileScoped]
+    internal async Task<ProfileDeviceApplyResult> ApplyKeyboardRuleProfileAsync(
+        DeviceBindingKey target,
+        ProfileDocument document,
+        PowerSourceKind powerSource,
+        CancellationToken cancellationToken)
+    {
+        var row = KeyboardDevices.FirstOrDefault(item =>
+        {
+            var descriptor = item.Detail.CreateProfileDescriptor();
+            return descriptor.ProductId == target.ProductId &&
+                StringComparer.OrdinalIgnoreCase.Equals(descriptor.Id, target.InstanceId);
+        });
+        if (row is null)
+        {
+            return new ProfileDeviceApplyResult(target.InstanceId, ProfileDeviceApplyStatus.Failed,
+                [new("keyboard", ProfileSettingApplyStatus.Failed,
+                    AppStrings.FormatText("RazerHidDeviceNotReady", target.InstanceId))]);
+        }
+        var (succeeded, error) = await row.Detail
+            .ApplyRuleProfileAsync(document, powerSource, cancellationToken)
+            .ConfigureAwait(true);
+        return succeeded
+            ? new ProfileDeviceApplyResult(target.InstanceId, ProfileDeviceApplyStatus.Applied, [])
+            : new ProfileDeviceApplyResult(target.InstanceId, ProfileDeviceApplyStatus.Failed,
+                [new("keyboard", ProfileSettingApplyStatus.Failed,
+                    error ?? AppStrings.Text("ProfileRuleState_ApplyFailed"))]);
+    }
+
     [NotProfileScoped]
     internal async Task<ProfileDeviceApplyResult> ApplyHeadsetRuleProfileAsync(
         DeviceBindingKey target,

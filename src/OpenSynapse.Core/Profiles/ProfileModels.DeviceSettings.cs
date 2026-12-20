@@ -227,6 +227,9 @@ public sealed class KeyboardProfileSettings
     public int? PollingRateHertz { get; set; }
     public int? FullscreenPollingRateHertz { get; set; }
     public bool? GamingModeEnabled { get; set; }
+    public bool? GameModeDisableWindowsKey { get; set; }
+    public bool? GameModeDisableAltTab { get; set; }
+    public bool? GameModeDisableAltF4 { get; set; }
     public string? SwitchType { get; set; }
     public bool? AnalogKeyEnabled { get; set; }
     public bool? GamepadRemapEnabled { get; set; }

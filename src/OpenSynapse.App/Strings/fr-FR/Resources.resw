@@ -3640,6 +3640,7 @@
   <data name="LightingStudioProfileLabel" xml:space="preserve"><value>Profils</value></data>
   <data name="LightingStudioOnboardBindingUnbound" xml:space="preserve"><value>Non lié</value></data>
   <data name="LightingStudioOnboardBindingSlot" xml:space="preserve"><value>Profil intégré {0}</value></data>
+  <data name="LightingStudioOnboardBindingHint" xml:space="preserve"><value>Le profil Studio sélectionné est lié à l’emplacement intégré choisi. Un profil déjà utilisé par un autre emplacement reçoit un nouveau profil pour celui-ci ; supprimer un profil rétablit l’éclairage par défaut du clavier.</value></data>
   <data name="LightingStudioAddGroup" xml:space="preserve"><value>Groupe</value></data>
   <data name="LightingStudioDuplicate" xml:space="preserve"><value>Dupliquer</value></data>
   <data name="LightingStudioMoveIntoGroup" xml:space="preserve"><value>Vers le groupe</value></data>
@@ -4346,6 +4347,11 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="DeviceIdentityUnavailable" xml:space="preserve"><value>Identité de l’appareil indisponible</value></data>
   <data name="ProfileDeleteDeviceBindings" xml:space="preserve"><value>{0} règles d’application d’appareil utilisent ce profil. La suppression conserve les règles et les marque comme manquantes.</value></data>
   <data name="ProfileDeviceConnected" xml:space="preserve"><value>Connecté</value></data>
+  <data name="ProfileDeviceAutoSwitch" xml:space="preserve"><value>Changer avec le profil</value></data>
+  <data name="ProfileDeviceNotIncluded" xml:space="preserve"><value>Cet appareil est exclu de ce profil</value></data>
+  <data name="ProfileDeviceNotConfigured" xml:space="preserve"><value>Aucun paramètre d’appareil enregistré</value></data>
+  <data name="ProfileDeviceIncludeAction" xml:space="preserve"><value>Inclure l’appareil</value></data>
+  <data name="ProfileDeviceExcludeAction" xml:space="preserve"><value>Exclure l’appareil</value></data>
   <data name="ProfileDeviceNotConnected" xml:space="preserve"><value>Non connecté</value></data>
   <data name="ProfileRemoveDeviceSettings" xml:space="preserve"><value>Retirer les paramètres de l’appareil</value></data>
   <data name="HomeLayoutLoadFailed" xml:space="preserve"><value>Impossible de charger la disposition de l’accueil : {0}</value></data>
@@ -4951,6 +4957,7 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="LightingStudioOutputSelectionHint" xml:space="preserve"><value>Appliquer met à jour la sortie des appareils. La prévisualisation modifie uniquement l’aperçu et les cibles en attente.</value></data>
   <data name="LightingStudioPendingOutputScope" xml:space="preserve"><value>En attente · {0} appareils · {1}</value></data>
   <data name="LightingStudioAppliedOutputScope" xml:space="preserve"><value>Appliqué · {0} appareils · {1}</value></data>
+  <data name="LightingStudioAppliedOnboardDefault" xml:space="preserve"><value>Appliqué · Le profil intégré actif utilise l’éclairage par défaut du clavier</value></data>
   <data name="LightingStudioOutputOffline" xml:space="preserve"><value>{0} (hors ligne)</value></data>
   <data name="LightingStudioAmbientLayerScope" xml:space="preserve"><value>Portée du calque</value></data>
   <data name="LightingStudioAmbientScopeAll" xml:space="preserve"><value>Tous les appareils</value></data>
@@ -6006,4 +6013,22 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="MouseLightingPowerDescription" xml:space="preserve"><value>Actif tant qu’OpenSynapse fonctionne en arrière-plan. L’éclairage précédent est rétabli à la reprise de l’activité.</value></data>
   <data name="MouseLightingPowerProfileChanged" xml:space="preserve"><value>Le profil de l’appareil a changé. Les réglages d’économie d’énergie de l’éclairage ont été rechargés. Modifiez-les et enregistrez-les dans le profil actuel.</value></data>
   <data name="LightingStudioFitView" xml:space="preserve"><value>Ajuster à la fenêtre</value></data>
+  <data name="AnalogSnapTapModeLastInput" xml:space="preserve"><value>Dernière entrée prioritaire</value></data>
+  <data name="AnalogSnapTapModePrioLeft" xml:space="preserve"><value>Touche gauche prioritaire</value></data>
+  <data name="AnalogSnapTapModePrioRight" xml:space="preserve"><value>Touche droite prioritaire</value></data>
+  <data name="AnalogSnapTapModeNeutral" xml:space="preserve"><value>Neutre</value></data>
+  <data name="AnalogSnapTapModeCompareLevel" xml:space="preserve"><value>Comparer la course</value></data>
+  <data name="AnalogDeadZoneResponsive" xml:space="preserve"><value>Réactif</value></data>
+  <data name="AnalogDeadZoneMedium" xml:space="preserve"><value>Moyen</value></data>
+  <data name="AnalogDeadZoneStable" xml:space="preserve"><value>Stable</value></data>
+  <data name="AnalogKeyApplyGlobal" xml:space="preserve"><value>Appliquer les paramètres globaux</value></data>
+  <data name="AnalogKeyGlobalApplied" xml:space="preserve"><value>Rapid Trigger continu : {0} ; zone morte basse : {1}.</value></data>
+  <data name="RazerKeyboardGameModeDisableMenuKey" xml:space="preserve"><value>Désactiver la touche Menu</value></data>
+  <data name="RazerKeyboardGameModeDisableAltTab" xml:space="preserve"><value>Désactiver Alt+Tab</value></data>
+  <data name="RazerKeyboardGameModeDisableAltF4" xml:space="preserve"><value>Désactiver Alt+F4</value></data>
+  <data name="RazerKeyboardGameModeMenuFixed" xml:space="preserve"><value>En mode jeu, la touche Menu est toujours désactivée, comme dans Razer Synapse.</value></data>
+  <data name="RazerKeyboardGameModeSubDescription" xml:space="preserve"><value>Appliqué par OpenSynapse lorsque le mode jeu est activé.</value></data>
+  <data name="RazerKeyboardOnboardMacroRecordStart" xml:space="preserve"><value>Enregistrer dans le profil intégré</value></data>
+  <data name="RazerKeyboardOnboardMacroRecordStop" xml:space="preserve"><value>Arrêter et écrire dans le profil intégré</value></data>
+  <data name="RazerKeyboardOnboardMacroRecorded" xml:space="preserve"><value>{0} actions enregistrées et écrites dans le profil intégré {1}.</value></data>
 </root>

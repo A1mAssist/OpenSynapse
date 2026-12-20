@@ -6,11 +6,13 @@ namespace OpenSynapse.Windows.Devices;
 public sealed partial class RazerKeyboardService
 {
     public async Task<IReadOnlyDictionary<byte, RazerAnalogActuation>> GetMappingActuationsAsync(
-        IReadOnlyList<byte> buttons, CancellationToken cancellationToken = default)
+        IReadOnlyList<byte> buttons, CancellationToken cancellationToken = default, byte? profileId = null)
     {
         var values = new Dictionary<byte, RazerAnalogActuation>();
         if (buttons.Count == 0 || !RazerAnalogActuationCatalog.IsSupported(_productId)) return values;
-        var profile = await ResolveProfileIdAsync(cancellationToken).ConfigureAwait(false);
+        var profile = profileId is { } requested && requested != 0
+            ? requested
+            : await ResolveProfileIdAsync(cancellationToken).ConfigureAwait(false);
         foreach (var batch in buttons.Where(button => RazerHidDeviceService.IsAnalogMappingKey(_productId, button))
                      .Distinct().Chunk(RazerAnalogKeyProtocol.MaxActuationPointsFor(_productId)))
         {
@@ -30,12 +32,14 @@ public sealed partial class RazerKeyboardService
     }
 
     public async Task SetMappingActuationAsync(byte button, byte mode, RazerAnalogActuation value,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, byte? profileId = null)
     {
         if (mode > 1 || !RazerHidDeviceService.IsAnalogMappingKey(_productId, button))
             throw new NotSupportedException("This key does not have an editable analog actuation point.");
         RazerAnalogActuationCatalog.Validate(_productId, value);
-        var profile = await ResolveProfileIdAsync(cancellationToken).ConfigureAwait(false);
+        var profile = profileId is { } requested && requested != 0
+            ? requested
+            : await ResolveProfileIdAsync(cancellationToken).ConfigureAwait(false);
         async Task<RazerAnalogActuation> ReadAsync(CancellationToken ct)
         {
             var response = await QueryPreparedAsync(RazerAnalogKeyProtocol.CreateGetMultiAnalogKeyActuationPointRequest(

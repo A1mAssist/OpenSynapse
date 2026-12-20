@@ -3,10 +3,29 @@ using System.Runtime.InteropServices;
 
 namespace OpenSynapse.Windows.Input;
 
+public readonly record struct GameModeSuppressionOptions(
+    bool DisableWindowsKey,
+    bool DisableMenuKey,
+    bool DisableAltTab,
+    bool DisableAltF4)
+{
+    public static GameModeSuppressionOptions WindowsKeyOnly => new(true, false, false, false);
+    public bool Any => DisableWindowsKey || DisableMenuKey || DisableAltTab || DisableAltF4;
+
+    internal int ToMask() =>
+        (DisableWindowsKey ? 1 : 0) | (DisableMenuKey ? 2 : 0) |
+        (DisableAltTab ? 4 : 0) | (DisableAltF4 ? 8 : 0);
+
+    internal static GameModeSuppressionOptions FromMask(int mask) =>
+        new((mask & 1) != 0, (mask & 2) != 0, (mask & 4) != 0, (mask & 8) != 0);
+}
+
 /// <summary>
-/// Suppresses the physical Windows keys while Blade game mode is on. The filter
-/// driver can do this through its mapping table, but game mode must still work when
-/// only the 91-byte feature channel is available.
+/// Host-side game-mode key filter. Blade uses the Windows-key-only mode; the 02D0
+/// generic keyboard page supplies its Win/Menu/Alt+Tab/Alt+F4 choices. 02D0's
+/// firmware game mode does not expose the shared 0x5A bitmap, so applying these
+/// choices here keeps them independently configurable without writing unsupported
+/// hardware commands.
 /// </summary>
 public sealed class GameModeKeyboardSuppressor : IDisposable
 {
@@ -15,6 +34,10 @@ public sealed class GameModeKeyboardSuppressor : IDisposable
     private const uint LlkhfInjected = 0x10;
     private const int VkLWin = 0x5B;
     private const int VkRWin = 0x5C;
+    private const int VkTab = 0x09;
+    private const int VkApps = 0x5D;
+    private const int VkF4 = 0x73;
+    private const int VkMenu = 0x12;
     private const int HookStartTimeoutMilliseconds = 5_000;
     private const int HookStopTimeoutMilliseconds = 500;
 
@@ -23,6 +46,9 @@ public sealed class GameModeKeyboardSuppressor : IDisposable
     private readonly Thread _thread;
     private static readonly object Gate = new();
     private static GameModeKeyboardSuppressor? _current;
+    private static readonly Dictionary<string, GameModeSuppressionOptions> DeviceOptions =
+        new(StringComparer.Ordinal);
+    private static int _optionsMask;
     private nint _hook;
     private Exception? _startupError;
     private uint _threadId;
@@ -51,22 +77,48 @@ public sealed class GameModeKeyboardSuppressor : IDisposable
     }
 
     public static void SetEnabled(bool enabled)
+        => SetDeviceOptions("__windows_only__", enabled ? GameModeSuppressionOptions.WindowsKeyOnly : null);
+
+    /// <summary>Replaces one owner's filter options; null disables that owner.</summary>
+    public static void SetDeviceOptions(string owner, GameModeSuppressionOptions? options)
     {
+        if (string.IsNullOrWhiteSpace(owner)) throw new ArgumentException("An owner key is required.", nameof(owner));
         lock (Gate)
         {
-            if (!enabled)
+            if (options is not { Any: true } value)
+            {
+                DeviceOptions.Remove(owner);
+            }
+            else
+            {
+                DeviceOptions[owner] = value;
+            }
+
+            var mask = 0;
+            foreach (var entry in DeviceOptions.Values) mask |= entry.ToMask();
+            if (mask != 0) _current ??= new GameModeKeyboardSuppressor();
+            Volatile.Write(ref _optionsMask, mask);
+            if (mask == 0)
             {
                 _current?.Dispose();
                 _current = null;
-                return;
             }
-
-            _current ??= new GameModeKeyboardSuppressor();
         }
     }
 
     internal static bool ShouldSuppress(int virtualKey, uint flags) =>
-        (flags & LlkhfInjected) == 0 && virtualKey is VkLWin or VkRWin;
+        ShouldSuppress(virtualKey, flags, altDown: false, GameModeSuppressionOptions.WindowsKeyOnly);
+
+    internal static bool ShouldSuppress(
+        int virtualKey,
+        uint flags,
+        bool altDown,
+        GameModeSuppressionOptions options) =>
+        (flags & LlkhfInjected) == 0 &&
+        ((options.DisableWindowsKey && virtualKey is VkLWin or VkRWin) ||
+         (options.DisableMenuKey && virtualKey == VkApps) ||
+         (options.DisableAltTab && altDown && virtualKey == VkTab) ||
+         (options.DisableAltF4 && altDown && virtualKey == VkF4));
 
     public void Dispose()
     {
@@ -121,7 +173,10 @@ public sealed class GameModeKeyboardSuppressor : IDisposable
             try
             {
                 var data = Marshal.PtrToStructure<KbdLlHookStruct>(lParam);
-                if (ShouldSuppress(checked((int)data.VirtualKey), data.Flags))
+                var options = GameModeSuppressionOptions.FromMask(Volatile.Read(ref _optionsMask));
+                var altDown = (options.DisableAltTab || options.DisableAltF4) &&
+                    (GetAsyncKeyState(VkMenu) & 0x8000) != 0;
+                if (ShouldSuppress(checked((int)data.VirtualKey), data.Flags, altDown, options))
                 {
                     return 1;
                 }
@@ -169,6 +224,9 @@ public sealed class GameModeKeyboardSuppressor : IDisposable
 
     [DllImport("user32.dll")]
     private static extern nint CallNextHookEx(nint hook, int code, nint wParam, nint lParam);
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int virtualKey);
 
     [DllImport("user32.dll")]
     private static extern int GetMessage(out Msg message, nint window, uint messageFilterMin, uint messageFilterMax);

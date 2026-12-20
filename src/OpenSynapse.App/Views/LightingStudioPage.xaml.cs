@@ -30,7 +30,9 @@ public sealed partial class LightingStudioPage : UserControl
     private StudioInputSampler? _inputSampler;
     private StudioLayerItem? _draggedLayer;
     private StudioLayerRow? _dropRow;
+    private LayerDropPlacement _dropPlacement;
     private Border? _dropHint;
+    private ScrollViewer? _layerScrollViewer;
     private ComboBoxItem? _customZoomItem;
     private bool _canvasFitted;
     private bool _savedProjectLoaded;
@@ -47,6 +49,14 @@ public sealed partial class LightingStudioPage : UserControl
 #endif
 
     internal MainWindow Host { get; set; } = null!;
+
+    private enum LayerDropPlacement
+    {
+        None,
+        Before,
+        After,
+        IntoGroup,
+    }
 
     public LightingStudioPage()
     {
@@ -93,6 +103,7 @@ public sealed partial class LightingStudioPage : UserControl
     internal void RefreshLocalization()
     {
         SetIconButtonLabels();
+        UpdateProfileMenuState();
         UpdatePlayButton();
         _viewModel?.RefreshLocalization();
         BindInspector();
@@ -159,6 +170,8 @@ public sealed partial class LightingStudioPage : UserControl
             else if (args.PropertyName == nameof(LightingStudioViewModel.PreviewRows) ||
                      args.PropertyName == nameof(LightingStudioViewModel.PreviewColumns)) BuildPreview();
             else if (args.PropertyName == nameof(LightingStudioViewModel.IsEditing)) ApplyEditingState();
+            else if (args.PropertyName == nameof(LightingStudioViewModel.CanRemoveProfile))
+                UpdateProfileMenuState();
             if (args.PropertyName is nameof(LightingStudioViewModel.SelectedDevice) or
                 nameof(LightingStudioViewModel.DeviceVisuals)) BindInspector();
         };
@@ -169,6 +182,7 @@ public sealed partial class LightingStudioPage : UserControl
             _historyTimer.Start();
         };
         DataContext = _viewModel;
+        UpdateProfileMenuState();
         DeviceCanvas.DeviceMoved += OnDeviceMoved;
         DeviceCanvas.LedShiftClicked += (_, row, column) => _viewModel?.SetTidalCenter(row, column);
         DeviceCanvas.BucketClicked += (instanceId, row, column) =>
@@ -370,8 +384,11 @@ public sealed partial class LightingStudioPage : UserControl
 
     private void SelectAllClick(object sender, RoutedEventArgs e) => DeviceCanvas.SelectAll();
 
-    private void ApplySelectionClick(object sender, RoutedEventArgs e) =>
-        _viewModel?.ApplySelectionToLayer(DeviceCanvas.Selection);
+    private void ApplySelectionClick(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel?.ApplySelectionToLayer(DeviceCanvas.Selection) == true)
+            DeviceCanvas.ClearSelection();
+    }
 
     private void ClearSelectionClick(object sender, RoutedEventArgs e) => DeviceCanvas.ClearSelection();
 
@@ -415,33 +432,43 @@ public sealed partial class LightingStudioPage : UserControl
             return;
         }
 
+        e.Data.RequestedOperation = DataPackageOperation.Move;
         _draggedLayer = layer;
     }
 
     private void LayerDragOver(object sender, DragEventArgs e)
     {
-        var row = RowUnderPointer(e);
-        var accepted = _draggedLayer is { } layer &&
-            (row is { IsGroup: true }
-                ? _viewModel?.CanDropIntoGroup(layer, row.Layer) == true
-                : _viewModel?.CanDropToRoot(layer) == true);
-        e.AcceptedOperation = accepted ? DataPackageOperation.Move : DataPackageOperation.None;
-        SetDropTarget(accepted && row is { IsGroup: true } ? row : null);
+        var hit = DropHitUnderPointer(e);
+        var placement = ResolveDropPlacement(hit);
+        e.AcceptedOperation = placement == LayerDropPlacement.None
+            ? DataPackageOperation.None : DataPackageOperation.Move;
+        SetDropTarget(placement == LayerDropPlacement.None ? null : hit?.Row, placement);
+        ScrollLayersWhileDragging(e.GetPosition(LayerList));
         e.Handled = true;
     }
 
     private void LayerDrop(object sender, DragEventArgs e)
     {
         var layer = _draggedLayer;
-        var row = RowUnderPointer(e);
+        var hit = DropHitUnderPointer(e);
+        var placement = ResolveDropPlacement(hit);
         ClearDropTarget();
         _draggedLayer = null;
         e.Handled = true;
-        if (layer is null || _viewModel is not { } viewModel) return;
+        if (layer is null || _viewModel is not { } viewModel || hit is not { } target ||
+            placement == LayerDropPlacement.None)
+        {
+            e.AcceptedOperation = DataPackageOperation.None;
+            return;
+        }
 
-        var moved = row is { IsGroup: true }
-            ? viewModel.MoveLayerIntoGroup(layer, row.Layer)
-            : viewModel.MoveLayerToRoot(layer);
+        var moved = placement switch
+        {
+            LayerDropPlacement.IntoGroup => viewModel.MoveLayerIntoGroup(layer, target.Row.Layer),
+            LayerDropPlacement.Before => viewModel.MoveLayerRelativeTo(layer, target.Row.Layer, after: false),
+            LayerDropPlacement.After => viewModel.MoveLayerRelativeTo(layer, target.Row.Layer, after: true),
+            _ => false,
+        };
         e.AcceptedOperation = moved ? DataPackageOperation.Move : DataPackageOperation.None;
     }
 
@@ -451,7 +478,26 @@ public sealed partial class LightingStudioPage : UserControl
         _draggedLayer = null;
     }
 
-    private StudioLayerRow? RowUnderPointer(DragEventArgs e)
+    private LayerDropPlacement ResolveDropPlacement((StudioLayerRow Row, double Fraction)? hit)
+    {
+        if (hit is not { } target || _draggedLayer is not { } layer || _viewModel is not { } viewModel)
+            return LayerDropPlacement.None;
+        if (target.Row.IsGroup)
+        {
+            if (target.Fraction <= 0.25)
+                return viewModel.CanReorderLayer(layer, target.Row.Layer)
+                    ? LayerDropPlacement.Before : LayerDropPlacement.None;
+            if (target.Fraction >= 0.75)
+                return viewModel.CanReorderLayer(layer, target.Row.Layer)
+                    ? LayerDropPlacement.After : LayerDropPlacement.None;
+            return viewModel.CanDropIntoGroup(layer, target.Row.Layer)
+                ? LayerDropPlacement.IntoGroup : LayerDropPlacement.None;
+        }
+        if (!viewModel.CanReorderLayer(layer, target.Row.Layer)) return LayerDropPlacement.None;
+        return target.Fraction < 0.5 ? LayerDropPlacement.Before : LayerDropPlacement.After;
+    }
+
+    private (StudioLayerRow Row, double Fraction)? DropHitUnderPointer(DragEventArgs e)
     {
         var point = e.GetPosition(LayerList);
         for (var index = 0; index < LayerList.Items.Count; index++)
@@ -459,27 +505,79 @@ public sealed partial class LightingStudioPage : UserControl
             if (LayerList.ContainerFromIndex(index) is not ListViewItem container) continue;
             var bounds = container.TransformToVisual(LayerList)
                 .TransformBounds(new Rect(0, 0, container.ActualWidth, container.ActualHeight));
-            if (bounds.Contains(point)) return container.DataContext as StudioLayerRow;
+            if (!bounds.Contains(point) || container.DataContext is not StudioLayerRow row) continue;
+            var fraction = bounds.Height <= 0 ? 0.5 : (point.Y - bounds.Y) / bounds.Height;
+            return (row, Math.Clamp(fraction, 0, 1));
         }
 
         return null;
     }
 
-    private void SetDropTarget(StudioLayerRow? row)
+    private void SetDropTarget(StudioLayerRow? row, LayerDropPlacement placement)
     {
-        if (ReferenceEquals(row, _dropRow)) return;
+        if (ReferenceEquals(row, _dropRow) && _dropPlacement == placement) return;
         ClearDropTarget();
+        if (row is null || placement == LayerDropPlacement.None ||
+            LayerList.ContainerFromItem(HighlightRowForDrop(row, placement)) is not ListViewItem container)
+            return;
         _dropRow = row;
-        if (row is null || LayerList.ContainerFromItem(row) is not ListViewItem container) return;
+        _dropPlacement = placement;
         _dropHint = FindDropHint(container);
-        if (_dropHint is not null) _dropHint.BorderBrush = (Brush)Application.Current.Resources["AccentBrush"];
+        if (_dropHint is null) return;
+        _dropHint.BorderBrush = (Brush)Application.Current.Resources["AccentBrush"];
+        _dropHint.BorderThickness = placement switch
+        {
+            LayerDropPlacement.Before => new Thickness(0, 2, 0, 0),
+            LayerDropPlacement.After => new Thickness(0, 0, 0, 2),
+            _ => new Thickness(1),
+        };
+    }
+
+    private StudioLayerRow HighlightRowForDrop(StudioLayerRow row, LayerDropPlacement placement)
+    {
+        if (!row.IsGroup || placement != LayerDropPlacement.After) return row;
+        var rows = LayerList.Items.OfType<StudioLayerRow>().ToList();
+        var index = rows.IndexOf(row);
+        if (index < 0) return row;
+        while (index + 1 < rows.Count && rows[index + 1].Depth > row.Depth) index++;
+        return rows[index];
     }
 
     private void ClearDropTarget()
     {
-        if (_dropHint is not null) _dropHint.BorderBrush = null;
+        if (_dropHint is not null)
+        {
+            _dropHint.BorderBrush = null;
+            _dropHint.BorderThickness = new Thickness(1);
+        }
         _dropHint = null;
         _dropRow = null;
+        _dropPlacement = LayerDropPlacement.None;
+    }
+
+    private void ScrollLayersWhileDragging(Point point)
+    {
+        _layerScrollViewer ??= FindVisualChild<ScrollViewer>(LayerList);
+        if (_layerScrollViewer is not { ScrollableHeight: > 0 } viewer) return;
+        const double edge = 24d;
+        const double step = 28d;
+        var offset = point.Y < edge
+            ? Math.Max(0, viewer.VerticalOffset - step)
+            : point.Y > LayerList.ActualHeight - edge
+                ? Math.Min(viewer.ScrollableHeight, viewer.VerticalOffset + step)
+                : viewer.VerticalOffset;
+        if (Math.Abs(offset - viewer.VerticalOffset) >= 0.5)
+            viewer.ChangeView(null, offset, null, disableAnimation: true);
+    }
+
+    private static T? FindVisualChild<T>(DependencyObject root) where T : DependencyObject
+    {
+        if (root is T match) return match;
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+        {
+            if (FindVisualChild<T>(VisualTreeHelper.GetChild(root, index)) is { } found) return found;
+        }
+        return null;
     }
 
     private static Border? FindDropHint(DependencyObject root)
@@ -498,6 +596,9 @@ public sealed partial class LightingStudioPage : UserControl
     private void DuplicateProfileClick(object sender, RoutedEventArgs e) => _viewModel?.DuplicateProfile();
 
     private void RemoveProfileClick(object sender, RoutedEventArgs e) => _viewModel?.RemoveProfile();
+
+    private void UpdateProfileMenuState() =>
+        RemoveProfileMenuItem.IsEnabled = _viewModel?.CanRemoveProfile == true;
 
     private void UndoClick(object sender, RoutedEventArgs e)
     {

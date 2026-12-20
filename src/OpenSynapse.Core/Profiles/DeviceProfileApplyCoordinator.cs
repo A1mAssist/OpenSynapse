@@ -117,11 +117,20 @@ public sealed class DeviceProfileApplyCoordinator
             .Where(device => !string.IsNullOrWhiteSpace(device.Id))
             .DistinctBy(device => device.Id)
             .ToArray();
+        var activeProfile = document.Profiles.TryGetValue(document.ActiveProfileName, out var configured)
+            ? configured : null;
         var results = new ProfileDeviceApplyResult[uniqueDevices.Length];
         using var gate = new SemaphoreSlim(_maxConcurrentDevices);
 
         async Task RunAsync(DeviceDescriptor device, int index)
         {
+            if (activeProfile is not null &&
+                ProfileDeviceBindings.IsExcluded(activeProfile, ProfileResolver.GetDeviceKey(device)))
+            {
+                results[index] = new ProfileDeviceApplyResult(
+                    device.Id, ProfileDeviceApplyStatus.Skipped, []);
+                return;
+            }
             await gate.WaitAsync(cancellationToken);
             try
             {

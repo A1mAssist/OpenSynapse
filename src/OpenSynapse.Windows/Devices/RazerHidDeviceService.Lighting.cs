@@ -213,13 +213,20 @@ public sealed partial class RazerHidDeviceService
             return;
         }
         ArgumentNullException.ThrowIfNull(colors);
-        if (RazerGlitterLightingProtocol.IsGlitterDevice(connection.Definition.ProductId))
+        if (UsesGlitterFrames(connection))
         {
             RequireReady(connection);
             var frame = RazerGlitterLightingProtocol.CreateRow(
                 connection.Definition, row, startColumn, colors);
-            await SendGlitterFrameAsync(connection, frame, cancellationToken).ConfigureAwait(false);
-            return;
+            try
+            {
+                await SendGlitterFrameAsync(connection, frame, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+            catch (InvalidOperationException exception)
+            {
+                DisableGlitterFrames(connection, exception);
+            }
         }
         await ExecuteOnceWithoutResultAsync(connection,
             RazerHidLightingProtocol.SetCustomRow(connection.Definition, row, startColumn, colors),
@@ -239,7 +246,6 @@ public sealed partial class RazerHidDeviceService
             return;
         }
         ArgumentNullException.ThrowIfNull(connection);
-        RequireGlitterFramePaths(connection);
         if (RazerHidLightingProtocol.TryCreateCustomEffectRequest(connection) is not { } request) return;
 
         if (connection.Definition.ProductId == 0x00A4)

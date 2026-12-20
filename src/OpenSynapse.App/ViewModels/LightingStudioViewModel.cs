@@ -133,18 +133,7 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
                 item.Hex,
                 new SolidColorBrush(ParseColor(item.Hex))))
             .ToArray();
-        var onboardSlots = new List<StudioOnboardSlotChoice>
-        {
-            new(0, AppStrings.Text("LightingStudioOnboardBindingUnbound")),
-        };
-        for (byte slot = 1; slot <= 5; slot++)
-        {
-            onboardSlots.Add(new StudioOnboardSlotChoice(
-                slot,
-                AppStrings.FormatText("LightingStudioOnboardBindingSlot", slot)));
-        }
-        OnboardSlotChoices = onboardSlots;
-        UpdateOnboardSlotLabels();
+        RebuildOnboardSlotChoices();
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -493,7 +482,8 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
         await _outputUpdateGate.WaitAsync();
         try
         {
-            var scope = (resumeScope ?? PendingScope).Clone();
+            var logicalScope = (resumeScope ?? PendingScope).Clone();
+            var scope = EffectiveOutputScope(logicalScope);
             var blade = Devices.FirstOrDefault(device => device.IsOutputAvailable && ScopeIncludes(scope, device) &&
                 (device.IsBlade || (device.Descriptor is not null &&
                     DeviceProtocolFamilies.UsesBladeMatrix(device.Descriptor.ProtocolFamily))));
@@ -508,7 +498,8 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
                 await TryReleaseBladeAsync();
             else if (_bladeRestoreId is not null) await TryReleaseBladeAsync();
             await SetRouterTargetsAsync(scope);
-            _appliedScope = scope;
+            _appliedScope = logicalScope;
+            _activeScope = scope;
             _outputWorldDirty = true;
             EnsureWorld(output: true);
             if (!wasApplied)
@@ -583,8 +574,9 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
                 startOutputPump = true;
             }
 
-            IsApplied = applied.Count > 0;
-            if (!IsApplied && startOutputPump) await StopOutputPumpAsync();
+            IsApplied = applied.Count > 0 ||
+                (_onboardDetachedDevices.Count > 0 && HasAvailableOutput(logicalScope));
+            if (applied.Count == 0 && startOutputPump) await StopOutputPumpAsync();
             _appliedNames.Clear();
             foreach (var target in scope.Targets) _appliedNames[target.InstanceId] = target.Name;
             NotifyOutputScope();
@@ -595,9 +587,12 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
                 if (IsApplied) SaveAppliedProject();
                 else ClearAppliedProject();
             }
-            StatusText = applied.Count == 0
-                ? AppStrings.Text("LightingStudioStatusNoDevice")
-                : AppStrings.FormatText("LightingStudioStatusApplied", string.Join(", ", applied));
+            if (applied.Count > 0)
+                StatusText = AppStrings.FormatText("LightingStudioStatusApplied", string.Join(", ", applied));
+            else if (IsApplied)
+                StatusText = AppStrings.Text("LightingStudioAppliedOnboardDefault");
+            else
+                StatusText = AppStrings.Text("LightingStudioStatusNoDevice");
         }
         catch (Exception exception) when (IsExpected(exception))
         {
@@ -735,6 +730,7 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
         OnPropertyChanged(nameof(Profile));
         OnPropertyChanged(nameof(Profiles));
         OnPropertyChanged(nameof(SelectedProfile));
+        OnPropertyChanged(nameof(CanRemoveProfile));
         NotifyOnboardBindingChanged();
         NotifyDocumentChanged();
         UpdateOnboardProfileWatch();

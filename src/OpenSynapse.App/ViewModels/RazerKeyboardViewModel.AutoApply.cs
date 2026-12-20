@@ -15,6 +15,21 @@ public sealed partial class RazerKeyboardViewModel
             SupportsModTap && _modTapKnown, value => ModTapEnabled = value,
             ApplyModTapAsync, token);
 
+    internal Func<Task<string?>>? PrepareGameModeOptionsAutoApply(CancellationToken token) =>
+        PrepareKeyboardAutoApply(
+            new GameModeOptionsState(
+                GameModeDisableWindowsKey, GameModeDisableAltTab, GameModeDisableAltF4),
+            new GameModeOptionsState(
+                _appliedGameModeDisableWindowsKey, _appliedGameModeDisableAltTab, _appliedGameModeDisableAltF4),
+            GameModeOptionsVisibility == Microsoft.UI.Xaml.Visibility.Visible,
+            value =>
+            {
+                GameModeDisableWindowsKey = value.DisableWindowsKey;
+                GameModeDisableAltTab = value.DisableAltTab;
+                GameModeDisableAltF4 = value.DisableAltF4;
+            },
+            ApplyGameModeOptionsAsync, token);
+
     internal Func<Task<string?>>? PreparePollingAutoApply(CancellationToken token) =>
         PrepareKeyboardAutoApply(SelectedPollingIndex, _appliedPollingIndex, _hasPolling,
             value => SelectedPollingIndex = value, ApplyPollingAsync, token);

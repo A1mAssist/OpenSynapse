@@ -9,9 +9,8 @@ public sealed record AnalogKeyboardLayout(
     bool SupportsBottomDeadZone = false);
 
 /// <summary>
-/// Per-key analog layouts taken from the middleware key table in bundle 7795.
-/// Only product ids that the RazerHid analog page can reach are listed; the
-/// protocol-25 keyboards expose a different page and have no analog editor yet.
+/// Per-key analog layouts taken from the middleware key tables. 02D0 uses the
+/// same TKL firmware key ids as the full-size/mini 8KHz generation.
 /// </summary>
 public static class AnalogKeyboardLayouts
 {
@@ -49,6 +48,8 @@ public static class AnalogKeyboardLayouts
                 includeNavigation: false, includeNumpad: false),
             [0x02CF] = Create(0x02CF, "Huntsman V3 Pro 8KHz", includeFunctionRow: true,
                 includeNavigation: true, includeNumpad: true, supportsBottomDeadZone: true),
+            [0x02D0] = Create(0x02D0, "Huntsman V3 Pro Tenkeyless 8KHz", includeFunctionRow: true,
+                includeNavigation: true, includeNumpad: false, supportsBottomDeadZone: true),
             [0x02D1] = Create(0x02D1, "Huntsman V3 Pro Mini 8KHz", includeFunctionRow: false,
                 includeNavigation: false, includeNumpad: false),
         };

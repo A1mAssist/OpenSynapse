@@ -504,11 +504,12 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// Stored onboard profile names for the studio's slot selector. Slot 1 is the
-    /// default profile and has no stored name, so only slots 2..5 are read (the
-    /// same rule the device page uses).
+    /// Actual onboard slot ids and stored names for the studio selector. Pointer
+    /// keyboards keep a last-used pointer in slot 1, so only their real presets
+    /// (2..N) are offered. Slot 1 on other keyboards is the default profile and
+    /// has no stored name.
     /// </summary>
-    private async Task<IReadOnlyDictionary<byte, string>?> ReadStudioOnboardProfileNamesAsync(
+    private async Task<StudioOnboardSlotInfo?> ReadStudioOnboardProfileNamesAsync(
         string instanceId,
         ushort productId,
         CancellationToken cancellationToken)
@@ -516,65 +517,87 @@ public sealed partial class MainWindow
         try
         {
             var workspace = _viewModel.RazerHid;
-            if (workspace.DeviceService is not { } service) return null;
-            var hidConnection = workspace.CurrentConnections.FirstOrDefault(item =>
-                StudioLedSelection.SameInstance(item.InstanceId, instanceId));
-            if (hidConnection is null ||
-                hidConnection.Definition.ProductId != productId ||
-                !hidConnection.Capabilities.Contains(RazerHidBackendCapability.OnboardProfileRead))
+            if (workspace.DeviceService is { } service)
             {
-                return null;
+                var hidConnection = workspace.CurrentConnections.FirstOrDefault(item =>
+                    StudioLedSelection.SameInstance(item.InstanceId, instanceId));
+                if (hidConnection is not null)
+                {
+                    if (hidConnection.Definition.ProductId != productId ||
+                        !hidConnection.Capabilities.Contains(RazerHidBackendCapability.OnboardProfileRead))
+                    {
+                        return null;
+                    }
+
+                    return await service.RunExclusiveAsync(hidConnection, async token =>
+                    {
+                        var names = new Dictionary<byte, string>();
+                        IReadOnlyList<byte>? ids = null;
+                        try
+                        {
+                            ids = await service.GetOnboardProfileIdsAsync(hidConnection, token).ConfigureAwait(false);
+                        }
+                        catch (OperationCanceledException) when (token.IsCancellationRequested)
+                        {
+                            throw;
+                        }
+                        catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
+                        {
+                            // Without 0x81 the fallback range below is the best we have.
+                        }
+
+                        var pointerSlots = RazerHidDeviceService.UsesOnboardProfilePointer(productId);
+                        var slots = ids is { Count: > 0 }
+                            ? (pointerSlots ? ids.Where(id => id >= 2) : ids)
+                                .Distinct().OrderBy(id => id).ToArray()
+                            : [];
+                        if (slots.Length == 0)
+                        {
+                            var first = pointerSlots ? 2 : 1;
+                            slots = Enumerable.Range(first, 6 - first).Select(id => (byte)id).ToArray();
+                        }
+
+                        // Try every real slot; pointer keyboards already filtered slot 1,
+                        // while non-pointer models may store a user-visible preset name.
+                        foreach (var slot in slots)
+                        {
+                            token.ThrowIfCancellationRequested();
+                            try
+                            {
+                                var name = await service.GetOnboardProfileNameAsync(hidConnection, slot, token)
+                                    .ConfigureAwait(false);
+                                if (!string.IsNullOrWhiteSpace(name)) names[slot] = name.Trim();
+                            }
+                            catch (OperationCanceledException) when (token.IsCancellationRequested)
+                            {
+                                throw;
+                            }
+                            catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
+                            {
+                                // Names are optional: keep the generic label for this
+                                // slot and still try the rest instead of dropping names.
+                            }
+                        }
+
+                        return new StudioOnboardSlotInfo(slots, names);
+                    }, cancellationToken).ConfigureAwait(false);
+                }
             }
 
-            return await service.RunExclusiveAsync(hidConnection, async token =>
+            foreach (var row in _viewModel.Accessories.KeyboardDevices)
             {
-                var names = new Dictionary<byte, string>();
-                IReadOnlyList<byte>? ids = null;
-                try
+                var keyboardConnection = StudioKeyboardCatalog.CreateConnection(row.Connection);
+                if (keyboardConnection is null ||
+                    !StudioLedSelection.SameInstance(keyboardConnection.InstanceId, instanceId) ||
+                    keyboardConnection.Definition.ProductId != productId)
                 {
-                    ids = await service.GetOnboardProfileIdsAsync(hidConnection, token).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException) when (token.IsCancellationRequested)
-                {
-                    throw;
-                }
-                catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
-                {
-                    // Without 0x81 the fallback range below is the best we have.
+                    continue;
                 }
 
-                var pointerSlots = RazerHidDeviceService.UsesOnboardProfilePointer(productId);
-                var slots = ids is { Count: > 0 }
-                    ? (pointerSlots ? ids.Where(id => id >= 2).ToList() : ids.ToList())
-                    : new List<byte>();
-                if (slots.Count == 0)
-                {
-                    for (var id = pointerSlots ? 2 : 1; id <= 5; id++) slots.Add((byte)id);
-                }
+                return await row.Detail.ReadOnboardSlotInfoAsync(cancellationToken).ConfigureAwait(false);
+            }
 
-                foreach (var slot in slots.Skip(1))
-                {
-                    token.ThrowIfCancellationRequested();
-                    try
-                    {
-                        var name = await service.GetOnboardProfileNameAsync(hidConnection, slot, token)
-                            .ConfigureAwait(false);
-                        if (!string.IsNullOrWhiteSpace(name)) names[slot] = name.Trim();
-                    }
-                    catch (OperationCanceledException) when (token.IsCancellationRequested)
-                    {
-                        throw;
-                    }
-                    catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
-                    {
-                        // Names are optional; a firmware that rejects the structure
-                        // read will reject the rest too, so stop after the first.
-                        break;
-                    }
-                }
-
-                return (IReadOnlyDictionary<byte, string>)names;
-            }, cancellationToken).ConfigureAwait(false);
+            return null;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

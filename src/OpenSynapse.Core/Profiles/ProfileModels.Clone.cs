@@ -18,6 +18,7 @@ public sealed partial class ProfileDefinition
             LightingColorPresets = LightingColorPresets.Select(preset => preset.Clone()).ToList(),
             Macros = Macros.Select(macro => macro.Clone()).ToList(),
             SystemMacros = SystemMacros.Select(macro => macro.Clone()).ToList(),
+            ExcludedDeviceKeys = ExcludedDeviceKeys.ToList(),
         };
         foreach (var (key, settings) in Devices)
         {
@@ -194,6 +195,9 @@ public sealed partial class ProfileDefinition
         PollingRateHertz = source.PollingRateHertz,
         FullscreenPollingRateHertz = source.FullscreenPollingRateHertz,
         GamingModeEnabled = source.GamingModeEnabled,
+        GameModeDisableWindowsKey = source.GameModeDisableWindowsKey,
+        GameModeDisableAltTab = source.GameModeDisableAltTab,
+        GameModeDisableAltF4 = source.GameModeDisableAltF4,
         SwitchType = source.SwitchType,
         AnalogKeyEnabled = source.AnalogKeyEnabled,
         GamepadRemapEnabled = source.GamepadRemapEnabled,

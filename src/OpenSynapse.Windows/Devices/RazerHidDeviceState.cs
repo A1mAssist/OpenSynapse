@@ -299,9 +299,9 @@ public sealed class RazerHidDeviceConnection
 
     /// <summary>
     /// Glitter mice send RGB frames to USB interface 1 instead of the 91-byte
-    /// control collection. Keep every available interface-1 path so a busy or
-    /// inaccessible collection can fall back to a sibling collection on the
-    /// same physical device.
+    /// control collection when Windows exposes a feature report of the required
+    /// length. Keep every matching interface-1 path so a busy or inaccessible
+    /// collection can fall back to a sibling on the same physical device.
     /// </summary>
     internal IReadOnlyList<string> FrameDevicePaths { get; }
 
@@ -309,6 +309,15 @@ public sealed class RazerHidDeviceConnection
     {
         get => Volatile.Read(ref _frameDevicePath);
         set => Volatile.Write(ref _frameDevicePath, value);
+    }
+
+    // Once every advertised Glitter feature collection rejects a frame, later
+    // rows must not pay the same failing retries at streaming cadence.
+    private volatile bool _glitterFramesUnavailable;
+    internal bool GlitterFramesUnavailable
+    {
+        get => _glitterFramesUnavailable;
+        set => _glitterFramesUnavailable = value;
     }
 
     /// <summary>

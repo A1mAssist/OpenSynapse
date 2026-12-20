@@ -133,7 +133,7 @@ public sealed partial class RazerHidDeviceService
             {
                 WriteDiagnostic(definition.ProductId, frameDevicePaths.Count > 0
                     ? $"glitter frame interface candidates={string.Join(",", frameDevicePaths.Select(RazerFeatureTransport.DescribeDevicePath))}"
-                    : "glitter frame interface unavailable: no available mi_01 HID collection found");
+                    : $"glitter frame interface unavailable: no available mi_01 HID collection with {RazerGlitterLightingProtocol.ReportLength(definition.ProductId)}-byte feature reports");
             }
             if (controlCollections.Length == 0)
             {
@@ -298,7 +298,8 @@ public sealed partial class RazerHidDeviceService
         return candidates
             .Where(candidate =>
                 candidate.Access == DeviceAccessState.Available &&
-                HasHidInterfaceNumber(candidate.DevicePath, 1))
+                HasHidInterfaceNumber(candidate.DevicePath, 1) &&
+                candidate.FeatureReportByteLength == RazerGlitterLightingProtocol.ReportLength(productId))
             .Select(candidate => candidate.DevicePath)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();

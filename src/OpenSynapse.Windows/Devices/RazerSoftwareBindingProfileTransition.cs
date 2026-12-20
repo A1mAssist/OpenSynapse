@@ -24,8 +24,13 @@ internal sealed class RazerSoftwareBindingProfileTransition(RazerHidDeviceServic
     {
         // Resolve every binding and validate every destination before releasing even
         // the first key. An ambiguous second keyboard must not change the first one.
+        var targetProfile = target.Profiles[target.ActiveProfileName];
+        connections = connections
+            .Where(device => !ProfileDeviceBindings.IsExcluded(
+                targetProfile, ProfileResolver.GetDeviceKey(device.ToDescriptor())))
+            .ToArray();
         var outgoing = Bindings(previous, connections, enabledOnly: false);
-        var incoming = Bindings(target.Profiles[target.ActiveProfileName], connections, enabledOnly: true);
+        var incoming = Bindings(targetProfile, connections, enabledOnly: true);
         var affected = outgoing.Concat(incoming).Select(binding => binding.Device).ToHashSet();
         var source = new ProfileDocument { Profiles = { ["source"] = previous }, ActiveProfileName = "source" };
         List<(RazerHidDeviceConnection Device, RazerKeypadKeymapSet? Previous, RazerKeypadKeymapSet Target)> keypadPlans = [];

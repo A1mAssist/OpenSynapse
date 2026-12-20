@@ -36,7 +36,7 @@ public sealed partial class StudioCanvas : UserControl
     private readonly List<StudioLedRef> _selection = new();
     private readonly List<StudioLedRef> _regionHighlight = new();
     private readonly HashSet<(string InstanceId, int Row, int Col)> _penVisited = new();
-    private const double SelectionStrokePixels = 2.5;
+    private const double SelectionStrokePixels = 1.75;
     private readonly SolidColorBrush _selectionBrush = new(Color.FromArgb(255, 0xB6, 0xFF, 0x6B));
     private readonly SolidColorBrush _regionHighlightBrush = new(Color.FromArgb(255, 0xFF, 0xB8, 0x4D));
     private readonly SolidColorBrush _marqueeFill = new(Color.FromArgb(56, 0xB6, 0xFF, 0x6B));
@@ -248,7 +248,7 @@ public sealed partial class StudioCanvas : UserControl
         Surface.Width = StudioCanvasPlacement.DesignSize * factor;
         Surface.Height = StudioCanvasPlacement.DesignSize * factor;
         ScaleGrid(factor);
-        if (_selection.Count > 0) UpdateSelectionVisuals();
+        if (_selection.Count > 0 || _regionHighlight.Count > 0) UpdateSelectionVisuals();
     }
     private void LedPointerPressed(object sender, PointerRoutedEventArgs e)
     {
@@ -508,14 +508,12 @@ public sealed partial class StudioCanvas : UserControl
             var highlighted = !selected && IndexOfCell(_regionHighlight, cell) >= 0;
             if (entry.Selection is { } selection)
             {
-                selection.Visibility = selected || highlighted ? Visibility.Visible : Visibility.Collapsed;
-                if (selected || highlighted)
-                {
-                    selection.Stroke = selected ? _selectionBrush : _regionHighlightBrush;
-                    selection.StrokeThickness = thickness;
-                }
+                // The firmware's selection shapes include keycap gaps; outlining the
+                // actual LED path keeps selection and region highlights aligned with
+                // what the keyboard can light.
+                selection.Visibility = Visibility.Collapsed;
             }
-            var usePath = (selected || highlighted) && entry.Selection is null;
+            var usePath = selected || highlighted;
             entry.Element.Stroke = usePath
                 ? selected ? _selectionBrush : _regionHighlightBrush
                 : entry.Stroke;

@@ -65,25 +65,25 @@ public sealed partial class LightingStudioViewModel
     }
 
     /// <summary>Restricts the selected layer to the LEDs picked on the canvas.</summary>
-    public void ApplySelectionToLayer(IReadOnlyList<StudioLedRef> leds)
+    public bool ApplySelectionToLayer(IReadOnlyList<StudioLedRef> leds)
     {
         if (_selectedLayer is null)
         {
             StatusText = AppStrings.Text("LightingStudioStatusSelectLayer");
-            return;
+            return false;
         }
 
         if (leds.Count == 0)
         {
             StatusText = AppStrings.Text("LightingStudioStatusSelectLeds");
-            return;
+            return false;
         }
 
         var device = SelectedDevice;
         if (device is null || device.EffectiveProductId == 0)
         {
             StatusText = AppStrings.Text("LightingStudioStatusNoDevice");
-            return;
+            return false;
         }
 
         var replacement = StudioRegionFactory.FromLedsByInstance(
@@ -97,7 +97,7 @@ public sealed partial class LightingStudioViewModel
         if (replacement.Devices.Count == 0)
         {
             StatusText = AppStrings.Text("LightingStudioStatusNoDevice");
-            return;
+            return false;
         }
 
         var region = _selectedRegion;
@@ -119,6 +119,7 @@ public sealed partial class LightingStudioViewModel
             "LightingStudioStatusRegionApplied", replacement.Devices.Sum(item => item.Leds.Count));
         _history?.Capture();
         NotifyDocumentChanged();
+        return true;
     }
 
     /// <summary>Rebuilds the layer/region selector after a project or selection change.</summary>

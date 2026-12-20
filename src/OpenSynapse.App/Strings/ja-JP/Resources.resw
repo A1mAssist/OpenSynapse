@@ -3640,6 +3640,7 @@
   <data name="LightingStudioProfileLabel" xml:space="preserve"><value>プロファイル</value></data>
   <data name="LightingStudioOnboardBindingUnbound" xml:space="preserve"><value>未割り当て</value></data>
   <data name="LightingStudioOnboardBindingSlot" xml:space="preserve"><value>オンボード プロファイル {0}</value></data>
+  <data name="LightingStudioOnboardBindingHint" xml:space="preserve"><value>選択した Studio プロファイルが選んだオンボード スロットに割り当てられます。別のスロットで使用中のプロファイルは、新しいスロット用に別プロファイルが自動作成されます。プロファイルを削除するとキーボードの標準ライティングに戻ります。</value></data>
   <data name="LightingStudioAddGroup" xml:space="preserve"><value>グループ</value></data>
   <data name="LightingStudioDuplicate" xml:space="preserve"><value>複製</value></data>
   <data name="LightingStudioMoveIntoGroup" xml:space="preserve"><value>グループ内へ</value></data>
@@ -4346,6 +4347,11 @@
   <data name="DeviceIdentityUnavailable" xml:space="preserve"><value>デバイスの識別情報を利用できません</value></data>
   <data name="ProfileDeleteDeviceBindings" xml:space="preserve"><value>{0} 個のデバイス アプリケーション ルールがこのプロファイルを使用しています。削除してもルールは保持され、見つからないものとしてマークされます。</value></data>
   <data name="ProfileDeviceConnected" xml:space="preserve"><value>接続済み</value></data>
+  <data name="ProfileDeviceAutoSwitch" xml:space="preserve"><value>プロファイルと連動</value></data>
+  <data name="ProfileDeviceNotIncluded" xml:space="preserve"><value>このデバイスはこのプロファイルから除外されています</value></data>
+  <data name="ProfileDeviceNotConfigured" xml:space="preserve"><value>保存されたデバイス設定はありません</value></data>
+  <data name="ProfileDeviceIncludeAction" xml:space="preserve"><value>デバイスを含める</value></data>
+  <data name="ProfileDeviceExcludeAction" xml:space="preserve"><value>デバイスを除外</value></data>
   <data name="ProfileDeviceNotConnected" xml:space="preserve"><value>未接続</value></data>
   <data name="ProfileRemoveDeviceSettings" xml:space="preserve"><value>デバイス設定を削除</value></data>
   <data name="HomeLayoutLoadFailed" xml:space="preserve"><value>ホーム レイアウトを読み込めませんでした: {0}</value></data>
@@ -4951,6 +4957,7 @@
   <data name="LightingStudioOutputSelectionHint" xml:space="preserve"><value>適用するとデバイスの出力が更新されます。プレビューは画面表示と次回適用の対象のみを変更します。</value></data>
   <data name="LightingStudioPendingOutputScope" xml:space="preserve"><value>適用待ち · {0} 台 · {1}</value></data>
   <data name="LightingStudioAppliedOutputScope" xml:space="preserve"><value>適用済み · {0} 台 · {1}</value></data>
+  <data name="LightingStudioAppliedOnboardDefault" xml:space="preserve"><value>適用済み · 現在のオンボードプロファイルはキーボードの既定のライティングを使用します</value></data>
   <data name="LightingStudioOutputOffline" xml:space="preserve"><value>{0}（オフライン）</value></data>
   <data name="LightingStudioAmbientLayerScope" xml:space="preserve"><value>レイヤーの対象</value></data>
   <data name="LightingStudioAmbientScopeAll" xml:space="preserve"><value>すべてのデバイス</value></data>
@@ -6027,4 +6034,22 @@
   <data name="MouseLightingPowerDescription" xml:space="preserve"><value>OpenSynapse がバックグラウンドで動作している間に有効です。操作を再開すると元のライティングに戻ります。</value></data>
   <data name="MouseLightingPowerProfileChanged" xml:space="preserve"><value>デバイスのプロファイルが切り替わったため、ライティングの省電力設定を再読み込みしました。現在のプロファイルで調整して保存してください。</value></data>
   <data name="LightingStudioFitView" xml:space="preserve"><value>ウィンドウに合わせる</value></data>
+  <data name="AnalogSnapTapModeLastInput" xml:space="preserve"><value>最後の入力が優先</value></data>
+  <data name="AnalogSnapTapModePrioLeft" xml:space="preserve"><value>左キー優先</value></data>
+  <data name="AnalogSnapTapModePrioRight" xml:space="preserve"><value>右キー優先</value></data>
+  <data name="AnalogSnapTapModeNeutral" xml:space="preserve"><value>ニュートラル</value></data>
+  <data name="AnalogSnapTapModeCompareLevel" xml:space="preserve"><value>押下量を比較</value></data>
+  <data name="AnalogDeadZoneResponsive" xml:space="preserve"><value>レスポンシブ</value></data>
+  <data name="AnalogDeadZoneMedium" xml:space="preserve"><value>ミディアム</value></data>
+  <data name="AnalogDeadZoneStable" xml:space="preserve"><value>ステーブル</value></data>
+  <data name="AnalogKeyApplyGlobal" xml:space="preserve"><value>グローバル設定を適用</value></data>
+  <data name="AnalogKeyGlobalApplied" xml:space="preserve"><value>連続 Rapid Trigger：{0}、ボトム デッドゾーン：{1}。</value></data>
+  <data name="RazerKeyboardGameModeDisableMenuKey" xml:space="preserve"><value>メニューキーを無効化</value></data>
+  <data name="RazerKeyboardGameModeDisableAltTab" xml:space="preserve"><value>Alt+Tab を無効化</value></data>
+  <data name="RazerKeyboardGameModeDisableAltF4" xml:space="preserve"><value>Alt+F4 を無効化</value></data>
+  <data name="RazerKeyboardGameModeMenuFixed" xml:space="preserve"><value>ゲーム モードでは、Razer Synapse と同様にメニューキーが常に無効になります。</value></data>
+  <data name="RazerKeyboardGameModeSubDescription" xml:space="preserve"><value>ゲーム モードを有効にすると OpenSynapse が適用します。</value></data>
+  <data name="RazerKeyboardOnboardMacroRecordStart" xml:space="preserve"><value>オンボード スロットへ録画</value></data>
+  <data name="RazerKeyboardOnboardMacroRecordStop" xml:space="preserve"><value>停止してオンボード スロットへ書き込み</value></data>
+  <data name="RazerKeyboardOnboardMacroRecorded" xml:space="preserve"><value>{0} 個のアクションを録画し、オンボード スロット {1} に書き込みました。</value></data>
 </root>

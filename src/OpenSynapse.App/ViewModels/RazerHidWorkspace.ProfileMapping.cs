@@ -44,6 +44,10 @@ public sealed partial class RazerHidWorkspace
             var profile = GetDeviceProfileDefinition(connection);
 
             key = ProfileResolver.GetDeviceKey(connection.ToDescriptor());
+            if (ProfileDeviceBindings.IsExcluded(profile, key))
+            {
+                return;
+            }
             if (!profile.Devices.TryGetValue(key, out settings))
             {
                 created = true;

@@ -239,7 +239,7 @@ public sealed partial class LightingStudioViewModel
         // asleep. Freeze its layers too: the pump may see it become ready before
         // the UI receives a device-list change, including an unchanged receiver path.
         foreach (var device in Devices.Where(device => device.HasMatrix &&
-                     !device.HasNoPixelOutput && ScopeIncludes(_appliedScope, device)))
+                     !device.HasNoPixelOutput && ScopeIncludes(_activeScope, device)))
         {
             if (device.EffectiveInstanceId is { Length: > 0 } id && !snapshots.ContainsKey(id))
                 snapshots[id] = BuildLayersFor(device, output: true);
@@ -384,7 +384,7 @@ public sealed partial class LightingStudioViewModel
             return false;
         }
 
-        if (_headsetRouter.InstanceId is not { } id || !_appliedScope.Includes(id)) return false;
+        if (_headsetRouter.InstanceId is not { } id || !_activeScope.Includes(id)) return false;
 
         _headsetRouter.Update(BuildHeadsetLayers);
         applied.Add(_headsetRouter.DisplayName ?? "Razer headset");
@@ -601,6 +601,8 @@ public sealed partial class LightingStudioViewModel
             if (!preserveAppliedState) _onboardSlotSnapshots.Clear();
             _appliedNames.Clear();
             _appliedScope = new StudioOutputScope { Mode = StudioOutputScopeMode.Selected };
+            _activeScope = new StudioOutputScope { Mode = StudioOutputScopeMode.Selected };
+            _onboardDetachedDevices.Clear();
             _outputWorld.Update(null);
             _outputWorldDirty = true;
             _layerCache.Clear();

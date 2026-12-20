@@ -20,6 +20,7 @@ public sealed partial class LightingStudioViewModel
     public ObservableCollection<StudioLayerItem> GroupChoices { get; } = new();
 
     public ObservableCollection<StudioProfile> Profiles => _project.Profiles;
+    public bool CanRemoveProfile => _project.Profiles.Count > 1;
 
     public StudioProfile? SelectedProfile
     {
@@ -94,10 +95,25 @@ public sealed partial class LightingStudioViewModel
     {
         var previous = _project.SelectedProfile;
         if (previous is null || _project.Profiles.Count <= 1) return;
+        var removedBindings = _project.OnboardProfileBindings
+            .Where(binding => string.Equals(binding.StudioProfileId, previous.Id, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
         _history?.Capture();
         _project.RemoveProfile(previous);
+        var detached = false;
+        foreach (var binding in removedBindings)
+        {
+            if (_onboardSlotSnapshots.TryGetValue(binding.DeviceId, out var activeSlot) &&
+                activeSlot == binding.OnboardProfileId)
+            {
+                detached |= _onboardDetachedDevices.Add(binding.DeviceId);
+            }
+        }
         LoadProfile(previous);
         _history?.Capture();
+        OnPropertyChanged(nameof(CanRemoveProfile));
+        if (detached && IsApplied)
+            _ = ReapplyDetachedOnboardOutputAsync(CancellationToken.None);
     }
 
     public void RenameProfile(string? title)
@@ -142,6 +158,10 @@ public sealed partial class LightingStudioViewModel
     /// <summary>Only a layer nested in a group can be dragged back to the root stack.</summary>
     public bool CanDropToRoot(StudioLayerItem layer) => !layer.IsGroup && IsInsideGroup(layer);
 
+    /// <summary>Layers can be reordered relative to any visible layer or group.</summary>
+    public bool CanReorderLayer(StudioLayerItem layer, StudioLayerItem target) =>
+        CanDragLayer(layer) && _project.SelectedProfile?.CanMoveItemRelativeTo(layer, target) == true;
+
     public bool MoveLayerIntoGroup(StudioLayerItem layer, StudioLayerItem group)
     {
         if (!CanDropIntoGroup(layer, group) || _project.SelectedProfile is not { } profile) return false;
@@ -155,6 +175,17 @@ public sealed partial class LightingStudioViewModel
     {
         if (!CanDropToRoot(layer) || _project.SelectedProfile is not { } profile) return false;
         if (!profile.MoveToRoot(layer)) return false;
+        CommitLayerMove(layer);
+        return true;
+    }
+
+    public bool MoveLayerRelativeTo(StudioLayerItem layer, StudioLayerItem target, bool after)
+    {
+        if (_project.SelectedProfile is not { } profile ||
+            !profile.MoveItemRelativeTo(layer, target, after))
+        {
+            return false;
+        }
         CommitLayerMove(layer);
         return true;
     }
@@ -218,6 +249,7 @@ public sealed partial class LightingStudioViewModel
         OnPropertyChanged(nameof(Profile));
         OnPropertyChanged(nameof(Profiles));
         OnPropertyChanged(nameof(SelectedProfile));
+        OnPropertyChanged(nameof(CanRemoveProfile));
         NotifyOnboardBindingChanged();
         NotifyDocumentChanged();
         UpdateOnboardProfileWatch();

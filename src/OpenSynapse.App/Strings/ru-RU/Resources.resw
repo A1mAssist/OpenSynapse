@@ -7725,6 +7725,9 @@
   <data name="LightingStudioOnboardBindingSlot" xml:space="preserve">
     <value>Встроенный профиль {0}</value>
   </data>
+  <data name="LightingStudioOnboardBindingHint" xml:space="preserve">
+    <value>Выбранный профиль Studio привязывается к выбранному встроенному слоту. Для профиля, уже занятого другим слотом, создаётся отдельный профиль для нового слота; после удаления профиля слот возвращается к стандартной подсветке клавиатуры.</value>
+  </data>
   <data name="LightingStudioAddGroup" xml:space="preserve">
     <value>Группа</value>
   </data>
@@ -9803,6 +9806,11 @@
     <value>Правила приложения устройства {0} используют этот профиль. При удалении правила сохраняются и помечаются как отсутствующие.</value>
   </data>
   <data name="ProfileDeviceConnected" xml:space="preserve"><value>Подключено</value></data>
+  <data name="ProfileDeviceAutoSwitch" xml:space="preserve"><value>Переключать с профилем</value></data>
+  <data name="ProfileDeviceNotIncluded" xml:space="preserve"><value>Устройство исключено из этого профиля</value></data>
+  <data name="ProfileDeviceNotConfigured" xml:space="preserve"><value>Сохранённых настроек устройства нет</value></data>
+  <data name="ProfileDeviceIncludeAction" xml:space="preserve"><value>Включить устройство</value></data>
+  <data name="ProfileDeviceExcludeAction" xml:space="preserve"><value>Исключить устройство</value></data>
   <data name="ProfileDeviceNotConnected" xml:space="preserve"><value>Не подключено</value></data>
   <data name="ProfileRemoveDeviceSettings" xml:space="preserve"><value>Удалить настройки устройства</value></data>
   <data name="HomeLayoutLoadFailed" xml:space="preserve">
@@ -10620,6 +10628,7 @@
   <data name="LightingStudioOutputSelectionHint" xml:space="preserve"><value>Применение обновляет вывод на устройства. Предпросмотр меняет только изображение и цели следующего применения.</value></data>
   <data name="LightingStudioPendingOutputScope" xml:space="preserve"><value>Ожидает применения · устройств: {0} · {1}</value></data>
   <data name="LightingStudioAppliedOutputScope" xml:space="preserve"><value>Применено · устройств: {0} · {1}</value></data>
+  <data name="LightingStudioAppliedOnboardDefault" xml:space="preserve"><value>Применено · активный встроенный профиль использует стандартную подсветку клавиатуры</value></data>
   <data name="LightingStudioOutputOffline" xml:space="preserve"><value>{0} (не в сети)</value></data>
   <data name="LightingStudioAmbientLayerScope" xml:space="preserve"><value>Область слоя</value></data>
   <data name="LightingStudioAmbientScopeAll" xml:space="preserve"><value>Все устройства</value></data>
@@ -11675,4 +11684,22 @@
   <data name="MouseLightingPowerDescription" xml:space="preserve"><value>Действует, пока OpenSynapse работает в фоне. При возобновлении активности восстанавливается прежняя подсветка.</value></data>
   <data name="MouseLightingPowerProfileChanged" xml:space="preserve"><value>Профиль устройства изменён. Настройки энергосбережения подсветки загружены заново. Измените и сохраните их в текущем профиле.</value></data>
   <data name="LightingStudioFitView" xml:space="preserve"><value>Вписать в окно</value></data>
+  <data name="AnalogSnapTapModeLastInput" xml:space="preserve"><value>Приоритет последнего ввода</value></data>
+  <data name="AnalogSnapTapModePrioLeft" xml:space="preserve"><value>Приоритет левой клавиши</value></data>
+  <data name="AnalogSnapTapModePrioRight" xml:space="preserve"><value>Приоритет правой клавиши</value></data>
+  <data name="AnalogSnapTapModeNeutral" xml:space="preserve"><value>Нейтрально</value></data>
+  <data name="AnalogSnapTapModeCompareLevel" xml:space="preserve"><value>Сравнение глубины</value></data>
+  <data name="AnalogDeadZoneResponsive" xml:space="preserve"><value>Быстрый отклик</value></data>
+  <data name="AnalogDeadZoneMedium" xml:space="preserve"><value>Средний</value></data>
+  <data name="AnalogDeadZoneStable" xml:space="preserve"><value>Стабильный</value></data>
+  <data name="AnalogKeyApplyGlobal" xml:space="preserve"><value>Применить общие настройки</value></data>
+  <data name="AnalogKeyGlobalApplied" xml:space="preserve"><value>Непрерывный Rapid Trigger: {0}; нижняя мертвая зона: {1}.</value></data>
+  <data name="RazerKeyboardGameModeDisableMenuKey" xml:space="preserve"><value>Отключить клавишу меню</value></data>
+  <data name="RazerKeyboardGameModeDisableAltTab" xml:space="preserve"><value>Отключить Alt+Tab</value></data>
+  <data name="RazerKeyboardGameModeDisableAltF4" xml:space="preserve"><value>Отключить Alt+F4</value></data>
+  <data name="RazerKeyboardGameModeMenuFixed" xml:space="preserve"><value>В игровом режиме клавиша меню всегда отключена, как в Razer Synapse.</value></data>
+  <data name="RazerKeyboardGameModeSubDescription" xml:space="preserve"><value>Применяется OpenSynapse при включенном игровом режиме.</value></data>
+  <data name="RazerKeyboardOnboardMacroRecordStart" xml:space="preserve"><value>Записать во встроенный слот</value></data>
+  <data name="RazerKeyboardOnboardMacroRecordStop" xml:space="preserve"><value>Остановить и записать во встроенный слот</value></data>
+  <data name="RazerKeyboardOnboardMacroRecorded" xml:space="preserve"><value>Записано {0} действий во встроенный слот {1}.</value></data>
 </root>

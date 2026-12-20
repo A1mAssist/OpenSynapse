@@ -98,7 +98,7 @@ public sealed partial class DevicesPage : UserControl
             editor.DataContext is not RazerHidDeviceViewModel device ||
             editor.WorkingCurve is not { } curve)
             return;
-        device.UpdateDynamicSensitivityCurve(curve);
+        device.UpdateDynamicSensitivityCurve(curve, editor.WorkingAnchors);
         await device.ApplyDynamicSensitivityCurveAsync(Host?.LifetimeToken ?? default);
     }
 }

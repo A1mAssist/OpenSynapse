@@ -5,9 +5,10 @@ public readonly record struct RazerDynamicSensitivityAnchor(float InputSpeed, fl
 
 /// <summary>
 /// Anchor representation of the custom dynamic sensitivity curve. X is input
-/// speed 0..70 counts/ms and Y is the output/input ratio 0.2..1.6. The two
+/// speed 0..70 counts/ms and Y is the output/input ratio 0.2..6.0. The two
 /// endpoints span the whole X axis; internal anchors stay ordered and distinct.
-/// The 250-point sensor curve is linear interpolation between anchors.
+/// The 250-point sensor curve follows a monotone cubic through the anchors,
+/// matching the smooth curve drawn by Synapse rather than straight segments.
 /// </summary>
 public sealed class RazerDynamicSensitivityAnchorCurve
 {
@@ -73,6 +74,31 @@ public sealed class RazerDynamicSensitivityAnchorCurve
         return new(anchors);
     }
 
+    /// <summary>Rebuilds an exact anchor graph, for example one stored in a profile.</summary>
+    public static RazerDynamicSensitivityAnchorCurve FromAnchors(IReadOnlyList<RazerDynamicSensitivityAnchor> anchors)
+    {
+        ArgumentNullException.ThrowIfNull(anchors);
+        if (anchors.Count < 2) throw new ArgumentException("A dynamic sensitivity curve needs two endpoints.", nameof(anchors));
+        var list = new List<RazerDynamicSensitivityAnchor>(anchors.Count);
+        for (var index = 0; index < anchors.Count; index++)
+        {
+            var anchor = anchors[index];
+            if (!float.IsFinite(anchor.InputSpeed) || !float.IsFinite(anchor.Ratio) ||
+                anchor.InputSpeed < 0 || anchor.InputSpeed > RazerDynamicSensitivityProtocol.CurveInputSpeedMaximum ||
+                anchor.Ratio < RazerDynamicSensitivityProtocol.CurveMinimumRatio ||
+                anchor.Ratio > RazerDynamicSensitivityProtocol.CurveMaximumRatio)
+                throw new ArgumentException("Dynamic sensitivity anchors are outside the supported range.", nameof(anchors));
+            if (index == 0 && anchor.InputSpeed > 1e-4f)
+                throw new ArgumentException("The first anchor must sit at zero input speed.", nameof(anchors));
+            if (index > 0 && anchor.InputSpeed - anchors[index - 1].InputSpeed < MinimumAnchorGap - 1e-3f)
+                throw new ArgumentException("Dynamic sensitivity anchors must be strictly increasing.", nameof(anchors));
+            list.Add(anchor);
+        }
+        if (list[^1].InputSpeed < RazerDynamicSensitivityProtocol.CurveInputSpeedMaximum - 1e-3f)
+            throw new ArgumentException("The last anchor must reach the maximum input speed.", nameof(anchors));
+        return new(list);
+    }
+
     public RazerDynamicSensitivityAnchorCurve Clone() => new([.. _anchors]);
 
     /// <summary>Inserts a sorted internal anchor; returns its index or -1 when there is no room.</summary>
@@ -118,20 +144,48 @@ public sealed class RazerDynamicSensitivityAnchorCurve
         return true;
     }
 
-    /// <summary>Linearly samples the anchors into the 250 ratios sent to the device.</summary>
+    /// <summary>Monotone-cubic samples the anchors into the 250 ratios sent to the device.</summary>
     public float[] ToCurve()
     {
         var curve = new float[RazerDynamicSensitivityProtocol.CustomCurvePointCount];
+        var count = _anchors.Count;
+        var x = new double[count];
+        var y = new double[count];
+        for (var index = 0; index < count; index++)
+        {
+            x[index] = _anchors[index].InputSpeed;
+            y[index] = _anchors[index].Ratio;
+        }
+        var slope = new double[count - 1];
+        var tangent = new double[count];
+        for (var index = 0; index < slope.Length; index++)
+            slope[index] = (y[index + 1] - y[index]) / (x[index + 1] - x[index]);
+        tangent[0] = slope[0];
+        tangent[^1] = slope[^1];
+        for (var index = 1; index < count - 1; index++)
+        {
+            if (slope[index - 1] * slope[index] <= 0) continue;
+            var before = x[index] - x[index - 1];
+            var after = x[index + 1] - x[index];
+            var first = 2 * after + before;
+            var second = after + 2 * before;
+            tangent[index] = (first + second) / (first / slope[index - 1] + second / slope[index]);
+        }
+
         var segment = 0;
         for (var index = 0; index < curve.Length; index++)
         {
             var speed = (double)RazerDynamicSensitivityProtocol.CurveInputSpeedMaximum * index / (curve.Length - 1);
-            while (segment < _anchors.Count - 2 && speed > _anchors[segment + 1].InputSpeed) segment++;
-            var start = _anchors[segment];
-            var end = _anchors[segment + 1];
-            var span = end.InputSpeed - start.InputSpeed;
-            var progress = span <= 0 ? 0 : (speed - start.InputSpeed) / span;
-            curve[index] = ClampRatio((float)(start.Ratio + (end.Ratio - start.Ratio) * progress));
+            while (segment < count - 2 && speed > x[segment + 1]) segment++;
+            var span = x[segment + 1] - x[segment];
+            var t = Math.Clamp((speed - x[segment]) / span, 0, 1);
+            var t2 = t * t;
+            var t3 = t2 * t;
+            var value = (2 * t3 - 3 * t2 + 1) * y[segment] +
+                (t3 - 2 * t2 + t) * span * tangent[segment] +
+                (-2 * t3 + 3 * t2) * y[segment + 1] +
+                (t3 - t2) * span * tangent[segment + 1];
+            curve[index] = ClampRatio((float)value);
         }
         return curve;
     }

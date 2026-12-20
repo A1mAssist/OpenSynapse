@@ -3655,6 +3655,7 @@
   <data name="LightingStudioProfileLabel" xml:space="preserve"><value>Profiles</value></data>
   <data name="LightingStudioOnboardBindingUnbound" xml:space="preserve"><value>Not bound</value></data>
   <data name="LightingStudioOnboardBindingSlot" xml:space="preserve"><value>Onboard profile {0}</value></data>
+  <data name="LightingStudioOnboardBindingHint" xml:space="preserve"><value>The selected Studio profile binds to the chosen onboard slot. A profile already used by another slot gets its own copy for the new slot; deleting a profile returns its slot to the keyboard's default lighting.</value></data>
   <data name="LightingStudioAddGroup" xml:space="preserve"><value>Group</value></data>
   <data name="LightingStudioDuplicate" xml:space="preserve"><value>Duplicate</value></data>
   <data name="LightingStudioMoveIntoGroup" xml:space="preserve"><value>Into group</value></data>
@@ -4377,6 +4378,11 @@
   <data name="DeviceIdentityUnavailable" xml:space="preserve"><value>Device identity unavailable</value></data>
   <data name="ProfileDeleteDeviceBindings" xml:space="preserve"><value>{0} device application rules use this profile. Deletion keeps the rules and marks them as missing.</value></data>
   <data name="ProfileDeviceConnected" xml:space="preserve"><value>Connected</value></data>
+  <data name="ProfileDeviceAutoSwitch" xml:space="preserve"><value>Switch with profile</value></data>
+  <data name="ProfileDeviceNotIncluded" xml:space="preserve"><value>This device is excluded from this profile</value></data>
+  <data name="ProfileDeviceNotConfigured" xml:space="preserve"><value>No saved device settings yet</value></data>
+  <data name="ProfileDeviceIncludeAction" xml:space="preserve"><value>Include device</value></data>
+  <data name="ProfileDeviceExcludeAction" xml:space="preserve"><value>Exclude device</value></data>
   <data name="ProfileDeviceNotConnected" xml:space="preserve"><value>Not connected</value></data>
   <data name="ProfileRemoveDeviceSettings" xml:space="preserve"><value>Remove device settings</value></data>
   <data name="HomeLayoutLoadFailed" xml:space="preserve"><value>Could not load the home layout: {0}</value></data>
@@ -4986,6 +4992,7 @@
   <data name="LightingStudioOutputSelectionHint" xml:space="preserve"><value>Apply updates device output. Preview changes only the preview and pending targets.</value></data>
   <data name="LightingStudioPendingOutputScope" xml:space="preserve"><value>Pending · {0} devices · {1}</value></data>
   <data name="LightingStudioAppliedOutputScope" xml:space="preserve"><value>Applied · {0} devices · {1}</value></data>
+  <data name="LightingStudioAppliedOnboardDefault" xml:space="preserve"><value>Applied · The active onboard profile uses the keyboard's default lighting</value></data>
   <data name="LightingStudioOutputOffline" xml:space="preserve"><value>{0} (offline)</value></data>
   <data name="LightingStudioAmbientLayerScope" xml:space="preserve"><value>Layer scope</value></data>
   <data name="LightingStudioAmbientScopeAll" xml:space="preserve"><value>All devices</value></data>
@@ -6978,4 +6985,22 @@
   <data name="MouseLightingPowerDescription" xml:space="preserve"><value>Active while OpenSynapse runs in the background. Resuming activity restores the previous lighting.</value></data>
   <data name="MouseLightingPowerProfileChanged" xml:space="preserve"><value>The device profile changed. Lighting power settings were reloaded. Adjust and save them in the current profile.</value></data>
   <data name="LightingStudioFitView" xml:space="preserve"><value>Fit to view</value></data>
+  <data name="AnalogSnapTapModeLastInput" xml:space="preserve"><value>Last input wins</value></data>
+  <data name="AnalogSnapTapModePrioLeft" xml:space="preserve"><value>Left key priority</value></data>
+  <data name="AnalogSnapTapModePrioRight" xml:space="preserve"><value>Right key priority</value></data>
+  <data name="AnalogSnapTapModeNeutral" xml:space="preserve"><value>Neutral</value></data>
+  <data name="AnalogSnapTapModeCompareLevel" xml:space="preserve"><value>Compare travel</value></data>
+  <data name="AnalogDeadZoneResponsive" xml:space="preserve"><value>Responsive</value></data>
+  <data name="AnalogDeadZoneMedium" xml:space="preserve"><value>Medium</value></data>
+  <data name="AnalogDeadZoneStable" xml:space="preserve"><value>Stable</value></data>
+  <data name="AnalogKeyApplyGlobal" xml:space="preserve"><value>Apply global settings</value></data>
+  <data name="AnalogKeyGlobalApplied" xml:space="preserve"><value>Continuous Rapid Trigger: {0}; bottom dead zone: {1}.</value></data>
+  <data name="RazerKeyboardGameModeDisableMenuKey" xml:space="preserve"><value>Disable Menu key</value></data>
+  <data name="RazerKeyboardGameModeDisableAltTab" xml:space="preserve"><value>Disable Alt+Tab</value></data>
+  <data name="RazerKeyboardGameModeDisableAltF4" xml:space="preserve"><value>Disable Alt+F4</value></data>
+  <data name="RazerKeyboardGameModeMenuFixed" xml:space="preserve"><value>In game mode, the Menu key is always disabled, matching Razer Synapse.</value></data>
+  <data name="RazerKeyboardGameModeSubDescription" xml:space="preserve"><value>Applied by OpenSynapse while game mode is on.</value></data>
+  <data name="RazerKeyboardOnboardMacroRecordStart" xml:space="preserve"><value>Record to onboard slot</value></data>
+  <data name="RazerKeyboardOnboardMacroRecordStop" xml:space="preserve"><value>Stop and write to onboard slot</value></data>
+  <data name="RazerKeyboardOnboardMacroRecorded" xml:space="preserve"><value>Recorded {0} actions and wrote them to onboard slot {1}.</value></data>
 </root>

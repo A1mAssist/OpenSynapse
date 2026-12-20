@@ -1188,6 +1188,10 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
     {
         var active = GetDeviceProfileDefinition(connection);
         var key = ProfileResolver.GetDeviceKey(connection.ToDescriptor());
+        if (ProfileDeviceBindings.IsExcluded(active, key))
+        {
+            return false;
+        }
         if (!active.Devices.TryGetValue(key, out var settings))
         {
             settings = new DeviceProfileSettings();

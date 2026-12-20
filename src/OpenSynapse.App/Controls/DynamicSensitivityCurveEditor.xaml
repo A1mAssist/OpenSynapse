@@ -9,32 +9,21 @@
     LostFocus="EditorLostFocus">
   <Grid ColumnSpacing="8" RowSpacing="4">
     <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="44" />
+      <ColumnDefinition Width="40" />
       <ColumnDefinition Width="*" />
     </Grid.ColumnDefinitions>
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
-      <RowDefinition Height="200" />
+      <RowDefinition Height="240" />
       <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
     <TextBlock x:Name="HintText" Grid.ColumnSpan="2" FontSize="12"
                Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
-    <TextBlock x:Name="YAxisMax" Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Top"
-               FontSize="11" Foreground="{ThemeResource MutedBrush}" Text="1.6" />
-    <TextBlock x:Name="YAxisMin" Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-               FontSize="11" Foreground="{ThemeResource MutedBrush}" Text="0.2" />
-    <Canvas x:Name="PlotCanvas" Grid.Row="1" Grid.Column="1" Height="200"
+    <Canvas x:Name="YAxisCanvas" Grid.Row="1" IsHitTestVisible="False" />
+    <Canvas x:Name="PlotCanvas" Grid.Row="1" Grid.Column="1" Height="240"
             Background="Transparent"
             AutomationProperties.AutomationId="HidDynamicSensitivityPlot"
-            SizeChanged="PlotCanvasSizeChanged"
-            PointerPressed="PlotCanvasPointerPressed"
-            PointerMoved="PlotCanvasPointerMoved"
-            PointerReleased="PlotCanvasPointerReleased"
-            PointerCaptureLost="PlotCanvasPointerCaptureLost"
-            PointerCanceled="PlotCanvasPointerCaptureLost" />
-    <TextBlock x:Name="XAxisMin" Grid.Row="2" Grid.Column="1" HorizontalAlignment="Left"
-               FontSize="11" Foreground="{ThemeResource MutedBrush}" Text="0" />
-    <TextBlock x:Name="XAxisMax" Grid.Row="2" Grid.Column="1" HorizontalAlignment="Right"
-               FontSize="11" Foreground="{ThemeResource MutedBrush}" Text="70" />
+            SizeChanged="PlotCanvasSizeChanged" />
+    <Canvas x:Name="XAxisCanvas" Grid.Row="2" Grid.Column="1" Height="18" IsHitTestVisible="False" />
   </Grid>
 </UserControl>

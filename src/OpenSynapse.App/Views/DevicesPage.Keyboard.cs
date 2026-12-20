@@ -39,6 +39,10 @@ public sealed partial class DevicesPage : UserControl
 
     private async void KeyboardWriteOnboardMacroClick(object sender, RoutedEventArgs e) =>
         await (ViewModel.Accessories.SelectedKeyboard?.WriteOnboardMacroAsync(Lifetime) ?? Task.CompletedTask);
+
+    private async void KeyboardRecordOnboardMacroClick(object sender, RoutedEventArgs e) =>
+        await (ViewModel.Accessories.SelectedKeyboard?.ToggleOnboardMacroRecordingAsync(Lifetime)
+            ?? Task.CompletedTask);
 }
 
 

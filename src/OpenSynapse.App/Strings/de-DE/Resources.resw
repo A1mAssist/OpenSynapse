@@ -3640,6 +3640,7 @@
   <data name="LightingStudioProfileLabel" xml:space="preserve"><value>Profile</value></data>
   <data name="LightingStudioOnboardBindingUnbound" xml:space="preserve"><value>Nicht gebunden</value></data>
   <data name="LightingStudioOnboardBindingSlot" xml:space="preserve"><value>Onboard-Profil {0}</value></data>
+  <data name="LightingStudioOnboardBindingHint" xml:space="preserve"><value>Das ausgewählte Studio-Profil wird dem gewählten Onboard-Steckplatz zugewiesen. Ein bereits anderem Steckplatz zugewiesenes Profil erhält für den neuen Steckplatz ein eigenes Profil; nach dem Löschen gilt wieder die Standardbeleuchtung der Tastatur.</value></data>
   <data name="LightingStudioAddGroup" xml:space="preserve"><value>Gruppe</value></data>
   <data name="LightingStudioDuplicate" xml:space="preserve"><value>Duplizieren</value></data>
   <data name="LightingStudioMoveIntoGroup" xml:space="preserve"><value>In Gruppe</value></data>
@@ -4346,6 +4347,11 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="DeviceIdentityUnavailable" xml:space="preserve"><value>Geräteidentität nicht verfügbar</value></data>
   <data name="ProfileDeleteDeviceBindings" xml:space="preserve"><value>{0} Geräteanwendungsregeln verwenden dieses Profil. Beim Löschen bleiben die Regeln erhalten und werden als fehlend markiert.</value></data>
   <data name="ProfileDeviceConnected" xml:space="preserve"><value>Verbunden</value></data>
+  <data name="ProfileDeviceAutoSwitch" xml:space="preserve"><value>Mit Profil wechseln</value></data>
+  <data name="ProfileDeviceNotIncluded" xml:space="preserve"><value>Dieses Gerät ist von diesem Profil ausgeschlossen</value></data>
+  <data name="ProfileDeviceNotConfigured" xml:space="preserve"><value>Noch keine Geräteeinstellungen gespeichert</value></data>
+  <data name="ProfileDeviceIncludeAction" xml:space="preserve"><value>Gerät einschließen</value></data>
+  <data name="ProfileDeviceExcludeAction" xml:space="preserve"><value>Gerät ausschließen</value></data>
   <data name="ProfileDeviceNotConnected" xml:space="preserve"><value>Nicht verbunden</value></data>
   <data name="ProfileRemoveDeviceSettings" xml:space="preserve"><value>Geräteeinstellungen entfernen</value></data>
   <data name="HomeLayoutLoadFailed" xml:space="preserve"><value>Das Startseitenlayout konnte nicht geladen werden: {0}</value></data>
@@ -4951,6 +4957,7 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="LightingStudioOutputSelectionHint" xml:space="preserve"><value>Anwenden aktualisiert die Geräteausgabe. Die Vorschau ändert nur die Vorschau und die vorgemerkten Zielgeräte.</value></data>
   <data name="LightingStudioPendingOutputScope" xml:space="preserve"><value>Vorgemerkt · {0} Geräte · {1}</value></data>
   <data name="LightingStudioAppliedOutputScope" xml:space="preserve"><value>Angewendet · {0} Geräte · {1}</value></data>
+  <data name="LightingStudioAppliedOnboardDefault" xml:space="preserve"><value>Angewendet · Das aktive Onboard-Profil verwendet die Standardbeleuchtung der Tastatur</value></data>
   <data name="LightingStudioOutputOffline" xml:space="preserve"><value>{0} (offline)</value></data>
   <data name="LightingStudioAmbientLayerScope" xml:space="preserve"><value>Ebenenbereich</value></data>
   <data name="LightingStudioAmbientScopeAll" xml:space="preserve"><value>Alle Geräte</value></data>
@@ -6027,4 +6034,22 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="MouseLightingPowerDescription" xml:space="preserve"><value>Wirkt, solange OpenSynapse im Hintergrund läuft. Bei erneuter Aktivität wird die vorherige Beleuchtung wiederhergestellt.</value></data>
   <data name="MouseLightingPowerProfileChanged" xml:space="preserve"><value>Das Geräteprofil wurde gewechselt. Die Beleuchtungs-Energiespareinstellungen wurden neu geladen. Passen Sie sie im aktuellen Profil an und speichern Sie sie.</value></data>
   <data name="LightingStudioFitView" xml:space="preserve"><value>Ans Fenster anpassen</value></data>
+  <data name="AnalogSnapTapModeLastInput" xml:space="preserve"><value>Letzte Eingabe gewinnt</value></data>
+  <data name="AnalogSnapTapModePrioLeft" xml:space="preserve"><value>Linke Taste zuerst</value></data>
+  <data name="AnalogSnapTapModePrioRight" xml:space="preserve"><value>Rechte Taste zuerst</value></data>
+  <data name="AnalogSnapTapModeNeutral" xml:space="preserve"><value>Neutral</value></data>
+  <data name="AnalogSnapTapModeCompareLevel" xml:space="preserve"><value>Nach Tiefe vergleichen</value></data>
+  <data name="AnalogDeadZoneResponsive" xml:space="preserve"><value>Reaktionsschnell</value></data>
+  <data name="AnalogDeadZoneMedium" xml:space="preserve"><value>Mittel</value></data>
+  <data name="AnalogDeadZoneStable" xml:space="preserve"><value>Stabil</value></data>
+  <data name="AnalogKeyApplyGlobal" xml:space="preserve"><value>Globale Einstellungen anwenden</value></data>
+  <data name="AnalogKeyGlobalApplied" xml:space="preserve"><value>Kontinuierliches Rapid Trigger: {0}; untere Totzone: {1}.</value></data>
+  <data name="RazerKeyboardGameModeDisableMenuKey" xml:space="preserve"><value>Menütaste deaktivieren</value></data>
+  <data name="RazerKeyboardGameModeDisableAltTab" xml:space="preserve"><value>Alt+Tab deaktivieren</value></data>
+  <data name="RazerKeyboardGameModeDisableAltF4" xml:space="preserve"><value>Alt+F4 deaktivieren</value></data>
+  <data name="RazerKeyboardGameModeMenuFixed" xml:space="preserve"><value>Im Spielmodus ist die Menütaste wie in Razer Synapse immer deaktiviert.</value></data>
+  <data name="RazerKeyboardGameModeSubDescription" xml:space="preserve"><value>Wird bei aktiviertem Spielmodus von OpenSynapse angewendet.</value></data>
+  <data name="RazerKeyboardOnboardMacroRecordStart" xml:space="preserve"><value>In integrierten Slot aufnehmen</value></data>
+  <data name="RazerKeyboardOnboardMacroRecordStop" xml:space="preserve"><value>Aufnahme beenden und schreiben</value></data>
+  <data name="RazerKeyboardOnboardMacroRecorded" xml:space="preserve"><value>{0} Aktionen aufgenommen und in den integrierten Slot {1} geschrieben.</value></data>
 </root>
