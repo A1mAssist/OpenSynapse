@@ -136,3 +136,7 @@ OpenSynapse 采用 [GNU Affero General Public License v3.0](LICENSE)，即 AGPL-
 协议实现参考了 [OpenRazer](https://github.com/openrazer/openrazer)、[OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB) 及其他公开实现。OpenSynapse 与 Razer Inc. 没有隶属或认可关系，Razer 及相关产品名称是其各自所有者的商标。
 
 Made with ❤ in C# by [A1mAssist](https://github.com/A1mAssist).
+
+## AI 用量
+
+![OpenSynapse AI 用量：$7,038.95*（按完整 API 价格估算）](screenshots/ai-usage-dark.svg)

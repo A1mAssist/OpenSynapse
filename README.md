@@ -136,3 +136,7 @@ OpenSynapse is licensed under the [GNU Affero General Public License v3.0](LICEN
 The protocol implementation references [OpenRazer](https://github.com/openrazer/openrazer), [OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB), and other public implementations. OpenSynapse is not affiliated with or endorsed by Razer Inc. Razer and related product names are trademarks of their respective owners.
 
 Made with ❤ in C# by [A1mAssist](https://github.com/A1mAssist).
+
+## AI usage
+
+![OpenSynapse AI usage: $7,038.95* (* if billed at full API rate)](screenshots/ai-usage-dark.svg)
