@@ -164,7 +164,7 @@ public sealed partial class RazerHidWorkspace
                 }
                 catch (Exception exception) when (
                     exception is System.ComponentModel.Win32Exception or IOException or
-                        InvalidOperationException or OperationCanceledException)
+                        InvalidOperationException or OperationCanceledException or NotSupportedException)
                 {
                     cleanupSucceeded = false;
                     _diagnosticLog.TryWrite("device-watch", $"host mapping pause failed: {exception.Message}");
@@ -192,7 +192,7 @@ public sealed partial class RazerHidWorkspace
                 }
                 catch (Exception exception) when (
                     exception is System.ComponentModel.Win32Exception or IOException or
-                        InvalidOperationException or OperationCanceledException)
+                        InvalidOperationException or OperationCanceledException or NotSupportedException)
                 {
                     cleanupSucceeded = false;
                     _diagnosticLog.TryWrite("device-watch", $"pause failed: {exception.Message}");

@@ -234,7 +234,18 @@ public sealed partial class RefreshWorkspace
         catch (Exception exception)
         {
             _diagnosticLog.TryWrite("device-watch", exception.ToString());
-            _setDeviceQueryError(AppStrings.FormatText("DeviceWatchError", exception.Message));
+            try
+            {
+                await RunOnUiAsync(() =>
+                {
+                    _setDeviceQueryError(AppStrings.FormatText("DeviceWatchError", exception.Message));
+                    return Task.CompletedTask;
+                }).ConfigureAwait(false);
+            }
+            catch (Exception reportException)
+            {
+                _diagnosticLog.TryWrite("device-watch", $"status update failed: {reportException.Message}");
+            }
         }
     }
 

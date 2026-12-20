@@ -930,8 +930,7 @@ internal sealed class RazerMousePrivateKeyRuntime
             }
         }
 
-        var declared = definition is null ? DefaultModeTransaction
-            : RazerHidStandardProtocol.GetDeviceMode(definition).Report[2];
+        var declared = DeclaredModeTransaction(definition);
         foreach (var frame in DeviceModeProbes(declared, cached))
         {
             byte[]? response;
@@ -968,6 +967,17 @@ internal sealed class RazerMousePrivateKeyRuntime
             _log?.Invoke($"1532:{productId:X4} device mode unreadable; private-key arming will retry");
         }
         return null;
+    }
+
+    private static byte DeclaredModeTransaction(RazerHidDeviceDefinition? definition)
+    {
+        if (definition is null) return DefaultModeTransaction;
+        if (definition.Transactions.TryGetValue("razer_chroma_standard_set_device_mode", out var transaction) ||
+            definition.Transactions.TryGetValue("razer_chroma_standard_get_device_mode", out transaction))
+        {
+            return transaction;
+        }
+        return DefaultModeTransaction;
     }
 
     private async Task<bool> WriteModeAsync(
