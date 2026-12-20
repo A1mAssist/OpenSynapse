@@ -300,9 +300,6 @@ public sealed partial class RazerHidDeviceCatalog
             {
                 throw new InvalidOperationException($"RazerHid catalog '{sourceName}' contains invalid capabilities.");
             }
-            if (UsesExtendedFirmwareVersion(productId))
-                capabilitySet = capabilitySet.Append("get_firmware").ToFrozenSet(StringComparer.Ordinal);
-
             var transactions = new Dictionary<string, byte>(StringComparer.Ordinal);
             foreach (var (builder, value) in device.Transactions)
             {

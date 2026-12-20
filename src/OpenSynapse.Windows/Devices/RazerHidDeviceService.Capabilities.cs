@@ -15,7 +15,9 @@ public sealed partial class RazerHidDeviceService
     {
         var result = new HashSet<RazerHidBackendCapability>();
         var lightingZones = GetLightingZoneCapabilities(device).Values;
-        Add(RazerHidBackendCapability.FirmwareRead, "get_firmware", "razer_chroma_standard_get_firmware_version");
+        // OpenRazer omits inherited base methods from its per-device capability lists;
+        // the firmware builder is the declaration that the standard read exists.
+        AddAnyBuilder(RazerHidBackendCapability.FirmwareRead, "razer_chroma_standard_get_firmware_version");
         // Only the two DeathAdder V4 Pro entries declare set_device_mode, so only they
         // publish a write. DeviceModeRead stays unpublished to avoid a new UI row on
         // every mouse that merely declares the GET.

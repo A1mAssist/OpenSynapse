@@ -115,11 +115,11 @@ public static partial class RazerPeripheralFirmwareClient
 
     public static int? CompareVersions(ushort productId, string? currentVersion, string? targetVersion)
     {
-        // The 00:81 fallback omits the patch. A matching major/minor cannot establish
-        // whether the mouse already has a release such as 1.10.01.
-        if (RazerHidDeviceCatalog.UsesExtendedFirmwareVersion(FirmwareProductId(productId)) &&
-            Version.TryParse(currentVersion, out var current) && current.Build < 0 &&
-            Version.TryParse(targetVersion?.Trim().TrimStart('v', 'V'), out var target) && target.Build >= 0 &&
+        // A short firmware read omits the patch. A matching major/minor cannot establish
+        // whether the device already has a release such as 1.10.01 or 1.4.1.0.
+        if (Version.TryParse(currentVersion, out var current) && current.Build < 0 &&
+            Version.TryParse(targetVersion?.Trim().TrimStart('v', 'V'), out var target) &&
+            (target.Build > 0 || target.Revision > 0) &&
             current.Major == target.Major && current.Minor == target.Minor)
             return null;
 
