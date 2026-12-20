@@ -1697,6 +1697,16 @@
   <data name="Text_EC17E7E7" xml:space="preserve"><value>Pas en charge</value></data>
   <data name="RazerHidDpiStagesTitle.Text" xml:space="preserve"><value>Paliers de DPI</value></data>
   <data name="RazerHidDpiStagesEnabled.Header" xml:space="preserve"><value>Activer les paliers de DPI</value></data>
+  <data name="RazerModTapTitle.Text" xml:space="preserve"><value>Mod-Tap</value></data>
+  <data name="RazerModTapDescription.Text" xml:space="preserve"><value>Activé : appuyez brièvement sur Alt droite, Menu, Ctrl droite ou Maj droite pour les flèches ; maintenez pour le modificateur d’origine. Désactivé : maintenez Fn avec ces touches pour les flèches.</value></data>
+  <data name="RazerModTapToggle.Header" xml:space="preserve"><value>Activer Mod-Tap</value></data>
+  <data name="RazerModTapReading" xml:space="preserve"><value>Lecture des paramètres Mod-Tap…</value></data>
+  <data name="RazerModTapStatusOn" xml:space="preserve"><value>Activé : appui bref pour les flèches, maintien pour la touche d’origine.</value></data>
+  <data name="RazerModTapStatusOff" xml:space="preserve"><value>Désactivé : maintenez Fn avec ces touches pour les flèches.</value></data>
+  <data name="RazerModTapUnavailable" xml:space="preserve"><value>Les paramètres Mod-Tap sont actuellement indisponibles.</value></data>
+  <data name="RazerHidCapabilityModTapRead" xml:space="preserve"><value>Lecture Mod-Tap</value></data>
+  <data name="RazerHidCapabilityModTapWrite" xml:space="preserve"><value>Écriture Mod-Tap</value></data>
+  <data name="ProfileSummary_Item_ModTap" xml:space="preserve"><value>Mod-Tap</value></data>
   <data name="RazerHidGameModeTitle.Text" xml:space="preserve"><value>Mode jeu</value></data>
   <data name="RazerHidGameModeDescription.Text" xml:space="preserve"><value>Lorsque cette option est activée, le micrologiciel du clavier bloque la touche Windows pour que les jeux ne perdent pas le focus.</value></data>
   <data name="RazerHidGameModeEnabled.Header" xml:space="preserve"><value>Activer</value></data>

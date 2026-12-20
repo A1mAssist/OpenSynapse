@@ -231,6 +231,7 @@ public sealed class KeyboardProfileSettings
     public bool? AnalogKeyEnabled { get; set; }
     public bool? GamepadRemapEnabled { get; set; }
     public bool? SnapTapEnabled { get; set; }
+    public bool? ModTapEnabled { get; set; }
     public int? DebounceMilliseconds { get; set; }
     public int? OledBrightness { get; set; }
     public string? OledLanguage { get; set; }

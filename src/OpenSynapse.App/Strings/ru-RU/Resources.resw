@@ -2506,6 +2506,36 @@
     <value>Этапы DPI</value>
   </data>
   <data name="RazerHidDpiStagesEnabled.Header" xml:space="preserve"><value>Включить этапы DPI</value></data>
+  <data name="RazerModTapTitle.Text" xml:space="preserve">
+    <value>Mod Tap</value>
+  </data>
+  <data name="RazerModTapDescription.Text" xml:space="preserve">
+    <value>Если включено, короткое нажатие правого Alt, Menu, правого Ctrl или правого Shift вводит стрелки, а удержание — исходный модификатор. Если выключено, для стрелок удерживайте Fn вместе с этими клавишами.</value>
+  </data>
+  <data name="RazerModTapToggle.Header" xml:space="preserve">
+    <value>Включить Mod Tap</value>
+  </data>
+  <data name="RazerModTapReading" xml:space="preserve">
+    <value>Чтение параметров Mod Tap…</value>
+  </data>
+  <data name="RazerModTapStatusOn" xml:space="preserve">
+    <value>Включено: короткое нажатие — стрелки, удержание — исходная клавиша.</value>
+  </data>
+  <data name="RazerModTapStatusOff" xml:space="preserve">
+    <value>Выключено: удерживайте Fn с этими клавишами для стрелок.</value>
+  </data>
+  <data name="RazerModTapUnavailable" xml:space="preserve">
+    <value>Параметры Mod Tap сейчас недоступны.</value>
+  </data>
+  <data name="RazerHidCapabilityModTapRead" xml:space="preserve">
+    <value>Чтение Mod Tap</value>
+  </data>
+  <data name="RazerHidCapabilityModTapWrite" xml:space="preserve">
+    <value>Запись Mod Tap</value>
+  </data>
+  <data name="ProfileSummary_Item_ModTap" xml:space="preserve">
+    <value>Mod Tap</value>
+  </data>
   <data name="RazerHidGameModeTitle.Text" xml:space="preserve">
     <value>Игровой режим</value>
   </data>

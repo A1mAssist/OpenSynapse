@@ -92,6 +92,12 @@ public sealed partial class RazerHidDeviceService
         {
             result.Add(RazerHidBackendCapability.GameModeWrite);
         }
+        if (device.Category == DeviceCategory.Keyboard &&
+            RazerKeyboardModTap.SupportsStaticHid(device.ProductId))
+        {
+            result.Add(RazerHidBackendCapability.ModTapRead);
+            result.Add(RazerHidBackendCapability.ModTapWrite);
+        }
         Add(RazerHidBackendCapability.ProfileDebounceTimeRead, "get_profile_debounce_time", "razer_chroma_misc_get_profile_debounce_time");
         Add(RazerHidBackendCapability.ProfileDebounceTimeWrite, "set_profile_debounce_time", "razer_chroma_misc_set_profile_debounce_time");
         Add(RazerHidBackendCapability.ChromaTapRead, "get_chroma_tap", "razer_chroma_misc_get_chroma_tap");

@@ -142,6 +142,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         static (viewModel, token) => viewModel.LoadKnobAsync(token),
         static (viewModel, token) => viewModel.LoadGameModeAsync(token),
         static (viewModel, token) => viewModel.LoadAnalogKeyAsync(token),
+        static (viewModel, token) => viewModel.LoadModTapAsync(token),
         static (viewModel, token) => viewModel.LoadAnalogJoystickAsync(token),
         static (viewModel, token) => viewModel.LoadOledAsync(token),
         static (viewModel, token) => viewModel.LoadHapticScrollAsync(token),

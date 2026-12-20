@@ -10,7 +10,9 @@ public sealed partial class DevicesPage : UserControl
         AttachKeyboard(KeyboardGameModeAutoApply, device => device.PrepareGameModeAutoApply(Lifetime));
         AttachKeyboard(KeyboardPollingAutoApply, device => device.PreparePollingAutoApply(Lifetime));
         AttachKeyboard(KeyboardBrightnessAutoApply, device => device.PrepareBrightnessAutoApply(Lifetime));
+        AttachKeyboard(KeyboardModTapAutoApply, device => device.PrepareModTapAutoApply(Lifetime));
         AttachHidKeyboard(HidGameModeAutoApply, device => device.PrepareGameModeAutoApply(Lifetime));
+        AttachHidKeyboard(HidModTapAutoApply, device => device.PrepareModTapAutoApply(Lifetime));
         AttachHidKeyboard(HidKnobAutoApply, device => device.PrepareKnobAutoApply(Lifetime));
         AttachHidKeyboard(HidOledAutoApply, device => device.PrepareOledAutoApply(Lifetime));
         AttachHidKeyboard(HidProfileDebounceAutoApply, device => device.PrepareProfileDebounceAutoApply(Lifetime));

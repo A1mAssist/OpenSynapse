@@ -1707,6 +1707,16 @@
   <data name="Text_EC17E7E7" xml:space="preserve"><value>Not charging</value></data>
   <data name="RazerHidDpiStagesTitle.Text" xml:space="preserve"><value>DPI stages</value></data>
   <data name="RazerHidDpiStagesEnabled.Header" xml:space="preserve"><value>Enable DPI stages</value></data>
+  <data name="RazerModTapTitle.Text" xml:space="preserve"><value>Mod Tap</value></data>
+  <data name="RazerModTapDescription.Text" xml:space="preserve"><value>When enabled, tap right Alt, Menu, right Ctrl, or right Shift for arrow keys, and hold them for their original modifier. When disabled, hold Fn with those keys for arrow keys.</value></data>
+  <data name="RazerModTapToggle.Header" xml:space="preserve"><value>Enable Mod Tap</value></data>
+  <data name="RazerModTapReading" xml:space="preserve"><value>Reading Mod Tap settings…</value></data>
+  <data name="RazerModTapStatusOn" xml:space="preserve"><value>Enabled: tap for arrow keys, hold for the original key.</value></data>
+  <data name="RazerModTapStatusOff" xml:space="preserve"><value>Disabled: hold Fn with these keys for arrow keys.</value></data>
+  <data name="RazerModTapUnavailable" xml:space="preserve"><value>Mod Tap settings are currently unavailable.</value></data>
+  <data name="RazerHidCapabilityModTapRead" xml:space="preserve"><value>Mod Tap read</value></data>
+  <data name="RazerHidCapabilityModTapWrite" xml:space="preserve"><value>Mod Tap write</value></data>
+  <data name="ProfileSummary_Item_ModTap" xml:space="preserve"><value>Mod Tap</value></data>
   <data name="RazerHidGameModeTitle.Text" xml:space="preserve"><value>Game mode</value></data>
   <data name="RazerHidGameModeDescription.Text" xml:space="preserve"><value>When enabled, the keyboard firmware blocks the Windows key so games do not lose focus.</value></data>
   <data name="RazerHidGameModeEnabled.Header" xml:space="preserve"><value>Enable</value></data>

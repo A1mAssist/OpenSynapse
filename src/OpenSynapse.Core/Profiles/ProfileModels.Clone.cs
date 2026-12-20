@@ -198,6 +198,7 @@ public sealed partial class ProfileDefinition
         AnalogKeyEnabled = source.AnalogKeyEnabled,
         GamepadRemapEnabled = source.GamepadRemapEnabled,
         SnapTapEnabled = source.SnapTapEnabled,
+        ModTapEnabled = source.ModTapEnabled,
         DebounceMilliseconds = source.DebounceMilliseconds,
         OledBrightness = source.OledBrightness,
         OledLanguage = source.OledLanguage,

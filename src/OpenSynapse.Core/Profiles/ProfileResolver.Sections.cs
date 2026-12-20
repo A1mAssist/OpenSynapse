@@ -251,6 +251,7 @@ public static partial class ProfileResolver
             device?.GamepadRemapEnabled,
             global?.GamepadRemapEnabled),
         SnapTapEnabled = First(power?.SnapTapEnabled, device?.SnapTapEnabled, global?.SnapTapEnabled),
+        ModTapEnabled = First(power?.ModTapEnabled, device?.ModTapEnabled, global?.ModTapEnabled),
         DebounceMilliseconds = First(
             power?.DebounceMilliseconds,
             device?.DebounceMilliseconds,

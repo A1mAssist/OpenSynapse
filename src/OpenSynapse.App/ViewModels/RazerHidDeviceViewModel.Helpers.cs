@@ -605,6 +605,9 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(GameModeVisibility));
         OnPropertyChanged(nameof(GameModeWriteVisibility));
         OnPropertyChanged(nameof(CanEditGameMode));
+        OnPropertyChanged(nameof(ModTapVisibility));
+        OnPropertyChanged(nameof(CanReadModTap));
+        OnPropertyChanged(nameof(CanEditModTap));
         OnPropertyChanged(nameof(AnalogKeyVisibility));
         OnPropertyChanged(nameof(AnalogKeyWriteVisibility));
         OnPropertyChanged(nameof(CanEditAnalogKey));

@@ -145,6 +145,8 @@ public enum RazerHidBackendCapability
     GameModeWrite,
     AnalogKeyRead,
     AnalogKeyWrite,
+    ModTapRead,
+    ModTapWrite,
     OledRead,
     OledWrite,
     HapticScrollRead,
@@ -261,6 +263,8 @@ public sealed class RazerHidDeviceConnection
 
     public RazerHidDeviceDefinition Definition { get; }
     internal int? EditionId { get; set; }
+    internal byte? LayoutId { get; set; }
+    internal bool LayoutIdProbed { get; set; }
     // Keep Definition intact for endpoint grouping, profile identity and command selection.
     public string DisplayName => RazerProductEditions.DisplayName(Definition.ProductId, EditionId, Definition.DisplayName);
     public RazerHidEndpointState EndpointState { get; }

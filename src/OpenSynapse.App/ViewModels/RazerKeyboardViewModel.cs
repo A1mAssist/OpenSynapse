@@ -270,6 +270,8 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
         {
             if (!SetField(ref _isBusy, value)) return;
             OnPropertyChanged(nameof(CanEdit));
+            OnPropertyChanged(nameof(CanReadModTap));
+            OnPropertyChanged(nameof(CanEditModTap));
             OledContent?.RefreshCapability();
         }
     }
@@ -403,6 +405,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
 
             ApplyLighting(lighting);
             await LoadOledAsync(cancellationToken).ConfigureAwait(true);
+            await LoadModTapAsync(cancellationToken).ConfigureAwait(true);
             await RefreshMappingAvailabilityAsync(cancellationToken).ConfigureAwait(true);
             if (MappingVisibility == Microsoft.UI.Xaml.Visibility.Visible && !Mapping.IsLoaded)
             {

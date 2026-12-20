@@ -30,6 +30,10 @@ public sealed partial class RazerHidDeviceViewModel
         PrepareMouseApply(GameModeEnabled, _confirmedGameMode, true, () => CanEditGameMode,
             value => GameModeEnabled = value, ApplyGameModeAsync, token);
 
+    internal Func<Task<string?>>? PrepareModTapAutoApply(CancellationToken token) =>
+        PrepareMouseApply(ModTapEnabled, _modTapKnown ? _confirmedModTapEnabled : null, true,
+            () => CanEditModTap, value => ModTapEnabled = value, ApplyModTapAsync, token);
+
     internal Func<Task<string?>>? PrepareKeyswitchAutoApply(CancellationToken token) =>
         PrepareMouseApply(KeyswitchOptimization, _confirmedKeyswitch, Enum.IsDefined(KeyswitchOptimization),
             () => CanWriteKeyswitch && !IsKeyswitchLoading,

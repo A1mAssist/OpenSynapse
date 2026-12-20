@@ -2094,6 +2094,16 @@
   <data name="Text_EC17E7E7" xml:space="preserve"><value>未充电</value></data>
   <data name="RazerHidDpiStagesTitle.Text" xml:space="preserve"><value>DPI 档位</value></data>
   <data name="RazerHidDpiStagesEnabled.Header" xml:space="preserve"><value>启用 DPI 档位</value></data>
+  <data name="RazerModTapTitle.Text" xml:space="preserve"><value>修饰键轻按</value></data>
+  <data name="RazerModTapDescription.Text" xml:space="preserve"><value>开启后，轻按右 Alt、菜单、右 Ctrl 或右 Shift 输出方向键，按住仍为原修饰键；关闭后需同时按住 Fn 才输出方向键。</value></data>
+  <data name="RazerModTapToggle.Header" xml:space="preserve"><value>启用修饰键轻按</value></data>
+  <data name="RazerModTapReading" xml:space="preserve"><value>正在读取修饰键轻按设置…</value></data>
+  <data name="RazerModTapStatusOn" xml:space="preserve"><value>已启用：轻按输出方向键，按住保持原键。</value></data>
+  <data name="RazerModTapStatusOff" xml:space="preserve"><value>已关闭：同时按住 Fn 输出方向键。</value></data>
+  <data name="RazerModTapUnavailable" xml:space="preserve"><value>当前无法读取修饰键轻按设置。</value></data>
+  <data name="RazerHidCapabilityModTapRead" xml:space="preserve"><value>修饰键轻按读取</value></data>
+  <data name="RazerHidCapabilityModTapWrite" xml:space="preserve"><value>修饰键轻按写入</value></data>
+  <data name="ProfileSummary_Item_ModTap" xml:space="preserve"><value>修饰键轻按</value></data>
   <data name="RazerHidGameModeTitle.Text" xml:space="preserve"><value>游戏模式</value></data>
   <data name="RazerHidGameModeDescription.Text" xml:space="preserve"><value>开启后由键盘固件屏蔽 Windows 键，避免游戏中误触。</value></data>
   <data name="RazerHidGameModeEnabled.Header" xml:space="preserve"><value>启用</value></data>

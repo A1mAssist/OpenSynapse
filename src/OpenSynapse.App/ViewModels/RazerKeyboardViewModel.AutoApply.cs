@@ -10,6 +10,11 @@ public sealed partial class RazerKeyboardViewModel
         PrepareKeyboardAutoApply(GameModeEnabled, _appliedGameMode, _hasGameMode,
             value => GameModeEnabled = value, ApplyGameModeAsync, token);
 
+    internal Func<Task<string?>>? PrepareModTapAutoApply(CancellationToken token) =>
+        PrepareKeyboardAutoApply(ModTapEnabled, _confirmedModTapEnabled,
+            SupportsModTap && _modTapKnown, value => ModTapEnabled = value,
+            ApplyModTapAsync, token);
+
     internal Func<Task<string?>>? PreparePollingAutoApply(CancellationToken token) =>
         PrepareKeyboardAutoApply(SelectedPollingIndex, _appliedPollingIndex, _hasPolling,
             value => SelectedPollingIndex = value, ApplyPollingAsync, token);

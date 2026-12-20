@@ -70,6 +70,12 @@ public sealed partial class RazerKeyboardViewModel
             }
         }
 
+        if (keyboard.ModTapEnabled is bool modTap)
+        {
+            await ApplyPersistedModTapAsync(modTap, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
         if (keyboard.PollingRateHertz is int rate && _hasPolling)
         {
             var index = Array.IndexOf(PollingRates, rate);

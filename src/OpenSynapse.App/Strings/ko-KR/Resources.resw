@@ -1697,6 +1697,16 @@
   <data name="Text_EC17E7E7" xml:space="preserve"><value>충전 중 아님</value></data>
   <data name="RazerHidDpiStagesTitle.Text" xml:space="preserve"><value>DPI 단계</value></data>
   <data name="RazerHidDpiStagesEnabled.Header" xml:space="preserve"><value>DPI 단계 활성화</value></data>
+  <data name="RazerModTapTitle.Text" xml:space="preserve"><value>모드 탭</value></data>
+  <data name="RazerModTapDescription.Text" xml:space="preserve"><value>사용 시 오른쪽 Alt, Menu, 오른쪽 Ctrl 또는 오른쪽 Shift를 짧게 누르면 방향 키, 길게 누르면 원래 보조 키입니다. 사용 안 함 시 Fn과 함께 누르면 방향 키입니다.</value></data>
+  <data name="RazerModTapToggle.Header" xml:space="preserve"><value>모드 탭 사용</value></data>
+  <data name="RazerModTapReading" xml:space="preserve"><value>모드 탭 설정 읽는 중…</value></data>
+  <data name="RazerModTapStatusOn" xml:space="preserve"><value>사용: 짧게 눌러 방향 키, 길게 눌러 원래 키.</value></data>
+  <data name="RazerModTapStatusOff" xml:space="preserve"><value>사용 안 함: Fn과 함께 눌러 방향 키.</value></data>
+  <data name="RazerModTapUnavailable" xml:space="preserve"><value>현재 모드 탭 설정을 읽을 수 없습니다.</value></data>
+  <data name="RazerHidCapabilityModTapRead" xml:space="preserve"><value>모드 탭 읽기</value></data>
+  <data name="RazerHidCapabilityModTapWrite" xml:space="preserve"><value>모드 탭 쓰기</value></data>
+  <data name="ProfileSummary_Item_ModTap" xml:space="preserve"><value>모드 탭</value></data>
   <data name="RazerHidGameModeTitle.Text" xml:space="preserve"><value>게임 모드</value></data>
   <data name="RazerHidGameModeDescription.Text" xml:space="preserve"><value>사용하면 키보드 펌웨어가 Windows 키를 차단하여 게임이 포커스를 잃지 않도록 합니다.</value></data>
   <data name="RazerHidGameModeEnabled.Header" xml:space="preserve"><value>사용</value></data>

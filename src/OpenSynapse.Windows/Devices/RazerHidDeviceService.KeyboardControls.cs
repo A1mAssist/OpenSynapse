@@ -481,4 +481,31 @@ public sealed partial class RazerHidDeviceService
             result.Add(RazerHidBackendCapability.AnalogKeyWrite);
         }
     }
+
+    internal async Task ProbeModTapAsync(
+        RazerHidDeviceDefinition definition,
+        string devicePath,
+        ISet<RazerHidBackendCapability> result,
+        CancellationToken cancellationToken)
+    {
+        if (definition.Category is not DeviceCategory.Keyboard ||
+            !RazerKeyboardModTap.IsHidProbeCandidate(definition.ProductId))
+        {
+            return;
+        }
+
+        var request = RazerAnalogKeyProtocol.CreateGetMultiModTapKeyAssignmentRequest(
+            MiddlewareTransactionId, classId: 0x01, keyIds: [62]);
+        if (await ProbeMiddlewareAsync(definition.ProductId, devicePath, definition.DeviceWait,
+                "keyboard.modTap", request, response =>
+                {
+                    var table = RazerAnalogKeyProtocol.ParseMultiModTapKeyAssignments(response);
+                    return table.ClassId == 0x01 &&
+                        table.Entries.Any(entry => entry.KeyId == 62);
+                }, cancellationToken).ConfigureAwait(false))
+        {
+            result.Add(RazerHidBackendCapability.ModTapRead);
+            result.Add(RazerHidBackendCapability.ModTapWrite);
+        }
+    }
 }

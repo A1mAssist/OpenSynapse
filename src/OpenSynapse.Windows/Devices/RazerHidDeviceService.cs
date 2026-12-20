@@ -440,6 +440,34 @@ public sealed partial class RazerHidDeviceService
         }
     }
 
+    public async Task<byte?> GetKeyboardLayoutIdAsync(
+        RazerHidDeviceConnection connection,
+        CancellationToken cancellationToken = default)
+    {
+        if (connection.LayoutIdProbed) return connection.LayoutId;
+        try
+        {
+            var response = await ExecuteAsync(connection,
+                RazerHidStandardProtocol.GetEditionInformation(connection.Definition), cancellationToken)
+                .ConfigureAwait(false);
+            connection.LayoutId = RazerHidStandardProtocol.ParseEdition(response).LayoutId;
+            connection.LayoutIdProbed = true;
+            return connection.LayoutId;
+        }
+        catch (Exception exception) when (exception is RazerDeviceTimeoutException or
+            RazerCommandRejectedException or RazerReportMismatchException or NotSupportedException or
+            InvalidDataException or RazerEndpointContentionException)
+        {
+            if (exception is NotSupportedException)
+            {
+                connection.LayoutIdProbed = true;
+            }
+            WriteDiagnostic(connection.Definition.ProductId,
+                $"keyboard layout unavailable: {DescribeProbeFailure(exception)}");
+            return connection.LayoutId;
+        }
+    }
+
     public async Task<bool> GetSoftwareModeAsync(RazerHidDeviceConnection connection, CancellationToken cancellationToken = default)
     {
         var response = await ExecuteAsync(connection,

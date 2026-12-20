@@ -1697,6 +1697,16 @@
   <data name="Text_EC17E7E7" xml:space="preserve"><value>Wird nicht geladen</value></data>
   <data name="RazerHidDpiStagesTitle.Text" xml:space="preserve"><value>DPI-Stufen</value></data>
   <data name="RazerHidDpiStagesEnabled.Header" xml:space="preserve"><value>DPI-Stufen aktivieren</value></data>
+  <data name="RazerModTapTitle.Text" xml:space="preserve"><value>Mod-Tap</value></data>
+  <data name="RazerModTapDescription.Text" xml:space="preserve"><value>Aktiviert: Rechte Alt-, Menü-, rechte Strg- oder rechte Umschalttaste kurz drücken für Pfeiltasten, gedrückt halten für die ursprüngliche Modifikatortaste. Deaktiviert: Fn zusammen mit diesen Tasten drücken.</value></data>
+  <data name="RazerModTapToggle.Header" xml:space="preserve"><value>Mod-Tap aktivieren</value></data>
+  <data name="RazerModTapReading" xml:space="preserve"><value>Mod-Tap-Einstellungen werden gelesen…</value></data>
+  <data name="RazerModTapStatusOn" xml:space="preserve"><value>Aktiviert: Kurz drücken für Pfeiltasten, gedrückt halten für die ursprüngliche Taste.</value></data>
+  <data name="RazerModTapStatusOff" xml:space="preserve"><value>Deaktiviert: Fn zusammen mit den Tasten drücken für Pfeiltasten.</value></data>
+  <data name="RazerModTapUnavailable" xml:space="preserve"><value>Die Mod-Tap-Einstellungen können derzeit nicht gelesen werden.</value></data>
+  <data name="RazerHidCapabilityModTapRead" xml:space="preserve"><value>Mod-Tap lesen</value></data>
+  <data name="RazerHidCapabilityModTapWrite" xml:space="preserve"><value>Mod-Tap schreiben</value></data>
+  <data name="ProfileSummary_Item_ModTap" xml:space="preserve"><value>Mod-Tap</value></data>
   <data name="RazerHidGameModeTitle.Text" xml:space="preserve"><value>Spielmodus</value></data>
   <data name="RazerHidGameModeDescription.Text" xml:space="preserve"><value>Wenn diese Option aktiviert ist, blockiert die Tastatur-Firmware die Windows-Taste, damit Spiele nicht den Fokus verlieren.</value></data>
   <data name="RazerHidGameModeEnabled.Header" xml:space="preserve"><value>Aktivieren</value></data>
