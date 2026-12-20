@@ -122,6 +122,17 @@ internal static class RazerHidLightingProtocol
     internal static RazerHidRequest? TryCreateCustomEffectRequest(RazerHidDeviceConnection connection)
     {
         var device = connection.Definition;
+        if (device.ProductId == LeviathanV2XProtocol.ProductId)
+        {
+            // 054A selects custom frames with the generic 0F/02 effect command, but
+            // addresses the region the soundbar reports rather than the All placeholder.
+            return new RazerHidRequest(
+                "razer_chroma_extended_matrix_effect_leviathan",
+                LeviathanV2XProtocol.CreateSetEffect(
+                    LeviathanV2XProtocol.WriteProfile,
+                    LeviathanV2XProtocol.LightingRegionId,
+                    0x08, 0, 0, []));
+        }
         if (!device.HasSourceCapability("set_custom_effect")) return null;
         if (connection.LightingZones.Count > 0 &&
             !connection.LightingZones.Values.Any(zone =>

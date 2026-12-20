@@ -42,6 +42,32 @@ public sealed partial class RazerHidDeviceService
         if (prepareEffect && connection.Definition.ProductId == 0x00A4)
             await EnsureLightingDeviceModeAsync(connection,
                 RazerHidStandardProtocol.DriverDeviceMode, cancellationToken).ConfigureAwait(false);
+        if (connection.Definition.ProductId == LeviathanV2XProtocol.ProductId)
+        {
+            if (prepareEffect)
+                await SetCustomFrameEffectAsync(connection, cancellationToken).ConfigureAwait(false);
+            var region = await GetLeviathanRegionAsync(connection, cancellationToken).ConfigureAwait(false);
+            for (var row = 0; row < dimensions.Rows; row++)
+            {
+                var rgb = new byte[dimensions.Columns * 3];
+                var rowOffset = row * dimensions.Columns;
+                for (var column = 0; column < dimensions.Columns; column++)
+                {
+                    var color = frame[rowOffset + column];
+                    var rgbOffset = column * 3;
+                    rgb[rgbOffset] = color.Red;
+                    rgb[rgbOffset + 1] = color.Green;
+                    rgb[rgbOffset + 2] = color.Blue;
+                }
+                await ExecuteOnceWithoutResultAsync(connection,
+                    new RazerHidRequest("razer_chroma_extended_matrix_set_custom_frame",
+                        LeviathanV2XProtocol.CreateSetCustomFrame(
+                            LeviathanV2XProtocol.WriteProfile, region,
+                            checked((byte)row), 0, rgb)),
+                    cancellationToken).ConfigureAwait(false);
+            }
+            return;
+        }
         if (UsesGlitterFrames(connection))
         {
             var glitterReports = new byte[dimensions.Rows][];

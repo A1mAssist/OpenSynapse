@@ -36,6 +36,7 @@ public static class LeviathanV2XProtocol
     public const ushort ProductId = 0x054A;
     public const byte ReportId = 0x07;
     public const int EqBandCount = 10;
+    public const byte LightingRegionId = 10;
 
     // The soundbar panel reads and writes the same profile 0. Profile 1 belongs to the
     // Broadcaster broadcast path, which the soundbar never uses.
@@ -134,6 +135,33 @@ public static class LeviathanV2XProtocol
         return Create(checked((byte)arguments.Length), 0x0F, 0x02, arguments);
     }
 
+    public static byte[] CreateSetCustomFrame(
+        byte profileId,
+        byte regionId,
+        byte row,
+        byte startColumn,
+        ReadOnlySpan<byte> rgb)
+    {
+        if (rgb.Length is < 3 or > 75 || rgb.Length % 3 != 0)
+        {
+            throw new ArgumentException("A custom frame row must contain 1 to 25 RGB triples.", nameof(rgb));
+        }
+        if (startColumn + rgb.Length / 3 - 1 > byte.MaxValue)
+        {
+            throw new ArgumentOutOfRangeException(nameof(startColumn));
+        }
+
+        var endColumn = checked((byte)(startColumn + rgb.Length / 3 - 1));
+        var arguments = new byte[5 + rgb.Length];
+        arguments[0] = profileId;
+        arguments[1] = regionId;
+        arguments[2] = row;
+        arguments[3] = startColumn;
+        arguments[4] = endColumn;
+        rgb.CopyTo(arguments.AsSpan(5));
+        return Create(checked((byte)arguments.Length), 0x0F, 0x03, arguments);
+    }
+
     /// <summary>
     /// Quick-effect payload the 1354 middleware builds: effect id, flags (breathing color
     /// mode or wave direction), rate and one RGB triple per color. The soundbar reports
@@ -154,6 +182,7 @@ public static class LeviathanV2XProtocol
         RazerHidLightingEffect.Spectrum => CreateSetEffect(WriteProfile, regionId, 0x03, 0, 0, []),
         RazerHidLightingEffect.Wave => CreateSetEffect(WriteProfile, regionId, 0x04,
             direction == 1 ? (byte)2 : (byte)1, 40, []),
+        RazerHidLightingEffect.Custom => CreateSetEffect(WriteProfile, regionId, 0x08, 0, 0, []),
         _ => throw new NotSupportedException(
             $"The Leviathan V2 X does not expose the {effect} lighting effect."),
     };

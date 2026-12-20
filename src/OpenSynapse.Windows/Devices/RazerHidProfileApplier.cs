@@ -54,6 +54,7 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
     public bool Accepts(DeviceDescriptor device) =>
         !device.Id.StartsWith("ble:", StringComparison.OrdinalIgnoreCase) &&
         (device.Category != DeviceCategory.Accessory ||
+         device.ProductId == LeviathanV2XProtocol.ProductId ||
          _mouseDockLighting is not null && device.ProductId == 0x007E);
 
     // Refreshing the table enters keyboard driver mode; unrelated or unchanged
@@ -79,6 +80,7 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         ArgumentNullException.ThrowIfNull(context);
         if (context.Device.Category is not (DeviceCategory.Mouse or DeviceCategory.Keyboard or DeviceCategory.Accessory) ||
             context.Device.Category == DeviceCategory.Accessory &&
+            context.Device.ProductId != LeviathanV2XProtocol.ProductId &&
             (_mouseDockLighting is null || context.Device.ProductId != 0x007E))
         {
             return new ProfileDeviceApplyResult(context.Device.Id, ProfileDeviceApplyStatus.Skipped, []);
@@ -105,6 +107,21 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         if (maintenance is null)
             return new(context.Device.Id, ProfileDeviceApplyStatus.Skipped,
                 [new("device", ProfileSettingApplyStatus.Skipped, "The device is paused for its official firmware updater.")]);
+        if (context.Device.ProductId == LeviathanV2XProtocol.ProductId)
+        {
+            if (lightingOnly)
+                return new(context.Device.Id, ProfileDeviceApplyStatus.Skipped, []);
+            var audio = _service.CreateLeviathanV2XAudio(connection);
+            return audio is null
+                ? new(context.Device.Id, ProfileDeviceApplyStatus.Failed,
+                    [new("leviathan.audio", ProfileSettingApplyStatus.Failed,
+                        "The Leviathan audio interface is unavailable.")])
+                : await _service.RunExclusiveAsync(
+                    connection,
+                    token => LeviathanV2XAudioProfileApplier.ApplyAsync(
+                        audio, context.Document, context.Device, context.PowerSource, token),
+                    cancellationToken).ConfigureAwait(false);
+        }
         if (lightingOnly)
         {
             var lighting = new List<ProfileSettingApplyResult>();

@@ -45,8 +45,6 @@ internal static class AccessoryProfileReplay
             viewModel.Accessories.RazerIot.ApplyPersistedProfileAsync(cancellationToken));
         Add(viewModel.RazerHid.KrakenDevices.Count > 0, () =>
             viewModel.RazerHid.ApplyKrakenProfilesAsync(powerSource, cancellationToken));
-        Add(viewModel.RazerHid.SelectedDevice?.Soundbar is not null, () =>
-            viewModel.RazerHid.SelectedDevice!.Soundbar!.ApplyPersistedProfileAsync(powerSource, cancellationToken));
         Add(true, () => viewModel.RazerHid.ApplyNommoProfilesAsync(powerSource, cancellationToken));
 
         await Task.WhenAll(tasks);

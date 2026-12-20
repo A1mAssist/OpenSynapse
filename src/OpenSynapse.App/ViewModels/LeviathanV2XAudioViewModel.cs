@@ -250,7 +250,11 @@ public sealed class LeviathanV2XAudioViewModel : INotifyPropertyChanged
             var saved = bands
                 .Select((level, index) => (Key: index.ToString(), Level: (int)level))
                 .ToDictionary(item => item.Key, item => item.Level, StringComparer.OrdinalIgnoreCase);
-            if (!await SaveProfileAsync(settings => settings.EqBands = saved, cancellationToken))
+            if (!await SaveProfileAsync(settings =>
+                {
+                    settings.EqPreset = nameof(LeviathanV2XEqPreset.Custom);
+                    settings.EqBands = saved;
+                }, cancellationToken))
             {
                 ErrorText = AppStrings.Text("RazerHidSettingProfileSaveFailed");
             }
@@ -267,42 +271,19 @@ public sealed class LeviathanV2XAudioViewModel : INotifyPropertyChanged
             return;
         }
 
-        var descriptor = new DeviceDescriptor(
-            ProfileKey,
-            "Razer Leviathan V2 X",
-            0x1532,
-            LeviathanV2XProtocol.ProductId,
-            DeviceAccessState.Available,
-            DeviceCapabilityState.PendingValidation,
-            0,
-            1,
-            2,
-            "leviathan-v2x",
-            DeviceCategory.Speaker);
-        var settings = ProfileResolver.Resolve(document, descriptor, powerSource).Headset;
         try
         {
-            if (!string.IsNullOrWhiteSpace(settings.EqPreset) &&
-                Enum.TryParse<LeviathanV2XEqPreset>(settings.EqPreset, true, out var preset))
-            {
-                await _service.SetEqPresetAsync(preset, cancellationToken);
-            }
-
-            if (settings.EqBands is { Count: LeviathanV2XProtocol.EqBandCount } bands)
-            {
-                var values = Enumerable.Range(0, bands.Count)
-                    .Select(index => (byte)Math.Clamp(
-                        bands.TryGetValue(index.ToString(), out var value) ? value : 0, 0, 100))
-                    .ToArray();
-                await _service.SetEqBandsAsync(values, cancellationToken);
-            }
-
-            if (settings.Bass is int bass)
-            {
-                await _service.SetBassAsync(Math.Clamp(bass, 1, 7), cancellationToken);
-            }
-
+            var result = await LeviathanV2XAudioProfileApplier.ApplyAsync(
+                _service,
+                document,
+                LeviathanV2XAudioProfileApplier.CreateDescriptor(),
+                powerSource,
+                cancellationToken);
             ApplyReadResult(await _service.ReadStateAsync(cancellationToken));
+            if (result.Items.Any(item => item.Status == ProfileSettingApplyStatus.Failed))
+            {
+                ErrorText = AppStrings.Text("LeviathanWriteFailed");
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -314,7 +295,7 @@ public sealed class LeviathanV2XAudioViewModel : INotifyPropertyChanged
         }
     }
 
-    private string ProfileKey => $"1532:{LeviathanV2XProtocol.ProductId:X4}";
+    private static string ProfileKey => LeviathanV2XAudioProfileApplier.ProfileKey;
 
     private void ApplyReadResult(LeviathanV2XAudioState state)
     {

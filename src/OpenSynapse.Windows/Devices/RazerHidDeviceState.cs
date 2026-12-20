@@ -311,6 +311,10 @@ public sealed class RazerHidDeviceConnection
         set => Volatile.Write(ref _frameDevicePath, value);
     }
 
+    // 054A lighting commands target the region the device reports. The physical
+    // link owns that mapping; a rescan rebuilds the connection after reconnecting.
+    internal byte? LeviathanRegionId { get; set; }
+
     // Once every advertised Glitter feature collection rejects a frame, later
     // rows must not pay the same failing retries at streaming cadence.
     private volatile bool _glitterFramesUnavailable;

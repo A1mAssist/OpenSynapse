@@ -213,6 +213,31 @@ public sealed partial class RazerHidDeviceService
             return;
         }
         ArgumentNullException.ThrowIfNull(colors);
+        if (connection.Definition.ProductId == LeviathanV2XProtocol.ProductId)
+        {
+            RequireReady(connection);
+            if (connection.Definition.MatrixDimensions is not { } matrix ||
+                colors.Count is < 1 or > 25 || row >= matrix.Rows ||
+                startColumn + colors.Count > matrix.Columns)
+            {
+                throw new ArgumentOutOfRangeException(nameof(colors));
+            }
+            var region = await GetLeviathanRegionAsync(connection, cancellationToken).ConfigureAwait(false);
+            var rgb = new byte[colors.Count * 3];
+            for (var index = 0; index < colors.Count; index++)
+            {
+                var offset = index * 3;
+                rgb[offset] = colors[index].Red;
+                rgb[offset + 1] = colors[index].Green;
+                rgb[offset + 2] = colors[index].Blue;
+            }
+            await ExecuteOnceWithoutResultAsync(connection,
+                new RazerHidRequest("razer_chroma_extended_matrix_set_custom_frame",
+                    LeviathanV2XProtocol.CreateSetCustomFrame(
+                        LeviathanV2XProtocol.WriteProfile, region, row, startColumn, rgb)),
+                cancellationToken).ConfigureAwait(false);
+            return;
+        }
         if (UsesGlitterFrames(connection))
         {
             RequireReady(connection);
@@ -246,6 +271,16 @@ public sealed partial class RazerHidDeviceService
             return;
         }
         ArgumentNullException.ThrowIfNull(connection);
+        if (connection.Definition.ProductId == LeviathanV2XProtocol.ProductId)
+        {
+            var region = await GetLeviathanRegionAsync(connection, cancellationToken).ConfigureAwait(false);
+            await ExecuteEffectAsync(connection,
+                new RazerHidRequest("razer_chroma_extended_matrix_effect_leviathan",
+                    LeviathanV2XProtocol.CreateEffect(region, RazerHidLightingEffect.Custom,
+                        default, default, default)),
+                cancellationToken).ConfigureAwait(false);
+            return;
+        }
         if (RazerHidLightingProtocol.TryCreateCustomEffectRequest(connection) is not { } request) return;
 
         if (connection.Definition.ProductId == 0x00A4)
@@ -336,6 +371,7 @@ public sealed partial class RazerHidDeviceService
                 0x02 => RazerHidLightingEffect.BreathingDual,
                 0x03 => RazerHidLightingEffect.Spectrum,
                 0x04 => RazerHidLightingEffect.Wave,
+                0x08 => RazerHidLightingEffect.Custom,
                 _ => null,
             };
         }
@@ -484,10 +520,19 @@ public sealed partial class RazerHidDeviceService
         RazerHidDeviceConnection connection,
         CancellationToken cancellationToken)
     {
+        if (connection.LeviathanRegionId is { } cached)
+        {
+            return cached;
+        }
         var request = RazerHidStandardProtocol.Create(connection.Definition,
             "razer_chroma_extended_matrix_get_region_ids", 0x50, 0x0F, 0x80, []);
-        return LeviathanV2XProtocol.ReadFirstRegion(
+        var region = LeviathanV2XProtocol.ReadFirstRegion(
             await ExecuteAsync(connection, request, cancellationToken).ConfigureAwait(false));
+        if (region != 0)
+        {
+            connection.LeviathanRegionId = region;
+        }
+        return region;
     }
 
     private static void RequireClassicLedOperation(

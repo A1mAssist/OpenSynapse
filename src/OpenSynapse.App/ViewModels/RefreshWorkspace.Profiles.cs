@@ -3,6 +3,7 @@ using OpenSynapse.Core.Profiles;
 using OpenSynapse.Core.Sensors;
 using OpenSynapse.Core.Storage;
 using OpenSynapse.Windows.Devices;
+using OpenSynapse.Windows.Protocols;
 using OpenSynapse.App.Runtime;
 
 namespace OpenSynapse.App.ViewModels;
@@ -40,7 +41,7 @@ public sealed partial class RefreshWorkspace
     private DeviceApplicationSwitchDevice[] GetApplicationRuleDevices()
     {
         var devices = _razerHid.CurrentConnections
-            .Where(connection => connection.Definition.Category is DeviceCategory.Mouse or DeviceCategory.Keyboard)
+            .Where(IsRazerHidProfileTarget)
             .Select(connection => new DeviceApplicationSwitchDevice(
                 new DeviceBindingKey(RazerHidDeviceDefinition.VendorId, connection.Definition.ProductId, connection.InstanceId),
                 connection.ToDescriptor()))
@@ -57,6 +58,11 @@ public sealed partial class RefreshWorkspace
                 StringComparer.OrdinalIgnoreCase)
             .ToArray();
     }
+
+    private static bool IsRazerHidProfileTarget(RazerHidDeviceConnection connection) =>
+        connection.Definition.Category is DeviceCategory.Mouse or DeviceCategory.Keyboard ||
+        connection.Definition.Category == DeviceCategory.Accessory &&
+        connection.Definition.ProductId == LeviathanV2XProtocol.ProductId;
 
     [NotProfileScoped]
     private async Task ApplyDeviceApplicationRulesCoreAsync(string? executablePath, CancellationToken token, List<string>? errors = null)
@@ -541,7 +547,7 @@ public sealed partial class RefreshWorkspace
 
         // USB enumeration omits receiver children and the instance keys used when saving settings.
         var razerHidDevices = _razerHid.CurrentConnections
-            .Where(connection => connection.Definition.Category is DeviceCategory.Mouse or DeviceCategory.Keyboard)
+            .Where(IsRazerHidProfileTarget)
             .Where(connection => excludedInstanceIds?.Contains(connection.InstanceId) != true)
             .Where(connection =>
                 !Profile.Profiles.TryGetValue(Profile.ActiveProfileName, out var activeProfile) ||

@@ -598,6 +598,7 @@ public sealed partial class RazerHidDeviceCatalog
                 "get_serial",
                 "get_brightness",
                 "set_brightness",
+                "set_key_row",
                 // The soundbar keeps its Chroma channel on class 0x0F, so only the effect
                 // selectors the 1354 payload can express are admitted.
                 "set_none_effect",
@@ -621,6 +622,7 @@ public sealed partial class RazerHidDeviceCatalog
                 ["razer_chroma_extended_matrix_effect_spectrum"] = 0x00,
                 ["razer_chroma_extended_matrix_effect_wave"] = 0x00,
                 ["razer_chroma_extended_matrix_effect_breathing_dual"] = 0x00,
+                ["razer_chroma_extended_matrix_set_custom_frame"] = 0x00,
             };
             var zonePrefix = Array.AsReadOnly(
                 new[] { new ReadOnlyMemory<byte>(new byte[] { 0x00, 0x00 }) });
@@ -643,7 +645,7 @@ public sealed partial class RazerHidDeviceCatalog
                 capabilities,
                 null,
                 Array.Empty<int>(),
-                null,
+                new RazerHidMatrixDimensions(1, 14),
                 // The 1354 middleware uses SLEEP_TIME_BETWEEN_OUT_IN = 5 ms.
                 TimeSpan.FromMilliseconds(5),
                 transactions,
