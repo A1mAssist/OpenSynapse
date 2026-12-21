@@ -1,4 +1,5 @@
 using OpenSynapse.Core.Devices;
+using OpenSynapse.Windows.Input;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
@@ -75,6 +76,7 @@ public sealed partial class RazerKeypadMappingRuntime
             }
             var released = _analogPressed & ~next;
             var pressed = next & ~_analogPressed;
+            if ((released | pressed) != 0) PhysicalInputTracker.NoteKeyboard();
             // Keep physical state through profile replacement: a held key must be
             // released before it can start an action from the new profile.
             _analogPressed = next;

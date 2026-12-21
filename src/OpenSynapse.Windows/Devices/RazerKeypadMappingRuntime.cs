@@ -232,6 +232,16 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
         return true;
     }
 
+    // Host-mapped input arrives through the filter driver or analog HID stream,
+    // not the low-level hook, so the idle watchdog has to see these edges itself.
+    private void NotePhysicalInput()
+    {
+        if (RazerLegacyMouseMappingCatalog.Find(ProductId) is not null)
+            PhysicalInputTracker.NoteMouse();
+        else
+            PhysicalInputTracker.NoteKeyboard();
+    }
+
     public Task ProcessButtonAsync(
         byte buttonId,
         bool isDown,
@@ -247,6 +257,7 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
         byte buttonId, bool isDown, bool isPulse, CancellationToken cancellationToken)
     {
         _options.ValidateButton(buttonId, 0);
+        NotePhysicalInput();
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {

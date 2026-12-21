@@ -182,6 +182,7 @@ internal sealed class RazerDeviceButtonInput : IDisposable
         {
             return;
         }
+        PhysicalInputTracker.NoteMouse();
 
         foreach (var button in releases)
         {
