@@ -39,7 +39,8 @@ public sealed partial class RazerHidDeviceService
     }
 
     public Task SetMappingActuationAsync(RazerHidDeviceConnection connection, byte button, byte mode,
-        RazerAnalogActuation value, CancellationToken cancellationToken = default)
+        RazerAnalogActuation value, CancellationToken cancellationToken = default,
+        bool mirrorActiveSlot = false)
     {
         var productId = connection.Definition.ProductId;
         if (mode > 1 || !IsAnalogMappingKey(productId, button))
@@ -82,7 +83,8 @@ public sealed partial class RazerHidDeviceService
                 }
                 await RazerAnalogActuationTransaction.ApplyAsync(await ReadAsync(token).ConfigureAwait(false), value,
                     (band, ct) => SetAnalogKeyActuationPointsAsync(connection, 0, profile,
-                        [new(button, band.Release, band.Press)], ct), ReadAsync, token).ConfigureAwait(false);
+                        [new(button, band.Release, band.Press)], ct, mirrorActiveSlot),
+                    ReadAsync, token).ConfigureAwait(false);
             }
         }, sessionToken), cancellationToken, forWrite: true);
     }

@@ -101,6 +101,10 @@ public sealed partial class RazerHeadsetAudioViewModel
     private async Task ApplyPersistedGipProfileAsync(HeadsetProfileSettings profile, CancellationToken token)
     {
         await using var service = OpenGipService();
+        if (await service.TryReadLinkStatusAsync(token).ConfigureAwait(false) == false)
+        {
+            return;
+        }
         if ((profile.EqBandsTenths is { } tenths ? ReadBandLevels(tenths)?.Select(v => v / 10d).ToArray() : ReadBandLevels(profile.EqBands)) is { } levels)
         {
             if (levels.Length != RazerGipHeadsetProtocol.EqBandCount(_connection.ProductId)) throw new InvalidDataException("Incorrect saved Xbox EQ band count.");

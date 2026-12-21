@@ -42,6 +42,8 @@ public sealed record RazerHeadsetAudioConnection(
         RazerHeadsetAudioTransport.AvneraFeature65 => true,
         RazerHeadsetAudioTransport.Protocol25Feature65 => RazerCarolAudioProtocol.IsSupported(ProductId),
         RazerHeadsetAudioTransport.NxpSerial => ProductId == 0x052C,
+        RazerHeadsetAudioTransport.Gip60 =>
+            RazerGipHeadsetProtocol.Commands(ProductId).Link != 0,
         RazerHeadsetAudioTransport.Valkyrie64 or RazerHeadsetAudioTransport.Billie64 =>
             RazerValkyrieHeadsetService.SupportsWirelessConnectionStatus(ProductId),
         _ => false,

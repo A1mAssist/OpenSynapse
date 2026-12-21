@@ -183,7 +183,8 @@ public sealed class RazerHidMappingTransport(
 
     public Task SetActuationAsync(byte button, byte mode, RazerAnalogActuation actuation,
         CancellationToken cancellationToken = default) =>
-        service.SetMappingActuationAsync(connection, button, mode, actuation, cancellationToken);
+        service.SetMappingActuationAsync(connection, button, mode, actuation, cancellationToken,
+            mirrorActiveSlot: true);
 
     public Task SetAssignmentAsync(
         byte buttonId,

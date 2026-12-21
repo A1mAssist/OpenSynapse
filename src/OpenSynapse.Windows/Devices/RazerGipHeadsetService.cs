@@ -115,6 +115,33 @@ public sealed partial class RazerGipHeadsetService : IRazerHeadsetControlService
     public async Task<RazerHeadsetAudioState> ReadStateAsync(CancellationToken cancellationToken)
     {
         var errors = new List<string>();
+        var link = _commands.Link == 0
+            ? (Ok: false, Value: false)
+            : await ProbeAsync(
+                "link", _commands.Link, ReadBoolean, errors, cancellationToken).ConfigureAwait(false);
+        if (link.Ok && !link.Value)
+        {
+            // The receiver is present but the wireless headset is not linked
+            // (for example TWS earbuds resting in their case). Only report the
+            // link state; battery, EQ and control probes require the headset.
+            return new RazerHeadsetAudioState(
+                Firmware: null,
+                BatteryPercent: null,
+                Charging: null,
+                EqPreset: null,
+                EqBands: null,
+                Bass: null,
+                MicMuted: null,
+                MicVolume: null,
+                AudioSource: null,
+                NoiseSuppression: null,
+                AncState: null,
+                AncLevel: null,
+                Errors: errors)
+            {
+                LinkStatus = 0,
+            };
+        }
         var firmware = await ProbeAsync(
             "firmware", _commands.Firmware,
             payload => RazerGipHeadsetProtocol.ReadFirmware(_productId, payload),
@@ -126,9 +153,6 @@ public sealed partial class RazerGipHeadsetService : IRazerHeadsetControlService
         var charging = await ProbeAsync(
             "charging", _commands.Charging, payload => ReadScalar(_commands.Charging, payload) != 0,
             errors, cancellationToken).ConfigureAwait(false);
-        var link = await ProbeAsync(
-            "link", _commands.Link, ReadBoolean, errors, cancellationToken).ConfigureAwait(false);
-
         var preset = _commands.EqPresetRead == 0
             ? default
             : await ProbeAsync(
@@ -234,6 +258,10 @@ public sealed partial class RazerGipHeadsetService : IRazerHeadsetControlService
 
     public async Task<int?> TryReadBatteryPercentAsync(CancellationToken cancellationToken = default)
     {
+        if (await TryReadLinkStatusAsync(cancellationToken).ConfigureAwait(false) == false)
+        {
+            return null;
+        }
         try
         {
             return RazerGipHeadsetProtocol.ReadBatteryPercent(
@@ -243,6 +271,23 @@ public sealed partial class RazerGipHeadsetService : IRazerHeadsetControlService
         catch (Exception exception) when (IsExpected(exception))
         {
             _diagnostic?.Invoke($"gip battery read failed: {exception.Message}");
+            return null;
+        }
+    }
+
+    public async Task<bool?> TryReadLinkStatusAsync(CancellationToken cancellationToken = default)
+    {
+        if (_commands.Link == 0)
+        {
+            return null;
+        }
+        try
+        {
+            return ReadBoolean(await ReadAsync(_commands.Link, cancellationToken).ConfigureAwait(false));
+        }
+        catch (Exception exception) when (IsExpected(exception))
+        {
+            _diagnostic?.Invoke($"gip link status read failed: {exception.Message}");
             return null;
         }
     }

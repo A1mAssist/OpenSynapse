@@ -129,7 +129,7 @@ internal static class RazerHidLightingProtocol
             return new RazerHidRequest(
                 "razer_chroma_extended_matrix_effect_leviathan",
                 LeviathanV2XProtocol.CreateSetEffect(
-                    LeviathanV2XProtocol.WriteProfile,
+                    LeviathanV2XProtocol.LightingProfile,
                     LeviathanV2XProtocol.LightingRegionId,
                     0x08, 0, 0, []));
         }

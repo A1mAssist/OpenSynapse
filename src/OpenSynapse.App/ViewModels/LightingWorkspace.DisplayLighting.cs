@@ -7,7 +7,13 @@ public sealed partial class LightingWorkspace
 {
     public async Task SetDisplayAvailableAsync(bool available)
     {
-        _setDisplayAvailable(available);
+        // Display transitions run on a worker thread, while the flag updates
+        // UI-bound error state; keep the flag transition on the lighting dispatcher.
+        await _runLightingOnDispatcherAsync(() =>
+        {
+            _setDisplayAvailable(available);
+            return Task.CompletedTask;
+        }).ConfigureAwait(false);
         if (OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled)
         {
             return;

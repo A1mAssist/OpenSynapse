@@ -131,10 +131,14 @@ public static class LeviathanV2XAudioProfileApplier
             return null;
         }
 
-        return Enumerable.Range(0, LeviathanV2XProtocol.EqBandCount)
-            .Select(index => (byte)Math.Clamp(
+        var levels = Enumerable.Range(0, LeviathanV2XProtocol.EqBandCount)
+            .Select(index => Math.Clamp(
                 saved.TryGetValue(index.ToString(), out var value) ? value : 0, 0, 100))
             .ToArray();
+        // Profiles written before the 0..10 firmware scale stored 0..100 percentages.
+        return levels.Any(level => level > LeviathanV2XProtocol.EqLevelMax)
+            ? levels.Select(level => (byte)((level + 5) / 10)).ToArray()
+            : levels.Select(level => (byte)level).ToArray();
     }
 
     private static async Task TryApplyAsync(

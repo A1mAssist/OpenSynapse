@@ -140,7 +140,8 @@ public sealed partial class RazerHidDeviceViewModel
                     try
                     {
                         var enabled = AnalogSnapTapEnabled;
-                        await _service.SetAnalogSnapTapAsync(Connection, profileId, enabled, pairs, token);
+                        await _service.SetAnalogSnapTapAsync(Connection, profileId, enabled, pairs, token,
+                            mirrorActiveSlot: true);
                         var applied = await _service.GetAnalogSnapTapAsync(Connection, profileId, token);
                         if (applied.ProfileId != profileId || applied.Enabled != enabled || !applied.Pairs.SequenceEqual(pairs))
                             throw new InvalidOperationException(AppStrings.Text("RazerHidSmartTrackingReadbackMismatch"));
@@ -150,7 +151,8 @@ public sealed partial class RazerHidDeviceViewModel
                     {
                         try
                         {
-                            await _service.SetAnalogSnapTapAsync(Connection, profileId, previousEnabled, previousPairs, CancellationToken.None);
+                            await _service.SetAnalogSnapTapAsync(Connection, profileId, previousEnabled, previousPairs,
+                                CancellationToken.None, mirrorActiveSlot: true);
                             SetAnalogSnapTapState(new(profileId, previousEnabled, previousPairs));
                         }
                         catch (Exception rollback)
@@ -177,7 +179,8 @@ public sealed partial class RazerHidDeviceViewModel
                         _confirmedAnalogSnapTap = previousConfirmed;
                     },
                     token => _service.SetAnalogSnapTapAsync(
-                        Connection, profileId, previousEnabled, previousPairs, token),
+                        Connection, profileId, previousEnabled, previousPairs, token,
+                        mirrorActiveSlot: true),
                     cancellationToken);
                 AnalogSnapTapStatusText =
                     AppStrings.FormatText("SnapTapAppliedCount", pairs.Count);

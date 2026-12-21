@@ -20,18 +20,20 @@ public sealed class LeviathanV2XEqBandViewModel : IEqualizerBand
 
     public event PropertyChangedEventHandler? PropertyChanged;
     public string Label { get; }
-    public string LevelText => $"{Math.Round(Level)}";
-    public double Minimum => 0;
-    public double Maximum => 100;
-    public double Step => 1;
-    public bool Decibels => false;
+    public string LevelText => $"{Math.Round(Level):+0;-0;0} dB";
+    public double Minimum => -LeviathanV2XProtocol.EqDecibelRange;
+    public double Maximum => LeviathanV2XProtocol.EqDecibelRange;
+    public double Step => 2;
+    public bool Decibels => true;
 
     public double Level
     {
         get => _level;
         set
         {
-            var normalized = double.IsFinite(value) ? Math.Clamp(value, 0, 100) : 0;
+            var normalized = double.IsFinite(value)
+                ? Math.Clamp(value, Minimum, Maximum)
+                : 0;
             if (Math.Abs(_level - normalized) < 0.01)
             {
                 return;
@@ -243,7 +245,9 @@ public sealed class LeviathanV2XAudioViewModel : INotifyPropertyChanged
     public async Task ApplyEqBandsAsync(CancellationToken cancellationToken = default)
     {
         if (!CanEditEqBands) return;
-        var bands = EqBands.Select(band => (byte)Math.Round(band.Level)).ToArray();
+        var bands = EqBands
+            .Select(band => LeviathanV2XProtocol.EqDecibelsToLevel((int)Math.Round(band.Level)))
+            .ToArray();
         if (await RunWriteAsync(() => _service.SetEqBandsAsync(bands, cancellationToken), cancellationToken))
         {
             SelectedEqPresetIndex = Array.FindIndex(Presets, item => item.Preset == LeviathanV2XEqPreset.Custom);
@@ -343,11 +347,21 @@ public sealed class LeviathanV2XAudioViewModel : INotifyPropertyChanged
             }
         }
 
-        if (state.EqBands is { Count: LeviathanV2XProtocol.EqBandCount } bands)
+        var presetBands = state.EqPreset is { } activePreset
+            ? LeviathanV2XProtocol.GetPresetEqDecibels(activePreset)
+            : null;
+        if (presetBands is { Count: LeviathanV2XProtocol.EqBandCount })
+        {
+            for (var index = 0; index < presetBands.Count; index++)
+            {
+                EqBands[index].Level = presetBands[index];
+            }
+        }
+        else if (state.EqBands is { Count: LeviathanV2XProtocol.EqBandCount } bands)
         {
             for (var index = 0; index < bands.Count; index++)
             {
-                EqBands[index].Level = bands[index];
+                EqBands[index].Level = LeviathanV2XProtocol.EqLevelToDecibels(bands[index]);
             }
         }
 

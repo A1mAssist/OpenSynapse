@@ -22,6 +22,7 @@ public sealed class LeviathanV2XAudioService
     private readonly string _devicePath;
     private readonly TimeSpan _deviceWait;
     private readonly Action<string>? _diagnostic;
+    private bool _audioIoUnavailable;
 
     internal LeviathanV2XAudioService(
         IRazerFeatureTransport transport,
@@ -50,7 +51,8 @@ public sealed class LeviathanV2XAudioService
         IReadOnlyList<byte>? bands = null;
         try
         {
-            bands = await ReadEqBandsRequiredAsync(cancellationToken).ConfigureAwait(false);
+            bands = await ReadEqBandsRequiredAsync(
+                LeviathanV2XProtocol.AudioWriteProfile, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (IsExpectedException(exception))
         {
@@ -60,7 +62,7 @@ public sealed class LeviathanV2XAudioService
 
         var bass = await TryReadAsync(
             "bass level",
-            LeviathanV2XProtocol.CreateGetBass(),
+            LeviathanV2XProtocol.CreateGetBass(LeviathanV2XProtocol.AudioWriteProfile),
             response => (int)LeviathanV2XProtocol.ReadBass(response, out _),
             errors,
             cancellationToken).ConfigureAwait(false);
@@ -72,12 +74,21 @@ public sealed class LeviathanV2XAudioService
             errors,
             cancellationToken).ConfigureAwait(false);
 
-        var io = await TryReadAsync(
-            "audio I/O status",
-            LeviathanV2XProtocol.CreateGetAudioIoStatus(),
-            response => LeviathanV2XProtocol.ReadAudioIoStatus(response),
-            errors,
-            cancellationToken).ConfigureAwait(false);
+        LeviathanV2XAudioIoStatus? io = null;
+        if (!_audioIoUnavailable)
+        {
+            io = await TryReadAsync(
+                "audio I/O status",
+                LeviathanV2XProtocol.CreateGetAudioIoStatus(),
+                response => LeviathanV2XProtocol.ReadAudioIoStatus(response),
+                errors: null,
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+            if (io is null)
+            {
+                // 054A firmware echoes this optional status query with status 0 every time.
+                _audioIoUnavailable = true;
+            }
+        }
 
         return new LeviathanV2XAudioState(preset, bands, bass, source, io, errors);
     }
@@ -135,7 +146,9 @@ public sealed class LeviathanV2XAudioService
         }
 
         var previousResponse = await QueryAsync(
-            LeviathanV2XProtocol.CreateGetBass(), "read bass level", cancellationToken).ConfigureAwait(false);
+            LeviathanV2XProtocol.CreateGetBass(LeviathanV2XProtocol.AudioWriteProfile),
+            "read bass level",
+            cancellationToken).ConfigureAwait(false);
         var previous = LeviathanV2XProtocol.ReadBass(previousResponse, out _);
         if (previous == level)
         {
@@ -150,7 +163,7 @@ public sealed class LeviathanV2XAudioService
                 cancellationToken).ConfigureAwait(false);
             var actual = LeviathanV2XProtocol.ReadBass(
                 await QueryAsync(
-                    LeviathanV2XProtocol.CreateGetBass(),
+                    LeviathanV2XProtocol.CreateGetBass(LeviathanV2XProtocol.AudioWriteProfile),
                     "read back bass level",
                     cancellationToken).ConfigureAwait(false),
                 out _);
@@ -176,7 +189,7 @@ public sealed class LeviathanV2XAudioService
     {
         ArgumentNullException.ThrowIfNull(bands);
         if (bands.Count != LeviathanV2XProtocol.EqBandCount ||
-            bands.Any(level => level > 100))
+            bands.Any(level => level > LeviathanV2XProtocol.EqLevelMax))
         {
             throw new ArgumentOutOfRangeException(nameof(bands));
         }
@@ -185,7 +198,8 @@ public sealed class LeviathanV2XAudioService
             LeviathanV2XProtocol.CreateGetEqPreset(), "read EQ preset", cancellationToken).ConfigureAwait(false);
         var previousPreset = (LeviathanV2XEqPreset)LeviathanV2XProtocol.ReadEqPreset(
             previousPresetResponse, out _);
-        var previous = await ReadEqBandsRequiredAsync(cancellationToken).ConfigureAwait(false);
+        var previous = await ReadEqBandsRequiredAsync(
+            LeviathanV2XProtocol.AudioWriteProfile, cancellationToken).ConfigureAwait(false);
         if (previousPreset == LeviathanV2XEqPreset.Custom && previous.SequenceEqual(bands))
         {
             return;
@@ -205,7 +219,8 @@ public sealed class LeviathanV2XAudioService
                 LeviathanV2XProtocol.CreateSetEqBands(bands.ToArray()),
                 "set EQ bands",
                 cancellationToken).ConfigureAwait(false);
-            var actual = await ReadEqBandsRequiredAsync(cancellationToken).ConfigureAwait(false);
+            var actual = await ReadEqBandsRequiredAsync(
+                LeviathanV2XProtocol.AudioWriteProfile, cancellationToken).ConfigureAwait(false);
             if (!actual.SequenceEqual(bands))
             {
                 throw new InvalidOperationException("Equalizer readback did not match the requested bands.");
@@ -247,10 +262,12 @@ public sealed class LeviathanV2XAudioService
         }
     }
 
-    private async Task<byte[]> ReadEqBandsRequiredAsync(CancellationToken cancellationToken)
+    private async Task<byte[]> ReadEqBandsRequiredAsync(
+        byte profileId,
+        CancellationToken cancellationToken)
     {
         var response = await QueryAsync(
-            LeviathanV2XProtocol.CreateGetEqBands(),
+            LeviathanV2XProtocol.CreateGetEqBands(profileId),
             "read EQ bands",
             cancellationToken).ConfigureAwait(false);
         return LeviathanV2XProtocol.ReadEqBands(response, out _);
@@ -260,7 +277,7 @@ public sealed class LeviathanV2XAudioService
         string label,
         byte[] request,
         Func<byte[], T> parse,
-        List<string> errors,
+        List<string>? errors,
         CancellationToken cancellationToken)
         where T : struct
     {
@@ -271,7 +288,7 @@ public sealed class LeviathanV2XAudioService
         catch (Exception exception) when (IsExpectedException(exception))
         {
             _diagnostic?.Invoke($"leviathan {label} read failed: {exception.Message}");
-            errors.Add($"{label}: {exception.Message}");
+            errors?.Add($"{label}: {exception.Message}");
             return null;
         }
     }

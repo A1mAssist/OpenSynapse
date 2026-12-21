@@ -404,6 +404,11 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
                 {
                     return await avnera.TryReadLinkStatusAsync(cancellationToken).ConfigureAwait(false);
                 }
+            case RazerHeadsetAudioTransport.Gip60:
+                await using (var gip = new RazerGipHeadsetService(connection, Diagnostic))
+                {
+                    return await gip.TryReadLinkStatusAsync(cancellationToken).ConfigureAwait(false);
+                }
             case RazerHeadsetAudioTransport.Valkyrie64:
             case RazerHeadsetAudioTransport.Billie64:
                 if (RazerValkyrieHeadsetService.IsReadBackedOff(connection.DevicePath)) return null;

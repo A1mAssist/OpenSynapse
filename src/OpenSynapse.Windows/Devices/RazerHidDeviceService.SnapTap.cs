@@ -61,7 +61,8 @@ public sealed partial class RazerHidDeviceService
 
     public Task SetAnalogSnapTapAsync(
         RazerHidDeviceConnection connection, byte profileId, bool enabled,
-        IReadOnlyList<RazerAnalogSnapTapPair> pairs, CancellationToken cancellationToken = default)
+        IReadOnlyList<RazerAnalogSnapTapPair> pairs, CancellationToken cancellationToken = default,
+        bool mirrorActiveSlot = false)
     {
         RequireReady(connection);
         ArgumentNullException.ThrowIfNull(pairs);
@@ -80,11 +81,15 @@ public sealed partial class RazerHidDeviceService
             var pair = pairs.Count == 0 ? default : pairs[0];
             if (pair.Mode != 0)
                 throw new NotSupportedException("This device supports only last-input-priority Snap Tap.");
-            return SetKeyboardKillSwitchAsync(connection, profileId, enabled, pair.KeyId1, pair.KeyId2, cancellationToken);
+            return SetKeyboardKillSwitchAsync(connection, profileId, enabled, pair.KeyId1, pair.KeyId2,
+                cancellationToken, mirrorActiveSlot);
         }
-        return ExecuteKeyboardWriteAsync(connection,
-            new RazerHidRequest("razer_keyboard_set_snap_tap",
-                RazerAnalogKeyProtocol.CreateSetAnalogSnapTapRequest(
-                    MiddlewareTransactionId, profileId, enabled, pairs)), cancellationToken);
+        return ExecuteKeyboardProfileWriteAsync(connection, profileId, mirrorActiveSlot,
+            (profile, token) => ExecuteKeyboardWriteAsync(connection,
+                new RazerHidRequest("razer_keyboard_set_snap_tap",
+                    RazerAnalogKeyProtocol.CreateSetAnalogSnapTapRequest(
+                        MiddlewareTransactionId, profile, enabled, pairs)),
+                token),
+            cancellationToken);
     }
 }

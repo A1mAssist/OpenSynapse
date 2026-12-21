@@ -163,7 +163,8 @@ public sealed partial class RazerHidDeviceViewModel
                             {
                                 wrote = true;
                                 await _service.SetAnalogKeyModTapAssignmentsAsync(
-                                    Connection, profileId, target, token).ConfigureAwait(false);
+                                    Connection, profileId, target, token,
+                                    mirrorActiveSlot: true).ConfigureAwait(false);
                                 var readback = await _service.GetAnalogKeyModTapAssignmentsAsync(
                                     Connection, profileId, keyIds, token).ConfigureAwait(false);
                                 if (readback.ClassId != profileId ||
@@ -180,7 +181,8 @@ public sealed partial class RazerHidDeviceViewModel
                                 try
                                 {
                                     await _service.SetAnalogKeyModTapAssignmentsAsync(
-                                        Connection, profileId, restoreAssignments, CancellationToken.None)
+                                        Connection, profileId, restoreAssignments, CancellationToken.None,
+                                        mirrorActiveSlot: true)
                                         .ConfigureAwait(false);
                                     var restored = await _service.GetAnalogKeyModTapAssignmentsAsync(
                                         Connection, profileId, keyIds, CancellationToken.None)
@@ -227,7 +229,8 @@ public sealed partial class RazerHidDeviceViewModel
                             ? async token =>
                             {
                                 await _service.SetAnalogKeyModTapAssignmentsAsync(
-                                    Connection, appliedProfile, restoreAssignments!, token)
+                                    Connection, appliedProfile, restoreAssignments!, token,
+                                    mirrorActiveSlot: true)
                                     .ConfigureAwait(false);
                                 var restored = await _service.GetAnalogKeyModTapAssignmentsAsync(
                                     Connection, appliedProfile,

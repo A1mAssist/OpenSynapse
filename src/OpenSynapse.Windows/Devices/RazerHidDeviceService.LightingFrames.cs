@@ -9,6 +9,7 @@ public sealed partial class RazerHidDeviceService
 {
     private readonly ConcurrentDictionary<string, FrameSession> _frameSessions =
         new(StringComparer.OrdinalIgnoreCase);
+    private int _leviathanFrameTransaction;
 
     private sealed class FrameSession
     {
@@ -59,11 +60,11 @@ public sealed partial class RazerHidDeviceService
                     rgb[rgbOffset + 1] = color.Green;
                     rgb[rgbOffset + 2] = color.Blue;
                 }
-                await ExecuteOnceWithoutResultAsync(connection,
-                    new RazerHidRequest("razer_chroma_extended_matrix_set_custom_frame",
-                        LeviathanV2XProtocol.CreateSetCustomFrame(
-                            LeviathanV2XProtocol.WriteProfile, region,
-                            checked((byte)row), 0, rgb)),
+                await SendLeviathanFrameAsync(
+                    connection,
+                    LeviathanV2XProtocol.CreateSetCustomFrame(
+                        LeviathanV2XProtocol.LightingProfile, region,
+                        checked((byte)row), 0, rgb),
                     cancellationToken).ConfigureAwait(false);
             }
             return;
@@ -321,5 +322,22 @@ public sealed partial class RazerHidDeviceService
         {
             // A timed-out native call can make the handle unusable; reopening is the recovery.
         }
+    }
+
+    /// <summary>
+    /// NoaT3 frame rows are write-only: the middleware sends them with
+    /// checkUSBTransferIn=false and never reads a feature reply back.
+    /// </summary>
+    private async Task SendLeviathanFrameAsync(
+        RazerHidDeviceConnection connection,
+        byte[] request,
+        CancellationToken cancellationToken)
+    {
+        RequireReady(connection);
+        var path = connection.DevicePath ??
+            throw new NotSupportedException("The Leviathan feature collection path is unavailable.");
+        request[0] = LeviathanV2XProtocol.ReportId;
+        request[2] = RazerFeatureTransport.NextLeviathanTransactionId(ref _leviathanFrameTransaction);
+        await _frameSender(path, request, cancellationToken).ConfigureAwait(false);
     }
 }

@@ -279,11 +279,13 @@ public sealed partial class RazerHidDeviceViewModel
                 var previousProfile = ReadProfile(settings => settings.Keyboard.AnalogKeyEnabled);
                 var profileId = await ResolveAnalogKeyProfileIdAsync(cancellationToken);
                 await _service.SetAnalogKeyContinuousRapidTriggerAsync(
-                    Connection, profileId, requestedContinuous, cancellationToken);
+                    Connection, profileId, requestedContinuous, cancellationToken,
+                    mirrorActiveSlot: true);
                 if (requestedDeadZone is { } deadZone)
                 {
                     await _service.SetAnalogKeyBottomDeadZoneAsync(
-                        Connection, profileId, deadZone, cancellationToken);
+                        Connection, profileId, deadZone, cancellationToken,
+                        mirrorActiveSlot: true);
                 }
                 // The global apply writes two short settings. Reading the whole
                 // per-key layout here makes a busy 0x99 response roll back a write
@@ -299,11 +301,13 @@ public sealed partial class RazerHidDeviceViewModel
                     async token =>
                     {
                         await _service.SetAnalogKeyContinuousRapidTriggerAsync(
-                            Connection, profileId, previousRapidTrigger, token);
+                            Connection, profileId, previousRapidTrigger, token,
+                            mirrorActiveSlot: true);
                         if (previousDeadZone is { } deadZoneToRestore)
                         {
                             await _service.SetAnalogKeyBottomDeadZoneAsync(
-                                Connection, profileId, deadZoneToRestore, token);
+                                Connection, profileId, deadZoneToRestore, token,
+                                mirrorActiveSlot: true);
                         }
                     },
                     cancellationToken);
@@ -373,7 +377,8 @@ public sealed partial class RazerHidDeviceViewModel
                             draft.RapidTrigger,
                             upSensitivity,
                             downSensitivity)).ToArray(),
-                        cancellationToken);
+                        cancellationToken,
+                        mirrorActiveSlot: true);
                 }
 
                 var rememberedKey = keys.FirstOrDefault(key => key.IsSelected) ?? keys.FirstOrDefault();

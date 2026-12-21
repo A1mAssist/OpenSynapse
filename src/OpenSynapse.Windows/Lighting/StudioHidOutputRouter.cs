@@ -533,6 +533,7 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
         target.Capabilities.Contains(RazerHidBackendCapability.MatrixFrameWrite) &&
         !RazerHidLightingProtocol.RequiresCustomFrameLatch(target.Definition) &&
         (!output.CustomEffectPrepared ||
+         target.Definition.ProductId != LeviathanV2XProtocol.ProductId &&
          now - output.CustomEffectPreparedAt >= CustomEffectRefreshIntervalMilliseconds);
 
     /// <summary>

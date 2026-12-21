@@ -231,10 +231,10 @@ public sealed partial class RazerHidDeviceService
                 rgb[offset + 1] = colors[index].Green;
                 rgb[offset + 2] = colors[index].Blue;
             }
-            await ExecuteOnceWithoutResultAsync(connection,
-                new RazerHidRequest("razer_chroma_extended_matrix_set_custom_frame",
-                    LeviathanV2XProtocol.CreateSetCustomFrame(
-                        LeviathanV2XProtocol.WriteProfile, region, row, startColumn, rgb)),
+            await SendLeviathanFrameAsync(
+                connection,
+                LeviathanV2XProtocol.CreateSetCustomFrame(
+                    LeviathanV2XProtocol.LightingProfile, region, row, startColumn, rgb),
                 cancellationToken).ConfigureAwait(false);
             return;
         }

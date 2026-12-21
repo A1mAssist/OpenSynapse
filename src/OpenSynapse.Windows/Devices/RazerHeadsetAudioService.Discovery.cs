@@ -249,7 +249,15 @@ public sealed partial class RazerHeadsetAudioService
             else result[index] = resolved;
             diagnostic?.Invoke($"headset-audio selected Windows Gaming Input GIP pid={productId:X4} path={connection.DevicePath}");
         }
-        return result.OrderByDescending(item => item.HasControlInterface).ThenBy(item => item.ProductId).ToArray();
+        // A GIP receiver can enumerate over USB before its native Xbox controller
+        // channel is ready. Keep that USB node internal for identity matching, but
+        // never publish it as a headset missing a control interface.
+        return result
+            .Where(item => item.HasControlInterface ||
+                item.Transport != RazerHeadsetAudioTransport.Gip60)
+            .OrderByDescending(item => item.HasControlInterface)
+            .ThenBy(item => item.ProductId)
+            .ToArray();
     }
 
     private static bool IsSamePhysicalDevice(RazerHeadsetAudioConnection left, RazerHeadsetAudioConnection right)

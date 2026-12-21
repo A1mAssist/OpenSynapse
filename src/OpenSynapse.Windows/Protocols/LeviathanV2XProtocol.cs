@@ -36,12 +36,17 @@ public static class LeviathanV2XProtocol
     public const ushort ProductId = 0x054A;
     public const byte ReportId = 0x07;
     public const int EqBandCount = 10;
+    public const byte EqLevelMax = 10;
+    public const int EqDecibelRange = 10;
     public const byte LightingRegionId = 10;
 
-    // The soundbar panel reads and writes the same profile 0. Profile 1 belongs to the
-    // Broadcaster broadcast path, which the soundbar never uses.
+    // NoaT3 reads state from profile 0 and writes presets to profile 0, but the
+    // middleware writes live bass and custom-EQ levels to profile 1. Lighting and
+    // brightness remain on profile 0.
     public const byte ReadProfile = 0x00;
-    public const byte WriteProfile = 0x00;
+    public const byte PresetWriteProfile = 0x00;
+    public const byte AudioWriteProfile = 0x01;
+    public const byte LightingProfile = 0x00;
 
     // The transport assigns the per-device 0..31 transaction sequence for 054A.
     private const byte TransportTransactionId = 0x00;
@@ -49,12 +54,34 @@ public static class LeviathanV2XProtocol
     public static readonly IReadOnlyList<int> EqBandFrequencies =
         [31, 63, 125, 250, 500, 1_000, 2_000, 4_000, 8_000, 16_000];
 
+    public static IReadOnlyList<int>? GetPresetEqDecibels(LeviathanV2XEqPreset preset) => preset switch
+    {
+        LeviathanV2XEqPreset.Default => [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        LeviathanV2XEqPreset.Game => [-2, -2, 0, 0, 0, 0, 2, 2, 2, 0],
+        LeviathanV2XEqPreset.Music => [2, 4, 2, -2, 0, 2, 2, 4, 4, 4],
+        LeviathanV2XEqPreset.Movie => [2, 4, 2, 0, -2, -2, 0, 2, 4, 4],
+        _ => null,
+    };
+
+    public static byte EqDecibelsToLevel(int decibels)
+    {
+        if (decibels is < -EqDecibelRange or > EqDecibelRange)
+        {
+            throw new ArgumentOutOfRangeException(nameof(decibels));
+        }
+
+        return (byte)((decibels + EqDecibelRange) / 2);
+    }
+
+    public static int EqLevelToDecibels(byte level) =>
+        Math.Clamp(((int)level * 2) - EqDecibelRange, -EqDecibelRange, EqDecibelRange);
+
     public static byte[] CreateGetEqPreset(byte profileId = ReadProfile) =>
         Create(0x02, 0x08, 0x82, [profileId]);
 
     public static byte[] CreateSetEqPreset(
         LeviathanV2XEqPreset preset,
-        byte profileId = ReadProfile)
+        byte profileId = PresetWriteProfile)
     {
         if (!Enum.IsDefined(preset))
         {
@@ -69,15 +96,16 @@ public static class LeviathanV2XProtocol
 
     public static byte[] CreateSetEqBands(
         ReadOnlySpan<byte> bands,
-        byte profileId = WriteProfile)
+        byte profileId = AudioWriteProfile)
     {
         if (bands.Length != EqBandCount)
         {
             throw new ArgumentException($"Equalizer data must contain {EqBandCount} bands.", nameof(bands));
         }
-        if (bands.ContainsAnyExceptInRange((byte)0, (byte)100))
+        if (bands.ContainsAnyExceptInRange((byte)0, EqLevelMax))
         {
-            throw new ArgumentOutOfRangeException(nameof(bands), "Equalizer levels must be between 0 and 100.");
+            throw new ArgumentOutOfRangeException(
+                nameof(bands), $"Equalizer levels must be between 0 and {EqLevelMax}.");
         }
 
         var arguments = new byte[EqBandCount + 1];
@@ -89,7 +117,7 @@ public static class LeviathanV2XProtocol
     public static byte[] CreateGetBass(byte profileId = ReadProfile) =>
         Create(0x02, 0x08, 0x87, [profileId]);
 
-    public static byte[] CreateSetBass(byte level, byte profileId = WriteProfile)
+    public static byte[] CreateSetBass(byte level, byte profileId = AudioWriteProfile)
     {
         if (level is < 1 or > 7)
         {
@@ -174,15 +202,15 @@ public static class LeviathanV2XProtocol
         RazerHidColor primary,
         RazerHidColor secondary) => effect switch
     {
-        RazerHidLightingEffect.Off => CreateSetEffect(WriteProfile, regionId, 0x00, 0, 0, []),
-        RazerHidLightingEffect.Static => CreateSetEffect(WriteProfile, regionId, 0x01, 0, 0,
+        RazerHidLightingEffect.Off => CreateSetEffect(LightingProfile, regionId, 0x00, 0, 0, []),
+        RazerHidLightingEffect.Static => CreateSetEffect(LightingProfile, regionId, 0x01, 0, 0,
             [primary.Red, primary.Green, primary.Blue]),
-        RazerHidLightingEffect.BreathingDual => CreateSetEffect(WriteProfile, regionId, 0x02, 2, 0,
+        RazerHidLightingEffect.BreathingDual => CreateSetEffect(LightingProfile, regionId, 0x02, 2, 0,
             [primary.Red, primary.Green, primary.Blue, secondary.Red, secondary.Green, secondary.Blue]),
-        RazerHidLightingEffect.Spectrum => CreateSetEffect(WriteProfile, regionId, 0x03, 0, 0, []),
-        RazerHidLightingEffect.Wave => CreateSetEffect(WriteProfile, regionId, 0x04,
+        RazerHidLightingEffect.Spectrum => CreateSetEffect(LightingProfile, regionId, 0x03, 0, 0, []),
+        RazerHidLightingEffect.Wave => CreateSetEffect(LightingProfile, regionId, 0x04,
             direction == 1 ? (byte)2 : (byte)1, 40, []),
-        RazerHidLightingEffect.Custom => CreateSetEffect(WriteProfile, regionId, 0x08, 0, 0, []),
+        RazerHidLightingEffect.Custom => CreateSetEffect(LightingProfile, regionId, 0x08, 0, 0, []),
         _ => throw new NotSupportedException(
             $"The Leviathan V2 X does not expose the {effect} lighting effect."),
     };
