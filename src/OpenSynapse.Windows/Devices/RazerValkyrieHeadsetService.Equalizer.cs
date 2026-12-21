@@ -8,6 +8,8 @@ public sealed partial class RazerValkyrieHeadsetService
         int bandCount, CancellationToken cancellationToken = default)
     {
         if (bandCount is not (0 or 10)) throw new ArgumentOutOfRangeException(nameof(bandCount));
+        if (_backoff?.IsCoolingDown == true)
+            throw new IOException("AudioValkyrie equalizer read is temporarily unavailable.");
         await _eqGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try { return await ReadEqualizerCoreAsync(bandCount, cancellationToken).ConfigureAwait(false); }
         finally { _eqGate.Release(); }

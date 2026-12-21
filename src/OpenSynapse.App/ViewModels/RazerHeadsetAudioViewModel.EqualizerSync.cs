@@ -23,7 +23,8 @@ public sealed partial class RazerHeadsetAudioViewModel
     internal async Task PollEqualizerAsync(Func<bool> isCurrent, CancellationToken cancellationToken)
     {
         if (!isCurrent() || IsBusy) return;
-        if (CanEdit && (_hasEqPreset || _hasEqBands) &&
+        var backedOff = IsValkyrieReadBackedOff(_connection);
+        if (!backedOff && CanEdit && (_hasEqPreset || _hasEqBands) &&
             _eqReadback.Begin(EqDraftPreset, EqBands.Select(band => band.Level)) is { } revision)
         {
             try
@@ -42,7 +43,10 @@ public sealed partial class RazerHeadsetAudioViewModel
             catch (Exception exception) when (IsExpectedException(exception) ||
                 exception is OperationCanceledException or TimeoutException or NotSupportedException)
             {
-                _diagnostic?.Invoke($"headset EQ poll failed: {exception.Message}");
+                if (!IsValkyrieReadBackedOff(_connection))
+                {
+                    _diagnostic?.Invoke($"headset EQ poll failed: {exception.Message}");
+                }
             }
         }
         if (isCurrent()) await PollThxAsync(isCurrent, cancellationToken);

@@ -20,6 +20,7 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
     }
 
     private readonly IRazerHeadsetHidTransport _transport;
+    private readonly HeadsetEndpointBackoff? _backoff;
     private readonly Action<string>? _diagnostic;
     private readonly HeadsetProfile _profile;
     private readonly ushort _productId;
@@ -38,7 +39,8 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
         ushort productId,
         string devicePath,
         Action<string>? diagnostic = null)
-        : this(new RazerHeadsetHidTransport(devicePath, diagnostic), productId, diagnostic)
+        : this(new RazerHeadsetHidTransport(devicePath, diagnostic), productId, diagnostic,
+            HeadsetEndpointBackoff.Shared(devicePath))
     {
         // Separate from the transport's per-command gate: an EQ edit spans several commands.
         _eqGate = RazerFeatureTransport.EndpointGate($"AudioValkyrie EQ:{devicePath}");
@@ -47,9 +49,14 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
     internal RazerValkyrieHeadsetService(
         IRazerHeadsetHidTransport transport,
         ushort productId,
-        Action<string>? diagnostic = null)
+        Action<string>? diagnostic = null,
+        HeadsetEndpointBackoff? backoff = null)
     {
-        _transport = transport ?? throw new ArgumentNullException(nameof(transport));
+        ArgumentNullException.ThrowIfNull(transport);
+        _backoff = backoff;
+        _transport = backoff is null
+            ? transport
+            : new HeadsetHealthTrackingTransport(transport, backoff, diagnostic);
         _profile = GetProfile(productId);
         _productId = productId;
         // Dongle-forwarded commands set byte 9; wired cables leave it zero.
@@ -68,6 +75,15 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
         0x0567 or 0x0568 or 0x056B or 0x056C or 0x0574 or 0x0587 or 0x0588 or
         BlackSharkV3ProProtocol.HyperSpeedWirelessProductId or
         BlackSharkV3ProProtocol.HyperSpeedUsbProductId;
+
+    internal const string TemporarilyUnavailableError = "AudioValkyrie headset is temporarily unavailable.";
+
+    internal static bool IsReadBackedOff(string devicePath) =>
+        HeadsetEndpointBackoff.Shared(devicePath).IsCoolingDown;
+
+    internal static RazerHeadsetAudioState CreateUnavailableState() =>
+        new(null, null, null, null, null, null, null, null, null, null, null, null,
+            [TemporarilyUnavailableError]);
 
     // Only a dongle answers the radio-link query; hiding a wired headset because it
     // ignored an unsupported command would remove a working device.
@@ -101,14 +117,22 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
         IsSupported(productId) && !OpenSynapse.Core.Devices.RazerHeadsetEqCatalog.UsesSignedBands(productId);
 
     public async Task<RazerHeadsetAudioState> ReadStateAsync(
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool forceRetry = false)
     {
         await _eqGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try { return await ReadStateCoreAsync(cancellationToken).ConfigureAwait(false); }
+        try
+        {
+            if (!forceRetry && _backoff?.IsCoolingDown == true)
+                return CreateUnavailableState();
+            return await ReadStateCoreAsync(cancellationToken, bypassBackoff: forceRetry).ConfigureAwait(false);
+        }
         finally { _eqGate.Release(); }
     }
 
-    private async Task<RazerHeadsetAudioState> ReadStateCoreAsync(CancellationToken cancellationToken)
+    private async Task<RazerHeadsetAudioState> ReadStateCoreAsync(
+        CancellationToken cancellationToken,
+        bool bypassBackoff)
     {
         var errors = new List<string>();
         var battery = await ProbeAsync(
@@ -117,21 +141,24 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
             RazerValkyrieHeadsetProtocol.BatteryHeader,
             RazerValkyrieHeadsetProtocol.ReadBatteryPercent,
             errors,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            bypassBackoff).ConfigureAwait(false);
         var charging = await ProbeAsync(
             "charging",
             RazerValkyrieHeadsetProtocol.CreateGetCharging(),
             RazerValkyrieHeadsetProtocol.ChargingHeader,
             RazerValkyrieHeadsetProtocol.ReadChargingStatus,
             errors,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            bypassBackoff).ConfigureAwait(false);
         var preset = await ProbeAsync(
             "EQ preset",
             RazerValkyrieHeadsetProtocol.CreateGetEqPreset(),
             RazerValkyrieHeadsetProtocol.EqPresetHeader,
             RazerValkyrieHeadsetProtocol.ReadEqPreset,
             errors,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            bypassBackoff).ConfigureAwait(false);
         var bands = await ProbeAsync(
             "EQ bands",
             RazerValkyrieHeadsetProtocol.CreateGetEqBands(_eqBandsWithProfile),
@@ -140,25 +167,28 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
                 : RazerValkyrieHeadsetProtocol.EqBandsBareHeader,
             value => RazerValkyrieHeadsetProtocol.ReadEqBands(value, _eqBandsWithProfile),
             errors,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            bypassBackoff).ConfigureAwait(false);
         var micBands = await ProbeAsync(
             "microphone EQ bands",
             RazerValkyrieHeadsetProtocol.CreateGetMicBands(),
             RazerValkyrieHeadsetProtocol.MicBandsHeader,
             RazerValkyrieHeadsetProtocol.ReadMicBands,
             errors,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            bypassBackoff).ConfigureAwait(false);
         var micMute = await ProbeAsync(
             "microphone mute",
             RazerValkyrieHeadsetProtocol.CreateGetMicMute(),
             RazerValkyrieHeadsetProtocol.MicMuteHeader,
             RazerValkyrieHeadsetProtocol.ReadMicMute,
             errors,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            bypassBackoff).ConfigureAwait(false);
         var (sidetoneOk, sidetone, ancOk, ancState, ancLevel) =
-            await ReadSidetoneAndAncAsync(errors, cancellationToken).ConfigureAwait(false);
+            await ReadSidetoneAndAncAsync(errors, cancellationToken, bypassBackoff).ConfigureAwait(false);
         RazerHapticsControlState? haptics = null;
-        if (SupportsBillieHaptics)
+        if (SupportsBillieHaptics && (bypassBackoff || _backoff?.IsCoolingDown != true))
         {
             try
             {
@@ -194,6 +224,7 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
     internal async Task<byte?> TryReadEditionAsync(CancellationToken cancellationToken)
     {
         if (!RazerProductEditions.HasEditions(_productId)) return null;
+        if (_backoff?.IsCoolingDown == true) return null;
         await _eqGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -218,6 +249,7 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
         {
             return null;
         }
+        if (_backoff?.IsCoolingDown == true) return null;
 
         try
         {
@@ -238,6 +270,7 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
     /// <summary>Reads only the battery level for the tray poll.</summary>
     public async Task<int?> TryReadBatteryPercentAsync(CancellationToken cancellationToken = default)
     {
+        if (_backoff?.IsCoolingDown == true) return null;
         var errors = new List<string>();
         var battery = await ProbeAsync(
             "battery",
@@ -258,7 +291,7 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
     // Sidetone and ANC are exposed by the eight AudioValkyrie bundles; Billie,
     // T3, MXIC and dedicated BlackShark profiles never see these commands.
     private async Task<(bool SidetoneOk, bool Sidetone, bool AncOk, RazerAncState AncState, byte AncLevel)>
-        ReadSidetoneAndAncAsync(List<string> errors, CancellationToken cancellationToken)
+        ReadSidetoneAndAncAsync(List<string> errors, CancellationToken cancellationToken, bool bypassBackoff)
     {
         var sidetone = RazerValkyrieHeadsetProtocol.SupportsSidetone.Contains(_productId)
             ? await ProbeAsync(
@@ -267,7 +300,8 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
                 RazerValkyrieHeadsetProtocol.SidetoneHeader,
                 RazerValkyrieHeadsetProtocol.ReadSidetone,
                 errors,
-                cancellationToken).ConfigureAwait(false)
+                cancellationToken,
+                bypassBackoff).ConfigureAwait(false)
             : (Ok: false, Value: false);
         var anc = RazerValkyrieHeadsetProtocol.SupportsAnc.Contains(_productId)
             ? await ProbeAsync(
@@ -276,7 +310,8 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
                 RazerValkyrieHeadsetProtocol.AncHeader,
                 RazerValkyrieHeadsetProtocol.ReadAnc,
                 errors,
-                cancellationToken).ConfigureAwait(false)
+                cancellationToken,
+                bypassBackoff).ConfigureAwait(false)
             : (Ok: false, Value: (State: RazerAncState.Off, Level: (byte)0));
         return (sidetone.Ok, sidetone.Value, anc.Ok, anc.Value.State, anc.Value.Level);
     }
@@ -496,8 +531,10 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
         byte[] expectedHeader,
         Func<ReadOnlySpan<byte>, T> parse,
         List<string> errors,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool bypassBackoff = false)
     {
+        if (!bypassBackoff && _backoff?.IsCoolingDown == true) return (false, default!);
         try
         {
             return (true, parse(await QueryAsync(

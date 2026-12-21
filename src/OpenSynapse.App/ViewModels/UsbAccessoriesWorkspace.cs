@@ -406,6 +406,7 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
                 }
             case RazerHeadsetAudioTransport.Valkyrie64:
             case RazerHeadsetAudioTransport.Billie64:
+                if (RazerValkyrieHeadsetService.IsReadBackedOff(connection.DevicePath)) return null;
                 await using (var valkyrie = new RazerValkyrieHeadsetService(
                     connection.ProductId, connection.DevicePath, Diagnostic))
                 {
@@ -461,7 +462,7 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
         var selected = session.ViewModel;
         SelectedHeadsetAudio = selected;
         if (row.ProbeState is not (RazerHeadsetProbeState.Ready or RazerHeadsetProbeState.Partial))
-            await session.RunAsync((vm, token) => vm.LoadAsync(token), cancellationToken);
+            await session.RunAsync((vm, token) => vm.LoadAsync(token, forceRetry: true), cancellationToken);
         // A device refresh can clear the selection while LoadAsync runs.
         if (selectionVersion == _headsetSelectionVersion && ReferenceEquals(SelectedHeadsetAudio, selected))
         {
@@ -473,7 +474,7 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
     {
         if (SelectedHeadsetAudio is not { } selected) return;
         if (!_headsetSessions.TryGetValue(selected.Connection.DevicePath, out var session)) return;
-        await session.RunAsync((vm, token) => vm.LoadAsync(token), cancellationToken);
+        await session.RunAsync((vm, token) => vm.LoadAsync(token, forceRetry: true), cancellationToken);
         if (ReferenceEquals(SelectedHeadsetAudio, selected) &&
             _selectedHeadsetAudioDevice is { } row)
         {

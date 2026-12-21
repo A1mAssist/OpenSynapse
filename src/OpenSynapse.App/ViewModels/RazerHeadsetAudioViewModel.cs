@@ -291,7 +291,7 @@ public sealed partial class RazerHeadsetAudioViewModel : INotifyPropertyChanged,
         ApplyBatteryPercent(percent);
     }
 
-    public async Task LoadAsync(CancellationToken cancellationToken = default)
+    public async Task LoadAsync(CancellationToken cancellationToken = default, bool forceRetry = false)
     {
         if (IsSeirenMini)
         {
@@ -334,9 +334,16 @@ public sealed partial class RazerHeadsetAudioViewModel : INotifyPropertyChanged,
             return;
         }
 
+        // Already showing an outage: automatic device refreshes wait for the
+        // backoff window, while the explicit refresh button can retry now.
+        if (!forceRetry && _probeState == RazerHeadsetProbeState.Failed &&
+            IsValkyrieReadBackedOff(_connection))
+        {
+            return;
+        }
+
         if (!BeginOperation()) return;
         SetProbeState(RazerHeadsetProbeState.Probing);
-        ClearCapabilityFlags();
         try
         {
             Task<RazerHeadsetAudioState> ReadStateOnceAsync() => _connection.Transport switch
@@ -350,18 +357,23 @@ public sealed partial class RazerHeadsetAudioViewModel : INotifyPropertyChanged,
                     RazerHeadsetAudioTransport.Gip60 =>
                     ReadMxicStateAsync(cancellationToken),
                 RazerHeadsetAudioTransport.Valkyrie64 or RazerHeadsetAudioTransport.Billie64 =>
-                    ReadValkyrieStateAsync(cancellationToken),
+                    ReadValkyrieStateAsync(cancellationToken, forceRetry),
                 _ => OpenService().ReadStateAsync(cancellationToken),
             };
 
             var state = await ReadStateOnceAsync();
-            if (state.Errors.Count > 0 && !HasAnyValue(state))
+            if (state.Errors.Count > 0 && !HasAnyValue(state) &&
+                !IsValkyrieReadBackedOff(_connection))
             {
                 // A wireless headset that just woke up drops the first probe batch; one
                 // short retry clears the transient case without hiding a dead device.
                 await Task.Delay(250, cancellationToken);
                 state = await ReadStateOnceAsync();
             }
+            var hasAnyValue = HasAnyValue(state);
+            // Keep the last working controls visible through a temporary outage, but
+            // clear stale availability before applying a fresh read.
+            if (hasAnyValue || !IsValkyrieTransport(_connection)) ClearCapabilityFlags();
             ApplyState(state);
             if (IsSimpleServiceAudio)
             {
@@ -380,7 +392,6 @@ public sealed partial class RazerHeadsetAudioViewModel : INotifyPropertyChanged,
                 _lastBatteryRefresh = DateTimeOffset.UtcNow;
             }
 
-            var hasAnyValue = HasAnyValue(state);
             // A probe that failed while the rest of the device answered is a missing
             // read-back, not a dead device: the capability list already marks that item.
             ErrorText = state.Errors.Count > 0 && !hasAnyValue
@@ -731,6 +742,7 @@ public sealed partial class RazerHeadsetAudioViewModel : INotifyPropertyChanged,
     private static string LocalizeHeadsetReadFailure(string raw) =>
         raw.Contains("does not support seeking", StringComparison.OrdinalIgnoreCase) ||
         raw.Contains("does not support", StringComparison.OrdinalIgnoreCase) ||
+        raw.Contains("temporarily unavailable", StringComparison.OrdinalIgnoreCase) ||
         raw.Contains("no matching response", StringComparison.OrdinalIgnoreCase) ||
         raw.Contains("no matching successful ack", StringComparison.OrdinalIgnoreCase) ||
         raw.Contains("feature channel", StringComparison.OrdinalIgnoreCase) ||
@@ -738,6 +750,13 @@ public sealed partial class RazerHeadsetAudioViewModel : INotifyPropertyChanged,
         raw.Contains("busy", StringComparison.OrdinalIgnoreCase)
             ? AppStrings.Text("RazerHeadsetTransportUnavailable")
             : AppStrings.Text("RazerHeadsetReadFailed");
+
+    private static bool IsValkyrieTransport(RazerHeadsetAudioConnection connection) =>
+        connection.Transport is RazerHeadsetAudioTransport.Valkyrie64 or RazerHeadsetAudioTransport.Billie64;
+
+    private static bool IsValkyrieReadBackedOff(RazerHeadsetAudioConnection connection) =>
+        IsValkyrieTransport(connection) &&
+        RazerValkyrieHeadsetService.IsReadBackedOff(connection.DevicePath);
 
     private bool BeginOperation()
     {

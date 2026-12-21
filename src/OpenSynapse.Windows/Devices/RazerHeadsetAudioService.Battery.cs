@@ -118,6 +118,7 @@ public sealed partial class RazerHeadsetAudioService
                 case RazerHeadsetAudioTransport.Valkyrie64:
                 case RazerHeadsetAudioTransport.Billie64:
                 {
+                    if (RazerValkyrieHeadsetService.IsReadBackedOff(connection.DevicePath)) return null;
                     await using var service = new RazerValkyrieHeadsetService(
                         connection.ProductId, connection.DevicePath, diagnostic);
                     return await service.TryReadBatteryPercentAsync(cancellationToken).ConfigureAwait(false);
