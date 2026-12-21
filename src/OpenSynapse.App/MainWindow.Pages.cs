@@ -125,6 +125,7 @@ public sealed partial class MainWindow
         if (page.ViewModel is { } studio)
         {
             studio.SetOnboardProfileNameReader(ReadStudioOnboardProfileNamesAsync);
+            studio.SetOnboardProfileWriter(WriteStudioOnboardProfileAsync);
             studio.BeforeApply = () => _viewModel.CancelRuleLightingTakeoverAsync();
             studio.IsRuleLightingActive = () => _viewModel.RuleLightingActive;
             studio.IsExternalLightingActive = () => !_viewModel.Refresh.IsDisplayAvailable ||

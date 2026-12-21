@@ -21,11 +21,9 @@ public readonly record struct GameModeSuppressionOptions(
 }
 
 /// <summary>
-/// Host-side game-mode key filter. Blade uses the Windows-key-only mode; the 02D0
-/// generic keyboard page supplies its Win/Menu/Alt+Tab/Alt+F4 choices. 02D0's
-/// firmware game mode does not expose the shared 0x5A bitmap, so applying these
-/// choices here keeps them independently configurable without writing unsupported
-/// hardware commands.
+/// Host-side game-mode key filter for devices that only expose a software fallback.
+/// Keyboard pages with firmware-backed game-mode settings write and read those
+/// settings directly instead of registering an owner here.
 /// </summary>
 public sealed class GameModeKeyboardSuppressor : IDisposable
 {

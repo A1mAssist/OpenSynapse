@@ -3655,7 +3655,8 @@
   <data name="LightingStudioProfileLabel" xml:space="preserve"><value>Profiles</value></data>
   <data name="LightingStudioOnboardBindingUnbound" xml:space="preserve"><value>Not bound</value></data>
   <data name="LightingStudioOnboardBindingSlot" xml:space="preserve"><value>Onboard profile {0}</value></data>
-  <data name="LightingStudioOnboardBindingHint" xml:space="preserve"><value>The selected Studio profile binds to the chosen onboard slot. A profile already used by another slot gets its own copy for the new slot; deleting a profile returns its slot to the keyboard's default lighting.</value></data>
+  <data name="LightingStudioOnboardActiveSlot" xml:space="preserve"><value>Keyboard's current onboard profile: {0}</value></data>
+  <data name="LightingStudioOnboardBindingHint" xml:space="preserve"><value>Choosing a slot switches the keyboard to it and binds the current Studio profile. Bindings and effects are stored locally and streamed live by OpenSynapse; they are not written to keyboard onboard firmware. A profile already bound to another slot is copied. Deleting a profile releases its slot back to the keyboard's own lighting.</value></data>
   <data name="LightingStudioAddGroup" xml:space="preserve"><value>Group</value></data>
   <data name="LightingStudioDuplicate" xml:space="preserve"><value>Duplicate</value></data>
   <data name="LightingStudioMoveIntoGroup" xml:space="preserve"><value>Into group</value></data>
@@ -6999,7 +7000,7 @@
   <data name="RazerKeyboardGameModeDisableAltTab" xml:space="preserve"><value>Disable Alt+Tab</value></data>
   <data name="RazerKeyboardGameModeDisableAltF4" xml:space="preserve"><value>Disable Alt+F4</value></data>
   <data name="RazerKeyboardGameModeMenuFixed" xml:space="preserve"><value>In game mode, the Menu key is always disabled, matching Razer Synapse.</value></data>
-  <data name="RazerKeyboardGameModeSubDescription" xml:space="preserve"><value>Applied by OpenSynapse while game mode is on.</value></data>
+  <data name="RazerKeyboardGameModeSubDescription" xml:space="preserve"><value>Stored in the keyboard firmware for the active onboard profile; changes are written and read back.</value></data>
   <data name="RazerKeyboardOnboardMacroRecordStart" xml:space="preserve"><value>Record to onboard slot</value></data>
   <data name="RazerKeyboardOnboardMacroRecordStop" xml:space="preserve"><value>Stop and write to onboard slot</value></data>
   <data name="RazerKeyboardOnboardMacroRecorded" xml:space="preserve"><value>Recorded {0} actions and wrote them to onboard slot {1}.</value></data>

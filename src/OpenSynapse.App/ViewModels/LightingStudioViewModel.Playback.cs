@@ -35,8 +35,7 @@ public sealed partial class LightingStudioViewModel
                 _profileLighting = null;
                 _profileEffect = null;
                 _manualOutputScope = null;
-                _onboardDetachedDevices.Clear();
-                _onboardSlotSnapshots.Clear();
+                await PrepareOnboardApplyAsync().ConfigureAwait(true);
                 InvalidateWorld();
                 _layerCache.Clear();
                 await EnsureMediaSamplerAsync();
@@ -52,6 +51,8 @@ public sealed partial class LightingStudioViewModel
             // finish while that attempt is running, or long after the window is hidden.
             if (!userInitiated || RuleOwnsLighting)
             {
+                if (!userInitiated && _profileLighting is null && _profileEffect is null)
+                    await PrepareOnboardReplayAsync().ConfigureAwait(true);
                 RememberOutput(PendingScope);
                 await ResumeOutputCoreAsync();
                 return;
@@ -69,6 +70,33 @@ public sealed partial class LightingStudioViewModel
         _suspendedWasPlaying = IsPlaying;
     }
 
+    private Task RefreshDevicesOnUiAsync()
+    {
+        if (_dispatcher is null || _dispatcher.HasThreadAccess)
+        {
+            RefreshDevices();
+            return Task.CompletedTask;
+        }
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!_dispatcher.TryEnqueue(() =>
+            {
+                try
+                {
+                    if (_disposed == 0) RefreshDevices();
+                    completion.TrySetResult();
+                }
+                catch (Exception exception)
+                {
+                    completion.TrySetException(exception);
+                }
+            }))
+        {
+            System.Diagnostics.Debug.WriteLine("studio device refresh dispatcher is unavailable.");
+            completion.TrySetResult();
+        }
+        return completion.Task;
+    }
+
     internal async Task RebindManualOutputAsync(bool retryOnly = false)
     {
         await _outputLifecycleGate.WaitAsync();
@@ -80,7 +108,7 @@ public sealed partial class LightingStudioViewModel
                 IsExternalLightingActive?.Invoke() == true) return;
             if (retryOnly && (IsApplied || _suspendedOutputScope is not { } scope || !HasAvailableOutput(scope)))
                 return;
-            if (!retryOnly) RefreshDevices();
+            if (!retryOnly) await RefreshDevicesOnUiAsync().ConfigureAwait(true);
             if (IsApplied) RememberOutput(_appliedScope);
             await ResumeOutputCoreAsync();
         }
@@ -101,7 +129,7 @@ public sealed partial class LightingStudioViewModel
             if (_disposed != 0 || RuleOwnsLighting || IsExternalLightingActive?.Invoke() == true ||
                 (!HasManualOutput && !HasProfileEffect))
                 return false;
-            RefreshDevices();
+            await RefreshDevicesOnUiAsync().ConfigureAwait(true);
             if (_profileEffect is not null)
             {
                 if (_suspendedOutputScope is null)

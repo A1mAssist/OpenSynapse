@@ -54,6 +54,12 @@ public sealed partial class LightingStudioViewModel
                 live[instanceId] = option;
             }
         }
+        foreach (var instanceId in _onboardSlotSnapshots.Keys
+                     .Where(id => !live.ContainsKey(id)).ToArray())
+        {
+            _onboardSlotSnapshots.Remove(instanceId);
+            _onboardDetachedDevices.Remove(instanceId);
+        }
         for (var index = DeviceVisuals.Count - 1; index >= 0; index--)
         {
             var visual = DeviceVisuals[index];

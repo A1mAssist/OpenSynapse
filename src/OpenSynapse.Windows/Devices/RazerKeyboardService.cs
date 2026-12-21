@@ -27,7 +27,10 @@ public sealed record RazerKeyboardState(
     bool? Charging,
     bool? GameModeEnabled,
     int? PollingRate,
-    IReadOnlyList<string> Errors);
+    IReadOnlyList<string> Errors)
+{
+    public RazerKeyboardGameModeOptions? GameModeOptions { get; init; }
+}
 
 public enum RazerKeyboardMappingProtocol
 {
@@ -353,9 +356,27 @@ public sealed partial class RazerKeyboardService
             RazerKeyboardProtocol.ReadActiveProfileId,
             errors,
             cancellationToken).ConfigureAwait(false);
-        if (profile.Ok)
+        var profileValid = profile.Ok && profile.Value != 0;
+        if (profile.Ok && !profileValid)
+        {
+            errors.Add("active profile: Razer returned onboard profile slot 0.");
+        }
+        if (profileValid)
         {
             _profileId = profile.Value;
+        }
+        RazerKeyboardGameModeOptions? gameModeOptions = null;
+        if (gameMode is not null && profileValid && SupportsCustomGameModeOptions(_productId))
+        {
+            try
+            {
+                gameModeOptions = (await ReadGameModeOptionsCoreAsync(_profileId, cancellationToken)
+                    .ConfigureAwait(false)).Options;
+            }
+            catch (Exception exception) when (IsExpected(exception))
+            {
+                errors.Add($"game mode options: {exception.Message}");
+            }
         }
 
         int? polling = null;
@@ -376,7 +397,10 @@ public sealed partial class RazerKeyboardService
             charging.Ok ? charging.Value : null,
             gameMode,
             polling,
-            errors);
+            errors)
+        {
+            GameModeOptions = gameModeOptions,
+        };
     }
 
     public async Task SetPollingRateAsync(int hertz, CancellationToken cancellationToken = default)
@@ -755,6 +779,59 @@ public sealed partial class RazerKeyboardService
             throw new InvalidDataException("The keyboard returned onboard profile slot 0.");
         _profileId = profileId;
         return profileId;
+    }
+
+    /// <summary>Switches the keyboard's active onboard slot and verifies it by reading back.</summary>
+    public async Task SetActiveOnboardProfileIdAsync(
+        byte profileId,
+        CancellationToken cancellationToken = default)
+    {
+        if (profileId == 0)
+            throw new ArgumentOutOfRangeException(nameof(profileId), "Onboard profile slot 0 is not selectable.");
+
+        using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(_devicePath);
+        var previous = await ResolveActiveProfileIdAsync(cancellationToken).ConfigureAwait(false);
+        if (previous == profileId) return;
+
+        try
+        {
+            await QueryPreparedAsync(
+                RazerOnboardProfileProtocol.CreateSetActiveProfileIdRequest(NextTransactionId(), profileId),
+                "set active profile",
+                cancellationToken).ConfigureAwait(false);
+            var actual = await ResolveActiveProfileIdAsync(cancellationToken).ConfigureAwait(false);
+            if (actual != profileId)
+            {
+                throw new InvalidOperationException(
+                    $"The keyboard kept onboard profile {actual} instead of {profileId}.");
+            }
+        }
+        catch (Exception failure)
+        {
+            try
+            {
+                using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                await QueryPreparedAsync(
+                    RazerOnboardProfileProtocol.CreateSetActiveProfileIdRequest(NextTransactionId(), previous),
+                    "restore active profile",
+                    cleanup.Token).ConfigureAwait(false);
+                var restored = await ResolveActiveProfileIdAsync(cleanup.Token).ConfigureAwait(false);
+                if (restored != previous)
+                {
+                    throw new InvalidOperationException(
+                        $"The keyboard kept onboard profile {restored} instead of {previous}.");
+                }
+            }
+            catch (Exception recovery)
+            {
+                // Keep the last slot observed by a readback instead of caching a slot
+                // that the failed recovery could not confirm.
+                throw new IOException(
+                    "The keyboard onboard profile switch failed and the previous slot could not be restored.",
+                    new AggregateException(failure, recovery));
+            }
+            throw;
+        }
     }
 
     /// <summary>Reads the current onboard profile slot without changing the keyboard.</summary>

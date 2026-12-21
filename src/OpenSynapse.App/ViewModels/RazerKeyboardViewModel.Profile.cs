@@ -21,7 +21,7 @@ public sealed partial class RazerKeyboardViewModel
         PowerSourceKind powerSource,
         CancellationToken cancellationToken = default)
     {
-        if (_getProfile?.Invoke() is not { } document) return;
+        if (CurrentKeyboardProfile() is not { } document) return;
         _restoringProfile = true;
         try { await RestoreProfileAsync(document, powerSource, cancellationToken); }
         finally { _restoringProfile = false; }
@@ -80,23 +80,11 @@ public sealed partial class RazerKeyboardViewModel
 
         if (keyboard.GamingModeEnabled is bool gameMode && _hasGameMode && gameMode != GameModeEnabled)
         {
-            GameModeEnabled = gameMode;
-            if (await WriteProfileSettingAsync(
-                    "keyboard.game-mode",
-                    (service, token) => service.SetGameModeAsync(gameMode, token),
-                    cancellationToken,
-                    errors))
-            {
-                _appliedGameMode = gameMode;
-            }
-            else
-            {
-                GameModeEnabled = _appliedGameMode;
-            }
+            await ApplyGameModeFromProfileAsync(gameMode, cancellationToken, errors).ConfigureAwait(false);
         }
         if (_hasGameMode)
         {
-            ApplyGameModeOptionsFromProfile(keyboard);
+            await ApplyGameModeOptionsFromProfileAsync(keyboard, cancellationToken, errors).ConfigureAwait(false);
         }
         if (keyboard.ModTapEnabled is bool modTap)
         {
@@ -513,12 +501,12 @@ public sealed partial class RazerKeyboardViewModel
         Func<CancellationToken, Task>? revertHardware,
         CancellationToken cancellationToken)
     {
-        if (_getProfile is null || _saveProfile is null || IsExcludedFromActiveProfile())
+        var document = CurrentKeyboardProfile();
+        if (document is null || _saveProfile is null || IsExcludedFrom(document))
         {
             return false;
         }
 
-        var document = _getProfile();
         var created = !document.Devices.TryGetValue(ProfileDeviceKey, out var device);
         device ??= new DeviceProfileSettings();
         edit(device.Keyboard);
@@ -562,6 +550,7 @@ public sealed partial class RazerKeyboardViewModel
                 rollbackFailed = true;
             }
         }
+        OperationStatusText = string.Empty;
         ErrorText = AppStrings.Text(rollbackFailed
             ? "RazerHidSettingProfileSaveRollbackFailed"
             : "RazerHidSettingProfileSaveFailed");

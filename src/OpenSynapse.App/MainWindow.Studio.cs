@@ -503,6 +503,90 @@ public sealed partial class MainWindow
         }
     }
 
+    /// <summary>Selects the physical keyboard slot so Studio and the device stay on the same profile.</summary>
+    private async Task WriteStudioOnboardProfileAsync(
+        string instanceId,
+        ushort productId,
+        byte slot,
+        CancellationToken cancellationToken)
+    {
+        if (slot == 0) throw new ArgumentOutOfRangeException(nameof(slot));
+        var workspace = _viewModel.RazerHid;
+        if (workspace.DeviceService is { } service)
+        {
+            var hidConnection = workspace.CurrentConnections.FirstOrDefault(item =>
+                StudioLedSelection.SameInstance(item.InstanceId, instanceId));
+            if (hidConnection is not null)
+            {
+                if (hidConnection.Definition.ProductId != productId ||
+                    !hidConnection.Capabilities.Contains(RazerHidBackendCapability.OnboardProfileRead) ||
+                    !hidConnection.Capabilities.Contains(RazerHidBackendCapability.OnboardProfileWrite))
+                {
+                    throw new NotSupportedException(
+                        "The selected device cannot read and switch its onboard profile.");
+                }
+                await service.RunExclusiveAsync(hidConnection, async token =>
+                {
+                    var previous = await service.GetActiveOnboardProfileIdAsync(hidConnection, token)
+                        .ConfigureAwait(false);
+                    if (previous == 0)
+                        throw new InvalidDataException("The current onboard profile is unavailable.");
+                    if (previous == slot) return;
+                    try
+                    {
+                        await service.SetActiveOnboardProfileIdAsync(hidConnection, slot, token)
+                            .ConfigureAwait(false);
+                        var actual = await service.GetActiveOnboardProfileIdAsync(hidConnection, token)
+                            .ConfigureAwait(false);
+                        if (actual != slot)
+                        {
+                            throw new InvalidOperationException(
+                                $"The device kept onboard profile {actual} instead of {slot}.");
+                        }
+                    }
+                    catch (Exception failure)
+                    {
+                        try
+                        {
+                            using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                            await service.SetActiveOnboardProfileIdAsync(hidConnection, previous, cleanup.Token)
+                                .ConfigureAwait(false);
+                            var restored = await service.GetActiveOnboardProfileIdAsync(hidConnection, cleanup.Token)
+                                .ConfigureAwait(false);
+                            if (restored != previous)
+                            {
+                                throw new InvalidOperationException(
+                                    $"The device kept onboard profile {restored} instead of {previous}.");
+                            }
+                        }
+                        catch (Exception recovery)
+                        {
+                            throw new IOException(
+                                "The onboard profile switch failed and the previous slot could not be restored.",
+                                new AggregateException(failure, recovery));
+                        }
+                        throw;
+                    }
+                }, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+        }
+
+        foreach (var row in _viewModel.Accessories.KeyboardDevices)
+        {
+            var keyboardConnection = StudioKeyboardCatalog.CreateConnection(row.Connection);
+            if (keyboardConnection is null ||
+                !StudioLedSelection.SameInstance(keyboardConnection.InstanceId, instanceId) ||
+                keyboardConnection.Definition.ProductId != productId)
+            {
+                continue;
+            }
+            await row.Detail.SetActiveOnboardProfileIdAsync(slot, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+        throw new InvalidOperationException("The selected keyboard is no longer connected.");
+    }
+
     /// <summary>
     /// Actual onboard slot ids and stored names for the studio selector. Pointer
     /// keyboards keep a last-used pointer in slot 1, so only their real presets

@@ -44,6 +44,8 @@ public sealed partial class LightingStudioViewModel
             _onboardProfileTimer = null;
         }
         _onboardSlotSnapshots.Clear();
+        _onboardSlotWriteCancellation?.Cancel();
+        ClearPendingOnboardApply();
         DetachProfile(_project.SelectedProfile);
         CancelMediaLoads();
         _visualCancellation?.Cancel();

@@ -61,6 +61,43 @@ public static class RazerKeyboardProtocol
     public static byte[] SetGameLedState(byte transactionId, bool enabled) =>
         Create(transactionId, 3, 0x03, 0x00, [0x00, 0x08, enabled ? (byte)1 : (byte)0]);
 
+    public readonly record struct GameModeSelection(byte ProfileId, byte Selection, byte Extension);
+
+    public readonly record struct GameModeShortcut(byte KeyCount, byte Key1, byte Key2);
+
+    public static byte[] GetGameModeSelection(byte transactionId, byte profileId) =>
+        Create(transactionId, 3, 0x00, 0xDA, profileId);
+
+    // The middleware omits the extension byte for ordinary gaming-mode toggles.
+    public static byte[] SetGameModeSelection(
+        byte transactionId, byte profileId, byte selection) =>
+        Create(transactionId, 2, 0x00, 0x5A, profileId, selection);
+
+    public static byte[] SetGameModeSelection(
+        byte transactionId, byte profileId, byte selection, byte extension) =>
+        Create(transactionId, 3, 0x00, 0x5A, profileId, selection, extension);
+
+    // Custom combination keys are a separate 0xDD/0x5D protocol. The ordinary
+    // Windows/Alt+Tab/Alt+F4 game-mode switches live in the selection byte above.
+    public static byte[] GetGameModeShortcuts(byte transactionId, byte profileId) =>
+        Create(transactionId, 10, 0x00, 0xDD, profileId);
+
+    public static byte[] SetGameModeShortcuts(
+        byte transactionId,
+        byte profileId,
+        GameModeShortcut first,
+        GameModeShortcut second,
+        GameModeShortcut third)
+    {
+        RequireShortcut(first, nameof(first));
+        RequireShortcut(second, nameof(second));
+        RequireShortcut(third, nameof(third));
+        return Create(transactionId, 10, 0x00, 0x5D, profileId,
+            first.KeyCount, first.Key1, first.Key2,
+            second.KeyCount, second.Key1, second.Key2,
+            third.KeyCount, third.Key1, third.Key2);
+    }
+
     public static byte[] GetActiveProfile(byte transactionId) =>
         Create(transactionId, 1, 0x05, 0x84, 0x00);
 
@@ -135,6 +172,42 @@ public static class RazerKeyboardProtocol
             1 => true,
             _ => throw new InvalidDataException("Razer returned an invalid game LED state."),
         };
+    }
+
+    public static GameModeSelection ReadGameModeSelection(ReadOnlySpan<byte> response, byte profileId)
+    {
+        if (response.Length != RazerFeatureReport.Length || response[6] is < 2 or > 80)
+            throw new InvalidDataException("Razer returned an invalid game-mode selection payload.");
+        var data = Arguments(response);
+        if (data[0] != profileId)
+            throw new InvalidDataException("Razer returned game-mode settings for another onboard profile.");
+        return new(data[0], data[1], response[6] >= 3 ? data[2] : (byte)0);
+    }
+
+    public static IReadOnlyList<GameModeShortcut> ReadGameModeShortcuts(
+        ReadOnlySpan<byte> response, byte profileId)
+    {
+        if (response.Length != RazerFeatureReport.Length || response[6] is < 10 or > 80)
+            throw new InvalidDataException("Razer returned an invalid custom game-mode payload.");
+        var data = Arguments(response);
+        if (data[0] != profileId)
+            throw new InvalidDataException("Razer returned custom shortcuts for another onboard profile.");
+        var shortcuts = new List<GameModeShortcut>();
+        for (var index = 0; index < 3; index++)
+        {
+            var offset = 1 + index * 3;
+            var shortcut = new GameModeShortcut(data[offset], data[offset + 1], data[offset + 2]);
+            if (shortcut.KeyCount > 2)
+                throw new InvalidDataException("Razer returned an invalid custom shortcut key count.");
+            shortcuts.Add(shortcut);
+        }
+        return shortcuts;
+    }
+
+    private static void RequireShortcut(GameModeShortcut shortcut, string parameterName)
+    {
+        if (shortcut.KeyCount > 2)
+            throw new ArgumentOutOfRangeException(parameterName, "A game-mode shortcut has at most two keys.");
     }
 
     public static byte ReadActiveProfileId(ReadOnlySpan<byte> response)

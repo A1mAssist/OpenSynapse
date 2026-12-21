@@ -3,6 +3,11 @@ using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
 
+public sealed record RazerKeyboardGameModeOptions(
+    bool DisableWindowsKey,
+    bool DisableAltTab,
+    bool DisableAltF4);
+
 public sealed partial class RazerKeyboardService
 {
     /// <summary>
@@ -163,4 +168,116 @@ public sealed partial class RazerKeyboardService
             .ConfigureAwait(false);
         return RazerKeyboardProtocol.ReadGameLedState(response);
     }
+
+    /// <summary>02D0 stores its standard gaming-mode switches in each profile's selection byte.</summary>
+    internal static bool SupportsCustomGameModeOptions(ushort productId) =>
+        RazerProductAliases.Canonical(productId) == 0x02D0;
+
+    public async Task<RazerKeyboardGameModeOptions?> ReadGameModeOptionsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        if (!SupportsCustomGameModeOptions(_productId)) return null;
+        using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(_devicePath);
+        try
+        {
+            var profileId = await ResolveActiveProfileIdAsync(cancellationToken).ConfigureAwait(false);
+            return (await ReadGameModeOptionsCoreAsync(profileId, cancellationToken).ConfigureAwait(false)).Options;
+        }
+        catch (Exception exception) when (IsExpected(exception))
+        {
+            _diagnostic?.Invoke($"keyboard game mode options unavailable: {exception.Message}");
+            return null;
+        }
+    }
+
+    public async Task SetGameModeOptionsAsync(
+        RazerKeyboardGameModeOptions options,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (!SupportsCustomGameModeOptions(_productId))
+            throw new NotSupportedException("This keyboard does not expose game-mode options.");
+        if (!options.DisableWindowsKey)
+            throw new NotSupportedException("This keyboard always disables the Windows key while game mode is active.");
+
+        using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(_devicePath);
+        var profileId = await ResolveActiveProfileIdAsync(cancellationToken).ConfigureAwait(false);
+        var state = await ReadGameModeOptionsCoreAsync(profileId, cancellationToken).ConfigureAwait(false);
+        // Synapse writes PC switches in bits 0..3 and preserves the Mac selection in
+        // bits 4..7. Windows and the reserved bit stay set for every profile update.
+        var targetSelection = (byte)(
+            (state.Selection.Selection & 0xF0) |
+            0x03 |
+            (options.DisableAltTab ? 0x04 : 0) |
+            (options.DisableAltF4 ? 0x08 : 0));
+        if (targetSelection == state.Selection.Selection) return;
+
+        try
+        {
+            await WriteGameModeSelectionCoreAsync(
+                profileId, targetSelection, cancellationToken).ConfigureAwait(false);
+            var actual = await ReadGameModeSelectionCoreAsync(profileId, cancellationToken).ConfigureAwait(false);
+            if (actual.Selection != targetSelection ||
+                actual.Extension != state.Selection.Extension)
+                throw new InvalidOperationException("The keyboard kept different game-mode options.");
+        }
+        catch (Exception failure)
+        {
+            try
+            {
+                using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                await WriteGameModeSelectionCoreAsync(
+                    profileId, state.Selection.Selection, state.Selection.Extension, cleanup.Token)
+                    .ConfigureAwait(false);
+                var restored = await ReadGameModeSelectionCoreAsync(profileId, cleanup.Token).ConfigureAwait(false);
+                if (restored != state.Selection)
+                    throw new InvalidOperationException("The keyboard did not restore its previous game-mode options.");
+            }
+            catch (Exception recovery)
+            {
+                throw new IOException(
+                    "Game-mode options update failed and the previous state could not be restored.",
+                    new AggregateException(failure, recovery));
+            }
+            throw;
+        }
+    }
+
+    private async Task<(
+        RazerKeyboardGameModeOptions Options,
+        RazerKeyboardProtocol.GameModeSelection Selection)> ReadGameModeOptionsCoreAsync(
+        byte profileId, CancellationToken cancellationToken)
+    {
+        if (profileId == 0)
+            throw new InvalidDataException("A verified onboard profile is required to read game-mode options.");
+        var selection = await ReadGameModeSelectionCoreAsync(profileId, cancellationToken).ConfigureAwait(false);
+        return (new RazerKeyboardGameModeOptions(
+            true,
+            (selection.Selection & 0x04) != 0,
+            (selection.Selection & 0x08) != 0), selection);
+    }
+
+    private async Task<RazerKeyboardProtocol.GameModeSelection> ReadGameModeSelectionCoreAsync(
+        byte profileId, CancellationToken cancellationToken) =>
+        RazerKeyboardProtocol.ReadGameModeSelection(
+            await QueryAsync(
+                transaction => RazerKeyboardProtocol.GetGameModeSelection(transaction, profileId),
+                "read game mode selection",
+                cancellationToken).ConfigureAwait(false), profileId);
+
+    private Task WriteGameModeSelectionCoreAsync(
+        byte profileId, byte selection, CancellationToken cancellationToken) =>
+        QueryAsync(
+            transaction => RazerKeyboardProtocol.SetGameModeSelection(
+                transaction, profileId, selection),
+            "set game mode selection",
+            cancellationToken);
+
+    private Task WriteGameModeSelectionCoreAsync(
+        byte profileId, byte selection, byte extension, CancellationToken cancellationToken) =>
+        QueryAsync(
+            transaction => RazerKeyboardProtocol.SetGameModeSelection(
+                transaction, profileId, selection, extension),
+            "set game mode selection",
+            cancellationToken);
 }

@@ -4096,7 +4096,8 @@
   <data name="LightingStudioProfileLabel" xml:space="preserve"><value>配置档</value></data>
   <data name="LightingStudioOnboardBindingUnbound" xml:space="preserve"><value>未绑定</value></data>
   <data name="LightingStudioOnboardBindingSlot" xml:space="preserve"><value>板载配置 {0}</value></data>
-  <data name="LightingStudioOnboardBindingHint" xml:space="preserve"><value>所选配置档会绑定到当前板载配置。已绑定其它板载配置的配置档会为新的板载配置自动新建配置档；删除配置档后，该板载配置恢复键盘默认灯效。</value></data>
+  <data name="LightingStudioOnboardActiveSlot" xml:space="preserve"><value>键盘当前板载配置：{0}</value></data>
+  <data name="LightingStudioOnboardBindingHint" xml:space="preserve"><value>选择板载槽位会把键盘切到该槽位，并把当前工作室配置档绑定到它。绑定与灯效保存在本机，灯效由 OpenSynapse 实时发送，不会写入键盘板载固件；已绑定其它槽位的配置档会自动复制。删除配置档后，该槽位退出工作室并显示键盘自身的灯光。</value></data>
   <data name="LightingStudioAddGroup" xml:space="preserve"><value>组</value></data>
   <data name="LightingStudioDuplicate" xml:space="preserve"><value>复制</value></data>
   <data name="LightingStudioMoveIntoGroup" xml:space="preserve"><value>入组</value></data>
@@ -7440,7 +7441,7 @@
   <data name="RazerKeyboardGameModeDisableAltTab" xml:space="preserve"><value>禁用 Alt+Tab</value></data>
   <data name="RazerKeyboardGameModeDisableAltF4" xml:space="preserve"><value>禁用 Alt+F4</value></data>
   <data name="RazerKeyboardGameModeMenuFixed" xml:space="preserve"><value>菜单键在游戏模式中始终禁用，与雷云一致。</value></data>
-  <data name="RazerKeyboardGameModeSubDescription" xml:space="preserve"><value>游戏模式开启时由 OpenSynapse 拦截下列按键或组合键。</value></data>
+  <data name="RazerKeyboardGameModeSubDescription" xml:space="preserve"><value>由键盘固件按当前板载配置保存；修改会写入键盘并读回校验。</value></data>
   <data name="RazerKeyboardOnboardMacroRecordStart" xml:space="preserve"><value>录制到板载槽</value></data>
   <data name="RazerKeyboardOnboardMacroRecordStop" xml:space="preserve"><value>停止并写入板载槽</value></data>
   <data name="RazerKeyboardOnboardMacroRecorded" xml:space="preserve"><value>已录制 {0} 个动作并写入板载槽 {1}。</value></data>

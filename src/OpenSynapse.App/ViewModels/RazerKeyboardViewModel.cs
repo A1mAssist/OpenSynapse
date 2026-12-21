@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using OpenSynapse.Core.Devices;
@@ -88,6 +89,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
     private readonly int[] PollingRates;
 
     private readonly RazerKeyboardConnection _connection;
+    private readonly DispatcherQueue? _dispatcher = DispatcherQueue.GetForCurrentThread();
     private readonly Action<string>? _diagnostic;
     private readonly Func<ProfileDocument>? _getProfile;
     private readonly Func<CancellationToken, Task<bool>>? _saveProfile;
@@ -116,6 +118,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
     private bool _hasSerial;
     private bool _hasMapping;
     private bool _gameModeRefreshInFlight;
+    private int _gameModeWriteVersion;
     private bool _capabilityProbed;
     private RazerKeyboardService? _mappingService;
     private RazerHidMappingViewModel? _mapping;
@@ -357,13 +360,20 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
 
     private RazerKeyboardService MappingService => _mappingService ??= OpenService();
 
+    internal Func<string?>? ProfileNameOverride { get; set; }
+
+    private ProfileDocument? CurrentKeyboardProfile()
+    {
+        var document = _getProfile?.Invoke();
+        return document is not null && ProfileNameOverride?.Invoke() is { } name &&
+            document.Profiles.ContainsKey(name) && name != document.ActiveProfileName
+                ? DeviceProfileSelection.For(document, name) : document;
+    }
+
     internal string ProfileDeviceKey =>
         $"{0x1532:X4}:{RazerProductAliases.Canonical(_connection.ProductId):X4}";
 
-    private bool IsExcludedFromActiveProfile()
-    {
-        return IsExcludedFrom(_getProfile?.Invoke());
-    }
+    private bool IsExcludedFromActiveProfile() => IsExcludedFrom(CurrentKeyboardProfile());
 
     private bool IsExcludedFrom(ProfileDocument? document)
     {
@@ -386,13 +396,13 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
         IReadOnlyList<ButtonMappingProfile> mappings,
         CancellationToken cancellationToken)
     {
-        if (mappings.Count == 0 || _getProfile is null || _saveProfile is null ||
-            IsExcludedFromActiveProfile())
+        var document = CurrentKeyboardProfile();
+        if (mappings.Count == 0 || document is null || _saveProfile is null ||
+            IsExcludedFrom(document))
         {
             return;
         }
 
-        var document = _getProfile();
         var created = !document.Devices.TryGetValue(ProfileDeviceKey, out var device);
         device ??= new DeviceProfileSettings();
         var previous = device.Keyboard.ButtonMappings;
@@ -419,9 +429,13 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
         throw new IOException("Keyboard mapping could not be saved to the profile.");
     }
 
-    public async Task LoadAsync(CancellationToken cancellationToken = default)
+    public Task LoadAsync(CancellationToken cancellationToken = default) =>
+        RunOnUiThreadAsync(() => LoadCoreAsync(cancellationToken));
+
+    private async Task LoadCoreAsync(CancellationToken cancellationToken)
     {
         if (!BeginOperation()) return;
+        AdvanceGameModeVersion();
         ApplyState(new(null, null, null, null, null, null, []));
         try
         {
@@ -477,11 +491,15 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
     }
 
     [ProfileSetting("keyboard.game-mode", DeviceCategory.Keyboard)]
-    public async Task ApplyGameModeAsync(CancellationToken cancellationToken = default)
+    public Task ApplyGameModeAsync(CancellationToken cancellationToken = default) =>
+        RunOnUiThreadAsync(() => ApplyGameModeCoreAsync(cancellationToken));
+
+    private async Task ApplyGameModeCoreAsync(CancellationToken cancellationToken)
     {
         if (!_hasGameMode) return;
         var previous = _appliedGameMode;
         var desired = GameModeEnabled;
+        AdvanceGameModeVersion();
         if (!await RunWriteResultAsync(
                 (service, token) => service.SetGameModeAsync(desired, token), cancellationToken))
         {
@@ -489,16 +507,22 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
         }
 
         _appliedGameMode = desired;
+        AdvanceGameModeVersion();
         await SaveKeyboardSettingAsync(
             settings => settings.GamingModeEnabled = desired,
             settings => settings.GamingModeEnabled = previous,
             () =>
             {
+                AdvanceGameModeVersion();
                 GameModeEnabled = previous;
                 _appliedGameMode = previous;
             },
-            token => RunWriteResultAsync(
-                (service, rollbackToken) => service.SetGameModeAsync(previous, rollbackToken), token),
+            async token =>
+            {
+                await RunWriteResultAsync(
+                    (service, rollbackToken) => service.SetGameModeAsync(previous, rollbackToken), token);
+                AdvanceGameModeVersion();
+            },
             cancellationToken);
         UpdateGameModeSuppression();
     }
@@ -540,17 +564,38 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
     /// <summary>Poll the firmware's real game-mode state so Fn+F10 updates the toggle.</summary>
     internal async Task RefreshGameModeAsync(CancellationToken cancellationToken = default)
     {
-        if (!_hasGameMode || IsBusy || _gameModeRefreshInFlight) return;
+        if (!_hasGameMode || IsBusy || _restoringProfile || _gameModeRefreshInFlight) return;
         _gameModeRefreshInFlight = true;
+        var version = Volatile.Read(ref _gameModeWriteVersion);
         try
         {
-            var enabled = await OpenService().ReadGameModeStateAsync(cancellationToken).ConfigureAwait(true);
-            if (enabled is { } state && GameModeEnabled != state)
+            var service = OpenService();
+            var enabled = await service.ReadGameModeStateAsync(cancellationToken).ConfigureAwait(false);
+            RazerKeyboardGameModeOptions? options = null;
+            if (RazerKeyboardService.SupportsCustomGameModeOptions(_connection.ProductId))
             {
-                _appliedGameMode = state;
-                GameModeEnabled = state;
+                options = await service.ReadGameModeOptionsAsync(cancellationToken).ConfigureAwait(false);
             }
-            UpdateGameModeSuppression();
+
+            await RunOnUiThreadAsync(() =>
+            {
+                if (Volatile.Read(ref _gameModeWriteVersion) != version) return;
+                if (_hasGameMode && enabled is bool state &&
+                    GameModeEnabled == _appliedGameMode && _appliedGameMode != state)
+                {
+                    _appliedGameMode = state;
+                    GameModeEnabled = state;
+                }
+                // Do not overwrite a pending unsaved toggle with an in-flight read.
+                if (options is not null &&
+                    GameModeDisableWindowsKey == _appliedGameModeDisableWindowsKey &&
+                    GameModeDisableAltTab == _appliedGameModeDisableAltTab &&
+                    GameModeDisableAltF4 == _appliedGameModeDisableAltF4)
+                {
+                    ApplyObservedGameModeOptions(options);
+                }
+                UpdateGameModeSuppression();
+            }, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -677,6 +722,9 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
     internal Task<byte?> ReadActiveOnboardProfileIdAsync(CancellationToken cancellationToken = default) =>
         OpenService().TryGetActiveOnboardProfileIdAsync(cancellationToken);
 
+    internal Task SetActiveOnboardProfileIdAsync(byte profileId, CancellationToken cancellationToken = default) =>
+        OpenService().SetActiveOnboardProfileIdAsync(profileId, cancellationToken);
+
     internal async Task<StudioOnboardSlotInfo?> ReadOnboardSlotInfoAsync(
         CancellationToken cancellationToken = default)
     {
@@ -766,6 +814,10 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
 
     private void ApplyState(RazerKeyboardState state)
     {
+        if (state.GameModeEnabled is not null || state.GameModeOptions is not null)
+        {
+            AdvanceGameModeVersion();
+        }
         _hasGameMode = state.GameModeEnabled is not null;
         _hasPolling = state.PollingRate is { } rate && Array.IndexOf(PollingRates, rate) >= 0;
         OnPropertyChanged(nameof(GameModeVisibility));
@@ -792,6 +844,10 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
             GameModeEnabled = gameMode;
             _appliedGameMode = gameMode;
         }
+        if (state.GameModeOptions is { } gameModeOptions)
+        {
+            ApplyObservedGameModeOptions(gameModeOptions);
+        }
 
         if (state.PollingRate is int polling)
         {
@@ -817,7 +873,8 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
     }
 
     private static bool IsExpectedException(Exception exception) =>
-        exception is IOException or InvalidOperationException or ArgumentOutOfRangeException or
+        exception is IOException or InvalidDataException or TimeoutException or
+            InvalidOperationException or ArgumentOutOfRangeException or
             System.ComponentModel.Win32Exception or UnauthorizedAccessException;
 
     private bool SetField<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
@@ -830,7 +887,74 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
         return true;
     }
 
-    private void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+    private Task RunOnUiThreadAsync(Action action, CancellationToken cancellationToken = default) =>
+        RunOnUiThreadAsync(() =>
+        {
+            action();
+            return Task.CompletedTask;
+        }, cancellationToken);
+
+    private Task RunOnUiThreadAsync(Func<Task> action, CancellationToken cancellationToken = default)
+    {
+        if (cancellationToken.IsCancellationRequested)
+            return Task.FromCanceled(cancellationToken);
+        if (_dispatcher is null || _dispatcher.HasThreadAccess)
+        {
+            try { return action(); }
+            catch (Exception exception) { return Task.FromException(exception); }
+        }
+
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var registration = cancellationToken.CanBeCanceled
+            ? cancellationToken.Register(() => completion.TrySetCanceled(cancellationToken))
+            : default;
+        if (!_dispatcher.TryEnqueue(async () =>
+            {
+                if (completion.Task.IsCompleted) return;
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    completion.TrySetCanceled(cancellationToken);
+                    return;
+                }
+                try
+                {
+                    await action();
+                    completion.TrySetResult();
+                }
+                catch (Exception exception)
+                {
+                    completion.TrySetException(exception);
+                }
+            }))
+        {
+            registration.Dispose();
+            completion.TrySetException(new InvalidOperationException(
+                "The keyboard UI dispatcher is unavailable."));
+            return completion.Task;
+        }
+
+        if (cancellationToken.CanBeCanceled)
+        {
+            _ = completion.Task.ContinueWith(
+                _ => registration.Dispose(),
+                CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+        }
+        return completion.Task;
+    }
+
+    private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
+    {
+        var handler = PropertyChanged;
+        if (handler is null) return;
+        var args = new PropertyChangedEventArgs(propertyName);
+        if (_dispatcher is null || _dispatcher.HasThreadAccess)
+        {
+            handler(this, args);
+            return;
+        }
+        _ = _dispatcher.TryEnqueue(() => PropertyChanged?.Invoke(this, args));
+    }
 }
 

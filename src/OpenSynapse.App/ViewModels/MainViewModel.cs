@@ -363,6 +363,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             liteMode: liteMode, accessories: Accessories);
         Accessories.HeadsetRuleProfileName = connection => Refresh.GetDeviceProfileName(
             new DeviceBindingKey(0x1532, connection.ProductId, connection.DevicePath));
+        Accessories.KeyboardRuleProfileName = connection => Refresh.GetDeviceProfileName(
+            new DeviceBindingKey(
+                0x1532,
+                RazerProductAliases.Canonical(connection.ProductId),
+                StudioKeyboardCatalog.CreateConnection(connection)?.InstanceId ?? connection.DevicePath));
         Refresh.StudioLightingActive = () => StudioLightingActive?.Invoke() == true ||
             ChromaLightingActive?.Invoke() == true || _ruleLightingActive;
         Refresh.SetRuleLighting = SetRuleLightingAsync;

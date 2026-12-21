@@ -240,6 +240,7 @@ public sealed partial class LightingStudioPage : UserControl
     internal void OnNavigatedTo()
     {
         SetPreviewSuspended(Host?.IsMainWindowVisible == false);
+        _viewModel?.SetStudioPageActive(true);
         StudioTimingMark("navigate-enter");
         // Entering the page always starts in browse mode; the editor is one click away.
         if (_viewModel?.IsEditing == true) _viewModel.ToggleEditing();
@@ -302,6 +303,7 @@ public sealed partial class LightingStudioPage : UserControl
     internal void OnNavigatedFrom()
     {
         SetPreviewSuspended(true);
+        _viewModel?.SetStudioPageActive(false);
         _resumePreviewTimer = false;
         _historyTimer.Stop();
         _viewModel?.CommitHistory();

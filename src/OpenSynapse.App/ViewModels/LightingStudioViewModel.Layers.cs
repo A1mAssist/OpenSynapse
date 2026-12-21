@@ -80,6 +80,7 @@ public sealed partial class LightingStudioViewModel
         _project.AddProfile(AppStrings.FormatText("LightingStudioProfileName", _project.Profiles.Count + 1));
         LoadProfile(previous);
         _history?.Capture();
+        OnPropertyChanged(nameof(CanRemoveProfile));
     }
 
     public void DuplicateProfile()
@@ -89,6 +90,7 @@ public sealed partial class LightingStudioViewModel
         _history?.Capture();
         LoadProfile(previous);
         _history?.Capture();
+        OnPropertyChanged(nameof(CanRemoveProfile));
     }
 
     public void RemoveProfile()
@@ -98,6 +100,8 @@ public sealed partial class LightingStudioViewModel
         var removedBindings = _project.OnboardProfileBindings
             .Where(binding => string.Equals(binding.StudioProfileId, previous.Id, StringComparison.OrdinalIgnoreCase))
             .ToArray();
+        if (string.Equals(_pendingOnboardApplyProfileId, previous.Id, StringComparison.OrdinalIgnoreCase))
+            ClearPendingOnboardApply();
         _history?.Capture();
         _project.RemoveProfile(previous);
         var detached = false;

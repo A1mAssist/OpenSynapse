@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using Microsoft.UI.Dispatching;
 using OpenSynapse.Core.Lighting;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Profiles;
@@ -37,6 +38,7 @@ public sealed class RazerIotWorkspace : INotifyPropertyChanged, IAsyncDisposable
     private bool _scanning;
     private bool _disposed;
     private int _disposeState;
+    private readonly DispatcherQueue? _dispatcher = DispatcherQueue.GetForCurrentThread();
 
     internal RazerIotWorkspace(
         Action<string>? diagnostic = null,
@@ -684,16 +686,15 @@ public sealed class RazerIotWorkspace : INotifyPropertyChanged, IAsyncDisposable
         if (Interlocked.Exchange(ref _disposeState, 1) != 0) return;
         _disposed = true;
         _lifetime.Cancel();
-        await _scanGate.WaitAsync().ConfigureAwait(false);
+        // Keep UI callers on their dispatcher so bound collections are cleared in place.
+        await _scanGate.WaitAsync().ConfigureAwait(true);
         try
         {
             _iotService?.Dispose();
             _iotService = null;
             _asRockService?.Dispose();
             _asRockService = null;
-            IotDevices.Clear();
-            ConnectedIotDevices.Clear();
-            AsRockChannels.Clear();
+            await ClearUiCollectionsAsync().ConfigureAwait(false);
             _lifetime.Dispose();
         }
         finally
@@ -701,6 +702,39 @@ public sealed class RazerIotWorkspace : INotifyPropertyChanged, IAsyncDisposable
             _scanGate.Release();
             _scanGate.Dispose();
         }
+    }
+
+    private Task ClearUiCollectionsAsync()
+    {
+        if (_dispatcher is null || _dispatcher.HasThreadAccess)
+        {
+            ClearUiCollections();
+            return Task.CompletedTask;
+        }
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!_dispatcher.TryEnqueue(() =>
+            {
+                try
+                {
+                    ClearUiCollections();
+                    completion.TrySetResult();
+                }
+                catch (Exception exception)
+                {
+                    completion.TrySetException(exception);
+                }
+            }))
+        {
+            completion.TrySetResult();
+        }
+        return completion.Task;
+    }
+
+    private void ClearUiCollections()
+    {
+        IotDevices.Clear();
+        ConnectedIotDevices.Clear();
+        AsRockChannels.Clear();
     }
 
     private void EnsurePlatformsInitialized()

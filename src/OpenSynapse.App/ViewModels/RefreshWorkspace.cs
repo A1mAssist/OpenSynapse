@@ -499,7 +499,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
     }
 
     public Task RefreshDevicesAsync(CancellationToken cancellationToken = default) =>
-        RefreshDevicesCoreAsync(null, cancellationToken);
+        RunOnUiAsync(() => RefreshDevicesCoreAsync(null, cancellationToken));
 
     /// <summary>
     /// Rebuilds the device rows from the last snapshot without touching hardware.

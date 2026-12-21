@@ -630,11 +630,15 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
         }
     }
 
-    public bool HasSavedProject => File.Exists(StudioPath());
+    public bool HasSavedProject => File.Exists(StudioPath()) || File.Exists(AppliedProjectPath());
 
     public async Task<bool> LoadAsync()
     {
         var path = StudioPath();
+        // After a reinstall the manual draft may be gone while the last applied
+        // project survived. Open that snapshot instead of presenting a default
+        // editor beside lighting that Studio is still driving.
+        if (!File.Exists(path) && File.Exists(AppliedProjectPath())) path = AppliedProjectPath();
         if (!File.Exists(path))
         {
             StatusText = AppStrings.Text("LightingStudioStatusNoSave");
@@ -703,6 +707,7 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
         DetachProfile(_project.SelectedProfile);
         _project = project;
         _onboardSlotSnapshots.Clear();
+        ClearPendingOnboardApply();
         _previewKeys.Clear();
         _layerCache.Clear();
         InvalidateWorld();
@@ -840,7 +845,8 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
     }
 
     private static bool IsExpected(Exception exception) =>
-        exception is IOException or InvalidOperationException or JsonException or
+        exception is IOException or InvalidDataException or TimeoutException or
+            InvalidOperationException or JsonException or
             UnauthorizedAccessException or System.ComponentModel.Win32Exception or ArgumentException or
             NotSupportedException;
 

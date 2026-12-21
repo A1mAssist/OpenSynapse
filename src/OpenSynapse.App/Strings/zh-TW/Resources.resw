@@ -4076,7 +4076,8 @@
   <data name="LightingStudioProfileLabel" xml:space="preserve"><value>設定檔</value></data>
   <data name="LightingStudioOnboardBindingUnbound" xml:space="preserve"><value>未綁定</value></data>
   <data name="LightingStudioOnboardBindingSlot" xml:space="preserve"><value>板載設定 {0}</value></data>
-  <data name="LightingStudioOnboardBindingHint" xml:space="preserve"><value>所選設定檔會綁定到目前板載設定。已綁定其他板載設定的設定檔會為新的板載設定自動新增設定檔；刪除設定檔後，該板載設定恢復鍵盤預設燈效。</value></data>
+  <data name="LightingStudioOnboardActiveSlot" xml:space="preserve"><value>鍵盤目前板載設定：{0}</value></data>
+  <data name="LightingStudioOnboardBindingHint" xml:space="preserve"><value>選擇板載槽位會把鍵盤切到該槽位，並把目前工作室設定檔綁定到它。綁定與燈效儲存在本機，燈效由 OpenSynapse 即時傳送，不會寫入鍵盤板載韌體；已綁定其他槽位的設定檔會自動複製。刪除設定檔後，該槽位退出工作室並顯示鍵盤自身的燈光。</value></data>
   <data name="LightingStudioAddGroup" xml:space="preserve"><value>組</value></data>
   <data name="LightingStudioDuplicate" xml:space="preserve"><value>複製</value></data>
   <data name="LightingStudioMoveIntoGroup" xml:space="preserve"><value>入組</value></data>
@@ -6478,7 +6479,7 @@
   <data name="RazerKeyboardGameModeDisableAltTab" xml:space="preserve"><value>停用 Alt+Tab</value></data>
   <data name="RazerKeyboardGameModeDisableAltF4" xml:space="preserve"><value>停用 Alt+F4</value></data>
   <data name="RazerKeyboardGameModeMenuFixed" xml:space="preserve"><value>選單鍵在遊戲模式中一律停用，與雷雲一致。</value></data>
-  <data name="RazerKeyboardGameModeSubDescription" xml:space="preserve"><value>遊戲模式開啟時由 OpenSynapse 攔截下列按鍵或組合鍵。</value></data>
+  <data name="RazerKeyboardGameModeSubDescription" xml:space="preserve"><value>由鍵盤韌體依目前板載設定儲存；修改會寫入鍵盤並讀回驗證。</value></data>
   <data name="RazerKeyboardOnboardMacroRecordStart" xml:space="preserve"><value>錄製到板載槽</value></data>
   <data name="RazerKeyboardOnboardMacroRecordStop" xml:space="preserve"><value>停止並寫入板載槽</value></data>
   <data name="RazerKeyboardOnboardMacroRecorded" xml:space="preserve"><value>已錄製 {0} 個動作並寫入板載槽 {1}。</value></data>

@@ -3640,7 +3640,8 @@
   <data name="LightingStudioProfileLabel" xml:space="preserve"><value>Profils</value></data>
   <data name="LightingStudioOnboardBindingUnbound" xml:space="preserve"><value>Non lié</value></data>
   <data name="LightingStudioOnboardBindingSlot" xml:space="preserve"><value>Profil intégré {0}</value></data>
-  <data name="LightingStudioOnboardBindingHint" xml:space="preserve"><value>Le profil Studio sélectionné est lié à l’emplacement intégré choisi. Un profil déjà utilisé par un autre emplacement reçoit un nouveau profil pour celui-ci ; supprimer un profil rétablit l’éclairage par défaut du clavier.</value></data>
+  <data name="LightingStudioOnboardActiveSlot" xml:space="preserve"><value>Profil intégré actuel du clavier : {0}</value></data>
+  <data name="LightingStudioOnboardBindingHint" xml:space="preserve"><value>La sélection bascule le clavier sur cet emplacement et y associe le profil Studio actuel. Les associations et effets sont stockés localement et envoyés en direct par OpenSynapse ; ils ne sont pas écrits dans le firmware embarqué du clavier. Un profil déjà associé à un autre emplacement est copié. Supprimer un profil rend à l’emplacement l’éclairage propre du clavier.</value></data>
   <data name="LightingStudioAddGroup" xml:space="preserve"><value>Groupe</value></data>
   <data name="LightingStudioDuplicate" xml:space="preserve"><value>Dupliquer</value></data>
   <data name="LightingStudioMoveIntoGroup" xml:space="preserve"><value>Vers le groupe</value></data>
@@ -6027,7 +6028,7 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="RazerKeyboardGameModeDisableAltTab" xml:space="preserve"><value>Désactiver Alt+Tab</value></data>
   <data name="RazerKeyboardGameModeDisableAltF4" xml:space="preserve"><value>Désactiver Alt+F4</value></data>
   <data name="RazerKeyboardGameModeMenuFixed" xml:space="preserve"><value>En mode jeu, la touche Menu est toujours désactivée, comme dans Razer Synapse.</value></data>
-  <data name="RazerKeyboardGameModeSubDescription" xml:space="preserve"><value>Appliqué par OpenSynapse lorsque le mode jeu est activé.</value></data>
+  <data name="RazerKeyboardGameModeSubDescription" xml:space="preserve"><value>Enregistré dans le micrologiciel du clavier pour le profil intégré actif ; les modifications sont écrites puis relues.</value></data>
   <data name="RazerKeyboardOnboardMacroRecordStart" xml:space="preserve"><value>Enregistrer dans le profil intégré</value></data>
   <data name="RazerKeyboardOnboardMacroRecordStop" xml:space="preserve"><value>Arrêter et écrire dans le profil intégré</value></data>
   <data name="RazerKeyboardOnboardMacroRecorded" xml:space="preserve"><value>{0} actions enregistrées et écrites dans le profil intégré {1}.</value></data>

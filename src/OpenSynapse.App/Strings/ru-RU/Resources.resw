@@ -7725,8 +7725,11 @@
   <data name="LightingStudioOnboardBindingSlot" xml:space="preserve">
     <value>Встроенный профиль {0}</value>
   </data>
+  <data name="LightingStudioOnboardActiveSlot" xml:space="preserve">
+    <value>Текущий встроенный профиль клавиатуры: {0}</value>
+  </data>
   <data name="LightingStudioOnboardBindingHint" xml:space="preserve">
-    <value>Выбранный профиль Studio привязывается к выбранному встроенному слоту. Для профиля, уже занятого другим слотом, создаётся отдельный профиль для нового слота; после удаления профиля слот возвращается к стандартной подсветке клавиатуры.</value>
+    <value>Выбор слота переключает клавиатуру на него и привязывает текущий профиль Studio. Привязки и эффекты хранятся локально и передаются OpenSynapse в реальном времени; они не записываются во встроенную прошивку клавиатуры. Профиль, уже привязанный к другому слоту, копируется. После удаления профиля слот возвращается к собственной подсветке клавиатуры.</value>
   </data>
   <data name="LightingStudioAddGroup" xml:space="preserve">
     <value>Группа</value>
@@ -11698,7 +11701,7 @@
   <data name="RazerKeyboardGameModeDisableAltTab" xml:space="preserve"><value>Отключить Alt+Tab</value></data>
   <data name="RazerKeyboardGameModeDisableAltF4" xml:space="preserve"><value>Отключить Alt+F4</value></data>
   <data name="RazerKeyboardGameModeMenuFixed" xml:space="preserve"><value>В игровом режиме клавиша меню всегда отключена, как в Razer Synapse.</value></data>
-  <data name="RazerKeyboardGameModeSubDescription" xml:space="preserve"><value>Применяется OpenSynapse при включенном игровом режиме.</value></data>
+  <data name="RazerKeyboardGameModeSubDescription" xml:space="preserve"><value>Сохраняется в прошивке клавиатуры для активного встроенного профиля; изменения записываются и проверяются чтением.</value></data>
   <data name="RazerKeyboardOnboardMacroRecordStart" xml:space="preserve"><value>Записать во встроенный слот</value></data>
   <data name="RazerKeyboardOnboardMacroRecordStop" xml:space="preserve"><value>Остановить и записать во встроенный слот</value></data>
   <data name="RazerKeyboardOnboardMacroRecorded" xml:space="preserve"><value>Записано {0} действий во встроенный слот {1}.</value></data>

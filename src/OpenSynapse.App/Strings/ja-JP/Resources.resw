@@ -3640,7 +3640,8 @@
   <data name="LightingStudioProfileLabel" xml:space="preserve"><value>プロファイル</value></data>
   <data name="LightingStudioOnboardBindingUnbound" xml:space="preserve"><value>未割り当て</value></data>
   <data name="LightingStudioOnboardBindingSlot" xml:space="preserve"><value>オンボード プロファイル {0}</value></data>
-  <data name="LightingStudioOnboardBindingHint" xml:space="preserve"><value>選択した Studio プロファイルが選んだオンボード スロットに割り当てられます。別のスロットで使用中のプロファイルは、新しいスロット用に別プロファイルが自動作成されます。プロファイルを削除するとキーボードの標準ライティングに戻ります。</value></data>
+  <data name="LightingStudioOnboardActiveSlot" xml:space="preserve"><value>キーボードの現在のオンボード プロファイル: {0}</value></data>
+  <data name="LightingStudioOnboardBindingHint" xml:space="preserve"><value>スロットを選ぶとキーボードがそのスロットに切り替わり、現在の Studio プロファイルが割り当てられます。割り当てとエフェクトはこの PC に保存され、OpenSynapse がリアルタイムで送信します。キーボードのオンボード ファームウェアには書き込まれません。別のスロットで使用中のプロファイルは複製されます。プロファイルを削除すると、そのスロットはキーボード自身のライティングに戻ります。</value></data>
   <data name="LightingStudioAddGroup" xml:space="preserve"><value>グループ</value></data>
   <data name="LightingStudioDuplicate" xml:space="preserve"><value>複製</value></data>
   <data name="LightingStudioMoveIntoGroup" xml:space="preserve"><value>グループ内へ</value></data>
@@ -6048,7 +6049,7 @@
   <data name="RazerKeyboardGameModeDisableAltTab" xml:space="preserve"><value>Alt+Tab を無効化</value></data>
   <data name="RazerKeyboardGameModeDisableAltF4" xml:space="preserve"><value>Alt+F4 を無効化</value></data>
   <data name="RazerKeyboardGameModeMenuFixed" xml:space="preserve"><value>ゲーム モードでは、Razer Synapse と同様にメニューキーが常に無効になります。</value></data>
-  <data name="RazerKeyboardGameModeSubDescription" xml:space="preserve"><value>ゲーム モードを有効にすると OpenSynapse が適用します。</value></data>
+  <data name="RazerKeyboardGameModeSubDescription" xml:space="preserve"><value>キーボードのファームウェアに現在のオンボード プロファイルごとに保存され、変更は書き込み後に読み戻して確認されます。</value></data>
   <data name="RazerKeyboardOnboardMacroRecordStart" xml:space="preserve"><value>オンボード スロットへ録画</value></data>
   <data name="RazerKeyboardOnboardMacroRecordStop" xml:space="preserve"><value>停止してオンボード スロットへ書き込み</value></data>
   <data name="RazerKeyboardOnboardMacroRecorded" xml:space="preserve"><value>{0} 個のアクションを録画し、オンボード スロット {1} に書き込みました。</value></data>

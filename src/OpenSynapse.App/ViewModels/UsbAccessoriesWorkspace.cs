@@ -91,6 +91,7 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
     internal IReadOnlyList<RazerHeadsetAudioConnection> HeadsetAudioConnections =>
         Volatile.Read(ref _headsetConnections);
     internal Func<RazerHeadsetAudioConnection, string>? HeadsetRuleProfileName { get; set; }
+    internal Func<RazerKeyboardConnection, string>? KeyboardRuleProfileName { get; set; }
 
     public RazerHeadsetAudioViewModel? SelectedHeadsetAudio
     {
@@ -556,12 +557,19 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
         KeyboardDevices.Clear();
         foreach (var connection in connections)
         {
-            KeyboardDevices.Add(new RazerKeyboardDeviceRowViewModel(
+            var row = new RazerKeyboardDeviceRowViewModel(
                 connection,
                 message => _diagnosticLog.TryWrite("keyboard", message),
                 _getProfile,
                 _saveProfile,
-                _performanceMonitor));
+                _performanceMonitor)
+            {
+                Detail =
+                {
+                    ProfileNameOverride = () => KeyboardRuleProfileName?.Invoke(connection),
+                },
+            };
+            KeyboardDevices.Add(row);
         }
 
         foreach (var row in KeyboardDevices)

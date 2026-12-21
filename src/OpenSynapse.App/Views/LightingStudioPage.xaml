@@ -170,6 +170,9 @@
                           SelectedValue="{Binding SelectedOnboardProfileSlot, Mode=TwoWay}"
                           AutomationProperties.AutomationId="StudioOnboardBindingSelector"
                           HorizontalAlignment="Stretch" />
+                <TextBlock Text="{Binding OnboardActiveSlotText}"
+                           FontSize="11" Foreground="{StaticResource MutedBrush}"
+                           TextWrapping="Wrap" />
                 <TextBlock local:Localized.Uid="LightingStudioOnboardBindingHint"
                            FontSize="11" Foreground="{StaticResource MutedBrush}"
                            TextWrapping="Wrap" />

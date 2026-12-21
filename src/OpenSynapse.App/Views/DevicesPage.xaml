@@ -202,7 +202,7 @@
                         </Grid>
                         <StackPanel x:Name="KeyboardGameModeOptionsAutoApply" Spacing="4" Visibility="{Binding GameModeOptionsVisibility}">
                           <TextBlock local:Localized.Uid="RazerKeyboardGameModeSubDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" FontSize="12" />
-                          <ToggleSwitch local:Localized.Uid="RazerKeyboardGameModeToggle" IsOn="{Binding GameModeDisableWindowsKey, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" />
+                          <ToggleSwitch local:Localized.Uid="RazerKeyboardGameModeToggle" IsOn="True" IsEnabled="False" />
                           <ToggleSwitch local:Localized.Uid="RazerKeyboardGameModeDisableMenuKey" IsOn="True" IsEnabled="False" />
                           <ToggleSwitch local:Localized.Uid="RazerKeyboardGameModeDisableAltTab" IsOn="{Binding GameModeDisableAltTab, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" />
                           <ToggleSwitch local:Localized.Uid="RazerKeyboardGameModeDisableAltF4" IsOn="{Binding GameModeDisableAltF4, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" />
