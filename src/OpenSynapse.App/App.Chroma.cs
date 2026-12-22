@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net.Sockets;
 using System.Security.Principal;
 using OpenSynapse.App.Runtime;
@@ -18,6 +19,8 @@ public partial class App
     private Task? _chromaBrokerStartTask;
     private bool _chromaBrokerLaunched;
     private ChromaDeviceRouter? _chromaDeviceRouter;
+    private readonly ConcurrentDictionary<string, byte> _suspendedChromaKeyboards =
+        new(StringComparer.OrdinalIgnoreCase);
     private ChromaLightingSession? _chromaLightingSession;
     internal bool IsChromaRestRunning => _chromaRestHost?.IsRunning == true;
 
@@ -160,9 +163,26 @@ public partial class App
             connection => viewModel.RazerHid.IsLightingEnabled(connection) &&
                 viewModel.RazerHid.IsChromaOverrideEnabled(connection),
             viewModel.RazerHid.GetChromaFrameRateLimit,
-            id => viewModel.Refresh.IsMouseLightingSuspended(id));
+            id => IsChromaOutputSuspended(viewModel, id));
         router.OutputErrorChanged += viewModel.RazerHid.UpdateChromaOutputError;
         return router;
+    }
+
+    private bool IsChromaOutputSuspended(MainViewModel viewModel, string id)
+    {
+        var keyboardIdle = viewModel.Accessories.IsKeyboardWirelessIdle(id);
+        if (keyboardIdle)
+        {
+            // A sleeping wireless keyboard drops its firmware custom effect; clearing
+            // the dedup latch once per sleep makes the first frame after wake re-arm it.
+            if (_suspendedChromaKeyboards.TryAdd(id, 0))
+                _chromaDeviceRouter?.ResetCache();
+        }
+        else
+        {
+            _suspendedChromaKeyboards.TryRemove(id, out _);
+        }
+        return keyboardIdle || viewModel.Refresh.IsMouseLightingSuspended(id);
     }
 
     private async Task StopChromaOutputAsync(MainViewModel viewModel, bool restoreLighting = true)

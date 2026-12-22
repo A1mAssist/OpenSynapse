@@ -92,6 +92,7 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
         Volatile.Read(ref _headsetConnections);
     internal Func<RazerHeadsetAudioConnection, string>? HeadsetRuleProfileName { get; set; }
     internal Func<RazerKeyboardConnection, string>? KeyboardRuleProfileName { get; set; }
+    internal Func<bool>? IsExternalLightingActive { get; set; }
 
     public RazerHeadsetAudioViewModel? SelectedHeadsetAudio
     {
@@ -497,8 +498,16 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
     private RazerKeyboardDeviceRowViewModel? _selectedKeyboardDevice;
     private RazerKeyboardViewModel? _selectedKeyboard;
     private RazerKeyboardConnection[] _keyboardConnections = [];
+    private readonly ConcurrentDictionary<string, byte> _wirelessIdleKeyboards =
+        new(StringComparer.OrdinalIgnoreCase);
 
     public ObservableCollection<RazerKeyboardDeviceRowViewModel> KeyboardDevices { get; } = new();
+
+    /// <summary>Thread-safe snapshot read by the input hook and output routers.</summary>
+    internal bool HasWirelessIdleKeyboard => !_wirelessIdleKeyboards.IsEmpty;
+
+    internal bool IsKeyboardWirelessIdle(string instanceId) =>
+        !string.IsNullOrWhiteSpace(instanceId) && _wirelessIdleKeyboards.ContainsKey(instanceId);
 
     /// <summary>
     /// A background-safe snapshot for services that must not read the bound
@@ -536,7 +545,11 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
         if (connections.Count == 0)
         {
             if (KeyboardDevices.Count == 0 && SelectedKeyboard is null) return;
-            foreach (var row in KeyboardDevices) row.Detail.Shutdown();
+            foreach (var row in KeyboardDevices)
+            {
+                row.Detail.Shutdown();
+                UpdateTrackedKeyboardIdle(row.Connection, idle: false);
+            }
             KeyboardDevices.Clear();
             _selectedKeyboardDevice = null;
             SelectedKeyboard = null;
@@ -549,11 +562,22 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
                     pair.First.Connection.DevicePath, pair.Second.DevicePath) &&
                 pair.First.Connection.ProductId == pair.Second.ProductId))
         {
+            // Discovery is event-driven, so refresh the existing keyboard state here
+            // instead of rebuilding the row when a wireless deck wakes or sleeps.
+            foreach (var row in KeyboardDevices)
+            {
+                await row.Detail.RefreshWirelessStateAsync(force: true, cancellationToken)
+                    .ConfigureAwait(true);
+            }
             return;
         }
 
         var selectedPath = _selectedKeyboardDevice?.Connection.DevicePath;
-        foreach (var row in KeyboardDevices) row.Detail.Shutdown();
+        foreach (var row in KeyboardDevices)
+        {
+            row.Detail.Shutdown();
+            UpdateTrackedKeyboardIdle(row.Connection, idle: false);
+        }
         KeyboardDevices.Clear();
         foreach (var connection in connections)
         {
@@ -567,8 +591,17 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
                 Detail =
                 {
                     ProfileNameOverride = () => KeyboardRuleProfileName?.Invoke(connection),
+                    IsExternalLightingActive = () => IsExternalLightingActive?.Invoke() == true,
                 },
             };
+            row.Detail.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == nameof(RazerKeyboardViewModel.IsWirelessIdle))
+                {
+                    UpdateTrackedKeyboardIdle(connection, row.Detail.IsWirelessIdle);
+                }
+            };
+            UpdateTrackedKeyboardIdle(connection, row.Detail.IsWirelessIdle);
             KeyboardDevices.Add(row);
         }
 
@@ -584,6 +617,32 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
             SelectedKeyboard = null;
         }
         else SelectedKeyboard = _selectedKeyboardDevice.Detail;
+    }
+
+    internal async Task RefreshKeyboardStatesAsync(CancellationToken cancellationToken)
+    {
+        foreach (var row in KeyboardDevices.ToArray())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await row.Detail.RefreshWirelessStateAsync(force: false, cancellationToken)
+                .ConfigureAwait(true);
+        }
+    }
+
+    private void UpdateTrackedKeyboardIdle(RazerKeyboardConnection connection, bool idle)
+    {
+        var studioId = StudioKeyboardCatalog.CreateConnection(connection)?.InstanceId;
+        if (idle)
+        {
+            if (!string.IsNullOrWhiteSpace(connection.DevicePath))
+                _wirelessIdleKeyboards.TryAdd(connection.DevicePath, 0);
+            if (!string.IsNullOrWhiteSpace(studioId))
+                _wirelessIdleKeyboards.TryAdd(studioId, 0);
+            return;
+        }
+        _wirelessIdleKeyboards.TryRemove(connection.DevicePath, out _);
+        if (!string.IsNullOrWhiteSpace(studioId))
+            _wirelessIdleKeyboards.TryRemove(studioId, out _);
     }
 
     public async Task SelectKeyboardAsync(
@@ -1137,6 +1196,7 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
     public async ValueTask DisposeAsync()
     {
         foreach (var row in KeyboardDevices) row.Detail.Shutdown();
+        _wirelessIdleKeyboards.Clear();
         _headsetsDisposed = true;
         _headsetSelectionVersion++;
         _selectedHeadsetAudioDevice = null;

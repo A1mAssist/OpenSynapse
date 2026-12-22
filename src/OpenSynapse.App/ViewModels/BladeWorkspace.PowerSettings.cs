@@ -488,11 +488,20 @@ public sealed partial class BladeWorkspace
         _ => CurrentPowerSource,
     };
 
-    private PowerProfileOverrides? SelectedPowerOverrides(int index) => index switch
+    private PowerProfileOverrides? SelectedPowerOverrides(int index) =>
+        SelectedPowerOverrides(index, GetActiveProfile());
+
+    private PowerProfileOverrides? SelectedPowerOverrides(int index, ProfileDefinition profile) => index switch
     {
-        1 => GetActiveProfile().PluggedIn,
-        2 => GetActiveProfile().LowPowerAdapter,
-        3 => GetActiveProfile().OnBattery,
-        _ => CurrentPowerOverrides,
+        1 => profile.PluggedIn,
+        2 => profile.LowPowerAdapter,
+        3 => profile.OnBattery,
+        _ => CurrentPowerSource switch
+        {
+            PowerSourceKind.FullPowerAdapter => profile.PluggedIn,
+            PowerSourceKind.LowPowerAdapter => profile.LowPowerAdapter,
+            PowerSourceKind.Battery => profile.OnBattery,
+            _ => null,
+        },
     };
 }

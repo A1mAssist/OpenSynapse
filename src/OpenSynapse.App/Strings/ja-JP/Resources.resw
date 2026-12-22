@@ -2811,6 +2811,8 @@
   <data name="LeviathanEqPresetApply.Content" xml:space="preserve"><value>プリセットを適用</value></data>
   <data name="LeviathanBassLabel.Text" xml:space="preserve"><value>低音ブースト</value></data>
   <data name="LeviathanBassApply.Content" xml:space="preserve"><value>低音を適用</value></data>
+  <data name="LeviathanAutoSleepDescription.Text" xml:space="preserve"><value>オフにすると、音声の再生が止まってもサウンドバーの電源が自動で切れなくなります。</value></data>
+  <data name="LeviathanAutoSleepApply.Content" xml:space="preserve"><value>自動スリープを適用</value></data>
   <data name="LeviathanEqBandsTitle.Text" xml:space="preserve"><value>10 バンド イコライザー</value></data>
   <data name="LeviathanEqBandsApply.Content" xml:space="preserve"><value>カスタム EQ を適用</value></data>
   <data name="LeviathanInputSourceLabel" xml:space="preserve"><value>入力ソース</value></data>

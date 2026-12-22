@@ -11,6 +11,10 @@ internal sealed partial class BladePowerTelemetryReader
     private readonly BladeValidationState _validation;
     private readonly BladeFanTelemetryReader _fan;
     private readonly Func<bool>? _performanceCompatibilityEnabled;
+    private const int ThermalWriteAttempts = 3;
+
+    private static TimeSpan ThermalRetryDelay(int attempt) =>
+        TimeSpan.FromMilliseconds((attempt + 1) * 80);
 
     public BladePowerTelemetryReader(
         RazerDeviceResolver resolver,
@@ -78,16 +82,38 @@ internal sealed partial class BladePowerTelemetryReader
 
         try
         {
-            await _fan.WriteThermalZoneAsync(blade, BladeFanProtocol.ZoneCpu, mode, fanMode, cancellationToken);
-            await _fan.WriteThermalZoneAsync(blade, BladeFanProtocol.ZoneGpu, mode, fanMode, cancellationToken);
-            if (original.Fan.Mode is null)
+            for (var attempt = 0; ; attempt++)
             {
-                var actual = await _fan.ReadThermalStateAsync(blade, cancellationToken);
-                if (actual.PerformanceModeByte != (byte)mode || !original.Fan.MatchesPerformanceWrite(actual.Fan, fanMode))
+                await _fan.WriteThermalZoneAsync(blade, BladeFanProtocol.ZoneCpu, mode, fanMode, cancellationToken);
+                await _fan.WriteThermalZoneAsync(blade, BladeFanProtocol.ZoneGpu, mode, fanMode, cancellationToken);
+                if (original.Fan.Mode is not null)
+                {
+                    return mode;
+                }
+                BladeThermalState? actual = null;
+                Exception? readError = null;
+                try
+                {
+                    actual = await _fan.ReadThermalStateAsync(blade, cancellationToken);
+                }
+                catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
+                {
+                    readError = exception;
+                }
+                if (readError is null && actual is { } state &&
+                    state.PerformanceModeByte == (byte)mode &&
+                    original.Fan.MatchesPerformanceWrite(state.Fan, fanMode))
+                {
+                    return mode;
+                }
+                if (attempt + 1 >= ThermalWriteAttempts)
+                {
+                    if (readError is not null) throw readError;
                     throw new InvalidOperationException(
-                        $"Performance mode readback mismatch: wrote {mode} / {fanMode}, read {actual.PerformanceMode} / {actual.Fan}.");
+                        $"Performance mode readback mismatch: wrote {mode} / {fanMode}, read {actual!.PerformanceMode} / {actual.Fan}.");
+                }
+                await Task.Delay(ThermalRetryDelay(attempt), cancellationToken);
             }
-            return mode;
         }
         catch (Exception exception) when (
             RazerCapabilityClient.IsExpectedHardwareException(exception) || exception is OperationCanceledException)
@@ -129,70 +155,86 @@ internal sealed partial class BladePowerTelemetryReader
             RazerCapabilityClient.EnsureValidated(_validation.BoostPath, blade.Descriptor.Id, "Read the Blade CPU level successfully first.");
             originalBoost = await ReadBoostStateAsync(blade, cancellationToken);
         }
+        BladeBoostState? expectedBoost = raiseLevels
+            ? new BladeBoostState(
+                blade.MaximumCpuBoostMode
+                    ?? throw new InvalidOperationException("This Blade model has no admitted CPU level."),
+                BladeGpuBoostMode.High)
+            : null;
 
         byte? originalPowerMask = blade.SupportsMaxFan &&
             StringComparer.OrdinalIgnoreCase.Equals(_validation.PowerModePath, blade.Descriptor.Id)
             ? await ReadPowerModeMaskAsync(blade, cancellationToken) : null;
         try
         {
-            if (originalPowerMask is not null)
-                await BladePowerTelemetryShared.SetPerformanceMaxFanAsync(_client, blade, enabled: false,
-                    mode == BladePerformanceMode.Custom && original.Fan.Mode == BladeFanMode.Automatic, cancellationToken);
-            // The 028C EC keeps a stale manual flag when a preset leaves Custom mode, and
-            // HyperBoost's preset owns both fans, so those transitions hand them back to
-            // the firmware instead of carrying a manual command over.
-            var fanMode = FanCommandForTransition(blade, mode, original);
-            if (transitionViaCustom)
-            {
-                // Some ECs retain the quiet preset's power limits until Custom is entered.
-                await _fan.WriteThermalZoneAsync(blade, BladeFanProtocol.ZoneCpu,
-                    BladePerformanceMode.Custom, fanMode, cancellationToken);
-                await _fan.WriteThermalZoneAsync(blade, BladeFanProtocol.ZoneGpu,
-                    BladePerformanceMode.Custom, fanMode, cancellationToken);
-            }
-            await _fan.WriteThermalZoneAsync(blade, 0x01, mode, fanMode, cancellationToken);
-            await _fan.WriteThermalZoneAsync(blade, 0x02, mode, fanMode, cancellationToken);
-
-            BladeBoostState? expectedBoost = null;
-            if (raiseLevels)
-            {
-                expectedBoost = new BladeBoostState(
-                    blade.MaximumCpuBoostMode
-                        ?? throw new InvalidOperationException("This Blade model has no admitted CPU level."),
-                    BladeGpuBoostMode.High);
-            }
-
-            if (expectedBoost is { } levels)
-            {
-                await WriteBoostModeAsync(blade, BladeBoostProtocol.CpuCluster, (byte)levels.Cpu, cancellationToken);
-                await WriteBoostModeAsync(blade, BladeBoostProtocol.GpuCluster, (byte)levels.Gpu, cancellationToken);
-            }
-
-            // With the pad attached the pad and the EC own the airflow, so the fans stay
-            // on their own curve. Without it the pin is the only thing that keeps the
-            // raised budget from turning straight into throttling.
-            if (mode == BladePerformanceMode.Hyperboost && !coolingPadConnected)
+            for (var attempt = 0; ; attempt++)
             {
                 if (originalPowerMask is not null)
-                    await BladePowerTelemetryShared.SetPerformanceMaxFanAsync(
-                        _client, blade, enabled: true, skip: false, cancellationToken);
-            }
+                    await BladePowerTelemetryShared.SetPerformanceMaxFanAsync(_client, blade, enabled: false,
+                        mode == BladePerformanceMode.Custom && original.Fan.Mode == BladeFanMode.Automatic, cancellationToken);
+                // The 028C EC keeps a stale manual flag when a preset leaves Custom mode, and
+                // HyperBoost's preset owns both fans, so those transitions hand them back to
+                // the firmware instead of carrying a manual command over.
+                var fanMode = FanCommandForTransition(blade, mode, original);
+                if (transitionViaCustom)
+                {
+                    // Some ECs retain the quiet preset's power limits until Custom is entered.
+                    await _fan.WriteThermalZoneAsync(blade, BladeFanProtocol.ZoneCpu,
+                        BladePerformanceMode.Custom, fanMode, cancellationToken);
+                    await _fan.WriteThermalZoneAsync(blade, BladeFanProtocol.ZoneGpu,
+                        BladePerformanceMode.Custom, fanMode, cancellationToken);
+                }
+                await _fan.WriteThermalZoneAsync(blade, 0x01, mode, fanMode, cancellationToken);
+                await _fan.WriteThermalZoneAsync(blade, 0x02, mode, fanMode, cancellationToken);
 
-            var actual = await _fan.ReadThermalStateAsync(blade, cancellationToken);
-            var actualBoost = expectedBoost is null
-                ? null
-                : await ReadBoostStateAsync(blade, cancellationToken);
-            if (actual.PerformanceModeByte != (byte)mode || !original.Fan.MatchesPerformanceWrite(actual.Fan, fanMode) ||
-                (expectedBoost is { } expected && actualBoost != expected))
-            {
-                throw new InvalidOperationException(
-                    $"Performance mode readback mismatch: wrote {mode} / {fanMode}" +
-                    (expectedBoost is { } target ? $" / CPU {target.Cpu} / GPU {target.Gpu}" : string.Empty) +
-                    $", read {actual.PerformanceMode} / {actual.Fan}" +
-                    (actualBoost is { } read ? $" / CPU {read.Cpu} / GPU {read.Gpu}" : string.Empty) + ".");
-            }
+                if (expectedBoost is { } levels)
+                {
+                    await WriteBoostModeAsync(blade, BladeBoostProtocol.CpuCluster, (byte)levels.Cpu, cancellationToken);
+                    await WriteBoostModeAsync(blade, BladeBoostProtocol.GpuCluster, (byte)levels.Gpu, cancellationToken);
+                }
 
-            return actual.PerformanceMode;
+                // With the pad attached the pad and the EC own the airflow, so the fans stay
+                // on their own curve. Without it the pin is the only thing that keeps the
+                // raised budget from turning straight into throttling.
+                if (mode == BladePerformanceMode.Hyperboost && !coolingPadConnected)
+                {
+                    if (originalPowerMask is not null)
+                        await BladePowerTelemetryShared.SetPerformanceMaxFanAsync(
+                            _client, blade, enabled: true, skip: false, cancellationToken);
+                }
+
+                BladeThermalState? actual = null;
+                BladeBoostState? actualBoost = null;
+                Exception? readError = null;
+                try
+                {
+                    actual = await _fan.ReadThermalStateAsync(blade, cancellationToken);
+                    actualBoost = expectedBoost is null
+                        ? null
+                        : await ReadBoostStateAsync(blade, cancellationToken);
+                }
+                catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
+                {
+                    readError = exception;
+                }
+                if (readError is null && actual is { } state &&
+                    state.PerformanceModeByte == (byte)mode &&
+                    original.Fan.MatchesPerformanceWrite(state.Fan, fanMode) &&
+                    (expectedBoost is not { } expected || actualBoost == expected))
+                {
+                    return state.PerformanceMode;
+                }
+                if (attempt + 1 >= ThermalWriteAttempts)
+                {
+                    if (readError is not null) throw readError;
+                    throw new InvalidOperationException(
+                        $"Performance mode readback mismatch: wrote {mode} / {fanMode}" +
+                        (expectedBoost is { } target ? $" / CPU {target.Cpu} / GPU {target.Gpu}" : string.Empty) +
+                        $", read {actual!.PerformanceMode} / {actual.Fan}" +
+                        (actualBoost is { } read ? $" / CPU {read.Cpu} / GPU {read.Gpu}" : string.Empty) + ".");
+                }
+                await Task.Delay(ThermalRetryDelay(attempt), cancellationToken);
+            }
         }
         catch (Exception exception) when (
             RazerCapabilityClient.IsExpectedHardwareException(exception) || exception is OperationCanceledException)
@@ -565,27 +607,46 @@ internal sealed partial class BladePowerTelemetryReader
         var original = await ReadBoostStateAsync(blade, cancellationToken);
         try
         {
-            if ((cluster == BladeBoostProtocol.CpuCluster && (byte)original.Cpu == value) ||
-                (cluster == BladeBoostProtocol.GpuCluster && (byte)original.Gpu == value))
+            for (var attempt = 0; ; attempt++)
             {
-                await ReapplyBoostModeAsync(blade, cluster, value, cancellationToken);
-            }
-            else
-            {
-                await WriteBoostModeAsync(blade, cluster, value, cancellationToken);
-            }
-            var actual = await ReadBoostStateAsync(blade, cancellationToken);
-            var matches = cluster == BladeBoostProtocol.CpuCluster
-                ? (byte)actual.Cpu == value && actual.Gpu == original.Gpu
-                : (byte)actual.Gpu == value && actual.Cpu == original.Cpu;
-            if (!matches)
-            {
-                throw new InvalidOperationException(
-                    $"Boost readback mismatch: wrote cluster {cluster} / value {value}, " +
-                    $"read CPU {actual.Cpu} / GPU {actual.Gpu}.");
-            }
+                var sameValue = cluster == BladeBoostProtocol.CpuCluster
+                    ? (byte)original.Cpu == value
+                    : (byte)original.Gpu == value;
+                if (attempt == 0 && sameValue)
+                {
+                    await ReapplyBoostModeAsync(blade, cluster, value, cancellationToken);
+                }
+                else
+                {
+                    await WriteBoostModeAsync(blade, cluster, value, cancellationToken);
+                }
+                BladeBoostState? actual = null;
+                Exception? readError = null;
+                try
+                {
+                    actual = await ReadBoostStateAsync(blade, cancellationToken);
+                }
+                catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
+                {
+                    readError = exception;
+                }
+                if (readError is null && actual is { } state &&
+                    (cluster == BladeBoostProtocol.CpuCluster
+                        ? (byte)state.Cpu == value && state.Gpu == original.Gpu
+                        : (byte)state.Gpu == value && state.Cpu == original.Cpu))
+                {
+                    return state;
+                }
+                if (attempt + 1 >= ThermalWriteAttempts)
+                {
+                    if (readError is not null) throw readError;
+                    throw new InvalidOperationException(
+                        $"Boost readback mismatch: wrote cluster {cluster} / value {value}, " +
+                        $"read CPU {actual!.Cpu} / GPU {actual.Gpu}.");
+                }
 
-            return actual;
+                await Task.Delay(ThermalRetryDelay(attempt), cancellationToken);
+            }
         }
         catch (Exception exception) when (
             RazerCapabilityClient.IsExpectedHardwareException(exception) || exception is OperationCanceledException)

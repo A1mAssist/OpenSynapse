@@ -32,6 +32,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
     private RazerHidBasicState? _basicState;
     private string _errorText;
     private bool _requiresRescan;
+    private bool _wirelessIdle;
     private bool _isBasicBusy;
     private bool _isPollingBusy;
     private bool _isDpiBusy;

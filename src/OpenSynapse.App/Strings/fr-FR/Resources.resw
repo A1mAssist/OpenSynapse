@@ -2811,6 +2811,8 @@
   <data name="LeviathanEqPresetApply.Content" xml:space="preserve"><value>Appliquer le préréglage</value></data>
   <data name="LeviathanBassLabel.Text" xml:space="preserve"><value>Amplification des basses</value></data>
   <data name="LeviathanBassApply.Content" xml:space="preserve"><value>Appliquer les basses</value></data>
+  <data name="LeviathanAutoSleepDescription.Text" xml:space="preserve"><value>Désactivez cette option pour empêcher la barre de son de s’éteindre automatiquement à l’arrêt de la lecture audio.</value></data>
+  <data name="LeviathanAutoSleepApply.Content" xml:space="preserve"><value>Appliquer la veille</value></data>
   <data name="LeviathanEqBandsTitle.Text" xml:space="preserve"><value>Égaliseur à 10 bandes</value></data>
   <data name="LeviathanEqBandsApply.Content" xml:space="preserve"><value>Appliquer l’EQ personnalisé</value></data>
   <data name="LeviathanInputSourceLabel" xml:space="preserve"><value>Source d’entrée</value></data>

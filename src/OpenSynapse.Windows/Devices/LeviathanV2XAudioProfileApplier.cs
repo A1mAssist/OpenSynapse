@@ -10,6 +10,7 @@ public static class LeviathanV2XAudioProfileApplier
     public const string PresetKey = "leviathan.eq-preset";
     public const string BandsKey = "leviathan.eq-bands";
     public const string BassKey = "leviathan.bass";
+    public const string AutoSleepKey = "leviathan.auto-sleep";
 
     public static string ProfileKey => $"1532:{LeviathanV2XProtocol.ProductId:X4}";
 
@@ -83,6 +84,17 @@ public static class LeviathanV2XAudioProfileApplier
                 cancellationToken).ConfigureAwait(false);
         }
 
+        // Auto sleep is off by default: leaving it at the firmware default powers the
+        // soundbar down as soon as playback stops. An explicit saved choice still wins.
+        var explicitAutoSleep = settings.AutoSleepEnabled is not null;
+        var autoSleep = settings.AutoSleepEnabled ?? false;
+        await TryApplyAsync(
+            results,
+            AutoSleepKey,
+            () => service.SetAutoSleepAsync(autoSleep, cancellationToken),
+            cancellationToken,
+            ignoreUnsupported: !explicitAutoSleep).ConfigureAwait(false);
+
         var status = results.Any(item => item.Status == ProfileSettingApplyStatus.Failed)
             ? ProfileDeviceApplyStatus.Failed
             : results.Any(item => item.Status is ProfileSettingApplyStatus.Applied or
@@ -145,7 +157,8 @@ public static class LeviathanV2XAudioProfileApplier
         List<ProfileSettingApplyResult> results,
         string key,
         Func<Task> apply,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool ignoreUnsupported = false)
     {
         try
         {
@@ -155,6 +168,10 @@ public static class LeviathanV2XAudioProfileApplier
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
+        }
+        catch (NotSupportedException exception) when (ignoreUnsupported)
+        {
+            results.Add(new(key, ProfileSettingApplyStatus.Skipped, exception.Message));
         }
         catch (Exception exception) when (IsExpectedException(exception))
         {

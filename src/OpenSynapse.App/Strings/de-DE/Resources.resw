@@ -2811,6 +2811,8 @@
   <data name="LeviathanEqPresetApply.Content" xml:space="preserve"><value>Voreinstellung anwenden</value></data>
   <data name="LeviathanBassLabel.Text" xml:space="preserve"><value>Bassverstärkung</value></data>
   <data name="LeviathanBassApply.Content" xml:space="preserve"><value>Bass anwenden</value></data>
+  <data name="LeviathanAutoSleepDescription.Text" xml:space="preserve"><value>Deaktivieren, damit sich die Soundbar nach dem Ende der Audiowiedergabe nicht automatisch ausschaltet.</value></data>
+  <data name="LeviathanAutoSleepApply.Content" xml:space="preserve"><value>Standby anwenden</value></data>
   <data name="LeviathanEqBandsTitle.Text" xml:space="preserve"><value>10-Band-Equalizer</value></data>
   <data name="LeviathanEqBandsApply.Content" xml:space="preserve"><value>Benutzerdefinierten EQ anwenden</value></data>
   <data name="LeviathanInputSourceLabel" xml:space="preserve"><value>Eingangsquelle</value></data>

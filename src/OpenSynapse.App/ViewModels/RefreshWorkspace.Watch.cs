@@ -210,6 +210,11 @@ public sealed partial class RefreshWorkspace
                     await _pollHeadsetPower(cancellationToken);
                 }
                 await RefreshDeviceReadoutsAsync(cancellationToken);
+                if (_accessories is not null)
+                {
+                    await _accessories.RefreshKeyboardStatesAsync(cancellationToken)
+                        .ConfigureAwait(false);
+                }
                 await _razerHid.KeepAliveDriverModeAsync(cancellationToken);
             }
             // A cold-start wireless wake can replace an unresolved connection during

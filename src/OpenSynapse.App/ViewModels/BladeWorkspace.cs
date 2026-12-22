@@ -56,7 +56,6 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
     private IReadOnlyList<BladePerformanceModeCardViewModel>? _performanceModeCards;
     private string _activeBladeMappingPreset = BladeProfileSettings.Product710DefaultMappingPreset;
     private bool _activeSnapTapEnabled;
-    private bool _suppressBladePerformanceApply;
     private bool _hasThermalPerformanceReading;
     private bool _bladeCoolingPadConnected;
     private bool _padlessHyperBoostAccepted;
@@ -70,6 +69,10 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
     private int _bladeRefreshRatePowerProfileIndex;
     private int _bladeLogoPowerProfileIndex;
     private readonly object _bladeBrightnessGate = new();
+    private readonly LatestWriteQueue _performanceModeWrites = new();
+    private readonly LatestWriteQueue _cpuBoostWrites = new();
+    private readonly LatestWriteQueue _gpuBoostWrites = new();
+    private readonly LatestWriteQueue _maxFanWrites = new();
     private Task _bladeBrightnessWriter = Task.CompletedTask;
     private readonly List<BladeBrightnessRequest> _bladeBrightnessRequests = [];
     private BladeBrightnessRequest? _writingBladeBrightness;
@@ -193,6 +196,15 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
     private ProfileDefinition GetLightingProfileDefinition()
     {
         var profileName = GetLightingProfileName();
+        return Profile.Profiles.TryGetValue(profileName, out var profile)
+            ? profile
+            : throw new InvalidOperationException($"Profile '{profileName}' is missing from the profile catalog.");
+    }
+
+    private ProfileDefinition GetPerformanceProfileDefinition()
+    {
+        var blade = BladeDescriptor;
+        var profileName = blade is null ? Profile.ActiveProfileName : _getDeviceProfileName(blade);
         return Profile.Profiles.TryGetValue(profileName, out var profile)
             ? profile
             : throw new InvalidOperationException($"Profile '{profileName}' is missing from the profile catalog.");
@@ -801,7 +813,7 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
         }
     }
     private PowerProfileOverrides? SelectedPerformancePowerOverrides =>
-        SelectedPowerOverrides(_bladePerformancePowerProfileIndex);
+        SelectedPowerOverrides(_bladePerformancePowerProfileIndex, GetPerformanceProfileDefinition());
     private PowerProfileOverrides? SelectedRefreshRatePowerOverrides =>
         SelectedPowerOverrides(_bladeRefreshRatePowerProfileIndex);
     private PowerProfileOverrides? SelectedLogoPowerOverrides =>
@@ -819,7 +831,7 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
         SelectedLightingPowerOverrides?.Blade ?? GetLightingProfileDefinition().Global.Blade;
 
     internal BladeProfileSettings EditablePerformanceProfile =>
-        SelectedPerformancePowerOverrides?.Blade ?? GetActiveProfile().Global.Blade;
+        SelectedPerformancePowerOverrides?.Blade ?? GetPerformanceProfileDefinition().Global.Blade;
 
     internal BladeProfileSettings EditableRefreshRateProfile =>
         SelectedRefreshRatePowerOverrides?.Blade ?? GetActiveProfile().Global.Blade;
@@ -845,21 +857,42 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
         var bladeProfile = blade is null
             ? EditablePerformanceProfile
             : ProfileResolver.Resolve(Profile, blade, powerState).Blade;
-        if (bladeProfile.PerformanceMode is byte rawPerformanceMode &&
+        if (!IsPerformanceModeUiBusy() &&
+            bladeProfile.PerformanceMode is byte rawPerformanceMode &&
             Enum.IsDefined(typeof(BladePerformanceMode), rawPerformanceMode))
         {
             SetPerformanceMode((BladePerformanceMode)rawPerformanceMode, confirm: false);
         }
-        else PerformanceModeIndex = _blade._confirmedBladePerformanceModeIndex;
+        else if (!IsPerformanceModeUiBusy())
+        {
+            PerformanceModeIndex = _blade._confirmedBladePerformanceModeIndex;
+        }
+
+        if (!IsCpuBoostUiBusy() &&
+            bladeProfile.CpuBoostMode is byte rawCpuBoost &&
+            Enum.IsDefined(typeof(BladeCpuBoostMode), rawCpuBoost))
+        {
+            SetCpuBoost((BladeCpuBoostMode)rawCpuBoost, confirm: false);
+        }
+        if (!IsGpuBoostUiBusy() &&
+            bladeProfile.GpuBoostMode is byte rawGpuBoost &&
+            Enum.IsDefined(typeof(BladeGpuBoostMode), rawGpuBoost))
+        {
+            SetGpuBoost((BladeGpuBoostMode)rawGpuBoost, confirm: false);
+        }
 
         // Restore the Max Fan toggle from the same resolved profile, so the switch shows
         // the configured value instead of only the last value read back from the device.
-        if (bladeProfile.MaxFanMode is byte rawMaxFan &&
+        if (!IsMaxFanUiBusy() &&
+            bladeProfile.MaxFanMode is byte rawMaxFan &&
             Enum.IsDefined(typeof(BladeMaxFanMode), rawMaxFan))
         {
             SetMaxFan((BladeMaxFanMode)rawMaxFan, confirm: false);
         }
-        else SetMaxFan(_blade._confirmedBladeMaxFanEnabled ? BladeMaxFanMode.Enabled : BladeMaxFanMode.Disabled, confirm: false);
+        else if (!IsMaxFanUiBusy())
+        {
+            SetMaxFan(_blade._confirmedBladeMaxFanEnabled ? BladeMaxFanMode.Enabled : BladeMaxFanMode.Disabled, confirm: false);
+        }
 
         _fan().RefreshBladeFanCurveEditor();
     }
@@ -1025,9 +1058,9 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
         _fan().RaiseCurveStateChanged();
     }
 
-    private void SetCpuBoost(BladeCpuBoostMode mode)
+    private void SetCpuBoost(BladeCpuBoostMode mode, bool confirm = true)
     {
-        _blade.SetCpuBoost(mode);
+        _blade.SetCpuBoost(mode, confirm);
         OnPropertyChanged(nameof(CpuBoostText));
         OnPropertyChanged(nameof(CpuBoostIndex));
         OnPropertyChanged(nameof(CanSetCpuBoost));
@@ -1035,9 +1068,9 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
         OnPropertyChanged(nameof(CustomPerformanceVisibility));
     }
 
-    private void SetGpuBoost(BladeGpuBoostMode mode)
+    private void SetGpuBoost(BladeGpuBoostMode mode, bool confirm = true)
     {
-        _blade.SetGpuBoost(mode);
+        _blade.SetGpuBoost(mode, confirm);
         OnPropertyChanged(nameof(GpuBoostText));
         OnPropertyChanged(nameof(GpuBoostIndex));
         OnPropertyChanged(nameof(CanSetGpuBoost));

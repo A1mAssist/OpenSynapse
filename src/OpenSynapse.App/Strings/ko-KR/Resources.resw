@@ -2811,6 +2811,8 @@
   <data name="LeviathanEqPresetApply.Content" xml:space="preserve"><value>프리셋 적용</value></data>
   <data name="LeviathanBassLabel.Text" xml:space="preserve"><value>저음 강화</value></data>
   <data name="LeviathanBassApply.Content" xml:space="preserve"><value>저음 적용</value></data>
+  <data name="LeviathanAutoSleepDescription.Text" xml:space="preserve"><value>끄면 오디오 재생이 멈춰도 사운드바의 전원이 자동으로 꺼지지 않습니다.</value></data>
+  <data name="LeviathanAutoSleepApply.Content" xml:space="preserve"><value>자동 절전 적용</value></data>
   <data name="LeviathanEqBandsTitle.Text" xml:space="preserve"><value>10밴드 이퀄라이저</value></data>
   <data name="LeviathanEqBandsApply.Content" xml:space="preserve"><value>사용자 지정 EQ 적용</value></data>
   <data name="LeviathanInputSourceLabel" xml:space="preserve"><value>입력 소스</value></data>

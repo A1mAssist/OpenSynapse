@@ -207,7 +207,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             RunDeviceOperation,
             () => Refresh!.RequestDeviceRefresh(),
             device => Refresh!.GetDeviceProfileName(new DeviceBindingKey(
-                device.VendorId, device.ProductId, device.Id)));
+                device.VendorId, device.ProductId, device.Id)),
+            Blade.WaitForPerformanceModeIdleAsync);
         Lighting = new LightingWorkspace(
             bladeLightingController,
             _deviceTelemetryReader,
@@ -379,6 +380,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         Lighting.StudioLightingActive = () => StudioLightingActive?.Invoke() == true ||
             ChromaLightingActive?.Invoke() == true || _ruleLightingActive;
         RazerHid.StudioLightingActive = () => StudioLightingActive?.Invoke() == true ||
+            ChromaLightingActive?.Invoke() == true || _ruleLightingActive;
+        Accessories.IsExternalLightingActive = () => StudioLightingActive?.Invoke() == true ||
             ChromaLightingActive?.Invoke() == true || _ruleLightingActive;
         FullscreenPolling = new FullscreenPollingRateService(
             () => _profile, () => CurrentPowerSource, RazerHid, Accessories, Refresh, _diagnosticLog);

@@ -133,6 +133,15 @@ public static class LeviathanV2XProtocol
     public static byte[] CreateGetAudioIoStatus() =>
         Create(0x05, 0x08, 0x8B, []);
 
+    // NoaT3 inherits the protocol-25 class 0x07 auto-sleep pair. The middleware
+    // always addresses profile 0; the getter's declared two-byte payload carries
+    // the profile followed by a zero byte.
+    public static byte[] CreateGetAutoSleep() =>
+        Create(0x02, 0x07, 0x88, [ReadProfile]);
+
+    public static byte[] CreateSetAutoSleep(bool enabled) =>
+        Create(0x02, 0x07, 0x08, [ReadProfile, enabled ? (byte)1 : (byte)0]);
+
     public static byte[] CreateGetRegionIds() =>
         Create(0x50, 0x0F, 0x80, []);
 
@@ -246,6 +255,17 @@ public static class LeviathanV2XProtocol
         var arguments = Arguments(response, 2);
         profileId = arguments[0];
         return arguments[1];
+    }
+
+    public static bool ReadAutoSleepEnabled(ReadOnlySpan<byte> response)
+    {
+        var arguments = Arguments(response, 2);
+        if (arguments[1] > 1)
+        {
+            throw new InvalidDataException($"Invalid Leviathan auto-sleep value 0x{arguments[1]:X2}.");
+        }
+
+        return arguments[1] == 1;
     }
 
     public static LeviathanV2XInputSource ReadInputSource(ReadOnlySpan<byte> response, out byte profileId)

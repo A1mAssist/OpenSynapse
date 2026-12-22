@@ -18,8 +18,9 @@ public sealed partial class MainViewModel
         if (Volatile.Read(ref _disposed) != 0) return;
         // A peripheral that woke after app startup may have been negatively cached
         // as an unresolved endpoint before it was ready to answer probes.
-        if (!RazerHid.InvalidateUnresolvedEndpointCacheIfNeeded()) return;
-        RazerHid.InvalidateKeyboardMappingReplay();
+        var unresolvedChanged = RazerHid.InvalidateUnresolvedEndpointCacheIfNeeded();
+        if (!unresolvedChanged && !Accessories.HasWirelessIdleKeyboard) return;
+        if (unresolvedChanged) RazerHid.InvalidateKeyboardMappingReplay();
         Refresh.RequestDeviceRefresh("peripheral-input-wake");
     }
 

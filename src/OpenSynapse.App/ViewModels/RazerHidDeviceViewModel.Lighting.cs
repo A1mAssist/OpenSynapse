@@ -28,7 +28,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
             await ApplyConfiguredLightingAsync(cancellationToken).ConfigureAwait(true);
             return;
         }
-        if (!IsReady || RequiresRescan || IsLightingLoading || SelectedZoneCapabilities is null)
+        if (!IsReady || RequiresRescan || _wirelessIdle || IsLightingLoading || SelectedZoneCapabilities is null)
         {
             return;
         }

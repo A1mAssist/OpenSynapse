@@ -210,6 +210,11 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         }
         catch (Exception exception) when (exception is InvalidOperationException or ArgumentException or InvalidDataException or IOException)
         {
+            if (IsOptionalReadIdle(exception))
+            {
+                _log?.Invoke($"lighting {zone} read deferred while idle: {exception.GetType().Name}: {exception.Message}");
+                return;
+            }
             ErrorText = LocalizeProtocolError(exception);
             _log?.Invoke($"lighting {zone} read failed: {exception.GetType().Name}: {exception.Message}");
         }
@@ -281,6 +286,10 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         {
             return;
         }
+        if (IsOptionalReadIdle(exception))
+        {
+            return;
+        }
 
         _operationSucceeded = false;
         _operationStatusOverride = null;
@@ -293,6 +302,10 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         }
         ErrorText = LocalizeProtocolError(exception, capability);
     }
+
+    private bool IsOptionalReadIdle(Exception exception) =>
+        _wirelessIdle ||
+        RazerHidDeviceService.IsDeferredOptionalReadFailure(exception);
 
     private static string LocalizeProtocolError(
         Exception exception,

@@ -1114,6 +1114,16 @@
                           <Button local:Localized.Uid="LeviathanBassApply" Click="LeviathanApplyBassClick" IsEnabled="{Binding CanEditBass}" Style="{StaticResource RazerHidSaveButtonStyle}" HorizontalAlignment="Right" />
                         </StackPanel>
                       </Grid>
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" Visibility="{Binding HasAutoSleep, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <StackPanel Spacing="4">
+                          <TextBlock local:Localized.Uid="LeviathanAutoSleepDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                          <StackPanel Orientation="Horizontal" Spacing="12">
+                            <TextBlock x:Name="LeviathanAutoSleepLabel" local:Localized.Uid="RazerHidAutoSleepLabel" VerticalAlignment="Center" />
+                            <ToggleSwitch IsOn="{Binding AutoSleepEnabled, Mode=TwoWay}" IsEnabled="{Binding CanEditAutoSleep}" OnContent="" OffContent="" MinWidth="44" VerticalAlignment="Center" AutomationProperties.LabeledBy="{Binding ElementName=LeviathanAutoSleepLabel}" />
+                          </StackPanel>
+                        </StackPanel>
+                        <Button Grid.Column="1" local:Localized.Uid="LeviathanAutoSleepApply" Click="LeviathanApplyAutoSleepClick" IsEnabled="{Binding CanEditAutoSleep}" Style="{StaticResource RazerHidSaveButtonStyle}" VerticalAlignment="Bottom" />
+                      </Grid>
                       <TextBlock local:Localized.Uid="LeviathanEqBandsTitle" Style="{StaticResource MetricLabelStyle}" Visibility="{Binding HasState, Converter={StaticResource BoolToVisibilityConverter}}" />
                       <controls:EqualizerCurveEditor Bands="{Binding EqBands}" IsEnabled="{Binding CanEditEqBands}" Visibility="{Binding HasState, Converter={StaticResource BoolToVisibilityConverter}}" />
                       <Button local:Localized.Uid="LeviathanEqBandsApply" Click="LeviathanApplyEqBandsClick" IsEnabled="{Binding CanEditEqBands}" Style="{StaticResource RazerHidSaveButtonStyle}" HorizontalAlignment="Right" Visibility="{Binding HasState, Converter={StaticResource BoolToVisibilityConverter}}" />

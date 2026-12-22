@@ -9,7 +9,8 @@ public sealed record LeviathanV2XAudioState(
     int? BassLevel,
     LeviathanV2XInputSource? InputSource,
     LeviathanV2XAudioIoStatus? IoStatus,
-    IReadOnlyList<string> Errors);
+    IReadOnlyList<string> Errors,
+    bool? AutoSleepEnabled = null);
 
 /// <summary>
 /// Audio-only controls for the 1354 Leviathan V2 X family. Lighting and identity stay on the
@@ -23,6 +24,7 @@ public sealed class LeviathanV2XAudioService
     private readonly TimeSpan _deviceWait;
     private readonly Action<string>? _diagnostic;
     private bool _audioIoUnavailable;
+    private bool _autoSleepUnavailable;
 
     internal LeviathanV2XAudioService(
         IRazerFeatureTransport transport,
@@ -90,7 +92,29 @@ public sealed class LeviathanV2XAudioService
             }
         }
 
-        return new LeviathanV2XAudioState(preset, bands, bass, source, io, errors);
+        bool? autoSleep = null;
+        if (!_autoSleepUnavailable)
+        {
+            try
+            {
+                autoSleep = LeviathanV2XProtocol.ReadAutoSleepEnabled(await QueryAsync(
+                    LeviathanV2XProtocol.CreateGetAutoSleep(),
+                    "read auto sleep",
+                    cancellationToken).ConfigureAwait(false));
+            }
+            catch (NotSupportedException exception)
+            {
+                _autoSleepUnavailable = true;
+                _diagnostic?.Invoke($"leviathan auto sleep read unsupported: {exception.Message}");
+            }
+            catch (Exception exception) when (IsExpectedException(exception))
+            {
+                _diagnostic?.Invoke($"leviathan auto sleep read failed: {exception.Message}");
+                errors.Add($"auto sleep: {exception.Message}");
+            }
+        }
+
+        return new LeviathanV2XAudioState(preset, bands, bass, source, io, errors, autoSleep);
     }
 
     public async Task SetEqPresetAsync(
@@ -179,6 +203,58 @@ public sealed class LeviathanV2XAudioService
                 LeviathanV2XProtocol.CreateSetBass(previous),
                 "restore bass level",
                 cancellationToken).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    public async Task SetAutoSleepAsync(bool enabled, CancellationToken cancellationToken = default)
+    {
+        if (_autoSleepUnavailable)
+        {
+            throw new NotSupportedException("The soundbar firmware does not expose auto sleep.");
+        }
+
+        bool previous;
+        try
+        {
+            previous = LeviathanV2XProtocol.ReadAutoSleepEnabled(await QueryAsync(
+                LeviathanV2XProtocol.CreateGetAutoSleep(),
+                "read auto sleep",
+                cancellationToken).ConfigureAwait(false));
+        }
+        catch (NotSupportedException)
+        {
+            _autoSleepUnavailable = true;
+            throw;
+        }
+
+        if (previous == enabled)
+        {
+            return;
+        }
+
+        try
+        {
+            _ = LeviathanV2XProtocol.ReadAutoSleepEnabled(await QueryAsync(
+                LeviathanV2XProtocol.CreateSetAutoSleep(enabled),
+                "set auto sleep",
+                cancellationToken).ConfigureAwait(false));
+            var actual = LeviathanV2XProtocol.ReadAutoSleepEnabled(await QueryAsync(
+                LeviathanV2XProtocol.CreateGetAutoSleep(),
+                "read back auto sleep",
+                cancellationToken).ConfigureAwait(false));
+            if (actual != enabled)
+            {
+                throw new InvalidOperationException(
+                    $"Auto sleep readback was {actual}, expected {enabled}.");
+            }
+        }
+        catch
+        {
+            await TryRestoreAsync(
+                LeviathanV2XProtocol.CreateSetAutoSleep(previous),
+                "restore auto sleep",
+                CancellationToken.None).ConfigureAwait(false);
             throw;
         }
     }

@@ -32,12 +32,22 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
     private readonly LocalDiagnosticLog _diagnosticLog;
     private readonly Func<string, Func<Task>, CancellationToken, Action?, Task> _runDeviceOperation;
     private readonly Action _requestDeviceRefresh;
+    private readonly Func<CancellationToken, Task>? _waitForPerformanceWrites;
     private BladeFanCurveEditorViewModel? _bladeFanCurveEditor;
     private BladeFanCurve? _bladeFanCurveBaseline;
     private int _bladeFanFixedRpm = BladeFanLimits.MinimumRpm;
     private BladeFanControlMode? _pendingMode;
+    private const long BladeFanUiHoldMs = 3000;
+    private long _bladeFanEditVersion;
+    private long _bladeFanSettledVersion;
+    private long _bladeFanHoldUntil;
+    private readonly LatestWriteQueue _bladeFanFixedWrites = new();
     private string _bladeFanControlFingerprint = string.Empty;
     private Task? _bladeFanControlCompletion;
+
+    private bool IsBladeFanUiBusy =>
+        Volatile.Read(ref _bladeFanEditVersion) != Volatile.Read(ref _bladeFanSettledVersion) ||
+        Environment.TickCount64 < Volatile.Read(ref _bladeFanHoldUntil);
 
     internal FanWorkspace(
         IRazerDeviceTelemetryReader deviceTelemetryReader,
@@ -59,7 +69,8 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
         LocalDiagnosticLog diagnosticLog,
         Func<string, Func<Task>, CancellationToken, Action?, Task> runDeviceOperation,
         Action requestDeviceRefresh,
-        Func<DeviceDescriptor, string>? getDeviceProfileName = null)
+        Func<DeviceDescriptor, string>? getDeviceProfileName = null,
+        Func<CancellationToken, Task>? waitForPerformanceWrites = null)
     {
         _bladeFanRuntime = new BladeFanCurveRuntime(deviceTelemetryReader, performanceMonitor);
         _dispatcherQueue = DispatcherQueue.GetForCurrentThread();
@@ -80,6 +91,7 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
         _diagnosticLog = diagnosticLog;
         _runDeviceOperation = runDeviceOperation;
         _requestDeviceRefresh = requestDeviceRefresh;
+        _waitForPerformanceWrites = waitForPerformanceWrites;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -208,7 +220,9 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
     }
 
     private BladeFanControlMode? StoredBladeFanControlMode =>
-        _blade._bladeTelemetryFanMode switch
+        IsBladeFanUiBusy
+            ? EditableFanProfile().ResolvedFanControlMode ?? _pendingMode ?? BladeFanControlMode.Automatic
+            : _blade._bladeTelemetryFanMode switch
         {
             // The device is authoritative. A stale profile must not show Manual while
             // the firmware is running the fans automatically (or the reverse).
@@ -258,6 +272,10 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
 
     private async Task ApplyBladeFanCurveCoreAsync(Func<BladeFanCurve> createCurve, CancellationToken cancellationToken)
     {
+        if (_waitForPerformanceWrites is not null)
+        {
+            await _waitForPerformanceWrites(cancellationToken);
+        }
         await _runDeviceOperation(AppStrings.Text("Text_0982EC10"), async () =>
         {
             if (IsHyperBoostFanControlLocked)
@@ -309,11 +327,11 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
 
         // The editor owns the value until Apply. Seeding it from the stored profile must
         // not override a target the user is currently typing.
-        if (resolved.FanTargetRpm is int targetRpm)
+        if (!IsBladeFanUiBusy && resolved.FanTargetRpm is int targetRpm)
         {
             _bladeFanFixedRpm = SnapBladeFanFixedRpm(targetRpm);
         }
-        else
+        else if (!IsBladeFanUiBusy)
         {
             _bladeFanFixedRpm = Math.Max(_bladeFanFixedRpm, BladeFanFixedMinimumRpm);
         }
@@ -382,23 +400,11 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
     {
         if (IsHyperBoostFanControlLocked)
         {
-            _pendingMode = null;
-            RaiseBladeFanModeSelection();
-            OnPropertyChanged(nameof(BladeFanCurveActive));
+            ClearPendingMode();
             return;
         }
 
-        _pendingMode = BladeFanControlMode.Automatic;
-        try
-        {
-            await ApplyBladeFanFixedAsync(BladeFanMode.Automatic, null, cancellationToken);
-        }
-        finally
-        {
-            _pendingMode = null;
-            RaiseBladeFanModeSelection();
-            OnPropertyChanged(nameof(BladeFanCurveActive));
-        }
+        await ApplyBladeFanFixedAsync(BladeFanMode.Automatic, null, cancellationToken);
     }
 
     /// <summary>
@@ -409,27 +415,19 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
     {
         if (!_blade.SupportsFixedFan || IsHyperBoostFanControlLocked)
         {
-            _pendingMode = null;
-            RaiseBladeFanModeSelection();
+            ClearPendingMode();
             return;
         }
 
-        _pendingMode = BladeFanControlMode.Fixed;
-        try
-        {
-            await ApplyBladeFanFixedAsync(BladeFanMode.Manual, BladeFanFixedRpm, cancellationToken);
-        }
-        finally
-        {
-            _pendingMode = null;
-            RaiseBladeFanModeSelection();
-            OnPropertyChanged(nameof(BladeFanCurveActive));
-        }
+        await ApplyBladeFanFixedAsync(BladeFanMode.Manual, BladeFanFixedRpm, cancellationToken);
     }
 
     /// <summary>Drops a pending radio selection after the stored profile cleared the curve.</summary>
     internal void ClearPendingMode()
     {
+        var version = Interlocked.Increment(ref _bladeFanEditVersion);
+        Volatile.Write(ref _bladeFanSettledVersion, version);
+        Volatile.Write(ref _bladeFanHoldUntil, 0);
         _pendingMode = null;
         RaiseBladeFanModeSelection();
         OnPropertyChanged(nameof(BladeFanCurveActive));
@@ -648,51 +646,94 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
         int? targetRpm,
         CancellationToken cancellationToken)
     {
-        await _runDeviceOperation(AppStrings.Text("Text_B436A1F2"), async () =>
+        var version = Interlocked.Increment(ref _bladeFanEditVersion);
+        _pendingMode = mode == BladeFanMode.Automatic
+            ? BladeFanControlMode.Automatic
+            : BladeFanControlMode.Fixed;
+        Volatile.Write(ref _bladeFanHoldUntil, 0);
+        RaiseBladeFanModeSelection();
+        OnPropertyChanged(nameof(BladeFanCurveActive));
+        var applied = false;
+        try
         {
-            if (mode == BladeFanMode.Manual && IsHyperBoostFanControlLocked)
+            await _bladeFanFixedWrites.Enqueue(async token =>
             {
-                throw new InvalidOperationException(
-                    AppStrings.Text("BladeFanUnavailableInHyperBoost"));
-            }
+                if (_waitForPerformanceWrites is not null)
+                {
+                    await _waitForPerformanceWrites(token);
+                }
+                await _runDeviceOperation(AppStrings.Text("Text_B436A1F2"), async () =>
+                {
+                    if (version != Volatile.Read(ref _bladeFanEditVersion))
+                    {
+                        return;
+                    }
+                    if (mode == BladeFanMode.Manual && IsHyperBoostFanControlLocked)
+                    {
+                        throw new InvalidOperationException(
+                            AppStrings.Text("BladeFanUnavailableInHyperBoost"));
+                    }
 
-            var document = _getProfile();
-            var profileName = FanProfileName();
-            var power = _selectedPerformancePowerState();
-            var target = EditableFanProfile();
-            var requiresCustom = mode == BladeFanMode.Manual &&
-                BladeModelCapabilities.FixedFanRequiresCustomMode(_blade._bladeProductId);
-            var edit = new BladeFanProfileEdit(target, restorePerformance: requiresCustom);
-            if (mode == BladeFanMode.Manual)
+                    var document = _getProfile();
+                    var profileName = FanProfileName();
+                    var power = _selectedPerformancePowerState();
+                    var target = EditableFanProfile();
+                    var requiresCustom = mode == BladeFanMode.Manual &&
+                        BladeModelCapabilities.FixedFanRequiresCustomMode(_blade._bladeProductId);
+                    var edit = new BladeFanProfileEdit(target, restorePerformance: requiresCustom);
+                    if (mode == BladeFanMode.Manual)
+                    {
+                        await DisableMaxFanForManualControlAsync(target, token);
+                    }
+                    target.FanControlMode = mode == BladeFanMode.Automatic
+                        ? BladeFanControlMode.Automatic
+                        : BladeFanControlMode.Fixed;
+                    target.FanMode = (byte)mode;
+                    target.FanTargetRpm = targetRpm;
+
+                    // The 028C EC only acts on a fixed target in Custom mode. Selecting a fixed
+                    // speed is an explicit fan command, so switch the profile with it instead of
+                    // storing a target that the firmware will ignore.
+                    if (requiresCustom)
+                    {
+                        target.PerformanceMode = (byte)BladePerformanceMode.Custom;
+                        _setBladePerformanceMode(BladePerformanceMode.Custom);
+                    }
+
+                    var blade = _deviceDescriptors().FirstOrDefault(device =>
+                        DeviceProtocolFamilies.IsBlade(device.ProtocolFamily) && device.Access == DeviceAccessState.Available);
+                    _diagnosticLog.TryWrite(
+                        "blade-fan",
+                        $"Fixed fan apply: mode={mode}, target={targetRpm?.ToString() ?? "automatic"}, " +
+                        $"power={_currentPowerSource()}, active={_isSelectedPerformancePowerActive()}, " +
+                        $"blade={blade?.Id ?? "none"}.");
+                    await PersistBladeFanEditAsync(edit, blade, document, profileName, power,
+                        token, AppStrings.Text("Text_3D32CBBD"));
+                    applied = version == Volatile.Read(ref _bladeFanEditVersion);
+                    if (applied)
+                    {
+                        _refreshBladePerformanceEditor();
+                    }
+                }, token, null);
+                return applied;
+            }, cancellationToken);
+        }
+        finally
+        {
+            if (version == Volatile.Read(ref _bladeFanEditVersion))
             {
-                await DisableMaxFanForManualControlAsync(target, cancellationToken);
+                Volatile.Write(ref _bladeFanSettledVersion, version);
+                _pendingMode = null;
+                Volatile.Write(ref _bladeFanHoldUntil,
+                    applied ? Environment.TickCount64 + BladeFanUiHoldMs : 0);
+                if (!applied)
+                {
+                    RefreshBladeFanCurveEditor();
+                }
+                RaiseBladeFanModeSelection();
+                OnPropertyChanged(nameof(BladeFanCurveActive));
             }
-            target.FanControlMode = mode == BladeFanMode.Automatic
-                ? BladeFanControlMode.Automatic
-                : BladeFanControlMode.Fixed;
-            target.FanMode = (byte)mode;
-            target.FanTargetRpm = targetRpm;
-
-            // The 028C EC only acts on a fixed target in Custom mode. Selecting a fixed
-            // speed is an explicit fan command, so switch the profile with it instead of
-            // storing a target that the firmware will ignore.
-            if (requiresCustom)
-            {
-                target.PerformanceMode = (byte)BladePerformanceMode.Custom;
-                _setBladePerformanceMode(BladePerformanceMode.Custom);
-            }
-
-            var blade = _deviceDescriptors().FirstOrDefault(device =>
-                DeviceProtocolFamilies.IsBlade(device.ProtocolFamily) && device.Access == DeviceAccessState.Available);
-            _diagnosticLog.TryWrite(
-                "blade-fan",
-                $"Fixed fan apply: mode={mode}, target={targetRpm?.ToString() ?? "automatic"}, " +
-                $"power={_currentPowerSource()}, active={_isSelectedPerformancePowerActive()}, " +
-                $"blade={blade?.Id ?? "none"}.");
-            await PersistBladeFanEditAsync(edit, blade, document, profileName, power,
-                cancellationToken, AppStrings.Text("Text_3D32CBBD"));
-            _refreshBladePerformanceEditor();
-        }, cancellationToken, null);
+        }
     }
 
     private async Task ObserveBladeFanControlAsync(Task completion)
@@ -745,7 +786,7 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
     /// </summary>
     internal void ObserveFanTelemetry(BladeFanMode? mode, int? targetRpm)
     {
-        if (_pendingMode is null && mode == BladeFanMode.Manual && targetRpm is int rpm)
+        if (_pendingMode is null && !IsBladeFanUiBusy && mode == BladeFanMode.Manual && targetRpm is int rpm)
         {
             BladeFanFixedRpm = rpm;
         }

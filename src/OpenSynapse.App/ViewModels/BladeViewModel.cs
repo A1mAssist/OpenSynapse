@@ -152,6 +152,21 @@ internal sealed class BladeViewModel
         }
     }
 
+    internal void ConfirmPerformanceMode(BladePerformanceMode mode)
+    {
+        var index = IndexOf(PerformanceModes, mode);
+        if (index < 0)
+        {
+            return;
+        }
+
+        _confirmedBladePerformanceModeIndex = index;
+        if (mode != BladePerformanceMode.Hyperboost)
+        {
+            LastNonHyperboostMode = mode;
+        }
+    }
+
     internal BladePerformanceMode LastNonHyperboostMode { get; private set; } = BladePerformanceMode.Balanced;
 
     internal static string FormatCurrentFanRpm(int? rpm, bool unsupported) =>
@@ -223,7 +238,7 @@ internal sealed class BladeViewModel
         _confirmedBladeMaxFanEnabled = false;
     }
 
-    internal void SetCpuBoost(BladeCpuBoostMode mode)
+    internal void SetCpuBoost(BladeCpuBoostMode mode, bool confirm = true)
     {
         _bladeCpuBoostText = mode switch
         {
@@ -237,11 +252,18 @@ internal sealed class BladeViewModel
         // Index into the model-admitted list, because that is what the ComboBox shows.
         _bladeCpuBoostIndex = BladeModelCapabilities
             .CpuBoostModesFor(_bladeProductId).ToList().IndexOf(mode);
-        _confirmedBladeCpuBoostIndex = _bladeCpuBoostIndex;
+        if (confirm)
+        {
+            _confirmedBladeCpuBoostIndex = _bladeCpuBoostIndex;
+        }
         _hasBladeCpuBoost = SupportsCpuBoost;
     }
 
-    internal void SetGpuBoost(BladeGpuBoostMode mode)
+    internal void ConfirmCpuBoost(BladeCpuBoostMode mode) =>
+        _confirmedBladeCpuBoostIndex = BladeModelCapabilities
+            .CpuBoostModesFor(_bladeProductId).ToList().IndexOf(mode);
+
+    internal void SetGpuBoost(BladeGpuBoostMode mode, bool confirm = true)
     {
         _bladeGpuBoostText = mode switch
         {
@@ -252,9 +274,15 @@ internal sealed class BladeViewModel
             _ => "--",
         };
         _bladeGpuBoostIndex = Array.IndexOf(BladeGpuBoostModes, mode);
-        _confirmedBladeGpuBoostIndex = _bladeGpuBoostIndex;
+        if (confirm)
+        {
+            _confirmedBladeGpuBoostIndex = _bladeGpuBoostIndex;
+        }
         _hasBladeGpuBoost = SupportsGpuBoost;
     }
+
+    internal void ConfirmGpuBoost(BladeGpuBoostMode mode) =>
+        _confirmedBladeGpuBoostIndex = Array.IndexOf(BladeGpuBoostModes, mode);
 
     /// <summary>
     /// True when the exact model has audited Custom CPU levels. A readable level is not

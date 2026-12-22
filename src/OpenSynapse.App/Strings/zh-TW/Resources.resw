@@ -3247,6 +3247,8 @@
   <data name="LeviathanEqPresetApply.Content" xml:space="preserve"><value>套用預設</value></data>
   <data name="LeviathanBassLabel.Text" xml:space="preserve"><value>低音增強</value></data>
   <data name="LeviathanBassApply.Content" xml:space="preserve"><value>套用低音</value></data>
+  <data name="LeviathanAutoSleepDescription.Text" xml:space="preserve"><value>關閉後，停止播放音訊時音響不會自動關機。</value></data>
+  <data name="LeviathanAutoSleepApply.Content" xml:space="preserve"><value>套用自動休眠</value></data>
   <data name="LeviathanEqBandsTitle.Text" xml:space="preserve"><value>10 段均衡器</value></data>
   <data name="LeviathanEqBandsApply.Content" xml:space="preserve"><value>套用自定義 EQ</value></data>
   <data name="LeviathanInputSourceLabel" xml:space="preserve"><value>輸入源</value></data>

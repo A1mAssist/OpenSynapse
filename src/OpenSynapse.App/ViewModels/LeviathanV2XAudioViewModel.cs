@@ -63,7 +63,8 @@ public sealed class LeviathanV2XAudioViewModel : INotifyPropertyChanged
     private readonly Func<CancellationToken, Task<bool>>? _saveProfile;
     private bool _isBusy;
     private bool _hasState;
-    private bool _hasEqPreset, _hasEqBands, _hasBass;
+    private bool _hasEqPreset, _hasEqBands, _hasBass, _hasAutoSleep;
+    private bool _autoSleepEnabled;
     private string _errorText = string.Empty;
     private string _partialReadText = string.Empty;
     private string _operationStatusText = string.Empty;
@@ -131,6 +132,7 @@ public sealed class LeviathanV2XAudioViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(CanEditEqPreset));
             OnPropertyChanged(nameof(CanEditEqBands));
             OnPropertyChanged(nameof(CanEditBass));
+            OnPropertyChanged(nameof(CanEditAutoSleep));
             OnPropertyChanged(nameof(CanRefresh));
         }
     }
@@ -146,6 +148,7 @@ public sealed class LeviathanV2XAudioViewModel : INotifyPropertyChanged
             }
 
             OnPropertyChanged(nameof(CanEdit));
+            OnPropertyChanged(nameof(CanEditAutoSleep));
         }
     }
 
@@ -154,6 +157,13 @@ public sealed class LeviathanV2XAudioViewModel : INotifyPropertyChanged
     public bool CanEditEqPreset => CanEdit && _hasEqPreset;
     public bool CanEditEqBands => CanEdit && _hasEqBands;
     public bool CanEditBass => CanEdit && _hasBass;
+    public bool CanEditAutoSleep => CanEdit && _hasAutoSleep;
+    public bool HasAutoSleep => _hasAutoSleep;
+    public bool AutoSleepEnabled
+    {
+        get => _autoSleepEnabled;
+        set => SetField(ref _autoSleepEnabled, value);
+    }
     public string ErrorText { get => _errorText; private set => SetField(ref _errorText, value); }
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorText);
     public string PartialReadText
@@ -265,6 +275,27 @@ public sealed class LeviathanV2XAudioViewModel : INotifyPropertyChanged
         }
     }
 
+    public async Task ApplyAutoSleepAsync(CancellationToken cancellationToken = default)
+    {
+        if (!CanEditAutoSleep) return;
+        var enabled = AutoSleepEnabled;
+        if (!await RunWriteAsync(
+                () => _service.SetAutoSleepAsync(enabled, cancellationToken),
+                cancellationToken))
+        {
+            return;
+        }
+
+        if (!await SaveProfileAsync(settings => settings.AutoSleepEnabled = enabled, cancellationToken))
+        {
+            ErrorText = AppStrings.Text("RazerHidSettingProfileSaveFailed");
+            return;
+        }
+
+        await LoadAsync(cancellationToken);
+        OperationStatusText = AppStrings.Text("LeviathanSaved");
+    }
+
     [NotProfileScoped]
     public async Task ApplyPersistedProfileAsync(
         PowerSourceKind powerSource,
@@ -333,11 +364,13 @@ public sealed class LeviathanV2XAudioViewModel : INotifyPropertyChanged
         _hasEqPreset = state.EqPreset is { } readPreset && Array.Exists(Presets, item => item.Preset == readPreset);
         _hasEqBands = state.EqBands is { Count: LeviathanV2XProtocol.EqBandCount };
         _hasBass = state.BassLevel is not null;
+        _hasAutoSleep = state.AutoSleepEnabled is not null;
         HasState = state.EqPreset is not null ||
             state.EqBands is not null ||
             state.BassLevel is not null ||
             state.InputSource is not null ||
-            state.IoStatus is not null;
+            state.IoStatus is not null ||
+            state.AutoSleepEnabled is not null;
         if (state.EqPreset is { } preset)
         {
             var index = Array.FindIndex(Presets, item => item.Preset == preset);
@@ -370,6 +403,11 @@ public sealed class LeviathanV2XAudioViewModel : INotifyPropertyChanged
             BassLevel = bass;
         }
 
+        if (state.AutoSleepEnabled is bool autoSleep)
+        {
+            AutoSleepEnabled = autoSleep;
+        }
+
         _inputSource = state.InputSource;
         _audioIo = state.IoStatus;
         OnPropertyChanged(nameof(InputSourceText));
@@ -377,6 +415,8 @@ public sealed class LeviathanV2XAudioViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(CanEditEqPreset));
         OnPropertyChanged(nameof(CanEditEqBands));
         OnPropertyChanged(nameof(CanEditBass));
+        OnPropertyChanged(nameof(HasAutoSleep));
+        OnPropertyChanged(nameof(CanEditAutoSleep));
     }
 
     private async Task<bool> RunWriteAsync(

@@ -129,13 +129,18 @@ public sealed partial class RazerHidDeviceViewModel
     {
         get
         {
-            if (_mapping is not { ReadErrorText.Length: > 0 } mapping)
+            Dictionary<string, string>? errors = null;
+            if (_basicState is not null)
             {
-                return _basicState?.Errors;
+                errors = _basicState.Errors
+                    .Where(pair => !RazerHidDeviceService.IsWirelessLinkDownMessage(pair.Value))
+                    .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
             }
-            var errors = _basicState?.Errors.ToDictionary(pair => pair.Key, pair => pair.Value)
-                ?? new Dictionary<string, string>(StringComparer.Ordinal);
-            errors[nameof(RazerHidBackendCapability.MappingRead)] = mapping.ReadErrorText;
+            if (!_wirelessIdle && _mapping is { ReadErrorText.Length: > 0 } mapping)
+            {
+                errors ??= new Dictionary<string, string>(StringComparer.Ordinal);
+                errors[nameof(RazerHidBackendCapability.MappingRead)] = mapping.ReadErrorText;
+            }
             return errors;
         }
     }

@@ -21,9 +21,7 @@ public sealed partial class DevicesPage : UserControl
 {
     private bool _touchpadToggleInFlight;
     private bool _bladeLightingSettingsInFlight;
-    private bool _bladePerformanceApplyInFlight;
     private bool _bladeFnKeyApplyInFlight;
-    private bool _bladeFanSliderApplyInFlight;
     private bool _bladeBrightnessPointerActive;
     private Color? _lightingColorBeforeEdit;
     private ColorPicker? _activeLightingColorPicker;
@@ -270,22 +268,13 @@ public sealed partial class DevicesPage : UserControl
     {
         if (sender is not Button { Tag: BladePerformanceModeCardViewModel card } ||
             !ViewModel.Blade.CanWritePerformanceMode ||
-            _bladePerformanceApplyInFlight ||
             card.Index == ViewModel.Blade.PerformanceModeIndex)
         {
             return;
         }
 
         ViewModel.Blade.PerformanceModeIndex = card.Index;
-        _bladePerformanceApplyInFlight = true;
-        try
-        {
-            await ViewModel.Blade.ApplyPerformanceModeAsync(Lifetime);
-        }
-        finally
-        {
-            _bladePerformanceApplyInFlight = false;
-        }
+        await ViewModel.Blade.ApplyPerformanceModeAsync(Lifetime);
     }
 
     private async void BladeFnFunctionPrimaryClick(object sender, RoutedEventArgs e) =>
@@ -437,20 +426,12 @@ public sealed partial class DevicesPage : UserControl
 
     private async Task ApplyBladeFanFixedRpmFromSliderAsync()
     {
-        if (_bladeFanSliderApplyInFlight || !ViewModel.Fan.BladeFanFixedModeSelected)
+        if (!ViewModel.Fan.BladeFanFixedModeSelected)
         {
             return;
         }
 
-        _bladeFanSliderApplyInFlight = true;
-        try
-        {
-            await ViewModel.Fan.SelectBladeFanFixedModeAsync(Lifetime);
-        }
-        finally
-        {
-            _bladeFanSliderApplyInFlight = false;
-        }
+        await ViewModel.Fan.SelectBladeFanFixedModeAsync(Lifetime);
     }
 
     private async void AutoApplyMaxFanToggled(object sender, RoutedEventArgs e)

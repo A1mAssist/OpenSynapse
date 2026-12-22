@@ -91,6 +91,13 @@ public sealed partial class RazerHidDeviceService
     internal static bool IsWirelessLinkDownFailure(Exception exception) =>
         exception is RazerDeviceTimeoutException { WirelessLinkDown: true };
 
+    internal static bool IsWirelessLinkDownMessage(string? message) =>
+        string.Equals(message, WirelessLinkDownMessage, StringComparison.Ordinal);
+
+    internal static bool IsDeferredOptionalReadFailure(Exception exception) =>
+        IsWirelessLinkDownFailure(exception) ||
+        exception is RazerDeviceTimeoutException or RazerReportMismatchException;
+
     private async Task<bool> IsWirelessLinkDownAsync(
         RazerHidDeviceConnection connection,
         CancellationToken cancellationToken)

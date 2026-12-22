@@ -43,9 +43,11 @@ public sealed class RazerKeyboardDeviceRowViewModel : INotifyPropertyChanged, ID
     public string Category => AppStrings.Text("RazerKeyboardCategory");
     public string Identity => $"VID_1532 / PID_{Connection.DisplayProductId:X4}";
     public string IconGlyph => "\uE765";
-    public string Status => AppStrings.Text("BlackSharkStatusConnected");
+    public string Status => Detail.IsWirelessIdle
+        ? AppStrings.Text("ViperStatusWirelessIdle")
+        : AppStrings.Text("BlackSharkStatusConnected");
     public string Capability => Detail.CapabilityText;
-    public Brush StatusBrush => !Detail.HasCapabilityProbe ||
+    public Brush StatusBrush => Detail.IsWirelessIdle || !Detail.HasCapabilityProbe ||
         Detail.ProtocolAvailableCount == Detail.ProtocolTotalCount
             ? ConnectedBrush
             : PartialBrush;
@@ -66,6 +68,11 @@ public sealed class RazerKeyboardDeviceRowViewModel : INotifyPropertyChanged, ID
             nameof(RazerKeyboardViewModel.HasCapabilityProbe))
         {
             PropertyChanged?.Invoke(this, new(nameof(Capability)));
+            PropertyChanged?.Invoke(this, new(nameof(StatusBrush)));
+        }
+        if (args.PropertyName is nameof(RazerKeyboardViewModel.IsWirelessIdle))
+        {
+            PropertyChanged?.Invoke(this, new(nameof(Status)));
             PropertyChanged?.Invoke(this, new(nameof(StatusBrush)));
         }
 
@@ -120,6 +127,9 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
     private bool _gameModeRefreshInFlight;
     private int _gameModeWriteVersion;
     private bool _capabilityProbed;
+    private bool _isWirelessIdle;
+    private long _nextWirelessIdleRetryAt;
+    private const long WirelessIdleRetryMilliseconds = 30_000;
     private RazerKeyboardService? _mappingService;
     private RazerHidMappingViewModel? _mapping;
     private KeyboardAnalogViewModel? _analog;
@@ -174,7 +184,19 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
     public string CategoryText => AppStrings.Text("RazerKeyboardCategory");
     public string Identity => $"VID_1532 / PID_{_connection.DisplayProductId:X4}";
     public string DevicePath => _connection.DevicePath;
-    public string StatusText => AppStrings.Text("BlackSharkStatusConnected");
+    public bool IsWirelessIdle
+    {
+        get => _isWirelessIdle;
+        private set
+        {
+            if (!SetField(ref _isWirelessIdle, value)) return;
+            OnPropertyChanged(nameof(StatusText));
+            OnPropertyChanged(nameof(CapabilityText));
+        }
+    }
+    public string StatusText => IsWirelessIdle
+        ? AppStrings.Text("ViperStatusWirelessIdle")
+        : AppStrings.Text("BlackSharkStatusConnected");
     public bool HasCapabilityProbe => _capabilityProbed;
     private bool IsAnalogKeyboard => RazerProductAliases.Canonical(_connection.ProductId) == 0x02D0;
     public KeyboardAnalogViewModel? Analog => IsAnalogKeyboard
@@ -192,9 +214,11 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
         (_hasLighting ? 1 : 0) +
         (_hasBrightness ? 1 : 0) +
         (_hasMapping ? 1 : 0);
-    public string CapabilityText => !_capabilityProbed
-        ? AppStrings.Text("BlackSharkStatusConnected")
-        : AppStrings.FormatText("ProtocolAvailableCount", ProtocolAvailableCount, ProtocolTotalCount);
+    public string CapabilityText => IsWirelessIdle
+        ? AppStrings.Text("ViperStatusWirelessIdle")
+        : !_capabilityProbed
+            ? AppStrings.Text("BlackSharkStatusConnected")
+            : AppStrings.FormatText("ProtocolAvailableCount", ProtocolAvailableCount, ProtocolTotalCount);
 
     public string FirmwareText { get => _firmwareText; private set => SetField(ref _firmwareText, value); }
     public string SerialText { get => _serialText; private set => SetField(ref _serialText, value); }
@@ -361,6 +385,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
     private RazerKeyboardService MappingService => _mappingService ??= OpenService();
 
     internal Func<string?>? ProfileNameOverride { get; set; }
+    internal Func<bool>? IsExternalLightingActive { get; set; }
 
     private ProfileDocument? CurrentKeyboardProfile()
     {
@@ -435,40 +460,23 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
     private async Task LoadCoreAsync(CancellationToken cancellationToken)
     {
         if (!BeginOperation()) return;
+        _nextWirelessIdleRetryAt = Environment.TickCount64 + WirelessIdleRetryMilliseconds;
         AdvanceGameModeVersion();
         ApplyState(new(null, null, null, null, null, null, []));
         try
         {
             var state = await OpenService().ReadStateAsync(cancellationToken);
             ApplyState(state);
-            var lighting = await OpenChromaService().ReadStateAsync(cancellationToken);
-            // Legacy keyboards expose the effect commands even when this firmware will not
-            // answer the read, so the card stays available and starts from the defaults.
-            if (_connection.UsesLegacyChroma)
+            if (state.IsWirelessIdle)
             {
-                _hasLighting = true;
+                _nextWirelessIdleRetryAt = Environment.TickCount64 + WirelessIdleRetryMilliseconds;
+                ErrorText = string.Empty;
+                return;
             }
-
-            ApplyLighting(lighting);
-            await LoadOledAsync(cancellationToken).ConfigureAwait(true);
-            if (Analog is { } analog)
-            {
-                await analog.LoadAsync(cancellationToken).ConfigureAwait(true);
-            }
-            await LoadModTapAsync(cancellationToken).ConfigureAwait(true);
-            await RefreshMappingAvailabilityAsync(cancellationToken).ConfigureAwait(true);
-            if (MappingVisibility == Microsoft.UI.Xaml.Visibility.Visible && !Mapping.IsLoaded)
-            {
-                await Mapping.ReadAsync(cancellationToken).ConfigureAwait(true);
-            }
+            await LoadOptionalStateAsync(cancellationToken).ConfigureAwait(true);
             // Keep the transport's own reason in the report: "did not respond" alone hides
             // whether the device rejected, timed out or answered a different transaction.
-            ErrorText = state.Firmware is null && state.Serial is null && state.BatteryPercent is null &&
-                state.GameModeEnabled is null && state.PollingRate is null
-                    ? state.Errors.Count > 0
-                        ? $"{AppStrings.Text("RazerHeadsetReadFailed")} {state.Errors[0]}"
-                        : AppStrings.Text("RazerHeadsetReadFailed")
-                    : string.Empty;
+            ApplyReadError(state);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -612,9 +620,128 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
 
     internal async Task RefreshLiveStateAsync(CancellationToken cancellationToken = default)
     {
+        await RefreshWirelessStateAsync(force: false, cancellationToken).ConfigureAwait(true);
+        if (IsWirelessIdle) return;
         await RefreshGameModeAsync(cancellationToken).ConfigureAwait(true);
         await RefreshAnalogProfileAsync(cancellationToken).ConfigureAwait(true);
         await RefreshModTapAsync(cancellationToken).ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// Samples the keyboard even while its page is hidden so a sleeping wireless
+    /// deck suspends Studio output and a wake reloads the controls it skipped.
+    /// </summary>
+    internal Task<bool> RefreshWirelessStateAsync(
+        bool force,
+        CancellationToken cancellationToken = default) =>
+        RefreshWirelessStateCoreAsync(force, cancellationToken);
+
+    private async Task<bool> RefreshWirelessStateCoreAsync(
+        bool force,
+        CancellationToken cancellationToken)
+    {
+        if (IsBusy || _restoringProfile ||
+            !force && Environment.TickCount64 < _nextWirelessIdleRetryAt) return false;
+        var wasIdle = IsWirelessIdle;
+        if (!BeginOperation()) return false;
+        _nextWirelessIdleRetryAt = Environment.TickCount64 + WirelessIdleRetryMilliseconds;
+        var refreshed = false;
+        var woke = false;
+        try
+        {
+            var state = await OpenService().ReadStateAsync(cancellationToken).ConfigureAwait(true);
+            ApplyState(state);
+            refreshed = true;
+            if (state.IsWirelessIdle)
+            {
+                ErrorText = string.Empty;
+            }
+            else if (!wasIdle)
+            {
+                ApplyReadError(state);
+            }
+            else
+            {
+                woke = HasCoreState(state);
+                if (woke)
+                {
+                    ErrorText = string.Empty;
+                    await LoadOptionalStateAsync(cancellationToken).ConfigureAwait(true);
+                }
+                ApplyReadError(state);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception) when (IsExpectedException(exception))
+        {
+            IsWirelessIdle = false;
+            ErrorText = exception.Message;
+            _diagnostic?.Invoke($"keyboard wake refresh failed: {exception.Message}");
+        }
+        finally
+        {
+            IsBusy = false;
+            _capabilityProbed = true;
+            OnPropertyChanged(nameof(HasCapabilityProbe));
+            OnPropertyChanged(nameof(ProtocolAvailableCount));
+            OnPropertyChanged(nameof(CapabilityText));
+        }
+
+        if (woke)
+        {
+            if (IsExternalLightingActive?.Invoke() != true)
+            {
+                try
+                {
+                    await ApplyPersistedProfileAsync(PowerSourceKind.Unknown, cancellationToken)
+                        .ConfigureAwait(true);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                }
+                catch (Exception exception) when (IsExpectedException(exception))
+                {
+                    _diagnostic?.Invoke($"keyboard wake profile restore failed: {exception.Message}");
+                }
+            }
+            UpdateGameModeSuppression();
+        }
+        return refreshed;
+    }
+
+    private async Task LoadOptionalStateAsync(CancellationToken cancellationToken)
+    {
+        if (IsExternalLightingActive?.Invoke() != true)
+        {
+            var lighting = await OpenChromaService().ReadStateAsync(cancellationToken).ConfigureAwait(true);
+            // Legacy keyboards expose the effect commands even when this firmware will not
+            // answer the read, so the card stays available and starts from the defaults.
+            if (_connection.UsesLegacyChroma)
+            {
+                _hasLighting = true;
+            }
+
+            ApplyLighting(lighting);
+        }
+        else if (_connection.UsesLegacyChroma)
+        {
+            _hasLighting = true;
+            OnPropertyChanged(nameof(LightingVisibility));
+        }
+
+        await LoadOledAsync(cancellationToken).ConfigureAwait(true);
+        if (Analog is { } analog)
+        {
+            await analog.LoadAsync(cancellationToken).ConfigureAwait(true);
+        }
+        await LoadModTapAsync(cancellationToken).ConfigureAwait(true);
+        await RefreshMappingAvailabilityAsync(cancellationToken).ConfigureAwait(true);
+        if (MappingVisibility == Microsoft.UI.Xaml.Visibility.Visible && !Mapping.IsLoaded)
+        {
+            await Mapping.ReadAsync(cancellationToken).ConfigureAwait(true);
+        }
     }
 
     private async Task RefreshAnalogProfileAsync(CancellationToken cancellationToken)
@@ -814,6 +941,12 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
 
     private void ApplyState(RazerKeyboardState state)
     {
+        // The reload placeholder clears stale values without reviving a proven idle
+        // keyboard for one frame; a real error reply still ends the idle state.
+        if (state.IsWirelessIdle || HasCoreState(state) || state.Errors.Count > 0)
+        {
+            IsWirelessIdle = state.IsWirelessIdle;
+        }
         if (state.GameModeEnabled is not null || state.GameModeOptions is not null)
         {
             AdvanceGameModeVersion();
@@ -841,10 +974,14 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
 
         if (state.GameModeEnabled is bool gameMode)
         {
-            GameModeEnabled = gameMode;
+            // Background samples must not overwrite an unsaved toggle.
+            if (GameModeEnabled == _appliedGameMode) GameModeEnabled = gameMode;
             _appliedGameMode = gameMode;
         }
-        if (state.GameModeOptions is { } gameModeOptions)
+        if (state.GameModeOptions is { } gameModeOptions &&
+            GameModeDisableWindowsKey == _appliedGameModeDisableWindowsKey &&
+            GameModeDisableAltTab == _appliedGameModeDisableAltTab &&
+            GameModeDisableAltF4 == _appliedGameModeDisableAltF4)
         {
             ApplyObservedGameModeOptions(gameModeOptions);
         }
@@ -854,12 +991,28 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
             var index = Array.IndexOf(PollingRates, polling);
             if (index >= 0)
             {
-                SelectedPollingIndex = index;
+                if (SelectedPollingIndex == _appliedPollingIndex) SelectedPollingIndex = index;
                 _appliedPollingIndex = index;
                 OnPropertyChanged(nameof(PollingRateText));
             }
 
         }
+    }
+
+    private static bool HasCoreState(RazerKeyboardState state) =>
+        state.Firmware is not null || state.Serial is not null || state.BatteryPercent is not null ||
+        state.GameModeEnabled is not null || state.PollingRate is not null;
+
+    private void ApplyReadError(RazerKeyboardState state)
+    {
+        if (state.IsWirelessIdle || HasCoreState(state))
+        {
+            ErrorText = string.Empty;
+            return;
+        }
+        ErrorText = state.Errors.Count > 0
+            ? $"{AppStrings.Text("RazerHeadsetReadFailed")} {state.Errors[0]}"
+            : AppStrings.Text("RazerHeadsetReadFailed");
     }
 
     private bool BeginOperation()

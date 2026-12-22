@@ -92,7 +92,10 @@ public sealed partial class BladeWorkspace
         }
         if (telemetry.BladePerformanceMode is BladePerformanceMode performanceMode)
         {
-            SetPerformanceMode(performanceMode);
+            if (AcceptsPerformanceModeTelemetry(performanceMode))
+            {
+                SetPerformanceMode(performanceMode);
+            }
             CanSetPerformanceMode = true;
         }
         if (_blade._bladeFanRange != telemetry.BladeFanRange)
@@ -102,15 +105,24 @@ public sealed partial class BladeWorkspace
         }
         if (telemetry.BladeCpuBoostMode is BladeCpuBoostMode cpuBoost)
         {
-            SetCpuBoost(cpuBoost);
+            if (AcceptsCpuBoostTelemetry(cpuBoost))
+            {
+                SetCpuBoost(cpuBoost);
+            }
         }
         if (telemetry.BladeGpuBoostMode is BladeGpuBoostMode gpuBoost)
         {
-            SetGpuBoost(gpuBoost);
+            if (AcceptsGpuBoostTelemetry(gpuBoost))
+            {
+                SetGpuBoost(gpuBoost);
+            }
         }
         if (telemetry.BladeMaxFanMode is BladeMaxFanMode maxFan)
         {
-            SetMaxFan(maxFan);
+            if (AcceptsMaxFanTelemetry(maxFan))
+            {
+                SetMaxFan(maxFan);
+            }
         }
         if (telemetry.BladeLogoMode is BladeLogoMode logo)
         {
@@ -312,7 +324,10 @@ public sealed partial class BladeWorkspace
     {
         if (telemetry.BladePerformanceMode is BladePerformanceMode performanceMode)
         {
-            SetPerformanceMode(performanceMode);
+            if (AcceptsPerformanceModeTelemetry(performanceMode))
+            {
+                SetPerformanceMode(performanceMode);
+            }
             CanSetPerformanceMode = true;
         }
         // Game mode and the touchpad toggle only change through the Fn keys, so

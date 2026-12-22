@@ -30,6 +30,7 @@ public sealed record RazerKeyboardState(
     IReadOnlyList<string> Errors)
 {
     public RazerKeyboardGameModeOptions? GameModeOptions { get; init; }
+    public bool IsWirelessIdle { get; init; }
 }
 
 public enum RazerKeyboardMappingProtocol
@@ -301,9 +302,10 @@ public sealed partial class RazerKeyboardService
     {
         using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(_devicePath);
         var errors = new List<string>();
+        var failures = new List<Exception>();
         var firmware = await ProbeAsync(
             "firmware", RazerKeyboardProtocol.GetExtendedFirmware, RazerKeyboardProtocol.ReadFirmware,
-            [], cancellationToken).ConfigureAwait(false);
+            [], cancellationToken, failures).ConfigureAwait(false);
         if (!firmware.Ok)
         {
             // Some wireless dongles stay silent on 0x00:0x87 but still answer the two-byte
@@ -311,7 +313,7 @@ public sealed partial class RazerKeyboardService
             firmware = await ProbeAsync(
                 "standard firmware", RazerKeyboardProtocol.GetStandardFirmware,
                 RazerKeyboardProtocol.ReadFirmware,
-                errors, cancellationToken).ConfigureAwait(false);
+                errors, cancellationToken, failures).ConfigureAwait(false);
         }
 
         string? serial = null;
@@ -323,6 +325,7 @@ public sealed partial class RazerKeyboardService
         }
         catch (Exception exception) when (IsExpected(exception))
         {
+            failures.Add(exception);
             try
             {
                 serial = RazerKeyboardProtocol.ReadSerialNumber(
@@ -331,16 +334,17 @@ public sealed partial class RazerKeyboardService
             }
             catch (Exception fallback) when (IsExpected(fallback))
             {
+                failures.Add(fallback);
                 errors.Add($"serial: {exception.Message}; alt: {fallback.Message}");
             }
         }
 
         var battery = await ProbeAsync(
             "battery", RazerKeyboardProtocol.GetBatteryLevel, RazerKeyboardProtocol.ReadBatteryPercent,
-            errors, cancellationToken).ConfigureAwait(false);
+            errors, cancellationToken, failures).ConfigureAwait(false);
         var charging = await ProbeAsync(
             "charging", RazerKeyboardProtocol.GetChargingStatus, RazerKeyboardProtocol.ReadChargingStatus,
-            errors, cancellationToken).ConfigureAwait(false);
+            errors, cancellationToken, failures).ConfigureAwait(false);
         bool? gameMode = null;
         try
         {
@@ -348,6 +352,7 @@ public sealed partial class RazerKeyboardService
         }
         catch (Exception exception) when (IsExpected(exception))
         {
+            failures.Add(exception);
             errors.Add($"game mode: {exception.Message}");
         }
         var profile = await ProbeAsync(
@@ -355,7 +360,8 @@ public sealed partial class RazerKeyboardService
             RazerKeyboardProtocol.GetActiveProfile,
             RazerKeyboardProtocol.ReadActiveProfileId,
             errors,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            failures).ConfigureAwait(false);
         var profileValid = profile.Ok && profile.Value != 0;
         if (profile.Ok && !profileValid)
         {
@@ -375,6 +381,7 @@ public sealed partial class RazerKeyboardService
             }
             catch (Exception exception) when (IsExpected(exception))
             {
+                failures.Add(exception);
                 errors.Add($"game mode options: {exception.Message}");
             }
         }
@@ -386,8 +393,20 @@ public sealed partial class RazerKeyboardService
                 "polling rate",
                 transaction => PollingReadRequest(transaction, _profileId),
                 ReadPollingResponse,
-                errors, cancellationToken).ConfigureAwait(false);
+                errors, cancellationToken, failures).ConfigureAwait(false);
             if (result.Ok) polling = result.Value;
+        }
+
+        var hasReadableState = firmware.Ok || !string.IsNullOrWhiteSpace(serial) ||
+            battery.Ok || charging.Ok || gameMode is not null || polling is not null;
+        // A wired keyboard that goes silent is a real failure, not expected wireless sleep.
+        var isWirelessIdle = RazerProductAliases.IsWirelessAlias(_requestedProductId) &&
+            !hasReadableState && failures.Count > 0 &&
+            failures.All(failure => failure is RazerDeviceTimeoutException);
+        if (isWirelessIdle)
+        {
+            errors.Clear();
+            _diagnostic?.Invoke("keyboard idle: device did not answer any core read");
         }
 
         return new RazerKeyboardState(
@@ -400,6 +419,7 @@ public sealed partial class RazerKeyboardService
             errors)
         {
             GameModeOptions = gameModeOptions,
+            IsWirelessIdle = isWirelessIdle,
         };
     }
 
@@ -500,6 +520,11 @@ public sealed partial class RazerKeyboardService
             return;
         }
         _mappingFallbackButtonIds = normalized;
+        if (UsesMultiKeyTable && _mappingButtonIds is { Count: 0 })
+        {
+            _mappingButtonIds = null;
+            _mappingProtocol = null;
+        }
     }
 
     /// <summary>
@@ -516,6 +541,7 @@ public sealed partial class RazerKeyboardService
             return _mappingButtonIds;
         }
 
+        var transientFailure = false;
         foreach (var protocol in new[]
         {
             RazerKeyboardMappingProtocol.KeyTable8F,
@@ -582,6 +608,9 @@ public sealed partial class RazerKeyboardService
             }
             catch (Exception exception) when (IsExpected(exception))
             {
+                transientFailure |= exception is RazerDeviceTimeoutException or
+                    RazerReportMismatchException or IOException or Win32Exception or
+                    UnauthorizedAccessException;
                 _diagnostic?.Invoke($"keyboard mapping probe {protocol} failed: {exception.Message}");
             }
         }
@@ -596,7 +625,11 @@ public sealed partial class RazerKeyboardService
             return fallback;
         }
 
-        return [];
+        if (!transientFailure)
+        {
+            _mappingButtonIds = [];
+        }
+        return _mappingButtonIds ?? [];
     }
 
     public async Task<RazerHidButtonAssignment> GetMappingAssignmentAsync(
@@ -911,7 +944,8 @@ public sealed partial class RazerKeyboardService
         Func<byte, byte[]> request,
         Func<ReadOnlySpan<byte>, T> parse,
         List<string> errors,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        List<Exception>? failures = null)
     {
         try
         {
@@ -919,6 +953,7 @@ public sealed partial class RazerKeyboardService
         }
         catch (Exception exception) when (IsExpected(exception))
         {
+            failures?.Add(exception);
             errors.Add($"{label}: {exception.Message}");
             return (false, default!);
         }

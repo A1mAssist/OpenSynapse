@@ -5232,6 +5232,12 @@
   <data name="LeviathanBassApply.Content" xml:space="preserve">
     <value>Применить бас</value>
   </data>
+  <data name="LeviathanAutoSleepDescription.Text" xml:space="preserve">
+    <value>Отключите, чтобы саундбар не выключался автоматически после остановки воспроизведения.</value>
+  </data>
+  <data name="LeviathanAutoSleepApply.Content" xml:space="preserve">
+    <value>Применить автосон</value>
+  </data>
   <data name="LeviathanEqBandsTitle.Text" xml:space="preserve">
     <value>10-полосный эквалайзер</value>
   </data>

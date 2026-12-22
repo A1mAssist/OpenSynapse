@@ -60,6 +60,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                 _brightnessKnown = true;
                 Brightness = brightness;
             }
+            _wirelessIdle = state.Errors.Values.Any(RazerHidDeviceService.IsWirelessLinkDownMessage);
             ErrorText = state.Errors.Values.Any(RazerEndpointContentionException.IsLightingConflict)
                 ? AppStrings.Text("RazerHidLightingContention") : string.Empty;
             if (state.Errors.Count > 0 || state.UnsupportedCapabilities.Count > 0)
@@ -157,6 +158,10 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
     /// </summary>
     private async Task LoadOptionalCardsAsync(CancellationToken cancellationToken)
     {
+        if (_wirelessIdle)
+        {
+            return;
+        }
         foreach (var load in OptionalLoads)
         {
             try
@@ -193,6 +198,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
 
         RequiresRescan = false;
         _unsupported.Clear();
+        _wirelessIdle = false;
         ErrorText = string.Empty;
         OnCapabilityChanged();
         OnBasicStateChanged();

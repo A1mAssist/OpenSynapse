@@ -20,4 +20,8 @@ public sealed partial class DevicesPage : UserControl
     private async void LeviathanApplyEqBandsClick(object sender, RoutedEventArgs e) =>
         await (ViewModel.RazerHid.SelectedDevice?.Soundbar?.ApplyEqBandsAsync(Lifetime)
             ?? Task.CompletedTask);
+
+    private async void LeviathanApplyAutoSleepClick(object sender, RoutedEventArgs e) =>
+        await (ViewModel.RazerHid.SelectedDevice?.Soundbar?.ApplyAutoSleepAsync(Lifetime)
+            ?? Task.CompletedTask);
 }

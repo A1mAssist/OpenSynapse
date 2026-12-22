@@ -104,7 +104,10 @@ public sealed partial class RazerHidDeviceViewModel
         }
         catch (Exception exception)
         {
-            ErrorText = exception.Message;
+            if (!IsOptionalReadIdle(exception))
+            {
+                ErrorText = exception.Message;
+            }
         }
         finally
         {

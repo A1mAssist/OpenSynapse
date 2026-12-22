@@ -166,70 +166,89 @@ internal sealed partial class BladeFanTelemetryReader
                 ? await CaptureCustomBoostAsync(blade, original, cancellationToken).ConfigureAwait(false)
                 : null;
 
-            if (writeTargets && !modeChanged)
+            BladeFanTransactionState? actual = null;
+            for (var attempt = 0; ; attempt++)
             {
-                // Re-writing the mode resets the EC target and restarts its ramp. In the
-                // steady state only the two speed registers belong on the wire.
-                await WriteFanTargetAsync(
-                    blade, BladeFanProtocol.ZoneCpu, cpuTargetRpm, cancellationToken, curveTarget: true);
-                await WriteFanTargetAsync(
-                    blade, BladeFanProtocol.ZoneGpu, gpuTargetRpm, cancellationToken, curveTarget: true);
-            }
-            else if (requiresCustomMode)
-            {
-                // The 028C EC only acts on a fixed target after the Custom/manual
-                // mode write, so the mode has to go out first.
-                await WriteThermalZoneAsync(
-                    blade, BladeFanProtocol.ZoneCpu, performanceModeByte, mode, cancellationToken);
-                await WriteThermalZoneAsync(
-                    blade, BladeFanProtocol.ZoneGpu, performanceModeByte, mode, cancellationToken);
-                if (writeTargets)
+                if (writeTargets && !modeChanged)
                 {
-                    await Task.Delay(200, cancellationToken);
+                    // Re-writing the mode resets the EC target and restarts its ramp. In the
+                    // steady state only the two speed registers belong on the wire.
                     await WriteFanTargetAsync(
                         blade, BladeFanProtocol.ZoneCpu, cpuTargetRpm, cancellationToken, curveTarget: true);
                     await WriteFanTargetAsync(
                         blade, BladeFanProtocol.ZoneGpu, gpuTargetRpm, cancellationToken, curveTarget: true);
                 }
-            }
-            else
-            {
-                if (writeTargets && !blade.UsesBlade2026ThermalSelector)
+                else if (requiresCustomMode)
                 {
-                    // Older 710/671 firmware acts on the target before the mode write.
-                    // The final target write below covers models whose mode write resets
-                    // the pre-seeded value, which showed up as a 4100 RPM floor on 029F.
-                    await WriteFanTargetAsync(
-                        blade, BladeFanProtocol.ZoneCpu, cpuTargetRpm, cancellationToken, curveTarget: true);
-                    await WriteFanTargetAsync(
-                        blade, BladeFanProtocol.ZoneGpu, gpuTargetRpm, cancellationToken, curveTarget: true);
+                    // The 028C EC only acts on a fixed target after the Custom/manual
+                    // mode write, so the mode has to go out first.
+                    await WriteThermalZoneAsync(
+                        blade, BladeFanProtocol.ZoneCpu, performanceModeByte, mode, cancellationToken);
+                    await WriteThermalZoneAsync(
+                        blade, BladeFanProtocol.ZoneGpu, performanceModeByte, mode, cancellationToken);
+                    if (writeTargets)
+                    {
+                        await Task.Delay(200, cancellationToken);
+                        await WriteFanTargetAsync(
+                            blade, BladeFanProtocol.ZoneCpu, cpuTargetRpm, cancellationToken, curveTarget: true);
+                        await WriteFanTargetAsync(
+                            blade, BladeFanProtocol.ZoneGpu, gpuTargetRpm, cancellationToken, curveTarget: true);
+                    }
+                }
+                else
+                {
+                    if (writeTargets && !blade.UsesBlade2026ThermalSelector)
+                    {
+                        // Older 710/671 firmware acts on the target before the mode write.
+                        // The final target write below covers models whose mode write resets
+                        // the pre-seeded value, which showed up as a 4100 RPM floor on 029F.
+                        await WriteFanTargetAsync(
+                            blade, BladeFanProtocol.ZoneCpu, cpuTargetRpm, cancellationToken, curveTarget: true);
+                        await WriteFanTargetAsync(
+                            blade, BladeFanProtocol.ZoneGpu, gpuTargetRpm, cancellationToken, curveTarget: true);
+                    }
+
+                    await WriteThermalZoneAsync(
+                        blade, BladeFanProtocol.ZoneCpu, performanceModeByte, mode, cancellationToken);
+                    await WriteThermalZoneAsync(
+                        blade, BladeFanProtocol.ZoneGpu, performanceModeByte, mode, cancellationToken);
+
+                    if (writeTargets)
+                    {
+                        await Task.Delay(200, cancellationToken);
+                        await WriteFanTargetAsync(
+                            blade, BladeFanProtocol.ZoneCpu, cpuTargetRpm, cancellationToken, curveTarget: true);
+                        await WriteFanTargetAsync(
+                            blade, BladeFanProtocol.ZoneGpu, gpuTargetRpm, cancellationToken, curveTarget: true);
+                    }
                 }
 
-                await WriteThermalZoneAsync(
-                    blade, BladeFanProtocol.ZoneCpu, performanceModeByte, mode, cancellationToken);
-                await WriteThermalZoneAsync(
-                    blade, BladeFanProtocol.ZoneGpu, performanceModeByte, mode, cancellationToken);
-
-                if (writeTargets)
+                Exception? readError = null;
+                try
                 {
-                    await Task.Delay(200, cancellationToken);
-                    await WriteFanTargetAsync(
-                        blade, BladeFanProtocol.ZoneCpu, cpuTargetRpm, cancellationToken, curveTarget: true);
-                    await WriteFanTargetAsync(
-                        blade, BladeFanProtocol.ZoneGpu, gpuTargetRpm, cancellationToken, curveTarget: true);
+                    actual = await ReadFanTransactionStateAsync(blade, cancellationToken);
                 }
-            }
-
-            var actual = await ReadFanTransactionStateAsync(blade, cancellationToken);
-            if (actual.Thermal.PerformanceModeByte != performanceModeByte ||
-                actual.Thermal.Fan.Mode != mode ||
-                (writeTargets && (actual.CpuTargetRpm != cpuTargetRpm ||
-                    actual.GpuTargetRpm != gpuTargetRpm)))
-            {
-                throw new InvalidOperationException(
-                    $"Fan readback mismatch: wrote 0x{performanceModeByte:X2} / {mode} / CPU {cpuTargetRpm} / GPU {gpuTargetRpm} RPM, " +
-                    $"read {actual.Thermal.PerformanceMode} / {actual.Thermal.Fan} / " +
-                    $"CPU {actual.CpuTargetRpm} / GPU {actual.GpuTargetRpm} RPM.");
+                catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
+                {
+                    readError = exception;
+                }
+                if (readError is null && actual is { } state &&
+                    state.Thermal.PerformanceModeByte == performanceModeByte &&
+                    state.Thermal.Fan.Mode == mode &&
+                    (!writeTargets || (state.CpuTargetRpm == cpuTargetRpm &&
+                        state.GpuTargetRpm == gpuTargetRpm)))
+                {
+                    break;
+                }
+                if (attempt + 1 >= 3)
+                {
+                    if (readError is not null) throw readError;
+                    throw new InvalidOperationException(
+                        $"Fan readback mismatch: wrote 0x{performanceModeByte:X2} / {mode} / CPU {cpuTargetRpm} / GPU {gpuTargetRpm} RPM, " +
+                        $"read {actual!.Thermal.PerformanceMode} / {actual.Thermal.Fan} / " +
+                        $"CPU {actual.CpuTargetRpm} / GPU {actual.GpuTargetRpm} RPM.");
+                }
+                await Task.Delay((attempt + 1) * 80, cancellationToken);
             }
 
             if (!await TryRestoreCustomBoostAsync(blade, boost).ConfigureAwait(false))
@@ -238,7 +257,7 @@ internal sealed partial class BladeFanTelemetryReader
                     "The fan mode changed but the Blade CPU/GPU levels could not be restored.");
             }
 
-            return actual;
+            return actual!;
         }
         catch (Exception operationException)
         {
