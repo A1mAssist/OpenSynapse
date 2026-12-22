@@ -101,7 +101,7 @@ public sealed partial class RazerHeadsetAudioService
             BatteryPercent: null,
             Charging: null,
             EqPreset: preset.Ok ? preset.Value : null,
-            EqBands: bands.Ok ? bands.Value : null,
+            EqBands: bands.Ok ? ValidateNoaEqReadback(bands.Value) : null,
             Bass: bass.Ok ? bass.Value : null,
             MicMuted: micMute.Ok ? micMute.Value : null,
             MicVolume: micVolume.Ok ? micVolume.Value : null,

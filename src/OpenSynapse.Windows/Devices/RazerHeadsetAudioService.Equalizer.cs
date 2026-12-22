@@ -23,7 +23,20 @@ public sealed partial class RazerHeadsetAudioService
         var bands = bandCount == 0 ? null : RazerHeadsetAudioProtocol.ReadEqBands(await ReadAsync(
             txn => RazerHeadsetAudioProtocol.GetEqBands(txn, bandCount == 10), "EQ bands")
                 .ConfigureAwait(false), bandCount == 10);
-        return new(preset, bands);
+        return new(preset, ValidateNoaEqReadback(bands));
+    }
+
+    private IReadOnlyList<byte>? ValidateNoaEqReadback(IReadOnlyList<byte>? bands)
+    {
+        if (bands is null || !RazerProtocol25FeatureProtocol.UsesNoaEqualizer(_productId) ||
+            bands.All(level => level <= 100))
+        {
+            return bands;
+        }
+
+        _diagnostic?.Invoke(
+            $"Noa EQ returned an out-of-range band level; hiding the custom curve while keeping preset and bass (PID 0x{_productId:X4}).");
+        return null;
     }
 
     public Task SetEqPresetAsync(byte preset, CancellationToken cancellationToken = default) =>
