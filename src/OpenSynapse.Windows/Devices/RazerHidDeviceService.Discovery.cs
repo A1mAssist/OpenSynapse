@@ -133,7 +133,7 @@ public sealed partial class RazerHidDeviceService
             {
                 WriteDiagnostic(definition.ProductId, frameDevicePaths.Count > 0
                     ? $"glitter frame interface candidates={string.Join(",", frameDevicePaths.Select(RazerFeatureTransport.DescribeDevicePath))}"
-                    : $"glitter frame interface unavailable: no available mi_01 HID collection with {RazerGlitterLightingProtocol.ReportLength(definition.ProductId)}-byte feature reports");
+                    : "glitter frame interface unavailable: no available mi_01 HID collection");
             }
             if (controlCollections.Length == 0)
             {
@@ -295,11 +295,29 @@ public sealed partial class RazerHidDeviceService
         {
             return [];
         }
-        return candidates
+        var interfaceOne = candidates
             .Where(candidate =>
                 candidate.Access == DeviceAccessState.Available &&
-                HasHidInterfaceNumber(candidate.DevicePath, 1) &&
-                candidate.FeatureReportByteLength == RazerGlitterLightingProtocol.ReportLength(productId))
+                HasHidInterfaceNumber(candidate.DevicePath, 1))
+            .ToArray();
+        if (interfaceOne.Length == 0)
+        {
+            return [];
+        }
+        // Windows often reports feature length 0 for the interface-1 collections;
+        // prefer an exact match when present, otherwise try the available collections.
+        var exact = interfaceOne
+            .Where(candidate => candidate.FeatureReportByteLength ==
+                RazerGlitterLightingProtocol.ReportLength(productId))
+            .Select(candidate => candidate.DevicePath)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (exact.Length > 0)
+        {
+            return exact;
+        }
+        return interfaceOne
+            .Where(candidate => candidate.FeatureReportByteLength == 0)
             .Select(candidate => candidate.DevicePath)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();

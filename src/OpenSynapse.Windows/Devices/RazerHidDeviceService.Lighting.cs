@@ -250,7 +250,8 @@ public sealed partial class RazerHidDeviceService
             }
             catch (InvalidOperationException exception)
             {
-                DisableGlitterFrames(connection, exception);
+                await RecoverGlitterLightingAsync(connection, exception).ConfigureAwait(false);
+                throw;
             }
         }
         await ExecuteOnceWithoutResultAsync(connection,
@@ -280,6 +281,12 @@ public sealed partial class RazerHidDeviceService
                         default, default, default)),
                 cancellationToken).ConfigureAwait(false);
             return;
+        }
+        if (RazerGlitterLightingProtocol.IsGlitterDevice(connection.Definition.ProductId) &&
+            connection.FrameDevicePaths.Count == 0)
+        {
+            throw new InvalidOperationException(
+                $"RazerHid device 1532:{connection.Definition.ProductId:X4} has no usable Glitter frame interface.");
         }
         if (RazerHidLightingProtocol.TryCreateCustomEffectRequest(connection) is not { } request) return;
 

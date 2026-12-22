@@ -298,10 +298,8 @@ public sealed class RazerHidDeviceConnection
     private string? _frameDevicePath;
 
     /// <summary>
-    /// Glitter mice send RGB frames to USB interface 1 instead of the 91-byte
-    /// control collection when Windows exposes a feature report of the required
-    /// length. Keep every matching interface-1 path so a busy or inaccessible
-    /// collection can fall back to a sibling on the same physical device.
+    /// Glitter mice send RGB frames to USB interface 1. Keep every matching
+    /// collection so a busy or inaccessible one can fall back to a sibling.
     /// </summary>
     internal IReadOnlyList<string> FrameDevicePaths { get; }
 
@@ -314,15 +312,6 @@ public sealed class RazerHidDeviceConnection
     // 054A lighting commands target the region the device reports. The physical
     // link owns that mapping; a rescan rebuilds the connection after reconnecting.
     internal byte? LeviathanRegionId { get; set; }
-
-    // Once every advertised Glitter feature collection rejects a frame, later
-    // rows must not pay the same failing retries at streaming cadence.
-    private volatile bool _glitterFramesUnavailable;
-    internal bool GlitterFramesUnavailable
-    {
-        get => _glitterFramesUnavailable;
-        set => _glitterFramesUnavailable = value;
-    }
 
     /// <summary>
     /// The polling-rate command family the firmware accepted on this connection. A

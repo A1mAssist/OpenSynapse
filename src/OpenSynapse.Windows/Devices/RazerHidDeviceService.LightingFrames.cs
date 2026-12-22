@@ -100,7 +100,8 @@ public sealed partial class RazerHidDeviceService
             }
             catch (InvalidOperationException exception)
             {
-                DisableGlitterFrames(connection, exception);
+                await RecoverGlitterLightingAsync(connection, exception).ConfigureAwait(false);
+                throw;
             }
         }
         // Streaming owners prepare extended effects once; legacy matrices latch after every frame.
@@ -290,22 +291,37 @@ public sealed partial class RazerHidDeviceService
                 return;
             }
         }
+        var attemptedPaths = attempted.Select(RazerFeatureTransport.DescribeDevicePath);
         throw new InvalidOperationException(
             $"Could not send the Glitter lighting frame to 1532:{connection.Definition.ProductId:X4}; " +
-            $"tried {attempted.Count} USB interface 1 HID collection(s).",
+            $"tried {attempted.Count} USB interface 1 HID collection(s) [{string.Join(",", attemptedPaths)}]" +
+            (lastError is null ? "." : $": {lastError.Message}"),
             lastError);
     }
 
     private static bool UsesGlitterFrames(RazerHidDeviceConnection connection) =>
-        RazerGlitterLightingProtocol.IsGlitterDevice(connection.Definition.ProductId) &&
-        connection.FrameDevicePaths.Count > 0 &&
-        !connection.GlitterFramesUnavailable;
+        RazerGlitterLightingProtocol.IsGlitterDevice(connection.Definition.ProductId);
 
-    private void DisableGlitterFrames(RazerHidDeviceConnection connection, InvalidOperationException exception)
+    private async Task RecoverGlitterLightingAsync(
+        RazerHidDeviceConnection connection,
+        InvalidOperationException exception)
     {
-        connection.GlitterFramesUnavailable = true;
         WriteDiagnostic(connection.Definition.ProductId,
-            $"Glitter feature frames unavailable; using 91-byte matrix rows: {exception.Message}");
+            $"Glitter lighting frame failed; restoring fallback effect: {exception.Message}");
+        try
+        {
+            if (!await RazerHidLightingBaseline.ApplyExitEffectAsync(
+                    this, connection, CancellationToken.None).ConfigureAwait(false))
+            {
+                WriteDiagnostic(connection.Definition.ProductId,
+                    "Glitter fallback effect is unavailable.");
+            }
+        }
+        catch (Exception recoveryException)
+        {
+            WriteDiagnostic(connection.Definition.ProductId,
+                $"Glitter fallback effect restore failed: {recoveryException.Message}");
+        }
     }
 
     private static async Task DropFrameSessionAsync(FrameSession state)

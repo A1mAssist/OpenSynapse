@@ -38,25 +38,14 @@ internal sealed class RazerHidHidReportTransport
             RazerFeatureTransport.ThrowIfNativeCallPending(devicePath);
             await CancellableNativeCall.RunAsync(token =>
             {
-                using var handle = NativeMethods.CreateFile(
-                    devicePath,
-                    NativeMethods.GenericWrite,
-                    NativeMethods.FileShareRead | NativeMethods.FileShareWrite,
-                    IntPtr.Zero,
-                    NativeMethods.OpenExisting,
-                    0,
-                    IntPtr.Zero);
-                if (handle.IsInvalid)
-                {
-                    throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not open the RazerHid HID collection.");
-                }
-
+                using var handle = OpenFeatureHandle(devicePath);
                 var bytes = report.ToArray();
                 token.ThrowIfCancellationRequested();
                 if (!NativeMethods.HidD_SetFeature(handle, bytes, bytes.Length))
                 {
-                    throw new Win32Exception(Marshal.GetLastWin32Error(),
-                        "RazerHid feature report write failed.");
+                    var error = Marshal.GetLastWin32Error();
+                    throw new Win32Exception(error,
+                        $"RazerHid feature report write failed (Win32 {error}: {new Win32Exception(error).Message}).");
                 }
 
                 return true;
@@ -65,6 +54,50 @@ internal sealed class RazerHidHidReportTransport
         finally
         {
             gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Starts with HIDAPI's read/write overlapped open, keeps the original
+    /// write-only fallback for other devices, then tries HIDAPI's zero-access handle.
+    /// </summary>
+    private static SafeFileHandle OpenFeatureHandle(string devicePath)
+    {
+        var share = NativeMethods.FileShareRead | NativeMethods.FileShareWrite;
+        var handle = TryOpen(
+            NativeMethods.GenericRead | NativeMethods.GenericWrite,
+            NativeMethods.FileFlagOverlapped,
+            out var readWriteError);
+        if (!handle.IsInvalid)
+        {
+            return handle;
+        }
+
+        // Keep the original write-only open as a fallback for non-Glitter devices.
+        handle = TryOpen(NativeMethods.GenericWrite, 0, out var writeOnlyError);
+        if (!handle.IsInvalid)
+        {
+            return handle;
+        }
+
+        handle = TryOpen(0, NativeMethods.FileFlagOverlapped, out var zeroAccessError);
+        if (!handle.IsInvalid)
+        {
+            return handle;
+        }
+
+        throw new Win32Exception(zeroAccessError,
+            $"Could not open the RazerHid HID collection for a feature report; " +
+            $"read/write failed with Win32 {readWriteError} ({new Win32Exception(readWriteError).Message}), " +
+            $"write-only failed with Win32 {writeOnlyError} ({new Win32Exception(writeOnlyError).Message}), " +
+            $"zero-access failed with Win32 {zeroAccessError} ({new Win32Exception(zeroAccessError).Message}).");
+
+        SafeFileHandle TryOpen(uint access, uint flags, out int error)
+        {
+            var opened = NativeMethods.CreateFile(
+                devicePath, access, share, IntPtr.Zero, NativeMethods.OpenExisting, flags, IntPtr.Zero);
+            error = opened.IsInvalid ? Marshal.GetLastWin32Error() : 0;
+            return opened;
         }
     }
 
@@ -322,6 +355,7 @@ internal sealed class RazerHidHidReportTransport
         internal const uint FileShareRead = 0x00000001;
         internal const uint FileShareWrite = 0x00000002;
         internal const uint OpenExisting = 3;
+        internal const uint FileFlagOverlapped = 0x40000000;
 
         [DllImport("kernel32.dll", EntryPoint = "CreateFileW", SetLastError = true,
             CharSet = CharSet.Unicode)]
