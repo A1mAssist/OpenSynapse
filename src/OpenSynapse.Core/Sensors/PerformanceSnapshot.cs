@@ -21,4 +21,6 @@ public sealed record PerformanceSnapshot(
     string? ErrorMessage = null,
     string GpuMemoryLabel = "GPU memory",
     int? MemoryClockMegahertz = null,
-    double? HottestGpuTemperatureCelsius = null);
+    double? HottestGpuTemperatureCelsius = null,
+    CpuSensorData? CpuSensors = null,
+    string? CpuTemperatureSource = null);

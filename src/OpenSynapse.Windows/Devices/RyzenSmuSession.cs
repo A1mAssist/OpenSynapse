@@ -34,16 +34,19 @@ internal sealed class RyzenSmuSession : IDisposable
         IntPtr handle,
         PawnIoExecute execute,
         PawnIoClose close,
-        ulong codeName)
+        ulong codeName,
+        ulong tableVersion)
     {
         _library = library;
         _handle = handle;
         _execute = execute;
         _close = close;
         CodeName = codeName;
+        TableVersion = tableVersion;
     }
 
     public ulong CodeName { get; }
+    internal ulong TableVersion { get; }
 
     /// <summary>
     /// Loads RyzenSMU.bin, resolves the CPU family and snapshots the PM table location.
@@ -121,7 +124,7 @@ internal sealed class RyzenSmuSession : IDisposable
                 return CpuPowerLimitAvailability.Failed;
             }
 
-            session = new RyzenSmuSession(library, handle, execute, close, codeName[0]);
+            session = new RyzenSmuSession(library, handle, execute, close, codeName[0], resolved[0]);
             detail = null;
             return CpuPowerLimitAvailability.Available;
         }
@@ -200,10 +203,26 @@ internal sealed class RyzenSmuSession : IDisposable
             Thread.Sleep(pass == 0 ? 100 : 200);
         }
 
-        var output = new ulong[PmTableWords];
-        var read = _execute(_handle, ReadPmTableIoctl, [], 0, output, PmTableWords, out var written);
-        if (read < 0 || written.ToUInt64() < 3)
+        return TryCopyTable(PmTableWords, 3, out table, out error);
+    }
+
+    // A read-only sample needs one transfer, not the two settle delays used after writes.
+    internal bool TryReadSensors(int words, out ulong[] table)
+    {
+        ThrowIfDisposed();
+        table = [];
+        return words is > 0 and <= 512 &&
+            _execute(_handle, UpdatePmTableIoctl, [], 0, [], 0, out _) >= 0 &&
+            TryCopyTable(words, words, out table, out _);
+    }
+
+    private bool TryCopyTable(int words, int required, out ulong[] table, out string? error)
+    {
+        var output = new ulong[words];
+        var read = _execute(_handle, ReadPmTableIoctl, [], 0, output, (UIntPtr)words, out var written);
+        if (read < 0 || written.ToUInt64() < (ulong)required)
         {
+            table = [];
             error = $"The SMU power table could not be read (HRESULT 0x{(uint)read:X8}).";
             return false;
         }

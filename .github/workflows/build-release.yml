@@ -103,7 +103,8 @@ jobs:
             'OpenSynapse.RecoveryHost.exe',
             'OpenSynapse.RecoveryHost.dll',
             'OpenSynapse.ThxHelper.exe',
-            'OpenSynapse.ThxHelper.dll'
+            'OpenSynapse.ThxHelper.dll',
+            'OpenSynapse.XtuHelper.exe'
           )
           foreach ($file in $required) {
               if (-not (Test-Path -LiteralPath (Join-Path 'artifacts/payload' $file))) {
@@ -150,7 +151,8 @@ jobs:
             'OpenSynapse.RecoveryHost.exe',
             'OpenSynapse.RecoveryHost.dll',
             'OpenSynapse.ThxHelper.exe',
-            'OpenSynapse.ThxHelper.dll'
+            'OpenSynapse.ThxHelper.dll',
+            'OpenSynapse.XtuHelper.exe'
           )
           foreach ($file in $expected) {
               $path = Join-Path 'artifacts/signed-payload' $file

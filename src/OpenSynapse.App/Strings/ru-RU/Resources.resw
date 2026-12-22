@@ -11018,6 +11018,14 @@
   <data name="PerformanceOverlayMetricCpuPower" xml:space="preserve"><value>Мощн. CPU</value></data>
   <data name="PerformanceOverlayMetricCpuUsage" xml:space="preserve"><value>Загрузка CPU</value></data>
   <data name="PerformanceOverlayMetricCpuClock" xml:space="preserve"><value>Частота CPU</value></data>
+  <data name="PerformanceOverlayMetricCpuVoltage" xml:space="preserve"><value>Макс. Vcore</value></data>
+  <data name="PerformanceOverlayMetricCpuLimits" xml:space="preserve"><value>Лимиты CPU</value></data>
+  <data name="CpuHottestCore" xml:space="preserve"><value>Самое горячее ядро: {0:0}°C</value></data>
+  <data name="CpuLimitActive" xml:space="preserve"><value>Троттлинг CPU: {0}</value></data>
+  <data name="CpuLimitThermal" xml:space="preserve"><value>Температура</value></data>
+  <data name="CpuLimitPower" xml:space="preserve"><value>Лимит мощности</value></data>
+  <data name="CpuLimitCurrent" xml:space="preserve"><value>Лимит тока / EDP</value></data>
+  <data name="CpuLimitNone" xml:space="preserve"><value>Нет</value></data>
   <data name="PerformanceOverlayMetricGpuTemperature" xml:space="preserve"><value>Темп. GPU</value></data>
   <data name="PerformanceOverlayMetricGpuPower" xml:space="preserve"><value>Мощн. GPU</value></data>
   <data name="PerformanceOverlayMetricGpuUsage" xml:space="preserve"><value>Загрузка GPU</value></data>

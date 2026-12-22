@@ -14,6 +14,7 @@ public sealed class SystemTelemetryViewModel : INotifyPropertyChanged
     private string _cpuTemperatureText = "--";
     private string _cpuPowerText = "--";
     private string _cpuClockText = "--";
+    private CpuSensorData? _sensors;
     private readonly TelemetryPeakTracker _peaks = new();
     private string _cpuTemperaturePeakText = "--";
     private string _cpuPowerPeakText = "--";
@@ -58,6 +59,23 @@ public sealed class SystemTelemetryViewModel : INotifyPropertyChanged
     public string CpuTemperatureText { get => _cpuTemperatureText; private set => SetField(ref _cpuTemperatureText, value); }
     public string CpuPowerText { get => _cpuPowerText; private set => SetField(ref _cpuPowerText, value); }
     public string CpuClockText { get => _cpuClockText; private set => SetField(ref _cpuClockText, value); }
+    public bool HasCpuSensors => _sensors?.HasReadings() == true;
+    public bool HasCpuSensorDetails => CpuSensorText.Length != 0;
+    public bool HasCpuLimits => _sensors is { ThermalLimit: true } or { PowerLimit: true } or { CurrentLimit: true };
+    public string CpuVoltageText => FormatNumber(_sensors?.MaxCoreVolts, "0.000", " V");
+    public string CpuLimitsText => HasCpuLimits ? LimitNames(true) :
+        _sensors is { ThermalLimit: false, PowerLimit: false, CurrentLimit: false } ? AppStrings.Text("CpuLimitNone") : "--";
+    public string CpuLimitDetails => HasCpuLimits ? AppStrings.FormatText("CpuLimitActive", LimitNames(false)) : CpuLimitsText;
+    public string CpuSensorText => JoinReadings(
+        _sensors?.PerformanceClockMhz is { } p ? $"P {p / 1000d:0.00} GHz" : null,
+        _sensors?.EfficientClockMhz is { } e ? $"E {e / 1000d:0.00} GHz" : null,
+        _sensors?.FastPptWatts is { } ppt ? $"PPT {ppt:0.0} W" : null,
+        _sensors?.MaxCoreVolts != null ? $"{AppStrings.Text("PerformanceOverlayMetricCpuVoltage")} {CpuVoltageText}" : null,
+        _sensors?.HottestCoreCelsius is { } hot ? AppStrings.FormatText("CpuHottestCore", hot) : null);
+    public string CpuLiveText => JoinReadings(
+        CpuTemperatureText == "--" ? null : CpuTemperatureText,
+        CpuPowerText == "--" ? null : CpuPowerText,
+        CpuClockText == "--" ? null : CpuClockText, CpuSensorText);
     public string CpuTemperaturePeakText { get => _cpuTemperaturePeakText; private set => SetField(ref _cpuTemperaturePeakText, value); }
     public string CpuPowerPeakText { get => _cpuPowerPeakText; private set => SetField(ref _cpuPowerPeakText, value); }
     public string CpuClockPeakText { get => _cpuClockPeakText; private set => SetField(ref _cpuClockPeakText, value); }
@@ -100,6 +118,7 @@ public sealed class SystemTelemetryViewModel : INotifyPropertyChanged
         CpuTemperatureText = FormatNumber(snapshot.CpuTemperatureCelsius, "0", "°C");
         CpuPowerText = FormatNumber(snapshot.CpuPowerWatts, "0.0", " W");
         CpuClockText = FormatNumber(snapshot.CpuClockMegahertz, "0", " MHz");
+        UpdateCpuSensors(snapshot.CpuSensors);
 
         if (!string.IsNullOrWhiteSpace(snapshot.GpuName) &&
             !StringComparer.Ordinal.Equals(GpuName, snapshot.GpuName))
@@ -117,7 +136,7 @@ public sealed class SystemTelemetryViewModel : INotifyPropertyChanged
             _peaks.CpuTemperatureLowCelsius,
             _peaks.CpuTemperaturePeakCelsius,
             "0",
-            "°C");
+            "°C") + (snapshot.CpuTemperatureSource is { } source ? $" · {source}" : "");
         CpuPowerPeakText = FormatRange(_peaks.CpuPowerLowWatts, _peaks.CpuPowerPeakWatts, "0.0", " W");
         CpuClockPeakText = FormatRange(_peaks.CpuClockLowMegahertz, _peaks.CpuClockPeakMegahertz, "0", " MHz");
 
@@ -200,7 +219,33 @@ public sealed class SystemTelemetryViewModel : INotifyPropertyChanged
             snapshot.CycleCount);
     }
 
-    public void MarkUnavailable() => TelemetryTimeText = AppStrings.Text("PerformanceSamplingUnavailable");
+    public void MarkUnavailable()
+    {
+        UpdateCpuSensors(null);
+        TelemetryTimeText = AppStrings.Text("PerformanceSamplingUnavailable");
+    }
+
+    private void UpdateCpuSensors(CpuSensorData? sensors)
+    {
+        if (sensors == null && _sensors == null) return;
+        _sensors = sensors;
+        PropertyChanged?.Invoke(this, new(nameof(CpuSensorText)));
+        PropertyChanged?.Invoke(this, new(nameof(HasCpuSensorDetails)));
+        PropertyChanged?.Invoke(this, new(nameof(CpuLiveText)));
+        PropertyChanged?.Invoke(this, new(nameof(CpuVoltageText)));
+        PropertyChanged?.Invoke(this, new(nameof(CpuLimitsText)));
+        PropertyChanged?.Invoke(this, new(nameof(CpuLimitDetails)));
+        PropertyChanged?.Invoke(this, new(nameof(HasCpuSensors)));
+        PropertyChanged?.Invoke(this, new(nameof(HasCpuLimits)));
+    }
+
+    private string LimitNames(bool compact) => JoinReadings(
+        _sensors?.ThermalLimit == true ? compact ? "T" : AppStrings.Text("CpuLimitThermal") : null,
+        _sensors?.PowerLimit == true ? compact ? "P" : AppStrings.Text("CpuLimitPower") : null,
+        _sensors?.CurrentLimit == true ? compact ? "EDP" : AppStrings.Text("CpuLimitCurrent") : null);
+
+    private static string JoinReadings(params string?[] values) =>
+        string.Join(" · ", values.Where(value => !string.IsNullOrEmpty(value)));
 
     public void RefreshLocalization() => PropertyChanged?.Invoke(this, new(string.Empty));
 

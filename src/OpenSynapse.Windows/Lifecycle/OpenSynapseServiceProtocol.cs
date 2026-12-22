@@ -1,4 +1,5 @@
 using OpenSynapse.Core.Devices;
+using OpenSynapse.Core.Sensors;
 
 namespace OpenSynapse.Windows.Lifecycle;
 
@@ -120,7 +121,8 @@ public sealed record OpenSynapseServiceRequest(
     string? PackageFileName = null,
     int? WaitProcessId = null,
     string? PackagePath = null,
-    string? PackageVersion = null);
+    string? PackageVersion = null,
+    bool IncludeCpuSensors = false);
 
 /// <summary>
 /// The operation a service request asks for. The decision lives here so the
@@ -245,7 +247,8 @@ public sealed record OpenSynapseServiceResponse(
     bool? CurveOptimizerAvailable = null,
     double? CpuTemperatureCelsius = null,
     bool? KeyboardGamepadPresent = null,
-    bool? KeyboardGamepadDisabled = null);
+    bool? KeyboardGamepadDisabled = null,
+    CpuSensorData? CpuSensors = null);
 
 /// <summary>
 /// The service's answer to an update request. ViaService separates "the service

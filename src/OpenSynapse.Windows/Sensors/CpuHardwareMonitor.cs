@@ -23,13 +23,12 @@ internal sealed class CpuHardwareMonitor : IDisposable
     private readonly HwinfoSensorReader _hwinfo = new();
     private readonly IntelMsrTemperatureReader _intelMsr = new();
     private readonly object _gate = new();
-    /// <summary>Which reader produced the last CPU temperature.</summary>
-    internal CpuTemperatureSource LastSource { get; private set; }
+    private CpuTemperatureSource LastSource { get; set; }
 
     private double? _lastAcpiTemperature;
     private DateTimeOffset _acpiTemperatureStableSince = DateTimeOffset.UtcNow;
 
-    internal CpuHardwareSample Read()
+    internal CpuHardwareSample Read(bool temperatureOnly = false)
     {
         lock (_gate)
         {
@@ -37,15 +36,8 @@ internal sealed class CpuHardwareMonitor : IDisposable
             return new CpuHardwareSample(
                 ReadTemperatureCelsiusCore(power),
                 power,
-                ReadWindowsClock());
-        }
-    }
-
-    internal double? ReadTemperatureCelsius()
-    {
-        lock (_gate)
-        {
-            return ReadTemperatureCelsiusCore(SelectPackagePowerWatts(_power?.Read() ?? []));
+                temperatureOnly ? null : ReadWindowsClock(),
+                LastSource);
         }
     }
 
@@ -371,4 +363,5 @@ internal sealed class PdhWildcardCounter : IDisposable
 internal readonly record struct CpuHardwareSample(
     double? TemperatureCelsius,
     double? PowerWatts,
-    int? ClockMegahertz);
+    int? ClockMegahertz,
+    CpuTemperatureSource Source);

@@ -269,7 +269,8 @@ public partial class App
             MemoryTotalBytes: 34_359_738_368,
             StorageUsedBytes: 460_000_000_000,
             StorageTotalBytes: 1_000_000_000_000,
-            CapturedAt: now));
+            CapturedAt: now, CpuTemperatureSource: "AMD SMU",
+            CpuSensors: new CpuSensorData { MaxCoreVolts = 1.095, HottestCoreCelsius = 58 }));
 
         var model = new MainViewModel(
             DispatchProxy.Create<IDeviceDiscovery, ProfileSwitchQaNoIo>(),

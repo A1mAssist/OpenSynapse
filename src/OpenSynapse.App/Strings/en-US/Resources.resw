@@ -6315,6 +6315,14 @@
   <data name="PerformanceOverlayMetricCpuPower" xml:space="preserve"><value>CPU power</value></data>
   <data name="PerformanceOverlayMetricCpuUsage" xml:space="preserve"><value>CPU load</value></data>
   <data name="PerformanceOverlayMetricCpuClock" xml:space="preserve"><value>CPU clock</value></data>
+  <data name="PerformanceOverlayMetricCpuVoltage" xml:space="preserve"><value>Peak Vcore</value></data>
+  <data name="PerformanceOverlayMetricCpuLimits" xml:space="preserve"><value>CPU limits</value></data>
+  <data name="CpuHottestCore" xml:space="preserve"><value>Hottest core {0:0}°C</value></data>
+  <data name="CpuLimitActive" xml:space="preserve"><value>CPU throttling: {0}</value></data>
+  <data name="CpuLimitThermal" xml:space="preserve"><value>Temperature</value></data>
+  <data name="CpuLimitPower" xml:space="preserve"><value>Power limit</value></data>
+  <data name="CpuLimitCurrent" xml:space="preserve"><value>Current / EDP limit</value></data>
+  <data name="CpuLimitNone" xml:space="preserve"><value>None</value></data>
   <data name="PerformanceOverlayMetricGpuTemperature" xml:space="preserve"><value>GPU temp.</value></data>
   <data name="PerformanceOverlayMetricGpuPower" xml:space="preserve"><value>GPU power</value></data>
   <data name="PerformanceOverlayMetricGpuUsage" xml:space="preserve"><value>GPU load</value></data>

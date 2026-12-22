@@ -1,3 +1,4 @@
+using OpenSynapse.Core.Sensors;
 using OpenSynapse.Windows.Devices;
 
 namespace OpenSynapse.Windows.Sensors;
@@ -8,11 +9,13 @@ namespace OpenSynapse.Windows.Sensors;
 /// </summary>
 public static class CpuPackageTemperature
 {
-    public static bool TryRead(out double celsius, out string? error)
+    public static bool TryRead(out double celsius, out string? error) => TryRead(null, out celsius, out error);
+
+    internal static bool TryRead(CpuSensorData? metrics, out double celsius, out string? error)
     {
         if (CpuVendor.IsAmd(out _))
         {
-            return RyzenSmuTemperature.TryRead(out celsius, out error);
+            return RyzenSmuTemperature.TryRead(metrics, out celsius, out error);
         }
 
         using var reader = new IntelMsrTemperatureReader();

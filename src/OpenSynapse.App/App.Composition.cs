@@ -117,7 +117,8 @@ public partial class App
         }
 
         _performanceMonitor = new WindowsPerformanceMonitor(
-            OpenSynapseServiceClient.TryReadCpuTemperatureAsync);
+            OpenSynapseServiceClient.TryReadCpuTemperatureAsync,
+            token => OpenSynapseServiceClient.TryReadCpuSensorsAsync(true, token));
         var razerTransport = new RazerFeatureTransport(_diagnosticLog);
         _razerTransport = razerTransport;
         var registryLoad = RazerDeviceRegistry.Load();

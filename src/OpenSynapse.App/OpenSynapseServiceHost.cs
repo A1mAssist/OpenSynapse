@@ -6,6 +6,7 @@ using System.ServiceProcess;
 using System.Text;
 using System.Text.Json;
 using OpenSynapse.Core.Devices;
+using OpenSynapse.Core.Sensors;
 using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Input;
 using OpenSynapse.Windows.Lifecycle;
@@ -261,18 +262,17 @@ internal static partial class OpenSynapseServiceHost
                     return StopChromaBroker();
 
                 case OpenSynapseServiceAction.ReadCpuTemperature:
-                    var temperatureRead = CpuPackageTemperature.TryRead(
-                        out var cpuCelsius, out var temperatureError);
+                    var sensors = request.IncludeCpuSensors ? new CpuSensorData() : null;
+                    var temperatureRead = CpuPackageTemperature.TryRead(sensors, out var cpuCelsius, out var temperatureError);
                     return new OpenSynapseServiceResponse(
                         OpenSynapseServiceProtocol.Version,
                         Handled: true,
-                        temperatureRead
-                            ? DedicatedGpuSwitchOutcome.Success
-                            : DedicatedGpuSwitchOutcome.Failed,
+                        temperatureRead ? DedicatedGpuSwitchOutcome.Success : DedicatedGpuSwitchOutcome.Failed,
                         ExitCode: temperatureRead ? 0 : 1,
                         Status: null,
                         Error: temperatureError,
-                        CpuTemperatureCelsius: temperatureRead ? cpuCelsius : null);
+                        CpuTemperatureCelsius: temperatureRead ? cpuCelsius : null,
+                        CpuSensors: sensors);
 
                 case OpenSynapseServiceAction.InstallChromaDll:
                     var dllOutcome = await ChromaOfficialDllInstaller

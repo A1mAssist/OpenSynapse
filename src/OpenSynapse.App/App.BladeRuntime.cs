@@ -108,6 +108,7 @@ public partial class App
 
     private void OnBladeControlDeviceChanged(string? devicePath, ushort productId)
     {
+        _performanceMonitor?.SetBladeProductId(productId);
         if (string.IsNullOrWhiteSpace(devicePath))
         {
             // A discovery pass can briefly miss the control interface during startup or a

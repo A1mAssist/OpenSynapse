@@ -5792,6 +5792,14 @@
   <data name="PerformanceOverlayMetricCpuPower" xml:space="preserve"><value>CPU 功耗</value></data>
   <data name="PerformanceOverlayMetricCpuUsage" xml:space="preserve"><value>CPU 使用率</value></data>
   <data name="PerformanceOverlayMetricCpuClock" xml:space="preserve"><value>CPU 時脈</value></data>
+  <data name="PerformanceOverlayMetricCpuVoltage" xml:space="preserve"><value>最高核心電壓</value></data>
+  <data name="PerformanceOverlayMetricCpuLimits" xml:space="preserve"><value>CPU 限制</value></data>
+  <data name="CpuHottestCore" xml:space="preserve"><value>最熱核心 {0:0}°C</value></data>
+  <data name="CpuLimitActive" xml:space="preserve"><value>CPU 降頻：{0}</value></data>
+  <data name="CpuLimitThermal" xml:space="preserve"><value>溫度過高</value></data>
+  <data name="CpuLimitPower" xml:space="preserve"><value>功耗限制</value></data>
+  <data name="CpuLimitCurrent" xml:space="preserve"><value>電流 / EDP 限制</value></data>
+  <data name="CpuLimitNone" xml:space="preserve"><value>無</value></data>
   <data name="PerformanceOverlayMetricGpuTemperature" xml:space="preserve"><value>GPU 溫度</value></data>
   <data name="PerformanceOverlayMetricGpuPower" xml:space="preserve"><value>GPU 功耗</value></data>
   <data name="PerformanceOverlayMetricGpuUsage" xml:space="preserve"><value>GPU 使用率</value></data>

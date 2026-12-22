@@ -5362,6 +5362,14 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="PerformanceOverlayMetricCpuPower" xml:space="preserve"><value>CPU-Leistung</value></data>
   <data name="PerformanceOverlayMetricCpuUsage" xml:space="preserve"><value>CPU-Last</value></data>
   <data name="PerformanceOverlayMetricCpuClock" xml:space="preserve"><value>CPU-Takt</value></data>
+  <data name="PerformanceOverlayMetricCpuVoltage" xml:space="preserve"><value>Max. Vcore</value></data>
+  <data name="PerformanceOverlayMetricCpuLimits" xml:space="preserve"><value>CPU-Limits</value></data>
+  <data name="CpuHottestCore" xml:space="preserve"><value>Heißester Kern {0:0}°C</value></data>
+  <data name="CpuLimitActive" xml:space="preserve"><value>CPU-Drosselung: {0}</value></data>
+  <data name="CpuLimitThermal" xml:space="preserve"><value>Temperatur</value></data>
+  <data name="CpuLimitPower" xml:space="preserve"><value>Leistungsgrenze</value></data>
+  <data name="CpuLimitCurrent" xml:space="preserve"><value>Strom-/EDP-Limit</value></data>
+  <data name="CpuLimitNone" xml:space="preserve"><value>Keine</value></data>
   <data name="PerformanceOverlayMetricGpuTemperature" xml:space="preserve"><value>GPU-Temp.</value></data>
   <data name="PerformanceOverlayMetricGpuPower" xml:space="preserve"><value>GPU-Leistung</value></data>
   <data name="PerformanceOverlayMetricGpuUsage" xml:space="preserve"><value>GPU-Last</value></data>

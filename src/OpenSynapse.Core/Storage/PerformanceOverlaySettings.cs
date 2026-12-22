@@ -20,7 +20,9 @@ public enum PerformanceOverlayMetric
     CpuFan = 1 << 11,
     GpuFan = 1 << 12,
     MemoryClock = 1 << 13,
-    All = (1 << 14) - 1,
+    CpuVoltage = 1 << 14,
+    CpuLimits = 1 << 15,
+    All = (1 << 16) - 1,
 }
 
 public enum PerformanceOverlayLayout

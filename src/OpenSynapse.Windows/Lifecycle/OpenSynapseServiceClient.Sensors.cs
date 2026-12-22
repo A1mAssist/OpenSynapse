@@ -1,3 +1,5 @@
+using OpenSynapse.Core.Sensors;
+
 namespace OpenSynapse.Windows.Lifecycle;
 
 public static partial class OpenSynapseServiceClient
@@ -8,16 +10,24 @@ public static partial class OpenSynapseServiceClient
     /// service is unavailable or could not read the sensor; the caller keeps its own value.
     /// </summary>
     public static async Task<double?> TryReadCpuTemperatureAsync(
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        (await TryReadCpuSensorsAsync(false, cancellationToken).ConfigureAwait(false))?.PackageCelsius;
+
+    internal static async Task<CpuSensorData?> TryReadCpuSensorsAsync(
+        bool includeSensors, CancellationToken cancellationToken)
     {
         var request = new OpenSynapseServiceRequest(
             OpenSynapseServiceProtocol.Version,
             OpenSynapseServiceProtocol.ReadCpuTemperatureOperation,
-            Enabled: null);
+            Enabled: null, IncludeCpuSensors: includeSensors);
 
         var response = await SendForResponseAsync(
                 request, cancellationToken, TimeSpan.FromSeconds(2))
             .ConfigureAwait(false);
-        return response?.Handled == true ? response.CpuTemperatureCelsius : null;
+        if (response?.Handled != true) return null;
+        // Older services still return the original scalar, including for a detailed request.
+        var sensors = response.CpuSensors ?? new CpuSensorData();
+        sensors.PackageCelsius = response.CpuTemperatureCelsius;
+        return sensors;
     }
 }

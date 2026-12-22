@@ -34,6 +34,8 @@ public sealed partial class PerformanceOverlayCard : UserControl
         (PerformanceOverlayMetric.CpuPower, "Telemetry.CpuPowerText"),
         (PerformanceOverlayMetric.CpuUsage, "Telemetry.CpuValue"),
         (PerformanceOverlayMetric.CpuClock, "Telemetry.CpuClockText"),
+        (PerformanceOverlayMetric.CpuVoltage, "Telemetry.CpuVoltageText"),
+        (PerformanceOverlayMetric.CpuLimits, "Telemetry.CpuLimitsText"),
         (PerformanceOverlayMetric.GpuTemperature, "Telemetry.GpuTemperatureText"),
         (PerformanceOverlayMetric.GpuPower, "Telemetry.GpuPowerText"),
         (PerformanceOverlayMetric.GpuUsage, "Telemetry.GpuValue"),
@@ -93,6 +95,8 @@ public sealed partial class PerformanceOverlayCard : UserControl
             var value = Label(string.Empty, 14);
             value.FontFamily = (FontFamily)Application.Current.Resources["AppFontSemiBoldFamily"];
             value.SetBinding(TextBlock.TextProperty, new Binding { Path = new PropertyPath(path), Mode = BindingMode.OneWay });
+            if (metric == PerformanceOverlayMetric.CpuLimits)
+                value.SetBinding(ToolTipService.ToolTipProperty, new Binding { Path = new PropertyPath("Telemetry.CpuLimitDetails") });
             AutomationProperties.SetAutomationId(value, "OverlayValue" + metric);
             if (horizontal)
             {

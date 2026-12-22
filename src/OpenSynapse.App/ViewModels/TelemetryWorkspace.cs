@@ -48,6 +48,14 @@ public sealed partial class TelemetryWorkspace : INotifyPropertyChanged
     public string CpuTemperatureText => _system.CpuTemperatureText;
     public string CpuPowerText => _system.CpuPowerText;
     public string CpuClockText => _system.CpuClockText;
+    public string CpuVoltageText => _system.CpuVoltageText;
+    public string CpuLimitsText => _system.CpuLimitsText;
+    public string CpuLimitDetails => _system.CpuLimitDetails;
+    public string CpuSensorText => _system.CpuSensorText;
+    public string CpuLiveText => _system.CpuLiveText;
+    public bool HasCpuSensors => _system.HasCpuSensors;
+    public bool HasCpuSensorDetails => _system.HasCpuSensorDetails;
+    public bool HasCpuLimits => _system.HasCpuLimits;
     public string CpuTemperaturePeakText => _system.CpuTemperaturePeakText;
     public string CpuPowerPeakText => _system.CpuPowerPeakText;
     public string CpuClockPeakText => _system.CpuClockPeakText;

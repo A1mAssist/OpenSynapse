@@ -130,6 +130,9 @@
                       ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\OpenSynapse.ThxHelper\OpenSynapse.ThxHelper.csproj"
                       ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\OpenSynapse.XtuHelper\OpenSynapse.XtuHelper.csproj"
+                      ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained" />
     <ProjectReference Include="..\OpenSynapse.Windows\OpenSynapse.Windows.csproj" />
   </ItemGroup>
 
@@ -149,8 +152,10 @@
       <_ThxHelperOutputDir>$(MSBuildProjectDirectory)\..\OpenSynapse.ThxHelper\bin\$(_HelperPlatformDir)$(Configuration)\net10.0-windows10.0.26100.0\</_ThxHelperOutputDir>
       <_ThxHelperOutputDir Condition="'$(RuntimeIdentifier)' != ''">$(_ThxHelperOutputDir)$(RuntimeIdentifier)\</_ThxHelperOutputDir>
       <_ChromaBrokerOutputDir>$(MSBuildProjectDirectory)\..\OpenSynapse.ChromaBroker\bin\$(_HelperPlatformDir)$(Configuration)\net10.0\win-x64\</_ChromaBrokerOutputDir>
+      <_XtuHelperExe>$(MSBuildProjectDirectory)\..\OpenSynapse.XtuHelper\bin\$(_HelperPlatformDir)$(Configuration)\net48\OpenSynapse.XtuHelper.exe</_XtuHelperExe>
     </PropertyGroup>
     <ItemGroup>
+      <_XtuHelperFile Include="$(_XtuHelperExe);$(_XtuHelperExe).config" />
       <_RecoveryHostFile Include="$(_RecoveryHostOutputDir)OpenSynapse.RecoveryHost.exe" />
       <_RecoveryHostFile Include="$(_RecoveryHostOutputDir)OpenSynapse.RecoveryHost.dll" />
       <_RecoveryHostFile Include="$(_RecoveryHostOutputDir)OpenSynapse.RecoveryHost.deps.json" />
@@ -168,7 +173,7 @@
            normally emits it is skipped here, so ship the checked-in copy instead. -->
       <_WinAppSdkRuntimeResource Include="$(MSBuildProjectDirectory)\Native\Microsoft.WindowsAppRuntime.Insights.Resource.dll" />
     </ItemGroup>
-    <Copy SourceFiles="@(_RecoveryHostFile)"
+    <Copy SourceFiles="@(_RecoveryHostFile);@(_XtuHelperFile)"
           DestinationFolder="$(TargetDir)"
           SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_ThxHelperFile)"
@@ -209,7 +214,7 @@
       DestinationFolder="$(PublishDir)Views"
       SkipUnchangedFiles="true" />
     <Copy
-      SourceFiles="@(_RecoveryHostFile)"
+      SourceFiles="@(_RecoveryHostFile);@(_XtuHelperFile)"
       DestinationFolder="$(PublishDir)"
       SkipUnchangedFiles="true" />
     <Copy

@@ -15,5 +15,8 @@
       <Platform Project="x64" />
     </Project>
     <Project Path="src/OpenSynapse.Windows/OpenSynapse.Windows.csproj" />
+    <Project Path="src/OpenSynapse.XtuHelper/OpenSynapse.XtuHelper.csproj">
+      <Platform Project="x64" />
+    </Project>
   </Folder>
 </Solution>

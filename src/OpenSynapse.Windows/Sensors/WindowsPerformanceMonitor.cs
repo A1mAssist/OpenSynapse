@@ -3,7 +3,9 @@ using System.Management;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
+using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Sensors;
+using OpenSynapse.Windows.Devices;
 
 namespace OpenSynapse.Windows.Sensors;
 
@@ -13,6 +15,9 @@ public sealed class WindowsPerformanceMonitor : IPerformanceMonitor, IDisposable
     private static readonly TimeSpan StorageSampleCacheInterval = TimeSpan.FromSeconds(30);
     private readonly string _cpuName;
     private readonly CpuHardwareMonitor _cpuHardware = new();
+    private readonly IntelXtuMonitor _xtu = new();
+    private readonly bool _isAmd = CpuVendor.IsAmd(out _);
+    private volatile bool _amdBlade;
     private readonly Lazy<int?> _memoryClockMegahertz = new(ReadMemoryClockMegahertz);
     private readonly WindowsGpuActivityReader _gpuActivity = new();
     private readonly AmdAdlTelemetryReader _amdGpu = new();
@@ -33,11 +38,14 @@ public sealed class WindowsPerformanceMonitor : IPerformanceMonitor, IDisposable
     /// process that can open PawnIO. Null keeps the locally sampled value.
     /// </summary>
     private readonly Func<CancellationToken, Task<double?>>? _remoteCpuTemperature;
+    private readonly Func<CancellationToken, Task<CpuSensorData?>>? _remoteCpuSensors;
 
     public WindowsPerformanceMonitor(
-        Func<CancellationToken, Task<double?>>? remoteCpuTemperature = null)
+        Func<CancellationToken, Task<double?>>? remoteCpuTemperature = null,
+        Func<CancellationToken, Task<CpuSensorData?>>? remoteCpuSensors = null)
     {
         _remoteCpuTemperature = remoteCpuTemperature;
+        _remoteCpuSensors = remoteCpuSensors;
         _cpuName = Registry.GetValue(
             @"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0",
             "ProcessorNameString",
@@ -45,17 +53,17 @@ public sealed class WindowsPerformanceMonitor : IPerformanceMonitor, IDisposable
         TryReadSystemTimes(out _previousIdle, out _previousKernel, out _previousUser);
     }
 
+    internal void SetBladeProductId(ushort productId)
+    {
+        _amdBlade = _isAmd && productId != 0;
+        _xtu.SetBlade(RazerIntelXtu.IsIntel && IntelXtuPlatform.For(productId) != null ? productId : (ushort)0);
+    }
+
     public async ValueTask<PerformanceSnapshot> SampleAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var cpuUsage = ReadCpuUsage();
-        var cpu = _cpuHardware.Read();
-        var cpuTemperature = cpu.TemperatureCelsius;
-        if (_cpuHardware.LastSource is CpuTemperatureSource.Acpi or CpuTemperatureSource.None)
-        {
-            cpuTemperature = await TryRemoteCpuTemperatureAsync(cancellationToken)
-                .ConfigureAwait(false) ?? cpuTemperature;
-        }
+        var (cpu, sensors, source) = await ReadCpuAsync(false, cancellationToken).ConfigureAwait(false);
         ReadMemory(out var memoryUsed, out var memoryTotal);
         var memoryClock = _memoryClockMegahertz.Value;
         ReadStorageThrottled(out var storageUsed, out var storageTotal);
@@ -75,7 +83,7 @@ public sealed class WindowsPerformanceMonitor : IPerformanceMonitor, IDisposable
         return new PerformanceSnapshot(
             _cpuName.Trim(),
             cpuUsage,
-            cpuTemperature,
+            cpu.TemperatureCelsius,
             cpu.PowerWatts,
             cpu.ClockMegahertz,
             gpuName,
@@ -97,7 +105,9 @@ public sealed class WindowsPerformanceMonitor : IPerformanceMonitor, IDisposable
                     : null,
             selected?.IsIntegrated == true ? "Shared memory" : "Dedicated memory",
             memoryClock,
-            hottestGpuTemperature);
+            hottestGpuTemperature,
+            sensors,
+            source);
     }
 
     internal static (WindowsGpuSample? Adapter, NvidiaGpuSample? Nvidia) ReadDisplayGpu(
@@ -114,13 +124,9 @@ public sealed class WindowsPerformanceMonitor : IPerformanceMonitor, IDisposable
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var cpu = includeCpu ? _cpuHardware.ReadTemperatureCelsius() : null;
-        if (includeCpu &&
-            _cpuHardware.LastSource is CpuTemperatureSource.Acpi or CpuTemperatureSource.None)
-        {
-            cpu = await TryRemoteCpuTemperatureAsync(cancellationToken)
-                .ConfigureAwait(false) ?? cpu;
-        }
+        var cpu = includeCpu
+            ? (await ReadCpuAsync(true, cancellationToken).ConfigureAwait(false)).Cpu.TemperatureCelsius
+            : null;
         var samples = includeGpu ? _gpuActivity.Read() : [];
         var selected = samples.Count == 0 ? null : WindowsGpuActivityReader.SelectDisplayGpu(samples);
         var gpu = selected?.VendorId == 0x1002
@@ -147,6 +153,7 @@ public sealed class WindowsPerformanceMonitor : IPerformanceMonitor, IDisposable
 
     public void Dispose()
     {
+        _xtu.Dispose();
         _gpuActivity.Dispose();
         _amdGpu.Dispose();
         _intelGpu.Dispose();
@@ -273,18 +280,54 @@ public sealed class WindowsPerformanceMonitor : IPerformanceMonitor, IDisposable
         }
     }
 
-    private async ValueTask<double?> TryRemoteCpuTemperatureAsync(CancellationToken cancellationToken)
+    private async ValueTask<(CpuHardwareSample Cpu, CpuSensorData? Sensors, string? Source)> ReadCpuAsync(
+        bool temperatureOnly, CancellationToken cancellationToken)
     {
-        if (_remoteCpuTemperature is null)
+        var local = _cpuHardware.Read(temperatureOnly);
+        var needsPackage = local.Source is CpuTemperatureSource.Acpi or CpuTemperatureSource.None;
+        var xtu = !temperatureOnly || needsPackage ? _xtu.Read() : null;
+        var details = _amdBlade && !temperatureOnly && _remoteCpuSensors != null;
+        var needTemperature = needsPackage && xtu?.PackageCelsius == null;
+        var remote = details || needTemperature
+            ? await TryRemoteCpuAsync(details, cancellationToken).ConfigureAwait(false) : null;
+        return MergeCpu(local, xtu, remote, _isAmd);
+    }
+
+    internal static (CpuHardwareSample Cpu, CpuSensorData? Sensors, string? Source) MergeCpu(
+        CpuHardwareSample local, CpuSensorData? xtu, CpuSensorData? remote, bool amd)
+    {
+        // Preserve trusted, already calibrated temperature sources. A core maximum is never a package reading.
+        var sensors = xtu ?? (amd ? remote : null);
+        var source = local.Source switch
         {
-            return null;
-        }
+            CpuTemperatureSource.Hwinfo => "HWiNFO",
+            CpuTemperatureSource.IntelMsr => "Intel MSR",
+            _ when xtu?.PackageCelsius is >= 1 and <= 125 => "Intel XTU",
+            _ when remote?.PackageCelsius is >= 1 and <= 125 => amd ? "AMD SMU" : "Intel MSR",
+            _ => local.TemperatureCelsius != null ? "ACPI" : null,
+        };
+        var package = xtu?.PackageCelsius ?? remote?.PackageCelsius;
+        var usePackage = local.Source is CpuTemperatureSource.Acpi or CpuTemperatureSource.None &&
+            package is >= 1 and <= 125;
+        return (local with
+        {
+            TemperatureCelsius = usePackage ? package : local.TemperatureCelsius,
+            PowerWatts = sensors?.PackageWatts is >= .1 and <= 500 ? sensors.PackageWatts : local.PowerWatts,
+            ClockMegahertz = sensors?.MaxClockMhz is >= 1 and <= 10000 ? sensors.MaxClockMhz : local.ClockMegahertz,
+        }, sensors, source);
+    }
+
+    private async ValueTask<CpuSensorData?> TryRemoteCpuAsync(bool details, CancellationToken cancellationToken)
+    {
+        if (!details && _remoteCpuTemperature == null) return null;
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromMilliseconds(800));
         try
         {
-            return await _remoteCpuTemperature(timeout.Token).ConfigureAwait(false);
+            if (details) return await _remoteCpuSensors!(timeout.Token).ConfigureAwait(false);
+            var temperature = await _remoteCpuTemperature!(timeout.Token).ConfigureAwait(false);
+            return temperature.HasValue ? new CpuSensorData { PackageCelsius = temperature } : null;
         }
         catch (Exception exception) when (
             exception is OperationCanceledException or IOException or TimeoutException)
