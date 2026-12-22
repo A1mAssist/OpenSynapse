@@ -1,0 +1,18 @@
+<UserControl x:Class="OpenSynapse.App.Views.DevicePanels.ChromaFrameRatePicker"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:OpenSynapse.App">
+    <StackPanel x:Name="HidChromaFrameRateAutoApply" Spacing="6">
+      <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Left" Background="Transparent">
+        <ToolTipService.ToolTip><TextBlock x:Name="ChromaFrameRateHelp" local:Localized.Uid="ChromaFrameRateHelp" MaxWidth="280" TextWrapping="Wrap" /></ToolTipService.ToolTip>
+        <TextBlock x:Name="ChromaFrameRateLabel" local:Localized.Uid="ChromaFrameRateLabel" />
+        <FontIcon Glyph="&#xE946;" FontSize="14" Foreground="{StaticResource MutedBrush}" />
+      </StackPanel>
+      <Grid Width="132" HorizontalAlignment="Left">
+        <NumberBox x:Name="ChromaFrameRateInput" Value="{Binding ChromaFrameRateLimit, Mode=TwoWay}" Minimum="10" Maximum="60" SmallChange="5" LargeChange="10" Padding="10,4,76,4" IsEnabled="{Binding ChromaOverrideEnabled}" AutomationProperties.AutomationId="ChromaFrameRateLimit" AutomationProperties.LabeledBy="{Binding ElementName=ChromaFrameRateLabel}" AutomationProperties.HelpText="{Binding Text, ElementName=ChromaFrameRateHelp}" />
+        <Button HorizontalAlignment="Right" Style="{StaticResource SubtleButtonStyle}" Padding="8,0,12,0" Height="32" Click="ChromaFrameRatePresetsClick" IsEnabled="{Binding ChromaOverrideEnabled}" AutomationProperties.AutomationId="ChromaFrameRatePresets" AutomationProperties.LabeledBy="{Binding ElementName=ChromaFrameRateLabel}">
+          <StackPanel Orientation="Horizontal" Spacing="14"><TextBlock Text="FPS" Opacity="0.8" /><FontIcon Glyph="&#xE70D;" FontSize="12" /></StackPanel>
+        </Button>
+      </Grid>
+    </StackPanel>
+</UserControl>

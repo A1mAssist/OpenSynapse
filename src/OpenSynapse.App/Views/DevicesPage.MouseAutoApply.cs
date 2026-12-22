@@ -14,7 +14,7 @@ public sealed partial class DevicesPage : UserControl
 
     private void InitializeMouseAutoApply()
     {
-        AttachHid(HidChromaFrameRateAutoApply, device => device.PrepareChromaFrameRateAutoApply(Host?.LifetimeToken ?? default));
+        HidChromaFrameRate.Attach(_mouseApplyQueue, () => Host?.LifetimeToken ?? default);
         AttachHid(HidPollingAutoApply, device => device.PreparePollingAutoApply(Lifetime));
         AttachHid(HidDpiAutoApply, device => device.PrepareDpiAutoApply(Lifetime));
         _hidDpiStagesApply = AttachHid(HidDpiStagesAutoApply, device => device.PrepareDpiStagesAutoApply(Lifetime));

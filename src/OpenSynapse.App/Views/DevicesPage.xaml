@@ -1325,16 +1325,13 @@
                   </Border>
                   <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding LightingVisibility}" Tag="DeviceGroupLighting">
                     <StackPanel x:Name="RazerHidLightingSettingsGroup" Spacing="14"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Localized.Uid="RazerHidLightingTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /></StackPanel>
-                      <StackPanel Orientation="Horizontal" Spacing="24" Visibility="{Binding LightingControlsVisibility}"><ToggleSwitch local:Localized.Uid="RazerHidLightingEnabled" IsOn="{Binding LightingEnabled, Mode=TwoWay}" Toggled="RazerHidLightingSettingsToggled" IsEnabled="{Binding CanEditLightingSettings}" /><ToggleSwitch local:Localized.Uid="RazerHidChromaOverride" AutomationProperties.AutomationId="RazerHidChromaOverrideToggle" Tag="chromaOverride" Visibility="{Binding ChromaOverrideVisibility}" IsOn="{Binding ChromaOverrideEnabled, Mode=TwoWay}" Toggled="RazerHidLightingSettingsToggled" IsEnabled="{Binding CanEditLightingSettings}" /></StackPanel>
-                      <StackPanel x:Name="HidChromaFrameRateAutoApply" Spacing="6" Visibility="{Binding ChromaFrameRateVisibility}">
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" MaxWidth="560" HorizontalAlignment="Left">
-                          <StackPanel Spacing="4" VerticalAlignment="Center">
-                            <TextBlock x:Name="ChromaFrameRateLabel" local:Localized.Uid="ChromaFrameRateLabel" Style="{StaticResource MetricLabelStyle}" />
-                            <TextBlock local:Localized.Uid="ChromaFrameRateHelp" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" />
-                          </StackPanel>
-                          <NumberBox Grid.Column="1" Width="112" VerticalAlignment="Center" Value="{Binding ChromaFrameRateLimit, Mode=TwoWay}" Minimum="10" Maximum="60" SmallChange="5" LargeChange="10" SpinButtonPlacementMode="Compact" AutomationProperties.AutomationId="ChromaFrameRateLimit" AutomationProperties.LabeledBy="{Binding ElementName=ChromaFrameRateLabel}" />
-                        </Grid>
-                      </StackPanel>
+                      <Grid x:Name="HidLightingControlRow" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="24" HorizontalAlignment="Left" Visibility="{Binding LightingControlsVisibility}">
+                        <ToggleSwitch local:Localized.Uid="RazerHidLightingEnabled" MinWidth="180" VerticalAlignment="Top" IsOn="{Binding LightingEnabled, Mode=TwoWay}" Toggled="RazerHidLightingSettingsToggled" IsEnabled="{Binding CanEditLightingSettings}" />
+                        <ToggleSwitch Grid.Column="1" local:Localized.Uid="RazerHidChromaOverride" MinWidth="180" VerticalAlignment="Top" AutomationProperties.AutomationId="RazerHidChromaOverrideToggle" Tag="chromaOverride" Visibility="{Binding ChromaOverrideVisibility}" IsOn="{Binding ChromaOverrideEnabled, Mode=TwoWay}" Toggled="RazerHidLightingSettingsToggled" IsEnabled="{Binding CanEditLightingSettings}">
+                          <ToggleSwitch.HeaderTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" /></DataTemplate></ToggleSwitch.HeaderTemplate>
+                        </ToggleSwitch>
+                        <DevicePanels:ChromaFrameRatePicker x:Name="HidChromaFrameRate" Grid.Column="2" Width="180" Visibility="{Binding ChromaFrameRateVisibility}" />
+                      </Grid>
                       <StackPanel x:Name="ChromaOutputErrorGroup" Spacing="8" Visibility="{Binding ChromaOutputErrorVisibility}">
                         <TextBlock Text="{Binding ChromaOutputErrorText}" TextWrapping="Wrap" Foreground="{StaticResource WarningBrush}" AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="ChromaOutputError" />
                         <Button local:Localized.Uid="ChromaOutputRetry" Click="RetryChromaOutputClick" IsEnabled="{Binding CanRetryChromaOutput}" Style="{StaticResource SecondaryButtonStyle}" HorizontalAlignment="Left" AutomationProperties.AutomationId="ChromaOutputRetry" />

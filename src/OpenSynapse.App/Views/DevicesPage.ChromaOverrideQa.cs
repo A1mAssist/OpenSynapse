@@ -27,8 +27,7 @@ public sealed partial class DevicesPage
                 chromaIntegrationEnabled: false);
             var page = new DevicesPage();
             var group = page.RazerHidLightingSettingsGroup;
-            var row = group.Children.OfType<StackPanel>().Single(panel => panel.Children.OfType<ToggleSwitch>()
-                .Any(toggle => toggle.Tag is "chromaOverride"));
+            var row = page.HidLightingControlRow;
             group.Children.Remove(row);
             row.DataContext = vm;
             var toggle = row.Children.OfType<ToggleSwitch>().Single(toggle => toggle.Tag is "chromaOverride");

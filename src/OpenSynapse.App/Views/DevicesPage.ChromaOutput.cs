@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using OpenSynapse.App.ViewModels;
 
 namespace OpenSynapse.App.Views;
@@ -26,6 +27,7 @@ public sealed partial class DevicesPage
             OpenSynapse.Core.Storage.AppDataPaths.Combine("chroma-output-qa.json"));
         var failSave = false;
         var vm = new RazerHidDeviceViewModel(service, connection, getMachineSettings: () => settings,
+            lightingSettingsSaver: (_, _, _) => Task.FromResult(true),
             saveMachineSettingsAsync: async token =>
             {
                 if (failSave) return false;
@@ -36,7 +38,7 @@ public sealed partial class DevicesPage
         var page = new DevicesPage();
         var card = new Microsoft.UI.Xaml.Controls.StackPanel { Spacing = 14, DataContext = vm };
         card.Children.Add(new Microsoft.UI.Xaml.Controls.TextBlock { Text = definition.DisplayName, FontSize = 20 });
-        foreach (var group in new[] { page.HidChromaFrameRateAutoApply, page.ChromaOutputErrorGroup })
+        foreach (var group in new Panel[] { page.HidLightingControlRow, page.ChromaOutputErrorGroup })
         {
             page.RazerHidLightingSettingsGroup.Children.Remove(group);
             card.Children.Add(group);
