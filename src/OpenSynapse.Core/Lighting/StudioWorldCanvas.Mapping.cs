@@ -121,7 +121,9 @@ public sealed partial class StudioWorldCanvas
             {
                 var device = target.Device;
                 if (layer.Params.Effect == StudioEffectKind.ChromaFile && device.MatrixRows <= 1) continue;
-                var deviceWorld = IsMusicPreset(layer.Params) && (device.MatrixRows == 1 || device.MatrixColumns == 1)
+                var waveCoordinates = device.WaveCoordinates(layer.Params);
+                var deviceWorld = waveCoordinates is not null ||
+                    IsMusicPreset(layer.Params) && (device.MatrixRows == 1 || device.MatrixColumns == 1)
                     ? null : world;
                 var localInput = input;
                 if (deviceKeys?.TryGetValue(device.InstanceId, out var keys) == true)
@@ -129,7 +131,7 @@ public sealed partial class StudioWorldCanvas
                 localInput = localInput with
                 {
                     TriggerMask = target.Mask,
-                    WaveCoordinates = device.WaveCoordinates(layer.Params),
+                    WaveCoordinates = waveCoordinates,
                 };
                 var effect = deviceWorld ?? (mapped
                     ? StudioEffectRenderer.RenderMappedAmbient(layer.Params, device.MatrixRows,

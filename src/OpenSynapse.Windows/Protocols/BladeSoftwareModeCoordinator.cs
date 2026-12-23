@@ -56,6 +56,9 @@ internal sealed class BladeSoftwareModeCoordinator
                     pendingRestore.Cancel();
                     pendingRestore.Dispose();
                 }
+
+                state.PendingRestoreHeld = false;
+                state.RestoreNormalMode = null;
             }
 
             state.OwnerCount = ownerCount + 1;
@@ -82,6 +85,66 @@ internal sealed class BladeSoftwareModeCoordinator
         ArgumentNullException.ThrowIfNull(restoreNormalMode);
         var state = _devices.GetOrAdd(devicePath, static _ => new DeviceState());
         state.RestoreHandler = restoreNormalMode;
+    }
+
+    internal async Task HoldPendingRestoresAsync()
+    {
+        foreach (var pair in _devices)
+        {
+            var state = pair.Value;
+            await state.Gate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (state.OwnerCount != 0 || state.PendingRestore is not { } pending)
+                    continue;
+                state.PendingRestore = null;
+                state.PendingRestoreHeld = true;
+                pending.Cancel();
+                pending.Dispose();
+                Log($"hold {pair.Key}: normal mode restore paused");
+            }
+            finally { state.Gate.Release(); }
+        }
+    }
+
+    internal async Task ReleasePendingRestoresAsync()
+    {
+        foreach (var pair in _devices)
+        {
+            var state = pair.Value;
+            await state.Gate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (state.OwnerCount != 0 || !state.PendingRestoreHeld ||
+                    state.RestoreNormalMode is not { } restore)
+                {
+                    continue;
+                }
+
+                state.PendingRestoreHeld = false;
+                if (_releaseGrace == TimeSpan.Zero)
+                {
+                    try
+                    {
+                        await RestoreNormalModeAsync(pair.Key, state, restore).ConfigureAwait(false);
+                    }
+                    catch (Exception exception)
+                    {
+                        Log($"release {pair.Key}: normal mode failed; owner=0; device may still be in software mode: {Describe(exception)}");
+                    }
+                    continue;
+                }
+
+                var pending = new CancellationTokenSource();
+                state.PendingRestore = pending;
+                _ = RestoreAfterGraceAsync(pair.Key, state, pending);
+                Log($"resume {pair.Key}: normal mode held for {_releaseGrace.TotalMilliseconds:0} ms");
+            }
+            finally
+            {
+                state.Gate.Release();
+            }
+        }
     }
 
     private async ValueTask ReleaseAsync(
@@ -121,6 +184,7 @@ internal sealed class BladeSoftwareModeCoordinator
             lease.State.PendingRestore?.Cancel();
             lease.State.PendingRestore?.Dispose();
             var pending = new CancellationTokenSource();
+            lease.State.PendingRestoreHeld = false;
             lease.State.PendingRestore = pending;
             lease.State.RestoreNormalMode = lease.State.RestoreHandler ?? restoreNormalMode;
             _ = RestoreAfterGraceAsync(lease.DevicePath, lease.State, pending);
@@ -144,15 +208,18 @@ internal sealed class BladeSoftwareModeCoordinator
             await state.Gate.WaitAsync().ConfigureAwait(false);
             try
             {
-                if (state.OwnerCount != 0 || state.PendingRestore is not { } pending)
+                if (state.OwnerCount != 0 ||
+                    state.PendingRestore is null && !state.PendingRestoreHeld)
                 {
                     continue;
                 }
 
+                var pending = state.PendingRestore;
                 state.PendingRestore = null;
+                state.PendingRestoreHeld = false;
                 var restore = state.RestoreNormalMode;
                 state.RestoreNormalMode = null;
-                pending.Cancel();
+                pending?.Cancel();
                 if (restore is not null)
                 {
                     try
@@ -166,7 +233,7 @@ internal sealed class BladeSoftwareModeCoordinator
                     }
                 }
 
-                pending.Dispose();
+                pending?.Dispose();
             }
             finally
             {
@@ -192,7 +259,8 @@ internal sealed class BladeSoftwareModeCoordinator
         await state.Gate.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (state.OwnerCount != 0 || !ReferenceEquals(state.PendingRestore, pending))
+            if (state.OwnerCount != 0 || state.PendingRestoreHeld ||
+                !ReferenceEquals(state.PendingRestore, pending))
             {
                 return;
             }
@@ -222,6 +290,16 @@ internal sealed class BladeSoftwareModeCoordinator
         }
     }
 
+    private async Task RestoreNormalModeAsync(
+        string devicePath,
+        DeviceState state,
+        Func<Task> restore)
+    {
+        state.RestoreNormalMode = null;
+        await restore().ConfigureAwait(false);
+        Log($"release {devicePath}: owner=0; normal mode");
+    }
+
     private void Log(string message)
     {
         try
@@ -242,6 +320,7 @@ internal sealed class BladeSoftwareModeCoordinator
         internal SemaphoreSlim Gate { get; } = new(1, 1);
         internal int OwnerCount { get; set; }
         internal CancellationTokenSource? PendingRestore { get; set; }
+        internal bool PendingRestoreHeld { get; set; }
         internal Func<Task>? RestoreNormalMode { get; set; }
         internal Func<Task>? RestoreHandler { get; set; }
     }

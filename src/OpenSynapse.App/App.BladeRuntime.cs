@@ -161,7 +161,14 @@ public partial class App
             await _audioMuteRuntimeGate.WaitAsync().ConfigureAwait(false);
             try
             {
-                await DisposeBladeAudioStackAsync().ConfigureAwait(false);
+                try
+                {
+                    await DisposeBladeAudioStackAsync().ConfigureAwait(false);
+                }
+                finally
+                {
+                    await _bladeModeCoordinator.HoldPendingRestoresAsync().ConfigureAwait(false);
+                }
                 _diagnosticLog.TryWrite("audio-mute-sync", "Blade Fn runtime paused for device idle");
             }
             catch (Exception exception)
@@ -180,10 +187,16 @@ public partial class App
         if (Volatile.Read(ref _closing) != 0) return;
         var devicePath = _activeBladeControlDevicePath;
         var productId = _activeBladeProductId;
-        if (string.IsNullOrWhiteSpace(devicePath) || productId == 0) return;
+        if (string.IsNullOrWhiteSpace(devicePath) || productId == 0)
+        {
+            await _bladeModeCoordinator.ReleasePendingRestoresAsync().ConfigureAwait(false);
+            return;
+        }
         var generation = Interlocked.Increment(ref _audioMuteGeneration);
         await SwitchBladeAudioMuteRuntimeAsync(
             devicePath, productId, generation, onlyIfMissing: true).ConfigureAwait(false);
+        await _bladeModeCoordinator.ReleasePendingRestoresAsync().ConfigureAwait(false);
+        _audioMuteViewModel?.Lighting.InvalidateBladeLightingRestore();
     }
 
     private async Task SwitchBladeAudioMuteRuntimeAsync(

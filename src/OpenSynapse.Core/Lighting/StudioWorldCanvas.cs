@@ -162,7 +162,7 @@ public sealed partial class StudioWorldCanvas
         var mappedLayers = BuildMappedLayers(profile, worldDevices);
         var usesLayerMapping = mappedLayers.Any(layer =>
             IsMappedAmbient(layer.Render.Params) || IsKeyFade(layer.Render.Params) ||
-            !legacyWorld && layer.Targets.Any(target => target.Device.WaveCoordinates(layer.Render.Params) is not null) ||
+            layer.Targets.Any(target => target.Device.WaveCoordinates(layer.Render.Params) is not null) ||
             IsMusicPreset(layer.Render.Params) && layer.Targets.Any(target =>
                 target.Device.MatrixRows == 1 || target.Device.MatrixColumns == 1));
         var active = legacyWorld || usesLayerMapping;

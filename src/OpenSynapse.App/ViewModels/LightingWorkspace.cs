@@ -111,6 +111,9 @@ public sealed partial class LightingWorkspace : INotifyPropertyChanged
         set => _bladeLightingDevicePath = value;
     }
 
+    /// <summary>A recovered Blade Fn session can exit software mode; replay the resolved effect.</summary>
+    internal void InvalidateBladeLightingRestore() => _lightingShadowFingerprint = string.Empty;
+
     internal void SetChromaIntegrationEnabled(bool enabled)
     {
         if (_chromaIntegrationEnabled == enabled) return;
