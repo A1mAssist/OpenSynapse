@@ -19,7 +19,7 @@ public sealed partial class RazerHidDeviceViewModel
 
     public Visibility LightingPowerVisibility => VisibleWhen(
         Connection.Definition.Category == DeviceCategory.Mouse &&
-        !RazerGlitterLightingProtocol.UsesSoftwareBrightness(Connection.Definition.ProductId) &&
+        !RazerHidLightingProtocol.UsesSoftwareBrightness(Connection.Definition.ProductId) &&
         (Connection.LightingZones.Values.Any(zone => zone.CanReadBrightness && zone.CanWriteBrightness) ||
          RazerMouseFeatureCatalog.HasSharedLighting(Connection.Definition.ProductId)));
     public bool CanEditLightingPower => IsReady && !RequiresRescan && !_isLightingPowerBusy && _saveProfileAsync is not null &&

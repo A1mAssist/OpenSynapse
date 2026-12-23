@@ -816,8 +816,7 @@ public sealed partial class RazerHidDeviceService
         string? error,
         IReadOnlySet<RazerHidBackendCapability>? extraCapabilities = null,
         IReadOnlySet<RazerHidBackendCapability>? excludedCapabilities = null,
-        bool placeholder = false,
-        IReadOnlyList<string>? frameDevicePaths = null)
+        bool placeholder = false)
     {
         var resolved = state == RazerHidEndpointState.Resolved;
         var capabilities = resolved ? GetCapabilities(definition) : FrozenSet<RazerHidBackendCapability>.Empty;
@@ -834,8 +833,7 @@ public sealed partial class RazerHidDeviceService
             resolved
                 ? GetLightingZoneCapabilities(definition)
                 : FrozenDictionary<RazerHidLedZone, RazerHidLightingZoneCapabilities>.Empty,
-            error,
-            frameDevicePaths)
+            error)
         {
             IsPlaceholder = placeholder,
         };

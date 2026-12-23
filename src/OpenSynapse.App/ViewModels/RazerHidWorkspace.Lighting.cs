@@ -311,7 +311,7 @@ public sealed partial class RazerHidWorkspace
     internal async Task RestoreStudioHardwareLightingAsync(RazerHidDeviceConnection connection)
     {
         if (_deviceService is not { } service) return;
-        var usesSoftwareBrightness = RazerGlitterLightingProtocol.UsesSoftwareBrightness(
+        var usesSoftwareBrightness = RazerHidLightingProtocol.UsesSoftwareBrightness(
             connection.Definition.ProductId);
         var restore = new List<(RazerHidLedZone Zone, bool EnableState, byte? Brightness)>();
         foreach (var (zone, capabilities) in connection.LightingZones)

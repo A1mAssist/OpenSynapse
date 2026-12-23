@@ -718,7 +718,7 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
 
     private static bool UsesSoftwareBrightness(RazerHidDeviceConnection? connection) =>
         connection is not null &&
-        RazerGlitterLightingProtocol.UsesSoftwareBrightness(connection.Definition.ProductId);
+        RazerHidLightingProtocol.UsesSoftwareBrightness(connection.Definition.ProductId);
 
     private static bool IsMatrixTarget(RazerHidDeviceConnection connection) =>
         connection.Definition.MatrixDimensions is not null &&

@@ -59,7 +59,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                     _ledStateKnown = true;
                     OnPropertyChanged(nameof(LedStateText));
                 });
-            // Glitter stores the software-dimmed colour in hardware, so reading it back
+            // The device stores the software-dimmed colour, so reading it back
             // would replace the base colour with an already scaled value.
             if (SelectedLightingZone == selectedZone && !UsesSoftwareBrightness && zone.CanReadColor &&
                 !_unsupportedLedColorReads.Contains(selectedZone))

@@ -115,7 +115,7 @@ public sealed partial class RazerHidProfileApplier
         }
 
         connection.LightingZones.TryGetValue(zone, out var capabilities);
-        var softwareBrightness = RazerGlitterLightingProtocol.UsesSoftwareBrightness(
+        var softwareBrightness = RazerHidLightingProtocol.UsesSoftwareBrightness(
             connection.Definition.ProductId);
         var parts = new List<ProfileSettingApplyResult>();
 
@@ -315,7 +315,7 @@ public sealed partial class RazerHidProfileApplier
         }
 
         var expectedColor = ParameterColor(profile, "color");
-        if (RazerGlitterLightingProtocol.UsesSoftwareBrightness(connection.Definition.ProductId))
+        if (RazerHidLightingProtocol.UsesSoftwareBrightness(connection.Definition.ProductId))
         {
             expectedColor = RazerHidLightingProtocol.Dim(
                 expectedColor, ParameterByte(profile, "brightness", byte.MaxValue));
@@ -467,7 +467,7 @@ public sealed partial class RazerHidProfileApplier
             Storage: null,
             Zone: zone,
             ParameterColor(profile, "color3"),
-            Brightness: RazerGlitterLightingProtocol.UsesSoftwareBrightness(connection.Definition.ProductId)
+            Brightness: RazerHidLightingProtocol.UsesSoftwareBrightness(connection.Definition.ProductId)
                 ? ParameterByte(profile, "brightness", byte.MaxValue)
                 : byte.MaxValue);
 

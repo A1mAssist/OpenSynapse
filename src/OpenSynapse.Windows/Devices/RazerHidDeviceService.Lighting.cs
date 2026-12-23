@@ -238,25 +238,24 @@ public sealed partial class RazerHidDeviceService
                 cancellationToken).ConfigureAwait(false);
             return;
         }
-        if (UsesGlitterFrames(connection))
+        var request = RazerHidLightingProtocol.SetCustomRow(connection.Definition, row, startColumn, colors);
+        var basilisk = RazerHidLightingProtocol.IsBasiliskV3Pro(connection.Definition.ProductId);
+        try
         {
-            RequireReady(connection);
-            var frame = RazerGlitterLightingProtocol.CreateRow(
-                connection.Definition, row, startColumn, colors);
-            try
+            if (basilisk)
             {
-                await SendGlitterFrameAsync(connection, frame, cancellationToken).ConfigureAwait(false);
-                return;
+                RequireReady(connection);
+                if (await TrySendMatrixReportsAsync(connection, [request.Report], cancellationToken).ConfigureAwait(false))
+                    return;
             }
-            catch (InvalidOperationException exception)
-            {
-                await RecoverGlitterLightingAsync(connection, exception).ConfigureAwait(false);
-                throw;
-            }
+            await ExecuteOnceWithoutResultAsync(connection, request, cancellationToken).ConfigureAwait(false);
         }
-        await ExecuteOnceWithoutResultAsync(connection,
-            RazerHidLightingProtocol.SetCustomRow(connection.Definition, row, startColumn, colors),
-            cancellationToken).ConfigureAwait(false);
+        catch (Exception exception) when (basilisk &&
+            exception is not NotSupportedException && RazerHidLightingBaseline.IsDeviceFailure(exception))
+        {
+            await RecoverBasiliskLightingAsync(connection, exception).ConfigureAwait(false);
+            throw;
+        }
     }
 
     /// <summary>
@@ -281,12 +280,6 @@ public sealed partial class RazerHidDeviceService
                         default, default, default)),
                 cancellationToken).ConfigureAwait(false);
             return;
-        }
-        if (RazerGlitterLightingProtocol.IsGlitterDevice(connection.Definition.ProductId) &&
-            connection.FrameDevicePaths.Count == 0)
-        {
-            throw new InvalidOperationException(
-                $"RazerHid device 1532:{connection.Definition.ProductId:X4} has no usable Glitter frame interface.");
         }
         if (RazerHidLightingProtocol.TryCreateCustomEffectRequest(connection) is not { } request) return;
 

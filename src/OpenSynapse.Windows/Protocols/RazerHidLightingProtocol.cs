@@ -28,10 +28,15 @@ internal static class RazerHidLightingProtocol
     internal static bool RequiresCustomFrameLatch(RazerHidDeviceDefinition device) =>
         device.Transactions.ContainsKey("razer_chroma_standard_matrix_set_custom_frame");
 
-    // BlackWidow V4 75% uses the same rzDevice25 lighting packets as Studio's
-    // manifest-only keyboards, even though it has its own full HID definition.
+    internal static bool IsBasiliskV3Pro(ushort productId) => productId is // rzDevice25/DualLinkMouse, not Glitter.
+        0x00AA or 0x00AB or 0x00CC or 0x00CD or 0x00D6 or 0x00D7;
+    internal static bool UsesSoftwareBrightness(ushort productId) => IsBasiliskV3Pro(productId);
+
     internal static bool UsesRzDevice25Matrix(ushort productId) =>
         productId == BlackWidowV475 || StudioKeyboardCatalog.TryGet(productId, out _);
+
+    private static bool UsesSizedMatrixPackets(ushort productId) =>
+        IsBasiliskV3Pro(productId) || UsesRzDevice25Matrix(productId);
 
     // The 02A5 bundle uses AllRegion for quick effects and brightness writes.
     // Keep the concrete Backlight zone for reads and existing saved profiles.
@@ -114,11 +119,7 @@ internal static class RazerHidLightingProtocol
         }
     }
 
-    /// <summary>
-    /// Selects the custom-frame effect on a matrix device. Accessory keyboards are
-    /// published without a probed zone table, so their only evidence of the selector
-    /// is the manifest capability; probed devices keep their zone check.
-    /// </summary>
+    // Accessory keyboards without a probed zone table rely on the manifest selector.
     internal static RazerHidRequest? TryCreateCustomEffectRequest(RazerHidDeviceConnection connection)
     {
         var device = connection.Definition;
@@ -252,7 +253,7 @@ internal static class RazerHidLightingProtocol
             ? "razer_chroma_extended_matrix_set_custom_frame2"
             : "razer_chroma_extended_matrix_set_custom_frame";
         var arguments = new byte[] { 0x00, 0x00, row, startColumn, stopColumn }.Concat(rgb).ToArray();
-        var dataSize = builder.EndsWith('2') || UsesRzDevice25Matrix(device.ProductId)
+        var dataSize = builder.EndsWith('2') || UsesSizedMatrixPackets(device.ProductId)
             ? checked((byte)arguments.Length) : (byte)0x47;
         return RazerHidStandardProtocol.Create(device, builder, dataSize, 0x0F, 0x03, arguments,
             allowArgumentsBeyondDeclaredSize: arguments.Length > dataSize);
@@ -338,8 +339,7 @@ internal static class RazerHidLightingProtocol
             RazerHidLightingEffect.StarlightDual =>
                 [0x07, 2, Math.Clamp(value.Speed, (byte)1, (byte)3), 2, value.Primary.Red, value.Primary.Green, value.Primary.Blue, value.Secondary.Red, value.Secondary.Green, value.Secondary.Blue],
             // rzDevice25 sends six bytes including profile/region when there are no colours.
-            RazerHidLightingEffect.Custom when UsesRzDevice25Matrix(device.ProductId) ||
-                RazerGlitterLightingProtocol.IsGlitterDevice(device.ProductId) => [0x08, 0, 0, 0],
+            RazerHidLightingEffect.Custom when UsesSizedMatrixPackets(device.ProductId) => [0x08, 0, 0, 0],
             RazerHidLightingEffect.Custom => [0x08, 0, 0, 0, 0, 0, 0, 0, 0, 0],
             _ => throw new NotSupportedException($"Extended lighting does not support {value.Effect}."),
         };

@@ -220,16 +220,11 @@ public sealed class RazerHidDeviceConnection
         RazerHidEndpointState endpointState,
         IReadOnlySet<RazerHidBackendCapability> capabilities,
         IReadOnlyDictionary<RazerHidLedZone, RazerHidLightingZoneCapabilities> lightingZones,
-        string? error,
-        IReadOnlyList<string>? frameDevicePaths = null)
+        string? error)
     {
         definition = RazerMousePollingPolicy.ForConnection(definition, devicePath: devicePath);
         Definition = definition;
         DevicePath = devicePath;
-        FrameDevicePaths = frameDevicePaths is { Count: > 0 }
-            ? frameDevicePaths.Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
-            : [];
-        _frameDevicePath = FrameDevicePaths.FirstOrDefault();
         InstanceId = ResolveInstanceId(definition, devicePath, physicalDeviceKey);
         if (!string.IsNullOrWhiteSpace(devicePath))
             RazerPeripheralFirmwareMaintenance.RegisterEndpoint(definition.ProductId, devicePath, InstanceId);
@@ -295,19 +290,6 @@ public sealed class RazerHidDeviceConnection
 
     public string InstanceId { get; }
     internal string? DevicePath { get; }
-    private string? _frameDevicePath;
-
-    /// <summary>
-    /// Glitter mice send RGB frames to USB interface 1. Keep every matching
-    /// collection so a busy or inaccessible one can fall back to a sibling.
-    /// </summary>
-    internal IReadOnlyList<string> FrameDevicePaths { get; }
-
-    internal string? FrameDevicePath
-    {
-        get => Volatile.Read(ref _frameDevicePath);
-        set => Volatile.Write(ref _frameDevicePath, value);
-    }
 
     // 054A lighting commands target the region the device reports. The physical
     // link owns that mapping; a rescan rebuilds the connection after reconnecting.

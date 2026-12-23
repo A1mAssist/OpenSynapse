@@ -19,7 +19,7 @@ public sealed partial class RazerHidDeviceViewModel
     public bool IsVirtualBrightness => SupportsVirtualBrightness;
 
     private bool UsesSoftwareBrightness =>
-        RazerGlitterLightingProtocol.UsesSoftwareBrightness(Connection.Definition.ProductId);
+        RazerHidLightingProtocol.UsesSoftwareBrightness(Connection.Definition.ProductId);
 
     private bool SupportsHardwareBrightness =>
         !UsesSoftwareBrightness &&
