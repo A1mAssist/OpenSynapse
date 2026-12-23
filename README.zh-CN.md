@@ -16,18 +16,18 @@
 
 OpenSynapse 会先识别已经连接的设备，再按具体 USB 设备和 HID 端点显示能够确认的控制项。当前可识别 389 个设备 ID，覆盖鼠标、键盘、笔记本、耳机、音箱、麦克风、鼠标垫、显示器、配件和网络灯光。
 
-> 当前版本 `v1.8.0` · Windows 11 x64
+> 当前版本 `v1.8.1` · Windows 11 x64
 
 **[代码签名政策（Code signing policy）](CODE_SIGNING_POLICY.md)** — 代码签名由 [SignPath.io](https://signpath.io) 免费提供，证书由 [SignPath Foundation](https://signpath.org) 签发。本机数据与联网请求说明见[隐私政策](PRIVACY.md)。
 
 完整版本记录见 [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)，英文版见 [CHANGELOG.md](CHANGELOG.md)。
 
-### 1.8.0 主要更新
+### 1.8.1 主要更新
 
-- 新增灯光工作室与键盘板载配置的绑定：键盘切换板载配置时，自动切到绑定的工作室配置档。
-- 模拟键 Rapid Trigger 的按下与抬起灵敏度可分别设置。
-- 修复黑鲨 V2 HyperSpeed 均衡器与 THX 路由、THX／麦克风 helper 报错及 Tartarus Pro 小键盘映射丢失。
-- 改善氛围灯效采集与键盘映射重放造成的卡顿，全屏游戏期间键盘灯效保持点亮。
+- 打开设备控制页不再等待氛围灯效完成屏幕采集初始化。切换显卡模式或插拔显示器后，采集会自动重建。
+- 支持通过 Intel XTU 或 AMD SMU 读取实时 CPU 数据，部分 Intel 灵刃还可选用 XTU 调节功耗墙。
+- 灯光工作室可按键盘板载槽位分别编辑灯效，未绑定的槽位保留键盘自身灯光。
+- Chroma 联动帧率与灯光开关放在同一行，可选八档预设，也可输入 10 至 60 之间的任意整数。
 
 ## 支持范围
 
@@ -80,7 +80,7 @@ OpenSynapse 会先识别已经连接的设备，再按具体 USB 设备和 HID �
 
 进阶用途：`OpenSynapse-<version>-win-AutoUpdate-PerUser.exe` 是当前用户安装包。**普通安装不要下载，请用 MSI 或 Portable。** 它只安装到当前用户目录，不安装机器级服务，切换“仅核显”仍会逐次请求 UAC；只有明确需要当前用户安装时才用它。MSI 同样支持应用内更新，更新由安装时注册的 OpenSynapse 服务执行，不再请求 UAC。
 
-`<version>` 是发布版本号，例如 `1.8.0`。
+`<version>` 是发布版本号，例如 `1.8.1`。
 
 MSI 服务以 `LocalSystem` 运行，使用 `Program Files` 内受保护的应用程序，接受固定的状态查询、GPU 启用／禁用／重启、CPU 功耗／Curve Optimizer、GPU 时钟操作、固定宏代理启动请求及校验后的更新执行。控制管道允许配置的安装用户 SID、本机 Administrators 和 SYSTEM，并拒绝网络登录；各控制项仍受型号、驱动和协议准入限制。注册失败时仍可能需要既有 UAC 后备路径。
 
@@ -88,7 +88,7 @@ MSI 服务以 `LocalSystem` 运行，使用 `Program Files` 内受保护的应�
 
 扫描设备前请先退出 Razer Synapse，避免两个程序争用同一个 HID 端点。OpenSynapse 会报告访问失败，不会自行结束雷云进程。
 
-[SignPath Foundation](https://signpath.org) 开源项目的正式证书仍待签发，1.8.0 暂未签名，Windows 可能显示未知发布者警告。
+1.8.1 **未签名**，Windows 可能提示发布者未知。详见[代码签名政策](CODE_SIGNING_POLICY.md)。
 
 ### 卸载
 
@@ -100,6 +100,10 @@ MSI 服务以 `LocalSystem` 运行，使用 `Program Files` 内受保护的应�
 ### 驱动要求
 
 核心设备控制不依赖 Razer Synapse、AppEngine 或 `mapping_engine.dll`。部分笔记本的 Fn 和多媒体键仍需要匹配的雷蛇设备驱动，仓库不随包分发该驱动。THX 音频需要匹配的雷蛇 THX 音频栈，以及音频窗口提供的带签名原生组件。
+
+**Intel 灵刃的 CPU 功耗墙：** 在「设置」中打开「高级功能（危险）」，进入「设备 → 性能 → CPU 功耗墙」。支持的 PID 为 `029F`、`02A0`、`02B7`、`02B8`、`02C7` 和 `02E1`。缺少组件时，点击「安装 Razer XTU」并确认，OpenSynapse 会从雷蛇下载与机型匹配的签名安装包。无需运行雷云。
+
+PL2 开关、睿频时间窗和核心电压偏移取决于固件开放的选项。只改功耗时，其他项保持默认即可。降压可能导致系统不稳定。若 XTU 暂不可用，已保存的 XTU 设置不会改用 PawnIO 写入。
 
 ## 当前不包含
 

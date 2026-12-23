@@ -16,18 +16,18 @@
 
 OpenSynapse reads connected devices first, then exposes only the controls resolved for that exact USB device and HID endpoint. It recognizes 389 device IDs across mice, keyboards, laptops, headsets, speakers, microphones, mouse pads, monitors, accessories, and network lighting.
 
-> Current release `v1.8.0` · Windows 11 x64
+> Current release `v1.8.1` · Windows 11 x64
 
 **[Code signing policy](CODE_SIGNING_POLICY.md)** — Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org). See the [Privacy policy](PRIVACY.md) for local data and network requests.
 
 See [CHANGELOG.md](CHANGELOG.md) for release history, or read it in [简体中文](CHANGELOG.zh-CN.md).
 
-### Highlights in 1.8.0
+### Highlights in 1.8.1
 
-- Bind Lighting Studio profiles to keyboard onboard profile slots, so Studio switches to the bound profile when the keyboard's onboard profile changes.
-- Set separate Rapid Trigger press and release sensitivity on analog keyboards.
-- Fix the BlackShark V2 HyperSpeed equalizer and THX routing, THX and microphone helper errors, and Tartarus Pro keymap preservation across wake and profile switches.
-- Reduce ambient lighting capture and keyboard mapping replay stalls, and keep keyboard lighting active during fullscreen games.
+- Open device controls without waiting for ambient screen capture. Capture restarts after a GPU mode switch or display change.
+- Monitor CPU sensors through Intel XTU or AMD SMU on supported laptops. Compatible Intel Blades also offer optional XTU power controls.
+- Edit lighting separately for each keyboard slot in Lighting Studio. Slots without a binding keep the keyboard's own lighting.
+- Choose a Chroma frame rate beside the lighting switches: pick one of eight presets or enter any whole number from 10 to 60 FPS.
 
 ## What it supports
 
@@ -80,7 +80,7 @@ Download one of these files from [GitHub Releases](https://github.com/A1mAssist/
 
 Advanced: `OpenSynapse-<version>-win-AutoUpdate-PerUser.exe` is the per-user package. Do not download it for a normal install; use the MSI or Portable. It installs for the current user only and does not install the machine-wide service; use it only when you specifically need a per-user install. The MSI also supports in-app updates through the service registered at install time, without a UAC prompt.
 
-`<version>` is the release version, for example `1.8.0`.
+`<version>` is the release version, for example `1.8.1`.
 
 The MSI service runs as `LocalSystem` and uses the protected executable under `Program Files`. It accepts fixed status, GPU enable/disable/restart, CPU power/Curve Optimizer and GPU clock operations, the fixed macro-agent launch request, and verified update execution. The control pipe allows the configured installation-user SID, local Administrators and SYSTEM, and denies network logons. Available controls remain subject to model, driver and protocol admission; failed registration can still require the existing UAC fallback.
 
@@ -88,7 +88,7 @@ Profiles, logs, and device manifests live in `%LOCALAPPDATA%\A1mAssist\OpenSynap
 
 Exit Razer Synapse before scanning devices so both applications do not contend for the same HID endpoint. OpenSynapse reports access failures and does not terminate Synapse itself.
 
-The production certificate for [SignPath Foundation](https://signpath.org)'s open-source program is awaiting issuance. Version 1.8.0 is unsigned; Windows may show an unknown-publisher warning.
+Version 1.8.1 is **unsigned**. Windows may show an unknown-publisher warning. See the [code signing policy](CODE_SIGNING_POLICY.md).
 
 ### Uninstall
 
@@ -100,6 +100,10 @@ User profiles, macros, and logs remain in `%LOCALAPPDATA%\A1mAssist\OpenSynapse`
 ### Driver requirements
 
 The application does not require Razer Synapse, AppEngine, or `mapping_engine.dll` for its core device controls. Some laptop Fn and multimedia keys still require the matching Razer device driver, which is not redistributed. THX audio requires the matching Razer THX stack and the signed native component offered by the audio window.
+
+**Intel Blade CPU power limits:** Enable **Advanced features (danger)** in Settings, then open **Devices → Performance → CPU power limit**. Supported PIDs are `029F`, `02A0`, `02B7`, `02B8`, `02C7` and `02E1`. If components are missing, select **Install Razer XTU** and confirm to download the signed installers for your model from Razer. Synapse does not need to be running.
+
+Firmware determines whether you can toggle PL2, change the turbo time window or adjust the core voltage offset. Leave these controls unchanged to adjust power limits only. Undervolting can cause system instability. If XTU becomes unavailable, OpenSynapse will not replay saved XTU settings through PawnIO.
 
 ## Not included
 

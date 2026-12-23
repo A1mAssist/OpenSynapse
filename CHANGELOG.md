@@ -6,6 +6,27 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ## [Unreleased]
 
+## [1.8.1] - 2026-12-23
+
+### Added
+
+- **CPU monitoring and power limits**: supported laptops can report live sensor data through Intel XTU or AMD SMU. The dashboard, Blade controls and overlay show available readings such as voltage, clock speed and limit reasons. On compatible Intel Blades, Advanced features also offers Razer XTU installation and firmware-dependent power limits, turbo time window and core voltage offset. Undervolting can cause instability.
+- **Keyboard controls**: on supported Huntsman Mini models, Mod Tap turns a tap on a right-side modifier into an arrow key while a hold keeps its original function. Supported keyboards also gain onboard macro recording and additional Snap Tap options.
+- **Profiles**: choose which devices follow automatic profile switches. The mouse dynamic sensitivity editor now lets you adjust and save individual curve anchors.
+
+### Improved
+
+- **Lighting Studio**: selecting an onboard slot switches the keyboard to that slot. If the current Studio profile is already bound elsewhere, Studio copies it so edits stay separate. Bindings and effects are stored on the PC. Unbound slots use the keyboard's own lighting. The editor shows slot names and keeps layer actions accessible on smaller screens.
+- **Chroma**: the frame rate selector sits beside the lighting switches. Choose 10, 15, 20, 25, 30, 40, 50 or 60 FPS, or enter any whole number from 10 to 60. Disabling Chroma override keeps the saved rate.
+- **Blade performance**: rapid changes now prioritize the last selection. Older readings no longer immediately overwrite pending CPU, GPU or fan settings.
+
+### Fixed
+
+- **Startup and GPU switching**: WinUI checks its resource index at startup. Blade and Studio ambient capture start in the background and reopen after display changes or GPU mode rollback. If the app exited during capture initialization, the next launch skips automatic capture without clearing effects. Reapply the effect to resume. GPU mode changes check the active displays before writing and report the failed step if a switch rolls back.
+- **Lighting and input**: media playback and physical key presses now prevent premature lighting pauses. Improved mouse lighting recovery after a failed frame, Blade Fn key recovery after an idle pause, and synchronization of Game Mode, Rapid Trigger and Snap Tap with the active keyboard slot.
+- **Audio**: Leviathan V2 X supports lighting and audio profile replay, with automatic sleep off unless explicitly enabled. Invalid EQ readings no longer block other controls on affected headsets. Unresponsive wireless headsets are polled less often. Fixed a crash when releasing a shared Windows audio device enumerator.
+- **Firmware display**: devices such as Viper V2 Pro now report their installed firmware version when they support the standard read command.
+
 ## [1.8.0] - 2026-12-19
 
 ### Added
