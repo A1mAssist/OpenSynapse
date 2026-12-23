@@ -42,7 +42,6 @@ public sealed partial class DevicesPage : UserControl
     private MainViewModel ViewModel => (MainViewModel)DataContext;
     private CancellationToken Lifetime => Host.LifetimeToken;
     private Task SuspendStudioLightingAsync() => Host.SuspendStudioLightingAsync();
-
     private bool _razerDriversRequested;
     private bool _bladeFanTelemetryHooked;
     private bool _syncingBladeCombos;
@@ -82,6 +81,7 @@ public sealed partial class DevicesPage : UserControl
         InitializeComponent();
         InitializeMouseAutoApply();
         InitializeKeyboardAutoApply();
+        InitializePresetLighting();
         Loading += (_, _) => InitializeDeviceSections();
         GpuModeStatusText.Text = AppStrings.Text("GpuModeReading");
         Loaded += DevicesPageLoaded;

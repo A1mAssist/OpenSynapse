@@ -77,8 +77,7 @@ public sealed partial class RazerKeyboardViewModel
         }
         finally
         {
-            OnPropertyChanged(nameof(CanEditModTap));
-            OnPropertyChanged(nameof(CanReadModTap));
+            IsModTapBusy = false;
         }
     }
 
@@ -128,8 +127,7 @@ public sealed partial class RazerKeyboardViewModel
         byte profileId,
         CancellationToken cancellationToken)
     {
-        var table = await service.GetModTapAssignmentsAsync(profileId, cancellationToken)
-            .ConfigureAwait(false);
+        var table = await service.GetModTapAssignmentsAsync(profileId, cancellationToken);
         _modTapProfileId = profileId;
         _confirmedModTapTable = table;
         _confirmedModTapEnabled = RazerKeyboardModTap.IsEnabled(table);

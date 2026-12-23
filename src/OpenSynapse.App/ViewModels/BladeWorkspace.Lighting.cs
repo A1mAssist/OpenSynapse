@@ -69,14 +69,8 @@ public sealed partial class BladeWorkspace
             : Visibility.Visible;
     private void SetChromaStatus(string text)
     {
-        if (string.Equals(_blade._bladeChromaStatusText, text, StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        _blade._bladeChromaStatusText = text;
-        OnPropertyChanged(nameof(ChromaStatusText));
-        OnPropertyChanged(nameof(ChromaStatusVisibility));
+        if (SetField(ref _blade._bladeChromaStatusText, text, nameof(ChromaStatusText)))
+            OnPropertyChanged(nameof(ChromaStatusVisibility));
     }
     /// <summary>
     /// The 2023 generation writes brightness and effects through the telemetry reader, so it
@@ -85,6 +79,10 @@ public sealed partial class BladeWorkspace
     public bool CanSetLightingSettings =>
         BladeModelCapabilities.AllowsControlWrites(_blade._bladeProductId) &&
         CanApplyLightingDialect;
+    internal object LightingAutoApplyContext =>
+        (BladeDescriptor?.Id, Profile, GetLightingProfileName(), LightingPowerProfileIndex, SelectedLightingPowerState);
+    internal bool CanTakeOverLighting => LightingEnabled && IsDisplayAvailable &&
+        SelectedLightingPowerState == CurrentPowerSource && CanSetLighting;
     public int LightingPowerProfileIndex
     {
         get => _bladeLightingPowerProfileIndex;

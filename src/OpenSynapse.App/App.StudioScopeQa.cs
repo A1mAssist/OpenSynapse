@@ -6,6 +6,7 @@ using OpenSynapse.App.ViewModels;
 using OpenSynapse.App.Views;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Lighting;
+using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Lighting;
 
 namespace OpenSynapse.App;
@@ -21,6 +22,11 @@ public partial class App
         if (string.IsNullOrWhiteSpace(output)) return false;
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENSSYNAPSE_UI_TEST_INSTANCE")))
             throw new InvalidOperationException("Studio QA requires an isolated data instance.");
+        if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_STUDIO_RECOVERY_QA") == "1")
+        {
+            _ = RunStudioRecoveryQaAsync(output);
+            return true;
+        }
         var controller = new StudioScopeQaController();
         var page = new LightingStudioPage();
         var devices = new List<StudioDeviceOption>
@@ -159,6 +165,202 @@ public partial class App
         _studioScopeQaWindow.Closed += (_, _) => page.ViewModel?.Dispose();
         _studioScopeQaWindow.Activate();
         return true;
+    }
+
+    private async Task RunStudioRecoveryQaAsync(string output)
+    {
+        var checks = new List<string>();
+        void Check(bool pass, string name)
+        {
+            if (!pass) throw new InvalidOperationException(name);
+            checks.Add(name);
+        }
+        var files = StudioDocumentSession.Files;
+        var keyboard = new StudioDeviceOption("Keyboard", null, "qa-keys", 0x02D0, 6, 22, Category: "keyboard");
+        var devices = new List<StudioDeviceOption>
+        {
+            new("Blade", null, "qa-blade", 0x029D, 6, 16, IsBlade: true, BladeFrameMode: StudioBladeFrameMode.Direct),
+            keyboard,
+        };
+        byte? slot = 1;
+        var writes = 0;
+        var fail = false;
+        LightingStudioViewModel Create(StudioHidOutputRouter? router = null)
+        {
+            var vm = new LightingStudioViewModel(new StudioScopeQaController(), () => [], () => devices, router,
+                onboardProfileReader: (_, _, _) => Task.FromResult(slot));
+            vm.SetOnboardProfileWriter((_, _, value, _) =>
+            {
+                writes++;
+                if (fail) throw new InvalidOperationException("Rejected by device");
+                slot = value;
+                return Task.CompletedTask;
+            });
+            vm.RefreshDevices();
+            return vm;
+        }
+        try
+        {
+            using (var editor = Create())
+            {
+                editor.RenameProfile("One");
+                editor.SetPrimaryColor("#00FF00");
+                await editor.ApplyAllAsync();
+                Check(editor.SelectedOnboardProfileSlot == 1 && files.HasPlayback, "Apply binds the real slot");
+                editor.SelectedOnboardProfileSlot = 2;
+                await editor.PollOnboardProfilesAsync();
+                for (var i = 0; i < 100 && !editor.CanApply; i++) await Task.Delay(20);
+                Check(writes == 1 && editor.Profiles.Count == 2 && editor.SelectedOnboardProfileSlot == 2, "Verified slot creates a second profile");
+                fail = true;
+                editor.SelectedOnboardProfileSlot = 4;
+                Check(editor.Profiles.Count == 2 && editor.SelectedOnboardProfileSlot == 2, "Failed switch commits nothing");
+                editor.RenameProfile("Two");
+                editor.SetPrimaryColor("#FF0000");
+                await editor.ApplyAllAsync();
+                var autosaved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                editor.PropertyChanged += (_, e) =>
+                {
+                    if (e.PropertyName == nameof(editor.StatusText) && editor.StatusText.Contains(AppStrings.Text("LightingStudioAutosaved")))
+                        autosaved.TrySetResult();
+                };
+                editor.SelectedProfile!.Title = "Two draft";
+                if (await Task.WhenAny(autosaved.Task, Task.Delay(3000)) != autosaved.Task)
+                    throw new InvalidOperationException($"Autosave timed out: {editor.SelectedProfile?.Title}, {editor.StatusText}");
+                Check(files.Load(false).Project.SelectedProfile?.Title == "Two draft" &&
+                    files.Load(true).Project.SelectedProfile?.Title == "Two", "Debounced edit stays out of playback");
+                editor.RenameProfile("Draft at shutdown");
+                editor.AddLayer();
+                await editor.SaveAsync();
+                editor.SelectedLayer!.Opacity = 37;
+            }
+            Check(files.Load(false).Project.SelectedProfile?.Title == "Draft at shutdown", "Exit drains the last edit");
+            Check(files.Load(false).Project.SelectedProfile?.Items[0].Opacity == 37 &&
+                files.Load(true).Project.SelectedProfile?.Items.Count == 1, "Exit saves a new layer's final opacity without changing live content");
+            slot = 1;
+            var page = new LightingStudioPage();
+            page.Initialize(new StudioScopeQaController(), () => [], () => devices,
+                onboardProfileReader: (_, _, _) => Task.FromResult(slot));
+            using (var startup = page.ViewModel!)
+            {
+                startup.SetOnboardProfileWriter((_, _, _, _) => { writes++; return Task.CompletedTask; });
+                Check(files.Load(false).Project.Profiles.Count == 2, "Creating the page does not replace a saved document");
+                Check(await page.RestoreAppliedEffectAsync(), "Hidden page starts without opening Studio");
+                page.OnNavigatedTo();
+                Check(startup.Profiles.Count == 2 && files.Load(false).Project.SelectedProfile?.Title == "Draft at shutdown",
+                    "Control initialization and automatic playback cannot save the temporary Default project");
+                Check(startup.OutputSnapshot?.Title == "One" && startup.SelectedOnboardProfileSlot == 1 &&
+                    startup.AppliedOutputIncludes("qa-keys"), "First frame follows the actual slot, not the saved selection");
+                slot = 3;
+                await startup.PollOnboardProfilesAsync();
+                Check(!startup.AppliedOutputIncludes("qa-keys") && startup.AppliedOutputIncludes("qa-blade") &&
+                    startup.SelectedOnboardProfileSlot == 0, "Unbound slot releases only the keyboard and leaves slot 1 selectable");
+                slot = 2;
+                await startup.PollOnboardProfilesAsync();
+                Check(startup.OutputSnapshot?.Title == "Two" && startup.SelectedProfile?.Title == "Draft at shutdown" &&
+                    startup.AppliedOutputIncludes("qa-keys"), "Reattach plays applied content, preserving the editor draft");
+                await startup.SuspendForExternalAsync();
+                slot = 1;
+                await startup.ResumeAfterExternalAsync();
+                Check(startup.OutputSnapshot?.Title == "One", "External hand-back rereads the slot");
+                slot = 2;
+                await startup.RearmOutputAfterWakeAsync();
+                Check(startup.OutputSnapshot?.Title == "Two" && startup.SelectedLayer?.Opacity == 37,
+                    "Wake restores the second slot without replacing its independently edited layer");
+                slot = 1;
+                await startup.PollOnboardProfilesAsync();
+                page.OnNavigatedFrom();
+            }
+            Check(files.Load(false).Project.SelectedProfile?.Title == "Draft at shutdown", "Navigation and following hardware do not write the editor");
+            devices.Remove(keyboard);
+            using (var late = Create())
+            {
+                await late.LoadDocumentAsync(true);
+                await late.LoadAsync();
+                await late.ApplyAsync();
+                slot = null;
+                devices.Add(keyboard);
+                await late.RebindManualOutputAsync();
+                Check(!late.AppliedOutputIncludes("qa-keys"), "Unknown slot does not claim a late keyboard");
+                slot = 1;
+                await late.PollOnboardProfilesAsync();
+                Check(late.AppliedOutputIncludes("qa-keys") && late.OutputSnapshot?.Title == "One" && writes == 2,
+                    "First successful poll recovers without writing hardware");
+                await late.StopAsync();
+                Check(!files.HasPlayback && files.HasEditor, "Stop cannot revive a playback backup");
+            }
+            var saved = files.Load(false).Project;
+            var second = new StudioDeviceOption("Other", null, "other", 0x02D0, 6, 22, Category: "keyboard");
+            devices.Add(second);
+            saved.SetOnboardBinding("other", 0x02D0, 1, saved.ResolveOnboardProfile("qa-keys", 1)!.Id);
+            saved.SetOnboardBinding("other", 0x02D0, 2, saved.ResolveOnboardProfile("qa-keys", 2)!.Id);
+            files.Save(StudioProjectCodec.Serialize(saved), true);
+            byte other = 1;
+            using (var pair = new LightingStudioViewModel(new StudioScopeQaController(), () => [], () => devices,
+                onboardProfileReader: (id, _, _) => Task.FromResult(id == "other" ? other : slot)))
+            {
+                pair.RefreshDevices();
+                await pair.LoadDocumentAsync(true);
+                await pair.LoadAsync();
+                await pair.ApplyAsync();
+                other = 2;
+                await pair.PollOnboardProfilesAsync();
+                Check(pair.OutputSnapshot?.Title == "One" && pair.AppliedOutputIncludes("qa-keys") &&
+                    !pair.AppliedOutputIncludes("other"), "A second keyboard cannot redirect the first keyboard's lighting");
+                await pair.StopAsync();
+            }
+            devices.Remove(second);
+            files.Save(StudioProjectCodec.SerializePlayback(saved, new(), StudioSceneCatalog.All[0]), true);
+            slot = 2;
+            using (var scene = Create())
+            {
+                await scene.LoadDocumentAsync(true);
+                await scene.LoadAsync();
+                await scene.ApplyAsync();
+                Check(scene.Profiles.Count == 2 && scene.OutputSnapshot?.Title == StudioSceneCatalog.All[0].NameKey,
+                    "Preset playback does not replace the two editable profiles");
+                await scene.StopAsync();
+            }
+            devices.Clear();
+            var connection = StudioKeyboardCatalog.CreateConnection(new("qa-keys", 0x02D0, "Keyboard", 91, false))!;
+            var firstRow = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+            byte[] Respond(byte[] report)
+            {
+                if (report[7] == 0x0F && report[8] == 0x03) firstRow.TrySetResult(report[14..17]);
+                report[1] = 0x02;
+                return report;
+            }
+            var transport = new RazerHidDeviceViewModel.KeyboardAutoApplyQaTransport(Respond);
+            var service = new RazerHidDeviceService(RazerHidDeviceCatalog.BuiltIn, transport,
+                frameSender: (_, data, _) => { Respond(data.ToArray()); return Task.CompletedTask; });
+            var router = new StudioHidOutputRouter(service, () => devices.Contains(keyboard) ? [connection] : []);
+            var unconnected = new StudioOutputScope { Mode = StudioOutputScopeMode.Selected };
+            unconnected.Targets.Add(new("qa-keys", "Keyboard"));
+            files.Save(StudioProjectCodec.SerializePlayback(saved, unconnected, null), true);
+            using (var empty = Create(router))
+            {
+                await empty.LoadDocumentAsync(true);
+                await empty.LoadAsync();
+                await empty.ApplyAsync();
+                Check(empty.IsManualReplayPending && files.HasPlayback, "Offline startup preserves the last applied snapshot");
+                devices.Add(keyboard);
+                slot = 5;
+                await empty.RebindManualOutputAsync();
+                Check(empty.IsApplied && !empty.AppliedOutputIncludes("qa-keys") && router.GetTargets().Count == 0,
+                    "An unbound keyboard alone stays on firmware lighting and keeps listening");
+                slot = 1;
+                await empty.PollOnboardProfilesAsync();
+                Check(empty.OutputSnapshot?.Title == "One" && empty.AppliedOutputIncludes("qa-keys"), "Slot change resumes after an unbound startup");
+                var rgb = await firstRow.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                Check(rgb is [0, > 0, 0], $"First keyboard frame is slot 1 green, not black or slot 2 red: {string.Join(',', rgb)}");
+                await empty.StopAsync();
+            }
+            await File.WriteAllTextAsync(output, JsonSerializer.Serialize(new { status = "passed", checks }));
+        }
+        catch (Exception error)
+        {
+            await File.WriteAllTextAsync(output, JsonSerializer.Serialize(new { status = "failed", checks, error = error.ToString() }));
+        }
+        finally { Exit(); }
     }
 
     private sealed class StudioScopeQaController : IBladeLightingController

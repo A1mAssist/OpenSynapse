@@ -3278,13 +3278,13 @@
   <data name="MacroMousePathPointLimit" xml:space="preserve"><value>轨迹最多 {0} 个点。</value></data>
   <data name="MacroMousePathTimeOrder" xml:space="preserve"><value>时间偏移必须按顺序递增。</value></data>
   <data name="LeviathanAudioTitle.Text" xml:space="preserve"><value>音频</value></data>
-  <data name="LeviathanAudioDescription.Text" xml:space="preserve"><value>通过 1354 中间件协议读取均衡器、低音和输入状态，并可写回均衡器与低音。</value></data>
+  <data name="LeviathanAudioDescription.Text" xml:space="preserve"><value>音箱不参与自动切换配置时，手动设置会保存在本机，重连后自动恢复。</value></data>
   <data name="LeviathanRefreshButton.Content" xml:space="preserve"><value>刷新</value></data>
   <data name="LeviathanEqPresetLabel.Text" xml:space="preserve"><value>均衡器预设</value></data>
   <data name="LeviathanEqPresetApply.Content" xml:space="preserve"><value>应用预设</value></data>
   <data name="LeviathanBassLabel.Text" xml:space="preserve"><value>低音增强</value></data>
   <data name="LeviathanBassApply.Content" xml:space="preserve"><value>应用低音</value></data>
-  <data name="LeviathanAutoSleepDescription.Text" xml:space="preserve"><value>关闭后，停止播放音频时音箱不会自动关机。</value></data>
+  <data name="LeviathanAutoSleepDescription.Text" xml:space="preserve"><value>关闭后，OpenSynapse 会在音箱重连时再次关闭自动休眠。</value></data>
   <data name="LeviathanAutoSleepApply.Content" xml:space="preserve"><value>应用自动休眠</value></data>
   <data name="LeviathanEqBandsTitle.Text" xml:space="preserve"><value>10 段均衡器</value></data>
   <data name="LeviathanEqBandsApply.Content" xml:space="preserve"><value>应用自定义 EQ</value></data>
@@ -3292,9 +3292,10 @@
   <data name="LeviathanAudioIoLabel" xml:space="preserve"><value>音频接口</value></data>
   <data name="LeviathanOptical" xml:space="preserve"><value>光纤</value></data>
   <data name="LeviathanBluetooth" xml:space="preserve"><value>蓝牙</value></data>
-  <data name="LeviathanReadFailed" xml:space="preserve"><value>暂时读不到音箱状态。确认设备已连接并关闭雷云后点“刷新”。</value></data>
+  <data name="LeviathanReadFailed" xml:space="preserve"><value>无法读取音箱状态。请确认音箱已开机并连接，然后点“刷新”重试。</value></data>
   <data name="LeviathanPartialRead" xml:space="preserve"><value>部分音频设置未能读取；已读取的项仍可调整，可点“刷新”重试。</value></data>
-  <data name="LeviathanWriteFailed" xml:space="preserve"><value>音频设置写入失败。关闭雷云后点“刷新”重试。</value></data>
+  <data name="LeviathanWriteFailed" xml:space="preserve"><value>无法写入音箱设置。请确认音箱已开机并连接，然后点“刷新”重试。</value></data>
+  <data name="LeviathanSaveFailed" xml:space="preserve"><value>设置已应用到音箱，但未能保存。请重新应用，并在重连后检查设置。</value></data>
   <data name="LeviathanSaved" xml:space="preserve"><value>已应用</value></data>
   <data name="LeviathanPresetDefault" xml:space="preserve"><value>默认</value></data>
   <data name="LeviathanPresetGame" xml:space="preserve"><value>游戏</value></data>
@@ -3556,6 +3557,7 @@
   <data name="CoolingPadStatusApplied" xml:space="preserve"><value>已写入 {0} RPM，回读 {1} RPM</value></data>
   <data name="CoolingPadErrorRead" xml:space="preserve"><value>读取风扇转速失败：{0}</value></data>
   <data name="CoolingPadErrorApply" xml:space="preserve"><value>设置风扇转速失败：{0}</value></data>
+  <data name="CoolingPadHyperBoostHint/Text" xml:space="preserve"><value>HyperBoost 正在控制散热垫转速。切换到其他性能模式后可调整固定档或智能曲线。</value></data>
   <data name="CoolingPadFanTitle/Text" xml:space="preserve"><value>风扇</value></data>
   <data name="CoolingPadDescription/Text" xml:space="preserve"><value>读取设备目标转速，或设置目标转速；写入后会回读确认。</value></data>
   <data name="CoolingPadCurrentLabel/Text" xml:space="preserve"><value>设备目标转速</value></data>
@@ -3571,7 +3573,7 @@
   <data name="CoolingPadFixedMid/Text" xml:space="preserve"><value>中</value></data>
   <data name="CoolingPadFixedHigh/Text" xml:space="preserve"><value>高</value></data>
   <data name="CoolingPadLightingTitle/Text" xml:space="preserve"><value>灯光</value></data>
-  <data name="CoolingPadLightingDescription/Text" xml:space="preserve"><value>区域和灯效由设备返回；没有响应时这张卡不会显示。</value></data>
+  <data name="CoolingPadLightingDescription/Text" xml:space="preserve"><value>选择灯效或调整参数后自动应用。</value></data>
   <data name="CoolingPadStarlightColorMode.Header" xml:space="preserve"><value>颜色模式</value></data>
   <data name="CoolingPadStarlightSpeed.Header" xml:space="preserve"><value>速度</value></data>
   <data name="CoolingPadLightingSecondColor/Text" xml:space="preserve"><value>颜色 2</value></data>
@@ -3996,7 +3998,7 @@
   <data name="RazerHeadsetReverbLarge" xml:space="preserve"><value>大型</value></data>
   <data name="RazerHeadsetReverbPlate" xml:space="preserve"><value>板式</value></data>
   <data name="HueLightsHelp" xml:space="preserve"><value>列出 Hue 桥上的灯，可开关、调亮度，或选中一盏灯应用颜色；点“应用”后发送到桥。</value></data>
-  <data name="RazerHidKrakenLightingHelp" xml:space="preserve"><value>设置 Kraken 的灯效、主色/副色和亮度，点“应用灯效”后写入设备。</value></data>
+  <data name="RazerHidKrakenLightingHelp" xml:space="preserve"><value>设置 Kraken 的灯效、主色/副色和亮度。改完自动应用。</value></data>
   <data name="BlackSharkBatteryHelp" xml:space="preserve"><value>只读显示耳机报告的电量和充电状态。</value></data>
   <data name="BlackSharkThxHelp" xml:space="preserve"><value>通过已安装的 THX 音频组件开关空间音效。</value></data>
   <data name="BlackSharkSidetoneHelp" xml:space="preserve"><value>设置麦克风回送到耳机的侧音强度（0–15），保存后生效。</value></data>
@@ -4018,13 +4020,13 @@
   <data name="RazerHeadsetParametricEqHelp" xml:space="preserve"><value>按频段读写增益和 Q；协议只提供原始值，雷云没有公开换算。</value></data>
   <data name="RazerHeadsetCompressorHelp" xml:space="preserve"><value>调整阈值、压缩比、启动和释放时间；压缩比和时间按协议原始值写入。</value></data>
   <data name="RazerHeadsetHapticsHelp" xml:space="preserve"><value>开关触觉反馈并设置强度，应用后写入耳机。</value></data>
-  <data name="RazerHeadsetLightingHelp" xml:space="preserve"><value>调整耳机矩阵灯光的灯效、亮度和主色/副色，应用后写入设备。</value></data>
+  <data name="RazerHeadsetLightingHelp" xml:space="preserve"><value>调整耳机矩阵灯光的灯效、亮度和主色/副色。改完自动应用。</value></data>
   <data name="RazerKeyboardIdentityHelp" xml:space="preserve"><value>只读显示键盘报告的固件版本和序列号。</value></data>
   <data name="RazerKeyboardGameModeHelp" xml:space="preserve"><value>开启后禁用 Windows 键，避免游戏时误触；保存后写入键盘。</value></data>
   <data name="RazerKeyboardPollingHelp" xml:space="preserve"><value>选择键盘的轮询率；可选档位由设备报告。</value></data>
-  <data name="RazerKeyboardLightingHelp" xml:space="preserve"><value>调整键盘灯效、亮度和主色/副色，应用后写入键盘。</value></data>
+  <data name="RazerKeyboardLightingHelp" xml:space="preserve"><value>调整键盘灯效、亮度和主色/副色。改完自动应用。</value></data>
   <data name="RazerGamepadConnectionHelp" xml:space="preserve"><value>设置手柄的轮询率和配置文件，应用后写入设备。</value></data>
-  <data name="RazerGamepadLightingHelp" xml:space="preserve"><value>按区域选择灯效、颜色、持续时间和亮度，应用后写入手柄。</value></data>
+  <data name="RazerGamepadLightingHelp" xml:space="preserve"><value>按区域选择灯效、颜色、持续时间和亮度。改完自动应用。</value></data>
   <data name="RazerGamepadSticksHelp" xml:space="preserve"><value>分别调整左右摇杆的灵敏度、死区和摇杆形状。</value></data>
   <data name="RazerGamepadStickHelp" xml:space="preserve"><value>调整该摇杆的灵敏度、死区、防双死区和形状。</value></data>
   <data name="RazerGamepadTriggersHelp" xml:space="preserve"><value>分别设置左右扳机的模式、模拟行程和触发行程。</value></data>
@@ -4034,14 +4036,14 @@
   <data name="RazerGamepadRawInputHelp" xml:space="preserve"><value>只读显示手柄当前上报的原始输入和 ADC 掩码，用于排查映射。</value></data>
   <data name="RazerGamepadMappingHelp" xml:space="preserve"><value>为手柄按键分配动作；读取或修改后点“应用”写入设备。</value></data>
   <data name="RazerHidInformationHelp" xml:space="preserve"><value>只读显示设备报告的固件、序列号和电池等信息。</value></data>
-  <data name="RazerChromaLightingHelp" xml:space="preserve"><value>调整设备灯效、亮度和主色/副色，应用后写入设备。</value></data>
+  <data name="RazerChromaLightingHelp" xml:space="preserve"><value>调整设备灯效、亮度和主色/副色。改完自动应用。</value></data>
   <data name="RazerChromaWirelessConnected" xml:space="preserve"><value>无线已连接</value></data>
   <data name="RazerChromaWirelessDisconnected" xml:space="preserve"><value>无线未连接</value></data>
   <data name="AwBleHeadsetControlsHelp" xml:space="preserve"><value>按设备报告的能力显示音量、侧音、EQ、灯效等控件；每项应用后写入耳机。</value></data>
   <data name="RazerHidPollingHelp" xml:space="preserve"><value>选择鼠标的轮询率，保存后写入设备。</value></data>
   <data name="BlePollingHelp" xml:space="preserve"><value>选择无线鼠标的轮询率；高回报率会增加耗电。</value></data>
   <data name="BleDpiHelp" xml:space="preserve"><value>设置鼠标 X/Y DPI，保存后写入设备。</value></data>
-  <data name="BleLightingHelp" xml:space="preserve"><value>调整灯光亮度、灯效、方向和颜色，应用后写入设备。</value></data>
+  <data name="BleLightingHelp" xml:space="preserve"><value>调整灯光亮度、灯效、方向和颜色。改完自动应用。</value></data>
   <data name="BleMappingHelp" xml:space="preserve"><value>按层重新分配按键动作，应用后写入板载映射。</value></data>
   <data name="BleDpiStagesHelp" xml:space="preserve"><value>设置各档 DPI 和当前档位，应用后整体写入。</value></data>
   <data name="BleScrollHelp" xml:space="preserve"><value>调整滚轮模式、Smart Reel、加速和触感档位，应用后写入设备。</value></data>
@@ -4055,7 +4057,7 @@
   <data name="RazerHidMappingHelp" xml:space="preserve"><value>读取并按层修改板载按键映射，保存后写入设备。</value></data>
   <data name="RazerHidPowerHelp" xml:space="preserve"><value>设置空闲休眠、低能耗模式阈值、充电限制、自动变暗和电池曲线等电源选项，保存后写入设备。</value></data>
   <data name="RazerHidMacroStorageHelp" xml:space="preserve"><value>只读显示板载宏存储的容量和占用。</value></data>
-  <data name="RazerHidLightingHelp" xml:space="preserve"><value>按区域设置灯效、亮度、颜色、方向和速度，保存后写入设备。</value></data>
+  <data name="RazerHidLightingHelp" xml:space="preserve"><value>按区域设置灯效、亮度、颜色、方向和速度。改完自动应用。</value></data>
   <data name="RazerHidOnboardProfileHelp" xml:space="preserve"><value>查看、切换、新建或删除板载配置文件。</value></data>
   <data name="RazerHidOledHelp" xml:space="preserve"><value>调整 OLED 屏幕亮度、语言和屏保选项；屏保只读。</value></data>
   <data name="RazerHidProfileDebounceHelp" xml:space="preserve"><value>设置按下/松手的去抖与掩码时间，保存后写入当前配置。</value></data>
@@ -4340,8 +4342,8 @@
   <data name="IntroductionV2DevicesTitle" xml:space="preserve"><value>选择设备</value></data>
   <data name="IntroductionV2DevicesBody" xml:space="preserve"><value>展开左侧“设备”，点击设备名称切换设置。&#10;没看到设备就重新探测。</value></data>
   <data name="IntroductionV2DeviceSettingsTitle" xml:space="preserve"><value>设备设置</value></data>
-  <data name="IntroductionV2MouseBody" xml:space="preserve"><value>在这里调整 DPI、轮询率、灯光等选项；无线鼠标还会显示电量。&#10;修改后按卡片里的按钮保存，不会自动写入。</value></data>
-  <data name="IntroductionV2KeyboardBody" xml:space="preserve"><value>在这里调整灯光、轮询率、游戏模式等选项；无线键盘还会显示电量。&#10;修改后按卡片里的按钮保存，不会自动写入。</value></data>
+  <data name="IntroductionV2MouseBody" xml:space="preserve"><value>在这里调整 DPI、轮询率、灯光等选项；无线鼠标还会显示电量。&#10;预设灯效改完自动应用。其他设置如有“保存”或“应用”按钮，点一下确认。</value></data>
+  <data name="IntroductionV2KeyboardBody" xml:space="preserve"><value>在这里调整灯光、轮询率、游戏模式等选项；无线键盘还会显示电量。&#10;预设灯效改完自动应用。其他设置如有“保存”或“应用”按钮，点一下确认。</value></data>
   <data name="IntroductionV2BladeTitle" xml:space="preserve"><value>Blade 设置</value></data>
   <data name="IntroductionV2BladeBody" xml:space="preserve"><value>性能模式、风扇、显卡模式和键盘灯光都在这个页面；修改后按对应按钮保存或应用。</value></data>
   <data name="IntroductionV2NoDevicesTitle" xml:space="preserve"><value>还没有发现设备</value></data>
@@ -5454,7 +5456,12 @@
   <data name="LightingStudioOutputSelectionHint" xml:space="preserve"><value>应用会更新设备输出；预览仅更新画面预览和待应用范围。</value></data>
   <data name="LightingStudioPendingOutputScope" xml:space="preserve"><value>待应用 · {0} 台设备 · {1}</value></data>
   <data name="LightingStudioAppliedOutputScope" xml:space="preserve"><value>已应用 · {0} 台设备 · {1}</value></data>
-  <data name="LightingStudioAppliedOnboardDefault" xml:space="preserve"><value>已应用 · 当前板载配置使用键盘默认灯效</value></data>
+  <data name="LightingStudioAutosaved" xml:space="preserve"><value>工程已自动保存</value></data>
+  <data name="LightingStudioRecovered" xml:space="preserve"><value>已从 {0} 恢复工程</value></data>
+  <data name="LightingStudioWaiting" xml:space="preserve"><value>等待已选设备连接</value></data>
+  <data name="LightingStudioWaitingSlot" xml:space="preserve"><value>正在读取键盘板载配置，暂不接管灯光</value></data>
+  <data name="LightingStudioRebind" xml:space="preserve"><value>无法确认原绑定。请选中对应的工作室配置档，再选择板载槽位。</value></data>
+  <data name="LightingStudioAppliedOnboardDefault" xml:space="preserve"><value>当前槽位使用键盘自带灯效</value></data>
   <data name="LightingStudioOutputOffline" xml:space="preserve"><value>{0}（离线）</value></data>
   <data name="LightingStudioAmbientLayerScope" xml:space="preserve"><value>作用范围</value></data>
   <data name="LightingStudioAmbientScopeAll" xml:space="preserve"><value>全部设备</value></data>
@@ -6281,13 +6288,13 @@
   <data name="Help_devices_cooling_pad_Keywords" xml:space="preserve"><value>散热底座 散热垫 Cooling Pad 风扇 RPM 固定档 智能曲线 温度 HyperBoost</value></data>
   <data name="Help_devices_cooling_pad_Intro" xml:space="preserve"><value>散热底座提供目标转速、固件固定档和应用驱动的温度曲线。固定档适合保持稳定风量，智能曲线按所选 CPU／GPU 温度源调整；切换策略时前一策略会让出控制。</value></data>
   <data name="Help_devices_cooling_pad_Before" xml:space="preserve"><value>接好底座供电与 USB 数据线并确认已连接。智能曲线还需要可用的性能温度读取；没有温度时不能按曲线更新目标转速。</value></data>
-  <data name="Help_devices_cooling_pad_Step1" xml:space="preserve"><value>进入“设备”选择散热底座，点击“刷新”，先检查当前 RPM 和已读取的模式。</value></data>
-  <data name="Help_devices_cooling_pad_Step2" xml:space="preserve"><value>使用“固定档”时从低、中、高或关闭中选择，点击“应用档位”，等待当前模式和读回 RPM 更新。</value></data>
-  <data name="Help_devices_cooling_pad_Step3" xml:space="preserve"><value>需要具体目标转速时，在风扇区域输入页面允许的 RPM 并点击“应用”；比较目标与回读状态，留意设备对数值的实际接受结果。</value></data>
-  <data name="Help_devices_cooling_pad_Step4" xml:space="preserve"><value>使用“智能曲线”时选择静音、平衡或性能，再选择 CPU、GPU 或 CPU + GPU 温度源，点击“应用曲线”。观察温度变化后目标转速是否更新。</value></data>
-  <data name="Help_devices_cooling_pad_Step5" xml:space="preserve"><value>要结束曲线跟随，选“手动”并应用，再设所需目标转速或固定档。最后单独调整灯光，避免把灯效状态当成风扇状态。</value></data>
-  <data name="Help_devices_cooling_pad_Check" xml:space="preserve"><value>固定档应报告所选模式与 RPM；曲线应先显示等待温度，再显示活动转速。出现“温度不可用，本轮不写入”时先恢复温度来源。</value></data>
-  <data name="Help_devices_cooling_pad_Note1" xml:space="preserve"><value>智能曲线依赖 OpenSynapse 持续运行。手动、固定档或曲线切换可能结束 HyperBoost 的控制；按页面状态确认当前真正生效的策略。</value></data>
+  <data name="Help_devices_cooling_pad_Step1" xml:space="preserve"><value>在“设备”中选择散热垫，点击“刷新”。右上角显示的是设备回报的目标转速，不是风扇实测转速。</value></data>
+  <data name="Help_devices_cooling_pad_Step2" xml:space="preserve"><value>选择“固定档”，选低、中、高或关闭，点击“应用”。</value></data>
+  <data name="Help_devices_cooling_pad_Step3" xml:space="preserve"><value>要指定转速，在“固定档”中选“手动”，输入 500–2700 RPM 范围内的目标值，点击“应用”。</value></data>
+  <data name="Help_devices_cooling_pad_Step4" xml:space="preserve"><value>选择“智能曲线”，选静音、平衡、性能或自定义，再选 CPU、GPU 或 CPU + GPU 作为温度源。自定义曲线需要 2–5 个温度点。</value></data>
+  <data name="Help_devices_cooling_pad_Step5" xml:space="preserve"><value>点击“应用”启动曲线。要停止温度跟随，切回“固定档”，选择档位后点击“应用”。灯光单独调整，改完自动生效。</value></data>
+  <data name="Help_devices_cooling_pad_Check" xml:space="preserve"><value>检查设备回报的目标转速。使用智能曲线时，温度跨过设定点后目标转速应随之变化；温度不可用时，请检查所选温度源。</value></data>
+  <data name="Help_devices_cooling_pad_Note1" xml:space="preserve"><value>智能曲线需要 OpenSynapse 保持运行。HyperBoost 接管散热垫时，固定档和智能曲线均不可编辑。切换到其他性能模式后即可调整。</value></data>
   <data name="Help_devices_cooling_pad_Faq1Q" xml:space="preserve"><value>目标 RPM 与实际转速不同？</value></data>
   <data name="Help_devices_cooling_pad_Faq1A" xml:space="preserve"><value>设备可能按自身支持的转速档接受设置，风扇也需要时间稳定。先刷新看回读与错误，不连续重复写同一值。</value></data>
   <data name="Help_devices_cooling_pad_Faq2Q" xml:space="preserve"><value>曲线为什么一直不升速？</value></data>

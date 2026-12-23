@@ -14,6 +14,7 @@ public sealed partial class HeadsetAudioPanel : UserControl
     {
         InitializeComponent();
         InitializeAutoApply();
+        InitializeLightingEdits();
         _sections = new PageSections((StackPanel)Content, "DeviceGroupAudio");
         Loaded += (_, _) => RefreshSectionContext();
         DataContextChanged += (_, _) => RefreshSectionContext();
@@ -120,14 +121,18 @@ public sealed partial class HeadsetAudioPanel : UserControl
     private async void HeadsetAudioApplySeirenCustomClick(object sender, RoutedEventArgs e) =>
         await RunAsync((vm, token) => vm.ApplySeirenV3ProCustomEqAsync(token));
 
-    private async void HeadsetAudioApplyMatrixBrightnessClick(object sender, RoutedEventArgs e) =>
-        await RunAsync((vm, token) => vm.ApplyMatrixBrightnessAsync(token));
+    private void InitializeLightingEdits()
+    {
+        PresetLightingEdit<RazerHeadsetAudioViewModel> Edit(Func<RazerHeadsetAudioViewModel, CancellationToken, Task> write) =>
+            new(_audioApplyQueue, () => HasOperationRunner ? ViewModel : null, target =>
+                RunOperationAsync(target, (vm, token) => ReferenceEquals(ViewModel, target)
+                    ? write(vm, token) : Task.CompletedTask, Lifetime));
 
-    private async void HeadsetAudioApplyMatrixLightingClick(object sender, RoutedEventArgs e) =>
-        await RunAsync((vm, token) => vm.ApplyMatrixLightingAsync(token));
-
-    private async void HeadsetAudioApplyLightingClick(object sender, RoutedEventArgs e) =>
-        await RunAsync((vm, token) => vm.Lighting?.ApplyAsync(token) ?? Task.CompletedTask);
+        Edit((vm, token) => vm.ApplyMatrixBrightnessAsync(token)).Bind(MatrixLightingBrightness);
+        Edit((vm, token) => vm.ApplyMatrixLightingAsync(token))
+            .Bind(MatrixLightingEffect, MatrixPrimaryColor, MatrixSecondaryColor, MatrixLightingDirection);
+        Edit((vm, token) => vm.Lighting?.ApplyAsync(token) ?? Task.CompletedTask).Bind(HeadsetLightingInputs);
+    }
 
     private async void HeadsetAudioApplySensaClick(object sender, RoutedEventArgs e) =>
         await RunAsync((vm, token) => vm.ApplySensaAsync(token));

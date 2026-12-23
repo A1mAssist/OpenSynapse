@@ -453,7 +453,7 @@ public static partial class QuickLightingEngine
         ValidateMatrixDimensions(rows, columns);
 
         var frame = new RazerRgb[checked(rows * columns)];
-        var phase = elapsed.TotalSeconds / WheelPeriodSeconds * 360 * (speed / 2d) *
+        var phase = elapsed.TotalSeconds * WheelDegreesPerSecondPerStep * speed *
             (direction == QuickLightingDirection.Clockwise ? 1 : -1);
         var centerRow = (rows - 1) / 2d;
         var centerColumn = (columns - 1) / 2d;
@@ -461,7 +461,8 @@ public static partial class QuickLightingEngine
         {
             for (var column = 0; column < columns; column++)
             {
-                var hue = ((Math.Atan2(row - centerRow, column - centerColumn) * 180 / Math.PI + phase) % 360 + 360) % 360;
+                // Rows grow downwards: sample the angle behind the clockwise rotation.
+                var hue = ((Math.Atan2(row - centerRow, column - centerColumn) * 180 / Math.PI - phase) % 360 + 360) % 360;
                 frame[row * columns + column] = palette is null
                     ? HsvToRgb(hue, 1, 1)
                     : palette.Sample(hue / 360, wrap: true);

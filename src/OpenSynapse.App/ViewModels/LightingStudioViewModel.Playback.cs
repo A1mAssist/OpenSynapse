@@ -27,17 +27,22 @@ public sealed partial class LightingStudioViewModel
     public async Task ApplyAsync(bool userInitiated = false)
     {
         // Hand-back can re-enter the playback gate, so let a manual apply win first.
+        if (userInitiated && !EditorReady) return;
         if (userInitiated && BeforeApply is { } before) await before();
         await _outputLifecycleGate.WaitAsync();
         try
         {
+            if (_disposed != 0 || _onboardSlotWritePending) return;
             if (userInitiated)
             {
                 _profileLighting = null;
                 _profileEffect = null;
                 _manualOutputScope = null;
-                await PrepareOnboardApplyAsync().ConfigureAwait(true);
-                if (RequiredInputSources().HasFlag(StudioInputSources.Screen))
+                ClearPendingOnboardApply();
+                if (CanFollowOnboard && await ReadOnboardProfilesAsync(PendingScope, polling: false,
+                        CancellationToken.None, applying: true) is null) return;
+                EndReplay();
+                if (RequiredInputSources(CurrentProfile).HasFlag(StudioInputSources.Screen))
                     DisplayCaptureLifecycle.Shared.ResumeByUser();
                 InvalidateWorld();
                 _layerCache.Clear();
@@ -46,7 +51,7 @@ public sealed partial class LightingStudioViewModel
             // Startup may load the manual project after discovery has already selected a profile.
             if (!userInitiated && _profileLighting is not null)
             {
-                _manualOutputScope = PendingScope.Clone();
+                _manualOutputScope = ManualScope.Clone();
                 _manualWasPlaying = IsPlaying;
                 return;
             }
@@ -54,9 +59,7 @@ public sealed partial class LightingStudioViewModel
             // finish while that attempt is running, or long after the window is hidden.
             if (!userInitiated || RuleOwnsLighting)
             {
-                if (!userInitiated && _profileLighting is null && _profileEffect is null)
-                    await PrepareOnboardReplayAsync().ConfigureAwait(true);
-                RememberOutput(PendingScope);
+                RememberOutput(ManualScope);
                 await ResumeOutputCoreAsync();
                 return;
             }
@@ -228,6 +231,14 @@ public sealed partial class LightingStudioViewModel
             await EnsureInputAsync();
             return;
         }
+        if (_profileLighting is null)
+        {
+            var resolved = await ReadOnboardProfilesAsync(scope, polling: false, CancellationToken.None);
+            if (!CanFollowOnboard || _disposed != 0 || _suspendedOutputScope is null) return;
+            if (resolved is null) { _waitingForDevices = true; return; }
+            scope = resolved;
+            _suspendedOutputScope = scope;
+        }
         _waitingForDevices = true;
         await ApplyOutputCoreAsync(scope);
         if (IsApplied)
@@ -243,7 +254,7 @@ public sealed partial class LightingStudioViewModel
         if (_suspendedOutputScope is null) return;
         _waitingForDevices = false;
         _suspendedOutputScope = null;
-        if (_profileLighting is null) ClearAppliedProject();
+        if (_profileLighting is null) _ = ClearAppliedProjectAsync();
     }
 
     public async Task StopAsync()

@@ -7,7 +7,7 @@ public sealed partial class RazerHidDeviceViewModel
 {
     public async Task LoadSoundbarAsync(CancellationToken cancellationToken = default)
     {
-        if (Soundbar is not null) await Soundbar.LoadAsync(cancellationToken);
+        if (Soundbar is not null) await Soundbar.ReadStateAsync(cancellationToken);
         if (Speaker is not null) await Speaker.LoadNommoAsync(cancellationToken);
     }
 

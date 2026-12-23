@@ -382,19 +382,19 @@ public sealed partial class RazerHidDeviceCatalog
                 _ => throw new InvalidOperationException(
                     $"RazerHid catalog '{sourceName}' contains an invalid wave direction."),
             };
+            var category = ParseCategory(device.Category);
+            if (category == DeviceCategory.Laptop)
+            {
+                transactions.Remove("razer_chroma_misc_get_indicator_led_configuration");
+                transactions.Remove("razer_chroma_misc_set_indicator_led_configuration");
+            }
             var definition = new RazerHidDeviceDefinition(
-                productId,
-                device.DisplayName.Trim(),
-                ParseCategory(device.Category),
-                capabilitySet,
-                device.MaximumDpi,
-                Array.AsReadOnly(device.PollRates ?? []),
-                matrix,
+                productId, device.DisplayName.Trim(), category, capabilitySet,
+                device.MaximumDpi, Array.AsReadOnly(device.PollRates ?? []), matrix,
                 TimeSpan.FromMicroseconds(device.WaitMicroseconds),
                 transactions.ToFrozenDictionary(StringComparer.Ordinal),
                 builderArgumentPrefixes.ToFrozenDictionary(StringComparer.Ordinal),
-                ParseStorage(device.DefaultStorage),
-                ParseLedZone(device.DefaultLedZone),
+                ParseStorage(device.DefaultStorage), ParseLedZone(device.DefaultLedZone),
                 commandSequences.ToFrozenDictionary(StringComparer.Ordinal),
                 commandSizes.ToFrozenDictionary(StringComparer.Ordinal),
                 usesDynamicTransactions: device.DynamicTransactions ?? false,

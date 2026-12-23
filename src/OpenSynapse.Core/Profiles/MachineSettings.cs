@@ -5,6 +5,10 @@ using OpenSynapse.Core.Storage;
 
 namespace OpenSynapse.Core.Profiles;
 
+// A soundbar excluded from profile switching can still lose its manual settings on USB power loss.
+public sealed record LeviathanV2XPreferences(
+    string? EqPreset = null, Dictionary<string, int>? EqBands = null, int? Bass = null, bool? AutoSleepEnabled = null);
+
 /// <summary>
 /// Machine-level values that must not move with a profile: GPU routing, the Fn
 /// key row, startup, overlay and language/update preferences.
@@ -34,6 +38,8 @@ public sealed class MachineSettings
     public HashSet<string> RazerHidKeyboardStartupMappingDevices { get; set; } =
         new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, string> RazerHidKeyboardMappingLogons { get; set; } =
+        new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, LeviathanV2XPreferences> LeviathanV2XAudio { get; set; } =
         new(StringComparer.OrdinalIgnoreCase);
 
     internal void ApplySafeDefaults()
@@ -75,6 +81,7 @@ public sealed class MachineSettings
         foreach (var (instanceId, logon) in RazerHidKeyboardMappingLogons ?? [])
             if (!string.IsNullOrWhiteSpace(instanceId) && !string.IsNullOrWhiteSpace(logon)) logons[instanceId] = logon;
         RazerHidKeyboardMappingLogons = logons;
+        LeviathanV2XAudio = ProfileDictionary.Normalize(LeviathanV2XAudio);
     }
 
     internal void ApplyLoadDefaults()

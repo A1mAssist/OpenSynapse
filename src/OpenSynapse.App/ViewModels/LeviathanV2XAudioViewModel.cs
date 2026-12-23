@@ -61,6 +61,13 @@ public sealed class LeviathanV2XAudioViewModel : INotifyPropertyChanged
     private readonly LeviathanV2XAudioService _service;
     private readonly Func<ProfileDocument>? _getProfile;
     private readonly Func<CancellationToken, Task<bool>>? _saveProfile;
+    private readonly DeviceDescriptor _device;
+    private readonly string _key;
+    private readonly Func<PowerSourceKind>? _power;
+    private readonly Func<MachineSettings>? _getMachine;
+    private readonly Func<CancellationToken, Task<bool>>? _saveMachine;
+    private readonly DeviceOperationGate _gate;
+    private LeviathanV2XAudioState? _confirmed;
     private bool _isBusy;
     private bool _hasState;
     private bool _hasEqPreset, _hasEqBands, _hasBass, _hasAutoSleep;
@@ -77,10 +84,23 @@ public sealed class LeviathanV2XAudioViewModel : INotifyPropertyChanged
         LeviathanV2XAudioService service,
         Func<ProfileDocument>? getProfile = null,
         Func<CancellationToken, Task<bool>>? saveProfile = null)
+        : this(service, getProfile, saveProfile, LeviathanV2XAudioProfileApplier.CreateDescriptor(),
+            null, null, null, null) { }
+
+    internal LeviathanV2XAudioViewModel(
+        LeviathanV2XAudioService service, Func<ProfileDocument>? getProfile,
+        Func<CancellationToken, Task<bool>>? saveProfile, DeviceDescriptor device, Func<PowerSourceKind>? power,
+        Func<MachineSettings>? getMachine, Func<CancellationToken, Task<bool>>? saveMachine, DeviceOperationGate? gate)
     {
         _service = service ?? throw new ArgumentNullException(nameof(service));
         _getProfile = getProfile;
         _saveProfile = saveProfile;
+        _device = device;
+        _key = ProfileResolver.GetDeviceKey(device);
+        _power = power;
+        _getMachine = getMachine;
+        _saveMachine = saveMachine;
+        _gate = gate ?? new();
         foreach (var frequency in LeviathanV2XProtocol.EqBandFrequencies)
         {
             EqBands.Add(new LeviathanV2XEqBandViewModel(frequency));
@@ -184,153 +204,78 @@ public sealed class LeviathanV2XAudioViewModel : INotifyPropertyChanged
         private set => SetField(ref _operationStatusText, value);
     }
 
-    public async Task LoadAsync(CancellationToken cancellationToken = default)
-    {
-        if (!BeginOperation())
-        {
-            return;
-        }
+    // Discovery and profile changes already run the applier. Only an explicit refresh should retry it.
+    internal Task ReadStateAsync(CancellationToken token) => LoadCoreAsync(null, token);
 
+    public Task LoadAsync(CancellationToken cancellationToken = default) =>
+        ApplyPersistedProfileAsync(_power?.Invoke() ?? PowerSourceKind.Unknown, cancellationToken);
+
+    [NotProfileScoped]
+    public Task ApplyPersistedProfileAsync(PowerSourceKind powerSource, CancellationToken cancellationToken = default) =>
+        LoadCoreAsync(powerSource, cancellationToken);
+
+    private async Task LoadCoreAsync(PowerSourceKind? replay, CancellationToken token)
+    {
+        if (!BeginOperation()) return;
         try
         {
-            ApplyState(new(null, null, null, null, null, []));
-            var state = await _service.ReadStateAsync(cancellationToken);
-            ApplyReadResult(state);
-            await ApplyPersistedProfileAsync(PowerSourceKind.Unknown, cancellationToken);
+            if (!await _gate.TryEnterAsync(token)) return;
+            try
+            {
+                ApplyState(new(null, null, null, null, null, []));
+                ProfileDeviceApplyResult? result = null;
+                if (replay is { } power && _getProfile?.Invoke() is { } document)
+                {
+                    if (!IsExcluded(document))
+                        result = await LeviathanV2XAudioProfileApplier.ApplyAsync(_service, document, _device, power, token);
+                    else if (_getMachine?.Invoke().LeviathanV2XAudio.GetValueOrDefault(_key) is { } manual)
+                        result = await LeviathanV2XAudioProfileApplier.ApplySettingsAsync(_service, _device.Id, manual,
+                            defaultSleepOff: false, token);
+                }
+                ApplyReadResult(await _service.ReadStateAsync(token));
+                if (HasState && result?.Status == ProfileDeviceApplyStatus.Failed)
+                    ErrorText = AppStrings.Text("LeviathanWriteFailed");
+            }
+            finally { _gate.Release(); }
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception exception) when (LeviathanV2XAudioService.IsExpectedException(exception))
         {
-        }
-        catch (Exception exception) when (IsExpectedException(exception))
-        {
+            _service.Log($"read failed: {exception.Message}");
             HasState = false;
             PartialReadText = string.Empty;
             ErrorText = AppStrings.Text("LeviathanReadFailed");
         }
-        finally
-        {
-            IsBusy = false;
-        }
+        finally { IsBusy = false; }
     }
 
-    public async Task ApplyEqPresetAsync(CancellationToken cancellationToken = default)
+    [ProfileSetting(LeviathanV2XAudioProfileApplier.PresetKey, DeviceCategory.Speaker)]
+    public Task ApplyEqPresetAsync(CancellationToken cancellationToken = default) => CanEditEqPreset
+        ? RunWriteAsync(new(EqPreset: Presets[SelectedEqPresetIndex].Preset.ToString()), cancellationToken)
+        : Task.CompletedTask;
+
+    [ProfileSetting(LeviathanV2XAudioProfileApplier.BassKey, DeviceCategory.Speaker)]
+    public Task ApplyBassAsync(CancellationToken cancellationToken = default) => CanEditBass
+        ? RunWriteAsync(new(Bass: (int)Math.Round(BassLevel)), cancellationToken)
+        : Task.CompletedTask;
+
+    [ProfileSetting(LeviathanV2XAudioProfileApplier.BandsKey, DeviceCategory.Speaker)]
+    public Task ApplyEqBandsAsync(CancellationToken cancellationToken = default)
     {
-        if (!CanEditEqPreset) return;
-        if (!await RunWriteAsync(
-                () => _service.SetEqPresetAsync(Presets[SelectedEqPresetIndex].Preset, cancellationToken),
-                cancellationToken))
-        {
-            return;
-        }
-
-        if (!await SaveProfileAsync(
-                settings => settings.EqPreset = Presets[SelectedEqPresetIndex].Preset.ToString(),
-                cancellationToken))
-        {
-            ErrorText = AppStrings.Text("RazerHidSettingProfileSaveFailed");
-            return;
-        }
-
-        await LoadAsync(cancellationToken);
-        OperationStatusText = AppStrings.Text("LeviathanSaved");
+        if (!CanEditEqBands) return Task.CompletedTask;
+        var bands = EqBands.Select((band, index) => (Key: index.ToString(),
+            Level: (int)LeviathanV2XProtocol.EqDecibelsToLevel((int)Math.Round(band.Level))))
+            .ToDictionary(item => item.Key, item => item.Level);
+        return RunWriteAsync(new(nameof(LeviathanV2XEqPreset.Custom), bands), cancellationToken);
     }
 
-    public async Task ApplyBassAsync(CancellationToken cancellationToken = default)
-    {
-        if (!CanEditBass) return;
-        var bass = (int)Math.Round(BassLevel);
-        if (!await RunWriteAsync(
-                () => _service.SetBassAsync(bass, cancellationToken),
-                cancellationToken))
-        {
-            return;
-        }
+    [ProfileSetting(LeviathanV2XAudioProfileApplier.AutoSleepKey, DeviceCategory.Speaker)]
+    public Task ApplyAutoSleepAsync(CancellationToken cancellationToken = default) => CanEditAutoSleep
+        ? RunWriteAsync(new(AutoSleepEnabled: AutoSleepEnabled), cancellationToken)
+        : Task.CompletedTask;
 
-        if (!await SaveProfileAsync(settings => settings.Bass = bass, cancellationToken))
-        {
-            ErrorText = AppStrings.Text("RazerHidSettingProfileSaveFailed");
-        }
-    }
-
-    public async Task ApplyEqBandsAsync(CancellationToken cancellationToken = default)
-    {
-        if (!CanEditEqBands) return;
-        var bands = EqBands
-            .Select(band => LeviathanV2XProtocol.EqDecibelsToLevel((int)Math.Round(band.Level)))
-            .ToArray();
-        if (await RunWriteAsync(() => _service.SetEqBandsAsync(bands, cancellationToken), cancellationToken))
-        {
-            SelectedEqPresetIndex = Array.FindIndex(Presets, item => item.Preset == LeviathanV2XEqPreset.Custom);
-            var saved = bands
-                .Select((level, index) => (Key: index.ToString(), Level: (int)level))
-                .ToDictionary(item => item.Key, item => item.Level, StringComparer.OrdinalIgnoreCase);
-            if (!await SaveProfileAsync(settings =>
-                {
-                    settings.EqPreset = nameof(LeviathanV2XEqPreset.Custom);
-                    settings.EqBands = saved;
-                }, cancellationToken))
-            {
-                ErrorText = AppStrings.Text("RazerHidSettingProfileSaveFailed");
-            }
-        }
-    }
-
-    public async Task ApplyAutoSleepAsync(CancellationToken cancellationToken = default)
-    {
-        if (!CanEditAutoSleep) return;
-        var enabled = AutoSleepEnabled;
-        if (!await RunWriteAsync(
-                () => _service.SetAutoSleepAsync(enabled, cancellationToken),
-                cancellationToken))
-        {
-            return;
-        }
-
-        if (!await SaveProfileAsync(settings => settings.AutoSleepEnabled = enabled, cancellationToken))
-        {
-            ErrorText = AppStrings.Text("RazerHidSettingProfileSaveFailed");
-            return;
-        }
-
-        await LoadAsync(cancellationToken);
-        OperationStatusText = AppStrings.Text("LeviathanSaved");
-    }
-
-    [NotProfileScoped]
-    public async Task ApplyPersistedProfileAsync(
-        PowerSourceKind powerSource,
-        CancellationToken cancellationToken = default)
-    {
-        if (_getProfile?.Invoke() is not { } document)
-        {
-            return;
-        }
-
-        try
-        {
-            var result = await LeviathanV2XAudioProfileApplier.ApplyAsync(
-                _service,
-                document,
-                LeviathanV2XAudioProfileApplier.CreateDescriptor(),
-                powerSource,
-                cancellationToken);
-            ApplyReadResult(await _service.ReadStateAsync(cancellationToken));
-            if (result.Items.Any(item => item.Status == ProfileSettingApplyStatus.Failed))
-            {
-                ErrorText = AppStrings.Text("LeviathanWriteFailed");
-            }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception exception) when (IsExpectedException(exception))
-        {
-            ErrorText = AppStrings.Text("LeviathanWriteFailed");
-        }
-    }
-
-    private static string ProfileKey => LeviathanV2XAudioProfileApplier.ProfileKey;
+    private bool IsExcluded(ProfileDocument document) =>
+        ProfileDeviceBindings.IsExcluded(document.Profiles[document.ActiveProfileName], _key);
 
     private void ApplyReadResult(LeviathanV2XAudioState state)
     {
@@ -344,15 +289,41 @@ public sealed class LeviathanV2XAudioViewModel : INotifyPropertyChanged
             : string.Empty;
     }
 
-    private Task<bool> SaveProfileAsync(
-        Action<HeadsetProfileSettings> mutate,
-        CancellationToken cancellationToken) =>
-        PeripheralProfileStore.SaveAsync(
-            _getProfile?.Invoke(),
-            _saveProfile,
-            ProfileKey,
-            device => mutate(device.Headset),
-            cancellationToken);
+    private async Task<bool> SaveAsync(ProfileDocument document, LeviathanV2XPreferences edit, CancellationToken token)
+    {
+        if (!IsExcluded(document))
+        {
+            // The profile store replaces its device dictionaries during normalization. Rebind before each edit.
+            var live = DeviceProfileSelection.For(document, document.ActiveProfileName);
+            return await HeadsetProfilePersistence.SaveAsync(live, _saveProfile, _key, settings =>
+            {
+                settings.EqPreset = edit.EqPreset ?? settings.EqPreset;
+                settings.EqBands = edit.EqBands ?? settings.EqBands;
+                settings.Bass = edit.Bass ?? settings.Bass;
+                settings.AutoSleepEnabled = edit.AutoSleepEnabled ?? settings.AutoSleepEnabled;
+            }, token);
+        }
+
+        if (_getMachine?.Invoke() is not { } machine || _saveMachine is null) return false;
+        var previous = machine.LeviathanV2XAudio.GetValueOrDefault(_key);
+        var updated = new LeviathanV2XPreferences(edit.EqPreset ?? previous?.EqPreset, edit.EqBands ?? previous?.EqBands,
+            edit.Bass ?? previous?.Bass, edit.AutoSleepEnabled ?? previous?.AutoSleepEnabled);
+        machine.LeviathanV2XAudio[_key] = updated;
+        var saved = false;
+        try
+        {
+            saved = await _saveMachine(token);
+            return saved;
+        }
+        finally
+        {
+            if (!saved && ReferenceEquals(machine.LeviathanV2XAudio.GetValueOrDefault(_key), updated))
+            {
+                if (previous is null) machine.LeviathanV2XAudio.Remove(_key);
+                else machine.LeviathanV2XAudio[_key] = previous;
+            }
+        }
+    }
 
     public void RefreshLocalization()
     {
@@ -361,6 +332,8 @@ public sealed class LeviathanV2XAudioViewModel : INotifyPropertyChanged
 
     private void ApplyState(LeviathanV2XAudioState state)
     {
+        var previous = _confirmed;
+        _confirmed = state;
         _hasEqPreset = state.EqPreset is { } readPreset && Array.Exists(Presets, item => item.Preset == readPreset);
         _hasEqBands = state.EqBands is { Count: LeviathanV2XProtocol.EqBandCount };
         _hasBass = state.BassLevel is not null;
@@ -371,6 +344,27 @@ public sealed class LeviathanV2XAudioViewModel : INotifyPropertyChanged
             state.InputSource is not null ||
             state.IoStatus is not null ||
             state.AutoSleepEnabled is not null;
+        ShowEqualizer(state);
+        // An EQ readback must not discard pending edits on the other two controls.
+        if (state.BassLevel is int bass && (previous?.BassLevel is null || previous.BassLevel == BassLevel))
+            BassLevel = bass;
+        if (state.AutoSleepEnabled is bool autoSleep &&
+            (previous?.AutoSleepEnabled is null || previous.AutoSleepEnabled == AutoSleepEnabled))
+            AutoSleepEnabled = autoSleep;
+
+        _inputSource = state.InputSource;
+        _audioIo = state.IoStatus;
+        OnPropertyChanged(nameof(InputSourceText));
+        OnPropertyChanged(nameof(AudioIoText));
+        OnPropertyChanged(nameof(CanEditEqPreset));
+        OnPropertyChanged(nameof(CanEditEqBands));
+        OnPropertyChanged(nameof(CanEditBass));
+        OnPropertyChanged(nameof(HasAutoSleep));
+        OnPropertyChanged(nameof(CanEditAutoSleep));
+    }
+
+    private void ShowEqualizer(LeviathanV2XAudioState state)
+    {
         if (state.EqPreset is { } preset)
         {
             var index = Array.FindIndex(Presets, item => item.Preset == preset);
@@ -397,56 +391,72 @@ public sealed class LeviathanV2XAudioViewModel : INotifyPropertyChanged
                 EqBands[index].Level = LeviathanV2XProtocol.EqLevelToDecibels(bands[index]);
             }
         }
-
-        if (state.BassLevel is int bass)
-        {
-            BassLevel = bass;
-        }
-
-        if (state.AutoSleepEnabled is bool autoSleep)
-        {
-            AutoSleepEnabled = autoSleep;
-        }
-
-        _inputSource = state.InputSource;
-        _audioIo = state.IoStatus;
-        OnPropertyChanged(nameof(InputSourceText));
-        OnPropertyChanged(nameof(AudioIoText));
-        OnPropertyChanged(nameof(CanEditEqPreset));
-        OnPropertyChanged(nameof(CanEditEqBands));
-        OnPropertyChanged(nameof(CanEditBass));
-        OnPropertyChanged(nameof(HasAutoSleep));
-        OnPropertyChanged(nameof(CanEditAutoSleep));
     }
 
-    private async Task<bool> RunWriteAsync(
-        Func<Task> write,
-        CancellationToken cancellationToken)
+    private async Task RunWriteAsync(LeviathanV2XPreferences edit, CancellationToken token)
     {
-        if (!BeginOperation())
-        {
-            return false;
-        }
-
+        if (!BeginOperation()) return;
+        var applied = false;
+        var saved = false;
         try
         {
-            await write();
-            ErrorText = string.Empty;
-            OperationStatusText = AppStrings.Text("LeviathanSaved");
-            return true;
+            var requested = _getProfile?.Invoke();
+            var target = requested?.Profiles[requested.ActiveProfileName];
+            if (!await _gate.TryEnterAsync(token)) return;
+            try
+            {
+                var document = _getProfile?.Invoke();
+                if (!ReferenceEquals(target, document?.Profiles[document.ActiveProfileName]))
+                {
+                    ErrorText = AppStrings.Text("SettingAutoApplyCancelled");
+                    return;
+                }
+                if (document is not null && edit is { EqPreset: nameof(LeviathanV2XEqPreset.Custom), EqBands: null })
+                {
+                    var previous = IsExcluded(document)
+                        ? _getMachine?.Invoke().LeviathanV2XAudio.GetValueOrDefault(_key)
+                        : LeviathanV2XAudioProfileApplier.Resolve(document, _power?.Invoke() ?? PowerSourceKind.Unknown, _key);
+                    edit = edit with { EqBands = previous?.EqBands };
+                }
+                var result = await LeviathanV2XAudioProfileApplier.ApplySettingsAsync(_service, _device.Id, edit,
+                    defaultSleepOff: false, token);
+                if (result.Status != ProfileDeviceApplyStatus.Applied)
+                {
+                    ErrorText = AppStrings.Text("LeviathanWriteFailed");
+                    return;
+                }
+                applied = true;
+                if (edit.EqPreset is null && _confirmed is { } state)
+                    _confirmed = state with { BassLevel = edit.Bass ?? state.BassLevel,
+                        AutoSleepEnabled = edit.AutoSleepEnabled ?? state.AutoSleepEnabled };
+                saved = document is null || await SaveAsync(document, edit, token);
+                if (edit.EqPreset is not null)
+                    ApplyReadResult(await _service.ReadStateAsync(token));
+                if (!saved)
+                {
+                    _service.Log("settings applied but storage rejected the save");
+                    ErrorText = AppStrings.Text("LeviathanSaveFailed");
+                }
+                else if (!HasError) OperationStatusText = AppStrings.Text("LeviathanSaved");
+            }
+            finally { _gate.Release(); }
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception exception) when (LeviathanV2XAudioService.IsExpectedException(exception))
         {
-            return false;
-        }
-        catch (Exception exception) when (IsExpectedException(exception))
-        {
-            ErrorText = AppStrings.Text("LeviathanWriteFailed");
-            OperationStatusText = string.Empty;
-            return false;
+            var failure = !applied ? "LeviathanWriteFailed" : !saved ? "LeviathanSaveFailed" : "LeviathanReadFailed";
+            _service.Log($"{failure}: {exception.Message}");
+            ErrorText = AppStrings.Text(failure);
         }
         finally
         {
+            if (!applied && _confirmed is { } state)
+            {
+                // Only roll back the control whose hardware operation failed.
+                if (edit.EqPreset is not null) ShowEqualizer(state);
+                if (edit.Bass is not null && state.BassLevel is int bass) BassLevel = bass;
+                if (edit.AutoSleepEnabled is not null && state.AutoSleepEnabled is bool enabled) AutoSleepEnabled = enabled;
+            }
             IsBusy = false;
         }
     }
@@ -480,10 +490,6 @@ public sealed class LeviathanV2XAudioViewModel : INotifyPropertyChanged
         false => "—",
         _ => "--",
     };
-
-    private static bool IsExpectedException(Exception exception) =>
-        exception is IOException or InvalidOperationException or ArgumentOutOfRangeException or
-            System.ComponentModel.Win32Exception or UnauthorizedAccessException;
 
     private bool SetField<T>(
         ref T field,

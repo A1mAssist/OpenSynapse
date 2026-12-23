@@ -87,7 +87,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             performanceMonitor,
             () => _profile,
             SaveProfileAsync,
-            () => _lastDeviceTelemetry?.BladePerformanceMode,
+            () => Blade?.ConfirmedPerformanceMode ?? _lastDeviceTelemetry?.BladePerformanceMode,
             () => (ushort)(_deviceDescriptors.FirstOrDefault(device =>
                 DeviceProtocolFamilies.IsBlade(device.ProtocolFamily))?.ProductId ?? 0));
         Kiyo = new RazerKiyoViewModel(

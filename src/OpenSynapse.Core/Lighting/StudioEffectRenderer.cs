@@ -27,7 +27,10 @@ public readonly record struct StudioEffectInput(
     StudioAudioFrame? Audio = null,
     StudioKeyState? Keys = null,
     StudioSystemInput? System = null,
-    byte[]? TriggerMask = null);
+    byte[]? TriggerMask = null)
+{
+    internal (double U, double V)[]? WaveCoordinates { get; init; }
+}
 
 /// <summary>
 /// Renders one studio effect into an arbitrary LED matrix. Every effect is a pure
@@ -74,7 +77,7 @@ public static partial class StudioEffectRenderer
             StudioEffectKind.Solid => RenderSolid(parameters, rows, columns),
             StudioEffectKind.Breathing => RenderBreathing(parameters, rows, columns, time),
             StudioEffectKind.Spectrum => RenderSpectrum(parameters, rows, columns, time),
-            StudioEffectKind.Wave => RenderWave(parameters, rows, columns, time),
+            StudioEffectKind.Wave => RenderWave(parameters, rows, columns, time, input.WaveCoordinates),
             StudioEffectKind.Gradient => RenderGradient(parameters, rows, columns),
             StudioEffectKind.Fire => RenderFire(
                 parameters,
@@ -182,7 +185,8 @@ public static partial class StudioEffectRenderer
         StudioEffectParams parameters,
         int rows,
         int columns,
-        double time)
+        double time,
+        (double U, double V)[]? coordinates)
     {
         // CWaveEffect 0x65f50: a palette cursor advances one entry per 25 fps
         // frame. Width controls how many frames one palette spans; Duration is
@@ -204,14 +208,17 @@ public static partial class StudioEffectRenderer
         var frame = Fill(rows, columns, StudioRgb.Transparent);
         for (var row = 0; row < rows; row++)
         {
-            var y = row / (double)rows;
             for (var column = 0; column < columns; column++)
             {
-                var x = column / (double)columns;
+                var pixel = row * columns + column;
+                // Preserve the native wave span from cell zero to the last cell, not the next cycle.
+                var (x, y) = coordinates is null
+                    ? (column / (double)columns, row / (double)rows)
+                    : (coordinates[pixel].U * (columns - 1) / columns, coordinates[pixel].V * (rows - 1) / rows);
                 var projection = (int)((x * cosine + y * sine) * timing.SpanFrames);
                 var index = ((projection + offset) % timing.CycleFrames + timing.CycleFrames) %
                     timing.CycleFrames;
-                if (index < palette.Length) frame[row * columns + column] = palette[index];
+                if (index < palette.Length) frame[pixel] = palette[index];
             }
         }
 

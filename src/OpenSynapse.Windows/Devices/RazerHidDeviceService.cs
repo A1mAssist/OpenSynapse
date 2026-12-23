@@ -225,10 +225,6 @@ public sealed partial class RazerHidDeviceService
                         serial = null;
                     }
                 }
-                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-                {
-                    throw;
-                }
                 catch (Exception exception) when (exception is Win32Exception or IOException or COMException or
                     InvalidOperationException or NotSupportedException or InvalidDataException or ArgumentException)
                 {
@@ -236,7 +232,10 @@ public sealed partial class RazerHidDeviceService
                         $"optional serial read failed: {exception.GetType().Name}: {exception.Message}");
                 }
             }
-            if (string.IsNullOrWhiteSpace(serial))
+            // The Windows serial fallback bypasses the feature transport's pending-call guard.
+            if (string.IsNullOrWhiteSpace(serial) &&
+                (!RazerHidDeviceCatalog.IsLeviathanV2X(connection.Definition.ProductId) ||
+                 !RazerFeatureTransport.IsNativeCallPending(connection.DevicePath!)))
             {
                 serial = await WindowsHidDiscovery.TryReadSerialNumberAsync(
                     connection.DevicePath!, cancellationToken).ConfigureAwait(false);

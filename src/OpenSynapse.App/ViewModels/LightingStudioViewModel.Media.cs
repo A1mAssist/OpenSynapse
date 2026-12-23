@@ -18,6 +18,13 @@ public sealed partial class LightingStudioViewModel
         public CancellationTokenSource Cancellation { get; } = cancellation;
     }
 
+    private IEnumerable<StudioProfile?> MediaProfiles()
+    {
+        if (_profileLighting is not null) { yield return _profileEffect; yield break; }
+        if (_replayProfile is not null) yield return _replayProfile;
+        if (_replayProfile is null || _previewActive) yield return CurrentProfile;
+    }
+
     /// <summary>
     /// Starts every Generate layer/region load independently. The UI keeps its
     /// procedural fallback until the first frame arrives; the remaining video
@@ -28,9 +35,7 @@ public sealed partial class LightingStudioViewModel
         if (_disposed != 0) return Task.CompletedTask;
         EnsureChromaSamplers();
 
-        var current = StudioMediaPreload
-            .EnumerateGenerateParams(_profileLighting is null ? _project.SelectedProfile : _profileEffect)
-            .ToArray();
+        var current = MediaProfiles().SelectMany(StudioMediaPreload.EnumerateGenerateParams).ToArray();
         var currentSet = new HashSet<StudioEffectParams>(current, ReferenceEqualityComparer.Instance);
 
         // Completed decoders have left _mediaLoads, but their markers still own the params and frames.
@@ -197,9 +202,7 @@ public sealed partial class LightingStudioViewModel
     private void EnsureChromaSamplers()
     {
         if (_disposed != 0) return;
-        var current = StudioMediaPreload
-            .EnumerateChromaFileParams(_profileLighting is null ? _project.SelectedProfile : _profileEffect)
-            .ToArray();
+        var current = MediaProfiles().SelectMany(StudioMediaPreload.EnumerateChromaFileParams).ToArray();
         var live = new HashSet<StudioEffectParams>(current, ReferenceEqualityComparer.Instance);
         foreach (var parameters in _loadedChroma.Keys.Where(key => !live.Contains(key)).ToArray())
         {

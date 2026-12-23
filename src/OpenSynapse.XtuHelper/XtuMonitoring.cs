@@ -11,19 +11,8 @@ internal static class XtuMonitoring
 {
     public static void Run(Assembly sdk, dynamic library, JavaScriptSerializer json)
     {
-        // SDK 7 implements Initialize explicitly (void); SDK 10 returns bool.
-        void Initialize(string contract, object component)
-        {
-            var type = sdk.GetType("Intel.Overclocking.SDK." + contract, true);
-            var result = type.GetMethod("Initialize").Invoke(component, null);
-            if ((result ?? type.GetMethod("InitializeCheck").Invoke(component, null)) is not true)
-                throw new InvalidOperationException("XTU monitoring initialization failed.");
-        }
-
-        Initialize("ServiceInfo.IServiceInfoLibrary", (object)library.SystemInfoLib);
-        if (!library.PlatformCompatibilityCheck()) throw new InvalidOperationException("Incompatible XTU platform.");
         dynamic monitor = library.MonitoringLib;
-        Initialize("Monitoring.IMonitoringLibrary", (object)monitor);
+        Program.Initialize(sdk, "Monitoring.IMonitoringLibrary", (object)monitor);
         var units = new Dictionary<uint, string>();
         foreach (dynamic item in monitor.GetAvailableMonitors()) units[item.Id] = item.Units ?? "";
         var ids = Assembly.Load(sdk.GetReferencedAssemblies().Single(a => a.Name == "XtuCommon"))

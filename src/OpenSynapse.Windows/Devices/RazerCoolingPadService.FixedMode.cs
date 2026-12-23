@@ -75,7 +75,7 @@ public sealed partial class RazerCoolingPadService
         }
         catch (Exception exception) when (IsExpected(exception))
         {
-            if (original is { } restore &&
+            if (!HyperBoostActive && original is { } restore &&
                 (restore.ModeId != modeId ||
                  restore.Source != source ||
                  (verifySpeedUnits && restore.SpeedUnits != speedUnits)))

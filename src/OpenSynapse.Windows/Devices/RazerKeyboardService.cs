@@ -13,9 +13,9 @@ public sealed record RazerKeyboardConnection(
     ushort ReportedProductId = 0,
     string? OledFlashDevicePath = null)
 {
+    public string? PhysicalDeviceKey { get; init; }
     /// <summary>PID Windows enumerated; the dongle and BLE links use their own.</summary>
     public ushort DisplayProductId => ReportedProductId == 0 ? ProductId : ReportedProductId;
-
     public IReadOnlyList<int> SupportedPollingRates =>
         RazerKeyboardService.GetSupportedPollingRates(DisplayProductId);
 }
@@ -258,7 +258,7 @@ public sealed partial class RazerKeyboardService
             descriptor.FeatureReportByteLength,
             UsesLegacyChroma(canonical),
             descriptor.ProductId,
-            oledFlashDevicePath);
+            oledFlashDevicePath) { PhysicalDeviceKey = descriptor.PhysicalDeviceKey };
     }
 
     private static string? FindOledFlashPath(

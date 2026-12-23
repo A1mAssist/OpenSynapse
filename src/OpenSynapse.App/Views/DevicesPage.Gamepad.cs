@@ -36,13 +36,6 @@ public sealed partial class DevicesPage : UserControl
         await (ViewModel.Accessories.SelectedGamepad?.LoadPollingForSelectedProfileAsync(Lifetime) ?? Task.CompletedTask);
     }
 
-    private async void GamepadApplyLightingClick(object sender, RoutedEventArgs e)
-    {
-        StopGamepadCalibration();
-        await SuspendStudioLightingAsync();
-        await (ViewModel.Accessories.SelectedGamepad?.ApplyLightingAsync(Lifetime) ?? Task.CompletedTask);
-    }
-
     private async void GamepadApplyStickClick(object sender, RoutedEventArgs e)
     {
         StopGamepadCalibration();

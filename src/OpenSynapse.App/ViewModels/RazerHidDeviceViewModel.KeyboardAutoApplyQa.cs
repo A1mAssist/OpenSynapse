@@ -1,4 +1,5 @@
 #if DEBUG
+using System.Runtime.InteropServices;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Windows.Devices;
@@ -79,6 +80,7 @@ public sealed partial class RazerHidDeviceViewModel
             viewModel.AnalogSnapTapStatusText == AppStrings.Text("SnapTapDuplicateInPair"), "A duplicate key was accepted.");
 
         await VerifyKeyboardAutoApplyRollbackAsync();
+        await VerifyModTapReadbackAsync();
         await VerifySnapTapRecoveryAsync();
         await RazerBleDeviceViewModel.VerifyOptionalReadRecoveryAsync();
 
@@ -197,7 +199,65 @@ public sealed partial class RazerHidDeviceViewModel
         }
     }
 
-    internal sealed class KeyboardAutoApplyQaTransport(Func<byte[], byte[]>? respond = null) : IRazerFeatureTransport
+    private static async Task VerifyModTapReadbackAsync()
+    {
+        var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+        var offThread = false;
+        var profile = new ProfileDefinition();
+        var enabled = true;
+        var log = string.Empty;
+        Exception? failure = new COMException(string.Empty, unchecked((int)0x8001010E));
+        var transport = new KeyboardAutoApplyQaTransport(report =>
+        {
+            if (report[7] == 0) return []; // Malformed edition reply must not block Mod Tap.
+            if (failure is not null) throw failure;
+            if (report[8] == 0x1B) enabled = report[11] != 0;
+            else if (report[8] != 0x9B) throw new InvalidOperationException("Unexpected Mod Tap command.");
+            var response = RazerAnalogKeyProtocol.CreateSetMultiModTapKeyAssignmentRequest(report[2], report[9],
+                RazerKeyboardModTap.GetDefaultAssignments(0x02B0, null, enabled));
+            response[1] = 2;
+            response[8] = report[8];
+            response[89] = RazerFeatureReport.CalculateCrc(response);
+            return response;
+        }, yieldReply: true);
+        var service = new RazerHidDeviceService(RazerHidDeviceCatalog.BuiltIn, transport);
+        var connection = new RazerHidDeviceConnection(RazerHidDeviceCatalog.BuiltIn.Find(0x1532, 0x02B0)!,
+            "qa-modtap", "qa-modtap", RazerHidEndpointState.Resolved,
+            new HashSet<RazerHidBackendCapability> { RazerHidBackendCapability.ModTapRead, RazerHidBackendCapability.ModTapWrite },
+            new Dictionary<RazerHidLedZone, RazerHidLightingZoneCapabilities>(), null);
+        await using var vm = new RazerHidDeviceViewModel(service, connection, getActiveProfile: () => profile,
+            saveProfileAsync: _ => Task.FromResult(dispatcher.HasThreadAccess), log: message => log = message);
+        vm.PropertyChanged += (_, _) => offThread |= !dispatcher.HasThreadAccess;
+        await vm.LoadSlowCardsAsync(force: true);
+        if (vm.HasError || !vm.CanWrite || vm.CanEditModTap || !vm.CanReadModTap ||
+            vm.ModTapStatusText != AppStrings.Text("RazerModTapUnavailable") || !log.Contains("HRESULT=0x8001010E"))
+            throw new InvalidOperationException($"Mod Tap leaked a card error or missed diagnostics: {vm.ErrorText} {log}");
+        failure = null;
+        await service.RunExclusiveAsync(connection, vm.LoadModTapAsync);
+        if (offThread || !vm.CanEditModTap || !vm.ModTapEnabled || vm.HasError)
+            throw new InvalidOperationException($"Mod Tap read failed: offThread={offThread} {vm.ErrorText}");
+        vm.ModTapEnabled = false;
+        await vm.ApplyModTapAsync();
+        if (offThread || enabled || vm.HasError || vm.ReadProfile(s => s.Keyboard.ModTapEnabled) != false)
+            throw new InvalidOperationException($"Mod Tap save failed: offThread={offThread} {vm.ErrorText}");
+        failure = new InvalidDataException("Malformed Mod Tap table");
+        await vm.LoadModTapAsync();
+        if (vm.HasError || vm.CanEditModTap || !vm.CanReadModTap || vm.ProtocolAvailableCount != vm.ProtocolTotalCount)
+            throw new InvalidOperationException("Invalid Mod Tap data kept a stale edit or disabled the keyboard.");
+        failure = new COMException(string.Empty, unchecked((int)0x8007045D));
+        await vm.LoadModTapAsync();
+        if (vm.ErrorText != AppStrings.Text("RazerHidProtocolQueryFailed")) throw new InvalidOperationException("Missing I/O error.");
+        vm.ErrorText = string.Empty;
+        failure = new System.ComponentModel.Win32Exception(1167);
+        await vm.LoadSlowCardsAsync(force: true);
+        if (!vm.HasError) throw new InvalidOperationException("A disconnected keyboard was not reported.");
+        var channelError = vm.ErrorText;
+        failure = new COMException();
+        await vm.LoadModTapAsync();
+        if (vm.ErrorText != channelError) throw new InvalidOperationException("Mod Tap overwrote a device error.");
+    }
+
+    internal sealed class KeyboardAutoApplyQaTransport(Func<byte[], byte[]>? respond = null, bool yieldReply = false) : IRazerFeatureTransport
     {
         internal List<byte[]> Requests { get; } = [];
 
@@ -206,11 +266,12 @@ public sealed partial class RazerHidDeviceViewModel
             CancellationToken cancellationToken, bool allowRemainingPacketsMismatch = false) =>
             throw new InvalidOperationException("Unexpected keyboard QA transport request.");
 
-        public Task<byte[]> QueryPreparedAsync(string devicePath, ReadOnlyMemory<byte> request,
+        public async Task<byte[]> QueryPreparedAsync(string devicePath, ReadOnlyMemory<byte> request,
             TimeSpan deviceWait, CancellationToken cancellationToken, bool allowRemainingPacketsMismatch = false)
         {
             Requests.Add(request.ToArray());
-            if (respond is not null) return Task.FromResult(respond(request.ToArray()));
+            if (yieldReply) await Task.Yield();
+            if (respond is not null) return respond(request.ToArray());
             throw new InvalidOperationException("Selection and context checks must not reach the transport.");
         }
     }

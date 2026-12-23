@@ -12,7 +12,7 @@ public sealed partial class RazerCoolingPadViewModel
 {
     private IReadOnlyList<byte> _lightingEffects = [];
     private int _lightingBrightness = 100;
-    private int _selectedLightingEffectIndex;
+    private int _selectedLightingEffectIndex = -1;
     private int _selectedLightingDirectionIndex;
     private Color _lightingColor = Color.FromArgb(255, 0, 255, 0);
     private Color _lightingSecondColor = Color.FromArgb(255, 0, 0, 255);
@@ -46,10 +46,11 @@ public sealed partial class RazerCoolingPadViewModel
         get => _selectedLightingEffectIndex;
         set
         {
-            if (SetField(ref _selectedLightingEffectIndex,
-                    Math.Clamp(value, 0, Math.Max(0, _lightingEffects.Count - 1))))
+            // WinUI clears a two-way selection to -1 while replacing ItemsSource.
+            if ((uint)value < _lightingEffects.Count && SetField(ref _selectedLightingEffectIndex, value))
             {
-                _selectedLightingDirectionIndex = 0;
+                _selectedLightingDirectionIndex = SelectedLightingEffectId == 4 ? 1 : 0;
+                OnPropertyChanged(nameof(CanApplyLighting));
                 OnPropertyChanged(nameof(LightingColorVisibility));
                 OnPropertyChanged(nameof(LightingDirectionVisibility));
                 OnPropertyChanged(nameof(LightingDirectionOptions));
@@ -62,9 +63,9 @@ public sealed partial class RazerCoolingPadViewModel
     }
 
     private byte SelectedLightingEffectId =>
-        _lightingEffects.Count == 0
+        _selectedLightingEffectIndex < 0
             ? (byte)0
-            : _lightingEffects[Math.Clamp(_selectedLightingEffectIndex, 0, _lightingEffects.Count - 1)];
+            : _lightingEffects[_selectedLightingEffectIndex];
 
     public Visibility LightingDirectionVisibility =>
         SelectedLightingEffectId is 4 or 13 ? Visibility.Visible : Visibility.Collapsed;
@@ -84,10 +85,7 @@ public sealed partial class RazerCoolingPadViewModel
         set
         {
             var maximum = SelectedLightingEffectId == 13 ? 1 : 3;
-            if (SetField(ref _selectedLightingDirectionIndex, Math.Clamp(value, 0, maximum)))
-            {
-                OnPropertyChanged(nameof(LightingDirectionOptions));
-            }
+            if (value >= 0 && value <= maximum) SetField(ref _selectedLightingDirectionIndex, value);
         }
     }
 
@@ -114,7 +112,7 @@ public sealed partial class RazerCoolingPadViewModel
         get => _starlightColorModeIndex;
         set
         {
-            if (SetField(ref _starlightColorModeIndex, Math.Clamp(value, 0, 2)))
+            if (value is >= 0 and <= 2 && SetField(ref _starlightColorModeIndex, value))
             {
                 OnPropertyChanged(nameof(LightingColorVisibility));
                 OnPropertyChanged(nameof(LightingSecondColorVisibility));
@@ -131,7 +129,7 @@ public sealed partial class RazerCoolingPadViewModel
     public int StarlightSpeedIndex
     {
         get => _starlightSpeedIndex;
-        set => SetField(ref _starlightSpeedIndex, Math.Clamp(value, 0, 2));
+        set { if (value is >= 0 and <= 2) SetField(ref _starlightSpeedIndex, value); }
     }
 
     public Visibility LightingColorVisibility =>
@@ -145,8 +143,16 @@ public sealed partial class RazerCoolingPadViewModel
             ? Visibility.Visible
             : Visibility.Collapsed;
 
-    public bool CanApplyLighting =>
-        IsConnected && !IsBusy && _hasLighting && _lightingEffects.Count > 0;
+    public bool CanSelectLighting => IsConnected && !IsBusy && !_disposed && _hasLighting && _lightingEffects.Count > 0;
+    public bool CanApplyLighting => CanSelectLighting && _selectedLightingEffectIndex >= 0;
+    internal object LightingAutoApplyContext
+    {
+        get
+        {
+            var profile = _getProfile?.Invoke();
+            return (_service, profile?.ActiveProfileName, profile?.Profiles.GetValueOrDefault(profile.ActiveProfileName));
+        }
+    }
     public string LightingStatusText
     {
         get => _lightingStatusText;
@@ -156,17 +162,19 @@ public sealed partial class RazerCoolingPadViewModel
     [ProfileSetting("coolingpad.lighting", DeviceCategory.CoolingPad)]
     public async Task ApplyLightingAsync(CancellationToken cancellationToken = default)
     {
-        if (!CanApplyLighting || _service is null || _lightingEffects.Count == 0)
+        if (!CanApplyLighting || _service is null)
         {
             return;
         }
 
         IsBusy = true;
+        var brightness = LightingBrightness;
+        var effect = SelectedLightingEffectId;
+        var context = LightingAutoApplyContext;
         RazerCoolingPadLightingState? previous = null;
+        var written = false;
         try
         {
-            previous = await _service.ReadLightingAsync(cancellationToken);
-            var effect = _lightingEffects[SelectedLightingEffectIndex];
             byte[] colors;
             byte flags;
             byte rate;
@@ -192,31 +200,45 @@ public sealed partial class RazerCoolingPadViewModel
                 rate = RazerCoolingPadProtocol.LightingRateFor(effect);
             }
 
+            previous = await _service.ReadLightingAsync(cancellationToken)
+                ?? throw new InvalidOperationException("Cooling pad lighting is unavailable.");
+            if (_disposed || !Equals(context, LightingAutoApplyContext))
+            {
+                ApplyLightingState(previous);
+                LightingStatusText = AppStrings.Text("SettingAutoApplyCancelled");
+                return;
+            }
             var state = await _service.SetLightingAsync(
-                LightingBrightness,
+                brightness,
                 effect,
                 flags,
                 rate,
                 colors,
                 cancellationToken);
-            if (!await SaveProfileAsync(profile =>
+            written = true;
+            var changed = !Equals(context, LightingAutoApplyContext);
+            if (changed || !await SaveProfileAsync(profile =>
                 {
                     profile.LightingEnabled = true;
                     profile.LightingEffect = effect.ToString(CultureInfo.InvariantCulture);
                     profile.LightingParameters = CreateLightingParameters(
-                        LightingBrightness, flags, rate, colors);
+                        brightness, flags, rate, colors);
                 }, cancellationToken))
             {
-                await RestoreLightingAsync(previous);
-                LightingStatusText = AppStrings.Text("RazerHidSettingProfileSaveFailed");
+                var restored = await RestoreLightingAsync(previous);
+                LightingStatusText = AppStrings.Text(!restored ? "RazerHidSettingProfileSaveRollbackFailed" :
+                    changed ? "SettingAutoApplyCancelled" : "RazerHidSettingProfileSaveFailed");
                 return;
             }
 
             ApplyLightingState(state);
             LightingStatusText = AppStrings.Text("BlackSharkSaved");
         }
-        catch (Exception exception) when (IsExpected(exception))
+        catch (Exception exception) when (IsExpected(exception) || exception is OperationCanceledException)
         {
+            if (written) await RestoreLightingAsync(previous);
+            else if (previous is not null) ApplyLightingState(previous);
+            if (exception is OperationCanceledException) throw;
             LightingStatusText = exception.Message;
         }
         finally
@@ -267,12 +289,15 @@ public sealed partial class RazerCoolingPadViewModel
         _hasLighting = true;
         OnPropertyChanged(nameof(ProtocolAvailableCount));
         OnPropertyChanged(nameof(CapabilityText));
-        _lightingEffects = state.EffectIds
+        var effects = state.EffectIds
             .Where(id => id is 1 or 2 or 3 or 4 or 7 or 8 or 11 or 12 or 13 or 19)
+            .Distinct()
             .ToArray();
+        var effectsChanged = !_lightingEffects.SequenceEqual(effects);
+        var wasWheel = SelectedLightingEffectId == 13;
+        _lightingEffects = effects;
+        _selectedLightingEffectIndex = Array.IndexOf(effects, state.EffectId);
         LightingBrightness = state.BrightnessPercent;
-        var selected = _lightingEffects.ToList().IndexOf(state.EffectId);
-        _selectedLightingEffectIndex = selected >= 0 ? selected : 0;
         if (state.EffectId is 4 or 13)
         {
             _selectedLightingDirectionIndex = state.EffectId == 13
@@ -294,19 +319,18 @@ public sealed partial class RazerCoolingPadViewModel
         }
 
         OnPropertyChanged(nameof(LightingVisibility));
-        OnPropertyChanged(nameof(LightingEffectOptions));
+        if (effectsChanged) OnPropertyChanged(nameof(LightingEffectOptions));
         OnPropertyChanged(nameof(SelectedLightingEffectIndex));
         OnPropertyChanged(nameof(LightingColorVisibility));
         OnPropertyChanged(nameof(LightingSecondColorVisibility));
         OnPropertyChanged(nameof(LightingDirectionVisibility));
-        OnPropertyChanged(nameof(LightingDirectionOptions));
+        if (wasWheel != (SelectedLightingEffectId == 13)) OnPropertyChanged(nameof(LightingDirectionOptions));
         OnPropertyChanged(nameof(SelectedLightingDirectionIndex));
         OnPropertyChanged(nameof(StarlightColorModeVisibility));
-        OnPropertyChanged(nameof(StarlightColorModeOptions));
         OnPropertyChanged(nameof(StarlightColorModeIndex));
         OnPropertyChanged(nameof(StarlightSpeedVisibility));
-        OnPropertyChanged(nameof(StarlightSpeedOptions));
         OnPropertyChanged(nameof(StarlightSpeedIndex));
+        OnPropertyChanged(nameof(CanSelectLighting));
         OnPropertyChanged(nameof(CanApplyLighting));
     }
 

@@ -52,6 +52,7 @@ public sealed class StudioDeviceOption : INotifyPropertyChanged
     public DeviceDescriptor? Descriptor { get; }
 
     public string? InstanceId { get; }
+    public string? PhysicalDeviceKey { get; init; }
 
     public ushort ProductId { get; }
 

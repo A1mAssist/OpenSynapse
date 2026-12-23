@@ -197,7 +197,7 @@ public sealed partial class RazerHidDeviceService
             var probeStarted = Stopwatch.StartNew();
             var resolution = await ResolveEndpointPathAsync(
                 definition, ordered.Select(candidate => candidate.DevicePath), cancellationToken).ConfigureAwait(false);
-            if (resolution.Path is null)
+            if (resolution.Path is null && !resolution.Pending)
             {
                 // A just-enumerated wireless endpoint can still be settling. One delayed
                 // retry lets a transiently busy collection resolve without inventing a
@@ -208,6 +208,14 @@ public sealed partial class RazerHidDeviceService
             }
             var resolvedPath = resolution.Path;
             var lastError = resolution.Error;
+            if (resolution.Pending)
+            {
+                // A local transfer blocked the probe. Don't cache a dead endpoint or allow writes without a reply.
+                WriteDiagnostic(definition.ProductId, $"control channel busy: {lastError}");
+                results.Add(CreateConnection(definition, null, group.Key.PhysicalDeviceKey,
+                    restartPending ? RazerHidEndpointState.RestartRequired : RazerHidEndpointState.BusyOrUnavailable, lastError));
+                continue;
+            }
             if (resolvedPath is null)
             {
                 if (await ProbeLegacyMouseMappingConnectionAsync(definition, candidates, interfaces,

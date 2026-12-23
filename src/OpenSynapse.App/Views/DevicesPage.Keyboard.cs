@@ -21,12 +21,6 @@ public sealed partial class DevicesPage : UserControl
     private async void KeyboardRefreshClick(object sender, RoutedEventArgs e) =>
         await (ViewModel.Accessories.SelectedKeyboard?.LoadAsync(Lifetime) ?? Task.CompletedTask);
 
-    private async void KeyboardApplyLightingClick(object sender, RoutedEventArgs e)
-    {
-        await SuspendStudioLightingAsync();
-        await (ViewModel.Accessories.SelectedKeyboard?.ApplyLightingAsync(Lifetime) ?? Task.CompletedTask);
-    }
-
     private async void KeyboardApplyOledClick(object sender, RoutedEventArgs e) =>
         await (ViewModel.Accessories.SelectedKeyboard?.ApplyOledAsync(Lifetime) ?? Task.CompletedTask);
 

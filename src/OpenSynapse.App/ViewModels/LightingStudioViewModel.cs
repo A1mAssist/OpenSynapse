@@ -9,7 +9,6 @@ using Microsoft.UI.Xaml.Media;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Lighting;
 using OpenSynapse.Core.Profiles;
-using OpenSynapse.Core.Storage;
 using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Lighting;
 using Windows.UI;
@@ -165,6 +164,7 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
         {
             if (_project.Name == value) return;
             _project.Name = value;
+            QueueEditorSave();
             OnPropertyChanged();
         }
     }
@@ -219,7 +219,7 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
             OnPropertyChanged(nameof(PreviewRows));
             OnPropertyChanged(nameof(PreviewColumns));
             OnPropertyChanged(nameof(NoPixelOutputVisibility));
-            NotifyDocumentChanged();
+            NotifyDocumentChanged(edited: false);
             if (reloadVisual) _ = LoadVisualAsync(value);
         }
     }
@@ -263,7 +263,7 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
 
     public string StatusText
     {
-        get => _statusText;
+        get => _documents.Notice is { Length: > 0 } notice ? $"{_statusText} · {notice}" : _statusText;
         private set
         {
             if (_statusText == value) return;
@@ -368,6 +368,7 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
         SelectedLayer = layer;
         SelectedLayerRow = LayerRows.FirstOrDefault(row => row.Layer == layer);
         StatusText = AppStrings.FormatText("LightingStudioStatusLayerAdded", layer.Title);
+        NotifyDocumentChanged();
     }
 
     public void RemoveLayer()
@@ -575,24 +576,21 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
             }
 
             IsApplied = applied.Count > 0 ||
-                (_onboardDetachedDevices.Count > 0 && HasAvailableOutput(logicalScope));
+                (_profileLighting is null && Devices.Any(device => device.IsOutputAvailable &&
+                    ScopeIncludes(logicalScope, device) && _onboardDetachedDevices.Contains(device.EffectiveInstanceId!)));
             if (applied.Count == 0 && startOutputPump) await StopOutputPumpAsync();
             _appliedNames.Clear();
-            foreach (var target in scope.Targets) _appliedNames[target.InstanceId] = target.Name;
+            if (applied.Count > 0)
+                foreach (var target in scope.Targets) _appliedNames[target.InstanceId] = target.Name;
             NotifyOutputScope();
-            // Only an explicit Apply commits the editor. An automatic replay can
-            // see zero devices or a draft selection while discovery is in flight.
-            if (resumeScope is null && _profileLighting is null)
-            {
-                if (IsApplied) SaveAppliedProject();
-                else ClearAppliedProject();
-            }
+            if (resumeScope is null && _profileLighting is null && applied.Count > 0)
+                await SaveAppliedProjectAsync();
             if (applied.Count > 0)
                 StatusText = AppStrings.FormatText("LightingStudioStatusApplied", string.Join(", ", applied));
             else if (IsApplied)
-                StatusText = AppStrings.Text("LightingStudioAppliedOnboardDefault");
+                StatusText = OnboardOutputStatus;
             else
-                StatusText = AppStrings.Text("LightingStudioStatusNoDevice");
+                StatusText = AppStrings.Text(_waitingForDevices ? "LightingStudioWaiting" : "LightingStudioStatusNoDevice");
         }
         catch (Exception exception) when (IsExpected(exception))
         {
@@ -615,50 +613,6 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
         }
     }
 
-    public async Task SaveAsync()
-    {
-        try
-        {
-            var path = StudioPath();
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            await File.WriteAllTextAsync(path, StudioProjectCodec.Serialize(_project));
-            StatusText = AppStrings.FormatText("LightingStudioStatusSaved", path);
-        }
-        catch (Exception exception) when (IsExpected(exception))
-        {
-            StatusText = AppStrings.FormatText("LightingStudioStatusSaveFailed", exception.Message);
-        }
-    }
-
-    public bool HasSavedProject => File.Exists(StudioPath()) || File.Exists(AppliedProjectPath());
-
-    public async Task<bool> LoadAsync()
-    {
-        var path = StudioPath();
-        // After a reinstall the manual draft may be gone while the last applied
-        // project survived. Open that snapshot instead of presenting a default
-        // editor beside lighting that Studio is still driving.
-        if (!File.Exists(path) && File.Exists(AppliedProjectPath())) path = AppliedProjectPath();
-        if (!File.Exists(path))
-        {
-            StatusText = AppStrings.Text("LightingStudioStatusNoSave");
-            return false;
-        }
-
-        try
-        {
-            var json = await File.ReadAllTextAsync(path);
-            ApplyProject(StudioProjectCodec.Deserialize(json));
-            StatusText = AppStrings.FormatText("LightingStudioStatusLoaded", path);
-            return true;
-        }
-        catch (Exception exception) when (IsExpected(exception))
-        {
-            StatusText = AppStrings.FormatText("LightingStudioStatusLoadFailed", exception.Message);
-            return false;
-        }
-    }
-
     /// <summary>Imports a Chroma file and reconciles its devices against this machine.</summary>
     public async Task<StudioImportResult?> ImportChromaAsync(string path)
     {
@@ -667,6 +621,7 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
             var connected = ConnectedMatches();
             var result = await Task.Run(() => StudioChromaFileService.Import(path, connected));
             ApplyProject(result.Project);
+            QueueEditorSave();
             StatusText = result.Issues.Count == 0
                 ? AppStrings.FormatText("LightingStudioStatusImported", path)
                 : AppStrings.FormatText("LightingStudioStatusImportedIssues", path, result.Issues.Count);
@@ -698,6 +653,7 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
         var project = StudioProject.CreateDefault();
         LocalizeDefaultProject(project);
         ApplyProject(project);
+        QueueEditorSave();
         StatusText = AppStrings.Text("LightingStudioStatusNew");
     }
 
@@ -706,7 +662,8 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
         ArgumentNullException.ThrowIfNull(project);
         DetachProfile(_project.SelectedProfile);
         _project = project;
-        _onboardSlotSnapshots.Clear();
+        if (!IsApplied) _onboardSlotSnapshots.Clear();
+        ResetScene();
         ClearPendingOnboardApply();
         _previewKeys.Clear();
         _layerCache.Clear();
@@ -737,20 +694,27 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
         OnPropertyChanged(nameof(SelectedProfile));
         OnPropertyChanged(nameof(CanRemoveProfile));
         NotifyOnboardBindingChanged();
-        NotifyDocumentChanged();
+        NotifyDocumentChanged(edited: !resetHistory);
         UpdateOnboardProfileWatch();
     }
 
     private void AttachProfile(StudioProfile? profile)
     {
         if (profile is null) return;
-        foreach (var layer in profile.EnumerateLayers()) layer.PropertyChanged += OnLayerPropertyChanged;
+        profile.PropertyChanged += OnProfilePropertyChanged;
     }
 
     private void DetachProfile(StudioProfile? profile)
     {
         if (profile is null) return;
-        foreach (var layer in profile.EnumerateLayers()) layer.PropertyChanged -= OnLayerPropertyChanged;
+        profile.PropertyChanged -= OnProfilePropertyChanged;
+    }
+
+    private void OnProfilePropertyChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName != nameof(StudioProfile.Title)) return;
+        QueueEditorSave();
+        CommitHistory();
     }
 
     private void SyncLayersFromProfile()
@@ -785,9 +749,6 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
             background.Title = AppStrings.Text("LightingStudioBackgroundLayer");
         }
     }
-
-    private static string StudioPath() =>
-        AppDataPaths.Combine("lighting-studio", "studio.json");
 
     private static Color ParseColor(string hex)
     {
@@ -824,11 +785,13 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
             return;
         }
 
+        if (args.PropertyName is nameof(StudioLayerItem.Opacity) or nameof(StudioLayerItem.Title)) CommitHistory();
         NotifyDocumentChanged();
     }
 
-    private void NotifyDocumentChanged()
+    private void NotifyDocumentChanged(bool edited = true)
     {
+        if (edited) QueueEditorSave();
         InvalidateWorld();
         EnsureWorld();
         _layerCache.Clear();
@@ -844,11 +807,11 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
         DocumentChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    private static bool IsExpected(Exception exception) =>
+    internal static bool IsExpected(Exception exception) =>
         exception is IOException or InvalidDataException or TimeoutException or
             InvalidOperationException or JsonException or
             UnauthorizedAccessException or System.ComponentModel.Win32Exception or ArgumentException or
-            NotSupportedException;
+            NotSupportedException or FormatException or OverflowException;
 
     private void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));

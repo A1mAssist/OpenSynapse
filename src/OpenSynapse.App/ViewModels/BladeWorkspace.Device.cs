@@ -167,7 +167,10 @@ public sealed partial class BladeWorkspace
             _blade._bladeFanRange = null;
             OnPropertyChanged(nameof(BladeProductId));
             _gpuModeRecoveryReconciled = false;
+            // Filter a fresh copy of the preference, not the previous PID's visible subset.
+            _bladePerformanceCycleModes = GetActiveProfile().Shortcuts.PerformanceCycleModes?.ToHashSet() ?? [];
             RefreshModelCapabilityUi();
+            OnPropertyChanged(nameof(PerformanceCycleModes));
         }
 
         var deviceChanged = !StringComparer.OrdinalIgnoreCase.Equals(_statusDeviceId, blade?.Id);
@@ -258,39 +261,37 @@ public sealed partial class BladeWorkspace
         }
     }
 
-    internal void SetPerformanceCycleModes(IEnumerable<BladePerformanceMode> modes)
-    {
-        var selected = modes.Where(_blade.PerformanceModes.Contains).ToHashSet();
-        if (selected.Count == 0)
-        {
-            throw new ArgumentException(
-                "At least one performance mode must remain in the shortcut cycle.",
-                nameof(modes));
-        }
-        _bladePerformanceCycleModes = selected;
-    }
-
     internal async Task<bool> SavePerformanceCycleModesAsync(
         IEnumerable<BladePerformanceMode> modes,
         CancellationToken cancellationToken = default)
     {
-        var selected = modes.Where(_blade.PerformanceModes.Contains).Distinct().ToArray();
-        if (selected.Length == 0)
+        var available = _blade.PerformanceModes;
+        var selected = modes.Where(available.Contains).ToHashSet();
+        if (selected.Count == 0)
         {
             return false;
         }
 
+        var shortcuts = GetActiveProfile().Shortcuts;
+        var saved = shortcuts.PerformanceCycleModes;
+        var updated = selected.Concat((saved ?? []).Except(available)).ToList();
         var previous = _bladePerformanceCycleModes;
-        _bladePerformanceCycleModes = selected.ToHashSet();
-        GetActiveProfile().Shortcuts.PerformanceCycleModes = selected.ToList();
+        _bladePerformanceCycleModes = selected;
+        shortcuts.PerformanceCycleModes = updated;
         if (await SaveProfileAsync(cancellationToken))
         {
             OnPropertyChanged(nameof(PerformanceCycleModes));
             return true;
         }
 
-        _bladePerformanceCycleModes = previous;
-        GetActiveProfile().Shortcuts.PerformanceCycleModes = previous.ToList();
+        if (ReferenceEquals(shortcuts.PerformanceCycleModes, updated))
+        {
+            shortcuts.PerformanceCycleModes = saved;
+        }
+        if (ReferenceEquals(_bladePerformanceCycleModes, selected))
+        {
+            _bladePerformanceCycleModes = previous;
+        }
         return false;
     }
 

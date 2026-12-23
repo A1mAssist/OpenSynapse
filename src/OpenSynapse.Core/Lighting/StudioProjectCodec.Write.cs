@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace OpenSynapse.Core.Lighting;
 public static partial class StudioProjectCodec
 {
-    private static ProfileDto ToProfileDto(StudioProfile profile, bool isDefault, bool export)
+    private static ProfileDto ToProfileDto(StudioProfile profile, bool isDefault, bool export, StudioOutputScope? scope)
     {
         if (export && profile.OutputScope.Mode != StudioOutputScopeMode.All)
             throw new InvalidOperationException(
@@ -23,7 +23,7 @@ public static partial class StudioProjectCodec
         if (devices.Count > 0 || !export)
             dto.OpenSynapse = new ProfileExtrasDto
             {
-                OutputScope = export ? null : profile.OutputScope,
+                OutputScope = export ? null : scope ?? profile.OutputScope,
                 Devices = devices.Select((device, index) => new DeviceDto
                 {
                     // Must match the official array entry; otherwise import reads two placements.
@@ -318,15 +318,10 @@ public static partial class StudioProjectCodec
         public int SchemaVersion { get; set; }
         public string Name { get; set; } = string.Empty;
         public string? SelectedProfileId { get; set; }
+        public string? PlaybackSceneId { get; set; }
+        public List<StudioOnboardBinding>? UnconfirmedOnboardBindings { get; set; }
         public int? OnboardBindingSchemaVersion { get; set; }
-        public List<OnboardBindingDto>? OnboardProfileBindings { get; set; }
-    }
-    private sealed class OnboardBindingDto
-    {
-        public string DeviceId { get; set; } = string.Empty;
-        public ushort ProductId { get; set; }
-        public int OnboardProfileId { get; set; }
-        public string StudioProfileId { get; set; } = string.Empty;
+        public List<StudioOnboardBinding>? OnboardProfileBindings { get; set; }
     }
     private sealed class ProfileDto
     {

@@ -2837,13 +2837,13 @@
   <data name="MacroMousePathPointLimit" xml:space="preserve"><value>A path can contain at most {0} points.</value></data>
   <data name="MacroMousePathTimeOrder" xml:space="preserve"><value>Time offsets must not decrease.</value></data>
   <data name="LeviathanAudioTitle.Text" xml:space="preserve"><value>Audio</value></data>
-  <data name="LeviathanAudioDescription.Text" xml:space="preserve"><value>Reads EQ, bass and input state through the 1354 middleware protocol; EQ and bass can be applied.</value></data>
+  <data name="LeviathanAudioDescription.Text" xml:space="preserve"><value>If the soundbar is excluded from automatic profile switching, manual settings are saved on this PC and restored on reconnect.</value></data>
   <data name="LeviathanRefreshButton.Content" xml:space="preserve"><value>Refresh</value></data>
   <data name="LeviathanEqPresetLabel.Text" xml:space="preserve"><value>Equalizer preset</value></data>
   <data name="LeviathanEqPresetApply.Content" xml:space="preserve"><value>Apply preset</value></data>
   <data name="LeviathanBassLabel.Text" xml:space="preserve"><value>Bass boost</value></data>
   <data name="LeviathanBassApply.Content" xml:space="preserve"><value>Apply bass</value></data>
-  <data name="LeviathanAutoSleepDescription.Text" xml:space="preserve"><value>Turn this off to prevent the soundbar from powering down after audio stops.</value></data>
+  <data name="LeviathanAutoSleepDescription.Text" xml:space="preserve"><value>If you turn this off, OpenSynapse will disable auto-sleep again when the soundbar reconnects.</value></data>
   <data name="LeviathanAutoSleepApply.Content" xml:space="preserve"><value>Apply auto sleep</value></data>
   <data name="LeviathanEqBandsTitle.Text" xml:space="preserve"><value>10-band equalizer</value></data>
   <data name="LeviathanEqBandsApply.Content" xml:space="preserve"><value>Apply custom EQ</value></data>
@@ -2851,9 +2851,10 @@
   <data name="LeviathanAudioIoLabel" xml:space="preserve"><value>Audio I/O</value></data>
   <data name="LeviathanOptical" xml:space="preserve"><value>Optical</value></data>
   <data name="LeviathanBluetooth" xml:space="preserve"><value>Bluetooth</value></data>
-  <data name="LeviathanReadFailed" xml:space="preserve"><value>Could not read the soundbar state. Check the connection, close Razer Synapse, then refresh.</value></data>
+  <data name="LeviathanReadFailed" xml:space="preserve"><value>Could not read the soundbar status. Check that it is on and connected, then select Refresh.</value></data>
   <data name="LeviathanPartialRead" xml:space="preserve"><value>Some audio settings could not be read. The available controls still work; refresh to retry.</value></data>
-  <data name="LeviathanWriteFailed" xml:space="preserve"><value>The audio setting was not applied. Close Razer Synapse, then refresh and try again.</value></data>
+  <data name="LeviathanWriteFailed" xml:space="preserve"><value>Could not apply the soundbar settings. Check that it is on and connected, then select Refresh.</value></data>
+  <data name="LeviathanSaveFailed" xml:space="preserve"><value>The soundbar applied the settings, but they could not be saved. Apply them again and check after reconnecting.</value></data>
   <data name="LeviathanSaved" xml:space="preserve"><value>Applied</value></data>
   <data name="LeviathanPresetDefault" xml:space="preserve"><value>Default</value></data>
   <data name="LeviathanPresetGame" xml:space="preserve"><value>Game</value></data>
@@ -3115,6 +3116,7 @@
   <data name="CoolingPadStatusApplied" xml:space="preserve"><value>Set to {0} RPM; read back {1} RPM</value></data>
   <data name="CoolingPadErrorRead" xml:space="preserve"><value>Fan speed read failed: {0}</value></data>
   <data name="CoolingPadErrorApply" xml:space="preserve"><value>Fan speed update failed: {0}</value></data>
+  <data name="CoolingPadHyperBoostHint/Text" xml:space="preserve"><value>HyperBoost controls the cooling pad fan. Switch performance modes to use fixed speeds or smart curves.</value></data>
   <data name="CoolingPadFanTitle/Text" xml:space="preserve"><value>Fan</value></data>
   <data name="CoolingPadDescription/Text" xml:space="preserve"><value>Read the device target or set a target; writes are verified by reading it back.</value></data>
   <data name="CoolingPadCurrentLabel/Text" xml:space="preserve"><value>Device target</value></data>
@@ -3130,7 +3132,7 @@
   <data name="CoolingPadFixedMid/Text" xml:space="preserve"><value>Mid</value></data>
   <data name="CoolingPadFixedHigh/Text" xml:space="preserve"><value>High</value></data>
   <data name="CoolingPadLightingTitle/Text" xml:space="preserve"><value>Lighting</value></data>
-  <data name="CoolingPadLightingDescription/Text" xml:space="preserve"><value>Regions and effects come from the device; this card stays hidden when it does not answer.</value></data>
+  <data name="CoolingPadLightingDescription/Text" xml:space="preserve"><value>Effects and adjustments apply automatically.</value></data>
   <data name="CoolingPadStarlightColorMode.Header" xml:space="preserve"><value>Color mode</value></data>
   <data name="CoolingPadStarlightSpeed.Header" xml:space="preserve"><value>Speed</value></data>
   <data name="CoolingPadLightingSecondColor/Text" xml:space="preserve"><value>Color 2</value></data>
@@ -3555,7 +3557,7 @@
   <data name="RazerHeadsetReverbLarge" xml:space="preserve"><value>Large</value></data>
   <data name="RazerHeadsetReverbPlate" xml:space="preserve"><value>Plate</value></data>
   <data name="HueLightsHelp" xml:space="preserve"><value>Lists the lights on the Hue bridge. Toggle them, set brightness, or apply a color to the selected light; changes are sent when you click Apply.</value></data>
-  <data name="RazerHidKrakenLightingHelp" xml:space="preserve"><value>Set the Kraken lighting effect, primary/secondary colors, and brightness; click Apply lighting to write them to the device.</value></data>
+  <data name="RazerHidKrakenLightingHelp" xml:space="preserve"><value>Set the Kraken lighting effect, primary/secondary colors, and brightness. Changes apply automatically.</value></data>
   <data name="BlackSharkBatteryHelp" xml:space="preserve"><value>Shows the headset's reported battery level and charging state; read-only.</value></data>
   <data name="BlackSharkThxHelp" xml:space="preserve"><value>Turns spatial audio on or off through the installed THX audio components.</value></data>
   <data name="BlackSharkSidetoneHelp" xml:space="preserve"><value>Sets how much of your microphone is fed back into the headset (0–15); Save applies it.</value></data>
@@ -3577,13 +3579,13 @@
   <data name="RazerHeadsetParametricEqHelp" xml:space="preserve"><value>Reads and writes gain and Q per band; the protocol exposes raw values and Razer does not document a conversion.</value></data>
   <data name="RazerHeadsetCompressorHelp" xml:space="preserve"><value>Adjusts threshold, ratio, attack, and release; ratio and timing are written as protocol raw values.</value></data>
   <data name="RazerHeadsetHapticsHelp" xml:space="preserve"><value>Turns haptic feedback on or off and sets its strength; Apply writes it to the headset.</value></data>
-  <data name="RazerHeadsetLightingHelp" xml:space="preserve"><value>Sets the headset matrix lighting effect, brightness, and primary/secondary colors; Apply writes them to the device.</value></data>
+  <data name="RazerHeadsetLightingHelp" xml:space="preserve"><value>Sets the headset matrix lighting effect, brightness, and primary/secondary colors. Changes apply automatically.</value></data>
   <data name="RazerKeyboardIdentityHelp" xml:space="preserve"><value>Shows the keyboard's reported firmware version and serial number; read-only.</value></data>
   <data name="RazerKeyboardGameModeHelp" xml:space="preserve"><value>Disables the Windows key to prevent accidental presses in games; Save writes it to the keyboard.</value></data>
   <data name="RazerKeyboardPollingHelp" xml:space="preserve"><value>Selects the keyboard polling rate; available options are reported by the device.</value></data>
-  <data name="RazerKeyboardLightingHelp" xml:space="preserve"><value>Sets keyboard lighting effect, brightness, and primary/secondary colors; Apply writes them to the keyboard.</value></data>
+  <data name="RazerKeyboardLightingHelp" xml:space="preserve"><value>Sets keyboard lighting effect, brightness, and primary/secondary colors. Changes apply automatically.</value></data>
   <data name="RazerGamepadConnectionHelp" xml:space="preserve"><value>Sets the controller polling rate and profile; Apply writes them to the device.</value></data>
-  <data name="RazerGamepadLightingHelp" xml:space="preserve"><value>Sets the lighting effect, color, duration, and brightness per zone; Apply writes them to the controller.</value></data>
+  <data name="RazerGamepadLightingHelp" xml:space="preserve"><value>Sets the lighting effect, color, duration, and brightness per zone. Changes apply automatically.</value></data>
   <data name="RazerGamepadSticksHelp" xml:space="preserve"><value>Adjusts sensitivity, dead zone, and stick shape for each analog stick.</value></data>
   <data name="RazerGamepadStickHelp" xml:space="preserve"><value>Adjusts this stick's sensitivity, dead zone, double-dead-zone guard, and shape.</value></data>
   <data name="RazerGamepadTriggersHelp" xml:space="preserve"><value>Sets the mode, analog range, and actuation range for each trigger.</value></data>
@@ -3593,14 +3595,14 @@
   <data name="RazerGamepadRawInputHelp" xml:space="preserve"><value>Shows the controller's raw input and ADC mask for mapping diagnostics; read-only.</value></data>
   <data name="RazerGamepadMappingHelp" xml:space="preserve"><value>Assigns actions to controller buttons; read or edit them, then Apply to write to the device.</value></data>
   <data name="RazerHidInformationHelp" xml:space="preserve"><value>Shows the device's reported firmware, serial number, battery, and related details; read-only.</value></data>
-  <data name="RazerChromaLightingHelp" xml:space="preserve"><value>Sets the device lighting effect, brightness, and primary/secondary colors; Apply writes them to the device.</value></data>
+  <data name="RazerChromaLightingHelp" xml:space="preserve"><value>Sets the device lighting effect, brightness, and primary/secondary colors. Changes apply automatically.</value></data>
   <data name="RazerChromaWirelessConnected" xml:space="preserve"><value>Wireless connected</value></data>
   <data name="RazerChromaWirelessDisconnected" xml:space="preserve"><value>Wireless not connected</value></data>
   <data name="AwBleHeadsetControlsHelp" xml:space="preserve"><value>Shows volume, sidetone, EQ, lighting, and other controls the device reports; each Apply writes to the headset.</value></data>
   <data name="RazerHidPollingHelp" xml:space="preserve"><value>Selects the mouse polling rate; Save writes it to the device.</value></data>
   <data name="BlePollingHelp" xml:space="preserve"><value>Selects the wireless mouse polling rate; higher rates use more power.</value></data>
   <data name="BleDpiHelp" xml:space="preserve"><value>Sets the mouse X/Y DPI; Save writes it to the device.</value></data>
-  <data name="BleLightingHelp" xml:space="preserve"><value>Sets lighting brightness, effect, direction, and color; Apply writes them to the device.</value></data>
+  <data name="BleLightingHelp" xml:space="preserve"><value>Sets lighting brightness, effect, direction, and color. Changes apply automatically.</value></data>
   <data name="BleMappingHelp" xml:space="preserve"><value>Reassigns button actions per layer; Apply writes them to the onboard mapping.</value></data>
   <data name="BleDpiStagesHelp" xml:space="preserve"><value>Sets each DPI stage and the active stage; Apply writes the whole table.</value></data>
   <data name="BleScrollHelp" xml:space="preserve"><value>Sets scroll mode, Smart Reel, acceleration, and tactile steps; Apply writes them to the device.</value></data>
@@ -3614,7 +3616,7 @@
   <data name="RazerHidMappingHelp" xml:space="preserve"><value>Reads and edits onboard button mappings per layer; Save writes them to the device.</value></data>
   <data name="RazerHidPowerHelp" xml:space="preserve"><value>Sets idle sleep, low power mode threshold, charge limit, auto dim, and battery curve; Save writes them to the device.</value></data>
   <data name="RazerHidMacroStorageHelp" xml:space="preserve"><value>Shows onboard macro storage capacity and usage; read-only.</value></data>
-  <data name="RazerHidLightingHelp" xml:space="preserve"><value>Sets lighting effect, brightness, color, direction, and speed per zone; Save writes them to the device.</value></data>
+  <data name="RazerHidLightingHelp" xml:space="preserve"><value>Sets lighting effect, brightness, color, direction, and speed per zone. Changes apply automatically.</value></data>
   <data name="RazerHidOnboardProfileHelp" xml:space="preserve"><value>View, switch, create, or delete onboard profiles.</value></data>
   <data name="RazerHidOledHelp" xml:space="preserve"><value>Adjusts OLED brightness, language, and screensaver options; screensaver settings are read-only.</value></data>
   <data name="RazerHidProfileDebounceHelp" xml:space="preserve"><value>Sets make/break debounce and mask times; Save writes them to the current profile.</value></data>
@@ -3899,8 +3901,8 @@
   <data name="IntroductionV2DevicesTitle" xml:space="preserve"><value>Choose a device</value></data>
   <data name="IntroductionV2DevicesBody" xml:space="preserve"><value>Expand Devices in the sidebar and select a device to open its settings. If nothing appears, select Rescan and check that the device is connected.</value></data>
   <data name="IntroductionV2DeviceSettingsTitle" xml:space="preserve"><value>Device settings</value></data>
-  <data name="IntroductionV2MouseBody" xml:space="preserve"><value>Adjust DPI, polling rate, lighting, and other supported options here; wireless mice also show battery level. Use Save or Apply on the relevant card; changes are not written automatically.</value></data>
-  <data name="IntroductionV2KeyboardBody" xml:space="preserve"><value>Adjust lighting, polling rate, game mode, and other supported options here; wireless keyboards also show battery level. Use Save or Apply on the relevant card; changes are not written automatically.</value></data>
+  <data name="IntroductionV2MouseBody" xml:space="preserve"><value>Adjust DPI, polling rate, lighting, and other supported options here; wireless mice also show battery level. Lighting presets apply automatically. If a setting has a Save or Apply button, use it to confirm that change.</value></data>
+  <data name="IntroductionV2KeyboardBody" xml:space="preserve"><value>Adjust lighting, polling rate, game mode, and other supported options here; wireless keyboards also show battery level. Lighting presets apply automatically. If a setting has a Save or Apply button, use it to confirm that change.</value></data>
   <data name="IntroductionV2BladeTitle" xml:space="preserve"><value>Blade settings</value></data>
   <data name="IntroductionV2BladeBody" xml:space="preserve"><value>Performance mode, fans, graphics mode, and keyboard lighting are on this page. Save or apply each change.</value></data>
   <data name="IntroductionV2NoDevicesTitle" xml:space="preserve"><value>No devices found</value></data>
@@ -5013,7 +5015,12 @@
   <data name="LightingStudioOutputSelectionHint" xml:space="preserve"><value>Apply updates device output. Preview changes only the preview and pending targets.</value></data>
   <data name="LightingStudioPendingOutputScope" xml:space="preserve"><value>Pending · {0} devices · {1}</value></data>
   <data name="LightingStudioAppliedOutputScope" xml:space="preserve"><value>Applied · {0} devices · {1}</value></data>
-  <data name="LightingStudioAppliedOnboardDefault" xml:space="preserve"><value>Applied · The active onboard profile uses the keyboard's default lighting</value></data>
+  <data name="LightingStudioAutosaved" xml:space="preserve"><value>Project autosaved</value></data>
+  <data name="LightingStudioRecovered" xml:space="preserve"><value>Project recovered from {0}</value></data>
+  <data name="LightingStudioWaiting" xml:space="preserve"><value>Waiting for the selected devices</value></data>
+  <data name="LightingStudioWaitingSlot" xml:space="preserve"><value>Reading the onboard slot. Keyboard lighting stays with the device.</value></data>
+  <data name="LightingStudioRebind" xml:space="preserve"><value>Binding not confirmed. Select the Studio profile, then choose its onboard slot.</value></data>
+  <data name="LightingStudioAppliedOnboardDefault" xml:space="preserve"><value>This slot uses the keyboard’s own lighting</value></data>
   <data name="LightingStudioOutputOffline" xml:space="preserve"><value>{0} (offline)</value></data>
   <data name="LightingStudioAmbientLayerScope" xml:space="preserve"><value>Layer scope</value></data>
   <data name="LightingStudioAmbientScopeAll" xml:space="preserve"><value>All devices</value></data>
@@ -5840,13 +5847,13 @@
   <data name="Help_devices_cooling_pad_Keywords" xml:space="preserve"><value>cooling pad fan RPM fixed mode smart curve temperature HyperBoost</value></data>
   <data name="Help_devices_cooling_pad_Intro" xml:space="preserve"><value>Cooling pads provide a target speed, firmware fixed modes, and app-driven temperature curves. Fixed modes maintain a chosen level; smart curves follow the selected CPU/GPU source. Changing strategy replaces the previous controller.</value></data>
   <data name="Help_devices_cooling_pad_Before" xml:space="preserve"><value>Connect power and USB data and confirm the pad is online. Smart curves also require usable temperature readings; without them the curve cannot update its target speed.</value></data>
-  <data name="Help_devices_cooling_pad_Step1" xml:space="preserve"><value>Select the cooling pad in Devices and choose Refresh. Check current RPM and the reported mode.</value></data>
-  <data name="Help_devices_cooling_pad_Step2" xml:space="preserve"><value>For Fixed mode, choose Low, Medium, High, or Off and select Apply mode. Wait for the mode and read-back RPM to update.</value></data>
-  <data name="Help_devices_cooling_pad_Step3" xml:space="preserve"><value>For a specific target, enter an allowed RPM in the fan section and select Apply. Compare the target with the read-back result.</value></data>
-  <data name="Help_devices_cooling_pad_Step4" xml:space="preserve"><value>For Smart curve, choose Quiet, Balanced, or Performance and select CPU, GPU, or CPU + GPU. Apply the curve and observe target-speed changes as temperature changes.</value></data>
-  <data name="Help_devices_cooling_pad_Step5" xml:space="preserve"><value>To end temperature following, select Manual and apply, then choose a target RPM or fixed mode. Adjust lighting separately.</value></data>
-  <data name="Help_devices_cooling_pad_Check" xml:space="preserve"><value>Fixed modes should report their mode and RPM. Curves should move from waiting for temperature to an active speed. Restore the temperature source if the status says it is unavailable.</value></data>
-  <data name="Help_devices_cooling_pad_Note1" xml:space="preserve"><value>Smart curves need OpenSynapse running. Selecting manual speed, a fixed mode, or a curve can end HyperBoost control; use the status to confirm the active strategy.</value></data>
+  <data name="Help_devices_cooling_pad_Step1" xml:space="preserve"><value>In Devices, select the cooling pad and choose Refresh. The RPM shown is the target reported by the pad, not a measurement of fan speed.</value></data>
+  <data name="Help_devices_cooling_pad_Step2" xml:space="preserve"><value>Choose Fixed presets, select Low, Medium, High, or Off, then choose Apply.</value></data>
+  <data name="Help_devices_cooling_pad_Step3" xml:space="preserve"><value>To set a specific speed, choose Manual under Fixed presets, enter a target from 500 to 2700 RPM, and choose Apply.</value></data>
+  <data name="Help_devices_cooling_pad_Step4" xml:space="preserve"><value>Under Smart curve, select Quiet, Balanced, Performance, or Custom, then choose CPU, GPU, or CPU + GPU as the temperature source. For Custom, set 2–5 points.</value></data>
+  <data name="Help_devices_cooling_pad_Step5" xml:space="preserve"><value>Choose Apply to start the curve. To stop following temperature, switch to Fixed presets, choose a setting, and select Apply. Lighting changes apply automatically and do not change fan settings.</value></data>
+  <data name="Help_devices_cooling_pad_Check" xml:space="preserve"><value>Check the target RPM reported by the pad. With a smart curve, the target should change as the temperature crosses a threshold. If no temperature is available, check the selected source.</value></data>
+  <data name="Help_devices_cooling_pad_Note1" xml:space="preserve"><value>Keep OpenSynapse running for smart curves. While HyperBoost controls the cooling pad, both fan options are disabled. Switch to another performance mode to edit them.</value></data>
   <data name="Help_devices_cooling_pad_Faq1Q" xml:space="preserve"><value>Why does actual RPM differ from the target?</value></data>
   <data name="Help_devices_cooling_pad_Faq1A" xml:space="preserve"><value>The device may use supported speed steps, and the fan needs time to settle. Refresh and inspect readback/errors before retrying.</value></data>
   <data name="Help_devices_cooling_pad_Faq2Q" xml:space="preserve"><value>Why does the curve not increase speed?</value></data>

@@ -25,6 +25,7 @@ public sealed partial class RazerCoolingPadViewModel
             return true;
         }
 
+        var profileName = document.ActiveProfileName;
         var created = !document.Devices.TryGetValue(ProfileKey, out var device);
         device ??= new DeviceProfileSettings();
         device.CoolingPad ??= new CoolingPadProfileSettings();
@@ -53,13 +54,14 @@ public sealed partial class RazerCoolingPadViewModel
 
         void Restore()
         {
+            var devices = document.Profiles.GetValueOrDefault(profileName)?.Devices ?? document.Devices;
             if (created)
             {
-                document.Devices.Remove(ProfileKey);
+                devices.Remove(ProfileKey);
                 return;
             }
 
-            document.Devices[ProfileKey] =
+            devices[ProfileKey] =
                 previous?.Deserialize<DeviceProfileSettings>() ?? new DeviceProfileSettings();
         }
     }
@@ -110,7 +112,7 @@ public sealed partial class RazerCoolingPadViewModel
     /// </summary>
     private void ReplayCustomCurveFromProfile(CoolingPadProfileSettings settings)
     {
-        if (_disposed || !_isConnected || _hyperBoostActive) return;
+        if (_disposed || !_isConnected || FanLocked) return;
         if (!TryReadCustomCurveProfile(settings, out var points, out var source, out var error))
         {
             StopHostCurve();
@@ -227,27 +229,28 @@ public sealed partial class RazerCoolingPadViewModel
         }
     }
 
-    private async Task RestoreLightingAsync(RazerCoolingPadLightingState? state)
+    private async Task<bool> RestoreLightingAsync(RazerCoolingPadLightingState? state)
     {
         if (_service is null || state is null)
         {
-            return;
+            return false;
         }
 
         try
         {
-            await _service.SetLightingAsync(
+            var restored = await _service.SetLightingAsync(
                 state.BrightnessPercent,
                 state.EffectId,
                 state.Flags,
                 state.Rate,
                 state.Colors.ToArray(),
                 CancellationToken.None);
-            ApplyLightingState(state);
+            ApplyLightingState(restored);
+            return true;
         }
         catch (Exception exception) when (IsExpected(exception))
         {
-            // The save failure is what the caller must see; rollback is best effort.
+            return false;
         }
     }
 
@@ -257,7 +260,7 @@ public sealed partial class RazerCoolingPadViewModel
         CancellationToken cancellationToken)
     {
         ClearDeviceTarget();
-        if (_service is null || state is not { } previous)
+        if (_service is null || state is not { } previous || FanLocked)
         {
             return;
         }

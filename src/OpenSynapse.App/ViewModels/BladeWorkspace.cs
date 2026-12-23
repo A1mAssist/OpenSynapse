@@ -947,6 +947,7 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
     {
         var previous = (_blade._bladePerformanceModeText, _blade._bladePerformanceModeIndex, _blade._confirmedBladePerformanceModeIndex);
         _blade.SetPerformanceMode(mode, confirm);
+        if (confirm) _coolingPad()?.SyncFanOwnership();
         if (previous == (_blade._bladePerformanceModeText, _blade._bladePerformanceModeIndex, _blade._confirmedBladePerformanceModeIndex))
         {
             return;
@@ -1104,5 +1105,4 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
 
     private static string FormatRawByte(byte? value) =>
         value is byte raw ? $"0x{raw:X2} ({raw})" : AppStrings.Text("Text_D0003708");
-
 }

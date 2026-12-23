@@ -34,17 +34,18 @@ internal static class Program
             var sdk = Assembly.LoadFrom(path);
             dynamic library = Activator.CreateInstance(sdk.GetType(
                 "Intel.Overclocking.SDK.IntelOverclockingLibrary", true));
+            var info = Initialize(sdk, "ServiceInfo.IServiceInfoLibrary", (object)library.SystemInfoLib);
+            if (!library.PlatformCompatibilityCheck())
+                throw new InvalidOperationException("Intel XTU: " + string.Join(", ",
+                    (IEnumerable<string>)info.GetMethod("ListPlatformCompatibilityIssues").Invoke((object)library.SystemInfoLib, null)));
             if (request.Monitor)
             {
                 XtuMonitoring.Run(sdk, (object)library, json);
                 Environment.Exit(0);
                 return;
             }
-            library.Initialize();
-            if (!library.InitializeCheck() || !library.PlatformCompatibilityCheck())
-                throw new InvalidOperationException("Intel XTU: " + string.Join(", ",
-                    (IEnumerable<string>)library.SystemInfoLib.ListPlatformCompatibilityIssues()));
-
+            // The full SDK also starts monitoring and both profile services, neither needed for PL1/PL2.
+            Initialize(sdk, "Tuning.ITuningLibrary", (object)library.TuningLib);
             var session = new SdkSession(sdk, (object)library.TuningLib);
             var tuning = new XtuTuning(platform, session.Read, session.Submit);
             session.Uses = tuning.Uses;
@@ -59,17 +60,29 @@ internal static class Program
             Environment.Exit(1);
         }
     }
+
+    internal static Type Initialize(Assembly sdk, string contract, object component)
+    {
+        // SDK 7 returns void; in SDK 10 the obsolete InitializeCheck calls Initialize again.
+        var type = sdk.GetType("Intel.Overclocking.SDK." + contract, true);
+        var result = type.GetMethod("Initialize").Invoke(component, null);
+        if ((result ?? type.GetMethod("InitializeCheck").Invoke(component, null)) is not true)
+            throw new InvalidOperationException($"XTU {contract} initialization failed.");
+        return type;
+    }
 }
 
 internal sealed class SdkSession(Assembly sdk, dynamic tuning)
 {
+    private readonly Type _contract = sdk.GetType("Intel.Overclocking.SDK.Tuning.ITuningLibrary", true);
     public Func<uint, bool> Uses { get; set; } = _ => false;
 
     public Dictionary<uint, XtuControl> Read()
     {
         tuning.RefreshActiveValuesFromHardwareAccess(false);
         var controls = new Dictionary<uint, XtuControl>();
-        foreach (dynamic item in tuning.GetAvailableControls())
+        // Both SDK generations implement this member explicitly on ITuningLibrary.
+        foreach (dynamic item in (IEnumerable)_contract.GetMethod("GetAvailableControls").Invoke((object)tuning, null))
         {
             uint id = item.Id;
             if (!Uses(id)) continue;
@@ -98,8 +111,7 @@ internal sealed class SdkSession(Assembly sdk, dynamic tuning)
         object?[] args = [proposals, null, false, false, false];
         try
         {
-            dynamic result = sdk.GetType(prefix + "ITuningLibrary", true)
-                .GetMethod("ProposeChange").Invoke((object)tuning, args);
+            dynamic result = _contract.GetMethod("ProposeChange").Invoke((object)tuning, args);
             if (!(bool)result || args[2] is not false || args[1] is not IEnumerable delta)
                 throw new InvalidOperationException($"Intel XTU rejected the proposal: {result}");
             var pending = new HashSet<uint>(changes.Keys);

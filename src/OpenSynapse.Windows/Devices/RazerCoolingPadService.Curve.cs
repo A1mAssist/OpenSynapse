@@ -4,7 +4,7 @@ namespace OpenSynapse.Windows.Devices;
 
 public sealed partial class RazerCoolingPadService
 {
-    /// <summary>Smart curves and HyperBoost verify the target after conversion to 50 RPM steps.</summary>
+    /// <summary>Smart curves verify the target after conversion to 50 RPM steps.</summary>
     public async Task<int> SetCurveSpeedAsync(int rpm, CancellationToken cancellationToken = default)
     {
         var target = RazerCoolingPadProtocol.QuantizeTargetRpm(rpm);

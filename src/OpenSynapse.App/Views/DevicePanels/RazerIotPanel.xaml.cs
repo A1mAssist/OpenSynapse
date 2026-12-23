@@ -127,31 +127,25 @@ public sealed partial class RazerIotPanel : UserControl
         }
     }
 
-    private async void ApplyIotClick(object sender, RoutedEventArgs e)
+    private readonly SettingApplyQueue _lightingQueue = new();
+
+    private void IotLightingLoaded(object sender, RoutedEventArgs e)
     {
-        if (Model is not { } model ||
-            sender is not FrameworkElement { DataContext: RazerIotDeviceRowViewModel row })
-            return;
-        try
-        {
-            await model.ApplyIotSettingsAsync(row, _lifetime.Token);
-        }
-        catch (OperationCanceledException)
-        {
-        }
+        var group = (StackPanel)sender;
+        group.Loaded -= IotLightingLoaded;
+        new PresetLightingEdit<RazerIotDeviceRowViewModel>(_lightingQueue,
+            () => group.DataContext is RazerIotDeviceRowViewModel row && Model?.ConnectedIotDevices.Contains(row) == true
+                ? row : null,
+            row => Model!.ApplyIotSettingsAsync(row, _lifetime.Token)).Bind(group);
     }
 
-    private async void ApplyAsRockClick(object sender, RoutedEventArgs e)
+    private void AsRockLightingLoaded(object sender, RoutedEventArgs e)
     {
-        if (Model is not { } model ||
-            sender is not FrameworkElement { DataContext: RazerASRockChannelViewModel channel })
-            return;
-        try
-        {
-            await model.ApplyAsRockChannelAsync(channel, _lifetime.Token);
-        }
-        catch (OperationCanceledException)
-        {
-        }
+        var group = (StackPanel)sender;
+        group.Loaded -= AsRockLightingLoaded;
+        new PresetLightingEdit<RazerASRockChannelViewModel>(_lightingQueue,
+            () => group.DataContext is RazerASRockChannelViewModel channel && Model?.AsRockChannels.Contains(channel) == true
+                ? channel : null,
+            channel => Model!.ApplyAsRockChannelAsync(channel, _lifetime.Token)).Bind(group);
     }
 }

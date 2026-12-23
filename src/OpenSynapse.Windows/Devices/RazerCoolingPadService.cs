@@ -31,6 +31,18 @@ public sealed partial class RazerCoolingPadService
     private readonly TimeSpan _deviceWait;
     private readonly Action<string>? _diagnostic;
     private int _fanSampleUnsupported;
+    private CancellationTokenSource _userFanWrites = new();
+
+    internal bool HyperBoostActive
+    {
+        get => _userFanWrites.IsCancellationRequested;
+        set
+        {
+            if (value == HyperBoostActive) return;
+            if (value) _userFanWrites.Cancel();
+            else _userFanWrites = new();
+        }
+    }
 
     internal RazerCoolingPadService(
         IRazerFeatureTransport transport,
@@ -111,7 +123,7 @@ public sealed partial class RazerCoolingPadService
         }
         catch (Exception exception) when (IsExpected(exception))
         {
-            if (original is > 0 and int restore && restore != rpm)
+            if (!HyperBoostActive && original is > 0 and int restore && restore != rpm)
             {
                 try
                 {
@@ -183,22 +195,23 @@ public sealed partial class RazerCoolingPadService
     }
 
     /// <summary>
-    /// One custom-curve tick: optionally write the target, then take one readback.
+    /// One custom-curve or HyperBoost tick: optionally write the target, then take one readback.
     /// The view model owns confirmation timing so a slow downward transition does not
     /// repeat writes or block a timely increase to a higher temperature step.
     /// </summary>
     internal async Task<int> ExchangeCurveTargetAsync(
         int rpm,
         bool writeTarget,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool hyperBoost = false)
     {
         var target = RazerCoolingPadProtocol.QuantizeTargetRpm(rpm);
         if (writeTarget)
         {
             await QueryAsync(
                 RazerCoolingPadProtocol.CreateSetSpeedRequest(target),
-                "set custom curve speed",
-                cancellationToken).ConfigureAwait(false);
+                hyperBoost ? "set HyperBoost speed" : "set custom curve speed",
+                cancellationToken, hyperBoost).ConfigureAwait(false);
         }
 
         return await ReadTargetRpmAsync(cancellationToken).ConfigureAwait(false);
@@ -251,15 +264,27 @@ public sealed partial class RazerCoolingPadService
     private async Task<byte[]> QueryAsync(
         byte[] request,
         string label,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool hyperBoost = false)
     {
+        // Also revoke writes waiting for the shared HID endpoint, including rollback.
+        var fanWrite = request[7] == 0x0D && request[8] is 0x01 or 0x10;
+        var userWrites = _userFanWrites.Token;
+        using var linked = fanWrite && !hyperBoost
+            ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, userWrites) : null;
+        if (fanWrite && hyperBoost != userWrites.IsCancellationRequested)
+            throw new InvalidOperationException("Cooling pad fan ownership changed.");
         _diagnostic?.Invoke(
             $"cooling pad {label}: size={request[6]}, class=0x{request[7]:X2}, command=0x{request[8]:X2}");
-        return await _transport.QueryPreparedAsync(
-            DevicePath,
-            request,
-            _deviceWait,
-            cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await _transport.QueryPreparedAsync(DevicePath, request, _deviceWait,
+                linked?.Token ?? cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (linked is not null && userWrites.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            throw new InvalidOperationException("HyperBoost took control of the cooling pad fan.");
+        }
     }
 
     private static bool IsExpected(Exception exception) =>

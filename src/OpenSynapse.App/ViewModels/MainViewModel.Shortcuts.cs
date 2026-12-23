@@ -9,11 +9,8 @@ public sealed partial class MainViewModel
         IEnumerable<BladePerformanceMode> performanceModes,
         IEnumerable<int>? refreshRates)
     {
-        var available = Blade.PerformanceModes;
-        _legacyPerformanceCycleModes = performanceModes
-            .Where(available.Contains)
-            .Distinct()
-            .ToArray();
+        // Migration runs before discovery, when the generic mode list omits HyperBoost.
+        _legacyPerformanceCycleModes = performanceModes.Distinct().ToArray();
         _legacyRefreshRateCycleHertz = refreshRates?
             .Where(hertz => hertz > 0)
             .Distinct()

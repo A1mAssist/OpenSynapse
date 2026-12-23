@@ -15,16 +15,11 @@ public sealed partial class LightingStudioPage
             return false;
         }
 
-        _savedProjectLoaded = true;
-        if (!_viewModel.LoadAppliedProject())
-        {
-            _savedProjectLoaded = false;
-            return false;
-        }
-
-        BindInspector();
-        RenderPreview();
-        await _viewModel.ApplyAsync();
-        return _viewModel.IsApplied || _viewModel.HasSuspendedOutput;
+        var studio = _viewModel;
+        if (!await studio.LoadDocumentAsync(playback: true) || studio != _viewModel) return false;
+        await (_editorLoad ??= LoadSavedProjectAsync());
+        if (studio != _viewModel || !studio.HasStartupReplay) return false;
+        await studio.ApplyAsync();
+        return studio.IsApplied || studio.HasSuspendedOutput;
     }
 }

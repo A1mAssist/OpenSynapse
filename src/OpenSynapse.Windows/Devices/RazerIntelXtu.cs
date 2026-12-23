@@ -1,5 +1,6 @@
 using System.Text.Json;
 using OpenSynapse.Core.Devices;
+using OpenSynapse.Core.Diagnostics;
 
 namespace OpenSynapse.Windows.Devices;
 
@@ -25,6 +26,8 @@ internal static partial class RazerIntelXtu
 
         // Only a probe may fall back. A failed/uncertain SDK write is never retried over MSR.
         var fallback = await CpuPowerLimitBroker.ReadAsync(token).ConfigureAwait(false);
+        if (reason is not null)
+            LocalDiagnosticLog.Default.TryWrite("cpu-power", $"pid={productId:X4} {reason} fallback={fallback.Backend}/{fallback.Availability}");
         return fallback with
         {
             BladeProductId = productId,

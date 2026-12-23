@@ -96,8 +96,6 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         }
         if (SelectedLightingZone != selectedZone && !cancellationToken.IsCancellationRequested)
             await LoadLightingAsync(cancellationToken);
-        else if (SelectedLightingZone == selectedZone && !cancellationToken.IsCancellationRequested)
-            RememberLightingEditor();
     }
 
     /// <summary>
@@ -302,6 +300,9 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                 cancellationToken);
         }
     }
+
+    internal bool AwaitingChromaImport =>
+        SelectedLightingEffect == RazerHidLightingEffect.SoftwareChromaFile && _chromaAnimation is null;
 
     public async Task ApplyLightingAsync(CancellationToken cancellationToken = default)
     {
@@ -670,7 +671,6 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         }
         if (profile.Parameters.TryGetValue("enabled", out var rawEnabled) &&
             bool.TryParse(rawEnabled, out var enabled)) LedEnabled = enabled;
-        RememberLightingEditor();
     }
 
     private async Task ApplyLightingProfileToHardwareAsync(
@@ -765,7 +765,6 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
     private async Task SaveLightingProfileAsync(CancellationToken cancellationToken)
     {
         var profile = CreateLightingProfile();
-        var wristRest = (WristRestEnabled, WristRestColor);
         if (_lightingProfileSaver is not null)
         {
             if (!await _lightingProfileSaver(
@@ -777,10 +776,6 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                 throw new RazerHidProfileSaveException("RazerHid lighting profile could not be saved.");
             }
         }
-        // Keep the saved snapshot as the baseline: an edit made while the save was
-        // awaiting persistence is still unsaved and must not be folded into it.
-        _lightingEditorBaseline = profile;
-        _wristRestEditorBaseline = wristRest;
     }
 
     private LightingProfile CreateLightingProfile()

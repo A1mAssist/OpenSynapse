@@ -23,12 +23,11 @@ public sealed partial class DevicesPage : UserControl
     private bool _bladeLightingSettingsInFlight;
     private bool _bladeFnKeyApplyInFlight;
     private bool _bladeBrightnessPointerActive;
-    private Color? _lightingColorBeforeEdit;
+    private Func<Task>? _commitLightingColor;
     private ColorPicker? _activeLightingColorPicker;
     private Flyout? _activeLightingColorFlyout;
     private bool _syncBladeCombosAfterColorFlyout;
     private bool _editingRazerHidTertiary;
-    private Color? _razerHidSecondaryColorBeforeTertiary;
 
     internal IReadOnlyList<LightingColorOption> LightingPaletteColors { get; } =
     [
@@ -62,15 +61,6 @@ public sealed partial class DevicesPage : UserControl
         CreateLightingPreset(AppStrings.Text("LightingPresetRainbow"), "#FF0000", "#00FF00", "#0000FF"),
         CreateLightingPreset(AppStrings.Text("LightingPresetAudio"), "#00FF66", "#FFFF00", "#FF0033"),
     ];
-
-    private async void ApplyBrightnessClick(object sender, RoutedEventArgs e) =>
-        await ViewModel.Blade.ApplyBrightnessAsync(Lifetime);
-
-    private async void ApplyLightingEffectClick(object sender, RoutedEventArgs e)
-    {
-        await SuspendStudioLightingAsync();
-        await ViewModel.Blade.ApplySelectedLightingEffectAsync(Lifetime);
-    }
 
     private async void LightingPresetButtonClick(object sender, RoutedEventArgs e)
     {
@@ -106,8 +96,7 @@ public sealed partial class DevicesPage : UserControl
 
     private async Task ApplyLightingPresetAsync(string target, LightingPresetOption preset)
     {
-        await SuspendStudioLightingAsync();
-        if (target == "blade")
+        if (target == "blade" && ViewModel.Blade.CanSetLighting)
         {
             // Ask the view model which effect is selected; the admitted list differs per
             // Blade generation, so the page must not index the full catalog itself.
@@ -118,9 +107,9 @@ public sealed partial class DevicesPage : UserControl
             ViewModel.Blade.LightingColor = preset.Primary;
             ViewModel.Blade.LightingSecondColor = preset.Secondary;
             ViewModel.Blade.LightingTertiaryColor = preset.Tertiary;
-            await ViewModel.Blade.ApplySelectedLightingEffectAsync(Lifetime);
+            await _bladeEffect.CommitAsync();
         }
-        else if (target == "razer-hid" && SelectedRazerHidDevice is { } device)
+        else if (target == "razer-hid" && SelectedRazerHidDevice is { CanSaveLighting: true } device)
         {
             if ((device.SelectedLightingEffect is RazerHidLightingEffect.StarlightRandom or
                 RazerHidLightingEffect.StarlightSingle) &&
@@ -131,14 +120,14 @@ public sealed partial class DevicesPage : UserControl
             device.PrimaryColor = preset.Primary;
             device.SecondaryColor = preset.Secondary;
             device.TertiaryColor = preset.Tertiary;
-            await device.ApplyLightingAsync(Lifetime);
+            await _hidEffect.CommitAsync();
         }
-        else if (target == "kraken" && SelectedRazerHidKraken is { } kraken)
+        else if (target == "kraken" && SelectedRazerHidKraken is { CanApply: true } kraken)
         {
             kraken.Primary = preset.Primary;
             kraken.Secondary = preset.Secondary;
             kraken.Tertiary = preset.Tertiary;
-            await kraken.ApplyAsync(Lifetime);
+            await _krakenEffect.CommitAsync();
         }
     }
 
@@ -226,15 +215,8 @@ public sealed partial class DevicesPage : UserControl
                 ViewModel.Blade.GpuBoostIndex = combo.SelectedIndex;
                 await ViewModel.Blade.ApplyGpuBoostAsync(Lifetime);
                 break;
-            case "lighting":
-                // These combos already wrote their value through the TwoWay binding.
-                await SuspendStudioLightingAsync();
-                await ViewModel.Blade.ApplySelectedLightingEffectAsync(Lifetime);
-                break;
             case "lightingMode":
                 ViewModel.Blade.LightingModeIndex = combo.SelectedIndex;
-                await SuspendStudioLightingAsync();
-                await ViewModel.Blade.ApplySelectedLightingEffectAsync(Lifetime);
                 break;
             case "logo":
                 ViewModel.Blade.LogoIndex = combo.SelectedIndex;
@@ -536,41 +518,60 @@ public sealed partial class DevicesPage : UserControl
 
     private void LightingColorFlyoutOpened(object sender, object e)
     {
-        ViewModel.Blade.IsLightingColorFlyoutOpen = true;
+        var blade = ViewModel.Blade;
+        blade.IsLightingColorFlyoutOpen = true;
         _activeLightingColorFlyout = sender as Flyout;
-        _activeLightingColorPicker = ReferenceEquals(sender, PrimaryLightingColorFlyout)
-            ? PrimaryLightingColorPicker
-            : ReferenceEquals(sender, SecondaryLightingColorFlyout)
-                ? SecondaryLightingColorPicker
-                : ReferenceEquals(sender, TertiaryLightingColorFlyout)
-                    ? TertiaryLightingColorPicker
-                : ReferenceEquals(sender, RazerHidPrimaryColorFlyout)
-                    ? RazerHidPrimaryColorPicker
-                    : ReferenceEquals(sender, RazerHidSecondaryColorFlyout)
-                        ? RazerHidSecondaryColorPicker
-                        : ReferenceEquals(sender, KrakenPrimaryColorFlyout)
-                            ? KrakenPrimaryColorPicker
-                            : ReferenceEquals(sender, KrakenSecondaryColorFlyout)
-                                ? KrakenSecondaryColorPicker
-                                : ReferenceEquals(sender, KrakenTertiaryColorFlyout)
-                                    ? KrakenTertiaryColorPicker
-                : null;
-        _lightingColorBeforeEdit = _activeLightingColorPicker?.Color;
+
+        // A flyout owns a local draft. Rebinding the page must neither submit a
+        // color nor copy a temporary tertiary color into the secondary slot.
+        void Begin<T>(PresetLightingEdit<T> edit, T owner, ColorPicker picker, Color initial, Action<Color> set)
+            where T : class
+        {
+            var current = edit.CaptureTarget(owner);
+            _activeLightingColorPicker = picker;
+            picker.Color = initial;
+            _commitLightingColor = () =>
+            {
+                if (!current() || picker.Color == initial) return Task.CompletedTask;
+                set(picker.Color);
+                AddRecentLightingColor(picker.Color);
+                return edit.CommitAsync();
+            };
+        }
+
+        if (ReferenceEquals(sender, PrimaryLightingColorFlyout))
+            Begin(_bladeEffect, ViewModel, PrimaryLightingColorPicker, blade.LightingColor, c => blade.LightingColor = c);
+        else if (ReferenceEquals(sender, SecondaryLightingColorFlyout))
+            Begin(_bladeEffect, ViewModel, SecondaryLightingColorPicker, blade.LightingSecondColor, c => blade.LightingSecondColor = c);
+        else if (ReferenceEquals(sender, TertiaryLightingColorFlyout))
+            Begin(_bladeEffect, ViewModel, TertiaryLightingColorPicker, blade.LightingTertiaryColor, c => blade.LightingTertiaryColor = c);
+        else if (ReferenceEquals(sender, RazerHidPrimaryColorFlyout) || ReferenceEquals(sender, RazerHidSecondaryColorFlyout))
+        {
+            if (SelectedRazerHidDevice is not { } hid) return;
+            if (ReferenceEquals(sender, RazerHidPrimaryColorFlyout))
+                Begin(_hidEffect, hid, RazerHidPrimaryColorPicker, hid.PrimaryColor, c => hid.PrimaryColor = c);
+            else if (_editingRazerHidTertiary)
+                Begin(_hidEffect, hid, RazerHidSecondaryColorPicker, hid.TertiaryColor, c => hid.TertiaryColor = c);
+            else
+                Begin(_hidEffect, hid, RazerHidSecondaryColorPicker, hid.SecondaryColor, c => hid.SecondaryColor = c);
+        }
+        else if (SelectedRazerHidKraken is { } kraken)
+        {
+            if (ReferenceEquals(sender, KrakenPrimaryColorFlyout))
+                Begin(_krakenEffect, kraken, KrakenPrimaryColorPicker, kraken.Primary, c => kraken.Primary = c);
+            else if (ReferenceEquals(sender, KrakenSecondaryColorFlyout))
+                Begin(_krakenEffect, kraken, KrakenSecondaryColorPicker, kraken.Secondary, c => kraken.Secondary = c);
+            else if (ReferenceEquals(sender, KrakenTertiaryColorFlyout))
+                Begin(_krakenEffect, kraken, KrakenTertiaryColorPicker, kraken.Tertiary, c => kraken.Tertiary = c);
+        }
     }
 
     private async void LightingColorFlyoutClosed(object sender, object e)
     {
-        ViewModel.Blade.IsLightingColorFlyoutOpen = false;
-        var picker = _activeLightingColorPicker;
-        var changed = picker is not null && _lightingColorBeforeEdit is Color previous &&
-            picker.Color != previous;
-        var editingRazerHidTertiary = _editingRazerHidTertiary;
-        var razerHidSecondaryColorBeforeTertiary = _razerHidSecondaryColorBeforeTertiary;
-        if (changed)
-        {
-            AddRecentLightingColor(picker!.Color);
-        }
-        _lightingColorBeforeEdit = null;
+        if (!ReferenceEquals(sender, _activeLightingColorFlyout)) return;
+        if (DataContext is MainViewModel vm) vm.Blade.IsLightingColorFlyoutOpen = false;
+        var commit = _commitLightingColor;
+        _commitLightingColor = null;
         _activeLightingColorPicker = null;
         _activeLightingColorFlyout = null;
         _editingRazerHidTertiary = false;
@@ -579,93 +580,20 @@ public sealed partial class DevicesPage : UserControl
             _syncBladeCombosAfterColorFlyout = false;
             DispatcherQueue.TryEnqueue(SyncBladeComboSelections);
         }
-
-        if (editingRazerHidTertiary &&
-            razerHidSecondaryColorBeforeTertiary is Color secondaryBeforeTertiary &&
-            SelectedRazerHidDevice is { } razerHidForRestore)
-        {
-            razerHidForRestore.SecondaryColor = secondaryBeforeTertiary;
-        }
-        _razerHidSecondaryColorBeforeTertiary = null;
-
-        if (!changed)
-        {
-            return;
-        }
-
-        if (ReferenceEquals(sender, PrimaryLightingColorFlyout) ||
-            ReferenceEquals(sender, SecondaryLightingColorFlyout) ||
-            ReferenceEquals(sender, TertiaryLightingColorFlyout))
-        {
-            // Programmatic swatch changes must reach the VM before applying.
-            if (ReferenceEquals(sender, PrimaryLightingColorFlyout))
-                ViewModel.Blade.LightingColor = picker!.Color;
-            else if (ReferenceEquals(sender, SecondaryLightingColorFlyout))
-                ViewModel.Blade.LightingSecondColor = picker!.Color;
-            else
-                ViewModel.Blade.LightingTertiaryColor = picker!.Color;
-            await SuspendStudioLightingAsync();
-            await ViewModel.Blade.ApplySelectedLightingEffectAsync(Lifetime);
-        }
-        else if (ReferenceEquals(sender, RazerHidPrimaryColorFlyout) ||
-            ReferenceEquals(sender, RazerHidSecondaryColorFlyout))
-        {
-            if (SelectedRazerHidDevice is { } razerHid)
-            {
-                if (ReferenceEquals(sender, RazerHidPrimaryColorFlyout))
-                    razerHid.PrimaryColor = picker!.Color;
-                else if (editingRazerHidTertiary)
-                    razerHid.TertiaryColor = picker!.Color;
-                else if (ReferenceEquals(sender, RazerHidSecondaryColorFlyout))
-                    razerHid.SecondaryColor = picker!.Color;
-                await SuspendStudioLightingAsync();
-                await razerHid.ApplyLightingAsync(Lifetime);
-            }
-        }
-        else if (ReferenceEquals(sender, KrakenPrimaryColorFlyout) ||
-            ReferenceEquals(sender, KrakenSecondaryColorFlyout) ||
-            ReferenceEquals(sender, KrakenTertiaryColorFlyout))
-        {
-            if (ViewModel.RazerHid.SelectedKraken is { } kraken && picker is not null)
-            {
-                // Setting ColorPicker.Color from a swatch does not reliably push the
-                // programmatic change through the Kraken panel's TwoWay binding.
-                if (ReferenceEquals(sender, KrakenPrimaryColorFlyout))
-                    kraken.Primary = picker.Color;
-                else if (ReferenceEquals(sender, KrakenSecondaryColorFlyout))
-                    kraken.Secondary = picker.Color;
-                else
-                    kraken.Tertiary = picker.Color;
-                await SuspendStudioLightingAsync();
-                await kraken.ApplyAsync(Lifetime);
-            }
-        }
+        if (IsLoaded && commit is not null) await commit();
     }
 
     private void RazerHidTertiaryColorButtonClick(object sender, RoutedEventArgs e)
     {
-        if (SelectedRazerHidDevice is not { } razerHid ||
-            sender is not FrameworkElement target)
-        {
-            return;
-        }
-
+        if (SelectedRazerHidDevice is null || sender is not FrameworkElement target) return;
         _editingRazerHidTertiary = true;
-        _razerHidSecondaryColorBeforeTertiary = razerHid.SecondaryColor;
-        RazerHidSecondaryColorPicker.Color = razerHid.TertiaryColor;
         RazerHidSecondaryColorFlyout.ShowAt(target);
     }
 
     private void LightingColorSwatchClick(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: LightingColorOption option } ||
-            _activeLightingColorPicker is null)
-        {
-            return;
-        }
-
+        if (sender is not Button { Tag: LightingColorOption option } || _activeLightingColorPicker is null) return;
         _activeLightingColorPicker.Color = option.Brush.Color;
-        AddRecentLightingColor(option.Brush.Color);
         _activeLightingColorFlyout?.Hide();
     }
 

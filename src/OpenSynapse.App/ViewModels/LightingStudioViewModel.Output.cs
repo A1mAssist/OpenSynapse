@@ -43,7 +43,7 @@ public sealed partial class LightingStudioViewModel
         return Task.CompletedTask;
     }
 
-    public bool CanApply => !_isBusy && GetOutputChoices().Any(device => device.IsOnline && device.IsSelected);
+    public bool CanApply => !_isBusy && !_onboardSlotWritePending && GetOutputChoices().Any(device => device.IsOnline && device.IsSelected);
 
     private StudioLayerRender[] BuildLayers()
     {
@@ -72,8 +72,9 @@ public sealed partial class LightingStudioViewModel
     {
         if (UsesWorld(instanceId, output)) return (output ? _outputWorld : _world).Canvas?.Layers ?? [];
 
-        var snapshot = output ? _profileEffect : null;
-        if (snapshot is null && _activeScene is { } scene) return StudioSceneRenderer.Render(scene, role);
+        var snapshot = output ? OutputSnapshot : null;
+        if ((snapshot is null ? _activeScene : _profileEffect is null ? _replayScene : null) is { } scene)
+            return StudioSceneRenderer.Render(scene, role);
 
         var key = (productId, instanceId ?? string.Empty, rows, columns, role, snapshot is not null);
         if (_layerCache.TryGetValue(key, out var cached)) return cached;
@@ -609,11 +610,8 @@ public sealed partial class LightingStudioViewModel
             NotifyOutputScope();
             if (!preserveAppliedState)
             {
-                _activeScene = null;
-                UpdateSceneSelection();
-                _sceneProfile = null;
-                OnPropertyChanged(nameof(SelectedSceneCard));
-                ClearAppliedProject();
+                ResetScene();
+                await ClearAppliedProjectAsync();
             }
             if (failures.Count > 0)
             {

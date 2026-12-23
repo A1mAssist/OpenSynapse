@@ -53,6 +53,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
     // stay alive instead of being disposed right after the profile is restored.
     private readonly RazerHidSoftwareLightingOwner _softwareLightingOwner;
     private readonly RazerMouseDockLightingController? _mouseDockLighting;
+    private readonly LeviathanV2XReconnect _soundbars = new();
     private readonly IActiveApplicationProvider _activeApplicationProvider;
     private readonly RazerHapticBrowserModeRuntime? _hapticBrowserRuntime;
     private readonly ForegroundApplicationEvents? _hapticBrowserEvents;
@@ -240,8 +241,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
     }
     internal IReadOnlyList<RazerHidSpecialLightingConnection> KrakenConnections => _krakenConnections;
 
-    internal IReadOnlyList<RazerHidDeviceConnection> CurrentConnections =>
-        _connectionSnapshot;
+    internal IReadOnlyList<RazerHidDeviceConnection> CurrentConnections => _connectionSnapshot;
     internal RazerMouseDockLightingController? MouseDockLighting => _mouseDockLighting;
     internal RazerHidDeviceConnection? ResolveConnection(DeviceDescriptor descriptor) =>
         CurrentConnections.FirstOrDefault(connection =>
@@ -537,10 +537,10 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
 
     internal async Task RefreshSelectedStateAsync(CancellationToken cancellationToken)
     {
+        if (!IsDeviceIoPaused && _deviceService is not null && !await _soundbars.RestoreAsync(_deviceService, CurrentConnections,
+            _getMachineSettings(), IsDeviceExcluded, cancellationToken)) ReportOperationError(AppStrings.Text("LeviathanWriteFailed"));
         if (SelectedDevice is not { } selectedDevice || RazerPeripheralFirmwareMaintenance.IsMaintained(
             selectedDevice.Connection.Definition.ProductId, selectedDevice.InstanceId)) return;
-
-        // Read after profile replay so cached controls show the settings now on the device.
         await selectedDevice.LoadBasicStateAsync(cancellationToken);
         await selectedDevice.LoadDpiStagesAsync(cancellationToken);
         await selectedDevice.LoadSlowCardsAsync(force: true, cancellationToken: cancellationToken);

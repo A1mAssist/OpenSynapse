@@ -2823,13 +2823,13 @@
   <data name="MacroMousePathPointLimit" xml:space="preserve"><value>Un tracé peut contenir au maximum {0} points.</value></data>
   <data name="MacroMousePathTimeOrder" xml:space="preserve"><value>Les décalages temporels ne doivent pas diminuer.</value></data>
   <data name="LeviathanAudioTitle.Text" xml:space="preserve"><value>Audio</value></data>
-  <data name="LeviathanAudioDescription.Text" xml:space="preserve"><value>Lit l’EQ, les basses et l’état d’entrée via le protocole middleware 1354 ; l’EQ et les basses peuvent être appliqués.</value></data>
+  <data name="LeviathanAudioDescription.Text" xml:space="preserve"><value>Si la barre de son est exclue du changement automatique de profil, les réglages manuels sont enregistrés sur ce PC et rétablis à la reconnexion.</value></data>
   <data name="LeviathanRefreshButton.Content" xml:space="preserve"><value>Actualiser</value></data>
   <data name="LeviathanEqPresetLabel.Text" xml:space="preserve"><value>Préréglage d’égaliseur</value></data>
   <data name="LeviathanEqPresetApply.Content" xml:space="preserve"><value>Appliquer le préréglage</value></data>
   <data name="LeviathanBassLabel.Text" xml:space="preserve"><value>Amplification des basses</value></data>
   <data name="LeviathanBassApply.Content" xml:space="preserve"><value>Appliquer les basses</value></data>
-  <data name="LeviathanAutoSleepDescription.Text" xml:space="preserve"><value>Désactivez cette option pour empêcher la barre de son de s’éteindre automatiquement à l’arrêt de la lecture audio.</value></data>
+  <data name="LeviathanAutoSleepDescription.Text" xml:space="preserve"><value>Si vous désactivez cette option, OpenSynapse désactivera à nouveau la veille automatique à chaque reconnexion.</value></data>
   <data name="LeviathanAutoSleepApply.Content" xml:space="preserve"><value>Appliquer la veille</value></data>
   <data name="LeviathanEqBandsTitle.Text" xml:space="preserve"><value>Égaliseur à 10 bandes</value></data>
   <data name="LeviathanEqBandsApply.Content" xml:space="preserve"><value>Appliquer l’EQ personnalisé</value></data>
@@ -2837,9 +2837,10 @@
   <data name="LeviathanAudioIoLabel" xml:space="preserve"><value>E/S audio</value></data>
   <data name="LeviathanOptical" xml:space="preserve"><value>Optique</value></data>
   <data name="LeviathanBluetooth" xml:space="preserve"><value>Bluetooth</value></data>
-  <data name="LeviathanReadFailed" xml:space="preserve"><value>Impossible de lire l’état de la barre de son. Vérifiez la connexion, fermez Razer Synapse, puis actualisez.</value></data>
+  <data name="LeviathanReadFailed" xml:space="preserve"><value>Impossible de lire l’état de la barre de son. Vérifiez qu’elle est allumée et connectée, puis sélectionnez Actualiser.</value></data>
   <data name="LeviathanPartialRead" xml:space="preserve"><value>Certains paramètres audio n’ont pas pu être lus. Les commandes disponibles fonctionnent toujours ; actualisez pour réessayer.</value></data>
-  <data name="LeviathanWriteFailed" xml:space="preserve"><value>Le réglage audio n’a pas été appliqué. Fermez Razer Synapse, puis actualisez et réessayez.</value></data>
+  <data name="LeviathanWriteFailed" xml:space="preserve"><value>Impossible d’appliquer les réglages. Vérifiez que la barre de son est allumée et connectée, puis sélectionnez Actualiser.</value></data>
+  <data name="LeviathanSaveFailed" xml:space="preserve"><value>Réglages appliqués à la barre de son, mais non enregistrés. Appliquez-les à nouveau et vérifiez-les après la reconnexion.</value></data>
   <data name="LeviathanSaved" xml:space="preserve"><value>Appliqué</value></data>
   <data name="LeviathanPresetDefault" xml:space="preserve"><value>Par défaut</value></data>
   <data name="LeviathanPresetGame" xml:space="preserve"><value>Jeu</value></data>
@@ -3100,6 +3101,7 @@
   <data name="CoolingPadStatusApplied" xml:space="preserve"><value>Défini sur {0} RPM ; relecture {1} RPM</value></data>
   <data name="CoolingPadErrorRead" xml:space="preserve"><value>Échec de la lecture de la vitesse du ventilateur : {0}</value></data>
   <data name="CoolingPadErrorApply" xml:space="preserve"><value>Échec de la mise à jour de la vitesse du ventilateur : {0}</value></data>
+  <data name="CoolingPadHyperBoostHint/Text" xml:space="preserve"><value>HyperBoost contrôle le ventilateur du support. Changez de mode de performance pour choisir une vitesse fixe ou une courbe intelligente.</value></data>
   <data name="CoolingPadFanTitle/Text" xml:space="preserve"><value>Ventilateur</value></data>
   <data name="CoolingPadDescription/Text" xml:space="preserve"><value>Lisez la vitesse cible de l’appareil ou définissez une cible ; les écritures sont vérifiées par relecture.</value></data>
   <data name="CoolingPadCurrentLabel/Text" xml:space="preserve"><value>Vitesse cible de l’appareil</value></data>
@@ -3115,7 +3117,7 @@
   <data name="CoolingPadFixedMid/Text" xml:space="preserve"><value>Moyen</value></data>
   <data name="CoolingPadFixedHigh/Text" xml:space="preserve"><value>Élevé</value></data>
   <data name="CoolingPadLightingTitle/Text" xml:space="preserve"><value>Éclairage</value></data>
-  <data name="CoolingPadLightingDescription/Text" xml:space="preserve"><value>Les régions et effets proviennent de l’appareil ; cette carte reste masquée s’il ne répond pas.</value></data>
+  <data name="CoolingPadLightingDescription/Text" xml:space="preserve"><value>Les effets et les réglages sont appliqués automatiquement.</value></data>
   <data name="CoolingPadStarlightColorMode.Header" xml:space="preserve"><value>Mode de couleur</value></data>
   <data name="CoolingPadStarlightSpeed.Header" xml:space="preserve"><value>Vitesse</value></data>
   <data name="CoolingPadLightingSecondColor/Text" xml:space="preserve"><value>Couleur 2</value></data>
@@ -3540,7 +3542,7 @@
   <data name="RazerHeadsetReverbLarge" xml:space="preserve"><value>Grande</value></data>
   <data name="RazerHeadsetReverbPlate" xml:space="preserve"><value>Plaque</value></data>
   <data name="HueLightsHelp" xml:space="preserve"><value>Répertorie les lumières du pont Hue. Activez-les, réglez la luminosité ou appliquez une couleur à la lumière sélectionnée ; les changements sont envoyés lorsque vous cliquez sur Appliquer.</value></data>
-  <data name="RazerHidKrakenLightingHelp" xml:space="preserve"><value>Définissez l’effet d’éclairage Kraken, les couleurs principale/secondaire et la luminosité ; cliquez sur Appliquer l’éclairage pour les écrire sur l’appareil.</value></data>
+  <data name="RazerHidKrakenLightingHelp" xml:space="preserve"><value>Définissez l’effet d’éclairage Kraken, les couleurs principale/secondaire et la luminosité. Les modifications s’appliquent automatiquement.</value></data>
   <data name="BlackSharkBatteryHelp" xml:space="preserve"><value>Affiche le niveau de batterie et l’état de charge signalés par le casque ; lecture seule.</value></data>
   <data name="BlackSharkThxHelp" xml:space="preserve"><value>Active ou désactive l’audio spatial via les composants audio THX installés.</value></data>
   <data name="BlackSharkSidetoneHelp" xml:space="preserve"><value>Définit la part de votre micro renvoyée vers le casque (0-15) ; Enregistrer l’applique.</value></data>
@@ -3562,13 +3564,13 @@
   <data name="RazerHeadsetParametricEqHelp" xml:space="preserve"><value>Lit et écrit le gain et le Q par bande ; le protocole expose des valeurs brutes et Razer ne documente pas de conversion.</value></data>
   <data name="RazerHeadsetCompressorHelp" xml:space="preserve"><value>Règle le seuil, le ratio, l’attaque et le relâchement ; le ratio et les temporisations sont écrits sous forme de valeurs brutes du protocole.</value></data>
   <data name="RazerHeadsetHapticsHelp" xml:space="preserve"><value>Active ou désactive le retour haptique et règle sa force ; le bouton « Appliquer » l’applique dans le casque.</value></data>
-  <data name="RazerHeadsetLightingHelp" xml:space="preserve"><value>Définit l’effet d’éclairage matriciel, la luminosité et les couleurs principale/secondaire du casque ; le bouton « Appliquer » les applique sur l’appareil.</value></data>
+  <data name="RazerHeadsetLightingHelp" xml:space="preserve"><value>Définit l’effet d’éclairage matriciel, la luminosité et les couleurs principale/secondaire du casque. Les modifications s’appliquent automatiquement.</value></data>
   <data name="RazerKeyboardIdentityHelp" xml:space="preserve"><value>Affiche la version du micrologiciel et le numéro de série signalés par le clavier ; lecture seule.</value></data>
   <data name="RazerKeyboardGameModeHelp" xml:space="preserve"><value>Désactive la touche Windows pour éviter les appuis accidentels en jeu ; le bouton « Enregistrer » l’enregistre sur le clavier.</value></data>
   <data name="RazerKeyboardPollingHelp" xml:space="preserve"><value>Sélectionne le taux de sondage du clavier ; les options disponibles sont signalées par l’appareil.</value></data>
-  <data name="RazerKeyboardLightingHelp" xml:space="preserve"><value>Définit l’effet d’éclairage, la luminosité et les couleurs principale/secondaire du clavier ; le bouton « Appliquer » les applique sur le clavier.</value></data>
+  <data name="RazerKeyboardLightingHelp" xml:space="preserve"><value>Définit l’effet d’éclairage, la luminosité et les couleurs principale/secondaire du clavier. Les modifications s’appliquent automatiquement.</value></data>
   <data name="RazerGamepadConnectionHelp" xml:space="preserve"><value>Définit le taux de sondage et le profil de la manette ; le bouton « Appliquer » les applique sur l’appareil.</value></data>
-  <data name="RazerGamepadLightingHelp" xml:space="preserve"><value>Définit l’effet d’éclairage, la couleur, la durée et la luminosité par zone ; le bouton « Appliquer » les applique sur la manette.</value></data>
+  <data name="RazerGamepadLightingHelp" xml:space="preserve"><value>Définit l’effet d’éclairage, la couleur, la durée et la luminosité par zone. Les modifications s’appliquent automatiquement.</value></data>
   <data name="RazerGamepadSticksHelp" xml:space="preserve"><value>Règle la sensibilité, la zone morte et la forme de chaque stick analogique.</value></data>
   <data name="RazerGamepadStickHelp" xml:space="preserve"><value>Règle la sensibilité, la zone morte, la protection contre la double zone morte et la forme de ce stick.</value></data>
   <data name="RazerGamepadTriggersHelp" xml:space="preserve"><value>Définit le mode, la plage analogique et la plage de déclenchement de chaque gâchette.</value></data>
@@ -3578,14 +3580,14 @@
   <data name="RazerGamepadRawInputHelp" xml:space="preserve"><value>Affiche l’entrée brute et le masque ADC de la manette pour diagnostiquer le mappage ; lecture seule.</value></data>
   <data name="RazerGamepadMappingHelp" xml:space="preserve"><value>Attribue des actions aux boutons de la manette ; lisez-les ou modifiez-les, puis cliquez sur Appliquer pour les écrire sur l’appareil.</value></data>
   <data name="RazerHidInformationHelp" xml:space="preserve"><value>Affiche le micrologiciel, le numéro de série, la batterie et les détails associés signalés par l’appareil ; lecture seule.</value></data>
-  <data name="RazerChromaLightingHelp" xml:space="preserve"><value>Définit l’effet d’éclairage, la luminosité et les couleurs principale/secondaire de l’appareil ; le bouton « Appliquer » les applique sur l’appareil.</value></data>
+  <data name="RazerChromaLightingHelp" xml:space="preserve"><value>Définit l’effet d’éclairage, la luminosité et les couleurs principale/secondaire de l’appareil. Les modifications s’appliquent automatiquement.</value></data>
   <data name="RazerChromaWirelessConnected" xml:space="preserve"><value>Sans fil connecté</value></data>
   <data name="RazerChromaWirelessDisconnected" xml:space="preserve"><value>Sans fil non connecté</value></data>
   <data name="AwBleHeadsetControlsHelp" xml:space="preserve"><value>Affiche le volume, le retour micro, l’EQ, l’éclairage et les autres commandes signalées par l’appareil ; chaque bouton Appliquer écrit dans le casque.</value></data>
   <data name="RazerHidPollingHelp" xml:space="preserve"><value>Sélectionne le taux de sondage de la souris ; le bouton « Enregistrer » l’enregistre sur l’appareil.</value></data>
   <data name="BlePollingHelp" xml:space="preserve"><value>Sélectionne le taux de sondage de la souris sans fil ; les taux plus élevés consomment plus d’énergie.</value></data>
   <data name="BleDpiHelp" xml:space="preserve"><value>Définit le DPI X/Y de la souris ; le bouton « Enregistrer » l’enregistre sur l’appareil.</value></data>
-  <data name="BleLightingHelp" xml:space="preserve"><value>Définit la luminosité, l’effet, la direction et la couleur de l’éclairage ; le bouton « Appliquer » les applique sur l’appareil.</value></data>
+  <data name="BleLightingHelp" xml:space="preserve"><value>Définit la luminosité, l’effet, la direction et la couleur de l’éclairage. Les modifications s’appliquent automatiquement.</value></data>
   <data name="BleMappingHelp" xml:space="preserve"><value>Réattribue les actions des boutons par couche ; le bouton « Appliquer » les applique dans le mappage embarqué.</value></data>
   <data name="BleDpiStagesHelp" xml:space="preserve"><value>Définit chaque palier de DPI et le palier actif ; Appliquer écrit le tableau complet.</value></data>
   <data name="BleScrollHelp" xml:space="preserve"><value>Définit le mode de défilement, Smart Reel, l’accélération et les crans tactiles ; le bouton « Appliquer » les applique sur l’appareil.</value></data>
@@ -3599,7 +3601,7 @@
   <data name="RazerHidMappingHelp" xml:space="preserve"><value>Lit et modifie les attributions de boutons embarquées par couche ; le bouton « Enregistrer » les enregistre sur l’appareil.</value></data>
   <data name="RazerHidPowerHelp" xml:space="preserve"><value>Définit la mise en veille, le seuil du mode économie d’énergie, la limite de charge, l’atténuation automatique et la courbe de batterie ; le bouton « Enregistrer » les enregistre sur l’appareil.</value></data>
   <data name="RazerHidMacroStorageHelp" xml:space="preserve"><value>Affiche la capacité et l’utilisation du stockage des macros embarquées ; lecture seule.</value></data>
-  <data name="RazerHidLightingHelp" xml:space="preserve"><value>Définit l’effet d’éclairage, la luminosité, la couleur, la direction et la vitesse par zone ; le bouton « Enregistrer » les enregistre sur l’appareil.</value></data>
+  <data name="RazerHidLightingHelp" xml:space="preserve"><value>Définit l’effet d’éclairage, la luminosité, la couleur, la direction et la vitesse par zone. Les modifications s’appliquent automatiquement.</value></data>
   <data name="RazerHidOnboardProfileHelp" xml:space="preserve"><value>Affichez, changez, créez ou supprimez des profils embarqués.</value></data>
   <data name="RazerHidOledHelp" xml:space="preserve"><value>Règle la luminosité de l’OLED, la langue et les options de l’économiseur d’écran ; ces dernières sont en lecture seule.</value></data>
   <data name="RazerHidProfileDebounceHelp" xml:space="preserve"><value>Définit les temps d’anti-rebond et de masque à l’enfoncement et au relâchement ; le bouton « Enregistrer » les enregistre dans le profil actuel.</value></data>
@@ -3884,8 +3886,8 @@
   <data name="IntroductionV2DevicesTitle" xml:space="preserve"><value>Choisir un appareil</value></data>
   <data name="IntroductionV2DevicesBody" xml:space="preserve"><value>Développez Appareils dans la barre latérale et sélectionnez un appareil pour ouvrir ses paramètres. Si rien n’apparaît, sélectionnez Relancer la détection et vérifiez que l’appareil est connecté.</value></data>
   <data name="IntroductionV2DeviceSettingsTitle" xml:space="preserve"><value>Paramètres de l’appareil</value></data>
-  <data name="IntroductionV2MouseBody" xml:space="preserve"><value>Ajustez ici le DPI, le taux de sondage, l’éclairage et les autres options prises en charge ; les souris sans fil affichent aussi le niveau de batterie. Utilisez Enregistrer ou Appliquer sur la carte concernée ; les modifications ne sont pas écrites automatiquement.</value></data>
-  <data name="IntroductionV2KeyboardBody" xml:space="preserve"><value>Ajustez ici l’éclairage, le taux de sondage, le mode jeu et les autres options prises en charge ; les claviers sans fil affichent aussi le niveau de batterie. Utilisez Enregistrer ou Appliquer sur la carte concernée ; les modifications ne sont pas écrites automatiquement.</value></data>
+  <data name="IntroductionV2MouseBody" xml:space="preserve"><value>Ajustez ici le DPI, le taux de sondage, l’éclairage et les autres options prises en charge ; les souris sans fil affichent aussi le niveau de batterie. Les préréglages d’éclairage s’appliquent automatiquement. Si une option affiche un bouton Enregistrer ou Appliquer, utilisez-le pour confirmer la modification.</value></data>
+  <data name="IntroductionV2KeyboardBody" xml:space="preserve"><value>Ajustez ici l’éclairage, le taux de sondage, le mode jeu et les autres options prises en charge ; les claviers sans fil affichent aussi le niveau de batterie. Les préréglages d’éclairage s’appliquent automatiquement. Si une option affiche un bouton Enregistrer ou Appliquer, utilisez-le pour confirmer la modification.</value></data>
   <data name="IntroductionV2BladeTitle" xml:space="preserve"><value>Paramètres du Blade</value></data>
   <data name="IntroductionV2BladeBody" xml:space="preserve"><value>Le mode de performances, les ventilateurs, le mode graphique et l’éclairage du clavier se trouvent sur cette page. Enregistrez ou appliquez chaque changement.</value></data>
   <data name="IntroductionV2NoDevicesTitle" xml:space="preserve"><value>Aucun appareil trouvé</value></data>
@@ -4978,7 +4980,12 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="LightingStudioOutputSelectionHint" xml:space="preserve"><value>Appliquer met à jour la sortie des appareils. La prévisualisation modifie uniquement l’aperçu et les cibles en attente.</value></data>
   <data name="LightingStudioPendingOutputScope" xml:space="preserve"><value>En attente · {0} appareils · {1}</value></data>
   <data name="LightingStudioAppliedOutputScope" xml:space="preserve"><value>Appliqué · {0} appareils · {1}</value></data>
-  <data name="LightingStudioAppliedOnboardDefault" xml:space="preserve"><value>Appliqué · Le profil intégré actif utilise l’éclairage par défaut du clavier</value></data>
+  <data name="LightingStudioAutosaved" xml:space="preserve"><value>Projet enregistré automatiquement</value></data>
+  <data name="LightingStudioRecovered" xml:space="preserve"><value>Projet restauré depuis {0}</value></data>
+  <data name="LightingStudioWaiting" xml:space="preserve"><value>En attente des appareils sélectionnés</value></data>
+  <data name="LightingStudioWaitingSlot" xml:space="preserve"><value>Lecture du profil intégré. Le clavier garde le contrôle de son éclairage.</value></data>
+  <data name="LightingStudioRebind" xml:space="preserve"><value>Association incertaine. Sélectionnez le profil Studio, puis son emplacement intégré.</value></data>
+  <data name="LightingStudioAppliedOnboardDefault" xml:space="preserve"><value>Cet emplacement utilise l’éclairage du clavier</value></data>
   <data name="LightingStudioOutputOffline" xml:space="preserve"><value>{0} (hors ligne)</value></data>
   <data name="LightingStudioAmbientLayerScope" xml:space="preserve"><value>Portée du calque</value></data>
   <data name="LightingStudioAmbientScopeAll" xml:space="preserve"><value>Tous les appareils</value></data>

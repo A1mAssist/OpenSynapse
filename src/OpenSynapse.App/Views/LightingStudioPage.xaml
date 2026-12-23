@@ -158,8 +158,7 @@
               </Grid>
               <TextBlock local:Localized.Uid="LightingStudioProfileTitle"
                          FontSize="11" Foreground="{StaticResource MutedBrush}" />
-              <TextBox Text="{Binding SelectedProfile.Title, Mode=TwoWay}"
-                       LostFocus="NameBoxLostFocus" FontSize="12" />
+              <TextBox Text="{Binding SelectedProfile.Title, Mode=TwoWay}" FontSize="12" />
               <StackPanel Spacing="6" Visibility="{Binding OnboardBindingVisibility}">
                 <TextBlock local:Localized.Uid="RazerHidOnboardProfileTitle"
                            FontSize="11" Foreground="{StaticResource MutedBrush}" />
@@ -623,7 +622,7 @@
                   <TextBlock local:Localized.Uid="LightingStudioLayerNameLabel"
                              FontSize="11" Foreground="{StaticResource MutedBrush}" />
                   <TextBox x:Name="LayerNameBox" Text="{Binding SelectedLayer.Title, Mode=TwoWay}"
-                           LostFocus="NameBoxLostFocus" MinHeight="30" Padding="8,3" />
+                           MinHeight="30" Padding="8,3" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Spacing="3">
                   <TextBlock local:Localized.Uid="LightingStudioRegionLabel"
@@ -653,8 +652,7 @@
                              FontSize="11" Foreground="{StaticResource MutedBrush}" />
                   <Slider AutomationProperties.AutomationId="StudioOpacitySlider"
                           Minimum="0" Maximum="100" StepFrequency="1"
-                          Value="{Binding SelectedLayer.Opacity, Mode=TwoWay}"
-                          ValueChanged="InspectorValueChanged" Height="32" />
+                          Value="{Binding SelectedLayer.Opacity, Mode=TwoWay}" Height="32" />
                 </StackPanel>
                 <CheckBox Grid.Column="5" local:Localized.Uid="LightingStudioEnabled" MinWidth="72"
                           IsChecked="{Binding SelectedLayer.Visible, Mode=TwoWay}"

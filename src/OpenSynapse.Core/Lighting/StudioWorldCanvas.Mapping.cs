@@ -126,7 +126,11 @@ public sealed partial class StudioWorldCanvas
                 var localInput = input;
                 if (deviceKeys?.TryGetValue(device.InstanceId, out var keys) == true)
                     localInput = input with { Keys = keys };
-                localInput = localInput with { TriggerMask = target.Mask };
+                localInput = localInput with
+                {
+                    TriggerMask = target.Mask,
+                    WaveCoordinates = device.WaveCoordinates(layer.Params),
+                };
                 var effect = deviceWorld ?? (mapped
                     ? StudioEffectRenderer.RenderMappedAmbient(layer.Params, device.MatrixRows,
                         device.MatrixColumns, target.Coordinates!, localInput)
@@ -151,6 +155,10 @@ public sealed partial class StudioWorldCanvas
 
 public sealed partial class StudioWorldDevice
 {
+    // Wide keys and stacked arrows on this Blade sit between logical rows and columns.
+    internal (double U, double V)[]? WaveCoordinates(StudioEffectParams parameters) =>
+        ProductId == 0x029F && parameters.Effect == StudioEffectKind.Wave ? LocalCoordinates : null;
+
     public (double U, double V)[] LocalCoordinates { get; private set; } = [];
     public (double X, double Y)[] LedPositions { get; private set; } = [];
     public (double MinX, double MinY, double MaxX, double MaxY) LedBounds { get; private set; }

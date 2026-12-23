@@ -38,34 +38,50 @@ public static class LeviathanV2XAudioProfileApplier
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(device);
 
+        var key = ProfileResolver.GetDeviceKey(device);
         if (document.Profiles.TryGetValue(document.ActiveProfileName, out var active) &&
-            active is not null &&
-            ProfileDeviceBindings.IsExcluded(active, ProfileResolver.GetDeviceKey(device)))
+            ProfileDeviceBindings.IsExcluded(active, key))
         {
             return new(device.Id, ProfileDeviceApplyStatus.Skipped, []);
         }
 
-        // The soundbar keeps its audio controls in the same bare 1532:054A entry
-        // written before instance-scoped RazerHid bindings existed.
-        var settings = ProfileResolver.ResolveWithDeviceKey(
-            document, device, powerSource, ProfileKey).Headset;
+        return await ApplySettingsAsync(service, device.Id, Resolve(document, powerSource, key),
+            defaultSleepOff: true, cancellationToken).ConfigureAwait(false);
+    }
+
+    internal static LeviathanV2XPreferences Resolve(ProfileDocument document, PowerSourceKind powerSource, string key)
+    {
+        var settings = ProfileResolver.ResolveHeadset(document, powerSource, key);
+        var active = document.Profiles[document.ActiveProfileName];
+        // Older releases wrote to the bare PID even when discovery had already moved it to an instance.
+        if (key != ProfileKey && active.Devices.TryGetValue(ProfileKey, out var legacy))
+        {
+            settings.EqPreset ??= legacy.Headset.EqPreset;
+            settings.EqBands ??= legacy.Headset.EqBands;
+            settings.Bass ??= legacy.Headset.Bass;
+            settings.AutoSleepEnabled ??= legacy.Headset.AutoSleepEnabled;
+        }
+        return new(settings.EqPreset, settings.EqBands, settings.Bass, settings.AutoSleepEnabled);
+    }
+
+    internal static async Task<ProfileDeviceApplyResult> ApplySettingsAsync(
+        LeviathanV2XAudioService service, string deviceId, LeviathanV2XPreferences settings,
+        bool defaultSleepOff, CancellationToken cancellationToken)
+    {
         var results = new List<ProfileSettingApplyResult>();
         var preset = ResolvePreset(settings.EqPreset, results);
-        var bands = ResolveBands(settings.EqBands, results);
-        var invalidPreset = results.Any(item =>
-            item.Key == PresetKey && item.Status == ProfileSettingApplyStatus.Failed);
-        var applyBands = bands is not null && !invalidPreset &&
-            (preset is null || preset == LeviathanV2XEqPreset.Custom);
+        var bands = results.Count == 0 && (preset is null or LeviathanV2XEqPreset.Custom)
+            ? ResolveBands(settings.EqBands, results) : null;
 
-        if (applyBands)
+        if (bands is not null)
         {
             await TryApplyAsync(
                 results,
                 BandsKey,
-                () => service.SetEqBandsAsync(bands!, cancellationToken),
+                () => service.SetEqBandsAsync(bands, cancellationToken),
                 cancellationToken).ConfigureAwait(false);
         }
-        else if (preset is { } configuredPreset)
+        else if (results.Count == 0 && preset is { } configuredPreset)
         {
             await TryApplyAsync(
                 results,
@@ -84,24 +100,26 @@ public static class LeviathanV2XAudioProfileApplier
                 cancellationToken).ConfigureAwait(false);
         }
 
-        // Auto sleep is off by default: leaving it at the firmware default powers the
-        // soundbar down as soon as playback stops. An explicit saved choice still wins.
-        var explicitAutoSleep = settings.AutoSleepEnabled is not null;
-        var autoSleep = settings.AutoSleepEnabled ?? false;
-        await TryApplyAsync(
-            results,
-            AutoSleepKey,
-            () => service.SetAutoSleepAsync(autoSleep, cancellationToken),
-            cancellationToken,
-            ignoreUnsupported: !explicitAutoSleep).ConfigureAwait(false);
+        // Standalone (excluded) devices only restore controls the user explicitly saved.
+        if (defaultSleepOff || settings.AutoSleepEnabled.HasValue)
+        {
+            await TryApplyAsync(
+                results,
+                AutoSleepKey,
+                () => service.SetAutoSleepAsync(settings.AutoSleepEnabled ?? false, cancellationToken),
+                cancellationToken,
+                ignoreUnsupported: settings.AutoSleepEnabled is null).ConfigureAwait(false);
+        }
 
+        foreach (var failure in results.Where(item => item.Status == ProfileSettingApplyStatus.Failed))
+            service.Log($"{failure.Key} failed: {failure.Error}");
         var status = results.Any(item => item.Status == ProfileSettingApplyStatus.Failed)
             ? ProfileDeviceApplyStatus.Failed
             : results.Any(item => item.Status is ProfileSettingApplyStatus.Applied or
                 ProfileSettingApplyStatus.AppliedUnverified)
                 ? ProfileDeviceApplyStatus.Applied
                 : ProfileDeviceApplyStatus.Skipped;
-        return new(device.Id, status, results);
+        return new(deviceId, status, results);
     }
 
     private static LeviathanV2XEqPreset? ResolvePreset(
@@ -134,19 +152,17 @@ public static class LeviathanV2XAudioProfileApplier
         {
             return null;
         }
-        if (saved.Count != LeviathanV2XProtocol.EqBandCount)
+        var levels = Enumerable.Range(0, LeviathanV2XProtocol.EqBandCount)
+            .Select(index => saved.GetValueOrDefault(index.ToString(), -1)).ToArray();
+        if (saved.Count != levels.Length || levels.Any(level => level is < 0 or > 100))
         {
             results.Add(new(
                 BandsKey,
                 ProfileSettingApplyStatus.Failed,
-                $"The Leviathan EQ curve must contain {LeviathanV2XProtocol.EqBandCount} bands."));
+                $"The Leviathan EQ curve must contain {levels.Length} valid indexed bands."));
             return null;
         }
 
-        var levels = Enumerable.Range(0, LeviathanV2XProtocol.EqBandCount)
-            .Select(index => Math.Clamp(
-                saved.TryGetValue(index.ToString(), out var value) ? value : 0, 0, 100))
-            .ToArray();
         // Profiles written before the 0..10 firmware scale stored 0..100 percentages.
         return levels.Any(level => level > LeviathanV2XProtocol.EqLevelMax)
             ? levels.Select(level => (byte)((level + 5) / 10)).ToArray()
@@ -173,14 +189,9 @@ public static class LeviathanV2XAudioProfileApplier
         {
             results.Add(new(key, ProfileSettingApplyStatus.Skipped, exception.Message));
         }
-        catch (Exception exception) when (IsExpectedException(exception))
+        catch (Exception exception) when (LeviathanV2XAudioService.IsExpectedException(exception))
         {
             results.Add(new(key, ProfileSettingApplyStatus.Failed, exception.Message));
         }
     }
-
-    private static bool IsExpectedException(Exception exception) =>
-        exception is IOException or InvalidDataException or InvalidOperationException or
-            NotSupportedException or System.ComponentModel.Win32Exception or
-            UnauthorizedAccessException or ArgumentException or TimeoutException;
 }

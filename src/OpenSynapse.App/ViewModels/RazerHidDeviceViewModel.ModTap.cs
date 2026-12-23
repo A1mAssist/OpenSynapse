@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using Microsoft.UI.Xaml;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Profiles;
@@ -13,7 +14,6 @@ public sealed partial class RazerHidDeviceViewModel
     private bool _modTapEnabled;
     private bool _confirmedModTapEnabled;
     private byte? _modTapProfileId;
-    private RazerAnalogKeyModTapTable? _confirmedModTapTable;
     private string _modTapStatusText = AppStrings.Text("RazerModTapReading");
 
     public Visibility ModTapVisibility => VisibleWhen(
@@ -23,12 +23,7 @@ public sealed partial class RazerHidDeviceViewModel
     public bool IsModTapBusy
     {
         get => _isModTapBusy;
-        private set
-        {
-            if (!SetField(ref _isModTapBusy, value)) return;
-            OnPropertyChanged(nameof(CanReadModTap));
-            OnPropertyChanged(nameof(CanEditModTap));
-        }
+        private set => SetBusy(ref _isModTapBusy, value, nameof(CanReadModTap), canWriteProperty: nameof(CanEditModTap));
     }
 
     public bool CanReadModTap =>
@@ -53,15 +48,12 @@ public sealed partial class RazerHidDeviceViewModel
 
     public async Task LoadModTapAsync(CancellationToken cancellationToken = default)
     {
-        if (!Has(RazerHidBackendCapability.ModTapRead) || IsModTapBusy)
-        {
-            return;
-        }
+        if (!CanReadModTap) return;
 
         IsModTapBusy = true;
         try
         {
-            await RefreshModTapCoreAsync(cancellationToken).ConfigureAwait(true);
+            await RefreshModTapCoreAsync(cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -69,29 +61,30 @@ public sealed partial class RazerHidDeviceViewModel
         catch (Exception exception)
         {
             _modTapKnown = false;
-            ModTapStatusText = LocalizeProtocolError(
-                exception, RazerHidBackendCapability.ModTapRead);
+            ModTapStatusText = AppStrings.Text("RazerModTapUnavailable");
             HandleOptionalFailure(exception, RazerHidBackendCapability.ModTapRead);
         }
         finally
         {
             IsModTapBusy = false;
-            OnPropertyChanged(nameof(CanEditModTap));
-            OnPropertyChanged(nameof(CanReadModTap));
         }
     }
+
+    // A bad assignment or a UI exception belongs to the card, not to the HID endpoint.
+    private static bool IsModTapChannelFailure(Exception error) =>
+        error is IOException or Win32Exception or UnauthorizedAccessException or RazerEndpointContentionException ||
+        unchecked((uint)error.HResult) is 0x8007048F or 0x8007045D; // DEVICE_NOT_CONNECTED, IO_DEVICE
 
     private async Task RefreshModTapCoreAsync(CancellationToken cancellationToken)
     {
         var profileId = await _service.ResolveActiveProfileIdAsync(
-            Connection, allowFallback: false, cancellationToken: cancellationToken)
-            .ConfigureAwait(false);
-        var layoutId = await _service.GetKeyboardLayoutIdAsync(Connection, cancellationToken)
-            .ConfigureAwait(false);
+            Connection, allowFallback: false, cancellationToken: cancellationToken);
+        var layoutId = await _service.GetKeyboardLayoutIdAsync(Connection, cancellationToken);
         var keyIds = RazerKeyboardModTap.GetKeyIds(
             Connection.Definition.ProductId, layoutId);
         var table = await _service.GetAnalogKeyModTapAssignmentsAsync(
-            Connection, profileId, keyIds, cancellationToken).ConfigureAwait(false);
+            Connection, profileId, keyIds, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         if (table.ClassId != profileId)
         {
             throw new InvalidDataException(
@@ -99,14 +92,11 @@ public sealed partial class RazerHidDeviceViewModel
         }
 
         _modTapProfileId = profileId;
-        _confirmedModTapTable = table;
         _confirmedModTapEnabled = RazerKeyboardModTap.IsEnabled(table);
         _modTapKnown = true;
         ModTapEnabled = _confirmedModTapEnabled;
         ModTapStatusText = AppStrings.Text(
             _confirmedModTapEnabled ? "RazerModTapStatusOn" : "RazerModTapStatusOff");
-        OnPropertyChanged(nameof(CanEditModTap));
-        OnPropertyChanged(nameof(CanReadModTap));
     }
 
     [ProfileSetting("keyboard.mod-tap", DeviceCategory.Keyboard, powerScoped: true)]
@@ -118,6 +108,7 @@ public sealed partial class RazerHidDeviceViewModel
             async () =>
             {
                 var desired = ModTapEnabled;
+                var editedSlot = _modTapProfileId;
                 var previousEnabled = _confirmedModTapEnabled;
                 var previousStatus = ModTapStatusText;
                 var previousProfile = ReadProfile(settings => settings.Keyboard.ModTapEnabled);
@@ -130,22 +121,21 @@ public sealed partial class RazerHidDeviceViewModel
                     await _service.RunExclusiveAsync(Connection, async token =>
                     {
                         var profileId = await _service.ResolveActiveProfileIdAsync(
-                            Connection, allowFallback: false, cancellationToken: token)
-                            .ConfigureAwait(false);
-                        if (_modTapProfileId != profileId)
+                            Connection, allowFallback: false, cancellationToken: token);
+                        if (editedSlot != profileId)
                         {
-                            await RefreshModTapCoreAsync(token).ConfigureAwait(false);
+                            _modTapKnown = false;
+                            await RefreshModTapCoreAsync(token);
                             throw new InvalidOperationException(
                                 AppStrings.Text("SettingAutoApplyCancelled"));
                         }
 
-                        var layoutId = await _service.GetKeyboardLayoutIdAsync(Connection, token)
-                            .ConfigureAwait(false);
+                        var layoutId = await _service.GetKeyboardLayoutIdAsync(Connection, token);
                         appliedLayoutId = layoutId;
                         var keyIds = RazerKeyboardModTap.GetKeyIds(
                             Connection.Definition.ProductId, layoutId);
                         var current = await _service.GetAnalogKeyModTapAssignmentsAsync(
-                            Connection, profileId, keyIds, token).ConfigureAwait(false);
+                            Connection, profileId, keyIds, token);
                         if (current.ClassId != profileId)
                         {
                             throw new InvalidDataException(
@@ -164,9 +154,9 @@ public sealed partial class RazerHidDeviceViewModel
                                 wrote = true;
                                 await _service.SetAnalogKeyModTapAssignmentsAsync(
                                     Connection, profileId, target, token,
-                                    mirrorActiveSlot: true).ConfigureAwait(false);
+                                    mirrorActiveSlot: true);
                                 var readback = await _service.GetAnalogKeyModTapAssignmentsAsync(
-                                    Connection, profileId, keyIds, token).ConfigureAwait(false);
+                                    Connection, profileId, keyIds, token);
                                 if (readback.ClassId != profileId ||
                                     RazerKeyboardModTap.IsEnabled(readback) != desired ||
                                     !RazerKeyboardModTap.AreEquivalent(readback.Entries, target))
@@ -174,7 +164,6 @@ public sealed partial class RazerHidDeviceViewModel
                                     throw new InvalidDataException(
                                         "Mod Tap readback did not match the requested state.");
                                 }
-                                _confirmedModTapTable = readback;
                             }
                             catch (Exception failure)
                             {
@@ -182,18 +171,15 @@ public sealed partial class RazerHidDeviceViewModel
                                 {
                                     await _service.SetAnalogKeyModTapAssignmentsAsync(
                                         Connection, profileId, restoreAssignments, CancellationToken.None,
-                                        mirrorActiveSlot: true)
-                                        .ConfigureAwait(false);
+                                        mirrorActiveSlot: true);
                                     var restored = await _service.GetAnalogKeyModTapAssignmentsAsync(
-                                        Connection, profileId, keyIds, CancellationToken.None)
-                                        .ConfigureAwait(false);
+                                        Connection, profileId, keyIds, CancellationToken.None);
                                     if (restored.ClassId != profileId ||
                                         RazerKeyboardModTap.IsEnabled(restored) != currentEnabled)
                                     {
                                         throw new InvalidDataException(
                                             "Mod Tap restore readback did not match the previous state.");
                                     }
-                                    _confirmedModTapTable = restored;
                                 }
                                 catch (Exception rollback)
                                 {
@@ -204,12 +190,8 @@ public sealed partial class RazerHidDeviceViewModel
                                 throw;
                             }
                         }
-                        else
-                        {
-                            _confirmedModTapTable = current;
-                        }
                         appliedProfile = profileId;
-                    }, cancellationToken).ConfigureAwait(false);
+                    }, cancellationToken);
 
                     _confirmedModTapEnabled = desired;
                     ModTapEnabled = desired;
@@ -245,18 +227,15 @@ public sealed partial class RazerHidDeviceViewModel
                                 }
                             }
                             : null,
-                        cancellationToken).ConfigureAwait(false);
+                        cancellationToken);
                 }
                 catch
                 {
-                    _modTapEnabled = previousEnabled;
-                    _confirmedModTapEnabled = previousEnabled;
-                    ModTapStatusText = previousStatus;
-                    OnPropertyChanged(nameof(ModTapEnabled));
-                    OnPropertyChanged(nameof(CanEditModTap));
-                    if (wrote && !_modTapKnown)
+                    if (_modTapProfileId == editedSlot)
                     {
-                        OnPropertyChanged(nameof(CanEditModTap));
+                        _confirmedModTapEnabled = previousEnabled;
+                        ModTapEnabled = previousEnabled;
+                        ModTapStatusText = _modTapKnown ? previousStatus : AppStrings.Text("RazerModTapUnavailable");
                     }
                     throw;
                 }

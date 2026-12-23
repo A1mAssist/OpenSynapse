@@ -1,4 +1,3 @@
-using System.Globalization;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Core.Sensors;
 using OpenSynapse.Core.Storage;
@@ -12,30 +11,6 @@ public sealed partial class RazerHidDeviceViewModel
         BrightnessProfileSaver { get; set; }
     internal Func<RazerHidLedZone, byte, CancellationToken, Task<bool>>?
         StudioBrightnessApplier { get; set; }
-    private LightingProfile? _lightingEditorBaseline;
-    private (bool Enabled, global::Windows.UI.Color Color) _wristRestEditorBaseline;
-
-    private void RememberLightingEditor()
-    {
-        _lightingEditorBaseline = CreateLightingProfile();
-        _wristRestEditorBaseline = (WristRestEnabled, WristRestColor);
-    }
-
-    /// <summary>The shared Save button must not replace Studio for a brightness-only edit.</summary>
-    internal bool HasOnlyBrightnessChanges
-    {
-        get
-        {
-            if (_lightingEditorBaseline is not { } previous ||
-                HasWristRestLighting && _wristRestEditorBaseline != (WristRestEnabled, WristRestColor))
-                return false;
-            var current = CreateLightingProfile();
-            return StringComparer.OrdinalIgnoreCase.Equals(previous.Effect, current.Effect) &&
-                previous.Parameters.Where(pair => pair.Key != "brightness").All(pair =>
-                    current.Parameters.TryGetValue(pair.Key, out var value) && value == pair.Value) &&
-                current.Parameters.Keys.All(key => key == "brightness" || previous.Parameters.ContainsKey(key));
-        }
-    }
 
     /// <summary>
     /// A zone without a hardware brightness transaction can still dim the
@@ -108,13 +83,6 @@ public sealed partial class RazerHidDeviceViewModel
                 var stillActive = activeProfile is null || ReferenceEquals(activeProfile, _getActiveProfile?.Invoke());
                 var sameEditor = stillActive && SelectedLightingZone == zone &&
                     SelectedLightingPowerState == power;
-                if (sameEditor)
-                {
-                    if (_lightingEditorBaseline is { } baseline)
-                        baseline.Parameters["brightness"] = brightness.ToString(CultureInfo.InvariantCulture);
-                    else
-                        RememberLightingEditor();
-                }
                 if (stillActive && power == (_powerStateProvider?.Invoke() ?? PowerSourceKind.Unknown) &&
                     !LightingHardwareControlPolicy.IsDisabled)
                 {

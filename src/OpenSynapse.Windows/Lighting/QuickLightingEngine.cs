@@ -33,7 +33,7 @@ public static partial class QuickLightingEngine
     private const int FireInterpolationFrames = 5;
     private const int FireWorkRows = 7;
     private const int FireWorkColumns = 23;
-    private const double WheelPeriodSeconds = 4;
+    private const double WheelDegreesPerSecondPerStep = 60;
     private const double BreathingPeriodMilliseconds = 7000;
     private const double SpectrumPeriodMilliseconds = 37740;
     private const int LightingFramesPerSecond = 25;

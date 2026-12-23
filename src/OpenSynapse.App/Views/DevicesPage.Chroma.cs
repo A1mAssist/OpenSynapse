@@ -22,15 +22,6 @@ public sealed partial class DevicesPage : UserControl
     private async void ChromaRefreshClick(object sender, RoutedEventArgs e) =>
         await (ViewModel.Accessories.SelectedChroma?.LoadAsync(Lifetime) ?? Task.CompletedTask);
 
-    private async void ChromaApplyBrightnessClick(object sender, RoutedEventArgs e) =>
-        await (ViewModel.Accessories.SelectedChroma?.ApplyBrightnessAsync(Lifetime) ?? Task.CompletedTask);
-
-    private async void ChromaApplyEffectClick(object sender, RoutedEventArgs e)
-    {
-        await SuspendStudioLightingAsync();
-        await (ViewModel.Accessories.SelectedChroma?.ApplyEffectAsync(Lifetime) ?? Task.CompletedTask);
-    }
-
     private bool _chromaLightingSyncQueued;
 
     private void QueueChromaLightingSync()

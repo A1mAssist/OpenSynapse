@@ -558,14 +558,14 @@ internal sealed partial class RazerDeviceRegistry
                     $"Capability '{capabilityId}' report semantics do not match protocol family '{source.ProtocolFamily}'.");
             }
 
+            // Older Blade manifests copied Synapse's dongle connection/battery modes, not a chassis LED.
+            if (DeviceProtocolFamilies.IsBlade(source.ProtocolFamily) && (capabilityId, commandClass, commandId) is
+                (CapabilityIds.IndicatorLedGet, 0x07, 0x90) or (CapabilityIds.IndicatorLedSet, 0x07, 0x10))
+                continue;
+
             capabilities.Add(capabilityId, new RazerRequestDescriptor(
-                transactionId,
-                dataSize,
-                commandClass,
-                commandId,
-                arguments,
-                waitMilliseconds,
-                request.AllowRemainingPacketsMismatch));
+                transactionId, dataSize, commandClass, commandId, arguments,
+                waitMilliseconds, request.AllowRemainingPacketsMismatch));
         }
 
         var requiredCapabilities = FamilyRequiredCapabilities[source.ProtocolFamily];

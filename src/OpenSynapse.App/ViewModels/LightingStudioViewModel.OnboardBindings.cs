@@ -40,16 +40,13 @@ public sealed partial class LightingStudioViewModel
     private Func<string, ushort, byte, CancellationToken, Task>? _writeOnboardProfileAsync;
     private readonly Dictionary<string, byte> _onboardSlotSnapshots =
         new(StringComparer.OrdinalIgnoreCase);
-    private readonly SemaphoreSlim _onboardSlotOperationGate = new(1, 1);
     private DispatcherQueueTimer? _onboardProfileTimer;
     private CancellationTokenSource? _onboardProfileWatchCancellation;
     private CancellationTokenSource? _onboardSlotWriteCancellation;
     private bool _onboardProfileWatchRunning;
-    private bool _onboardProfilePollInFlight;
     private bool _onboardSlotWritePending;
     private bool _updatingOnboardSlotSelection;
     private bool _studioPageVisible;
-    private long _onboardSlotSelectionVersion;
     private string _onboardActiveSlotText = string.Empty;
     private string? _pendingOnboardApplyDeviceId;
     private string? _pendingOnboardApplyProfileId;
@@ -72,20 +69,16 @@ public sealed partial class LightingStudioViewModel
     {
         get
         {
-            if (SelectedProfile is not { } profile ||
-                OnboardBindingTarget?.EffectiveInstanceId is not { Length: > 0 } id)
-            {
-                return 0;
-            }
-            return _project.OnboardProfileBindings.LastOrDefault(binding =>
-                binding.OnboardProfileId != 0 &&
-                string.Equals(binding.DeviceId, id, StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(binding.StudioProfileId, profile.Id, StringComparison.OrdinalIgnoreCase))
-                ?.OnboardProfileId ?? 0;
+            if (SelectedProfile is not { } profile || OnboardBindingTarget is not { } device) return 0;
+            var keyboard = Identity(device);
+            var bound = keyboard.SlotFor(_project, profile);
+            // Leave the previous slot selectable when the keyboard moves to a firmware-only preset.
+            return _onboardSlotSnapshots.TryGetValue(keyboard.InstanceId, out var active) && active != bound
+                ? (byte)0 : bound;
         }
         set
         {
-            if (_updatingOnboardSlotSelection) return;
+            if (!EditorReady || _updatingOnboardSlotSelection || _onboardSlotWritePending || IsBusy) return;
             if (SelectedProfile is not { } profile || OnboardBindingTarget is not { } device ||
                 device.EffectiveInstanceId is not { Length: > 0 } id)
             {
@@ -105,67 +98,7 @@ public sealed partial class LightingStudioViewModel
                 return;
             }
 
-            var previousSelectedId = _project.SelectedProfileId;
-            var previousBindings = _project.OnboardProfileBindings
-                .Where(binding => string.Equals(binding.DeviceId, id, StringComparison.OrdinalIgnoreCase))
-                .ToArray();
-            StudioProfile? addedProfile = null;
-            _history?.Capture();
-            var previousUpdating = _updatingOnboardSlotSelection;
-            _updatingOnboardSlotSelection = true;
-            try
-            {
-                // The selector is the keyboard slot switch: reuse the bound profile,
-                // bind the current profile if it is still unbound, or clone for a new slot.
-                if (_project.ResolveOnboardProfile(id, slot) is { } bound)
-                {
-                    _project.SelectedProfileId = bound.Id;
-                    LoadProfile(profile);
-                }
-                else if (!_project.OnboardProfileBindings.Any(binding =>
-                    binding.OnboardProfileId != 0 &&
-                    string.Equals(binding.DeviceId, id, StringComparison.OrdinalIgnoreCase) &&
-                    string.Equals(binding.StudioProfileId, profile.Id, StringComparison.OrdinalIgnoreCase)))
-                {
-                    _project.SetOnboardBinding(id, device.EffectiveProductId, slot, profile.Id);
-                    NotifyOnboardBindingChanged();
-                    UpdateOnboardProfileWatch();
-                    NotifyDocumentChanged();
-                }
-                else
-                {
-                    var label = OnboardSlotLabel(id, slot);
-                    var created = _project.Profiles.FirstOrDefault(item =>
-                        string.Equals(item.Title, label, StringComparison.OrdinalIgnoreCase) &&
-                        !_project.OnboardProfileBindings.Any(binding =>
-                            string.Equals(binding.StudioProfileId, item.Id, StringComparison.OrdinalIgnoreCase)));
-                    if (created is null)
-                    {
-                        created = CreateOnboardSlotProfile(id, slot);
-                        _project.Profiles.Add(created);
-                        addedProfile = created;
-                        OnPropertyChanged(nameof(CanRemoveProfile));
-                    }
-                    _project.SetOnboardBinding(id, device.EffectiveProductId, slot, created.Id);
-                    _project.SelectedProfileId = created.Id;
-                    LoadProfile(profile);
-                    NotifyDocumentChanged();
-                }
-            }
-            finally
-            {
-                _updatingOnboardSlotSelection = previousUpdating;
-            }
-
-            if (_writeOnboardProfileAsync is null)
-            {
-                _history?.Capture();
-                OnPropertyChanged(nameof(CanUndo));
-                OnPropertyChanged(nameof(CanRedo));
-                return;
-            }
-            ScheduleOnboardSlotWrite(
-                device.EffectiveProductId, id, slot, previousSelectedId, previousBindings, addedProfile);
+            _ = WriteOnboardSlotAsync(device, id, slot, profile);
         }
     }
 
@@ -180,137 +113,71 @@ public sealed partial class LightingStudioViewModel
     {
         if (_studioPageVisible == active) return;
         _studioPageVisible = active;
+        if (!active) _ = _documents.FlushAsync();
         UpdateOnboardProfileWatch();
     }
 
-    private void ScheduleOnboardSlotWrite(
-        ushort productId,
-        string instanceId,
-        byte slot,
-        string? previousSelectedId,
-        StudioOnboardBinding[] previousBindings,
-        StudioProfile? addedProfile)
+    // Commit the binding only after the writer has verified the hardware slot.
+    private async Task WriteOnboardSlotAsync(StudioDeviceOption device, string id, byte slot, StudioProfile profile)
     {
-        _onboardSlotWriteCancellation?.Cancel();
-        var cancellation = new CancellationTokenSource();
+        using var cancellation = new CancellationTokenSource();
         _onboardSlotWriteCancellation = cancellation;
-        var version = ++_onboardSlotSelectionVersion;
         _onboardSlotWritePending = true;
-        _ = WriteOnboardSlotAsync(
-            productId, instanceId, slot, previousSelectedId, previousBindings, addedProfile,
-            version, cancellation);
-    }
-
-    private async Task WriteOnboardSlotAsync(
-        ushort productId,
-        string instanceId,
-        byte slot,
-        string? previousSelectedId,
-        StudioOnboardBinding[] previousBindings,
-        StudioProfile? addedProfile,
-        long version,
-        CancellationTokenSource cancellation)
-    {
+        OnPropertyChanged(nameof(CanApply));
         var token = cancellation.Token;
         try
         {
-            await _onboardSlotOperationGate.WaitAsync(token).ConfigureAwait(true);
+            await _outputLifecycleGate.WaitAsync(token);
             try
             {
-                if (token.IsCancellationRequested || version != _onboardSlotSelectionVersion || _disposed != 0)
-                    return;
-                await _writeOnboardProfileAsync!(instanceId, productId, slot, token).ConfigureAwait(true);
-                if (token.IsCancellationRequested || version != _onboardSlotSelectionVersion || _disposed != 0)
-                    return;
-
-                _onboardSlotSnapshots[instanceId] = slot;
-                _onboardDetachedDevices.Remove(instanceId);
-                UpdateOnboardActiveSlotText();
+                if (SelectedProfile != profile || !device.HasSameIdentity(OnboardBindingTarget)) return;
+                if (_writeOnboardProfileAsync is { } writer)
+                    await writer(id, device.EffectiveProductId, slot, token);
+                if (_disposed != 0 || token.IsCancellationRequested || SelectedProfile != profile ||
+                    !device.HasSameIdentity(OnboardBindingTarget)) return;
+                ClearPendingOnboardApply();
+                _onboardSlotSnapshots[id] = slot;
                 _history?.Capture();
-                OnPropertyChanged(nameof(CanUndo));
-                OnPropertyChanged(nameof(CanRedo));
+                var keyboard = Identity(device);
+                var bound = keyboard.Resolve(_project, slot);
+                if (bound is null)
+                {
+                    bound = profile;
+                    if (keyboard.SlotFor(_project, profile) != 0)
+                    {
+                        bound = CreateOnboardSlotProfile(id, slot);
+                        _project.Profiles.Add(bound);
+                    }
+                    _project.SetOnboardBinding(id, device.EffectiveProductId, slot, bound.Id);
+                    ReconcileKeyboards(_project);
+                }
+                _project.SelectedProfileId = bound.Id;
+                LoadProfile(profile, edited: false);
+                CommitHistory();
                 StatusText = OnboardActiveSlotText;
-            }
-            finally
-            {
-                _onboardSlotOperationGate.Release();
-            }
-
-            if (version != _onboardSlotSelectionVersion || _disposed != 0 || !IsApplied ||
-                _profileLighting is not null || _profileEffect is not null ||
-                RuleOwnsLighting || IsExternalLightingActive?.Invoke() == true)
-            {
-                return;
-            }
-            if (_project.ResolveOnboardProfile(instanceId, slot) is { } bound)
-            {
+                _documents.Edited(_project);
+                await _documents.FlushAsync();
+                if (!IsApplied || !CanFollowOnboard || _disposed != 0) return;
+                EndReplay();
+                SynchronizeDetachedOnboardOutput(_project, bound);
                 _hidRouter?.InvalidateOutputState();
-                await SwitchToOnboardProfileAsync(bound, token).ConfigureAwait(true);
+                await ApplyOutputCoreAsync(bound.OutputScope.Clone());
+                if (IsApplied && _appliedNames.Count > 0) await SaveAppliedProjectAsync();
             }
-            else
-            {
-                _onboardDetachedDevices.Add(instanceId);
-                await ReapplyDetachedOnboardOutputAsync(token).ConfigureAwait(true);
-            }
+            finally { _outputLifecycleGate.Release(); }
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception error) when (IsExpected(error) || error is OperationCanceledException)
         {
-        }
-        catch (Exception exception) when (IsExpected(exception) || exception is NotSupportedException or OperationCanceledException)
-        {
-            if (version != _onboardSlotSelectionVersion || _disposed != 0) return;
-            RollbackOnboardSlotSelection(instanceId, previousSelectedId, previousBindings, addedProfile);
-            StatusText = AppStrings.FormatText("LightingStudioStatusApplyFailed", exception.Message);
+            StatusText = AppStrings.FormatText("LightingStudioStatusApplyFailed", error.Message);
         }
         finally
         {
-            if (version == _onboardSlotSelectionVersion)
-            {
-                _onboardSlotWritePending = false;
-                UpdateOnboardProfileWatch();
-            }
-            if (ReferenceEquals(_onboardSlotWriteCancellation, cancellation))
-                _onboardSlotWriteCancellation = null;
-            cancellation.Dispose();
+            _onboardSlotWritePending = false;
+            OnPropertyChanged(nameof(CanApply));
+            _onboardSlotWriteCancellation = null;
+            if (_disposed == 0) NotifyOnboardBindingChanged();
         }
-    }
-
-    private void RollbackOnboardSlotSelection(
-        string instanceId,
-        string? previousSelectedId,
-        StudioOnboardBinding[] previousBindings,
-        StudioProfile? addedProfile)
-    {
-        _onboardSlotWritePending = false;
-        if (addedProfile is not null) _project.Profiles.Remove(addedProfile);
-        if (addedProfile is not null) OnPropertyChanged(nameof(CanRemoveProfile));
-        for (var index = _project.OnboardProfileBindings.Count - 1; index >= 0; index--)
-        {
-            if (string.Equals(
-                    _project.OnboardProfileBindings[index].DeviceId, instanceId,
-                    StringComparison.OrdinalIgnoreCase))
-            {
-                _project.OnboardProfileBindings.RemoveAt(index);
-            }
-        }
-        foreach (var binding in previousBindings)
-        {
-            if (_project.Profiles.Any(profile =>
-                    string.Equals(profile.Id, binding.StudioProfileId, StringComparison.OrdinalIgnoreCase)))
-            {
-                _project.OnboardProfileBindings.Add(binding);
-            }
-        }
-        var abandoned = _project.SelectedProfile;
-        if (_project.Profiles.Any(profile =>
-                string.Equals(profile.Id, previousSelectedId, StringComparison.OrdinalIgnoreCase)))
-        {
-            _project.SelectedProfileId = previousSelectedId;
-        }
-        // LoadProfile detaches the profile that was active before the selection changes.
-        LoadProfile(abandoned);
-        OnPropertyChanged(nameof(CanUndo));
-        OnPropertyChanged(nameof(CanRedo));
     }
 
     private StudioProfile CreateOnboardSlotProfile(string instanceId, byte slot)
@@ -376,14 +243,16 @@ public sealed partial class LightingStudioViewModel
     private void UpdateOnboardActiveSlotText()
     {
         var text = string.Empty;
-        if (OnboardBindingTarget?.EffectiveInstanceId is { Length: > 0 } id &&
-            _onboardSlotSnapshots.TryGetValue(id, out var slot) && slot != 0)
+        if (OnboardBindingTarget is { } target && target.EffectiveInstanceId is { Length: > 0 } id)
         {
-            text = AppStrings.FormatText("LightingStudioOnboardActiveSlot", OnboardSlotLabel(id, slot));
+            if (_onboardSlotSnapshots.TryGetValue(id, out var slot) && slot != 0)
+                text = AppStrings.FormatText("LightingStudioOnboardActiveSlot", OnboardSlotLabel(id, slot));
+            if (Identity(target).NeedsConfirmation(_project)) text += " " + AppStrings.Text("LightingStudioRebind");
         }
         if (string.Equals(_onboardActiveSlotText, text, StringComparison.Ordinal)) return;
         _onboardActiveSlotText = text;
         OnPropertyChanged(nameof(OnboardActiveSlotText));
+        OnPropertyChanged(nameof(SelectedOnboardProfileSlot));
     }
 
     private void StartOnboardProfileWatch()
@@ -418,316 +287,193 @@ public sealed partial class LightingStudioViewModel
             _ = PollOnboardProfilesAsync(cancellation.Token);
     }
 
+    private bool CanFollowOnboard => _profileLighting is null && _profileEffect is null &&
+        !RuleOwnsLighting && IsExternalLightingActive?.Invoke() != true;
+
+    private static StudioKeyboardIdentity Identity(StudioDeviceOption device) =>
+        new(device.EffectiveInstanceId!, device.EffectiveProductId, device.PhysicalDeviceKey);
+
+    private void ReconcileKeyboards(StudioProject project)
+    {
+        var connected = Devices.Where(IsOnboardKeyboard).Select(Identity).ToArray();
+        foreach (var keyboard in connected)
+        {
+            var previous = keyboard.Reconcile(project, connected);
+            if (previous is null || project != PlaybackProject) continue;
+            foreach (var scope in new[] { _appliedScope, _suspendedOutputScope, _manualOutputScope })
+                if (scope is not null) keyboard.UpdateScope(scope, previous);
+        }
+    }
+
+    private string OnboardOutputStatus => AppStrings.Text(
+        _onboardDetachedDevices.Any(id => !_onboardSlotSnapshots.ContainsKey(id)) ? "LightingStudioWaitingSlot" :
+        Devices.Where(IsOnboardKeyboard).Any(d => Identity(d).NeedsConfirmation(PlaybackProject)) ? "LightingStudioRebind" :
+        "LightingStudioAppliedOnboardDefault");
+
     internal async Task PollOnboardProfilesAsync(CancellationToken cancellationToken = default)
     {
-        if (_onboardProfilePollInFlight || _disposed != 0 || _onboardSlotWritePending ||
-            _readOnboardProfileAsync is not { } reader || _profileLighting is not null ||
-            _profileEffect is not null || RuleOwnsLighting || IsExternalLightingActive?.Invoke() == true)
-        {
-            return;
-        }
-        var targets = Devices
-            .Where(device => IsOnboardKeyboard(device) && device.IsOutputAvailable)
-            .DistinctBy(device => device.EffectiveInstanceId, StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-        if (targets.Length == 0) return;
-
-        _onboardProfilePollInFlight = true;
-        var selectionVersion = _onboardSlotSelectionVersion;
+        // Skip a tick rather than queue behind a user action, takeover or device refresh.
+        if (!CanFollowOnboard || _disposed != 0 || _onboardSlotWritePending || !_outputLifecycleGate.Wait(0)) return;
         try
         {
-            StudioProfile? boundProfile = null;
-            var routingChanged = false;
-            var targetId = OnboardBindingTarget?.EffectiveInstanceId;
-            foreach (var device in targets)
+            var scope = IsApplied ? _appliedScope : PendingScope;
+            var change = await ReadOnboardProfilesAsync(scope, polling: true, cancellationToken);
+            if (change is null || !IsApplied || !CanFollowOnboard || _disposed != 0) return;
+            _hidRouter?.InvalidateOutputState();
+            await ApplyOutputCoreAsync(change);
+            if (_commitPendingBinding && IsApplied && _appliedNames.Count > 0) await SaveAppliedProjectAsync();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+        catch (Exception error) { Debug.WriteLine($"studio onboard profile poll failed: {error.Message}"); }
+        finally { _outputLifecycleGate.Release(); }
+    }
+
+    private bool _commitPendingBinding;
+
+    private async Task<StudioOutputScope?> ReadOnboardProfilesAsync(
+        StudioOutputScope scope, bool polling, CancellationToken token, bool applying = false)
+    {
+        if (_readOnboardProfileAsync is not { } reader) return polling ? null : scope;
+        var project = applying ? _project : PlaybackProject;
+        var revision = _documents.Revision;
+        var target = OnboardBindingTarget;
+        var keyboards = Devices.Where(d => IsOnboardKeyboard(d) && d.IsOutputAvailable)
+            .DistinctBy(d => d.EffectiveInstanceId, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(d => d == target).ToArray();
+        var readings = new List<(StudioDeviceOption Device, byte? Slot)>();
+        foreach (var device in keyboards)
+        {
+            var id = device.EffectiveInstanceId!;
+            byte? slot = null;
+            try { slot = await reader(id, device.EffectiveProductId, token); }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested) { }
+            catch (Exception error) when (IsExpected(error)) { Debug.WriteLine(error.Message); }
+            token.ThrowIfCancellationRequested();
+            if (_disposed != 0 || _onboardSlotWritePending || !Devices.Any(d => d.HasSameIdentity(device) && d.IsOutputAvailable) ||
+                project != (applying ? _project : PlaybackProject) || !CanFollowOnboard ||
+                (applying && revision != _documents.Revision)) return null;
+            readings.Add((device, slot));
+        }
+
+        StudioProfile? bound = null;
+        var changed = false;
+        var switched = false;
+        var leader = keyboards.FirstOrDefault(d => scope.Includes(d.EffectiveInstanceId!));
+        _commitPendingBinding = false;
+        foreach (var (device, active) in readings)
+        {
+            var keyboard = Identity(device);
+            var id = keyboard.InstanceId;
+            var known = _onboardSlotSnapshots.TryGetValue(id, out var previous);
+            if (active is not { } slot || slot == 0)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (_disposed != 0 || _onboardSlotWritePending ||
-                    selectionVersion != _onboardSlotSelectionVersion) return;
-                var id = device.EffectiveInstanceId!;
-                byte? active;
-                try
+                // A missed watch tick is not a slot change. A new session needs fresh proof.
+                if (!polling) _onboardSlotSnapshots.Remove(id);
+                if (applying && device == target && scope.Includes(id))
                 {
-                    active = await reader(id, device.EffectiveProductId, cancellationToken);
+                    _pendingOnboardApplyDeviceId = id;
+                    _pendingOnboardApplyProfileId = SelectedProfile?.Id;
                 }
-                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-                {
-                    return;
-                }
-                catch (Exception exception) when (IsExpected(exception))
-                {
-                    Debug.WriteLine($"studio onboard profile read failed for {id}: {exception.Message}");
-                    continue;
-                }
-                if (_disposed != 0 || _onboardSlotWritePending ||
-                    selectionVersion != _onboardSlotSelectionVersion) return;
-                if (active is not { } slot || slot == 0) continue;
-                var known = _onboardSlotSnapshots.TryGetValue(id, out var previous);
-                _onboardSlotSnapshots[id] = slot;
-                var isTarget = string.Equals(targetId, id, StringComparison.OrdinalIgnoreCase);
-                if (isTarget) UpdateOnboardActiveSlotText();
-                if (!known)
-                {
-                    // The first read is only a baseline. Never steal the editor selection
-                    // or a freshly applied effect just because snapshots were restarted.
-                    if (IsApplied && TryCompletePendingOnboardBinding(
-                            id, device.EffectiveProductId, slot))
-                    {
-                        SaveAppliedProject();
-                    }
-                    else if (_project.ResolveOnboardProfile(id, slot) is not null)
-                    {
-                        if (_onboardDetachedDevices.Remove(id) && IsApplied) routingChanged = true;
-                        ClearPendingOnboardApplyFor(id);
-                    }
-                    else
-                    {
-                        if (!IsApplied) ClearPendingOnboardApplyFor(id);
-                        if (IsApplied && _onboardDetachedDevices.Add(id)) routingChanged = true;
-                    }
-                    continue;
-                }
-                if (previous == slot) continue;
-                // The hardware slot is the source of truth after startup, a dedicated
-                // profile key or the device page switches it behind Studio's back.
-                if (_project.ResolveOnboardProfile(id, slot) is { } bound)
-                {
-                    var wasDetached = _onboardDetachedDevices.Remove(id);
-                    if (isTarget && (_project.SelectedProfile?.Id != bound.Id || wasDetached))
-                        boundProfile = bound;
-                    if (wasDetached) routingChanged = true;
-                }
-                else
-                {
-                    if (_onboardDetachedDevices.Add(id)) routingChanged = true;
-                }
+                continue;
             }
-            if (cancellationToken.IsCancellationRequested) return;
-            if (boundProfile is not null)
-                await SwitchToOnboardProfileAsync(boundProfile, cancellationToken).ConfigureAwait(true);
-            else if (routingChanged && IsApplied)
-                await ReapplyDetachedOnboardOutputAsync(cancellationToken).ConfigureAwait(true);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-        }
-        catch (Exception exception)
-        {
-            Debug.WriteLine($"studio onboard profile poll failed: {exception.Message}");
-        }
-        finally
-        {
-            _onboardProfilePollInFlight = false;
-        }
-    }
-
-    /// <summary>
-    /// Startup replay must not take over a keyboard sitting on an unbound slot
-    /// before the periodic baseline has learned the real active slot.
-    /// </summary>
-    private async Task PrepareOnboardReplayAsync()
-    {
-        if (_readOnboardProfileAsync is null) return;
-        foreach (var device in Devices
-                     .Where(device => IsOnboardKeyboard(device) && device.IsOutputAvailable)
-                     .DistinctBy(device => device.EffectiveInstanceId, StringComparer.OrdinalIgnoreCase))
-        {
-            if (_disposed != 0) return;
-            await ReadOnboardSlotSnapshotAsync(device, CancellationToken.None).ConfigureAwait(true);
-        }
-        SynchronizeDetachedOnboardOutput();
-    }
-
-    /// <summary>
-    /// Applying to a keyboard binds its real active slot. Read it first because the
-    /// periodic baseline has not necessarily completed when the user presses Apply.
-    /// </summary>
-    private async Task PrepareOnboardApplyAsync()
-    {
-        ClearPendingOnboardApply();
-        if (SelectedProfile is not { } profile ||
-            OnboardBindingTarget is not { EffectiveInstanceId: { Length: > 0 } id } device)
-        {
-            SynchronizeDetachedOnboardOutput();
-            return;
-        }
-        if (_readOnboardProfileAsync is not null)
-            await ReadOnboardSlotSnapshotAsync(device, CancellationToken.None).ConfigureAwait(true);
-
-        if (_onboardSlotSnapshots.TryGetValue(id, out var slot) && slot != 0)
-            BindOnboardProfile(id, device.EffectiveProductId, slot, profile.Id);
-        else if (_readOnboardProfileAsync is not null)
-        {
-            // A busy device can fail this first read. Bind only when the first
-            // successful read reports the real slot; never guess one.
-            _pendingOnboardApplyDeviceId = id;
-            _pendingOnboardApplyProfileId = profile.Id;
-        }
-        SynchronizeDetachedOnboardOutput();
-    }
-
-    private async Task ReadOnboardSlotSnapshotAsync(
-        StudioDeviceOption device,
-        CancellationToken cancellationToken)
-    {
-        if (_readOnboardProfileAsync is not { } reader ||
-            device.EffectiveInstanceId is not { Length: > 0 } id) return;
-        try
-        {
-            var active = await reader(id, device.EffectiveProductId, cancellationToken)
-                .ConfigureAwait(true);
-            if (active is not { } slot || slot == 0 || _disposed != 0) return;
             _onboardSlotSnapshots[id] = slot;
-            UpdateOnboardActiveSlotText();
+            if (!scope.Includes(id)) continue;
+            if (applying && device == target)
+            {
+                if (!BindOnboardProfile(keyboard, slot))
+                {
+                    UpdateOnboardActiveSlotText();
+                    return null;
+                }
+                continue;
+            }
+            if (polling && known && previous == slot) continue;
+            if (IsApplied && _pendingOnboardApplyDeviceId == id && _pendingOnboardApplyProfileId == SelectedProfile?.Id)
+            {
+                ClearPendingOnboardApply();
+                _commitPendingBinding = BindOnboardProfile(keyboard, slot);
+                changed |= _commitPendingBinding;
+            }
+            // One timeline is shared; another keyboard changing slots must not redirect it.
+            if (applying || device != leader) continue;
+            bound = keyboard.Resolve(project, slot);
+            if (known && previous != slot) switched = changed = true;
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        UpdateOnboardActiveSlotText();
+        if (!applying && bound is not null)
         {
-            throw;
+            if (_replay is not null && _replaySelected != bound)
+            {
+                SelectPlaybackProfile(bound);
+                changed = true;
+            }
+            if (revision == _documents.Revision && (!_studioPageVisible || _documents.Revision == _editorLoadedAt || switched) &&
+                _project.Profiles.FirstOrDefault(p => p.Id == bound.Id) is { } editor && editor != SelectedProfile)
+            {
+                var previous = SelectedProfile;
+                _project.SelectedProfileId = editor.Id;
+                LoadProfile(previous, edited: false);
+                changed = true;
+            }
         }
-        catch (OperationCanceledException)
-        {
-            Debug.WriteLine($"studio onboard profile read before apply was canceled for {id}.");
-        }
-        catch (Exception exception) when (IsExpected(exception))
-        {
-            Debug.WriteLine($"studio onboard profile read before apply failed for {id}: {exception.Message}");
-        }
+        var selected = applying || _replay is null ? SelectedProfile : _replaySelected;
+        changed |= SynchronizeDetachedOnboardOutput(project, selected);
+        if (!changed || applying) return polling ? null : scope;
+        _documents.Log?.Invoke($"Onboard sync: matched={bound is not null}, detached={_onboardDetachedDevices.Count}.");
+        return (bound?.OutputScope ?? scope).Clone();
     }
 
-    private bool BindOnboardProfile(
-        string instanceId,
-        ushort productId,
-        byte slot,
-        string studioProfileId)
+    private bool BindOnboardProfile(StudioKeyboardIdentity keyboard, byte slot)
     {
-        if (slot == 0 || string.IsNullOrWhiteSpace(studioProfileId)) return false;
-        var already = _project.OnboardProfileBindings.Any(binding =>
-            string.Equals(binding.DeviceId, instanceId, StringComparison.OrdinalIgnoreCase) &&
-            binding.ProductId == productId && binding.OnboardProfileId == slot &&
-            string.Equals(binding.StudioProfileId, studioProfileId, StringComparison.OrdinalIgnoreCase));
-        if (!already && !_project.SetOnboardBinding(instanceId, productId, slot, studioProfileId))
+        if (SelectedProfile is not { } profile) return false;
+        if (keyboard.Resolve(_project, slot) == profile) return true;
+        if (keyboard.SlotFor(_project, profile) != 0 || keyboard.Resolve(_project, slot) is not null ||
+            keyboard.NeedsConfirmation(_project))
+        {
+            StatusText = AppStrings.Text("LightingStudioRebind");
             return false;
-        _onboardDetachedDevices.Remove(instanceId);
-        if (already) return true;
-        _history?.Capture();
+        }
+        _project.SetOnboardBinding(keyboard.InstanceId, keyboard.ProductId, slot, profile.Id);
+        ReconcileKeyboards(_project);
+        CommitHistory();
         NotifyOnboardBindingChanged();
-        OnPropertyChanged(nameof(CanUndo));
-        OnPropertyChanged(nameof(CanRedo));
+        QueueEditorSave();
         return true;
-    }
-
-    private bool TryCompletePendingOnboardBinding(string instanceId, ushort productId, byte slot)
-    {
-        if (!string.Equals(_pendingOnboardApplyDeviceId, instanceId, StringComparison.OrdinalIgnoreCase) ||
-            _pendingOnboardApplyProfileId is not { Length: > 0 } profileId) return false;
-        ClearPendingOnboardApply();
-        if (!_project.Profiles.Any(profile =>
-                string.Equals(profile.Id, profileId, StringComparison.OrdinalIgnoreCase))) return false;
-        return BindOnboardProfile(instanceId, productId, slot, profileId);
-    }
-
-    private void ClearPendingOnboardApplyFor(string instanceId)
-    {
-        if (!string.Equals(_pendingOnboardApplyDeviceId, instanceId, StringComparison.OrdinalIgnoreCase))
-            return;
-        ClearPendingOnboardApply();
     }
 
     private void ClearPendingOnboardApply()
     {
         _pendingOnboardApplyDeviceId = null;
         _pendingOnboardApplyProfileId = null;
+        _commitPendingBinding = false;
     }
 
-    private void SynchronizeDetachedOnboardOutput()
+    private bool SynchronizeDetachedOnboardOutput(StudioProject project, StudioProfile? selected)
     {
-        foreach (var (id, slot) in _onboardSlotSnapshots)
+        var changed = false;
+        foreach (var device in Devices.Where(IsOnboardKeyboard))
         {
-            if (!Devices.Any(device => IsOnboardKeyboard(device) &&
-                    string.Equals(device.EffectiveInstanceId, id, StringComparison.OrdinalIgnoreCase)))
-            {
-                continue;
-            }
-            if (_project.ResolveOnboardProfile(id, slot) is null)
-            {
-                _onboardDetachedDevices.Add(id);
-            }
-            else
-            {
-                _onboardDetachedDevices.Remove(id);
-            }
+            var keyboard = Identity(device);
+            var id = keyboard.InstanceId;
+            var known = _onboardSlotSnapshots.TryGetValue(id, out var slot);
+            var detached = known ? keyboard.Resolve(project, slot) is not { } bound || bound != selected :
+                keyboard.HasBindings(project) || keyboard.NeedsConfirmation(project);
+            changed |= detached ? _onboardDetachedDevices.Add(id) : _onboardDetachedDevices.Remove(id);
         }
+        return changed;
     }
 
     private async Task ReapplyDetachedOnboardOutputAsync(CancellationToken cancellationToken)
     {
-        await _outputLifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(true);
+        await _outputLifecycleGate.WaitAsync(cancellationToken);
         try
         {
-            if (_disposed != 0 || !IsApplied || _profileLighting is not null || _profileEffect is not null ||
-                RuleOwnsLighting || IsExternalLightingActive?.Invoke() == true)
-            {
-                return;
-            }
+            if (_disposed != 0 || !IsApplied || !CanFollowOnboard) return;
+            EndReplay();
             _hidRouter?.InvalidateOutputState();
-            await ApplyOutputCoreAsync(_appliedScope.Clone()).ConfigureAwait(true);
-            if (IsApplied) SaveAppliedProject();
+            await ApplyOutputCoreAsync(_appliedScope.Clone());
+            await SaveAppliedProjectAsync();
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-        }
-        catch (Exception exception)
-        {
-            Debug.WriteLine($"studio detached output reapply failed: {exception.Message}");
-        }
-        finally
-        {
-            _outputLifecycleGate.Release();
-        }
-    }
-
-    private async Task SwitchToOnboardProfileAsync(
-        StudioProfile profile,
-        CancellationToken cancellationToken)
-    {
-        await _outputLifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(true);
-        try
-        {
-            if (_disposed != 0 || _profileLighting is not null || _profileEffect is not null ||
-                RuleOwnsLighting || IsExternalLightingActive?.Invoke() == true)
-            {
-                return;
-            }
-            var sameProfile = _project.SelectedProfile?.Id == profile.Id;
-            if (!sameProfile)
-            {
-                if (_activeScene is not null)
-                {
-                    _activeScene = null;
-                    _sceneProfile = null;
-                    UpdateSceneSelection();
-                    OnPropertyChanged(nameof(SelectedSceneCard));
-                }
-                var previous = _project.SelectedProfile;
-                _history?.Capture();
-                _project.SelectedProfileId = profile.Id;
-                LoadProfile(previous);
-                _history?.Capture();
-                OnPropertyChanged(nameof(CanUndo));
-                OnPropertyChanged(nameof(CanRedo));
-                if (!IsApplied) return;
-            }
-            else if (!IsApplied)
-            {
-                return;
-            }
-            _hidRouter?.InvalidateOutputState();
-            await ApplyOutputCoreAsync(profile.OutputScope.Clone()).ConfigureAwait(true);
-            if (IsApplied && _profileLighting is null && _profileEffect is null) SaveAppliedProject();
-        }
-        finally
-        {
-            _outputLifecycleGate.Release();
-        }
+        finally { _outputLifecycleGate.Release(); }
     }
 }

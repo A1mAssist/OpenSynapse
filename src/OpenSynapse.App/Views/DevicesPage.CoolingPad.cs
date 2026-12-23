@@ -15,18 +15,12 @@ public sealed partial class DevicesPage : UserControl
         }
     }
 
-    private async void CoolingPadApplyClick(object sender, RoutedEventArgs e) =>
-        await ViewModel.CoolingPad.ApplyAsync(Lifetime);
-
-    private async void CoolingPadApplyLightingClick(object sender, RoutedEventArgs e)
+    private async void CoolingPadApplyClick(object sender, RoutedEventArgs e)
     {
-        await SuspendStudioLightingAsync();
-        await ViewModel.CoolingPad.ApplyLightingAsync(Lifetime);
+        var pad = ViewModel.CoolingPad;
+        if (pad.SelectedFanControlIndex == 1) await pad.ApplyCurveAsync(Lifetime);
+        else if (pad.CanApplyFixedMode) await pad.ApplyFixedModeAsync(Lifetime);
+        else await pad.ApplyAsync(Lifetime);
     }
 
-    private async void CoolingPadApplyFixedModeClick(object sender, RoutedEventArgs e) =>
-        await ViewModel.CoolingPad.ApplyFixedModeAsync(Lifetime);
-
-    private async void CoolingPadApplyCurveClick(object sender, RoutedEventArgs e) =>
-        await ViewModel.CoolingPad.ApplyCurveAsync(Lifetime);
 }

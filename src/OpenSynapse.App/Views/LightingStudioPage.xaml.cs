@@ -35,7 +35,8 @@ public sealed partial class LightingStudioPage : UserControl
     private ScrollViewer? _layerScrollViewer;
     private ComboBoxItem? _customZoomItem;
     private bool _canvasFitted;
-    private bool _savedProjectLoaded;
+    private Task<bool>? _editorLoad;
+    private bool _bindingInspector;
     private bool _fitting;
     private bool _fitOnResizePending;
     private bool _userAdjustedView;
@@ -134,13 +135,13 @@ public sealed partial class LightingStudioPage : UserControl
     {
         StopStudioTiming();
         _viewModel?.Dispose();
-        _savedProjectLoaded = false;
+        _editorLoad = null;
         ResetCanvasFit();
         _inputSampler = inputSampler;
         _viewModel = new LightingStudioViewModel(
             lighting, devices, matrixDevices, hidRouter, inputSampler, argbRouter,
             headsetRouter, chromaRouter, restoreAfterExternal, iotRouter, asrockRouter,
-            onboardProfileReader);
+            onboardProfileReader) { EditorReady = false };
         SetPreviewSuspended(Host?.IsMainWindowVisible == false);
         RefreshDevicesWithTiming("initialize");
         _ = RefreshDevicesFromHostAsync();
@@ -177,6 +178,7 @@ public sealed partial class LightingStudioPage : UserControl
         };
         Inspector.Changed += (_, _) =>
         {
+            if (_bindingInspector || _viewModel?.IsEditing != true) return;
             _viewModel?.NotifyEdited(captureHistory: false);
             _historyTimer.Stop();
             _historyTimer.Start();
@@ -245,11 +247,7 @@ public sealed partial class LightingStudioPage : UserControl
         // Entering the page always starts in browse mode; the editor is one click away.
         if (_viewModel?.IsEditing == true) _viewModel.ToggleEditing();
         ApplyEditingState();
-        if (!_savedProjectLoaded)
-        {
-            _savedProjectLoaded = true;
-            _ = LoadSavedProjectAsync();
-        }
+        _editorLoad ??= LoadSavedProjectAsync();
         RefreshDevicesWithTiming("navigate");
         _ = RefreshDevicesFromHostAsync();
         _viewModel?.EnsureLayerRows();
@@ -268,33 +266,32 @@ public sealed partial class LightingStudioPage : UserControl
         StudioTimingMark("navigate-exit");
     }
 
-    /// <summary>
-    /// The studio saves to a file on demand; without this the app always reopened
-    /// on the default project because nothing ever read the file back.
-    /// </summary>
-    private async Task LoadSavedProjectAsync()
+    private async Task<bool> LoadSavedProjectAsync()
     {
-        if (_viewModel is null || !_viewModel.HasSavedProject)
+        if (_viewModel is not { } studio) return false;
+        if (!studio.HasSavedProject)
         {
-            return;
+            studio.EditorReady = true;
+            return true;
         }
-
         ResetCanvasFit();
-        await _viewModel.LoadAsync();
+        var loaded = await studio.LoadAsync();
+        if (_viewModel != studio) return false;
+        studio.EditorReady = true;
+        if (!loaded) return false;
         BindInspector();
         RenderPreview();
+        return true;
     }
 
     internal async Task<ProfileStudioLighting?> CaptureProfileStudioLightingAsync(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         if (_viewModel is null) return null;
-        if (!_savedProjectLoaded)
-        {
-            if (!_viewModel.HasSavedProject) return null;
-            if (!await _viewModel.LoadAsync()) throw new InvalidOperationException(_viewModel.StatusText);
-            _savedProjectLoaded = true;
-        }
+        if (_editorLoad is null && !_viewModel.HasSavedProject) return null;
+        var studio = _viewModel;
+        if (!await (_editorLoad ??= LoadSavedProjectAsync())) throw new InvalidOperationException(studio.StatusText);
+        if (_viewModel != studio) return null;
         token.ThrowIfCancellationRequested();
         _viewModel.CommitHistory();
         return _viewModel.CaptureProfileLighting();
@@ -393,12 +390,6 @@ public sealed partial class LightingStudioPage : UserControl
     }
 
     private void ClearSelectionClick(object sender, RoutedEventArgs e) => DeviceCanvas.ClearSelection();
-
-    /// <summary>Title boxes bind straight to the model, so the undo point lands on commit.</summary>
-    private void NameBoxLostFocus(object sender, RoutedEventArgs e) => _viewModel?.NotifyEdited();
-
-    private void InspectorValueChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e) =>
-        _viewModel?.NotifyEdited();
 
     private void PresetEditorClick(object sender, RoutedEventArgs e) =>
         DispatcherQueue.TryEnqueue(OpenPresetEditorForSelection);
@@ -693,10 +684,9 @@ public sealed partial class LightingStudioPage : UserControl
     private async void LoadClick(object sender, RoutedEventArgs e)
     {
         if (_viewModel is null) return;
-        ResetCanvasFit();
-        await _viewModel.LoadAsync();
-        BindInspector();
-        RenderPreview();
+        if (_editorLoad is { IsCompleted: false }) return;
+        if (_viewModel.HasSavedProject) await (_editorLoad = LoadSavedProjectAsync());
+        else await _viewModel.LoadAsync();
     }
 
     private async void ImportClick(object sender, RoutedEventArgs e)
@@ -810,10 +800,15 @@ public sealed partial class LightingStudioPage : UserControl
     }
     private void BindInspector()
     {
-        Inspector.AmbientLayerScope = _viewModel?.AmbientLayerScope ?? StudioAmbientLayerScope.All;
-        Inspector.CanUseCurrentAmbientDevice = _viewModel?.CanUseCurrentAmbientDevice == true;
-        Inspector.Parameters = _viewModel?.SelectedParams;
-        if (Host is not null) Inspector.CaptureRegion = Host.BehaviorSettings.AmbientCaptureRegion;
-        Inspector.Refresh();
+        _bindingInspector = true;
+        try
+        {
+            Inspector.AmbientLayerScope = _viewModel?.AmbientLayerScope ?? StudioAmbientLayerScope.All;
+            Inspector.CanUseCurrentAmbientDevice = _viewModel?.CanUseCurrentAmbientDevice == true;
+            Inspector.Parameters = _viewModel?.SelectedParams;
+            if (Host is not null) Inspector.CaptureRegion = Host.BehaviorSettings.AmbientCaptureRegion;
+            Inspector.Refresh();
+        }
+        finally { _bindingInspector = false; }
     }
 }

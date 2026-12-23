@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
@@ -8,6 +9,53 @@ namespace OpenSynapse.Windows.Protocols;
 
 public sealed partial class RazerFeatureTransport
 {
+    private static readonly ConcurrentDictionary<string, (Task Worker, long Since)> _pendingCalls =
+        new(StringComparer.OrdinalIgnoreCase);
+    private const int LeviathanDrainMilliseconds = 3000;
+
+    internal static bool IsNativeCallPending(string devicePath) =>
+        _pendingCalls.TryGetValue(devicePath, out var pending) && !pending.Worker.IsCompleted;
+
+    // Hold the endpoint gate while the old transfer drains. All GETs share one deadline per worker.
+    internal static async ValueTask WaitForLeviathanReadAsync(string devicePath, CancellationToken cancellationToken)
+    {
+        if (!_pendingCalls.TryGetValue(devicePath, out var pending) || pending.Worker.IsCompleted) return;
+        var remaining = LeviathanDrainMilliseconds - (Environment.TickCount64 - pending.Since);
+        if (remaining > 0)
+        {
+            // Only completion matters here; the original caller owns its failure.
+            await pending.Worker.WaitAsync(TimeSpan.FromMilliseconds(remaining), cancellationToken)
+                .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        if (IsNativeCallPending(devicePath)) throw new RazerHidReadPendingException();
+    }
+
+    internal static void ThrowIfNativeCallPending(string devicePath)
+    {
+        if (IsNativeCallPending(devicePath))
+            throw new IOException("The previous HID operation is still unwinding; reconnect after it completes.");
+    }
+
+    internal static void TrackPendingCall(string devicePath, Task task)
+    {
+        var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(devicePath);
+        var pending = (Worker: task, Since: Environment.TickCount64);
+        _pendingCalls[devicePath] = pending;
+        _ = task.ContinueWith(_ =>
+        {
+            _pendingCalls.TryRemove(new(devicePath, pending));
+            maintenance.Dispose();
+        }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+    }
+
+    private static void DisposeHandleAfterCall(SafeFileHandle handle, Task? pending)
+    {
+        if (pending is null || pending.IsCompleted) handle.Dispose();
+        else _ = pending.ContinueWith(_ => handle.Dispose(), CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+    }
+
     internal sealed class RazerFeatureSession(
         SafeFileHandle handle,
         SemaphoreSlim gate,

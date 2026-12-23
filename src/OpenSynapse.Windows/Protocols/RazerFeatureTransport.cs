@@ -187,6 +187,9 @@ internal sealed class RazerDeviceTimeoutException(
 /// <summary>A reply did not match the request's transaction id, command, length or checksum.</summary>
 internal sealed class RazerReportMismatchException(string message) : InvalidOperationException(message);
 
+internal sealed class RazerHidReadPendingException() : IOException(
+    "The previous HID operation is still unwinding; retry after it completes.");
+
 /// <summary>
 /// Another process is continuously overwriting the shared HID feature report with
 /// lighting frames, so this request's reply never survives long enough to be read.
@@ -214,8 +217,6 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
     // telemetry and device pages each own a transport instance, so the gate must be
     // process-wide; otherwise one transport can read another's response.
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> _gates =
-        new(StringComparer.OrdinalIgnoreCase);
-    private static readonly ConcurrentDictionary<string, Task> _pendingCalls =
         new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, int[]> _leviathanTransactions =
         new(StringComparer.OrdinalIgnoreCase);
@@ -380,7 +381,10 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         await gate.WaitAsync(cancellationToken);
         try
         {
-            ThrowIfNativeCallPending(devicePath);
+            if (usesLeviathanReportId && request[8] >= 0x80)
+                await WaitForLeviathanReadAsync(devicePath, cancellationToken).ConfigureAwait(false);
+            else
+                ThrowIfNativeCallPending(devicePath);
             if (usesLeviathanReportId)
             {
                 var sequence = _leviathanTransactions.GetOrAdd(devicePath, static _ => [-1]);
@@ -483,30 +487,6 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
             [2, 0x03, 0x0A, 0x05, 0, ..] or          // custom-frame latch
             [52, 0x03, 0x0B, 0xFF, 0, 0, 15, ..] or // 16-column row 0
             [8, 0x0F, 0x03, 0, 0, 0, 0, 0, ..];     // one RGB LED
-    }
-
-    internal static void ThrowIfNativeCallPending(string devicePath)
-    {
-        if (_pendingCalls.TryGetValue(devicePath, out var pending) && !pending.IsCompleted)
-            throw new IOException("The previous HID operation is still unwinding; reconnect after it completes.");
-    }
-
-    internal static void TrackPendingCall(string devicePath, Task task)
-    {
-        var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(devicePath);
-        _pendingCalls[devicePath] = task;
-        _ = task.ContinueWith(completed =>
-        {
-            _pendingCalls.TryRemove(new KeyValuePair<string, Task>(devicePath, completed));
-            maintenance.Dispose();
-        }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-    }
-
-    private static void DisposeHandleAfterCall(SafeFileHandle handle, Task? pending)
-    {
-        if (pending is null || pending.IsCompleted) handle.Dispose();
-        else _ = pending.ContinueWith(_ => handle.Dispose(), CancellationToken.None,
-            TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
 
     private static async Task<SafeFileHandle> OpenHandleAsync(

@@ -39,12 +39,6 @@ public sealed partial class DevicesPage : UserControl
     private async void AwBleHeadsetApplyDndClick(object sender, RoutedEventArgs e) =>
         await (ViewModel.SelectedAwBleHeadset?.ApplyDndAsync(Lifetime) ?? Task.CompletedTask);
 
-    private async void AwBleHeadsetApplyChromaBrightnessClick(object sender, RoutedEventArgs e) =>
-        await (ViewModel.SelectedAwBleHeadset?.ApplyChromaBrightnessAsync(Lifetime) ?? Task.CompletedTask);
-
-    private async void AwBleHeadsetApplyChromaEffectClick(object sender, RoutedEventArgs e) =>
-        await (ViewModel.SelectedAwBleHeadset?.ApplyChromaEffectAsync(Lifetime) ?? Task.CompletedTask);
-
     private async void AwBleHeadsetApplyBassClick(object sender, RoutedEventArgs e) =>
         await (ViewModel.SelectedAwBleHeadset?.ApplyBassAsync(Lifetime) ?? Task.CompletedTask);
 

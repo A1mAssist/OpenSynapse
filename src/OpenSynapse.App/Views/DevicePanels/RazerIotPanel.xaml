@@ -55,7 +55,7 @@
           <ItemsControl.ItemTemplate>
             <DataTemplate>
               <Border Style="{StaticResource CardStyle}" Padding="12" Margin="0,0,0,8">
-                <StackPanel Spacing="8">
+                <StackPanel Spacing="8" Loaded="IotLightingLoaded">
                   <TextBlock Text="{Binding Name}" FontSize="16"
                              FontFamily="{StaticResource AppFontSemiBoldFamily}" />
                   <Grid ColumnSpacing="12" RowSpacing="4">
@@ -124,8 +124,6 @@
                     </StackPanel>
                   </StackPanel>
                   <TextBlock Text="{Binding ErrorText}" Foreground="#FFFF7070" TextWrapping="Wrap" />
-                  <Button Content="{Binding ApplyText}" Click="ApplyIotClick"
-                          HorizontalAlignment="Left" Style="{StaticResource SecondaryButtonStyle}" />
                 </StackPanel>
               </Border>
             </DataTemplate>
@@ -149,7 +147,7 @@
           <ItemsControl.ItemTemplate>
             <DataTemplate>
               <Border Style="{StaticResource CardStyle}" Padding="12" Margin="0,0,0,8">
-                <StackPanel Spacing="8">
+                <StackPanel Spacing="8" Loaded="AsRockLightingLoaded">
                   <TextBlock Text="{Binding DisplayName}" FontFamily="{StaticResource AppFontSemiBoldFamily}" />
                   <TextBlock Text="{Binding StatusText}" Foreground="{StaticResource MutedBrush}" />
                   <TextBlock Text="{Binding ErrorText}" Foreground="#FFFF7070" TextWrapping="Wrap" />
@@ -207,8 +205,6 @@
                               Value="{Binding Blue, Mode=TwoWay}" />
                     </StackPanel>
                   </StackPanel>
-                  <Button Content="{Binding ApplyText}" Click="ApplyAsRockClick"
-                          HorizontalAlignment="Left" Style="{StaticResource SecondaryButtonStyle}" />
                 </StackPanel>
               </Border>
             </DataTemplate>

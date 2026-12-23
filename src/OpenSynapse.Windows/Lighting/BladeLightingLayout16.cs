@@ -3,9 +3,8 @@ using OpenSynapse.Windows.Protocols;
 namespace OpenSynapse.Windows.Lighting;
 
 /// <summary>
-/// Product 695/696 LED layout from Synapse DeviceManifest_695_0.json and
-/// DeviceManifest_696_0.json. Renderers use the 7 x 15 logical canvas; HID
-/// reports use the sparse 6 x 16 device frame.
+/// Synapse products 671, 695 and 696 share this 7 x 15 logical canvas
+/// and the same sparse 6 x 16 device frame.
 /// </summary>
 public static class BladeLightingLayout16
 {
@@ -33,7 +32,7 @@ public static class BladeLightingLayout16
         if (logicalFrame.Count != LogicalPixelCount)
         {
             throw new ArgumentException(
-                "A Blade 16 2024 logical frame must contain exactly 7 x 15 colors.",
+                "A Blade 16 logical frame must contain exactly 7 x 15 colors.",
                 nameof(logicalFrame));
         }
 

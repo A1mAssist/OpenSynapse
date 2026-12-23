@@ -2823,13 +2823,13 @@
   <data name="MacroMousePathPointLimit" xml:space="preserve"><value>경로에는 최대 {0}개 포인트를 포함할 수 있습니다.</value></data>
   <data name="MacroMousePathTimeOrder" xml:space="preserve"><value>시간 오프셋은 감소할 수 없습니다.</value></data>
   <data name="LeviathanAudioTitle.Text" xml:space="preserve"><value>오디오</value></data>
-  <data name="LeviathanAudioDescription.Text" xml:space="preserve"><value>1354 미들웨어 프로토콜을 통해 EQ, 저음 및 입력 상태를 읽으며 EQ와 저음을 적용할 수 있습니다.</value></data>
+  <data name="LeviathanAudioDescription.Text" xml:space="preserve"><value>사운드바를 자동 프로필 전환에서 제외하면 수동 설정이 이 PC에 저장되고 다시 연결할 때 복원됩니다.</value></data>
   <data name="LeviathanRefreshButton.Content" xml:space="preserve"><value>새로 고침</value></data>
   <data name="LeviathanEqPresetLabel.Text" xml:space="preserve"><value>이퀄라이저 프리셋</value></data>
   <data name="LeviathanEqPresetApply.Content" xml:space="preserve"><value>프리셋 적용</value></data>
   <data name="LeviathanBassLabel.Text" xml:space="preserve"><value>저음 강화</value></data>
   <data name="LeviathanBassApply.Content" xml:space="preserve"><value>저음 적용</value></data>
-  <data name="LeviathanAutoSleepDescription.Text" xml:space="preserve"><value>끄면 오디오 재생이 멈춰도 사운드바의 전원이 자동으로 꺼지지 않습니다.</value></data>
+  <data name="LeviathanAutoSleepDescription.Text" xml:space="preserve"><value>이 옵션을 끄면 사운드바를 다시 연결할 때 OpenSynapse가 자동 절전 모드를 다시 끕니다.</value></data>
   <data name="LeviathanAutoSleepApply.Content" xml:space="preserve"><value>자동 절전 적용</value></data>
   <data name="LeviathanEqBandsTitle.Text" xml:space="preserve"><value>10밴드 이퀄라이저</value></data>
   <data name="LeviathanEqBandsApply.Content" xml:space="preserve"><value>사용자 지정 EQ 적용</value></data>
@@ -2837,9 +2837,10 @@
   <data name="LeviathanAudioIoLabel" xml:space="preserve"><value>오디오 입출력</value></data>
   <data name="LeviathanOptical" xml:space="preserve"><value>광 입력</value></data>
   <data name="LeviathanBluetooth" xml:space="preserve"><value>Bluetooth</value></data>
-  <data name="LeviathanReadFailed" xml:space="preserve"><value>사운드바 상태를 읽을 수 없습니다. 연결을 확인하고 Razer Synapse를 닫은 후 새로 고치세요.</value></data>
+  <data name="LeviathanReadFailed" xml:space="preserve"><value>사운드바 상태를 읽을 수 없습니다. 전원과 연결 상태를 확인한 후 새로 고침을 선택하세요.</value></data>
   <data name="LeviathanPartialRead" xml:space="preserve"><value>일부 오디오 설정을 읽을 수 없습니다. 사용 가능한 제어 기능은 계속 작동하며 새로 고쳐 다시 시도할 수 있습니다.</value></data>
-  <data name="LeviathanWriteFailed" xml:space="preserve"><value>오디오 설정이 적용되지 않았습니다. Razer Synapse를 닫은 후 새로 고쳐 다시 시도하세요.</value></data>
+  <data name="LeviathanWriteFailed" xml:space="preserve"><value>사운드바에 설정을 적용할 수 없습니다. 전원과 연결 상태를 확인한 후 새로 고침을 선택하세요.</value></data>
+  <data name="LeviathanSaveFailed" xml:space="preserve"><value>설정이 사운드바에 적용되었지만 저장되지 않았습니다. 다시 적용한 후 재연결하여 확인하세요.</value></data>
   <data name="LeviathanSaved" xml:space="preserve"><value>적용됨</value></data>
   <data name="LeviathanPresetDefault" xml:space="preserve"><value>기본</value></data>
   <data name="LeviathanPresetGame" xml:space="preserve"><value>게임</value></data>
@@ -3100,6 +3101,7 @@
   <data name="CoolingPadStatusApplied" xml:space="preserve"><value>{0} RPM으로 설정, 다시 읽음 {1} RPM</value></data>
   <data name="CoolingPadErrorRead" xml:space="preserve"><value>팬 속도 읽기 실패: {0}</value></data>
   <data name="CoolingPadErrorApply" xml:space="preserve"><value>팬 속도 업데이트 실패: {0}</value></data>
+  <data name="CoolingPadHyperBoostHint/Text" xml:space="preserve"><value>HyperBoost가 쿨링 패드 팬을 제어합니다. 고정 속도 또는 스마트 곡선을 사용하려면 다른 성능 모드로 전환하세요.</value></data>
   <data name="CoolingPadFanTitle/Text" xml:space="preserve"><value>팬</value></data>
   <data name="CoolingPadDescription/Text" xml:space="preserve"><value>장치 목표 속도를 읽거나 목표를 설정하세요. 쓰기는 다시 읽어 검증합니다.</value></data>
   <data name="CoolingPadCurrentLabel/Text" xml:space="preserve"><value>장치 목표 속도</value></data>
@@ -3115,7 +3117,7 @@
   <data name="CoolingPadFixedMid/Text" xml:space="preserve"><value>중간</value></data>
   <data name="CoolingPadFixedHigh/Text" xml:space="preserve"><value>높음</value></data>
   <data name="CoolingPadLightingTitle/Text" xml:space="preserve"><value>조명</value></data>
-  <data name="CoolingPadLightingDescription/Text" xml:space="preserve"><value>영역과 효과는 장치에서 제공됩니다. 장치가 응답하지 않으면 이 카드는 숨겨집니다.</value></data>
+  <data name="CoolingPadLightingDescription/Text" xml:space="preserve"><value>효과를 선택하거나 설정을 변경하면 자동으로 적용됩니다.</value></data>
   <data name="CoolingPadStarlightColorMode.Header" xml:space="preserve"><value>색상 모드</value></data>
   <data name="CoolingPadStarlightSpeed.Header" xml:space="preserve"><value>속도</value></data>
   <data name="CoolingPadLightingSecondColor/Text" xml:space="preserve"><value>색상 2</value></data>
@@ -3540,7 +3542,7 @@
   <data name="RazerHeadsetReverbLarge" xml:space="preserve"><value>크게</value></data>
   <data name="RazerHeadsetReverbPlate" xml:space="preserve"><value>플레이트</value></data>
   <data name="HueLightsHelp" xml:space="preserve"><value>Hue 브리지의 조명을 나열합니다. 켜거나 끄거나 밝기를 설정하거나 선택한 조명에 색상을 적용하세요. 변경 사항은 적용을 클릭할 때 전송됩니다.</value></data>
-  <data name="RazerHidKrakenLightingHelp" xml:space="preserve"><value>Kraken 조명 효과, 기본/보조 색상 및 밝기를 설정하세요. 장치에 기록하려면 조명 적용을 클릭하세요.</value></data>
+  <data name="RazerHidKrakenLightingHelp" xml:space="preserve"><value>Kraken 조명 효과, 기본/보조 색상 및 밝기를 설정하세요. 변경 사항은 자동으로 적용됩니다.</value></data>
   <data name="BlackSharkBatteryHelp" xml:space="preserve"><value>헤드셋이 보고한 배터리 잔량과 충전 상태를 표시합니다. 읽기 전용입니다.</value></data>
   <data name="BlackSharkThxHelp" xml:space="preserve"><value>설치된 THX 오디오 구성 요소를 통해 공간 음향을 켜거나 끕니다.</value></data>
   <data name="BlackSharkSidetoneHelp" xml:space="preserve"><value>마이크가 헤드셋으로 다시 전송되는 양(0–15)을 설정합니다. 저장하면 적용됩니다.</value></data>
@@ -3562,13 +3564,13 @@
   <data name="RazerHeadsetParametricEqHelp" xml:space="preserve"><value>밴드별 게인과 Q를 읽고 기록합니다. 프로토콜은 원시 값을 제공하며 Razer는 변환 방법을 문서화하지 않았습니다.</value></data>
   <data name="RazerHeadsetCompressorHelp" xml:space="preserve"><value>임계값, 비율, 어택 및 릴리스를 조정합니다. 비율과 타이밍은 프로토콜 원시 값으로 기록됩니다.</value></data>
   <data name="RazerHeadsetHapticsHelp" xml:space="preserve"><value>햅틱 피드백을 켜거나 끄고 강도를 설정합니다. ‘적용’을 누르면 헤드셋에 기록됩니다.</value></data>
-  <data name="RazerHeadsetLightingHelp" xml:space="preserve"><value>헤드셋 매트릭스 조명 효과, 밝기 및 기본/보조 색상을 설정합니다. ‘적용’을 누르면 장치에 기록됩니다.</value></data>
+  <data name="RazerHeadsetLightingHelp" xml:space="preserve"><value>헤드셋 매트릭스 조명 효과, 밝기 및 기본/보조 색상을 설정합니다. 변경 사항은 자동으로 적용됩니다.</value></data>
   <data name="RazerKeyboardIdentityHelp" xml:space="preserve"><value>키보드가 보고한 펌웨어 버전과 일련번호를 표시합니다. 읽기 전용입니다.</value></data>
   <data name="RazerKeyboardGameModeHelp" xml:space="preserve"><value>게임 중 실수로 누르지 않도록 Windows 키를 비활성화합니다. 저장하면 키보드에 기록됩니다.</value></data>
   <data name="RazerKeyboardPollingHelp" xml:space="preserve"><value>키보드 폴링 속도를 선택합니다. 사용 가능한 옵션은 장치가 보고합니다.</value></data>
-  <data name="RazerKeyboardLightingHelp" xml:space="preserve"><value>키보드 조명 효과, 밝기 및 기본/보조 색상을 설정합니다. ‘적용’을 누르면 키보드에 기록됩니다.</value></data>
+  <data name="RazerKeyboardLightingHelp" xml:space="preserve"><value>키보드 조명 효과, 밝기 및 기본/보조 색상을 설정합니다. 변경 사항은 자동으로 적용됩니다.</value></data>
   <data name="RazerGamepadConnectionHelp" xml:space="preserve"><value>컨트롤러 폴링 속도와 프로필을 설정합니다. ‘적용’을 누르면 장치에 기록됩니다.</value></data>
-  <data name="RazerGamepadLightingHelp" xml:space="preserve"><value>영역별 조명 효과, 색상, 지속 시간 및 밝기를 설정합니다. ‘적용’을 누르면 컨트롤러에 기록됩니다.</value></data>
+  <data name="RazerGamepadLightingHelp" xml:space="preserve"><value>영역별 조명 효과, 색상, 지속 시간 및 밝기를 설정합니다. 변경 사항은 자동으로 적용됩니다.</value></data>
   <data name="RazerGamepadSticksHelp" xml:space="preserve"><value>각 아날로그 스틱의 감도, 데드 존 및 스틱 모양을 조정합니다.</value></data>
   <data name="RazerGamepadStickHelp" xml:space="preserve"><value>이 스틱의 감도, 데드 존, 이중 데드 존 방지 및 모양을 조정합니다.</value></data>
   <data name="RazerGamepadTriggersHelp" xml:space="preserve"><value>각 트리거의 모드, 아날로그 범위 및 작동 범위를 설정합니다.</value></data>
@@ -3578,14 +3580,14 @@
   <data name="RazerGamepadRawInputHelp" xml:space="preserve"><value>매핑 진단을 위해 컨트롤러의 원시 입력과 ADC 마스크를 표시합니다. 읽기 전용입니다.</value></data>
   <data name="RazerGamepadMappingHelp" xml:space="preserve"><value>컨트롤러 버튼에 동작을 할당합니다. 읽거나 편집한 후 적용하여 장치에 기록하세요.</value></data>
   <data name="RazerHidInformationHelp" xml:space="preserve"><value>장치가 보고한 펌웨어, 일련번호, 배터리 및 관련 세부 정보를 표시합니다. 읽기 전용입니다.</value></data>
-  <data name="RazerChromaLightingHelp" xml:space="preserve"><value>장치 조명 효과, 밝기 및 기본/보조 색상을 설정합니다. ‘적용’을 누르면 장치에 기록됩니다.</value></data>
+  <data name="RazerChromaLightingHelp" xml:space="preserve"><value>장치 조명 효과, 밝기 및 기본/보조 색상을 설정합니다. 변경 사항은 자동으로 적용됩니다.</value></data>
   <data name="RazerChromaWirelessConnected" xml:space="preserve"><value>무선 연결됨</value></data>
   <data name="RazerChromaWirelessDisconnected" xml:space="preserve"><value>무선 연결 안 됨</value></data>
   <data name="AwBleHeadsetControlsHelp" xml:space="preserve"><value>장치가 보고하는 볼륨, 사이드톤, EQ, 조명 및 기타 제어 기능을 표시합니다. 각 ‘적용’ 버튼을 누르면 헤드셋에 기록됩니다.</value></data>
   <data name="RazerHidPollingHelp" xml:space="preserve"><value>마우스 폴링 속도를 선택합니다. 저장하면 장치에 기록됩니다.</value></data>
   <data name="BlePollingHelp" xml:space="preserve"><value>무선 마우스 폴링 속도를 선택합니다. 속도가 높을수록 전력을 더 사용합니다.</value></data>
   <data name="BleDpiHelp" xml:space="preserve"><value>마우스 X/Y DPI를 설정합니다. 저장하면 장치에 기록됩니다.</value></data>
-  <data name="BleLightingHelp" xml:space="preserve"><value>조명 밝기, 효과, 방향 및 색상을 설정합니다. ‘적용’을 누르면 장치에 기록됩니다.</value></data>
+  <data name="BleLightingHelp" xml:space="preserve"><value>조명 밝기, 효과, 방향 및 색상을 설정합니다. 변경 사항은 자동으로 적용됩니다.</value></data>
   <data name="BleMappingHelp" xml:space="preserve"><value>레이어별 버튼 동작을 다시 할당합니다. ‘적용’을 누르면 온보드 매핑에 기록됩니다.</value></data>
   <data name="BleDpiStagesHelp" xml:space="preserve"><value>각 DPI 단계와 활성 단계를 설정합니다. ‘적용’을 누르면 전체 표가 기록됩니다.</value></data>
   <data name="BleScrollHelp" xml:space="preserve"><value>스크롤 모드, Smart Reel, 가속 및 촉각 단계를 설정합니다. ‘적용’을 누르면 장치에 기록됩니다.</value></data>
@@ -3599,7 +3601,7 @@
   <data name="RazerHidMappingHelp" xml:space="preserve"><value>레이어별 온보드 버튼 매핑을 읽고 편집합니다. 저장하면 장치에 기록됩니다.</value></data>
   <data name="RazerHidPowerHelp" xml:space="preserve"><value>유휴 절전, 저전력 모드 임계값, 충전 제한, 자동 디밍 및 배터리 곡선을 설정합니다. 저장하면 장치에 기록됩니다.</value></data>
   <data name="RazerHidMacroStorageHelp" xml:space="preserve"><value>온보드 매크로 저장소 용량과 사용량을 표시합니다. 읽기 전용입니다.</value></data>
-  <data name="RazerHidLightingHelp" xml:space="preserve"><value>영역별 조명 효과, 밝기, 색상, 방향 및 속도를 설정합니다. 저장하면 장치에 기록됩니다.</value></data>
+  <data name="RazerHidLightingHelp" xml:space="preserve"><value>영역별 조명 효과, 밝기, 색상, 방향 및 속도를 설정합니다. 변경 사항은 자동으로 적용됩니다.</value></data>
   <data name="RazerHidOnboardProfileHelp" xml:space="preserve"><value>온보드 프로필을 보거나 전환, 만들기 또는 삭제합니다.</value></data>
   <data name="RazerHidOledHelp" xml:space="preserve"><value>OLED 밝기, 언어 및 화면 보호기 옵션을 조정합니다. 화면 보호기 설정은 읽기 전용입니다.</value></data>
   <data name="RazerHidProfileDebounceHelp" xml:space="preserve"><value>누름/해제 디바운스 및 마스크 시간을 설정합니다. 저장하면 현재 프로필에 기록됩니다.</value></data>
@@ -3884,8 +3886,8 @@
   <data name="IntroductionV2DevicesTitle" xml:space="preserve"><value>장치 선택</value></data>
   <data name="IntroductionV2DevicesBody" xml:space="preserve"><value>사이드바에서 장치 목록을 펼친 다음 장치를 선택하여 설정을 여세요. 아무것도 표시되지 않으면 다시 검색을 선택하고 장치가 연결되어 있는지 확인하세요.</value></data>
   <data name="IntroductionV2DeviceSettingsTitle" xml:space="preserve"><value>장치 설정</value></data>
-  <data name="IntroductionV2MouseBody" xml:space="preserve"><value>여기에서 DPI, 폴링 속도, 조명 및 기타 지원되는 옵션을 조정할 수 있으며 무선 마우스는 배터리 잔량도 표시합니다. 해당 카드에서 저장 또는 적용을 사용하세요. 변경 사항은 자동으로 기록되지 않습니다.</value></data>
-  <data name="IntroductionV2KeyboardBody" xml:space="preserve"><value>여기에서 조명, 폴링 속도, 게임 모드 및 기타 지원되는 옵션을 조정할 수 있으며 무선 키보드는 배터리 잔량도 표시합니다. 해당 카드에서 저장 또는 적용을 사용하세요. 변경 사항은 자동으로 기록되지 않습니다.</value></data>
+  <data name="IntroductionV2MouseBody" xml:space="preserve"><value>여기에서 DPI, 폴링 속도, 조명 및 기타 지원되는 옵션을 조정할 수 있으며 무선 마우스는 배터리 잔량도 표시합니다. 조명 프리셋은 자동으로 적용됩니다. 저장 또는 적용 버튼이 있는 설정은 해당 버튼을 눌러 변경을 확정하세요.</value></data>
+  <data name="IntroductionV2KeyboardBody" xml:space="preserve"><value>여기에서 조명, 폴링 속도, 게임 모드 및 기타 지원되는 옵션을 조정할 수 있으며 무선 키보드는 배터리 잔량도 표시합니다. 조명 프리셋은 자동으로 적용됩니다. 저장 또는 적용 버튼이 있는 설정은 해당 버튼을 눌러 변경을 확정하세요.</value></data>
   <data name="IntroductionV2BladeTitle" xml:space="preserve"><value>Blade 설정</value></data>
   <data name="IntroductionV2BladeBody" xml:space="preserve"><value>이 페이지에는 성능 모드, 팬, 그래픽 모드 및 키보드 조명이 있습니다. 각 변경 사항을 저장하거나 적용하세요.</value></data>
   <data name="IntroductionV2NoDevicesTitle" xml:space="preserve"><value>장치를 찾지 못함</value></data>
@@ -4978,7 +4980,12 @@
   <data name="LightingStudioOutputSelectionHint" xml:space="preserve"><value>적용하면 장치 출력이 업데이트됩니다. 미리 보기는 화면과 적용 대기 대상만 변경합니다.</value></data>
   <data name="LightingStudioPendingOutputScope" xml:space="preserve"><value>적용 대기 · 장치 {0}개 · {1}</value></data>
   <data name="LightingStudioAppliedOutputScope" xml:space="preserve"><value>적용됨 · 장치 {0}개 · {1}</value></data>
-  <data name="LightingStudioAppliedOnboardDefault" xml:space="preserve"><value>적용됨 · 현재 온보드 프로필은 키보드 기본 조명을 사용합니다</value></data>
+  <data name="LightingStudioAutosaved" xml:space="preserve"><value>프로젝트 자동 저장됨</value></data>
+  <data name="LightingStudioRecovered" xml:space="preserve"><value>{0}에서 프로젝트 복원됨</value></data>
+  <data name="LightingStudioWaiting" xml:space="preserve"><value>선택한 장치 연결 대기 중</value></data>
+  <data name="LightingStudioWaitingSlot" xml:space="preserve"><value>온보드 슬롯을 읽는 중입니다. 조명은 키보드에서 제어합니다.</value></data>
+  <data name="LightingStudioRebind" xml:space="preserve"><value>연결을 확인할 수 없습니다. Studio 프로필을 선택한 후 온보드 슬롯을 선택하세요.</value></data>
+  <data name="LightingStudioAppliedOnboardDefault" xml:space="preserve"><value>이 슬롯은 키보드 자체 조명을 사용합니다</value></data>
   <data name="LightingStudioOutputOffline" xml:space="preserve"><value>{0} (오프라인)</value></data>
   <data name="LightingStudioAmbientLayerScope" xml:space="preserve"><value>레이어 범위</value></data>
   <data name="LightingStudioAmbientScopeAll" xml:space="preserve"><value>모든 장치</value></data>

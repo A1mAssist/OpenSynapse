@@ -6,8 +6,8 @@ public static partial class StudioProjectCodec
 {
     /// <summary>
     /// Schema 3 shipped with an early slot-binding draft that implicitly bound
-    /// Default to whichever keyboard slot happened to be active. Only documents
-    /// that explicitly declare this version may restore onboard bindings.
+    /// Default to whichever keyboard slot happened to be active. Those entries
+    /// need explicit confirmation before they can control a keyboard.
     /// </summary>
     public const int CurrentOnboardBindingSchemaVersion = 2;
 
@@ -29,7 +29,13 @@ public static partial class StudioProjectCodec
     public static string Serialize(
         StudioProject project,
         IReadOnlyCollection<string>? profileIds = null,
-        bool export = false)
+        bool export = false) => SerializeCore(project, profileIds, export, null, null);
+
+    public static string SerializePlayback(StudioProject project, StudioOutputScope scope, StudioScene? scene) =>
+        SerializeCore(project, null, false, scope, scene);
+
+    private static string SerializeCore(StudioProject project, IReadOnlyCollection<string>? profileIds,
+        bool export, StudioOutputScope? scope, StudioScene? scene)
     {
         ArgumentNullException.ThrowIfNull(project);
         var requested = profileIds is { Count: > 0 }
@@ -51,24 +57,23 @@ public static partial class StudioProjectCodec
                 string.Equals(profile.Id, binding.StudioProfileId, StringComparison.OrdinalIgnoreCase)))
             .OrderBy(binding => binding.DeviceId, StringComparer.OrdinalIgnoreCase)
             .ThenBy(binding => binding.OnboardProfileId)
-            .Select(binding => new OnboardBindingDto
-            {
-                DeviceId = binding.DeviceId,
-                ProductId = binding.ProductId,
-                OnboardProfileId = binding.OnboardProfileId,
-                StudioProfileId = binding.StudioProfileId,
-            })
+            .Select(binding => export ? binding with { PhysicalKey = null } : binding)
             .ToList();
+        var unconfirmed = project.UnconfirmedBindings.Where(binding =>
+            !export && profiles.Any(profile => profile.Id == binding.StudioProfileId)).ToList();
         return JsonSerializer.Serialize(new RootDto
         {
             Version = 1,
             Profiles = profiles.Select(profile =>
-                ToProfileDto(profile, ReferenceEquals(profile, defaultProfile), export)).ToList(),
+                ToProfileDto(profile, ReferenceEquals(profile, defaultProfile), export,
+                    profile == selected ? scope : null)).ToList(),
             OpenSynapse = new RootExtrasDto
             {
                 SchemaVersion = StudioProject.CurrentSchemaVersion,
                 Name = project.Name,
                 SelectedProfileId = selected?.Id,
+                PlaybackSceneId = scene?.Id,
+                UnconfirmedOnboardBindings = unconfirmed.Count > 0 ? unconfirmed : null,
                 OnboardBindingSchemaVersion = onboardBindings.Count > 0
                     ? CurrentOnboardBindingSchemaVersion
                     : null,
@@ -81,7 +86,9 @@ public static partial class StudioProjectCodec
     /// treated as the current schema; newer schemas are rejected rather than
     /// read with silently missing fields. Legacy v1 documents still migrate.
     /// </summary>
-    public static StudioProject Deserialize(string json)
+    public static StudioProject Deserialize(string json) => Deserialize(json, stored: false);
+
+    internal static StudioProject Deserialize(string json, bool stored)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(json);
         try
@@ -94,9 +101,15 @@ public static partial class StudioProjectCodec
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object)
                 throw new InvalidOperationException("The lighting project root must be a JSON object.");
-            var schemaVersion = ReadSchemaVersion(root);
+            int schemaVersion;
+            try { schemaVersion = ReadSchemaVersion(root); }
+            catch (InvalidOperationException error) when (stored)
+            {
+                throw new NotSupportedException(error.Message, error);
+            }
             if (schemaVersion > StudioProject.CurrentSchemaVersion)
             {
+                if (stored) throw new NotSupportedException($"Unsupported Studio schema: {schemaVersion}.");
                 throw new InvalidOperationException(
                     $"The lighting project schema {schemaVersion} is newer than this build supports " +
                     $"({StudioProject.CurrentSchemaVersion}).");
@@ -117,6 +130,9 @@ public static partial class StudioProjectCodec
                 ? StudioReactiveStyle.Ripple : StudioReactiveStyle.KeyFade;
             foreach (var profile in profiles.EnumerateArray())
                 if (profile.ValueKind == JsonValueKind.Object) project.Profiles.Add(ReadProfile(profile, reactiveDefault));
+            if (stored && (project.Profiles.Count == 0 || profiles.GetArrayLength() != project.Profiles.Count ||
+                project.Profiles.DistinctBy(p => p.Id, StringComparer.OrdinalIgnoreCase).Count() != project.Profiles.Count))
+                throw new InvalidDataException("Invalid or empty Studio profile list.");
             if (project.Profiles.Count == 0) project.Profiles.Add(new StudioProfile("Default"));
             NormalizeDefaultProfile(project);
             var selected = TryGet(root, "openSynapse", out extras) && extras.ValueKind == JsonValueKind.Object
@@ -125,30 +141,12 @@ public static partial class StudioProjectCodec
             project.SelectedProfileId = project.Profiles.Any(p => p.Id == selected)
                 ? selected
                 : project.Profiles.FirstOrDefault(p => p.IsDefault)?.Id ?? project.Profiles.FirstOrDefault()?.Id;
-            if (TryGet(root, "openSynapse", out var bindingExtras) &&
-                bindingExtras.ValueKind == JsonValueKind.Object &&
-                ReadNullableInt(bindingExtras, "onboardBindingSchemaVersion") >=
-                    CurrentOnboardBindingSchemaVersion &&
-                TryGet(bindingExtras, "onboardProfileBindings", out var bindings) &&
-                bindings.ValueKind == JsonValueKind.Array)
+            if (extras.ValueKind == JsonValueKind.Object)
             {
-                foreach (var binding in bindings.EnumerateArray())
-                {
-                    if (binding.ValueKind != JsonValueKind.Object) continue;
-                    var deviceId = GetString(binding, "deviceId");
-                    var studioProfileId = GetString(binding, "studioProfileId");
-                    var slot = ReadNullableInt(binding, "onboardProfileId");
-                    if (string.IsNullOrWhiteSpace(deviceId) || string.IsNullOrWhiteSpace(studioProfileId) ||
-                        slot is not { } slotValue || slotValue is < 1 or > 255)
-                    {
-                        continue;
-                    }
-                    var profile = project.Profiles.FirstOrDefault(item =>
-                        string.Equals(item.Id, studioProfileId, StringComparison.OrdinalIgnoreCase));
-                    if (profile is null) continue;
-                    var productId = (ushort)Math.Clamp(ReadInt(binding, "productId"), 0, ushort.MaxValue);
-                    project.SetOnboardBinding(deviceId, productId, (byte)slotValue, profile.Id);
-                }
+                ReadBindings(project, extras, stored);
+                if (stored && GetString(extras, "playbackSceneId") is { Length: > 0 } id)
+                    project.PlaybackScene = StudioSceneCatalog.All.FirstOrDefault(scene => scene.Id == id)
+                        ?? throw new NotSupportedException($"Unknown Studio scene: {id}.");
             }
             return project;
         }
@@ -173,7 +171,7 @@ public static partial class StudioProjectCodec
         WriteAtomically(path, Serialize(project, profileIds, export));
     }
 
-    internal static void WriteAtomically(string path, string json)
+    internal static void WriteAtomically(string path, string json, bool durable = false, string? backup = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         var fullPath = Path.GetFullPath(path);
@@ -182,8 +180,15 @@ public static partial class StudioProjectCodec
         var tempPath = fullPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            File.WriteAllText(tempPath, json, new System.Text.UTF8Encoding(false, true));
-            File.Move(tempPath, fullPath, true);
+            using (var stream = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                using var writer = new StreamWriter(stream, new System.Text.UTF8Encoding(false, true), leaveOpen: true);
+                writer.Write(json);
+                writer.Flush();
+                if (durable) stream.Flush(flushToDisk: true);
+            }
+            if (backup is not null) File.Replace(tempPath, fullPath, backup);
+            else File.Move(tempPath, fullPath, !durable);
         }
         finally
         {

@@ -158,6 +158,7 @@ public sealed partial class MainWindow
         {
             studio.SetOnboardProfileNameReader(ReadStudioOnboardProfileNamesAsync);
             studio.SetOnboardProfileWriter(WriteStudioOnboardProfileAsync);
+            studio.StudioLog = message => _diagnosticLog.TryWrite("lighting-studio", message);
             studio.BeforeApply = () => _viewModel.CancelRuleLightingTakeoverAsync();
             studio.IsRuleLightingActive = () => _viewModel.RuleLightingActive;
             studio.IsExternalLightingActive = () => !_viewModel.Refresh.IsDisplayAvailable ||

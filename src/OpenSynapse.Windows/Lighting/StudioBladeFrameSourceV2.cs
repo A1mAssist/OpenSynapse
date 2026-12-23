@@ -11,7 +11,7 @@ public enum StudioBladeFrameMode
     /// <summary>7 x 16 logical canvas mapped through the sparse 710 layout to 6 x 17.</summary>
     Sparse710,
 
-    /// <summary>7 x 15 logical canvas mapped through the 2024 sparse layout to 6 x 16.</summary>
+    /// <summary>7 x 15 logical canvas mapped through the sparse 16-column layout to 6 x 16.</summary>
     Sparse16,
 
     /// <summary>Render the manifest matrix and use its exact LED table for the device frame.</summary>
@@ -87,7 +87,9 @@ public static class StudioBladeDevices
             }
         }
 
-        if (dialect == BladeLightingDialect.LedMatrixBlade2 &&
+        // DeviceManifest_671_0 uses the same sparse table despite the older report dialect.
+        if ((dialect == BladeLightingDialect.LedMatrixBlade2 ||
+             dialect == BladeLightingDialect.LedMatrixBlade && descriptor.ProductId == 0x029F) &&
             manifest.MatrixColumns == BladeLightingLayout16.DeviceColumns)
         {
             return new(
@@ -199,7 +201,7 @@ public sealed class StudioBladeFrameSourceV2 : ISoftwareLightingFrameSource
         if (mode == StudioBladeFrameMode.Sparse16 &&
             (rows != BladeLightingLayout16.LogicalRows || columns != BladeLightingLayout16.LogicalColumns))
         {
-            throw new ArgumentException("The sparse 2024 canvas is 7 x 15.", nameof(rows));
+            throw new ArgumentException("The sparse 16-column canvas is 7 x 15.", nameof(rows));
         }
         if (layout is not null &&
             (layout.MatrixRows != rows || layout.MatrixColumns != columns))

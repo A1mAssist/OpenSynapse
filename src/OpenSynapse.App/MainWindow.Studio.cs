@@ -362,7 +362,7 @@ public sealed partial class MainWindow
                 connection.Definition.ProductId,
                 keyboardMatrix.Rows,
                 keyboardMatrix.Columns,
-                Category: "keyboard"));
+                Category: "keyboard") { PhysicalDeviceKey = keyboard.Connection.PhysicalDeviceKey });
         }
 
         if (_viewModel.RazerHid.ArgbConnection is { } argb)

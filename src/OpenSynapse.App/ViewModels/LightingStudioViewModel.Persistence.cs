@@ -1,74 +1,103 @@
 using OpenSynapse.Core.Lighting;
-using OpenSynapse.Core.Storage;
 
 namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class LightingStudioViewModel
 {
-    /// <summary>True when the last Apply left a snapshot for the next launch.</summary>
-    internal static bool HasAppliedProject => File.Exists(AppliedProjectPath());
+    private readonly StudioDocumentSession _documents;
+    private StudioProject? _replay;
+    private StudioProfile? _replaySelected;
+    private StudioProfile? _replayProfile;
+    private StudioScene? _replayScene;
+    private int _editorLoadedAt;
+    private bool _editorFromPlayback;
+    internal bool EditorReady { get; set; } = true;
+    internal Action<string>? StudioLog { set => _documents.Log = value; }
+    internal static bool HasAppliedProject => StudioDocumentSession.Files.HasPlayback;
+    internal bool HasStartupReplay => _replay is not null;
+    public bool HasSavedProject => StudioDocumentSession.Files.HasEditor;
+    private StudioProject PlaybackProject => _replay ?? _project;
+    internal StudioProfile? OutputSnapshot => _profileEffect ?? _replayProfile;
+    private StudioOutputScope ManualScope => _replayProfile?.OutputScope ?? PendingScope;
 
-    /// <summary>
-    /// Loads what was on the devices when the app last exited. Kept separate from
-    /// the manual save slot so a draft save never changes what startup replays.
-    /// </summary>
-    internal bool LoadAppliedProject()
+    private void QueueEditorSave()
     {
-        var path = AppliedProjectPath();
-        if (!File.Exists(path)) return false;
+        if (EditorReady && !_updatingOnboardSlotSelection) _documents.Edited(_project);
+    }
+
+    public async Task SaveAsync()
+    {
+        if (EditorReady && await _documents.SaveAsync(_project, manual: true))
+            StatusText = AppStrings.FormatText("LightingStudioStatusSaved", StudioDocumentSession.Files.EditorPath);
+    }
+
+    public Task<bool> LoadAsync() => LoadDocumentAsync(playback: false);
+
+    internal async Task<bool> LoadDocumentAsync(bool playback)
+    {
+        if (_onboardSlotWritePending) return false;
+        if (!HasSavedProject)
+        {
+            StatusText = AppStrings.Text("LightingStudioStatusNoSave");
+            return false;
+        }
         try
         {
-            ApplyProject(StudioProjectCodec.Load(path));
+            if (await _documents.LoadAsync(playback) is not { } loaded || _onboardSlotWritePending) return false;
+            var (project, source) = loaded;
+            ReconcileKeyboards(project);
+            if (playback)
+            {
+                _replay = project;
+                SelectPlaybackProfile(project.SelectedProfile!);
+            }
+            else
+            {
+                _editorFromPlayback = source.StartsWith(StudioDocumentSession.Files.PlaybackPath, StringComparison.OrdinalIgnoreCase);
+                _editorLoadedAt = _documents.Revision;
+                ApplyProject(project);
+                StatusText = AppStrings.FormatText("LightingStudioStatusLoaded", source);
+            }
+            _documents.Log?.Invoke($"Loaded {Path.GetFileName(source)}: profiles={project.Profiles.Count}, bindings={project.OnboardProfileBindings.Count}.");
             return true;
         }
-        catch (Exception exception) when (IsExpected(exception))
+        catch (Exception error) when (IsExpected(error))
         {
-            StatusText = AppStrings.FormatText("LightingStudioStatusLoadFailed", exception.Message);
+            StatusText = AppStrings.FormatText("LightingStudioStatusLoadFailed", error.Message);
+            _documents.Log?.Invoke($"Studio load failed (playback={playback}): {error.Message}");
             return false;
         }
     }
 
-    /// <summary>A failed snapshot only costs the next replay; the effect is already live.</summary>
-    private void SaveAppliedProject()
+    private void SelectPlaybackProfile(StudioProfile? profile)
     {
-        try
-        {
-            StudioProjectCodec.Save(AppliedProjectPath(), AppliedProjectSnapshot());
-        }
-        catch (Exception exception) when (IsExpected(exception))
-        {
-        }
+        _replaySelected = profile;
+        _replayScene = profile is not null && _replay?.SelectedProfile == profile ? _replay.PlaybackScene : null;
+        _replayProfile = _replayScene is { } scene ? StudioSceneRenderer.BuildProfile(scene, profile) : profile;
+        _layerCache.Clear();
+        InvalidateWorld();
+        _ = EnsureMediaSamplerAsync();
     }
 
-    /// <summary>A scene is applied without touching the user's project file.</summary>
-    private StudioProject AppliedProjectSnapshot()
+    private void EndReplay()
     {
-        if (_activeScene is not { } scene)
-        {
-            var snapshot = StudioProjectCodec.Deserialize(StudioProjectCodec.Serialize(_project));
-            if (snapshot.SelectedProfile is { } selected) selected.OutputScope = _appliedScope.Clone();
-            return snapshot;
-        }
-        var project = new StudioProject { Name = AppStrings.Text(scene.NameKey) };
-        var profile = StudioSceneRenderer.BuildProfile(
-            scene, _project.SelectedProfile, AppStrings.Text(scene.NameKey));
-        profile.OutputScope = _appliedScope.Clone();
-        project.Profiles.Add(profile);
-        project.SelectedProfileId = profile.Id;
-        return project;
+        _replay = null;
+        SelectPlaybackProfile(null);
     }
 
-    private static void ClearAppliedProject()
+    private async Task SaveAppliedProjectAsync()
     {
-        try
-        {
-            File.Delete(AppliedProjectPath());
-        }
-        catch (Exception exception) when (IsExpected(exception))
-        {
-        }
+        if (_disposed != 0 || _replay is not null || _profileLighting is not null) return;
+        ReconcileKeyboards(_project);
+        var editor = _documents.SaveAsync(_project);
+        var playback = _documents.SaveAsync(_project, _appliedScope, _activeScene);
+        await Task.WhenAll(editor, playback);
     }
 
-    private static string AppliedProjectPath() =>
-        AppDataPaths.Combine("lighting-studio", "applied.json");
+    private async Task ClearAppliedProjectAsync()
+    {
+        EndReplay();
+        ClearPendingOnboardApply();
+        await _documents.StopAsync(_editorFromPlayback ? _project : null);
+    }
 }

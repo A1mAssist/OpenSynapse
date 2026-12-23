@@ -211,12 +211,6 @@ public sealed partial class DevicesPage : UserControl
         await ViewModel.SelectBlackSharkAsync(row, Lifetime);
     }
 
-    private async void RazerHidKrakenApplyClick(object sender, RoutedEventArgs e)
-    {
-        await SuspendStudioLightingAsync();
-        await (ViewModel.RazerHid.SelectedKraken?.ApplyAsync(Lifetime) ?? Task.CompletedTask);
-    }
-
     private async void RazerHidKrakenInstallThxClick(object sender, RoutedEventArgs e) =>
         await (SelectedRazerHidKraken?.InstallThxComponentsAsync(Lifetime) ?? Task.CompletedTask);
 
@@ -299,40 +293,6 @@ public sealed partial class DevicesPage : UserControl
     private async void RazerHidApplyMappingClick(object sender, RoutedEventArgs e) =>
         await (SelectedRazerHidDevice?.ApplyMappingAsync(Lifetime) ?? Task.CompletedTask);
 
-    private async void RazerHidApplyBrightnessClick(object sender, RoutedEventArgs e) =>
-        await (SelectedRazerHidDevice?.ApplyBrightnessAsync(Lifetime) ?? Task.CompletedTask);
-
-    private void RazerHidBrightnessValueChanged(object sender, RangeBaseValueChangedEventArgs e)
-    {
-        if (SelectedRazerHidDevice is { } device && e.NewValue is >= 0 and <= 255)
-        {
-            device.Brightness = (byte)Math.Round(e.NewValue);
-        }
-    }
-
-    private async void RazerHidApplyLightingClick(object sender, RoutedEventArgs e)
-    {
-        if (SelectedRazerHidDevice is not { } device)
-        {
-            return;
-        }
-
-        if (device.HasOnlyBrightnessChanges)
-        {
-            await device.ApplyBrightnessAsync(Lifetime);
-            return;
-        }
-        if (device.LightingEnabled) await SuspendStudioLightingAsync();
-        await device.ApplyLightingAsync(Lifetime);
-        if (!device.LightingEnabled) return;
-        await device.ApplyBrightnessAsync(Lifetime);
-        await device.ApplyLedStateAsync(Lifetime);
-        if (device.HasWristRestLighting)
-        {
-            await device.ApplyWristRestAsync(Lifetime);
-        }
-    }
-
     private async void RazerHidImportChromaClick(object sender, RoutedEventArgs e)
     {
         if (SelectedRazerHidDevice is not { } device)
@@ -364,17 +324,6 @@ public sealed partial class DevicesPage : UserControl
         }
     }
 
-    private async void RazerHidApplyWristRestClick(object sender, RoutedEventArgs e)
-    {
-        if (SelectedRazerHidDevice is not { } device)
-        {
-            return;
-        }
-
-        await SuspendStudioLightingAsync();
-        await device.ApplyWristRestAsync(Lifetime);
-    }
-
     private async void RazerHidLightingSettingsToggled(object sender, RoutedEventArgs e)
     {
         if (sender is not ToggleSwitch { FocusState: not FocusState.Unfocused } toggle ||
@@ -391,9 +340,6 @@ public sealed partial class DevicesPage : UserControl
             preserveStudio: isChromaOverride && ViewModel.StudioLightingActive?.Invoke() == true);
         await (ViewModel.Lighting.ChromaTargetsChanged?.Invoke() ?? Task.CompletedTask);
     }
-
-    private async void RazerHidApplyLedStateClick(object sender, RoutedEventArgs e) =>
-        await (SelectedRazerHidDevice?.ApplyLedStateAsync(Lifetime) ?? Task.CompletedTask);
 
     private async void RazerHidReactiveTriggerClick(object sender, RoutedEventArgs e) =>
         await (SelectedRazerHidDevice?.TriggerReactiveAsync(Lifetime) ?? Task.CompletedTask);

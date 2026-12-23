@@ -410,7 +410,7 @@ public sealed partial class RazerHidDeviceService
         }
     }
 
-    private enum EndpointProbeOutcome { Answered, Unsupported, Failed }
+    private enum EndpointProbeOutcome { Answered, Unsupported, Pending, Failed }
 
     private readonly record struct EndpointProbeResult(EndpointProbeOutcome Outcome, string? Error);
 
@@ -428,8 +428,8 @@ public sealed partial class RazerHidDeviceService
             : null;
         foreach (var probe in probes)
         {
-            WriteDiagnostic(definition.ProductId,
-                $"safe probe builder={probe.BuilderName}, declared-txn=0x{probe.Report[2]:X2}, class=0x{probe.Report[7]:X2}, command=0x{probe.Report[8]:X2}");
+            var command = $"builder={probe.BuilderName}, declared-txn=0x{probe.Report[2]:X2}, class=0x{probe.Report[7]:X2}, command=0x{probe.Report[8]:X2}";
+            WriteDiagnostic(definition.ProductId, $"safe probe {command}");
             try
             {
                 var response = await _transport.QueryPreparedForProductAsync(devicePath, definition.ProductId, probe.Report, definition.DeviceWait,
@@ -440,21 +440,20 @@ public sealed partial class RazerHidDeviceService
             }
             catch (NotSupportedException exception)
             {
-                // A matched status 0x05 reply is a well-formed answer: the path is the
-                // control channel even when this particular GET is not implemented.
-                WriteDiagnostic(definition.ProductId,
-                    $"safe probe builder={probe.BuilderName}, declared-txn=0x{probe.Report[2]:X2}, class=0x{probe.Report[7]:X2}, command=0x{probe.Report[8]:X2}: 0x05 unsupported, control channel answered");
+                WriteDiagnostic(definition.ProductId, $"safe probe {command}: 0x05 unsupported, control channel answered");
                 return new(EndpointProbeOutcome.Unsupported, exception.Message);
+            }
+            catch (RazerHidReadPendingException exception)
+            {
+                // All probes on this collection share the same outstanding transfer.
+                return new(EndpointProbeOutcome.Pending, exception.Message);
             }
             catch (Exception exception) when (exception is Win32Exception or IOException or COMException or
                 InvalidOperationException or NotSupportedException or InvalidDataException or TimeoutException)
             {
-                // One rejected or unavailable probe must not hide the later reads that
-                // would still open this endpoint. Keep the raw reason for the connection
-                // error and the classified reason in the diagnostic log.
+                // Another read may still confirm this endpoint.
                 lastError = exception.Message;
-                WriteDiagnostic(definition.ProductId,
-                    $"safe probe failed builder={probe.BuilderName}, declared-txn=0x{probe.Report[2]:X2}, class=0x{probe.Report[7]:X2}, command=0x{probe.Report[8]:X2}: {DescribeProbeFailure(exception)}");
+                WriteDiagnostic(definition.ProductId, $"safe probe failed {command}: {DescribeProbeFailure(exception)}");
             }
         }
 
@@ -467,11 +466,7 @@ public sealed partial class RazerHidDeviceService
             var mapping = RazerHidMappingProtocol.GetButtonList();
             try
             {
-                await _transport.QueryPreparedForProductAsync(
-                    devicePath,
-                    definition.ProductId,
-                    mapping.Report,
-                    definition.DeviceWait,
+                await _transport.QueryPreparedForProductAsync(devicePath, definition.ProductId, mapping.Report, definition.DeviceWait,
                     cancellationToken).ConfigureAwait(false);
                 return new(EndpointProbeOutcome.Answered, null);
             }
@@ -500,55 +495,53 @@ public sealed partial class RazerHidDeviceService
         _ => $"{exception.GetType().Name}: {exception.Message}",
     };
 
-    internal async Task<(string? Path, string? Error)> ResolveEndpointPathAsync(
+    internal async Task<(string? Path, string? Error, bool Pending)> ResolveEndpointPathAsync(
         RazerHidDeviceDefinition definition,
         IEnumerable<string> orderedPaths,
         CancellationToken cancellationToken = default)
     {
         string? lastError = null;
         string? unsupportedPath = null;
+        string? pendingError = null;
         foreach (var devicePath in orderedPaths)
         {
-            WriteDiagnostic(definition.ProductId,
-                $"probing path={RazerFeatureTransport.DescribeDevicePath(devicePath)}");
+            var path = RazerFeatureTransport.DescribeDevicePath(devicePath);
+            WriteDiagnostic(definition.ProductId, $"probing path={path}");
             try
             {
                 var probe = await ProbeEndpointAsync(definition, devicePath, cancellationToken).ConfigureAwait(false);
                 if (probe.Outcome == EndpointProbeOutcome.Answered)
                 {
-                    WriteDiagnostic(definition.ProductId,
-                        $"resolved path={RazerFeatureTransport.DescribeDevicePath(devicePath)}");
-                    return (devicePath, null);
+                    WriteDiagnostic(definition.ProductId, $"resolved path={path}");
+                    return (devicePath, null, false);
                 }
 
                 lastError = probe.Error;
+                if (probe.Outcome == EndpointProbeOutcome.Pending) pendingError = probe.Error;
                 if (probe.Outcome == EndpointProbeOutcome.Unsupported)
                 {
                     // Keep looking for an endpoint that answers a real GET; a 0x05-only
                     // collection is still a usable control channel if nothing better exists.
                     unsupportedPath ??= devicePath;
-                    WriteDiagnostic(definition.ProductId,
-                        $"path={RazerFeatureTransport.DescribeDevicePath(devicePath)} answered only 0x05: {probe.Error}");
+                    WriteDiagnostic(definition.ProductId, $"path={path} answered only 0x05: {probe.Error}");
                     continue;
                 }
-                WriteDiagnostic(definition.ProductId,
-                    $"no answer on path={RazerFeatureTransport.DescribeDevicePath(devicePath)}: {probe.Error}");
+                WriteDiagnostic(definition.ProductId, $"no answer on path={path}: {probe.Error}");
             }
             catch (Exception exception) when (exception is Win32Exception or IOException or
                 InvalidOperationException or NotSupportedException or InvalidDataException)
             {
                 lastError = exception.Message;
-                WriteDiagnostic(definition.ProductId,
-                    $"probe failed path={RazerFeatureTransport.DescribeDevicePath(devicePath)}: {exception.GetType().Name}: {exception.Message}");
+                WriteDiagnostic(definition.ProductId, $"probe failed path={path}: {exception.GetType().Name}: {exception.Message}");
             }
         }
         if (unsupportedPath is not null)
         {
             WriteDiagnostic(definition.ProductId,
                 $"resolved path={RazerFeatureTransport.DescribeDevicePath(unsupportedPath)} via 0x05");
-            return (unsupportedPath, null);
+            return (unsupportedPath, null, false);
         }
-        return (null, lastError);
+        return (null, pendingError ?? lastError, pendingError is not null);
     }
 
     private void LogObservedInterface(WindowsHidDiscovery.HidInterfaceDescriptor item)
@@ -568,8 +561,7 @@ public sealed partial class RazerHidDeviceService
     /// Records why a control was skipped before it reached the device, so a write that
     /// never leaves the app is distinguishable from one the firmware refused.
     /// </summary>
-    public void LogSkippedControl(ushort productId, string message) =>
-        _diagnosticLog?.TryWrite($"razer-hid-{productId:X4}", message);
+    public void LogSkippedControl(ushort productId, string message) => WriteDiagnostic(productId, message);
 
     internal static string DescribeRejected(IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor> candidates) =>
         string.Join("; ", candidates.Select(candidate =>

@@ -123,7 +123,7 @@ public sealed partial class LightingStudioViewModel
         UpdateSceneSelection();
         _sceneProfile = null;
         InvalidateWorld();
-        NotifyDocumentChanged();
+        NotifyDocumentChanged(edited: false);
         OnPropertyChanged(nameof(SelectedSceneCard));
         StatusText = AppStrings.FormatText("LightingStudioStatusSceneSelected", AppStrings.Text(scene.NameKey));
     }
@@ -145,6 +145,7 @@ public sealed partial class LightingStudioViewModel
     {
         var profile = StudioSceneRenderer.BuildProfile(
             scene, _project.SelectedProfile, AppStrings.Text(scene.NameKey));
+        DetachProfile(_project.SelectedProfile);
         _project.Profiles.Add(profile);
         _project.SelectedProfileId = profile.Id;
         AttachProfile(profile);
@@ -166,6 +167,15 @@ public sealed partial class LightingStudioViewModel
         NotifyDocumentChanged();
         OnPropertyChanged(nameof(SelectedSceneCard));
         StatusText = AppStrings.FormatText("LightingStudioStatusSceneEditing", AppStrings.Text(scene.NameKey));
+    }
+
+    private void ResetScene()
+    {
+        if (_activeScene is null) return;
+        _activeScene = null;
+        _sceneProfile = null;
+        UpdateSceneSelection();
+        OnPropertyChanged(nameof(SelectedSceneCard));
     }
 
     private void UpdateSceneSelection()

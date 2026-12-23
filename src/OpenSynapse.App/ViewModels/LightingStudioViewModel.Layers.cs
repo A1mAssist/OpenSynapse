@@ -51,7 +51,6 @@ public sealed partial class LightingStudioViewModel
         }
     }
 
-    /// <summary>Fills the visible rows on page entry; the constructor only fills the flat mirror.</summary>
     public void EnsureLayerRows()
     {
         if (LayerRows.Count > 0) return;
@@ -65,7 +64,8 @@ public sealed partial class LightingStudioViewModel
 
     public void SelectProfile(StudioProfile? profile)
     {
-        if (profile is null || _project.SelectedProfileId == profile.Id) return;
+        if (profile is null || _project.SelectedProfileId == profile.Id || !_project.Profiles.Contains(profile)) return;
+        ClearPendingOnboardApply();
         var previous = _project.SelectedProfile;
         _history?.Capture();
         _project.SelectedProfileId = profile.Id;
@@ -124,7 +124,6 @@ public sealed partial class LightingStudioViewModel
     {
         if (_project.SelectedProfile is not { } profile) return;
         if (!_project.RenameProfile(profile, title)) return;
-        _history?.Capture();
         OnPropertyChanged(nameof(SelectedProfile));
     }
 
@@ -241,8 +240,9 @@ public sealed partial class LightingStudioViewModel
         OnPropertyChanged(nameof(CanRedo));
     }
 
-    private void LoadProfile(StudioProfile? previous)
+    private void LoadProfile(StudioProfile? previous, bool edited = true)
     {
+        ResetScene();
         DetachProfile(previous);
         _previewKeys.Clear();
         AttachProfile(_project.SelectedProfile);
@@ -255,12 +255,14 @@ public sealed partial class LightingStudioViewModel
         OnPropertyChanged(nameof(SelectedProfile));
         OnPropertyChanged(nameof(CanRemoveProfile));
         NotifyOnboardBindingChanged();
-        NotifyDocumentChanged();
+        NotifyDocumentChanged(edited);
         UpdateOnboardProfileWatch();
     }
 
     private void RebuildLayerRows()
     {
+        // The tree includes new, duplicated and nested layers that the flat mirror misses.
+        foreach (var row in LayerRows) row.Layer.PropertyChanged -= OnLayerPropertyChanged;
         LayerRows.Clear();
         GroupChoices.Clear();
         if (_project.SelectedProfile is { } profile)
@@ -282,6 +284,7 @@ public sealed partial class LightingStudioViewModel
 
     private void AddRow(StudioLayerItem item, int depth)
     {
+        item.PropertyChanged += OnLayerPropertyChanged;
         LayerRows.Add(new StudioLayerRow(item, depth));
         if (item.IsGroup) GroupChoices.Add(item);
         foreach (var child in item.Children) AddRow(child, depth + 1);

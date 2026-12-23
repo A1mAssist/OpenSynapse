@@ -10,13 +10,6 @@ public enum StudioLayerType
     Group,
 }
 
-/// <summary>Binds one Razer keyboard onboard profile slot to a Studio profile.</summary>
-public sealed record StudioOnboardBinding(
-    string DeviceId,
-    ushort ProductId,
-    byte OnboardProfileId,
-    string StudioProfileId);
-
 /// <summary>
 /// Chroma Studio document: named profiles, each with a top-first layer tree,
 /// regions that target specific device LEDs, and canvas device placement.
@@ -28,10 +21,7 @@ public sealed class StudioProject : INotifyPropertyChanged
     private string _name = "Untitled Studio";
     private string? _selectedProfileId;
 
-    public StudioProject()
-    {
-        Profiles.CollectionChanged += OnProfilesChanged;
-    }
+    public StudioProject() => Profiles.CollectionChanged += OnProfilesChanged;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -51,6 +41,8 @@ public sealed class StudioProject : INotifyPropertyChanged
 
     /// <summary>Keyboard active onboard-profile slot bindings; each device slot maps to one profile.</summary>
     public ObservableCollection<StudioOnboardBinding> OnboardProfileBindings { get; } = new();
+    internal List<StudioOnboardBinding> UnconfirmedBindings { get; } = [];
+    public StudioScene? PlaybackScene { get; internal set; }
 
     public string? SelectedProfileId
     {
@@ -134,6 +126,7 @@ public sealed class StudioProject : INotifyPropertyChanged
         if (SelectedProfileId == profile.Id)
             SelectedProfileId = Profiles[index + 1 < Profiles.Count ? index + 1 : index - 1].Id;
         Profiles.RemoveAt(index);
+        UnconfirmedBindings.RemoveAll(binding => binding.StudioProfileId == profile.Id);
         for (var bindingIndex = OnboardProfileBindings.Count - 1; bindingIndex >= 0; bindingIndex--)
         {
             if (string.Equals(OnboardProfileBindings[bindingIndex].StudioProfileId, profile.Id,
@@ -145,10 +138,7 @@ public sealed class StudioProject : INotifyPropertyChanged
         return SelectedProfile;
     }
 
-    /// <summary>
-    /// Sets or clears the Studio profile bound to a keyboard board slot. A keyboard
-    /// board slot and a Studio profile each keep a single binding per device.
-    /// </summary>
+    /// <summary>Keep a one-to-one mapping between slots and Studio profiles per keyboard.</summary>
     public bool SetOnboardBinding(
         string? deviceId,
         ushort productId,
@@ -163,7 +153,9 @@ public sealed class StudioProject : INotifyPropertyChanged
                 string.Equals(item.Id, studioProfileId, StringComparison.OrdinalIgnoreCase));
         if (onboardProfileId == 0 && profile is null) return false;
 
-        var changed = false;
+        var changed = UnconfirmedBindings.RemoveAll(item =>
+            string.Equals(item.DeviceId, key, StringComparison.OrdinalIgnoreCase) &&
+            (item.OnboardProfileId == onboardProfileId || item.StudioProfileId == profile?.Id)) > 0;
         for (var index = OnboardProfileBindings.Count - 1; index >= 0; index--)
         {
             var binding = OnboardProfileBindings[index];
@@ -473,10 +465,18 @@ public sealed class StudioLayerItem : INotifyPropertyChanged
     /// <summary>Group children; empty for a layer.</summary>
     public ObservableCollection<StudioLayerItem> Children { get; } = new();
 
-    /// <summary>Preserved from studio schema v1; not part of .ChromaEffects.</summary>
-    public double Opacity { get; set; } = 100;
+    /// <summary>Opacity and blend are Studio-only; neither is part of .ChromaEffects.</summary>
+    public double Opacity
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            Raise(nameof(Opacity));
+        }
+    } = 100;
 
-    /// <summary>Preserved from studio schema v1; not part of .ChromaEffects.</summary>
     public StudioBlendMode Blend { get; set; }
 
     public IEnumerable<StudioLayerItem> EnumerateDescendants()

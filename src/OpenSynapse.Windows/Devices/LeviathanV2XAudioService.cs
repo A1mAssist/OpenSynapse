@@ -202,7 +202,7 @@ public sealed class LeviathanV2XAudioService
             await TryRestoreAsync(
                 LeviathanV2XProtocol.CreateSetBass(previous),
                 "restore bass level",
-                cancellationToken).ConfigureAwait(false);
+                CancellationToken.None).ConfigureAwait(false);
             throw;
         }
     }
@@ -248,6 +248,7 @@ public sealed class LeviathanV2XAudioService
                 throw new InvalidOperationException(
                     $"Auto sleep readback was {actual}, expected {enabled}.");
             }
+            Log($"auto sleep confirmed: {previous} -> {actual}");
         }
         catch
         {
@@ -389,13 +390,14 @@ public sealed class LeviathanV2XAudioService
         string label,
         CancellationToken cancellationToken)
     {
-        _diagnostic?.Invoke(
-            $"leviathan {label}: size={request[6]}, class=0x{request[7]:X2}, command=0x{request[8]:X2}");
+        Log($"{label}: size={request[6]}, class=0x{request[7]:X2}, command=0x{request[8]:X2}");
         return await _transport.QueryPreparedAsync(
             _devicePath, request, _deviceWait, cancellationToken).ConfigureAwait(false);
     }
 
-    private static bool IsExpectedException(Exception exception) =>
+    internal void Log(string message) => _diagnostic?.Invoke($"leviathan {message}");
+
+    internal static bool IsExpectedException(Exception exception) =>
         exception is IOException or InvalidDataException or InvalidOperationException or
-            NotSupportedException or Win32Exception or UnauthorizedAccessException;
+            NotSupportedException or Win32Exception or UnauthorizedAccessException or TimeoutException or ArgumentException;
 }

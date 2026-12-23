@@ -54,12 +54,14 @@ public sealed partial class LightingStudioViewModel
                 live[instanceId] = option;
             }
         }
+        ReconcileKeyboards(_project);
+        if (_replay is not null) ReconcileKeyboards(_replay);
         foreach (var instanceId in _onboardSlotSnapshots.Keys
-                     .Where(id => !live.ContainsKey(id)).ToArray())
+                     .Where(id => !live.TryGetValue(id, out var d) || !d.IsOutputAvailable).ToArray())
         {
             _onboardSlotSnapshots.Remove(instanceId);
-            _onboardDetachedDevices.Remove(instanceId);
         }
+        _onboardDetachedDevices.RemoveWhere(id => !live.ContainsKey(id));
         for (var index = DeviceVisuals.Count - 1; index >= 0; index--)
         {
             var visual = DeviceVisuals[index];

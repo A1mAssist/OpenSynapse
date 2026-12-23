@@ -126,11 +126,15 @@ public static partial class RazerCoolingPadProtocol
         return regions;
     }
 
-    public static IReadOnlyList<byte> ParseLightingEffectIds(ReadOnlySpan<byte> response)
+    public static IReadOnlyList<byte> ParseLightingEffectIds(ReadOnlySpan<byte> response, byte regionId = 0)
     {
-        ValidateChromaResponse(response, CreateGetLightingEffectsRequest(0), 1);
+        ValidateChromaResponse(response, CreateGetLightingEffectsRequest(regionId), 1);
         var count = Math.Min((int)response[6], 80);
-        return response.Slice(RazerFeatureReport.ArgumentsOffset, count)
+        // 0F:81 starts with the region, not an effect (rzDevice25 module 65430).
+        var arguments = response.Slice(RazerFeatureReport.ArgumentsOffset, count);
+        if (arguments[0] != regionId)
+            throw new InvalidDataException("Cooling pad effect list did not echo the requested region.");
+        return arguments[1..]
             .ToArray()
             .Where(id => id != 0)
             .ToArray();

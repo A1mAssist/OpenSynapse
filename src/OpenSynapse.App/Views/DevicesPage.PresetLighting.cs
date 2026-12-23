@@ -1,0 +1,70 @@
+using OpenSynapse.App.ViewModels;
+
+namespace OpenSynapse.App.Views;
+
+public sealed partial class DevicesPage
+{
+    private PresetLightingEdit<RazerHidDeviceViewModel> _hidEffect = null!;
+    private PresetLightingEdit<RazerHidKrakenViewModel> _krakenEffect = null!;
+    private PresetLightingEdit<MainViewModel> _bladeEffect = null!;
+
+    private void InitializePresetLighting()
+    {
+        var queue = _mouseApplyQueue;
+        MainViewModel? Model() => DataContext as MainViewModel;
+        Task Suspend(object _) => SuspendStudioLightingAsync();
+        object HidScope(RazerHidDeviceViewModel device) =>
+            (_deviceSelectionRevision, device.KeyboardAutoApplyContext, device.SelectedLightingZone, device.LightingPowerProfileIndex);
+        RazerHidDeviceViewModel? Hid() => SelectedRazerHidDevice;
+        Task PrepareHidEffect(RazerHidDeviceViewModel device) =>
+            device.LightingEnabled && device.CanSaveLighting && device.IsLightingPowerProfileActive && !device.AwaitingChromaImport
+                ? SuspendStudioLightingAsync() : Task.CompletedTask;
+
+        _hidEffect = new PresetLightingEdit<RazerHidDeviceViewModel>(queue, Hid,
+            device => !device.AwaitingChromaImport && device.CanSaveLighting ? device.ApplyLightingAsync(Lifetime) : Task.CompletedTask,
+            PrepareHidEffect, HidScope)
+            .Bind(HidLightingEffect, HidLightingRenderMode, HidLightingDockMode, HidLightingParameters);
+        new PresetLightingEdit<RazerHidDeviceViewModel>(queue, Hid, device =>
+        {
+            device.Brightness = (byte)Math.Round(HidLightingBrightness.Value);
+            return device.LightingEnabled ? device.ApplyBrightnessAsync(Lifetime) : device.ApplyLightingAsync(Lifetime);
+        }, scope: HidScope).Bind(HidLightingBrightness);
+        new PresetLightingEdit<RazerHidDeviceViewModel>(queue, Hid,
+            device => device.LightingEnabled ? device.ApplyLedStateAsync(Lifetime) : device.ApplyLightingAsync(Lifetime),
+            PrepareHidEffect, HidScope).Bind(HidLightingLedState);
+        new PresetLightingEdit<RazerHidDeviceViewModel>(queue, Hid,
+            device => device.CanApplyWristRest ? device.ApplyWristRestAsync(Lifetime) : Task.CompletedTask,
+            Suspend, HidScope).Bind(HidWristRestInputs);
+
+        _bladeEffect = new PresetLightingEdit<MainViewModel>(queue, Model,
+            vm => vm.Blade.ApplySelectedLightingEffectAsync(Lifetime),
+            vm => vm.Blade.CanTakeOverLighting ? SuspendStudioLightingAsync() : Task.CompletedTask,
+            vm => (_deviceSelectionRevision, vm.Blade.LightingAutoApplyContext))
+            .Bind(LightingEffectCombo, LightingRenderModeCombo, WaveDirectionCombo, ReactiveSpeedCombo,
+                StarlightSpeedCombo, StarlightColorModeCombo, AnimationSpeedCombo);
+        _krakenEffect = new PresetLightingEdit<RazerHidKrakenViewModel>(queue, () => SelectedRazerHidKraken,
+            device => device.ApplyAsync(Lifetime), Suspend, _ => _deviceSelectionRevision).Bind(KrakenLightingInputs);
+        new PresetLightingEdit<RazerKeyboardViewModel>(queue, () => Model()?.Accessories.SelectedKeyboard,
+            device => device.ApplyLightingAsync(Lifetime), Suspend, device => (_deviceSelectionRevision, device.KeyboardAutoApplyContext))
+            .Bind(KeyboardLightingEffect, KeyboardPrimaryColor, KeyboardSecondaryColor);
+        new PresetLightingEdit<RazerBleDeviceViewModel>(queue, () => Model()?.SelectedBle,
+            device => device.ApplyLightingAsync(Lifetime), Suspend, device => (_deviceSelectionRevision, device.KeyboardAutoApplyContext))
+            .Bind(BleLightingInputs);
+        new PresetLightingEdit<RazerCoolingPadViewModel>(queue, () => Model()?.CoolingPad,
+            device => device.ApplyLightingAsync(Lifetime), Suspend,
+            device => (_deviceSelectionRevision, device.LightingAutoApplyContext)).Bind(CoolingPadLightingInputs);
+        new PresetLightingEdit<RazerGamepadViewModel>(queue, () => Model()?.Accessories.SelectedGamepad,
+            device => device.ApplyLightingAsync(Lifetime), _ => { StopGamepadCalibration(); return SuspendStudioLightingAsync(); },
+            device => (_deviceSelectionRevision, device.SelectedLightingRegionIndex))
+            .Bind(GamepadLightingEffect, GamepadLightingColor, GamepadLightingSpeed, GamepadLightingBrightness);
+        new PresetLightingEdit<RazerChromaViewModel>(queue, () => Model()?.Accessories.SelectedChroma,
+            device => device.ApplyEffectAsync(Lifetime), Suspend, _ => _deviceSelectionRevision)
+            .Bind(ChromaLightingEffect, ChromaPrimaryColor, ChromaSecondaryColor);
+        new PresetLightingEdit<RazerChromaViewModel>(queue, () => Model()?.Accessories.SelectedChroma,
+            device => device.ApplyBrightnessAsync(Lifetime), scope: _ => _deviceSelectionRevision).Bind(ChromaLightingBrightness);
+        new PresetLightingEdit<RazerAwBleHeadsetViewModel>(queue, () => Model()?.SelectedAwBleHeadset,
+            device => device.ApplyChromaEffectAsync(Lifetime), scope: _ => _deviceSelectionRevision).Bind(AwChromaInputs);
+        new PresetLightingEdit<RazerAwBleHeadsetViewModel>(queue, () => Model()?.SelectedAwBleHeadset,
+            device => device.ApplyChromaBrightnessAsync(Lifetime), scope: _ => _deviceSelectionRevision).Bind(AwChromaBrightness);
+    }
+}

@@ -5227,7 +5227,7 @@
     <value>Аудио</value>
   </data>
   <data name="LeviathanAudioDescription.Text" xml:space="preserve">
-    <value>Считывает состояние эквалайзера, баса и входа через протокол промежуточного программного обеспечения 1354; Можно применить эквалайзер и бас.</value>
+    <value>Если саундбар исключён из автоматической смены профилей, ручные настройки сохраняются на этом ПК и восстанавливаются при подключении.</value>
   </data>
   <data name="LeviathanRefreshButton.Content" xml:space="preserve">
     <value>Обновить</value>
@@ -5245,7 +5245,7 @@
     <value>Применить бас</value>
   </data>
   <data name="LeviathanAutoSleepDescription.Text" xml:space="preserve">
-    <value>Отключите, чтобы саундбар не выключался автоматически после остановки воспроизведения.</value>
+    <value>Если выключить эту опцию, OpenSynapse снова отключит автоматический переход в спящий режим при подключении саундбара.</value>
   </data>
   <data name="LeviathanAutoSleepApply.Content" xml:space="preserve">
     <value>Применить автосон</value>
@@ -5269,14 +5269,15 @@
     <value>Bluetooth</value>
   </data>
   <data name="LeviathanReadFailed" xml:space="preserve">
-    <value>Не удалось прочитать состояние звуковой панели. Проверьте соединение, закройте Razer Synapse, затем обновите.</value>
+    <value>Не удалось прочитать состояние саундбара. Убедитесь, что он включён и подключён, затем нажмите «Обновить».</value>
   </data>
   <data name="LeviathanPartialRead" xml:space="preserve">
     <value>Некоторые настройки звука не удалось прочитать. Доступные элементы управления по-прежнему работают; обновите, чтобы повторить попытку.</value>
   </data>
   <data name="LeviathanWriteFailed" xml:space="preserve">
-    <value>Настройки звука не были применены. Закройте Razer Synapse, затем обновите и повторите попытку.</value>
+    <value>Не удалось применить настройки саундбара. Убедитесь, что он включён и подключён, затем нажмите «Обновить».</value>
   </data>
+  <data name="LeviathanSaveFailed" xml:space="preserve"><value>Настройки применены к саундбару, но не сохранены. Примените их ещё раз и проверьте после повторного подключения.</value></data>
   <data name="LeviathanSaved" xml:space="preserve">
     <value>Прикладной</value>
   </data>
@@ -6060,6 +6061,7 @@
   <data name="CoolingPadErrorApply" xml:space="preserve">
     <value>Не удалось обновить скорость вентилятора: {0}.</value>
   </data>
+  <data name="CoolingPadHyperBoostHint/Text" xml:space="preserve"><value>Вентилятором подставки управляет HyperBoost. Выберите другой режим производительности, чтобы задать фиксированную скорость или настроить кривую.</value></data>
   <data name="CoolingPadFanTitle/Text" xml:space="preserve">
     <value>Вентилятор</value>
   </data>
@@ -6109,7 +6111,7 @@
     <value>Подсветка</value>
   </data>
   <data name="CoolingPadLightingDescription/Text" xml:space="preserve">
-    <value>Регионы и эффекты поступают с устройства; эта карточка остается скрытой, когда она не отвечает.</value>
+    <value>Эффекты и изменения параметров применяются автоматически.</value>
   </data>
   <data name="CoolingPadStarlightColorMode.Header" xml:space="preserve">
     <value>Цветовой режим</value>
@@ -6568,7 +6570,7 @@
     <value>Применить кривую</value>
   </data>
   <data name="CoolingPadCurveManual/Text" xml:space="preserve">
-    <value>Руководство</value>
+    <value>Вручную</value>
   </data>
   <data name="CoolingPadCurveQuiet/Text" xml:space="preserve">
     <value>Тихий</value>
@@ -7384,7 +7386,7 @@
     <value>Перечисляет огни на мосту Хюэ. Переключайте их, устанавливайте яркость или применяйте цвет к выбранному источнику света; изменения отправляются при нажатии кнопки «Применить».</value>
   </data>
   <data name="RazerHidKrakenLightingHelp" xml:space="preserve">
-    <value>Установите эффект подсветки Кракена, основные/вторичные цвета и яркость; нажмите «Применить освещение», чтобы записать их на устройство.</value>
+    <value>Установите эффект подсветки Кракена, основные/вторичные цвета и яркость. Изменения применяются автоматически.</value>
   </data>
   <data name="BlackSharkBatteryHelp" xml:space="preserve">
     <value>Показывает сообщаемый уровень заряда батареи гарнитуры и состояние зарядки; только для чтения.</value>
@@ -7450,7 +7452,7 @@
     <value>Включает или выключает тактильную обратную связь и устанавливает ее силу; Применить записывает его в гарнитуру.</value>
   </data>
   <data name="RazerHeadsetLightingHelp" xml:space="preserve">
-    <value>Устанавливает эффект подсветки матрицы гарнитуры, яркость и основные/вторичные цвета; Apply записывает их на устройство.</value>
+    <value>Устанавливает эффект подсветки матрицы гарнитуры, яркость и основные/вторичные цвета. Изменения применяются автоматически.</value>
   </data>
   <data name="RazerKeyboardIdentityHelp" xml:space="preserve">
     <value>Показывает заявленную версию прошивки и серийный номер клавиатуры; только для чтения.</value>
@@ -7462,13 +7464,13 @@
     <value>Выбирает частота опроса клавиатуры; о доступных опциях сообщает устройство.</value>
   </data>
   <data name="RazerKeyboardLightingHelp" xml:space="preserve">
-    <value>Устанавливает эффект подсветки клавиатуры, яркость и основные/вторичные цвета; Apply записывает их на клавиатуру.</value>
+    <value>Устанавливает эффект подсветки клавиатуры, яркость и основные/вторичные цвета. Изменения применяются автоматически.</value>
   </data>
   <data name="RazerGamepadConnectionHelp" xml:space="preserve">
     <value>Устанавливает частоту и профиль опроса контроллера; Apply записывает их на устройство.</value>
   </data>
   <data name="RazerGamepadLightingHelp" xml:space="preserve">
-    <value>Устанавливает эффект подсветки, цвет, продолжительность и яркость для каждой зоны; Apply записывает их в контроллер.</value>
+    <value>Устанавливает эффект подсветки, цвет, продолжительность и яркость для каждой зоны. Изменения применяются автоматически.</value>
   </data>
   <data name="RazerGamepadSticksHelp" xml:space="preserve">
     <value>Регулирует чувствительность, мертвую зону и форму джойстика для каждого аналогового джойстика.</value>
@@ -7498,7 +7500,7 @@
     <value>Показывает заявленную прошивку устройства, серийный номер, батарею и сопутствующие сведения; только для чтения.</value>
   </data>
   <data name="RazerChromaLightingHelp" xml:space="preserve">
-    <value>Устанавливает эффект подсветки устройства, яркость и основные/вторичные цвета; Apply записывает их на устройство.</value>
+    <value>Устанавливает эффект подсветки устройства, яркость и основные/вторичные цвета. Изменения применяются автоматически.</value>
   </data>
   <data name="RazerChromaWirelessConnected" xml:space="preserve">
     <value>Беспроводное подключение установлено</value>
@@ -7519,7 +7521,7 @@
     <value>Устанавливает DPI мыши по X/Y; Save записывает его на устройство.</value>
   </data>
   <data name="BleLightingHelp" xml:space="preserve">
-    <value>Устанавливает яркость, эффект, направление и цвет освещения; Apply записывает их на устройство.</value>
+    <value>Устанавливает яркость, эффект, направление и цвет освещения. Изменения применяются автоматически.</value>
   </data>
   <data name="BleMappingHelp" xml:space="preserve">
     <value>Переназначает действия кнопок для каждого слоя; Apply записывает их во встроенное сопоставление.</value>
@@ -7561,7 +7563,7 @@
     <value>Показывает емкость и использование встроенной памяти макросов; только для чтения.</value>
   </data>
   <data name="RazerHidLightingHelp" xml:space="preserve">
-    <value>Устанавливает эффект подсветки, яркость, цвет, направление и скорость для каждой зоны; Save записывает их на устройство.</value>
+    <value>Устанавливает эффект подсветки, яркость, цвет, направление и скорость для каждой зоны. Изменения применяются автоматически.</value>
   </data>
   <data name="RazerHidOnboardProfileHelp" xml:space="preserve">
     <value>Просматривайте, переключайте, создавайте или удаляйте встроенные профили.</value>
@@ -8416,10 +8418,10 @@
     <value>Настройки устройства</value>
   </data>
   <data name="IntroductionV2MouseBody" xml:space="preserve">
-    <value>Здесь настройте DPI, частоту опроса, освещение и другие поддерживаемые параметры; беспроводные мыши также показывают уровень заряда батареи. Используйте «Сохранить» или «Применить» на соответствующей карте; изменения не записываются автоматически.</value>
+    <value>Здесь настройте DPI, частоту опроса, освещение и другие поддерживаемые параметры; беспроводные мыши также показывают уровень заряда батареи. Настройки готовых эффектов подсветки применяются автоматически. Если у параметра есть кнопка «Сохранить» или «Применить», нажмите её для подтверждения.</value>
   </data>
   <data name="IntroductionV2KeyboardBody" xml:space="preserve">
-    <value>Здесь можно настроить освещение, частоту опроса, игровой режим и другие поддерживаемые параметры; беспроводные клавиатуры также показывают уровень заряда батареи. Используйте «Сохранить» или «Применить» на соответствующей карте; изменения не записываются автоматически.</value>
+    <value>Здесь можно настроить освещение, частоту опроса, игровой режим и другие поддерживаемые параметры; беспроводные клавиатуры также показывают уровень заряда батареи. Настройки готовых эффектов подсветки применяются автоматически. Если у параметра есть кнопка «Сохранить» или «Применить», нажмите её для подтверждения.</value>
   </data>
   <data name="IntroductionV2BladeTitle" xml:space="preserve">
     <value>Настройки лезвия</value>
@@ -10649,7 +10651,12 @@
   <data name="LightingStudioOutputSelectionHint" xml:space="preserve"><value>Применение обновляет вывод на устройства. Предпросмотр меняет только изображение и цели следующего применения.</value></data>
   <data name="LightingStudioPendingOutputScope" xml:space="preserve"><value>Ожидает применения · устройств: {0} · {1}</value></data>
   <data name="LightingStudioAppliedOutputScope" xml:space="preserve"><value>Применено · устройств: {0} · {1}</value></data>
-  <data name="LightingStudioAppliedOnboardDefault" xml:space="preserve"><value>Применено · активный встроенный профиль использует стандартную подсветку клавиатуры</value></data>
+  <data name="LightingStudioAutosaved" xml:space="preserve"><value>Проект сохранён автоматически</value></data>
+  <data name="LightingStudioRecovered" xml:space="preserve"><value>Проект восстановлен из {0}</value></data>
+  <data name="LightingStudioWaiting" xml:space="preserve"><value>Ожидание подключения выбранных устройств</value></data>
+  <data name="LightingStudioWaitingSlot" xml:space="preserve"><value>Чтение встроенного профиля. Подсветкой пока управляет клавиатура.</value></data>
+  <data name="LightingStudioRebind" xml:space="preserve"><value>Привязка не подтверждена. Выберите профиль Studio, затем слот встроенной памяти.</value></data>
+  <data name="LightingStudioAppliedOnboardDefault" xml:space="preserve"><value>В этом слоте подсветкой управляет клавиатура</value></data>
   <data name="LightingStudioOutputOffline" xml:space="preserve"><value>{0} (не в сети)</value></data>
   <data name="LightingStudioAmbientLayerScope" xml:space="preserve"><value>Область слоя</value></data>
   <data name="LightingStudioAmbientScopeAll" xml:space="preserve"><value>Все устройства</value></data>

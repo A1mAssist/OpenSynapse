@@ -249,7 +249,9 @@ public sealed class VerifiedProfileApplier
                     telemetry.BladeTimeToDim?.Seconds,
                     SetTimeToDimAsync);
             }
-            if (profile.Blade.IndicatorLedEnabled is bool indicatorLed)
+            // Older profiles can carry a receiver LED setting on Blades without that control.
+            if (profile.Blade.IndicatorLedEnabled is bool indicatorLed &&
+                telemetry.DeclaredCapabilities?.GetValueOrDefault(blade.Id)?.Contains(CapabilityIds.IndicatorLedSet) != false)
             {
                 await ApplyValueAsync(
                     bladeErrors,

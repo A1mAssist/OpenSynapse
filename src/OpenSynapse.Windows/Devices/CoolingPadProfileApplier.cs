@@ -35,7 +35,8 @@ public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
 
     internal async Task<(ProfileDeviceApplyResult Result, int? TargetRpm)> ApplyWithFanTargetAsync(
         DeviceProfileApplyContext context,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool restoreFan = false)
     {
         ArgumentNullException.ThrowIfNull(context);
         if (context.Device.Category != DeviceCategory.CoolingPad)
@@ -57,8 +58,8 @@ public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
         }
 
         var results = new List<ProfileSettingApplyResult>();
-        var targetRpm = await ApplyFanAsync(context.Profile.CoolingPad, service, results, cancellationToken);
-        await ApplyLightingAsync(context.Profile.CoolingPad, service, results, cancellationToken);
+        var targetRpm = await ApplyFanAsync(context.Profile.CoolingPad, service, results, cancellationToken, restoreFan);
+        if (!restoreFan) await ApplyLightingAsync(context.Profile.CoolingPad, service, results, cancellationToken);
         return (new ProfileDeviceApplyResult(context.Device.Id, Status(results), results), targetRpm);
     }
 
@@ -66,7 +67,8 @@ public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
         CoolingPadProfileSettings profile,
         RazerCoolingPadService service,
         List<ProfileSettingApplyResult> results,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool restoreFan)
     {
         if (string.IsNullOrWhiteSpace(profile.FanMode) && profile.FanTargetRpm is null)
         {
@@ -76,7 +78,7 @@ public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
         const string key = "coolingpad.fan";
         // A custom curve has no firmware mode: the cooling-pad view model drives it
         // through the one-second ticker after the profile is loaded.
-        if (string.Equals(profile.FanMode, "Custom", StringComparison.OrdinalIgnoreCase))
+        if (service.HyperBoostActive || string.Equals(profile.FanMode, "Custom", StringComparison.OrdinalIgnoreCase))
         {
             results.Add(new(key, ProfileSettingApplyStatus.Skipped));
             return null;
@@ -120,7 +122,7 @@ public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
             if (Enum.TryParse<RazerCoolingPadFixedMode>(profile.FanMode, true, out var fixedMode) &&
                 Enum.IsDefined(fixedMode))
             {
-                if (current is { } fixedState &&
+                if (!restoreFan && current is { } fixedState &&
                     fixedState.ModeId == (byte)fixedMode &&
                     fixedState.SpeedUnits == RazerCoolingPadProtocol.UnitsFor(fixedMode))
                 {
@@ -137,7 +139,7 @@ public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
             if (Enum.TryParse<RazerCoolingPadSmartMode>(profile.FanMode, true, out var smartMode) &&
                 Enum.IsDefined(smartMode))
             {
-                if (current is { } smartState && smartState.ModeId == (byte)smartMode)
+                if (!restoreFan && current is { } smartState && smartState.ModeId == (byte)smartMode)
                 {
                     results.Add(new(key, ProfileSettingApplyStatus.Skipped));
                     return null;
@@ -155,7 +157,9 @@ public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
         }
         catch (Exception exception) when (IsExpected(exception))
         {
-            results.Add(new(key, ProfileSettingApplyStatus.Failed, exception.Message));
+            results.Add(service.HyperBoostActive
+                ? new(key, ProfileSettingApplyStatus.Skipped)
+                : new(key, ProfileSettingApplyStatus.Failed, exception.Message));
         }
 
         return null;

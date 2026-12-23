@@ -150,8 +150,8 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         _service = service ?? throw new ArgumentNullException(nameof(service));
         Connection = connection ?? throw new ArgumentNullException(nameof(connection));
         Soundbar = service.CreateLeviathanV2XAudio(connection) is { } audio
-            ? new LeviathanV2XAudioViewModel(audio, getProfileDocument, saveProfileAsync)
-            : null;
+            ? new(audio, getProfileDocument, saveProfileAsync, connection.ToDescriptor(), powerStateProvider,
+                getMachineSettings, saveMachineSettingsAsync, profileOperationGate) : null;
         Speaker = connection.IsReady && connection.Definition.ProductId is 0x0517 or 0x0518
             ? new RazerSpeakerAccessoryViewModel(connection, getProfileDocument, saveProfileAsync)
             : null;

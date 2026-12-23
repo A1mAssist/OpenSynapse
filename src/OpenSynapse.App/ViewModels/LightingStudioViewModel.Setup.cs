@@ -38,6 +38,7 @@ public sealed partial class LightingStudioViewModel
             (rows, columns) => _inputSampler?.Sample(rows, columns) ?? default);
         _restoreAfterExternal = restoreAfterExternal;
         _dispatcher = DispatcherQueue.GetForCurrentThread();
+        _documents = new StudioDocumentSession(_dispatcher, () => OnPropertyChanged(nameof(StatusText)));
         if (_hidRouter is not null)
         {
             _hidRouter.AttachWorld(_outputWorld);
@@ -92,6 +93,7 @@ public sealed partial class LightingStudioViewModel
         AttachProfile(_project.SelectedProfile);
         SyncLayersFromProfile();
         _selectedLayer = Layers.FirstOrDefault();
+        EnsureLayerRows();
         RefreshRegionChoices();
         // Live capture starts when the page becomes visible or output is applied.
         _ = EnsureMediaSamplerAsync();

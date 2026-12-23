@@ -1,10 +1,8 @@
-using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
 using OpenSynapse.Core.Devices;
-using OpenSynapse.Core.Profiles;
 using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Protocols;
 using Windows.UI;
@@ -279,27 +277,24 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
     /// </summary>
     private void HandleOptionalFailure(Exception exception, RazerHidBackendCapability capability)
     {
-        if (exception is RazerPeripheralFirmwareMaintenanceException) return;
-        _log?.Invoke(
-            $"optional {capability} failed: {exception.GetType().Name}: {exception.Message}");
-        if (exception is OperationCanceledException)
+        if (exception is RazerPeripheralFirmwareMaintenanceException or OperationCanceledException) return;
+        _log?.Invoke(exception is COMException
+            ? $"optional {capability} failed: COMException pid={Connection.Definition.ProductId:X4} " +
+              $"HRESULT=0x{exception.HResult:X8}: {exception.Message} {exception.StackTrace}"
+            : $"optional {capability} failed: {exception.GetType().Name}: {exception.Message}");
+        if (IsOptionalReadIdle(exception)) return;
+        var modTap = capability == RazerHidBackendCapability.ModTapRead;
+        if (exception is NotSupportedException && !(modTap && exception.InnerException is RazerCommandRejectedException))
         {
-            return;
+            _unsupported.Add(capability);
+            OnCapabilityChanged();
         }
-        if (IsOptionalReadIdle(exception))
-        {
-            return;
-        }
+
+        if (modTap && !IsModTapChannelFailure(exception)) return;
 
         _operationSucceeded = false;
         _operationStatusOverride = null;
         OnPropertyChanged(nameof(OperationStatusText));
-        if (exception is NotSupportedException)
-        {
-            // The card's protocol is unavailable; hide only that card, not the device.
-            _unsupported.Add(capability);
-            OnCapabilityChanged();
-        }
         ErrorText = LocalizeProtocolError(exception, capability);
     }
 
@@ -324,6 +319,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                         AppStrings.Text($"RazerHidCapability{unanswered}")),
                 RazerDeviceTimeoutException or RazerReportMismatchException =>
                     AppStrings.Text("RazerHidProtocolQueryFailed"),
+                COMException when capability == RazerHidBackendCapability.ModTapRead => AppStrings.Text("RazerHidProtocolQueryFailed"),
                 _ => $"{AppStrings.Text("RazerHidProtocolQueryFailed")} " +
                     $"{exception.GetType().Name}: {exception.Message}".TrimEnd(),
             };

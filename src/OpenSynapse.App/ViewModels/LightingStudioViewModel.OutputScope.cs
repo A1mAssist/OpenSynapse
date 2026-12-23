@@ -25,11 +25,14 @@ public sealed partial class LightingStudioViewModel
     /// </summary>
     private StudioOutputScope EffectiveOutputScope(StudioOutputScope logicalScope)
     {
-        if (_onboardDetachedDevices.Count == 0) return logicalScope.Clone();
+        if (_profileLighting is not null || (_onboardDetachedDevices.Count == 0 &&
+            PlaybackProject.OnboardProfileBindings.Count == 0)) return logicalScope.Clone();
+        var unverified = PlaybackProject.OnboardProfileBindings.Select(b => b.DeviceId)
+            .Where(id => !_onboardSlotSnapshots.ContainsKey(id)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var effective = new StudioOutputScope { Mode = StudioOutputScopeMode.Selected };
         void Add(string id, string name)
         {
-            if (string.IsNullOrWhiteSpace(id) || _onboardDetachedDevices.Contains(id) ||
+            if (string.IsNullOrWhiteSpace(id) || unverified.Contains(id) || _onboardDetachedDevices.Contains(id) ||
                 effective.Targets.Any(target =>
                     string.Equals(target.InstanceId, id, StringComparison.OrdinalIgnoreCase)))
             {
@@ -78,12 +81,12 @@ public sealed partial class LightingStudioViewModel
 
     public string AppliedOutputSummary => IsApplied
         ? _appliedNames.Count == 0
-            ? AppStrings.Text("LightingStudioAppliedOnboardDefault")
+            ? OnboardOutputStatus
             : FormatScopeSummary("LightingStudioAppliedOutputScope", _appliedNames.Select(pair =>
                 new StudioOutputChoice(pair.Key, pair.Value,
                     Devices.Any(device => device.IsOutputAvailable &&
                         StudioLedSelection.SameInstance(device.EffectiveInstanceId, pair.Key)), true)))
-        : AppStrings.Text("LightingStudioStatusStopped");
+        : AppStrings.Text(_waitingForDevices ? "LightingStudioWaiting" : "LightingStudioStatusStopped");
 
     private static string FormatScopeSummary(string key, IEnumerable<StudioOutputChoice> choices)
     {
@@ -97,6 +100,7 @@ public sealed partial class LightingStudioViewModel
         ArgumentNullException.ThrowIfNull(scope);
         if (_project.SelectedProfile is not { } profile) return;
         profile.OutputScope = scope.Clone();
+        QueueEditorSave();
         _worldDirty = true;
         _sceneProfile = null;
         EnsureWorld();

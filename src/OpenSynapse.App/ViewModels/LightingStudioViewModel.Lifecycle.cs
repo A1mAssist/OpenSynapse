@@ -5,6 +5,7 @@ public sealed partial class LightingStudioViewModel
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        _documents.Shutdown();
         if (_hidRouter is not null)
         {
             _hidRouter.WriteFailed -= OnOutputWriteFailed;
@@ -47,6 +48,7 @@ public sealed partial class LightingStudioViewModel
         _onboardSlotWriteCancellation?.Cancel();
         ClearPendingOnboardApply();
         DetachProfile(_project.SelectedProfile);
+        foreach (var row in LayerRows) row.Layer.PropertyChanged -= OnLayerPropertyChanged;
         CancelMediaLoads();
         _visualCancellation?.Cancel();
         _visualCancellation?.Dispose();
