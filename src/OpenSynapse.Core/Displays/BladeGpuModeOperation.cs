@@ -28,6 +28,22 @@ public enum BladeGpuModeBlockReason
     DeviceFaulted,
     NoDevice,
     Unsupported,
+    InternalDisplayUnavailable,
+    ExternalDisplayLost,
+    AdapterState,
+    MuxWrite,
+    Cancelled,
+}
+
+public enum BladeGpuModeStage
+{
+    Preflight,
+    EnableAdapter,
+    DisableAdapter,
+    VerifyEnabled,
+    VerifyDisabled,
+    SetMux,
+    VerifyMux,
 }
 
 public readonly record struct BladeGpuModeApplyResult(
@@ -36,6 +52,8 @@ public readonly record struct BladeGpuModeApplyResult(
     BladeGpuModeBlockReason BlockReason = BladeGpuModeBlockReason.None,
     int ErrorCode = 0)
 {
+    public BladeGpuModeStage Stage { get; init; }
+
     public bool Changed => Outcome is BladeGpuModeApplyOutcome.Success or
         BladeGpuModeApplyOutcome.RestartRequired or
         BladeGpuModeApplyOutcome.RolledBack;

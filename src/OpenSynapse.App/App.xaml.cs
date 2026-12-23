@@ -70,8 +70,8 @@ public partial class App : Application
             _diagnosticLog.TryWrite("language", $"applying saved language failed: {exception}");
         }
 
-        InitializeComponent();
         ConfigureDiagnostics();
+        InitializeStartupResources();
         AppDomain.CurrentDomain.ProcessExit += (_, _) =>
         {
             try

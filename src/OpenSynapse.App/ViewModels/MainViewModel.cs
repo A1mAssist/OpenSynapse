@@ -395,23 +395,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             () => Blade.EditablePlatformProfile,
             SaveProfileAsync);
         CpuPower = new CpuPowerLimitWorkspace(
-            () => IsBusy,
-            () => Blade.ConfirmedPerformanceMode,
-            RunDeviceOperation,
-            () => Blade.EditablePlatformProfile,
-            SaveProfileAsync);
+            Blade, () => IsBusy, RunDeviceOperation, SaveProfileAsync, IsLiteMode);
         Profiles.AttachCpuPower(CpuPower);
-        Blade.PropertyChanged += (_, args) =>
-        {
-            if (args.PropertyName is null or nameof(BladeWorkspace.PerformanceModeIndex))
-                CpuPower.NotifyModeChanged();
-        };
-        Blade.PerformanceModeChangedByUser += mode =>
-        {
-            // The EC re-applies its own wall on the mode write; restore the
-            // profile intent once the switch is confirmed.
-            _ = CpuPower.ReplayCpuPowerLimitAsync(CancellationToken.None);
-        };
         ThxAudio = new ThxAudioViewModel(thxAudioController, thxAudioSupported);
         WindowsGipHeadsetDiscovery.DevicesChanged += OnGipHeadsetsChanged;
         PhysicalInputTracker.ActivityResumed += OnPhysicalInputActivityResumed;

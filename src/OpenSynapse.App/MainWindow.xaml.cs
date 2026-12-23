@@ -148,7 +148,6 @@ public sealed partial class MainWindow : Window
         _viewModel.Blade.PropertyChanged += OnViewModelPropertyChanged;
         WindowAppearance.Apply(this);
         ApplyDarkTheme();
-        ApplyTitleBarColors();
         Activated += OnActivated;
         Closed += OnClosed;
         AppThemeService.ThemeChanged += OnAppThemeChanged;
@@ -432,9 +431,7 @@ public sealed partial class MainWindow : Window
     {
         Activated -= OnActivated;
         LaunchProgressRing.IsActive = false;
-        ShowTitleBarBrand();
-        CollapseLaunchLayers();
-        ApplyTitleBarColors();
+        FinishLaunchOverlay();
         ResizeForCurrentDisplay();
         _ = InitializeRuntimeAsync();
     }
@@ -447,9 +444,7 @@ public sealed partial class MainWindow : Window
             _viewModel.MainWindowVisible = false;
             AppWindow.Hide();
             LaunchProgressRing.IsActive = false;
-            ShowTitleBarBrand();
-            CollapseLaunchLayers();
-            ApplyTitleBarColors();
+            FinishLaunchOverlay();
         }
         UpdatePerformanceSamplingState();
         ResizeForCurrentDisplay();
@@ -477,7 +472,7 @@ public sealed partial class MainWindow : Window
             return;
         }
         SetLaunchProgress(3, 100);
-        if (HasSeenIntroduction)
+        if (HasSeenIntroduction || OverviewLoadFailed)
         {
             LaunchStatusText.Text = AppStrings.Text("Text_470691B2");
             HideLaunchOverlay();
@@ -497,6 +492,7 @@ public sealed partial class MainWindow : Window
         await Task.Yield();
         try
         {
+            _diagnosticLog.TryWrite("launch", "Initializing profiles and device discovery.");
             // Start the cheap system sampler before profile and device work so CPU,
             // memory and storage have a first frame while the launch overlay is up.
             UpdatePerformanceSamplingState();
@@ -531,7 +527,16 @@ public sealed partial class MainWindow : Window
             _viewModel.FullscreenPolling.Start(_lifetime.Token);
             LaunchStatusText.Text = AppStrings.Text("Text_470691B2");
             SetLaunchProgress(3, 95);
-            SettingsPage.StartStartupUpdateCheck();
+            _diagnosticLog.TryWrite("launch", "Device scan finished; checking for updates and restoring lighting.");
+            if (!OverviewLoadFailed)
+            {
+                try { SettingsPage.StartStartupUpdateCheck(); }
+                catch (Exception error) when (error is COMException or InvalidCastException or Microsoft.UI.Xaml.Markup.XamlParseException)
+                {
+                    _startupPromptPending = false;
+                    _diagnosticLog.TryWrite("launch", $"Startup update UI unavailable: {error}");
+                }
+            }
             _ = RestoreAppliedStudioLightingAsync();
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)

@@ -1,5 +1,6 @@
 using OpenSynapse.Core.Lighting;
 using OpenSynapse.Core.Profiles;
+using OpenSynapse.Windows.Lighting;
 
 namespace OpenSynapse.App.ViewModels;
 
@@ -36,6 +37,8 @@ public sealed partial class LightingStudioViewModel
                 _profileEffect = null;
                 _manualOutputScope = null;
                 await PrepareOnboardApplyAsync().ConfigureAwait(true);
+                if (RequiredInputSources().HasFlag(StudioInputSources.Screen))
+                    DisplayCaptureLifecycle.Shared.ResumeByUser();
                 InvalidateWorld();
                 _layerCache.Clear();
                 await EnsureMediaSamplerAsync();

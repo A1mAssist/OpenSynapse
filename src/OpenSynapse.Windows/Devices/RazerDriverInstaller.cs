@@ -474,7 +474,7 @@ internal static partial class RazerDriverInstaller
         }
     }
 
-    private static async Task<RazerDriverInstallResult> RunInstallerAsync(
+    internal static async Task<RazerDriverInstallResult> RunInstallerAsync(
         string path,
         bool elevated,
         CancellationToken cancellationToken)

@@ -90,7 +90,7 @@ internal sealed class StudioInputSampler : ILightingInputAdapter
             ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
             if (Volatile.Read(ref _started))
             {
-                if (Volatile.Read(ref _sources) == (int)sources) return;
+                if (Volatile.Read(ref _sources) == (int)sources && _framePump is not { IsCompleted: true }) return;
                 await StopCoreAsync().ConfigureAwait(false);
             }
 
@@ -118,22 +118,9 @@ internal sealed class StudioInputSampler : ILightingInputAdapter
                         // Optional audio must not prevent screen or system effects starting.
                     }
                 }
-                var displayStarted = false;
-                try
+                if (sources.HasFlag(StudioInputSources.Screen))
                 {
-                    if (sources.HasFlag(StudioInputSources.Screen))
-                    {
-                        await _display.StartAsync(stop.Token).ConfigureAwait(false);
-                        displayStarted = true;
-                    }
-                }
-                catch (AmbientCaptureException)
-                {
-                    // Capture is optional; the screen sampler falls back to black.
-                }
-
-                if (displayStarted)
-                {
+                    await _display.StartAsync(stop.Token).ConfigureAwait(false);
                     _framePump = Task.Run(
                         () => PumpFramesAsync(stop.Token),
                         CancellationToken.None);
@@ -153,7 +140,7 @@ internal sealed class StudioInputSampler : ILightingInputAdapter
 
     public async ValueTask StopAsync()
     {
-        // Cancel before waiting so a Start blocked on the capture permission prompt can finish.
+        // Cancel before waiting for an in-flight source change.
         try
         {
             Volatile.Read(ref _stop)?.Cancel();

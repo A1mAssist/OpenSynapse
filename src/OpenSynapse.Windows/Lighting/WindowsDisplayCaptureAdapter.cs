@@ -93,15 +93,24 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
     private readonly Func<CancellationToken, ValueTask<IDisplayCaptureSession>> _openSession;
     private readonly double _edgeBandFraction;
     private readonly LocalDiagnosticLog? _log;
-    private Channel<AmbientCaptureFrame> _frames = CreateFrameChannel();
+    private readonly DisplayCaptureLifecycle _lifecycle;
+    private readonly TimeSpan _openTimeout = TimeSpan.FromSeconds(4);
     private readonly object _lifecycleGate = new();
-    private CancellationTokenSource? _stop;
-    private Task? _worker;
-    private AmbientCaptureFrame? _latest;
+    private CaptureRun? _run;
     private int _disposed;
 
+    private sealed class CaptureRun(CancellationToken token)
+    {
+        internal readonly CancellationTokenSource Stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+        internal readonly Channel<AmbientCaptureFrame> Frames = CreateFrameChannel();
+        internal Task Worker = Task.CompletedTask;
+        internal AmbientCaptureFrame? Latest;
+        internal int Retries;
+    }
+
     internal WindowsDisplayCaptureAdapter(LocalDiagnosticLog? log = null)
-        : this(WindowsGraphicsCaptureSession.OpenInternalDisplayAsync, DefaultEdgeBandFraction, log ?? LocalDiagnosticLog.Default)
+        : this(WindowsGraphicsCaptureSession.OpenInternalDisplayAsync, DefaultEdgeBandFraction,
+            log ?? LocalDiagnosticLog.Default, DisplayCaptureLifecycle.Shared)
     {
     }
 
@@ -110,9 +119,16 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
         double edgeBandFraction = DefaultEdgeBandFraction,
         TimeSpan? frameWaitTimeout = null,
         Func<(nint Window, uint InputTime)>? readCaptureActivity = null,
-        LocalDiagnosticLog? log = null)
-        : this(_ => ValueTask.FromResult(openSession()), edgeBandFraction, log)
+        LocalDiagnosticLog? log = null,
+        DisplayCaptureLifecycle? lifecycle = null,
+        TimeSpan? openTimeout = null)
+        : this(_ => ValueTask.FromResult(openSession()), edgeBandFraction, log, lifecycle ?? new DisplayCaptureLifecycle())
     {
+        if (openTimeout is { } budget)
+        {
+            if (budget <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(openTimeout));
+            _openTimeout = budget;
+        }
         if (frameWaitTimeout is { } timeout)
         {
             if (timeout <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(frameWaitTimeout));
@@ -124,8 +140,10 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
     private WindowsDisplayCaptureAdapter(
         Func<CancellationToken, ValueTask<IDisplayCaptureSession>> openSession,
         double edgeBandFraction,
-        LocalDiagnosticLog? log = null)
+        LocalDiagnosticLog? log,
+        DisplayCaptureLifecycle lifecycle)
     {
+        _lifecycle = lifecycle;
         _openSession = openSession ?? throw new ArgumentNullException(nameof(openSession));
         if (double.IsNaN(edgeBandFraction) || edgeBandFraction is <= 0 or > 0.5)
         {
@@ -135,47 +153,17 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
         _log = log;
     }
 
-    public async ValueTask StartAsync(CancellationToken cancellationToken)
+    public ValueTask StartAsync(CancellationToken cancellationToken)
     {
-        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-        cancellationToken.ThrowIfCancellationRequested();
-        IDisplayCaptureSession? session = null;
-        try
+        lock (_lifecycleGate)
         {
-            session = await _openSession(cancellationToken).ConfigureAwait(false);
+            ObjectDisposedException.ThrowIf(_disposed != 0, this);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (_run is not null) throw new InvalidOperationException("Ambient Awareness is already running.");
+            var run = _run = new CaptureRun(cancellationToken);
+            run.Worker = Task.Run(() => CaptureAsync(run));
         }
-        catch (Exception exception) when (
-            !cancellationToken.IsCancellationRequested && IsTransientCaptureFailure(exception))
-        {
-            _log?.TryWrite("ambient-capture", $"Start interrupted; retrying: {exception}");
-        }
-        var sessionOwnedByWorker = false;
-        try
-        {
-            lock (_lifecycleGate)
-            {
-                ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-                if (_worker is not null)
-                {
-                    throw new InvalidOperationException("Ambient Awareness is already running.");
-                }
-
-                _frames = CreateFrameChannel();
-                _latest = null;
-                _stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                _worker = Task.Run(
-                    () => CaptureAsync(session, _frames.Writer, _stop.Token),
-                    CancellationToken.None);
-                sessionOwnedByWorker = true;
-            }
-        }
-        finally
-        {
-            if (!sessionOwnedByWorker && session is not null)
-            {
-                await session.DisposeAsync().ConfigureAwait(false);
-            }
-        }
+        return ValueTask.CompletedTask;
     }
 
     public ValueTask StopAsync() => new(StopCoreAsync());
@@ -191,32 +179,32 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
     internal async ValueTask<AmbientCaptureFrame> ReadFrameAsync(CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-        Task worker;
+        CaptureRun run;
         lock (_lifecycleGate)
         {
-            worker = _worker ?? throw new InvalidOperationException("Ambient Awareness is not running.");
+            run = _run ?? throw new InvalidOperationException("Ambient Awareness is not running.");
         }
-        if (worker.IsFaulted)
+        if (run.Worker.IsFaulted)
         {
-            return await FaultedFrameAsync(worker).ConfigureAwait(false);
+            return await FaultedFrameAsync(run.Worker).ConfigureAwait(false);
         }
 
-        if (_frames.Reader.TryRead(out var frame))
+        if (run.Frames.Reader.TryRead(out var frame))
         {
-            while (_frames.Reader.TryRead(out var newer))
+            while (run.Frames.Reader.TryRead(out var newer))
             {
                 frame = newer;
             }
-            return _latest = frame;
+            return run.Latest = frame;
         }
-        if (_latest is not null)
+        if (run.Latest is not null)
         {
-            return _latest;
+            return run.Latest;
         }
 
         try
         {
-            frame = await _frames.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+            frame = await run.Frames.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (ChannelClosedException exception) when (exception.InnerException is not null)
         {
@@ -224,11 +212,11 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
                 exception.InnerException).Throw();
             throw;
         }
-        while (_frames.Reader.TryRead(out var newer))
+        while (run.Frames.Reader.TryRead(out var newer))
         {
             frame = newer;
         }
-        return _latest = frame;
+        return run.Latest = frame;
     }
 
     internal static RawDisplayFrame CopyPixels(SoftwareBitmap bitmap, int width, int height,
@@ -268,13 +256,62 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
         return new RawDisplayFrame(bytes, width, height, stride);
     }
 
-    private async Task CaptureAsync(
-        IDisplayCaptureSession? session,
-        ChannelWriter<AmbientCaptureFrame> writer,
-        CancellationToken cancellationToken)
+    private async Task CaptureAsync(CaptureRun run)
     {
+        var stop = run.Stop.Token;
         Exception? failure = null;
-        var retries = 0;
+        try
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                using var route = await _lifecycle.EnterAsync(stop).ConfigureAwait(false);
+                var cancellationToken = route.Token;
+                try
+                {
+                    await CaptureSessionAsync(run, cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception) when (cancellationToken.IsCancellationRequested) { }
+                catch (UnauthorizedAccessException denied)
+                {
+                    throw new AmbientCaptureException(AmbientCaptureFailure.PermissionDenied, "Display capture access denied.", denied);
+                }
+                catch (COMException denied) when (denied.HResult == unchecked((int)0x80070005))
+                {
+                    throw new AmbientCaptureException(AmbientCaptureFailure.PermissionDenied, "Display capture access denied.", denied);
+                }
+                catch (Exception exception) when (IsTransientCaptureFailure(exception))
+                {
+                    if (++run.Retries >= 5)
+                    {
+                        route.Parked = true;
+                        _log?.TryWrite("ambient-capture", $"Capture paused until the display changes or manual apply: {exception.Message}");
+                    }
+                    else if (run.Retries == 1)
+                        _log?.TryWrite("ambient-capture", $"Capture interrupted; retaining last frame and reopening: {exception}");
+                    try
+                    {
+                        await Task.Delay(route.Parked ? Timeout.Infinite : 500 << (run.Retries - 1), cancellationToken)
+                            .ConfigureAwait(false);
+                        continue;
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+                }
+                run.Retries = 0;
+            }
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        catch (Exception exception)
+        {
+            failure = exception;
+            _log?.TryWrite("ambient-capture", $"Capture stopped: {exception}");
+            throw;
+        }
+        finally { run.Frames.Writer.TryComplete(failure); }
+    }
+
+    private async Task CaptureSessionAsync(CaptureRun run, CancellationToken cancellationToken)
+    {
+        await using var session = await OpenSessionAsync(cancellationToken).ConfigureAwait(false);
         var previousWidth = 0;
         var previousHeight = 0;
         var lastReadCompleted = 0L;
@@ -283,78 +320,67 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
         var captureInterval = CaptureInterval;
         var hasSessionFrame = false;
         var lastFrameActivity = _readCaptureActivity();
-        try
+        while (!cancellationToken.IsCancellationRequested)
         {
-            while (!cancellationToken.IsCancellationRequested)
+            if (lastReadCompleted != 0)
             {
-                RawDisplayFrame raw;
-                try
-                {
-                    session ??= await _openSession(cancellationToken).ConfigureAwait(false);
-                    if (lastReadCompleted != 0)
-                    {
-                        var remaining = cooldown - Stopwatch.GetElapsedTime(lastReadCompleted);
-                        if (remaining > TimeSpan.Zero) await Task.Delay(remaining, cancellationToken).ConfigureAwait(false);
-                    }
-                    var readStarted = Stopwatch.GetTimestamp();
-                    raw = await ReadSessionFrameAsync(
-                        session, hasSessionFrame, lastFrameActivity, cancellationToken).ConfigureAwait(false);
-                    lastReadCompleted = Stopwatch.GetTimestamp();
-                    var elapsed = Stopwatch.GetElapsedTime(readStarted, lastReadCompleted);
-                    captureInterval = NextCaptureInterval(captureInterval, raw.ReadbackDuration);
-                    session.SetCaptureInterval(captureInterval);
-                    // A long wait for desktop activity needs no backoff. GPU work, however, must
-                    // always leave an idle period even when it exceeded the maximum interval.
-                    cooldown = captureInterval - elapsed;
-                    if (raw.ReadbackDuration >= CaptureInterval)
-                        cooldown = captureInterval;
-                    var readbackMilliseconds = raw.ReadbackDuration.TotalMilliseconds;
-                    var wait = raw.FrameWaitDuration > TimeSpan.Zero
-                        ? raw.FrameWaitDuration
-                        : TimeSpan.FromMilliseconds(Math.Max(0, elapsed.TotalMilliseconds - readbackMilliseconds));
-                    if ((readbackMilliseconds > 33 || wait.TotalMilliseconds > 150) &&
-                        (lastSlowLog == 0 || Stopwatch.GetElapsedTime(lastSlowLog).TotalSeconds >= 5))
-                    {
-                        _log?.TryWrite("ambient-capture",
-                            $"Slow capture read: {elapsed.TotalMilliseconds:0} ms at {raw.Width}x{raw.Height}; " +
-                            $"wait={wait.TotalMilliseconds:0} ms, readback={readbackMilliseconds:0} ms, " +
-                            $"interval={captureInterval.TotalMilliseconds:0} ms, " +
-                            $"path={raw.CapturePath ?? session.GetType().Name}.");
-                        lastSlowLog = Stopwatch.GetTimestamp();
-                    }
-                    hasSessionFrame = true;
-                    lastFrameActivity = _readCaptureActivity();
-                }
-                catch (Exception exception) when (
-                    !cancellationToken.IsCancellationRequested && IsTransientCaptureFailure(exception))
-                {
-                    if (retries == 0)
-                        _log?.TryWrite("ambient-capture", $"Capture interrupted; retaining last frame and reopening: {exception}");
-                    if (session is not null)
-                    {
-                        var interrupted = session;
-                        session = null;
-                        await interrupted.DisposeAsync().ConfigureAwait(false);
-                    }
-                    hasSessionFrame = false;
-                    retries = Math.Min(retries + 1, 4);
-                    await Task.Delay(500 * retries, cancellationToken).ConfigureAwait(false);
-                    continue;
-                }
-                if (retries != 0 || raw.Width != previousWidth || raw.Height != previousHeight)
-                {
-                    _log?.TryWrite("ambient-capture",
-                        $"{(retries == 0 ? "Frame size" : "Capture recovered")}: {raw.Width}x{raw.Height}; backend={session.GetType().Name}");
-                    retries = 0;
-                    previousWidth = raw.Width;
-                    previousHeight = raw.Height;
-                }
-                var bounds = CaptureRegion.ToPixelBounds(raw.Width, raw.Height);
-                var edgeBand = Math.Clamp(
-                    (int)Math.Ceiling(Math.Min(bounds.Width, bounds.Height) * _edgeBandFraction),
-                    1,
-                    Math.Min(bounds.Width, bounds.Height));
-                var frame = ReduceEdgeBand(
+                var remaining = cooldown - Stopwatch.GetElapsedTime(lastReadCompleted);
+                if (remaining > TimeSpan.Zero) await Task.Delay(remaining, cancellationToken).ConfigureAwait(false);
+            }
+            var readStarted = Stopwatch.GetTimestamp();
+            var raw = await ReadSessionFrameAsync(
+                session, hasSessionFrame, lastFrameActivity, cancellationToken).ConfigureAwait(false);
+            lastReadCompleted = Stopwatch.GetTimestamp();
+            var elapsed = Stopwatch.GetElapsedTime(readStarted, lastReadCompleted);
+            captureInterval = NextCaptureInterval(captureInterval, raw.ReadbackDuration);
+            session.SetCaptureInterval(captureInterval);
+            // A long wait for desktop activity needs no backoff. GPU work, however, must
+            // always leave an idle period even when it exceeded the maximum interval.
+            cooldown = captureInterval - elapsed;
+            if (raw.ReadbackDuration >= CaptureInterval)
+                cooldown = captureInterval;
+            var readbackMilliseconds = raw.ReadbackDuration.TotalMilliseconds;
+            var wait = raw.FrameWaitDuration > TimeSpan.Zero
+                ? raw.FrameWaitDuration
+                : TimeSpan.FromMilliseconds(Math.Max(0, elapsed.TotalMilliseconds - readbackMilliseconds));
+            if ((readbackMilliseconds > 33 || wait.TotalMilliseconds > 150) &&
+                (lastSlowLog == 0 || Stopwatch.GetElapsedTime(lastSlowLog).TotalSeconds >= 5))
+            {
+                _log?.TryWrite("ambient-capture",
+                    $"Slow capture read: {elapsed.TotalMilliseconds:0} ms at {raw.Width}x{raw.Height}; " +
+                    $"wait={wait.TotalMilliseconds:0} ms, readback={readbackMilliseconds:0} ms, " +
+                    $"interval={captureInterval.TotalMilliseconds:0} ms, " +
+                    $"path={raw.CapturePath ?? session.GetType().Name}.");
+                lastSlowLog = Stopwatch.GetTimestamp();
+            }
+            hasSessionFrame = true;
+            lastFrameActivity = _readCaptureActivity();
+            if (run.Retries != 0 || raw.Width != previousWidth || raw.Height != previousHeight)
+            {
+                _log?.TryWrite("ambient-capture",
+                    $"{(run.Retries == 0 ? "Frame size" : "Capture recovered")}: {raw.Width}x{raw.Height}; backend={session.GetType().Name}");
+                run.Retries = 0;
+                previousWidth = raw.Width;
+                previousHeight = raw.Height;
+            }
+            var bounds = CaptureRegion.ToPixelBounds(raw.Width, raw.Height);
+            var edgeBand = Math.Clamp(
+                (int)Math.Ceiling(Math.Min(bounds.Width, bounds.Height) * _edgeBandFraction),
+                1,
+                Math.Min(bounds.Width, bounds.Height));
+            var frame = ReduceEdgeBand(
+                raw.Bgra,
+                raw.Width,
+                raw.Height,
+                raw.Stride,
+                bounds.X,
+                bounds.Y,
+                bounds.Width,
+                bounds.Height,
+                edgeBand);
+            frame = frame with
+            {
+                ScreenPixels = Array.AsReadOnly(ReduceScreen(
                     raw.Bgra,
                     raw.Width,
                     raw.Height,
@@ -363,100 +389,41 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
                     bounds.Y,
                     bounds.Width,
                     bounds.Height,
-                    edgeBand);
-                writer.TryWrite(frame with
-                {
-                    ScreenPixels = Array.AsReadOnly(ReduceScreen(
-                        raw.Bgra,
-                        raw.Width,
-                        raw.Height,
-                        raw.Stride,
-                        bounds.X,
-                        bounds.Y,
-                        bounds.Width,
-                        bounds.Height,
-                        ScreenSampleColumns,
-                        ScreenSampleRows)),
-                    ScreenWidth = ScreenSampleColumns,
-                    ScreenHeight = ScreenSampleRows,
-                });
-            }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-        }
-        catch (Exception exception)
-        {
-            failure = exception;
-            _log?.TryWrite("ambient-capture", $"Capture stopped: {exception}");
-        }
-        finally
-        {
-            try
-            {
-                if (session is not null)
-                    await session.DisposeAsync().ConfigureAwait(false);
-            }
-            catch (Exception disposeException)
-            {
-                failure = failure is null
-                    ? disposeException
-                    : new AggregateException(failure, disposeException);
-            }
-            finally
-            {
-                writer.TryComplete(failure);
-            }
-        }
-
-        if (failure is not null)
-        {
-            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
+                    ScreenSampleColumns,
+                    ScreenSampleRows)),
+                ScreenWidth = ScreenSampleColumns,
+                ScreenHeight = ScreenSampleRows,
+            };
+            cancellationToken.ThrowIfCancellationRequested();
+            run.Frames.Writer.TryWrite(frame);
         }
     }
 
     private static bool IsTransientCaptureFailure(Exception exception) => exception is
         AmbientCaptureException { Failure: AmbientCaptureFailure.TopologyUnavailable or AmbientCaptureFailure.CaptureFailed }
-        or COMException { HResult: not unchecked((int)0x80070005) };
+        or SharpGen.Runtime.SharpGenException
+        or COMException;
 
     private async Task StopCoreAsync()
     {
-        Task? worker;
-        CancellationTokenSource? stop;
+        Task drain;
         lock (_lifecycleGate)
         {
-            worker = _worker;
-            stop = _stop;
-            stop?.Cancel();
+            if (_run is not { } run) return;
+            _run = null;
+            run.Frames.Writer.TryComplete();
+            drain = DrainAsync(run);
         }
+        if (!drain.IsCompleted && await Task.WhenAny(drain, Task.Delay(DisplayCaptureLifecycle.DrainTimeout))
+            .ConfigureAwait(false) != drain)
+            _log?.TryWrite("ambient-capture", "Stop timed out; the worker will release the session when the driver returns.");
+    }
 
-        try
-        {
-            if (worker is not null)
-            {
-                try
-                {
-                    await worker.ConfigureAwait(false);
-                }
-                catch (Exception) when (worker.IsFaulted)
-                {
-                    // The failure already surfaced through ReadFrameAsync; a
-                    // stop must still clear the worker so capture can restart.
-                }
-            }
-        }
-        finally
-        {
-            lock (_lifecycleGate)
-            {
-                if (ReferenceEquals(_worker, worker))
-                {
-                    _worker = null;
-                    _stop = null;
-                    stop?.Dispose();
-                }
-            }
-        }
+    private static async Task DrainAsync(CaptureRun run)
+    {
+        try { await Task.WhenAll(run.Stop.CancelAsync(), run.Worker).ConfigureAwait(false); }
+        catch (Exception) { /* Reported by the capture worker. */ }
+        finally { run.Stop.Dispose(); }
     }
 
     private static Channel<AmbientCaptureFrame> CreateFrameChannel() =>
@@ -464,7 +431,7 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
         {
             FullMode = BoundedChannelFullMode.DropOldest,
             SingleReader = true,
-            SingleWriter = true,
+            SingleWriter = false,
         });
 
     private static async ValueTask<AmbientCaptureFrame> FaultedFrameAsync(Task worker)
@@ -532,8 +499,10 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
             CancellationToken cancellationToken)
         {
             var sourceName = ResolveInternalDisplaySourceName();
-            var duplicated = DxgiDesktopCaptureSession.TryOpen(sourceName);
+            cancellationToken.ThrowIfCancellationRequested();
+            var duplicated = DxgiDesktopCaptureSession.TryOpen(sourceName, cancellationToken: cancellationToken);
             if (duplicated is not null) return duplicated;
+            cancellationToken.ThrowIfCancellationRequested();
 
             // Windows Graphics Capture shares its frame pool with DWM. Some Intel
             // systems reject Desktop Duplication and then periodically stall the
@@ -581,6 +550,7 @@ internal sealed partial class WindowsDisplayCaptureAdapter : ILightingInputAdapt
 
             try
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 return OpenInternalDisplay(borderless, sourceName);
             }
             catch (Exception exception) when (

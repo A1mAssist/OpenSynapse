@@ -25,6 +25,7 @@ public enum CpuPowerLimitBackend
     IntelRapl,
     AmdSmu,
     RazerAmdPpt,
+    RazerIntelXtu,
 }
 
 /// <summary>
@@ -37,14 +38,16 @@ public readonly record struct CpuPowerLimitBaseline(
     double Pl2Watts,
     double? StapmWatts = null,
     double? SlowWatts = null,
-    double? FastWatts = null)
+    double? FastWatts = null,
+    IntelXtuSettings? Xtu = null)
 {
     public static CpuPowerLimitBaseline FromReport(CpuPowerLimitReport report) => new(
         report.Pl1Watts,
         report.Pl2Watts,
         report.StapmWatts,
         report.SlowWatts,
-        report.FastWatts);
+        report.FastWatts,
+        report.Xtu?.Restorable);
 }
 
 /// <summary>
@@ -193,7 +196,10 @@ public sealed record CpuPowerLimitReport(
     CpuPowerLimitBackend Backend = CpuPowerLimitBackend.Unknown,
     double? StapmWatts = null,
     double? SlowWatts = null,
-    double? FastWatts = null)
+    double? FastWatts = null,
+    ushort BladeProductId = 0,
+    IntelXtuState? Xtu = null,
+    bool CanInstallXtu = false)
 {
     public static CpuPowerLimitReport Unavailable(
         CpuPowerLimitAvailability availability,

@@ -142,10 +142,8 @@ public sealed partial class BladeWorkspace
                     AppStrings.Text("CpuPowerLimitUnavailable"));
             }
 
-            await CpuPowerLimitApplication.ApplyAsync(
-                effectivePerformanceMode,
-                cpuPower,
-                cancellationToken);
+            await CpuPowerLimitApplication.ApplyAsync(BladeProductId, effectivePerformanceMode,
+                cpuPower, cancellationToken);
             applied++;
         }
 

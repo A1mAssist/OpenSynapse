@@ -2,6 +2,7 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using OpenSynapse.App.ViewModels;
 using OpenSynapse.Windows.Devices;
+using OpenSynapse.Windows.Lighting;
 using System.Runtime.InteropServices;
 
 namespace OpenSynapse.App;
@@ -133,6 +134,7 @@ internal sealed partial class DisplayPowerNotification
     {
         // A non-zero wParam means the session end was confirmed, not cancelled by
         // another app after WM_QUERYENDSESSION.
+        if (message == WmEndSession && wParam != 0) DisplayCaptureLifecycle.Shared.Shutdown();
         if (message == WmEndSession && wParam != 0 &&
             _turnOffLightingOnSessionEnding?.Invoke() == true)
         {
@@ -166,6 +168,7 @@ internal sealed partial class DisplayPowerNotification
 
         if (message == WmDisplayChange)
         {
+            DisplayCaptureLifecycle.Shared.TopologyChanged();
             // Monitor hotplug and resolution/refresh changes update the GPU modes,
             // the internal-display options, and the driver topology.
             _viewModel.Refresh.RequestDeviceRefresh("display-change");
@@ -302,6 +305,7 @@ internal sealed partial class DisplayPowerNotification
     private void QueueDisplayTransition(bool suspending)
     {
         var available = _displayStateOn && !_systemSuspended;
+        DisplayCaptureLifecycle.Shared.SetDisplayAvailable(available);
         _powerTransition = _powerTransition.ContinueWith(
             _ => RunDisplayTransitionAsync(available, suspending),
             CancellationToken.None,

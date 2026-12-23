@@ -465,7 +465,7 @@ public sealed partial class MainWindow
 
     private void TryPromptForStartupUpdate()
     {
-        if (!_startupPromptPending || _introductionPendingAfterLaunch ||
+        if (!_startupPromptPending || OverviewLoadFailed || _introductionPendingAfterLaunch ||
             _introductionTransitioning ||
             _introductionStep >= 0 || !AppWindow.IsVisible)
         {

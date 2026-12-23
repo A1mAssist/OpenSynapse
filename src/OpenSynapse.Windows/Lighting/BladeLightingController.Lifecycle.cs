@@ -7,6 +7,8 @@ namespace OpenSynapse.Windows.Lighting;
 
 public sealed partial class BladeLightingController
 {
+    internal Func<WindowsDisplayCaptureAdapter> CreateDisplayCapture { get; init; } = static () => new();
+
     public BladeLightingController()
         : this(new RazerFeatureTransport())
     {
@@ -78,6 +80,8 @@ public sealed partial class BladeLightingController
             var (device, manifest) = FindReadyBlade(devices);
             await ValidateCurrentPathAsync(device.Id, manifest, cancellationToken).ConfigureAwait(false);
             await StopCoreAsync().ConfigureAwait(false);
+            if (effect.Mode == BladeLightingMode.Ambient && DisplayCaptureLifecycle.Shared.SkipAutomatic)
+                return;
             _transactionId = 0;
             if (_lightingDialect is not (BladeLightingDialect.LedMatrixBlade or BladeLightingDialect.LedMatrixBlade2))
             {
@@ -154,7 +158,7 @@ public sealed partial class BladeLightingController
                 }
                 else if (effect.Mode == BladeLightingMode.Ambient)
                 {
-                    var displayInput = new WindowsDisplayCaptureAdapter();
+                    var displayInput = CreateDisplayCapture();
                     inputAdapter = displayInput;
                     source = new AmbientFrameSource(displayInput);
                 }

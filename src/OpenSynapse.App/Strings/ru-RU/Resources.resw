@@ -1761,12 +1761,8 @@
   <data name="GpuModeStatusPendingRestart" xml:space="preserve">
     <value>Предыдущая операция графического процессора не имеет подтвержденного конечного результата, поэтому дальнейшие записи приостанавливаются. Используйте перезагрузку Windows, затем снова откройте приложение, чтобы попытаться восстановить; перезапустить только приложение недостаточно. Если проблема не исчезнет, ​​сохраните журналы и избегайте повторных переключений.</value>
   </data>
-  <data name="GpuModeStatusRolledBack" xml:space="preserve">
-    <value>Путь отображения вышел из строя после переключения, поэтому предыдущий режим был восстановлен автоматически. Перезапустите, если внешний дисплей не возвращается.</value>
-  </data>
-  <data name="GpuModeStatusRollbackFailed" xml:space="preserve">
-    <value>Не удалось указать путь отображения и автоматическое восстановление. Перезагрузите компьютер; если внешний дисплей по-прежнему не возвращается, переустановите графический драйвер.</value>
-  </data>
+  <data name="GpuModeStatusRolledBack" xml:space="preserve"><value>Восстановлен предыдущий режим.</value></data>
+  <data name="GpuModeStatusRollbackFailed" xml:space="preserve"><value>Не удалось восстановить предыдущий режим. Перезагрузите компьютер.</value></data>
   <data name="GpuModeStatusRecoveryNeedsElevation" xml:space="preserve">
     <value>Обнаружено устаревшее состояние только для интеграции, но фоновая служба недоступна. Восстановите его из диагностики или перезапустите.</value>
   </data>
@@ -1815,9 +1811,17 @@
   <data name="GpuModePreferenceSaveFailed" xml:space="preserve">
     <value>Не удалось сохранить настройки графического режима. Предыдущее предпочтение сохраняется; проверьте фактическое состояние графического процессора.</value>
   </data>
-  <data name="GpuModeOperationNotApplied" xml:space="preserve">
-    <value>Не был применен графический режим: {0}/{1} (код ошибки {2}).</value>
-  </data>
+  <data name="GpuModeOperationNotApplied" xml:space="preserve"><value>Не удалось перейти в режим «{0}» ({1}). {2}</value></data>
+  <data name="GpuModeInternalUnavailable" xml:space="preserve"><value>Встроенный экран отключён. Сначала включите его в параметрах дисплея Windows.</value></data>
+  <data name="GpuModeDisplayUnstable" xml:space="preserve"><value>Не удалось проверить подключение дисплея. Повторите попытку, когда изображение стабилизируется.</value></data>
+  <data name="GpuModeExternalLost" xml:space="preserve"><value>Ранее активный внешний дисплей больше не обнаружен.</value></data>
+  <data name="GpuModeAdapterMismatch" xml:space="preserve"><value>Дискретный GPU не перешёл в ожидаемое состояние.</value></data>
+  <data name="GpuModeMuxFailed" xml:space="preserve"><value>Не удалось задать или проверить режим видеовыхода.</value></data>
+  <data name="GpuModeDisableStep" xml:space="preserve"><value>отключение дискретного GPU</value></data>
+  <data name="GpuModeEnableStep" xml:space="preserve"><value>включение дискретного GPU</value></data>
+  <data name="GpuModeMuxStep" xml:space="preserve"><value>переключение видеовыхода</value></data>
+  <data name="GpuModeVerifyStep" xml:space="preserve"><value>проверка подключения дисплеев</value></data>
+  <data name="GpuModeSwitchCancelled" xml:space="preserve"><value>Операция отменена.</value></data>
   <data name="BladeGpuCardClockOffsetTitle.Text" xml:space="preserve">
     <value>Разгон графического процессора</value>
   </data>
@@ -3629,6 +3633,14 @@
   <data name="CpuPowerLimitDirectSmu" xml:space="preserve">
     <value>Некоторые прошивки могут игнорировать прямую запись SMU; установите компонент Razer AMD OverClock для надежного управления.</value>
   </data>
+  <data name="CpuXtuPl2" xml:space="preserve"><value>Кратковременный лимит PL2</value></data>
+  <data name="CpuXtuWindow" xml:space="preserve"><value>Окно Turbo Boost (с)</value></data>
+  <data name="CpuXtuOffset" xml:space="preserve"><value>Смещение напряжения ядер (мВ)</value></data>
+  <data name="CpuXtuWarning" xml:space="preserve"><value>Понижение напряжения может вызвать сбои. Доступны только проверяемые значения.</value></data>
+  <data name="CpuXtuInstall" xml:space="preserve"><value>Установить Razer XTU</value></data>
+  <data name="CpuXtuInstallBody" xml:space="preserve"><value>Загрузить с сайта Razer и установить недостающую службу XTU, драйверы и компоненты Intel OverClock для этой модели. Windows запросит права администратора. Может потребоваться перезагрузка.</value></data>
+  <data name="CpuXtuUnsupported" xml:space="preserve"><value>Intel XTU не поддерживает эти параметры. Проверьте компоненты, лимиты мощности и блокировки прошивки.</value></data>
+  <data name="CpuXtuMissing" xml:space="preserve"><value>Установите Razer XTU для доступа ко всем поддерживаемым настройкам. Для одних только лимитов мощности можно использовать PawnIO.</value></data>
   <data name="CpuPowerLimitAmdDownload" xml:space="preserve">
     <value>Скачать компонент AMD</value>
   </data>

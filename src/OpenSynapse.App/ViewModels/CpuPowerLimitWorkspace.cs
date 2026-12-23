@@ -2,7 +2,9 @@ using Microsoft.UI.Xaml;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using OpenSynapse.Core.Devices;
+using OpenSynapse.Core.Diagnostics;
 using OpenSynapse.Core.Profiles;
+using OpenSynapse.Windows.Devices;
 
 namespace OpenSynapse.App.ViewModels;
 
@@ -24,22 +26,42 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
     private double _pl2Watts;
     private bool _isAuto = true;
     private readonly Func<bool> _isBusy;
+    private readonly Func<ushort> _getProductId;
+    private bool _installing;
+    private string _installStatus = string.Empty;
+    private int _refreshVersion;
     private readonly Func<BladePerformanceMode?> _getPerformanceMode;
     private readonly Func<string, Func<Task>, CancellationToken, Action?, Task> _runOperation;
     private readonly Func<BladeProfileSettings> _getProfileSettings;
     private readonly Func<CancellationToken, Task<bool>> _saveProfileAsync;
 
-    internal CpuPowerLimitWorkspace(Func<bool> isBusy,
-        Func<BladePerformanceMode?> getPerformanceMode,
+    internal CpuPowerLimitWorkspace(BladeWorkspace blade, Func<bool> isBusy,
         Func<string, Func<Task>, CancellationToken, Action?, Task> runOperation,
-        Func<BladeProfileSettings> getProfileSettings,
-        Func<CancellationToken, Task<bool>> saveProfileAsync)
+        Func<CancellationToken, Task<bool>> saveProfileAsync, bool liteMode)
     {
         _isBusy = isBusy;
-        _getPerformanceMode = getPerformanceMode;
+        _getProductId = () => blade.BladeProductId;
+        _getPerformanceMode = () => blade.ConfirmedPerformanceMode;
         _runOperation = runOperation;
-        _getProfileSettings = getProfileSettings;
+        _getProfileSettings = () => blade.EditablePlatformProfile;
         _saveProfileAsync = saveProfileAsync;
+        if (liteMode) return;
+        blade.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(BladeWorkspace.BladeProductId))
+            {
+                _cpuPowerLimitReport = null;
+                _installStatus = string.Empty;
+                Xtu = new();
+                NotifyStateChanged();
+                if (IntelXtuPlatform.For(_getProductId()) is not null || _getPerformanceMode() is not null)
+                    _ = RefreshCpuPowerLimitSafelyAsync();
+            }
+            else if (args.PropertyName is null or nameof(BladeWorkspace.PerformanceModeIndex))
+                NotifyModeChanged();
+        };
+        // The EC restores its own limits on a mode switch.
+        blade.PerformanceModeChangedByUser += mode => { _ = ReplayCpuPowerLimitAsync(); };
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -88,6 +110,8 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
         { Availability: CpuPowerLimitAvailability.Available } report =>
             AppStrings.FormatText("CpuPowerLimitValue", report.Pl1Watts, report.Pl2Watts) +
             VoltageOffsetSuffix(report.VoltageOffsetMillivolts),
+        { Availability: CpuPowerLimitAvailability.PawnIoMissing, CanInstallXtu: true } =>
+            AppStrings.Text("CpuXtuMissing"),
         { Availability: CpuPowerLimitAvailability.PawnIoMissing } =>
             AppStrings.Text("CpuPowerLimitPawnIoMissing"),
         { Availability: CpuPowerLimitAvailability.ModuleMissing } =>
@@ -99,8 +123,6 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
         _ => AppStrings.Text("CpuPowerLimitUnavailable"),
     };
 
-    // Numeric plus unit reads the same in every locale we ship, so it stays out of the
-    // nine resource files until a write path exists and the wording matters.
     private static string VoltageOffsetSuffix(int? millivolts) =>
         millivolts is { } value
             ? $" · {(value >= 0 ? "+" : "-")}{Math.Abs(value)} mV"
@@ -115,6 +137,9 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
                 return AppStrings.Text("CpuPowerLimitChecking");
             }
 
+            if (Xtu.MissingBackend) return AppStrings.Text("CpuXtuUnsupported") + " " + report.Detail;
+            if (report is { Availability: CpuPowerLimitAvailability.PawnIoMissing, CanInstallXtu: true })
+                return string.Empty;
             if (report.IsLocked)
             {
                 return AppStrings.Text("CpuPowerLimitLocked");
@@ -127,8 +152,11 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
 
             var parts = new List<string>
             {
-                AppStrings.FormatText("CpuPowerLimitCeiling", report.MaximumWatts),
+                report.Xtu is { } state ? IntelXtuEditor.Describe(state) :
+                    AppStrings.FormatText("CpuPowerLimitCeiling", report.MaximumWatts),
             };
+            if (report.BladeProductId != 0 && report.Xtu is null)
+                parts.Add(report.Detail ?? "PawnIO · Intel RAPL");
             if (!report.SupportsSeparateLimits)
             {
                 parts.Add(AppStrings.Text("CpuPowerLimitSinglePpt"));
@@ -143,7 +171,48 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
         }
     }
 
-    public string StatusText => string.Empty;
+    public string StatusText => _installStatus;
+    internal bool IsInstalling => _installing;
+    public IntelXtuEditor Xtu { get; private set; } = new();
+    public Visibility XtuInstallVisibility => _cpuPowerLimitReport?.CanInstallXtu == true
+        ? Visibility.Visible : Visibility.Collapsed;
+    public bool CanInstallXtu => !_isBusy() && !_installing && _cpuPowerLimitReport?.CanInstallXtu == true;
+
+    public async Task InstallXtuAsync(CancellationToken cancellationToken)
+    {
+        if (!CanInstallXtu || _cpuPowerLimitReport?.BladeProductId != _getProductId()) return;
+        _installing = true;
+        _installStatus = AppStrings.Text("RazerDriverChecking");
+        NotifyStateChanged();
+        try
+        {
+            var progress = new Progress<RazerDriverInstallProgress>(p =>
+            {
+                if (!_installing) return;
+                _installStatus = AppStrings.FormatText(p.Stage == RazerDriverInstallStage.Downloading
+                    ? "RazerDriverDownloading" : "RazerDriverInstalling", p.PackageName);
+                OnPropertyChanged(nameof(StatusText));
+            });
+            var result = await RazerIntelXtuInstaller.InstallAsync(_getProductId(), progress, cancellationToken);
+            _installStatus = !result.Success ? RazerDriverWorkspace.DescribeFailure(result) :
+                result.RequiresRestart ? AppStrings.Text("RazerDriverRestartRequired") : string.Empty;
+        }
+        catch (OperationCanceledException)
+        {
+            _installStatus = AppStrings.Text(cancellationToken.IsCancellationRequested
+                ? "RazerDriverInstallCancelled" : "RazerDriverInstallTimeout");
+        }
+        catch (Exception error)
+        {
+            _installStatus = AppStrings.FormatText("RazerDriverInstallFailed", error.Message);
+        }
+        finally
+        {
+            _installing = false;
+            await RefreshCpuPowerLimitSafelyAsync();
+            NotifyStateChanged();
+        }
+    }
 
     public Visibility AmdDownloadVisibility =>
         _cpuPowerLimitReport?.Availability == CpuPowerLimitAvailability.AmdDriverMissing
@@ -159,7 +228,7 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
         !_isBusy() && _cpuPowerLimitReport?.Availability == CpuPowerLimitAvailability.PawnIoMissing;
 
     public bool CanSetCpuPowerLimit =>
-        !_isBusy() &&
+        !_isBusy() && !_installing && !Xtu.MissingBackend &&
         CpuPowerLimit.SupportsPerformanceMode(_getPerformanceMode()) &&
         _cpuPowerLimitReport is
         {
@@ -170,7 +239,8 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
     public bool CanEditNumbers => CanSetCpuPowerLimit && !IsAuto;
 
     public bool CanEditPl2 =>
-        CanEditNumbers && _cpuPowerLimitReport?.SupportsSeparateLimits == true;
+        CanEditNumbers && _cpuPowerLimitReport?.SupportsSeparateLimits == true &&
+        _cpuPowerLimitReport.Xtu?.CanSetPl2 != false;
 
     public bool CanApply => CanSetCpuPowerLimit;
 
@@ -178,7 +248,10 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
         _cpuPowerLimitReport?.MinimumWatts ?? CpuPowerLimit.MinimumWatts;
 
     public double MaximumWatts =>
-        _cpuPowerLimitReport?.MaximumWatts ?? CpuPowerLimit.MaximumWatts;
+        Xtu.MissingBackend ? IntelXtuState.MaxShortWatts : _cpuPowerLimitReport?.MaximumWatts ?? CpuPowerLimit.MaximumWatts;
+
+    public double MaximumPl1Watts => _cpuPowerLimitReport?.Xtu is { } x ? (double)x.MaxPl1 : MaximumWatts;
+    public double MinimumPl2Watts => _cpuPowerLimitReport?.Xtu is { } x ? (double)x.MinPl2 : MinimumWatts;
 
     public double StepWatts =>
         _cpuPowerLimitReport?.StepWatts is > 0 and var step ? step : 0.1;
@@ -187,12 +260,15 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
 
     private async Task RefreshCpuPowerLimitAsync(CancellationToken cancellationToken = default)
     {
+        var version = ++_refreshVersion;
+        var productId = _getProductId();
         var mode = _getPerformanceMode();
         var configured = CpuPowerLimitProfile.Read(_getProfileSettings());
         CpuPowerLimitReport report;
         try
         {
             report = await CpuPowerLimitApplication.ReadAsync(
+                productId,
                 mode,
                 captureBaseline: configured is null or { IsAuto: true },
                 cancellationToken);
@@ -208,7 +284,7 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
                 exception.Message);
         }
 
-        if (mode == _getPerformanceMode())
+        if (version == _refreshVersion && productId == _getProductId() && mode == _getPerformanceMode())
         {
             PublishCpuPowerLimit(report);
         }
@@ -233,12 +309,7 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
     public async Task ApplyCpuPowerLimitAsync(CancellationToken cancellationToken = default)
     {
         var mode = _getPerformanceMode();
-        if (!CpuPowerLimit.SupportsPerformanceMode(mode) ||
-            _cpuPowerLimitReport is not
-            {
-                Availability: CpuPowerLimitAvailability.Available,
-                IsLocked: false,
-            })
+        if (!CanApply)
         {
             return;
         }
@@ -246,20 +317,22 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
         var target = _getProfileSettings();
         var previousIntent = CpuPowerLimitProfile.Read(target);
         var previousReport = _cpuPowerLimitReport;
-        var requested = IsAuto
-            ? new CpuPowerLimitProfileIntent(true, 0, 0)
-            : new CpuPowerLimitProfileIntent(false, Pl1Watts, Pl2Watts);
+        var productId = _getProductId();
+        var editor = Xtu;
+        var (auto, pl1, pl2) = (IsAuto, Pl1Watts, Pl2Watts);
         await _runOperation(
             AppStrings.Text("CpuPowerLimitTitle"),
             async () =>
             {
-                if (mode != _getPerformanceMode())
+                if (mode != _getPerformanceMode() || productId != _getProductId())
                 {
                     throw new InvalidOperationException(
                         AppStrings.Text("CpuPowerLimitUnavailable"));
                 }
 
+                var requested = editor.Intent(auto, pl1, pl2);
                 var result = await CpuPowerLimitApplication.ApplyAsync(
+                    productId,
                     mode,
                     requested,
                     cancellationToken);
@@ -300,6 +373,7 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
     {
         var intent = CpuPowerLimitProfile.Read(_getProfileSettings());
         var mode = _getPerformanceMode();
+        var productId = _getProductId();
         if (intent is null || !CpuPowerLimit.SupportsPerformanceMode(mode))
         {
             return;
@@ -308,20 +382,23 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
         try
         {
             var result = await CpuPowerLimitApplication.ApplyAsync(
+                productId,
                 mode,
                 intent.Value,
                 cancellationToken);
-            if (mode == _getPerformanceMode())
+            if (mode == _getPerformanceMode() && productId == _getProductId())
             {
                 PublishCpuPowerLimit(result.Applied);
             }
         }
-        catch (Exception)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+        catch (Exception error)
         {
-            // A mode switch or resume must not fault the window; the detail row still explains
-            // the last successful read and the next explicit Apply retries.
+            LocalDiagnosticLog.Default.TryWrite("cpu-power", $"replay pid={productId:X4} mode={mode}: {error.Message}");
         }
     }
+
+    internal void AcceptAppliedReport(CpuPowerLimitReport report) => PublishCpuPowerLimit(report);
 
     private void PublishCpuPowerLimit(CpuPowerLimitReport report)
     {
@@ -334,6 +411,7 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
         CpuPowerLimitProfileIntent? intent,
         CpuPowerLimitReport? report)
     {
+        Xtu = new(report, intent?.Xtu);
         if (report?.Availability == CpuPowerLimitAvailability.Available)
         {
             IsAuto = intent?.IsAuto ?? true;
@@ -354,6 +432,7 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
     {
         OnPropertyChanged(nameof(CanSetCpuPowerLimit));
         OnPropertyChanged(nameof(CanInstallPawnIo));
+        OnPropertyChanged(nameof(CanInstallXtu));
         OnPropertyChanged(nameof(CanEditNumbers));
         OnPropertyChanged(nameof(CanEditPl2));
         OnPropertyChanged(nameof(CanApply));

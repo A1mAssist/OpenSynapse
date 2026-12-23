@@ -124,6 +124,8 @@ public sealed partial class MainWindow
         }
 
         RootNavigationView.SelectedItem = item;
+        if (page == "overview" && OverviewLoadFailed)
+            throw new InvalidOperationException("The overview failed to load; refusing to capture its error page.");
         for (var attempt = 0; attempt < 120; attempt++)
         {
             await Task.Delay(50);
@@ -168,9 +170,9 @@ public sealed partial class MainWindow
         {
             _settingsPage?.SetReadmeScreenshotScroll(offset);
         }
-        else if (_currentPage == "overview")
+        else if (_currentPage == "overview" && _overviewPage is Views.OverviewPage overview)
         {
-            _overviewPage?.SetReadmeScreenshotScroll(offset);
+            overview.SetReadmeScreenshotScroll(offset);
         }
         RootLayout.UpdateLayout();
     }

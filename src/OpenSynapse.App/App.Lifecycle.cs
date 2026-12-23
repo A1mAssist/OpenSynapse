@@ -1,5 +1,6 @@
 using OpenSynapse.App.ViewModels;
 using OpenSynapse.Windows.Lifecycle;
+using OpenSynapse.Windows.Lighting;
 using OpenSynapse.Core.Storage;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -359,6 +360,7 @@ public partial class App
     private async Task ShutdownApplicationAsync(MainViewModel viewModel)
     {
         Interlocked.Exchange(ref _closing, 1);
+        DisplayCaptureLifecycle.Shared.Shutdown();
         CloseNotificationOsd();
         Interlocked.Increment(ref _audioMuteGeneration);
         await StopBladeAudioMuteWatchdogAsync().ConfigureAwait(false);

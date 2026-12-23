@@ -1846,8 +1846,8 @@
   <data name="DisplayMuxModeStatusDedicatedGpuDisabled" xml:space="preserve"><value>请先关闭“仅核显（禁用独显）”，再切换 MUX。</value><comment>MUX 被仅核显模式阻断</comment></data>
   <data name="GpuModeStatusApplied" xml:space="preserve"><value>显卡模式已应用。</value></data>
   <data name="GpuModeStatusPendingRestart" xml:space="preserve"><value>上一次显卡操作的完成状态尚未确认，已暂停后续写入。请通过 Windows“重启”后重新打开软件，以尝试恢复独显；仅重启软件无效。若仍提示，请保留日志，勿反复切换。</value></data>
-  <data name="GpuModeStatusRolledBack" xml:space="preserve"><value>切换后显示链路异常，已自动恢复原模式。若外接屏仍未回来，请重启。</value></data>
-  <data name="GpuModeStatusRollbackFailed" xml:space="preserve"><value>切换后显示链路异常，自动恢复失败。请重启电脑；若外接屏仍未恢复，请重新安装显卡驱动。</value></data>
+  <data name="GpuModeStatusRolledBack" xml:space="preserve"><value>已恢复原模式。</value></data>
+  <data name="GpuModeStatusRollbackFailed" xml:space="preserve"><value>未能恢复原模式，请重启电脑。</value></data>
   <data name="GpuModeStatusRecoveryNeedsElevation" xml:space="preserve"><value>检测到旧版遗留的独显禁用状态，但后台服务不可用；请到诊断页手动恢复或重启。</value></data>
   <data name="GpuModeStatusBlockedNotDeclared" xml:space="preserve"><value>此机型没有声明可安全禁用独显。</value></data>
   <data name="GpuModeStatusBlockedNoMux" xml:space="preserve"><value>没有检测到可用的显示 MUX，无法切换该模式。</value></data>
@@ -1864,7 +1864,17 @@
   <data name="GpuModeDescription.Text" xml:space="preserve"><value>决定内置屏幕由谁驱动，以及独显是否启用。</value><comment>四显卡模式说明</comment></data>
   <data name="GpuModeIntegratedSummary" xml:space="preserve"><value>禁用独显，只用核显工作；电池供电时临时降低内屏刷新率，优先使用 60 Hz。已有刷新率配置优先。</value></data>
   <data name="GpuModePreferenceSaveFailed" xml:space="preserve"><value>显卡模式偏好保存失败，已保留原偏好；请检查实际显卡状态。</value></data>
-  <data name="GpuModeOperationNotApplied" xml:space="preserve"><value>显卡模式未应用：{0} / {1}（错误码 {2}）。</value></data>
+  <data name="GpuModeOperationNotApplied" xml:space="preserve"><value>未能切换到“{0}”（{1}）。{2}</value></data>
+  <data name="GpuModeInternalUnavailable" xml:space="preserve"><value>内屏未启用。请先在 Windows 显示设置中启用内屏。</value></data>
+  <data name="GpuModeDisplayUnstable" xml:space="preserve"><value>暂时无法确认显示连接，请等画面稳定后重试。</value></data>
+  <data name="GpuModeExternalLost" xml:space="preserve"><value>检测不到原先的外接显示器。</value></data>
+  <data name="GpuModeAdapterMismatch" xml:space="preserve"><value>独显未进入预期状态。</value></data>
+  <data name="GpuModeMuxFailed" xml:space="preserve"><value>无法写入或确认屏幕输出模式。</value></data>
+  <data name="GpuModeDisableStep" xml:space="preserve"><value>停用独显</value></data>
+  <data name="GpuModeEnableStep" xml:space="preserve"><value>启用独显</value></data>
+  <data name="GpuModeMuxStep" xml:space="preserve"><value>切换屏幕输出</value></data>
+  <data name="GpuModeVerifyStep" xml:space="preserve"><value>检查显示连接</value></data>
+  <data name="GpuModeSwitchCancelled" xml:space="preserve"><value>操作已取消。</value></data>
   <data name="BladeGpuCardClockOffsetTitle.Text" xml:space="preserve"><value>显卡超频</value></data>
   <data name="BladeGpuCardClockOffsetReset.Content" xml:space="preserve"><value>恢复默认</value></data>
   <data name="BladeGpuCardCoreClockLabel.Text" xml:space="preserve"><value>核心频率偏移</value></data>
@@ -2479,6 +2489,14 @@
   <data name="CpuPowerLimitChecking" xml:space="preserve"><value>正在读取功耗墙…</value></data>
   <data name="CpuPowerLimitCeiling" xml:space="preserve"><value>上限 {0:0.###} W</value></data>
   <data name="CpuPowerLimitDirectSmu" xml:space="preserve"><value>直写 SMU，部分固件会忽略写入；安装 Razer AMD OverClock 组件后可获得可靠控制。</value></data>
+  <data name="CpuXtuPl2" xml:space="preserve"><value>PL2 短时功耗开关</value></data>
+  <data name="CpuXtuWindow" xml:space="preserve"><value>睿频时间窗（秒）</value></data>
+  <data name="CpuXtuOffset" xml:space="preserve"><value>核心电压偏移（mV）</value></data>
+  <data name="CpuXtuWarning" xml:space="preserve"><value>降压可能导致系统不稳定。只提供可读回的选项。</value></data>
+  <data name="CpuXtuInstall" xml:space="preserve"><value>安装 Razer XTU</value></data>
+  <data name="CpuXtuInstallBody" xml:space="preserve"><value>从雷蛇下载并安装此机型缺少的 XTU 服务、驱动及 Intel OverClock 组件。Windows 将请求管理员权限，可能需要重启。</value></data>
+  <data name="CpuXtuUnsupported" xml:space="preserve"><value>当前 Intel XTU 不支持这组参数。请检查组件、功耗范围及固件锁定状态。</value></data>
+  <data name="CpuXtuMissing" xml:space="preserve"><value>安装 Razer XTU 可使用原厂调节选项。如果只调功耗，也可使用 PawnIO。</value></data>
   <data name="CpuPowerLimitAmdDownload" xml:space="preserve"><value>下载 AMD 组件</value></data>
   <data name="CpuPowerLimitPawnIoInstall" xml:space="preserve"><value>下载 PawnIO</value></data>
   <data name="CpuPowerLimitLocked" xml:space="preserve"><value>固件已锁定功耗墙，当前不可写。</value></data>

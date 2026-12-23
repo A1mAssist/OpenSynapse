@@ -74,6 +74,7 @@ public sealed partial class BladeWorkspace
 
         try
         {
+            if (effect.Mode == BladeLightingMode.Ambient) DisplayCaptureLifecycle.Shared.ResumeByUser();
             await _bladeLightingController!.ApplyAsync(
                 ActiveDescriptors, effect, cancellationToken);
         }

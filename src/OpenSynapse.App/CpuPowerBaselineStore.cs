@@ -16,6 +16,7 @@ internal sealed class CpuPowerBaselineStore
     private static readonly CpuPowerBaselineStore Default =
         new(AppDataPaths.Combine("cpu-power-baseline.txt"));
     private static readonly ConcurrentDictionary<BladePerformanceMode, CpuPowerBaselineStore> Stores = new();
+    private static readonly ConcurrentDictionary<(BladePerformanceMode Mode, ushort Pid), CpuPowerBaselineStore> XtuStores = new();
     private readonly string _filePath;
     private readonly string? _fallbackPath;
     private readonly object _gate = new();
@@ -26,6 +27,10 @@ internal sealed class CpuPowerBaselineStore
         mode is { } value
             ? Stores.GetOrAdd(value, Create)
             : Default;
+
+    internal static CpuPowerBaselineStore ForReport(BladePerformanceMode mode, CpuPowerLimitReport report) =>
+        report.Xtu is null ? ForMode(mode) : XtuStores.GetOrAdd((mode, report.BladeProductId),
+            key => new(AppDataPaths.Combine($"cpu-power-xtu-{key.Pid:X4}-{Slug(key.Mode)}.txt")));
 
     public CpuPowerLimitBaseline? Current { get; private set; }
 
@@ -44,6 +49,7 @@ internal sealed class CpuPowerBaselineStore
             if (!allowCapture ||
                 Current is not null ||
                 report.Availability != CpuPowerLimitAvailability.Available ||
+                (report.Xtu is not null && report.IsLocked) ||
                 !IsPlausible(report))
             {
                 return;
@@ -91,7 +97,8 @@ internal sealed class CpuPowerBaselineStore
         _ => "default",
     };
 
-    private static string Format(CpuPowerLimitBaseline baseline) => string.Create(
+    private static string Format(CpuPowerLimitBaseline baseline) => baseline.Xtu is not null
+        ? System.Text.Json.JsonSerializer.Serialize(baseline) : string.Create(
         CultureInfo.InvariantCulture,
         $"{FileVersion} {baseline.Pl1Watts} {baseline.Pl2Watts} " +
         $"{Nullable(baseline.StapmWatts)} {Nullable(baseline.SlowWatts)} {Nullable(baseline.FastWatts)}");
@@ -119,8 +126,16 @@ internal sealed class CpuPowerBaselineStore
                 return null;
             }
 
-            var parts = File.ReadAllText(path)
-                .Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var text = File.ReadAllText(path);
+            if (text.StartsWith('{'))
+            {
+                var baseline = System.Text.Json.JsonSerializer.Deserialize<CpuPowerLimitBaseline>(text);
+                return baseline.Xtu is { } settings &&
+                    settings.WindowSeconds is not (<= 0 or > IntelXtuState.MaxWindowSeconds) &&
+                    settings.OffsetMillivolts is not (< IntelXtuState.MinOffsetMillivolts or > 0) &&
+                    IsPlausible(baseline.Pl1Watts, baseline.Pl2Watts, null, null, null) ? baseline : null;
+            }
+            var parts = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             var version = parts.Length > 0 ? parts[0] : null;
             if (version == FileVersion && parts.Length == 6)
             {
@@ -143,7 +158,7 @@ internal sealed class CpuPowerBaselineStore
             return null;
         }
         catch (Exception exception) when (
-            exception is IOException or UnauthorizedAccessException or
+                exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or
                 System.Security.SecurityException or NotSupportedException)
         {
             return null;

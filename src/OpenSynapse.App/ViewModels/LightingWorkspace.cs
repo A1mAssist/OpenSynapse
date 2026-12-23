@@ -451,7 +451,10 @@ public sealed partial class LightingWorkspace : INotifyPropertyChanged
                 {
                     if (_bladeLightingController?.RuntimeCompletion == completion)
                     {
-                        _lightingShadowFingerprint = string.Empty;
+                        // Do not reopen denied capture on every device refresh. Manual apply bypasses the fingerprint.
+                        if (exception is not AmbientCaptureException
+                            { Failure: AmbientCaptureFailure.PermissionDenied or AmbientCaptureFailure.Unsupported })
+                            _lightingShadowFingerprint = string.Empty;
                         _bladeLightingDevicePath = string.Empty;
                         _setDeviceOperationError(AppStrings.FormatText("LightingRuntimeError",
                             RuntimeErrors.Format(exception)));

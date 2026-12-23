@@ -144,7 +144,7 @@ public sealed partial class BladeWorkspace
                 _diagnosticLog.TryWrite(
                     "gpu-mode",
                     $"startup recovery: {failure.Outcome}, target={failure.Target}, " +
-                    $"reason={failure.BlockReason}, code={failure.ErrorCode}.");
+                    $"stage={failure.Stage}, reason={failure.BlockReason}, code={failure.ErrorCode}.");
                 return recovery;
             }
         }
@@ -171,18 +171,17 @@ public sealed partial class BladeWorkspace
             _diagnosticLog.TryWrite(
                 "gpu-mode",
                 $"auto reconcile: {applied.Outcome}, target={applied.Target}, " +
-                $"reason={applied.BlockReason}, code={applied.ErrorCode}.");
+                $"stage={applied.Stage}, reason={applied.BlockReason}, code={applied.ErrorCode}.");
         }
         return recovery ?? applied;
     }
 
-    private static void EnsureGpuModeApplied(BladeGpuModeApplyResult result)
+    private void EnsureGpuModeApplied(BladeGpuModeApplyResult result)
     {
-        if (result.Outcome is not (BladeGpuModeApplyOutcome.Success or BladeGpuModeApplyOutcome.RestartRequired))
-        {
-            throw new InvalidOperationException(AppStrings.FormatText(
-                "GpuModeOperationNotApplied", result.Outcome, result.BlockReason, result.ErrorCode));
-        }
+        if (result.Outcome is BladeGpuModeApplyOutcome.Success or BladeGpuModeApplyOutcome.RestartRequired) return;
+        _diagnosticLog.TryWrite("gpu-mode", $"{result.Outcome}, target={result.Target}, stage={result.Stage}, " +
+            $"reason={result.BlockReason}, code={result.ErrorCode}.");
+        throw new InvalidOperationException(GpuModeMessages.GpuModeResultMessage(result));
     }
 
     private async Task<bool> SaveGpuModeAsync(

@@ -7,6 +7,35 @@ internal sealed partial class WindowsDisplayCaptureAdapter
     private readonly TimeSpan _frameWaitTimeout = TimeSpan.FromSeconds(5);
     private readonly Func<(nint Window, uint InputTime)> _readCaptureActivity = ReadCaptureActivity;
 
+    private async Task<IDisplayCaptureSession> OpenSessionAsync(CancellationToken token)
+    {
+        using var opening = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var pending = Task.Run(async () => await _lifecycle.OpenAsync(_openSession, opening.Token).ConfigureAwait(false));
+        try
+        {
+            return await pending.WaitAsync(_openTimeout, token).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is TimeoutException or OperationCanceledException)
+        {
+            if (!token.IsCancellationRequested)
+                _log?.TryWrite("ambient-capture", $"Opening capture exceeded {_openTimeout}; waiting for driver cleanup.");
+            // Only this worker drains a late result. Stop and GPU switches have their own bounded wait.
+            await opening.CancelAsync().ConfigureAwait(false);
+            try
+            {
+                var late = await pending.ConfigureAwait(false);
+                await late.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (opening.IsCancellationRequested) { }
+            catch (Exception lateError)
+            {
+                _log?.TryWrite("ambient-capture", $"Late capture cleanup: {lateError.Message}");
+            }
+            token.ThrowIfCancellationRequested();
+            throw new AmbientCaptureException(AmbientCaptureFailure.CaptureFailed, "Capture initialization timed out.", error);
+        }
+    }
+
     private async ValueTask<RawDisplayFrame> ReadSessionFrameAsync(
         IDisplayCaptureSession session,
         bool hasFrame,

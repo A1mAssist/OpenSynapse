@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 
 namespace OpenSynapse.Core.Devices;
 
@@ -27,8 +28,53 @@ public sealed class IntelXtuPlatform
     };
 }
 
+// Null fields leave that control alone, including when replaying a watts-only profile.
+public struct IntelXtuSettings
+{
+    public bool? Pl2Enabled { get; set; }
+    public decimal? WindowSeconds { get; set; }
+    public int? OffsetMillivolts { get; set; }
+}
+
+public sealed class IntelXtuState
+{
+    public const int MaxLongWatts = 120;
+    public const int MaxShortWatts = 160;
+    public const int MinOffsetMillivolts = -100;
+    public const int MaxWindowSeconds = 128;
+
+    public decimal Pl1 { get; set; }
+    public decimal Pl2 { get; set; }
+    public decimal MinPl1 { get; set; }
+    public decimal MaxPl1 { get; set; }
+    public decimal MinPl2 { get; set; }
+    public decimal MaxPl2 { get; set; }
+    public bool Locked { get; set; }
+    public bool CanSetPl2 { get; set; }
+    public IntelXtuSettings Current { get; set; }
+    public bool CanTogglePl2 { get; set; }
+    public decimal[] Windows { get; set; } = [];
+    public int[] Offsets { get; set; } = [];
+
+    public bool Supports(IntelXtuSettings settings) =>
+        (settings.Pl2Enabled is null || CanTogglePl2) &&
+        (settings.WindowSeconds is not { } seconds || Windows.Contains(seconds)) &&
+        (settings.OffsetMillivolts is not { } offset || Offsets.Contains(offset));
+
+    public IntelXtuSettings Restorable => new()
+    {
+        Pl2Enabled = CanTogglePl2 ? Current.Pl2Enabled : null,
+        WindowSeconds = Current.WindowSeconds is { } seconds && Windows.Contains(seconds) ? seconds : null,
+        OffsetMillivolts = Current.OffsetMillivolts is { } mv && Offsets.Contains(mv) ? mv : null,
+    };
+}
+
 public sealed class IntelXtuRequest
 {
     public ushort ProductId { get; set; }
     public bool Monitor { get; set; }
+    public bool Restore { get; set; }
+    public decimal? Pl1 { get; set; }
+    public decimal? Pl2 { get; set; }
+    public IntelXtuSettings Settings { get; set; }
 }

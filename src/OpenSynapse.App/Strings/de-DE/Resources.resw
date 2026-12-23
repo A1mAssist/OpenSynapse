@@ -1449,8 +1449,8 @@
   <data name="DisplayMuxModeStatusDedicatedGpuDisabled" xml:space="preserve"><value>Schalten Sie „Nur integrierte Grafik“ (dedizierte GPU deaktivieren) aus, bevor Sie den MUX-Modus ändern.</value></data>
   <data name="GpuModeStatusApplied" xml:space="preserve"><value>Der Grafikmodus wurde angewendet.</value></data>
   <data name="GpuModeStatusPendingRestart" xml:space="preserve"><value>Für den vorherigen GPU-Vorgang liegt kein bestätigtes Endergebnis vor; weitere Schreibvorgänge sind daher angehalten. Starten Sie Windows neu und öffnen Sie dann die App erneut, um die Wiederherstellung zu versuchen; ein Neustart nur der App reicht nicht aus. Wenn das Problem weiterhin besteht, bewahren Sie die Protokolle auf und vermeiden Sie wiederholte Umschaltungen.</value></data>
-  <data name="GpuModeStatusRolledBack" xml:space="preserve"><value>Der Anzeigepfad ist nach dem Wechsel ausgefallen; daher wurde der vorherige Modus automatisch wiederhergestellt. Starten Sie neu, wenn das externe Display nicht zurückkehrt.</value></data>
-  <data name="GpuModeStatusRollbackFailed" xml:space="preserve"><value>Der Anzeigepfad ist ausgefallen, und auch die automatische Wiederherstellung ist fehlgeschlagen. Starten Sie den PC neu; wenn das externe Display weiterhin nicht zurückkehrt, installieren Sie den Grafiktreiber erneut.</value></data>
+  <data name="GpuModeStatusRolledBack" xml:space="preserve"><value>Der vorherige Modus wurde wiederhergestellt.</value></data>
+  <data name="GpuModeStatusRollbackFailed" xml:space="preserve"><value>Der vorherige Modus konnte nicht wiederhergestellt werden. Starten Sie den PC neu.</value></data>
   <data name="GpuModeStatusRecoveryNeedsElevation" xml:space="preserve"><value>Ein alter Zustand „Nur integrierte Grafik“ wurde gefunden, aber der Hintergrunddienst ist nicht verfügbar. Stellen Sie ihn über „Diagnose“ wieder her oder starten Sie neu.</value></data>
   <data name="GpuModeStatusBlockedNotDeclared" xml:space="preserve"><value>Dieses Modell deklariert keinen sicheren Pfad zum Deaktivieren der dedizierten GPU.</value></data>
   <data name="GpuModeStatusBlockedNoMux" xml:space="preserve"><value>Für diesen Modus wurde kein nutzbarer Display-MUX gefunden.</value></data>
@@ -1467,7 +1467,17 @@
   <data name="GpuModeDescription.Text" xml:space="preserve"><value>Wählen Sie, welche GPU das integrierte Display ansteuert und ob die dedizierte GPU aktiviert ist.</value></data>
   <data name="GpuModeIntegratedSummary" xml:space="preserve"><value>Deaktivieren Sie die dedizierte GPU. Im Akkubetrieb wird die interne Bildwiederholrate vorübergehend gesenkt, wobei 60 Hz bevorzugt werden. Ein vorhandenes Bildwiederholratenprofil hat Vorrang.</value></data>
   <data name="GpuModePreferenceSaveFailed" xml:space="preserve"><value>Die Grafikmodus-Einstellung konnte nicht gespeichert werden. Die vorherige Einstellung bleibt erhalten; prüfen Sie den tatsächlichen GPU-Status.</value></data>
-  <data name="GpuModeOperationNotApplied" xml:space="preserve"><value>Der Grafikmodus wurde nicht angewendet: {0} / {1} (Fehlercode {2}).</value></data>
+  <data name="GpuModeOperationNotApplied" xml:space="preserve"><value>Wechsel zu „{0}“ fehlgeschlagen ({1}). {2}</value></data>
+  <data name="GpuModeInternalUnavailable" xml:space="preserve"><value>Das interne Display ist inaktiv. Aktivieren Sie es zuerst in den Windows-Anzeigeeinstellungen.</value></data>
+  <data name="GpuModeDisplayUnstable" xml:space="preserve"><value>Die Anzeigeverbindung ist unklar. Versuchen Sie es erneut, sobald das Bild stabil ist.</value></data>
+  <data name="GpuModeExternalLost" xml:space="preserve"><value>Ein zuvor aktiver externer Bildschirm wird nicht mehr erkannt.</value></data>
+  <data name="GpuModeAdapterMismatch" xml:space="preserve"><value>Die dedizierte GPU hat den erwarteten Zustand nicht erreicht.</value></data>
+  <data name="GpuModeMuxFailed" xml:space="preserve"><value>Die Bildschirmausgabe konnte nicht eingestellt oder bestätigt werden.</value></data>
+  <data name="GpuModeDisableStep" xml:space="preserve"><value>Deaktivieren der dedizierten GPU</value></data>
+  <data name="GpuModeEnableStep" xml:space="preserve"><value>Aktivieren der dedizierten GPU</value></data>
+  <data name="GpuModeMuxStep" xml:space="preserve"><value>Umschalten der Bildschirmausgabe</value></data>
+  <data name="GpuModeVerifyStep" xml:space="preserve"><value>Prüfen der Anzeigeverbindungen</value></data>
+  <data name="GpuModeSwitchCancelled" xml:space="preserve"><value>Vorgang abgebrochen.</value></data>
   <data name="BladeGpuCardClockOffsetTitle.Text" xml:space="preserve"><value>GPU-Übertaktung</value></data>
   <data name="BladeGpuCardClockOffsetReset.Content" xml:space="preserve"><value>Standardwerte wiederherstellen</value></data>
   <data name="BladeGpuCardCoreClockLabel.Text" xml:space="preserve"><value>Kern-Taktversatz</value></data>
@@ -2078,6 +2088,14 @@
   <data name="CpuPowerLimitChecking" xml:space="preserve"><value>Energiegrenze wird gelesen…</value></data>
   <data name="CpuPowerLimitCeiling" xml:space="preserve"><value>Obergrenze {0:0.###} W</value></data>
   <data name="CpuPowerLimitDirectSmu" xml:space="preserve"><value>Direkte SMU-Schreibvorgänge werden von manchen Firmware-Versionen möglicherweise ignoriert; installieren Sie die Razer AMD OverClock-Komponente für eine zuverlässige Steuerung.</value></data>
+  <data name="CpuXtuPl2" xml:space="preserve"><value>Kurzzeitlimit PL2</value></data>
+  <data name="CpuXtuWindow" xml:space="preserve"><value>Turbo-Boost-Zeitfenster (s)</value></data>
+  <data name="CpuXtuOffset" xml:space="preserve"><value>Kernspannungsoffset (mV)</value></data>
+  <data name="CpuXtuWarning" xml:space="preserve"><value>Unterspannung kann das System destabilisieren. Nur überprüfbare Werte sind verfügbar.</value></data>
+  <data name="CpuXtuInstall" xml:space="preserve"><value>Razer XTU installieren</value></data>
+  <data name="CpuXtuInstallBody" xml:space="preserve"><value>Fehlende XTU-Dienste, Treiber und Intel OverClock-Komponenten für dieses Modell von Razer herunterladen und installieren. Windows fordert Administratorrechte an. Ein Neustart kann erforderlich sein.</value></data>
+  <data name="CpuXtuUnsupported" xml:space="preserve"><value>Intel XTU unterstützt diese Einstellungen nicht. Komponenten, Leistungsgrenzen und Firmware-Sperren prüfen.</value></data>
+  <data name="CpuXtuMissing" xml:space="preserve"><value>Razer XTU bietet alle unterstützten Einstellungen. Wenn Sie nur die Leistungsgrenzen ändern möchten, können Sie auch PawnIO verwenden.</value></data>
   <data name="CpuPowerLimitAmdDownload" xml:space="preserve"><value>AMD-Komponente herunterladen</value></data>
   <data name="CpuPowerLimitPawnIoInstall" xml:space="preserve"><value>PawnIO herunterladen</value></data>
   <data name="CpuPowerLimitLocked" xml:space="preserve"><value>Die Firmware hat die Energiegrenze gesperrt.</value></data>

@@ -94,10 +94,11 @@ internal static class BladeGpuModeResultMapper
                     BladeGpuModeBlockReason.NoMux),
             BladeDisplayMuxSwitchOutcome.NoDevice =>
                 new BladeGpuModeApplyResult(BladeGpuModeApplyOutcome.NoDevice, target),
-            BladeDisplayMuxSwitchOutcome.Restored =>
-                new BladeGpuModeApplyResult(BladeGpuModeApplyOutcome.RolledBack, target),
-            BladeDisplayMuxSwitchOutcome.RestoreFailed =>
-                new BladeGpuModeApplyResult(BladeGpuModeApplyOutcome.RollbackFailed, target),
+            BladeDisplayMuxSwitchOutcome.Restored or BladeDisplayMuxSwitchOutcome.RestoreFailed =>
+                new BladeGpuModeApplyResult(result.Outcome == BladeDisplayMuxSwitchOutcome.Restored
+                    ? BladeGpuModeApplyOutcome.RolledBack : BladeGpuModeApplyOutcome.RollbackFailed,
+                    target, result.ErrorCode == 1223 ? BladeGpuModeBlockReason.Cancelled : BladeGpuModeBlockReason.MuxWrite,
+                    result.ErrorCode),
             _ => new BladeGpuModeApplyResult(
                 BladeGpuModeApplyOutcome.Failed,
                 target,
@@ -114,7 +115,7 @@ internal static class BladeGpuModeResultMapper
             DedicatedGpuModeBlockReason.NoIntegratedGraphics => BladeGpuModeBlockReason.Unsupported,
             DedicatedGpuModeBlockReason.DiscreteGpuFaulted => BladeGpuModeBlockReason.DeviceFaulted,
             DedicatedGpuModeBlockReason.DisplayTopologyUnavailable => BladeGpuModeBlockReason.DisplayTopology,
-            DedicatedGpuModeBlockReason.InternalDisplayUnavailable => BladeGpuModeBlockReason.DisplayTopology,
+            DedicatedGpuModeBlockReason.InternalDisplayUnavailable => BladeGpuModeBlockReason.InternalDisplayUnavailable,
             DedicatedGpuModeBlockReason.InternalDisplayRouteUnavailable => BladeGpuModeBlockReason.DisplayTopology,
             DedicatedGpuModeBlockReason.InternalDisplayUsesDiscreteGpu =>
                 BladeGpuModeBlockReason.InternalDisplayUnsupported,

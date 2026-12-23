@@ -81,15 +81,14 @@ public sealed partial class BladeLightingController
             : new SoftwareLightingRuntime(pump, source, FrameInterval, inputAdapter);
         _runtime = runtime;
         _runtimeCompletion = runtime.Completion;
-        _ = runtime.Completion.ContinueWith(
-            completed =>
-            {
-                _ = completed.Exception;
-                Interlocked.CompareExchange(ref _runtime, null, runtime);
-            },
-            CancellationToken.None,
-            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
-            TaskScheduler.Default);
+        _ = ObserveRuntimeAsync(runtime);
+        // Ambient may have no display or no first frame. Only the runtime owns that wait.
+        if (inputAdapter is WindowsDisplayCaptureAdapter)
+        {
+            _ = pump.FirstFrameApplied.ContinueWith(task => _ = task.Exception,
+                CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+            return;
+        }
         try
         {
             await pump.FirstFrameApplied.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -106,6 +105,31 @@ public sealed partial class BladeLightingController
                 // The apply failure remains the useful error; runtime completion is still observable.
             }
             throw;
+        }
+    }
+
+    private async Task ObserveRuntimeAsync(SoftwareLightingRuntime runtime)
+    {
+        try { await runtime.Completion.ConfigureAwait(false); }
+        catch
+        {
+            // A failed ambient session may not have sent a single frame, so the pump has no effect to restore.
+            if (!ReferenceEquals(_runtime, runtime)) return;
+            try
+            {
+                await _gate.WaitAsync().ConfigureAwait(false);
+                try
+                {
+                    if (!ReferenceEquals(_runtime, runtime)) return;
+                    _runtime = null;
+                    await ReleaseModeLeaseAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+                finally { _gate.Release(); }
+            }
+            catch (Exception error)
+            {
+                Core.Diagnostics.LocalDiagnosticLog.Default.TryWrite("keyboard-lighting", $"Runtime cleanup: {error.Message}");
+            }
         }
     }
 

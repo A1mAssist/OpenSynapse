@@ -39,7 +39,8 @@ internal sealed class DxgiDesktopCaptureSession : IDisplayCaptureSession
 
     internal static DxgiDesktopCaptureSession? TryOpen(
         string sourceName,
-        LocalDiagnosticLog? log = null)
+        LocalDiagnosticLog? log = null,
+        CancellationToken cancellationToken = default)
     {
         var diagnostics = log ?? LocalDiagnosticLog.Default;
         IDXGIAdapter1? adapter = null;
@@ -48,6 +49,7 @@ internal sealed class DxgiDesktopCaptureSession : IDisplayCaptureSession
         ID3D11DeviceContext? context = null;
         IDirect3DDevice? projectedDevice = null;
         IDXGIOutputDuplication? duplication = null;
+        var adapterName = string.Empty;
         try
         {
             var found = FindOutput(sourceName);
@@ -56,6 +58,8 @@ internal sealed class DxgiDesktopCaptureSession : IDisplayCaptureSession
                     $"No DXGI output matched the capture display {sourceName}.");
             adapter = found.Value.Adapter;
             output = found.Value.Output;
+            cancellationToken.ThrowIfCancellationRequested();
+            adapterName = adapter.Description1.Description;
 
             var createResult = D3D11.D3D11CreateDevice(
                 adapter,
@@ -65,6 +69,7 @@ internal sealed class DxgiDesktopCaptureSession : IDisplayCaptureSession
                 out gpuDevice,
                 out context);
             createResult.CheckError();
+            cancellationToken.ThrowIfCancellationRequested();
 
             using var dxgiDevice = gpuDevice.QueryInterface<IDXGIDevice>();
             var priority = 0;
@@ -97,10 +102,12 @@ internal sealed class DxgiDesktopCaptureSession : IDisplayCaptureSession
             }
             if (duplication is null)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 using var output1 = output.QueryInterface<IDXGIOutput1>();
                 duplication = output1.DuplicateOutput(dxgiDevice);
             }
 
+            cancellationToken.ThrowIfCancellationRequested();
             var mode = duplication.Description.ModeDescription;
             if (mode.Width == 0 || mode.Height == 0)
                 throw new NotSupportedException("Desktop Duplication reported invalid display dimensions.");
@@ -112,8 +119,8 @@ internal sealed class DxgiDesktopCaptureSession : IDisplayCaptureSession
                 checked((int)mode.Height));
             diagnostics.TryWrite(
                 "ambient-capture",
-                $"Capture path: dxgi-desktop-duplication; adapter={adapter.Description1.Description}; " +
-                $"output={output.Description.DeviceName}; size={result._width}x{result._height}; " +
+                $"Capture path: dxgi-desktop-duplication; adapter={adapterName}; " +
+                $"output={sourceName}; size={result._width}x{result._height}; " +
                 $"gpuPriority={priority}.");
             projectedDevice = null;
             duplication = null;
@@ -124,13 +131,12 @@ internal sealed class DxgiDesktopCaptureSession : IDisplayCaptureSession
                 NotSupportedException or InvalidCastException or InvalidOperationException or
                 DllNotFoundException or EntryPointNotFoundException or PlatformNotSupportedException)
         {
-            var target = adapter is not null
-                ? $"{adapter.Description1.Description} / {output?.Description.DeviceName ?? sourceName}"
-                : sourceName;
+            cancellationToken.ThrowIfCancellationRequested();
+            var target = string.IsNullOrEmpty(adapterName) ? sourceName : $"{adapterName} / {sourceName}";
             diagnostics.TryWrite(
                 "ambient-capture",
                 $"Desktop Duplication unavailable on {target} ({exception.GetType().Name}: {exception.Message}); " +
-                "falling back to Windows Graphics Capture.");
+                "trying desktop copy.");
             return null;
         }
         finally

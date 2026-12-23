@@ -186,12 +186,16 @@
     <Copy SourceFiles="@(_WinAppSdkRuntimeResource)"
           DestinationFolder="$(TargetDir)"
           SkipUnchangedFiles="true" />
+    <!-- Native WinUI controls also open the default PRI, independently of XAML's resource manager. -->
+    <Copy SourceFiles="$(TargetDir)$(AssemblyName).pri" DestinationFiles="$(TargetDir)resources.pri"
+          SkipUnchangedFiles="true" />
   </Target>
 
   <Target Name="IncludeWinUiRuntimeResourcesInPublish" AfterTargets="Publish">
     <!-- App notifications require this Windows App SDK resource satellite in unpackaged publish output. -->
     <ItemGroup>
       <_WinUiRuntimeResources Include="$(TargetDir)$(AssemblyName).pri" />
+      <_WinUiRuntimeResources Include="$(TargetDir)resources.pri" />
       <_WinUiRuntimeResources Include="$(TargetDir)*.xbf" />
       <_WinUiViewResources Include="$(TargetDir)Views\*.xbf" />
       <_WinUiRuntimeResources Include="$(MSBuildProjectDirectory)\Native\Microsoft.WindowsAppRuntime.Insights.Resource.dll" />

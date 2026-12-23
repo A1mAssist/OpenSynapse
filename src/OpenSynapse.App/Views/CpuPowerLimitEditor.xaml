@@ -19,14 +19,30 @@
                     IsEnabled="{Binding CanApply}" OnContent="" OffContent="" MinWidth="44" />
       <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
         <NumberBox local:Localized.Uid="CpuPowerLimitPl1" Value="{Binding Pl1Watts, Mode=TwoWay}"
-                   Minimum="{Binding MinimumWatts}" Maximum="{Binding MaximumWatts}"
+                   Minimum="{Binding MinimumWatts}" Maximum="{Binding MaximumPl1Watts}"
                    SmallChange="{Binding StepWatts}" SpinButtonPlacementMode="Compact"
                    IsEnabled="{Binding CanEditNumbers}" HorizontalAlignment="Stretch" />
         <NumberBox Grid.Column="1" local:Localized.Uid="CpuPowerLimitPl2" Value="{Binding Pl2Watts, Mode=TwoWay}"
-                   Minimum="{Binding MinimumWatts}" Maximum="{Binding MaximumWatts}"
+                   Minimum="{Binding MinimumPl2Watts}" Maximum="{Binding MaximumWatts}"
                    SmallChange="{Binding StepWatts}" SpinButtonPlacementMode="Compact"
                    IsEnabled="{Binding CanEditPl2}" HorizontalAlignment="Stretch" />
       </Grid>
+      <ContentControl Visibility="{Binding Xtu.PanelVisibility, FallbackValue=Collapsed}"
+                      IsEnabled="{Binding CanEditNumbers}" HorizontalContentAlignment="Stretch">
+        <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="16" RowSpacing="8">
+          <ComboBox local:Localized.Uid="CpuXtuPl2" ItemsSource="{Binding Xtu.Pl2Modes}"
+                    SelectedIndex="{Binding Xtu.Pl2Index, Mode=TwoWay}" HorizontalAlignment="Stretch"
+                    IsEnabled="{Binding Xtu.CanToggle}" />
+          <ComboBox Grid.Column="1" local:Localized.Uid="CpuXtuWindow" ItemsSource="{Binding Xtu.Windows}"
+                    SelectedIndex="{Binding Xtu.WindowIndex, Mode=TwoWay}" HorizontalAlignment="Stretch"
+                    IsEnabled="{Binding Xtu.CanChangeTime}" />
+          <ComboBox Grid.Row="1" local:Localized.Uid="CpuXtuOffset" ItemsSource="{Binding Xtu.Offsets}"
+                    SelectedIndex="{Binding Xtu.OffsetIndex, Mode=TwoWay}" HorizontalAlignment="Stretch"
+                    IsEnabled="{Binding Xtu.CanChangeOffset}" />
+          <TextBlock Grid.Row="1" Grid.Column="1" local:Localized.Uid="CpuXtuWarning" VerticalAlignment="Center"
+                     Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
+        </Grid>
+      </ContentControl>
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
         <TextBlock Text="{Binding StatusText}" Foreground="{StaticResource MutedBrush}" FontSize="12"
                    TextWrapping="Wrap" VerticalAlignment="Center" />
@@ -35,6 +51,9 @@
       </Grid>
       <TextBlock Text="{Binding DetailText}" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
       <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button local:Localized.Uid="CpuXtuInstall" Click="InstallXtuClick"
+                Visibility="{Binding XtuInstallVisibility, FallbackValue=Collapsed}" IsEnabled="{Binding CanInstallXtu}"
+                Style="{StaticResource RazerHidSaveButtonStyle}" />
         <Button local:Localized.Uid="CpuPowerLimitAmdDownload" Click="DownloadAmdClick"
                 Visibility="{Binding AmdDownloadVisibility}" Style="{StaticResource RazerHidSaveButtonStyle}" />
         <Button local:Localized.Uid="CpuPowerLimitPawnIoInstall" Click="InstallPawnIoClick"

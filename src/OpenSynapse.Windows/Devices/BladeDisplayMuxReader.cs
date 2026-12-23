@@ -117,14 +117,14 @@ internal static class BladeDisplayMuxReader
             RazerCapabilityClient.IsExpectedHardwareException(exception) || exception is OperationCanceledException)
         {
             var restored = await TryRestoreAsync(client, blade, original, mux);
-            if (exception is OperationCanceledException)
-            {
-                throw new OperationCanceledException(
-                    "Display MUX change was cancelled.", exception, cancellationToken);
-            }
-
             return new BladeDisplayMuxSwitchResult(
-                restored ? BladeDisplayMuxSwitchOutcome.Restored : BladeDisplayMuxSwitchOutcome.RestoreFailed);
+                restored ? BladeDisplayMuxSwitchOutcome.Restored : BladeDisplayMuxSwitchOutcome.RestoreFailed,
+                exception switch
+                {
+                    OperationCanceledException => 1223, // ERROR_CANCELLED after dispatch still needs a rollback result.
+                    System.ComponentModel.Win32Exception win32 => win32.NativeErrorCode,
+                    _ => exception.HResult,
+                });
         }
     }
 

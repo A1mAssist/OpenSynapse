@@ -7,21 +7,19 @@ internal static class AppStrings
     private static ResourceManager? _manager;
     private static ResourceMap? _resources;
     private static ResourceContext? _context;
-    private static bool _enabled;
     private static readonly Dictionary<string, string> ResolvedKeys = new(StringComparer.Ordinal);
 
-    public static void Enable() => _enabled = true;
+    public static void Enable(ResourceManager manager) => _manager = manager;
 
     public static void Reset()
     {
-        _manager = null;
         _resources = null;
         _context = null;
     }
 
     public static string Get(string source)
     {
-        if (!_enabled)
+        if (_manager is null)
         {
             return source;
         }
@@ -56,14 +54,13 @@ internal static class AppStrings
 
     internal static string? TryGet(string key)
     {
-        if (!_enabled)
+        if (_manager is null)
         {
             return null;
         }
 
         try
         {
-            _manager ??= new ResourceManager();
             _resources ??= _manager.MainResourceMap.GetSubtree("Resources");
             _context ??= _manager.CreateResourceContext();
             _context.QualifierValues["Language"] = AppLanguageSettings.Effective;

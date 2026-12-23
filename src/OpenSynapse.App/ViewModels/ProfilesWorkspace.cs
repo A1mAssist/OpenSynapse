@@ -120,11 +120,7 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
     public Microsoft.UI.Xaml.Visibility CpuPowerVisibility => _liteMode
         ? Microsoft.UI.Xaml.Visibility.Collapsed : Microsoft.UI.Xaml.Visibility.Visible;
 
-    internal void AttachCpuPower(CpuPowerLimitWorkspace cpuPower)
-    {
-        CpuPowerEditor.AttachReportSource(() => cpuPower.CurrentReport);
-        cpuPower.PropertyChanged += (_, _) => CpuPowerEditor.ReportChanged();
-    }
+    internal void AttachCpuPower(CpuPowerLimitWorkspace cpuPower) => CpuPowerEditor.AttachDevice(cpuPower);
 
     public string ProfileStatusText
     {

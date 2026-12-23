@@ -13,6 +13,12 @@ public interface ICpuPowerLimitEditorTarget : INotifyPropertyChanged
     bool CanApply { get; }
     double MinimumWatts { get; }
     double MaximumWatts { get; }
+    double MaximumPl1Watts { get; }
+    double MinimumPl2Watts { get; }
+    IntelXtuEditor Xtu { get; }
+    Visibility XtuInstallVisibility { get; }
+    bool CanInstallXtu { get; }
+    Task InstallXtuAsync(CancellationToken cancellationToken);
     double StepWatts { get; }
     string ReadbackText { get; }
     string DetailText { get; }

@@ -46,6 +46,8 @@ public sealed class BladeProfileSettings
     public int? CpuPowerLimitWatts { get; set; }
     public double? CpuPowerLimitPl1Watts { get; set; }
     public double? CpuPowerLimitPl2Watts { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IntelXtuSettings? CpuPowerXtu { get; set; }
     // Legacy v3 migration input; machine-settings.json owns the live GPU mode.
     public BladeGpuMode? GpuMode { get; set; }
 
@@ -105,19 +107,30 @@ public sealed class BladeProfileSettings
         {
             throw new InvalidDataException("CpuPowerLimitWatts must be 0 or between 8 and 100.");
         }
-        ValidateCpuPowerLimit(CpuPowerLimitPl1Watts, nameof(CpuPowerLimitPl1Watts));
-        ValidateCpuPowerLimit(CpuPowerLimitPl2Watts, nameof(CpuPowerLimitPl2Watts));
+        if (CpuPowerXtu is { } xtu)
+        {
+            var auto = CpuPowerLimitPl1Watts == 0 && CpuPowerLimitPl2Watts == 0;
+            if (auto ? !xtu.Equals(default(IntelXtuSettings)) :
+                CpuPowerLimitPl1Watts is not > 0 || CpuPowerLimitPl2Watts is not > 0 ||
+                xtu.WindowSeconds is <= 0 or > IntelXtuState.MaxWindowSeconds ||
+                xtu.OffsetMillivolts is < IntelXtuState.MinOffsetMillivolts or > 0)
+                throw new InvalidDataException("Invalid Intel XTU settings.");
+        }
+        ValidateCpuPowerLimit(CpuPowerLimitPl1Watts, nameof(CpuPowerLimitPl1Watts),
+            CpuPowerXtu is null ? CpuPowerLimit.MaximumWatts : IntelXtuState.MaxLongWatts);
+        ValidateCpuPowerLimit(CpuPowerLimitPl2Watts, nameof(CpuPowerLimitPl2Watts),
+            CpuPowerXtu is null ? CpuPowerLimit.MaximumWatts : IntelXtuState.MaxShortWatts);
     }
 
-    private static void ValidateCpuPowerLimit(double? watts, string name)
+    private static void ValidateCpuPowerLimit(double? watts, string name, double maximum)
     {
         if (watts is not null &&
             (!double.IsFinite(watts.Value) || watts.Value != 0 &&
                 (watts.Value < CpuPowerLimit.MinimumWatts ||
-                 watts.Value > CpuPowerLimit.MaximumWatts)))
+                 watts.Value > maximum)))
         {
             throw new InvalidDataException(
-                $"{name} must be 0 or between {CpuPowerLimit.MinimumWatts} and {CpuPowerLimit.MaximumWatts}.");
+                $"{name} must be 0 or between {CpuPowerLimit.MinimumWatts} and {maximum}.");
         }
     }
 }

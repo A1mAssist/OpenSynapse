@@ -1449,8 +1449,8 @@
   <data name="DisplayMuxModeStatusDedicatedGpuDisabled" xml:space="preserve"><value>MUX 모드를 변경하기 전에 내장 그래픽만 사용(개별 GPU 비활성화)을 끄세요.</value></data>
   <data name="GpuModeStatusApplied" xml:space="preserve"><value>그래픽 모드가 적용되었습니다.</value></data>
   <data name="GpuModeStatusPendingRestart" xml:space="preserve"><value>이전 GPU 작업의 최종 결과가 확인되지 않아 추가 쓰기가 일시 중지되었습니다. Windows를 다시 시작한 후 앱을 다시 열어 복구를 시도하세요. 앱만 다시 시작하는 것으로는 충분하지 않습니다. 문제가 계속되면 로그를 보관하고 반복 전환을 피하세요.</value></data>
-  <data name="GpuModeStatusRolledBack" xml:space="preserve"><value>전환 후 디스플레이 경로에 오류가 발생하여 이전 모드가 자동으로 복원되었습니다. 외부 디스플레이가 돌아오지 않으면 다시 시작하세요.</value></data>
-  <data name="GpuModeStatusRollbackFailed" xml:space="preserve"><value>디스플레이 경로에 오류가 발생했고 자동 복구도 실패했습니다. PC를 다시 시작하세요. 그래도 외부 디스플레이가 돌아오지 않으면 그래픽 드라이버를 다시 설치하세요.</value></data>
+  <data name="GpuModeStatusRolledBack" xml:space="preserve"><value>이전 모드로 복원했습니다.</value></data>
+  <data name="GpuModeStatusRollbackFailed" xml:space="preserve"><value>이전 모드로 복원하지 못했습니다. PC를 다시 시작하세요.</value></data>
   <data name="GpuModeStatusRecoveryNeedsElevation" xml:space="preserve"><value>레거시 내장 그래픽 전용 상태가 발견되었지만 백그라운드 서비스를 사용할 수 없습니다. 진단에서 복구하거나 다시 시작하세요.</value></data>
   <data name="GpuModeStatusBlockedNotDeclared" xml:space="preserve"><value>이 모델은 안전한 개별 GPU 비활성화 경로를 선언하지 않습니다.</value></data>
   <data name="GpuModeStatusBlockedNoMux" xml:space="preserve"><value>이 모드에 사용 가능한 디스플레이 MUX를 찾지 못했습니다.</value></data>
@@ -1467,7 +1467,17 @@
   <data name="GpuModeDescription.Text" xml:space="preserve"><value>내장 디스플레이를 구동할 GPU와 개별 GPU 활성화 여부를 선택합니다.</value></data>
   <data name="GpuModeIntegratedSummary" xml:space="preserve"><value>개별 GPU를 비활성화합니다. 배터리 사용 시 내장 주사율을 일시적으로 낮추며 60 Hz를 우선합니다. 기존 주사율 프로필이 우선합니다.</value></data>
   <data name="GpuModePreferenceSaveFailed" xml:space="preserve"><value>그래픽 모드 환경 설정을 저장할 수 없습니다. 이전 설정이 유지되며 실제 GPU 상태를 확인해야 합니다.</value></data>
-  <data name="GpuModeOperationNotApplied" xml:space="preserve"><value>그래픽 모드가 적용되지 않았습니다: {0} / {1}(오류 코드 {2}).</value></data>
+  <data name="GpuModeOperationNotApplied" xml:space="preserve"><value>{0} 모드로 전환할 수 없습니다({1}). {2}</value></data>
+  <data name="GpuModeInternalUnavailable" xml:space="preserve"><value>내장 디스플레이가 꺼져 있습니다. Windows 디스플레이 설정에서 먼저 활성화하세요.</value></data>
+  <data name="GpuModeDisplayUnstable" xml:space="preserve"><value>디스플레이 연결을 확인할 수 없습니다. 화면이 안정되면 다시 시도하세요.</value></data>
+  <data name="GpuModeExternalLost" xml:space="preserve"><value>이전에 사용하던 외부 디스플레이가 감지되지 않습니다.</value></data>
+  <data name="GpuModeAdapterMismatch" xml:space="preserve"><value>외장 GPU가 예상한 상태로 전환되지 않았습니다.</value></data>
+  <data name="GpuModeMuxFailed" xml:space="preserve"><value>화면 출력 모드를 설정하거나 확인하지 못했습니다.</value></data>
+  <data name="GpuModeDisableStep" xml:space="preserve"><value>외장 GPU 비활성화</value></data>
+  <data name="GpuModeEnableStep" xml:space="preserve"><value>외장 GPU 활성화</value></data>
+  <data name="GpuModeMuxStep" xml:space="preserve"><value>화면 출력 전환</value></data>
+  <data name="GpuModeVerifyStep" xml:space="preserve"><value>디스플레이 연결 확인</value></data>
+  <data name="GpuModeSwitchCancelled" xml:space="preserve"><value>작업이 취소되었습니다.</value></data>
   <data name="BladeGpuCardClockOffsetTitle.Text" xml:space="preserve"><value>GPU 오버클록</value></data>
   <data name="BladeGpuCardClockOffsetReset.Content" xml:space="preserve"><value>기본값 복원</value></data>
   <data name="BladeGpuCardCoreClockLabel.Text" xml:space="preserve"><value>코어 클록 오프셋</value></data>
@@ -2078,6 +2088,14 @@
   <data name="CpuPowerLimitChecking" xml:space="preserve"><value>전력 한도 읽는 중…</value></data>
   <data name="CpuPowerLimitCeiling" xml:space="preserve"><value>상한 {0:0.###} W</value></data>
   <data name="CpuPowerLimitDirectSmu" xml:space="preserve"><value>직접 SMU 쓰기는 일부 펌웨어에서 무시될 수 있습니다. 안정적인 제어를 위해 Razer AMD OverClock 구성 요소를 설치하세요.</value></data>
+  <data name="CpuXtuPl2" xml:space="preserve"><value>PL2 단기 전력 제한</value></data>
+  <data name="CpuXtuWindow" xml:space="preserve"><value>터보 부스트 시간 창(초)</value></data>
+  <data name="CpuXtuOffset" xml:space="preserve"><value>코어 전압 오프셋(mV)</value></data>
+  <data name="CpuXtuWarning" xml:space="preserve"><value>전압을 낮추면 시스템이 불안정해질 수 있습니다. 다시 읽어 확인할 수 있는 값만 표시됩니다.</value></data>
+  <data name="CpuXtuInstall" xml:space="preserve"><value>Razer XTU 설치</value></data>
+  <data name="CpuXtuInstallBody" xml:space="preserve"><value>이 모델에 누락된 XTU 서비스, 드라이버 및 Intel OverClock 구성 요소를 Razer에서 다운로드하여 설치합니다. Windows에서 관리자 권한을 요청하며 다시 시작해야 할 수 있습니다.</value></data>
+  <data name="CpuXtuUnsupported" xml:space="preserve"><value>Intel XTU에서 지원하지 않는 설정입니다. 구성 요소, 전력 제한 및 펌웨어 잠금 상태를 확인하세요.</value></data>
+  <data name="CpuXtuMissing" xml:space="preserve"><value>지원되는 모든 조정 기능을 사용하려면 Razer XTU를 설치하세요. 전력 제한만 설정하려면 PawnIO를 사용해도 됩니다.</value></data>
   <data name="CpuPowerLimitAmdDownload" xml:space="preserve"><value>AMD 구성 요소 다운로드</value></data>
   <data name="CpuPowerLimitPawnIoInstall" xml:space="preserve"><value>PawnIO 다운로드</value></data>
   <data name="CpuPowerLimitLocked" xml:space="preserve"><value>펌웨어가 전력 한도를 잠갔습니다.</value></data>

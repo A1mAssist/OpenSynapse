@@ -1,4 +1,5 @@
 using OpenSynapse.Core.Devices;
+using OpenSynapse.Core.Diagnostics;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Windows.Devices;
 
@@ -18,6 +19,7 @@ internal static class CpuPowerLimitApplication
     private static readonly SemaphoreSlim Gate = new(1, 1);
 
     public static async Task<CpuPowerLimitReport> ReadAsync(
+        ushort productId,
         BladePerformanceMode? mode,
         bool captureBaseline,
         CancellationToken cancellationToken = default)
@@ -25,11 +27,11 @@ internal static class CpuPowerLimitApplication
         await Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var report = await CpuPowerLimitBroker.ReadAsync(cancellationToken).ConfigureAwait(false);
+            var report = await RazerIntelXtu.ReadAsync(productId, cancellationToken).ConfigureAwait(false);
             if (captureBaseline && report.Availability == CpuPowerLimitAvailability.Available &&
                 mode is { } value)
             {
-                CpuPowerBaselineStore.ForMode(value).Capture(report);
+                CpuPowerBaselineStore.ForReport(value, report).Capture(report);
             }
 
             return report;
@@ -43,6 +45,7 @@ internal static class CpuPowerLimitApplication
     // Shared hardware writer; the user-facing command above is the registered setting.
     [NotProfileScoped]
     public static async Task<CpuPowerLimitApplyResult> ApplyAsync(
+        ushort productId,
         BladePerformanceMode? mode,
         CpuPowerLimitProfileIntent intent,
         CancellationToken cancellationToken = default)
@@ -50,31 +53,34 @@ internal static class CpuPowerLimitApplication
         await Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var previous = await CpuPowerLimitBroker.ReadAsync(cancellationToken).ConfigureAwait(false);
-            Validate(previous, intent);
             if (mode is null)
             {
                 throw new InvalidOperationException(
                     AppStrings.Text("CpuPowerLimitUnavailable"));
             }
 
-            var baseline = mode is { } value
-                ? CpuPowerBaselineStore.ForMode(value)
-                : null;
-            baseline?.Capture(previous);
+            var previous = await RazerIntelXtu.ReadAsync(productId, cancellationToken).ConfigureAwait(false);
+            Validate(previous, intent);
+            var baseline = CpuPowerBaselineStore.ForReport(mode.Value, previous);
+            baseline.Capture(previous);
 
             CpuPowerLimitReport applied;
             if (intent.IsAuto)
             {
-                if (baseline?.Current is not { } restore)
+                if (baseline.Current is not { } restore || restore.Xtu.HasValue != (previous.Xtu is not null))
                 {
                     throw new InvalidOperationException(
                         AppStrings.Text("CpuPowerLimitAutoBaselineMissing"));
                 }
 
-                applied = await CpuPowerLimitBroker
-                    .RestoreAsync(restore, cancellationToken)
+                applied = await RestoreAsync(previous, restore, cancellationToken)
                     .ConfigureAwait(false);
+            }
+            else if (previous.Xtu is not null)
+            {
+                applied = await RazerIntelXtu.ApplyAsync(productId,
+                    new CpuPowerLimitBaseline(intent.Pl1Watts, intent.Pl2Watts, Xtu: intent.Xtu),
+                    restore: false, cancellationToken).ConfigureAwait(false);
             }
             else
             {
@@ -94,13 +100,22 @@ internal static class CpuPowerLimitApplication
                     applied.Detail ?? AppStrings.Text("CpuPowerLimitUnavailable"));
             }
 
-            return new CpuPowerLimitApplyResult(previous, applied);
+            return new CpuPowerLimitApplyResult(previous, applied with
+            {
+                BladeProductId = previous.BladeProductId, CanInstallXtu = previous.CanInstallXtu,
+                Detail = applied.Detail ?? previous.Detail,
+            });
         }
         finally
         {
             Gate.Release();
         }
     }
+
+    private static Task<CpuPowerLimitReport> RestoreAsync(CpuPowerLimitReport report,
+        CpuPowerLimitBaseline baseline, CancellationToken token) => report.Xtu is not null
+        ? RazerIntelXtu.ApplyAsync(report.BladeProductId, baseline, restore: true, token)
+        : CpuPowerLimitBroker.RestoreAsync(baseline, token);
 
     public static async Task RestoreReportBestEffortAsync(
         CpuPowerLimitReport report,
@@ -117,7 +132,7 @@ internal static class CpuPowerLimitApplication
             await Gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
             try
             {
-                await CpuPowerLimitBroker.RestoreAsync(
+                await RestoreAsync(report,
                         CpuPowerLimitBaseline.FromReport(report),
                         CancellationToken.None)
                     .ConfigureAwait(false);
@@ -127,9 +142,9 @@ internal static class CpuPowerLimitApplication
                 Gate.Release();
             }
         }
-        catch
+        catch (Exception error)
         {
-            // The caller is already handling the save/write failure that caused the rollback.
+            LocalDiagnosticLog.Default.TryWrite("cpu-power", $"rollback {report.Backend} failed: {error.Message}");
         }
     }
 
@@ -155,6 +170,8 @@ internal static class CpuPowerLimitApplication
             case CpuPowerLimitIntentValidation.SeparateUnsupported:
                 throw new InvalidOperationException(
                     AppStrings.Text("CpuPowerLimitSeparateUnsupported"));
+            case CpuPowerLimitIntentValidation.XtuUnsupported:
+                throw new InvalidOperationException(AppStrings.Text("CpuXtuUnsupported"));
             default:
                 throw new InvalidOperationException(
                     AppStrings.Text("CpuPowerLimitUnavailable"));

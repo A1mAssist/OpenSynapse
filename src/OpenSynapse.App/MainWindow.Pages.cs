@@ -1,4 +1,7 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Markup;
+using System.Runtime.InteropServices;
 using OpenSynapse.App.ViewModels;
 using OpenSynapse.App.Views;
 using OpenSynapse.Windows.Devices;
@@ -10,7 +13,7 @@ namespace OpenSynapse.App;
 
 public sealed partial class MainWindow
 {
-    private OverviewPage? _overviewPage;
+    private FrameworkElement? _overviewPage;
     private DevicesPage? _devicesPage;
     private LightingStudioPage? _lightingStudioPage;
     private ProfilesPage? _profilesPage;
@@ -24,7 +27,8 @@ public sealed partial class MainWindow
 
     private int PageCacheLimit => LiteModePolicy.PageCacheLimit(_viewModel.IsLiteMode);
 
-    private OverviewPage OverviewPage => EnsureCachedPage("overview", ref _overviewPage, CreateOverviewPage);
+    private bool OverviewLoadFailed => _overviewPage is not null and not OverviewPage;
+    private FrameworkElement OverviewContent => EnsureCachedPage("overview", ref _overviewPage, CreateOverviewPage);
     private DevicesPage DevicesPage => EnsureCachedPage("devices", ref _devicesPage, CreateDevicesPage);
     private LightingStudioPage LightingStudioPage =>
         EnsureCachedPage("studio", ref _lightingStudioPage, CreateLightingStudioPage);
@@ -52,9 +56,37 @@ public sealed partial class MainWindow
         return created;
     }
 
-    private OverviewPage CreateOverviewPage()
+    private FrameworkElement CreateOverviewPage()
     {
-        var page = new OverviewPage { DataContext = _viewModel };
+        OverviewPage page;
+        try
+        {
+            page = new OverviewPage();
+        }
+        catch (Exception error) when (error is COMException or InvalidCastException or XamlParseException or OutOfMemoryException)
+        {
+            // Never attach a partially connected XAML tree or retry it on every navigation event.
+            _diagnosticLog.TryWrite("launch", error is OutOfMemoryException
+                ? "Overview construction failed: out of memory."
+                : $"Overview construction failed (0x{error.HResult:X8}): {error}");
+            var message = new TextBlock { HorizontalAlignment = HorizontalAlignment.Center };
+            Localized.SetUid(message, "Text_4B4189B0");
+            var retry = new Button { HorizontalAlignment = HorizontalAlignment.Center };
+            Localized.SetUid(retry, "SettingAutoApplyRetry");
+            retry.Click += (_, _) =>
+            {
+                if (!IsPageCurrent("overview") || !OverviewLoadFailed) return;
+                ReleasePage("overview");
+                ShowPage("overview");
+            };
+            return AddPage(new StackPanel
+            {
+                VerticalAlignment = VerticalAlignment.Center,
+                Spacing = 12,
+                Children = { message, retry },
+            });
+        }
+        page.DataContext = _viewModel;
         page.DeviceRequested += OnOverviewDeviceRequested;
         page.VisibilityChanged += UpdatePerformanceSamplingState;
         return AddPage(page);
@@ -238,7 +270,7 @@ public sealed partial class MainWindow
             "settings" => SettingsPage,
             "diagnostics" => DiagnosticsPage,
             "help" => HelpPage,
-            _ => OverviewPage,
+            _ => OverviewContent,
         };
         TouchPage(page);
         return view;

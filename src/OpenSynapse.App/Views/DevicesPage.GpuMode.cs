@@ -6,6 +6,7 @@ using OpenSynapse.Core.Displays;
 using OpenSynapse.Core.Sensors;
 using OpenSynapse.Windows.Lifecycle;
 using System.Diagnostics;
+using static OpenSynapse.App.ViewModels.GpuModeMessages;
 
 namespace OpenSynapse.App.Views;
 
@@ -114,13 +115,13 @@ public sealed partial class DevicesPage
                     ? BladeGpuMode.Auto
                     : current;
             var options = BladeGpuModes.GetAvailableModes(snapshot)
-                .Select(mode => new GpuModeOptionViewModel(
-                    mode,
-                    GpuModeLabel(mode),
-                    GpuModeSummary(mode),
-                    mode == preferred,
-                    !_gpuModeBusy &&
-                        (mode == current || BladeGpuModes.IsAvailable(snapshot, mode))))
+                .Select(mode =>
+                {
+                    var reason = state.BlockReason(mode);
+                    return new GpuModeOptionViewModel(mode, GpuModeLabel(mode),
+                        reason == BladeGpuModeBlockReason.None ? GpuModeSummary(mode) : GpuModeBlockedMessage(reason),
+                        mode == preferred, !_gpuModeBusy && reason == BladeGpuModeBlockReason.None);
+                })
                 .ToArray();
             GpuModeOptionsList.ItemsSource = options;
             GpuModeOptionsList.Visibility = options.Any(option => option.Mode != current)
@@ -162,6 +163,8 @@ public sealed partial class DevicesPage
                     : GpuModeLabel(current));
         }
 
+        if (!state.Topology.IsKnown) return AppStrings.Text("GpuModeDisplayUnstable");
+        if (!state.Topology.HasActiveInternalDisplay) return AppStrings.Text("GpuModeInternalUnavailable");
         var available = BladeGpuModes.GetAvailableModes(snapshot);
         if (available is [BladeGpuMode.Discrete])
         {
@@ -177,15 +180,6 @@ public sealed partial class DevicesPage
 
         return string.Empty;
     }
-
-    private static string GpuModeLabel(BladeGpuMode mode) =>
-        mode switch
-        {
-            BladeGpuMode.Integrated => AppStrings.Text("GpuModeIntegrated"),
-            BladeGpuMode.Discrete => AppStrings.Text("GpuModeDiscrete"),
-            BladeGpuMode.Auto => AppStrings.Text("GpuModeAuto"),
-            _ => AppStrings.Text("GpuModeStandard"),
-        };
 
     private async void GpuModeOptionClick(object sender, RoutedEventArgs e)
     {
@@ -232,45 +226,13 @@ public sealed partial class DevicesPage
         }
 
         await RefreshGpuModeAsync();
-        SetGpuModeDetail(result.Outcome == BladeGpuModeApplyOutcome.Blocked
-            ? GpuModeBlockedMessage(result)
-            : GpuModeResultMessage(result));
+        SetGpuModeDetail(GpuModeResultMessage(result));
 
         if (result.Outcome == BladeGpuModeApplyOutcome.RestartRequired)
         {
             await ShowDisplayMuxRestartPromptAsync();
         }
     }
-
-    private static string GpuModeBlockedMessage(in BladeGpuModeApplyResult result) =>
-        result.BlockReason switch
-        {
-            BladeGpuModeBlockReason.NotDeclared => AppStrings.Text("GpuModeStatusBlockedNotDeclared"),
-            BladeGpuModeBlockReason.NoMux => AppStrings.Text("GpuModeStatusBlockedNoMux"),
-            BladeGpuModeBlockReason.ExternalDisplay => AppStrings.Text("DedicatedGpuModeStatusBlockedExternal"),
-            BladeGpuModeBlockReason.DisplayTopology => AppStrings.Text("DedicatedGpuModeStatusBlockedDisplay"),
-            BladeGpuModeBlockReason.InternalDisplayUnsupported => AppStrings.Text("DedicatedGpuModeStatusBlockedInternal"),
-            BladeGpuModeBlockReason.DiscreteRouteLocked => AppStrings.Text("GpuModeStatusDiscreteRouteLocked"),
-            BladeGpuModeBlockReason.DeviceFaulted => AppStrings.FormatText(
-                "DedicatedGpuModeStatusFaulted",
-                result.ErrorCode),
-            BladeGpuModeBlockReason.NoDevice => AppStrings.Text("DedicatedGpuModeStatusNoDevice"),
-            _ => AppStrings.Text("DedicatedGpuModeStatusBlockedUnsupported"),
-        };
-
-    private static string GpuModeResultMessage(in BladeGpuModeApplyResult result) =>
-        result.ErrorCode == DedicatedGpuOperationUncertainException.PendingError
-            ? AppStrings.Text("GpuModeStatusPendingRestart")
-            : result.Outcome switch
-            {
-                BladeGpuModeApplyOutcome.Success => AppStrings.Text("GpuModeStatusApplied"),
-                BladeGpuModeApplyOutcome.RestartRequired => AppStrings.Text("DisplayMuxModeStatusRestartRequired"),
-                BladeGpuModeApplyOutcome.Cancelled => AppStrings.Text("DedicatedGpuModeStatusCancelled"),
-                BladeGpuModeApplyOutcome.NoDevice => AppStrings.Text("DedicatedGpuModeStatusNoDevice"),
-                BladeGpuModeApplyOutcome.RolledBack => AppStrings.Text("GpuModeStatusRolledBack"),
-                BladeGpuModeApplyOutcome.RollbackFailed => AppStrings.Text("GpuModeStatusRollbackFailed"),
-                _ => AppStrings.FormatText("DedicatedGpuModeStatusFailed", result.ErrorCode),
-            };
 
     private void SystemPowerModeChanged(object? sender, PowerModeChangedEventArgs e)
     {

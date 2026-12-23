@@ -92,6 +92,7 @@ public static partial class ProfileResolver
                 : cpuPower is { IsAuto: true } ? 0 : null,
             CpuPowerLimitPl2Watts = cpuPower is { IsAuto: false } pl2 ? pl2.Pl2Watts
                 : cpuPower is { IsAuto: true } ? 0 : null,
+            CpuPowerXtu = cpuPower?.Xtu,
         };
     }
 

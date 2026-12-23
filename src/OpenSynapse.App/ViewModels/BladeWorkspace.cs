@@ -152,7 +152,8 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
             WindowsDedicatedGpuMode.RestartFaultedAsync,
             WindowsDisplayTopology.Read,
             recoverDedicated: WindowsDedicatedGpuMode.RestartForRecoveryAsync,
-            getRecoveryStatus: WindowsDedicatedGpuMode.GetRecoveryStatus);
+            getRecoveryStatus: WindowsDedicatedGpuMode.GetRecoveryStatus,
+            capture: DisplayCaptureLifecycle.Shared);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

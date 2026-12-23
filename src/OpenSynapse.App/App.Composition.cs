@@ -21,7 +21,6 @@ public partial class App
 {
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        AppStrings.Enable();
 #if DEBUG
         if (TryLaunchReadmeScreenshotQa()) return;
         if (TryLaunchMacroAgentQa()) return;
@@ -201,7 +200,7 @@ public partial class App
             "audio-mute-sync",
             "Blade Fn and speaker/microphone mute synchronization enabled.");
         _diagnosticLog.TryWrite("diagnostic", "Razer device discovery diagnostics enabled.");
-        _diagnosticLog.TryWrite("application", "OpenSynapse started.");
+        _diagnosticLog.TryWrite("launch", "Creating the main window.");
         var window = new MainWindow(
             viewModel,
             _behaviorSettings,
@@ -212,6 +211,7 @@ public partial class App
             SetChromaSourceAllowedAsync, _bladeLightingController, SetTaskbarStatusEnabled,
             message => _diagnosticLog.TryWrite("power-notification", message), RefreshTaskbarStatus);
         RegisterMainWindow(window, viewModel);
+        _diagnosticLog.TryWrite("application", "OpenSynapse started.");
         StartChromaHosts(viewModel);
         InitializeTray(window, viewModel);
         _taskbarStatusPresenter = new TaskbarStatusPresenter(

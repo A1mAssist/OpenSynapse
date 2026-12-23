@@ -19,6 +19,7 @@ public sealed class CpuPowerLimitProfileEditor : INotifyPropertyChanged, ICpuPow
     private readonly Func<CancellationToken, Task<bool>> _saveProfileAsync;
     private readonly Action _refreshProfile;
     private Func<CpuPowerLimitReport?> _getReport = () => null;
+    private CpuPowerLimitWorkspace? _device;
     private CpuPowerLimitReport? _report;
     private double _pl1Watts;
     private double _pl2Watts;
@@ -78,21 +79,29 @@ public sealed class CpuPowerLimitProfileEditor : INotifyPropertyChanged, ICpuPow
         }
     }
 
-    public bool CanEditNumbers => !_saving && _getTarget() is not null && !IsAuto;
+    public bool CanEditNumbers => CanApply && !IsAuto;
 
     public bool CanEditPl2 =>
-        CanEditNumbers && _report?.SupportsSeparateLimits != false;
+        CanEditNumbers && _report?.SupportsSeparateLimits != false && _report?.Xtu?.CanSetPl2 != false;
 
     public bool CanApply =>
-        !_saving &&
+        !_saving && !Xtu.MissingBackend && _device?.IsInstalling != true &&
         _getTarget() is not null &&
-        (!_isCurrent() || _report is { Availability: CpuPowerLimitAvailability.Available });
+        (!_isCurrent() || _report is { Availability: CpuPowerLimitAvailability.Available, IsLocked: false });
 
     public double MinimumWatts =>
         _report?.MinimumWatts ?? CpuPowerLimit.MinimumWatts;
 
     public double MaximumWatts =>
-        _report?.MaximumWatts ?? CpuPowerLimit.MaximumWatts;
+        Xtu.MissingBackend ? IntelXtuState.MaxShortWatts : _report?.MaximumWatts ?? CpuPowerLimit.MaximumWatts;
+
+    public double MaximumPl1Watts => _report?.Xtu is { } x ? (double)x.MaxPl1 : MaximumWatts;
+    public double MinimumPl2Watts => _report?.Xtu is { } x ? (double)x.MinPl2 : MinimumWatts;
+    public IntelXtuEditor Xtu { get; private set; } = new();
+    public Visibility XtuInstallVisibility => _device?.XtuInstallVisibility ?? Visibility.Collapsed;
+    public bool CanInstallXtu => !_saving && _device?.CanInstallXtu == true;
+    public Task InstallXtuAsync(CancellationToken cancellationToken) =>
+        _device?.InstallXtuAsync(cancellationToken) ?? Task.CompletedTask;
 
     public double StepWatts =>
         _report?.StepWatts is > 0 and var step ? step : 0.1;
@@ -103,6 +112,8 @@ public sealed class CpuPowerLimitProfileEditor : INotifyPropertyChanged, ICpuPow
             AppStrings.FormatText("CpuPowerLimitValue", report.Pl1Watts, report.Pl2Watts),
         { Availability: CpuPowerLimitAvailability.Available } =>
             AppStrings.Text("CpuPowerLimitProfileInactive"),
+        { Availability: CpuPowerLimitAvailability.PawnIoMissing, CanInstallXtu: true } =>
+            AppStrings.Text("CpuXtuMissing"),
         { Availability: CpuPowerLimitAvailability.PawnIoMissing } =>
             AppStrings.Text("CpuPowerLimitPawnIoMissing"),
         { Availability: CpuPowerLimitAvailability.ModuleMissing } =>
@@ -119,6 +130,9 @@ public sealed class CpuPowerLimitProfileEditor : INotifyPropertyChanged, ICpuPow
     {
         get
         {
+            if (Xtu.MissingBackend) return AppStrings.Text("CpuXtuUnsupported") + " " + _report?.Detail;
+            if (_report is { Availability: CpuPowerLimitAvailability.PawnIoMissing, CanInstallXtu: true })
+                return string.Empty;
             if (_report is not { Availability: CpuPowerLimitAvailability.Available } report)
             {
                 return _report?.Detail ?? AppStrings.Text("CpuPowerLimitChecking");
@@ -126,8 +140,11 @@ public sealed class CpuPowerLimitProfileEditor : INotifyPropertyChanged, ICpuPow
 
             var parts = new List<string>
             {
-                AppStrings.FormatText("CpuPowerLimitCeiling", report.MaximumWatts),
+                report.Xtu is { } state ? IntelXtuEditor.Describe(state) :
+                    AppStrings.FormatText("CpuPowerLimitCeiling", report.MaximumWatts),
             };
+            if (report.BladeProductId != 0 && report.Xtu is null)
+                parts.Add(report.Detail ?? "PawnIO · Intel RAPL");
             if (!report.SupportsSeparateLimits)
             {
                 parts.Add(AppStrings.Text("CpuPowerLimitSinglePpt"));
@@ -142,7 +159,7 @@ public sealed class CpuPowerLimitProfileEditor : INotifyPropertyChanged, ICpuPow
         }
     }
 
-    public string StatusText => _statusText;
+    public string StatusText => _device?.StatusText is { Length: > 0 } status ? status : _statusText;
 
     public Visibility AmdDownloadVisibility =>
         _report?.Availability == CpuPowerLimitAvailability.AmdDriverMissing
@@ -156,6 +173,18 @@ public sealed class CpuPowerLimitProfileEditor : INotifyPropertyChanged, ICpuPow
 
     public bool CanInstallPawnIo =>
         !_saving && _report?.Availability == CpuPowerLimitAvailability.PawnIoMissing;
+
+    internal void AttachDevice(CpuPowerLimitWorkspace device)
+    {
+        _device = device;
+        AttachReportSource(() => device.CurrentReport);
+        device.PropertyChanged += (_, args) =>
+        {
+            if (string.IsNullOrEmpty(args.PropertyName)) ReportChanged();
+            else if (args.PropertyName is nameof(StatusText) or nameof(CanInstallXtu))
+                OnPropertyChanged(args.PropertyName);
+        };
+    }
 
     public void AttachReportSource(Func<CpuPowerLimitReport?> getReport)
     {
@@ -172,6 +201,7 @@ public sealed class CpuPowerLimitProfileEditor : INotifyPropertyChanged, ICpuPow
     public void Refresh()
     {
         var intent = _getTarget() is { } target ? CpuPowerLimitProfile.Read(target) : null;
+        Xtu = new(_report, intent?.Xtu);
         IsAuto = intent?.IsAuto ?? true;
         if (intent is { IsAuto: false } configured)
         {
@@ -184,7 +214,7 @@ public sealed class CpuPowerLimitProfileEditor : INotifyPropertyChanged, ICpuPow
             Pl2Watts = report.Pl2Watts;
         }
 
-        if (_report?.SupportsSeparateLimits == false)
+        if (_report is { Availability: CpuPowerLimitAvailability.Available, SupportsSeparateLimits: false } && !Xtu.MissingBackend)
         {
             Pl2Watts = Pl1Watts;
         }
@@ -198,23 +228,25 @@ public sealed class CpuPowerLimitProfileEditor : INotifyPropertyChanged, ICpuPow
     [ProfileSetting("blade.cpu-power-limit", DeviceCategory.Laptop, powerScoped: true)]
     public async Task ApplyCpuPowerLimitAsync(CancellationToken cancellationToken = default)
     {
-        if (_saving || _getTarget() is not { } target)
+        if (!CanApply || _getTarget() is not { } target)
         {
             return;
         }
 
         var previous = CpuPowerLimitProfile.Read(target);
-        var requested = IsAuto
-            ? new CpuPowerLimitProfileIntent(true, 0, 0)
-            : new CpuPowerLimitProfileIntent(false, Pl1Watts, Pl2Watts);
         _saving = true;
         NotifyStateChanged();
         try
         {
+            var requested = Xtu.Intent(IsAuto, Pl1Watts, Pl2Watts);
+            if (!requested.IsAuto && _report?.Xtu is not null &&
+                CpuPowerLimitProfile.Validate(requested, _report) != CpuPowerLimitIntentValidation.Valid)
+                throw new InvalidOperationException(AppStrings.Text("CpuXtuUnsupported"));
             if (_isCurrent() && !_hasHigherOverride())
             {
                 var mode = _getPerformanceMode();
                 var result = await CpuPowerLimitApplication.ApplyAsync(
+                    _report?.BladeProductId ?? 0,
                     mode,
                     requested,
                     cancellationToken);
@@ -225,6 +257,7 @@ public sealed class CpuPowerLimitProfileEditor : INotifyPropertyChanged, ICpuPow
                 }
 
                 _report = result.Applied;
+                _device?.AcceptAppliedReport(result.Applied);
             }
             else
             {
@@ -271,8 +304,7 @@ public sealed class CpuPowerLimitProfileEditor : INotifyPropertyChanged, ICpuPow
                 return true;
             }
         }
-        catch (Exception exception) when (
-            exception is InvalidDataException or IOException or UnauthorizedAccessException)
+        catch (Exception exception)
         {
             _statusText = exception.Message;
         }

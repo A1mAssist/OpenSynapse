@@ -62,7 +62,7 @@ internal static class WindowsDisplayTopology
         }
     }
 
-    public static bool IsDiscreteAdapter(string? adapterName, string discreteAdapterName)
+    public static bool IsDiscreteAdapter(string? adapterName, string? discreteAdapterName = null)
     {
         if (string.IsNullOrWhiteSpace(adapterName))
         {
@@ -70,8 +70,9 @@ internal static class WindowsDisplayTopology
         }
 
         return adapterName.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase) ||
-               adapterName.Contains(discreteAdapterName, StringComparison.OrdinalIgnoreCase) ||
-               discreteAdapterName.Contains(adapterName, StringComparison.OrdinalIgnoreCase);
+               (!string.IsNullOrWhiteSpace(discreteAdapterName) &&
+                (adapterName.Contains(discreteAdapterName, StringComparison.OrdinalIgnoreCase) ||
+                 discreteAdapterName.Contains(adapterName, StringComparison.OrdinalIgnoreCase)));
     }
 
     private static bool IsInternal(uint outputTechnology) => outputTechnology is

@@ -25,12 +25,15 @@ public sealed partial class MainWindow
     private const float WordmarkGap = 8f;
     private const int LaunchStageCount = 3;
 
-    private static readonly UISettings s_uiSettings = new();
+    private bool? _launchAnimationsEnabled;
+
+    private static bool IsAnimationError(Exception exception) =>
+        exception is COMException or InvalidCastException or ArgumentException or InvalidOperationException;
 
     private void HideLaunchOverlay()
     {
         LaunchProgressRing.IsActive = false;
-        if (s_uiSettings.AnimationsEnabled && LaunchMarkImage.IsLoaded && TitleBarLogo.IsLoaded &&
+        if (_launchAnimationsEnabled == true && LaunchMarkImage.IsLoaded && TitleBarLogo.IsLoaded &&
             LaunchMarkImage.ActualWidth > 0 && TitleBarLogo.ActualWidth > 0)
         {
             _ = PlayLaunchExitAsync();
@@ -68,7 +71,7 @@ public sealed partial class MainWindow
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
         {
         }
-        catch (Exception exception) when (exception is COMException or ArgumentException or InvalidOperationException)
+        catch (Exception exception) when (IsAnimationError(exception))
         {
             _diagnosticLog.TryWrite("launch", $"animation skipped: {exception}");
         }
@@ -114,13 +117,27 @@ public sealed partial class MainWindow
 
     private void SetLaunchProgress(int stage, double value)
     {
+        if (_silentLaunch) return;
         LaunchProgressStepText.Text = $"{stage}/{LaunchStageCount}";
-        if (!s_uiSettings.AnimationsEnabled)
+        try
         {
-            LaunchProgressBar.Value = value;
-            return;
+            _launchAnimationsEnabled ??= !OverviewLoadFailed && new UISettings().AnimationsEnabled;
+            if (_launchAnimationsEnabled == true)
+            {
+                AnimateLaunchProgress(value);
+                return;
+            }
         }
+        catch (Exception error) when (IsAnimationError(error))
+        {
+            _launchAnimationsEnabled = false;
+            _diagnosticLog.TryWrite("launch", $"Progress animation disabled: {error}");
+        }
+        LaunchProgressBar.Value = value;
+    }
 
+    private void AnimateLaunchProgress(double value)
+    {
         var animation = new DoubleAnimation
         {
             From = LaunchProgressBar.Value,
@@ -193,14 +210,17 @@ public sealed partial class MainWindow
     {
         // Release the page before touching composition objects that may be disconnected.
         CollapseLaunchLayers();
-        AutomationProperties.SetAccessibilityView(LaunchContent, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
-        try { ShowTitleBarBrand(); }
-        catch (Exception exception) when (exception is COMException or ArgumentException or InvalidOperationException)
+        try
+        {
+            ShowTitleBarBrand();
+            AutomationProperties.SetAccessibilityView(LaunchContent, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+            ApplyTitleBarColors();
+        }
+        catch (Exception exception) when (IsAnimationError(exception))
         {
             _diagnosticLog.TryWrite("launch", $"brand animation cleanup skipped: {exception.Message}");
         }
-        ApplyTitleBarColors();
-        StartPendingIntroduction();
+        if (!_silentLaunch) StartPendingIntroduction();
     }
 
     private void ShowTitleBarBrand()
@@ -208,6 +228,7 @@ public sealed partial class MainWindow
         TitleBarLogo.Opacity = 1;
         TitleBarTitleText.Opacity = 1;
         TitleBarSubtitleText.Opacity = 1;
+        if (_launchAnimationsEnabled != true) return;
         var logo = ElementCompositionPreview.GetElementVisual(TitleBarLogo);
         StopAnimationSafe(logo, "RotationAngleInDegrees");
         logo.RotationAngleInDegrees = 0f;

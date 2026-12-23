@@ -143,6 +143,7 @@ public sealed partial class ProfileDefinition
         CpuPowerLimitWatts = source.CpuPowerLimitWatts,
         CpuPowerLimitPl1Watts = source.CpuPowerLimitPl1Watts,
         CpuPowerLimitPl2Watts = source.CpuPowerLimitPl2Watts,
+        CpuPowerXtu = source.CpuPowerXtu,
         GpuMode = source.GpuMode,
     };
 

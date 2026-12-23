@@ -37,6 +37,22 @@ public sealed partial class CpuPowerLimitEditor : UserControl
     private async void DownloadAmdClick(object sender, RoutedEventArgs e) =>
         await Launcher.LaunchUriAsync(new Uri(CpuPowerLimitWorkspace.AmdOverClockDownloadUri));
 
+    private async void InstallXtuClick(object sender, RoutedEventArgs e)
+    {
+        if (Editor is not ICpuPowerLimitEditorTarget { CanInstallXtu: true } target) return;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = AppStrings.Text("CpuXtuInstall"),
+            Content = AppStrings.Text("CpuXtuInstallBody"),
+            PrimaryButtonText = AppStrings.Text("CpuXtuInstall"),
+            CloseButtonText = AppStrings.Text("Text_949856B3"),
+            DefaultButton = ContentDialogButton.Close,
+        };
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary && ReferenceEquals(Editor, target))
+            await target.InstallXtuAsync(Lifetime);
+    }
+
     private async void InstallPawnIoClick(object sender, RoutedEventArgs e) =>
         await Launcher.LaunchUriAsync(new Uri(CpuPowerLimitWorkspace.PawnIoDownloadUri));
 }
