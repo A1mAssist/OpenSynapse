@@ -89,6 +89,12 @@ public static class Program
             return;
         }
 
+        if (BladeNvidiaPowerCeilingRecovery.TryRunElevatedCommand(args) is int bladePowerHelperExitCode)
+        {
+            Environment.Exit(bladePowerHelperExitCode);
+            return;
+        }
+
         if (RazerKeyboardGamepadDevice.TryRunElevatedCommand(args) is int keyboardGamepadExitCode)
         {
             Environment.Exit(keyboardGamepadExitCode);

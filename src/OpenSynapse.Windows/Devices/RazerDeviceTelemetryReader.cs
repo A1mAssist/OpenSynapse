@@ -1,5 +1,6 @@
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Displays;
+using OpenSynapse.Windows.Lifecycle;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
@@ -263,12 +264,26 @@ public sealed partial class RazerDeviceTelemetryReader : IRazerDeviceTelemetryRe
         CancellationToken cancellationToken = default) =>
         _bladeReader.SetBlade2023KeyboardEffectAsync(devices, effect, cancellationToken);
 
-    public ValueTask<BladePerformanceMode> SetBladePerformanceModeAsync(
+    public async ValueTask<BladePerformanceMode> SetBladePerformanceModeAsync(
         IReadOnlyList<DeviceDescriptor> devices,
         BladePerformanceMode mode,
         CancellationToken cancellationToken = default,
-        bool coolingPadConnected = false) =>
-        _bladeReader.SetBladePerformanceModeAsync(devices, mode, cancellationToken, coolingPadConnected);
+        bool coolingPadConnected = false)
+    {
+        var actual = await _bladeReader
+            .SetBladePerformanceModeAsync(devices, mode, cancellationToken, coolingPadConnected)
+            .ConfigureAwait(false);
+        if (actual == BladePerformanceMode.Hyperboost)
+        {
+            // nvpcf keeps the previous Custom GPU ceiling until it is restarted, even
+            // though the EC accepted Hyperboost. Best-effort: never fail the switch.
+            await BladeNvidiaPowerCeilingRecovery
+                .TryRecoverAfterHyperboostAsync(devices, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        return actual;
+    }
 
     public ValueTask<BladeGameModeTelemetry> SetBladeGameModeAsync(
         IReadOnlyList<DeviceDescriptor> devices,

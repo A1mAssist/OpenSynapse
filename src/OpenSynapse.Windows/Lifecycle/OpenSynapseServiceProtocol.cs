@@ -43,6 +43,7 @@ public static class OpenSynapseServiceProtocol
     public const string ApplyUpdateOperation = "apply-update";
     public const string KeyboardGamepadStatusOperation = "keyboard-gamepad-status";
     public const string SetKeyboardGamepadOperation = "set-keyboard-gamepad";
+    public const string RestartNvidiaPlatformControllerOperation = "restart-nvidia-platform-controller";
 
     /// <summary>
     /// The services the privileged host will start. They are fixed here so a local
@@ -138,6 +139,12 @@ public enum OpenSynapseServiceAction
 
     /// <summary>Restart the discrete adapter so its driver loads again.</summary>
     Restart,
+
+    /// <summary>
+    /// Restart NVIDIA Platform Controllers and Framework so nvpcf re-reads the
+    /// platform GPU power ceiling after a Blade HyperBoost switch.
+    /// </summary>
+    RestartNvidiaPlatformController,
 
     /// <summary>
     /// Create the macro agent's scheduled task for the authorized user and
@@ -309,6 +316,13 @@ public static class OpenSynapseServiceRequestParser
                 OpenSynapseServiceProtocol.RestartOperation))
         {
             return OpenSynapseServiceAction.Restart;
+        }
+
+        if (StringComparer.Ordinal.Equals(
+                request.Operation,
+                OpenSynapseServiceProtocol.RestartNvidiaPlatformControllerOperation))
+        {
+            return OpenSynapseServiceAction.RestartNvidiaPlatformController;
         }
 
         if (StringComparer.Ordinal.Equals(
