@@ -51,12 +51,14 @@ public sealed partial class BladeWorkspace
             _coolingPadMissedRefreshes = 0;
             if (_bladeCoolingPadConnected)
             {
+                await NotifyCoolingPadConnectedAsync(cancellationToken);
                 return;
             }
 
             _bladeCoolingPadConnected = true;
             OnPropertyChanged(nameof(HyperboostOptionVisibility));
             OnPropertyChanged(nameof(HyperboostNeedsCoolingPadWarning));
+            await NotifyCoolingPadConnectedAsync(cancellationToken);
             return;
         }
 

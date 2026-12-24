@@ -6,6 +6,10 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Blade HyperBoost power with the Razer Laptop Cooling Pad**: send the pad's wired-device status (00:58) the way Synapse does, so the EC releases HyperBoost's full CPU/GPU power budget after a reboot instead of staying on the lower padless budget.
+
 ## [1.8.1] - 2026-12-23
 
 ### Added

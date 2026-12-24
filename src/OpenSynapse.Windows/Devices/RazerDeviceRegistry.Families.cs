@@ -51,6 +51,7 @@ internal sealed partial class RazerDeviceRegistry
                 [CapabilityIds.DisplayMuxGet] = new(0x02, 0x0D, 0x89, "0000"),
                 [CapabilityIds.DisplayMuxSet] = new(0x02, 0x0D, 0x09, ""),
                 [CapabilityIds.DisplayMuxCapabilitiesGet] = new(0x02, 0x0D, 0x8A, "0000"),
+                [CapabilityIds.WiredDeviceStatusSet] = new(0x50, 0x00, 0x58, ""),
         };
 
     private static readonly IReadOnlyDictionary<string, IReadOnlyDictionary<string, CapabilityContract>> FamilyCapabilities =
@@ -112,6 +113,7 @@ internal sealed partial class RazerDeviceRegistry
                 [CapabilityIds.NativeDisplayModeSet] = new(0x01, 0x0D, 0x0E, ""),
                 [CapabilityIds.FnKeySwapGet] = new(0x00, 0x07, 0x8B, "", AllowRemainingPacketsMismatch: true),
                 [CapabilityIds.FnKeySwapSet] = new(0x01, 0x07, 0x0B, ""),
+                [CapabilityIds.WiredDeviceStatusSet] = new(0x50, 0x00, 0x58, ""),
             },
             // 0255 answers only 0D thermal, Chroma brightness and 07:92 charge; its
             // middleware declares no hasGPUmode or SKU report and the other reports fail.
@@ -188,7 +190,7 @@ internal sealed partial class RazerDeviceRegistry
                     CapabilityIds.GpuCardDetectionGet or CapabilityIds.GpuCardDetectionSet or
                     CapabilityIds.GamingModeGet or
                     CapabilityIds.TouchpadStatusGet or CapabilityIds.TouchpadStatusSet or
-                    CapabilityIds.FanInformationGet))
+                    CapabilityIds.FanInformationGet or CapabilityIds.WiredDeviceStatusSet))
                 .ToHashSet(StringComparer.Ordinal),
             // The Blade 18 (2024) firmware rejects 0F:98/18, even though the family
             // shares those reports. Keep them optional; the other manifests still own them.
@@ -201,7 +203,7 @@ internal sealed partial class RazerDeviceRegistry
                     CapabilityIds.GamingModeGet or
                     CapabilityIds.TouchpadStatusGet or CapabilityIds.TouchpadStatusSet or
                     CapabilityIds.FnKeySwapGet or CapabilityIds.FnKeySwapSet or
-                    CapabilityIds.FanInformationGet))
+                    CapabilityIds.FanInformationGet or CapabilityIds.WiredDeviceStatusSet))
                 .ToHashSet(StringComparer.Ordinal),
             // Per-model reports are optional: 0270 rejects gaming-mode 00:08;
             // 024C rejects Power Mode Control with 0x05; 023A rejects Boost and
@@ -223,7 +225,8 @@ internal sealed partial class RazerDeviceRegistry
                     CapabilityIds.IndicatorLedGet or CapabilityIds.IndicatorLedSet or
                     CapabilityIds.GpuCardDetectionGet or CapabilityIds.GpuCardDetectionSet or
                     CapabilityIds.TouchpadStatusGet or CapabilityIds.TouchpadStatusSet or
-                    CapabilityIds.FnKeySwapGet or CapabilityIds.FnKeySwapSet))
+                    CapabilityIds.FnKeySwapGet or CapabilityIds.FnKeySwapSet or
+                    CapabilityIds.WiredDeviceStatusSet))
                 .ToHashSet(StringComparer.Ordinal),
             ["blade-597"] = FamilyCapabilities["blade-597"].Keys
                 .Where(capability => capability is not (CapabilityIds.BoostGet or CapabilityIds.BoostSet or

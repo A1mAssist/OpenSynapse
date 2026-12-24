@@ -87,6 +87,13 @@
       "commandId": "02",
       "arguments": ""
     },
+    "wired-device-status.set": {
+      "transactionId": "1F",
+      "dataSize": "50",
+      "commandClass": "00",
+      "commandId": "58",
+      "arguments": ""
+    },
     "fan-target.get": {
       "transactionId": "1F",
       "dataSize": "03",

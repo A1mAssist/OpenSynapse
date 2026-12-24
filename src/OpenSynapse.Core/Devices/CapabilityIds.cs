@@ -75,6 +75,12 @@ public static class CapabilityIds
     public const string TouchpadStatusGet = "touchpad-status.get";
     public const string TouchpadStatusSet = "touchpad-status.set";
     /// <summary>
+    /// Shared rzDevice25 00:58 "Set Multiple Device Wired Connection Status". Synapse
+    /// sends the connected HyperBoost cooling-pad list to the laptop EC; without it the
+    /// EC keeps the padless HyperBoost power budget.
+    /// </summary>
+    public const string WiredDeviceStatusSet = "wired-device-status.set";
+    /// <summary>
     /// Receiver-level link status (class 0x00, command 0xBF). The dongle keeps answering
     /// while the paired device sleeps or is switched off, so this is what separates a dead
     /// link from a real protocol fault.
@@ -157,6 +163,7 @@ public static class CapabilityIds
         TimeToDimSet,
         TouchpadStatusGet,
         TouchpadStatusSet,
+        WiredDeviceStatusSet,
         WirelessLinkStatusGet,
         SurfaceStateGet,
         SurfaceStateSet,
