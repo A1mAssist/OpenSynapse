@@ -118,6 +118,13 @@ public sealed partial class RazerFeatureTransport
         // rzDevice25 wraps before 31; 0x1F is not part of its rolling sequence.
         if (rollingKeyboard)
             return NextDockTransactionId(ref sequence);
+        // Blade laptops inherit the same rzDevice25 counter. The 02C7 firmware latches
+        // its 0D:88 current-fan-speed reply with txn 0x1F and then answers every later
+        // thermal query with that stale frame once the counter lands on it; wrap before 31.
+        if (parsed && vendorId == 0x1532 &&
+            RazerDeviceRegistry.BuiltIn.Find(vendorId, transactionProductId) is { } manifest &&
+            DeviceProtocolFamilies.IsBlade(manifest.ProtocolFamily))
+            return NextDockTransactionId(ref sequence);
         // These products' actual middleware classes rotate every request, including
         // DPI builders whose catalog transaction is the OpenRazer FF wildcard.
         if (parsed && vendorId == 0x1532 && UsesMiddlewareMouseTransactions(transactionProductId))
