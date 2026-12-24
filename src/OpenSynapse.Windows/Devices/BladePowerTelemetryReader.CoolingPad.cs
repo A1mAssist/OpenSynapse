@@ -9,8 +9,8 @@ internal sealed partial class BladePowerTelemetryReader
     /// Tells the Blade EC which wired cooling pad is present. Synapse's hyperBoostSystem
     /// sends this 00:58 list on every fan sync; the EC releases the additional HyperBoost
     /// CPU/GPU power budget only after it has the connected pad. Re-sending on each
-    /// presence refresh also re-arms the EC after a reboot or sleep, before Synapse has
-    /// ever run in that session.
+    /// presence refresh also re-arms the EC after a reboot, before Synapse has ever
+    /// run in that session.
     /// </summary>
     public ValueTask<bool> SetBladeCoolingPadConnectionAsync(
         IReadOnlyList<DeviceDescriptor> devices,

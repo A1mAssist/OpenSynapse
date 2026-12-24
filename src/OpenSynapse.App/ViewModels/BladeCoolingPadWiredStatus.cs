@@ -8,9 +8,9 @@ public sealed partial class BladeWorkspace
 
     /// <summary>
     /// Replays Synapse's hyperBoostSystem fan sync for the EC: the connected cooling pad
-    /// list unlocks HyperBoost's additional CPU/GPU power budget. The EC forgets the list
-    /// on a reboot or sleep, so every successful presence refresh re-sends it. A failure
-    /// only costs the extra budget; it must not take the pad controls or mode switch down.
+    /// list unlocks HyperBoost's additional CPU/GPU power budget. The EC drops the list on
+    /// a reboot, so every successful presence refresh re-sends it. A failure only costs the
+    /// extra budget; it must not take the pad controls or mode switch down.
     /// </summary>
     private async Task NotifyCoolingPadConnectedAsync(CancellationToken cancellationToken)
     {
