@@ -92,8 +92,9 @@ public static class SoftwareShortcutCatalog
         }
 
         var id = macroId[MacroIdPrefix.Length..];
-        return Actions.FirstOrDefault(action =>
+        var action = Actions.FirstOrDefault(action =>
             string.Equals(action.Id, id, StringComparison.Ordinal));
+        return action ?? SoftwareChordShortcutCatalog.ActionOfId(id);
     }
 
     public static int IndexOf(string actionId)

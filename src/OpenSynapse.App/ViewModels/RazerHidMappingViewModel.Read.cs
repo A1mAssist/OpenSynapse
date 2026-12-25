@@ -409,6 +409,17 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                     decoded = _catalog is RazerViperMappingActionCatalog
                         ? null
                         : _catalog.Decode(readAssignment.FunctionId, readAssignment.Data);
+                    if (UsesHostWindowsChords &&
+                        decoded?.Group == RazerHidMappingGroup.WindowsShortcut &&
+                        readAssignment.FunctionId == RazerHidMappingFunctions.KeyCode &&
+                        RazerHidMappingActions.DecodeKeyboardKey(
+                            readAssignment.FunctionId, readAssignment.Data) is { } keyboardDecoded)
+                    {
+                        // A raw Ctrl/Alt chord shares its bytes with a shortcut
+                        // preset. Without a software trigger it is still the
+                        // keyboard-key binding the user saved, not a preset.
+                        decoded = keyboardDecoded;
+                    }
                     row.CurrentActionText = DescribeAssignment(
                         readAssignment.FunctionId,
                         readAssignment.Data);
@@ -498,19 +509,27 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 }
 
                 var shortcutIndex = -1;
+                var shortcutKnown = false;
                 if (profileSwitch is null && softwareTrigger is not null &&
                     (LayerIndex == 0 || _canObserveHyperShiftLayer) &&
                     FindShortcutMacro(softwareTrigger, LayerIndex == 1, id) is { } shortcutMacro &&
                     SoftwareShortcutCatalog.ActionOf(shortcutMacro.Id) is { } shortcut)
                 {
+                    shortcutKnown = true;
                     shortcutIndex = SoftwareShortcutCatalog.IndexOf(shortcut.Id);
                     var canAssign = RazerSoftwareMacroAssignmentPolicy.CanAssign(softwareTrigger, _productId);
-                    row.GroupIndex = (int)(canAssign ? RazerHidMappingGroup.WindowsShortcut : RazerHidMappingGroup.Keep);
-                    if (canAssign) row.OptionIndex = shortcutIndex;
+                    var chordRow = canAssign && SoftwareChordShortcutCatalog.TryParseMacroId(
+                            shortcut.MacroId, out var modifierMask, out var hidUsage) &&
+                        row.UseSoftwareChord(modifierMask, hidUsage);
+                    if (!chordRow)
+                    {
+                        row.GroupIndex = (int)(canAssign ? RazerHidMappingGroup.WindowsShortcut : RazerHidMappingGroup.Keep);
+                        if (canAssign) row.OptionIndex = shortcutIndex;
+                    }
                     row.SoftwareMacroId = shortcut.MacroId;
-                    row.LoadedOptionIndex = shortcutIndex;
+                    row.LoadedOptionIndex = row.OptionIndex;
                     row.CurrentActionText = canAssign
-                        ? RazerMappingActionNames.Localize(shortcut.Name)
+                        ? row.SelectedActionText
                         : $"{RazerMappingActionNames.Localize(shortcut.Name)} · {AppStrings.Text("RazerMappingMacroSoftwareUnavailable")}";
                 }
 
@@ -518,7 +537,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 // A host remap leaves the key self-mapped and binds a native button
                 // macro to it; show the target button rather than the raw self-map.
                 var nativeMouseIndex = -1;
-                if (profileSwitch is null && shortcutIndex < 0 &&
+                if (profileSwitch is null && !shortcutKnown &&
                     softwareTrigger is not null &&
                     (LayerIndex == 0 || _canObserveHyperShiftLayer) &&
                     IsHostRemapAssignment(assignment, id, softwareTrigger) &&
@@ -544,7 +563,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                         : $"{actionText} · {AppStrings.Text("RazerMappingMacroSoftwareUnavailable")}";
                 }
 
-                if (profileSwitch is null && shortcutIndex < 0 &&
+                if (profileSwitch is null && !shortcutKnown &&
                     nativeMouseIndex < 0 &&
                     softwareTrigger is not null &&
                     (LayerIndex == 0 || _canObserveHyperShiftLayer))
@@ -584,7 +603,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 UpdateMacroValidation(row);
                 UpdateMacroSlotWarning(row);
                 if ((softwareMacroIndex >= 0 && _localMacros[softwareMacroIndex].Enabled ||
-                    shortcutIndex >= 0 || profileSwitch is not null) && assignmentIsOff == false &&
+                    shortcutKnown || profileSwitch is not null) && assignmentIsOff == false &&
                     RazerSoftwareMacroAssignmentPolicy.CanAssign(softwareTrigger!, _productId) &&
                     RazerSoftwareMacroAssignmentPolicy.NeedsOff(softwareTrigger!))
                 {

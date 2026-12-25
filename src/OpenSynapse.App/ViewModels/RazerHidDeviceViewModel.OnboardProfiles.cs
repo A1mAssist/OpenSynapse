@@ -409,6 +409,20 @@ public sealed partial class RazerHidDeviceViewModel
                 try
                 {
                     await LoadBasicStateAsync(cancellationToken);
+                    if (IsKeyboard)
+                    {
+                        // These cards read per-onboard-slot state. The poll path
+                        // (RefreshActiveOnboardProfileAsync) reloads them on a slot
+                        // change, but this in-app switch already updated
+                        // ActiveOnboardProfileId so the poll skips it. Without this
+                        // the Mod Tap card keeps showing the previous slot's value,
+                        // and the next toggle is applied to the new slot with the
+                        // stale draft.
+                        await LoadGameModeAsync(cancellationToken);
+                        await LoadAnalogKeyAsync(cancellationToken);
+                        await LoadModTapAsync(cancellationToken);
+                        await SyncModTapWorkingCopyAsync(cancellationToken);
+                    }
                     await LoadMappingAsync(cancellationToken);
                     // DPI stages live in the active onboard profile, not in a
                     // single global slot; the old table must not survive the switch.

@@ -53,6 +53,10 @@ public sealed partial class RazerHidDeviceViewModel
                         await LoadGameModeAsync(token);
                         await LoadAnalogKeyAsync(token);
                         await LoadModTapAsync(token);
+                        if (profileChanged)
+                        {
+                            await SyncModTapWorkingCopyAsync(token);
+                        }
                     }
                     // The mapping table follows the active onboard slot. Only a real
                     // profile switch may re-enter 0x03; a pending retry must not.

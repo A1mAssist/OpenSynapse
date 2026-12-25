@@ -332,7 +332,8 @@ public sealed partial class RazerHidProfileApplier
             try
             {
                 await _service.SetAnalogKeyModTapAssignmentsAsync(
-                    connection, profileId, target, cancellationToken).ConfigureAwait(false);
+                    connection, profileId, target, cancellationToken,
+                    mirrorActiveSlot: true).ConfigureAwait(false);
                 var readback = await _service.GetAnalogKeyModTapAssignmentsAsync(
                     connection, profileId, keyIds, cancellationToken).ConfigureAwait(false);
                 if (readback.ClassId != profileId ||
@@ -349,7 +350,8 @@ public sealed partial class RazerHidProfileApplier
                 try
                 {
                     await _service.SetAnalogKeyModTapAssignmentsAsync(
-                        connection, profileId, restore, CancellationToken.None).ConfigureAwait(false);
+                        connection, profileId, restore, CancellationToken.None,
+                        mirrorActiveSlot: true).ConfigureAwait(false);
                     var restored = await _service.GetAnalogKeyModTapAssignmentsAsync(
                         connection, profileId, keyIds, CancellationToken.None).ConfigureAwait(false);
                     if (restored.ClassId != profileId ||

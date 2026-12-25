@@ -873,6 +873,45 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
         Group == RazerHidMappingGroup.KeyboardKey &&
         CreateAction() is { FunctionId: RazerHidMappingFunctions.Win8ShortcutsKey, Data: [101] };
 
+    internal bool IsWindowsGameBarChord =>
+        Group == RazerHidMappingGroup.KeyboardKey &&
+        CreateAction() is { FunctionId: RazerHidMappingFunctions.Win8ShortcutsKey, Data: [100] };
+
+    internal bool TryGetHostWindowsChord(out byte modifierMask, out byte hidUsage)
+    {
+        modifierMask = 0;
+        hidUsage = 0;
+        if (Group != RazerHidMappingGroup.KeyboardKey ||
+            CreateAction() is not { FunctionId: RazerHidMappingFunctions.KeyCode } action ||
+            action.Data.Length < 2 || (action.Data[0] & 0x08) == 0)
+        {
+            return false;
+        }
+
+        modifierMask = action.Data[0];
+        hidUsage = action.Data[1];
+        return true;
+    }
+
+    /// <summary>
+    /// Shows a host-played Win chord as the keyboard modifier selection that
+    /// created it, rather than as an unrelated raw firmware assignment.
+    /// </summary>
+    internal bool UseSoftwareChord(byte modifierMask, byte hidUsage)
+    {
+        var option = RazerHidMappingActions.KeyOptionIndex(hidUsage);
+        var modifier = RazerHidMappingActions.ModifierOptionIndex(modifierMask);
+        if (option < 0 || modifier < 0)
+        {
+            return false;
+        }
+
+        GroupIndex = (int)RazerHidMappingGroup.KeyboardKey;
+        OptionIndex = option;
+        ModifierIndex = modifier;
+        return true;
+    }
+
     internal void UseSoftwareShortcut(string actionId)
     {
         GroupIndex = (int)RazerHidMappingGroup.WindowsShortcut;
