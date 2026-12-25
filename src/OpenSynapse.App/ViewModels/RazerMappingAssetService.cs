@@ -57,6 +57,11 @@ public sealed partial class RazerMappingAssetService
 
     public static RazerMappingAssetService Shared { get; } = new();
 
+    // One PID can expose either firmware key IDs or host HID usages. Keep their
+    // visual caches separate and only opt into host layouts for a host transport.
+    internal static RazerMappingAssetService HostKeyboard { get; } = new() { IsHostKeyboard = true };
+    private bool IsHostKeyboard { get; init; }
+
     internal async Task<byte[]> GetFallbackButtonIdsAsync(
         ushort productId, RazerMappingDeviceKind kind, CancellationToken cancellationToken, int editionId = 0)
     {
@@ -64,6 +69,8 @@ public sealed partial class RazerMappingAssetService
             return nagaIds.ToArray();
         if (RazerHuntsmanV3ProKeys.TryGetMappingButtonIds(productId, out var firmwareIds))
             return firmwareIds.ToArray();
+        if (IsHostKeyboard && kind == RazerMappingDeviceKind.Keyboard && RazerHostKeyboardCatalog.IsCandidate(productId))
+            return RazerHostKeyboardCatalog.GetButtonIds(productId).ToArray();
 
         var visual = await GetAsync(productId, kind, editionId, cancellationToken).ConfigureAwait(false);
         return GetFallbackButtonIds(productId, kind, visual);
@@ -125,6 +132,12 @@ public sealed partial class RazerMappingAssetService
 
             if (kind == RazerMappingDeviceKind.Keyboard)
             {
+                if (IsHostKeyboard && RazerHostKeyboardCatalog.IsCandidate(productId))
+                {
+                    var layout = await Task.Run(() => LoadHostKeyboard(productId, editionId)).ConfigureAwait(false);
+                    return new RazerMappingVisual(null, layout, layout is null ? "keyboard-svg-unavailable" : null);
+                }
+
                 if (await LoadKeyboardAsync(productId, editionId, CancellationToken.None).ConfigureAwait(false) is { } keyboard)
                 {
                     return new RazerMappingVisual(null, keyboard, null);
