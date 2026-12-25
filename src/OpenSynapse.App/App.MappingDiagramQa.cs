@@ -143,6 +143,7 @@ public partial class App
                         !editor.CanEditContinuous || !editor.CanEditDeadZone || editor.SnapTapPairs.Count != 1)
                         throw new InvalidOperationException("Missing trigger controls: " + editor.StatusText);
                 }
+                view.VerifyRapidTriggerPreview();
                 await Task.Delay(500);
                 if (transport.Writes != 0 || transport.Reads != reads || hid.Requests.Count != 0)
                     throw new InvalidOperationException("Switching editors contacted hardware.");

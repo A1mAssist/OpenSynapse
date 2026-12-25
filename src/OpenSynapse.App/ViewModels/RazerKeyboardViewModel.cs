@@ -617,12 +617,12 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
         }
     }
 
-    internal async Task RefreshLiveStateAsync(CancellationToken cancellationToken = default)
+    internal async Task RefreshLiveStateAsync(CancellationToken cancellationToken = default, Func<bool>? triggersVisible = null)
     {
         await RefreshWirelessStateAsync(force: false, cancellationToken).ConfigureAwait(true);
         if (IsWirelessIdle) return;
         await RefreshGameModeAsync(cancellationToken).ConfigureAwait(true);
-        await RefreshAnalogProfileAsync(cancellationToken).ConfigureAwait(true);
+        await RefreshAnalogProfileAsync(cancellationToken, triggersVisible).ConfigureAwait(true);
         await RefreshModTapAsync(cancellationToken).ConfigureAwait(true);
     }
 
@@ -741,23 +741,19 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
         }
     }
 
-    private async Task RefreshAnalogProfileAsync(CancellationToken cancellationToken)
+    internal async Task RefreshAnalogProfileAsync(CancellationToken cancellationToken, Func<bool>? triggersVisible)
     {
-        if (Analog is not { IsBusy: false, UsesFixedProfile: false } analog || IsBusy) return;
+        if (IsBusy || IsWirelessIdle || _restoringProfile || Analog is not { } analog) return;
         try
         {
-            var active = await OpenService()
-                .TryGetActiveOnboardProfileIdAsync(cancellationToken)
-                .ConfigureAwait(true);
-            if (active is { } slot)
-                await analog.RefreshForProfileAsync(slot, cancellationToken).ConfigureAwait(true);
+            await analog.RefreshLiveAsync(triggersVisible, cancellationToken, _diagnostic);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
         }
-        catch (Exception exception) when (IsExpectedException(exception))
+        catch (Exception exception) when (KeyboardAnalogViewModel.IsExpected(exception))
         {
-            _diagnostic?.Invoke($"keyboard active profile refresh failed: {exception.Message}");
+            _diagnostic?.Invoke($"keyboard analog refresh failed: {exception.Message}");
         }
     }
 

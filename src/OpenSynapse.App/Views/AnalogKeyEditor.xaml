@@ -106,7 +106,7 @@
 
     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
       <StackPanel Spacing="2">
-        <TextBlock Text="{Binding AnalogKeySelectionText}" FontFamily="{StaticResource AppFontSemiBoldFamily}" />
+        <TextBlock Text="{Binding AnalogKeySelectionText}" TextWrapping="Wrap" FontFamily="{StaticResource AppFontSemiBoldFamily}" />
         <TextBlock Text="{Binding AnalogKeyLayoutStatusText}" Style="{StaticResource MetricLabelStyle}" TextWrapping="Wrap" />
       </StackPanel>
       <Button local:Localized.Uid="AnalogKeyApplyAll" Grid.Column="1"

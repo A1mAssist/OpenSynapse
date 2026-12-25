@@ -40,6 +40,9 @@ public sealed partial class RazerHidDeviceViewModel
                 if (active == 0) return;
                 if (!_profileReadoutsPending && _activeOnboardProfileKnown && active == ActiveOnboardProfileId)
                 {
+                    // The profile card can have seen the new slot before the trigger editor did.
+                    if (!IsAnalogKeypad && _analogKeyLayout is not null && _analogKeyProfileId != active && CanReadAnalogSnapTap)
+                        await LoadAnalogKeyAsync(token);
                     if (IsAnalogKeypad && _analogKeymap is { } map &&
                         await _service.GetActiveKeypadKeymapAsync(Connection, active, token) != map)
                     {

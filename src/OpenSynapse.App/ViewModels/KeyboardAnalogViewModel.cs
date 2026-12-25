@@ -32,6 +32,9 @@ public sealed class KeyboardAnalogViewModel : INotifyPropertyChanged
     private double _rapidTriggerDownMillimeters = 0.3;
     private double _rapidTriggerUpMillimeters = 0.3;
     private byte? _lastFirstSelectedKeyId;
+    private AnalogTriggerPoll _live = new();
+    private long _liveRevision;
+    private string? _lastAppliedSummary;
     private byte? _profileId;
     private string _statusText = AppStrings.Text("AnalogKeyLayoutPrompt");
 
@@ -49,6 +52,8 @@ public sealed class KeyboardAnalogViewModel : INotifyPropertyChanged
             _rows.Add(new AnalogKeyRowViewModel(group.Key, keys));
         }
         _snapTapChoices.AddRange(_keys.Where(key => _layout.CanSnapTap(key.KeyId)));
+        if (SupportsAnalog && AnalogKeyboardLayouts.ResolveInitialDisplayKey(layout, null) is { } initial)
+            _keys.First(key => key.KeyId == initial.KeyId).IsSelected = true;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -72,6 +77,7 @@ public sealed class KeyboardAnalogViewModel : INotifyPropertyChanged
         private set
         {
             if (!SetField(ref _isBusy, value)) return;
+            _liveRevision++;
             OnPropertyChanged(nameof(CanEdit));
             NotifySelectionAvailability();
             OnPropertyChanged(nameof(CanEditContinuous));
@@ -96,9 +102,9 @@ public sealed class KeyboardAnalogViewModel : INotifyPropertyChanged
     public int SnapTapPairLimit => RazerAnalogKeyProtocol.MaxSnapTapPairs;
     public string SnapTapPairHelp => AppStrings.FormatText("AnalogKeyPairHelp", SnapTapPairLimit);
     public int SelectedCount => _keys.Count(key => key.IsSelected);
-    public string SelectionText => SelectedCount == 0
-        ? AppStrings.Text("AnalogKeyNoneSelected")
-        : AppStrings.FormatText("AnalogKeySelectedCount", SelectedCount);
+    public string SelectionText => AnalogKeyKeyViewModel.SelectionText(_keys);
+    private AnalogTriggerValues Draft => new(ActuationMillimeters, RapidTriggerEnabled,
+        RapidTriggerDownMillimeters, RapidTriggerUpMillimeters);
 
     public double ActuationMillimeters
     {
@@ -106,14 +112,14 @@ public sealed class KeyboardAnalogViewModel : INotifyPropertyChanged
         set
         {
             if (!double.IsFinite(value)) return;
-            SetField(ref _actuationMillimeters, Math.Clamp(value, 0.1, MaximumMillimeters));
+            if (SetField(ref _actuationMillimeters, Math.Clamp(value, 0.1, MaximumMillimeters))) PreviewSelection();
         }
     }
 
     public bool RapidTriggerEnabled
     {
         get => _rapidTriggerEnabled;
-        set => SetField(ref _rapidTriggerEnabled, value);
+        set { if (SetField(ref _rapidTriggerEnabled, value)) PreviewSelection(); }
     }
 
     public double RapidTriggerDownMillimeters
@@ -122,7 +128,7 @@ public sealed class KeyboardAnalogViewModel : INotifyPropertyChanged
         set
         {
             if (!double.IsFinite(value)) return;
-            SetField(ref _rapidTriggerDownMillimeters, Math.Clamp(value, 0.1, MaximumMillimeters));
+            if (SetField(ref _rapidTriggerDownMillimeters, Math.Clamp(value, 0.1, MaximumMillimeters))) PreviewSelection();
         }
     }
 
@@ -132,7 +138,7 @@ public sealed class KeyboardAnalogViewModel : INotifyPropertyChanged
         set
         {
             if (!double.IsFinite(value)) return;
-            SetField(ref _rapidTriggerUpMillimeters, Math.Clamp(value, 0.1, MaximumMillimeters));
+            if (SetField(ref _rapidTriggerUpMillimeters, Math.Clamp(value, 0.1, MaximumMillimeters))) PreviewSelection();
         }
     }
 
@@ -160,8 +166,18 @@ public sealed class KeyboardAnalogViewModel : INotifyPropertyChanged
         private set => SetField(ref _statusText, value);
     }
 
+    private void PreviewSelection()
+    {
+        if (StatusText == _lastAppliedSummary) StatusText = string.Empty;
+        if (_lastFirstSelectedKeyId is not { } id) return;
+        var first = _keys.First(key => key.KeyId == id);
+        AnalogKeyKeyViewModel.PreviewSelection(_keys, first.Values, Draft);
+        OnPropertyChanged(nameof(SelectionText));
+    }
+
     public void SynchronizeSelection(bool force = false)
     {
+        _liveRevision++;
         var first = _keys.FirstOrDefault(key => key.IsSelected);
         if (first is null)
         {
@@ -169,6 +185,7 @@ public sealed class KeyboardAnalogViewModel : INotifyPropertyChanged
         }
         else if (force || _lastFirstSelectedKeyId != first.KeyId)
         {
+            _lastFirstSelectedKeyId = null;
             ActuationMillimeters = first.ActuationMillimeters;
             RapidTriggerEnabled = first.RapidTriggerEnabled;
             RapidTriggerDownMillimeters = first.RapidTriggerDownSensitivityMillimeters;
@@ -176,7 +193,8 @@ public sealed class KeyboardAnalogViewModel : INotifyPropertyChanged
             _lastFirstSelectedKeyId = first.KeyId;
         }
         OnPropertyChanged(nameof(SelectedCount));
-        OnPropertyChanged(nameof(SelectionText));
+        PreviewSelection();
+        if (first is null) OnPropertyChanged(nameof(SelectionText));
         NotifySelectionAvailability();
     }
 
@@ -220,6 +238,69 @@ public sealed class KeyboardAnalogViewModel : INotifyPropertyChanged
     public Task RefreshForProfileAsync(byte profileId, CancellationToken cancellationToken = default) =>
         profileId == 0 || profileId == _profileId ? Task.CompletedTask : RunAsync(null, cancellationToken, profileId);
 
+    internal async Task RefreshLiveAsync(Func<bool>? visible, CancellationToken token, Action<string>? log = null)
+    {
+        if (IsBusy || UsesFixedProfile) return;
+        var revision = ++_liveRevision;
+        var service = _serviceFactory();
+        var active = await service.TryGetActiveOnboardProfileIdAsync(token);
+        if (active is not { } slot || revision != _liveRevision || token.IsCancellationRequested) return;
+        if (slot != _profileId)
+        {
+            await RefreshForProfileAsync(slot, token);
+            return;
+        }
+        if (!SupportsAnalog || visible is null || !visible()) return;
+
+        bool Current() => !token.IsCancellationRequested && revision == _liveRevision && visible();
+        if (!_appliedContinuous.HasValue || ContinuousRapidTrigger == _appliedContinuous)
+        {
+            var state = await _live.ReadAsync("continuous RT", () => service.GetAnalogKeyContinuousRapidTriggerAsync(token, slot), log);
+            if (!Current()) return;
+            if (state.ClassId == slot && (!_appliedContinuous.HasValue || ContinuousRapidTrigger == _appliedContinuous) &&
+                _appliedContinuous != state.Enabled)
+            {
+                _appliedContinuous = ContinuousRapidTrigger = state.Enabled;
+                if (StatusText == _lastAppliedSummary) StatusText = string.Empty;
+                OnPropertyChanged(nameof(CanEditContinuous));
+                OnPropertyChanged(nameof(CanApplyGlobal));
+            }
+        }
+
+        var first = _keys.FirstOrDefault(key => key.IsSelected);
+        bool Clean() => first is null || Draft == first.Values;
+        if (!Clean()) return;
+        var batch = _live.NextBatch(ProductId, _keys);
+        var ids = batch.Select(key => key.KeyId).ToArray();
+        var table = await _live.ReadAsync("RT", () => service.GetAnalogKeyRapidTriggersAsync(ids, token, slot), log);
+        if (!Current() || !Clean()) return;
+        var bands = await _live.ReadAsync("actuation", async () =>
+        {
+            var result = await service.GetMappingActuationsAsync(ids, token, slot);
+            foreach (var band in result.Values) RazerAnalogActuationCatalog.Validate(ProductId, band);
+            return result;
+        }, log);
+        if (!Current() || !Clean()) return;
+
+        var hadRapid = HasRapid;
+        var hadActuation = HasActuation;
+        if (table is not null) foreach (var entry in table.Entries) _rapid[entry.KeyId] = entry;
+        if (bands is not null) foreach (var (id, band) in bands) _bands[id] = band;
+        // A partial initial read only becomes editable after the whole table has recovered.
+        if (hadRapid != HasRapid || hadActuation != HasActuation)
+        {
+            UpdateKeys();
+            return;
+        }
+        foreach (var key in batch)
+        {
+            if (bands is not null && HasActuation)
+                key.ActuationMillimeters = RazerAnalogActuationCatalog.ToMillimeters(ProductId, _bands[key.KeyId].Press);
+            if (table is not null && HasRapid) key.SetRapid(_rapid[key.KeyId]);
+        }
+        if (!Clean()) SynchronizeSelection(force: true);
+    }
+
     // Take the busy gate before the first await. Never move a draft onto a newly selected slot.
     private async Task RunAsync(Func<RazerKeyboardService, byte, Task>? apply,
         CancellationToken token, byte? observedProfile = null)
@@ -252,6 +333,7 @@ public sealed class KeyboardAnalogViewModel : INotifyPropertyChanged
 
     private void ClearProfile()
     {
+        _live = new();
         _profileId = null;
         foreach (var key in _keys) key.HasTriggerReadback = false;
         _bands.Clear();
@@ -324,10 +406,10 @@ public sealed class KeyboardAnalogViewModel : INotifyPropertyChanged
     {
         foreach (var key in _keys)
         {
-            key.HasTriggerReadback = HasActuation && HasRapid;
             key.ActuationMillimeters = HasActuation
                 ? RazerAnalogActuationCatalog.ToMillimeters(ProductId, _bands[key.KeyId].Press) : 2.0;
             key.SetRapid(HasRapid ? _rapid[key.KeyId] : default);
+            key.HasTriggerReadback = HasActuation && HasRapid;
         }
         SynchronizeSelection(force: true);
     }
@@ -390,7 +472,7 @@ public sealed class KeyboardAnalogViewModel : INotifyPropertyChanged
             foreach (var id in written) _bands[id] = desiredBand;
             foreach (var entry in verified) _rapid[entry.KeyId] = entry;
             UpdateKeys();
-            StatusText = HasActuation && HasRapid
+            StatusText = _lastAppliedSummary = HasActuation && HasRapid
                 ? AppStrings.FormatText("AnalogKeyAppliedCount", targets.Length, targets[0].AnalogKeyTooltipText)
                 : AppStrings.Text("BlackSharkSaved");
         }, cancellationToken);
@@ -466,7 +548,7 @@ public sealed class KeyboardAnalogViewModel : INotifyPropertyChanged
             }
             if (changeContinuous) _appliedContinuous = continuous;
             if (changeDeadZone) _appliedDeadZone = deadZone;
-            StatusText = _appliedContinuous.HasValue && _appliedDeadZone >= 0
+            StatusText = _lastAppliedSummary = _appliedContinuous.HasValue && _appliedDeadZone >= 0
                 ? AppStrings.FormatText("AnalogKeyGlobalApplied",
                     AppStrings.Text(continuous ? "DiagnosticProtocolEnabled" : "DiagnosticProtocolDisabled"),
                     BottomDeadZoneOptions[_appliedDeadZone])
@@ -519,7 +601,7 @@ public sealed class KeyboardAnalogViewModel : INotifyPropertyChanged
         _confirmedSnapTap = state;
     }
 
-    private static bool IsExpected(Exception exception) =>
+    internal static bool IsExpected(Exception exception) =>
         exception is IOException or InvalidDataException or InvalidOperationException or
             NotSupportedException or UnauthorizedAccessException or ArgumentException or
             Win32Exception or System.Runtime.InteropServices.COMException or TimeoutException;

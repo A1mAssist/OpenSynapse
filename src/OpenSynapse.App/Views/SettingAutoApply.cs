@@ -358,6 +358,16 @@ internal sealed class SettingAutoApply
         return false;
     }
 
+    // A focused NumberBox can have uncommitted text before its bound value changes.
+    internal static bool CanRefreshValues(FrameworkElement editor)
+    {
+        if (!editor.IsLoaded || editor.XamlRoot is not { } root || !IsVisible(editor)) return false;
+        if (FocusManager.GetFocusedElement(root) is not TextBox text || FindInput(text) is not NumberBox number)
+            return true;
+        return double.TryParse(text.Text, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture,
+            out var value) && value == number.Value;
+    }
+
     private static bool IsVisible(DependencyObject element)
     {
         for (DependencyObject? current = element; current is not null; current = VisualTreeHelper.GetParent(current))

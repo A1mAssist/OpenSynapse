@@ -13,8 +13,7 @@ public sealed partial class RazerHidDeviceViewModel
     private (RazerKnobStage[] Stages, byte? Selected)? _confirmedKnob;
     private bool? _confirmedAnalogContinuous;
     private byte? _confirmedAnalogDeadZone;
-    private (double Actuation, bool RapidTrigger, double DownSensitivity, double UpSensitivity)?
-        _analogSelectionBaseline;
+    private AnalogTriggerValues? _analogSelectionBaseline;
     private byte[] _analogSelectionIds = [];
     private long _analogSelectionRevision;
     private (bool Enabled, RazerAnalogSnapTapPair[] Pairs)? _confirmedAnalogSnapTap;
@@ -83,8 +82,8 @@ public sealed partial class RazerHidDeviceViewModel
         }, ApplyAnalogKeyAsync, token);
     }
 
-    private (double Actuation, bool RapidTrigger, double DownSensitivity, double UpSensitivity) AnalogSelectionDraft =>
-        (AnalogKeyActuationPointMillimeters, AnalogKeyRapidTriggerEnabled,
+    private AnalogTriggerValues AnalogSelectionDraft =>
+        new(AnalogKeyActuationPointMillimeters, AnalogKeyRapidTriggerEnabled,
             AnalogKeyRapidTriggerDownSensitivityMillimeters, AnalogKeyRapidTriggerUpSensitivityMillimeters);
 
     internal bool CanAutoApplyAnalogKey(byte id) =>
@@ -103,11 +102,7 @@ public sealed partial class RazerHidDeviceViewModel
         return CaptureMouseApply(() => CanApplyAnalogKeySelection && revision == _analogSelectionRevision,
             () => (AnalogKeyActuationPointMillimeters, AnalogKeyRapidTriggerEnabled,
                 AnalogKeyRapidTriggerDownSensitivityMillimeters, AnalogKeyRapidTriggerUpSensitivityMillimeters) = draft,
-            async cancellationToken =>
-            {
-                await ApplyAnalogKeyToKeysAsync(keys, cancellationToken);
-                if (_operationSucceeded && revision == _analogSelectionRevision) _analogSelectionBaseline = draft;
-            }, token);
+            cancellationToken => ApplyAnalogKeyToKeysAsync(keys, cancellationToken), token);
     }
 
     internal Func<Task<string?>>? PrepareAnalogKeyAllApply(CancellationToken token)

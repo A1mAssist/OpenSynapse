@@ -59,11 +59,11 @@ public sealed partial class DevicesPage : UserControl
                 panel == RazerHidDevicePanel || panel == BlePanel
                     ? "DeviceGroupDpi" : "DeviceGroupPerformance");
             _deviceSections[panel] = sections;
-            if (panel == BladeDevicePanel)
-                sections.SelectionChanged += key =>
-                {
-                    if (key == "DeviceGroupThx") _ = ViewModel.ThxAudio.EnsureLoadedAsync();
-                };
+            sections.SelectionChanged += key =>
+            {
+                if (key == "DeviceGroupKeys" && (panel == KeyboardPanel || panel == RazerHidDevicePanel)) QueueTriggerRefresh();
+                if (key == "DeviceGroupThx" && panel == BladeDevicePanel) _ = ViewModel.ThxAudio.EnsureLoadedAsync();
+            };
         }
     }
 
@@ -85,7 +85,7 @@ public sealed partial class DevicesPage : UserControl
         Loading += (_, _) => InitializeDeviceSections();
         GpuModeStatusText.Text = AppStrings.Text("GpuModeReading");
         Loaded += DevicesPageLoaded;
-        InitializeEqualizerPolling();
+        InitializeDevicePolling();
         RegisterPropertyChangedCallback(UIElement.VisibilityProperty, DevicesPageVisibilityChanged);
         BladeBrightnessSlider.AddHandler(
             UIElement.PointerPressedEvent,

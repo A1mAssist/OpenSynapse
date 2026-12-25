@@ -5,11 +5,51 @@ using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.App.ViewModels;
 
+internal readonly record struct AnalogTriggerValues(
+    double Actuation, bool RapidTrigger, double DownSensitivity, double UpSensitivity)
+{
+    internal string Summary => RapidTrigger
+        ? AppStrings.FormatText("AnalogKeyTooltip", Actuation, DownSensitivity, UpSensitivity)
+        : AppStrings.FormatText("AnalogKeyTooltipRapidTriggerOff", Actuation);
+}
+
+// The three reports are independent. A busy actuation table must not freeze RT or
+// keep an unsupported command in the two-second polling loop.
+internal sealed class AnalogTriggerPoll
+{
+    private readonly Dictionary<string, DateTimeOffset> _retryAfter = [];
+    private int _cursor;
+
+    internal async Task<T?> ReadAsync<T>(string name, Func<Task<T>> read, Action<string>? log)
+    {
+        if (_retryAfter.TryGetValue(name, out var retry) && DateTimeOffset.UtcNow < retry) return default;
+        try { return await read(); }
+        catch (Exception error) when (KeyboardAnalogViewModel.IsExpected(error))
+        {
+            _retryAfter[name] = DateTimeOffset.UtcNow.AddSeconds(30);
+            log?.Invoke($"Keyboard {name} read failed: {error.Message}");
+            return default;
+        }
+    }
+
+    // One report per table. Keep the displayed key hot and cycle through the rest.
+    internal AnalogKeyKeyViewModel[] NextBatch(ushort pid, IReadOnlyList<AnalogKeyKeyViewModel> keys)
+    {
+        var limit = Math.Min(RazerAnalogKeyProtocol.MaxActuationPointsFor(pid), RazerAnalogKeyProtocol.MaxRapidTriggerKeysFor(pid));
+        var selected = keys.Where(key => key.IsSelected).Take(limit + 1).ToArray();
+        if (selected.Length > limit) selected = [selected[0]];
+        var batch = selected.Concat(keys.Skip(_cursor)).Concat(keys).Distinct().Take(limit).ToArray();
+        _cursor = (_cursor + batch.Length - selected.Length) % keys.Count;
+        return batch;
+    }
+}
+
 public sealed class AnalogKeyKeyViewModel : INotifyPropertyChanged
 {
     private bool _isSelected;
     private bool _hasTriggerReadback;
     private RazerAnalogRapidTrigger _rawTrigger;
+    private AnalogTriggerValues? _preview;
     private double _actuationMillimeters = 2.0;
     private bool _rapidTriggerEnabled;
     private double _rapidTriggerDownSensitivityMillimeters = 0.3;
@@ -44,7 +84,11 @@ public sealed class AnalogKeyKeyViewModel : INotifyPropertyChanged
     public bool IsSelected
     {
         get => _isSelected;
-        set => SetField(ref _isSelected, value);
+        set
+        {
+            if (!value) Preview = null;
+            SetField(ref _isSelected, value);
+        }
     }
 
     public double ActuationMillimeters
@@ -71,15 +115,40 @@ public sealed class AnalogKeyKeyViewModel : INotifyPropertyChanged
         set => SetField(ref _rapidTriggerUpSensitivityMillimeters, Math.Clamp(value, 0.1, 4.0));
     }
 
-    public string AnalogKeyTooltipText => !HasTriggerReadback ? AppStrings.Text("DiagnosticProtocolUnavailable") : RapidTriggerEnabled
-        ? AppStrings.FormatText(
-            "AnalogKeyTooltip",
-            ActuationMillimeters,
-            RapidTriggerDownSensitivityMillimeters,
-            RapidTriggerUpSensitivityMillimeters)
-        : AppStrings.FormatText(
-            "AnalogKeyTooltipRapidTriggerOff",
-            ActuationMillimeters);
+    internal AnalogTriggerValues Values => new(ActuationMillimeters, RapidTriggerEnabled,
+        RapidTriggerDownSensitivityMillimeters, RapidTriggerUpSensitivityMillimeters);
+
+    private AnalogTriggerValues? Preview
+    {
+        get => _preview;
+        set => SetField(ref _preview, value);
+    }
+
+    public string AnalogKeyTooltipText => HasTriggerReadback ? (Preview ?? Values).Summary
+        : AppStrings.Text("DiagnosticProtocolUnavailable");
+
+    internal static string SelectionText(IReadOnlyList<AnalogKeyKeyViewModel> keys)
+    {
+        var first = keys.FirstOrDefault(key => key.IsSelected);
+        if (first is null) return AppStrings.Text("AnalogKeyNoneSelected");
+        var count = AppStrings.FormatText("AnalogKeySelectedCount", keys.Count(key => key.IsSelected));
+        return first.HasTriggerReadback ? $"{count} · {first.Label} · {first.AnalogKeyTooltipText}" : count;
+    }
+
+    // Show only edited fields on a mixed selection. The raw readback still owns writes and rollback.
+    internal static void PreviewSelection(IReadOnlyList<AnalogKeyKeyViewModel> keys,
+        AnalogTriggerValues baseline, AnalogTriggerValues draft)
+    {
+        foreach (var key in keys)
+        {
+            if (!key.IsSelected) continue;
+            key.Preview = draft == baseline ? null : new(
+                draft.Actuation != baseline.Actuation ? draft.Actuation : key.ActuationMillimeters,
+                draft.RapidTrigger != baseline.RapidTrigger ? draft.RapidTrigger : key.RapidTriggerEnabled,
+                draft.DownSensitivity != baseline.DownSensitivity ? draft.DownSensitivity : key.RapidTriggerDownSensitivityMillimeters,
+                draft.UpSensitivity != baseline.UpSensitivity ? draft.UpSensitivity : key.RapidTriggerUpSensitivityMillimeters);
+        }
+    }
 
     internal void SetRapid(RazerAnalogRapidTrigger value)
     {
@@ -152,7 +221,7 @@ public sealed class AnalogKeyKeyViewModel : INotifyPropertyChanged
         if (EqualityComparer<T>.Default.Equals(field, value)) return;
         field = value;
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
-        if (propertyName is nameof(HasTriggerReadback) or nameof(ActuationMillimeters)
+        if (propertyName is nameof(HasTriggerReadback) or nameof(Preview) or nameof(ActuationMillimeters)
             or nameof(RapidTriggerEnabled)
             or nameof(RapidTriggerDownSensitivityMillimeters)
             or nameof(RapidTriggerUpSensitivityMillimeters))

@@ -52,15 +52,27 @@ public sealed partial class RazerMappingView
             KeyboardAnalogViewModel keyboard => keyboard.Rows,
             _ => [],
         };
-        _triggerKeys = Visibility == Visibility.Visible ? rows.SelectMany(row => row.Keys).ToDictionary(key => key.KeyId) : [];
+        UnbindTriggerKeys();
+        if (Visibility == Visibility.Visible)
+            foreach (var key in rows.SelectMany(row => row.Keys))
+            {
+                _triggerKeys.Add(key.KeyId, key);
+                key.PropertyChanged += TriggerKeyChanged;
+            }
         ShowKeyMode(_editingTriggers);
+    }
+
+    private void UnbindTriggerKeys()
+    {
+        foreach (var key in _triggerKeys.Values) key.PropertyChanged -= TriggerKeyChanged;
+        _triggerKeys.Clear();
     }
 
     private void UnbindTriggers()
     {
         if (_triggerModel is not null) _triggerModel.PropertyChanged -= TriggerModelChanged;
         _triggerModel = null;
-        _triggerKeys.Clear();
+        UnbindTriggerKeys();
         TriggerMultiSelect.IsChecked = false;
         _editingTriggers = false;
         TriggerFallback.ItemsSource = null;
@@ -75,7 +87,6 @@ public sealed partial class RazerMappingView
             BindTriggers();
         else if (e.PropertyName is nameof(RazerHidDeviceViewModel.IsAnalogKeyBusy) or nameof(KeyboardAnalogViewModel.IsBusy))
         {
-            if (_editingTriggers) UpdateTriggerTooltips();
             UpdateKeyboardSelection();
         }
         else if (_editingTriggers && e.PropertyName is nameof(RazerHidDeviceViewModel.SelectedAnalogKeyCount)
@@ -159,14 +170,22 @@ public sealed partial class RazerMappingView
 
     private void UpdateTriggerTooltips()
     {
-        foreach (var (id, key) in _triggerKeys)
-        {
-            if (!_keyboardPathsByButton.TryGetValue(id, out var path) || path.Tag is not string name) continue;
-            var tooltip = _editingTriggers ? $"{name} · {key.AnalogKeyTooltipText}" : name;
-            AutomationProperties.SetAutomationId(path, _editingTriggers ? $"AnalogKey{id}" : $"MappingKey{id}");
-            AutomationProperties.SetHelpText(path, tooltip);
-            ToolTipService.SetToolTip(path, tooltip);
-        }
+        foreach (var key in _triggerKeys.Values) UpdateTriggerTooltip(key);
+    }
+
+    private void TriggerKeyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (_editingTriggers && e.PropertyName == nameof(AnalogKeyKeyViewModel.AnalogKeyTooltipText) &&
+            sender is AnalogKeyKeyViewModel key) UpdateTriggerTooltip(key);
+    }
+
+    private void UpdateTriggerTooltip(AnalogKeyKeyViewModel key)
+    {
+        if (!_keyboardPathsByButton.TryGetValue(key.KeyId, out var path) || path.Tag is not string name) return;
+        var tooltip = _editingTriggers ? $"{name} · {key.AnalogKeyTooltipText}" : name;
+        AutomationProperties.SetAutomationId(path, _editingTriggers ? $"AnalogKey{key.KeyId}" : $"MappingKey{key.KeyId}");
+        AutomationProperties.SetHelpText(path, tooltip);
+        ToolTipService.SetToolTip(path, tooltip);
     }
 
     private void TriggerFallbackClick(object sender, RoutedEventArgs e)
@@ -267,6 +286,27 @@ public sealed partial class RazerMappingView
     }
 
 #if DEBUG
+    internal void VerifyRapidTriggerPreview()
+    {
+        var key = _triggerKeys[18];
+        var path = _keyboardPathsByButton[18];
+        var before = AutomationProperties.GetHelpText(path);
+        var enabled = key.RapidTriggerEnabled;
+        void Toggle(bool value)
+        {
+            if (_triggerModel is KeyboardAnalogViewModel manual) manual.RapidTriggerEnabled = value;
+            else ((RazerHidDeviceViewModel)_triggerModel!).AnalogKeyRapidTriggerEnabled = value;
+        }
+        Toggle(!enabled);
+        var preview = AutomationProperties.GetHelpText(path);
+        if (preview == before || preview != ToolTipService.GetToolTip(path) as string ||
+            !preview.Contains(key.AnalogKeyTooltipText) || key.RapidTriggerEnabled != enabled)
+            throw new InvalidOperationException("RT preview was stale or replaced the confirmed key.");
+        Toggle(enabled);
+        if (before != AutomationProperties.GetHelpText(path))
+            throw new InvalidOperationException("RT preview did not revert with the draft.");
+    }
+
     internal void VerifySharedKeys()
     {
         static void Require(bool ok, string reason)
