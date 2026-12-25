@@ -38,97 +38,21 @@ internal sealed partial class BladePowerTelemetryReader
         CancellationToken cancellationToken = default, bool coolingPadConnected = false) =>
         (await SetPerformanceModeWithTransitionAsync(devices, mode, cancellationToken, coolingPadConnected)).Actual;
 
-    internal ValueTask<BladePerformanceTransition> SetPerformanceModeWithTransitionAsync(
-        IReadOnlyList<DeviceDescriptor> devices, BladePerformanceMode mode,
-        CancellationToken cancellationToken, bool coolingPadConnected) =>
-        _fan.RunThermalTransactionAsync(
-            () => SetBladePerformanceModeCoreAsync(devices, mode, cancellationToken, coolingPadConnected), cancellationToken);
-
-    /// <summary>
-    /// Shortcut path: send both zones and verify when the original fan status has no writable equivalent.
-    /// HyperBoost and compatibility transitions keep the full path for recovery.
-    /// </summary>
-    public ValueTask<BladePerformanceMode> SetBladePerformanceModeFastAsync(
+    public async ValueTask<BladePerformanceMode> SetBladePerformanceModeFastAsync(
         IReadOnlyList<DeviceDescriptor> devices, BladePerformanceMode mode,
         CancellationToken cancellationToken = default, bool coolingPadConnected = false) =>
-        _fan.RunThermalTransactionAsync(
-            () => SetBladePerformanceModeFastCoreAsync(devices, mode, cancellationToken, coolingPadConnected),
-            cancellationToken);
+        (await SetPerformanceModeWithTransitionAsync(devices, mode, cancellationToken, coolingPadConnected, shortcut: true)).Actual;
 
-    private async ValueTask<BladePerformanceMode> SetBladePerformanceModeFastCoreAsync(
+    internal ValueTask<BladePerformanceTransition> SetPerformanceModeWithTransitionAsync(
         IReadOnlyList<DeviceDescriptor> devices, BladePerformanceMode mode,
-        CancellationToken cancellationToken, bool coolingPadConnected)
-    {
-        if (mode == BladePerformanceMode.Hyperboost ||
-            (mode is BladePerformanceMode.Performance or BladePerformanceMode.Gaming &&
-                _performanceCompatibilityEnabled?.Invoke() == true))
-        {
-            return (await SetBladePerformanceModeCoreAsync(devices, mode, cancellationToken, coolingPadConnected)).Actual;
-        }
-        if (!Enum.IsDefined(mode))
-        {
-            throw new ArgumentOutOfRangeException(nameof(mode));
-        }
-
-        var blade = _resolver.FindReadyBlade(devices)
-            ?? throw new InvalidOperationException("The Blade platform control channel is unavailable.");
-        BladeTelemetryReader.EnsureControlWritesAdmitted(blade);
-        if (!blade.PublishesBladePerformanceMode(mode))
-            throw new InvalidOperationException($"Performance mode {mode} is not admitted for Blade PID {blade.Descriptor.ProductId:X4}.");
-        RazerCapabilityClient.EnsureValidated(_validation.PerformancePath, blade.Descriptor.Id, "Read the Blade performance mode successfully first.");
-
-        var original = await _fan.ReadThermalStateAsync(blade, cancellationToken);
-        // Same fan rule as the full path: a model that pins fixed fans to Custom must
-        // hand them back to firmware when it leaves Custom.
-        var fanMode = FanCommandForTransition(blade, mode, original);
-
-        try
-        {
-            for (var attempt = 0; ; attempt++)
-            {
-                await _fan.WriteThermalZoneAsync(blade, BladeFanProtocol.ZoneCpu, mode, fanMode, cancellationToken);
-                await _fan.WriteThermalZoneAsync(blade, BladeFanProtocol.ZoneGpu, mode, fanMode, cancellationToken);
-                if (original.Fan.Mode is not null)
-                {
-                    return mode;
-                }
-                BladeThermalState? actual = null;
-                Exception? readError = null;
-                try
-                {
-                    actual = await _fan.ReadThermalStateAsync(blade, cancellationToken);
-                }
-                catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
-                {
-                    readError = exception;
-                }
-                if (readError is null && actual is { } state &&
-                    state.PerformanceModeByte == (byte)mode &&
-                    original.Fan.MatchesPerformanceWrite(state.Fan, fanMode))
-                {
-                    return mode;
-                }
-                if (attempt + 1 >= ThermalWriteAttempts)
-                {
-                    if (readError is not null) throw readError;
-                    throw new InvalidOperationException(
-                        $"Performance mode readback mismatch: wrote {mode} / {fanMode}, read {actual!.PerformanceMode} / {actual.Fan}.");
-                }
-                await Task.Delay(ThermalRetryDelay(attempt), cancellationToken);
-            }
-        }
-        catch (Exception exception) when (
-            RazerCapabilityClient.IsExpectedHardwareException(exception) || exception is OperationCanceledException)
-        {
-            // Even a cancelled shortcut may already have changed the first zone.
-            var restored = await _fan.TryRestoreThermalStateAsync(blade, original);
-            throw PerformanceUpdateFailure(exception, restored, original, cancellationToken);
-        }
-    }
+        CancellationToken cancellationToken, bool coolingPadConnected, bool shortcut = false) =>
+        _fan.RunThermalTransactionAsync(
+            () => SetBladePerformanceModeCoreAsync(devices, mode, cancellationToken, coolingPadConnected, shortcut),
+            cancellationToken);
 
     private async ValueTask<BladePerformanceTransition> SetBladePerformanceModeCoreAsync(
         IReadOnlyList<DeviceDescriptor> devices, BladePerformanceMode mode,
-        CancellationToken cancellationToken, bool coolingPadConnected)
+        CancellationToken cancellationToken, bool coolingPadConnected, bool shortcut)
     {
         if (!Enum.IsDefined(mode))
         {
@@ -142,13 +66,16 @@ internal sealed partial class BladePowerTelemetryReader
             throw new InvalidOperationException($"Performance mode {mode} is not admitted for Blade PID {blade.Descriptor.ProductId:X4}.");
         RazerCapabilityClient.EnsureValidated(_validation.PerformancePath, blade.Descriptor.Id, "Read the Blade performance mode successfully first.");
 
-        var transitionViaCustom = mode is BladePerformanceMode.Performance or BladePerformanceMode.Gaming &&
-            blade.PublishesBladePerformanceMode(BladePerformanceMode.Custom) &&
+        var compatibility = mode is BladePerformanceMode.Performance or BladePerformanceMode.Gaming &&
             _performanceCompatibilityEnabled?.Invoke() == true;
+        var transitionViaCustom = compatibility && blade.PublishesBladePerformanceMode(BladePerformanceMode.Custom);
         var original = await _fan.ReadThermalStateAsync(blade, cancellationToken);
+        var fanMode = FanCommandForTransition(blade, mode, original);
+        var hyperBoost = mode == BladePerformanceMode.Hyperboost;
+        var wasHyperBoost = original.PerformanceMode == BladePerformanceMode.Hyperboost;
         // HyperBoost needs explicit CPU/GPU levels on entry. On exit the EC applies
         // the destination preset's own levels, so do not overwrite them with the old ones.
-        var raiseLevels = mode == BladePerformanceMode.Hyperboost && blade.SupportsCpuBoost;
+        var raiseLevels = hyperBoost && blade.SupportsCpuBoost;
         BladeBoostState? originalBoost = null;
         if (raiseLevels)
         {
@@ -162,20 +89,33 @@ internal sealed partial class BladePowerTelemetryReader
                 BladeGpuBoostMode.High)
             : null;
 
-        byte? originalPowerMask = blade.SupportsMaxFan &&
-            StringComparer.OrdinalIgnoreCase.Equals(_validation.PowerModePath, blade.Descriptor.Id)
-            ? await ReadPowerModeMaskAsync(blade, cancellationToken) : null;
+        var pinMaxFan = hyperBoost && !coolingPadConnected && blade.SupportsMaxFan;
+        byte? originalPowerMask = null;
+        if (pinMaxFan || (blade.SupportsMaxFan &&
+            StringComparer.OrdinalIgnoreCase.Equals(_validation.PowerModePath, blade.Descriptor.Id)))
+        {
+            // A missed telemetry probe must not turn mandatory cooling into an optional write.
+            var mask = await ReadPowerModeMaskAsync(blade, cancellationToken);
+            if (pinMaxFan)
+            {
+                BladePowerTelemetryShared.EnsureCanPinMaxFan(mask);
+                _validation.PowerModePath = blade.Descriptor.Id; // The next preset must release the pin.
+            }
+            originalPowerMask = mask;
+        }
+
+        // Only a plain preset change with a known, unchanged fan command can omit the second pair.
+        var skipReadback = shortcut && !compatibility && !hyperBoost && !wasHyperBoost &&
+            original.Fan.Mode == fanMode &&
+            (!blade.SupportsMaxFan || (originalPowerMask & BladePowerModeProtocol.MaxFanBit) == 0);
+        var keepMaxFan = !wasHyperBoost && mode == BladePerformanceMode.Custom && original.Fan.Mode == BladeFanMode.Automatic;
         try
         {
             for (var attempt = 0; ; attempt++)
             {
-                if (originalPowerMask is not null)
+                if (originalPowerMask is not null && !keepMaxFan)
                     await BladePowerTelemetryShared.SetPerformanceMaxFanAsync(_client, blade, enabled: false,
-                        mode == BladePerformanceMode.Custom && original.Fan.Mode == BladeFanMode.Automatic, cancellationToken);
-                // The 028C EC keeps a stale manual flag when a preset leaves Custom mode, and
-                // HyperBoost's preset owns both fans, so those transitions hand them back to
-                // the firmware instead of carrying a manual command over.
-                var fanMode = FanCommandForTransition(blade, mode, original);
+                        currentMask: attempt == 0 ? originalPowerMask : null, cancellationToken);
                 if (transitionViaCustom)
                 {
                     // Some ECs retain the quiet preset's power limits until Custom is entered.
@@ -184,8 +124,10 @@ internal sealed partial class BladePowerTelemetryReader
                     await _fan.WriteThermalZoneAsync(blade, BladeFanProtocol.ZoneGpu,
                         BladePerformanceMode.Custom, fanMode, cancellationToken);
                 }
-                await _fan.WriteThermalZoneAsync(blade, 0x01, mode, fanMode, cancellationToken);
-                await _fan.WriteThermalZoneAsync(blade, 0x02, mode, fanMode, cancellationToken);
+                await _fan.WriteThermalZoneAsync(blade, BladeFanProtocol.ZoneCpu, mode, fanMode, cancellationToken);
+                await _fan.WriteThermalZoneAsync(blade, BladeFanProtocol.ZoneGpu, mode, fanMode, cancellationToken);
+                if (skipReadback)
+                    return new(blade.Descriptor, original.PerformanceMode, mode);
 
                 if (expectedBoost is { } levels)
                 {
@@ -193,15 +135,9 @@ internal sealed partial class BladePowerTelemetryReader
                     await WriteBoostModeAsync(blade, BladeBoostProtocol.GpuCluster, (byte)levels.Gpu, cancellationToken);
                 }
 
-                // With the pad attached the pad and the EC own the airflow, so the fans stay
-                // on their own curve. Without it the pin is the only thing that keeps the
-                // raised budget from turning straight into throttling.
-                if (mode == BladePerformanceMode.Hyperboost && !coolingPadConnected)
-                {
-                    if (originalPowerMask is not null)
-                        await BladePowerTelemetryShared.SetPerformanceMaxFanAsync(
-                            _client, blade, enabled: true, skip: false, cancellationToken);
-                }
+                if (pinMaxFan)
+                    await BladePowerTelemetryShared.SetPerformanceMaxFanAsync(
+                        _client, blade, enabled: true, currentMask: null, cancellationToken);
 
                 BladeThermalState? actual = null;
                 BladeBoostState? actualBoost = null;

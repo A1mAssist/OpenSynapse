@@ -287,6 +287,14 @@ public sealed partial class RazerDeviceTelemetryReader : IRazerDeviceTelemetryRe
         return actual;
     }
 
+    public ValueTask<BladePerformanceMode> SetBladePerformanceModeFastAsync(
+        IReadOnlyList<DeviceDescriptor> devices, BladePerformanceMode mode,
+        CancellationToken cancellationToken = default, bool coolingPadConnected = false) =>
+        // Only HyperBoost entry needs the verified transition for NVPCF recovery.
+        mode == BladePerformanceMode.Hyperboost
+            ? SetBladePerformanceModeAsync(devices, mode, cancellationToken, coolingPadConnected)
+            : _bladeReader.SetBladePerformanceModeFastAsync(devices, mode, cancellationToken, coolingPadConnected);
+
     public ValueTask<BladeGameModeTelemetry> SetBladeGameModeAsync(
         IReadOnlyList<DeviceDescriptor> devices,
         bool enabled,
