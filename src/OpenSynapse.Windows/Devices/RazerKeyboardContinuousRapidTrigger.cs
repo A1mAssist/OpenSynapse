@@ -10,6 +10,7 @@ internal static class RazerKeyboardContinuousRapidTrigger
     {
         // Unlike Mod Tap, RT writes the preset first. The live copy can differ from it.
         var mirror = RazerHidDeviceService.UsesOnboardProfilePointer(connection.Definition.ProductId);
+        if (mirror && slot <= 1) throw new RazerReportMismatchException("Continuous RT requires an active preset.");
         byte[] slots = mirror ? [slot, 1] : [slot];
         var changes = new List<RazerAnalogKeyContinuousRapidTrigger>(2);
         foreach (var id in slots)
@@ -26,12 +27,14 @@ internal static class RazerKeyboardContinuousRapidTrigger
             {
                 await service.RunMappingModeSessionAsync(connection, async ct =>
                 {
-                    foreach (var original in changes)
+                    for (var i = 0; i < changes.Count; i++)
                     {
-                        await ConfirmSlotAsync(ct).ConfigureAwait(false);
-                        attempted++; // A lost acknowledgement can still mean the write landed.
-                        await service.SetAnalogKeyContinuousRapidTriggerAsync(connection, original.ClassId, enabled, ct)
-                            .ConfigureAwait(false);
+                        await service.WriteContinuousRapidTriggerAsync(connection, changes[i].ClassId, enabled, ct,
+                            beforeAttempt: async () =>
+                            {
+                                await ConfirmSlotAsync(ct).ConfigureAwait(false);
+                                attempted = i + 1; // A busy retry is still the same copy.
+                            }).ConfigureAwait(false);
                     }
                 }, token, forWrite: true).ConfigureAwait(false);
                 foreach (var id in slots) await VerifyAsync(new(id, enabled), token).ConfigureAwait(false);
@@ -51,9 +54,8 @@ internal static class RazerKeyboardContinuousRapidTrigger
                     await service.RunMappingModeSessionAsync(connection, async ct =>
                     {
                         // Only slot 1 changes ownership when a different preset is selected.
-                        if (mirror && original.ClassId == 1) await ConfirmSlotAsync(ct).ConfigureAwait(false);
-                        await service.SetAnalogKeyContinuousRapidTriggerAsync(connection, original.ClassId, original.Enabled, ct)
-                            .ConfigureAwait(false);
+                        await service.WriteContinuousRapidTriggerAsync(connection, original.ClassId, original.Enabled, ct,
+                            beforeAttempt: mirror && original.ClassId == 1 ? () => ConfirmSlotAsync(ct) : null).ConfigureAwait(false);
                     }, restore.Token, forWrite: true).ConfigureAwait(false);
                     await VerifyAsync(original, restore.Token).ConfigureAwait(false);
                 }
@@ -67,7 +69,8 @@ internal static class RazerKeyboardContinuousRapidTrigger
 
         async Task ConfirmSlotAsync(CancellationToken ct)
         {
-            if (await service.GetActiveOnboardProfileIdAsync(connection, ct).ConfigureAwait(false) != slot)
+            if (mirror) await service.ConfirmMirrorSlotAsync(connection, slot, ct).ConfigureAwait(false);
+            else if (await service.GetActiveOnboardProfileIdAsync(connection, ct).ConfigureAwait(false) != slot)
                 throw new InvalidDataException("The active profile changed during Continuous Rapid Trigger replay.");
         }
 

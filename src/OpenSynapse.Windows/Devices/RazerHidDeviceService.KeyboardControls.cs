@@ -10,31 +10,42 @@ public sealed partial class RazerHidDeviceService
     private const byte KeyboardKnobProfileId = RazerKnobProtocol.DefaultProfileId;
     private const byte KeyboardKnobId = RazerKnobProtocol.KnobId;
 
-    private Task ExecuteKeyboardWriteAsync(
-        RazerHidDeviceConnection connection,
-        RazerHidRequest request,
-        CancellationToken cancellationToken) =>
-        WithMappingModeAsync(connection,
-            () => ExecuteWithoutResultAsync(connection, request, cancellationToken),
-            cancellationToken);
+    private Task ExecuteKeyboardWriteAsync(RazerHidDeviceConnection connection, RazerHidRequest request,
+        CancellationToken token) => WithMappingModeAsync(connection,
+            () => ExecuteWithoutResultAsync(connection, request, token), token);
 
     private Task ExecuteKeyboardProfileWriteAsync(RazerHidDeviceConnection connection, byte profileId,
-        bool mirrorActiveSlot, string command, Func<byte, byte[]> build, CancellationToken token, bool mirrorFirst = false)
+        bool mirrorActiveSlot, string command, Func<byte, byte[]> build, CancellationToken token,
+        bool mirrorFirst = false, Func<Task>? beforeAttempt = null)
     {
         RequireReady(connection);
-        var mirror = mirrorActiveSlot && profileId > 1 && UsesOnboardProfilePointer(connection.Definition.ProductId);
         var request = new RazerHidRequest(command, build(profileId));
-        return WithMappingModeAsync(connection, async () =>
+        if (!mirrorActiveSlot || profileId <= 1 || !UsesOnboardProfilePointer(connection.Definition.ProductId))
         {
-            if (connection.Definition.ProductId == 0x02EB && _keypadTarget.Value?.Profile != profileId)
-                throw new InvalidOperationException("The keypad profile changed.");
+            return WithMappingModeAsync(connection, () =>
+            {
+                if (connection.Definition.ProductId == 0x02EB && _keypadTarget.Value?.Profile != profileId)
+                    throw new InvalidOperationException("The keypad profile changed.");
+                return ExecuteWithoutResultAsync(connection, request, token, beforeAttempt);
+            }, token);
+        }
+        return RunExclusiveAsync(connection, ct => WithMappingModeAsync(connection, async () =>
+        {
             // The 02B0 trace writes Mod Tap to slot 1 first; actuation and RT update the preset first.
-            if (mirror && mirrorFirst)
-                await ExecuteWithoutResultAsync(connection, new(command, build(1)), token).ConfigureAwait(false);
-            await ExecuteWithoutResultAsync(connection, request, token).ConfigureAwait(false);
-            if (mirror && !mirrorFirst)
-                await ExecuteWithoutResultAsync(connection, new(command, build(1)), token).ConfigureAwait(false);
-        }, token);
+            var live = new RazerHidRequest(command, build(1));
+            Task ConfirmAsync() => ConfirmMirrorSlotAsync(connection, profileId, ct);
+            await ExecuteWithoutResultAsync(connection, mirrorFirst ? live : request, ct, ConfirmAsync).ConfigureAwait(false);
+            await ExecuteWithoutResultAsync(connection, mirrorFirst ? request : live, ct, ConfirmAsync).ConfigureAwait(false);
+            await ConfirmAsync().ConfigureAwait(false);
+        }, ct), token);
+    }
+
+    internal async Task ConfirmMirrorSlotAsync(RazerHidDeviceConnection connection, byte preset, CancellationToken token)
+    {
+        // A mapping pin or a previously observed slot cannot establish who owns slot 1 now.
+        var active = await ReadOnboardProfilePointerActiveIdAsync(connection, token, allowCachedSlot: false).ConfigureAwait(false);
+        if (active != preset)
+            throw new RazerReportMismatchException($"Expected keyboard preset {preset}, but the device reported {active}.");
     }
 
     public async Task<RazerKnobConfiguration> GetKnobConfigurationAsync(
@@ -253,12 +264,16 @@ public sealed partial class RazerHidDeviceService
     }
 
     public Task SetAnalogKeyContinuousRapidTriggerAsync(RazerHidDeviceConnection connection, byte classId,
-        bool enabled, CancellationToken cancellationToken = default, bool mirrorActiveSlot = false)
+        bool enabled, CancellationToken cancellationToken = default, bool mirrorActiveSlot = false) =>
+        WriteContinuousRapidTriggerAsync(connection, classId, enabled, cancellationToken, mirrorActiveSlot);
+
+    internal Task WriteContinuousRapidTriggerAsync(RazerHidDeviceConnection connection, byte classId, bool enabled,
+        CancellationToken cancellationToken, bool mirrorActiveSlot = false, Func<Task>? beforeAttempt = null)
     {
         CheckAnalogKeys(connection);
         return ExecuteKeyboardProfileWriteAsync(connection, classId, mirrorActiveSlot, "razer_analog_set_continuous_rapid_trigger",
             profile => RazerAnalogKeyProtocol.CreateSetAnalogKeyContinuousRapidTriggerRequest(
-                MiddlewareTransactionId, profile, enabled), cancellationToken);
+                MiddlewareTransactionId, profile, enabled), cancellationToken, beforeAttempt: beforeAttempt);
     }
 
     public async Task<RazerAnalogKeyModTapTable> GetAnalogKeyModTapAssignmentsAsync(
@@ -379,9 +394,8 @@ public sealed partial class RazerHidDeviceService
 
     public Task SetKeyboardKillSwitchAsync(RazerHidDeviceConnection connection, byte classId, bool enabled,
         byte keyId1, byte keyId2, CancellationToken cancellationToken = default, bool mirrorActiveSlot = false) =>
-        ExecuteKeyboardProfileWriteAsync(connection, classId, mirrorActiveSlot, "razer_keyboard_set_kill_switch",
-            profile => RazerAnalogKeyProtocol.CreateSetKeyboardKillSwitchRequest(
-                MiddlewareTransactionId, profile, enabled, keyId1, keyId2), cancellationToken);
+        WriteSnapTapAsync(connection, new(classId, enabled, [new(keyId1, keyId2, 0)]), legacy: true,
+            cancellationToken, mirrorActiveSlot);
 
     /// <summary>
     /// Only the 02D1 bundle has been checked through the native get/set call sites.

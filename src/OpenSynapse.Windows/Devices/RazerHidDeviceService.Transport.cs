@@ -25,12 +25,15 @@ public sealed partial class RazerHidDeviceService
     private async Task ExecuteWithoutResultAsync(
         RazerHidDeviceConnection connection,
         RazerHidRequest request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<Task>? beforeAttempt = null)
     {
         for (var attempt = 1; ; attempt++)
         {
             try
             {
+                // A keyboard can switch presets during the busy retry delay.
+                if (beforeAttempt is not null) await beforeAttempt().ConfigureAwait(false);
                 await ExecuteAsync(connection, request, cancellationToken).ConfigureAwait(false);
                 return;
             }

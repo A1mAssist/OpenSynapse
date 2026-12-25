@@ -38,7 +38,7 @@ public sealed partial class RazerHidDeviceService
     }
 
     private async Task<byte> ReadOnboardProfilePointerActiveIdAsync(
-        RazerHidDeviceConnection connection, CancellationToken cancellationToken)
+        RazerHidDeviceConnection connection, CancellationToken cancellationToken, bool allowCachedSlot = true)
     {
         RequireReady(connection);
         Guid pointer;
@@ -50,7 +50,7 @@ public sealed partial class RazerHidDeviceService
         {
             WriteDiagnostic(connection.Definition.ProductId,
                 $"onboard pointer active: slot-1 pointer read failed ({exception.GetType().Name}); falling back.");
-            return await ReadRawOnboardProfileIdForPointerFallbackAsync(connection, cancellationToken)
+            return await ReadRawOnboardProfileIdForPointerFallbackAsync(connection, cancellationToken, allowCachedSlot)
                 .ConfigureAwait(false);
         }
 
@@ -58,7 +58,7 @@ public sealed partial class RazerHidDeviceService
         {
             WriteDiagnostic(connection.Definition.ProductId,
                 "onboard pointer active: slot-1 pointer GUID is empty; falling back.");
-            return await ReadRawOnboardProfileIdForPointerFallbackAsync(connection, cancellationToken)
+            return await ReadRawOnboardProfileIdForPointerFallbackAsync(connection, cancellationToken, allowCachedSlot)
                 .ConfigureAwait(false);
         }
 
@@ -74,12 +74,12 @@ public sealed partial class RazerHidDeviceService
 
         WriteDiagnostic(connection.Definition.ProductId,
             $"onboard pointer active: pointer matches {matches.Length} profiles (guid={pointer:N}, profiles={map.Profiles.Count}); falling back.");
-        return await ReadRawOnboardProfileIdForPointerFallbackAsync(connection, cancellationToken)
+        return await ReadRawOnboardProfileIdForPointerFallbackAsync(connection, cancellationToken, allowCachedSlot)
             .ConfigureAwait(false);
     }
 
     private async Task<byte> ReadRawOnboardProfileIdForPointerFallbackAsync(
-        RazerHidDeviceConnection connection, CancellationToken cancellationToken)
+        RazerHidDeviceConnection connection, CancellationToken cancellationToken, bool allowCachedSlot)
     {
         try
         {
@@ -100,7 +100,7 @@ public sealed partial class RazerHidDeviceService
             // The raw id query is unavailable (a driver-mode mapping session or an
             // older firmware). Only then use a slot this session already confirmed,
             // and only when that slot still exists on the device.
-            if (IsMappingDriverModeActive(connection) &&
+            if (allowCachedSlot && IsMappingDriverModeActive(connection) &&
                 TryGetConfirmedOnboardProfileSlot(connection, out var confirmed) &&
                 await OnboardProfileExistsAsync(connection, confirmed, cancellationToken).ConfigureAwait(false))
             {

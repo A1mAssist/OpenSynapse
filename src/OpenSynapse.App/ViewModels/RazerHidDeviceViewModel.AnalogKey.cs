@@ -287,13 +287,19 @@ public sealed partial class RazerHidDeviceViewModel
                 var previousDeadZone = _confirmedAnalogDeadZone;
                 var requestedContinuous = AnalogKeyContinuousRapidTrigger;
                 var requestedDeadZone = _analogKeyBottomDeadZone;
-                var previousProfile = ReadProfile(settings => settings.Keyboard.AnalogKeyEnabled);
+                var profile = _getActiveProfile?.Invoke();
+                var previousProfile = ReadProfile(settings => settings.Keyboard.AnalogKeyEnabled, profile);
                 var profileId = await ResolveAnalogKeyProfileIdAsync(cancellationToken);
                 if (profileId != _analogKeyProfileId)
                     throw new InvalidOperationException(AppStrings.Text("SettingAutoApplyCancelled"));
-                await _service.SetAnalogKeyContinuousRapidTriggerAsync(
-                    Connection, profileId, requestedContinuous, cancellationToken,
-                    mirrorActiveSlot: true);
+                // Use the same two-copy transaction as profile replay. A physical slot
+                // switch after the first write must also undo the old preset.
+                Task SetContinuousAsync(bool enabled, CancellationToken token) =>
+                    RazerHidDeviceService.UsesOnboardProfilePointer(Connection.Definition.ProductId)
+                        ? _service.RunExclusiveAsync(Connection, ct => RazerKeyboardContinuousRapidTrigger.ApplyAsync(
+                            _service, Connection, profileId, enabled, ct), token)
+                        : _service.SetAnalogKeyContinuousRapidTriggerAsync(Connection, profileId, enabled, token);
+                await SetContinuousAsync(requestedContinuous, cancellationToken);
                 if (requestedDeadZone is { } deadZone)
                 {
                     await _service.SetAnalogKeyBottomDeadZoneAsync(
@@ -313,9 +319,7 @@ public sealed partial class RazerHidDeviceViewModel
                     },
                     async token =>
                     {
-                        await _service.SetAnalogKeyContinuousRapidTriggerAsync(
-                            Connection, profileId, previousRapidTrigger, token,
-                            mirrorActiveSlot: true);
+                        await SetContinuousAsync(previousRapidTrigger, token);
                         if (previousDeadZone is { } deadZoneToRestore)
                         {
                             await _service.SetAnalogKeyBottomDeadZoneAsync(
@@ -323,7 +327,7 @@ public sealed partial class RazerHidDeviceViewModel
                                 mirrorActiveSlot: true);
                         }
                     },
-                    cancellationToken);
+                    cancellationToken, profile);
                 var rapidTrigger = AnalogKeyContinuousRapidTrigger
                     ? AppStrings.Text("DiagnosticProtocolEnabled")
                     : AppStrings.Text("DiagnosticProtocolDisabled");

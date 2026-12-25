@@ -84,9 +84,11 @@ public sealed partial class RazerHidDeviceViewModel
             {
                 if (_confirmedAnalogSnapTap is not { } previous) return;
                 var (previousEnabled, previousPairs) = previous;
-                var previousProfile = ReadProfile(settings => settings.Keyboard.SnapTapEnabled);
+                var profile = _getActiveProfile?.Invoke();
+                var previousProfile = ReadProfile(settings => settings.Keyboard.SnapTapEnabled, profile);
+                var enabled = AnalogSnapTapEnabled;
                 if (AnalogSnapTapPairViewModel.ReadPairs(_analogSnapTapPairs, AnalogSnapTapPairLimit,
-                    AnalogSnapTapEnabled, out var pairs) is { } error)
+                    enabled, out var pairs) is { } error)
                 {
                     AnalogSnapTapStatusText = error;
                     return;
@@ -97,44 +99,26 @@ public sealed partial class RazerHidDeviceViewModel
                     await RefreshAnalogSnapTapAsync(cancellationToken);
                     throw new InvalidOperationException(AppStrings.Text("SettingAutoApplyCancelled"));
                 }
-                await _service.RunExclusiveAsync(Connection, async token =>
+                var original = new RazerAnalogSnapTapState(profileId, previousEnabled, previousPairs);
+                try
                 {
-                    try
+                    var restore = await _service.ApplyAnalogSnapTapAsync(Connection, profileId, enabled, pairs, cancellationToken);
+                    SetAnalogSnapTapState(new(profileId, enabled, pairs));
+                    await SaveProfileAsync(
+                        settings => settings.Keyboard.SnapTapEnabled = enabled,
+                        settings => settings.Keyboard.SnapTapEnabled = previousProfile,
+                        () => SetAnalogSnapTapState(original), restore, cancellationToken, profile);
+                }
+                catch (Exception failure)
+                {
+                    if (failure is not RazerHidSettingProfileSaveException) SetAnalogSnapTapState(original);
+                    if (failure is AggregateException or RazerHidSettingProfileSaveException { RollbackFailed: true })
                     {
-                        var enabled = AnalogSnapTapEnabled;
-                        await _service.SetAnalogSnapTapAsync(Connection, profileId, enabled, pairs, token,
-                            mirrorActiveSlot: true);
-                        var applied = await _service.GetAnalogSnapTapAsync(Connection, profileId, token);
-                        if (applied.ProfileId != profileId || applied.Enabled != enabled || !applied.Pairs.SequenceEqual(pairs))
-                            throw new InvalidOperationException(AppStrings.Text("RazerHidSmartTrackingReadbackMismatch"));
-                        SetAnalogSnapTapState(applied);
+                        _analogSnapTapAvailable = false;
+                        _log?.Invoke($"Snap Tap restore failed: {failure.Message}");
                     }
-                    catch (Exception failure)
-                    {
-                        try
-                        {
-                            await _service.SetAnalogSnapTapAsync(Connection, profileId, previousEnabled, previousPairs,
-                                CancellationToken.None, mirrorActiveSlot: true);
-                            SetAnalogSnapTapState(new(profileId, previousEnabled, previousPairs));
-                        }
-                        catch (Exception rollback)
-                        {
-                            _analogSnapTapAvailable = false;
-                            _log?.Invoke($"Snap Tap restore failed: {rollback.Message}");
-                        }
-                        if (failure is InvalidDataException)
-                            throw new InvalidOperationException(LocalizeProtocolError(failure), failure);
-                        throw;
-                    }
-                }, cancellationToken);
-                await SaveProfileAsync(
-                    settings => settings.Keyboard.SnapTapEnabled = AnalogSnapTapEnabled,
-                    settings => settings.Keyboard.SnapTapEnabled = previousProfile,
-                    () => SetAnalogSnapTapState(new(profileId, previousEnabled, previousPairs)),
-                    token => _service.SetAnalogSnapTapAsync(
-                        Connection, profileId, previousEnabled, previousPairs, token,
-                        mirrorActiveSlot: true),
-                    cancellationToken);
+                    throw;
+                }
                 AnalogSnapTapStatusText =
                     AppStrings.FormatText("SnapTapAppliedCount", pairs.Length);
             }, cancellationToken);
