@@ -17,6 +17,8 @@ public sealed partial class RazerHidDeviceViewModel
             var failSnapTap = true;
             var failKeys = false;
             var wrongReadback = false;
+            var failReadback = false;
+            var pendingReadback = false;
             var snapReads = 0;
             var writes = 0;
             var saves = 0;
@@ -36,10 +38,13 @@ public sealed partial class RazerHidDeviceViewModel
                     new byte[] { 4, 1, 2, 3, 4 }.CopyTo(response, 9);
                 else if (request[8] is 0xA1 or 0xA7)
                 {
-                    Require(request[9] == profileId, "Snap Tap read the wrong preset.");
+                    Require(request[9] == profileId || request[9] == 1, "Snap Tap read the wrong preset.");
                     Require(request[8] == (legacy ? 0xA1 : 0xA7), "Snap Tap used the wrong device protocol.");
                     snapReads++;
-                    if (failSnapTap) throw new RazerDeviceTimeoutException("QA Snap Tap busy");
+                    var mismatch = pendingReadback && wrongReadback;
+                    var timeout = pendingReadback && failReadback;
+                    if (pendingReadback) pendingReadback = wrongReadback = failReadback = false;
+                    if (failSnapTap || timeout) throw new RazerDeviceTimeoutException("QA Snap Tap busy");
                     if (legacy)
                     {
                         response[10] = payload[2];
@@ -47,14 +52,15 @@ public sealed partial class RazerHidDeviceViewModel
                         response[12] = payload[4];
                     }
                     else payload.CopyTo(response, 9);
-                    response[9] = profileId;
-                    if (wrongReadback) response[legacy ? 10 : 11] ^= 1;
+                    response[9] = request[9];
+                    if (mismatch) response[legacy ? 10 : 11] ^= 1;
                 }
                 else if (request[8] is 0x21 or 0x27)
                 {
                     Require(request[8] == (legacy ? 0x21 : 0x27), "Snap Tap write changed device protocol.");
-                    Require(request[9] == profileId || request[9] == 1, "Snap Tap wrote a different preset.");
-                    if (request[9] == profileId) writes++;
+                    Require(request[9] == profileId, "Snap Tap rewrote the synchronized copy or a different preset.");
+                    writes++;
+                    pendingReadback = true;
                     if (legacy)
                     {
                         payload = new byte[15];
@@ -125,12 +131,12 @@ public sealed partial class RazerHidDeviceViewModel
             vm.AnalogSnapTapEnabled = true;
             await vm.ApplyAnalogSnapTapAsync();
             Require(writes == 3 && saves == 1 && !vm.HasError, "Write retry did not recover.");
-            failSnapTap = true;
+            failReadback = true;
             vm.AnalogSnapTapEnabled = false;
             await vm.ApplyAnalogSnapTapAsync();
             Require(writes == 5 && saves == 1 && payload[2] == 1 && vm.HasError && vm.AnalogSnapTapEnabled,
                 "Failed write readback was reported as success or did not restore the previous setting.");
-            failSnapTap = false;
+            failReadback = false;
             await vm.LoadAnalogSnapTapAsync();
             profileId = 4;
             vm.AnalogSnapTapEnabled = false;

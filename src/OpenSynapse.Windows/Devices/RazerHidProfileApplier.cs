@@ -247,9 +247,8 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                     ProfileResolver.ResolveDeviceExtras(
                         context.Document, context.Device, context.Document.ActiveProfileName),
                     connection, results, applyMappings, cancellationToken);
-            if (context.Profile.Keyboard.AnalogKeyEnabled is { } continuous && !results.Any(MappingFailed))
-                await ApplyContinuousRapidTriggerAsync(connection, continuous,
-                    context.Profile.Keyboard.MappingOnboardProfileId, results, cancellationToken);
+            if (!results.Any(MappingFailed))
+                await ApplyKeyboardTriggersAsync(connection, context.Profile.Keyboard, results, cancellationToken);
             if (applyMappings) RememberKeyboardMappings(connection, context.Profile.Keyboard, results);
             else if (unchangedMappings)
             {
