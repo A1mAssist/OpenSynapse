@@ -7,6 +7,7 @@ public sealed partial class RazerCoolingPadService
 {
     // Only 0D:90 confirms a preset. Keep it with the connection, not the editable sliders.
     private readonly Dictionary<RazerCoolingPadFixedMode, int> _confirmedPresetRpms = [];
+    private byte? _lastModeOwner;
 
     internal int PresetRpmOrDefault(RazerCoolingPadFixedMode mode) =>
         _confirmedPresetRpms.GetValueOrDefault(mode, RazerCoolingPadProtocol.RpmFor(mode));
@@ -33,7 +34,7 @@ public sealed partial class RazerCoolingPadService
                 "read cooling mode",
                 cancellationToken).ConfigureAwait(false);
             var state = RazerCoolingPadProtocol.ParseCoolingMode(response, owner);
-            if (state.ModeId <= 2)
+            if (owner == RazerCoolingPadProtocol.CoolingModeOwnerSynapse && state.ModeId <= 2)
             {
                 var mode = (RazerCoolingPadFixedMode)state.ModeId;
                 var range = RazerCoolingPadProtocol.FixedPresetRange(mode);
@@ -59,12 +60,16 @@ public sealed partial class RazerCoolingPadService
         RazerCoolingPadFixedMode mode,
         int targetRpm,
         CancellationToken cancellationToken = default) =>
+        SetFixedModeAsync(mode, targetRpm, null, cancellationToken);
+
+    internal Task<RazerCoolingPadCoolingMode> SetFixedModeAsync(
+        RazerCoolingPadFixedMode mode, int targetRpm, FanState? previous, CancellationToken cancellationToken) =>
         SetCoolingModeCoreAsync(
             (byte)mode,
-            RazerCoolingPadProtocol.CoolingModeOwnerSynapse,
+            RazerCoolingPadProtocol.OwnerFor(mode),
             RazerCoolingPadProtocol.UnitsFor(mode, targetRpm),
             $"fixed mode {mode} {RazerCoolingPadProtocol.NormalizeFixedPresetRpm(mode, targetRpm)} RPM",
-            cancellationToken);
+            previous, cancellationToken);
 
     /// <summary>
     /// The physical button handoff uses the firmware owner, matching the original
@@ -79,85 +84,104 @@ public sealed partial class RazerCoolingPadService
             RazerCoolingPadProtocol.CoolingModeOwnerFirmware,
             RazerCoolingPadProtocol.UnitsFor(mode, targetRpm),
             $"button cycle fixed mode {mode} {RazerCoolingPadProtocol.NormalizeFixedPresetRpm(mode, targetRpm)} RPM",
-            cancellationToken,
-            captureOriginal: false);
+            null, cancellationToken);
 
     public Task<RazerCoolingPadCoolingMode> SetSmartModeAsync(
         RazerCoolingPadSmartMode mode,
         CancellationToken cancellationToken = default) =>
-        SetCoolingModeCoreAsync(
-            (byte)mode, 0, 0, $"smart mode {mode}", cancellationToken, verifySpeedUnits: false);
+        SetSmartModeAsync(mode, null, cancellationToken);
 
-    /// <summary>
-    /// Fast physical-button handoff. The caller already owns the in-memory gear
-    /// state, so skip the extra pre-read used by an ordinary UI edit. The mode
-    /// write still has to be accepted and read back before the host target is
-    /// sent.
-    /// </summary>
+    internal Task<RazerCoolingPadCoolingMode> SetSmartModeAsync(
+        RazerCoolingPadSmartMode mode, FanState? previous, CancellationToken cancellationToken) =>
+        SetCoolingModeCoreAsync(
+            (byte)mode, 0, 0, $"smart mode {mode}", previous, cancellationToken, verifySpeedUnits: false);
+
+    internal readonly record struct FanState(RazerCoolingPadCoolingMode? Mode, int? Target);
+
+    internal async Task<FanState> ReadFanStateAsync(CancellationToken cancellationToken, bool checkFirmware = true)
+    {
+        int? target = null;
+        try { target = await ReadTargetRpmAsync(cancellationToken).ConfigureAwait(false); }
+        catch (Exception error) when (IsExpected(error))
+        {
+            _diagnostic?.Invoke($"cooling pad previous target unavailable: {error.Message}");
+        }
+
+        if (target == 0 || _lastModeOwner == 0 || (_lastModeOwner is null && checkFirmware))
+        {
+            try
+            {
+                var firmware = await ReadCoolingModeAsync(0, cancellationToken).ConfigureAwait(false);
+                // Firmware record 6 can remain present while a physical gear is running.
+                if (firmware.ModeId is 3 or 4 or 5 || (firmware.ModeId == 6 && target == 0))
+                    return new(firmware, target);
+            }
+            catch (Exception error) when (IsExpected(error))
+            {
+                _diagnostic?.Invoke($"cooling pad firmware mode unavailable: {error.Message}");
+            }
+        }
+        try { return new(await ReadCoolingModeAsync(cancellationToken).ConfigureAwait(false), target); }
+        catch (Exception error) when (IsExpected(error))
+        {
+            _diagnostic?.Invoke($"cooling pad previous preset unavailable: {error.Message}");
+            return new(null, target);
+        }
+    }
+
     public Task<RazerCoolingPadCoolingMode> SetSmartModeFromButtonCycleAsync(
         RazerCoolingPadSmartMode mode,
         CancellationToken cancellationToken = default) =>
-        SetCoolingModeCoreAsync(
-            (byte)mode, 0, 0, $"button cycle smart mode {mode}", cancellationToken,
-            verifySpeedUnits: false, captureOriginal: false);
+        SetSmartModeAsync(mode, cancellationToken);
 
     private async Task<RazerCoolingPadCoolingMode> SetCoolingModeCoreAsync(
         byte modeId,
         byte owner,
         byte speedUnits,
         string label,
+        FanState? previous,
         CancellationToken cancellationToken,
-        bool verifySpeedUnits = true,
-        bool captureOriginal = true)
+        bool verifySpeedUnits = true)
     {
         // Validate the frame before reading the device.
-        _ = RazerCoolingPadProtocol.CreateSetCoolingModeRequest(modeId, owner, speedUnits);
-        RazerCoolingPadCoolingMode? original = null;
+        var request = RazerCoolingPadProtocol.CreateSetCoolingModeRequest(modeId, owner, speedUnits);
+        var (original, target) = previous ?? await ReadFanStateAsync(cancellationToken, owner == 0).ConfigureAwait(false);
+        if (modeId == (byte)RazerCoolingPadFixedMode.Off &&
+            (target is null || target > RazerCoolingPadProtocol.MaximumRpm &&
+                (original is not { ModeId: (byte)RazerCoolingPadFixedMode.High } || original.Value.Rpm != target)))
+            throw new InvalidOperationException("Cannot stop the fan without a recoverable previous target.");
+        cancellationToken.ThrowIfCancellationRequested();
         try
         {
-            if (captureOriginal)
-            {
-                try
-                {
-                    original = await ReadCoolingModeAsync(owner, cancellationToken).ConfigureAwait(false);
-                }
-                catch (Exception exception) when (IsExpected(exception))
-                {
-                    _diagnostic?.Invoke(
-                        $"cooling pad {label}: original state unavailable ({exception.Message})");
-                }
-            }
-
-            await QueryAsync(
-                RazerCoolingPadProtocol.CreateSetCoolingModeRequest(modeId, owner, speedUnits),
-                label,
-                cancellationToken).ConfigureAwait(false);
+            await QueryAsync(request, label, cancellationToken).ConfigureAwait(false);
             var actual = await WaitForCoolingModeAsync(
                 owner, modeId, speedUnits, verifySpeedUnits, label, cancellationToken).ConfigureAwait(false);
+            // Owner 0 can already say Off while the physical fan is running.
+            if (modeId == (byte)RazerCoolingPadFixedMode.Off)
+                await WaitForTargetRpmAsync(0, label, SpeedReadbackAttempts, SpeedReadbackBudget, cancellationToken).ConfigureAwait(false);
 
             _diagnostic?.Invoke($"cooling pad {label} set (readback {actual.ModeId}/{actual.Rpm} RPM)");
             return actual;
         }
-        catch (Exception exception) when (IsExpected(exception))
+        catch (Exception exception) when (IsExpected(exception) || exception is OperationCanceledException)
         {
-            if (!HyperBoostActive && original is { } restore &&
-                (restore.ModeId != modeId ||
-                 restore.Source != owner ||
-                 (verifySpeedUnits && restore.SpeedUnits != speedUnits)))
+            if (!HyperBoostActive && (original is not null || target is not null))
             {
                 try
                 {
-                    var restored = await RestoreCoolingModeAsync(restore).ConfigureAwait(false);
-                    _diagnostic?.Invoke(
-                        $"cooling pad {label} verified restored mode {restored.ModeId}/{restored.SpeedUnits} after a failed update");
+                    using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+                    await RestoreFanAsync(original, target, cleanup.Token).ConfigureAwait(false);
                 }
-                catch (Exception restoreException) when (IsExpected(restoreException))
+                catch (Exception restoreException) when (IsExpected(restoreException) || restoreException is OperationCanceledException)
                 {
                     _diagnostic?.Invoke(
                         $"cooling pad {label} restore failed: {restoreException.Message}");
+                    if (exception is not OperationCanceledException)
+                        throw new InvalidOperationException($"Cooling pad {label} update failed: {exception.Message}; restore failed: {restoreException.Message}", exception);
                 }
             }
 
+            if (exception is OperationCanceledException) throw;
             throw new InvalidOperationException(
                 $"Cooling pad {label} update failed: {exception.Message}", exception);
         }
@@ -168,9 +192,20 @@ public sealed partial class RazerCoolingPadService
     internal async Task<int> RestoreFanAsync(
         RazerCoolingPadCoolingMode? mode, int? target, CancellationToken cancellationToken)
     {
-        if (mode is { } previous)
+        Exception? modeFailure = null;
+        if (mode is { } previous && CanRestore(previous))
         {
-            await RestoreCoolingModeAsync(previous, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                var restored = await RestoreCoolingModeAsync(previous, cancellationToken).ConfigureAwait(false);
+                _diagnostic?.Invoke($"cooling pad verified restored mode {restored.ModeId}/{restored.SpeedUnits}");
+            }
+            catch (Exception error) when (IsExpected(error) && !HyperBoostActive &&
+                target is >= RazerCoolingPadProtocol.MinimumRpm and <= RazerCoolingPadProtocol.MaximumRpm)
+            {
+                // A rejected preset must not leave Fan1 stopped after an unsuccessful Off.
+                modeFailure = error;
+            }
             if (target is null)
                 return await ReadTargetRpmAsync(cancellationToken).ConfigureAwait(false);
         }
@@ -178,15 +213,26 @@ public sealed partial class RazerCoolingPadService
         if (target is not { } rpm) throw new InvalidOperationException("No confirmed cooling pad state to restore.");
         if (rpm is >= RazerCoolingPadProtocol.MinimumRpm and <= RazerCoolingPadProtocol.MaximumRpm)
         {
-            if (await ReadTargetRpmAsync(cancellationToken).ConfigureAwait(false) == rpm) return rpm;
-            return await WriteAndVerifyTargetAsync(RazerCoolingPadProtocol.CreateSetSpeedRequest(rpm),
-                rpm, "restore speed", SpeedReadbackAttempts, SpeedReadbackBudget, cancellationToken).ConfigureAwait(false);
+            if (modeFailure is not null || await ReadTargetRpmAsync(cancellationToken).ConfigureAwait(false) != rpm)
+                await WriteAndVerifyTargetAsync(RazerCoolingPadProtocol.CreateSetSpeedRequest(rpm),
+                    rpm, "restore speed", SpeedReadbackAttempts, SpeedReadbackBudget, cancellationToken).ConfigureAwait(false);
+            if (modeFailure is not null)
+                throw new InvalidOperationException($"Restored {rpm} RPM but not the cooling mode: {modeFailure.Message}", modeFailure);
+            return rpm;
         }
 
         // Off and >2700 RPM are only valid through their presets.
         return await WaitForTargetRpmAsync(rpm, "restore speed", SpeedReadbackAttempts,
             SpeedReadbackBudget, cancellationToken).ConfigureAwait(false);
     }
+
+    private static bool CanRestore(RazerCoolingPadCoolingMode mode) => mode.ModeId switch
+    {
+        <= 2 => RazerCoolingPadProtocol.NormalizeFixedPresetRpm((RazerCoolingPadFixedMode)mode.ModeId, mode.Rpm) == mode.Rpm,
+        3 or 4 or 5 => mode.Source == 0,
+        6 => mode.Source == 0 && mode.SpeedUnits == 0,
+        _ => false,
+    };
 
     private async Task<RazerCoolingPadCoolingMode> RestoreCoolingModeAsync(
         RazerCoolingPadCoolingMode previous, CancellationToken cancellationToken = default)
@@ -224,6 +270,7 @@ public sealed partial class RazerCoolingPadService
             if (actual.ModeId == modeId &&
                 (!verifySpeedUnits || actual.SpeedUnits == speedUnits))
             {
+                _lastModeOwner = owner;
                 return actual;
             }
 

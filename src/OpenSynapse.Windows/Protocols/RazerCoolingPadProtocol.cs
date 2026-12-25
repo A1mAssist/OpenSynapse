@@ -115,8 +115,7 @@ public static partial class RazerCoolingPadProtocol
             throw new ArgumentOutOfRangeException(nameof(source), source, "Cooling mode owner must be 0 or 1.");
         }
 
-        return
-        RazerFeatureReport.CreateRequest(
+        return RazerFeatureReport.CreateRequest(
             TransactionId,
             CoolingModeDataSize,
             CommandClass,
@@ -131,11 +130,14 @@ public static partial class RazerCoolingPadProtocol
     public static byte[] CreateSetCoolingModeRequest(RazerCoolingPadFixedMode mode)
         => CreateSetFixedModeRequest(mode, RpmFor(mode));
 
+    internal static byte OwnerFor(RazerCoolingPadFixedMode mode) =>
+        mode == RazerCoolingPadFixedMode.Off ? CoolingModeOwnerFirmware : CoolingModeOwnerSynapse;
+
     public static byte[] CreateSetFixedModeRequest(RazerCoolingPadFixedMode mode, int rpm)
     {
         return CreateSetCoolingModeRequest(
             (byte)mode,
-            CoolingModeOwnerSynapse,
+            OwnerFor(mode),
             UnitsFor(mode, rpm));
     }
 
@@ -188,6 +190,7 @@ public static partial class RazerCoolingPadProtocol
         RazerCoolingPadFixedMode.Low => new(500, 2000, 1600),
         RazerCoolingPadFixedMode.Mid => new(1500, 2500, 2200),
         RazerCoolingPadFixedMode.High => new(1900, 3200, 2700),
+        RazerCoolingPadFixedMode.Off => new(0, 0, 0),
         _ => throw new ArgumentOutOfRangeException(nameof(mode)),
     };
 
@@ -337,12 +340,13 @@ public static partial class RazerCoolingPadProtocol
     }
 }
 
-/// <summary>The three fixed fan-speed presets written by the Synapse owner.</summary>
+/// <summary>Three physical gears. Off is a firmware command for legacy profiles, not a fourth gear.</summary>
 public enum RazerCoolingPadFixedMode : byte
 {
     Low = 0,
     Mid = 1,
     High = 2,
+    Off = 6,
 }
 
 /// <summary>The allowed target window for one fixed preset, in 50-RPM steps.</summary>

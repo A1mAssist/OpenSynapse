@@ -35,7 +35,7 @@ public sealed partial class RazerCoolingPadViewModel
                 }
                 if (!IsReady) return;
                 if (SelectedFanControlIndex == 1) await ApplyCurveAsync(cts.Token);
-                else await ApplyFixedModeCoreAsync(cts.Token);
+                else await ApplyFixedModeAsync(cts.Token);
                 return;
             }
         }

@@ -7,15 +7,23 @@ namespace OpenSynapse.App.Views;
 
 public sealed partial class DevicesPage : UserControl
 {
-    private bool _coolingPadPresetHooked;
+    private RazerCoolingPadViewModel? _coolingPadPresetSource;
 
     private void CoolingPadPanelLoaded(object sender, RoutedEventArgs e)
     {
         if (DataContext is not MainViewModel viewModel) return;
         SyncCoolingPadPresetButtons();
-        if (_coolingPadPresetHooked) return;
-        _coolingPadPresetHooked = true;
-        viewModel.CoolingPad.PropertyChanged += CoolingPadPresetSelectionChanged;
+        if (_coolingPadPresetSource == viewModel.CoolingPad) return;
+        CoolingPadPanelUnloaded(sender, e);
+        _coolingPadPresetSource = viewModel.CoolingPad;
+        _coolingPadPresetSource.PropertyChanged += CoolingPadPresetSelectionChanged;
+    }
+
+    private void CoolingPadPanelUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (_coolingPadPresetSource is null) return;
+        _coolingPadPresetSource.PropertyChanged -= CoolingPadPresetSelectionChanged;
+        _coolingPadPresetSource = null;
     }
 
     private async void CoolingPadRefreshClick(object sender, RoutedEventArgs e)
