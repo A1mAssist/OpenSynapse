@@ -308,6 +308,7 @@ public sealed partial class RazerCoolingPadViewModel
 
         _curveTickRunning = true;
         var generation = _curveGeneration;
+        var smartWrite = 0;
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _curveCancellation.Token);
         cancellationToken = linked.Token;
         try
@@ -357,14 +358,18 @@ public sealed partial class RazerCoolingPadViewModel
                 await ExchangeHostTargetAsync(targetRpm, generation, cancellationToken, hyperBoost: false);
                 return;
             }
-            if (_lastCurveRpm == targetRpm)
+            if (_lastCurveRpm == targetRpm ||
+                (_failedCurveTarget == targetRpm && Environment.TickCount64 < _curveRetryAfter))
             {
                 return;
             }
 
-            var confirmed = await _service.SetCurveSpeedAsync(rpm, cancellationToken);
+            smartWrite = targetRpm;
+            var confirmed = await _service.SetCurveSpeedAsync(targetRpm, cancellationToken);
             if (_disposed || generation != _curveGeneration) return;
+            smartWrite = _failedCurveTarget = 0;
             _lastCurveRpm = confirmed;
+            _lastCurveConfirmedAt = Environment.TickCount64;
             SetError(string.Empty);
             UpdateDeviceTarget(confirmed);
             SetCurveStatus(AppStrings.FormatText(
@@ -379,6 +384,11 @@ public sealed partial class RazerCoolingPadViewModel
         {
             // A background sampler must never take the app down.
             if (_disposed || generation != _curveGeneration) return;
+            if (smartWrite != 0)
+            {
+                _failedCurveTarget = smartWrite;
+                _curveRetryAfter = Environment.TickCount64 + CurveRetryDelayMs;
+            }
             ClearDeviceTarget();
             SetCurveStatus(AppStrings.FormatText("CoolingPadCurveError", exception.Message));
         }

@@ -261,8 +261,9 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         LoadSmartButtonCycleEnabled(profile.CoolingPad.SmartButtonCycleEnabled == true);
         var custom = string.Equals(
             profile.CoolingPad.FanMode, "Custom", StringComparison.OrdinalIgnoreCase);
-        var leavingCurve = _curveActive && !custom &&
-            !Enum.TryParse<RazerCoolingPadSmartMode>(profile.CoolingPad.FanMode, true, out _);
+        var smart = Enum.TryParse<RazerCoolingPadSmartMode>(profile.CoolingPad.FanMode, true, out var smartMode) &&
+            Enum.IsDefined(smartMode);
+        var leavingCurve = _curveActive && !custom && !smart;
         var replay = restoreFan ? CoolingPadProfileApplier.Replay.HyperBoostExit :
             leavingCurve ? CoolingPadProfileApplier.Replay.CurveExit :
             changed ? CoolingPadProfileApplier.Replay.ProfileChange : CoolingPadProfileApplier.Replay.Refresh;
@@ -287,7 +288,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
             return false;
         }
         _fanProfileName = name;
-        if (!custom && _curveActive) StopCurveAndSelectManual();
+        if (leavingCurve) StopCurveAndSelectManual();
         if (confirmed is { } manualRpm)
         {
             _awaitingFixedTargetRpm = null;
@@ -304,20 +305,24 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
             return fan.Status == ProfileSettingApplyStatus.Applied ||
                 _confirmedRpm == CoolingPadProfileApplier.FixedPresetTargetRpm(profile.CoolingPad, mode, service);
         }
-        else if (fan is not null && Enum.TryParse<RazerCoolingPadSmartMode>(profile.CoolingPad.FanMode, true, out var smartMode)
-            && Enum.IsDefined(smartMode))
+        else if (fan is not null && smart)
         {
+            var source = profile.CoolingPad.FanCurve?.TemperatureMode switch
+            {
+                BladeFanCurveTemperatureMode.Gpu => RazerCoolingPadTemperatureSource.Gpu,
+                BladeFanCurveTemperatureMode.Both => RazerCoolingPadTemperatureSource.CpuAndGpu,
+                _ => RazerCoolingPadTemperatureSource.Cpu,
+            };
+            var index = (int)smartMode - 2;
+            if (replay == CoolingPadProfileApplier.Replay.Refresh && fan.Status == ProfileSettingApplyStatus.Skipped &&
+                _curveActive && _activeCustomCurve.Count == 0 && (int)_activeCurveMode + 1 == index &&
+                _activeCurveSource == source) return true;
             await RefreshTargetAfterModeChangeAsync(service, cancellationToken);
             if (!FanLocked && _performanceMonitor is not null)
             {
-                SelectedCurveModeIndex = (int)smartMode - 2;
-                SelectedCurveSourceIndex = profile.CoolingPad.FanCurve?.TemperatureMode switch
-                {
-                    BladeFanCurveTemperatureMode.Gpu => 1,
-                    BladeFanCurveTemperatureMode.Both => 2,
-                    _ => 0,
-                };
-                ActivateSmartCurve(SelectedCurveModeIndex, (RazerCoolingPadTemperatureSource)SelectedCurveSourceIndex);
+                SelectedCurveModeIndex = index;
+                SelectedCurveSourceIndex = (int)source;
+                ActivateSmartCurve(index, source);
             }
         }
         if (custom)
@@ -341,7 +346,10 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         var service = _service ?? throw new InvalidOperationException("The cooling pad is not connected.");
         var rpm = await service.ReadTargetRpmAsync(cancellationToken);
         SetError(string.Empty);
-        UpdateDeviceTarget(rpm);
+        // A refresh during the ramp must not invalidate an accepted smart-curve command.
+        var accepted = _curveActive && _activeCustomCurve.Count == 0 && !FanLocked &&
+            Environment.TickCount64 - _lastCurveConfirmedAt < CurveRecheckIntervalMs ? _lastCurveRpm : null;
+        UpdateDeviceTarget(accepted ?? rpm);
         await LoadLightingCoreAsync(cancellationToken);
         await LoadFixedModeCoreAsync(rpm, cancellationToken);
     }
