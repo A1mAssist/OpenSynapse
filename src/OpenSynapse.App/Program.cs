@@ -67,6 +67,11 @@ public static class Program
             Environment.Exit(ProbeDkmTable());
         }
 
+        if (args.Contains("--qa-blade-nvidia-recovery", StringComparer.OrdinalIgnoreCase))
+        {
+            Environment.Exit(BladeNvidiaPowerCeilingRecoveryQa.Run());
+        }
+
         if (OpenSynapseServiceHost.TryRun(args))
         {
             return;

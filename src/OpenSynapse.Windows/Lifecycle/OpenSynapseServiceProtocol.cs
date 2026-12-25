@@ -85,6 +85,21 @@ public static class OpenSynapseServiceProtocol
         return true;
     }
 
+    /// <summary>
+    /// Operations that change hardware or PnP state. Once such a request has been
+    /// written to the pipe its terminal state is unknown when the response is lost:
+    /// retrying could restart or install twice, so a dispatched pnpWrite is never
+    /// resent and never falls back to the elevated helper.
+    /// </summary>
+    public static bool IsPnpWriteOperation(string? operation) => operation is
+        SetOperation or
+        RestartOperation or
+        ApplyUpdateOperation or
+        InstallRazerCommonOperation or
+        InstallRazerDeviceDriverOperation or
+        BindFilterOperation or
+        RestartNvidiaPlatformControllerOperation;
+
     public const int MaximumMessageLength = 4096;
 
     public static async Task<string?> ReadMessageAsync(TextReader reader, CancellationToken cancellationToken)

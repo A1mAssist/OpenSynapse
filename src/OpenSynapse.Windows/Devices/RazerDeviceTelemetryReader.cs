@@ -17,6 +17,7 @@ public sealed partial class RazerDeviceTelemetryReader : IRazerDeviceTelemetryRe
     private readonly ViperTelemetryReader _viperReader;
     private string? _fanDevicePath;
     private readonly HashSet<byte> _unsupportedFanIds = [];
+    private BladePerformanceMode? _lastBladePerformanceMode;
 
     public RazerDeviceTelemetryReader()
         : this(new RazerFeatureTransport(), RazerDeviceRegistry.BuiltIn)
@@ -270,15 +271,18 @@ public sealed partial class RazerDeviceTelemetryReader : IRazerDeviceTelemetryRe
         CancellationToken cancellationToken = default,
         bool coolingPadConnected = false)
     {
+        var previous = _lastBladePerformanceMode;
         var actual = await _bladeReader
             .SetBladePerformanceModeAsync(devices, mode, cancellationToken, coolingPadConnected)
             .ConfigureAwait(false);
-        if (actual == BladePerformanceMode.Hyperboost)
+        _lastBladePerformanceMode = actual;
+        if (BladeNvidiaPowerCeilingRecovery.ShouldRecoverAfterHyperboost(devices, actual, previous))
         {
             // nvpcf keeps the previous Custom GPU ceiling until it is restarted, even
-            // though the EC accepted Hyperboost. Best-effort: never fail the switch.
+            // though the EC accepted Hyperboost. Best-effort only: recovery has its
+            // own timeout and never throws, so it cannot fail the completed switch.
             await BladeNvidiaPowerCeilingRecovery
-                .TryRecoverAfterHyperboostAsync(devices, cancellationToken)
+                .TryRecoverAfterHyperboostAsync(devices)
                 .ConfigureAwait(false);
         }
 
