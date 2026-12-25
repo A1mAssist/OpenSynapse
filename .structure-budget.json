@@ -604,6 +604,10 @@
       "path": "src/OpenSynapse.Windows/Protocols/RazerMxicHeadsetProtocol.cs",
       "maxLines": 662,
       "maxPublicMembers": 114
+    },
+    {
+      "path": "src/OpenSynapse.App/App.BladeRuntime.cs",
+      "maxLines": 612
     }
   ],
   "groups": [
