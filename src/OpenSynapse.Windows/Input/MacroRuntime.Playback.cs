@@ -66,7 +66,8 @@ internal sealed partial class MacroRuntime
         CancellationToken cancellationToken = default,
         MacroTrigger? trigger = null,
         bool usesDeviceLayer = false,
-        IReadOnlyDictionary<string, MacroDefinition>? macroMapOverride = null)
+        IReadOnlyDictionary<string, MacroDefinition>? macroMapOverride = null,
+        CancellationToken pressRelease = default)
     {
         ArgumentNullException.ThrowIfNull(macro);
         cancellationToken.ThrowIfCancellationRequested();
@@ -75,7 +76,7 @@ internal sealed partial class MacroRuntime
         {
             await PlayCoreAsync(
                 macro, triggerModifiers, cancellationToken, trigger, usesDeviceLayer,
-                shortcutGeneration: null, macroMapOverride).ConfigureAwait(false);
+                shortcutGeneration: null, macroMapOverride, pressRelease).ConfigureAwait(false);
             return;
         }
 
@@ -95,7 +96,7 @@ internal sealed partial class MacroRuntime
             await previous.WaitAsync(cancellationToken).ConfigureAwait(false);
             await PlayCoreAsync(
                 macro, triggerModifiers, cancellationToken, trigger, usesDeviceLayer,
-                generation, macroMapOverride).ConfigureAwait(false);
+                generation, macroMapOverride, pressRelease).ConfigureAwait(false);
         }
         finally
         {
@@ -110,7 +111,8 @@ internal sealed partial class MacroRuntime
         MacroTrigger? trigger,
         bool usesDeviceLayer,
         long? shortcutGeneration,
-        IReadOnlyDictionary<string, MacroDefinition>? macroMapOverride)
+        IReadOnlyDictionary<string, MacroDefinition>? macroMapOverride,
+        CancellationToken pressRelease)
     {
         ArgumentNullException.ThrowIfNull(macro);
         cancellationToken.ThrowIfCancellationRequested();
@@ -158,6 +160,8 @@ internal sealed partial class MacroRuntime
                 "A held input can only be used by a single-playback macro outside a loop.");
         }
 
+        // Only unpaired downs follow Press-up. Taps and explicitly balanced chords run to completion.
+        if (!plan.ContainsHeldInputs) pressRelease = default;
         PlaybackSession playback;
         Task previous;
         bool hookStarted;
@@ -165,6 +169,7 @@ internal sealed partial class MacroRuntime
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            pressRelease.ThrowIfCancellationRequested();
             if (Volatile.Read(ref _deviceIoPaused) != 0)
             {
                 return;
@@ -196,7 +201,7 @@ internal sealed partial class MacroRuntime
             }
             previous = _playbackCompletion;
             playback = new PlaybackSession(
-                CancellationTokenSource.CreateLinkedTokenSource(cancellationToken));
+                CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, pressRelease));
             _playback = playback;
             _playbackCompletion = completed.Task;
             _isPlaying = true;
@@ -261,12 +266,7 @@ internal sealed partial class MacroRuntime
                         "Device input is paused.", playback.Cancellation.Token);
                 }
                 heldInputs = await ExecutePlanAsync(plan, playback).ConfigureAwait(false);
-                if (heldInputs.Count > 0)
-                {
-                    break;
-                }
-
-                if (!repeatUntilStopped)
+                if (heldInputs.Count > 0 || !repeatUntilStopped)
                 {
                     break;
                 }
@@ -279,9 +279,8 @@ internal sealed partial class MacroRuntime
 
             if (heldInputs.Count > 0)
             {
-                // The plan finished with keys still down. Keep ownership here
-                // instead of releasing immediately, so a Hold trigger can hold
-                // the key for as long as the user holds the trigger.
+                // Keep ownership until the trigger releases or playback stops.
+                playback.Cancellation.Token.ThrowIfCancellationRequested();
                 lock (_gate)
                 {
                     if (ReferenceEquals(_playback, playback))
@@ -340,9 +339,9 @@ internal sealed partial class MacroRuntime
         }
         catch (OperationCanceledException) when (playback.Cancellation.IsCancellationRequested)
         {
-            result = playback.StopReason ??
-                (trigger?.Mode is MacroTriggerMode.Hold or MacroTriggerMode.HoldRepeat
-                    ? "trigger-released" : "cancelled");
+            var released = pressRelease.IsCancellationRequested ||
+                trigger?.Mode is MacroTriggerMode.Hold or MacroTriggerMode.HoldRepeat;
+            result = playback.StopReason ?? (released ? "trigger-released" : "cancelled");
             throw;
         }
         catch (Exception exception)
@@ -487,20 +486,16 @@ internal sealed partial class MacroRuntime
         bool usesDeviceLayer,
         IReadOnlyDictionary<string, MacroDefinition>? macroMapOverride)
     {
-        // A filter mouse's XBUTTON state can be up; poll only when it is actually down.
-        var holdMonitor = holdCancellation is { } hold && holdInput is { } input &&
-            MacroInputHook.SupportsPhysicalState(input) && _isPhysicallyDown(input)
+        var holdMonitor = holdCancellation is { IsCancellationRequested: false } hold &&
+            holdInput is { } input && MacroInputHook.SupportsPhysicalState(input)
                 ? MonitorHoldReleaseAsync(input, hold)
                 : Task.CompletedTask;
         try
         {
-            await PlayAsync(
-                macro,
-                triggerModifiers,
-                holdCancellation?.Token ?? CancellationToken.None,
-                trigger,
-                usesDeviceLayer,
-                macroMapOverride).ConfigureAwait(false);
+            var release = holdCancellation?.Token ?? CancellationToken.None;
+            var press = trigger?.Mode == MacroTriggerMode.Press;
+            await PlayAsync(macro, triggerModifiers, press ? default : release, trigger,
+                usesDeviceLayer, macroMapOverride, pressRelease: press ? release : default).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -514,22 +509,21 @@ internal sealed partial class MacroRuntime
         }
         finally
         {
-            holdCancellation?.Cancel();
-            await holdMonitor.ConfigureAwait(false);
-            if (holdCancellation is not null)
+            if (holdCancellation is not null && holdInput is not null)
             {
+                var released = holdCancellation.IsCancellationRequested;
+                holdCancellation.Cancel();
+                await holdMonitor.ConfigureAwait(false);
+                var key = KeyOf(holdInput);
                 var removed = false;
                 lock (_gate)
                 {
-                    foreach (var key in _suppressedInputs
-                        .Where(pair => ReferenceEquals(
-                            pair.Value.HoldCancellation,
-                            holdCancellation))
-                        .Select(pair => pair.Key)
-                        .ToArray())
+                    if (_suppressedInputs.TryGetValue(key, out var pending) &&
+                        ReferenceEquals(pending.HoldCancellation, holdCancellation))
                     {
-                        _suppressedInputs.Remove(key);
-                        removed = true;
+                        // Completion or profile stop is not a physical up. Keep swallowing repeats.
+                        if (released) removed = _suppressedInputs.Remove(key);
+                        else _suppressedInputs[key] = pending with { HoldCancellation = null };
                     }
                 }
                 holdCancellation.Dispose();
@@ -544,6 +538,8 @@ internal sealed partial class MacroRuntime
     {
         try
         {
+            // A filter mouse's XBUTTON state can be up; poll only when it is actually down.
+            if (!_isPhysicallyDown(input)) return;
             while (!holdCancellation.IsCancellationRequested)
             {
                 await Task.Delay(

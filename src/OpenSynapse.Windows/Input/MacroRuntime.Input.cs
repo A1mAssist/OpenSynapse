@@ -185,37 +185,24 @@ internal sealed partial class MacroRuntime
         MacroInput? unhandledRazerKey = null;
         var unhandledHyperShift = value.HyperShiftLayer ?? _hyperShiftHeld;
 
-        // Playback shortcuts take priority over macro triggers, but never while
-        // recording or capturing a key.
+        var key = KeyOf(value.Input);
         lock (_gate)
         {
             if (_disposed) return false;
-            // A mode change must not turn an earlier suppressed press into a recorded release.
-            var pendingKey = KeyOf(value.Input);
-            if (_suppressedInputs.TryGetValue(pendingKey, out var pendingRelease) &&
-                (!value.IsDown || pendingRelease.MacroId is null))
-            {
-                if (!value.IsDown)
-                {
-                    _suppressedInputs.Remove(pendingKey);
-                    _pendingProfileKeys.Remove(pendingKey);
-                    pendingRelease.HoldCancellation?.Cancel();
-                    if (_playbackStartShortcut?.Matches(value.Input) == true) _playbackStartHotkeyHeld = false;
-                    if (_playbackStopShortcut.Matches(value.Input)) _playbackStopHotkeyHeld = false;
-                    refreshHooks = true;
-                }
-                return true;
-            }
-
             var canUsePlaybackShortcuts =
                 _recording is null &&
                 _stepCapture is null &&
                 _triggerCapture is null &&
                 !_recordingPending;
-            if (canUsePlaybackShortcuts)
+            var matchesStart = canUsePlaybackShortcuts && _playbackStartShortcut?.Matches(value.Input) == true;
+            var matchesStop = canUsePlaybackShortcuts && _playbackStopShortcut.Matches(value.Input);
+            // A new shortcut or recording must not inherit a press from the old profile.
+            if ((!value.IsDown || !canUsePlaybackShortcuts || matchesStart || matchesStop && _isPlaying) &&
+                TryConsumeSuppressedInputLocked(key, value, ref refreshHooks))
+                return true;
+
+            if (matchesStart || matchesStop)
             {
-                var matchesStart = _playbackStartShortcut?.Matches(value.Input) == true;
-                var matchesStop = _playbackStopShortcut.Matches(value.Input);
                 if (value.IsDown)
                 {
                     if (matchesStart && _playbackStartHotkeyHeld)
@@ -229,14 +216,14 @@ internal sealed partial class MacroRuntime
                     else if (matchesStop && _isPlaying)
                     {
                         _playbackStopHotkeyHeld = true;
-                        _suppressedInputs[KeyOf(value.Input)] = new SuppressedInput(MacroTriggerMode.Press, null);
+                        _suppressedInputs[key] = new SuppressedInput(MacroTriggerMode.Press, null);
                         stopPlayback = true;
                         playbackShortcutHandled = true;
                     }
                     else if (matchesStart)
                     {
                         _playbackStartHotkeyHeld = true;
-                        _suppressedInputs[KeyOf(value.Input)] = new SuppressedInput(MacroTriggerMode.Press, null);
+                        _suppressedInputs[key] = new SuppressedInput(MacroTriggerMode.Press, null);
                         startPlayback = !_isPlaying;
                         playbackShortcutHandled = true;
                     }
@@ -246,14 +233,14 @@ internal sealed partial class MacroRuntime
                     if (matchesStart && _playbackStartHotkeyHeld)
                     {
                         _playbackStartHotkeyHeld = false;
-                        _suppressedInputs.Remove(KeyOf(value.Input));
+                        _suppressedInputs.Remove(key);
                         refreshHooks = true;
                         playbackShortcutHandled = true;
                     }
                     if (matchesStop && _playbackStopHotkeyHeld)
                     {
                         _playbackStopHotkeyHeld = false;
-                        _suppressedInputs.Remove(KeyOf(value.Input));
+                        _suppressedInputs.Remove(key);
                         refreshHooks = true;
                         playbackShortcutHandled = true;
                     }
@@ -433,36 +420,8 @@ internal sealed partial class MacroRuntime
                 return true;
             }
 
-            var key = KeyOf(value.Input);
-            if (_suppressedInputs.TryGetValue(key, out var suppressed))
-            {
-                if (ProfileSwitchActionCatalog.IsProfileSwitch(suppressed.MacroId))
-                    return TryHandleProfileSwitchInput(value);
-
-                // A second down without an up is normal auto-repeat for the
-                // hold-family modes. Toggle needs it to reach the stop branch
-                // so a lost release can never leave the macro unstoppable.
-                // Past the stale window the entry is a release the device never
-                // sent: drop it and match this press instead of swallowing it.
-                var stale = Environment.TickCount64 - suppressed.DownTick >=
-                    StaleSuppressedInputMilliseconds;
-                if (suppressed.Mode != MacroTriggerMode.Toggle &&
-                    value.Input.Kind != MacroInputKind.MouseButton &&
-                    !stale)
-                {
-                    // A genuinely held key keeps resetting this, so only a real
-                    // gap between presses can reach the stale branch.
-                    _suppressedInputs[key] = suppressed with
-                    {
-                        DownTick = Environment.TickCount64,
-                    };
-                    return true;
-                }
-
-                _suppressedInputs.Remove(key);
-                refreshHooks = true;
-                suppressed.HoldCancellation?.Cancel();
-            }
+            // Recover a missing release under the same lock as the new trigger match.
+            if (TryConsumeSuppressedInputLocked(key, value, ref refreshHooks, matchingTrigger: true)) return true;
 
             if (!value.IsDown && !isWheelInput)
             {
@@ -574,7 +533,9 @@ internal sealed partial class MacroRuntime
 
                 if (playMacro is not null &&
                     !isWheelInput &&
-                    trigger.Mode is MacroTriggerMode.Hold or MacroTriggerMode.HoldRepeat)
+                    (trigger.Mode is MacroTriggerMode.Hold or MacroTriggerMode.HoldRepeat ||
+                     trigger.Mode == MacroTriggerMode.Press &&
+                     macro.EffectivePlaybackMode(trigger) == MacroPlaybackMode.Once))
                 {
                     holdCancellation = new CancellationTokenSource();
                     holdInput = value.Input.Clone();
@@ -648,6 +609,39 @@ internal sealed partial class MacroRuntime
             _ = Task.Run(() => UnhandledRazerKeyHandler?.Invoke(unhandledRazerKey, unhandledHyperShift));
         }
         return suppress;
+    }
+
+    private bool TryConsumeSuppressedInputLocked(
+        InputKey key, MacroInputEvent value, ref bool refreshHooks, bool matchingTrigger = false)
+    {
+        if (!_suppressedInputs.TryGetValue(key, out var pending)) return false;
+        if (value.IsDown)
+        {
+            if (pending.MacroId is null || ProfileSwitchActionCatalog.IsProfileSwitch(pending.MacroId))
+                return true;
+
+            // Mouse buttons don't auto-repeat. Toggle still needs a second down after a lost up.
+            var retryToggle = pending.Mode == MacroTriggerMode.Toggle &&
+                (matchingTrigger || pending.MacroId == _activePlaybackMacroId);
+            var now = Environment.TickCount64;
+            if (!retryToggle && key.Kind != MacroInputKind.MouseButton &&
+                now - pending.DownTick < StaleSuppressedInputMilliseconds)
+            {
+                _suppressedInputs[key] = pending with { DownTick = now };
+                return true;
+            }
+        }
+        else
+        {
+            _pendingProfileKeys.Remove(key);
+            if (_playbackStartShortcut?.Matches(value.Input) == true) _playbackStartHotkeyHeld = false;
+            if (_playbackStopShortcut.Matches(value.Input)) _playbackStopHotkeyHeld = false;
+        }
+
+        _suppressedInputs.Remove(key);
+        refreshHooks = true;
+        pending.HoldCancellation?.Cancel();
+        return !value.IsDown;
     }
 
     private void TrackPhysicalModifier(MacroInputEvent value)
