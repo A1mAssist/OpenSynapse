@@ -7484,4 +7484,11 @@
   <data name="RazerKeyboardOnboardMacroRecordStart" xml:space="preserve"><value>录制到板载槽</value></data>
   <data name="RazerKeyboardOnboardMacroRecordStop" xml:space="preserve"><value>停止并写入板载槽</value></data>
   <data name="RazerKeyboardOnboardMacroRecorded" xml:space="preserve"><value>已录制 {0} 个动作并写入板载槽 {1}。</value></data>
+  <data name="KeyboardHardwareQueryCount" xml:space="preserve"><value>硬件查询 {0}/{1}</value></data>
+  <data name="KeyboardSoftwareMappingHint" xml:space="preserve"><value>软件改键仅对这把键盘生效，保存在当前配置中。退出 OpenSynapse 后恢复原键。</value></data>
+  <data name="KeyboardSoftwareKeyCount" xml:space="preserve"><value>当前层可分配 {0} 个按键</value></data>
+  <data name="SoftwareMappingRestoreDefaultsConfirmBody" xml:space="preserve"><value>将当前层恢复为默认按键映射，并立即保存到当前配置。未保存的更改会丢失，本机宏绑定会保留。此操作无法撤销。</value></data>
+  <data name="KeyboardSoftwareDriverMissing" xml:space="preserve"><value>请在设备页的“Razer 驱动”中安装或修复驱动，然后重新插拔键盘并刷新。</value></data>
+  <data name="KeyboardSoftwareReserved" xml:space="preserve"><value>键盘保留键</value></data>
+  <data name="KeyboardSoftwareRecoveryMissing" xml:space="preserve"><value>按键恢复组件缺失。请修复 OpenSynapse 安装后重试。</value></data>
 </root>

@@ -115,8 +115,8 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         _productId = productId;
         _deviceKind = deviceKind;
         _canObserveHyperShiftLayer = canObserveHyperShiftLayer &&
-            CanObserveHyperShiftLayer(productId);
-        _assetService = assetService ?? RazerMappingAssetService.Shared;
+            (UsesHostKeyboard || CanObserveHyperShiftLayer(productId));
+        _assetService = assetService ?? (UsesHostKeyboard ? RazerMappingAssetService.HostKeyboard : RazerMappingAssetService.Shared);
         _isHostMapped = isHostMapped;
         _restoreNormalMode = restoreNormalMode;
         _hostMapped = isHostMapped?.Invoke() == true;
@@ -152,8 +152,10 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
     public Visibility BusyVisibility => IsBusy ? Visibility.Visible : Visibility.Collapsed;
     public double ContentOpacity => IsBusy ? 0.55 : 1;
     public bool CanRead => !IsBusy;
-    public bool CanRestoreDefaults => !IsBusy && _readStarting == 0 && _canWrite && _loaded && Rows.Count > 0;
-    public bool CanApply => !IsBusy && _readStarting == 0 && _loaded && Rows.Any(row =>
+    private bool CanEditLayer => !IsBusy && _readStarting == 0 && _loaded &&
+        (!UsesHostKeyboard || _softwareMappingAvailabilityError.Length == 0);
+    public bool CanRestoreDefaults => CanEditLayer && _canWrite && Rows.Count > 0;
+    public bool CanApply => CanEditLayer && Rows.Any(row =>
         row.CanApply &&
         (_canWrite ||
          row.Group == RazerHidMappingGroup.Macro && row.MacroTarget == MacroExecutionTarget.Software ||

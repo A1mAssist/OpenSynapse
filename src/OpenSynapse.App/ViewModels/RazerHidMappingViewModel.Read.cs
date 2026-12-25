@@ -1,15 +1,7 @@
-using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
-using System.Runtime.CompilerServices;
-using System.Security.Cryptography;
-using System.Text;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Media;
 using OpenSynapse.Core.Devices;
-using OpenSynapse.Core.Lighting;
 using OpenSynapse.Core.Macros;
-using OpenSynapse.Core.Profiles;
 using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Input;
 using OpenSynapse.Windows.Macros;
@@ -158,9 +150,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             _transport.ClearMappingUnavailable();
         }
 
-        // Entering the mapping-mode session is asynchronous. A second view load
-        // can arrive before IsBusy is set and otherwise starts a duplicate HID
-        // read, interleaving two mode sessions.
+        // A second view can load before the asynchronous session sets IsBusy.
         if (IsBusy || Interlocked.CompareExchange(ref _readStarting, 1, 0) != 0)
         {
             // The view raises DataContextChanged and Loaded for the same layer; queue a
@@ -212,6 +202,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         finally
         {
             Volatile.Write(ref _readStarting, 0);
+            OnPropertyChanged(nameof(CanApply));
             OnPropertyChanged(nameof(CanRestoreDefaults));
         }
     }
@@ -219,6 +210,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
     private async Task<byte[]> ReadButtonIdsAsync(byte mode, CancellationToken cancellationToken)
     {
         var ids = (await _transport.GetButtonIdsAsync(cancellationToken).ConfigureAwait(true)).ToArray();
+        if (UsesHostKeyboard) return ids;
         if (ids.Length > 0 && ids.Distinct().Count() != ids.Length)
         {
             _log?.Invoke(
@@ -341,8 +333,9 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             var onboardProfiles = _onboardProfileProvider?.Invoke() ?? [];
             foreach (var id in ids.Where(id => id != 0))
             {
-                var softwareTrigger = ResolveSoftwareTrigger(id);
-                if (softwareTrigger is null &&
+                var reserved = IsReservedKeyboardKey(id, mode);
+                var softwareTrigger = reserved ? null : ResolveSoftwareTrigger(id);
+                if (!reserved && softwareTrigger is null &&
                     !RazerKeyboardExtraKeyCatalog.TryGetDialProtocolId(_productId, id, out _))
                 {
                     _log?.Invoke($"mapping pid=0x{_productId:X4} button 0x{id:X2} has no software trigger");
@@ -400,7 +393,12 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                     }
                 }
 
-                if (assignment is { } readAssignment)
+                if (reserved)
+                {
+                    row.SetAssignmentReadable(false);
+                    row.CurrentActionText = AppStrings.Text("KeyboardSoftwareReserved");
+                }
+                else if (assignment is { } readAssignment)
                 {
                     row.ConfigureActuation(_productId, readAssignment.Actuation ??
                         (actuations.TryGetValue(id, out var band) ? band : (RazerAnalogActuation?)null), _canWrite);
@@ -617,10 +615,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             if (Mode == mode) _requestedButton = null;
             StartVisualLoad();
             _loaded = rows.Count > unreadable;
-            if (_loaded)
-            {
-                _readUnavailable = false;
-            }
+            if (_loaded) _readUnavailable = false;
             else if (rows.Count > 0 && unsupported == rows.Count)
             {
                 MarkReadUnavailable();
@@ -636,6 +631,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             ErrorText = ReadErrorText;
             StatusText = Rows.Count == 0
                 ? AppStrings.Text("RazerHidMappingNoButtons")
+                : UsesHostKeyboard ? AppStrings.FormatText("KeyboardSoftwareKeyCount", Rows.Count(row => row.IsAssignmentReadable))
                 : unreadable > 0
                     ? partialRead
                     : _macrosAvailable

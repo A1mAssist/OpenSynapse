@@ -15,7 +15,7 @@ public sealed partial class MacroWorkspace
             .OfType<MacroSoftwareBinding>();
 
     private static bool RequiresHostTransaction(MacroSoftwareBinding binding) =>
-        RazerKeypadInputCatalog.UsesHostMapping(binding.ProductId) ||
+        binding.HostKeyboard || RazerKeypadInputCatalog.UsesHostMapping(binding.ProductId) ||
         RazerLegacyMouseMappingCatalog.Find(binding.ProductId) is not null;
 
     private (List<MacroSoftwareBinding> Transactional, List<MacroSoftwareBinding> Direct)

@@ -278,6 +278,7 @@ public static partial class ProfileResolver
             lightingFallback?.Keyboard.WristRestLightingEnabled,
         Oled = OledProfileSettings.Merge(global?.Oled, device?.Oled, power?.Oled),
         ButtonMappings = CloneMappings(power?.ButtonMappings ?? device?.ButtonMappings ?? global?.ButtonMappings),
+        HostButtonMappings = CloneMappings(device?.HostButtonMappings),
         Keymaps = CloneKeymaps(power?.Keymaps ?? device?.Keymaps ?? global?.Keymaps),
         ActiveKeymapId = power?.ActiveKeymapId ?? device?.ActiveKeymapId ?? global?.ActiveKeymapId,
     };

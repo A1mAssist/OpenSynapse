@@ -11746,4 +11746,11 @@
   <data name="RazerKeyboardOnboardMacroRecordStart" xml:space="preserve"><value>Записать во встроенный слот</value></data>
   <data name="RazerKeyboardOnboardMacroRecordStop" xml:space="preserve"><value>Остановить и записать во встроенный слот</value></data>
   <data name="RazerKeyboardOnboardMacroRecorded" xml:space="preserve"><value>Записано {0} действий во встроенный слот {1}.</value></data>
+  <data name="KeyboardHardwareQueryCount" xml:space="preserve"><value>Запросы к устройству: {0}/{1}</value></data>
+  <data name="KeyboardSoftwareMappingHint" xml:space="preserve"><value>Программные назначения действуют только для этой клавиатуры и сохраняются в текущем профиле. При выходе из OpenSynapse исходные функции клавиш восстанавливаются.</value></data>
+  <data name="KeyboardSoftwareKeyCount" xml:space="preserve"><value>На этом слое можно назначить клавиш: {0}</value></data>
+  <data name="SoftwareMappingRestoreDefaultsConfirmBody" xml:space="preserve"><value>Назначения текущего слоя будут сброшены до исходных и сразу сохранены в текущем профиле. Несохранённые изменения будут потеряны. Привязки локальных макросов сохранятся. Отменить это действие нельзя.</value></data>
+  <data name="KeyboardSoftwareDriverMissing" xml:space="preserve"><value>Установите или восстановите драйвер в разделе «Драйверы Razer» на странице устройств. Подключите клавиатуру заново и обновите список.</value></data>
+  <data name="KeyboardSoftwareReserved" xml:space="preserve"><value>Клавиша зарезервирована</value></data>
+  <data name="KeyboardSoftwareRecoveryMissing" xml:space="preserve"><value>Компонент восстановления клавиатуры отсутствует. Восстановите установку OpenSynapse и повторите попытку.</value></data>
 </root>

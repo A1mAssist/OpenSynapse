@@ -154,6 +154,8 @@ public sealed class RazerTartarusProMappingActionCatalog : IRazerMappingActionCa
 
     public string DescribeButton(byte buttonId)
     {
+        if (RazerHostKeyboardCatalog.IsCandidate(_productId))
+            return RazerHidKeyNames.Describe(buttonId) ?? AppStrings.FormatText("RazerMappingKeyboardButton", buttonId);
         if (RazerKeypadInputCatalog.IsLegacy(_productId))
         {
             if (buttonId < 0xE0)

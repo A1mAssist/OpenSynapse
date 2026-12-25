@@ -258,7 +258,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
             RazerHidEndpointState.Resolved when ProtocolTotalCount > 0 =>
                 AppStrings.FormatText(
                     ProtocolAvailableCount == ProtocolTotalCount
-                        ? "ProtocolAvailableCount"
+                        ? Connection.UsesHostKeyboard ? "KeyboardHardwareQueryCount" : "ProtocolAvailableCount"
                         : "ProtocolPartiallyAvailableCount",
                     ProtocolAvailableCount,
                     ProtocolTotalCount),

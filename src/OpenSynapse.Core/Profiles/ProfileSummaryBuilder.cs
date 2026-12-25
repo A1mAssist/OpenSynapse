@@ -363,7 +363,7 @@ public static class ProfileSummaryBuilder
         AddIf(group, settings.KnobMode, "ProfileSummary_Item_KnobMode", scope);
         AddIf(group, settings.WristRestLightingEnabled, "ProfileSummary_Item_WristRest", scope);
         AddIf(group, settings.Oled, "ProfileSummary_Item_OledBrightness", scope);
-        if (settings.ButtonMappings is { Count: > 0 })
+        if (settings.ButtonMappings is { Count: > 0 } || settings.HostButtonMappings is { Count: > 0 })
         {
             group.Add("ProfileSummary_Item_Mapping", scope);
         }

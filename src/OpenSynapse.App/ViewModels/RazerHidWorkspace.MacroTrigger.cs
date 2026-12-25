@@ -17,7 +17,7 @@ public sealed partial class RazerHidWorkspace
     /// key and nothing changes for the user.
     /// </summary>
     internal async Task SyncPrivateKeyDriverModeAsync(CancellationToken cancellationToken = default,
-        bool waitForPendingSync = true)
+        bool waitForPendingSync = true, bool macrosChanged = false)
     {
         if (IsDeviceIoPaused) return;
         if (_deviceService is null || _profileMappingTransition) return;
@@ -32,8 +32,10 @@ public sealed partial class RazerHidWorkspace
                 editing = Devices.Any(row => row.Detail?.IsMappingOperationActive == true);
                 return Task.CompletedTask;
             });
-            if (!_profileMappingTransition && !editing)
-                await SyncPrivateKeyDriverModeCoreAsync(cancellationToken).ConfigureAwait(true);
+            if (_profileMappingTransition || editing) return;
+            if (macrosChanged)
+                await _deviceService.RefreshHostKeyboardsAsync(CurrentConnections, ReportOperationError, cancellationToken);
+            await SyncPrivateKeyDriverModeCoreAsync(cancellationToken).ConfigureAwait(true);
         }
         finally { _mouseModeSyncGate.Release(); }
     }

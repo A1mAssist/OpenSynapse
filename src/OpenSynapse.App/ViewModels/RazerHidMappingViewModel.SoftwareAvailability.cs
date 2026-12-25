@@ -13,14 +13,18 @@ public sealed partial class RazerHidMappingViewModel
         RazerNagaSideButtonResolver.IsNagaProduct(_productId, null);
     private bool IsLegacyMappingMouse => RazerLegacyMouseMappingCatalog.Find(_productId) is not null;
     private bool UsesLegacyMouseSoftwareMapping => IsLegacyMappingMouse;
+    private bool UsesHostKeyboard => _transport is RazerHostKeyboardTransport;
+    private bool IsReservedKeyboardKey(byte id, byte mode) => UsesHostKeyboard &&
+        !RazerHostKeyboardCatalog.CanAssign(_productId, id, mode);
     private bool UsesHostMappingTransaction =>
-        RazerKeypadInputCatalog.UsesHostMapping(_productId) || UsesLegacyMouseSoftwareMapping;
+        UsesHostKeyboard || RazerKeypadInputCatalog.UsesHostMapping(_productId) || UsesLegacyMouseSoftwareMapping;
 
     public Visibility SoftwareMappingAvailabilityVisibility =>
-        UsesNagaSoftwareMapping || IsLegacyMappingMouse ? Visibility.Visible : Visibility.Collapsed;
+        UsesHostKeyboard || UsesNagaSoftwareMapping || IsLegacyMappingMouse ? Visibility.Visible : Visibility.Collapsed;
 
     public string SoftwareMappingAvailabilityText => _softwareMappingAvailabilityError.Length > 0
         ? _softwareMappingAvailabilityError
+        : UsesHostKeyboard ? AppStrings.Text("KeyboardSoftwareMappingHint")
         : RazerLegacyMouseMappingCatalog.Find(_productId) is { } product
             ? AppStrings.FormatText("LegacyMouseMappingHint", product.Name)
         : AppStrings.Text(RazerNagaSideButtonResolver.SupportsDeviceScopedKeyboardInput(_productId)
@@ -28,12 +32,12 @@ public sealed partial class RazerHidMappingViewModel
 
     private async Task RefreshSoftwareMappingAvailabilityAsync(CancellationToken cancellationToken)
     {
-        if (!UsesNagaSoftwareMapping && !UsesLegacyMouseSoftwareMapping) return;
+        if (!UsesHostKeyboard && !UsesNagaSoftwareMapping && !UsesLegacyMouseSoftwareMapping) return;
         try
         {
-            if (!UsesLegacyMouseSoftwareMapping && !RazerNagaSideButtonResolver.SupportsDeviceScopedKeyboardInput(_productId))
+            if (!UsesHostKeyboard && !UsesLegacyMouseSoftwareMapping && !RazerNagaSideButtonResolver.SupportsDeviceScopedKeyboardInput(_productId))
                 throw new NotSupportedException(AppStrings.Text("RazerMappingSoftwareConnectionUnavailable"));
-            if (_softwareMappingPreflightAsync is null || _mappingCompletedAsync is null)
+            if (_softwareMappingPreflightAsync is null || !UsesHostKeyboard && _mappingCompletedAsync is null)
                 throw new InvalidOperationException(AppStrings.Text("RazerMappingSoftwareRuntimeUnavailable"));
             await _softwareMappingPreflightAsync(cancellationToken).ConfigureAwait(true);
             _softwareMappingAvailabilityError = string.Empty;
@@ -43,11 +47,13 @@ public sealed partial class RazerHidMappingViewModel
             _softwareMappingAvailabilityError = MappingErrorText(exception);
         }
         OnPropertyChanged(nameof(SoftwareMappingAvailabilityText));
+        OnPropertyChanged(nameof(CanApply));
+        OnPropertyChanged(nameof(CanRestoreDefaults));
     }
 
     private async Task EnsureSoftwareMappingReadyAsync(MacroInput input, CancellationToken cancellationToken)
     {
-        if (input.Kind != MacroInputKind.NagaSideButton && !UsesLegacyMouseSoftwareMapping) return;
+        if (!UsesHostKeyboard && input.Kind != MacroInputKind.NagaSideButton && !UsesLegacyMouseSoftwareMapping) return;
         await RefreshSoftwareMappingAvailabilityAsync(cancellationToken).ConfigureAwait(true);
         if (_softwareMappingAvailabilityError.Length > 0)
             throw new InvalidOperationException(_softwareMappingAvailabilityError);

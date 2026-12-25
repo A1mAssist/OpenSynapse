@@ -242,6 +242,7 @@ public sealed class KeyboardProfileSettings
     public bool? WristRestLightingEnabled { get; set; }
     public OledProfileSettings? Oled { get; set; }
     public List<ButtonMappingProfile>? ButtonMappings { get; set; }
+    public List<ButtonMappingProfile>? HostButtonMappings { get; set; }
     public List<KeyboardKeymapProfile>? Keymaps { get; set; }
     public string? ActiveKeymapId { get; set; }
 
@@ -282,6 +283,7 @@ public sealed class KeyboardProfileSettings
                 "Keyboard OLED profiles cannot carry Kraken command-dial fields.");
         }
         MouseProfileSettings.ValidateButtonMappings(ButtonMappings);
+        MouseProfileSettings.ValidateButtonMappings(HostButtonMappings);
         if (Keymaps is { Count: > 0 })
         {
             if (Keymaps.Count > 32)
@@ -328,21 +330,6 @@ public sealed class KeyboardProfileSettings
             ActiveKeymapId = null;
         }
     }
-}
-
-/// <summary>One host keymap for an analog keypad, with its own normal/HyperShift tables.</summary>
-public sealed class KeyboardKeymapProfile
-{
-    public string Id { get; set; } = string.Empty;
-    public string? Name { get; set; }
-    public List<ButtonMappingProfile>? ButtonMappings { get; set; }
-
-    public KeyboardKeymapProfile Clone() => new()
-    {
-        Id = Id,
-        Name = Name,
-        ButtonMappings = ButtonMappings?.Select(mapping => mapping.Clone()).ToList(),
-    };
 }
 
 public sealed class OledProfileSettings

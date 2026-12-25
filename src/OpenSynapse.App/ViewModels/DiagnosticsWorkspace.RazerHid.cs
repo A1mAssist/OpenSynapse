@@ -72,7 +72,7 @@ public sealed partial class DiagnosticsWorkspace
             var capability = detail is { RequiresRescan: false, ProtocolTotalCount: > 0 } capabilityDetail
                 ? AppStrings.FormatText(
                     capabilityDetail.ProtocolAvailableCount == capabilityDetail.ProtocolTotalCount
-                        ? "ProtocolAvailableCount"
+                        ? row.Connection.UsesHostKeyboard ? "KeyboardHardwareQueryCount" : "ProtocolAvailableCount"
                         : "ProtocolPartiallyAvailableCount",
                     capabilityDetail.ProtocolAvailableCount,
                     capabilityDetail.ProtocolTotalCount)

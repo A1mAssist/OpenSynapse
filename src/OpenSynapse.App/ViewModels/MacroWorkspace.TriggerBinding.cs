@@ -1,4 +1,5 @@
 using OpenSynapse.Core.Macros;
+using OpenSynapse.Core.Profiles;
 using OpenSynapse.Windows.Input;
 using OpenSynapse.Windows.Macros;
 
@@ -127,6 +128,10 @@ public sealed partial class MacroWorkspace
         TryApplyMacroBindingCoreAsync(macroId, input, triggerMode, playbackMode, repeatCount,
             hyperShiftLayer, softwareBinding, cancellationToken, deferSave: false);
 
+    private MacroRowViewModel? BindingRow(string id, ProfileDefinition? scoped) => scoped is null
+        ? Items.FirstOrDefault(item => item.Id == id)
+        : scoped.Macros.FirstOrDefault(item => item.Id == id) is { } macro ? new MacroRowViewModel(macro) : null;
+
     private async Task<string?> TryApplyMacroBindingCoreAsync(
         string macroId,
         MacroInput input,
@@ -136,11 +141,10 @@ public sealed partial class MacroWorkspace
         bool hyperShiftLayer,
         MacroSoftwareBinding? softwareBinding,
         CancellationToken cancellationToken,
-        bool deferSave)
+        bool deferSave, ProfileDefinition? scoped = null)
     {
         if (!deferSave && _macroSaveGate.CurrentCount == 0) return AppStrings.Text("MacroLibraryBusy");
-        var row = Items.FirstOrDefault(item =>
-            StringComparer.Ordinal.Equals(item.Id, macroId));
+        var row = BindingRow(macroId, scoped);
         if (row is null)
         {
             if (ProfileSwitchActionCatalog.TryParse(macroId, out var profileSwitch))
@@ -156,18 +160,18 @@ public sealed partial class MacroWorkspace
                         ? ProfileSwitchActionCatalog.CreateMacro(profileSwitch.TargetName!)
                         : ProfileSwitchActionCatalog.CreateNavigationMacro(profileSwitch.Kind),
                     input, hyperShiftLayer,
-                    softwareBinding, cancellationToken, deferSave).ConfigureAwait(true);
+                    softwareBinding, cancellationToken, deferSave, scoped).ConfigureAwait(true);
             }
             if (SoftwareShortcutCatalog.ActionOf(macroId) is { } shortcut)
             {
                 return await TryApplyBuiltInBindingAsync(
-                        shortcut.CreateMacro(), input, hyperShiftLayer, softwareBinding, cancellationToken, deferSave)
+                        shortcut.CreateMacro(), input, hyperShiftLayer, softwareBinding, cancellationToken, deferSave, scoped)
                     .ConfigureAwait(true);
             }
 
             return NativeMouseButtonCatalog.ActionOf(macroId) is { } native
                 ? await TryApplyBuiltInBindingAsync(
-                        native.CreateMacro(), input, hyperShiftLayer, softwareBinding, cancellationToken, deferSave)
+                        native.CreateMacro(), input, hyperShiftLayer, softwareBinding, cancellationToken, deferSave, scoped)
                     .ConfigureAwait(true)
                 : AppStrings.Text("MacroTriggerMacroMissing");
         }
@@ -184,7 +188,7 @@ public sealed partial class MacroWorkspace
             Mode = triggerMode,
             HyperShiftLayer = hyperShiftLayer,
         };
-        if (FindTriggerConflict(row.Definition, trigger) is { } conflict)
+        if (FindTriggerConflict(row.Definition, trigger, scoped?.Macros.Concat(scoped.SystemMacros)) is { } conflict)
         {
             var message = AppStrings.FormatText("MacroTriggerConflict", conflict.Name);
             StatusText = message;
@@ -235,7 +239,7 @@ public sealed partial class MacroWorkspace
             ? Math.Clamp(repeatCount, 1, MacroDefinition.MaxRepeatCount)
             : null;
         row.Refresh();
-        MarkMacroDirty(row);
+        if (scoped is null) MarkMacroDirty(row);
         if (deferSave) return null;
         if (!await TrySaveMacroProfileAsync(cancellationToken).ConfigureAwait(true))
         {
@@ -270,23 +274,22 @@ public sealed partial class MacroWorkspace
         MacroInput input,
         bool hyperShiftLayer,
         CancellationToken cancellationToken,
-        bool deferSave)
+        bool deferSave, ProfileDefinition? scoped = null)
     {
-        var row = Items.FirstOrDefault(item =>
-            StringComparer.Ordinal.Equals(item.Id, macroId));
+        var row = BindingRow(macroId, scoped);
         if (row is null)
         {
             return !IsBuiltInMacro(macroId)
                 ? null
                 : await TryClearShortcutTriggerAsync(
-                        macroId, input, hyperShiftLayer, cancellationToken, deferSave)
+                        macroId, input, hyperShiftLayer, cancellationToken, deferSave, scoped)
                     .ConfigureAwait(true);
         }
 
         var trigger = row?.Definition.FindTrigger(input, MacroModifierKeys.None, hyperShiftLayer);
         return row is null || trigger is null
             ? null
-            : await ClearMacroTriggersAsync(row, [trigger], cancellationToken, deferSave).ConfigureAwait(true);
+            : await ClearMacroTriggersAsync(row, [trigger], cancellationToken, deferSave, scoped).ConfigureAwait(true);
     }
 
     public Task<string?> TryClearMacroTriggerAsync(
@@ -316,7 +319,7 @@ public sealed partial class MacroWorkspace
         bool hyperShiftLayer,
         MacroSoftwareBinding? softwareBinding,
         CancellationToken cancellationToken,
-        bool deferSave = false)
+        bool deferSave = false, ProfileDefinition? scoped = null)
     {
         if (!CanManageMacros) return AppStrings.Text("MacroLibraryBusy");
         if (IsMacroRecording || IsMacroCountdown)
@@ -324,7 +327,7 @@ public sealed partial class MacroWorkspace
             return AppStrings.Text("MacroEditBusy");
         }
 
-        var profile = _getActiveProfile();
+        var profile = scoped ?? _getActiveProfile();
         var stored = profile.SystemMacros.FirstOrDefault(item =>
             StringComparer.Ordinal.Equals(item.Id, prototype.Id));
         var added = stored is null;
@@ -383,13 +386,13 @@ public sealed partial class MacroWorkspace
         MacroInput input,
         bool hyperShiftLayer,
         CancellationToken cancellationToken,
-        bool deferSave = false)
+        bool deferSave = false, ProfileDefinition? scoped = null)
     {
-        var stored = FindSystemMacro(macroId);
+        var stored = scoped is null ? FindSystemMacro(macroId) : scoped.SystemMacros.FirstOrDefault(m => m.Id == macroId);
         var trigger = stored?.FindTrigger(input, MacroModifierKeys.None, hyperShiftLayer);
         return stored is null || trigger is null
             ? null
-            : await RemoveSystemMacroTriggersAsync(stored, [trigger], cancellationToken, deferSave)
+            : await RemoveSystemMacroTriggersAsync(stored, [trigger], cancellationToken, deferSave, scoped)
                 .ConfigureAwait(true);
     }
 
@@ -412,11 +415,21 @@ public sealed partial class MacroWorkspace
         SoftwareShortcutCatalog.ActionOf(macroId) is not null ||
         NativeMouseButtonCatalog.ActionOf(macroId) is not null;
 
+    private static void RemoveBindings(MacroDefinition macro, IReadOnlyList<MacroTrigger> triggers)
+    {
+        var removed = triggers.ToHashSet();
+        macro.AdditionalTriggers.RemoveAll(removed.Contains);
+        if (macro.Trigger is not { } primary || !removed.Contains(primary)) return;
+        macro.Trigger = macro.AdditionalTriggers.FirstOrDefault();
+        if (macro.Trigger is not null) macro.AdditionalTriggers.RemoveAt(0);
+        macro.SoftwareBinding = macro.Trigger?.SoftwareBinding?.Clone();
+    }
+
     private async Task<string?> RemoveSystemMacroTriggersAsync(
         MacroDefinition stored,
         IReadOnlyList<MacroTrigger> triggers,
         CancellationToken cancellationToken,
-        bool deferSave = false)
+        bool deferSave = false, ProfileDefinition? scoped = null)
     {
         if (!CanManageMacros || !deferSave && _macroSaveGate.CurrentCount == 0)
             return AppStrings.Text("MacroLibraryBusy");
@@ -432,26 +445,11 @@ public sealed partial class MacroWorkspace
             return AppStrings.Text("MacroTriggerRestoreFailed");
 
         var previous = deferSave ? null : new MacroBindingSnapshot(stored);
-        var removed = triggers.ToHashSet();
-        stored.AdditionalTriggers.RemoveAll(removed.Contains);
-        if (stored.Trigger is { } primary && removed.Contains(primary))
-        {
-            stored.Trigger = stored.AdditionalTriggers.FirstOrDefault();
-            if (stored.Trigger is not null)
-            {
-                stored.AdditionalTriggers.Remove(stored.Trigger);
-            }
-
-            stored.SoftwareBinding = stored.Trigger?.SoftwareBinding?.Clone();
-        }
-
-        var profile = _getActiveProfile();
+        RemoveBindings(stored, triggers);
+        var profile = scoped ?? _getActiveProfile();
         var dropping = !stored.AllTriggers.Any();
         var index = profile.SystemMacros.IndexOf(stored);
-        if (dropping)
-        {
-            profile.SystemMacros.Remove(stored);
-        }
+        if (dropping) profile.SystemMacros.Remove(stored);
 
         if (deferSave) return null;
         if (!await TrySaveMacroProfileAsync(cancellationToken, prepareDirtyMacros: false)
@@ -476,13 +474,9 @@ public sealed partial class MacroWorkspace
         MacroRowViewModel row,
         IReadOnlyList<MacroTrigger> triggers,
         CancellationToken cancellationToken,
-        bool deferSave = false)
+        bool deferSave = false, ProfileDefinition? scoped = null)
     {
-        if (triggers.Count == 0)
-        {
-            return null;
-        }
-
+        if (triggers.Count == 0) return null;
         if (!CanManageMacros || !deferSave && _macroSaveGate.CurrentCount == 0)
             return AppStrings.Text("MacroLibraryBusy");
         if (IsMacroRecording || IsMacroCountdown)
@@ -498,19 +492,9 @@ public sealed partial class MacroWorkspace
 
         var wasDirty = _dirtyMacroIds.Contains(row.Id);
         var previous = deferSave ? null : new MacroBindingSnapshot(row.Definition);
-        var removed = triggers.ToHashSet();
-        row.Definition.AdditionalTriggers.RemoveAll(removed.Contains);
-        if (row.Definition.Trigger is { } primary && removed.Contains(primary))
-        {
-            row.Definition.Trigger = row.Definition.AdditionalTriggers.FirstOrDefault();
-            if (row.Definition.Trigger is not null)
-            {
-                row.Definition.AdditionalTriggers.Remove(row.Definition.Trigger);
-            }
-            row.Definition.SoftwareBinding = row.Definition.Trigger?.SoftwareBinding?.Clone();
-        }
+        RemoveBindings(row.Definition, triggers);
         row.Refresh();
-        MarkMacroDirty(row);
+        if (scoped is null) MarkMacroDirty(row);
         if (deferSave) return null;
         if (!await TrySaveMacroProfileAsync(cancellationToken).ConfigureAwait(true))
         {

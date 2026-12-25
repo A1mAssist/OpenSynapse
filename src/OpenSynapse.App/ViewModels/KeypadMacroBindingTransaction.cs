@@ -41,6 +41,11 @@ public sealed class KeypadMacroBindingTransaction : IAsyncDisposable
     {
         CheckInput(input, hyperShiftLayer);
         cancellationToken.ThrowIfCancellationRequested();
+        if (input.Kind == MacroInputKind.DeviceButton &&
+            (binding is not { HostKeyboard: true } || binding.ProductId != input.DeviceId ||
+             binding.ButtonId != input.KeyboardUsage || binding.Layer != (hyperShiftLayer ? 1 : 0) ||
+             !StringComparer.OrdinalIgnoreCase.Equals(binding.InstanceId, input.InstanceId)))
+            throw new InvalidOperationException("Keyboard binding must match the input, layer and device instance.");
         if (input.DeviceId is > 0 and <= ushort.MaxValue &&
             RazerLegacyMouseMappingCatalog.Find((ushort)input.DeviceId) is not null && binding is not null &&
             (binding.ProductId != input.DeviceId || binding.Layer != 0 ||
@@ -92,6 +97,10 @@ public sealed class KeypadMacroBindingTransaction : IAsyncDisposable
     {
         CheckOpen();
         _prepared = false;
+        if (input.Kind == MacroInputKind.DeviceButton && !string.IsNullOrWhiteSpace(input.InstanceId) &&
+            RazerHostKeyboardCatalog.CanAssign(input.DeviceId, input.KeyboardUsage, (byte)(hyperShiftLayer ? 1 : 0)) &&
+            RazerHostKeyboardCatalog.TryGetHook(input.DeviceId, input.KeyboardUsage, out var hook) &&
+            hook.ScanCode == input.ScanCode && (hook.Flag == 2) == input.Extended) return;
         var legacyMouse = input.DeviceId is > 0 and <= ushort.MaxValue
             ? RazerLegacyMouseMappingCatalog.Find((ushort)input.DeviceId) : null;
         if (input.Kind != MacroInputKind.RazerKey ||

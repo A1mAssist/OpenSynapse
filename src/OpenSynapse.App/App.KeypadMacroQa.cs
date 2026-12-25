@@ -13,6 +13,98 @@ namespace OpenSynapse.App;
 
 public partial class App
 {
+    private static async Task<string> VerifyMappingBindingsAsync(ushort productId)
+    {
+        if (productId != 0x0237)
+        {
+            await VerifySoftwareMacroBindingRegressionAsync();
+            await VerifyMacroEditingRegressionAsync();
+            await VerifyKeypadMacroTransactionsAsync(0x022B);
+            return "PASS macro drafts, persistence, nested/group editing, save rollback, fixed deletion target, reimport, software binding and keypad transactions";
+        }
+        await VerifyHostKeyboardMappingAsync();
+        return "PASS 0237 profile-scoped mappings, both layers, rollback, shortcuts and profile switch";
+    }
+
+    private static async Task VerifyHostKeyboardMappingAsync()
+    {
+        const ushort pid = 0x0237;
+        var document = ProfileDocument.CreateDefault();
+        var manual = document.Profiles[document.ActiveProfileName];
+        manual.Macros.Add(new MacroDefinition { Id = "shared", Name = "Demo", Enabled = true,
+            Steps = [new MacroStep { Kind = MacroStepKind.Text, Text = "demo" }] });
+        var profile = document.Clone().Profiles[document.ActiveProfileName];
+        document.Profiles.Add("Game", profile);
+        var connection = new RazerHidDeviceConnection(RazerHidDeviceCatalog.BuiltIn.Find(0x1532, pid)!,
+            "keyboard-qa", "keyboard-qa", RazerHidEndpointState.Resolved, new HashSet<RazerHidBackendCapability>(),
+            new Dictionary<RazerHidLedZone, RazerHidLightingZoneCapabilities>(), null) { UsesHostKeyboard = true };
+        var service = new RazerHidDeviceService();
+        var sink = new KeypadQaSink();
+        service.KeypadSessionFactory = async (device, assignments, token) =>
+        {
+            var runtime = RazerKeypadMappingRuntime.CreateForKeyboard(device.InstanceId, pid, sink, (_, _, _) => { });
+            await runtime.ReplaceAssignmentsAsync(assignments, token);
+            return new RazerKeypadMappingSession(device.DevicePath!, runtime);
+        };
+        var ok = false;
+        Task<bool> Save(CancellationToken _) => Task.FromResult(ok);
+        var macros = new MacroWorkspace(() => manual, Save, new LocalDiagnosticLog(), sink, () => document);
+        var transport = new RazerHostKeyboardTransport(service, connection, () => profile, Save);
+        var mapping = new RazerHidMappingViewModel(transport, true, productId: pid,
+            deviceKind: RazerMappingDeviceKind.Keyboard, actionCatalog: new RazerTartarusProMappingActionCatalog(pid),
+            localMacros: () => profile.Macros, systemMacros: () => profile.SystemMacros,
+            softwareTriggerResolver: id => RazerHostKeyboardCatalog.TryGetHook(pid, id, out _)
+                ? RazerKeypadMappingRuntime.KeyboardTrigger(pid, connection.InstanceId, id) : null,
+            softwareTriggerBinder: macros.TryApplyMacroBindingAsync, softwareTriggerClearer: macros.TryClearMacroTriggerAsync,
+            softwareProfiles: () => document.Profiles.Keys.ToArray(), softwareMappingPreflightAsync: _ => Task.CompletedTask,
+            keypadMacroTransactionFactory: token => macros.BeginKeypadMacroTransactionAsync(() => profile, token),
+            mappingProfileSaver: transport.SaveAsync) { DeviceInstanceId = connection.InstanceId };
+        RazerHidMappingRowViewModel Row(byte id) => mapping.Rows.Single(r => r.ButtonId == id);
+        void Require(bool condition, string step)
+        {
+            if (!condition) throw new InvalidOperationException(step + ": " + mapping.ErrorText + " " + mapping.StatusText);
+        }
+        async Task Bind()
+        {
+            Row(4).GroupIndex = (int)RazerHidMappingGroup.Macro;
+            Row(4).OptionIndex = 0;
+            Require(mapping.CanApply, "Editable A");
+            await mapping.ApplyAsync();
+        }
+        try
+        {
+            macros.RefreshMacroState();
+            await mapping.ReadAsync();
+            Require(mapping.Rows.Count == RazerHostKeyboardCatalog.GetButtonIds(pid).Count && !Row(227).CanApply, "Layout");
+            await Bind();
+            Require(mapping.HasError && !profile.Macros.Single().AllTriggers.Any() && profile.Devices.Count == 0, "Rollback");
+            ok = true;
+            await Bind();
+            Require(!mapping.HasError && profile.Macros.Single().AllTriggers.Single().Input.KeyboardUsage == 4, "Macro");
+            mapping.LayerIndex = 1;
+            await mapping.ReadAsync();
+            Row(4).UseSoftwareProfile(document.ActiveProfileName);
+            Row(5).GroupIndex = (int)RazerHidMappingGroup.WindowsShortcut;
+            Row(5).OptionIndex = 0;
+            await mapping.ApplyAsync();
+            Require(!mapping.HasError && profile.SystemMacros.Count == 2 &&
+                profile.SystemMacros.All(m => m.AllTriggers.Single().HyperShiftLayer), "Shift actions");
+            profile = document.Clone().Profiles["Game"];
+            document.Profiles["Game"] = profile;
+            await mapping.ReadAsync();
+            Require(Row(4).SoftwareProfile == document.ActiveProfileName &&
+                Row(5).Group == RazerHidMappingGroup.WindowsShortcut, "Reload");
+            var stored = profile.Devices[ProfileResolver.GetDeviceKey(connection.ToDescriptor())].Keyboard;
+            Require(stored.HostButtonMappings?.Count == 3 && stored.ButtonMappings is null &&
+                !manual.Macros.Single().AllTriggers.Any() && manual.SystemMacros.Count == 0, "Manual isolation");
+        }
+        finally
+        {
+            await service.PauseHostMappingsAsync();
+            macros.Dispose();
+        }
+    }
+
     private static async Task VerifyKeypadMacroTransactionsAsync(ushort productId)
     {
         var document = ProfileDocument.CreateDefault();

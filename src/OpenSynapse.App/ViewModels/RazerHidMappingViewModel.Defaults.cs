@@ -10,6 +10,8 @@ public sealed partial class RazerHidMappingViewModel
     private bool _restoringDefaults;
 
     public string RestoreDefaultsHint => AppStrings.Text("RazerMappingRestoreDefaultsHint");
+    internal string RestoreDefaultsConfirmation => AppStrings.Text(UsesHostMappingTransaction
+        ? "SoftwareMappingRestoreDefaultsConfirmBody" : "RazerMappingRestoreDefaultsConfirmBody");
 
     // A macro can outlive a hardware reset. Releasing it later must reveal the
     // factory action, not the custom assignment that preceded the reset.
@@ -74,8 +76,9 @@ public sealed partial class RazerHidMappingViewModel
         var unavailable = new List<string>();
         foreach (var row in Rows)
         {
-            if (IsFixedSideKey(_productId, row.ButtonId)) continue;
-            var assignment = UsesLegacyMouseSoftwareMapping &&
+            if (IsFixedSideKey(_productId, row.ButtonId) || IsReservedKeyboardKey(row.ButtonId, Mode)) continue;
+            var assignment = UsesHostKeyboard ? RazerHostKeyboardCatalog.DefaultAssignment(_productId, row.ButtonId, Mode)
+                : UsesLegacyMouseSoftwareMapping &&
                 _catalog is RazerLegacyMouseMappingActionCatalog legacy
                 ? legacy.DefaultAssignment(row.ButtonId, Mode)
                 : RazerMappingDefaults.Get(

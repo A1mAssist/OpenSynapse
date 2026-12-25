@@ -62,6 +62,10 @@ public sealed partial class WindowsHidDiscovery
         return (container, usbParent);
     }
 
+    internal static string? GetParentInstanceId(string instanceId) =>
+        NativeMethods.CM_Locate_DevNodeW(out var node, instanceId, 0) == 0 &&
+        TryGetParentDevice(node, out var parent) && TryGetDeviceInstanceId(parent, out var id) ? id : null;
+
     private static string? TryGetUsbParentDeviceId(uint devInst)
     {
         if (devInst == 0 ||

@@ -65,10 +65,12 @@ public sealed partial class RazerHidDeviceViewModel
 
     private RazerHidMappingViewModel CreateDefaultMapping()
     {
+        var host = Connection.UsesHostKeyboard
+            ? new RazerHostKeyboardTransport(_service, Connection, _getActiveProfile, _saveProfileAsync) : null;
         var mapping = new RazerHidMappingViewModel(
-            new RazerHidMappingTransport(_service, Connection),
-            Has(RazerHidBackendCapability.MappingWrite),
-            !IsLegacyMappingMouse && RazerOnboardMacroDevices.Products.Contains(Connection.Definition.ProductId)
+            host is null ? new RazerHidMappingTransport(_service, Connection) : host,
+            host is not null || Has(RazerHidBackendCapability.MappingWrite),
+            host is null && !IsLegacyMappingMouse && RazerOnboardMacroDevices.Products.Contains(Connection.Definition.ProductId)
                 ? CreateService
                 : null,
             _localMacros,
@@ -80,7 +82,7 @@ public sealed partial class RazerHidDeviceViewModel
                 ? new RazerLegacyMouseMappingActionCatalog(Connection.Definition.ProductId,
                     canWriteDpi: Has(RazerHidBackendCapability.DpiWrite),
                     canReadDpi: Has(RazerHidBackendCapability.DpiRead))
-                : RazerKeypadInputCatalog.UsesHostMapping(Connection.Definition.ProductId)
+                : host is not null || RazerKeypadInputCatalog.UsesHostMapping(Connection.Definition.ProductId)
                 ? new RazerTartarusProMappingActionCatalog(Connection.Definition.ProductId)
                 : IsNagaMouse
                 ? new RazerNagaMappingActionCatalog(Connection.Definition.ProductId)
@@ -91,12 +93,12 @@ public sealed partial class RazerHidDeviceViewModel
                     : Connection.Definition.Category == DeviceCategory.Keyboard
                         ? new RazerKeyboardMappingActionCatalog(Connection.Definition.ProductId)
                         : null,
-            mappingProfileSaver: PersistMappingProfileAsync,
-            afterApplyAsync: IsKeyboard ? RecordKeyboardMappingAppliedAsync : null,
+            mappingProfileSaver: host is null ? PersistMappingProfileAsync : host.SaveAsync,
+            afterApplyAsync: IsKeyboard && host is null ? RecordKeyboardMappingAppliedAsync : null,
             mappingCompletedAsync: MappingAppliedAsync,
-            softwareMappingPreflightAsync: SoftwareMappingPreflightAsync,
+            softwareMappingPreflightAsync: host is null ? SoftwareMappingPreflightAsync : host.PreflightAsync,
             canWriteOnboardMacros:
-                !IsLegacyMappingMouse &&
+                host is null && !IsLegacyMappingMouse &&
                 Has(RazerHidBackendCapability.MacroStorageDataWrite) &&
                 Has(RazerHidBackendCapability.MacroStorageNameWrite),
             softwareTriggerResolver: ResolveSoftwareMacroTrigger,
@@ -136,7 +138,7 @@ public sealed partial class RazerHidDeviceViewModel
                     .Where(pair => !RazerHidDeviceService.IsWirelessLinkDownMessage(pair.Value))
                     .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
             }
-            if (!_wirelessIdle && _mapping is { ReadErrorText.Length: > 0 } mapping)
+            if (!Connection.UsesHostKeyboard && !_wirelessIdle && _mapping is { ReadErrorText.Length: > 0 } mapping)
             {
                 errors ??= new Dictionary<string, string>(StringComparer.Ordinal);
                 errors[nameof(RazerHidBackendCapability.MappingRead)] = mapping.ReadErrorText;
@@ -147,6 +149,9 @@ public sealed partial class RazerHidDeviceViewModel
 
     private MacroInput? ResolveDefaultSoftwareMacroTrigger(byte buttonId)
     {
+        if (Connection.UsesHostKeyboard)
+            return RazerHostKeyboardCatalog.TryGetHook(Connection.Definition.ProductId, buttonId, out _)
+                ? RazerKeypadMappingRuntime.KeyboardTrigger(Connection.Definition.ProductId, Connection.InstanceId, buttonId) : null;
         if (RazerKeypadInputCatalog.UsesHostMapping(Connection.Definition.ProductId) ||
             IsLegacyMappingMouse)
         {
@@ -294,7 +299,7 @@ public sealed partial class RazerHidDeviceViewModel
 
     public Visibility MappingVisibility => VisibleWhen(
         Connection.Definition.Category is DeviceCategory.Mouse or DeviceCategory.Keyboard &&
-        Has(RazerHidBackendCapability.MappingRead));
+        (Connection.UsesHostKeyboard || Has(RazerHidBackendCapability.MappingRead)));
 
     public Task LoadMappingAsync(CancellationToken cancellationToken = default) =>
         Mapping.ReadAsync(cancellationToken, force: true);

@@ -184,9 +184,9 @@ public sealed partial class MacroWorkspace
 
     private MacroDefinition? FindTriggerConflict(
         MacroDefinition macro,
-        MacroTrigger trigger)
+        MacroTrigger trigger, IEnumerable<MacroDefinition>? library = null)
     {
-        foreach (var other in TriggerConflictMacros())
+        foreach (var other in library ?? TriggerConflictMacros())
         {
             if (StringComparer.Ordinal.Equals(other.Id, macro.Id))
             {

@@ -75,7 +75,7 @@ public sealed partial class RazerMappingView : UserControl
         {
             XamlRoot = XamlRoot,
             Title = AppStrings.Text("RazerMappingRestoreDefaultsConfirmTitle"),
-            Content = AppStrings.Text("RazerMappingRestoreDefaultsConfirmBody"),
+            Content = mapping.RestoreDefaultsConfirmation,
             PrimaryButtonText = AppStrings.Text("RazerMappingRestoreDefaultsConfirmAction"),
             CloseButtonText = AppStrings.Text("Text_949856B3"),
             DefaultButton = ContentDialogButton.Close,

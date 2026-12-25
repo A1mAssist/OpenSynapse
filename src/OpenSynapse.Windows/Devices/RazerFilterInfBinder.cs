@@ -457,9 +457,7 @@ internal static partial class RazerFilterInfBinder
                         continue;
                     }
 
-                    var attached = filters.Any(filter =>
-                        HasFilter(instance, filter) ||
-                        (usbRoot is not null && HasLowerFilterOnParent(deviceName, filter, usbRoot)));
+                    var attached = HasInputFilter(instance, deviceName, instanceName, productId, filters, usbRoot, ownsRoot);
                     anyAttached |= attached;
                     if (!IsKeyboardInstance(instance))
                     {

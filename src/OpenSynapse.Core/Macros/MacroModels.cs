@@ -89,6 +89,8 @@ public sealed class MacroInput
     public int MouseButton { get; set; }
     public int SideButton { get; set; }
     public int DeviceId { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public byte KeyboardUsage { get; set; }
     public string? InstanceId { get; set; }
     public string? DeviceName { get; set; }
     public int RazerKeyCode { get; set; }
@@ -115,6 +117,10 @@ public sealed class MacroInput
                  DeviceId is > 0 and <= ushort.MaxValue && other.DeviceId is > 0 and <= ushort.MaxValue &&
                  RazerProductAliases.Canonical((ushort)DeviceId) ==
                  RazerProductAliases.Canonical((ushort)other.DeviceId)) && MatchesInstance(other),
+            // Filtered keyboard input is physical, unlike the layout-dependent Raw Input aliases.
+            MacroInputKind.DeviceButton when KeyboardUsage != 0 || other.KeyboardUsage != 0 =>
+                KeyboardUsage == other.KeyboardUsage && DeviceId == other.DeviceId &&
+                !string.IsNullOrWhiteSpace(InstanceId) && StringComparer.OrdinalIgnoreCase.Equals(InstanceId, other.InstanceId),
             MacroInputKind.DeviceButton => DeviceId == other.DeviceId &&
                 VirtualKey == other.VirtualKey &&
                 ScanCode == other.ScanCode &&
@@ -171,6 +177,7 @@ public sealed class MacroInput
         ScanCode = ScanCode,
         MouseButton = MouseButton,
         SideButton = SideButton,
+        KeyboardUsage = KeyboardUsage,
         DeviceId = DeviceId,
         InstanceId = InstanceId,
         DeviceName = DeviceName,
@@ -294,6 +301,8 @@ public sealed class MacroMousePoint
 /// </summary>
 public sealed class MacroSoftwareBinding
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HostKeyboard { get; set; }
     public ushort ProductId { get; set; }
     public string? InstanceId { get; set; }
     public byte Layer { get; set; }
@@ -303,6 +312,7 @@ public sealed class MacroSoftwareBinding
 
     public MacroSoftwareBinding Clone() => new()
     {
+        HostKeyboard = HostKeyboard,
         ProductId = ProductId,
         InstanceId = InstanceId,
         Layer = Layer,

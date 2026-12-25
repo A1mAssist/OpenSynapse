@@ -259,6 +259,7 @@ public sealed class RazerHidDeviceConnection
 
     public RazerHidDeviceDefinition Definition { get; }
     internal int? EditionId { get; set; }
+    internal bool UsesHostKeyboard { get; set; }
     internal byte? LayoutId { get; set; }
     internal bool LayoutIdProbed { get; set; }
     // Keep Definition intact for endpoint grouping, profile identity and command selection.

@@ -43,13 +43,18 @@ public static class RazerFilterEndpointDiscovery
     public static ValueTask<string?> DiscoverProduct710ForFeatureAsync(
         string featureDevicePath,
         ushort productId = Product710ProductId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        DiscoverForFeatureAsync(featureDevicePath, productId, false, cancellationToken);
+
+    internal static ValueTask<string?> DiscoverForFeatureAsync(
+        string featureDevicePath, ushort productId, bool requireKeyboardFilter, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(featureDevicePath);
         return new(Task.Run(() =>
         {
             NativeMethods.HidD_GetHidGuid(out var hidGuid);
-            var containerIds = EnumerateCandidates(hidGuid, cancellationToken)
+            var hid = EnumerateCandidates(hidGuid, cancellationToken);
+            var containerIds = hid
                 .Where(candidate => string.Equals(
                     candidate.Path,
                     featureDevicePath,
@@ -57,12 +62,11 @@ public static class RazerFilterEndpointDiscovery
                 .Select(static candidate => candidate.ContainerId)
                 .Distinct()
                 .ToArray();
-            return containerIds.Length == 1
-                ? SelectProduct710Endpoint(
-                    EnumerateCandidates(InterfaceClassGuid, cancellationToken),
-                    productId,
-                    containerIds[0])
-                : null;
+            if (containerIds.Length != 1 || containerIds[0] == Guid.Empty) return null;
+            if (requireKeyboardFilter && !hid.Any(candidate => candidate.ContainerId == containerIds[0] &&
+                RazerFilterInfBinder.HasHostKeyboardFilter(candidate.Path, productId))) return null;
+            return SelectProduct710Endpoint(
+                EnumerateCandidates(InterfaceClassGuid, cancellationToken), productId, containerIds[0]);
         }, cancellationToken));
     }
 

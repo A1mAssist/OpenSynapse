@@ -12,6 +12,7 @@ internal sealed class RazerSoftwareBindingProfileTransition(RazerHidDeviceServic
 {
     private readonly List<(RazerHidDeviceConnection Device, RazerHidButtonAssignment? Assignment, byte? Profile)> _undo = [];
     private readonly List<RazerKeyboardMappingTransaction> _keyboards = [];
+    private readonly List<(RazerHidDeviceConnection Device, RazerHidButtonAssignment[] Previous)> _hostKeyboards = [];
     private readonly List<(RazerHidDeviceConnection Device, RazerKeypadKeymapSet? Previous)> _keypads = [];
     private bool _committed;
 
@@ -25,8 +26,11 @@ internal sealed class RazerSoftwareBindingProfileTransition(RazerHidDeviceServic
         // Resolve every binding and validate every destination before releasing even
         // the first key. An ambiguous second keyboard must not change the first one.
         var targetProfile = target.Profiles[target.ActiveProfileName];
+        var hostPlans = connections.Where(d => d.IsReady && d.UsesHostKeyboard)
+            .Select(d => (Device: d, Assignments: RazerHostKeyboard.Assignments(d.Definition.ProductId,
+                RazerHostKeyboard.EffectiveMappings(targetProfile, d)))).ToArray();
         connections = connections
-            .Where(device => !ProfileDeviceBindings.IsExcluded(
+            .Where(device => !device.UsesHostKeyboard && !ProfileDeviceBindings.IsExcluded(
                 targetProfile, ProfileResolver.GetDeviceKey(device.ToDescriptor())))
             .ToArray();
         var outgoing = Bindings(previous, connections, enabledOnly: false);
@@ -105,6 +109,12 @@ internal sealed class RazerSoftwareBindingProfileTransition(RazerHidDeviceServic
             plans.Add((device, (byte?)requested, keyboard, assignments));
         }
 
+        foreach (var (device, assignments) in hostPlans)
+        {
+            if (service.HostMappingsPaused) break;
+            if (await service.SwapHostKeyboardAsync(device, assignments, token) is { } before)
+                _hostKeyboards.Add((device, before));
+        }
         foreach (var (device, destination, keyboard, mappings) in plans)
         {
             async Task ReleaseAsync(CancellationToken ct)
@@ -220,6 +230,13 @@ internal sealed class RazerSoftwareBindingProfileTransition(RazerHidDeviceServic
         }
         _keypads.Clear();
         var unavailableSlots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (device, previous) in _hostKeyboards.AsEnumerable().Reverse())
+        {
+            if (service.HostMappingsPaused) break;
+            try { await service.SwapHostKeyboardAsync(device, previous, CancellationToken.None); }
+            catch (Exception error) { errors.Add(error); }
+        }
+        _hostKeyboards.Clear();
         foreach (var (device, assignment, profile) in _undo.AsEnumerable().Reverse())
         {
             // A failed slot restore must not send the old slot's assignments to the new one.
@@ -262,7 +279,7 @@ internal sealed class RazerSoftwareBindingProfileTransition(RazerHidDeviceServic
         foreach (var trigger in macro.AllTriggers)
         {
             var binding = trigger.SoftwareBinding ?? (ReferenceEquals(trigger, macro.Trigger) ? macro.SoftwareBinding : null);
-            if (binding is null || RazerKeypadInputCatalog.UsesHostMapping(binding.ProductId) ||
+            if (binding is null || binding.HostKeyboard || RazerKeypadInputCatalog.UsesHostMapping(binding.ProductId) ||
                 RazerLegacyMouseMappingCatalog.Find(binding.ProductId) is not null) continue;
             if (Find(binding, connections) is not { } device || Assignment(trigger.Input, binding) is not { } owned)
                 continue;

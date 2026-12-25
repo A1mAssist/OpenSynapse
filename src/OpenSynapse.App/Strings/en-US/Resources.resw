@@ -7043,4 +7043,11 @@
   <data name="RazerKeyboardOnboardMacroRecordStart" xml:space="preserve"><value>Record to onboard slot</value></data>
   <data name="RazerKeyboardOnboardMacroRecordStop" xml:space="preserve"><value>Stop and write to onboard slot</value></data>
   <data name="RazerKeyboardOnboardMacroRecorded" xml:space="preserve"><value>Recorded {0} actions and wrote them to onboard slot {1}.</value></data>
+  <data name="KeyboardHardwareQueryCount" xml:space="preserve"><value>Hardware queries {0}/{1}</value></data>
+  <data name="KeyboardSoftwareMappingHint" xml:space="preserve"><value>Software remaps apply only to this keyboard and are saved in the current profile. Exiting OpenSynapse restores the original keys.</value></data>
+  <data name="KeyboardSoftwareKeyCount" xml:space="preserve"><value>{0} keys can be assigned on this layer</value></data>
+  <data name="SoftwareMappingRestoreDefaultsConfirmBody" xml:space="preserve"><value>Restore the default assignments for this layer and save them to the current profile now. Unsaved changes will be lost. Local macro bindings will be kept. This cannot be undone.</value></data>
+  <data name="KeyboardSoftwareDriverMissing" xml:space="preserve"><value>Install or repair the driver under Razer drivers on the Devices page. Reconnect the keyboard, then refresh.</value></data>
+  <data name="KeyboardSoftwareReserved" xml:space="preserve"><value>Reserved by the keyboard</value></data>
+  <data name="KeyboardSoftwareRecoveryMissing" xml:space="preserve"><value>Keyboard recovery is missing. Repair the OpenSynapse installation and try again.</value></data>
 </root>

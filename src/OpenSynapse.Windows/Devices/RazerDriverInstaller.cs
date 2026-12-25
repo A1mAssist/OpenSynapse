@@ -318,10 +318,7 @@ internal static partial class RazerDriverInstaller
     }
 
     /// <summary>
-    /// Razer's silent installer can return 0 without staging its filter INFs.
-    /// When that happens, unpack the verified package and bind the INFs from
-    /// the package itself instead of reporting an installed driver that does
-    /// not exist.
+    /// A successful vendor install can leave filters unstaged. Repair them from the verified package.
     /// </summary>
     private static async Task<RazerDriverInstallResult> CompleteInstallAsync(
         ushort productId,
@@ -338,7 +335,11 @@ internal static partial class RazerDriverInstaller
                 .ConfigureAwait(false);
         }
 
-        if (RazerFilterInfBinder.FindStagedInfs(productId).Count > 0)
+        // The keyboard HID filter alone publishes RZCONTROL but cannot deliver the Fn layer.
+        var staged = RazerFilterInfBinder.FindStagedInfs(productId);
+        if (staged.Count > 0 && (!RazerHostKeyboardCatalog.IsCandidate(productId) ||
+            staged.Any(RazerFilterInfBinder.IsLowerFilterInf) &&
+            staged.Any(inf => !RazerFilterInfBinder.IsVirtualConsumerInf(inf) && !RazerFilterInfBinder.IsLowerFilterInf(inf))))
         {
             return result;
         }
@@ -390,9 +391,7 @@ internal static partial class RazerDriverInstaller
         bool elevated,
         CancellationToken cancellationToken)
     {
-        // The DKM lower filter only carries Blade Fn input. A mouse never gets a
-        // LowerFilters entry, so running this step for one would always fail the
-        // whole install.
+        // Blade uses the lower-only repair. External keyboards use the full package.
         if (RazerDeviceRegistry.BuiltIn.Find(0x1532, productId)?.Category !=
                 OpenSynapse.Core.Devices.DeviceCategory.Laptop ||
             RazerFilterInfBinder.IsDkmAttached(productId))

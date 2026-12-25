@@ -132,6 +132,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         {
             _deviceService.KeypadMappingProfileResolver = connection =>
             {
+                if (connection.UsesHostKeyboard) return RazerHostKeyboard.EffectiveMappings(GetDeviceProfileDefinition(connection), connection);
                 var resolved = ProfileResolver.Resolve(
                     GetDeviceProfileDocument(connection),
                     connection.ToDescriptor(),
@@ -173,7 +174,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
     /// shared RazerHid transport. A null result falls back to the shared transport.
     /// </summary>
     internal Func<RazerHidDeviceConnection, RazerHidMappingViewModel?>? MappingFactory { get; set; }
-    internal Func<CancellationToken, Task<KeypadMacroBindingTransaction>>? KeypadMacroTransactionFactory { get; set; }
+    internal Func<Func<ProfileDefinition>?, CancellationToken, Task<KeypadMacroBindingTransaction>>? KeypadMacroTransactionFactory { get; set; }
     internal Func<IReadOnlyList<(ushort ProductId, string InstanceId)>, CancellationToken, Task<bool>>? MigrateKeypadMacroTriggersAsync { get; set; }
 
     public ObservableCollection<RazerHidDeviceRowViewModel> Devices { get; } = new();
@@ -1218,13 +1219,9 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         }
     }
 
-    private DeviceProfileSettings GetDeviceSettings(RazerHidDeviceConnection connection)
-    {
-        var key = ProfileResolver.GetDeviceKey(connection.ToDescriptor());
-        return GetDeviceProfileDefinition(connection).Devices.TryGetValue(key, out var settings)
-            ? settings
-            : new DeviceProfileSettings();
-    }
+    private DeviceProfileSettings GetDeviceSettings(RazerHidDeviceConnection connection) =>
+        GetDeviceProfileDefinition(connection).Devices.GetValueOrDefault(ProfileResolver.GetDeviceKey(connection.ToDescriptor()))
+            ?? new DeviceProfileSettings();
 
     private static LightingProfile CloneLightingProfile(LightingProfile profile) => new()
     {
@@ -1232,13 +1229,11 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         Parameters = new Dictionary<string, string>(profile.Parameters, StringComparer.OrdinalIgnoreCase),
     };
 
-    private static bool ConnectionMatches(
-        RazerHidDeviceConnection previous,
-        RazerHidDeviceConnection current) =>
-        StringComparer.OrdinalIgnoreCase.Equals(previous.InstanceId, current.InstanceId) &&
-        StringComparer.OrdinalIgnoreCase.Equals(previous.DevicePath, current.DevicePath) &&
+    private static bool ConnectionMatches(RazerHidDeviceConnection previous, RazerHidDeviceConnection current) =>
+        previous.IsSameEndpoint(current) &&
         previous.Definition.ProductId == current.Definition.ProductId &&
         previous.EditionId == current.EditionId &&
+        previous.UsesHostKeyboard == current.UsesHostKeyboard &&
         StringComparer.Ordinal.Equals(previous.DisplayName, current.DisplayName) &&
         previous.EndpointState == current.EndpointState &&
         previous.Capabilities.SetEquals(current.Capabilities) &&
@@ -1251,26 +1246,14 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         StringComparer.OrdinalIgnoreCase.Equals(previous.DevicePath, current.DevicePath) &&
         StringComparer.Ordinal.Equals(previous.Error, current.Error);
 
-    private void NotifyDeviceOverview()
+    private void NotifyDeviceOverview() => DispatchDeviceUpdate(_refreshDeviceOverview);
+    private void ReportOperationError(string message) => DispatchDeviceUpdate(() => _setDeviceOperationError(message));
+
+    private void DispatchDeviceUpdate(Action update)
     {
         if (_dispatcherQueue is { HasThreadAccess: false } dispatcher)
-        {
-            dispatcher.TryEnqueue(() => _refreshDeviceOverview());
-            return;
-        }
-
-        _refreshDeviceOverview();
-    }
-
-    private void ReportOperationError(string message)
-    {
-        if (_dispatcherQueue is { HasThreadAccess: false } dispatcher)
-        {
-            dispatcher.TryEnqueue(() => _setDeviceOperationError(message));
-            return;
-        }
-
-        _setDeviceOperationError(message);
+            dispatcher.TryEnqueue(() => update());
+        else update();
     }
 
     private bool SetField<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)

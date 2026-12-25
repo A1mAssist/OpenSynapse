@@ -7,6 +7,15 @@ namespace OpenSynapse.Windows.Devices;
 
 public sealed partial class RazerHidDeviceService
 {
+    private void InvalidateMiddlewareProbeCache(string devicePath)
+    {
+        var normalizedPath = devicePath.ToUpperInvariant();
+        foreach (var key in _mappingProbeUnavailable.Keys.Where(key => key.DevicePath == normalizedPath))
+            _mappingProbeUnavailable.TryRemove(key, out _);
+        foreach (var key in _middlewareProbeCache.Keys.Where(key => key.DevicePath == normalizedPath))
+            _middlewareProbeCache.TryRemove(key, out _);
+    }
+
     /// <summary>
     /// Forgives cached probe failures after a device change or resume, so a replugged
     /// endpoint is retried immediately instead of waiting out the negative cache.
@@ -14,6 +23,7 @@ public sealed partial class RazerHidDeviceService
     public void InvalidateUnresolvedEndpointCache()
     {
         _unresolvedEndpointCache.Clear();
+        _mappingProbeUnavailable.Clear();
         foreach (var entry in _editions)
             if (entry.Value.Edition is null) _editions.TryRemove(entry);
     }
@@ -243,8 +253,10 @@ public sealed partial class RazerHidDeviceService
                     resolvedDefinition, resolvedPath, cancellationToken).ConfigureAwait(false);
                 var optionalCapabilities = await ProbeOptionalStateCapabilitiesAsync(
                     resolvedDefinition, resolvedPath, cancellationToken).ConfigureAwait(false);
+                var hostKeyboard = _mappingProbeUnavailable.GetValueOrDefault(
+                    (resolvedPath.ToUpperInvariant(), resolvedDefinition.ProductId)) == MissingMapping.HostKeyboard;
                 if (catalogued is null && linkedHost is null &&
-                    !probedCapabilities.Contains(RazerHidBackendCapability.MappingRead))
+                    !hostKeyboard && !probedCapabilities.Contains(RazerHidBackendCapability.MappingRead))
                 {
                     continue;
                 }
@@ -273,6 +285,8 @@ public sealed partial class RazerHidDeviceService
                     RazerHidEndpointState.Resolved, null,
                     extraCapabilities.Count > 0 ? extraCapabilities.ToFrozenSet() : null,
                     unsupportedOptional);
+                connection.UsesHostKeyboard = hostKeyboard &&
+                    !connection.Capabilities.Contains(RazerHidBackendCapability.MappingRead);
                 results.Add(connection);
 
                 await AddLinkedConnectionsAsync(results, resolvedDefinition, resolvedPath, ordered,

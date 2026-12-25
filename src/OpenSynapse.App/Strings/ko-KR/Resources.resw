@@ -6071,4 +6071,11 @@
   <data name="RazerKeyboardOnboardMacroRecordStart" xml:space="preserve"><value>온보드 슬롯에 녹화</value></data>
   <data name="RazerKeyboardOnboardMacroRecordStop" xml:space="preserve"><value>중지 및 온보드 슬롯에 기록</value></data>
   <data name="RazerKeyboardOnboardMacroRecorded" xml:space="preserve"><value>{0}개 동작을 녹화하여 온보드 슬롯 {1}에 기록했습니다.</value></data>
+  <data name="KeyboardHardwareQueryCount" xml:space="preserve"><value>하드웨어 조회 {0}/{1}</value></data>
+  <data name="KeyboardSoftwareMappingHint" xml:space="preserve"><value>소프트웨어 키 매핑은 이 키보드에만 적용되며 현재 프로필에 저장됩니다. OpenSynapse를 종료하면 원래 키로 돌아갑니다.</value></data>
+  <data name="KeyboardSoftwareKeyCount" xml:space="preserve"><value>이 레이어에서 할당할 수 있는 키: {0}개</value></data>
+  <data name="SoftwareMappingRestoreDefaultsConfirmBody" xml:space="preserve"><value>이 레이어의 기본 키 할당을 복원하고 현재 프로필에 즉시 저장합니다. 저장하지 않은 변경 사항은 사라지지만 로컬 매크로 할당은 유지됩니다. 이 작업은 취소할 수 없습니다.</value></data>
+  <data name="KeyboardSoftwareDriverMissing" xml:space="preserve"><value>장치 페이지의 Razer 드라이버에서 드라이버를 설치하거나 복구하세요. 키보드를 다시 연결한 후 새로 고치세요.</value></data>
+  <data name="KeyboardSoftwareReserved" xml:space="preserve"><value>키보드 예약 키</value></data>
+  <data name="KeyboardSoftwareRecoveryMissing" xml:space="preserve"><value>키 복구 구성 요소가 없습니다. OpenSynapse 설치를 복구한 후 다시 시도하세요.</value></data>
 </root>

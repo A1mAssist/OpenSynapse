@@ -211,6 +211,7 @@ public sealed partial class ProfileDefinition
         WristRestLightingEnabled = source.WristRestLightingEnabled,
         Oled = source.Oled?.Clone(),
         ButtonMappings = source.ButtonMappings?.Select(mapping => mapping.Clone()).ToList(),
+        HostButtonMappings = source.HostButtonMappings?.Select(mapping => mapping.Clone()).ToList(),
         Keymaps = source.Keymaps?.Select(keymap => keymap.Clone()).ToList(),
         ActiveKeymapId = source.ActiveKeymapId,
     };

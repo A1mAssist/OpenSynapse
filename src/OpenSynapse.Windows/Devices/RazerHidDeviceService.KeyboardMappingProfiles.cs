@@ -12,7 +12,7 @@ public sealed partial class RazerHidDeviceService
     private readonly ConcurrentDictionary<RazerHidDeviceConnection, byte> _requiredMappingSlots = new();
 
     internal static bool SupportsKeyboardMappingSlots(RazerHidDeviceConnection connection) =>
-        connection.Definition.Category == DeviceCategory.Keyboard && !UsesHostKeypadMapping(connection) &&
+        connection.Definition.Category == DeviceCategory.Keyboard && !connection.UsesHostKeyboard && !UsesHostKeypadMapping(connection) &&
         connection.Capabilities.Contains(RazerHidBackendCapability.OnboardProfileRead) &&
         connection.Capabilities.Contains(RazerHidBackendCapability.OnboardProfileWrite);
 

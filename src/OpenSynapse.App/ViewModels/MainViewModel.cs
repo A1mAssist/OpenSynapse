@@ -293,7 +293,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         Macros.MacrosChanged += () =>
         {
             Macros.StopAllTurbo();
-            _ = RazerHid.SyncPrivateKeyDriverModeAsync();
+            _ = RazerHid.SyncPrivateKeyDriverModeAsync(macrosChanged: true);
         };
         Macros.MacrosChanged += OnLaylaMacrosChanged;
         // The hook runs on its own thread; the sync must not hold up a mouse move.

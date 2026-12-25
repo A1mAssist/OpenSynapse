@@ -462,9 +462,10 @@ internal sealed partial class RazerPrivateKeyInput : IDisposable
                 held.Add(press.Input);
             }
         }
-        if (_disposed) return;
         foreach (var input in held)
         {
+            NotifyObservers(input, false);
+            if (_disposed) continue;
             if (_cancelled is not null) _cancelled(input);
             else if (Volatile.Read(ref _readersSuspended) == 0) _handler(input, false);
         }
@@ -516,11 +517,13 @@ internal sealed partial class RazerPrivateKeyInput : IDisposable
         if (IsMouseProduct(device.ProductId)) PhysicalInputTracker.NoteMouse();
         else PhysicalInputTracker.NoteKeyboard();
         _handler(input, isDown);
-        if (Observed is { } observed)
-        {
-            try { observed(input, isDown); }
-            catch { /* Observation is best effort and must not take down the reader. */ }
-        }
+        NotifyObservers(input, isDown);
+    }
+
+    private static void NotifyObservers(MacroInput input, bool isDown)
+    {
+        try { Observed?.Invoke(input, isDown); }
+        catch { /* An observer must not take down the reader. */ }
     }
 
     internal static bool IsWirelessConnectionNotification(ReadOnlySpan<byte> report) =>

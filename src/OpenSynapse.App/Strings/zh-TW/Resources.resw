@@ -6522,4 +6522,11 @@
   <data name="RazerKeyboardOnboardMacroRecordStart" xml:space="preserve"><value>錄製到板載槽</value></data>
   <data name="RazerKeyboardOnboardMacroRecordStop" xml:space="preserve"><value>停止並寫入板載槽</value></data>
   <data name="RazerKeyboardOnboardMacroRecorded" xml:space="preserve"><value>已錄製 {0} 個動作並寫入板載槽 {1}。</value></data>
+  <data name="KeyboardHardwareQueryCount" xml:space="preserve"><value>硬體查詢 {0}/{1}</value></data>
+  <data name="KeyboardSoftwareMappingHint" xml:space="preserve"><value>軟體按鍵對應僅適用於這把鍵盤，並儲存在目前的設定檔中。結束 OpenSynapse 後恢復原按鍵。</value></data>
+  <data name="KeyboardSoftwareKeyCount" xml:space="preserve"><value>目前這一層可指派 {0} 個按鍵</value></data>
+  <data name="SoftwareMappingRestoreDefaultsConfirmBody" xml:space="preserve"><value>將目前這一層還原為預設按鍵對應，並立即儲存到目前的設定檔。未儲存的變更會遺失，本機巨集綁定會保留。此操作無法復原。</value></data>
+  <data name="KeyboardSoftwareDriverMissing" xml:space="preserve"><value>請在裝置頁的「Razer 驅動程式」中安裝或修復驅動程式，然後重新插拔鍵盤並重新整理。</value></data>
+  <data name="KeyboardSoftwareReserved" xml:space="preserve"><value>鍵盤保留鍵</value></data>
+  <data name="KeyboardSoftwareRecoveryMissing" xml:space="preserve"><value>缺少按鍵復原元件。請修復 OpenSynapse 安裝後再試一次。</value></data>
 </root>

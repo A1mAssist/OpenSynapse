@@ -29,6 +29,7 @@ public static class BladeRecoveryProtocol
     private const int LegacyMarkerVersion = 2;
     public const int MaximumMarkerBytes = 16 * 1024;
     private const int MaximumHooks = 64;
+    private const int MaximumKeyboardHooks = 128;
     private const string BladeDevicePathPrefix = @"\\?\hid#vid_1532&pid_";
     private const string FilterDevicePathPrefix = @"\\?\RZCONTROL#VID_1532&PID_";
 
@@ -224,7 +225,7 @@ public static class BladeRecoveryProtocol
     public static string FormatHooks(IReadOnlyList<(ushort ScanCode, ushort Flag)> hooks)
     {
         ArgumentNullException.ThrowIfNull(hooks);
-        if (hooks.Count is 0 or > MaximumHooks)
+        if (hooks.Count is 0 or > MaximumKeyboardHooks)
             throw new ArgumentOutOfRangeException(nameof(hooks), "Recovery hook count is out of range.");
         return string.Join(';', hooks.Select(static hook => $"{hook.ScanCode:X4}:{hook.Flag}"));
     }
@@ -233,7 +234,7 @@ public static class BladeRecoveryProtocol
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(hooks);
         var parts = hooks.Split(';');
-        if (parts.Length is 0 or > MaximumHooks)
+        if (parts.Length is 0 or > MaximumKeyboardHooks)
             throw new ArgumentException("Recovery hook count is out of range.", nameof(hooks));
         var parsed = new List<(ushort ScanCode, ushort Flag)>(parts.Length);
         var seen = new HashSet<(ushort ScanCode, ushort Flag)>();

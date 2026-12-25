@@ -6071,4 +6071,11 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="RazerKeyboardOnboardMacroRecordStart" xml:space="preserve"><value>Enregistrer dans le profil intégré</value></data>
   <data name="RazerKeyboardOnboardMacroRecordStop" xml:space="preserve"><value>Arrêter et écrire dans le profil intégré</value></data>
   <data name="RazerKeyboardOnboardMacroRecorded" xml:space="preserve"><value>{0} actions enregistrées et écrites dans le profil intégré {1}.</value></data>
+  <data name="KeyboardHardwareQueryCount" xml:space="preserve"><value>Requêtes matérielles : {0}/{1}</value></data>
+  <data name="KeyboardSoftwareMappingHint" xml:space="preserve"><value>Les affectations logicielles concernent uniquement ce clavier et sont enregistrées dans le profil actif. Quitter OpenSynapse rétablit les touches d’origine.</value></data>
+  <data name="KeyboardSoftwareKeyCount" xml:space="preserve"><value>{0} touches configurables sur cette couche</value></data>
+  <data name="SoftwareMappingRestoreDefaultsConfirmBody" xml:space="preserve"><value>Rétablir les affectations par défaut de cette couche et les enregistrer immédiatement dans le profil actuel. Les modifications non enregistrées seront perdues. Les affectations de macros locales seront conservées. Cette action est irréversible.</value></data>
+  <data name="KeyboardSoftwareDriverMissing" xml:space="preserve"><value>Installez ou réparez le pilote dans la section Pilotes Razer de la page Appareils. Rebranchez le clavier, puis actualisez la page.</value></data>
+  <data name="KeyboardSoftwareReserved" xml:space="preserve"><value>Touche réservée par le clavier</value></data>
+  <data name="KeyboardSoftwareRecoveryMissing" xml:space="preserve"><value>Le composant de récupération du clavier est absent. Réparez l’installation d’OpenSynapse et réessayez.</value></data>
 </root>

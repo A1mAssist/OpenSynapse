@@ -5,6 +5,9 @@ namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class RazerHidMappingRowViewModel
 {
+    public Visibility OnboardHelpVisibility => _catalog is RazerTartarusProMappingActionCatalog or RazerLegacyMouseMappingActionCatalog
+        ? Visibility.Collapsed : Visibility.Visible;
+
     // One table drives both directions: the combo writes an index, the saved
     // trigger reads a mode back. Adding a mode cannot desync them.
     private static readonly MacroTriggerMode[] SoftwareTriggerModes =

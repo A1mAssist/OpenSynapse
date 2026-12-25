@@ -6092,4 +6092,11 @@
   <data name="RazerKeyboardOnboardMacroRecordStart" xml:space="preserve"><value>オンボード スロットへ録画</value></data>
   <data name="RazerKeyboardOnboardMacroRecordStop" xml:space="preserve"><value>停止してオンボード スロットへ書き込み</value></data>
   <data name="RazerKeyboardOnboardMacroRecorded" xml:space="preserve"><value>{0} 個のアクションを録画し、オンボード スロット {1} に書き込みました。</value></data>
+  <data name="KeyboardHardwareQueryCount" xml:space="preserve"><value>ハードウェア照会 {0}/{1}</value></data>
+  <data name="KeyboardSoftwareMappingHint" xml:space="preserve"><value>ソフトウェアによる割り当てはこのキーボードのみに適用され、現在のプロファイルに保存されます。OpenSynapse を終了すると元のキーに戻ります。</value></data>
+  <data name="KeyboardSoftwareKeyCount" xml:space="preserve"><value>このレイヤーで割り当て可能なキー：{0} 個</value></data>
+  <data name="SoftwareMappingRestoreDefaultsConfirmBody" xml:space="preserve"><value>このレイヤーのキー割り当てを既定に戻し、現在のプロファイルにすぐに保存します。未保存の変更は失われますが、ローカルのマクロ割り当ては維持されます。この操作は取り消せません。</value></data>
+  <data name="KeyboardSoftwareDriverMissing" xml:space="preserve"><value>デバイスページの「Razer ドライバー」でドライバーをインストールまたは修復し、キーボードを接続し直してから更新してください。</value></data>
+  <data name="KeyboardSoftwareReserved" xml:space="preserve"><value>キーボードの予約キー</value></data>
+  <data name="KeyboardSoftwareRecoveryMissing" xml:space="preserve"><value>キーの復元コンポーネントがありません。OpenSynapse のインストールを修復して再試行してください。</value></data>
 </root>

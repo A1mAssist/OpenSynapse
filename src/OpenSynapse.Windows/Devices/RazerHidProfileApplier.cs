@@ -144,7 +144,7 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         if (RazerLegacyMouseMappingCatalog.Find(connection.Definition.ProductId) is null)
         {
             var applied = await ApplyHardwareAsync();
-            if (context.Device.Category == DeviceCategory.Keyboard && _keyboardMappingPolicy is not null &&
+            if (context.Device.Category == DeviceCategory.Keyboard && !connection.UsesHostKeyboard && _keyboardMappingPolicy is not null &&
                 KeyboardMappingsApplied(applied.Items))
             {
                 try { await _keyboardMappingPolicy.MarkAppliedAsync(connection.InstanceId, cancellationToken); }
@@ -224,9 +224,9 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         }
         else if (context.Device.Category == DeviceCategory.Keyboard)
         {
-            var applyMappings = context.Profile.Keyboard.ButtonMappings is not { Count: > 0 } ||
+            var applyMappings = connection.UsesHostKeyboard || context.Profile.Keyboard.ButtonMappings is not { Count: > 0 } ||
                 !context.IsAutomatic || _keyboardMappingPolicy?.TryBegin(connection.InstanceId) != false;
-            var unchangedMappings = applyMappings && context.IsAutomatic &&
+            var unchangedMappings = !connection.UsesHostKeyboard && applyMappings && context.IsAutomatic &&
                 (context.Profile.Keyboard.ButtonMappings is { Count: > 0 } ||
                  RazerHidDeviceService.UsesHostKeypadMapping(connection)) &&
                 await KeyboardMappingsUnchangedAsync(connection, context.Profile.Keyboard,
@@ -242,11 +242,7 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                     return new(context.Device.Id, ProfileDeviceApplyStatus.Failed, results);
             }
             else
-                await ApplyKeyboardAsync(
-                    context.Profile.Keyboard, context.Profile.Lighting,
-                    ProfileResolver.ResolveDeviceExtras(
-                        context.Document, context.Device, context.Document.ActiveProfileName),
-                    connection, results, applyMappings, cancellationToken);
+                await ApplyKeyboardAsync(context, connection, results, applyMappings, cancellationToken);
             if (!results.Any(MappingFailed))
                 await ApplyKeyboardTriggersAsync(connection, context.Profile.Keyboard, results, cancellationToken);
             if (applyMappings) RememberKeyboardMappings(connection, context.Profile.Keyboard, results);

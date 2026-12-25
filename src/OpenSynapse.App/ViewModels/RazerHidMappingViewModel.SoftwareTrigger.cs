@@ -36,7 +36,7 @@ public sealed partial class RazerHidMappingViewModel
     // keyboards need a raw Win chord lifted into a host-played shortcut.
     private bool UsesHostWindowsChords =>
         _deviceKind == RazerMappingDeviceKind.Keyboard &&
-        !RazerKeypadInputCatalog.UsesHostMapping(_productId) &&
+        !UsesHostKeyboard && !RazerKeypadInputCatalog.UsesHostMapping(_productId) &&
         _productId != 0x02EB;
 
     private bool IsBuiltInAction(RazerHidMappingRowViewModel row) =>
@@ -184,6 +184,7 @@ public sealed partial class RazerHidMappingViewModel
             // The old macro left this key Off; its binding holds the true original.
             return new MacroSoftwareBinding
             {
+                HostKeyboard = UsesHostKeyboard,
                 ProductId = _productId,
                 InstanceId = previous.InstanceId ?? DeviceInstanceId,
                 Layer = Mode,
@@ -197,6 +198,7 @@ public sealed partial class RazerHidMappingViewModel
             ? null
             : new MacroSoftwareBinding
             {
+                HostKeyboard = UsesHostKeyboard,
                 ProductId = _productId,
                 InstanceId = DeviceInstanceId,
                 Layer = Mode,
@@ -284,7 +286,7 @@ public sealed partial class RazerHidMappingViewModel
     private (byte FunctionId, byte[] Data)? NativeKeyboardAssignment(byte buttonId) =>
         _deviceKind == RazerMappingDeviceKind.Keyboard
             // Keypad rows are firmware ids; writing one as a key code lands on another key.
-            && !RazerKeypadInputCatalog.UsesHostMapping(_productId) && _productId != 0x02EB
+            && !UsesHostKeyboard && !RazerKeypadInputCatalog.UsesHostMapping(_productId) && _productId != 0x02EB
             ? RazerHidMappingActions.NativeKeyboardAssignment(buttonId, _productId)
             : null;
 

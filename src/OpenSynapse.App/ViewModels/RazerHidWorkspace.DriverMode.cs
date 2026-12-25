@@ -242,6 +242,8 @@ public sealed partial class RazerHidWorkspace
                 _diagnosticLog.TryWrite("device-watch", $"input resume failed: {exception.Message}");
             }
             await InvokeDeviceIoPauseAsyncHandlerAsync(false).ConfigureAwait(true);
+            if (_deviceService is not null)
+                await _deviceService.RefreshHostKeyboardsAsync(CurrentConnections, ReportOperationError, cancellationToken);
             await ResumeCommandDialAfterDeviceIoAsync(cancellationToken).ConfigureAwait(true);
             await _mouseModeSyncGate.WaitAsync(cancellationToken).ConfigureAwait(true);
             try

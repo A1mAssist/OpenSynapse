@@ -11,7 +11,7 @@
   <UserControl.Resources>
     <DataTemplate x:Key="MappingEditorTemplate">
       <StackPanel Spacing="6">
-        <TextBlock local:Localized.Uid="RazerHidMappingHelp" Foreground="{StaticResource MutedBrush}"
+        <TextBlock local:Localized.Uid="RazerHidMappingHelp" Visibility="{Binding OnboardHelpVisibility}" Foreground="{StaticResource MutedBrush}"
                    FontSize="12" TextWrapping="Wrap" />
         <Expander IsExpanded="True" Visibility="{Binding GamepadAxisVisibility}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                   IsEnabled="{Binding CanEditGamepad}" AutomationProperties.AutomationId="MappingGamepadAxisEditor">

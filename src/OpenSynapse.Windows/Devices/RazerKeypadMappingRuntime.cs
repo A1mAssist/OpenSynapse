@@ -103,7 +103,7 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
         _keymapGamepadBindings[DefaultKeymapId] = [];
     }
 
-    public bool IsHyperShiftHeld => _hyperShiftHeld;
+    public bool IsHyperShiftHeld => _hyperShiftHeld || (Volatile.Read(ref _keyboardFn) & 1) != 0;
     public string ActiveKeymapId => _activeKeymapId;
     public event Action<string>? ActiveKeymapChanged;
     public event Action? KeymapsChanged;
@@ -221,7 +221,6 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
         // Report 6 owns the Pro's main keys. Filter notifications only suppress their
         // ordinary output; processing both paths would execute one press twice.
         if (_useAnalogInput && RazerKeypadInputCatalog.IsAnalogButton(buttonId)) return true;
-
         var count = input.Kind == BladeMappingInputKind.MouseWheel
             ? Math.Max(1, Math.Abs((long)input.Code) / 120)
             : 1;
@@ -354,7 +353,7 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
             return;
         }
 
-        var layer = _hyperShiftHeld;
+        var layer = IsHyperShiftHeld;
         var assignment = GetAssignment(buttonId, layer ? (byte)1 : (byte)0);
         var press = new Press(
             _options.Trigger(buttonId),
@@ -515,6 +514,7 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
         _releasePending = true;
         _hyperShiftOwners = 0;
         _hyperShiftHeld = false;
+        Interlocked.And(ref _keyboardFn, FilterFn);
         foreach (var (buttonId, press) in _pressed.ToArray())
         {
             StopTurbo(press);

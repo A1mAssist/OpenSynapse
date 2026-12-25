@@ -6092,4 +6092,11 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="RazerKeyboardOnboardMacroRecordStart" xml:space="preserve"><value>In integrierten Slot aufnehmen</value></data>
   <data name="RazerKeyboardOnboardMacroRecordStop" xml:space="preserve"><value>Aufnahme beenden und schreiben</value></data>
   <data name="RazerKeyboardOnboardMacroRecorded" xml:space="preserve"><value>{0} Aktionen aufgenommen und in den integrierten Slot {1} geschrieben.</value></data>
+  <data name="KeyboardHardwareQueryCount" xml:space="preserve"><value>Hardwareabfragen {0}/{1}</value></data>
+  <data name="KeyboardSoftwareMappingHint" xml:space="preserve"><value>Die Softwarebelegung gilt nur für diese Tastatur und wird im aktuellen Profil gespeichert. Beim Beenden von OpenSynapse gilt wieder die ursprüngliche Belegung.</value></data>
+  <data name="KeyboardSoftwareKeyCount" xml:space="preserve"><value>Auf dieser Ebene lassen sich {0} Tasten belegen</value></data>
+  <data name="SoftwareMappingRestoreDefaultsConfirmBody" xml:space="preserve"><value>Die Standardbelegung dieser Ebene wird wiederhergestellt und sofort im aktuellen Profil gespeichert. Ungespeicherte Änderungen gehen verloren. Lokale Makrozuweisungen bleiben erhalten. Dieser Vorgang kann nicht rückgängig gemacht werden.</value></data>
+  <data name="KeyboardSoftwareDriverMissing" xml:space="preserve"><value>Installieren oder reparieren Sie den Treiber auf der Geräteseite unter „Razer-Treiber“. Schließen Sie die Tastatur erneut an und aktualisieren Sie die Ansicht.</value></data>
+  <data name="KeyboardSoftwareReserved" xml:space="preserve"><value>Von der Tastatur reserviert</value></data>
+  <data name="KeyboardSoftwareRecoveryMissing" xml:space="preserve"><value>Die Tastaturwiederherstellung fehlt. Reparieren Sie die OpenSynapse-Installation und versuchen Sie es erneut.</value></data>
 </root>

@@ -81,13 +81,16 @@ internal sealed partial class RazerKeypadMappingSession : IAsyncDisposable
         var gamepadOutput = useAnalogInput
             ? virtualGamepad ?? new RazerViGEmVirtualGamepadOutput()
             : null;
-        var keyboardHooks = RazerKeypadInputCatalog.GetKeyboardHooks(connection.Definition.ProductId);
-        var mouseHooks = RazerKeypadInputCatalog.HasWheel(connection.Definition.ProductId) ? MouseHooks : [];
+        var keyboard = connection.UsesHostKeyboard;
+        var keyboardHooks = keyboard ? RazerHostKeyboard.Hooks(connection.Definition.ProductId, assignments)
+            : RazerKeypadInputCatalog.GetKeyboardHooks(connection.Definition.ProductId);
+        var mouseHooks = !keyboard && RazerKeypadInputCatalog.HasWheel(connection.Definition.ProductId) ? MouseHooks : [];
         var legacyControl = RazerKeypadInputCatalog.IsLegacy(connection.Definition.ProductId)
             ? await Task.Run(() => RazerLegacyKeypadControl.Discover(featurePath,
                 connection.Definition.ProductId, cancellationToken), cancellationToken).ConfigureAwait(false)
             : null;
-        var filterPath = legacyControl?.Identity.Path ??
+        var filterPath = keyboard ? await RazerHostKeyboard.RequireFilterAsync(connection, cancellationToken).ConfigureAwait(false)
+            : legacyControl?.Identity.Path ??
             await RazerFilterEndpointDiscovery.DiscoverProduct710ForFeatureAsync(
                 featurePath, connection.Definition.ProductId, cancellationToken).ConfigureAwait(false)
             ?? throw new RazerKeypadMappingUnavailableException(RazerKeypadMappingUnavailableReason.DriverMissing,
@@ -119,12 +122,14 @@ internal sealed partial class RazerKeypadMappingSession : IAsyncDisposable
             if (legacyControl is null)
                 sink = RazerFilterMacroInputSink.CreateForKeypad(filterPath, log, mappingInputFallback);
             IMacroInputSink output = sink is not null ? sink : mappingInputFallback ?? new WindowsMacroInputSink();
-            runtime = new RazerKeypadMappingRuntime(
-                connection.InstanceId, output, onInput,
-                inputs => recovery.UpdateSyntheticKeys(inputs.Select(ToRecoveryKey).ToArray()),
-                connection.Definition.ProductId, useAnalogInput, gamepadOutput);
+            void Held(IReadOnlyCollection<MacroInput> inputs) => recovery.UpdateSyntheticKeys(inputs.Select(ToRecoveryKey).ToArray());
+            runtime = keyboard
+                ? RazerKeypadMappingRuntime.CreateForKeyboard(connection.InstanceId, connection.Definition.ProductId, output, onInput, Held)
+                : new RazerKeypadMappingRuntime(connection.InstanceId, output, onInput, Held,
+                    connection.Definition.ProductId, useAnalogInput, gamepadOutput);
             var filter = legacyControl is null ? new RazerFilterInputHost(filterPath, keyboardHooks,
-                input => runtime.ProcessInputAsync(input).GetAwaiter().GetResult(), mouseHooks: mouseHooks) : null;
+                input => (keyboard ? runtime.ProcessKeyboardAsync(input) : runtime.ProcessInputAsync(input)).GetAwaiter().GetResult(),
+                mouseHooks: mouseHooks) : null;
             var legacy = legacyControl is null ? null : new RazerLegacyKeypadInputHost(
                 new WindowsRazerFilterDriverChannel(filterPath, legacyKeypad: true),
                 legacyControl.Enable, legacyControl.Restore, async input =>
@@ -145,6 +150,7 @@ internal sealed partial class RazerKeypadMappingSession : IAsyncDisposable
             }
             if (recovery.Completion.IsCompleted)
                 throw new InvalidOperationException("Keypad recovery host stopped before input hooks were enabled.");
+            if (keyboard) RazerPrivateKeyInput.Observed += runtime.ObserveKeyboardFn;
             if (legacy is not null) await legacy.StartAsync(cancellationToken).ConfigureAwait(false);
             else await filter!.StartAsync(cancellationToken).ConfigureAwait(false);
             if (analog is not null)
@@ -214,6 +220,7 @@ internal sealed partial class RazerKeypadMappingSession : IAsyncDisposable
 
     private async Task DisposeCoreAsync()
     {
+        RazerPrivateKeyInput.Observed -= Runtime.ObserveKeyboardFn;
         var errors = new List<Exception>();
         if (_analog is not null)
         {

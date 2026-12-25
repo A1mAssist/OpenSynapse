@@ -4,6 +4,33 @@ namespace OpenSynapse.Windows.Devices;
 
 internal static partial class RazerFilterInfBinder
 {
+    internal static bool HasHostKeyboardFilter(string path, ushort productId)
+    {
+        if (TryGetHidRegistryInstanceId(path) is not { } id ||
+            !id.StartsWith($@"HID\VID_1532&PID_{productId:X4}&MI_01&Col01\", StringComparison.OrdinalIgnoreCase))
+            return false;
+        using var instance = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Enum\{id}");
+        return instance is not null && HasKeyboardStack(instance, id, productId);
+    }
+
+    private static bool HasKeyboardStack(RegistryKey instance, string id, ushort productId)
+    {
+        // A second keyboard with the same PID can have a working DKM while this one lacks it.
+        var parent = WindowsHidDiscovery.GetParentInstanceId(id);
+        if (parent is null || !parent.StartsWith($@"USB\VID_1532&PID_{productId:X4}&MI_01\", StringComparison.OrdinalIgnoreCase))
+            return false;
+        var filter = $"RzDev_{productId:X4}";
+        using var usb = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Enum\{parent}");
+        return HasFilter(instance, filter) && usb is not null && HasFilter(usb, filter, "LowerFilters");
+    }
+
+    private static bool HasInputFilter(RegistryKey instance, string name, string instanceName, ushort pid,
+        string[] filters, RegistryKey? usbRoot, bool live) =>
+        live && RazerHostKeyboardCatalog.IsCandidate(pid) && name.EndsWith("&MI_01&Col01", StringComparison.OrdinalIgnoreCase)
+            ? HasKeyboardStack(instance, HidInstancePath(name, instanceName), pid)
+            : filters.Any(filter => HasFilter(instance, filter) ||
+                (usbRoot is not null && HasLowerFilterOnParent(name, filter, usbRoot)));
+
     internal static IReadOnlyList<string> FindInstances(
         IReadOnlyList<ushort> productIds,
         RegistryKey? enumRoot = null,
@@ -103,8 +130,7 @@ internal static partial class RazerFilterInfBinder
 
                     using var instance = root.OpenSubKey($@"{deviceName}\{instanceName}");
                     if (instance is null || !IsKeyboardInstance(instance) ||
-                        filters.Any(filter => HasFilter(instance, filter) ||
-                            (usbRoot is not null && HasLowerFilterOnParent(deviceName, filter, usbRoot))))
+                        HasInputFilter(instance, deviceName, instanceName, productId, filters, usbRoot, ownsRoot))
                     {
                         continue;
                     }

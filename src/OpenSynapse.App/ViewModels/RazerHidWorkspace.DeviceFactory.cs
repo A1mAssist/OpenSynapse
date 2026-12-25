@@ -81,7 +81,9 @@ public sealed partial class RazerHidWorkspace
         device.Onboard.LocalMacroProvider = _localMacros;
         device.SoftwareMacroBinder = _softwareMacroBinder;
         device.SoftwareMacroClearer = _softwareMacroClearer;
-        device.KeypadMacroTransactionFactory = KeypadMacroTransactionFactory;
+        if (KeypadMacroTransactionFactory is { } begin)
+            device.KeypadMacroTransactionFactory = token => begin(connection.UsesHostKeyboard
+                ? () => GetDeviceProfileDefinition(connection) : null, token);
         device.ChromaOutputRetry = token =>
             ChromaOutputRetry?.Invoke(connection.InstanceId, token) ?? Task.CompletedTask;
         device.SetChromaOutputError(_chromaOutputErrors.GetValueOrDefault(connection.InstanceId));

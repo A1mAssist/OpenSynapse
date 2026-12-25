@@ -717,17 +717,13 @@ public sealed partial class RazerHidDeviceService
         }
     }
 
-    private async Task<(bool Supported, bool Unsupported)> ProbeKeyAssignmentAsync(
+    private async Task<(bool Supported, bool Unsupported, bool AllRejected)> ProbeKeyAssignmentAsync(
         RazerHidDeviceDefinition definition,
         string devicePath,
         CancellationToken cancellationToken)
     {
         var unsupported = false;
-        // Host keypads have no hardware OBM mapping table to probe.
-        if (RazerKeypadInputCatalog.UsesHostMapping(definition.ProductId))
-        {
-            return (false, false);
-        }
+        var allRejected = true;
 
         var analog = definition.ProductId is 0x0266 or 0x0282;
         var multi = definition.ProductId is 0x02A5 or 0x02A6 or 0x02A7 or 0x02B0 or
@@ -785,14 +781,18 @@ public sealed partial class RazerHidDeviceService
                         }
                         return true;
                     }, cancellationToken,
-                    observed: (_, error) => unsupported |= error is NotSupportedException)
+                    observed: (_, error) =>
+                    {
+                        unsupported |= error is NotSupportedException;
+                        allRejected &= error is RazerCommandUnsupportedException;
+                    })
                     .ConfigureAwait(false))
             {
-                return (true, unsupported);
+                return (true, unsupported, false);
             }
         }
 
-        return (false, unsupported);
+        return (false, unsupported, allRejected);
     }
 
     public async Task<IReadOnlyList<byte>> GetMappingButtonIdsAsync(

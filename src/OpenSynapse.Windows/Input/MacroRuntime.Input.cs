@@ -47,7 +47,7 @@ internal sealed partial class MacroRuntime
     internal bool HandleDeviceInput(MacroInput input, bool isDown, bool hyperShiftLayer)
     {
         ArgumentNullException.ThrowIfNull(input);
-        if (input.Kind is not (MacroInputKind.RazerKey or MacroInputKind.NagaSideButton or MacroInputKind.MouseButton or MacroInputKind.MouseWheel) ||
+        if (input.Kind is not (MacroInputKind.RazerKey or MacroInputKind.DeviceButton or MacroInputKind.NagaSideButton or MacroInputKind.MouseButton or MacroInputKind.MouseWheel) ||
             input.Kind == MacroInputKind.MouseButton && input.MouseButton is not (>= 1 and <= 5) ||
             string.IsNullOrWhiteSpace(input.InstanceId) ||
             !input.IsValid(allowPrimaryMouseButton: true, allowNagaSideButton: true, allowDeviceButton: true))
@@ -265,7 +265,7 @@ internal sealed partial class MacroRuntime
         IReadOnlyDictionary<string, MacroDefinition>? scopedMacroMap = null;
         if (value.IsDown &&
             !string.IsNullOrWhiteSpace(value.Input.InstanceId) &&
-            value.Input.Kind is (MacroInputKind.RazerKey or MacroInputKind.NagaSideButton
+            value.Input.Kind is (MacroInputKind.RazerKey or MacroInputKind.DeviceButton or MacroInputKind.NagaSideButton
                 or MacroInputKind.MouseButton or MacroInputKind.MouseWheel) &&
             DeviceMacroResolver is { } deviceMacroResolver)
         {
@@ -702,9 +702,9 @@ internal sealed partial class MacroRuntime
                 input.InstanceId?.Trim().ToUpperInvariant()),
             MacroInputKind.DeviceButton => new InputKey(
                 input.Kind,
-                (input.VirtualKey << 16) | input.ScanCode,
+                input.KeyboardUsage != 0 ? input.KeyboardUsage : (input.VirtualKey << 16) | input.ScanCode,
                 input.Extended,
-                input.DeviceId),
+                input.DeviceId, input.InstanceId?.Trim().ToUpperInvariant()),
             MacroInputKind.RazerKey => new InputKey(
                 input.Kind,
                 input.RazerKeyCode,

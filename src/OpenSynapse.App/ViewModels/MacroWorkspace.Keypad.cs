@@ -36,7 +36,11 @@ public sealed partial class MacroWorkspace
         }
     }
 
-    public async Task<KeypadMacroBindingTransaction> BeginKeypadMacroTransactionAsync(CancellationToken cancellationToken)
+    public Task<KeypadMacroBindingTransaction> BeginKeypadMacroTransactionAsync(CancellationToken cancellationToken) =>
+        BeginKeypadMacroTransactionAsync(null, cancellationToken);
+
+    internal async Task<KeypadMacroBindingTransaction> BeginKeypadMacroTransactionAsync(
+        Func<ProfileDefinition>? getDeviceProfile, CancellationToken cancellationToken)
     {
         if (!CanManageMacros) throw new InvalidOperationException(AppStrings.Text("MacroLibraryBusy"));
         if (IsMacroRecording || IsMacroCountdown)
@@ -45,7 +49,10 @@ public sealed partial class MacroWorkspace
         try
         {
             if (!CanManageMacros) throw new InvalidOperationException(AppStrings.Text("MacroLibraryBusy"));
-            var profile = _getActiveProfile();
+            var getProfile = getDeviceProfile ?? _getActiveProfile;
+            var profile = getProfile();
+            // Application rules can target a different library from the macro page, even with identical macro IDs.
+            var scoped = ReferenceEquals(profile, _getActiveProfile()) ? null : profile;
             var snapshots = new Dictionary<string, (MacroDefinition? Macro, MacroBindingSnapshot? State,
                 MacroTriggerMode Mode, bool Dirty)>(StringComparer.Ordinal);
             var originalSystemMacros = profile.SystemMacros.ToArray();
@@ -53,7 +60,7 @@ public sealed partial class MacroWorkspace
             return new KeypadMacroBindingTransaction(
                 macroId =>
                 {
-                    if (!ReferenceEquals(profile, _getActiveProfile()))
+                    if (!ReferenceEquals(profile, getProfile()))
                         throw new InvalidOperationException(AppStrings.Text("MacroSaveFailed"));
                     if (snapshots.ContainsKey(macroId)) return;
                     var macro = profile.Macros.Concat(profile.SystemMacros).FirstOrDefault(item => item.Id == macroId);
@@ -61,12 +68,19 @@ public sealed partial class MacroWorkspace
                         macro?.DefaultTriggerMode ?? default, _dirtyMacroIds.Contains(macroId)));
                 },
                 (id, input, mode, playback, repeat, layer, binding, token) => TryApplyMacroBindingCoreAsync(
-                    id, input, mode, playback, repeat, layer, binding, token, deferSave: true),
-                (id, input, layer, token) => TryClearMacroTriggerCoreAsync(id, input, layer, token, deferSave: true),
+                    id, input, mode, playback, repeat, layer, binding, token, deferSave: true, scoped),
+                (id, input, layer, token) => TryClearMacroTriggerCoreAsync(id, input, layer, token, deferSave: true, scoped),
                 () =>
                 {
-                    if (!ReferenceEquals(profile, _getActiveProfile()))
+                    if (!ReferenceEquals(profile, getProfile()))
                         throw new InvalidOperationException(AppStrings.Text("MacroSaveFailed"));
+                    if (scoped is not null)
+                    {
+                        var library = MacroDocumentService.IndexById(profile.Macros);
+                        foreach (var macro in profile.Macros.Where(m => snapshots.ContainsKey(m.Id)))
+                            if (MacroValidationError(macro, library) is { } error) throw new InvalidOperationException(error);
+                        return;
+                    }
                     if (!PrepareMacrosForSave(Items.Where(row => snapshots.ContainsKey(row.Id)).ToArray()))
                         throw new InvalidOperationException(StatusText);
                     savedVersions = snapshots.Keys.Where(_dirtyMacroIds.Contains)
@@ -87,6 +101,7 @@ public sealed partial class MacroWorkspace
                             snapshot.State!.Restore();
                             macro.DefaultTriggerMode = snapshot.Mode;
                         }
+                        if (scoped is not null) continue;
                         RestoreMacroDirtyState(id, snapshot.Dirty);
                         Items.FirstOrDefault(row => row.Id == id)?.Refresh();
                     }

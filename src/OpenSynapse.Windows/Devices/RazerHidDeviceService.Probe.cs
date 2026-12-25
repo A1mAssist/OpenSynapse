@@ -11,7 +11,8 @@ namespace OpenSynapse.Windows.Devices;
 
 public sealed partial class RazerHidDeviceService
 {
-    private readonly ConcurrentDictionary<(string DevicePath, ushort ProductId), bool>
+    private enum MissingMapping { Unavailable, HostKeyboard }
+    private readonly ConcurrentDictionary<(string DevicePath, ushort ProductId), MissingMapping>
         _mappingProbeUnavailable = new();
 
     /// <summary>
@@ -204,11 +205,19 @@ public sealed partial class RazerHidDeviceService
 
         var buttonList = RazerHidMappingProtocol.GetButtonList();
         var unsupported = false;
+        var candidate = definition.Category == DeviceCategory.Keyboard &&
+            RazerHostKeyboardCatalog.IsCandidate(definition.ProductId);
+        var listRejected = false;
+        var keysRejected = false;
         if (await ProbeMiddlewareAsync(definition.ProductId, devicePath, definition.DeviceWait,
                 "mapping", buttonList.Report,
                 response => RazerHidMappingProtocol.ParseButtonList(response).Any(id => id != 0),
                 cancellationToken,
-                observed: (_, error) => unsupported |= error is NotSupportedException)
+                observed: (_, error) =>
+                {
+                    unsupported = error is NotSupportedException;
+                    listRejected = error is RazerCommandUnsupportedException;
+                })
                 .ConfigureAwait(false))
         {
             return true;
@@ -224,25 +233,31 @@ public sealed partial class RazerHidDeviceService
                 return true;
             }
             unsupported |= keyProbe.Unsupported;
+            keysRejected = keyProbe.AllRejected;
         }
 
         // OBM mice can answer assignments even when the button-list GET is silent.
+        var assignmentSent = false;
+        var assignmentRejected = false;
         var assignmentProbe = await ProbeMiddlewareAsync(definition.ProductId, devicePath, definition.DeviceWait,
             "mapping.assignment", async token =>
             {
                 var profileId = await ResolveProbeProfileIdAsync(
                     definition, devicePath, capabilities, token).ConfigureAwait(false);
+                assignmentSent = true;
                 return RazerHidMappingProtocol.GetAssignment(
                     profileId, 0x01, RazerHidMappingProtocol.NormalMode).Report;
             }, response =>
             {
                 _ = RazerHidMappingProtocol.ParseAssignment(response);
                 return true;
-            }, cancellationToken).ConfigureAwait(false);
-        if (!assignmentProbe && unsupported)
-        {
-            _mappingProbeUnavailable.TryAdd(probeKey, true);
-        }
+            }, cancellationToken, observed: (_, error) =>
+                assignmentRejected = assignmentSent && error is RazerCommandUnsupportedException).ConfigureAwait(false);
+        // Only three explicit 0x05 responses justify taking over input. Retry ambiguous probes.
+        if (candidate && listRejected && keysRejected && assignmentRejected)
+            _mappingProbeUnavailable.TryAdd(probeKey, MissingMapping.HostKeyboard);
+        else if (!candidate && !assignmentProbe && unsupported)
+            _mappingProbeUnavailable.TryAdd(probeKey, MissingMapping.Unavailable);
 
         return assignmentProbe;
     }
@@ -398,15 +413,6 @@ public sealed partial class RazerHidDeviceService
         if (definition.Transactions.ContainsKey("razer_chroma_misc_set_dpi_stages"))
         {
             result.Add(RazerHidBackendCapability.DpiStagesWrite);
-        }
-    }
-
-    private void InvalidateMiddlewareProbeCache(string devicePath)
-    {
-        var normalizedPath = devicePath.ToUpperInvariant();
-        foreach (var key in _middlewareProbeCache.Keys.Where(key => key.DevicePath == normalizedPath))
-        {
-            _middlewareProbeCache.TryRemove(key, out _);
         }
     }
 

@@ -10,15 +10,16 @@ public sealed partial class RazerHidProfileApplier
     private const byte KnobId = RazerKnobProtocol.KnobId;
 
     private async Task ApplyKeyboardAsync(
-        KeyboardProfileSettings profile,
-        LightingProfile lighting,
-        IReadOnlyDictionary<string, DeviceSettingValue>? extras,
+        DeviceProfileApplyContext context,
         RazerHidDeviceConnection connection,
         List<ProfileSettingApplyResult> results,
         bool applyMappings,
         CancellationToken cancellationToken,
         RazerKeyboardMappingTransaction? transaction = null)
     {
+        var profile = context.Profile.Keyboard;
+        var lighting = context.Profile.Lighting;
+        var extras = ProfileResolver.ResolveDeviceExtras(context.Document, context.Device, context.Document.ActiveProfileName);
         if (profile.PollingRateHertz is { } polling)
         {
             if (!connection.EffectivePollingRates.Contains(polling))
@@ -124,7 +125,18 @@ public sealed partial class RazerHidProfileApplier
             await ApplyJoystickModeAsync(connection, false, results, cancellationToken);
         }
 
-        if (!applyMappings)
+        if (connection.UsesHostKeyboard)
+        {
+            try
+            {
+                var owner = context.Document.Profiles[context.Document.ActiveProfileName];
+                await _service.ReplaceHostKeyboardAsync(connection, RazerHostKeyboard.EffectiveMappings(owner, connection), cancellationToken);
+                results.Add(Applied("mapping"));
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+            catch (Exception exception) { results.Add(Failed("mapping", exception)); }
+        }
+        else if (!applyMappings)
         {
             results.Add(new("mapping", ProfileSettingApplyStatus.Skipped,
                 "This keyboard restores mappings once per Windows logon; manual saves remain available."));
@@ -171,11 +183,7 @@ public sealed partial class RazerHidProfileApplier
             var previous = await _service.ConfirmKeyboardMappingSlotsAsync(connection, profileId, token,
                 writesMappings: context.Profile.Keyboard.ButtonMappings is { Count: > 0 });
             await using var transaction = new RazerKeyboardMappingTransaction(_service, connection, previous);
-            await transaction.ApplyAsync((byte)profileId, ct => ApplyKeyboardAsync(context.Profile.Keyboard,
-                context.Profile.Lighting,
-                ProfileResolver.ResolveDeviceExtras(
-                    context.Document, context.Device, context.Document.ActiveProfileName),
-                connection, results, true, ct, transaction), token);
+            await transaction.ApplyAsync((byte)profileId, ct => ApplyKeyboardAsync(context, connection, results, true, ct, transaction), token);
             token.ThrowIfCancellationRequested();
             if (results.Any(MappingFailed)) return false;
             transaction.Commit();

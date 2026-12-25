@@ -107,7 +107,7 @@ public sealed partial class RazerHidMappingViewModel
             .ConfigureAwait(true);
         foreach (var row in Rows)
         {
-            if (IsFixedSideKey(_productId, row.ButtonId)) continue;
+            if (IsFixedSideKey(_productId, row.ButtonId) || IsReservedKeyboardKey(row.ButtonId, Mode)) continue;
             try
             {
                 var assignment = await _transport.GetAssignmentAsync(

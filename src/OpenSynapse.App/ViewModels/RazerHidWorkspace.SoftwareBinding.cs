@@ -40,6 +40,13 @@ public sealed partial class RazerHidWorkspace
                 var connection = FindBindingConnection(binding) ?? throw new InvalidOperationException(
                     "The software binding does not identify one connected device.");
                 var profile = GetDeviceProfileDefinition(connection);
+                if (binding.HostKeyboard)
+                {
+                    var edited = _getActiveProfile();
+                    await RazerHostKeyboardTransport.RestoreBindingAsync(_deviceService, connection, edited,
+                        binding, undo, cancellationToken, ReferenceEquals(edited, profile));
+                    continue;
+                }
                 if (!legacyMouse && !RazerKeypadInputCatalog.UsesHostMapping(binding.ProductId))
                 {
                     if (connection.Definition.Category != DeviceCategory.Mouse)
@@ -184,7 +191,7 @@ public sealed partial class RazerHidWorkspace
         MacroSoftwareBinding binding,
         CancellationToken cancellationToken)
     {
-        if (RazerKeypadInputCatalog.UsesHostMapping(binding.ProductId) ||
+        if (binding.HostKeyboard || RazerKeypadInputCatalog.UsesHostMapping(binding.ProductId) ||
             RazerLegacyMouseMappingCatalog.Find(binding.ProductId) is not null)
         {
             await using var transaction = await BeginSoftwareBindingRestoreAsync([binding], cancellationToken);
