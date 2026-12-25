@@ -130,8 +130,9 @@ public sealed partial class RazerHidProfileApplier
             try
             {
                 var owner = context.Document.Profiles[context.Document.ActiveProfileName];
-                await _service.ReplaceHostKeyboardAsync(connection, RazerHostKeyboard.EffectiveMappings(owner, connection), cancellationToken);
-                results.Add(Applied("mapping"));
+                var next = RazerHostKeyboard.Assignments(connection.Definition.ProductId, RazerHostKeyboard.EffectiveMappings(owner, connection));
+                var before = await _service.SwapHostKeyboardAsync(connection, next, cancellationToken);
+                results.Add(Applied("mapping") with { Changed = before is not null });
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
             catch (Exception exception) { results.Add(Failed("mapping", exception)); }

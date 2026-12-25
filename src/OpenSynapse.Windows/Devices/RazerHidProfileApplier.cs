@@ -245,7 +245,7 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                 await ApplyKeyboardAsync(context, connection, results, applyMappings, cancellationToken);
             if (!results.Any(MappingFailed))
                 await ApplyKeyboardTriggersAsync(connection, context.Profile.Keyboard, results, cancellationToken);
-            if (applyMappings) RememberKeyboardMappings(connection, context.Profile.Keyboard, results);
+            if (applyMappings && !connection.UsesHostKeyboard) RememberKeyboardMappings(connection, context.Profile.Keyboard, results);
             else if (unchangedMappings)
             {
                 var index = results.FindIndex(item => item.Key == "mapping");

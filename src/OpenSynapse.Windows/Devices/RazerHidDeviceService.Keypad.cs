@@ -127,19 +127,11 @@ public sealed partial class RazerHidDeviceService
             RazerKeypadMappingUnavailableReason.Stopped, "Keypad mapping is shutting down.");
         if (HostMappingsPaused) throw new RazerKeypadMappingUnavailableException(
             RazerKeypadMappingUnavailableReason.Stopped, "Device I/O is paused for system idle.");
-        var keymapSet = initialKeymaps ??
-            (connection.Definition.ProductId == 0x0244
-                ? KeypadKeymapProfileResolver?.Invoke(connection)
-                : null);
-        if (keymapSet is null && connection.Definition.ProductId == 0x0244)
-        {
-            lock (_keypadKeymapCacheGate)
-            {
-                _keypadKeymapCache.TryGetValue(connection.InstanceId, out keymapSet);
-            }
-        }
         if (!_keypadSessions.TryGetValue(connection.InstanceId, out var session))
         {
+            var keymapSet = initialKeymaps;
+            if (RazerKeypadKeymapProfiles.SupportsKeymaps(connection.Definition.ProductId))
+                keymapSet ??= KeypadKeymapProfileResolver?.Invoke(connection) ?? RememberedKeypadKeymaps(connection);
             var assignments = initialAssignments ??
                 (keymapSet is { Keymaps.Count: > 0 }
                     ? ActiveKeymapAssignments(keymapSet)
@@ -154,7 +146,7 @@ public sealed partial class RazerHidDeviceService
                     message => WriteDiagnostic(connection.Definition.ProductId, message), cancellationToken,
                     _mappingInputFallback).ConfigureAwait(false)
                 : await RazerKeypadMappingSession.StartAsync(connection, _transport, assignments,
-                    (input, down, layer) => HostMappingInput?.Invoke(input, down, layer),
+                    RaiseHostMappingInput,
                     message => WriteDiagnostic(connection.Definition.ProductId, message), cancellationToken,
                     keymapSet, mappingInputFallback: _mappingInputFallback).ConfigureAwait(false);
             // Pause can flip while the asynchronous session factory is
@@ -175,9 +167,11 @@ public sealed partial class RazerHidDeviceService
                         : "Keypad mapping is shutting down.");
             }
             _keypadSessions.Add(connection.InstanceId, session);
-            CacheKeypadKeymaps(connection, session.Runtime);
-            session.Runtime.StateChanged += () =>
-                PublishKeypadKeymapsChanged(connection, session.Runtime);
+            if (RazerKeypadKeymapProfiles.SupportsKeymaps(connection.Definition.ProductId))
+            {
+                RememberKeypadKeymaps(connection, session.Runtime.SnapshotKeymaps());
+                session.Runtime.StateChanged += () => PublishKeypadKeymapsChanged(connection, session.Runtime);
+            }
             WriteDiagnostic(connection.Definition.ProductId, "device-scoped host mapping ready; hardware OBM is not used");
         }
         session.RequireRunning();
@@ -217,7 +211,7 @@ public sealed partial class RazerHidDeviceService
             {
                 await runtime.ReplaceKeymapsAsync(
                     replacement.Keymaps, replacement.ActiveKeymapId, cancellationToken).ConfigureAwait(false);
-                CacheKeypadKeymaps(connection, runtime);
+                RememberKeypadKeymaps(connection, runtime.SnapshotKeymaps());
             }
             else
             {
@@ -316,17 +310,9 @@ public sealed partial class RazerHidDeviceService
         {
             return;
         }
-        CacheKeypadKeymaps(connection, runtime);
-        KeypadKeymapsChanged?.Invoke(connection, runtime.SnapshotKeymaps());
-    }
-
-    private void CacheKeypadKeymaps(RazerHidDeviceConnection connection, RazerKeypadMappingRuntime runtime)
-    {
-        if (connection.Definition.ProductId != 0x0244) return;
-        lock (_keypadKeymapCacheGate)
-        {
-            _keypadKeymapCache[connection.InstanceId] = runtime.SnapshotKeymaps();
-        }
+        var snapshot = runtime.SnapshotKeymaps();
+        RememberKeypadKeymaps(connection, snapshot);
+        KeypadKeymapsChanged?.Invoke(connection, snapshot);
     }
 
     internal void RememberKeypadKeymaps(
