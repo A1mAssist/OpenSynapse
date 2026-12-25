@@ -5,6 +5,7 @@
     xmlns:local="using:OpenSynapse.App"
     xmlns:views="using:OpenSynapse.App.Views">
   <UserControl.Resources>
+    <local:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
     <Style x:Key="AnalogKeyToggleStyle" TargetType="ToggleButton">
       <Setter Property="MinWidth" Value="0" />
       <Setter Property="MinHeight" Value="0" />
@@ -22,10 +23,11 @@
     </Style>
   </UserControl.Resources>
 
-  <StackPanel Spacing="10" Visibility="{Binding AnalogKeyLayoutVisibility}">
+  <StackPanel Spacing="10">
+    <StackPanel Spacing="10" Visibility="{Binding AnalogKeyLayoutVisibility}">
     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
       <StackPanel Spacing="2">
-        <TextBlock local:Localized.Uid="AnalogKeyPerKey" FontSize="15" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
+        <TextBlock local:Localized.Uid="AnalogKeyPerKey" Visibility="{Binding Visibility, ElementName=KeyDiagram}" FontSize="15" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
         <TextBlock Text="{Binding AnalogKeyLayoutName}" Style="{StaticResource MetricLabelStyle}" />
       </StackPanel>
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -34,6 +36,7 @@
       </StackPanel>
     </Grid>
 
+    <Grid x:Name="KeyDiagram">
     <StackPanel Visibility="{Binding AnalogKeyVisualVisibility}" Spacing="4">
       <Viewbox Stretch="Uniform" MaxHeight="420" HorizontalAlignment="Center">
         <Canvas x:Name="AnalogKeyboardCanvas" Background="Transparent" />
@@ -72,7 +75,7 @@
       </ItemsControl>
     </ScrollViewer>
 
-    <views:GamepadRemapEditor />
+    </Grid>
 
     <StackPanel x:Name="AnalogKeySelectionGroup" Spacing="8">
     <Grid ColumnDefinitions="*,Auto,*,*" ColumnSpacing="12">
@@ -80,23 +83,23 @@
                  Value="{Binding AnalogKeyActuationPointMillimeters, Mode=TwoWay}"
                  Minimum="0.1" Maximum="4" SmallChange="0.1"
                  SpinButtonPlacementMode="Inline"
-                 IsEnabled="{Binding CanEditAnalogKey}" />
+                 IsEnabled="{Binding CanApplyAnalogKeySelection}" />
       <StackPanel Grid.Column="1" Spacing="6">
         <TextBlock Text="Rapid Trigger" Style="{StaticResource MetricLabelStyle}" />
         <ToggleSwitch IsOn="{Binding AnalogKeyRapidTriggerEnabled, Mode=TwoWay}"
                       OnContent="" OffContent=""
-                      IsEnabled="{Binding CanEditAnalogKey}" />
+                      IsEnabled="{Binding CanApplyAnalogKeySelection}" />
       </StackPanel>
       <NumberBox local:Localized.Uid="AnalogKeyRapidTriggerDownMm" Grid.Column="2"
                  Value="{Binding AnalogKeyRapidTriggerDownSensitivityMillimeters, Mode=TwoWay}"
                  Minimum="0.1" Maximum="4" SmallChange="0.1"
                  SpinButtonPlacementMode="Inline"
-                 IsEnabled="{Binding CanEditAnalogKey}" />
+                 IsEnabled="{Binding CanApplyAnalogKeySelection}" />
       <NumberBox local:Localized.Uid="AnalogKeyRapidTriggerUpMm" Grid.Column="3"
                  Value="{Binding AnalogKeyRapidTriggerUpSensitivityMillimeters, Mode=TwoWay}"
                  Minimum="0.1" Maximum="4" SmallChange="0.1"
                  SpinButtonPlacementMode="Inline"
-                 IsEnabled="{Binding CanEditAnalogKey}" />
+                 IsEnabled="{Binding CanApplyAnalogKeySelection}" />
     </Grid>
 
     </StackPanel>
@@ -108,9 +111,31 @@
       </StackPanel>
       <Button local:Localized.Uid="AnalogKeyApplyAll" Grid.Column="1"
               Click="ApplyAllClick"
-              IsEnabled="{Binding CanEditAnalogKey}"
+              IsEnabled="{Binding CanApplyAnalogKeySelection}"
               Style="{StaticResource RazerHidSaveButtonStyle}" />
     </Grid>
+    </StackPanel>
+
+    <TextBlock local:Localized.Uid="AnalogKeyLayoutMissing" Style="{StaticResource MetricLabelStyle}"
+               TextWrapping="Wrap" Visibility="{Binding AnalogKeyLayoutMissingVisibility}" />
+    <StackPanel x:Name="HidAnalogGlobalAutoApply" Spacing="10" Visibility="{Binding AnalogGlobalsVisibility}">
+      <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+        <StackPanel Spacing="6">
+          <TextBlock local:Localized.Uid="RazerHidAnalogContinuousRapidTrigger" Style="{StaticResource MetricLabelStyle}" />
+          <ToggleSwitch IsOn="{Binding AnalogKeyContinuousRapidTrigger, Mode=TwoWay}" OnContent="" OffContent="" IsEnabled="{Binding CanEditAnalogKey}" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Spacing="6" Visibility="{Binding AnalogKeyBottomDeadZoneVisibility}">
+          <ComboBox local:Localized.Uid="RazerHidAnalogBottomDeadZone" Visibility="{Binding KeypadDeadZoneVisibility}"
+                    ItemsSource="{Binding KeypadDeadZoneOptions}" SelectedIndex="{Binding KeypadDeadZoneIndex, Mode=TwoWay}"
+                    IsEnabled="{Binding CanEditKeypadDeadZone}" HorizontalAlignment="Stretch" />
+          <NumberBox local:Localized.Uid="RazerHidAnalogBottomDeadZone" Value="{Binding AnalogKeyBottomDeadZoneMillimeters, Mode=TwoWay}"
+                     Visibility="{Binding NumericDeadZoneVisibility}"
+                     Minimum="0.1" Maximum="1.0" SmallChange="0.1" LargeChange="0.1" SpinButtonPlacementMode="Compact"
+                     HorizontalAlignment="Stretch" IsEnabled="{Binding CanEditAnalogKey}" />
+          <TextBlock Text="{Binding AnalogDeadZoneStatusText}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Visibility="{Binding AnalogDeadZoneUnknownVisibility}" />
+        </StackPanel>
+      </Grid>
+    </StackPanel>
     <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}"
             BorderThickness="1" CornerRadius="4" Padding="12"
             AutomationProperties.AutomationId="AnalogSnapTapPanel"
@@ -128,10 +153,12 @@
         <ItemsControl ItemsSource="{Binding AnalogSnapTapPairs}" IsEnabled="{Binding CanApplyAnalogSnapTap}">
           <ItemsControl.ItemTemplate>
             <DataTemplate>
-              <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="8" Margin="0,0,0,6">
+              <Grid ColumnDefinitions="*,*,Auto,Auto" ColumnSpacing="8" Margin="0,0,0,6">
                 <ComboBox local:Localized.Uid="AnalogKeyChoice1" ItemsSource="{Binding Choices}" SelectedItem="{Binding Key1, Mode=TwoWay}" DisplayMemberPath="Label" HorizontalAlignment="Stretch" />
                 <ComboBox local:Localized.Uid="AnalogKeyChoice2" Grid.Column="1" ItemsSource="{Binding Choices}" SelectedItem="{Binding Key2, Mode=TwoWay}" DisplayMemberPath="Label" HorizontalAlignment="Stretch" />
-                <Button local:Localized.Uid="CommonRemove" Grid.Column="2" Click="RemoveSnapTapPairClick" Style="{StaticResource SecondaryButtonStyle}" MinHeight="30" Padding="10,0" />
+                <ComboBox Grid.Column="2" ItemsSource="{Binding ModeOptions}" SelectedIndex="{Binding SelectedModeIndex, Mode=TwoWay}"
+                          Visibility="{Binding SupportsModeSelection, Converter={StaticResource BoolToVisibilityConverter}}" MinWidth="144" />
+                <Button local:Localized.Uid="CommonRemove" Grid.Column="3" Click="RemoveSnapTapPairClick" Style="{StaticResource SecondaryButtonStyle}" MinHeight="30" Padding="10,0" />
               </Grid>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
@@ -145,6 +172,7 @@
         </Grid>
       </StackPanel>
     </Border>
+    <StackPanel Spacing="10" Visibility="{Binding AnalogKeyLayoutVisibility}">
     <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}"
             BorderThickness="1" CornerRadius="4" Padding="12"
             AutomationProperties.AutomationId="AnalogDynamicKeystrokePanel"
@@ -244,5 +272,7 @@
         </Grid>
       </StackPanel>
     </Border>
+    <views:GamepadRemapEditor />
+    </StackPanel>
   </StackPanel>
 </UserControl>

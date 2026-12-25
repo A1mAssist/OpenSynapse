@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -93,6 +94,10 @@ public sealed class RazerDynamicKeystrokeConfiguration
 {
     public const int CurrentVersion = 1;
     public const ushort SupportedProductId = 0x02D1;
+    // Existing Mini profiles and depth reports also use the shared Esc/Tilde key's alternate ID.
+    public static IReadOnlySet<byte> ValidKeyIds { get; } = AnalogKeyboardLayouts.TryGet(SupportedProductId, out var mini)
+        ? mini.Keys.Select(key => key.KeyId).Append((byte)1).ToFrozenSet()
+        : throw new InvalidOperationException("The 02D1 keyboard layout is unavailable.");
     public const int SlotCount = 4;
     public const int MaxInterruptKeys = 4;
     public const double UnitsPerMillimeter = 16_380d;
@@ -174,11 +179,7 @@ public sealed class RazerDynamicKeystrokeConfiguration
 
         Keys ??= [];
         InterruptKeyIds ??= [];
-        if (!AnalogKeyboardLayouts.TryGet(productId, out var layout))
-        {
-            throw new InvalidDataException("The dynamic keystroke keyboard layout is unavailable.");
-        }
-        var validKeyIds = layout.Keys.Select(key => key.KeyId).ToHashSet();
+        var validKeyIds = ValidKeyIds;
         var duplicateKeys = Keys.GroupBy(key => key.KeyId).FirstOrDefault(group => group.Count() > 1);
         if (duplicateKeys is not null)
         {

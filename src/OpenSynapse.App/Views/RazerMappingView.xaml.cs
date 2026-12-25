@@ -36,11 +36,6 @@ public sealed partial class RazerMappingView : UserControl
     }
 
     private RazerHidMappingViewModel? Mapping => DataContext as RazerHidMappingViewModel;
-    private async void ApplyActuationClick(object sender, RoutedEventArgs e) =>
-        await (Mapping?.ApplyActuationAsync() ?? Task.CompletedTask);
-
-    private async void ApplyAllActuationsClick(object sender, RoutedEventArgs e) =>
-        await (Mapping?.ApplyActuationAsync(allKeys: true) ?? Task.CompletedTask);
 
     private void AddGamepadCurvePointClick(object sender, RoutedEventArgs e)
     {
@@ -57,6 +52,7 @@ public sealed partial class RazerMappingView : UserControl
     internal void ExpandEditor()
     {
         MappingBody.Visibility = Visibility.Visible;
+        ShowKeyMode(triggers: false);
         CollapseButton.Content = AppStrings.Text("RazerMappingCollapse");
         Mapping?.StartVisualLoad();
         RequestConnectors();
@@ -105,6 +101,7 @@ public sealed partial class RazerMappingView : UserControl
     {
         var collapse = MappingBody.Visibility == Visibility.Visible;
         MappingBody.Visibility = collapse ? Visibility.Collapsed : Visibility.Visible;
+        UpdateTriggerPanel();
         CollapseButton.Content = AppStrings.Text(collapse ? "RazerMappingExpand" : "RazerMappingCollapse");
         if (collapse)
         {
@@ -163,7 +160,7 @@ public sealed partial class RazerMappingView : UserControl
         {
             previous?.ReleaseVisual();
         }
-        Mapping?.StartVisualLoad();
+        if (Visibility == Visibility.Visible) Mapping?.StartVisualLoad();
         RequestConnectors();
         _loadRequested = false;
         RequestLoadIfVisible();
@@ -171,7 +168,7 @@ public sealed partial class RazerMappingView : UserControl
 
     private void MappingLoaded(object sender, RoutedEventArgs e)
     {
-        Mapping?.StartVisualLoad();
+        if (Visibility == Visibility.Visible) Mapping?.StartVisualLoad();
         BindRows();
         RequestConnectors();
         RequestLoadIfVisible();
@@ -259,6 +256,7 @@ public sealed partial class RazerMappingView : UserControl
             _mapping.LeftRows.CollectionChanged += RowsChanged;
             _mapping.RightRows.CollectionChanged += RowsChanged;
             _mapping.PropertyChanged += MappingPropertyChanged;
+            BindTriggers();
             DrawKeyboard();
             UpdateKeyboardSelection();
             UpdateKeypadWidgets();
@@ -273,6 +271,7 @@ public sealed partial class RazerMappingView : UserControl
             return;
         }
 
+        UnbindTriggers();
         _mapping.Rows.CollectionChanged -= RowsChanged;
         _mapping.LeftRows.CollectionChanged -= RowsChanged;
         _mapping.RightRows.CollectionChanged -= RowsChanged;
@@ -295,7 +294,7 @@ public sealed partial class RazerMappingView : UserControl
     private void RowsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
         UpdateNagaViews();
-        UpdateKeyboardSelection();
+        if (Mapping?.IsBusy != true) UpdateKeyboardSelection();
         UpdateKeypadWidgets();
         RequestConnectors();
     }
@@ -325,6 +324,7 @@ public sealed partial class RazerMappingView : UserControl
         }
         else if (args.PropertyName == nameof(RazerHidMappingViewModel.IsBusy) && Mapping?.IsBusy == false)
         {
+            UpdateKeyboardSelection();
             UpdateNagaViews();
         }
         else if (args.PropertyName == nameof(RazerHidMappingViewModel.KeypadWidgetsVisibility))
@@ -347,6 +347,7 @@ public sealed partial class RazerMappingView : UserControl
         _keyboardPathsByButton.Clear();
         if (Mapping?.KeyboardLayout is not { } layout)
         {
+            UpdateTriggerPanel();
             return;
         }
 
@@ -429,58 +430,7 @@ public sealed partial class RazerMappingView : UserControl
             }
         }
         DrawKeyboardMediaButtons(layout);
-    }
-
-    private void KeyboardKeyPressed(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
-    {
-        if (sender is not Path { Tag: string keyName } ||
-            Mapping is not { KeyboardLayout: { } layout } mapping ||
-            !layout.ButtonIdsByKeyName.TryGetValue(keyName, out var buttonId))
-        {
-            return;
-        }
-
-        var row = mapping.Rows.FirstOrDefault(item => item.ButtonId == buttonId);
-        if (row is not null)
-        {
-            mapping.SelectedRow = row;
-        }
-    }
-
-    private void UpdateKeyboardSelection()
-    {
-        var mapping = Mapping;
-        if (mapping?.KeyboardLayout is not { } layout)
-        {
-            return;
-        }
-
-        var accent = Application.Current.Resources["AccentBrush"] as Brush ??
-            new SolidColorBrush(Color.FromArgb(255, 0x44, 0xD6, 0x2C));
-        var accentColor = accent is SolidColorBrush solid
-            ? solid.Color
-            : Color.FromArgb(255, 0x44, 0xD6, 0x2C);
-        var selected = mapping.SelectedRow?.ButtonId;
-        var macroButtons = mapping.Rows
-            .Where(row => row.Group == RazerHidMappingGroup.Macro &&
-                row.OptionIndex >= 0 && row.OptionIndex < row.OptionNames.Count ||
-                row.Group == RazerHidMappingGroup.Keep && row.AssignedMacroSlot is not null)
-            .Select(row => row.ButtonId).ToHashSet();
-        var macroFill = new SolidColorBrush(Color.FromArgb(36, accentColor.R, accentColor.G, accentColor.B));
-        var selectedFill = new SolidColorBrush(Color.FromArgb(72, accentColor.R, accentColor.G, accentColor.B));
-        var emptyFill = new SolidColorBrush(Color.FromArgb(0, 0, 0, 0));
-        foreach (var (keyName, element) in _keyboardKeyPaths)
-        {
-            var hasButton = layout.ButtonIdsByKeyName.TryGetValue(keyName, out var mapped);
-            var isSelected = hasButton && selected == mapped;
-            element.Fill = isSelected
-                ? selectedFill
-                : hasButton && macroButtons.Contains(mapped) ? macroFill : emptyFill;
-            element.Stroke = isSelected
-                ? accent
-                : Application.Current.Resources["LineStrongBrush"] as Brush;
-            element.StrokeThickness = isSelected ? 1.8 : 0.6;
-        }
+        UpdateTriggerPanel();
     }
 
     private void RequestConnectors()

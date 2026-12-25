@@ -1,0 +1,316 @@
+using System.ComponentModel;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using OpenSynapse.App.ViewModels;
+using OpenSynapse.Core.Devices;
+using OpenSynapse.Windows.Protocols;
+using Windows.UI;
+using Path = Microsoft.UI.Xaml.Shapes.Path;
+
+namespace OpenSynapse.App.Views;
+
+public sealed partial class RazerMappingView
+{
+    private FrameworkElement? _triggerEditor;
+    private FrameworkElement? _triggerDiagram;
+    private INotifyPropertyChanged? _triggerModel;
+    private Dictionary<byte, AnalogKeyKeyViewModel> _triggerKeys = [];
+    private bool _editingTriggers;
+
+    internal void AttachTriggers(FrameworkElement editor, FrameworkElement diagram)
+    {
+        _triggerEditor = editor;
+        _triggerDiagram = diagram;
+        editor.DataContextChanged += (_, _) => BindTriggers();
+        RegisterPropertyChangedCallback(VisibilityProperty, (_, _) =>
+        {
+            BindTriggers();
+            if (Visibility == Visibility.Visible && IsLoaded) Mapping?.StartVisualLoad();
+        });
+        BindTriggers();
+    }
+
+    private void BindTriggers()
+    {
+        if (_triggerEditor is null || _mapping is null) return;
+        var model = _triggerEditor.DataContext as INotifyPropertyChanged;
+        if (model is RazerHidDeviceViewModel device &&
+            (device.Connection.Definition.Category != DeviceCategory.Keyboard || !ReferenceEquals(device.Mapping, _mapping)))
+            model = null;
+        if (!ReferenceEquals(model, _triggerModel))
+        {
+            UnbindTriggers();
+            _triggerModel = model;
+            if (model is not null) model.PropertyChanged += TriggerModelChanged;
+        }
+        IReadOnlyList<AnalogKeyRowViewModel> rows = model switch
+        {
+            RazerHidDeviceViewModel { AnalogKeyVisibility: Visibility.Visible } hid => hid.AnalogKeyRows,
+            KeyboardAnalogViewModel keyboard => keyboard.Rows,
+            _ => [],
+        };
+        _triggerKeys = Visibility == Visibility.Visible ? rows.SelectMany(row => row.Keys).ToDictionary(key => key.KeyId) : [];
+        ShowKeyMode(_editingTriggers);
+    }
+
+    private void UnbindTriggers()
+    {
+        if (_triggerModel is not null) _triggerModel.PropertyChanged -= TriggerModelChanged;
+        _triggerModel = null;
+        _triggerKeys.Clear();
+        TriggerMultiSelect.IsChecked = false;
+        _editingTriggers = false;
+        TriggerFallback.ItemsSource = null;
+    }
+
+    private void TriggerModelChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(RazerHidDeviceViewModel.AnalogKeyRows) ||
+            e.PropertyName == nameof(RazerHidDeviceViewModel.AnalogKeyVisibility) &&
+            sender is RazerHidDeviceViewModel { AnalogKeyRows.Count: > 0 } device &&
+            (_triggerKeys.Count > 0) != (device.AnalogKeyVisibility == Visibility.Visible && Visibility == Visibility.Visible))
+            BindTriggers();
+        else if (e.PropertyName is nameof(RazerHidDeviceViewModel.IsAnalogKeyBusy) or nameof(KeyboardAnalogViewModel.IsBusy))
+        {
+            if (_editingTriggers) UpdateTriggerTooltips();
+            UpdateKeyboardSelection();
+        }
+        else if (_editingTriggers && e.PropertyName is nameof(RazerHidDeviceViewModel.SelectedAnalogKeyCount)
+            or nameof(RazerHidDeviceViewModel.SelectedAnalogJoystickKeyId) or nameof(RazerHidDeviceViewModel.AnalogJoystickVisibility)
+            or nameof(KeyboardAnalogViewModel.SelectedCount))
+            UpdateKeyboardSelection();
+    }
+
+    private void KeyModeClick(object sender, RoutedEventArgs e)
+        => SwitchKeyMode(ReferenceEquals(sender, TriggerMode));
+
+    private void SwitchKeyMode(bool triggers)
+    {
+        if (triggers != _editingTriggers && Mapping is { } mapping)
+        {
+            if (triggers && mapping.SelectedRow is { } row)
+            {
+                TriggerMultiSelect.IsChecked = false;
+                FocusTriggerKey(row.ButtonId);
+            }
+            else if (!triggers)
+            {
+                // A trigger batch is never a batch assignment.
+                var selected = _triggerKeys.Values.Where(key => key.IsSelected).Take(2).ToArray();
+                mapping.SelectedRow = selected.Length == 1
+                    ? mapping.Rows.FirstOrDefault(row => row.ButtonId == selected[0].KeyId) : null;
+            }
+        }
+        if (MappingBody.Visibility == Visibility.Collapsed) ExpandEditor();
+        ShowKeyMode(triggers);
+    }
+
+    private void FocusTriggerKey(byte id)
+    {
+        if (_triggerModel is RazerHidDeviceViewModel hid)
+        {
+            hid.FocusAnalogJoystickKey(id);
+            if (!_triggerKeys.TryGetValue(id, out var key) || !key.IsSelected || hid.SelectedAnalogKeyCount != 1)
+                hid.SetAnalogKeySelection(true, id);
+        }
+        else if (_triggerModel is KeyboardAnalogViewModel keyboard)
+        {
+            foreach (var key in _triggerKeys.Values) key.IsSelected = key.KeyId == id;
+            keyboard.SynchronizeSelection();
+        }
+    }
+
+    private void ShowKeyMode(bool triggers)
+    {
+        var shared = _triggerKeys.Count > 0;
+        _editingTriggers = shared && triggers;
+        KeyModes.Visibility = shared ? Visibility.Visible : Visibility.Collapsed;
+        CollapseButton.VerticalAlignment = shared ? VerticalAlignment.Top : VerticalAlignment.Bottom;
+        MappingTitle.Visibility = shared ? Visibility.Collapsed : Visibility.Visible;
+        MappingMode.IsChecked = !_editingTriggers;
+        TriggerMode.IsChecked = _editingTriggers;
+        MappingActions.Visibility = MappingStatus.Visibility = MappingNotes.Visibility = MappingLayers.Visibility =
+            MappingDetails.Visibility = MappingHint.Visibility = _editingTriggers ? Visibility.Collapsed : Visibility.Visible;
+        UpdateTriggerPanel();
+        UpdateKeyboardSelection();
+    }
+
+    private void UpdateTriggerPanel()
+    {
+        if (_triggerEditor is null || _triggerDiagram is null) return;
+        var shared = _triggerKeys.Count > 0;
+        _triggerEditor.Visibility = !shared || (_editingTriggers && MappingBody.Visibility == Visibility.Visible)
+            ? Visibility.Visible : Visibility.Collapsed;
+        var missing = _editingTriggers ? _triggerKeys.Values.Where(key => !_keyboardPathsByButton.ContainsKey(key.KeyId)).ToArray() : [];
+        // Without usable art keep the original keyboard grid. With partial art expose just the missing keys.
+        var useGrid = !shared || missing.Length == _triggerKeys.Count;
+        _triggerDiagram.Visibility = useGrid ? Visibility.Visible : Visibility.Collapsed;
+        KeyboardSurface.Visibility = _editingTriggers && useGrid ? Visibility.Collapsed : Visibility.Visible;
+        TriggerHint.Visibility = _editingTriggers && !useGrid ? Visibility.Visible : Visibility.Collapsed;
+        var partial = missing.Length > 0 && missing.Length < _triggerKeys.Count;
+        MissingTriggerKeys.Visibility = partial ? Visibility.Visible : Visibility.Collapsed;
+        TriggerFallback.ItemsSource = partial ? missing : null;
+        foreach (var media in KeyboardCanvas.Children.OfType<Button>()) media.IsEnabled = !_editingTriggers;
+        UpdateTriggerTooltips();
+    }
+
+    private void UpdateTriggerTooltips()
+    {
+        foreach (var (id, key) in _triggerKeys)
+        {
+            if (!_keyboardPathsByButton.TryGetValue(id, out var path) || path.Tag is not string name) continue;
+            var tooltip = _editingTriggers ? $"{name} · {key.AnalogKeyTooltipText}" : name;
+            AutomationProperties.SetAutomationId(path, _editingTriggers ? $"AnalogKey{id}" : $"MappingKey{id}");
+            AutomationProperties.SetHelpText(path, tooltip);
+            ToolTipService.SetToolTip(path, tooltip);
+        }
+    }
+
+    private void TriggerFallbackClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Microsoft.UI.Xaml.Controls.Primitives.ToggleButton { DataContext: AnalogKeyKeyViewModel key } button)
+        {
+            SelectTriggerKey(key.KeyId);
+            button.IsChecked = key.IsSelected;
+        }
+    }
+
+    private void SelectTriggerKey(byte id, bool extend = false)
+    {
+        if (!_triggerKeys.TryGetValue(id, out var key) || _triggerModel is KeyboardAnalogViewModel { CanEdit: false }) return;
+        if (!extend && TriggerMultiSelect.IsChecked != true)
+        {
+            FocusTriggerKey(id);
+            return;
+        }
+        if (_triggerModel is RazerHidDeviceViewModel hid) hid.SelectAnalogJoystickKey(id);
+        key.IsSelected = !key.IsSelected;
+        if (_triggerModel is KeyboardAnalogViewModel keyboard) keyboard.SynchronizeSelection();
+    }
+
+    private void KeyboardKeyPressed(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is Path { Tag: string name })
+            e.Handled = SelectKeyboardKey(name, e.KeyModifiers.HasFlag(global::Windows.System.VirtualKeyModifiers.Control));
+    }
+
+    private bool SelectKeyboardKey(string name, bool extend = false)
+    {
+        if (Mapping is not { KeyboardLayout: { } layout } mapping ||
+            !layout.ButtonIdsByKeyName.TryGetValue(name, out var id)) return false;
+        if (_editingTriggers) SelectTriggerKey(id, extend);
+        else if (mapping.Rows.FirstOrDefault(item => item.ButtonId == id) is { } row) mapping.SelectedRow = row;
+        else return false;
+        return true;
+    }
+
+    private bool UsesTriggerEditor(byte keyId) => _triggerKeys.ContainsKey(keyId) && _triggerModel switch
+    {
+        RazerHidDeviceViewModel hid => hid.CanAutoApplyAnalogKey(keyId),
+        KeyboardAnalogViewModel keyboard => keyboard.HasActuation,
+        _ => false,
+    };
+
+    private string TriggerLabel(AnalogKeyKeyViewModel key) =>
+        key.Label is "Shift" or "Ctrl" or "Alt" && _keyboardPathsByButton.TryGetValue(key.KeyId, out var path)
+            ? (string)path.Tag : key.Label;
+
+    private void UpdateKeyboardSelection()
+    {
+        var mapping = Mapping;
+        // Per-key actuation writes layer 0 only. Keep the layer editor for HyperShift and partial reads.
+        InlineActuation.Visibility = mapping?.SelectedRow is { ActuationVisibility: Visibility.Visible } row &&
+            (mapping.LayerIndex != 0 || !UsesTriggerEditor(row.ButtonId)) ? Visibility.Visible : Visibility.Collapsed;
+        if (mapping?.KeyboardLayout is not { } layout) return;
+        if (_editingTriggers)
+        {
+            var keys = _triggerKeys.Values.Where(key => key.IsSelected).ToArray();
+            TriggerSelection.Text = keys.Length switch
+            {
+                0 => AppStrings.Text("AnalogKeyNoneSelected"),
+                <= 5 => string.Join("  ·  ", keys.Select(TriggerLabel)),
+                _ => AppStrings.FormatText("AnalogKeySelectedCount", keys.Length),
+            };
+            TriggerFallback.IsEnabled = _triggerModel is not KeyboardAnalogViewModel { CanEdit: false };
+        }
+
+        var accent = Application.Current.Resources["AccentBrush"] as Brush ??
+            new SolidColorBrush(Color.FromArgb(255, 0x44, 0xD6, 0x2C));
+        var accentColor = accent is SolidColorBrush solid
+            ? solid.Color
+            : Color.FromArgb(255, 0x44, 0xD6, 0x2C);
+        var selected = mapping.SelectedRow?.ButtonId;
+        var joystick = _editingTriggers && _triggerModel is RazerHidDeviceViewModel { AnalogJoystickVisibility: Visibility.Visible } hid
+            ? hid.SelectedAnalogJoystickKeyId : null;
+        var macroButtons = _editingTriggers ? [] : mapping.Rows
+            .Where(row => row.Group == RazerHidMappingGroup.Macro &&
+                row.OptionIndex >= 0 && row.OptionIndex < row.OptionNames.Count ||
+                row.Group == RazerHidMappingGroup.Keep && row.AssignedMacroSlot is not null)
+            .Select(row => row.ButtonId).ToHashSet();
+        var macroFill = new SolidColorBrush(Color.FromArgb(36, accentColor.R, accentColor.G, accentColor.B));
+        var selectedFill = new SolidColorBrush(Color.FromArgb(72, accentColor.R, accentColor.G, accentColor.B));
+        var emptyFill = new SolidColorBrush(Color.FromArgb(0, 0, 0, 0));
+        foreach (var (keyName, element) in _keyboardKeyPaths)
+        {
+            var hasButton = layout.ButtonIdsByKeyName.TryGetValue(keyName, out var mapped);
+            var key = hasButton ? _triggerKeys.GetValueOrDefault(mapped) : null;
+            var isSelected = _editingTriggers ? key?.IsSelected == true : hasButton && selected == mapped;
+            var isJoystick = hasButton && joystick == mapped;
+            element.IsHitTestVisible = !_editingTriggers || key is not null;
+            element.Fill = isSelected ? selectedFill : hasButton && macroButtons.Contains(mapped) ? macroFill : emptyFill;
+            element.Stroke = isSelected || isJoystick ? accent : Application.Current.Resources["LineStrongBrush"] as Brush;
+            element.StrokeThickness = isJoystick ? 2.8 : isSelected ? 1.8 : 0.6;
+        }
+    }
+
+#if DEBUG
+    internal void VerifySharedKeys()
+    {
+        static void Require(bool ok, string reason)
+        {
+            if (!ok) throw new InvalidOperationException(reason);
+        }
+        Require(Visibility == Visibility.Visible && KeyModes.Visibility == Visibility.Visible &&
+            _triggerEditor?.Visibility == Visibility.Collapsed && _keyboardKeyPaths.ContainsKey("W"), "Missing unified map.");
+        var mapping = Mapping!;
+        var w = mapping.Rows.Single(row => row.ButtonId == 18);
+        SelectKeyboardKey("W");
+        Require(mapping.SelectedRow == w && w.ActuationVisibility == Visibility.Visible, "Missing mapping actuation.");
+        // The manual preview has no loaded onboard profile; its independent mapping actuation must survive.
+        Require(InlineActuation.Visibility == (_triggerModel is KeyboardAnalogViewModel ? Visibility.Visible : Visibility.Collapsed),
+            "Incorrect fallback for a partial analog read.");
+        var layer = mapping.LayerIndex;
+        w.GroupIndex = (int)RazerHidMappingGroup.KeyboardKey;
+        var draft = w.GroupIndex;
+        SwitchKeyMode(true);
+        Require(_triggerEditor?.Visibility == Visibility.Visible && _triggerDiagram?.Visibility == Visibility.Collapsed &&
+            MappingDetails.Visibility == Visibility.Collapsed && _triggerKeys[18].IsSelected, "Trigger target did not follow W.");
+        SelectKeyboardKey("A");
+        Require(_triggerKeys[31].IsSelected && !_triggerKeys[18].IsSelected, "Single selection kept the previous key.");
+        if (_triggerModel is RazerHidDeviceViewModel hid)
+            Require(hid.SelectedAnalogJoystickKeyId == 31 && hid.PrepareAnalogKeySelectionAutoApply(default) is null, "Unexpected apply target.");
+        SelectKeyboardKey("W", extend: true);
+        SwitchKeyMode(false);
+        Require(mapping.SelectedRow is null && mapping.LayerIndex == layer && w.GroupIndex == draft, "Batch selection changed the mapping draft.");
+        SwitchKeyMode(true);
+        Require(_triggerKeys.Values.Count(key => key.IsSelected) == 2, "Lost the trigger batch.");
+        if (mapping.Rows.FirstOrDefault(row => row.ButtonId == 200) is { } media)
+        {
+            SwitchKeyMode(false);
+            mapping.SelectedRow = media;
+            SwitchKeyMode(true);
+            Require(!_triggerKeys.Values.Any(key => key.IsSelected) &&
+                _triggerModel is not RazerHidDeviceViewModel { SelectedAnalogJoystickKeyId: not null }, "Media key kept an old trigger target.");
+        }
+        SelectKeyboardKey("W");
+        if (_triggerModel is KeyboardAnalogViewModel manual) manual.ActuationMillimeters = 1.3;
+        SwitchKeyMode(false);
+        Require(mapping.SelectedRow == w && MappingDetails.Visibility == Visibility.Visible, "Single trigger did not follow back to mapping.");
+        SwitchKeyMode(true);
+        Require(_triggerModel is not KeyboardAnalogViewModel keyboard || keyboard.ActuationMillimeters == 1.3, "Lost the manual draft.");
+    }
+#endif
+}

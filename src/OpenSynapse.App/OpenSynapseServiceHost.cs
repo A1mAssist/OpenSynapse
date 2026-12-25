@@ -226,7 +226,6 @@ internal static partial class OpenSynapseServiceHost
                         ExitCode: 0,
                         Status: WindowsDedicatedGpuMode.GetStatus(),
                         Error: null);
-
                 case OpenSynapseServiceAction.Restart:
                     var restart = WindowsDedicatedGpuMode.RestartFaultedDirect();
                     return new OpenSynapseServiceResponse(
@@ -236,7 +235,8 @@ internal static partial class OpenSynapseServiceHost
                         ExitCode: restart.ExitCode,
                         Status: WindowsDedicatedGpuMode.GetStatus(),
                         Error: null);
-
+                case OpenSynapseServiceAction.RestartNvidiaPlatformController:
+                    return RestartNvidiaPlatformController();
                 case OpenSynapseServiceAction.Set:
                     var result = WindowsDedicatedGpuMode.SetEnabledDirect(
                         request.Enabled!.Value,

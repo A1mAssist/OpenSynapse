@@ -12,9 +12,9 @@ public sealed partial class RazerHidDeviceViewModel
         CancellationToken cancellationToken = default, bool force = false)
     {
         if (_disposed != 0 || !IsReady || RequiresRescan || _activeProfileRefreshing || IsOnboardProfileBusy ||
-            IsBasicBusy || IsDpiBusy || IsDpiStagesBusy || _mapping?.IsBusy == true ||
+            IsBasicBusy || IsAnalogKeyBusy || IsDpiBusy || IsDpiStagesBusy || _mapping?.IsBusy == true ||
             !CanUse(RazerHidBackendCapability.OnboardProfileRead) ||
-            (!force && (OnboardMaxProfiles == 1 || DateTimeOffset.UtcNow < _nextActiveProfileRead)))
+            (!force && (OnboardMaxProfiles == 1 && !IsAnalogKeypad || DateTimeOffset.UtcNow < _nextActiveProfileRead)))
             return;
 
         _activeProfileRefreshing = true;
@@ -25,8 +25,21 @@ public sealed partial class RazerHidDeviceViewModel
             await _service.RunExclusiveAsync(Connection, async token =>
             {
                 var active = await _service.GetActiveOnboardProfileIdAsync(Connection, token);
-                if (active == 0 || (!_profileReadoutsPending &&
-                    _activeOnboardProfileKnown && active == ActiveOnboardProfileId)) return;
+                if (active == 0) return;
+                if (!_profileReadoutsPending && _activeOnboardProfileKnown && active == ActiveOnboardProfileId)
+                {
+                    if (IsAnalogKeypad && _analogKeymap is { } map &&
+                        await _service.GetActiveKeypadKeymapAsync(Connection, active, token) != map)
+                    {
+                        _analogKeyLayoutLoaded = false;
+                        foreach (var key in _analogKeyKeys) key.HasTriggerReadback = false;
+                        _analogSelectionRevision++;
+                        _analogSelectionBaseline = null;
+                        await LoadAnalogKeyAsync(token);
+                        if (_mapping is { IsLoaded: true }) await LoadMappingAsync(token);
+                    }
+                    return;
+                }
 
                 profileChanged = active != ActiveOnboardProfileId;
                 var retryingReadouts = _profileReadoutsPending;

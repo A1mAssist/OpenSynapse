@@ -4257,6 +4257,7 @@
   <data name="AnalogKeyChoice1.PlaceholderText" xml:space="preserve"><value>키 1</value></data>
   <data name="AnalogKeyChoice2.PlaceholderText" xml:space="preserve"><value>키 2</value></data>
   <data name="AnalogKeyPairHelp.Text" xml:space="preserve"><value>쌍마다 키 두 개, 최대 {0}쌍이며 같은 키를 다시 사용할 수 없습니다.</value></data>
+  <data name="AnalogMultiSelect.Content" xml:space="preserve"><value>다중 선택</value></data>
   <data name="AnalogKeyPerKey.Text" xml:space="preserve"><value>키별 작동</value></data>
   <data name="AnalogKeyRapidTriggerDownMm.Header" xml:space="preserve"><value>RT 누름(mm)</value></data>
   <data name="AnalogKeyRapidTriggerUpMm.Header" xml:space="preserve"><value>RT 해제(mm)</value></data>

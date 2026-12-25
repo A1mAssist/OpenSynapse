@@ -67,7 +67,8 @@ public static class StudioKeyboardVisualBuilder
 
     private static StudioKeyboardVisual BuildVisual(StudioSvgLayout layout)
     {
-        var keys = ReadKeys(layout.Paths);
+        var paths = ResolveKeyNames(layout.Paths);
+        var keys = ReadKeys(paths);
         // 0244 ships no category, so its keypad must be recognised from the SVG itself:
         // 21 numbered selection paths, one of them the scroll click.
         if (keys.Count == 0 && LooksLikeKeypad(layout.Paths) && BuildKeypad(layout) is { } keypad)
@@ -75,7 +76,38 @@ public static class StudioKeyboardVisualBuilder
             return keypad;
         }
 
-        return new StudioKeyboardVisual(layout.Width, layout.Height, layout.Paths, keys);
+        return new StudioKeyboardVisual(layout.Width, layout.Height, paths, keys);
+    }
+
+    private static IReadOnlyList<StudioSvgPath> ResolveKeyNames(IReadOnlyList<StudioSvgPath> paths)
+    {
+        // Some keyboard SVGs identify a key only by paired keyW/selW IDs at the same grid cell.
+        StudioSvgPath[]? resolved = null;
+        foreach (var cell in paths.Select((path, index) => (path, index))
+                     .Where(item => item.path.Role is StudioSvgRole.Led or StudioSvgRole.Selection &&
+                         item.path.Row.HasValue && item.path.Col.HasValue)
+                     .GroupBy(item => (item.path.Row, item.path.Col)))
+        {
+            if (cell.Count() != 2) continue;
+            var (led, i) = cell.First();
+            var (selection, j) = cell.Last();
+            if (led.Role == StudioSvgRole.Selection) (led, i, selection, j) = (selection, j, led, i);
+            if (led.Role != StudioSvgRole.Led || selection.Role != StudioSvgRole.Selection) continue;
+            string name;
+            if (led.KeyName == "Balkspace" && selection.KeyName == "Backspace") name = "Backspace";
+            // HE TKL reuses the navigation LED names above Insert/Home/PageUp.
+            else if (led.Row == 0 && led.KeyName is null && selection.KeyName is null &&
+                (led.Id, selection.Id) is ("keyInsert-2", "selPrintScreen") or
+                    ("keyHome-2", "selScrollLock") or ("keyPageUp-2", "selPause"))
+                name = selection.Id == "selPause" ? "PauseBreak" : selection.Id[3..];
+            else if (led.KeyName is null && selection.KeyName is null && led.Id.Length > 3 &&
+                led.Id.StartsWith("key", StringComparison.Ordinal) && selection.Id == "sel" + led.Id[3..]) name = led.Id[3..];
+            else continue;
+            resolved ??= paths.ToArray();
+            resolved[i] = led with { KeyName = name };
+            resolved[j] = selection with { KeyName = name };
+        }
+        return resolved ?? paths;
     }
 
     private static bool LooksLikeKeypad(IReadOnlyList<StudioSvgPath> paths)

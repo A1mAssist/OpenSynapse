@@ -198,12 +198,11 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
         ? AppStrings.Text("ViperStatusWirelessIdle")
         : AppStrings.Text("BlackSharkStatusConnected");
     public bool HasCapabilityProbe => _capabilityProbed;
-    private bool IsAnalogKeyboard => RazerProductAliases.Canonical(_connection.ProductId) == 0x02D0;
-    public KeyboardAnalogViewModel? Analog => IsAnalogKeyboard
-        ? _analog ??= new KeyboardAnalogViewModel(OpenService)
-        : null;
-    public Visibility AnalogVisibility =>
-        IsAnalogKeyboard ? Visibility.Visible : Visibility.Collapsed;
+    private AnalogKeyboardLayout? AnalogLayout => RazerKeyboardService.GetTriggerLayout(_connection.DisplayProductId);
+    public KeyboardAnalogViewModel? Analog => AnalogLayout is { } layout
+        ? _analog ??= new KeyboardAnalogViewModel(layout, OpenService) : null;
+    public Visibility AnalogVisibility => AnalogLayout is null ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility KeyEditorVisibility => AnalogLayout is null ? MappingVisibility : Visibility.Visible;
     // Firmware, serial, game mode, polling, lighting, brightness and mapping.
     public int ProtocolTotalCount => PollingRates.Length > 0 ? 7 : 6;
     public int ProtocolAvailableCount =>
@@ -345,9 +344,9 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
             if (_mappingVisibility == value) return;
             _mappingVisibility = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(KeyEditorVisibility));
         }
     }
-
     public RazerHidMappingViewModel Mapping =>
         _mapping ??= new RazerHidMappingViewModel(
             new RazerKeyboardMappingTransport(MappingService),
@@ -713,6 +712,8 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
 
     private async Task LoadOptionalStateAsync(CancellationToken cancellationToken)
     {
+        if (Analog is { } analog)
+            await analog.LoadAsync(cancellationToken).ConfigureAwait(true);
         if (IsExternalLightingActive?.Invoke() != true)
         {
             var lighting = await OpenChromaService().ReadStateAsync(cancellationToken).ConfigureAwait(true);
@@ -732,10 +733,6 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
         }
 
         await LoadOledAsync(cancellationToken).ConfigureAwait(true);
-        if (Analog is { } analog)
-        {
-            await analog.LoadAsync(cancellationToken).ConfigureAwait(true);
-        }
         await LoadModTapAsync(cancellationToken).ConfigureAwait(true);
         await RefreshMappingAvailabilityAsync(cancellationToken).ConfigureAwait(true);
         if (MappingVisibility == Microsoft.UI.Xaml.Visibility.Visible && !Mapping.IsLoaded)
@@ -746,7 +743,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
 
     private async Task RefreshAnalogProfileAsync(CancellationToken cancellationToken)
     {
-        if (Analog is not { } analog || IsBusy) return;
+        if (Analog is not { IsBusy: false, UsesFixedProfile: false } analog || IsBusy) return;
         try
         {
             var active = await OpenService()

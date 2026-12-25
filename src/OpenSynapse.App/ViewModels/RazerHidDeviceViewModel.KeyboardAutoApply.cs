@@ -17,14 +17,13 @@ public sealed partial class RazerHidDeviceViewModel
         _analogSelectionBaseline;
     private byte[] _analogSelectionIds = [];
     private long _analogSelectionRevision;
-    private readonly HashSet<byte> _confirmedAnalogKeys = [];
     private (bool Enabled, RazerAnalogSnapTapPair[] Pairs)? _confirmedAnalogSnapTap;
 
     internal object KeyboardAutoApplyContext => (this, Connection, _getActiveProfile?.Invoke(),
         _getAutoApplyProfileDocument?.Invoke(), _getAutoApplyProfileDocument?.Invoke().ActiveProfileName,
         ActiveOnboardProfileId, _powerStateProvider?.Invoke());
 
-    internal object AnalogKeyAutoApplyContext => (KeyboardAutoApplyContext, _analogSelectionRevision);
+    internal object AnalogKeyAutoApplyContext => (KeyboardAutoApplyContext, _analogKeymap, _analogSelectionRevision);
 
     internal Func<Task<string?>>? PrepareGameModeAutoApply(CancellationToken token) =>
         PrepareMouseApply(GameModeEnabled, _confirmedGameMode, true, () => CanEditGameMode,
@@ -88,12 +87,15 @@ public sealed partial class RazerHidDeviceViewModel
         (AnalogKeyActuationPointMillimeters, AnalogKeyRapidTriggerEnabled,
             AnalogKeyRapidTriggerDownSensitivityMillimeters, AnalogKeyRapidTriggerUpSensitivityMillimeters);
 
+    internal bool CanAutoApplyAnalogKey(byte id) =>
+        Has(RazerHidBackendCapability.AnalogKeyWrite) && _analogKeyKeys.Any(key => key.KeyId == id && key.HasTriggerReadback);
+
     internal Func<Task<string?>>? PrepareAnalogKeySelectionAutoApply(CancellationToken token)
     {
         var draft = AnalogSelectionDraft;
         var keys = _analogKeyKeys.Where(key => key.IsSelected).ToArray();
         if (_analogSelectionBaseline is not { } baseline || draft == baseline || keys.Length == 0 ||
-            keys.Any(key => !_confirmedAnalogKeys.Contains(key.KeyId)) ||
+            !CanApplyAnalogKeySelection ||
             !double.IsFinite(draft.Actuation) || draft.Actuation is < 0.1 or > 4 ||
             !double.IsFinite(draft.DownSensitivity) || draft.DownSensitivity is < 0.1 or > 4 ||
             !double.IsFinite(draft.UpSensitivity) || draft.UpSensitivity is < 0.1 or > 4) return null;
@@ -111,46 +113,25 @@ public sealed partial class RazerHidDeviceViewModel
     internal Func<Task<string?>>? PrepareAnalogKeyAllApply(CancellationToken token)
     {
         var draft = AnalogSelectionDraft;
-        if (!CanEditAnalogKey || _analogKeyKeys.Count == 0 ||
+        if (!CanEditAnalogKey || _analogKeyKeys.Count == 0 || _analogKeyKeys.Any(key => !key.HasTriggerReadback) ||
             !double.IsFinite(draft.Actuation) || draft.Actuation is < 0.1 or > 4 ||
             !double.IsFinite(draft.DownSensitivity) || draft.DownSensitivity is < 0.1 or > 4 ||
             !double.IsFinite(draft.UpSensitivity) || draft.UpSensitivity is < 0.1 or > 4) return null;
         var keys = _analogKeyKeys.ToArray();
-        return CaptureMouseApply(() => CanEditAnalogKey,
+        var revision = _analogSelectionRevision;
+        return CaptureMouseApply(() => CanEditAnalogKey && revision == _analogSelectionRevision,
             () => (AnalogKeyActuationPointMillimeters, AnalogKeyRapidTriggerEnabled,
                 AnalogKeyRapidTriggerDownSensitivityMillimeters, AnalogKeyRapidTriggerUpSensitivityMillimeters) = draft,
-            cancellationToken => ApplyAnalogKeyToKeysAsync(keys, cancellationToken), token);
+            cancellationToken => ApplyAnalogKeyToKeysAsync(keys, cancellationToken, all: true), token);
     }
 
     internal Func<Task<string?>>? PrepareAnalogSnapTapAutoApply(CancellationToken token)
     {
         if (_confirmedAnalogSnapTap is not { } confirmed || !CanApplyAnalogSnapTap) return null;
         var enabled = AnalogSnapTapEnabled;
-        var pairs = _analogSnapTapPairs.ToArray();
-        if (pairs.Any(pair => pair.Key1 is null || pair.Key2 is null))
+        if (AnalogSnapTapPairViewModel.ReadPairs(_analogSnapTapPairs, AnalogSnapTapPairLimit, enabled, out var draft) is { } error)
         {
-            AnalogSnapTapStatusText = AppStrings.Text("SnapTapNeedTwoKeys");
-            return null;
-        }
-        var draft = pairs.Select(pair => new RazerAnalogSnapTapPair(pair.Key1!.KeyId, pair.Key2!.KeyId, pair.Mode)).ToArray();
-        if (enabled && draft.Length == 0)
-        {
-            AnalogSnapTapStatusText = AppStrings.Text("SnapTapNeedPairBeforeEnable");
-            return null;
-        }
-        if (draft.Any(pair => pair.KeyId1 == pair.KeyId2))
-        {
-            AnalogSnapTapStatusText = AppStrings.Text("SnapTapDuplicateInPair");
-            return null;
-        }
-        if (draft.Length > AnalogSnapTapPairLimit)
-        {
-            AnalogSnapTapStatusText = AnalogSnapTapPairHelp;
-            return null;
-        }
-        if (draft.SelectMany(pair => new[] { pair.KeyId1, pair.KeyId2 }).Distinct().Count() != draft.Length * 2)
-        {
-            AnalogSnapTapStatusText = AppStrings.Text("SnapTapDuplicateAcrossPairs");
+            AnalogSnapTapStatusText = error;
             return null;
         }
         if (enabled == confirmed.Enabled && draft.SequenceEqual(confirmed.Pairs)) return null;
@@ -158,10 +139,7 @@ public sealed partial class RazerHidDeviceViewModel
         {
             AnalogSnapTapEnabled = enabled;
             _analogSnapTapPairs.Clear();
-            foreach (var pair in draft)
-                _analogSnapTapPairs.Add(new AnalogSnapTapPairViewModel(_analogSnapTapKeyChoices,
-                    _analogSnapTapKeyChoices.First(key => key.KeyId == pair.KeyId1),
-                    _analogSnapTapKeyChoices.First(key => key.KeyId == pair.KeyId2), pair.Mode));
+            foreach (var pair in draft) _analogSnapTapPairs.Add(CreateSnapTapPair(pair));
         }, ApplyAnalogSnapTapAsync, token);
     }
 }

@@ -22,10 +22,13 @@ public sealed partial class AnalogKeyEditor : UserControl
     private readonly SettingApplyQueue _applyQueue = new();
     private readonly SettingAutoApply _snapTapAutoApply;
     private CancellationTokenSource? _applyLifetime;
+    internal FrameworkElement Diagram => KeyDiagram;
 
     public AnalogKeyEditor()
     {
         InitializeComponent();
+        SettingAutoApply.Attach(HidAnalogGlobalAutoApply, _applyQueue, () => _viewModel?.KeyboardAutoApplyContext,
+            () => _viewModel?.PrepareAnalogKeyAutoApply(ApplyToken));
         SettingAutoApply.Attach(AnalogKeySelectionGroup, _applyQueue,
             () => _viewModel?.AnalogKeyAutoApplyContext,
             () => _viewModel?.PrepareAnalogKeySelectionAutoApply(ApplyToken));

@@ -203,83 +203,58 @@ public sealed partial class RazerHidProfileApplier
         }
     }
 
-    private async Task ApplySnapTapAsync(
-        RazerHidDeviceConnection connection,
-        bool enabled,
-        List<ProfileSettingApplyResult> results,
-        CancellationToken cancellationToken)
+    private async Task ApplySnapTapAsync(RazerHidDeviceConnection connection, bool enabled,
+        List<ProfileSettingApplyResult> results, CancellationToken cancellationToken)
     {
         const string key = "keyboard.snap-tap";
-        if (!Has(connection, RazerHidBackendCapability.AnalogKeyWrite))
+        var digital = AnalogKeyboardLayouts.IsSnapTapOnly(connection.Definition.ProductId);
+        if (!digital && !Has(connection, RazerHidBackendCapability.AnalogKeyWrite))
         {
             results.Add(Unsupported(key, RazerHidBackendCapability.AnalogKeyWrite));
             return;
         }
-
-        var canRead = Has(connection, RazerHidBackendCapability.AnalogKeyRead);
+        var canRead = digital || Has(connection, RazerHidBackendCapability.AnalogKeyRead);
         if (enabled && !canRead)
         {
-            results.Add(new ProfileSettingApplyResult(key, ProfileSettingApplyStatus.Skipped,
+            results.Add(new(key, ProfileSettingApplyStatus.Skipped,
                 "Reading the current Snap Tap pairs is required before enabling it."));
             return;
         }
 
         try
         {
-            var profileId = await _service.ResolveActiveProfileIdAsync(connection, cancellationToken);
-            RazerAnalogSnapTapState? previous = null;
-            IReadOnlyList<RazerAnalogSnapTapPair> pairs = [];
-            if (canRead)
+            var slot = await _service.ResolveActiveProfileIdAsync(connection, allowFallback: false, cancellationToken);
+            if (!canRead)
             {
-                var current = await _service.GetAnalogSnapTapAsync(connection, profileId, cancellationToken);
-                if (current.ProfileId != profileId)
-                    throw new InvalidDataException("Snap Tap returned a different onboard profile.");
-                if (current.Enabled == enabled)
-                {
-                    results.Add(Applied(key) with { Changed = false });
-                    return;
-                }
-                previous = current;
-                pairs = current.Pairs;
+                await _service.SetAnalogSnapTapAsync(connection, slot, false, [], cancellationToken);
+                results.Add(new(key, ProfileSettingApplyStatus.AppliedUnverified));
+                return;
             }
-
+            var previous = await _service.GetAnalogSnapTapAsync(connection, slot, cancellationToken);
+            if (previous.Enabled == enabled)
+            {
+                results.Add(Applied(key) with { Changed = false });
+                return;
+            }
             try
             {
-                await _service.SetAnalogSnapTapAsync(connection, profileId, enabled, pairs, cancellationToken);
-                if (!canRead)
-                {
-                    results.Add(new ProfileSettingApplyResult(key, ProfileSettingApplyStatus.AppliedUnverified));
-                    return;
-                }
-                var applied = await _service.GetAnalogSnapTapAsync(connection, profileId, cancellationToken);
-                if (applied.ProfileId != profileId || applied.Enabled != enabled || !applied.Pairs.SequenceEqual(pairs))
+                await _service.SetAnalogSnapTapAsync(connection, slot, enabled, previous.Pairs, cancellationToken);
+                var applied = await _service.GetAnalogSnapTapAsync(connection, slot, cancellationToken);
+                if (applied.Enabled != enabled || !applied.Pairs.SequenceEqual(previous.Pairs))
                     throw new InvalidDataException("Snap Tap readback did not match the requested state.");
                 results.Add(Applied(key));
             }
             catch (Exception failure)
             {
-                if (previous is not null)
-                {
-                    try
-                    {
-                        await _service.SetAnalogSnapTapAsync(connection, profileId, previous.Enabled,
-                            previous.Pairs, CancellationToken.None);
-                    }
-                    catch (Exception rollback)
-                    {
-                        throw new AggregateException("Snap Tap apply and restore failed.", failure, rollback);
-                    }
-                }
+                using var restore = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                try { await _service.SetAnalogSnapTapAsync(connection, slot, previous.Enabled, previous.Pairs, restore.Token); }
+                catch (Exception rollback) { throw new AggregateException("Snap Tap apply and restore failed.", failure, rollback); }
                 throw;
             }
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            throw;
-        }
-        catch (Exception exception)
-        {
-            results.Add(Failed(key, exception));
+            results.Add(Failed(key, error));
         }
     }
 

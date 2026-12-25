@@ -1,3 +1,5 @@
+using OpenSynapse.Core.Devices;
+
 namespace OpenSynapse.Windows.Protocols;
 
 public readonly record struct RazerAnalogSnapTapPair(byte KeyId1, byte KeyId2, byte Mode);
@@ -14,6 +16,36 @@ public static partial class RazerAnalogKeyProtocol
     // Tuples are [15, command class 2, id] from the middleware Snap Tap implementation.
     private const byte GetSnapTapCtrl = 0xA7;
     private const byte SetSnapTapCtrl = 0x27;
+
+    internal static void ValidateSnapTap(AnalogKeyboardLayout? layout, bool enabled,
+        IReadOnlyList<RazerAnalogSnapTapPair> pairs, bool legacy = false)
+    {
+        ArgumentNullException.ThrowIfNull(pairs);
+        if (pairs.Count > (legacy ? 1 : MaxSnapTapPairs))
+            throw new ArgumentOutOfRangeException(nameof(pairs), "The device cannot store this many Snap Tap pairs.");
+        if (enabled && pairs.Count == 0)
+            throw new ArgumentException("Snap Tap requires a pair before it can be enabled.", nameof(pairs));
+        var used = new HashSet<byte>();
+        foreach (var pair in pairs)
+        {
+            if (legacy && pair.Mode != 0)
+                throw new NotSupportedException("This device supports only last-input-priority Snap Tap.");
+            if (pair.Mode > 4) throw new ArgumentOutOfRangeException(nameof(pairs));
+            if (pair.KeyId1 == 0 || pair.KeyId2 == 0 || !used.Add(pair.KeyId1) || !used.Add(pair.KeyId2) ||
+                layout is not null && (!layout.CanSnapTap(pair.KeyId1) || !layout.CanSnapTap(pair.KeyId2)))
+                throw new ArgumentException("Snap Tap requires distinct keys on this keyboard.", nameof(pairs));
+        }
+    }
+
+    internal static void ValidateSnapTapReply(AnalogKeyboardLayout? layout, byte profile,
+        RazerAnalogSnapTapState state, bool legacy = false)
+    {
+        if (state.ProfileId != profile) throw new InvalidDataException("Snap Tap returned a different onboard profile.");
+        // Legacy kill-switch firmware can report enabled with an empty pair.
+        if (legacy && state.Pairs.Count == 0) return;
+        try { ValidateSnapTap(layout, state.Enabled, state.Pairs, legacy); }
+        catch (ArgumentException error) { throw new InvalidDataException("Invalid Snap Tap pair or mode.", error); }
+    }
 
     public static byte[] CreateGetAnalogSnapTapRequest(byte transactionId, byte profileId)
     {

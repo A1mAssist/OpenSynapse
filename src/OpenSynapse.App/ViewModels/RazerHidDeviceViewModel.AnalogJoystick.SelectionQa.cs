@@ -76,18 +76,20 @@ public sealed partial class RazerHidDeviceViewModel
         return model;
     }
 
-    private static RazerHidDeviceViewModel CreateAnalogJoystickSelectionQaModel(KeyboardAutoApplyQaTransport transport)
+    internal static RazerHidDeviceViewModel CreateAnalogJoystickSelectionQaModel(KeyboardAutoApplyQaTransport transport,
+        RazerHidMappingViewModel? mapping = null)
     {
         var definition = RazerHidDeviceCatalog.BuiltIn.Find(0x1532, 0x02A7)!;
+        HashSet<RazerHidBackendCapability> capabilities = [RazerHidBackendCapability.AnalogKeyRead,
+            RazerHidBackendCapability.AnalogKeyWrite, RazerHidBackendCapability.AnalogJoystickRead,
+            RazerHidBackendCapability.AnalogJoystickWrite];
+        if (mapping is not null) capabilities.UnionWith([RazerHidBackendCapability.MappingRead, RazerHidBackendCapability.MappingWrite]);
         var connection = new RazerHidDeviceConnection(definition, "qa-analog-joystick", "qa-analog-joystick",
-            RazerHidEndpointState.Resolved, new HashSet<RazerHidBackendCapability>
-            {
-                RazerHidBackendCapability.AnalogKeyRead, RazerHidBackendCapability.AnalogKeyWrite,
-                RazerHidBackendCapability.AnalogJoystickRead, RazerHidBackendCapability.AnalogJoystickWrite,
-            }, new Dictionary<RazerHidLedZone, RazerHidLightingZoneCapabilities>(), null);
-        var model = new RazerHidDeviceViewModel(new RazerHidDeviceService(RazerHidDeviceCatalog.BuiltIn, transport), connection);
+            RazerHidEndpointState.Resolved, capabilities, new Dictionary<RazerHidLedZone, RazerHidLightingZoneCapabilities>(), null);
+        var model = new RazerHidDeviceViewModel(new RazerHidDeviceService(RazerHidDeviceCatalog.BuiltIn, transport),
+            connection, mappingFactory: () => mapping);
         model.InitializeAnalogKeyLayout();
-        model._confirmedAnalogKeys.UnionWith(model._analogKeyKeys.Select(key => key.KeyId));
+        foreach (var key in model._analogKeyKeys) key.HasTriggerReadback = true;
         model._analogKeyKeys.Single(key => key.KeyId == 18).IsSelected = true;
         model.InitializeAnalogJoystickRows();
         model.ApplyAnalogJoystickWasdPreset();

@@ -196,10 +196,10 @@ public sealed partial class TaskbarStatusWindow
     private void Draw(IntPtr dc, Rect client, StatusSurface surface)
     {
         var scale = ContentScale(surface);
-        // Color-keyed gaps pass clicks through too; fill them when the strip is clickable.
+        // Keep the strip background transparent even when click-to-open is enabled;
+        // the badge and text still receive clicks, while the gaps show the taskbar.
         var primary = ToColorRef(_appearance.ResolveTextColor(_themeDark));
-        var backgroundBrush = CreateSolidBrush(_clickEnabled
-            ? (_themeDark ? Rgb(32, 32, 32) : Rgb(243, 243, 243)) : 0);
+        var backgroundBrush = CreateSolidBrush(0);
         FillRect(dc, ref client, backgroundBrush);
         DeleteObject(backgroundBrush);
         SetBkMode(dc, Transparent);

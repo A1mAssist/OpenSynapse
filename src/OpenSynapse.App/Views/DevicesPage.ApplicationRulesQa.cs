@@ -41,7 +41,7 @@ public sealed partial class DevicesPage
             throw new InvalidOperationException("Rules must immediately follow the mapping card.");
         foreach (var child in children.ToArray())
             if (child != page.RazerHidMappingCard && child != page.ApplicationRulesPanel) children.Remove(child);
-        var mapping = (RazerMappingView)page.RazerHidMappingCard.Child;
+        var mapping = page.HidMapping;
         AutomationProperties.SetAutomationId((Button)mapping.FindName("CollapseButton"), "RulesQaCollapseMapping");
         var root = (StackPanel)page.PageScrollViewer.Content;
         root.Children.Clear();

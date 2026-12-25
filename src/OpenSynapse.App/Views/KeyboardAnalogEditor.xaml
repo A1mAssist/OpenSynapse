@@ -5,6 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:OpenSynapse.App">
   <UserControl.Resources>
+    <local:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
     <Style x:Key="KeyboardAnalogKeyStyle" TargetType="ToggleButton">
       <Setter Property="MinWidth" Value="0" />
       <Setter Property="MinHeight" Value="0" />
@@ -22,16 +23,17 @@
     </Style>
   </UserControl.Resources>
   <StackPanel Spacing="10">
+    <StackPanel Spacing="10" Visibility="{Binding SupportsAnalog, Converter={StaticResource BoolToVisibilityConverter}}">
     <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
       <StackPanel Spacing="2">
         <TextBlock local:Localized.Uid="RazerHidAnalogKeyTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
-        <TextBlock local:Localized.Uid="AnalogKeyPerKey" Style="{StaticResource MetricLabelStyle}" />
+        <TextBlock local:Localized.Uid="AnalogKeyPerKey" Visibility="{Binding Visibility, ElementName=KeyDiagram}" Style="{StaticResource MetricLabelStyle}" />
       </StackPanel>
       <Button Grid.Column="1" local:Localized.Uid="CommonSelectAll" Click="SelectAllClick" Style="{StaticResource SecondaryButtonStyle}" MinHeight="30" Padding="10,0" IsEnabled="{Binding CanEdit}" VerticalAlignment="Center" />
       <Button Grid.Column="2" local:Localized.Uid="CommonClear" Click="ClearSelectionClick" Style="{StaticResource SecondaryButtonStyle}" MinHeight="30" Padding="10,0" IsEnabled="{Binding CanEdit}" VerticalAlignment="Center" />
     </Grid>
 
-    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" HorizontalScrollMode="Enabled" VerticalScrollMode="Disabled" ZoomMode="Disabled">
+    <ScrollViewer x:Name="KeyDiagram" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" HorizontalScrollMode="Enabled" VerticalScrollMode="Disabled" ZoomMode="Disabled">
       <ItemsControl ItemsSource="{Binding Rows}" IsEnabled="{Binding CanEdit}">
         <ItemsControl.ItemTemplate>
           <DataTemplate>
@@ -53,13 +55,13 @@
     </ScrollViewer>
 
     <Grid ColumnDefinitions="*,Auto,*,*" ColumnSpacing="12">
-      <NumberBox local:Localized.Uid="AnalogKeyActuationMm" Value="{Binding ActuationMillimeters, Mode=TwoWay}" Minimum="0.1" Maximum="4" SmallChange="0.1" SpinButtonPlacementMode="Inline" IsEnabled="{Binding CanEdit}" />
+      <NumberBox local:Localized.Uid="AnalogKeyActuationMm" Value="{Binding ActuationMillimeters, Mode=TwoWay}" Minimum="0.1" Maximum="{Binding MaximumMillimeters}" SmallChange="0.1" SpinButtonPlacementMode="Inline" IsEnabled="{Binding CanEditActuation}" />
       <StackPanel Grid.Column="1" Spacing="6">
         <TextBlock Text="Rapid Trigger" Style="{StaticResource MetricLabelStyle}" />
-        <ToggleSwitch IsOn="{Binding RapidTriggerEnabled, Mode=TwoWay}" OnContent="" OffContent="" IsEnabled="{Binding CanEdit}" />
+        <ToggleSwitch IsOn="{Binding RapidTriggerEnabled, Mode=TwoWay}" OnContent="" OffContent="" IsEnabled="{Binding CanEditRapidTrigger}" AutomationProperties.Name="Rapid Trigger" />
       </StackPanel>
-      <NumberBox Grid.Column="2" local:Localized.Uid="AnalogKeyRapidTriggerDownMm" Value="{Binding RapidTriggerDownMillimeters, Mode=TwoWay}" Minimum="0.1" Maximum="4" SmallChange="0.1" SpinButtonPlacementMode="Inline" IsEnabled="{Binding CanEdit}" />
-      <NumberBox Grid.Column="3" local:Localized.Uid="AnalogKeyRapidTriggerUpMm" Value="{Binding RapidTriggerUpMillimeters, Mode=TwoWay}" Minimum="0.1" Maximum="4" SmallChange="0.1" SpinButtonPlacementMode="Inline" IsEnabled="{Binding CanEdit}" />
+      <NumberBox Grid.Column="2" local:Localized.Uid="AnalogKeyRapidTriggerDownMm" Value="{Binding RapidTriggerDownMillimeters, Mode=TwoWay}" Minimum="0.1" Maximum="{Binding MaximumMillimeters}" SmallChange="0.1" SpinButtonPlacementMode="Inline" IsEnabled="{Binding CanEditRapidTrigger}" />
+      <NumberBox Grid.Column="3" local:Localized.Uid="AnalogKeyRapidTriggerUpMm" Value="{Binding RapidTriggerUpMillimeters, Mode=TwoWay}" Minimum="0.1" Maximum="{Binding MaximumMillimeters}" SmallChange="0.1" SpinButtonPlacementMode="Inline" IsEnabled="{Binding CanEditRapidTrigger}" />
     </Grid>
     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
       <TextBlock Text="{Binding SelectionText}" FontFamily="{StaticResource AppFontSemiBoldFamily}" VerticalAlignment="Center" />
@@ -71,17 +73,15 @@
         <Grid ColumnDefinitions="*,Auto,*,Auto" ColumnSpacing="12">
           <StackPanel Spacing="6">
             <TextBlock local:Localized.Uid="RazerHidAnalogContinuousRapidTrigger" Style="{StaticResource MetricLabelStyle}" />
-            <ToggleSwitch IsOn="{Binding ContinuousRapidTrigger, Mode=TwoWay}" OnContent="" OffContent="" IsEnabled="{Binding CanApplyGlobal}" />
+            <ToggleSwitch IsOn="{Binding ContinuousRapidTrigger, Mode=TwoWay}" OnContent="" OffContent="" IsEnabled="{Binding CanEditContinuous}" />
           </StackPanel>
-          <StackPanel Grid.Column="1" Spacing="6">
-            <TextBlock local:Localized.Uid="RazerHidAnalogBottomDeadZone" Style="{StaticResource MetricLabelStyle}" />
-            <ComboBox ItemsSource="{Binding BottomDeadZoneOptions}" SelectedIndex="{Binding BottomDeadZoneIndex, Mode=TwoWay}" IsEnabled="{Binding CanApplyGlobal}" MinWidth="140" />
-          </StackPanel>
+          <ComboBox Grid.Column="1" local:Localized.Uid="RazerHidAnalogBottomDeadZone" ItemsSource="{Binding BottomDeadZoneOptions}" SelectedIndex="{Binding BottomDeadZoneIndex, Mode=TwoWay}" IsEnabled="{Binding CanEditDeadZone}" MinWidth="140" />
           <Button Grid.Column="3" local:Localized.Uid="AnalogKeyApplyGlobal" Click="ApplyGlobalClick" IsEnabled="{Binding CanApplyGlobal}" Style="{StaticResource RazerHidSaveButtonStyle}" VerticalAlignment="Bottom" />
         </Grid>
       </StackPanel>
     </Border>
 
+    </StackPanel>
     <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="12">
       <StackPanel Spacing="8">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
@@ -97,7 +97,7 @@
               <Grid ColumnDefinitions="*,*,*,Auto" ColumnSpacing="8" Margin="0,0,0,6">
                 <ComboBox local:Localized.Uid="AnalogKeyChoice1" ItemsSource="{Binding Choices}" SelectedItem="{Binding Key1, Mode=TwoWay}" DisplayMemberPath="Label" HorizontalAlignment="Stretch" />
                 <ComboBox Grid.Column="1" local:Localized.Uid="AnalogKeyChoice2" ItemsSource="{Binding Choices}" SelectedItem="{Binding Key2, Mode=TwoWay}" DisplayMemberPath="Label" HorizontalAlignment="Stretch" />
-                <ComboBox Grid.Column="2" ItemsSource="{Binding ModeOptions}" SelectedIndex="{Binding SelectedModeIndex, Mode=TwoWay}" DisplayMemberPath="Label" HorizontalAlignment="Stretch" />
+                <ComboBox Grid.Column="2" ItemsSource="{Binding ModeOptions}" SelectedIndex="{Binding SelectedModeIndex, Mode=TwoWay}" HorizontalAlignment="Stretch" />
                 <Button Grid.Column="3" local:Localized.Uid="CommonRemove" Click="RemoveSnapTapPairClick" Style="{StaticResource SecondaryButtonStyle}" MinHeight="30" Padding="10,0" />
               </Grid>
             </DataTemplate>
@@ -106,7 +106,7 @@
         <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8">
           <Button local:Localized.Uid="AnalogKeyAddPair" Click="AddSnapTapPairClick" Style="{StaticResource SecondaryButtonStyle}" MinHeight="30" Padding="10,0" IsEnabled="{Binding CanAddSnapTapPair}" />
           <Button Grid.Column="1" local:Localized.Uid="AnalogKeyApplySnapTap" Click="ApplySnapTapClick" Style="{StaticResource RazerHidSaveButtonStyle}" IsEnabled="{Binding CanApplySnapTap}" />
-          <Button Grid.Column="2" local:Localized.Uid="RazerKeyboardRefreshButton" Click="RefreshClick" Style="{StaticResource SecondaryButtonStyle}" MinHeight="30" Padding="10,0" HorizontalAlignment="Right" IsEnabled="{Binding CanReadSnapTap}" />
+          <Button Grid.Column="2" local:Localized.Uid="RazerKeyboardRefreshButton" Click="RefreshClick" Style="{StaticResource SecondaryButtonStyle}" MinHeight="30" Padding="10,0" HorizontalAlignment="Right" IsEnabled="{Binding CanEdit}" />
         </Grid>
       </StackPanel>
     </Border>

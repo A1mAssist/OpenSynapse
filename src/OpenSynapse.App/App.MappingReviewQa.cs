@@ -58,10 +58,7 @@ public partial class App
             Steps = [new MacroStep { Kind = MacroStepKind.Delay, DelayMilliseconds = 1 }] };
         if (legacyTrigger is not null)
             legacyMacro.Trigger = new MacroTrigger { Input = legacyTrigger, Mode = MacroTriggerMode.Press };
-        var failSave = false;
-        var failActivation = false;
-        var missingFilter = false;
-        var emptyLibrary = false;
+        bool failSave = false, failActivation = false, missingFilter = false, emptyLibrary = false;
         var systemMacros = new List<MacroDefinition>();
         var mapping = new RazerHidMappingViewModel(transport, canWrite: true,
             localMacros: () => emptyLibrary ? [] : naga ? [legacyMacro] : [new MacroDefinition { Id = "qa-key-color", Name = "Key color preview" }],
@@ -628,7 +625,7 @@ public partial class App
             throw new InvalidOperationException("Supported firmware, host remap or shortcut save regressed: " + mapping.ErrorText);
     }
 
-    private sealed class MappingReviewQaTransport(IReadOnlyList<byte> reportedIds, bool supportsHyperShift = true) : IRazerMappingTransport
+    private sealed class MappingReviewQaTransport(IReadOnlyList<byte> reportedIds, bool supportsHyperShift = true, bool analog = false) : IRazerMappingTransport
     {
         private readonly Dictionary<(byte, byte), RazerMappingAssignment> _assignments = [];
         public List<(byte ButtonId, byte Mode)> WrittenButtons { get; } = [];
@@ -645,7 +642,10 @@ public partial class App
         public Task<RazerMappingAssignment> GetAssignmentAsync(byte buttonId, byte mode,
             CancellationToken cancellationToken = default) => buttonId == Unreadable
                 ? throw new NotSupportedException("Simulated unavailable key.")
-                : Task.FromResult(_assignments.GetValueOrDefault((buttonId, mode)) ?? new(RazerHidMappingFunctions.KeyCode, [0, 4]));
+                : Task.FromResult(_assignments.GetValueOrDefault((buttonId, mode)) ?? (analog &&
+                    RazerHuntsmanV3ProKeys.TryGetHidUsage(buttonId, out var hid)
+                        ? new(RazerHidMappingFunctions.KeyCode, [0, hid]) { Actuation = new RazerAnalogActuation(106, 99) }
+                        : new(RazerHidMappingFunctions.KeyCode, [0, 4])));
         public async Task SetAssignmentAsync(byte buttonId, byte mode, byte functionId, IReadOnlyList<byte> data,
             CancellationToken cancellationToken = default)
         {
