@@ -23,4 +23,13 @@ public sealed partial class DevicesPage : UserControl
         else await pad.ApplyAsync(Lifetime);
     }
 
+    private void CoolingPadPresetClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string tag } &&
+            int.TryParse(tag, out var index))
+        {
+            ViewModel.CoolingPad.SelectedFixedModeIndex = index;
+        }
+    }
+
 }

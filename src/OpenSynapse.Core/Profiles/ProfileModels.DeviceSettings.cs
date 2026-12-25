@@ -537,7 +537,7 @@ public enum KeyboardOledLanguage
     French = 5,
 }
 
-public sealed class CoolingPadProfileSettings
+public sealed partial class CoolingPadProfileSettings
 {
     public string? FanMode { get; set; }
     public int? FanTargetRpm { get; set; }
@@ -550,6 +550,12 @@ public sealed class CoolingPadProfileSettings
         if (FanTargetRpm is < 500 or > 2700)
         {
             throw new InvalidDataException("Cooling pad fan target must be 500-2700 RPM.");
+        }
+        if (FanLowRpm is < 500 or > 2000 ||
+            FanMidRpm is < 1500 or > 2500 ||
+            FanHighRpm is < 1900 or > 3200)
+        {
+            throw new InvalidDataException("Cooling pad fixed-preset speeds are outside their supported ranges.");
         }
         FanCurve?.ApplySafeDefaults();
         LightingParameters = LightingParameters is null

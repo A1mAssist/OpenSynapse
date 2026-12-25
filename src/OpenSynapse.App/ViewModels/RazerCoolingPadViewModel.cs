@@ -261,6 +261,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
             DeviceCategory.CoolingPad);
         var service = _service;
         var profile = ProfileResolver.Resolve(document, descriptor, powerSource);
+        LoadFixedPresetRpms(profile.CoolingPad);
         var custom = string.Equals(
             profile.CoolingPad.FanMode, "Custom", StringComparison.OrdinalIgnoreCase);
         var applier = new CoolingPadProfileApplier(
@@ -398,7 +399,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
             if (_disposed || service != _service) return;
             UpdateDeviceTarget(rpm);
             SetReady(true);
-            if (preset is { } mode && rpm == RazerCoolingPadProtocol.RpmFor(mode))
+            if (preset is { } mode)
                 ShowFixedMode((byte)mode, rpm, justApplied);
         }
         catch (Exception exception) when (IsExpected(exception))
@@ -434,6 +435,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         {
             _hasFixedMode = false;
             OnPropertyChanged(nameof(FixedModeVisibility));
+            OnPropertyChanged(nameof(FixedPresetVisibility));
             _hyperBoostActive = false;
             _hyperBoostPreviousMode = null;
             _hyperBoostPreviousTarget = _hyperBoostLastRpm = null;
@@ -459,6 +461,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         OnPropertyChanged(nameof(CanApplyLighting));
         OnPropertyChanged(nameof(CanApplyFixedMode));
         OnPropertyChanged(nameof(CanApplyCurve));
+        OnPropertyChanged(nameof(FixedPresetVisibility));
         OnPropertyChanged(nameof(CurveVisibility));
     }
 

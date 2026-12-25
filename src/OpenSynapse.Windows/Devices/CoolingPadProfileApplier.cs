@@ -122,15 +122,17 @@ public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
             if (Enum.TryParse<RazerCoolingPadFixedMode>(profile.FanMode, true, out var fixedMode) &&
                 Enum.IsDefined(fixedMode))
             {
+                var presetRpm = FixedPresetTargetRpm(profile, fixedMode);
+                var presetUnits = RazerCoolingPadProtocol.UnitsFor(fixedMode, presetRpm);
                 if (!restoreFan && current is { } fixedState &&
                     fixedState.ModeId == (byte)fixedMode &&
-                    fixedState.SpeedUnits == RazerCoolingPadProtocol.UnitsFor(fixedMode))
+                    fixedState.SpeedUnits == presetUnits)
                 {
                     results.Add(new(key, ProfileSettingApplyStatus.Skipped));
                     return null;
                 }
 
-                await service.SetFixedModeAsync(fixedMode, cancellationToken);
+                await service.SetFixedModeAsync(fixedMode, presetRpm, cancellationToken);
                 results.Add(new(key, ProfileSettingApplyStatus.Applied));
                 // 0D:90 confirms the preset. Only 0D:81 confirms the Fan1 target.
                 return null;
@@ -163,6 +165,27 @@ public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
         }
 
         return null;
+    }
+
+    private static int FixedPresetTargetRpm(
+        CoolingPadProfileSettings profile,
+        RazerCoolingPadFixedMode mode)
+    {
+        if (mode == RazerCoolingPadFixedMode.Off)
+        {
+            return 0;
+        }
+
+        var saved = mode switch
+        {
+            RazerCoolingPadFixedMode.Low => profile.FanLowRpm,
+            RazerCoolingPadFixedMode.Mid => profile.FanMidRpm,
+            RazerCoolingPadFixedMode.High => profile.FanHighRpm,
+            _ => null,
+        };
+        return saved is { } rpm
+            ? RazerCoolingPadProtocol.NormalizeFixedPresetRpm(mode, rpm)
+            : RazerCoolingPadProtocol.RpmFor(mode);
     }
 
     private static async Task ApplyLightingAsync(

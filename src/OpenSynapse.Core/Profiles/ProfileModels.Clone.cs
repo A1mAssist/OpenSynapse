@@ -308,6 +308,9 @@ public sealed partial class ProfileDefinition
     {
         FanMode = source.FanMode,
         FanTargetRpm = source.FanTargetRpm,
+        FanLowRpm = source.FanLowRpm,
+        FanMidRpm = source.FanMidRpm,
+        FanHighRpm = source.FanHighRpm,
         FanCurve = source.FanCurve?.Clone(),
         LightingEnabled = source.LightingEnabled,
         LightingEffect = source.LightingEffect,

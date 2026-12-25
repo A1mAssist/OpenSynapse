@@ -27,11 +27,17 @@ public sealed partial class RazerCoolingPadService
     public Task<RazerCoolingPadCoolingMode> SetFixedModeAsync(
         RazerCoolingPadFixedMode mode,
         CancellationToken cancellationToken = default) =>
+        SetFixedModeAsync(mode, RazerCoolingPadProtocol.RpmFor(mode), cancellationToken);
+
+    public Task<RazerCoolingPadCoolingMode> SetFixedModeAsync(
+        RazerCoolingPadFixedMode mode,
+        int targetRpm,
+        CancellationToken cancellationToken = default) =>
         SetCoolingModeCoreAsync(
             (byte)mode,
             mode == RazerCoolingPadFixedMode.Off ? (byte)0 : (byte)1,
-            RazerCoolingPadProtocol.UnitsFor(mode),
-            $"fixed mode {mode}",
+            RazerCoolingPadProtocol.UnitsFor(mode, targetRpm),
+            $"fixed mode {mode} {RazerCoolingPadProtocol.NormalizeFixedPresetRpm(mode, targetRpm)} RPM",
             cancellationToken);
 
     public Task<RazerCoolingPadCoolingMode> SetSmartModeAsync(

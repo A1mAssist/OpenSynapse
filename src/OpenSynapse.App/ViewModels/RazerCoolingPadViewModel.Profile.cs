@@ -270,7 +270,7 @@ public sealed partial class RazerCoolingPadViewModel
             if (previous.ModeId is <= 2 or 6)
             {
                 var preset = (RazerCoolingPadFixedMode)previous.ModeId;
-                await _service.SetFixedModeAsync(preset, cancellationToken);
+                await _service.SetFixedModeAsync(preset, previous.Rpm, cancellationToken);
                 await RefreshTargetAfterModeChangeAsync(_service, cancellationToken, preset);
             }
             else if (previous.ModeId is 3 or 4 or 5)
