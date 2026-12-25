@@ -12,7 +12,7 @@ namespace OpenSynapse.Windows.Input;
 /// collections. A failed read is non-fatal; normal keyboard and mouse triggers
 /// keep working.
 /// </summary>
-internal sealed class RazerPrivateKeyInput : IDisposable
+internal sealed partial class RazerPrivateKeyInput : IDisposable
 {
     /// <summary>
     /// Allows a host runtime to observe decoded private keys without taking ownership
@@ -397,6 +397,8 @@ internal sealed class RazerPrivateKeyInput : IDisposable
                         $"Razer private key input: {device.DevicePath} report id=0x{buffer[0]:X2} len={length} data={Convert.ToHexString(buffer.AsSpan(0, Math.Min(length, 16)))}");
                 }
 
+                if (HandleCoolingPadReport(device, buffer.AsSpan(0, length))) continue;
+
                 if (IsWirelessConnectionNotification(buffer.AsSpan(0, length)))
                 {
                     _wirelessConnectionChanged?.Invoke();
@@ -541,7 +543,8 @@ internal sealed class RazerPrivateKeyInput : IDisposable
         // Razer mouse whose private keys live there. Mice also send the
         // 16-byte report 4 through their keyboard-protocol collection
         // (Usage 0x0006); do not open that stream for real keyboards.
-        (device.Usage is 0x0000 or 0x0080 ||
+        (device.ProductId == RazerCoolingPad.ProductId ? IsCoolingPadInput(device) :
+         device.Usage is 0x0000 or 0x0080 ||
          device.UsagePage == 0x0001 &&
          device.Usage == 0x0006 &&
          device.InputReportByteLength == 16 &&

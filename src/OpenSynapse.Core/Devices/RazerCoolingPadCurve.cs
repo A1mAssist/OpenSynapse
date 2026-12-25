@@ -84,12 +84,12 @@ public static class RazerCoolingPadCurve
         double? gpuCelsius) => source switch
         {
             RazerCoolingPadTemperatureSource.Cpu =>
-                cpuCelsius is { } cpu ? Step(CpuPoints(mode), cpu) : null,
+                cpuCelsius is > 0 and < double.PositiveInfinity ? Step(CpuPoints(mode), cpuCelsius.Value) : null,
             RazerCoolingPadTemperatureSource.Gpu =>
-                gpuCelsius is { } gpu ? Step(GpuPoints(mode), gpu) : null,
+                gpuCelsius is > 0 and < double.PositiveInfinity ? Step(GpuPoints(mode), gpuCelsius.Value) : null,
             RazerCoolingPadTemperatureSource.CpuAndGpu when
-                cpuCelsius is { } cpu && gpuCelsius is { } gpu =>
-                Math.Max(Step(CpuPoints(mode), cpu), Step(GpuPoints(mode), gpu)),
+                cpuCelsius is > 0 and < double.PositiveInfinity && gpuCelsius is > 0 and < double.PositiveInfinity =>
+                Math.Max(Step(CpuPoints(mode), cpuCelsius.Value), Step(GpuPoints(mode), gpuCelsius.Value)),
             _ => null,
         };
 }

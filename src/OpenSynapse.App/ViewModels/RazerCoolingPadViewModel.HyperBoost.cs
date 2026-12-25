@@ -24,6 +24,9 @@ public sealed partial class RazerCoolingPadViewModel
             ? mode == BladePerformanceMode.Hyperboost : _hyperBoostActive;
         if (_hyperBoostActive == active && (!active || _service.HyperBoostActive)) return;
 
+        CancelFanAutoApply();
+        DiscardFixedDraft();
+        ResetButtonCycle();
         ++_curveGeneration;
         _curveCancellation?.Cancel();
         _curveCancellation?.Dispose();

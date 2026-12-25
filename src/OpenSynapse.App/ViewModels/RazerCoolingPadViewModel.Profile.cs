@@ -16,14 +16,13 @@ public sealed partial class RazerCoolingPadViewModel
         get
         {
             var document = _getProfile?.Invoke();
-            return (_service, document, document?.ActiveProfileName,
+            return (_service, _lastPowerSource, document, document?.ActiveProfileName,
                 document?.Profiles.GetValueOrDefault(document.ActiveProfileName));
         }
     }
 
     /// <summary>
-    /// Saves one cooling-pad entry. A failed save restores the whole entry so the
-    /// in-memory profile cannot disagree with the hardware rollback.
+    /// Roll back only this pad's settings, including after profile normalization.
     /// </summary>
     private async Task<bool> SaveProfileAsync(
         Action<CoolingPadProfileSettings> mutate,
@@ -40,7 +39,7 @@ public sealed partial class RazerCoolingPadViewModel
         var originalDevices = document.Devices;
         var created = !originalDevices.TryGetValue(ProfileKey, out var device);
         device ??= new DeviceProfileSettings();
-        var previous = JsonSerializer.SerializeToNode(device);
+        var previous = JsonSerializer.SerializeToNode(device.CoolingPad);
         device.CoolingPad ??= new CoolingPadProfileSettings();
         mutate(device.CoolingPad);
         if (created)
@@ -68,23 +67,22 @@ public sealed partial class RazerCoolingPadViewModel
         {
             // Normalization can replace a profile's dictionary while saving. A
             // removed or re-created profile must never redirect undo to its successor.
-            var devices = owner?.Devices ?? originalDevices;
-            if (!ReferenceEquals(devices.GetValueOrDefault(ProfileKey), device)) return;
             if (created)
             {
-                devices.Remove(ProfileKey);
+                if (ReferenceEquals(originalDevices.GetValueOrDefault(ProfileKey), device)) originalDevices.Remove(ProfileKey);
+                if (owner is not null && ReferenceEquals(owner.Devices.GetValueOrDefault(ProfileKey), device)) owner.Devices.Remove(ProfileKey);
                 return;
             }
 
-            devices[ProfileKey] =
-                previous?.Deserialize<DeviceProfileSettings>() ?? new DeviceProfileSettings();
+            device.CoolingPad = previous?.Deserialize<CoolingPadProfileSettings>() ?? new();
         }
     }
 
     private async Task<bool> ApplyFanEditAsync(
         Func<RazerCoolingPadService, RazerCoolingPadService.FanState, Task>? write,
         Action<CoolingPadProfileSettings> mutate,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int? settledBeforeEdit = null)
     {
         var context = _saveProfile is null ? null : EditContext;
         var service = _service!;
@@ -101,6 +99,8 @@ public sealed partial class RazerCoolingPadViewModel
             previous = await service.ReadFanStateAsync(cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             if (!Current()) return false;
+            // The physical button can beat the slider debounce without changing 0D:90.
+            if (settledBeforeEdit is { } expected && previous.Target != expected) return false;
         }
 
         var committed = false;
@@ -115,7 +115,11 @@ public sealed partial class RazerCoolingPadViewModel
 
             cancellationToken.ThrowIfCancellationRequested();
             committed = Current() && await SaveProfileAsync(mutate, cancellationToken) && Current();
-            if (committed) _fanProfileName = _getProfile?.Invoke()?.ActiveProfileName;
+            if (committed)
+            {
+                _physicalGearSelected = false;
+                _fanProfileName = _getProfile?.Invoke()?.ActiveProfileName;
+            }
             return committed;
         }
         catch (Exception error) when (written && IsExpected(error))
@@ -152,6 +156,14 @@ public sealed partial class RazerCoolingPadViewModel
         ["colors"] = string.Join(",", colors),
     };
 
+    private static RazerCoolingPadTemperatureSource CurveSource(CoolingPadProfileSettings? settings) =>
+        settings?.FanCurve?.TemperatureMode switch
+        {
+            BladeFanCurveTemperatureMode.Gpu => RazerCoolingPadTemperatureSource.Gpu,
+            BladeFanCurveTemperatureMode.Both => RazerCoolingPadTemperatureSource.CpuAndGpu,
+            _ => RazerCoolingPadTemperatureSource.Cpu,
+        };
+
     private static BladeFanCurveProfile CreateCurveProfile(int sourceIndex) => new()
     {
         TemperatureMode = sourceIndex switch
@@ -180,11 +192,17 @@ public sealed partial class RazerCoolingPadViewModel
             .ToList(),
     };
 
-    /// <summary>
-    /// Restores the editable rows and host controller from the effective resolved
-    /// profile. Repeated replay of the same active curve preserves in-progress edits.
-    /// </summary>
-    private void ReplayCustomCurveFromProfile(CoolingPadProfileSettings settings)
+    private void ResetCurveDraft()
+    {
+        var defaults = RazerCoolingPadCurve.CpuPoints(RazerCoolingPadCurveMode.Balanced);
+        for (var index = 0; index < _customCurvePoints.Count; index++)
+        {
+            _customCurvePoints[index].Celsius = index < defaults.Length ? defaults[index].Celsius : 0;
+            _customCurvePoints[index].Rpm = index < defaults.Length ? defaults[index].Rpm : RazerCoolingPadProtocol.MinimumRpm;
+        }
+    }
+
+    private void ReplayCustomCurveFromProfile(CoolingPadProfileSettings settings, bool resetDraft)
     {
         if (_disposed || !_isConnected || FanLocked) return;
         if (!TryReadCustomCurveProfile(settings, out var points, out var source, out var error))
@@ -204,13 +222,7 @@ public sealed partial class RazerCoolingPadViewModel
             return;
         }
 
-        if (_curveActive && _activeCurveSource == source &&
-            _activeCustomCurve.Count == points.Count &&
-            _activeCustomCurve.SequenceEqual(points))
-        {
-            return;
-        }
-
+        if (!resetDraft && _curveActive && _activeCurveSource == source && _activeCustomCurve.SequenceEqual(points)) return;
         for (var index = 0; index < _customCurvePoints.Count; index++)
         {
             _customCurvePoints[index].Celsius =
@@ -319,6 +331,7 @@ public sealed partial class RazerCoolingPadViewModel
         int? target = null)
     {
         if (_service is not { } service || FanLocked) return false;
+        ResetButtonCycle();
         ClearDeviceTarget();
         try
         {

@@ -5,6 +5,7 @@ using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Core.Sensors;
 using OpenSynapse.Windows.Devices;
+using OpenSynapse.Windows.Input;
 using OpenSynapse.Windows.Protocols;
 using Windows.UI;
 
@@ -52,7 +53,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         _saveProfile = saveProfileAsync;
         _getBladePerformanceMode = getBladePerformanceMode;
         _getBladeProductId = getBladeProductId;
-        foreach (var point in _customCurvePoints) point.Edited = ScheduleFanAutoApply;
+        foreach (var point in _customCurvePoints) point.Edited = ScheduleCustomCurveEdit;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -129,6 +130,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
             return;
         }
 
+        CancelFanAutoApply();
         IsBusy = true;
         try
         {
@@ -180,6 +182,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
             connectionError = exception.Message;
         }
 
+        if (_disposed) return;
         if (service is null)
         {
             _service = null;
@@ -192,10 +195,14 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
 
         if (_service != service)
         {
-            _hasFixedMode = _hasLighting = false;
+            StopHostCurve();
+            _hasFixedMode = _hasFirmwareMode = _hasLighting = false;
             _fanProfileName = null;
-            _awaitingFixedTargetRpm = null;
-            ResetFixedTargetObservation();
+            _physicalGearSelected = false;
+            _hyperBoostPreviousMode = null;
+            _hyperBoostPreviousTarget = _hyperBoostLastRpm = null;
+            SelectedFanControlIndex = SelectedCurveModeIndex = SelectedCurveSourceIndex = 0;
+            ResetCurveDraft();
             OnPropertyChanged(nameof(LightingVisibility));
         }
         _service = service;
@@ -221,6 +228,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         PowerSourceKind powerSource,
         CancellationToken cancellationToken = default)
     {
+        CancelFanAutoApply();
         // Power/profile notifications may arrive while a page operation is awaiting
         // the device. Let it finish before resolving and replaying the profile.
         while (IsBusy)
@@ -259,12 +267,21 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         _lastPowerSource = powerSource;
         var profile = ProfileResolver.Resolve(document, PadDescriptor, powerSource);
         LoadSmartButtonCycleEnabled(profile.CoolingPad.SmartButtonCycleEnabled == true);
+        if (changed || restoreFan)
+        {
+            _physicalGearSelected = false;
+            ResetButtonCycle();
+            ResetCurveDraft();
+            SelectedFanControlIndex = SelectedCurveModeIndex = 0;
+            SelectedCurveSourceIndex = (int)CurveSource(profile.CoolingPad);
+        }
         var custom = string.Equals(
             profile.CoolingPad.FanMode, "Custom", StringComparison.OrdinalIgnoreCase);
         var smart = Enum.TryParse<RazerCoolingPadSmartMode>(profile.CoolingPad.FanMode, true, out var smartMode) &&
             Enum.IsDefined(smartMode);
         var leavingCurve = _curveActive && !custom && !smart;
-        var replay = restoreFan ? CoolingPadProfileApplier.Replay.HyperBoostExit :
+        var replay = _physicalGearSelected ? CoolingPadProfileApplier.Replay.PhysicalButton :
+            restoreFan ? CoolingPadProfileApplier.Replay.HyperBoostExit :
             leavingCurve ? CoolingPadProfileApplier.Replay.CurveExit :
             changed ? CoolingPadProfileApplier.Replay.ProfileChange : CoolingPadProfileApplier.Replay.Refresh;
         var applier = new CoolingPadProfileApplier(
@@ -283,16 +300,17 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         var fan = result.Items.FirstOrDefault(item => item.Key == "coolingpad.fan");
         if (fan?.Status == ProfileSettingApplyStatus.Failed)
         {
+            if (changed) StopHostCurve();
             ClearDeviceTarget();
             SetError(AppStrings.FormatText("CoolingPadErrorApply", fan.Error));
             return false;
         }
         _fanProfileName = name;
+        if (replay == CoolingPadProfileApplier.Replay.PhysicalButton) return true;
         if (leavingCurve) StopCurveAndSelectManual();
         if (confirmed is { } manualRpm)
         {
-            _awaitingFixedTargetRpm = null;
-            ResetFixedTargetObservation();
+            ResetButtonCycle();
             UpdateDeviceTarget(manualRpm);
         }
         else if (fan is not null && Enum.TryParse<RazerCoolingPadFixedMode>(profile.CoolingPad.FanMode, true, out var mode)
@@ -307,12 +325,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         }
         else if (fan is not null && smart)
         {
-            var source = profile.CoolingPad.FanCurve?.TemperatureMode switch
-            {
-                BladeFanCurveTemperatureMode.Gpu => RazerCoolingPadTemperatureSource.Gpu,
-                BladeFanCurveTemperatureMode.Both => RazerCoolingPadTemperatureSource.CpuAndGpu,
-                _ => RazerCoolingPadTemperatureSource.Cpu,
-            };
+            var source = CurveSource(profile.CoolingPad);
             var index = (int)smartMode - 2;
             if (replay == CoolingPadProfileApplier.Replay.Refresh && fan.Status == ProfileSettingApplyStatus.Skipped &&
                 _curveActive && _activeCustomCurve.Count == 0 && (int)_activeCurveMode + 1 == index &&
@@ -327,7 +340,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         }
         if (custom)
         {
-            ReplayCustomCurveFromProfile(profile.CoolingPad);
+            ReplayCustomCurveFromProfile(profile.CoolingPad, changed || restoreFan);
         }
         return _curveActive || fan?.Status == ProfileSettingApplyStatus.Applied || confirmed is not null;
     }
@@ -337,7 +350,8 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
     public void Dispose()
     {
         _disposed = true;
-        _fanAutoApplyCts?.Cancel();
+        RazerPrivateKeyInput.CoolingPadCycleHint -= OnCoolingPadCycleHint;
+        CancelFanAutoApply();
         StopCurveTimer();
     }
 
@@ -358,10 +372,13 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         RazerCoolingPadService service, CancellationToken cancellationToken,
         RazerCoolingPadFixedMode? preset = null, bool justApplied = false)
     {
-        ResetFixedTargetObservation();
-        _awaitingFixedTargetRpm = preset is { } gear && gear != RazerCoolingPadFixedMode.Off
-            ? _savedGearRpms[(int)gear] : null;
-        _awaitingFixedTargetAt = Environment.TickCount64;
+        ResetButtonCycle();
+        if (preset is { } gear && gear != RazerCoolingPadFixedMode.Off)
+        {
+            SelectedFixedModeIndex = (int)gear;
+            _awaitingFixedTargetRpm = _savedGearRpms[(int)gear];
+            _awaitingFixedTargetAt = Environment.TickCount64;
+        }
         try
         {
             var rpm = await service.ReadTargetRpmAsync(cancellationToken);
@@ -406,6 +423,8 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
 
         if (!connected)
         {
+            RazerPrivateKeyInput.CoolingPadCycleHint -= OnCoolingPadCycleHint;
+            CancelFanAutoApply();
             _hasFixedMode = false;
             OnPropertyChanged(nameof(FixedModeVisibility));
             OnPropertyChanged(nameof(FixedPresetVisibility));
@@ -417,6 +436,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         }
         else
         {
+            RazerPrivateKeyInput.CoolingPadCycleHint += OnCoolingPadCycleHint;
             // The ticker stays on while the pad answers: it detects the EC entering
             // HyperBoost, not just a user-started curve.
             EnsureCurveTimer();

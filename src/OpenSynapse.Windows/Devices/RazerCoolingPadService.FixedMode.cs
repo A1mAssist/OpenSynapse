@@ -79,12 +79,16 @@ public sealed partial class RazerCoolingPadService
         RazerCoolingPadFixedMode mode,
         int targetRpm,
         CancellationToken cancellationToken = default) =>
+        SetFixedModeFromButtonCycleAsync(mode, targetRpm, null, cancellationToken);
+
+    internal Task<RazerCoolingPadCoolingMode> SetFixedModeFromButtonCycleAsync(
+        RazerCoolingPadFixedMode mode, int targetRpm, FanState? previous, CancellationToken cancellationToken) =>
         SetCoolingModeCoreAsync(
             (byte)mode,
             RazerCoolingPadProtocol.CoolingModeOwnerFirmware,
             RazerCoolingPadProtocol.UnitsFor(mode, targetRpm),
             $"button cycle fixed mode {mode} {RazerCoolingPadProtocol.NormalizeFixedPresetRpm(mode, targetRpm)} RPM",
-            null, cancellationToken);
+            previous, cancellationToken);
 
     public Task<RazerCoolingPadCoolingMode> SetSmartModeAsync(
         RazerCoolingPadSmartMode mode,
@@ -96,7 +100,12 @@ public sealed partial class RazerCoolingPadService
         SetCoolingModeCoreAsync(
             (byte)mode, 0, 0, $"smart mode {mode}", previous, cancellationToken, verifySpeedUnits: false);
 
-    internal readonly record struct FanState(RazerCoolingPadCoolingMode? Mode, int? Target);
+    internal readonly record struct FanState(RazerCoolingPadCoolingMode? Mode, int? Target)
+    {
+        internal bool CanRestore => Mode is { } mode && RazerCoolingPadService.CanRestore(mode) &&
+            (Target is >= RazerCoolingPadProtocol.MinimumRpm and <= RazerCoolingPadProtocol.MaximumRpm ||
+             mode.ModeId is 2 or 6 && mode.Rpm == Target);
+    }
 
     internal async Task<FanState> ReadFanStateAsync(CancellationToken cancellationToken, bool checkFirmware = true)
     {
@@ -113,7 +122,9 @@ public sealed partial class RazerCoolingPadService
             {
                 var firmware = await ReadCoolingModeAsync(0, cancellationToken).ConfigureAwait(false);
                 // Firmware record 6 can remain present while a physical gear is running.
-                if (firmware.ModeId is 3 or 4 or 5 || (firmware.ModeId == 6 && target == 0))
+                if (firmware.ModeId is 3 or 4 or 5
+                    ? target is > 0 and <= RazerCoolingPadProtocol.MaximumRpm
+                    : firmware.Rpm == target && CanRestore(firmware))
                     return new(firmware, target);
             }
             catch (Exception error) when (IsExpected(error))

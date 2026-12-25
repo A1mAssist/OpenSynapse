@@ -1,307 +1,245 @@
 using OpenSynapse.Core.Devices;
-using OpenSynapse.Core.Diagnostics;
+using OpenSynapse.Core.Sensors;
+using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class RazerCoolingPadViewModel
 {
-    private const int ButtonCycleModes = 6;
-    private const int SmartButtonStableTicksRequired = 4;
     private const int SmartTargetToleranceRpm = 150;
-    private const int FixedTargetToleranceRpm = 150;
     private int? _settledButtonTargetRpm;
-    private bool _buttonCycleSwitchRunning;
+    private long _buttonHintAt;
     private bool _smartButtonCycleEnabled;
+    private bool _physicalGearSelected;
 
-    /// <summary>Alpha opt-in for the six-position smart/fixed button cycle.</summary>
     public bool SmartButtonCycleEnabled
     {
         get => _smartButtonCycleEnabled;
         set
         {
-            if (!SetField(ref _smartButtonCycleEnabled, value)) return;
-            _ = PersistSmartButtonCycleEnabledAsync();
+            if (value == _smartButtonCycleEnabled) return;
+            if (!CanApply)
+            {
+                OnPropertyChanged();
+                return;
+            }
+            _ = PersistSmartButtonCycleEnabledAsync(value);
         }
     }
 
     private void LoadSmartButtonCycleEnabled(bool enabled)
     {
-        if (_smartButtonCycleEnabled == enabled) return;
-        _smartButtonCycleEnabled = enabled;
-        OnPropertyChanged(nameof(SmartButtonCycleEnabled));
+        if (!SetField(ref _smartButtonCycleEnabled, enabled, nameof(SmartButtonCycleEnabled))) return;
+        ResetFixedTargetObservation();
+        Interlocked.Exchange(ref _buttonHintAt, 0);
     }
 
-    private async Task PersistSmartButtonCycleEnabledAsync()
+    private async Task PersistSmartButtonCycleEnabledAsync(bool enabled)
     {
+        IsBusy = true;
+        var context = EditContext;
+        var saved = false;
+        var document = _getProfile?.Invoke();
+        var power = _lastPowerSource switch
+        {
+            PowerSourceKind.FullPowerAdapter => document?.PluggedIn.CoolingPad,
+            PowerSourceKind.LowPowerAdapter => document?.LowPowerAdapter.CoolingPad,
+            PowerSourceKind.Battery => document?.OnBattery.CoolingPad,
+            _ => null,
+        };
+        bool? previous = null;
         try
         {
-            if (_saveProfile is null) return;
-            if (!await SaveProfileAsync(
-                    profile => profile.SmartButtonCycleEnabled = _smartButtonCycleEnabled,
-                    CancellationToken.None))
+            LoadSmartButtonCycleEnabled(enabled);
+            await _curveTask;
+            if (_disposed || !Equals(context, EditContext)) return;
+            if (power?.SmartButtonCycleEnabled is { } overridden && _saveProfile is not null)
             {
-                if (!_disposed) SetError(AppStrings.Text("RazerHidSettingProfileSaveFailed"));
+                previous = overridden;
+                power.SmartButtonCycleEnabled = enabled;
+                saved = await _saveProfile(CancellationToken.None);
             }
+            else saved = await SaveProfileAsync(profile => profile.SmartButtonCycleEnabled = enabled, CancellationToken.None);
+            if (_disposed || !Equals(context, EditContext)) return;
+            if (saved && !enabled && _physicalGearSelected && _curveActive)
+            {
+                StopCurveAndSelectManual();
+                ClearDeviceTarget();
+            }
+            SetError(saved ? string.Empty : AppStrings.Text("RazerHidSettingProfileSaveFailed"));
         }
-        catch (Exception exception) when (IsExpected(exception))
+        catch (Exception error) when (IsExpected(error) || error is OperationCanceledException)
         {
-            if (!_disposed) SetError(exception.Message);
+            if (!_disposed && Equals(context, EditContext)) SetError(error.Message);
+        }
+        finally
+        {
+            if (!saved && power is not null && previous.HasValue) power.SmartButtonCycleEnabled = previous;
+            if (!saved && !_disposed) LoadSmartButtonCycleEnabled(!enabled);
+            IsBusy = false;
         }
     }
 
-    /// <summary>
-    /// The original software adds the three firmware curves after the physical
-    /// button's own fixed-only cycle: Low -> Mid -> High -> Quiet -> Balanced ->
-    /// Performance -> Low. The firmware owner record is the current gear after
-    /// that takeover; the Synapse owner keeps its last fixed preset.
-    /// </summary>
-    private int? CurrentButtonCycleIndex()
+    private void OnCoolingPadCycleHint(string physicalDeviceKey)
     {
-        if (_curveActive)
-        {
-            return (int)_activeCurveMode + 3;
-        }
-        return SelectedFanControlIndex == 0 ? SelectedFixedModeIndex : null;
+        if (!string.IsNullOrEmpty(physicalDeviceKey) &&
+            StringComparer.OrdinalIgnoreCase.Equals(_service?.PhysicalDeviceKey, physicalDeviceKey))
+            Interlocked.Exchange(ref _buttonHintAt, Environment.TickCount64);
     }
 
-    /// <summary>Arm the next mode target so our own ramp is not mistaken for a button press.</summary>
-    private void ExpectButtonCycleTarget(int rpm)
+    private void ResetButtonCycle()
     {
-        _awaitingFixedTargetRpm = rpm;
-        _awaitingFixedTargetAt = Environment.TickCount64;
-        _settledButtonTargetRpm = null;
+        _awaitingFixedTargetRpm = _settledButtonTargetRpm = null;
         ResetFixedTargetObservation();
+        Interlocked.Exchange(ref _buttonHintAt, 0);
     }
 
-    /// <summary>
-    /// One-second target observation. In a fixed gear 0D:81 settles on the
-    /// selected target, so a change after settling is the physical button. In a
-    /// smart gear 0D:81 is a noisy measured speed around the host target; there
-    /// the button is visible only when the firmware lands on one of its fixed
-    /// presets. OpenSynapse then takes the same ownership handoff as the
-    /// original software by writing the next six-position gear to owner 0.
-    /// </summary>
-    private async Task<bool> PollPhysicalButtonAsync(CancellationToken cancellationToken)
+    // Owner records don't follow physical presses. Never interpret an arbitrary
+    // Fan1 change, a host ramp or a duplicated preset speed as a button press.
+    private async Task PollPhysicalButtonAsync(CancellationToken token)
     {
-        if (_disposed || _service is not { } service || IsBusy || FanLocked || !_hasFixedMode || !IsConnected)
-        {
-            return false;
-        }
-        if (_activeCustomCurve.Count > 0 && _smartButtonCycleEnabled) return false;
-        var before = CurrentButtonCycleIndex();
-        if (before is null) return false;
-
-        int targetRpm;
+        if (!_hasFixedMode || _service is not { } service || _fanAutoApplyCts is not null || FanLocked ||
+            !_curveActive && SelectedFanControlIndex == 1 && SelectedCurveModeIndex == 4) return;
+        var context = EditContext;
+        int rpm;
         try
         {
-            targetRpm = await service.ReadTargetRpmAsync(cancellationToken);
+            rpm = await service.ReadTargetRpmAsync(token);
         }
-        catch (Exception exception) when (IsExpected(exception))
+        catch (Exception error) when (IsExpected(error))
         {
-            return false;
+            ResetFixedTargetObservation();
+            return;
         }
 
-        if (_disposed || service != _service || IsBusy || FanLocked || !IsConnected) return false;
-        if (_activeCustomCurve.Count > 0 && _smartButtonCycleEnabled) return false;
-        var current = CurrentButtonCycleIndex();
-        if (current != before) return false;
-
-        // Keep the fixed-mode readout live. Smart curves already show their
-        // accepted host target and must not be overwritten by a ramp sample.
-        if (!_curveActive) UpdateDeviceTarget(targetRpm, clearFixedModeStatus: false);
-
-        if (!_smartButtonCycleEnabled)
-        {
-            await PollFirmwareFixedCycleAsync(targetRpm, cancellationToken);
-            return false;
-        }
-
-        if (_curveActive)
-        {
-            return await PollSmartButtonAsync(current.Value, targetRpm, cancellationToken);
-        }
-
+        token.ThrowIfCancellationRequested();
+        if (_disposed || IsBusy || FanLocked || _fanAutoApplyCts is not null || !Equals(context, EditContext)) return;
+        if (!_curveActive) UpdateDeviceTarget(rpm, clearFixedModeStatus: _confirmedRpm != rpm);
         if (_awaitingFixedTargetRpm is { } expected)
         {
-            if (Math.Abs(targetRpm - expected) <= FixedTargetToleranceRpm)
+            if (rpm == expected)
             {
-                _awaitingFixedTargetRpm = null;
-                _settledButtonTargetRpm = expected;
-                ResetFixedTargetObservation();
-                return false;
-            }
-            if (Environment.TickCount64 - _awaitingFixedTargetAt < FixedTargetAwaitTimeoutMs) return false;
-            _awaitingFixedTargetRpm = null;
-            _settledButtonTargetRpm = null;
-        }
-
-        if (_settledButtonTargetRpm is { } settled)
-        {
-            if (Math.Abs(targetRpm - settled) <= FixedTargetToleranceRpm) return false;
-            _settledButtonTargetRpm = null;
-            LocalDiagnosticLog.Default.TryWrite(
-                "cooling-pad",
-                $"button cycle detected in fixed mode: target={targetRpm} RPM was settled at {settled}; current={current.Value}");
-            return await AdvanceButtonCycleAsync(current.Value, cancellationToken);
-        }
-
-        if (_observedFixedTargetRpm == targetRpm)
-        {
-            _observedFixedTargetStableTicks++;
-        }
-        else
-        {
-            _observedFixedTargetRpm = targetRpm;
-            _observedFixedTargetStableTicks = 1;
-        }
-        if (_observedFixedTargetStableTicks < FixedTargetStableTicksRequired) return false;
-
-        // If a commanded ramp did not reach its exact echo (for example a slow
-        // ramp timed out), adopt the settled reading as the new baseline. Do not
-        // turn that into a button event; only a later change from the baseline
-        // is a button event in a fixed gear.
-        _settledButtonTargetRpm = targetRpm;
-        ResetFixedTargetObservation();
-        return false;
-    }
-
-    /// <summary>
-    /// Alpha off: leave the firmware's native Low/Mid/High button loop alone and
-    /// only make the UI show the fixed preset the firmware has settled on.
-    /// </summary>
-    private async Task PollFirmwareFixedCycleAsync(int targetRpm, CancellationToken cancellationToken)
-    {
-        if (_awaitingFixedTargetRpm is { } expected)
-        {
-            if (Math.Abs(targetRpm - expected) <= FixedTargetToleranceRpm)
-            {
-                _awaitingFixedTargetRpm = null;
-                _settledButtonTargetRpm = expected;
-                ResetFixedTargetObservation();
+                ResetButtonCycle();
+                ShowFixedMode((byte)SelectedFixedModeIndex, rpm);
                 return;
             }
             if (Environment.TickCount64 - _awaitingFixedTargetAt < FixedTargetAwaitTimeoutMs) return;
-            _awaitingFixedTargetRpm = null;
-            _settledButtonTargetRpm = null;
+            ResetButtonCycle();
         }
 
-        if (_settledButtonTargetRpm is { } settled && Math.Abs(targetRpm - settled) <= FixedTargetToleranceRpm) return;
-        if (_curveActive && _lastCurveRpm is { } host && Math.Abs(targetRpm - host) <= SmartTargetToleranceRpm) return;
-
-        if (_observedFixedTargetRpm == targetRpm) _observedFixedTargetStableTicks++;
-        else
+        if (_curveActive)
         {
-            _observedFixedTargetRpm = targetRpm;
-            _observedFixedTargetStableTicks = 1;
+            if (_lastCurveRpm is not { } accepted) return;
+            if (Math.Abs(rpm - accepted) <= SmartTargetToleranceRpm)
+            {
+                _settledButtonTargetRpm = accepted;
+                ResetFixedTargetObservation();
+                return;
+            }
+            if (_settledButtonTargetRpm != accepted) return;
         }
-        var required = _curveActive ? SmartButtonStableTicksRequired : FixedTargetStableTicksRequired;
-        if (_observedFixedTargetStableTicks < required) return;
-        if (FixedPresetForReportedTarget(targetRpm) is not { } observed) return;
-
-        ResetFixedTargetObservation();
-        var suppress = _suppressFanAutoApply;
-        _suppressFanAutoApply = true;
-        try
-        {
-            if (_curveActive) StopHostCurve();
-            StoreFixedPresetRpm(observed, targetRpm);
-            UpdateDeviceTarget(targetRpm, clearFixedModeStatus: false);
-            ShowFixedMode((byte)observed, targetRpm);
-            _settledButtonTargetRpm = targetRpm;
-            SetError(string.Empty);
-        }
-        finally
-        {
-            _suppressFanAutoApply = suppress;
-        }
-    }
-
-    private async Task<bool> PollSmartButtonAsync(int currentIndex, int targetRpm, CancellationToken cancellationToken)
-    {
-        // A normal host-controlled target (and the ramp close to it) can coincide
-        // with a fixed preset RPM, for example Performance 2700 equals High.
-        // Ignore that part of the ramp. A physical press leaves the host target
-        // for a fixed preset well outside this tolerance.
-        if (_lastCurveRpm is not { } hostTarget ||
-            Math.Abs(targetRpm - hostTarget) <= SmartTargetToleranceRpm)
+        else if (_settledButtonTargetRpm == rpm)
         {
             ResetFixedTargetObservation();
-            return false;
+            return;
         }
 
-        if (FixedPresetForReportedTarget(targetRpm) is not { } observedPreset)
+        if (FixedPresetForReportedTarget(rpm) is not { } observed)
         {
+            if (rpm == 0) _settledButtonTargetRpm = null;
             ResetFixedTargetObservation();
-            return false;
+            return;
         }
-
-        if (_observedFixedTargetRpm == targetRpm)
+        if (_observedFixedTargetRpm != rpm)
         {
-            _observedFixedTargetStableTicks++;
+            _observedFixedTargetRpm = rpm;
+            _observedFixedTargetStableTicks = 0;
         }
-        else
-        {
-            _observedFixedTargetRpm = targetRpm;
-            _observedFixedTargetStableTicks = 1;
-        }
-        if (_observedFixedTargetStableTicks < SmartButtonStableTicksRequired) return false;
+        var hint = Interlocked.Read(ref _buttonHintAt);
+        var required = hint != 0 && Environment.TickCount64 - hint <= 4000 ? 2 :
+            _curveActive ? 4 : FixedTargetStableTicksRequired;
+        if (++_observedFixedTargetStableTicks < required) return;
 
-        ResetFixedTargetObservation();
-        LocalDiagnosticLog.Default.TryWrite(
-            "cooling-pad",
-            $"button cycle detected in smart mode: target={targetRpm} RPM matches fixed {observedPreset}; current={currentIndex}");
-        return await AdvanceButtonCycleAsync(currentIndex, cancellationToken);
+        var current = _curveActive ? (int)_activeCurveMode + 3 : SelectedFixedModeIndex;
+        var source = _curveActive ? _activeCurveSource : (RazerCoolingPadTemperatureSource)SelectedCurveSourceIndex;
+        var advance = _smartButtonCycleEnabled && _hasFirmwareMode && _performanceMonitor is not null &&
+            (_curveActive || _settledButtonTargetRpm is { } settled &&
+             FixedPresetForReportedTarget(settled) == (RazerCoolingPadFixedMode)current && (int)observed == (current + 1) % 3);
+        StopHostCurve();
+        _physicalGearSelected = true;
+        UpdateDeviceTarget(rpm);
+        ShowFixedMode((byte)observed, rpm);
+        if (advance) await AdvanceButtonCycleAsync((current + 1) % 6, rpm, source, context, token);
     }
 
-    private async Task<bool> AdvanceButtonCycleAsync(int currentIndex, CancellationToken cancellationToken)
+    private async Task AdvanceButtonCycleAsync(int next, int observedRpm, RazerCoolingPadTemperatureSource source,
+        object context, CancellationToken token)
     {
-        if (_buttonCycleSwitchRunning || _service is not { } service) return false;
-        _buttonCycleSwitchRunning = true;
-        var switched = false;
+        var service = _service!;
+        bool Current() => !_disposed && !FanLocked && Equals(context, EditContext);
+        IsBusy = true;
+        RazerCoolingPadService.FanState previous = default;
+        var rollback = false;
         try
         {
-            var next = (currentIndex + 1) % ButtonCycleModes;
-            if (next is 0 or 1 or 2)
+            int? target = null;
+            if (next >= 3)
+            {
+                var (cpu, gpu) = await _performanceMonitor!.SampleTemperaturesAsync(
+                    source != RazerCoolingPadTemperatureSource.Gpu, source != RazerCoolingPadTemperatureSource.Cpu, token);
+                if (!Current()) return;
+                target = RazerCoolingPadCurve.TargetRpm((RazerCoolingPadCurveMode)(next - 3), source, cpu, gpu);
+                if (target is null)
+                {
+                    SetError(AppStrings.Text("CoolingPadCurveTemperatureUnavailable"));
+                    return;
+                }
+            }
+
+            previous = await service.ReadFanStateAsync(token);
+            if (!Current() || previous.Target != observedRpm || !previous.CanRestore) return;
+            if (next < 3)
             {
                 var mode = (RazerCoolingPadFixedMode)next;
-                var targetRpm = FixedPresetRpmFor(mode);
-                var actual = await service.SetFixedModeFromButtonCycleAsync(mode, targetRpm, cancellationToken);
-                if (_disposed || service != _service || FanLocked) return false;
-                StopHostCurve();
-                SelectedFanControlIndex = 0;
-                StoreFixedPresetRpm(mode, actual.Rpm);
-                UpdateDeviceTarget(actual.Rpm, clearFixedModeStatus: false);
-                ShowFixedMode((byte)mode, actual.Rpm);
-                ExpectButtonCycleTarget(actual.Rpm);
+                await service.SetFixedModeFromButtonCycleAsync(mode, _savedGearRpms[next], previous, token);
+                rollback = true;
+                if (!Current()) return;
                 SetError(string.Empty);
-                switched = true;
+                await RefreshTargetAfterModeChangeAsync(service, token, mode);
+                if (!Current()) return;
             }
             else
             {
-                var mode = (RazerCoolingPadCurveMode)(next - 3);
-                await service.SetSmartModeFromButtonCycleAsync((RazerCoolingPadSmartMode)next, cancellationToken);
-                if (_disposed || service != _service || FanLocked) return false;
-                var source = (RazerCoolingPadTemperatureSource)SelectedCurveSourceIndex;
-                SelectedCurveModeIndex = (int)mode + 1;
-                ActivateSmartCurve((int)mode + 1, source);
-                ClearDeviceTarget();
-                SetError(string.Empty);
-                _awaitingFixedTargetRpm = null;
-                _settledButtonTargetRpm = null;
-                ResetFixedTargetObservation();
-                switched = true;
+                await service.SetSmartModeAsync((RazerCoolingPadSmartMode)next, previous, token);
+                rollback = true;
+                if (!Current()) return;
+                var accepted = await service.SetCurveSpeedAsync(target!.Value, token);
+                if (!Current()) return;
+                SelectedCurveModeIndex = next - 2;
+                SelectedCurveSourceIndex = (int)source;
+                ActivateSmartCurve(next - 2, source);
+                ConfirmSmartTarget(accepted);
             }
+            rollback = false;
         }
-        catch (Exception exception) when (IsExpected(exception))
+        catch (Exception error) when (IsExpected(error))
         {
-            if (_disposed || service != _service) return false;
-            SetError(exception.Message);
+            if (Current()) SetError(error.Message);
         }
         finally
         {
-            _buttonCycleSwitchRunning = false;
+            if (rollback && !FanLocked && service == _service)
+            {
+                using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+                var restored = await RestoreCoolingModeAsync(previous.Mode, cleanup.Token, previous.Target);
+                if (Current())
+                {
+                    if (!restored) SetError(AppStrings.Text("RazerHidSettingProfileSaveRollbackFailed"));
+                    else if (FixedPresetForReportedTarget(observedRpm) is { } gear) ShowFixedMode((byte)gear, observedRpm);
+                }
+            }
+            IsBusy = false;
         }
-        return switched;
     }
 }

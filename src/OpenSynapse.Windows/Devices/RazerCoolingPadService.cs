@@ -8,7 +8,10 @@ namespace OpenSynapse.Windows.Devices;
 public sealed record RazerCoolingPadConnection(
     string DevicePath,
     ushort ProductId,
-    ushort FeatureReportByteLength);
+    ushort FeatureReportByteLength)
+{
+    internal string? PhysicalDeviceKey { get; init; }
+}
 
 /// <summary>
 /// Fan control for the Razer Laptop Cooling Pad (1532:0F43). The pad exposes one
@@ -57,6 +60,7 @@ public sealed partial class RazerCoolingPadService
     }
 
     public string DevicePath { get; }
+    internal string? PhysicalDeviceKey { get; init; }
 
     public ushort ProductId => RazerCoolingPadProtocol.ProductId;
 
@@ -125,6 +129,8 @@ public sealed partial class RazerCoolingPadService
             {
                 // Above the manual limit only a matching High preset can restore the target.
                 var preset = await ReadCoolingModeAsync(cancellationToken).ConfigureAwait(false);
+                if (preset.ModeId != (byte)RazerCoolingPadFixedMode.High || preset.Rpm != target)
+                    preset = await ReadCoolingModeAsync(RazerCoolingPadProtocol.CoolingModeOwnerFirmware, cancellationToken).ConfigureAwait(false);
                 if (preset.ModeId != (byte)RazerCoolingPadFixedMode.High || preset.Rpm != target)
                     throw new InvalidOperationException($"No matching High preset to restore {target} RPM.");
                 originalPreset = preset;
@@ -263,7 +269,7 @@ public sealed partial class RazerCoolingPadService
         return new RazerCoolingPadConnection(
             chosen.DevicePath,
             chosen.ProductId,
-            chosen.FeatureReportByteLength);
+            chosen.FeatureReportByteLength) { PhysicalDeviceKey = chosen.PhysicalDeviceKey };
     }
 
     public static async Task<RazerCoolingPadService?> ConnectAsync(
@@ -277,7 +283,7 @@ public sealed partial class RazerCoolingPadService
                 new RazerFeatureTransport(),
                 connection.DevicePath,
                 DefaultDeviceWait,
-                diagnostic);
+                diagnostic) { PhysicalDeviceKey = connection.PhysicalDeviceKey };
     }
 
     private async Task<byte[]> QueryAsync(
