@@ -37,8 +37,9 @@ public static partial class StudioProjectCodec
                     Layout = device.Layout,
                     Width = device.Width,
                     Height = device.Height,
-                    X = device.X,
-                    Y = device.Y,
+                    X = device.HasPosition ? device.X : null,
+                    Y = device.HasPosition ? device.Y : null,
+                    AutoPlaced = device.HasPosition ? null : true,
                     Rotation = device.Rotation,
                 }).ToList(),
             };
@@ -62,6 +63,8 @@ public static partial class StudioProjectCodec
                     ProductId = device.ProductId,
                     InstanceId = device.InstanceId ?? string.Empty,
                     DeviceId = device.DeviceId,
+                    X = double.NaN,
+                    Y = double.NaN,
                 });
                 continue;
             }
@@ -100,8 +103,9 @@ public static partial class StudioProjectCodec
         Layout = FlexibleNumber(device.Layout),
         Width = device.Width > 0 ? device.Width : null,
         Height = device.Height > 0 ? device.Height : null,
-        X = device.X,
-        Y = device.Y,
+        // Chroma needs numeric coordinates; only the OpenSynapse extension records auto placement.
+        X = device.HasPosition ? device.X : 5000,
+        Y = device.HasPosition ? device.Y : 5000,
         Orientation = NormalizeRotation(device.Rotation),
         ParentId = FlexibleNumber(device.ParentId),
         ParentX = device.ParentX,
@@ -227,7 +231,8 @@ public static partial class StudioProjectCodec
                 $"Native Chroma export cannot preserve the '{p.AmbientMapping}' ambient mapping. " +
                 "Save as an OpenSynapse project to keep the mapping.");
         var dto = new ParamsDto { Color = Pack(p.Primary), Color2 = Pack(p.Secondary) };
-        if (includeEffect && p.Effect != StudioEffectKind.Solid) dto.Effect = p.Effect == StudioEffectKind.Gradient ? "gradient" : StudioEffectMap.ToName(p.Effect);
+        if (includeEffect)
+            dto.Effect = p.Effect == StudioEffectKind.Gradient ? "gradient" : StudioEffectMap.ToName(p.Effect);
         if (p.ColorStops.Count > 0)
             dto.ColorStops = p.ColorStops.Select(stop => new ColorStopDto { Stop = stop.Stop, Color = Pack(stop.Color) }).ToList();
         if (p.ColorStopsCustom) dto.ColorStopsCustom = true;
@@ -372,8 +377,9 @@ public static partial class StudioProjectCodec
         public string? Layout { get; set; }
         public double Width { get; set; }
         public double Height { get; set; }
-        public double X { get; set; } = 5000;
-        public double Y { get; set; } = 5000;
+        public double? X { get; set; }
+        public double? Y { get; set; }
+        public bool? AutoPlaced { get; set; }
         public int Rotation { get; set; }
     }
     private sealed class LayerDto

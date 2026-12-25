@@ -588,7 +588,7 @@ public readonly record struct StudioLedRef(
     string? InputData = null,
     string? InstanceId = null);
 
-/// <summary>One device placement from the profile's Chroma devices array.</summary>
+/// <summary>Chroma device identity and placement. NaN coordinates leave the device in the automatic row.</summary>
 public sealed class StudioDevicePlacement
 {
     /// <summary>Stable Chroma device id; generated from the identity when absent.</summary>
@@ -620,8 +620,8 @@ public sealed class StudioDevicePlacement
     public double Height { get; set; }
 
     public double X { get; set; } = 5000;
-
     public double Y { get; set; } = 5000;
+    public bool HasPosition => double.IsFinite(X) && double.IsFinite(Y);
 
     /// <summary>0, 90, 180 or 270 degrees.</summary>
     public int Rotation { get; set; }

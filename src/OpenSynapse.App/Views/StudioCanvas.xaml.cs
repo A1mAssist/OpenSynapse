@@ -134,7 +134,7 @@ public sealed partial class StudioCanvas : UserControl
             var (visualWidth, visualHeight) = StudioCanvasPlacement.VisualExtent(
                 Extent(devices[index].Width), Extent(devices[index].Height), rotation);
             sizes[index] = (visualWidth, visualHeight, rotation);
-            if (!placements.ContainsKey(id)) unplaced.Add((visualWidth, visualHeight));
+            if (placement?.HasPosition != true) unplaced.Add((visualWidth, visualHeight));
         }
 
         RebuildGrid();
@@ -148,16 +148,12 @@ public sealed partial class StudioCanvas : UserControl
             var (visualWidth, visualHeight, rotation) = sizes[index];
             double x;
             double y;
-            if (placements.TryGetValue(id, out var placement))
+            if (placements.TryGetValue(id, out var placement) && placement.HasPosition)
             {
                 // Placement X/Y is the visual bounding box top-left, not a centered ratio.
                 // Imported values keep their exact coordinate; only the out-of-bounds edge is clamped.
-                x = double.IsFinite(placement.X)
-                    ? Math.Clamp(placement.X, 0, StudioCanvasPlacement.MaxStart(visualWidth))
-                    : 5000;
-                y = double.IsFinite(placement.Y)
-                    ? Math.Clamp(placement.Y, 0, StudioCanvasPlacement.MaxStart(visualHeight))
-                    : 5000;
+                x = Math.Clamp(placement.X, 0, StudioCanvasPlacement.MaxStart(visualWidth));
+                y = Math.Clamp(placement.Y, 0, StudioCanvasPlacement.MaxStart(visualHeight));
             }
             else
             {

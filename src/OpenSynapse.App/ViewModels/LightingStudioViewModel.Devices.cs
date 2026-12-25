@@ -210,6 +210,11 @@ public sealed partial class LightingStudioViewModel
             placement = NewPlacement(instanceId, x, y);
             profile.Devices.Add(placement);
         }
+        else if (!placement.HasPosition)
+        {
+            placement.X = x;
+            placement.Y = y;
+        }
 
         placement.Rotation = (placement.Rotation + 90) % 360;
         _history?.Capture();

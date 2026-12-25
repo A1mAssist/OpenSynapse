@@ -52,7 +52,12 @@ public static partial class StudioProjectCodec
         if (TryGet(element, "openSynapse", out var extras) && extras.ValueKind == JsonValueKind.Object &&
             TryGet(extras, "devices", out var saved) && saved.ValueKind == JsonValueKind.Array)
             foreach (var device in saved.EnumerateArray())
-                if (device.ValueKind == JsonValueKind.Object) MergePlacement(profile.Devices, ReadPlacement(device));
+            {
+                if (device.ValueKind != JsonValueKind.Object) continue;
+                var placement = ReadPlacement(device);
+                if (ReadBool(device, "autoPlaced")) placement.X = placement.Y = double.NaN;
+                MergePlacement(profile.Devices, placement);
+            }
     }
 
     private static StudioDevicePlacement ReadPlacement(JsonElement element) => new()
