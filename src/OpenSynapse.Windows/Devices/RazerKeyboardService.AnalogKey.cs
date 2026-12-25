@@ -5,20 +5,37 @@ namespace OpenSynapse.Windows.Devices;
 
 public sealed partial class RazerKeyboardService
 {
-    /// <summary>
-    /// The 02D0 bundle is the only protocol-25 keyboard whose per-key Rapid Trigger,
-    /// bottom dead-zone presets and multi-pair Snap Tap path has been verified here.
-    /// </summary>
-    public bool SupportsVerifiedAnalogSettings =>
-        RazerProductAliases.Canonical(_productId) == 0x02D0;
+    // A shared layout alone is insufficient: the older HID keyboards have their own protocol.
+    public static AnalogKeyboardLayout? GetTriggerLayout(ushort productId) =>
+        IsSupported(productId) && AnalogKeyboardLayouts.TryGetSnapTap(productId, out var layout) &&
+        RazerHidDeviceCatalog.BuiltIn.Find(0x1532, productId) is null
+            ? layout : null;
 
-    private void RequireAnalogSettings()
+    public static AnalogKeyboardLayout? GetAnalogLayout(ushort productId) =>
+        RazerAnalogActuationCatalog.IsSupported(productId) ? GetTriggerLayout(productId) : null;
+
+    public bool SupportsVerifiedAnalogSettings => GetAnalogLayout(_requestedProductId) is not null;
+
+    private AnalogKeyboardLayout RequireAnalogSettings() => GetAnalogLayout(_requestedProductId) ??
+        throw new NotSupportedException($"No verified analog keyboard controls for PID {_productId:X4}.");
+
+    private AnalogKeyboardLayout RequireSnapTap() => GetTriggerLayout(_requestedProductId) ??
+        throw new NotSupportedException($"No verified Snap Tap controls for PID {_requestedProductId:X4}.");
+
+    private Task<byte> AnalogProfileAsync(byte? profileId, CancellationToken token) => profileId switch
     {
-        if (!SupportsVerifiedAnalogSettings)
-        {
-            throw new NotSupportedException(
-                "Analog Rapid Trigger and Snap Tap are enabled only for Huntsman V3 Pro Tenkeyless 8KHz (02D0).");
-        }
+        null or 1 when _productId == 0x02E3 => Task.FromResult((byte)1),
+        _ when _productId == 0x02E3 => throw new ArgumentOutOfRangeException(nameof(profileId)),
+        null => ResolveActiveProfileIdAsync(token),
+        0 => throw new ArgumentOutOfRangeException(nameof(profileId)),
+        _ => Task.FromResult(profileId.Value),
+    };
+
+    private static void ValidateRapidKeys(AnalogKeyboardLayout layout, IReadOnlyList<byte> ids)
+    {
+        if (ids.Count == 0 || ids.Distinct().Count() != ids.Count ||
+            ids.Any(id => !layout.Keys.Any(key => key.KeyId == id)))
+            throw new ArgumentException("Rapid Trigger requires distinct keys on this keyboard.", nameof(ids));
     }
 
     public async Task<RazerAnalogKeyRapidTriggerTable> GetAnalogKeyRapidTriggersAsync(
@@ -26,11 +43,9 @@ public sealed partial class RazerKeyboardService
         CancellationToken cancellationToken = default,
         byte? profileId = null)
     {
-        RequireAnalogSettings();
         ArgumentNullException.ThrowIfNull(keyIds);
-        var profile = profileId is { } requested && requested != 0
-            ? requested
-            : await ResolveProfileIdAsync(cancellationToken).ConfigureAwait(false);
+        ValidateRapidKeys(RequireAnalogSettings(), keyIds);
+        var profile = await AnalogProfileAsync(profileId, cancellationToken).ConfigureAwait(false);
         var request = RazerAnalogKeyProtocol.CreateGetMultiAnalogKeyRapidTriggerRequest(
             NextTransactionId(), 0x00, profile, keyIds);
         var response = await QueryPreparedAsync(request, "analog rapid trigger 02:9A", cancellationToken)
@@ -38,6 +53,11 @@ public sealed partial class RazerKeyboardService
         var table = RazerAnalogKeyProtocol.ParseMultiAnalogKeyRapidTriggers(response);
         if (table.DataType != 0 || table.ClassId != profile)
             throw new InvalidDataException("Rapid Trigger readback returned a different profile.");
+        if (table.Entries.Count != keyIds.Count || !table.Entries.Select(entry => entry.KeyId).ToHashSet().SetEquals(keyIds))
+            throw new InvalidDataException("Rapid Trigger readback returned a different key set.");
+        var max = RazerAnalogActuationCatalog.MaximumThreshold(_productId);
+        if (table.Entries.Any(entry => entry.UpSensitivity > max || entry.DownSensitivity > max))
+            throw new InvalidDataException("Rapid Trigger readback exceeds the switch travel.");
         return table;
     }
 
@@ -46,11 +66,12 @@ public sealed partial class RazerKeyboardService
         CancellationToken cancellationToken = default,
         byte? profileId = null)
     {
-        RequireAnalogSettings();
         ArgumentNullException.ThrowIfNull(settings);
-        var profile = profileId is { } requested && requested != 0
-            ? requested
-            : await ResolveProfileIdAsync(cancellationToken).ConfigureAwait(false);
+        ValidateRapidKeys(RequireAnalogSettings(), settings.Select(entry => entry.KeyId).ToArray());
+        var max = RazerAnalogActuationCatalog.MaximumThreshold(_productId);
+        if (settings.Any(entry => entry.UpSensitivity > max || entry.DownSensitivity > max))
+            throw new ArgumentOutOfRangeException(nameof(settings), "Rapid Trigger exceeds the switch travel.");
+        var profile = await AnalogProfileAsync(profileId, cancellationToken).ConfigureAwait(false);
         var request = RazerAnalogKeyProtocol.CreateSetMultiAnalogKeyRapidTriggerRequest(
             NextTransactionId(), 0x00, profile, settings);
         await QueryPreparedAsync(request, "analog rapid trigger 02:1A", cancellationToken)
@@ -62,9 +83,7 @@ public sealed partial class RazerKeyboardService
         byte? profileId = null)
     {
         RequireAnalogSettings();
-        var profile = profileId is { } requested && requested != 0
-            ? requested
-            : await ResolveProfileIdAsync(cancellationToken).ConfigureAwait(false);
+        var profile = await AnalogProfileAsync(profileId, cancellationToken).ConfigureAwait(false);
         var request = RazerAnalogKeyProtocol.CreateGetAnalogKeyContinuousRapidTriggerRequest(
             NextTransactionId(), profile);
         var response = await QueryPreparedAsync(request, "analog continuous rapid trigger 02:A0", cancellationToken)
@@ -81,9 +100,7 @@ public sealed partial class RazerKeyboardService
         byte? profileId = null)
     {
         RequireAnalogSettings();
-        var profile = profileId is { } requested && requested != 0
-            ? requested
-            : await ResolveProfileIdAsync(cancellationToken).ConfigureAwait(false);
+        var profile = await AnalogProfileAsync(profileId, cancellationToken).ConfigureAwait(false);
         var request = RazerAnalogKeyProtocol.CreateSetAnalogKeyContinuousRapidTriggerRequest(
             NextTransactionId(), profile, enabled);
         await QueryPreparedAsync(request, "analog continuous rapid trigger 02:20", cancellationToken)
@@ -95,9 +112,7 @@ public sealed partial class RazerKeyboardService
         byte? profileId = null)
     {
         RequireAnalogSettings();
-        var profile = profileId is { } requested && requested != 0
-            ? requested
-            : await ResolveProfileIdAsync(cancellationToken).ConfigureAwait(false);
+        var profile = await AnalogProfileAsync(profileId, cancellationToken).ConfigureAwait(false);
         var request = RazerAnalogKeyProtocol.CreateGetAnalogKeyBottomDeadZoneRequest(
             NextTransactionId(), profile);
         var response = await QueryPreparedAsync(request, "analog bottom dead-zone 02:A8", cancellationToken)
@@ -113,12 +128,9 @@ public sealed partial class RazerKeyboardService
         CancellationToken cancellationToken = default,
         byte? profileId = null)
     {
-        RequireAnalogSettings();
-        if (value is not (0x03 or 0x05 or 0x08))
-            throw new ArgumentOutOfRangeException(nameof(value), "02D0 uses the responsive/medium/stable presets.");
-        var profile = profileId is { } requested && requested != 0
-            ? requested
-            : await ResolveProfileIdAsync(cancellationToken).ConfigureAwait(false);
+        if (!RequireAnalogSettings().BottomDeadZonePresets.Contains(value))
+            throw new ArgumentOutOfRangeException(nameof(value), "Unknown bottom dead-zone preset for this keyboard.");
+        var profile = await AnalogProfileAsync(profileId, cancellationToken).ConfigureAwait(false);
         var request = RazerAnalogKeyProtocol.CreateSetAnalogKeyBottomDeadZoneRequest(
             NextTransactionId(), profile, value);
         await QueryPreparedAsync(request, "analog bottom dead-zone 02:28", cancellationToken)
@@ -129,24 +141,14 @@ public sealed partial class RazerKeyboardService
         CancellationToken cancellationToken = default,
         byte? profileId = null)
     {
-        RequireAnalogSettings();
-        var profile = profileId is { } requested && requested != 0
-            ? requested
-            : await ResolveProfileIdAsync(cancellationToken).ConfigureAwait(false);
+        var layout = RequireSnapTap();
+        var profile = await AnalogProfileAsync(profileId, cancellationToken).ConfigureAwait(false);
         var request = RazerAnalogKeyProtocol.CreateGetAnalogSnapTapRequest(
             NextTransactionId(), profile);
         var response = await QueryPreparedAsync(request, "analog Snap Tap 02:A7", cancellationToken)
             .ConfigureAwait(false);
         var state = RazerAnalogKeyProtocol.ParseAnalogSnapTap(response);
-        if (state.ProfileId != profile)
-            throw new InvalidDataException("Snap Tap readback returned a different profile.");
-        var used = new HashSet<byte>();
-        foreach (var pair in state.Pairs)
-        {
-            if (pair.Mode > 4 || pair.KeyId1 == 0 || pair.KeyId2 == 0 ||
-                pair.KeyId1 == pair.KeyId2 || !used.Add(pair.KeyId1) || !used.Add(pair.KeyId2))
-                throw new InvalidDataException("Snap Tap readback returned malformed keys or mode.");
-        }
+        RazerAnalogKeyProtocol.ValidateSnapTapReply(layout, profile, state);
         return state;
     }
 
@@ -156,24 +158,9 @@ public sealed partial class RazerKeyboardService
         CancellationToken cancellationToken = default,
         byte? profileId = null)
     {
-        RequireAnalogSettings();
-        ArgumentNullException.ThrowIfNull(pairs);
-        if (pairs.Count > RazerAnalogKeyProtocol.MaxSnapTapPairs)
-            throw new ArgumentOutOfRangeException(nameof(pairs), "02D0 stores at most four Snap Tap pairs.");
-        if (enabled && pairs.Count == 0)
-            throw new ArgumentException("Snap Tap requires a pair before it can be enabled.", nameof(pairs));
-        var used = new HashSet<byte>();
-        foreach (var pair in pairs)
-        {
-            if (pair.KeyId1 == 0 || pair.KeyId2 == 0 || pair.KeyId1 == pair.KeyId2 ||
-                !used.Add(pair.KeyId1) || !used.Add(pair.KeyId2))
-                throw new ArgumentException("Snap Tap pairs require distinct, nonzero keys.", nameof(pairs));
-            if (pair.Mode > 4)
-                throw new ArgumentOutOfRangeException(nameof(pairs), "02D0 supports Snap Tap modes 0 through 4.");
-        }
-        var profile = profileId is { } requested && requested != 0
-            ? requested
-            : await ResolveProfileIdAsync(cancellationToken).ConfigureAwait(false);
+        var layout = RequireSnapTap();
+        RazerAnalogKeyProtocol.ValidateSnapTap(layout, enabled, pairs);
+        var profile = await AnalogProfileAsync(profileId, cancellationToken).ConfigureAwait(false);
         var request = RazerAnalogKeyProtocol.CreateSetAnalogSnapTapRequest(
             NextTransactionId(), profile, enabled, pairs);
         await QueryPreparedAsync(request, "analog Snap Tap 02:27", cancellationToken)

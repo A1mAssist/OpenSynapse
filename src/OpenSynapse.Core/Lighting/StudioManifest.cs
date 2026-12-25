@@ -59,6 +59,7 @@ internal static class StudioManifestParser
 
             var productId = requestedProductId;
             if (root.TryGetProperty("productId", out var productIdElement) &&
+                productIdElement.ValueKind == JsonValueKind.Number &&
                 productIdElement.TryGetUInt16(out var declaredProductId))
             {
                 productId = declaredProductId;
@@ -111,7 +112,8 @@ internal static class StudioManifestParser
     }
 
     private static ushort ReadUInt16(JsonElement root, string propertyName) =>
-        root.TryGetProperty(propertyName, out var element) && element.TryGetUInt16(out var value)
+        root.TryGetProperty(propertyName, out var element) && element.ValueKind == JsonValueKind.Number &&
+        element.TryGetUInt16(out var value)
             ? value
             : (ushort)0;
 

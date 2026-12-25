@@ -18,6 +18,8 @@ public sealed partial class RazerHidDeviceViewModel
     private StudioKeyboardVisual? _analogKeyVisual;
     private bool _analogKeyLayoutLoaded;
     private byte? _analogKeyProfileId;
+    private byte? _analogKeymap;
+    private bool IsAnalogKeypad => Connection.Definition.ProductId == 0x02EB;
     private bool _analogKeyVisualLoaded;
     private bool _updatingAnalogKeySelection;
     private byte? _lastFirstSelectedKeyId;
@@ -34,16 +36,18 @@ public sealed partial class RazerHidDeviceViewModel
     private double _analogKeyRapidTriggerUpSensitivityMillimeters = 0.3;
     private string _analogKeyLayoutStatusText = AppStrings.Text("AnalogKeyLayoutPrompt");
 
-    public Visibility AnalogKeyVisibility => VisibleWhen(HasAny(
+    public Visibility AnalogKeyVisibility => VisibleWhen(IsSnapTapOnly || HasAny(
         RazerHidBackendCapability.AnalogKeyRead, RazerHidBackendCapability.AnalogKeyWrite));
+    public Visibility KeyEditorVisibility => MappingVisibility == Visibility.Visible ? Visibility.Visible : AnalogKeyVisibility;
     public Visibility AnalogKeyWriteVisibility => VisibleWhen(Has(RazerHidBackendCapability.AnalogKeyWrite));
     public Visibility AnalogKeyLayoutVisibility => VisibleWhen(_analogKeyLayout is not null);
-    public Visibility AnalogKeyLayoutMissingVisibility => VisibleWhen(_analogKeyLayout is null);
+    public Visibility AnalogKeyLayoutMissingVisibility => VisibleWhen(!IsSnapTapOnly && _analogKeyLayout is null);
+    public Visibility AnalogGlobalsVisibility => VisibleWhen(!IsSnapTapOnly);
     public Visibility AnalogKeyVisualVisibility => VisibleWhen(_analogKeyVisual is not null);
     public Visibility AnalogKeyFallbackVisibility => VisibleWhen(_analogKeyVisual is null);
     public Visibility AnalogKeyBottomDeadZoneVisibility =>
         VisibleWhen(_analogKeyLayout?.SupportsBottomDeadZone == true);
-    public StudioKeyboardVisual? AnalogKeyVisual => _analogKeyVisual;
+    internal StudioKeyboardVisual? AnalogKeyVisual => _analogKeyVisual;
     public string AnalogKeyLayoutName => _analogKeyLayout?.Name ?? string.Empty;
     public IReadOnlyList<AnalogKeyRowViewModel> AnalogKeyRows => _analogKeyRows;
 
@@ -104,6 +108,7 @@ public sealed partial class RazerHidDeviceViewModel
 
     private void NotifyAnalogDeadZone()
     {
+        OnPropertyChanged(nameof(KeypadDeadZoneIndex));
         OnPropertyChanged(nameof(AnalogDeadZoneStatusText));
         OnPropertyChanged(nameof(AnalogDeadZoneUnknownVisibility));
     }
@@ -138,13 +143,14 @@ public sealed partial class RazerHidDeviceViewModel
         internal set => SetField(ref _analogKeyLayoutStatusText, value);
     }
 
-    public int SelectedAnalogKeyCount => _analogKeyKeys.Count(key => key.IsSelected);
+    internal int SelectedAnalogKeyCount => _analogKeyKeys.Count(key => key.IsSelected);
     public string AnalogKeySelectionText => SelectedAnalogKeyCount == 0
         ? AppStrings.Text("AnalogKeyNoneSelected")
         : AppStrings.FormatText("AnalogKeySelectedCount", SelectedAnalogKeyCount);
-    public bool CanApplyAnalogKeySelection => CanEditAnalogKey && SelectedAnalogKeyCount > 0;
+    public bool CanApplyAnalogKeySelection => CanEditAnalogKey && SelectedAnalogKeyCount > 0 &&
+        _analogKeyKeys.All(key => !key.IsSelected || key.HasTriggerReadback);
 
-    public bool IsAnalogKeyBusy
+    internal bool IsAnalogKeyBusy
     {
         get => _isAnalogKeyBusy;
         private set
@@ -157,17 +163,18 @@ public sealed partial class RazerHidDeviceViewModel
                 OnPropertyChanged(nameof(CanApplyAnalogSnapTap));
                 OnPropertyChanged(nameof(CanAddAnalogSnapTapPair));
                 OnPropertyChanged(nameof(CanReadAnalogSnapTap));
+                OnPropertyChanged(nameof(CanEditKeypadDeadZone));
             }
         }
     }
 
     public bool CanEditAnalogKey => CanUse(RazerHidBackendCapability.AnalogKeyWrite) && !IsAnalogKeyBusy;
 
-    public void SelectAllAnalogKeys() => SetAnalogKeySelection(true);
+    internal void SelectAllAnalogKeys() => SetAnalogKeySelection(true);
 
-    public void ClearAnalogKeySelection() => SetAnalogKeySelection(false);
+    internal void ClearAnalogKeySelection() => SetAnalogKeySelection(false);
 
-    public void SynchronizeAnalogKeySelection() =>
+    internal void SynchronizeAnalogKeySelection() =>
         SynchronizeAnalogKeySelection(force: false);
 
     private void SynchronizeAnalogKeySelection(bool force)
@@ -205,8 +212,8 @@ public sealed partial class RazerHidDeviceViewModel
     public async Task LoadAnalogKeyAsync(CancellationToken cancellationToken = default)
     {
         InitializeAnalogKeyLayout();
-        _ = LoadAnalogKeyVisualAsync(cancellationToken);
-        if (!CanUse(RazerHidBackendCapability.AnalogKeyRead) || IsAnalogKeyBusy)
+        if (MappingVisibility != Visibility.Visible) _ = LoadAnalogKeyVisualAsync(cancellationToken);
+        if (!CanReadAnalogSnapTap)
         {
             return;
         }
@@ -221,8 +228,12 @@ public sealed partial class RazerHidDeviceViewModel
         }
         catch (Exception exception)
         {
-            // A busy per-key read is a local readback failure, not a device-wide
-            // channel failure. Keep the analog card usable for writes.
+            if (IsSnapTapOnly)
+            {
+                _analogSnapTapAvailable = false;
+                AnalogSnapTapStatusText = LocalizeProtocolError(exception);
+                return;
+            }
             AnalogKeyLayoutStatusText = LocalizeProtocolError(
                 exception, RazerHidBackendCapability.AnalogKeyRead);
         }
@@ -278,6 +289,8 @@ public sealed partial class RazerHidDeviceViewModel
                 var requestedDeadZone = _analogKeyBottomDeadZone;
                 var previousProfile = ReadProfile(settings => settings.Keyboard.AnalogKeyEnabled);
                 var profileId = await ResolveAnalogKeyProfileIdAsync(cancellationToken);
+                if (profileId != _analogKeyProfileId)
+                    throw new InvalidOperationException(AppStrings.Text("SettingAutoApplyCancelled"));
                 await _service.SetAnalogKeyContinuousRapidTriggerAsync(
                     Connection, profileId, requestedContinuous, cancellationToken,
                     mirrorActiveSlot: true);
@@ -326,83 +339,65 @@ public sealed partial class RazerHidDeviceViewModel
         ApplyAnalogKeyToKeysAsync(_analogKeyKeys.Where(key => key.IsSelected).ToArray(), cancellationToken);
 
     public Task ApplyAnalogKeyToAllAsync(CancellationToken cancellationToken = default) =>
-        ApplyAnalogKeyToKeysAsync(_analogKeyKeys, cancellationToken);
+        ApplyAnalogKeyToKeysAsync(_analogKeyKeys, cancellationToken, all: true);
 
     private Task ApplyAnalogKeyToKeysAsync(
         IReadOnlyList<AnalogKeyKeyViewModel> keys,
-        CancellationToken cancellationToken) =>
+        CancellationToken cancellationToken, bool all = false) =>
         RunWriteAsync(RazerHidBackendCapability.AnalogKeyWrite,
             () => IsAnalogKeyBusy, value => IsAnalogKeyBusy = value,
-            async () =>
+            () => _service.RunAnalogKeymapAsync(Connection, _analogKeyProfileId ?? 0, _analogKeymap, async map =>
             {
-                if (keys.Count == 0)
-                {
-                    return;
-                }
-
+                if (keys.Count == 0 || map != _analogKeymap || keys.Any(key => !key.HasTriggerReadback))
+                    throw new InvalidOperationException(AppStrings.Text("MappingActuationReadRequired"));
                 var draft = AnalogSelectionDraft;
                 var revision = _analogSelectionRevision;
                 var values = AnalogKeyValueSummary();
                 var profileId = await ResolveAnalogKeyProfileIdAsync(cancellationToken);
-                var actuationKeys = keys
-                    .Where(key => Math.Abs(key.ActuationMillimeters - draft.Actuation)
-                        > AnalogKeyToleranceMillimeters)
-                    .ToArray();
-                if (actuationKeys.Length > 0 && !await Mapping.ApplyActuationToKeysAsync(
-                    actuationKeys.Select(key => key.KeyId).ToArray(), 0, draft.Actuation, cancellationToken))
+                if (profileId != _analogKeyProfileId)
+                    throw new InvalidOperationException(AppStrings.Text("SettingAutoApplyCancelled"));
+                var baseline = _analogSelectionBaseline;
+                var changeBand = all || baseline?.Actuation != draft.Actuation;
+                var actuationKeys = keys.Where(key => changeBand &&
+                    Math.Abs(key.ActuationMillimeters - draft.Actuation) > AnalogKeyToleranceMillimeters)
+                    .Select(key => key.KeyId).ToArray();
+                async Task SaveActuationAsync()
                 {
-                    throw new IOException(Mapping.ErrorText);
+                    if (actuationKeys.Length > 0 && !await Mapping.ApplyActuationToKeysAsync(
+                        actuationKeys, 0, draft.Actuation, cancellationToken))
+                        throw new IOException(Mapping.ErrorText);
                 }
 
-                var downSensitivity = RazerAnalogKeyProtocol.ToThreshold(
-                    draft.DownSensitivity);
-                var upSensitivity = RazerAnalogKeyProtocol.ToThreshold(
-                    draft.UpSensitivity);
-                var rapidTriggerKeys = keys
-                    .Where(key => key.RapidTriggerEnabled != draft.RapidTrigger ||
-                        Math.Abs(key.RapidTriggerDownSensitivityMillimeters -
-                            draft.DownSensitivity) > AnalogKeyToleranceMillimeters ||
-                        Math.Abs(key.RapidTriggerUpSensitivityMillimeters -
-                            draft.UpSensitivity) > AnalogKeyToleranceMillimeters)
-                    .ToArray();
-                foreach (var batch in rapidTriggerKeys.Chunk(
-                    RazerAnalogKeyProtocol.MaxRapidTriggerKeys))
+                var rapid = keys.Select(key => key.EditRapid(
+                        all || baseline?.RapidTrigger != draft.RapidTrigger ? draft.RapidTrigger : null,
+                        all || baseline?.UpSensitivity != draft.UpSensitivity ? draft.UpSensitivity : null,
+                        all || baseline?.DownSensitivity != draft.DownSensitivity ? draft.DownSensitivity : null))
+                    .OfType<RazerAnalogRapidTrigger>().ToDictionary(entry => entry.KeyId);
+                try
                 {
-                    await _service.SetAnalogKeyRapidTriggersAsync(
-                        Connection,
-                        AnalogKeyDataType,
-                        profileId,
-                        batch.Select(key => new RazerAnalogRapidTrigger(
-                            key.KeyId,
-                            draft.RapidTrigger,
-                            upSensitivity,
-                            downSensitivity)).ToArray(),
-                        cancellationToken,
-                        mirrorActiveSlot: true);
+                    await AnalogKeyKeyViewModel.WriteRapidBatchesAsync(Connection.Definition.ProductId, keys, rapid.Values,
+                        (batch, token) => _service.SetAnalogKeyRapidTriggersAsync(Connection, AnalogKeyDataType,
+                            profileId, batch, token, mirrorActiveSlot: true), cancellationToken, SaveActuationAsync);
+                }
+                catch
+                {
+                    _analogKeyLayoutLoaded = false;
+                    throw;
                 }
 
-                var rememberedKey = keys.FirstOrDefault(key => key.IsSelected) ?? keys.FirstOrDefault();
-                if (rememberedKey is not null)
-                {
-                    await RememberAnalogKeyAsync(rememberedKey.KeyId, cancellationToken);
-                }
-
-                // The write is already on the wire. Reflect it now so a failed readback
-                // cannot leave the editor showing the previous values.
                 foreach (var key in keys)
                 {
-                    key.ActuationMillimeters = draft.Actuation;
-                    key.RapidTriggerEnabled = draft.RapidTrigger;
-                    key.RapidTriggerDownSensitivityMillimeters = draft.DownSensitivity;
-                    key.RapidTriggerUpSensitivityMillimeters = draft.UpSensitivity;
-                    _confirmedAnalogKeys.Add(key.KeyId);
+                    if (changeBand) key.ActuationMillimeters = draft.Actuation;
+                    if (rapid.TryGetValue(key.KeyId, out var edited)) key.SetRapid(edited);
                 }
                 if (revision == _analogSelectionRevision) _analogSelectionBaseline = draft;
+                var rememberedKey = keys.FirstOrDefault(key => key.IsSelected) ?? keys[0];
+                await RememberAnalogKeyAsync(rememberedKey.KeyId, cancellationToken);
 
                 int read;
                 try
                 {
-                    read = await ReadAnalogKeyLayoutAsync(keys, cancellationToken);
+                    read = await ReadAnalogKeyLayoutAsync(keys, profileId, cancellationToken);
                 }
                 catch (Exception exception) when (IsAnalogKeyReadbackFailure(exception))
                 {
@@ -415,54 +410,59 @@ public sealed partial class RazerHidDeviceViewModel
                 }
 
                 var matches = read == keys.Count && keys.All(key =>
-                    Math.Abs(key.ActuationMillimeters - draft.Actuation) <= AnalogKeyToleranceMillimeters &&
-                    key.RapidTriggerEnabled == draft.RapidTrigger &&
-                    (!draft.RapidTrigger ||
-                        Math.Abs(key.RapidTriggerDownSensitivityMillimeters - draft.DownSensitivity) <=
-                            AnalogKeyToleranceMillimeters &&
-                        Math.Abs(key.RapidTriggerUpSensitivityMillimeters - draft.UpSensitivity) <=
-                            AnalogKeyToleranceMillimeters));
+                    (!changeBand || Math.Abs(key.ActuationMillimeters - draft.Actuation) <= AnalogKeyToleranceMillimeters) &&
+                    (!rapid.TryGetValue(key.KeyId, out var edited) || key.MatchesRapid(edited)));
                 AnalogKeyLayoutStatusText = matches
                     ? AppStrings.FormatText("AnalogKeyAppliedCount", keys.Count, values)
                     : AppStrings.FormatText("AnalogKeyApplyMismatch", keys.Count);
                 if (!matches) _operationStatusOverride = AnalogKeyLayoutStatusText;
-            }, cancellationToken);
+            }, cancellationToken), cancellationToken);
 
     private async Task RefreshAnalogKeyAsync(CancellationToken cancellationToken)
     {
-        // These two are optional settings. A firmware that does not answer one must
-        // not remove the whole analog card; keep the last value and let the per-key
-        // actuation/Rapid Trigger read below decide whether the layout is usable.
         var profileId = await ResolveAnalogKeyProfileIdAsync(cancellationToken);
         if (_analogKeyProfileId != profileId)
         {
             _analogKeyProfileId = profileId;
+            _analogKeymap = null;
+            _analogSelectionRevision++;
+            _analogSelectionBaseline = null;
+            _confirmedAnalogContinuous = null;
+            _confirmedAnalogDeadZone = _analogKeyBottomDeadZone = null;
             _analogKeyLayoutLoaded = false;
             _analogDynamicKeystrokeLoaded = false;
-            _confirmedAnalogKeys.Clear();
+            foreach (var key in _analogKeyKeys) key.HasTriggerReadback = false;
             ResetVerifiedAnalogJoystickKeys();
             _analogSnapTapAvailable = false;
             _confirmedAnalogSnapTap = null;
+            _analogSnapTapPairs.Clear();
+            AnalogSnapTapEnabled = false;
         }
         // Snap Tap is independent of actuation/RT and must retry even after the layout was cached.
-        if (_analogKeyLayout is not null && !_analogSnapTapAvailable)
+        if ((_analogKeyLayout is not null || IsSnapTapOnly) && !_analogSnapTapAvailable)
             await RefreshAnalogSnapTapAsync(cancellationToken);
-        var continuous = await ReadOrKeepAsync(
-            async token =>
-            {
-                var state = await _service.GetAnalogKeyContinuousRapidTriggerAsync(Connection, profileId, token);
-                _confirmedAnalogContinuous = state.Enabled;
-                return state;
-            },
-            new RazerAnalogKeyContinuousRapidTrigger(profileId, AnalogKeyContinuousRapidTrigger),
-            cancellationToken);
-        AnalogKeyContinuousRapidTrigger = continuous.Enabled;
+        if (IsSnapTapOnly) return;
+        try
+        {
+            var state = await _service.GetAnalogKeyContinuousRapidTriggerAsync(Connection, profileId, cancellationToken);
+            if (state.ClassId != profileId) throw new InvalidDataException("Unexpected RT profile.");
+            _confirmedAnalogContinuous = AnalogKeyContinuousRapidTrigger = state.Enabled;
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            _log?.Invoke($"Continuous RT read failed: {error.Message}");
+        }
         await RefreshBottomDeadZoneAsync(profileId, cancellationToken);
         if (_analogKeyLayout is not null && !_analogKeyLayoutLoaded)
         {
             try
             {
-                await RefreshAnalogKeyLayoutAsync(cancellationToken);
+                await _service.RunAnalogKeymapAsync(Connection, profileId, null, async map =>
+                {
+                    _analogKeymap = map;
+                    var read = await ReadAnalogKeyLayoutAsync(_analogKeyKeys, profileId, cancellationToken);
+                    AnalogKeyLayoutStatusText = AppStrings.FormatText("AnalogKeyReadCount", read);
+                }, cancellationToken);
                 SelectAnalogKeyForDisplay();
                 SynchronizeAnalogKeySelection(force: true);
                 if (_analogJoystickRows.Count > 0)
@@ -486,99 +486,42 @@ public sealed partial class RazerHidDeviceViewModel
         }
     }
 
-    private async Task<T> ReadOrKeepAsync<T>(
-        Func<CancellationToken, Task<T>> read,
-        T fallback,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            return await read(cancellationToken);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception)
-        {
-            return fallback;
-        }
-    }
-
-    private async Task RefreshAnalogKeyLayoutAsync(CancellationToken cancellationToken)
-    {
-        var read = await ReadAnalogKeyLayoutAsync(_analogKeyKeys, cancellationToken);
-        AnalogKeyLayoutStatusText = AppStrings.FormatText("AnalogKeyReadCount", read);
-    }
-
     private async Task<int> ReadAnalogKeyLayoutAsync(
         IReadOnlyList<AnalogKeyKeyViewModel> keys,
+        byte profileId,
         CancellationToken cancellationToken)
     {
         var keyIds = keys.Select(key => key.KeyId).ToArray();
         var byId = keys.ToDictionary(key => key.KeyId);
-        var seen = new HashSet<byte>();
-        var profileId = await ResolveAnalogKeyProfileIdAsync(cancellationToken);
-        foreach (var batch in keyIds.Chunk(
-            RazerAnalogKeyProtocol.MaxActuationPointsFor(Connection.Definition.ProductId)))
+        var pid = Connection.Definition.ProductId;
+        foreach (var batch in keyIds.Chunk(RazerAnalogKeyProtocol.MaxActuationPointsFor(pid)))
         {
             var table = await _service.GetAnalogKeyActuationPointsAsync(
                 Connection, AnalogKeyDataType, profileId, batch, cancellationToken);
             foreach (var point in table.Points)
             {
-                if (!byId.TryGetValue(point.KeyId, out var key))
-                {
-                    continue;
-                }
-
                 var threshold = point.ThresholdL != 0 ? point.ThresholdL : point.ThresholdH;
-                key.ActuationMillimeters = Math.Round(
-                    RazerAnalogKeyProtocol.ToMillimeters(threshold), 1, MidpointRounding.AwayFromZero);
-                seen.Add(point.KeyId);
+                byId[point.KeyId].ActuationMillimeters = RazerAnalogActuationCatalog.ToMillimeters(pid, threshold);
             }
         }
-
-        foreach (var batch in keyIds.Chunk(
-            RazerAnalogKeyProtocol.MaxRapidTriggerKeysFor(Connection.Definition.ProductId)))
+        foreach (var batch in keyIds.Chunk(RazerAnalogKeyProtocol.MaxRapidTriggerKeysFor(pid)))
         {
             var table = await _service.GetAnalogKeyRapidTriggersAsync(
                 Connection, AnalogKeyDataType, profileId, batch, cancellationToken);
             foreach (var entry in table.Entries)
             {
-                if (!byId.TryGetValue(entry.KeyId, out var key))
+                var key = byId[entry.KeyId];
+                key.SetRapid(entry);
+                key.HasTriggerReadback = true;
+                if (RazerAnalogJoystickProtocol.SupportsExtraJoystickKey(pid, key.KeyId, readbackConfirmed: true))
                 {
-                    continue;
-                }
-
-                key.RapidTriggerEnabled = entry.Enabled;
-                // Firmware that only populates one direction uses that value for both.
-                var downSensitivity = entry.DownSensitivity != 0
-                    ? entry.DownSensitivity
-                    : entry.UpSensitivity;
-                var upSensitivity = entry.UpSensitivity != 0
-                    ? entry.UpSensitivity
-                    : entry.DownSensitivity;
-                key.RapidTriggerDownSensitivityMillimeters = Math.Round(
-                    RazerAnalogKeyProtocol.ToMillimeters(downSensitivity), 1, MidpointRounding.AwayFromZero);
-                key.RapidTriggerUpSensitivityMillimeters = Math.Round(
-                    RazerAnalogKeyProtocol.ToMillimeters(upSensitivity), 1, MidpointRounding.AwayFromZero);
-                if (seen.Contains(key.KeyId))
-                {
-                    _confirmedAnalogKeys.Add(key.KeyId);
-                    if (RazerAnalogJoystickProtocol.SupportsExtraJoystickKey(
-                            Connection.Definition.ProductId,
-                            key.KeyId,
-                            readbackConfirmed: true))
-                    {
-                        _confirmedHuntsmanV3ProKeyL = true;
-                        SynchronizeVerifiedAnalogJoystickKeys();
-                    }
+                    _confirmedHuntsmanV3ProKeyL = true;
+                    SynchronizeVerifiedAnalogJoystickKeys();
                 }
             }
         }
-
-        _analogKeyLayoutLoaded = true;
-        return seen.Count;
+        if (keys.Count == _analogKeyKeys.Count) _analogKeyLayoutLoaded = true;
+        return keys.Count;
     }
 
     private string AnalogKeyValueSummary() =>
@@ -589,7 +532,7 @@ public sealed partial class RazerHidDeviceViewModel
             AnalogKeyRapidTriggerUpSensitivityMillimeters);
 
     private Task<byte> ResolveAnalogKeyProfileIdAsync(CancellationToken cancellationToken) =>
-        _service.ResolveActiveProfileIdAsync(Connection, cancellationToken);
+        _service.ResolveActiveProfileIdAsync(Connection, allowFallback: !IsAnalogKeypad && !IsSnapTapOnly, cancellationToken);
 
     private static bool IsAnalogKeyReadbackFailure(Exception exception) =>
         exception is RazerCommandRejectedException or NotSupportedException or
@@ -640,15 +583,13 @@ public sealed partial class RazerHidDeviceViewModel
         NotifyStateChanged();
     }
 
-    private void SetAnalogKeySelection(bool selected)
+    internal void SetAnalogKeySelection(bool selected, byte? onlyKey = null)
     {
         _updatingAnalogKeySelection = true;
         try
         {
             foreach (var key in _analogKeyKeys)
-            {
-                key.IsSelected = selected;
-            }
+                key.IsSelected = selected && (onlyKey is null || key.KeyId == onlyKey);
         }
         finally
         {

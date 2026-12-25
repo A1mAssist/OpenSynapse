@@ -11,6 +11,18 @@ namespace OpenSynapse.App.Views;
 
 public sealed partial class DevicesPage
 {
+    internal (StackPanel Panel, RazerMappingView Mapping) DetachKeyEditorPreview(bool keyboard)
+    {
+        var panel = keyboard ? KeyboardPanel : RazerHidDevicePanel;
+        var mapping = keyboard ? KeyboardMapping : HidMapping;
+        ((StackPanel)PageScrollViewer.Content).Children.Remove(panel);
+        foreach (var child in panel.Children.ToArray())
+            if (child is not Border { Child: StackPanel content } || !content.Children.Contains(mapping))
+                panel.Children.Remove(child);
+        panel.Visibility = Visibility.Visible;
+        return (panel, mapping);
+    }
+
     internal static async Task<FrameworkElement> CreateMappingPagePreviewAsync()
     {
         var transport = new MappingPageQaTransport();
@@ -33,7 +45,7 @@ public sealed partial class DevicesPage
         panel.DataContext = null;
         panel.Visibility = Visibility.Visible;
         var sections = page._deviceSections[panel];
-        var mappingView = (RazerMappingView)page.RazerHidMappingCard.Child;
+        var mappingView = page.HidMapping;
         var tabs = (StackPanel)panel.Children.OfType<ScrollViewer>().Single().Content;
         var keysTab = tabs.Children.OfType<ToggleButton>().Single(button =>
             AutomationProperties.GetAutomationId(button) == "DeviceGroupKeys");
@@ -51,11 +63,8 @@ public sealed partial class DevicesPage
             try
             {
                 transport.AssignmentGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
-                sections.SetContext(first.InstanceId);
-                panel.DataContext = first;
-                await WaitFor(() => ReferenceEquals(mappingView.DataContext, first.Mapping) && first.Mapping.IsBusy &&
-                    keysTab.Visibility == Visibility.Visible);
-                sections.Select("DeviceGroupKeys");
+                await OpenKeysFromDpi(first);
+                await WaitFor(() => first.Mapping.IsBusy);
                 RequireMappingVisible(first);
                 transport.AssignmentGate.SetResult();
                 transport.AssignmentGate = null;
@@ -68,11 +77,8 @@ public sealed partial class DevicesPage
                 sections.Select("DeviceGroupKeys");
                 RequireMappingVisible(first);
 
-                sections.SetContext(second.InstanceId);
-                panel.DataContext = second;
-                await WaitFor(() => ReferenceEquals(mappingView.DataContext, second.Mapping) && second.Mapping.IsLoaded);
-                Require(sections.Selected == "DeviceGroupDpi", "New device inherited the first device's tab.");
-                sections.Select("DeviceGroupKeys");
+                await OpenKeysFromDpi(second);
+                await WaitFor(() => second.Mapping.IsLoaded && !second.Mapping.IsBusy);
                 RequireMappingVisible(second);
 
                 sections.SetContext(unsupported.InstanceId);
@@ -118,6 +124,16 @@ public sealed partial class DevicesPage
         };
         return new ScrollViewer { Content = root, HorizontalScrollMode = ScrollMode.Disabled,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+
+        async Task OpenKeysFromDpi(RazerHidDeviceViewModel mouse)
+        {
+            sections.SetContext(mouse.InstanceId);
+            panel.DataContext = mouse;
+            await WaitFor(() => ReferenceEquals(mappingView.DataContext, mouse.Mapping) && keysTab.Visibility == Visibility.Visible);
+            Require(sections.Selected == "DeviceGroupDpi", "New device did not start on the DPI tab.");
+            Require(!mouse.Mapping.IsLoaded && !mouse.Mapping.IsBusy, "Hidden mapping card probed the device.");
+            sections.Select("DeviceGroupKeys");
+        }
 
         void RequireMappingVisible(RazerHidDeviceViewModel mouse)
         {

@@ -19,10 +19,11 @@ public partial class App
     private bool TryLaunchMappingDiagramQa()
     {
         var mode = Environment.GetEnvironmentVariable("OPENSSYNAPSE_MAPPING_DIAGRAM_QA");
-        if (mode is not ("pod" or "analog" or "gamepad")) return false;
+        if (mode is not ("pod" or "analog" or "gamepad" or "keys")) return false;
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENSSYNAPSE_UI_TEST_INSTANCE")))
             throw new InvalidOperationException("Mapping diagram QA requires an isolated instance.");
         if (mode == "analog") return LaunchAnalogMappingDiagramQa();
+        if (mode == "keys") return LaunchKeyEditorQa();
         if (mode == "gamepad") return LaunchGamepadMappingDiagramQa();
         var document = ProfileDocument.CreateDefault();
         var saves = 0;
@@ -102,6 +103,57 @@ public partial class App
             }
             catch (Exception exception) { result.Text = "FAIL " + exception.Message; }
         });
+        return true;
+    }
+
+    private bool LaunchKeyEditorQa()
+    {
+        var product = ushort.TryParse(Environment.GetEnvironmentVariable("OPENSSYNAPSE_MAPPING_DIAGRAM_QA_PID"),
+            System.Globalization.NumberStyles.HexNumber, null, out var parsed) ? parsed : (ushort)0x02A7;
+        var keyboard = RazerKeyboardService.GetAnalogLayout(product) is not null;
+        var transport = new MappingReviewQaTransport([18, 31], analog: true);
+        var mapping = new RazerHidMappingViewModel(transport, true, productId: product,
+            deviceKind: RazerMappingDeviceKind.Keyboard, actionCatalog: new RazerKeyboardMappingActionCatalog(product));
+        var hid = new RazerHidDeviceViewModel.KeyboardAutoApplyQaTransport();
+        object device = keyboard ? RazerKeyboardViewModel.CreateKeyEditorPreview(mapping, product) :
+            RazerHidDeviceViewModel.CreateAnalogJoystickSelectionQaModel(hid, mapping);
+        var page = new DevicesPage();
+        page.Shutdown();
+        var (panel, view) = page.DetachKeyEditorPreview(keyboard);
+        var result = new TextBlock { Text = "Loading keyboard", TextWrapping = TextWrapping.Wrap };
+        AutomationProperties.SetAutomationId(result, "QaDiagramResult");
+        var root = new StackPanel { Spacing = 12, Padding = new Thickness(24), Background = (Brush)Resources["CanvasBrush"] };
+        root.Children.Add(result);
+        root.Children.Add(panel);
+        _mappingDiagramQaWindow = new Window { Title = $"Key editor QA {product:X4}", Content = new ScrollViewer { Content = root } };
+        _mappingDiagramQaWindow.AppWindow.Resize(new global::Windows.Graphics.SizeInt32(1230, 1030));
+        _mappingDiagramQaWindow.Closed += async (_, _) => { if (device is IAsyncDisposable disposable) await disposable.DisposeAsync(); };
+        root.Loaded += async (_, _) =>
+        {
+            try
+            {
+                panel.DataContext = device;
+                for (var i = 0; i < 150 && (!mapping.IsLoaded || mapping.KeyboardLayout is null); i++) await Task.Delay(100);
+                var reads = transport.Reads;
+                view.VerifySharedKeys();
+                if (device is RazerKeyboardViewModel { Analog: { } editor })
+                {
+                    await editor.LoadAsync();
+                    if (!editor.CanEditActuation || !editor.CanEditRapidTrigger || !editor.CanApplySnapTap ||
+                        !editor.CanEditContinuous || !editor.CanEditDeadZone || editor.SnapTapPairs.Count != 1)
+                        throw new InvalidOperationException("Missing trigger controls: " + editor.StatusText);
+                }
+                await Task.Delay(500);
+                if (transport.Writes != 0 || transport.Reads != reads || hid.Requests.Count != 0)
+                    throw new InvalidOperationException("Switching editors contacted hardware.");
+                panel.UpdateLayout();
+                await CaptureElementAsync(panel, Path.Combine(OpenSynapse.Core.Storage.AppDataPaths.Root, "keys.png"),
+                    (int)Math.Ceiling(panel.ActualWidth), (int)Math.Ceiling(panel.ActualHeight));
+                result.Text = $"PASS {product:X4} · shared diagram, selection, drafts, no writes";
+            }
+            catch (Exception exception) { result.Text = "FAIL " + exception; }
+        };
+        _mappingDiagramQaWindow.Activate();
         return true;
     }
 

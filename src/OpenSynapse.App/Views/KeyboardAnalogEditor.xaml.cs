@@ -8,6 +8,7 @@ namespace OpenSynapse.App.Views;
 public sealed partial class KeyboardAnalogEditor : UserControl
 {
     private CancellationTokenSource? _lifetime;
+    internal FrameworkElement Diagram => KeyDiagram;
 
     public KeyboardAnalogEditor()
     {
@@ -38,7 +39,7 @@ public sealed partial class KeyboardAnalogEditor : UserControl
 
     private void RemoveSnapTapPairClick(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: KeyboardSnapTapPairViewModel pair })
+        if (sender is FrameworkElement { DataContext: AnalogSnapTapPairViewModel pair })
             ViewModel?.RemoveSnapTapPair(pair);
     }
 

@@ -16,6 +16,10 @@ public static class RazerAnalogActuationCatalog
     public static double MaximumMillimeters(ushort productId) =>
         IsFirstGeneration(productId) ? 3.6 : RazerProductAliases.Canonical(productId) == 0x02E6 ? 2.8 : 4.0;
 
+    // Full-travel firmware can return 0xffff rather than the rounded 4.0 mm value (65520).
+    public static ushort MaximumThreshold(ushort productId) => IsFirstGeneration(productId) ? byte.MaxValue :
+        RazerProductAliases.Canonical(productId) == 0x02E6 ? (ushort)45864 : ushort.MaxValue;
+
     public static ushort FromMillimeters(ushort productId, double value)
     {
         productId = RazerProductAliases.Canonical(productId);
@@ -53,7 +57,7 @@ public static class RazerAnalogActuationCatalog
         productId = RazerProductAliases.Canonical(productId);
         if (!IsSupported(productId) || value.Release > value.Press ||
             productId == 0x0244 && value.Press < 16 ||
-            value.Press > (IsFirstGeneration(productId) ? byte.MaxValue : productId == 0x02E6 ? 45864 : ushort.MaxValue))
+            value.Press > MaximumThreshold(productId))
             throw new ArgumentOutOfRangeException(nameof(value), "The actuation band is not valid for this device.");
     }
 }

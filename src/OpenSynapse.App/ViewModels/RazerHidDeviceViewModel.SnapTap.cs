@@ -17,12 +17,15 @@ public sealed partial class RazerHidDeviceViewModel
     private string _analogSnapTapStatusText = AppStrings.Text("SnapTapReading");
 
     public IReadOnlyList<AnalogSnapTapPairViewModel> AnalogSnapTapPairs => _analogSnapTapPairs;
-    public Visibility AnalogSnapTapVisibility => VisibleWhen(_analogKeyLayout is not null);
-    public bool CanApplyAnalogSnapTap => CanEditAnalogKey && _analogSnapTapAvailable;
-    public int AnalogSnapTapPairLimit => _service.GetAnalogSnapTapPairLimit(Connection);
+    private bool IsSnapTapOnly => AnalogKeyboardLayouts.IsSnapTapOnly(Connection.Definition.ProductId);
+    public Visibility AnalogSnapTapVisibility => VisibleWhen(_analogKeyLayout is not null || IsSnapTapOnly);
+    public bool CanApplyAnalogSnapTap => _analogSnapTapAvailable && !IsAnalogKeyBusy && CanWrite &&
+        (IsSnapTapOnly || Has(RazerHidBackendCapability.AnalogKeyWrite));
+    internal int AnalogSnapTapPairLimit => _service.GetAnalogSnapTapPairLimit(Connection);
     public bool CanAddAnalogSnapTapPair => CanApplyAnalogSnapTap && _analogSnapTapPairs.Count < AnalogSnapTapPairLimit;
     public string AnalogSnapTapPairHelp => AppStrings.FormatText("AnalogKeyPairHelp", AnalogSnapTapPairLimit);
-    public bool CanReadAnalogSnapTap => CanUse(RazerHidBackendCapability.AnalogKeyRead) && !IsAnalogKeyBusy;
+    public bool CanReadAnalogSnapTap => !IsAnalogKeyBusy && CanWrite &&
+        (IsSnapTapOnly || Has(RazerHidBackendCapability.AnalogKeyRead));
     public bool AnalogSnapTapEnabled
     {
         get => _analogSnapTapEnabled;
@@ -42,16 +45,15 @@ public sealed partial class RazerHidDeviceViewModel
             return;
         }
 
-        _analogSnapTapPairs.Add(new AnalogSnapTapPairViewModel(_analogSnapTapKeyChoices));
+        _analogSnapTapPairs.Add(CreateSnapTapPair(default));
         OnPropertyChanged(nameof(CanAddAnalogSnapTapPair));
         AnalogSnapTapStatusText = AppStrings.Text("SnapTapNeedTwoKeys");
     }
 
     public void RemoveAnalogSnapTapPair(AnalogSnapTapPairViewModel pair)
     {
-        if (pair is not null)
+        if (CanApplyAnalogSnapTap && _analogSnapTapPairs.Remove(pair))
         {
-            _analogSnapTapPairs.Remove(pair);
             OnPropertyChanged(nameof(CanAddAnalogSnapTapPair));
             if (_analogSnapTapPairs.Count == 0) AnalogSnapTapEnabled = false;
         }
@@ -80,55 +82,15 @@ public sealed partial class RazerHidDeviceViewModel
             () => IsAnalogKeyBusy, value => IsAnalogKeyBusy = value,
             async () =>
             {
-                var previousConfirmed = _confirmedAnalogSnapTap;
-                var previousEnabled = previousConfirmed?.Enabled ?? AnalogSnapTapEnabled;
+                if (_confirmedAnalogSnapTap is not { } previous) return;
+                var (previousEnabled, previousPairs) = previous;
                 var previousProfile = ReadProfile(settings => settings.Keyboard.SnapTapEnabled);
-                var previousPairs = previousConfirmed?.Pairs ?? _analogSnapTapPairs
-                    .Where(pair => pair.Key1 is not null && pair.Key2 is not null)
-                    .Select(pair => new RazerAnalogSnapTapPair(
-                        pair.Key1!.KeyId, pair.Key2!.KeyId, pair.Mode))
-                    .ToArray();
-                var pairs = new List<RazerAnalogSnapTapPair>(_analogSnapTapPairs.Count);
-                if (_analogSnapTapPairs.Count > AnalogSnapTapPairLimit)
+                if (AnalogSnapTapPairViewModel.ReadPairs(_analogSnapTapPairs, AnalogSnapTapPairLimit,
+                    AnalogSnapTapEnabled, out var pairs) is { } error)
                 {
-                    AnalogSnapTapStatusText = AnalogSnapTapPairHelp;
+                    AnalogSnapTapStatusText = error;
                     return;
                 }
-                var used = new HashSet<byte>();
-                foreach (var pair in _analogSnapTapPairs)
-                {
-                    if (pair.Key1 is null && pair.Key2 is null)
-                    {
-                        continue;
-                    }
-
-                    if (pair.Key1 is null || pair.Key2 is null)
-                    {
-                        AnalogSnapTapStatusText = AppStrings.Text("SnapTapNeedTwoKeys");
-                        return;
-                    }
-
-                    if (pair.Key1.KeyId == pair.Key2.KeyId)
-                    {
-                        AnalogSnapTapStatusText = AppStrings.Text("SnapTapDuplicateInPair");
-                        return;
-                    }
-
-                    if (!used.Add(pair.Key1.KeyId) || !used.Add(pair.Key2.KeyId))
-                    {
-                        AnalogSnapTapStatusText = AppStrings.Text("SnapTapDuplicateAcrossPairs");
-                        return;
-                    }
-
-                    pairs.Add(new RazerAnalogSnapTapPair(pair.Key1.KeyId, pair.Key2.KeyId, pair.Mode));
-                }
-
-                if (AnalogSnapTapEnabled && pairs.Count == 0)
-                {
-                    AnalogSnapTapStatusText = AppStrings.Text("SnapTapNeedPairBeforeEnable");
-                    return;
-                }
-
                 var profileId = await ResolveAnalogKeyProfileIdAsync(cancellationToken);
                 if (_analogSnapTapProfileId != profileId)
                 {
@@ -168,31 +130,18 @@ public sealed partial class RazerHidDeviceViewModel
                 await SaveProfileAsync(
                     settings => settings.Keyboard.SnapTapEnabled = AnalogSnapTapEnabled,
                     settings => settings.Keyboard.SnapTapEnabled = previousProfile,
-                    () =>
-                    {
-                        AnalogSnapTapEnabled = previousEnabled;
-                        _analogSnapTapPairs.Clear();
-                        foreach (var pair in previousPairs)
-                            _analogSnapTapPairs.Add(new AnalogSnapTapPairViewModel(_analogSnapTapKeyChoices,
-                                _analogKeyKeys.FirstOrDefault(key => key.KeyId == pair.KeyId1),
-                                _analogKeyKeys.FirstOrDefault(key => key.KeyId == pair.KeyId2), pair.Mode));
-                        _confirmedAnalogSnapTap = previousConfirmed;
-                    },
+                    () => SetAnalogSnapTapState(new(profileId, previousEnabled, previousPairs)),
                     token => _service.SetAnalogSnapTapAsync(
                         Connection, profileId, previousEnabled, previousPairs, token,
                         mirrorActiveSlot: true),
                     cancellationToken);
                 AnalogSnapTapStatusText =
-                    AppStrings.FormatText("SnapTapAppliedCount", pairs.Count);
+                    AppStrings.FormatText("SnapTapAppliedCount", pairs.Length);
             }, cancellationToken);
 
     private async Task RefreshAnalogSnapTapAsync(CancellationToken cancellationToken)
     {
-        if (_analogKeyLayout is null)
-        {
-            return;
-        }
-
+        if (_analogKeyLayout is null && !IsSnapTapOnly) return;
         BuildAnalogSnapTapChoices();
         try
         {
@@ -224,19 +173,23 @@ public sealed partial class RazerHidDeviceViewModel
 
     private void SetAnalogSnapTapState(RazerAnalogSnapTapState state)
     {
+        var pairs = state.Pairs.Select(CreateSnapTapPair).ToArray();
+        if (pairs.Any(pair => pair.Key1 is null || pair.Key2 is null))
+            throw new InvalidDataException("Unknown Snap Tap key.");
         AnalogSnapTapEnabled = state.Enabled;
         _analogSnapTapPairs.Clear();
-        foreach (var pair in state.Pairs)
-        {
-            var key1 = _analogKeyKeys.FirstOrDefault(key => key.KeyId == pair.KeyId1);
-            var key2 = _analogKeyKeys.FirstOrDefault(key => key.KeyId == pair.KeyId2);
-            _analogSnapTapPairs.Add(new AnalogSnapTapPairViewModel(_analogSnapTapKeyChoices, key1, key2, pair.Mode));
-        }
+        foreach (var pair in pairs) _analogSnapTapPairs.Add(pair);
         _analogSnapTapAvailable = true;
         _analogSnapTapProfileId = state.ProfileId;
         _confirmedAnalogSnapTap = (state.Enabled, state.Pairs.ToArray());
         OnPropertyChanged(nameof(CanAddAnalogSnapTapPair));
     }
+
+    private AnalogSnapTapPairViewModel CreateSnapTapPair(RazerAnalogSnapTapPair pair) =>
+        new(_analogSnapTapKeyChoices,
+            _analogSnapTapKeyChoices.FirstOrDefault(key => key.KeyId == pair.KeyId1),
+            _analogSnapTapKeyChoices.FirstOrDefault(key => key.KeyId == pair.KeyId2), pair.Mode)
+        { SupportsCompareLevel = !IsSnapTapOnly, SupportsModeSelection = AnalogSnapTapPairLimit > 1 };
 
     private void BuildAnalogSnapTapChoices()
     {
@@ -245,14 +198,10 @@ public sealed partial class RazerHidDeviceViewModel
             return;
         }
 
-        foreach (var key in _analogKeyKeys)
-        {
-            if (key.KeyId is 127 or 129)
-            {
-                continue;
-            }
-
-            _analogSnapTapKeyChoices.Add(key);
-        }
+        var layout = _analogKeyLayout;
+        if (layout is null && !AnalogKeyboardLayouts.TryGetSnapTap(Connection.Definition.ProductId, out layout)) return;
+        foreach (var key in layout.SnapTapKeys.Where(key => layout.CanSnapTap(key.KeyId)))
+            _analogSnapTapKeyChoices.Add(new(key.KeyId, layout.ProductId == 0x02EB ? key.Label :
+                AnalogKeyKeyViewModel.KeyLabel(key), 44));
     }
 }

@@ -48,6 +48,8 @@ public sealed partial class RazerHidDeviceService
         CancellationToken cancellationToken,
         bool allowFallback = true)
     {
+        if (_keypadTarget.Value is { } target && target.Device == connection.InstanceId)
+            return target.Profile;
         // A profile operation may never fall back to slot 1 or follow a physical
         // slot change partway through its table, even if an optional read failed.
         if (_requiredMappingSlots.TryGetValue(connection, out var expected))
@@ -600,12 +602,6 @@ public sealed partial class RazerHidDeviceService
         connection.Definition.ProductId is 0x02A6 or 0x02A7 or
             0x02B0 or 0x02CF or 0x02EB;
 
-    // Huntsman V3 Pro runs the OBM engine with analogKeyboard=false: it reads the
-    // multi-key table but writes through the normal 0x0D key command. 02EB's keypad
-    // engine similarly reads 0x9E and writes single assignments through 0x0D.
-    private static bool WritesMultiKeyThroughKeyTable(RazerHidDeviceConnection connection) =>
-        connection.Definition.ProductId is 0x02A5 or 0x02A6 or 0x02A7 or 0x02B0 or 0x02CF or 0x02EB;
-
     public async Task SetButtonAssignmentAsync(
         RazerHidDeviceConnection connection,
         byte buttonId,
@@ -679,15 +675,7 @@ public sealed partial class RazerHidDeviceService
             }
 
             RazerHidRequest request;
-            if (UsesMultiKeyAssignments(connection))
-            {
-                request = WritesMultiKeyThroughKeyTable(connection)
-                    ? RazerHidMappingProtocol.SetKeyAssignment(
-                        profileId, buttonId, mode, functionId, data.ToArray())
-                    : RazerHidMappingProtocol.SetMultiKeyAssignment(
-                        profileId, buttonId, mode, functionId, data.ToArray());
-            }
-            else if (UsesAnalogKeyAssignments(connection))
+            if (UsesAnalogKeyAssignments(connection))
             {
                 // Preserve the key's actuation band; changing it would alter how the key feels.
                 var current = await GetButtonAssignmentCoreAsync(connection, buttonId, mode, cancellationToken)
@@ -697,6 +685,7 @@ public sealed partial class RazerHidDeviceService
             }
             else
             {
+                // Keyboards that read batches via 0x9E still write single assignments via 0x0D.
                 request = UsesKeyAssignments(connection)
                     ? RazerHidMappingProtocol.SetKeyAssignment(profileId, buttonId, mode, functionId, data.ToArray())
                     : RazerHidMappingProtocol.SetAssignment(profileId, buttonId, mode, functionId, data.ToArray());
@@ -902,9 +891,6 @@ public sealed partial class RazerHidDeviceService
             return RazerKeypadInputCatalog.GetButtonIds(connection.Definition.ProductId);
         }
 
-        if (connection.Definition.ProductId == 0x02EB)
-            return RazerKeypadKeyCatalog.TartarusV2ProMappingIds;
-
         // Keyboards list their key table with 0x8F. The 0x84 button list also carries
         // modifier buttons that 0x8D rejects, so it cannot drive keyboard rows.
         if (connection.Definition.Category == DeviceCategory.Keyboard)
@@ -913,6 +899,8 @@ public sealed partial class RazerHidDeviceService
             // button ids from the product mapping (getButtonIdFromUIMappingList). On these
             // products 0x8F answers with something that is not a key list, so sending it
             // only burns retries and logs a false failure. The bundle layout is the list.
+            if (RazerHuntsmanV3ProKeys.TryGetMappingButtonIds(connection.Definition.ProductId, out var productKeyIds))
+                return productKeyIds;
             if (RazerHuntsmanV3ProKeys.UsesFirmwareKeyIds(connection.Definition.ProductId))
             {
                 return [];

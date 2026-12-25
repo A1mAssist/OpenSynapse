@@ -493,6 +493,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(CanReadAnalogSnapTap));
         OnPropertyChanged(nameof(CanApplyAnalogSnapTap));
         OnPropertyChanged(nameof(MappingVisibility));
+        OnPropertyChanged(nameof(KeyEditorVisibility));
         OnPropertyChanged(nameof(BasicVisibility));
         OnPropertyChanged(nameof(FirmwareVisibility));
         OnPropertyChanged(nameof(SerialVisibility));

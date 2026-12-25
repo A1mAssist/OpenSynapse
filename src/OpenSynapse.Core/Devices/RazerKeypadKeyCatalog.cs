@@ -45,17 +45,21 @@ public static class RazerKeypadKeyCatalog
 
     // 02EB groupList / Studio sel1..sel27 order. FwIDs come from the bundle's
     // InputIDToMapping_Keyboard_Generic NormalMode table, not its LED matrix.
-    private static readonly byte[] TartarusV2ProFirmwareIds =
+    public static IReadOnlyList<AnalogKeyboardKey> TartarusV2ProKeys { get; } =
     [
-        1, 2, 3, 4, 5, 6,
-        16, 17, 18, 19, 20, 21,
-        30, 31, 32, 33, 34, 35,
-        44, 46, 47, 48, 49,
-        58, 50, 24, 61,
+        new(1, "`", 0), new(2, "1", 0), new(3, "2", 0), new(4, "3", 0), new(5, "4", 0), new(6, "5", 0),
+        new(16, "Tab", 1), new(17, "Q", 1), new(18, "W", 1), new(19, "E", 1), new(20, "R", 1), new(21, "T", 1),
+        new(30, "Caps Lock", 2), new(31, "A", 2), new(32, "S", 2), new(33, "D", 2), new(34, "F", 2), new(35, "G", 2),
+        new(44, "Shift", 3), new(46, "Z", 3), new(47, "X", 3), new(48, "C", 3), new(49, "V", 3),
+        new(58, "Ctrl", 4), new(50, "B", 4), new(24, "I", 4), new(61, "Space", 4),
     ];
 
     public static IReadOnlyList<byte> TartarusV2ProMappingIds { get; } =
-        Array.AsReadOnly(TartarusV2ProFirmwareIds);
+        Array.AsReadOnly(TartarusV2ProKeys.Select(key => key.KeyId).ToArray());
+
+    // Three thumb inputs are ordinary KeyInput switches, not AnalogInput.
+    public static bool IsTartarusV2ProAnalogKey(byte id) =>
+        id is not (58 or 50 or 24) && TartarusV2ProMappingIds.Contains(id);
 
     /// <summary>
     /// 022B/0244 expose the wheel and D-pad outside the numbered SVG selection paths.
@@ -133,8 +137,8 @@ public static class RazerKeypadKeyCatalog
 
         if (productId == 0x02EB)
         {
-            return selection > 0 && selection <= TartarusV2ProFirmwareIds.Length
-                ? TartarusV2ProFirmwareIds[selection - 1]
+            return selection > 0 && selection <= TartarusV2ProMappingIds.Count
+                ? TartarusV2ProMappingIds[selection - 1]
                 : fallback;
         }
 

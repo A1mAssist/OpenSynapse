@@ -18,7 +18,8 @@ public sealed partial class DevicesPage : UserControl
         AttachHidKeyboard(HidOledAutoApply, device => device.PrepareOledAutoApply(Lifetime));
         AttachHidKeyboard(HidProfileDebounceAutoApply, device => device.PrepareProfileDebounceAutoApply(Lifetime));
         AttachHidKeyboard(HidKeyswitchAutoApply, device => device.PrepareKeyswitchAutoApply(Lifetime));
-        AttachHidKeyboard(HidAnalogGlobalAutoApply, device => device.PrepareAnalogKeyAutoApply(Lifetime));
+        HidMapping.AttachTriggers(HidTriggers, HidTriggers.Diagram);
+        KeyboardMapping.AttachTriggers(KeyboardTriggers, KeyboardTriggers.Diagram);
         AttachBleKeyboard(BleSmartIlluminationAutoApply, device => device.PrepareSmartIlluminationAutoApply(Lifetime));
         AttachBleKeyboard(BleKeysAutoApply, device => device.PrepareKeysAutoApply(Lifetime));
     }
