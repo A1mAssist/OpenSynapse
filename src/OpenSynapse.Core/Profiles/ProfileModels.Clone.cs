@@ -311,6 +311,7 @@ public sealed partial class ProfileDefinition
         FanLowRpm = source.FanLowRpm,
         FanMidRpm = source.FanMidRpm,
         FanHighRpm = source.FanHighRpm,
+        SmartButtonCycleEnabled = source.SmartButtonCycleEnabled,
         FanCurve = source.FanCurve?.Clone(),
         LightingEnabled = source.LightingEnabled,
         LightingEffect = source.LightingEffect,

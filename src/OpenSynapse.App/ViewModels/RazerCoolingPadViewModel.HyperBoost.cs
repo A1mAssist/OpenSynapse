@@ -24,6 +24,9 @@ public sealed partial class RazerCoolingPadViewModel
             ? mode == BladePerformanceMode.Hyperboost : _hyperBoostActive;
         if (_hyperBoostActive == active && (!active || _service.HyperBoostActive)) return;
 
+        CancelFanAutoApply();
+        DiscardFixedDraft();
+        ResetButtonCycle();
         ++_curveGeneration;
         _curveCancellation?.Cancel();
         _curveCancellation?.Dispose();
@@ -64,11 +67,11 @@ public sealed partial class RazerCoolingPadViewModel
         }
         if (_hyperBoostLastRpm is null)
         {
-            var previous = await ReadCoolingModeOrDefaultAsync(cancellationToken);
+            var (previous, rpm) = await _service.ReadFanStateAsync(cancellationToken, checkFirmware: true);
             cancellationToken.ThrowIfCancellationRequested();
             if (IsBusy) return;
             _hyperBoostPreviousMode = previous;
-            _hyperBoostPreviousTarget = _confirmedRpm;
+            _hyperBoostPreviousTarget = rpm ?? _confirmedRpm;
         }
         var target = HyperBoostFanTables.SelectRpm(table, cpu, gpu, _hyperBoostLastRpm);
         _hyperBoostLastRpm = target;
@@ -88,12 +91,9 @@ public sealed partial class RazerCoolingPadViewModel
         {
             if (await ApplyPersistedProfileCoreAsync(_lastPowerSource, cancellationToken, restoreFan: true)) return;
             if (FanLocked || _curveActive || _service is null) return;
-            if (target is > 0 && (previous is null || previous.Value.ModeId <= 2 && target != previous.Value.Rpm))
-            {
-                UpdateDeviceTarget(await _service.SetSpeedRpmAsync(target.Value, cancellationToken));
-                ShowManualTarget(target.Value);
-            }
-            else if (previous is not null) await RestoreCoolingModeAsync(previous, cancellationToken);
+            if ((previous is not null || target is not null) &&
+                !await RestoreCoolingModeAsync(previous, cancellationToken, target) && !FanLocked)
+                SetError(AppStrings.Text("RazerHidSettingProfileSaveRollbackFailed"));
         }
         finally
         {

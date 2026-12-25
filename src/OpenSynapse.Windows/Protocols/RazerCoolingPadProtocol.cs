@@ -44,8 +44,10 @@ public static partial class RazerCoolingPadProtocol
     private const byte GetFanInformationCommandId = 0x83;
     private const byte SetCoolingModeCommandId = 0x10;
     private const byte GetCoolingModeCommandId = 0x90;
-    private const byte CoolingModeSourceFirmware = 0x00;
-    private const byte CoolingModeSourceSynapse = 0x01;
+    /// <summary>0D:90/0D:10 owner for the firmware-owned preset record.</summary>
+    public const byte CoolingModeOwnerFirmware = 0x00;
+    /// <summary>0D:90/0D:10 owner for the Synapse/OpenSynapse preset record.</summary>
+    public const byte CoolingModeOwnerSynapse = 0x01;
     private const byte SpeedDataSize = 0x03;
     private const byte GetFanInformationDataSize = 0x0C;
     private const byte CoolingModeDataSize = 0x03;
@@ -70,6 +72,27 @@ public static partial class RazerCoolingPadProtocol
             SetSpeedCommandId,
             new[] { ClassId, ThermalId, (byte)ToUnits(rpm) });
 
+    /// <summary>
+    /// Verifies the 0D:01 write acknowledgement. Its payload echoes the thermal
+    /// object and requested 50-RPM units. 0D:81 instead reports the fan ramping
+    /// toward that target, so it is not an immediate write acknowledgement.
+    /// </summary>
+    public static int ParseTargetWriteEcho(ReadOnlySpan<byte> response, int expectedRpm)
+    {
+        var request = CreateSetSpeedRequest(expectedRpm);
+        ValidateResponse(response, request);
+        var arguments = response[RazerFeatureReport.ArgumentsOffset..];
+        if (arguments[0] != ClassId || arguments[1] != ThermalId ||
+            arguments[2] != ToUnits(expectedRpm))
+        {
+            throw new InvalidOperationException(
+                $"Cooling pad target echo mismatch: expected {expectedRpm} RPM, " +
+                $"got class={arguments[0]}, thermal={arguments[1]}, units={arguments[2]}.");
+        }
+
+        return arguments[2] * RpmPerUnit;
+    }
+
     public static byte[] CreateSetCurveSpeedRequest(int rpm) =>
         CreateSetSpeedRequest(QuantizeTargetRpm(rpm));
 
@@ -81,44 +104,46 @@ public static partial class RazerCoolingPadProtocol
             GetFanInformationCommandId,
             new[] { ClassId });
 
-    /// <summary>Gets the fixed cooling-mode state the 0F43 bundle writes with 0D:10.</summary>
-    public static byte[] CreateGetCoolingModeRequest() =>
-        RazerFeatureReport.CreateRequest(
+    /// <summary>
+    /// Reads one owner's last 0D:10 selection. Owner 0 is firmware-owned; owner 1
+    /// is the Synapse/OpenSynapse record.
+    /// </summary>
+    public static byte[] CreateGetCoolingModeRequest(byte source = CoolingModeOwnerSynapse)
+    {
+        if (source > CoolingModeOwnerSynapse)
+        {
+            throw new ArgumentOutOfRangeException(nameof(source), source, "Cooling mode owner must be 0 or 1.");
+        }
+
+        return RazerFeatureReport.CreateRequest(
             TransactionId,
             CoolingModeDataSize,
             CommandClass,
             GetCoolingModeCommandId,
-            new[] { ClassId });
+            new[] { source, (byte)0, (byte)0 });
+    }
 
     /// <summary>
-    /// Selects one of the bundle's fixed presets. The first byte is the bundle's
-    /// source flag (1 = Synapse/UI), not the thermal class; the pad stores speed
-    /// as 50-RPM units.
+    /// Selects one of the three fan-speed presets. Owner 1 is Synapse/OpenSynapse;
+    /// the pad stores the preset's speed as 50-RPM units in the shared preset table.
     /// </summary>
     public static byte[] CreateSetCoolingModeRequest(RazerCoolingPadFixedMode mode)
-    {
-        var source = mode == RazerCoolingPadFixedMode.Off
-            ? CoolingModeSourceFirmware
-            : CoolingModeSourceSynapse;
-        return CreateSetCoolingModeRequest((byte)mode, source, UnitsFor(mode));
-    }
+        => CreateSetFixedModeRequest(mode, RpmFor(mode));
+
+    internal static byte OwnerFor(RazerCoolingPadFixedMode mode) =>
+        mode == RazerCoolingPadFixedMode.Off ? CoolingModeOwnerFirmware : CoolingModeOwnerSynapse;
 
     public static byte[] CreateSetFixedModeRequest(RazerCoolingPadFixedMode mode, int rpm)
     {
-        if (mode == RazerCoolingPadFixedMode.Off)
-        {
-            return CreateSetCoolingModeRequest(mode);
-        }
-
         return CreateSetCoolingModeRequest(
             (byte)mode,
-            CoolingModeSourceSynapse,
+            OwnerFor(mode),
             UnitsFor(mode, rpm));
     }
 
     /// <summary>Selects one of the bundle's smart-curve modes without a target speed.</summary>
     public static byte[] CreateSetSmartModeRequest(RazerCoolingPadSmartMode mode) =>
-        CreateSetCoolingModeRequest((byte)mode, CoolingModeSourceFirmware, 0);
+        CreateSetCoolingModeRequest((byte)mode, CoolingModeOwnerFirmware, 0);
 
     public static byte[] CreateSetCoolingModeRequest(byte mode, byte source, byte units)
     {
@@ -126,9 +151,14 @@ public static partial class RazerCoolingPadProtocol
         {
             throw new ArgumentOutOfRangeException(nameof(mode), mode, "Cooling mode must be 0..6.");
         }
-        if (source > CoolingModeSourceSynapse)
+        if (source > CoolingModeOwnerSynapse)
         {
             throw new ArgumentOutOfRangeException(nameof(source), source, "Cooling mode source must be 0 or 1.");
+        }
+        if (source == CoolingModeOwnerSynapse && mode > 2)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(mode), mode, "The Synapse owner accepts only the Low, Mid and High presets.");
         }
         if (!IsValidSpeed(units) || (mode > 2 && units * RpmPerUnit > MaximumRpm))
         {
@@ -174,33 +204,45 @@ public static partial class RazerCoolingPadProtocol
     public static int NormalizeFixedPresetRpm(RazerCoolingPadFixedMode mode, int rpm)
     {
         var range = FixedPresetRange(mode);
-        if (range.MaximumRpm == 0)
-        {
-            return 0;
-        }
-
         var clamped = Math.Clamp(rpm, range.MinimumRpm, range.MaximumRpm);
         return (int)Math.Round(
             clamped / (double)RpmPerUnit,
             MidpointRounding.AwayFromZero) * RpmPerUnit;
     }
 
-    /// <summary>Reads the 0D:90 reply: [firmware/synapse source, mode, raw 50-RPM units].</summary>
-    public static RazerCoolingPadCoolingMode ParseCoolingMode(ReadOnlySpan<byte> response)
+    /// <summary>
+    /// Reads a 0D:90 reply for the requested owner. Fixed presets answer with
+    /// [owner, preset, 50-RPM units]; the firmware's other presets answer with
+    /// only [owner, preset], so 0D:90 does not always echo the request size.
+    /// </summary>
+    public static RazerCoolingPadCoolingMode ParseCoolingMode(
+        ReadOnlySpan<byte> response,
+        byte source = CoolingModeOwnerSynapse)
     {
-        ValidateResponse(response, CreateGetCoolingModeRequest());
-        var arguments = response[RazerFeatureReport.ArgumentsOffset..];
-        if (arguments[0] > CoolingModeSourceSynapse || arguments[1] > 6 || !IsValidSpeed(arguments[2]))
+        var request = CreateGetCoolingModeRequest(source);
+        if (!RazerFeatureReport.MatchesCommand(request, response) ||
+            response[0] != request[0] || response[1] != 0x02)
         {
             throw new InvalidOperationException(
-                $"Invalid cooling pad mode reply: source={arguments[0]}, mode={arguments[1]}, units={arguments[2]}.");
+                "Cooling pad returned an invalid or out-of-order 0D:90 feature report.");
         }
 
+        var responseSize = response[RazerFeatureReport.DataSizeOffset];
+        var arguments = response[RazerFeatureReport.ArgumentsOffset..];
+        if ((responseSize is not (2 or 3)) || arguments[0] != source || arguments[1] > 6 ||
+            (arguments[1] <= 2 && (responseSize != 3 || arguments[2] == 0 || !IsValidSpeed(arguments[2]))))
+        {
+            throw new InvalidOperationException(
+                $"Invalid cooling pad mode reply: owner={arguments[0]}, mode={arguments[1]}, " +
+                $"units={arguments[2]}, size={responseSize}.");
+        }
+
+        var units = responseSize == 3 ? arguments[2] : (byte)0;
         return new RazerCoolingPadCoolingMode(
             arguments[0],
             arguments[1],
-            arguments[2],
-            arguments[2] * RpmPerUnit);
+            units,
+            units * RpmPerUnit);
     }
 
     private static byte ReadFan1Byte(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request)
@@ -298,7 +340,7 @@ public static partial class RazerCoolingPadProtocol
     }
 }
 
-/// <summary>Fixed cooling-mode presets from the 0F43 bundle.</summary>
+/// <summary>Three physical gears. Off is a firmware command for legacy profiles, not a fourth gear.</summary>
 public enum RazerCoolingPadFixedMode : byte
 {
     Low = 0,
@@ -321,7 +363,7 @@ public enum RazerCoolingPadSmartMode : byte
     Performance = 5,
 }
 
-/// <summary>State returned by 0D:90; ModeId also carries quiet/balanced/performance/off.</summary>
+/// <summary>One owner's 0D:90 record; ModeId may also carry quiet/balanced/performance/off.</summary>
 public readonly record struct RazerCoolingPadCoolingMode(
     byte Source,
     byte ModeId,

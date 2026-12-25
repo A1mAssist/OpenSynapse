@@ -8,7 +8,10 @@ namespace OpenSynapse.Windows.Devices;
 public sealed record RazerCoolingPadConnection(
     string DevicePath,
     ushort ProductId,
-    ushort FeatureReportByteLength);
+    ushort FeatureReportByteLength)
+{
+    internal string? PhysicalDeviceKey { get; init; }
+}
 
 /// <summary>
 /// Fan control for the Razer Laptop Cooling Pad (1532:0F43). The pad exposes one
@@ -22,8 +25,6 @@ public sealed partial class RazerCoolingPadService
     private const int ReadbackPollIntervalMs = 75;
     private const int SpeedReadbackAttempts = 14;
     private static readonly TimeSpan SpeedReadbackBudget = TimeSpan.FromSeconds(8);
-    private const int CurveReadbackAttempts = 4;
-    private static readonly TimeSpan CurveReadbackBudget = TimeSpan.FromMilliseconds(2400);
     private const int ModeReadbackAttempts = 6;
     private static readonly TimeSpan ModeReadbackBudget = TimeSpan.FromMilliseconds(3600);
 
@@ -59,6 +60,7 @@ public sealed partial class RazerCoolingPadService
     }
 
     public string DevicePath { get; }
+    internal string? PhysicalDeviceKey { get; init; }
 
     public ushort ProductId => RazerCoolingPadProtocol.ProductId;
 
@@ -117,10 +119,18 @@ public sealed partial class RazerCoolingPadService
         try
         {
             var target = await ReadTargetRpmAsync(cancellationToken).ConfigureAwait(false);
-            if (target > RazerCoolingPadProtocol.MaximumRpm)
+            if (target == 0)
+            {
+                var firmware = await ReadCoolingModeAsync(RazerCoolingPadProtocol.CoolingModeOwnerFirmware, cancellationToken).ConfigureAwait(false);
+                if (firmware.ModeId == (byte)RazerCoolingPadFixedMode.Off && CanRestore(firmware))
+                    originalPreset = firmware;
+            }
+            else if (target > RazerCoolingPadProtocol.MaximumRpm)
             {
                 // Above the manual limit only a matching High preset can restore the target.
                 var preset = await ReadCoolingModeAsync(cancellationToken).ConfigureAwait(false);
+                if (preset.ModeId != (byte)RazerCoolingPadFixedMode.High || preset.Rpm != target)
+                    preset = await ReadCoolingModeAsync(RazerCoolingPadProtocol.CoolingModeOwnerFirmware, cancellationToken).ConfigureAwait(false);
                 if (preset.ModeId != (byte)RazerCoolingPadFixedMode.High || preset.Rpm != target)
                     throw new InvalidOperationException($"No matching High preset to restore {target} RPM.");
                 originalPreset = preset;
@@ -132,17 +142,15 @@ public sealed partial class RazerCoolingPadService
                     SpeedReadbackAttempts, SpeedReadbackBudget, cancellationToken)
                 .ConfigureAwait(false);
         }
-        catch (Exception exception) when (IsExpected(exception))
+        catch (Exception exception) when (IsExpected(exception) || exception is OperationCanceledException)
         {
-            if (!HyperBoostActive && original is > 0 and int restore && restore != rpm)
+            if (!HyperBoostActive && original is int restore && restore != rpm && (restore != 0 || originalPreset is not null))
             {
                 try
                 {
                     if (originalPreset is { } preset)
                     {
-                        await RestoreCoolingModeAsync(preset).ConfigureAwait(false);
-                        await WaitForTargetRpmAsync(restore, "restore speed", SpeedReadbackAttempts,
-                            SpeedReadbackBudget, CancellationToken.None).ConfigureAwait(false);
+                        await RestoreFanAsync(preset, restore, CancellationToken.None).ConfigureAwait(false);
                     }
                     else
                     {
@@ -157,6 +165,7 @@ public sealed partial class RazerCoolingPadService
                 }
             }
 
+            if (exception is OperationCanceledException) throw;
             throw new InvalidOperationException($"Cooling pad speed update failed: {exception.Message}", exception);
         }
     }
@@ -260,7 +269,7 @@ public sealed partial class RazerCoolingPadService
         return new RazerCoolingPadConnection(
             chosen.DevicePath,
             chosen.ProductId,
-            chosen.FeatureReportByteLength);
+            chosen.FeatureReportByteLength) { PhysicalDeviceKey = chosen.PhysicalDeviceKey };
     }
 
     public static async Task<RazerCoolingPadService?> ConnectAsync(
@@ -274,7 +283,7 @@ public sealed partial class RazerCoolingPadService
                 new RazerFeatureTransport(),
                 connection.DevicePath,
                 DefaultDeviceWait,
-                diagnostic);
+                diagnostic) { PhysicalDeviceKey = connection.PhysicalDeviceKey };
     }
 
     private async Task<byte[]> QueryAsync(
@@ -305,5 +314,5 @@ public sealed partial class RazerCoolingPadService
 
     private static bool IsExpected(Exception exception) =>
         exception is IOException or InvalidDataException or InvalidOperationException or
-            NotSupportedException or Win32Exception or UnauthorizedAccessException or ArgumentException;
+            NotSupportedException or Win32Exception or UnauthorizedAccessException or ArgumentException or TimeoutException;
 }

@@ -16,6 +16,7 @@ public sealed class CoolingPadCurvePointViewModel : INotifyPropertyChanged
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
+    public Action? Edited { get; set; }
 
     /// <summary>Zero leaves the row unused.</summary>
     public int Celsius
@@ -45,6 +46,7 @@ public sealed class CoolingPadCurvePointViewModel : INotifyPropertyChanged
         {
             PropertyChanged?.Invoke(this, new(nameof(IsUsed)));
         }
+        if (name is nameof(Celsius) or nameof(Rpm)) Edited?.Invoke();
 
         return true;
     }

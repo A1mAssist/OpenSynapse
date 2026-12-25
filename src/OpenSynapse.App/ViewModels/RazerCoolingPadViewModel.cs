@@ -5,6 +5,7 @@ using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Core.Sensors;
 using OpenSynapse.Windows.Devices;
+using OpenSynapse.Windows.Input;
 using OpenSynapse.Windows.Protocols;
 using Windows.UI;
 
@@ -12,7 +13,7 @@ namespace OpenSynapse.App.ViewModels;
 
 /// <summary>
 /// The cooling-pad card shows the device's confirmed target, separate from the
-/// editable manual setpoint. Curves and profile replay also change that target.
+/// editable preset speeds. Curves and profile replay also change that target.
 /// </summary>
 public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, IDisposable
 {
@@ -27,12 +28,11 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
     private readonly Func<ProfileDocument>? _getProfile;
     private readonly Func<CancellationToken, Task<bool>>? _saveProfile;
     private RazerCoolingPadService? _service;
+    private string? _fanProfileName;
     private bool _isConnected;
     private bool _isReady;
     private bool _isBusy;
     private TaskCompletionSource? _whenIdle;
-    private bool _hasInitialTarget;
-    private double _targetRpm = RazerCoolingPadProtocol.MinimumRpm;
     private string _deviceTargetRpmText = "--";
     private string _operationStatusText = string.Empty;
     private string _errorText = string.Empty;
@@ -53,6 +53,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         _saveProfile = saveProfileAsync;
         _getBladePerformanceMode = getBladePerformanceMode;
         _getBladeProductId = getBladeProductId;
+        foreach (var point in _customCurvePoints) point.Edited = ScheduleCustomCurveEdit;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -85,18 +86,6 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
     public string OperationStatusText => _operationStatusText;
     public string FanStatusText => FanLocked || SelectedFanControlIndex == 1
         ? CurveStatusText : FixedModeStatusText.Length > 0 ? FixedModeStatusText : OperationStatusText;
-
-    public double TargetRpm
-    {
-        get => _targetRpm;
-        set
-        {
-            if (SetField(ref _targetRpm, NormalizeTarget((int)Math.Round(value))))
-            {
-                OnPropertyChanged(nameof(CanApply));
-            }
-        }
-    }
 
     public bool IsBusy
     {
@@ -141,6 +130,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
             return;
         }
 
+        CancelFanAutoApply();
         IsBusy = true;
         try
         {
@@ -192,10 +182,10 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
             connectionError = exception.Message;
         }
 
+        if (_disposed) return;
         if (service is null)
         {
             _service = null;
-            _hasInitialTarget = false;
             SetConnected(false);
             SetError(connectionError is null
                 ? string.Empty
@@ -203,7 +193,18 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
             return;
         }
 
-        if (_service != service) _hasFixedMode = _hasInitialTarget = false;
+        if (_service != service)
+        {
+            StopHostCurve();
+            _hasFixedMode = _hasFirmwareMode = _hasLighting = false;
+            _fanProfileName = null;
+            _physicalGearSelected = false;
+            _hyperBoostPreviousMode = null;
+            _hyperBoostPreviousTarget = _hyperBoostLastRpm = null;
+            SelectedFanControlIndex = SelectedCurveModeIndex = SelectedCurveSourceIndex = 0;
+            ResetCurveDraft();
+            OnPropertyChanged(nameof(LightingVisibility));
+        }
         _service = service;
         SetConnected(true);
         SyncFanOwnership();
@@ -227,6 +228,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         PowerSourceKind powerSource,
         CancellationToken cancellationToken = default)
     {
+        CancelFanAutoApply();
         // Power/profile notifications may arrive while a page operation is awaiting
         // the device. Let it finish before resolving and replaying the profile.
         while (IsBusy)
@@ -234,8 +236,11 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
             _whenIdle ??= new(TaskCreationOptions.RunContinuationsAsynchronously);
             await _whenIdle.Task.WaitAsync(cancellationToken);
         }
-        _lastPowerSource = powerSource;
-        if (_disposed || _service is null) return;
+        if (_disposed || _service is null)
+        {
+            _lastPowerSource = powerSource;
+            return;
+        }
         IsBusy = true;
         try
         {
@@ -255,14 +260,35 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
 
         SyncFanOwnership();
         var service = _service;
+        var name = document.ActiveProfileName;
+        var changed = _fanProfileName is not null &&
+            (!StringComparer.OrdinalIgnoreCase.Equals(name, _fanProfileName) ||
+             _lastPowerSource != PowerSourceKind.Unknown && powerSource != _lastPowerSource);
+        _lastPowerSource = powerSource;
         var profile = ProfileResolver.Resolve(document, PadDescriptor, powerSource);
+        LoadSmartButtonCycleEnabled(profile.CoolingPad.SmartButtonCycleEnabled == true);
+        if (changed || restoreFan)
+        {
+            _physicalGearSelected = false;
+            ResetButtonCycle();
+            ResetCurveDraft();
+            SelectedFanControlIndex = SelectedCurveModeIndex = 0;
+            SelectedCurveSourceIndex = (int)CurveSource(profile.CoolingPad);
+        }
         var custom = string.Equals(
             profile.CoolingPad.FanMode, "Custom", StringComparison.OrdinalIgnoreCase);
+        var smart = Enum.TryParse<RazerCoolingPadSmartMode>(profile.CoolingPad.FanMode, true, out var smartMode) &&
+            Enum.IsDefined(smartMode);
+        var leavingCurve = _curveActive && !custom && !smart;
+        var replay = _physicalGearSelected ? CoolingPadProfileApplier.Replay.PhysicalButton :
+            restoreFan ? CoolingPadProfileApplier.Replay.HyperBoostExit :
+            leavingCurve ? CoolingPadProfileApplier.Replay.CurveExit :
+            changed ? CoolingPadProfileApplier.Replay.ProfileChange : CoolingPadProfileApplier.Replay.Refresh;
         var applier = new CoolingPadProfileApplier(
             (_, _) => Task.FromResult<RazerCoolingPadService?>(service));
         var (result, confirmed) = await applier.ApplyWithFanTargetAsync(
             new DeviceProfileApplyContext(document, PadDescriptor, powerSource, profile),
-            cancellationToken, restoreFan);
+            cancellationToken, replay);
         if (_disposed || service != _service) return false;
         LoadFixedPresetRpms(service, profile.CoolingPad);
         if (result.Items.FirstOrDefault(item => item.Key == "coolingpad.lighting") is { } lighting)
@@ -272,123 +298,97 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         }
         if (FanLocked) return false;
         var fan = result.Items.FirstOrDefault(item => item.Key == "coolingpad.fan");
-        if (!custom && _curveActive) StopCurveAndSelectManual();
         if (fan?.Status == ProfileSettingApplyStatus.Failed)
         {
+            if (changed) StopHostCurve();
             ClearDeviceTarget();
             SetError(AppStrings.FormatText("CoolingPadErrorApply", fan.Error));
+            return false;
         }
-        else if (confirmed is { } rpm)
+        _fanProfileName = name;
+        if (replay == CoolingPadProfileApplier.Replay.PhysicalButton) return true;
+        if (leavingCurve) StopCurveAndSelectManual();
+        if (confirmed is { } manualRpm)
         {
-            ShowManualTarget(rpm);
-            UpdateDeviceTarget(rpm);
+            ResetButtonCycle();
+            UpdateDeviceTarget(manualRpm);
         }
         else if (fan is not null && Enum.TryParse<RazerCoolingPadFixedMode>(profile.CoolingPad.FanMode, true, out var mode)
             && Enum.IsDefined(mode))
         {
-            await RefreshTargetAfterModeChangeAsync(service, cancellationToken, mode);
+            if (fan.Status == ProfileSettingApplyStatus.Applied || replay != CoolingPadProfileApplier.Replay.Refresh)
+                await RefreshTargetAfterModeChangeAsync(service, cancellationToken, mode);
+            else if (_awaitingFixedTargetRpm is not null)
+                await RefreshTargetAfterModeChangeAsync(service, cancellationToken);
+            return fan.Status == ProfileSettingApplyStatus.Applied ||
+                _confirmedRpm == CoolingPadProfileApplier.FixedPresetTargetRpm(profile.CoolingPad, mode, service);
         }
-        else if (fan is not null && Enum.TryParse<RazerCoolingPadSmartMode>(profile.CoolingPad.FanMode, true, out var smartMode)
-            && Enum.IsDefined(smartMode))
+        else if (fan is not null && smart)
         {
+            var source = CurveSource(profile.CoolingPad);
+            var index = (int)smartMode - 2;
+            if (replay == CoolingPadProfileApplier.Replay.Refresh && fan.Status == ProfileSettingApplyStatus.Skipped &&
+                _curveActive && _activeCustomCurve.Count == 0 && (int)_activeCurveMode + 1 == index &&
+                _activeCurveSource == source) return true;
             await RefreshTargetAfterModeChangeAsync(service, cancellationToken);
             if (!FanLocked && _performanceMonitor is not null)
             {
-                SelectedCurveModeIndex = (int)smartMode - 2;
-                SelectedCurveSourceIndex = profile.CoolingPad.FanCurve?.TemperatureMode switch
-                {
-                    BladeFanCurveTemperatureMode.Gpu => 1,
-                    BladeFanCurveTemperatureMode.Both => 2,
-                    _ => 0,
-                };
-                ActivateSmartCurve(SelectedCurveModeIndex, (RazerCoolingPadTemperatureSource)SelectedCurveSourceIndex);
+                SelectedCurveModeIndex = index;
+                SelectedCurveSourceIndex = (int)source;
+                ActivateSmartCurve(index, source);
             }
         }
         if (custom)
         {
-            ReplayCustomCurveFromProfile(profile.CoolingPad);
+            ReplayCustomCurveFromProfile(profile.CoolingPad, changed || restoreFan);
         }
-        return fan is not null;
-    }
-
-    [ProfileSetting("coolingpad.fan-target", DeviceCategory.CoolingPad)]
-    public async Task ApplyAsync(CancellationToken cancellationToken = default)
-    {
-        if (!CanApply || _service is null)
-        {
-            return;
-        }
-
-        IsBusy = true;
-        try
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var target = (int)Math.Round(TargetRpm);
-            var actual = 0;
-            if (!await ApplyFanEditAsync(
-                async service => actual = await service.SetSpeedRpmAsync(target, cancellationToken), profile =>
-                {
-                    profile.FanMode = "Manual";
-                    profile.FanTargetRpm = target;
-                }, cancellationToken)) return;
-
-            StopCurveAndSelectManual();
-            ShowManualTarget(actual);
-            UpdateDeviceTarget(actual, AppStrings.FormatText("CoolingPadStatusApplied", target, actual));
-            SetError(string.Empty);
-        }
-        catch (Exception exception) when (IsExpected(exception))
-        {
-            if (FanLocked) return;
-            ClearDeviceTarget();
-            SetError(AppStrings.FormatText("CoolingPadErrorApply", exception.Message));
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        return _curveActive || fan?.Status == ProfileSettingApplyStatus.Applied || confirmed is not null;
     }
 
     public void RefreshLocalization() => OnPropertyChanged(string.Empty);
 
-    public void Dispose() { _disposed = true; StopCurveTimer(); }
+    public void Dispose()
+    {
+        _disposed = true;
+        RazerPrivateKeyInput.CoolingPadCycleHint -= OnCoolingPadCycleHint;
+        CancelFanAutoApply();
+        StopCurveTimer();
+    }
 
     private async Task ReadCurrentAsync(CancellationToken cancellationToken)
     {
         var service = _service ?? throw new InvalidOperationException("The cooling pad is not connected.");
         var rpm = await service.ReadTargetRpmAsync(cancellationToken);
         SetError(string.Empty);
-        UpdateDeviceTarget(rpm);
+        // A refresh during the ramp must not invalidate an accepted smart-curve command.
+        var accepted = _curveActive && _activeCustomCurve.Count == 0 && !FanLocked &&
+            Environment.TickCount64 - _lastCurveConfirmedAt < CurveRecheckIntervalMs ? _lastCurveRpm : null;
+        UpdateDeviceTarget(accepted ?? rpm);
         await LoadLightingCoreAsync(cancellationToken);
         await LoadFixedModeCoreAsync(rpm, cancellationToken);
-        if (!_hasInitialTarget)
-        {
-            _targetRpm = NormalizeTarget(rpm);
-            _hasInitialTarget = true;
-            OnPropertyChanged(nameof(TargetRpm));
-        }
     }
 
     private async Task RefreshTargetAfterModeChangeAsync(
         RazerCoolingPadService service, CancellationToken cancellationToken,
         RazerCoolingPadFixedMode? preset = null, bool justApplied = false)
     {
+        ResetButtonCycle();
+        if (preset is { } gear && gear != RazerCoolingPadFixedMode.Off)
+        {
+            SelectedFixedModeIndex = (int)gear;
+            _awaitingFixedTargetRpm = _savedGearRpms[(int)gear];
+            _awaitingFixedTargetAt = Environment.TickCount64;
+        }
         try
         {
             var rpm = await service.ReadTargetRpmAsync(cancellationToken);
             if (_disposed || service != _service) return;
             UpdateDeviceTarget(rpm);
             SetReady(true);
-            if (preset is { } mode)
+            if (preset is { } mode && _awaitingFixedTargetRpm == rpm)
             {
-                // 0D:81 is the separate Fan1 target. Treat it as the active fixed
-                // preset only when 0D:90 still reports the same mode and speed.
-                var state = await service.ReadCoolingModeAsync(cancellationToken);
-                if (_disposed || service != _service) return;
-                if (state.ModeId == (byte)mode && state.Rpm == rpm)
-                    ShowFixedMode((byte)mode, state.Rpm, justApplied);
-                else
-                    ShowManualTarget(rpm);
+                _awaitingFixedTargetRpm = null;
+                ShowFixedMode((byte)mode, rpm, justApplied);
             }
         }
         catch (Exception exception) when (IsExpected(exception))
@@ -399,10 +399,11 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         }
     }
 
-    private void UpdateDeviceTarget(int rpm, string? status = null)
+    private void UpdateDeviceTarget(int rpm, string? status = null, bool clearFixedModeStatus = true)
     {
         _confirmedRpm = rpm;
-        SetField(ref _fixedModeStatusText, string.Empty, nameof(FixedModeStatusText));
+        if (clearFixedModeStatus)
+            SetField(ref _fixedModeStatusText, string.Empty, nameof(FixedModeStatusText));
         if (_lastCurveRpm is { } curve && curve != rpm)
         {
             _lastCurveRpm = null;
@@ -422,6 +423,8 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
 
         if (!connected)
         {
+            RazerPrivateKeyInput.CoolingPadCycleHint -= OnCoolingPadCycleHint;
+            CancelFanAutoApply();
             _hasFixedMode = false;
             OnPropertyChanged(nameof(FixedModeVisibility));
             OnPropertyChanged(nameof(FixedPresetVisibility));
@@ -433,6 +436,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         }
         else
         {
+            RazerPrivateKeyInput.CoolingPadCycleHint += OnCoolingPadCycleHint;
             // The ticker stays on while the pad answers: it detects the EC entering
             // HyperBoost, not just a user-started curve.
             EnsureCurveTimer();
@@ -483,17 +487,6 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         SetField(ref _fixedModeStatusText, string.Empty, nameof(FixedModeStatusText));
         SetField(ref _curveStatusText, string.Empty, nameof(CurveStatusText));
         _lastCurveRpm = null;
-    }
-
-    private static int NormalizeTarget(int rpm)
-    {
-        var clamped = Math.Clamp(
-            rpm,
-            RazerCoolingPadProtocol.MinimumRpm,
-            RazerCoolingPadProtocol.MaximumRpm);
-        return (int)Math.Round(
-            clamped / (double)RazerCoolingPadProtocol.RpmStep,
-            MidpointRounding.AwayFromZero) * RazerCoolingPadProtocol.RpmStep;
     }
 
     private static bool IsExpected(Exception exception) =>

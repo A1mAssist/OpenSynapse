@@ -3107,6 +3107,7 @@
   <data name="CoolingPadCurrentLabel/Text" xml:space="preserve"><value>장치 목표 속도</value></data>
   <data name="CoolingPadTargetLabel/Text" xml:space="preserve"><value>목표 속도</value></data>
   <data name="CoolingPadRefreshButton/Content" xml:space="preserve"><value>새로 고침</value></data>
+  <data name="CoolingPadSmartButtonCycleToggle.Header" xml:space="preserve"><value>스마트 회전 속도 버튼 전환(Alpha)</value></data>
   <data name="CoolingPadApplyButton/Content" xml:space="preserve"><value>적용</value></data>  <data name="CoolingPadFixedModeTitle/Text" xml:space="preserve"><value>고정 프리셋</value></data>
   <data name="CoolingPadFixedModeDescription/Text" xml:space="preserve"><value>낮음, 중간, 높음 및 끄기는 장치 프리셋이며 쓰기는 다시 읽어 검증합니다.</value></data>
   <data name="CoolingPadFixedModeLabel/Header" xml:space="preserve"><value>프리셋</value></data>
