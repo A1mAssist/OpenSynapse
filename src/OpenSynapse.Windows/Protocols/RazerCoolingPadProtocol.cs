@@ -24,10 +24,13 @@ public static partial class RazerCoolingPadProtocol
     public const int MinimumRpm = 500;
 
     /// <summary>
-    /// Highest speed the bundle writes, used by the performance curve and the
-    /// High fixed preset.
+    /// Highest speed the bundle writes for curves and the separate manual target.
+    /// Fixed presets use their own per-mode ranges; see <see cref="FixedPresetRange"/>.
     /// </summary>
     public const int MaximumRpm = 2700;
+
+    /// <summary>Highest speed accepted by the High fixed preset.</summary>
+    public const int MaximumFixedPresetRpm = 3200;
 
     /// <summary>Both speed and cooling-mode commands carry one byte in 50 RPM steps.</summary>
     public const int RpmPerUnit = 50;
@@ -100,6 +103,19 @@ public static partial class RazerCoolingPadProtocol
         return CreateSetCoolingModeRequest((byte)mode, source, UnitsFor(mode));
     }
 
+    public static byte[] CreateSetFixedModeRequest(RazerCoolingPadFixedMode mode, int rpm)
+    {
+        if (mode == RazerCoolingPadFixedMode.Off)
+        {
+            return CreateSetCoolingModeRequest(mode);
+        }
+
+        return CreateSetCoolingModeRequest(
+            (byte)mode,
+            CoolingModeSourceSynapse,
+            UnitsFor(mode, rpm));
+    }
+
     /// <summary>Selects one of the bundle's smart-curve modes without a target speed.</summary>
     public static byte[] CreateSetSmartModeRequest(RazerCoolingPadSmartMode mode) =>
         CreateSetCoolingModeRequest((byte)mode, CoolingModeSourceFirmware, 0);
@@ -114,9 +130,21 @@ public static partial class RazerCoolingPadProtocol
         {
             throw new ArgumentOutOfRangeException(nameof(source), source, "Cooling mode source must be 0 or 1.");
         }
-        if (!IsValidSpeed(units))
+        if (!IsValidSpeed(units) || (mode > 2 && units * RpmPerUnit > MaximumRpm))
         {
             throw new ArgumentOutOfRangeException(nameof(units), units, "Invalid cooling pad speed units.");
+        }
+        if (mode <= 2)
+        {
+            var range = FixedPresetRange((RazerCoolingPadFixedMode)mode);
+            var rpm = units * RpmPerUnit;
+            if (rpm < range.MinimumRpm || rpm > range.MaximumRpm)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(units),
+                    units,
+                    $"Cooling pad mode {mode} accepts {range.MinimumRpm}..{range.MaximumRpm} RPM.");
+            }
         }
 
         return RazerFeatureReport.CreateRequest(
@@ -127,16 +155,35 @@ public static partial class RazerCoolingPadProtocol
             new[] { source, mode, units });
     }
 
-    public static int RpmFor(RazerCoolingPadFixedMode mode) => mode switch
+    public static RazerCoolingPadFixedPresetRange FixedPresetRange(RazerCoolingPadFixedMode mode) => mode switch
     {
-        RazerCoolingPadFixedMode.Low => 1600,
-        RazerCoolingPadFixedMode.Mid => 2200,
-        RazerCoolingPadFixedMode.High => 2700,
-        RazerCoolingPadFixedMode.Off => 0,
+        RazerCoolingPadFixedMode.Low => new(500, 2000, 1600),
+        RazerCoolingPadFixedMode.Mid => new(1500, 2500, 2200),
+        RazerCoolingPadFixedMode.High => new(1900, 3200, 2700),
+        RazerCoolingPadFixedMode.Off => new(0, 0, 0),
         _ => throw new ArgumentOutOfRangeException(nameof(mode)),
     };
 
+    public static int RpmFor(RazerCoolingPadFixedMode mode) => FixedPresetRange(mode).DefaultRpm;
+
     public static byte UnitsFor(RazerCoolingPadFixedMode mode) => (byte)(RpmFor(mode) / RpmPerUnit);
+
+    public static byte UnitsFor(RazerCoolingPadFixedMode mode, int rpm) =>
+        (byte)(NormalizeFixedPresetRpm(mode, rpm) / RpmPerUnit);
+
+    public static int NormalizeFixedPresetRpm(RazerCoolingPadFixedMode mode, int rpm)
+    {
+        var range = FixedPresetRange(mode);
+        if (range.MaximumRpm == 0)
+        {
+            return 0;
+        }
+
+        var clamped = Math.Clamp(rpm, range.MinimumRpm, range.MaximumRpm);
+        return (int)Math.Round(
+            clamped / (double)RpmPerUnit,
+            MidpointRounding.AwayFromZero) * RpmPerUnit;
+    }
 
     /// <summary>Reads the 0D:90 reply: [firmware/synapse source, mode, raw 50-RPM units].</summary>
     public static RazerCoolingPadCoolingMode ParseCoolingMode(ReadOnlySpan<byte> response)
@@ -234,7 +281,7 @@ public static partial class RazerCoolingPadProtocol
     }
 
     private static bool IsValidSpeed(byte units) =>
-        units == 0 || units * RpmPerUnit is >= MinimumRpm and <= MaximumRpm;
+        units == 0 || units * RpmPerUnit is >= MinimumRpm and <= MaximumFixedPresetRpm;
 
     private static int ReadBigEndianUInt16(ReadOnlySpan<byte> source, int offset) =>
         (source[offset] << 8) | source[offset + 1];
@@ -259,6 +306,12 @@ public enum RazerCoolingPadFixedMode : byte
     High = 2,
     Off = 6,
 }
+
+/// <summary>The allowed target window for one fixed preset, in 50-RPM steps.</summary>
+public readonly record struct RazerCoolingPadFixedPresetRange(
+    int MinimumRpm,
+    int MaximumRpm,
+    int DefaultRpm);
 
 /// <summary>Smart-curve modes the 0F43 bundle selects with 0D:10 source 0.</summary>
 public enum RazerCoolingPadSmartMode : byte

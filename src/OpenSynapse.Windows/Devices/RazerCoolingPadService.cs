@@ -113,9 +113,20 @@ public sealed partial class RazerCoolingPadService
         // Validate the target before reading the device so an invalid value touches nothing.
         var request = RazerCoolingPadProtocol.CreateSetSpeedRequest(rpm);
         int? original = null;
+        RazerCoolingPadCoolingMode? originalPreset = null;
         try
         {
-            original = await ReadTargetRpmAsync(cancellationToken).ConfigureAwait(false);
+            var target = await ReadTargetRpmAsync(cancellationToken).ConfigureAwait(false);
+            if (target > RazerCoolingPadProtocol.MaximumRpm)
+            {
+                // Above the manual limit only a matching High preset can restore the target.
+                var preset = await ReadCoolingModeAsync(cancellationToken).ConfigureAwait(false);
+                if (preset.ModeId != (byte)RazerCoolingPadFixedMode.High || preset.Rpm != target)
+                    throw new InvalidOperationException($"No matching High preset to restore {target} RPM.");
+                originalPreset = preset;
+            }
+
+            original = target;
             return await WriteAndVerifyTargetAsync(
                     request, rpm, "set speed",
                     SpeedReadbackAttempts, SpeedReadbackBudget, cancellationToken)
@@ -127,13 +138,18 @@ public sealed partial class RazerCoolingPadService
             {
                 try
                 {
-                    await WriteAndVerifyTargetAsync(
-                        RazerCoolingPadProtocol.CreateSetSpeedRequest(restore),
-                        restore,
-                        "restore speed",
-                        SpeedReadbackAttempts,
-                        SpeedReadbackBudget,
-                        CancellationToken.None).ConfigureAwait(false);
+                    if (originalPreset is { } preset)
+                    {
+                        await RestoreCoolingModeAsync(preset).ConfigureAwait(false);
+                        await WaitForTargetRpmAsync(restore, "restore speed", SpeedReadbackAttempts,
+                            SpeedReadbackBudget, CancellationToken.None).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        await WriteAndVerifyTargetAsync(RazerCoolingPadProtocol.CreateSetSpeedRequest(restore),
+                            restore, "restore speed", SpeedReadbackAttempts,
+                            SpeedReadbackBudget, CancellationToken.None).ConfigureAwait(false);
+                    }
                 }
                 catch (Exception restoreException) when (IsExpected(restoreException))
                 {

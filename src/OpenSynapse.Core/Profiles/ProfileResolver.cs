@@ -473,17 +473,14 @@ public static partial class ProfileResolver
         GestureControl = First(power?.GestureControl, device?.GestureControl, global?.GestureControl),
         KrakenOled = OledProfileSettings.Merge(global?.KrakenOled, device?.KrakenOled, power?.KrakenOled),
     };
-
     private static HeadsetProfileSettings? FirstEqBandSource(
         HeadsetProfileSettings? power, HeadsetProfileSettings? device, HeadsetProfileSettings? global) =>
         power?.EqBandsTenths is not null || power?.EqBands is not null || power?.EqBandsByPreset is not null ? power :
         device?.EqBandsTenths is not null || device?.EqBands is not null || device?.EqBandsByPreset is not null ? device : global;
-
     private static HeadsetProfileSettings? FirstMicEqBandSource(
         HeadsetProfileSettings? power, HeadsetProfileSettings? device, HeadsetProfileSettings? global) =>
         power?.MicEqBandsTenths is not null || power?.MicEqBands is not null ? power :
         device?.MicEqBandsTenths is not null || device?.MicEqBands is not null ? device : global;
-
     private static CoolingPadProfileSettings ResolveCoolingPad(
         CoolingPadProfileSettings? global,
         CoolingPadProfileSettings? device,
@@ -492,6 +489,9 @@ public static partial class ProfileResolver
     {
         FanMode = power?.FanMode ?? device?.FanMode ?? global?.FanMode,
         FanTargetRpm = First(power?.FanTargetRpm, device?.FanTargetRpm, global?.FanTargetRpm),
+        FanLowRpm = First(power?.FanLowRpm, device?.FanLowRpm, global?.FanLowRpm),
+        FanMidRpm = First(power?.FanMidRpm, device?.FanMidRpm, global?.FanMidRpm),
+        FanHighRpm = First(power?.FanHighRpm, device?.FanHighRpm, global?.FanHighRpm),
         FanCurve = (power?.FanCurve ?? device?.FanCurve ?? global?.FanCurve)?.Clone(),
         LightingEnabled = power?.LightingEnabled ??
             device?.LightingEnabled ??
