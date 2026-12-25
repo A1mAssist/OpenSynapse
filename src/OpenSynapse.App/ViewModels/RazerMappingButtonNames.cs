@@ -1,9 +1,24 @@
 using System.Globalization;
+using OpenSynapse.Windows.Input;
 
 namespace OpenSynapse.App.ViewModels;
 
 internal static class RazerMappingButtonNames
 {
+    internal static string? PrivateButton(ushort productId, byte buttonId)
+    {
+        // A physical key keeps its name even when the current action or the artwork changes.
+        if (RazerPrivateKeyCatalog.SupportsThirdSideButton(productId) &&
+            RazerSpecialKeyMap.TryResolve(productId, buttonId, out var code))
+        {
+            if (code == 89) return AppStrings.Text("RazerMappingButtonThumbTrigger");
+            if (code == 210) return AppStrings.Text("RazerMappingButtonAiSide");
+        }
+
+        return RazerPrivateKeyCatalog.IsPrivate(productId, buttonId)
+            ? RazerPrivateKeyCatalog.Describe(productId, buttonId) : null;
+    }
+
     internal static string Localize(string name) => name switch
     {
         "Left" => AppStrings.Text("RazerMappingButtonLeft"),

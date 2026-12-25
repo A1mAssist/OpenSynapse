@@ -26,6 +26,8 @@ $inputIdToMapping = @{
     DKM_M_106      = @{ Ids = @(0x6A, 0x54); Label = 'ScrollModeSwitch' }
     DKM_HYPERSHIFT = @{ Ids = @(0x59); Label = 'HyperShift' }
     DKM_AI_PROMPT  = @{ Ids = @(0xD2); Label = 'AI_Launcher' }
+    DKM_FN         = @{ Ids = @(); Label = 'HyperShift' }
+    DKM_SB_210     = @{ Ids = @(); Label = 'AI_Launcher' }
 }
 
 $definitions = Get-Content (Join-Path $Root 'device-definitions.json') -Raw | ConvertFrom-Json
@@ -94,16 +96,26 @@ foreach ($definition in $definitions | Where-Object { $_.category -eq 'mouse' -a
         }
         $keys[('{0:X2}' -f $id)] = [ordered]@{ code = $code; label = $label }
     }
-    foreach ($match in [regex]::Matches($text, '\{inputID:"(DKM_SB_01|DKM_SB_02|DKM_SB_03|DKM_M_106|DKM_HYPERSHIFT|DKM_AI_PROMPT)"[^}]*key:(\d+)[^}]*\}')) {
+    foreach ($match in [regex]::Matches($text, '\{inputID:"(DKM_[A-Z0-9_]+)"[^}]*key:(\d+)[^}]*\}')) {
         $inputId = $match.Groups[1].Value
         $mapping = $inputIdToMapping[$inputId]
+        if (-not $mapping) { continue }
         $code = [int]$match.Groups[2].Value
         if ($code -lt 0 -or $code -gt 255) {
             throw "Key code $code is outside one byte for $($definition.productId) $inputId"
         }
-        foreach ($id in $mapping.Ids) {
+        # Join the physical button to its report code by inputID, not the assigned action.
+        $ids = $mapping.Ids
+        if ($definition.productId -in '00B9', '00D3', '00E2', '00EB') {
+            $firmware = [regex]::Match($text, '\{fwID:(\d+),inputID:"' + $inputId + '",inputType:"DKMInput"')
+            if ($firmware.Success) { $ids += [byte]$firmware.Groups[1].Value }
+        }
+        foreach ($id in $ids) {
             $keyId = '{0:X2}' -f [int]$id
-            if ($keys.Contains($keyId)) { continue }
+            if ($keys.Contains($keyId)) {
+                if ($keys[$keyId].code -ne $code) { throw "Conflicting key $keyId for $($definition.productId)" }
+                continue
+            }
             $keys[$keyId] = [ordered]@{ code = $code; label = $mapping.Label }
         }
     }
@@ -172,7 +184,14 @@ foreach ($basiliskPid in @('0099', '00CB', '00AA', '00AB', '00AC', '00CC', '00CD
     Assert-Key $basiliskPid '54' 84
 }
 Assert-Key 'B00A' '52' 82
-Assert-Key '00E2' 'D2' 210
+Assert-Key '00B9' '39' 89
+Assert-Key '00D3' '80' 210
+foreach ($pidAlias in '00E2', '00E3', '00E4', '00EB', '00EA', '00EC') {
+    Assert-Key $pidAlias '39' 89
+    Assert-Key $pidAlias '59' 89
+    Assert-Key $pidAlias '80' 210
+    Assert-Key $pidAlias 'D2' 210
+}
 
 $json = $result | ConvertTo-Json -Depth 6
 Set-Content -LiteralPath $Output -Value $json -Encoding utf8

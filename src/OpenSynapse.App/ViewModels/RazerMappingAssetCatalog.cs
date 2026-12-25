@@ -1,5 +1,6 @@
 namespace OpenSynapse.App.ViewModels;
 
+using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Lighting;
 
 /// <summary>One button hotspot in source-image pixels.</summary>
@@ -52,6 +53,28 @@ public sealed record RazerMappingVisual(
 /// </summary>
 internal static class RazerMappingKnownHotspots
 {
+    // Basilisk V4 Pro (00E2/00E3): products/226/ui/static/js/165.b1a7ebe7.chunk.js.
+    // li[] coordinates in the 310x340 canvas, converted to the 200x320 prd.svg
+    // placed at (55, 10) by 165.461e42c1.chunk.css.
+    internal static IReadOnlyDictionary<byte, RazerMappingPoint> BasiliskV4Pro { get; } =
+        new Dictionary<byte, RazerMappingPoint>
+        {
+            [0x01] = new(87.5, 46.5, true),
+            [0x02] = new(151.5, 51.5, false),
+            [0x03] = new(112.5, 87.5, true),
+            [0x09] = new(112.5, 66.5, false),
+            [0x34] = new(95.5, 94.5, true),
+            [0x35] = new(127.5, 94.5, false),
+            [0x39] = new(48.5, 103.5, true),
+            [0x0A] = new(112.5, 120.5, false),
+            [0x04] = new(50.5, 190.5, true),
+            [0x05] = new(47.5, 160.5, true),
+            [0x6A] = new(112.5, 130.5, false),
+            [0x60] = new(112.5, 146.5, false),
+            [0x0E] = new(66.5, 65.5, true),
+            [0x80] = new(45.5, 129.5, true),
+        };
+
     // Razer Viper (0078): products/120/ui/static/js/main.90154a92.js.
     // drawLines() authors a 310x340 canvas; the 3x product image is 900x1024.
     // 0x04/0x05 are the left side buttons; 0x06/0x07 are the right side buttons.
@@ -70,4 +93,27 @@ internal static class RazerMappingKnownHotspots
             [0x0A] = new(451.5, 313.5, false),
             [0x0E] = new(451.5, 751.5, true),
         };
+
+    internal static RazerMappingImageLayout Apply(ushort productId, RazerMappingImageLayout layout)
+    {
+        if (RazerProductAliases.Canonical(productId) == 0x00E2 && layout.Hotspots.Count == 0)
+        {
+            return layout with { Hotspots = BasiliskV4Pro };
+        }
+
+        if (productId is not (0x0078 or 0x007A or 0x0091))
+        {
+            return layout;
+        }
+
+        var scaleX = layout.SourceWidth / 900.0;
+        var scaleY = layout.SourceHeight / 1024.0;
+        var hotspots = Viper.ToDictionary(
+            pair => pair.Key,
+            pair => new RazerMappingPoint(
+                pair.Value.X * scaleX,
+                pair.Value.Y * scaleY,
+                pair.Value.IsLeft));
+        return layout with { Hotspots = hotspots };
+    }
 }

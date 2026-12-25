@@ -34,7 +34,7 @@ public static class StudioKeyboardVisualBuilder
     public static StudioKeyboardVisual Build(string svg)
     {
         var layout = StudioSvgLayoutParser.Parse(svg);
-        return BuildVisual(layout);
+        return BuildVisual(layout, 0);
     }
 
     public static StudioKeyboardVisual? Build(StudioManifestDevice manifest)
@@ -46,7 +46,7 @@ public static class StudioKeyboardVisualBuilder
     {
         ArgumentNullException.ThrowIfNull(manifest);
         var layout = StudioSvgParts.Select(manifest, svgFileResolver);
-        return layout is null ? null : BuildVisual(layout);
+        return layout is null ? null : BuildVisual(layout, manifest.ProductId);
     }
 
     /// <summary>
@@ -65,10 +65,16 @@ public static class StudioKeyboardVisualBuilder
         return layout is null ? null : BuildKeypad(layout);
     }
 
-    private static StudioKeyboardVisual BuildVisual(StudioSvgLayout layout)
+    private static StudioKeyboardVisual BuildVisual(StudioSvgLayout layout, ushort productId)
     {
         var paths = ResolveKeyNames(layout.Paths);
         var keys = ReadKeys(paths);
+        // 02CD's packaged SVG paints all US key LEDs as one compound path. Split it
+        // only when its geometry matches the six US rows exactly; never guess labels.
+        if (keys.Count == 0 && productId == 0x02CD && TryBuildJoroKeyboard(layout) is { } joro)
+        {
+            return joro;
+        }
         // 0244 ships no category, so its keypad must be recognised from the SVG itself:
         // 21 numbered selection paths, one of them the scroll click.
         if (keys.Count == 0 && LooksLikeKeypad(layout.Paths) && BuildKeypad(layout) is { } keypad)
@@ -108,6 +114,90 @@ public static class StudioKeyboardVisualBuilder
             resolved[j] = selection with { KeyName = name };
         }
         return resolved ?? paths;
+    }
+
+    private static readonly string?[] JoroKeyNames =
+    [
+        "Esc", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11",
+        "PrintScreen", "Insert", "Delete", "ScrollLock",
+        "Tilde", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "Dash", "Equal",
+        "Backspace", "PageUp",
+        "Tab", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P",
+        "StartSquareBracket", "EndSquareBracket", "Backslash", "PageDown",
+        "Caps", "A", "S", "D", "F", "G", "H", "J", "K", "L", "SemiColon", "Apostrophe",
+        "Enter", "Home",
+        "LeftShift", "Z", "X", "C", "V", "B", "N", "M", "Comma", "Dot", "ForwardSlash",
+        "RightShift", "UpArrow", "End",
+        "LeftCtrl", null, null, "LeftAlt", "Space", "RightAlt", null, null, "RightCtrl",
+        "LeftArrow", "DownArrow", "RightArrow",
+    ];
+
+    private static StudioKeyboardVisual? TryBuildJoroKeyboard(StudioSvgLayout layout)
+    {
+        var led = layout.Paths.SingleOrDefault(path => path.Role == StudioSvgRole.Led);
+        if (led is null || led.Data.Contains('m')) return null;
+
+        var pieces = new List<string>();
+        for (var start = led.Data.IndexOf('M'); start >= 0;)
+        {
+            var next = led.Data.IndexOf('M', start + 1);
+            var piece = led.Data[start..(next < 0 ? led.Data.Length : next)].Trim();
+            if (piece.Length > 0) pieces.Add(piece);
+            start = next;
+        }
+        if (pieces.Count != JoroKeyNames.Length) return null;
+
+        var shapes = new List<(string Data, double X, double Y)>(pieces.Count);
+        foreach (var piece in pieces)
+        {
+            if (!SvgPathData.TryGetBounds(piece, out var minX, out var minY, out var maxX, out var maxY))
+                return null;
+            shapes.Add((piece, (minX + maxX) / 2, (minY + maxY) / 2));
+        }
+
+        var rows = new List<List<(string Data, double X, double Y)>>();
+        foreach (var shape in shapes.OrderBy(shape => shape.Y))
+        {
+            if (rows.Count == 0 || shape.Y - rows[^1][0].Y > 25) rows.Add([]);
+            rows[^1].Add(shape);
+        }
+        int[] expectedRows = [16, 15, 15, 14, 14, 12];
+        if (rows.Count != expectedRows.Length ||
+            rows.Where((row, index) => row.Count != expectedRows[index]).Any())
+        {
+            return null;
+        }
+
+        var splitPaths = new List<StudioSvgPath>(JoroKeyNames.Length);
+        var keys = new List<StudioKeyboardKey>(JoroKeyNames.Count(name => name is not null));
+        var nameIndex = 0;
+        foreach (var shape in rows.SelectMany(row => row.OrderBy(shape => shape.X)))
+        {
+            var keyName = JoroKeyNames[nameIndex];
+            var pathId = FormattableString.Invariant($"{led.Id}-{nameIndex:D2}");
+            splitPaths.Add(led with
+            {
+                Id = pathId,
+                Data = shape.Data,
+                Role = StudioSvgRole.Led,
+                Row = null,
+                Col = null,
+                KeyName = keyName,
+            });
+            if (keyName is not null)
+            {
+                keys.Add(new StudioKeyboardKey(keyName, pathId, shape.Data, led.SelectionGroup));
+            }
+            nameIndex++;
+        }
+
+        var paths = new List<StudioSvgPath>(layout.Paths.Count + splitPaths.Count - 1);
+        foreach (var path in layout.Paths)
+        {
+            if (ReferenceEquals(path, led)) paths.AddRange(splitPaths);
+            else paths.Add(path);
+        }
+        return new StudioKeyboardVisual(layout.Width, layout.Height, paths, keys);
     }
 
     private static bool LooksLikeKeypad(IReadOnlyList<StudioSvgPath> paths)

@@ -210,7 +210,7 @@ public sealed partial class RazerMappingAssetService
                                 new Uri(imagePath), cancellationToken).ConfigureAwait(false);
                             var layout = imageOnly is null
                                 ? null
-                                : ApplyKnownHotspots(productId, imageOnly) with
+                                : RazerMappingKnownHotspots.Apply(productId, imageOnly) with
                                 {
                                     ButtonNames = MapButtonNames(productId, bundle.ButtonNamesById),
                                 };
@@ -238,7 +238,7 @@ public sealed partial class RazerMappingAssetService
 
                             if (hotspots.Count > 0)
                             {
-                                return ApplyKnownHotspots(
+                                return RazerMappingKnownHotspots.Apply(
                                     productId,
                                     new RazerMappingImageLayout(
                                         new Uri(imagePath), bundle.ImageWidth, bundle.ImageHeight, hotspots)) with
@@ -263,6 +263,8 @@ public sealed partial class RazerMappingAssetService
                 var layout = imageOnly is null || bundle is null
                     ? imageOnly
                     : ApplyBundleAnchors(productId, imageOnly, bundle);
+                if (layout is not null)
+                    layout = RazerMappingKnownHotspots.Apply(productId, layout);
                 return layout is { Hotspots.Count: > 0 } ? layout : null;
             }
         }

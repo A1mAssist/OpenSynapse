@@ -3975,6 +3975,8 @@
   <data name="RazerMappingButtonUserSelect" xml:space="preserve"><value>사용자 선택</value></data>
   <data name="RazerMappingButtonProfileSwitch" xml:space="preserve"><value>프로필 전환</value></data>
   <data name="RazerMappingButtonSniper" xml:space="preserve"><value>스나이퍼</value></data>
+  <data name="RazerMappingButtonThumbTrigger" xml:space="preserve"><value>다기능 트리거</value></data>
+  <data name="RazerMappingButtonAiSide" xml:space="preserve"><value>AI 측면 버튼</value></data>
   <data name="RazerMappingButtonBossKey" xml:space="preserve"><value>보스 키</value></data>
   <data name="RazerMappingButtonDpiCycleUp" xml:space="preserve"><value>DPI 순환 높이기</value></data>
   <data name="RazerMappingButtonDpiCycleDown" xml:space="preserve"><value>DPI 순환 낮추기</value></data>

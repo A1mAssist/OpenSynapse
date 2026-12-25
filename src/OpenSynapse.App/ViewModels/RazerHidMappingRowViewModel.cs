@@ -158,22 +158,17 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
         IReadOnlyDictionary<byte, string>? names,
         ushort productId = 0)
     {
+        // Keyboard firmware ids and Naga plate ids can overlap mouse report codes.
+        var usePrivateKeys = productId != 0 && RazerLegacyMouseMappingCatalog.Find(productId) is null &&
+            !RazerHuntsmanV3ProKeys.UsesFirmwareKeyIds(productId) &&
+            !RazerNagaSideButtonResolver.IsNagaProduct(productId, null);
         foreach (var row in rows)
         {
-            // Firmware-key-id keyboards reuse low ids such as 100 for real keys
-            // (numpad *), so the private report codes must not rename those rows.
-            if (productId != 0 &&
-                RazerLegacyMouseMappingCatalog.Find(productId) is null &&
-                !RazerHuntsmanV3ProKeys.UsesFirmwareKeyIds(productId) &&
-                !RazerNagaSideButtonResolver.IsNagaProduct(productId, null) &&
-                RazerPrivateKeyCatalog.IsPrivate(productId, row.ButtonId))
+            if (usePrivateKeys && RazerMappingButtonNames.PrivateButton(productId, row.ButtonId) is { } label)
             {
-                row.SetButtonName(RazerPrivateKeyCatalog.Describe(productId, row.ButtonId));
-                continue;
+                row.SetButtonName(label);
             }
-
-            if (!row.ButtonNameIsFallback) continue;
-            if (names is not null && names.TryGetValue(row.ButtonId, out var name))
+            else if (row.ButtonNameIsFallback && names is not null && names.TryGetValue(row.ButtonId, out var name))
             {
                 row.SetButtonName(name);
             }

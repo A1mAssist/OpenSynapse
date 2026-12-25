@@ -134,16 +134,41 @@ public static class RazerHuntsmanV3ProKeys
     private static readonly IReadOnlyDictionary<byte, byte> HidByFirmwareKeyId =
         FirmwareKeyIdsByHid.ToDictionary(pair => pair.Value, pair => pair.Key);
 
-    // Products whose bundles declare a product-specific OBM keyboard table
-    // (InputIDToMapping_Keyboard_*). The hosts are 02A5/02A6/02A7/02B0/02CF/02D7; the rest
-    // borrow their layout and lighting manifest. 0266/0282 enable analogKeyboard with
-    // the generic firmware table in their own main.js (0x92/0x12, A=31). Other
-    // generic-only keyboards may still use the legacy table and stay on HID usages.
+    // Products whose bundles declare an OBM keyboard table that addresses keys by
+    // firmware id. The hosts are 02A5/02A6/02A7/02B0/02CF/02D7; the rest borrow their
+    // layout and lighting manifest. 0266/0282 enable analogKeyboard with the generic
+    // firmware table in their own main.js (0x92/0x12, A=31). 026B uses the same generic
+    // table through its OBM engine; its 0x8F reply is not a key list. Other generic-only
+    // keyboards may still use the legacy table and stay on HID usages.
     private static readonly HashSet<ushort> KnownFirmwareKeyIdProducts =
     [
-        0x0266, 0x0282, 0x02A5, 0x02A6, 0x02A7, 0x02B0, 0x02B3, 0x02B9, 0x02C4, 0x02CC,
-        0x02CF, 0x02D0, 0x02D1, 0x02D4, 0x02D5, 0x02D7,
+        0x0266, 0x026B, 0x0282, 0x02A5, 0x02A6, 0x02A7, 0x02B0, 0x02B3, 0x02B9, 0x02C4, 0x02CC,
+        0x02CD, 0x02CF, 0x02D0, 0x02D1, 0x02D4, 0x02D5, 0x02D7,
         0x02D8, 0x02E3, 0x02E4, 0x02E5, 0x02E6, 0x02EA, 0x02F0, 0x02F4,
+    ];
+
+    // Joro's OBM engine builds this list from main.js button list normal-mode
+    // entries mapped through InputIDToMapping_Lotus. Its 0x8F reply is not a key list.
+    private static readonly byte[] JoroMappingButtonIds =
+    [
+        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
+        17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32,
+        33, 34, 35, 36, 37, 38, 39, 40, 41, 43, 44, 45, 46, 47, 48, 49,
+        50, 51, 52, 53, 54, 55, 56, 57, 58, 60, 61, 62, 64, 75, 76, 79,
+        80, 81, 83, 84, 85, 86, 89, 110, 112, 113, 114, 115, 116, 117, 118, 119,
+        120, 121, 122, 124, 125, 129, 150, 151, 152, 153, 154,
+    ];
+
+    // Huntsman V2 Tenkeyless (026B) builds its button list from main.js BUTTON_LIST
+    // normal-mode entries mapped through the generic OBM firmware table.
+    private static readonly byte[] HuntsmanV2TenkeylessMappingButtonIds =
+    [
+        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
+        17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32,
+        33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48,
+        49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 60, 61, 62, 64, 75, 76,
+        79, 80, 81, 83, 84, 85, 86, 89, 110, 112, 113, 114, 115, 116, 117, 118,
+        119, 120, 121, 122, 123, 124, 125, 126, 129, 150, 151, 152, 153, 154,
     ];
 
     public static bool UsesFirmwareKeyIds(ushort productId) =>
@@ -153,6 +178,8 @@ public static class RazerHuntsmanV3ProKeys
     {
         buttonIds = RazerProductAliases.Canonical(productId) switch
         {
+            0x02CD => JoroMappingButtonIds,
+            0x026B => HuntsmanV2TenkeylessMappingButtonIds,
             0x02EB => RazerKeypadKeyCatalog.TartarusV2ProMappingIds,
             _ => [],
         };

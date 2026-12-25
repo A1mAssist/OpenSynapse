@@ -1213,7 +1213,7 @@
     "keys": {
       "39": {
         "code": 89,
-        "label": "BossKey"
+        "label": "HyperShift"
       },
       "60": {
         "code": 82,
@@ -1225,6 +1225,10 @@
     "source": "00B9/main.de906791830e05012ec8.js",
     "catalogPid": "00B9",
     "keys": {
+      "39": {
+        "code": 89,
+        "label": "HyperShift"
+      },
       "60": {
         "code": 82,
         "label": "CycleUpSensitivityStages"
@@ -1445,6 +1449,10 @@
     "source": "00D3/main.424b8401f450a3a0cbe6.js",
     "catalogPid": "00D3",
     "keys": {
+      "80": {
+        "code": 210,
+        "label": "AI_Launcher"
+      },
       "60": {
         "code": 82,
         "label": "CycleUpSensitivityStages"
@@ -1455,6 +1463,10 @@
     "source": "00D3/main.424b8401f450a3a0cbe6.js",
     "catalogPid": "00D3",
     "keys": {
+      "80": {
+        "code": 210,
+        "label": "AI_Launcher"
+      },
       "60": {
         "code": 82,
         "label": "CycleUpSensitivityStages"
@@ -1465,6 +1477,10 @@
     "source": "00D3/main.424b8401f450a3a0cbe6.js",
     "catalogPid": "00D3",
     "keys": {
+      "80": {
+        "code": 210,
+        "label": "AI_Launcher"
+      },
       "60": {
         "code": 82,
         "label": "CycleUpSensitivityStages"
@@ -1744,6 +1760,14 @@
       "D2": {
         "code": 210,
         "label": "AI_Launcher"
+      },
+      "39": {
+        "code": 89,
+        "label": "HyperShift"
+      },
+      "80": {
+        "code": 210,
+        "label": "AI_Launcher"
       }
     }
   },
@@ -1778,6 +1802,14 @@
       "D2": {
         "code": 210,
         "label": "AI_Launcher"
+      },
+      "39": {
+        "code": 89,
+        "label": "HyperShift"
+      },
+      "80": {
+        "code": 210,
+        "label": "AI_Launcher"
       }
     }
   },
@@ -1810,6 +1842,14 @@
         "label": "HyperShift"
       },
       "D2": {
+        "code": 210,
+        "label": "AI_Launcher"
+      },
+      "39": {
+        "code": 89,
+        "label": "HyperShift"
+      },
+      "80": {
         "code": 210,
         "label": "AI_Launcher"
       }
@@ -1940,6 +1980,14 @@
       "D2": {
         "code": 210,
         "label": "AI_Launcher"
+      },
+      "39": {
+        "code": 89,
+        "label": "HyperShift"
+      },
+      "80": {
+        "code": 210,
+        "label": "AI_Launcher"
       }
     }
   },
@@ -1958,6 +2006,14 @@
       "D2": {
         "code": 210,
         "label": "AI_Launcher"
+      },
+      "39": {
+        "code": 89,
+        "label": "HyperShift"
+      },
+      "80": {
+        "code": 210,
+        "label": "AI_Launcher"
       }
     }
   },
@@ -1974,6 +2030,14 @@
         "label": "HyperShift"
       },
       "D2": {
+        "code": 210,
+        "label": "AI_Launcher"
+      },
+      "39": {
+        "code": 89,
+        "label": "HyperShift"
+      },
+      "80": {
         "code": 210,
         "label": "AI_Launcher"
       }
