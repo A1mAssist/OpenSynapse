@@ -134,8 +134,8 @@ public static class StudioKeyboardVisualBuilder
 
     private static StudioKeyboardVisual? TryBuildJoroKeyboard(StudioSvgLayout layout)
     {
-        var led = layout.Paths.SingleOrDefault(path => path.Role == StudioSvgRole.Led);
-        if (led is null || led.Data.Contains('m')) return null;
+        var leds = layout.Paths.Where(path => path.Role == StudioSvgRole.Led).Take(2).ToArray();
+        if (leds is not [var led] || led.Data.Contains('m')) return null;
 
         var pieces = new List<string>();
         for (var start = led.Data.IndexOf('M'); start >= 0;)

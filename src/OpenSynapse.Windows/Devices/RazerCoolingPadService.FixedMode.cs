@@ -119,15 +119,43 @@ public sealed partial class RazerCoolingPadService
         }
     }
 
-    private async Task<RazerCoolingPadCoolingMode> RestoreCoolingModeAsync(RazerCoolingPadCoolingMode previous)
+    // 0D:90 can still describe a preset after a direct 0D:01 write. Restore the
+    // preset first, then the independent Fan1 setpoint, never a sampled rotor speed.
+    internal async Task<int> RestoreFanAsync(
+        RazerCoolingPadCoolingMode? mode, int? target, CancellationToken cancellationToken)
+    {
+        if (mode is { } previous)
+        {
+            await RestoreCoolingModeAsync(previous, cancellationToken).ConfigureAwait(false);
+            if (target is null)
+                return await ReadTargetRpmAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (target is not { } rpm) throw new InvalidOperationException("No confirmed cooling pad state to restore.");
+        if (rpm is >= RazerCoolingPadProtocol.MinimumRpm and <= RazerCoolingPadProtocol.MaximumRpm)
+        {
+            if (await ReadTargetRpmAsync(cancellationToken).ConfigureAwait(false) == rpm) return rpm;
+            return await WriteAndVerifyTargetAsync(RazerCoolingPadProtocol.CreateSetSpeedRequest(rpm),
+                rpm, "restore speed", SpeedReadbackAttempts, SpeedReadbackBudget, cancellationToken).ConfigureAwait(false);
+        }
+
+        // Off and >2700 RPM are only valid through their presets.
+        return await WaitForTargetRpmAsync(rpm, "restore speed", SpeedReadbackAttempts,
+            SpeedReadbackBudget, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<RazerCoolingPadCoolingMode> RestoreCoolingModeAsync(
+        RazerCoolingPadCoolingMode previous, CancellationToken cancellationToken = default)
     {
         const string label = "restore cooling mode";
-        await QueryAsync(
-            RazerCoolingPadProtocol.CreateSetCoolingModeRequest(previous.ModeId, previous.Source, previous.SpeedUnits),
-            label, CancellationToken.None).ConfigureAwait(false);
+        var smart = previous.ModeId is 3 or 4 or 5;
+        var request = smart
+            ? RazerCoolingPadProtocol.CreateSetSmartModeRequest((RazerCoolingPadSmartMode)previous.ModeId)
+            : RazerCoolingPadProtocol.CreateSetCoolingModeRequest(previous.ModeId, previous.Source, previous.SpeedUnits);
+        await QueryAsync(request, label, cancellationToken).ConfigureAwait(false);
         return await WaitForCoolingModeAsync(
-            previous.ModeId, previous.SpeedUnits, previous.ModeId is <= 2 or 6,
-            label, CancellationToken.None).ConfigureAwait(false);
+            previous.ModeId, previous.SpeedUnits, !smart,
+            label, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<RazerCoolingPadCoolingMode> WaitForCoolingModeAsync(

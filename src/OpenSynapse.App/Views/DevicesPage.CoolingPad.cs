@@ -18,9 +18,14 @@ public sealed partial class DevicesPage : UserControl
     private async void CoolingPadApplyClick(object sender, RoutedEventArgs e)
     {
         var pad = ViewModel.CoolingPad;
-        if (pad.SelectedFanControlIndex == 1) await pad.ApplyCurveAsync(Lifetime);
-        else if (pad.CanApplyFixedMode) await pad.ApplyFixedModeAsync(Lifetime);
-        else await pad.ApplyAsync(Lifetime);
+        var lifetime = Lifetime;
+        try
+        {
+            if (pad.SelectedFanControlIndex == 1) await pad.ApplyCurveAsync(lifetime);
+            else if (pad.CanApplyFixedMode) await pad.ApplyFixedModeAsync(lifetime);
+            else await pad.ApplyAsync(lifetime);
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
     }
 
     private void CoolingPadPresetClick(object sender, RoutedEventArgs e)

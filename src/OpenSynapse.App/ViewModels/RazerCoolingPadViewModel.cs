@@ -324,28 +324,13 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         {
             cancellationToken.ThrowIfCancellationRequested();
             var target = (int)Math.Round(TargetRpm);
-            await _curveTask;
-            cancellationToken.ThrowIfCancellationRequested();
-            if (_disposed || !IsConnected || FanLocked) return;
-            var previous = await ReadCoolingModeOrDefaultAsync(cancellationToken);
-            if (FanLocked) return;
-            var actual = await _service.SetSpeedRpmAsync(target, cancellationToken);
-            if (FanLocked) return;
-            if (!await SaveProfileAsync(profile =>
+            var actual = 0;
+            if (!await ApplyFanEditAsync(
+                async service => actual = await service.SetSpeedRpmAsync(target, cancellationToken), profile =>
                 {
                     profile.FanMode = "Manual";
                     profile.FanTargetRpm = target;
-                }, cancellationToken))
-            {
-                await RestoreCoolingModeAsync(previous, CancellationToken.None);
-                if (previous is { ModeId: <= 2 or 6 } state)
-                {
-                    TargetRpm = NormalizeTarget(state.Rpm);
-                }
-
-                SetError(AppStrings.FormatText("CoolingPadErrorApply", "profile save failed"));
-                return;
-            }
+                }, cancellationToken)) return;
 
             StopCurveAndSelectManual();
             ShowManualTarget(actual);

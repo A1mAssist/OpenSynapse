@@ -203,6 +203,42 @@ public sealed partial class RazerHidProfileApplier
         }
     }
 
+    private async Task ApplyContinuousRapidTriggerAsync(RazerHidDeviceConnection connection,
+        bool enabled, int? expectedSlot, List<ProfileSettingApplyResult> results, CancellationToken token)
+    {
+        const string key = "keyboard.analog-key";
+        var pid = connection.Definition.ProductId;
+        if (!Has(connection, RazerHidBackendCapability.AnalogKeyRead) ||
+            !Has(connection, RazerHidBackendCapability.AnalogKeyWrite) ||
+            AnalogKeyboardLayouts.IsSnapTapOnly(pid) || RazerAnalogActuationCatalog.IsFirstGeneration(pid))
+        {
+            results.Add(new(key, ProfileSettingApplyStatus.Skipped,
+                "Continuous Rapid Trigger requires analog key read and write support."));
+            return;
+        }
+        // Without this probe the mapping resolver assumes slot 1, which can be a live copy.
+        if (!Has(connection, RazerHidBackendCapability.OnboardProfileRead))
+        {
+            results.Add(Unsupported(key, RazerHidBackendCapability.OnboardProfileRead));
+            return;
+        }
+
+        try
+        {
+            var slot = await _service.ResolveActiveProfileIdAsync(connection, allowFallback: false, token);
+            if (expectedSlot.HasValue && slot != expectedSlot)
+            {
+                results.Add(new(key, ProfileSettingApplyStatus.Skipped, "The saved keyboard profile is not active."));
+                return;
+            }
+            var changed = await RazerKeyboardContinuousRapidTrigger.ApplyAsync(_service, connection, slot, enabled, token);
+            results.Add(Applied(key) with { Changed = changed });
+        }
+        catch (NotSupportedException error) { results.Add(new(key, ProfileSettingApplyStatus.Skipped, error.Message)); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (Exception error) { results.Add(Failed(key, error)); }
+    }
+
     private async Task ApplySnapTapAsync(RazerHidDeviceConnection connection, bool enabled,
         List<ProfileSettingApplyResult> results, CancellationToken cancellationToken)
     {

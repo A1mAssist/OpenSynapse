@@ -229,9 +229,7 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
             var unchangedMappings = applyMappings && context.IsAutomatic &&
                 (context.Profile.Keyboard.ButtonMappings is { Count: > 0 } ||
                  RazerHidDeviceService.UsesHostKeypadMapping(connection)) &&
-                await KeyboardMappingsUnchangedAsync(
-                    connection,
-                    context.Profile.Keyboard,
+                await KeyboardMappingsUnchangedAsync(connection, context.Profile.Keyboard,
                     ProfileResolver.ResolveDeviceExtras(
                         context.Document, context.Device, context.Document.ActiveProfileName),
                     cancellationToken);
@@ -249,6 +247,9 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                     ProfileResolver.ResolveDeviceExtras(
                         context.Document, context.Device, context.Document.ActiveProfileName),
                     connection, results, applyMappings, cancellationToken);
+            if (context.Profile.Keyboard.AnalogKeyEnabled is { } continuous && !results.Any(MappingFailed))
+                await ApplyContinuousRapidTriggerAsync(connection, continuous,
+                    context.Profile.Keyboard.MappingOnboardProfileId, results, cancellationToken);
             if (applyMappings) RememberKeyboardMappings(connection, context.Profile.Keyboard, results);
             else if (unchangedMappings)
             {
@@ -259,8 +260,7 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                     Error = "The keyboard mappings are already applied and unchanged.",
                 };
             }
-            await ApplyCommandDialAsync(
-                context, connection, results, cancellationToken);
+            await ApplyCommandDialAsync(context, connection, results, cancellationToken);
         }
 
         await ApplyLightingAsync(context, connection, results, cancellationToken);

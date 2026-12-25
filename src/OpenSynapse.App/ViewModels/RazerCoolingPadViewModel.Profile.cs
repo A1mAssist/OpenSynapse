@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Profiles;
+using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.App.ViewModels;
@@ -9,6 +10,16 @@ namespace OpenSynapse.App.ViewModels;
 public sealed partial class RazerCoolingPadViewModel
 {
     private static string ProfileKey => $"1532:{RazerCoolingPadProtocol.ProductId:X4}";
+
+    private object EditContext
+    {
+        get
+        {
+            var document = _getProfile?.Invoke();
+            return (_service, document, document?.ActiveProfileName,
+                document?.Profiles.GetValueOrDefault(document.ActiveProfileName));
+        }
+    }
 
     /// <summary>
     /// Saves one cooling-pad entry. A failed save restores the whole entry so the
@@ -25,15 +36,16 @@ public sealed partial class RazerCoolingPadViewModel
             return true;
         }
 
-        var profileName = document.ActiveProfileName;
-        var created = !document.Devices.TryGetValue(ProfileKey, out var device);
+        var owner = document.Profiles.GetValueOrDefault(document.ActiveProfileName);
+        var originalDevices = document.Devices;
+        var created = !originalDevices.TryGetValue(ProfileKey, out var device);
         device ??= new DeviceProfileSettings();
-        device.CoolingPad ??= new CoolingPadProfileSettings();
         var previous = JsonSerializer.SerializeToNode(device);
+        device.CoolingPad ??= new CoolingPadProfileSettings();
         mutate(device.CoolingPad);
         if (created)
         {
-            document.Devices[ProfileKey] = device;
+            originalDevices[ProfileKey] = device;
         }
 
         try
@@ -54,7 +66,10 @@ public sealed partial class RazerCoolingPadViewModel
 
         void Restore()
         {
-            var devices = document.Profiles.GetValueOrDefault(profileName)?.Devices ?? document.Devices;
+            // Normalization can replace a profile's dictionary while saving. A
+            // removed or re-created profile must never redirect undo to its successor.
+            var devices = owner?.Devices ?? originalDevices;
+            if (!ReferenceEquals(devices.GetValueOrDefault(ProfileKey), device)) return;
             if (created)
             {
                 devices.Remove(ProfileKey);
@@ -63,6 +78,73 @@ public sealed partial class RazerCoolingPadViewModel
 
             devices[ProfileKey] =
                 previous?.Deserialize<DeviceProfileSettings>() ?? new DeviceProfileSettings();
+        }
+    }
+
+    private async Task<bool> ApplyFanEditAsync(
+        Func<RazerCoolingPadService, Task>? write,
+        Action<CoolingPadProfileSettings> mutate,
+        CancellationToken cancellationToken)
+    {
+        var context = _saveProfile is null ? null : EditContext;
+        var service = _service!;
+        bool OwnsFan() => IsConnected && _service == service && !FanLocked;
+        bool Current() => !_disposed && OwnsFan() && (context is null || Equals(context, EditContext));
+
+        await _curveTask;
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!Current()) return false;
+
+        RazerCoolingPadCoolingMode? mode = null;
+        int? target = null;
+        if (write is not null)
+        {
+            mode = await ReadCoolingModeOrDefaultAsync(cancellationToken);
+            try { target = await service.ReadTargetRpmAsync(cancellationToken); }
+            catch (Exception error) when (IsExpected(error)) { target = _confirmedRpm; }
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!Current()) return false;
+        }
+
+        var committed = false;
+        var written = false;
+        try
+        {
+            if (write is not null)
+            {
+                await write(service);
+                written = true;
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            committed = Current() && await SaveProfileAsync(mutate, cancellationToken) && Current();
+            return committed;
+        }
+        catch (OperationCanceledException)
+        {
+            // A cancelled readback can follow a successful write.
+            written = write is not null;
+            throw;
+        }
+        catch (Exception error) when (written && IsExpected(error))
+        {
+            return false;
+        }
+        finally
+        {
+            if (written && !committed && OwnsFan())
+            {
+                using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+                var restored = await RestoreCoolingModeAsync(mode, cleanup.Token, target);
+                if (!_disposed && OwnsFan())
+                {
+                    LoadFixedPresetRpms(service);
+                    var message = AppStrings.Text(!restored ? "RazerHidSettingProfileSaveRollbackFailed" :
+                        !Current() ? "SettingAutoApplyCancelled" : "RazerHidSettingProfileSaveFailed");
+                    SetError(message);
+                    if (SelectedFanControlIndex == 1) SetCurveStatus(message);
+                }
+            }
         }
     }
 
@@ -255,37 +337,39 @@ public sealed partial class RazerCoolingPadViewModel
     }
 
     /// <summary>Best-effort restore used after a profile save failure.</summary>
-    private async Task RestoreCoolingModeAsync(
+    private async Task<bool> RestoreCoolingModeAsync(
         RazerCoolingPadCoolingMode? state,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int? target = null)
     {
+        if (_service is not { } service || FanLocked) return false;
         ClearDeviceTarget();
-        if (_service is null || state is not { } previous || FanLocked)
-        {
-            return;
-        }
-
         try
         {
-            if (previous.ModeId is <= 2 or 6)
+            var rpm = await service.RestoreFanAsync(state, target, cancellationToken);
+            if (_disposed || _service != service || FanLocked) return false;
+            UpdateDeviceTarget(rpm);
+            if (_curveActive)
             {
-                var preset = (RazerCoolingPadFixedMode)previous.ModeId;
-                await _service.SetFixedModeAsync(preset, previous.Rpm, cancellationToken);
-                await RefreshTargetAfterModeChangeAsync(_service, cancellationToken, preset);
+                SelectedCurveModeIndex = _activeCustomCurve.Count > 0 ? 4 : (int)_activeCurveMode + 1;
+                SelectedCurveSourceIndex = (int)_activeCurveSource;
+                SelectedFanControlIndex = 1;
             }
-            else if (previous.ModeId is 3 or 4 or 5)
+            else if (state is { ModeId: 3 or 4 or 5 } smart)
             {
-                await _service.SetSmartModeAsync((RazerCoolingPadSmartMode)previous.ModeId, cancellationToken);
-                await RefreshTargetAfterModeChangeAsync(_service, cancellationToken);
+                SelectedCurveModeIndex = smart.ModeId - 2;
+                SelectedFanControlIndex = 1;
             }
-            else if (previous.Rpm is >= RazerCoolingPadProtocol.MinimumRpm and <= RazerCoolingPadProtocol.MaximumRpm)
+            else if (state is { } preset && preset.Rpm == rpm)
             {
-                UpdateDeviceTarget(await _service.SetSpeedRpmAsync(previous.Rpm, cancellationToken));
+                ShowFixedMode(preset.ModeId, rpm);
             }
+            else ShowManualTarget(rpm);
+            return true;
         }
-        catch (Exception exception) when (IsExpected(exception))
+        catch (Exception exception) when (IsExpected(exception) || exception is OperationCanceledException)
         {
-            // The save failure is what the caller must see; rollback is best effort.
+            return false;
         }
     }
 }

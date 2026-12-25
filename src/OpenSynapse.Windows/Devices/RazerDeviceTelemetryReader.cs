@@ -15,9 +15,9 @@ public sealed partial class RazerDeviceTelemetryReader : IRazerDeviceTelemetryRe
     private readonly BladeTelemetryReader _bladeReader;
     private readonly RazerHidTelemetryReader _razerHidReader;
     private readonly ViperTelemetryReader _viperReader;
+    private readonly Func<IReadOnlyList<DeviceDescriptor>, Task<bool>> _recoverAfterHyperboost;
     private string? _fanDevicePath;
     private readonly HashSet<byte> _unsupportedFanIds = [];
-    private BladePerformanceMode? _lastBladePerformanceMode;
 
     public RazerDeviceTelemetryReader()
         : this(new RazerFeatureTransport(), RazerDeviceRegistry.BuiltIn)
@@ -32,13 +32,16 @@ public sealed partial class RazerDeviceTelemetryReader : IRazerDeviceTelemetryRe
     internal RazerDeviceTelemetryReader(
         IRazerFeatureTransport transport,
         RazerDeviceRegistry registry,
-        Func<bool>? performanceCompatibilityEnabled = null)
+        Func<bool>? performanceCompatibilityEnabled = null,
+        Func<IReadOnlyList<DeviceDescriptor>, Task<bool>>? recoverAfterHyperboost = null)
     {
         ArgumentNullException.ThrowIfNull(transport);
         ArgumentNullException.ThrowIfNull(registry);
         _resolver = new RazerDeviceResolver(registry);
         var client = new RazerCapabilityClient(transport);
         _bladeReader = new BladeTelemetryReader(_resolver, client, performanceCompatibilityEnabled);
+        _recoverAfterHyperboost = recoverAfterHyperboost ??
+            BladeNvidiaPowerCeilingRecovery.TryRecoverAfterHyperboostAsync;
         _razerHidReader = new RazerHidTelemetryReader(_resolver, client);
         _viperReader = new ViperTelemetryReader(_resolver, client);
     }
@@ -271,19 +274,14 @@ public sealed partial class RazerDeviceTelemetryReader : IRazerDeviceTelemetryRe
         CancellationToken cancellationToken = default,
         bool coolingPadConnected = false)
     {
-        var previous = _lastBladePerformanceMode;
-        var actual = await _bladeReader
-            .SetBladePerformanceModeAsync(devices, mode, cancellationToken, coolingPadConnected)
+        var (blade, previous, actual) = await _bladeReader
+            .SetPerformanceModeWithTransitionAsync(devices, mode, cancellationToken, coolingPadConnected)
             .ConfigureAwait(false);
-        _lastBladePerformanceMode = actual;
-        if (BladeNvidiaPowerCeilingRecovery.ShouldRecoverAfterHyperboost(devices, actual, previous))
+        // Only the Blade whose EC transition was verified can need the nvpcf restart.
+        var target = new[] { blade };
+        if (BladeNvidiaPowerCeilingRecovery.ShouldRecoverAfterHyperboost(target, actual, previous))
         {
-            // nvpcf keeps the previous Custom GPU ceiling until it is restarted, even
-            // though the EC accepted Hyperboost. Best-effort only: recovery has its
-            // own timeout and never throws, so it cannot fail the completed switch.
-            await BladeNvidiaPowerCeilingRecovery
-                .TryRecoverAfterHyperboostAsync(devices)
-                .ConfigureAwait(false);
+            await _recoverAfterHyperboost(target).ConfigureAwait(false);
         }
 
         return actual;

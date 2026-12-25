@@ -145,11 +145,11 @@ public sealed partial class RazerCoolingPadViewModel
         IsBusy = true;
         try
         {
-            await _curveTask;
-            cancellationToken.ThrowIfCancellationRequested();
-            if (_disposed || !IsConnected || FanLocked) return;
             if (selectedIndex == 0)
             {
+                await _curveTask;
+                cancellationToken.ThrowIfCancellationRequested();
+                if (_disposed || !IsConnected || FanLocked) return;
                 StopCurveAndSelectManual();
                 return;
             }
@@ -157,7 +157,7 @@ public sealed partial class RazerCoolingPadViewModel
             // the firmware accepting a Balanced preset before the first target write.
             if (selectedIndex == 4)
             {
-                if (!await SaveProfileAsync(profile =>
+                if (!await ApplyFanEditAsync(null, profile =>
                     {
                         profile.FanMode = "Custom";
                         profile.FanTargetRpm = null;
@@ -175,27 +175,16 @@ public sealed partial class RazerCoolingPadViewModel
             }
             else
             {
-                var previous = await ReadCoolingModeOrDefaultAsync(cancellationToken);
-                if (FanLocked) return;
-                await _service.SetSmartModeAsync(
-                    (RazerCoolingPadSmartMode)(selectedIndex + 2),
-                    cancellationToken);
-                if (FanLocked) return;
-                ClearDeviceTarget();
-                if (!await SaveProfileAsync(profile =>
+                if (!await ApplyFanEditAsync(
+                    service => service.SetSmartModeAsync((RazerCoolingPadSmartMode)(selectedIndex + 2), cancellationToken),
+                    profile =>
                     {
                         profile.FanMode = ((RazerCoolingPadCurveMode)(selectedIndex - 1)).ToString();
                         profile.FanTargetRpm = null;
                         profile.FanCurve = CreateCurveProfile((int)source);
-                    }, cancellationToken))
-                {
-                    await RestoreCoolingModeAsync(previous, CancellationToken.None);
-                    SelectedCurveModeIndex = previous is { ModeId: 3 or 4 or 5 } state
-                        ? state.ModeId - 2
-                        : 0;
-                    SetCurveStatus(AppStrings.FormatText("CoolingPadCurveError", "profile save failed"));
-                    return;
-                }
+                    }, cancellationToken)) return;
+                ClearDeviceTarget();
+                SetError(string.Empty);
                 ActivateSmartCurve(selectedIndex, source);
             }
         }

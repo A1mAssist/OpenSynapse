@@ -4,6 +4,9 @@ using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
 
+internal readonly record struct BladePerformanceTransition(
+    DeviceDescriptor Blade, BladePerformanceMode Previous, BladePerformanceMode Actual);
+
 internal sealed partial class BladePowerTelemetryReader
 {
     private readonly RazerDeviceResolver _resolver;
@@ -30,11 +33,14 @@ internal sealed partial class BladePowerTelemetryReader
         _performanceCompatibilityEnabled = performanceCompatibilityEnabled;
     }
 
-    public ValueTask<BladePerformanceMode> SetBladePerformanceModeAsync(
-        IReadOnlyList<DeviceDescriptor> devices,
-        BladePerformanceMode mode,
-        CancellationToken cancellationToken = default,
-        bool coolingPadConnected = false) =>
+    public async ValueTask<BladePerformanceMode> SetBladePerformanceModeAsync(
+        IReadOnlyList<DeviceDescriptor> devices, BladePerformanceMode mode,
+        CancellationToken cancellationToken = default, bool coolingPadConnected = false) =>
+        (await SetPerformanceModeWithTransitionAsync(devices, mode, cancellationToken, coolingPadConnected)).Actual;
+
+    internal ValueTask<BladePerformanceTransition> SetPerformanceModeWithTransitionAsync(
+        IReadOnlyList<DeviceDescriptor> devices, BladePerformanceMode mode,
+        CancellationToken cancellationToken, bool coolingPadConnected) =>
         _fan.RunThermalTransactionAsync(
             () => SetBladePerformanceModeCoreAsync(devices, mode, cancellationToken, coolingPadConnected), cancellationToken);
 
@@ -43,25 +49,21 @@ internal sealed partial class BladePowerTelemetryReader
     /// HyperBoost and compatibility transitions keep the full path for recovery.
     /// </summary>
     public ValueTask<BladePerformanceMode> SetBladePerformanceModeFastAsync(
-        IReadOnlyList<DeviceDescriptor> devices,
-        BladePerformanceMode mode,
-        CancellationToken cancellationToken = default,
-        bool coolingPadConnected = false) =>
+        IReadOnlyList<DeviceDescriptor> devices, BladePerformanceMode mode,
+        CancellationToken cancellationToken = default, bool coolingPadConnected = false) =>
         _fan.RunThermalTransactionAsync(
             () => SetBladePerformanceModeFastCoreAsync(devices, mode, cancellationToken, coolingPadConnected),
             cancellationToken);
 
     private async ValueTask<BladePerformanceMode> SetBladePerformanceModeFastCoreAsync(
-        IReadOnlyList<DeviceDescriptor> devices,
-        BladePerformanceMode mode,
-        CancellationToken cancellationToken,
-        bool coolingPadConnected)
+        IReadOnlyList<DeviceDescriptor> devices, BladePerformanceMode mode,
+        CancellationToken cancellationToken, bool coolingPadConnected)
     {
         if (mode == BladePerformanceMode.Hyperboost ||
             (mode is BladePerformanceMode.Performance or BladePerformanceMode.Gaming &&
                 _performanceCompatibilityEnabled?.Invoke() == true))
         {
-            return await SetBladePerformanceModeCoreAsync(devices, mode, cancellationToken, coolingPadConnected);
+            return (await SetBladePerformanceModeCoreAsync(devices, mode, cancellationToken, coolingPadConnected)).Actual;
         }
         if (!Enum.IsDefined(mode))
         {
@@ -124,7 +126,7 @@ internal sealed partial class BladePowerTelemetryReader
         }
     }
 
-    private async ValueTask<BladePerformanceMode> SetBladePerformanceModeCoreAsync(
+    private async ValueTask<BladePerformanceTransition> SetBladePerformanceModeCoreAsync(
         IReadOnlyList<DeviceDescriptor> devices, BladePerformanceMode mode,
         CancellationToken cancellationToken, bool coolingPadConnected)
     {
@@ -144,10 +146,8 @@ internal sealed partial class BladePowerTelemetryReader
             blade.PublishesBladePerformanceMode(BladePerformanceMode.Custom) &&
             _performanceCompatibilityEnabled?.Invoke() == true;
         var original = await _fan.ReadThermalStateAsync(blade, cancellationToken);
-        // HyperBoost moves the EC to its own preset, so the CPU/GPU level goes with it:
-        // the preset would otherwise run on whatever the previous mode left behind.
-        // The EC keeps a level per mode, so leaving the preset applies that mode's own
-        // values; writing the captured ones back would overwrite them with a stranger's.
+        // HyperBoost needs explicit CPU/GPU levels on entry. On exit the EC applies
+        // the destination preset's own levels, so do not overwrite them with the old ones.
         var raiseLevels = mode == BladePerformanceMode.Hyperboost && blade.SupportsCpuBoost;
         BladeBoostState? originalBoost = null;
         if (raiseLevels)
@@ -222,7 +222,7 @@ internal sealed partial class BladePowerTelemetryReader
                     original.Fan.MatchesPerformanceWrite(state.Fan, fanMode) &&
                     (expectedBoost is not { } expected || actualBoost == expected))
                 {
-                    return state.PerformanceMode;
+                    return new(blade.Descriptor, original.PerformanceMode, state.PerformanceMode);
                 }
                 if (attempt + 1 >= ThermalWriteAttempts)
                 {

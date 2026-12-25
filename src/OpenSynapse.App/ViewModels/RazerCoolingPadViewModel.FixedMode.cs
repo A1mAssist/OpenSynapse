@@ -210,26 +210,15 @@ public sealed partial class RazerCoolingPadViewModel
             var targetRpm = mode == RazerCoolingPadFixedMode.Off
                 ? 0
                 : RazerCoolingPadProtocol.NormalizeFixedPresetRpm(mode, FixedPresetRpmFor(mode));
-            await _curveTask;
-            cancellationToken.ThrowIfCancellationRequested();
-            if (_disposed || !IsConnected || FanLocked) return;
-            var previous = await ReadCoolingModeOrDefaultAsync(cancellationToken);
-            if (FanLocked) return;
-            var actual = await _service.SetFixedModeAsync(mode, targetRpm, cancellationToken);
-            if (FanLocked) return;
-            var confirmedRpm = mode == RazerCoolingPadFixedMode.Off ? 0 : actual.Rpm;
-            if (!await SaveProfileAsync(profile =>
+            var confirmedRpm = 0;
+            if (!await ApplyFanEditAsync(
+                async service => confirmedRpm = (await service.SetFixedModeAsync(mode, targetRpm, cancellationToken)).Rpm,
+                profile =>
                 {
                     profile.FanMode = mode.ToString();
                     profile.FanTargetRpm = null;
                     StoreFixedPresetRpm(profile, mode, confirmedRpm);
-                }, cancellationToken))
-            {
-                await RestoreCoolingModeAsync(previous, CancellationToken.None);
-                LoadFixedPresetRpms(_service);
-                SetError(AppStrings.FormatText("CoolingPadFixedModeError", "profile save failed"));
-                return;
-            }
+                }, cancellationToken)) return;
 
             StopCurveAndSelectManual();
             SetError(string.Empty);

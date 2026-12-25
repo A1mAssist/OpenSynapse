@@ -45,6 +45,9 @@ internal static class BladeNvidiaPowerCeilingRecoveryQa
         Check("re-applying Hyperboost does not recover again",
             !BladeNvidiaPowerCeilingRecovery.ShouldRecoverAfterHyperboost(
                 affected, BladePerformanceMode.Hyperboost, BladePerformanceMode.Hyperboost));
+        Check("an unknown previous mode does not prove Hyperboost entry",
+            !BladeNvidiaPowerCeilingRecovery.ShouldRecoverAfterHyperboost(
+                affected, BladePerformanceMode.Hyperboost, previous: null));
 
         var elevatedCalled = false;
         var cancelled = BladeNvidiaPowerCeilingRecovery.TryRecoverAfterHyperboostAsync(

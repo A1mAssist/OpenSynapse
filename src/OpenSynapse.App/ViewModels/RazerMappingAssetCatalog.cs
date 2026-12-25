@@ -96,19 +96,15 @@ internal static class RazerMappingKnownHotspots
 
     internal static RazerMappingImageLayout Apply(ushort productId, RazerMappingImageLayout layout)
     {
-        if (RazerProductAliases.Canonical(productId) == 0x00E2 && layout.Hotspots.Count == 0)
-        {
-            return layout with { Hotspots = BasiliskV4Pro };
-        }
-
-        if (productId is not (0x0078 or 0x007A or 0x0091))
+        var basilisk = RazerProductAliases.Canonical(productId) == 0x00E2 && layout.Hotspots.Count == 0;
+        if (!basilisk && productId is not (0x0078 or 0x007A or 0x0091))
         {
             return layout;
         }
 
-        var scaleX = layout.SourceWidth / 900.0;
-        var scaleY = layout.SourceHeight / 1024.0;
-        var hotspots = Viper.ToDictionary(
+        var scaleX = layout.SourceWidth / (basilisk ? 200.0 : 900.0);
+        var scaleY = layout.SourceHeight / (basilisk ? 320.0 : 1024.0);
+        var hotspots = (basilisk ? BasiliskV4Pro : Viper).ToDictionary(
             pair => pair.Key,
             pair => new RazerMappingPoint(
                 pair.Value.X * scaleX,

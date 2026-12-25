@@ -50,7 +50,7 @@ public static class BladeNvidiaPowerCeilingRecovery
         BladePerformanceMode? previous)
     {
         return actual == BladePerformanceMode.Hyperboost &&
-            previous != BladePerformanceMode.Hyperboost &&
+            previous is not null && previous != BladePerformanceMode.Hyperboost &&
             IsAffectedBlade(devices);
     }
 

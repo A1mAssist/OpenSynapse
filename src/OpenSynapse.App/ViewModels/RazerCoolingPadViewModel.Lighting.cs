@@ -142,14 +142,7 @@ public sealed partial class RazerCoolingPadViewModel
 
     public bool CanSelectLighting => IsConnected && !IsBusy && !_disposed && _hasLighting && _lightingEffects.Count > 0;
     public bool CanApplyLighting => CanSelectLighting && _selectedLightingEffectIndex >= 0;
-    internal object LightingAutoApplyContext
-    {
-        get
-        {
-            var profile = _getProfile?.Invoke();
-            return (_service, profile?.ActiveProfileName, profile?.Profiles.GetValueOrDefault(profile.ActiveProfileName));
-        }
-    }
+    internal object LightingAutoApplyContext => EditContext;
     public string LightingStatusText
     {
         get => _lightingStatusText;

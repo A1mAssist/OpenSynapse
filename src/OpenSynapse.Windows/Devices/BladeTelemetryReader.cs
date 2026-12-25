@@ -564,17 +564,18 @@ internal sealed partial class BladeTelemetryReader
     }
 
     public ValueTask<BladePerformanceMode> SetBladePerformanceModeAsync(
-        IReadOnlyList<DeviceDescriptor> devices,
-        BladePerformanceMode mode,
-        CancellationToken cancellationToken = default,
-        bool coolingPadConnected = false) =>
+        IReadOnlyList<DeviceDescriptor> devices, BladePerformanceMode mode,
+        CancellationToken cancellationToken = default, bool coolingPadConnected = false) =>
         _power.SetBladePerformanceModeAsync(devices, mode, cancellationToken, coolingPadConnected);
 
+    internal ValueTask<BladePerformanceTransition> SetPerformanceModeWithTransitionAsync(
+        IReadOnlyList<DeviceDescriptor> devices, BladePerformanceMode mode,
+        CancellationToken cancellationToken, bool coolingPadConnected) =>
+        _power.SetPerformanceModeWithTransitionAsync(devices, mode, cancellationToken, coolingPadConnected);
+
     public ValueTask<BladePerformanceMode> SetBladePerformanceModeFastAsync(
-        IReadOnlyList<DeviceDescriptor> devices,
-        BladePerformanceMode mode,
-        CancellationToken cancellationToken = default,
-        bool coolingPadConnected = false) =>
+        IReadOnlyList<DeviceDescriptor> devices, BladePerformanceMode mode,
+        CancellationToken cancellationToken = default, bool coolingPadConnected = false) =>
         _power.SetBladePerformanceModeFastAsync(devices, mode, cancellationToken, coolingPadConnected);
 
     public ValueTask<BladeGameModeTelemetry> SetBladeGameModeAsync(
@@ -718,4 +719,3 @@ internal sealed partial class BladeTelemetryReader
         }
     }
 }
-
