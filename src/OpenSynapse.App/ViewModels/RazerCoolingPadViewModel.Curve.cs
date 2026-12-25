@@ -319,6 +319,12 @@ public sealed partial class RazerCoolingPadViewModel
             }
             if (!_curveActive || _performanceMonitor is null)
             {
+                if (!_curveActive)
+                {
+                    // The physical fan-speed button changes only the ramping 0D:81
+                    // target. Keep the fixed-preset controls synced while idle.
+                    await PollFixedPresetAsync(cancellationToken);
+                }
                 return;
             }
 
@@ -449,6 +455,8 @@ public sealed partial class RazerCoolingPadViewModel
     {
         ++_curveGeneration;
         _curveActive = false;
+        _awaitingFixedTargetRpm = null;
+        ResetFixedTargetObservation();
         _activeCustomCurve = [];
         _lastCurveRpm = null;
         ResetCurveConfirmation();

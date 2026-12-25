@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using OpenSynapse.App.ViewModels;
@@ -6,6 +7,17 @@ namespace OpenSynapse.App.Views;
 
 public sealed partial class DevicesPage : UserControl
 {
+    private bool _coolingPadPresetHooked;
+
+    private void CoolingPadPanelLoaded(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel viewModel) return;
+        SyncCoolingPadPresetButtons();
+        if (_coolingPadPresetHooked) return;
+        _coolingPadPresetHooked = true;
+        viewModel.CoolingPad.PropertyChanged += CoolingPadPresetSelectionChanged;
+    }
+
     private async void CoolingPadRefreshClick(object sender, RoutedEventArgs e)
     {
         await ViewModel.CoolingPad.RefreshWithFanDiagnosticsAsync(Lifetime);
@@ -23,18 +35,38 @@ public sealed partial class DevicesPage : UserControl
         {
             if (pad.SelectedFanControlIndex == 1) await pad.ApplyCurveAsync(lifetime);
             else if (pad.CanApplyFixedMode) await pad.ApplyFixedModeAsync(lifetime);
-            else await pad.ApplyAsync(lifetime);
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
     }
 
-    private void CoolingPadPresetClick(object sender, RoutedEventArgs e)
+    private async void CoolingPadPresetClick(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { Tag: string tag } &&
-            int.TryParse(tag, out var index))
+        if (sender is FrameworkElement { Tag: not null } element &&
+            int.TryParse(element.Tag.ToString(), out var index))
         {
-            ViewModel.CoolingPad.SelectedFixedModeIndex = index;
+            await ViewModel.CoolingPad.SelectFixedPresetAsync(index, Lifetime);
+            SyncCoolingPadPresetButtons();
         }
+    }
+
+    private void CoolingPadPresetSelectionChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(RazerCoolingPadViewModel.SelectedFixedModeIndex)
+            or nameof(RazerCoolingPadViewModel.IsFixedLowSelected)
+            or nameof(RazerCoolingPadViewModel.IsFixedMidSelected)
+            or nameof(RazerCoolingPadViewModel.IsFixedHighSelected))
+        {
+            SyncCoolingPadPresetButtons();
+        }
+    }
+
+    private void SyncCoolingPadPresetButtons()
+    {
+        if (DataContext is not MainViewModel viewModel) return;
+        var pad = viewModel.CoolingPad;
+        CoolingPadLowButton.IsChecked = pad.IsFixedLowSelected;
+        CoolingPadMidButton.IsChecked = pad.IsFixedMidSelected;
+        CoolingPadHighButton.IsChecked = pad.IsFixedHighSelected;
     }
 
 }

@@ -70,15 +70,29 @@ public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
         CancellationToken cancellationToken,
         bool restoreFan)
     {
-        if (string.IsNullOrWhiteSpace(profile.FanMode) && profile.FanTargetRpm is null)
+        const string key = "coolingpad.fan";
+        if (string.IsNullOrWhiteSpace(profile.FanMode))
         {
+            if (profile.FanTargetRpm is not null)
+            {
+                // A legacy manual target has no preset to write. Do not turn it into Off.
+                results.Add(new(key, ProfileSettingApplyStatus.Skipped));
+            }
             return null;
         }
 
-        const string key = "coolingpad.fan";
         // A custom curve has no firmware mode: the cooling-pad view model drives it
         // through the one-second ticker after the profile is loaded.
         if (service.HyperBoostActive || string.Equals(profile.FanMode, "Custom", StringComparison.OrdinalIgnoreCase))
+        {
+            results.Add(new(key, ProfileSettingApplyStatus.Skipped));
+            return null;
+        }
+
+        // Off and Manual were removed with their UI modes. Leave the pad's current
+        // Low/Mid/High selection untouched when loading one of those older profiles.
+        if (string.Equals(profile.FanMode, "Manual", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(profile.FanMode, "Off", StringComparison.OrdinalIgnoreCase))
         {
             results.Add(new(key, ProfileSettingApplyStatus.Skipped));
             return null;
@@ -96,34 +110,14 @@ public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
 
         try
         {
-            if (string.Equals(profile.FanMode, "Manual", StringComparison.OrdinalIgnoreCase) ||
-                (string.IsNullOrWhiteSpace(profile.FanMode) && profile.FanTargetRpm is not null))
-            {
-                if (profile.FanTargetRpm is not { } savedTarget)
-                {
-                    results.Add(new(key, ProfileSettingApplyStatus.Failed,
-                        "A manual fan target is required."));
-                    return null;
-                }
-
-                var target = RazerCoolingPadProtocol.QuantizeTargetRpm(savedTarget);
-                if (current is { ModeId: <= 2 } &&
-                    await service.ReadTargetRpmAsync(cancellationToken) == target)
-                {
-                    results.Add(new(key, ProfileSettingApplyStatus.Skipped));
-                    return target;
-                }
-
-                var confirmed = await service.SetSpeedRpmAsync(target, cancellationToken);
-                results.Add(new(key, ProfileSettingApplyStatus.Applied));
-                return confirmed;
-            }
-
             if (Enum.TryParse<RazerCoolingPadFixedMode>(profile.FanMode, true, out var fixedMode) &&
                 Enum.IsDefined(fixedMode))
             {
                 var presetRpm = FixedPresetTargetRpm(profile, fixedMode, service);
                 var presetUnits = RazerCoolingPadProtocol.UnitsFor(fixedMode, presetRpm);
+                // The physical fan-speed button changes only the running 0D:81 target;
+                // it leaves this owner record untouched. Treat that as the active
+                // preset so profile replay never overwrites a physical selection.
                 if (!restoreFan && current is { } fixedState &&
                     fixedState.ModeId == (byte)fixedMode &&
                     fixedState.SpeedUnits == presetUnits)
@@ -141,7 +135,9 @@ public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
             if (Enum.TryParse<RazerCoolingPadSmartMode>(profile.FanMode, true, out var smartMode) &&
                 Enum.IsDefined(smartMode))
             {
-                if (!restoreFan && current is { } smartState && smartState.ModeId == (byte)smartMode)
+                var firmwareState = await service.ReadCoolingModeAsync(
+                    RazerCoolingPadProtocol.CoolingModeOwnerFirmware, cancellationToken);
+                if (!restoreFan && firmwareState.ModeId == (byte)smartMode)
                 {
                     results.Add(new(key, ProfileSettingApplyStatus.Skipped));
                     return null;

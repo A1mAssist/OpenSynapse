@@ -8,6 +8,8 @@ namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class RazerCoolingPadViewModel
 {
+    private const int FixedTargetStableTicksRequired = 3;
+    private const long FixedTargetAwaitTimeoutMs = 20_000;
     private bool _hasFixedMode;
     private int _selectedFixedModeIndex = 1;
     private int _selectedFanControlIndex;
@@ -15,6 +17,10 @@ public sealed partial class RazerCoolingPadViewModel
     private int _lowPresetRpm = RazerCoolingPadProtocol.RpmFor(RazerCoolingPadFixedMode.Low);
     private int _midPresetRpm = RazerCoolingPadProtocol.RpmFor(RazerCoolingPadFixedMode.Mid);
     private int _highPresetRpm = RazerCoolingPadProtocol.RpmFor(RazerCoolingPadFixedMode.High);
+    private int? _observedFixedTargetRpm;
+    private int _observedFixedTargetStableTicks;
+    private int? _awaitingFixedTargetRpm;
+    private long _awaitingFixedTargetAt;
 
     public IReadOnlyList<string> FanControlOptions =>
         AppStrings.Texts("CoolingPadFixedModeTitle", "CoolingPadCurveTitle");
@@ -28,7 +34,6 @@ public sealed partial class RazerCoolingPadViewModel
             if (value == 1 && SelectedCurveModeIndex == 0) SelectedCurveModeIndex = 2;
             OnPropertyChanged(nameof(FixedModeVisibility));
             OnPropertyChanged(nameof(FixedPresetVisibility));
-            OnPropertyChanged(nameof(ManualTargetVisibility));
             OnPropertyChanged(nameof(CurveVisibility));
         }
     }
@@ -44,42 +49,23 @@ public sealed partial class RazerCoolingPadViewModel
     public Visibility FixedModeVisibility =>
         SelectedFanControlIndex == 0 && _hasFixedMode ? Visibility.Visible : Visibility.Collapsed;
     public Visibility FixedPresetVisibility =>
-        SelectedFanControlIndex == 0 && _hasFixedMode && SelectedFixedModeIndex is 0 or 1 or 2
-            ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility ManualTargetVisibility =>
-        SelectedFanControlIndex == 0 && (!_hasFixedMode || SelectedFixedModeIndex == 4)
-            ? Visibility.Visible : Visibility.Collapsed;
-
-    public IReadOnlyList<string> FixedModeOptions =>
-    [
-        AppStrings.Text("CoolingPadFixedLow"),
-        AppStrings.Text("CoolingPadFixedMid"),
-        AppStrings.Text("CoolingPadFixedHigh"),
-        AppStrings.Text("CoolingPadModeOff"),
-        AppStrings.Text("CoolingPadCurveManual"),
-    ];
+        SelectedFanControlIndex == 0 && _hasFixedMode ? Visibility.Visible : Visibility.Collapsed;
 
     public string FixedLowText => AppStrings.Text("CoolingPadFixedLow");
     public string FixedMidText => AppStrings.Text("CoolingPadFixedMid");
     public string FixedHighText => AppStrings.Text("CoolingPadFixedHigh");
-    public string FixedOffText => AppStrings.Text("CoolingPadModeOff");
-    public string FixedManualText => AppStrings.Text("CoolingPadCurveManual");
     public bool IsFixedLowSelected => SelectedFixedModeIndex == 0;
     public bool IsFixedMidSelected => SelectedFixedModeIndex == 1;
     public bool IsFixedHighSelected => SelectedFixedModeIndex == 2;
-    public bool IsFixedOffSelected => SelectedFixedModeIndex == 3;
-    public bool IsFixedManualSelected => SelectedFixedModeIndex == 4;
 
     public int SelectedFixedModeIndex
     {
         get => _selectedFixedModeIndex;
         set
         {
-            if (value is >= 0 and <= 4)
-            {
-                SetField(ref _selectedFixedModeIndex, value);
-                NotifyFixedPresetSelectionChanged();
-            }
+            if (value is < 0 or > 2) return;
+            SetField(ref _selectedFixedModeIndex, value);
+            NotifyFixedPresetSelectionChanged();
         }
     }
 
@@ -105,7 +91,6 @@ public sealed partial class RazerCoolingPadViewModel
     {
         get
         {
-            if (SelectedFixedModeIndex > 2) return string.Empty;
             var mode = (RazerCoolingPadFixedMode)SelectedFixedModeIndex;
             var range = RazerCoolingPadProtocol.FixedPresetRange(mode);
             return $"{FixedPresetRpmFor(mode)} RPM · {range.MinimumRpm}–{range.MaximumRpm} RPM";
@@ -116,13 +101,10 @@ public sealed partial class RazerCoolingPadViewModel
     {
         OnPropertyChanged(nameof(FixedPresetVisibility));
         OnPropertyChanged(nameof(FixedPresetRpmText));
-        OnPropertyChanged(nameof(ManualTargetVisibility));
         OnPropertyChanged(nameof(CanApplyFixedMode));
         OnPropertyChanged(nameof(IsFixedLowSelected));
         OnPropertyChanged(nameof(IsFixedMidSelected));
         OnPropertyChanged(nameof(IsFixedHighSelected));
-        OnPropertyChanged(nameof(IsFixedOffSelected));
-        OnPropertyChanged(nameof(IsFixedManualSelected));
     }
 
     private void SetFixedPresetRpmFromSlider(RazerCoolingPadFixedMode mode, double value)
@@ -179,37 +161,61 @@ public sealed partial class RazerCoolingPadViewModel
 
     public string FixedModeStatusText => _fixedModeStatusText;
 
-    public bool CanApplyFixedMode => CanApply && _hasFixedMode && SelectedFixedModeIndex != 4;
+    public bool CanApplyFixedMode => CanApply && _hasFixedMode;
 
-    private void ShowManualTarget(int rpm)
+    /// <summary>
+    /// A fixed-preset click is a real gear change: first select the gear, then
+    /// store its current RPM through the Synapse owner. The Apply button repeats
+    /// the same write after the slider has edited that gear's saved RPM.
+    /// </summary>
+    public async Task SelectFixedPresetAsync(int index, CancellationToken cancellationToken = default)
     {
-        SelectedFanControlIndex = 0;
-        SelectedFixedModeIndex = 4;
-        TargetRpm = rpm;
+        if (index is < 0 or > 2) return;
+        if (!CanApplyFixedMode || _service is null)
+        {
+            // A ToggleButton toggles itself before Click; restore the VM-approved state.
+            NotifyFixedPresetSelectionChanged();
+            return;
+        }
+        if (_selectedFixedModeIndex == index)
+        {
+            NotifyFixedPresetSelectionChanged();
+            return;
+        }
+
+        var previous = _selectedFixedModeIndex;
+        SelectedFixedModeIndex = index;
+        var applied = false;
+        try
+        {
+            applied = await ApplyFixedModeCoreAsync(cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        if (!applied && !cancellationToken.IsCancellationRequested)
+        {
+            SelectedFixedModeIndex = previous;
+        }
     }
 
     [ProfileSetting("coolingpad.fan-mode", DeviceCategory.CoolingPad)]
-    public async Task ApplyFixedModeAsync(CancellationToken cancellationToken = default)
+    public async Task ApplyFixedModeAsync(CancellationToken cancellationToken = default) =>
+        await ApplyFixedModeCoreAsync(cancellationToken);
+
+    private async Task<bool> ApplyFixedModeCoreAsync(CancellationToken cancellationToken)
     {
         if (!CanApplyFixedMode || _service is null)
         {
-            return;
+            return false;
         }
 
         IsBusy = true;
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var mode = SelectedFixedModeIndex switch
-            {
-                0 => RazerCoolingPadFixedMode.Low,
-                2 => RazerCoolingPadFixedMode.High,
-                3 => RazerCoolingPadFixedMode.Off,
-                _ => RazerCoolingPadFixedMode.Mid,
-            };
-            var targetRpm = mode == RazerCoolingPadFixedMode.Off
-                ? 0
-                : RazerCoolingPadProtocol.NormalizeFixedPresetRpm(mode, FixedPresetRpmFor(mode));
+            var mode = (RazerCoolingPadFixedMode)SelectedFixedModeIndex;
+            var targetRpm = RazerCoolingPadProtocol.NormalizeFixedPresetRpm(mode, FixedPresetRpmFor(mode));
             var confirmedRpm = 0;
             if (!await ApplyFanEditAsync(
                 async service => confirmedRpm = (await service.SetFixedModeAsync(mode, targetRpm, cancellationToken)).Rpm,
@@ -218,18 +224,24 @@ public sealed partial class RazerCoolingPadViewModel
                     profile.FanMode = mode.ToString();
                     profile.FanTargetRpm = null;
                     StoreFixedPresetRpm(profile, mode, confirmedRpm);
-                }, cancellationToken)) return;
+                }, cancellationToken)) return false;
 
             StopCurveAndSelectManual();
             SetError(string.Empty);
             StoreFixedPresetRpm(mode, confirmedRpm);
+            SelectedFixedModeIndex = (int)mode;
+            _awaitingFixedTargetRpm = confirmedRpm;
+            _awaitingFixedTargetAt = Environment.TickCount64;
+            ResetFixedTargetObservation();
             await RefreshTargetAfterModeChangeAsync(_service, cancellationToken, mode, justApplied: true);
+            return true;
         }
         catch (Exception exception) when (IsExpected(exception))
         {
-            if (FanLocked) return;
+            if (FanLocked) return false;
             ClearDeviceTarget();
             SetError(AppStrings.FormatText("CoolingPadFixedModeError", exception.Message));
+            return false;
         }
         finally
         {
@@ -239,11 +251,99 @@ public sealed partial class RazerCoolingPadViewModel
 
     private void ShowFixedMode(byte mode, int rpm, bool justApplied = false)
     {
+        if (mode > 2) return;
         SelectedFanControlIndex = 0;
-        SelectedFixedModeIndex = mode == 6 ? 3 : mode;
+        SelectedFixedModeIndex = mode;
         SetField(ref _fixedModeStatusText, AppStrings.FormatText(
             justApplied ? "CoolingPadFixedModeStatus" : "CoolingPadFixedModeCurrent",
             DescribeMode(mode), rpm), nameof(FixedModeStatusText));
+    }
+
+    private void ResetFixedTargetObservation()
+    {
+        _observedFixedTargetRpm = null;
+        _observedFixedTargetStableTicks = 0;
+    }
+
+    /// <summary>
+    /// The physical fan-speed button changes the ramping Fan1 target but leaves
+    /// both 0D:90 owner records untouched. Once the target has settled, its
+    /// exact RPM identifies which of the three saved preset speeds is running.
+    /// </summary>
+    private RazerCoolingPadFixedMode? FixedPresetForReportedTarget(int rpm)
+    {
+        var candidates = Enum.GetValues<RazerCoolingPadFixedMode>()
+            .Where(mode => FixedPresetRpmFor(mode) == rpm)
+            .ToArray();
+        if (candidates.Length == 1) return candidates[0];
+        if (candidates.Contains((RazerCoolingPadFixedMode)SelectedFixedModeIndex))
+        {
+            // Two gears may legitimately share a speed. No register exposes which
+            // physical position is selected in that case, so keep the current view.
+            return (RazerCoolingPadFixedMode)SelectedFixedModeIndex;
+        }
+
+        return null;
+    }
+
+    /// <summary>One-second read-only sync for changes made with the physical button.</summary>
+    private async Task PollFixedPresetAsync(CancellationToken cancellationToken)
+    {
+        if (_disposed || _service is not { } service || IsBusy || FanLocked || _curveActive ||
+            !_hasFixedMode || SelectedFanControlIndex != 0 || !IsConnected)
+        {
+            return;
+        }
+
+        int targetRpm;
+        try
+        {
+            targetRpm = await service.ReadTargetRpmAsync(cancellationToken);
+        }
+        catch (Exception exception) when (IsExpected(exception))
+        {
+            return;
+        }
+
+        if (_disposed || service != _service || IsBusy || FanLocked || _curveActive ||
+            SelectedFanControlIndex != 0 || !IsConnected)
+        {
+            return;
+        }
+
+        UpdateDeviceTarget(targetRpm, clearFixedModeStatus: false);
+
+        if (_awaitingFixedTargetRpm is { } expected)
+        {
+            if (targetRpm == expected)
+            {
+                _awaitingFixedTargetRpm = null;
+                ResetFixedTargetObservation();
+                return;
+            }
+            if (Environment.TickCount64 - _awaitingFixedTargetAt < FixedTargetAwaitTimeoutMs)
+            {
+                return;
+            }
+            _awaitingFixedTargetRpm = null;
+        }
+
+        if (_observedFixedTargetRpm == targetRpm)
+        {
+            _observedFixedTargetStableTicks++;
+        }
+        else
+        {
+            _observedFixedTargetRpm = targetRpm;
+            _observedFixedTargetStableTicks = 1;
+        }
+
+        if (_observedFixedTargetStableTicks < FixedTargetStableTicksRequired) return;
+        if (FixedPresetForReportedTarget(targetRpm) is { } observed &&
+            ((int)observed != SelectedFixedModeIndex || string.IsNullOrEmpty(_fixedModeStatusText)))
+        {
+            ShowFixedMode((byte)observed, targetRpm);
+        }
     }
 
     private async Task LoadFixedModeCoreAsync(int? targetRpm, CancellationToken cancellationToken)
@@ -254,19 +354,21 @@ public sealed partial class RazerCoolingPadViewModel
             var state = await service.ReadCoolingModeAsync(cancellationToken);
             _hasFixedMode = true;
             LoadFixedPresetRpms(service);
-            // 0D:90 can still carry a preset value after a direct Fan1 write.
-            if (!_curveActive && !FanLocked && state.ModeId is <= 2 or 6 && state.Rpm == targetRpm)
+            if (!_curveActive && !FanLocked)
             {
-                ShowFixedMode(state.ModeId, state.Rpm);
-            }
-            else if (!_curveActive && !FanLocked && state.ModeId is 3 or 4 or 5 && _performanceMonitor is not null)
-            {
-                SelectedCurveModeIndex = state.ModeId - 2;
-                SelectedFanControlIndex = 1;
-            }
-            else if (!_curveActive && !FanLocked && targetRpm is > 0)
-            {
-                ShowManualTarget(targetRpm.Value);
+                if (state.ModeId is 3 or 4 or 5 && _performanceMonitor is not null)
+                {
+                    SelectedCurveModeIndex = state.ModeId - 2;
+                    SelectedFanControlIndex = 1;
+                }
+                else if (targetRpm is { } target && FixedPresetForReportedTarget(target) is { } observed)
+                {
+                    ShowFixedMode((byte)observed, target);
+                }
+                else if (state.ModeId is 0 or 1 or 2)
+                {
+                    ShowFixedMode(state.ModeId, state.Rpm);
+                }
             }
         }
         catch (Exception exception) when (IsExpected(exception))
@@ -279,7 +381,6 @@ public sealed partial class RazerCoolingPadViewModel
 
         OnPropertyChanged(nameof(FixedModeVisibility));
         OnPropertyChanged(nameof(FixedPresetVisibility));
-        OnPropertyChanged(nameof(ManualTargetVisibility));
         OnPropertyChanged(nameof(ProtocolAvailableCount));
         OnPropertyChanged(nameof(CapabilityText));
         OnPropertyChanged(nameof(CanApplyFixedMode));

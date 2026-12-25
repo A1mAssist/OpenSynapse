@@ -91,7 +91,6 @@ public sealed partial class RazerCoolingPadViewModel
             if (target is > 0 && (previous is null || previous.Value.ModeId <= 2 && target != previous.Value.Rpm))
             {
                 UpdateDeviceTarget(await _service.SetSpeedRpmAsync(target.Value, cancellationToken));
-                ShowManualTarget(target.Value);
             }
             else if (previous is not null) await RestoreCoolingModeAsync(previous, cancellationToken);
         }

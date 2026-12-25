@@ -364,7 +364,10 @@ public sealed partial class RazerCoolingPadViewModel
             {
                 ShowFixedMode(preset.ModeId, rpm);
             }
-            else ShowManualTarget(rpm);
+            else if (FixedPresetForReportedTarget(rpm) is { } observed)
+            {
+                ShowFixedMode((byte)observed, rpm);
+            }
             return true;
         }
         catch (Exception exception) when (IsExpected(exception) || exception is OperationCanceledException)

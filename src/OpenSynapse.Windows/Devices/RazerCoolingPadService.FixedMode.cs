@@ -11,17 +11,28 @@ public sealed partial class RazerCoolingPadService
     internal int PresetRpmOrDefault(RazerCoolingPadFixedMode mode) =>
         _confirmedPresetRpms.GetValueOrDefault(mode, RazerCoolingPadProtocol.RpmFor(mode));
 
-    /// <summary>Reads 0D:90; mode 0/1/2 are fixed, 3/4/5 are smart curves, 6 is off.</summary>
+    /// <summary>Reads the Synapse owner's 0D:90 record (owner 1).</summary>
+    public Task<RazerCoolingPadCoolingMode> ReadCoolingModeAsync(
+        CancellationToken cancellationToken = default) =>
+        ReadCoolingModeAsync(RazerCoolingPadProtocol.CoolingModeOwnerSynapse, cancellationToken);
+
+    /// <summary>
+    /// Reads one owner's 0D:90 record. Owner 0 is firmware-owned, owner 1 is the
+    /// Synapse/OpenSynapse record. Mode 0/1/2 are the three shared-speed presets,
+    /// 3/4/5 are firmware curves and 6 is off. The physical fan-speed button changes
+    /// the running target without updating either owner record.
+    /// </summary>
     public async Task<RazerCoolingPadCoolingMode> ReadCoolingModeAsync(
+        byte owner,
         CancellationToken cancellationToken = default)
     {
         try
         {
             var response = await QueryAsync(
-                RazerCoolingPadProtocol.CreateGetCoolingModeRequest(),
+                RazerCoolingPadProtocol.CreateGetCoolingModeRequest(owner),
                 "read cooling mode",
                 cancellationToken).ConfigureAwait(false);
-            var state = RazerCoolingPadProtocol.ParseCoolingMode(response);
+            var state = RazerCoolingPadProtocol.ParseCoolingMode(response, owner);
             if (state.ModeId <= 2)
             {
                 var mode = (RazerCoolingPadFixedMode)state.ModeId;
@@ -50,7 +61,7 @@ public sealed partial class RazerCoolingPadService
         CancellationToken cancellationToken = default) =>
         SetCoolingModeCoreAsync(
             (byte)mode,
-            mode == RazerCoolingPadFixedMode.Off ? (byte)0 : (byte)1,
+            RazerCoolingPadProtocol.CoolingModeOwnerSynapse,
             RazerCoolingPadProtocol.UnitsFor(mode, targetRpm),
             $"fixed mode {mode} {RazerCoolingPadProtocol.NormalizeFixedPresetRpm(mode, targetRpm)} RPM",
             cancellationToken);
@@ -63,20 +74,20 @@ public sealed partial class RazerCoolingPadService
 
     private async Task<RazerCoolingPadCoolingMode> SetCoolingModeCoreAsync(
         byte modeId,
-        byte source,
+        byte owner,
         byte speedUnits,
         string label,
         CancellationToken cancellationToken,
         bool verifySpeedUnits = true)
     {
         // Validate the frame before reading the device.
-        _ = RazerCoolingPadProtocol.CreateSetCoolingModeRequest(modeId, source, speedUnits);
+        _ = RazerCoolingPadProtocol.CreateSetCoolingModeRequest(modeId, owner, speedUnits);
         RazerCoolingPadCoolingMode? original = null;
         try
         {
             try
             {
-                original = await ReadCoolingModeAsync(cancellationToken).ConfigureAwait(false);
+                original = await ReadCoolingModeAsync(owner, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception exception) when (IsExpected(exception))
             {
@@ -85,11 +96,11 @@ public sealed partial class RazerCoolingPadService
             }
 
             await QueryAsync(
-                RazerCoolingPadProtocol.CreateSetCoolingModeRequest(modeId, source, speedUnits),
+                RazerCoolingPadProtocol.CreateSetCoolingModeRequest(modeId, owner, speedUnits),
                 label,
                 cancellationToken).ConfigureAwait(false);
             var actual = await WaitForCoolingModeAsync(
-                modeId, speedUnits, verifySpeedUnits, label, cancellationToken).ConfigureAwait(false);
+                owner, modeId, speedUnits, verifySpeedUnits, label, cancellationToken).ConfigureAwait(false);
 
             _diagnostic?.Invoke($"cooling pad {label} set (readback {actual.ModeId}/{actual.Rpm} RPM)");
             return actual;
@@ -98,7 +109,7 @@ public sealed partial class RazerCoolingPadService
         {
             if (!HyperBoostActive && original is { } restore &&
                 (restore.ModeId != modeId ||
-                 restore.Source != source ||
+                 restore.Source != owner ||
                  (verifySpeedUnits && restore.SpeedUnits != speedUnits)))
             {
                 try
@@ -154,11 +165,12 @@ public sealed partial class RazerCoolingPadService
             : RazerCoolingPadProtocol.CreateSetCoolingModeRequest(previous.ModeId, previous.Source, previous.SpeedUnits);
         await QueryAsync(request, label, cancellationToken).ConfigureAwait(false);
         return await WaitForCoolingModeAsync(
-            previous.ModeId, previous.SpeedUnits, !smart,
+            previous.Source, previous.ModeId, previous.SpeedUnits, !smart,
             label, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<RazerCoolingPadCoolingMode> WaitForCoolingModeAsync(
+        byte owner,
         byte modeId,
         byte speedUnits,
         bool verifySpeedUnits,
@@ -171,11 +183,11 @@ public sealed partial class RazerCoolingPadService
         while (samples < ModeReadbackAttempts)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            actual = await ReadCoolingModeAsync(cancellationToken).ConfigureAwait(false);
+            actual = await ReadCoolingModeAsync(owner, cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             samples++;
-            // Firmware owns the speed byte in smart modes. Fixed presets and Off
-            // must confirm both the selected mode and its stored units.
+            // Firmware owns the speed byte in smart modes. Fixed presets must
+            // confirm both the selected mode and its stored units in this owner's record.
             if (actual.ModeId == modeId &&
                 (!verifySpeedUnits || actual.SpeedUnits == speedUnits))
             {
