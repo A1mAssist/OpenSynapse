@@ -503,7 +503,7 @@
                   </Border>
                   <DevicePanels:RazerGamepadMappingPanel Tag="DeviceGroupKeys" />
                 </StackPanel>
-                <StackPanel x:Name="CoolingPadPanel" Loaded="CoolingPadPanelLoaded" DataContext="{Binding CoolingPad}" Visibility="Collapsed" Spacing="16">
+                <StackPanel x:Name="CoolingPadPanel" Loaded="CoolingPadPanelLoaded" Unloaded="CoolingPadPanelUnloaded" DataContext="{Binding CoolingPad}" Visibility="Collapsed" Spacing="16">
                   <TextBlock Text="{Binding CategoryText}" Foreground="{StaticResource MutedBrush}" />
                   <InfoBar IsOpen="{Binding HasError}" IsClosable="False" Severity="Warning" Message="{Binding ErrorText}" />
                   <Border Style="{StaticResource CardStyle}" Padding="16">

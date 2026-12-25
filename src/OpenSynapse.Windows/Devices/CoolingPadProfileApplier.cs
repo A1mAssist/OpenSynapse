@@ -12,6 +12,8 @@ namespace OpenSynapse.Windows.Devices;
 /// </summary>
 public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
 {
+    internal enum Replay { Refresh, ProfileChange, CurveExit, HyperBoostExit }
+
     private static readonly DeviceCategory[] SupportedCategories = [DeviceCategory.CoolingPad];
     private readonly Func<DeviceDescriptor, CancellationToken, Task<RazerCoolingPadService?>> _connect;
 
@@ -36,7 +38,7 @@ public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
     internal async Task<(ProfileDeviceApplyResult Result, int? TargetRpm)> ApplyWithFanTargetAsync(
         DeviceProfileApplyContext context,
         CancellationToken cancellationToken,
-        bool restoreFan = false)
+        Replay replay = Replay.ProfileChange)
     {
         ArgumentNullException.ThrowIfNull(context);
         if (context.Device.Category != DeviceCategory.CoolingPad)
@@ -58,8 +60,8 @@ public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
         }
 
         var results = new List<ProfileSettingApplyResult>();
-        var targetRpm = await ApplyFanAsync(context.Profile.CoolingPad, service, results, cancellationToken, restoreFan);
-        if (!restoreFan) await ApplyLightingAsync(context.Profile.CoolingPad, service, results, cancellationToken);
+        var targetRpm = await ApplyFanAsync(context.Profile.CoolingPad, service, results, cancellationToken, replay);
+        if (replay != Replay.HyperBoostExit) await ApplyLightingAsync(context.Profile.CoolingPad, service, results, cancellationToken);
         return (new ProfileDeviceApplyResult(context.Device.Id, Status(results), results), targetRpm);
     }
 
@@ -68,18 +70,10 @@ public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
         RazerCoolingPadService service,
         List<ProfileSettingApplyResult> results,
         CancellationToken cancellationToken,
-        bool restoreFan)
+        Replay replay)
     {
         const string key = "coolingpad.fan";
-        if (string.IsNullOrWhiteSpace(profile.FanMode))
-        {
-            if (profile.FanTargetRpm is not null)
-            {
-                // A legacy manual target has no preset to write. Do not turn it into Off.
-                results.Add(new(key, ProfileSettingApplyStatus.Skipped));
-            }
-            return null;
-        }
+        if (string.IsNullOrWhiteSpace(profile.FanMode) && profile.FanTargetRpm is null) return null;
 
         // A custom curve has no firmware mode: the cooling-pad view model drives it
         // through the one-second ticker after the profile is loaded.
@@ -89,44 +83,65 @@ public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
             return null;
         }
 
-        // Off and Manual were removed with their UI modes. Leave the pad's current
-        // Low/Mid/High selection untouched when loading one of those older profiles.
-        if (string.Equals(profile.FanMode, "Manual", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(profile.FanMode, "Off", StringComparison.OrdinalIgnoreCase))
-        {
-            results.Add(new(key, ProfileSettingApplyStatus.Skipped));
-            return null;
-        }
-
-        RazerCoolingPadCoolingMode? current = null;
         try
         {
-            current = await service.ReadCoolingModeAsync(cancellationToken);
-        }
-        catch (Exception exception) when (IsExpected(exception))
-        {
-            // The write path retries the read itself; a read failure alone is not fatal.
-        }
+            // Older profiles can still be selected explicitly. Reconnecting is not
+            // permission to stop the fan or overwrite a physical gear with Manual.
+            if (string.IsNullOrWhiteSpace(profile.FanMode) ||
+                string.Equals(profile.FanMode, "Manual", StringComparison.OrdinalIgnoreCase))
+            {
+                if (replay == Replay.Refresh)
+                {
+                    results.Add(new(key, ProfileSettingApplyStatus.Skipped));
+                    return null;
+                }
+                var target = RazerCoolingPadProtocol.QuantizeTargetRpm(profile.FanTargetRpm ??
+                    throw new InvalidOperationException("A manual fan target is required."));
+                if (await service.ReadTargetRpmAsync(cancellationToken) == target)
+                {
+                    results.Add(new(key, ProfileSettingApplyStatus.Skipped));
+                    return target;
+                }
 
-        try
-        {
+                var confirmed = await service.SetSpeedRpmAsync(target, cancellationToken);
+                results.Add(new(key, ProfileSettingApplyStatus.Applied));
+                return confirmed;
+            }
+
             if (Enum.TryParse<RazerCoolingPadFixedMode>(profile.FanMode, true, out var fixedMode) &&
                 Enum.IsDefined(fixedMode))
             {
+                var off = fixedMode == RazerCoolingPadFixedMode.Off;
+                if (off && (replay == Replay.Refresh || !string.Equals(profile.FanMode, "Off", StringComparison.OrdinalIgnoreCase)))
+                {
+                    results.Add(new(key, ProfileSettingApplyStatus.Skipped));
+                    return null;
+                }
+                var current = await service.ReadCoolingModeAsync(RazerCoolingPadProtocol.OwnerFor(fixedMode), cancellationToken);
                 var presetRpm = FixedPresetTargetRpm(profile, fixedMode, service);
-                var presetUnits = RazerCoolingPadProtocol.UnitsFor(fixedMode, presetRpm);
-                // The physical fan-speed button changes only the running 0D:81 target;
-                // it leaves this owner record untouched. Treat that as the active
-                // preset so profile replay never overwrites a physical selection.
-                if (!restoreFan && current is { } fixedState &&
-                    fixedState.ModeId == (byte)fixedMode &&
-                    fixedState.SpeedUnits == presetUnits)
+                // The physical button changes Fan1 independently of the owner's preset.
+                // A refresh observes it; a selected profile with a saved speed restores it.
+                if (current.ModeId == (byte)fixedMode && current.Rpm == presetRpm &&
+                    (replay == Replay.Refresh ||
+                     (replay == Replay.ProfileChange && !off && SavedRpm(profile, fixedMode) is null) ||
+                     await service.ReadTargetRpmAsync(cancellationToken) == presetRpm))
                 {
                     results.Add(new(key, ProfileSettingApplyStatus.Skipped));
                     return null;
                 }
 
-                await service.SetFixedModeAsync(fixedMode, presetRpm, cancellationToken);
+                var previous = await service.ReadFanStateAsync(cancellationToken, checkFirmware: off);
+                // The saved profile, last software command and physical gear can all differ.
+                if (replay == Replay.Refresh && previous.Target is int running && running != current.Rpm &&
+                    (running == FixedPresetTargetRpm(profile, RazerCoolingPadFixedMode.Low, service) ||
+                     running == FixedPresetTargetRpm(profile, RazerCoolingPadFixedMode.Mid, service) ||
+                     running == FixedPresetTargetRpm(profile, RazerCoolingPadFixedMode.High, service)))
+                {
+                    results.Add(new(key, ProfileSettingApplyStatus.Skipped));
+                    return null;
+                }
+
+                await service.SetFixedModeAsync(fixedMode, presetRpm, previous, cancellationToken);
                 results.Add(new(key, ProfileSettingApplyStatus.Applied));
                 // 0D:90 confirms the preset. Only 0D:81 confirms the Fan1 target.
                 return null;
@@ -137,7 +152,7 @@ public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
             {
                 var firmwareState = await service.ReadCoolingModeAsync(
                     RazerCoolingPadProtocol.CoolingModeOwnerFirmware, cancellationToken);
-                if (!restoreFan && firmwareState.ModeId == (byte)smartMode)
+                if (replay == Replay.Refresh && firmwareState.ModeId == (byte)smartMode)
                 {
                     results.Add(new(key, ProfileSettingApplyStatus.Skipped));
                     return null;
@@ -163,22 +178,22 @@ public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
         return null;
     }
 
-    internal static int FixedPresetTargetRpm(
-        CoolingPadProfileSettings? profile,
-        RazerCoolingPadFixedMode mode,
-        RazerCoolingPadService service)
-    {
-        var saved = mode switch
+    private static int? SavedRpm(CoolingPadProfileSettings? profile, RazerCoolingPadFixedMode mode) =>
+        mode switch
         {
             RazerCoolingPadFixedMode.Low => profile?.FanLowRpm,
             RazerCoolingPadFixedMode.Mid => profile?.FanMidRpm,
             RazerCoolingPadFixedMode.High => profile?.FanHighRpm,
             _ => null,
         };
-        return saved is { } rpm
+
+    internal static int FixedPresetTargetRpm(
+        CoolingPadProfileSettings? profile,
+        RazerCoolingPadFixedMode mode,
+        RazerCoolingPadService service) =>
+        SavedRpm(profile, mode) is { } rpm
             ? RazerCoolingPadProtocol.NormalizeFixedPresetRpm(mode, rpm)
             : service.PresetRpmOrDefault(mode);
-    }
 
     private static async Task ApplyLightingAsync(
         CoolingPadProfileSettings profile,

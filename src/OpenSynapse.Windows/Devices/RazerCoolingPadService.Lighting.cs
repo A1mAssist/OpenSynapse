@@ -38,8 +38,11 @@ public sealed partial class RazerCoolingPadService
         }
         catch (Exception exception) when (IsExpected(exception))
         {
-            _lightingState = null;
             _diagnostic?.Invoke($"cooling pad lighting unavailable: {exception.Message}");
+            // An established region is still supported after a transient failure. Let the
+            // caller report the failed read instead of treating it as a missing feature.
+            if (_lightingState is not null && exception is not NotSupportedException) throw;
+            _lightingState = null;
             return null;
         }
     }

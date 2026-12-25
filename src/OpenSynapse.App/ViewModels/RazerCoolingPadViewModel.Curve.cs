@@ -176,7 +176,7 @@ public sealed partial class RazerCoolingPadViewModel
             else
             {
                 if (!await ApplyFanEditAsync(
-                    service => service.SetSmartModeAsync((RazerCoolingPadSmartMode)(selectedIndex + 2), cancellationToken),
+                    (service, previous) => service.SetSmartModeAsync((RazerCoolingPadSmartMode)(selectedIndex + 2), previous, cancellationToken),
                     profile =>
                     {
                         profile.FanMode = ((RazerCoolingPadCurveMode)(selectedIndex - 1)).ToString();

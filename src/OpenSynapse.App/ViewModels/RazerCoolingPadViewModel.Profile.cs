@@ -82,7 +82,7 @@ public sealed partial class RazerCoolingPadViewModel
     }
 
     private async Task<bool> ApplyFanEditAsync(
-        Func<RazerCoolingPadService, Task>? write,
+        Func<RazerCoolingPadService, RazerCoolingPadService.FanState, Task>? write,
         Action<CoolingPadProfileSettings> mutate,
         CancellationToken cancellationToken)
     {
@@ -95,13 +95,10 @@ public sealed partial class RazerCoolingPadViewModel
         cancellationToken.ThrowIfCancellationRequested();
         if (!Current()) return false;
 
-        RazerCoolingPadCoolingMode? mode = null;
-        int? target = null;
+        RazerCoolingPadService.FanState previous = default;
         if (write is not null)
         {
-            mode = await ReadCoolingModeOrDefaultAsync(cancellationToken);
-            try { target = await service.ReadTargetRpmAsync(cancellationToken); }
-            catch (Exception error) when (IsExpected(error)) { target = _confirmedRpm; }
+            previous = await service.ReadFanStateAsync(cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             if (!Current()) return false;
         }
@@ -112,19 +109,14 @@ public sealed partial class RazerCoolingPadViewModel
         {
             if (write is not null)
             {
-                await write(service);
+                await write(service, previous);
                 written = true;
             }
 
             cancellationToken.ThrowIfCancellationRequested();
             committed = Current() && await SaveProfileAsync(mutate, cancellationToken) && Current();
+            if (committed) _fanProfileName = _getProfile?.Invoke()?.ActiveProfileName;
             return committed;
-        }
-        catch (OperationCanceledException)
-        {
-            // A cancelled readback can follow a successful write.
-            written = write is not null;
-            throw;
         }
         catch (Exception error) when (written && IsExpected(error))
         {
@@ -135,7 +127,7 @@ public sealed partial class RazerCoolingPadViewModel
             if (written && !committed && OwnsFan())
             {
                 using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(12));
-                var restored = await RestoreCoolingModeAsync(mode, cleanup.Token, target);
+                var restored = await RestoreCoolingModeAsync(previous.Mode, cleanup.Token, previous.Target ?? _confirmedRpm);
                 if (!_disposed && OwnsFan())
                 {
                     LoadFixedPresetRpms(service);
@@ -199,6 +191,8 @@ public sealed partial class RazerCoolingPadViewModel
         {
             StopHostCurve();
             ClearDeviceTarget();
+            SelectedCurveModeIndex = 4;
+            SelectedFanControlIndex = 1;
             SetCurveStatus(AppStrings.FormatText("CoolingPadCurveError", error));
             return;
         }
@@ -293,24 +287,6 @@ public sealed partial class RazerCoolingPadViewModel
         return true;
     }
 
-    private async Task<RazerCoolingPadCoolingMode?> ReadCoolingModeOrDefaultAsync(
-        CancellationToken cancellationToken)
-    {
-        if (_service is null)
-        {
-            return null;
-        }
-
-        try
-        {
-            return await _service.ReadCoolingModeAsync(cancellationToken);
-        }
-        catch (Exception exception) when (IsExpected(exception))
-        {
-            return null;
-        }
-    }
-
     private async Task<bool> RestoreLightingAsync(RazerCoolingPadLightingState? state)
     {
         if (_service is null || state is null)
@@ -360,7 +336,8 @@ public sealed partial class RazerCoolingPadViewModel
                 SelectedCurveModeIndex = smart.ModeId - 2;
                 SelectedFanControlIndex = 1;
             }
-            else if (state is { } preset && preset.Rpm == rpm)
+            else if (state is { ModeId: <= 2 } preset && preset.Rpm == rpm &&
+                RazerCoolingPadProtocol.NormalizeFixedPresetRpm((RazerCoolingPadFixedMode)preset.ModeId, rpm) == rpm)
             {
                 ShowFixedMode(preset.ModeId, rpm);
             }
