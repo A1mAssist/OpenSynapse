@@ -72,6 +72,27 @@ public static partial class RazerCoolingPadProtocol
             SetSpeedCommandId,
             new[] { ClassId, ThermalId, (byte)ToUnits(rpm) });
 
+    /// <summary>
+    /// Verifies the 0D:01 write acknowledgement. Its payload echoes the thermal
+    /// object and requested 50-RPM units. 0D:81 instead reports the fan ramping
+    /// toward that target, so it is not an immediate write acknowledgement.
+    /// </summary>
+    public static int ParseTargetWriteEcho(ReadOnlySpan<byte> response, int expectedRpm)
+    {
+        var request = CreateSetSpeedRequest(expectedRpm);
+        ValidateResponse(response, request);
+        var arguments = response[RazerFeatureReport.ArgumentsOffset..];
+        if (arguments[0] != ClassId || arguments[1] != ThermalId ||
+            arguments[2] != ToUnits(expectedRpm))
+        {
+            throw new InvalidOperationException(
+                $"Cooling pad target echo mismatch: expected {expectedRpm} RPM, " +
+                $"got class={arguments[0]}, thermal={arguments[1]}, units={arguments[2]}.");
+        }
+
+        return arguments[2] * RpmPerUnit;
+    }
+
     public static byte[] CreateSetCurveSpeedRequest(int rpm) =>
         CreateSetSpeedRequest(QuantizeTargetRpm(rpm));
 

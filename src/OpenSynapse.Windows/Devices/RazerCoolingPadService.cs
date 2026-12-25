@@ -22,8 +22,6 @@ public sealed partial class RazerCoolingPadService
     private const int ReadbackPollIntervalMs = 75;
     private const int SpeedReadbackAttempts = 14;
     private static readonly TimeSpan SpeedReadbackBudget = TimeSpan.FromSeconds(8);
-    private const int CurveReadbackAttempts = 4;
-    private static readonly TimeSpan CurveReadbackBudget = TimeSpan.FromMilliseconds(2400);
     private const int ModeReadbackAttempts = 6;
     private static readonly TimeSpan ModeReadbackBudget = TimeSpan.FromMilliseconds(3600);
 

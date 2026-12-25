@@ -358,6 +358,7 @@ public sealed partial class RazerCoolingPadViewModel
             var confirmed = await _service.SetCurveSpeedAsync(rpm, cancellationToken);
             if (_disposed || generation != _curveGeneration) return;
             _lastCurveRpm = confirmed;
+            SetError(string.Empty);
             UpdateDeviceTarget(confirmed);
             SetCurveStatus(AppStrings.FormatText(
                 "CoolingPadCurveActive",
