@@ -409,30 +409,16 @@ public sealed partial class RazerHidDeviceViewModel
                 try
                 {
                     await LoadBasicStateAsync(cancellationToken);
-                    if (IsKeyboard)
-                    {
-                        // These cards read per-onboard-slot state. The poll path
-                        // (RefreshActiveOnboardProfileAsync) reloads them on a slot
-                        // change, but this in-app switch already updated
-                        // ActiveOnboardProfileId so the poll skips it. Without this
-                        // the Mod Tap card keeps showing the previous slot's value,
-                        // and the next toggle is applied to the new slot with the
-                        // stale draft.
-                        await LoadGameModeAsync(cancellationToken);
-                        await LoadAnalogKeyAsync(cancellationToken);
-                        await LoadModTapAsync(cancellationToken);
-                        await SyncModTapWorkingCopyAsync(cancellationToken);
-                    }
+                    _profileReadoutsPending = true;
+                    readoutsUnverified = !await LoadKeyboardProfileCardsAsync(true, cancellationToken);
+                    _profileReadoutsPending = readoutsUnverified;
                     await LoadMappingAsync(cancellationToken);
-                    // DPI stages live in the active onboard profile, not in a
-                    // single global slot; the old table must not survive the switch.
                     await LoadDpiStagesAsync(cancellationToken);
-                    // Smart dimming is also stored per onboard slot (00CC/7846).
                     await LoadSmartDimmingAsync(cancellationToken);
                 }
                 catch (Exception exception) when (IsExpectedOnboardProfileReadFailure(exception))
                 {
-                    readoutsUnverified = true;
+                    _profileReadoutsPending = readoutsUnverified = true;
                 }
                 SetOnboardProfileStatus(
                     AppStrings.Text(verified && !readoutsUnverified

@@ -98,15 +98,8 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                  row.DpiClutchY > legacyMouse.MaximumDpi)))
                 throw new NotSupportedException(AppStrings.FormatText("LegacyMouseMappingDpiClutchLimit",
                     legacyMouse.Name, legacyMouse.MaximumDpi));
-            // Native Win ids release the modifier themselves. Save them on the
-            // same software shortcut path that reads them back, instead of the
-            // first save landing on firmware and the next one switching paths.
-            foreach (var row in Rows.Where(row => defaults is null &&
-                         (row.IsWindowsTabChord ||
-                          UsesHostWindowsChords && row.IsWindowsGameBarChord)))
-            {
-                row.UseSoftwareShortcut(row.IsWindowsTabChord ? "cycle-apps" : "xbox-game-bar");
-            }
+            if (defaults is null)
+                foreach (var row in Rows) row.NormalizeWindowsShortcut(UsesHostWindowsChords);
 
             var invalidMacro = Rows.FirstOrDefault(row => defaults is null &&
                 row.Group == RazerHidMappingGroup.Macro && row.HasMacroError);
