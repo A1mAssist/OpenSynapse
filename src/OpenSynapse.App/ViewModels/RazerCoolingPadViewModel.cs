@@ -400,7 +400,16 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
             UpdateDeviceTarget(rpm);
             SetReady(true);
             if (preset is { } mode)
-                ShowFixedMode((byte)mode, rpm, justApplied);
+            {
+                // 0D:81 is the separate Fan1 target. Treat it as the active fixed
+                // preset only when 0D:90 still reports the same mode and speed.
+                var state = await service.ReadCoolingModeAsync(cancellationToken);
+                if (_disposed || service != _service) return;
+                if (state.ModeId == (byte)mode && state.Rpm == rpm)
+                    ShowFixedMode((byte)mode, state.Rpm, justApplied);
+                else
+                    ShowManualTarget(rpm);
+            }
         }
         catch (Exception exception) when (IsExpected(exception))
         {

@@ -265,7 +265,11 @@ public sealed partial class RazerCoolingPadViewModel
 
             StopCurveAndSelectManual();
             SetError(string.Empty);
-            await RefreshTargetAfterModeChangeAsync(_service, cancellationToken, mode, justApplied: true);
+            // 0D:90 already confirmed the preset mode and speed. Update the device
+            // target text from 0D:81 separately, but never let that fan target
+            // overwrite the confirmed preset speed or selection.
+            await RefreshTargetAfterModeChangeAsync(_service, cancellationToken);
+            ShowFixedMode((byte)mode, confirmedRpm, justApplied: true);
         }
         catch (Exception exception) when (IsExpected(exception))
         {
