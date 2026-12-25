@@ -524,7 +524,7 @@ Raptor 27 提供对应型号的 Chroma 灯光控制。
 | Razer Handheld Dock Chroma | `1532:0F5C` | 仅灯光 |
 | Razer Head Cushion Chroma | `1532:0F36` | 仅灯光 |
 | Razer Key Light Chroma | `1532:030C` | 未支持：尚未实现 rzIoT 网络端点 |
-| Razer Laptop Cooling Pad | `1532:0F43` | 设备目标转速读写与回读，支持低/中/高/关闭固定档及每档独立目标转速（低 500–2000、中 1500–2500、高 1900–3200 RPM）、静音/平衡/性能和自定义曲线、灯光。手动刷新时可在日志中查看设备返回的风扇原始采样值 |
+| Razer Laptop Cooling Pad | `1532:0F43` | 设备目标转速读写与回读，支持低/中/高/关闭固定档及每档独立目标转速（低 500–2000、中 1500–2500、高 1900–3200 RPM）、静音/平衡/性能和自定义曲线、灯光（波浪仅支持向左/向右）。手动刷新时可在日志中查看设备返回的风扇原始采样值 |
 | Razer Laptop Monitor Stand Chroma | `1532:0F5A` | 仅灯光 |
 | Razer Laptop Stand Chroma | `1532:0F0D` | — |
 | Razer Laptop Stand Chroma V2 | `1532:0F2B` | — |

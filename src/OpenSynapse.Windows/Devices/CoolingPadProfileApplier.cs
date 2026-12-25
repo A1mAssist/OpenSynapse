@@ -271,6 +271,15 @@ public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
             return false;
         }
 
+        if (effectId == 4)
+        {
+            // Profiles saved before the direction fix can contain the removed
+            // Up/Down flags. Replay them as a supported horizontal direction.
+            flags = RazerCoolingPadProtocol.LightingFlagsFor(
+                effectId,
+                RazerCoolingPadProtocol.LightingDirectionIndexFor(effectId, flags));
+        }
+
         values = new LightingValues(brightness, effectId, flags, rate, colors);
         return true;
     }

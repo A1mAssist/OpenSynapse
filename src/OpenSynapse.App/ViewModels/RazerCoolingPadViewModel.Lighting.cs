@@ -75,17 +75,14 @@ public sealed partial class RazerCoolingPadViewModel
             ? [AppStrings.Text("CoolingPadLightingDirectionClockwise"),
                AppStrings.Text("CoolingPadLightingDirectionCounterClockwise")]
             : [AppStrings.Text("CoolingPadLightingDirectionLeft"),
-               AppStrings.Text("CoolingPadLightingDirectionRight"),
-               AppStrings.Text("CoolingPadLightingDirectionUp"),
-               AppStrings.Text("CoolingPadLightingDirectionDown")];
+               AppStrings.Text("CoolingPadLightingDirectionRight")];
 
     public int SelectedLightingDirectionIndex
     {
         get => _selectedLightingDirectionIndex;
         set
         {
-            var maximum = SelectedLightingEffectId == 13 ? 1 : 3;
-            if (value >= 0 && value <= maximum) SetField(ref _selectedLightingDirectionIndex, value);
+            if (value is 0 or 1) SetField(ref _selectedLightingDirectionIndex, value);
         }
     }
 
@@ -300,9 +297,8 @@ public sealed partial class RazerCoolingPadViewModel
         LightingBrightness = state.BrightnessPercent;
         if (state.EffectId is 4 or 13)
         {
-            _selectedLightingDirectionIndex = state.EffectId == 13
-                ? Math.Clamp(state.Flags - 1, 0, 1)
-                : Math.Clamp(state.Flags - 1, 0, 3);
+            _selectedLightingDirectionIndex =
+                RazerCoolingPadProtocol.LightingDirectionIndexFor(state.EffectId, state.Flags);
         }
         if (state.Colors.Count >= 3)
         {

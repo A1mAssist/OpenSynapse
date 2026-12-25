@@ -83,14 +83,28 @@ public static partial class RazerCoolingPadProtocol
     };
 
     /// <summary>
-    /// Wave flags are 1..4 (left/right/up/down); Wheel flags are 1..2
-    /// (clockwise/counter-clockwise). Other effects ignore the direction index.
+    /// The pad is a single light strip, so Wave only has horizontal directions.
+    /// Firmware flag 2 drives Left and flag 1 drives Right (the opposite of the
+    /// original bundle's numbering). Wheel flags are 1..2 (clockwise/counter-clockwise).
+    /// Other effects ignore the direction index.
     /// </summary>
     public static byte LightingFlagsFor(byte effectId, int directionIndex) => effectId switch
     {
-        4 => (byte)(1 + Math.Clamp(directionIndex, 0, 3)),
+        4 => (byte)(directionIndex == 0 ? 2 : 1),
         13 => (byte)(1 + Math.Clamp(directionIndex, 0, 1)),
         _ => LightingFlagsFor(effectId),
+    };
+
+    /// <summary>
+    /// Maps a read-back or persisted flag to the two-option horizontal Wave UI.
+    /// Old Up/Down flags (3 and 4) are no longer valid for this light bar and fall
+    /// back to a horizontal option instead of exposing an unsupported direction.
+    /// </summary>
+    public static int LightingDirectionIndexFor(byte effectId, byte flags) => effectId switch
+    {
+        4 => flags == 2 ? 0 : 1,
+        13 => flags == 2 ? 1 : 0,
+        _ => 0,
     };
 
     /// <summary>Wave uses the bundle's fixed rate 40; the other quick effects use 0.</summary>
