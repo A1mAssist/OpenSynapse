@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+### 修复
+
+- **Blade 性能**：Blade 16（2023）切换到 HyperBoost 后，GPU 上限可能停在 145W（整机仅 225W），重启 NVIDIA 平台控制器后才恢复。现在 EC 接受 HyperBoost 后，OpenSynapse 会自动刷新该控制器，让 Dynamic Boost 重新读取 GPU 功耗预算。
+
 ## [1.8.1] - 2026-12-23
 
 ### 新增

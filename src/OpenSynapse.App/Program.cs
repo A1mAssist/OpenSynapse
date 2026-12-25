@@ -67,6 +67,11 @@ public static class Program
             Environment.Exit(ProbeDkmTable());
         }
 
+        if (args.Contains("--qa-blade-nvidia-recovery", StringComparer.OrdinalIgnoreCase))
+        {
+            Environment.Exit(BladeNvidiaPowerCeilingRecoveryQa.Run());
+        }
+
         if (OpenSynapseServiceHost.TryRun(args))
         {
             return;
@@ -86,6 +91,12 @@ public static class Program
         if (WindowsDedicatedGpuMode.TryRunElevatedCommand(args) is int helperExitCode)
         {
             Environment.Exit(helperExitCode);
+            return;
+        }
+
+        if (BladeNvidiaPowerCeilingRecovery.TryRunElevatedCommand(args) is int bladePowerHelperExitCode)
+        {
+            Environment.Exit(bladePowerHelperExitCode);
             return;
         }
 

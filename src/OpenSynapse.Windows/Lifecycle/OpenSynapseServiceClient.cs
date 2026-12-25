@@ -507,12 +507,7 @@ public static partial class OpenSynapseServiceClient
         OpenSynapseServiceRequest request, CancellationToken cancellationToken,
         Func<CancellationToken, Task<Stream>> connect, TimeSpan? responseTimeout = null)
     {
-        var pnpWrite = request.Operation is OpenSynapseServiceProtocol.SetOperation or
-            OpenSynapseServiceProtocol.RestartOperation or
-            OpenSynapseServiceProtocol.ApplyUpdateOperation or
-            OpenSynapseServiceProtocol.InstallRazerCommonOperation or
-            OpenSynapseServiceProtocol.InstallRazerDeviceDriverOperation or
-            OpenSynapseServiceProtocol.BindFilterOperation;
+        var pnpWrite = OpenSynapseServiceProtocol.IsPnpWriteOperation(request.Operation);
         var dispatched = false;
         try
         {

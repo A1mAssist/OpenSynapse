@@ -43,6 +43,7 @@ public static class OpenSynapseServiceProtocol
     public const string ApplyUpdateOperation = "apply-update";
     public const string KeyboardGamepadStatusOperation = "keyboard-gamepad-status";
     public const string SetKeyboardGamepadOperation = "set-keyboard-gamepad";
+    public const string RestartNvidiaPlatformControllerOperation = "restart-nvidia-platform-controller";
 
     /// <summary>
     /// The services the privileged host will start. They are fixed here so a local
@@ -83,6 +84,21 @@ public static class OpenSynapseServiceProtocol
 
         return true;
     }
+
+    /// <summary>
+    /// Operations that change hardware or PnP state. Once such a request has been
+    /// written to the pipe its terminal state is unknown when the response is lost:
+    /// retrying could restart or install twice, so a dispatched pnpWrite is never
+    /// resent and never falls back to the elevated helper.
+    /// </summary>
+    public static bool IsPnpWriteOperation(string? operation) => operation is
+        SetOperation or
+        RestartOperation or
+        ApplyUpdateOperation or
+        InstallRazerCommonOperation or
+        InstallRazerDeviceDriverOperation or
+        BindFilterOperation or
+        RestartNvidiaPlatformControllerOperation;
 
     public const int MaximumMessageLength = 4096;
 
@@ -138,6 +154,12 @@ public enum OpenSynapseServiceAction
 
     /// <summary>Restart the discrete adapter so its driver loads again.</summary>
     Restart,
+
+    /// <summary>
+    /// Restart NVIDIA Platform Controllers and Framework so nvpcf re-reads the
+    /// platform GPU power ceiling after a Blade HyperBoost switch.
+    /// </summary>
+    RestartNvidiaPlatformController,
 
     /// <summary>
     /// Create the macro agent's scheduled task for the authorized user and
@@ -309,6 +331,13 @@ public static class OpenSynapseServiceRequestParser
                 OpenSynapseServiceProtocol.RestartOperation))
         {
             return OpenSynapseServiceAction.Restart;
+        }
+
+        if (StringComparer.Ordinal.Equals(
+                request.Operation,
+                OpenSynapseServiceProtocol.RestartNvidiaPlatformControllerOperation))
+        {
+            return OpenSynapseServiceAction.RestartNvidiaPlatformController;
         }
 
         if (StringComparer.Ordinal.Equals(
