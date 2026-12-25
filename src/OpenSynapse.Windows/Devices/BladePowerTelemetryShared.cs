@@ -5,17 +5,20 @@ namespace OpenSynapse.Windows.Devices;
 
 internal static class BladePowerTelemetryShared
 {
-    internal static async Task SetPerformanceMaxFanAsync(
-        RazerCapabilityClient client, ResolvedRazerDevice device, bool enabled, bool skip,
-        CancellationToken cancellationToken)
+    internal static void EnsureCanPinMaxFan(byte mask)
     {
-        if (skip) return;
-        var mask = await ReadPowerMaskAsync(client, device, cancellationToken);
-        if (((mask & BladePowerModeProtocol.MaxFanBit) != 0) == enabled) return;
-        // Preserve the existing HyperBoost restriction on pending/unknown bits.
-        if (enabled && (mask & ~(BladePowerModeProtocol.MaxFanBit |
+        if ((mask & ~(BladePowerModeProtocol.MaxFanBit |
                 BladePowerModeProtocol.CpuPowerBoostBit | BladePowerModeProtocol.LocalDimmingBit)) != 0)
             throw new InvalidOperationException("HyperBoost cannot pin Max Fan while an unverified power-mode bit is active.");
+    }
+
+    internal static async Task SetPerformanceMaxFanAsync(
+        RazerCapabilityClient client, ResolvedRazerDevice device, bool enabled, byte? currentMask,
+        CancellationToken cancellationToken)
+    {
+        var mask = currentMask ?? await ReadPowerMaskAsync(client, device, cancellationToken);
+        if (((mask & BladePowerModeProtocol.MaxFanBit) != 0) == enabled) return;
+        if (enabled) EnsureCanPinMaxFan(mask);
         var expected = enabled ? (byte)(mask | BladePowerModeProtocol.MaxFanBit)
             : (byte)(mask & ~BladePowerModeProtocol.MaxFanBit);
         await WritePowerMaskAsync(client, device, expected, cancellationToken);
