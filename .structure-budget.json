@@ -628,7 +628,7 @@
     },
     {
       "pattern": "src/OpenSynapse.App/ViewModels/RazerHidDeviceViewModel*.cs",
-      "maxLines": 14188,
+      "maxLines": 14199,
       "maxPublicMembers": 788
     },
     {

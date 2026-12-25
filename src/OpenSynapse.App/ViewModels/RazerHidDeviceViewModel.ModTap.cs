@@ -61,6 +61,7 @@ public sealed partial class RazerHidDeviceViewModel
         catch (Exception exception)
         {
             _modTapKnown = false;
+            _modTapProfileId = null;
             ModTapStatusText = AppStrings.Text("RazerModTapUnavailable");
             HandleOptionalFailure(exception, RazerHidBackendCapability.ModTapRead);
         }
@@ -277,7 +278,16 @@ public sealed partial class RazerHidDeviceViewModel
     private async Task SyncModTapWorkingCopyAsync(CancellationToken cancellationToken)
     {
         if (!Has(RazerHidBackendCapability.ModTapRead) || !Has(RazerHidBackendCapability.ModTapWrite) ||
-            _modTapProfileId is not { } slot || slot < 2)
+            !_modTapKnown || _modTapProfileId is not { } slot || slot < 2 ||
+            !RazerHidDeviceService.UsesOnboardProfilePointer(Connection.Definition.ProductId))
+        {
+            return;
+        }
+
+        // Never copy a stale slot's table into the working copy: the card must be
+        // known and the slot must still be the profile the device reports as active.
+        var active = await _service.GetActiveOnboardProfileIdAsync(Connection, cancellationToken);
+        if (active != slot)
         {
             return;
         }

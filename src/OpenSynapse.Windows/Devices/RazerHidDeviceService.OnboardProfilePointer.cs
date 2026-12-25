@@ -16,8 +16,6 @@ public sealed partial class RazerHidDeviceService
 
     private readonly ConcurrentDictionary<string, OnboardProfilePointerMap> _onboardProfilePointerMaps =
         new(StringComparer.OrdinalIgnoreCase);
-    private readonly ConcurrentDictionary<string, (byte Slot, DateTimeOffset At)> _onboardPointerActiveSlots =
-        new(StringComparer.OrdinalIgnoreCase);
 
     private sealed record OnboardProfilePointerMap(
         DateTimeOffset RefreshedAt,
@@ -37,23 +35,12 @@ public sealed partial class RazerHidDeviceService
     private void InvalidateOnboardProfilePointerMap(RazerHidDeviceConnection connection)
     {
         _onboardProfilePointerMaps.TryRemove(connection.InstanceId, out _);
-        _onboardPointerActiveSlots.TryRemove(connection.InstanceId, out _);
     }
 
     private async Task<byte> ReadOnboardProfilePointerActiveIdAsync(
         RazerHidDeviceConnection connection, CancellationToken cancellationToken)
     {
         RequireReady(connection);
-        // The last-used profile pointer on the Huntsman V3 Pro family can flip
-        // between two preset GUIDs when it is read while the HID channel is busy.
-        // Serve the slot resolved moments ago so a burst of reads (device page,
-        // mapping page, Mod Tap load/apply) does not land on a different preset.
-        if (_onboardPointerActiveSlots.TryGetValue(connection.InstanceId, out var cached) &&
-            DateTimeOffset.UtcNow - cached.At < OnboardProfilePointerMapTtl)
-        {
-            return cached.Slot;
-        }
-
         Guid pointer;
         try
         {
@@ -80,14 +67,11 @@ public sealed partial class RazerHidDeviceService
         var matches = map.Profiles.Where(item => item.Guid == pointer).Select(item => item.Slot).ToArray();
         if (matches.Length == 1)
         {
-            _onboardPointerActiveSlots[connection.InstanceId] = (matches[0], DateTimeOffset.UtcNow);
             WriteDiagnostic(connection.Definition.ProductId,
                 $"onboard pointer active: slot={matches[0]} (pointer match, guid={pointer:N}, profiles={map.Profiles.Count})");
             return matches[0];
         }
 
-        // A busy channel can resolve the pointer against a partial map; keep the
-        // slot this session already confirmed instead of returning zero.
         WriteDiagnostic(connection.Definition.ProductId,
             $"onboard pointer active: pointer matches {matches.Length} profiles (guid={pointer:N}, profiles={map.Profiles.Count}); falling back.");
         return await ReadRawOnboardProfileIdForPointerFallbackAsync(connection, cancellationToken)
@@ -97,27 +81,56 @@ public sealed partial class RazerHidDeviceService
     private async Task<byte> ReadRawOnboardProfileIdForPointerFallbackAsync(
         RazerHidDeviceConnection connection, CancellationToken cancellationToken)
     {
-        // The raw 05:84 id can disagree with the slot-1 pointer on a busy channel
-        // and flip the active slot between reads (for example 3 -> 4). Prefer the
-        // slot this session already confirmed before reading the raw id again.
-        if (TryGetConfirmedOnboardProfileSlot(connection, out var confirmed))
+        try
         {
-            WriteDiagnostic(connection.Definition.ProductId,
-                $"onboard pointer active: slot={confirmed} (confirmed)");
-            return confirmed;
-        }
+            var raw = await ReadActiveOnboardProfileIdAsync(connection, cancellationToken).ConfigureAwait(false);
+            if (raw < 2)
+            {
+                return 0;
+            }
 
-        var raw = await ReadActiveOnboardProfileIdAsync(connection, cancellationToken).ConfigureAwait(false);
-        if (raw < 2)
+            var ids = await GetOnboardProfileIdsAsync(connection, cancellationToken).ConfigureAwait(false);
+            var resolved = ids is not null && ids.Contains(raw) ? raw : (byte)0;
+            WriteDiagnostic(connection.Definition.ProductId,
+                $"onboard pointer active: slot={resolved} (raw 05:84={raw})");
+            return resolved;
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException)
         {
+            // The raw id query is unavailable (a driver-mode mapping session or an
+            // older firmware). Only then use a slot this session already confirmed,
+            // and only when that slot still exists on the device.
+            if (IsMappingDriverModeActive(connection) &&
+                TryGetConfirmedOnboardProfileSlot(connection, out var confirmed) &&
+                await OnboardProfileExistsAsync(connection, confirmed, cancellationToken).ConfigureAwait(false))
+            {
+                WriteDiagnostic(connection.Definition.ProductId,
+                    $"onboard pointer active: slot={confirmed} (confirmed; raw 05:84 read failed: {exception.GetType().Name})");
+                return confirmed;
+            }
+
+            WriteDiagnostic(connection.Definition.ProductId,
+                $"onboard pointer active: raw 05:84 read failed ({exception.GetType().Name}); no confirmed slot returned.");
             return 0;
         }
+    }
 
-        var ids = await GetOnboardProfileIdsAsync(connection, cancellationToken).ConfigureAwait(false);
-        var resolved = ids is not null && ids.Contains(raw) ? raw : (byte)0;
-        WriteDiagnostic(connection.Definition.ProductId,
-            $"onboard pointer active: slot={resolved} (raw 05:84={raw})");
-        return resolved;
+    private bool IsMappingDriverModeActive(RazerHidDeviceConnection connection) =>
+        _mappingModeSessions.ContainsKey(connection.InstanceId) ||
+        RazerDeviceModeOwnership.IsDriverModeHeld(connection.Definition.ProductId);
+
+    private async Task<bool> OnboardProfileExistsAsync(
+        RazerHidDeviceConnection connection, byte slot, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var ids = await GetOnboardProfileIdsAsync(connection, cancellationToken).ConfigureAwait(false);
+            return ids is not null && ids.Contains(slot);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException)
+        {
+            return false;
+        }
     }
 
     private async Task<OnboardProfilePointerMap> GetOnboardProfilePointerMapAsync(
@@ -295,7 +308,6 @@ public sealed partial class RazerHidDeviceService
 
         _onboardProfilePointerMaps[connection.InstanceId] =
             new OnboardProfilePointerMap(DateTimeOffset.UtcNow, targetGuid, profiles);
-        _onboardPointerActiveSlots[connection.InstanceId] = (profileId, DateTimeOffset.UtcNow);
     }
 
     private async Task WriteOnboardProfileStructureAsync(

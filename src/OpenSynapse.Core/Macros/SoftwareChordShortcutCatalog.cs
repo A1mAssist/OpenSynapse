@@ -142,7 +142,7 @@ public static class SoftwareChordShortcutCatalog
                     226 => ((ushort)0xA4, false, "Left Alt"),
                     227 => ((ushort)0x5B, true, "Left Win"),
                     228 => ((ushort)0xA3, true, "Right Ctrl"),
-                    229 => ((ushort)0xA1, true, "Right Shift"),
+                    229 => ((ushort)0xA1, false, "Right Shift"),
                     230 => ((ushort)0xA5, true, "Right Alt"),
                     _ => ((ushort)0x5C, true, "Right Win"),
                 };

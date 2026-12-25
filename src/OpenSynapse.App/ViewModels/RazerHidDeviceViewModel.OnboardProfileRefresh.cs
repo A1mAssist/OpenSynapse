@@ -29,6 +29,7 @@ public sealed partial class RazerHidDeviceViewModel
                     _activeOnboardProfileKnown && active == ActiveOnboardProfileId)) return;
 
                 profileChanged = active != ActiveOnboardProfileId;
+                var retryingReadouts = _profileReadoutsPending;
                 // Update the edit context first so queued edits for the previous slot are cancelled.
                 ActiveOnboardProfileId = active;
                 _activeOnboardProfileKnown = true;
@@ -53,7 +54,7 @@ public sealed partial class RazerHidDeviceViewModel
                         await LoadGameModeAsync(token);
                         await LoadAnalogKeyAsync(token);
                         await LoadModTapAsync(token);
-                        if (profileChanged)
+                        if (profileChanged || retryingReadouts)
                         {
                             await SyncModTapWorkingCopyAsync(token);
                         }
