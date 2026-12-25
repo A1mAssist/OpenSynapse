@@ -169,6 +169,9 @@ public interface IRazerFeatureSession : IAsyncDisposable
 
 internal sealed class RazerCommandRejectedException(string message) : InvalidOperationException(message);
 
+// Only a matching 0x05 reply proves the command is unsupported, not a rejected parameter (0x03).
+internal sealed class RazerCommandUnsupportedException(string message) : NotSupportedException(message);
+
 /// <summary>
 /// The device stayed silent for one command across the whole retry budget. Callers treat
 /// this as a capability the firmware does not answer rather than a transport failure,
@@ -701,7 +704,7 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
             }
             else if (response[1] == 0x05)
             {
-                throw new NotSupportedException(
+                throw new RazerCommandUnsupportedException(
                     $"The device does not support this command. {RazerFeatureResponseDiagnostics.DescribeResponsePrefix(response)}");
             }
             else if (response[1] == 0x03)

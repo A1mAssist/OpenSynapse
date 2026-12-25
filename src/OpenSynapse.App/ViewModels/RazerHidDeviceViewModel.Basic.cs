@@ -197,6 +197,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         }
 
         RequiresRescan = false;
+        Connection.ResetUnsupportedReads();
         _unsupported.Clear();
         _wirelessIdle = false;
         ErrorText = string.Empty;

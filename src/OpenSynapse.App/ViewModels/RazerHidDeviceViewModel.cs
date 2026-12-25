@@ -268,7 +268,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
             RazerHidEndpointState.RestartRequired => AppStrings.Text("RazerDriverRestartSummary"),
             _ => AppStrings.Text("Text_D3632B96"),
         };
-    public int ProtocolTotalCount => Connection.Capabilities.Count;
+    public int ProtocolTotalCount => Connection.EffectiveCapabilities.Count;
     public IReadOnlyList<DeviceProtocolDetailViewModel> ProtocolDetails =>
         BuildProtocolDetails(Connection, _unsupported, MappingProtocolErrors);
 

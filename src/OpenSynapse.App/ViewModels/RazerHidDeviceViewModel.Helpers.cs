@@ -75,23 +75,10 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
 
 
     private bool Has(RazerHidBackendCapability capability) =>
-        !RequiresRescan && Connection.Capabilities.Contains(capability) && !_unsupported.Contains(capability);
+        !RequiresRescan && Connection.EffectiveCapabilities.Contains(capability) && !_unsupported.Contains(capability);
 
-    public int ProtocolAvailableCount
-    {
-        get
-        {
-            // A capability can appear in both sets if a later write fails after an
-            // earlier optional read marked it unsupported. Count distinct names.
-            var unavailable = new HashSet<string>(
-                _unsupported.Select(capability => capability.ToString()), StringComparer.Ordinal);
-            if (MappingProtocolErrors is { } errors)
-            {
-                unavailable.UnionWith(errors.Keys);
-            }
-            return Math.Max(0, Connection.Capabilities.Count - unavailable.Count);
-        }
-    }
+    public int ProtocolAvailableCount =>
+        ProtocolTotalCount - Connection.UnavailableCapabilities(_unsupported, MappingProtocolErrors).Count();
 
     private bool HasAny(params RazerHidBackendCapability[] capabilities) => capabilities.Any(Has);
 
@@ -283,6 +270,12 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
               $"HRESULT=0x{exception.HResult:X8}: {exception.Message} {exception.StackTrace}"
             : $"optional {capability} failed: {exception.GetType().Name}: {exception.Message}");
         if (IsOptionalReadIdle(exception)) return;
+        if (exception is RazerCommandUnsupportedException && capability != RazerHidBackendCapability.DynamicSensitivityRead)
+        {
+            Connection.ExcludeUnsupportedRead(capability);
+            OnCapabilityChanged();
+            return;
+        }
         var modTap = capability == RazerHidBackendCapability.ModTapRead;
         if (exception is NotSupportedException && !(modTap && exception.InnerException is RazerCommandRejectedException))
         {
@@ -352,6 +345,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
 
     private void OnBasicStateChanged()
     {
+        OnPropertyChanged(nameof(StatusText));
         OnPropertyChanged(nameof(BasicErrors));
         OnPropertyChanged(nameof(BasicVisibility));
         OnPropertyChanged(nameof(BatteryBasicVisibility));

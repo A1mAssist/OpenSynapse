@@ -70,8 +70,8 @@ public sealed class RazerHidDeviceRowViewModel : INotifyPropertyChanged, IDevice
     };
     public string Status => _detail?.StatusText ?? _connection.EndpointState switch
     {
-        RazerHidEndpointState.Resolved when _connection.Capabilities.Count > 0 =>
-            AppStrings.FormatText("ProtocolAvailableCount", _connection.Capabilities.Count, _connection.Capabilities.Count),
+        RazerHidEndpointState.Resolved when _connection.EffectiveCapabilities.Count > 0 =>
+            AppStrings.FormatText("ProtocolAvailableCount", _connection.EffectiveCapabilities.Count, _connection.EffectiveCapabilities.Count),
         RazerHidEndpointState.Resolved => AppStrings.Text("Text_C097B416"),
         RazerHidEndpointState.RecognizedButUnresolved => AppStrings.Text("Text_242E08F4"),
         RazerHidEndpointState.PairedButDisconnected => AppStrings.Text("RazerChromaWirelessDisconnected"),

@@ -145,11 +145,11 @@ public sealed partial class RazerHidDeviceService
 
         async Task ReadAsync<T>(RazerHidBackendCapability capability, string key, Func<Task<T>> read, Action<T> assign)
         {
-            // One link-down answer covers the whole pass: every remaining read would only
-            // burn its retry budget against a device that is not on the air.
-            if (wirelessLinkDown ||
-                !connection.Capabilities.Contains(capability) || excludedCapabilities?.Contains(capability) == true)
+            if (wirelessLinkDown || excludedCapabilities?.Contains(capability) == true ||
+                !connection.Capabilities.Contains(capability)) return;
+            if (!connection.EffectiveCapabilities.Contains(capability))
             {
+                unsupported.Add(capability);
                 return;
             }
             try
@@ -196,9 +196,9 @@ public sealed partial class RazerHidDeviceService
                     return;
                 }
 
-                if (exception is NotSupportedException or InvalidDataException or COMException)
+                if (exception is NotSupportedException { InnerException: not RazerCommandRejectedException })
                 {
-                    // The firmware rejected the transaction; do not offer that capability.
+                    if (exception is RazerCommandUnsupportedException) connection.ExcludeUnsupportedRead(capability);
                     unsupported.Add(capability);
                     WriteDiagnostic(connection.Definition.ProductId,
                         $"optional state read '{key}' is unavailable: {exception.GetType().Name}: {exception.Message}");

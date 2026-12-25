@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Collections.Immutable;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Protocols;
 
@@ -229,7 +230,7 @@ public sealed class RazerHidDeviceConnection
         if (!string.IsNullOrWhiteSpace(devicePath))
             RazerPeripheralFirmwareMaintenance.RegisterEndpoint(definition.ProductId, devicePath, InstanceId);
         EndpointState = endpointState;
-        Capabilities = capabilities;
+        _effectiveCapabilities = Capabilities = capabilities;
         LightingZones = lightingZones;
         SupportedLedZones = lightingZones.Keys.ToFrozenSet();
         SupportedLightingEffects = lightingZones.Values
@@ -264,6 +265,25 @@ public sealed class RazerHidDeviceConnection
     public string DisplayName => RazerProductEditions.DisplayName(Definition.ProductId, EditionId, Definition.DisplayName);
     public RazerHidEndpointState EndpointState { get; }
     public IReadOnlySet<RazerHidBackendCapability> Capabilities { get; }
+
+    // Discovery compares the declared set. Keep firmware exclusions on this connection so
+    // switching tabs does not reprobe them or make the next scan look like a new device.
+    private IReadOnlySet<RazerHidBackendCapability> _effectiveCapabilities;
+    internal IReadOnlySet<RazerHidBackendCapability> EffectiveCapabilities => Volatile.Read(ref _effectiveCapabilities);
+
+    internal void ExcludeUnsupportedRead(RazerHidBackendCapability read) =>
+        ImmutableInterlocked.Update(ref _effectiveCapabilities, static (current, rejected) =>
+            current.Where(item => item != rejected &&
+                (rejected != RazerHidBackendCapability.SensorRotationRead || item != RazerHidBackendCapability.SensorRotationWrite))
+                .ToFrozenSet(), read);
+
+    internal void ResetUnsupportedReads() => Volatile.Write(ref _effectiveCapabilities, Capabilities);
+
+    internal IEnumerable<RazerHidBackendCapability> UnavailableCapabilities(
+        IReadOnlySet<RazerHidBackendCapability>? unsupported, IReadOnlyDictionary<string, string>? errors) =>
+        EffectiveCapabilities.Where(item => unsupported?.Contains(item) == true ||
+            errors is { Count: > 0 } && errors.ContainsKey(item.ToString()));
+
     public IReadOnlyDictionary<RazerHidLedZone, RazerHidLightingZoneCapabilities> LightingZones { get; }
     public IReadOnlySet<RazerHidLedZone> SupportedLedZones { get; }
     public IReadOnlySet<RazerHidLightingEffect> SupportedLightingEffects { get; }
