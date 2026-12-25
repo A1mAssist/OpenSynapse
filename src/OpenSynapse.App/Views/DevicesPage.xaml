@@ -557,7 +557,7 @@
                       </StackPanel>
                       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                         <TextBlock Text="{Binding FanStatusText}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                        <Button Grid.Column="1" local:Localized.Uid="CoolingPadApplyButton" Click="CoolingPadApplyClick" IsEnabled="{Binding CanApply}" Style="{StaticResource RazerHidSaveButtonStyle}" />
+                        <ToggleSwitch Grid.Column="1" AutomationProperties.AutomationId="CoolingPadSmartButtonCycleToggle" local:Localized.Uid="CoolingPadSmartButtonCycleToggle" IsOn="{Binding SmartButtonCycleEnabled, Mode=TwoWay}" IsEnabled="{Binding CanApply}" OnContent="" OffContent="" MinWidth="44" VerticalAlignment="Center" />
                       </Grid>
                     </StackPanel>
                   </Border>

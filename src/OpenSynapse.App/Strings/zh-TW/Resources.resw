@@ -3543,6 +3543,7 @@
   <data name="CoolingPadCurrentLabel/Text" xml:space="preserve"><value>裝置目標轉速</value></data>
   <data name="CoolingPadTargetLabel/Text" xml:space="preserve"><value>目標轉速</value></data>
   <data name="CoolingPadRefreshButton/Content" xml:space="preserve"><value>重新整理</value></data>
+  <data name="CoolingPadSmartButtonCycleToggle.Header" xml:space="preserve"><value>智慧轉速按鍵切換（Alpha）</value></data>
   <data name="CoolingPadApplyButton/Content" xml:space="preserve"><value>套用</value></data>  <data name="CoolingPadFixedModeTitle/Text" xml:space="preserve"><value>固定檔</value></data>
   <data name="CoolingPadFixedModeDescription/Text" xml:space="preserve"><value>低、中、高和關閉都由裝置韌體執行；寫入後會回讀確認。</value></data>
   <data name="CoolingPadFixedModeLabel/Header" xml:space="preserve"><value>檔位</value></data>

@@ -3107,6 +3107,7 @@
   <data name="CoolingPadCurrentLabel/Text" xml:space="preserve"><value>デバイス目標速度</value></data>
   <data name="CoolingPadTargetLabel/Text" xml:space="preserve"><value>目標速度</value></data>
   <data name="CoolingPadRefreshButton/Content" xml:space="preserve"><value>更新</value></data>
+  <data name="CoolingPadSmartButtonCycleToggle.Header" xml:space="preserve"><value>スマート回転数ボタン切替（Alpha）</value></data>
   <data name="CoolingPadApplyButton/Content" xml:space="preserve"><value>適用</value></data>  <data name="CoolingPadFixedModeTitle/Text" xml:space="preserve"><value>固定プリセット</value></data>
   <data name="CoolingPadFixedModeDescription/Text" xml:space="preserve"><value>低、中、高、オフはデバイスのプリセットです。書き込みは読み戻しによって検証されます。</value></data>
   <data name="CoolingPadFixedModeLabel/Header" xml:space="preserve"><value>プリセット</value></data>

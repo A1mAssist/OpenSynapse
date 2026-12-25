@@ -51,6 +51,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         _saveProfile = saveProfileAsync;
         _getBladePerformanceMode = getBladePerformanceMode;
         _getBladeProductId = getBladeProductId;
+        foreach (var point in _customCurvePoints) point.Edited = ScheduleFanAutoApply;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -241,6 +242,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         SyncFanOwnership();
         var service = _service;
         var profile = ProfileResolver.Resolve(document, PadDescriptor, powerSource);
+        LoadSmartButtonCycleEnabled(profile.CoolingPad.SmartButtonCycleEnabled == true);
         var custom = string.Equals(
             profile.CoolingPad.FanMode, "Custom", StringComparison.OrdinalIgnoreCase);
         var applier = new CoolingPadProfileApplier(
@@ -268,9 +270,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         {
             if (fan.Status == ProfileSettingApplyStatus.Applied)
             {
-                _awaitingFixedTargetRpm = FixedPresetRpmFor(mode);
-                _awaitingFixedTargetAt = Environment.TickCount64;
-                ResetFixedTargetObservation();
+                ExpectButtonCycleTarget(FixedPresetRpmFor(mode));
                 await RefreshTargetAfterModeChangeAsync(service, cancellationToken, mode);
             }
             // A skipped fixed entry is already the Synapse owner's current record.
@@ -302,7 +302,12 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
 
     public void RefreshLocalization() => OnPropertyChanged(string.Empty);
 
-    public void Dispose() { _disposed = true; StopCurveTimer(); }
+    public void Dispose()
+    {
+        _disposed = true;
+        _fanAutoApplyCts?.Cancel();
+        StopCurveTimer();
+    }
 
     private async Task ReadCurrentAsync(CancellationToken cancellationToken)
     {

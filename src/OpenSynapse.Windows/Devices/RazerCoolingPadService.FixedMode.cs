@@ -66,11 +66,40 @@ public sealed partial class RazerCoolingPadService
             $"fixed mode {mode} {RazerCoolingPadProtocol.NormalizeFixedPresetRpm(mode, targetRpm)} RPM",
             cancellationToken);
 
+    /// <summary>
+    /// The physical button handoff uses the firmware owner, matching the original
+    /// Razer software's Low/Mid/High entries in the six-position cycle.
+    /// </summary>
+    public Task<RazerCoolingPadCoolingMode> SetFixedModeFromButtonCycleAsync(
+        RazerCoolingPadFixedMode mode,
+        int targetRpm,
+        CancellationToken cancellationToken = default) =>
+        SetCoolingModeCoreAsync(
+            (byte)mode,
+            RazerCoolingPadProtocol.CoolingModeOwnerFirmware,
+            RazerCoolingPadProtocol.UnitsFor(mode, targetRpm),
+            $"button cycle fixed mode {mode} {RazerCoolingPadProtocol.NormalizeFixedPresetRpm(mode, targetRpm)} RPM",
+            cancellationToken,
+            captureOriginal: false);
+
     public Task<RazerCoolingPadCoolingMode> SetSmartModeAsync(
         RazerCoolingPadSmartMode mode,
         CancellationToken cancellationToken = default) =>
         SetCoolingModeCoreAsync(
             (byte)mode, 0, 0, $"smart mode {mode}", cancellationToken, verifySpeedUnits: false);
+
+    /// <summary>
+    /// Fast physical-button handoff. The caller already owns the in-memory gear
+    /// state, so skip the extra pre-read used by an ordinary UI edit. The mode
+    /// write still has to be accepted and read back before the host target is
+    /// sent.
+    /// </summary>
+    public Task<RazerCoolingPadCoolingMode> SetSmartModeFromButtonCycleAsync(
+        RazerCoolingPadSmartMode mode,
+        CancellationToken cancellationToken = default) =>
+        SetCoolingModeCoreAsync(
+            (byte)mode, 0, 0, $"button cycle smart mode {mode}", cancellationToken,
+            verifySpeedUnits: false, captureOriginal: false);
 
     private async Task<RazerCoolingPadCoolingMode> SetCoolingModeCoreAsync(
         byte modeId,
@@ -78,21 +107,25 @@ public sealed partial class RazerCoolingPadService
         byte speedUnits,
         string label,
         CancellationToken cancellationToken,
-        bool verifySpeedUnits = true)
+        bool verifySpeedUnits = true,
+        bool captureOriginal = true)
     {
         // Validate the frame before reading the device.
         _ = RazerCoolingPadProtocol.CreateSetCoolingModeRequest(modeId, owner, speedUnits);
         RazerCoolingPadCoolingMode? original = null;
         try
         {
-            try
+            if (captureOriginal)
             {
-                original = await ReadCoolingModeAsync(owner, cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception exception) when (IsExpected(exception))
-            {
-                _diagnostic?.Invoke(
-                    $"cooling pad {label}: original state unavailable ({exception.Message})");
+                try
+                {
+                    original = await ReadCoolingModeAsync(owner, cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception exception) when (IsExpected(exception))
+                {
+                    _diagnostic?.Invoke(
+                        $"cooling pad {label}: original state unavailable ({exception.Message})");
+                }
             }
 
             await QueryAsync(

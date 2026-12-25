@@ -60,6 +60,7 @@ public sealed partial class RazerCoolingPadViewModel
                 OnPropertyChanged(nameof(SelectedSmartCurveIndex));
                 OnPropertyChanged(nameof(CanApplyCurve));
                 OnPropertyChanged(nameof(CustomCurveVisibility));
+                ScheduleFanAutoApply();
             }
         }
     }
@@ -74,7 +75,8 @@ public sealed partial class RazerCoolingPadViewModel
         get => _selectedCurveSourceIndex;
         set
         {
-            if (value is >= 0 and <= 2) SetField(ref _selectedCurveSourceIndex, value);
+            if (value is >= 0 and <= 2 && SetField(ref _selectedCurveSourceIndex, value))
+                ScheduleFanAutoApply();
         }
     }
 
@@ -280,7 +282,10 @@ public sealed partial class RazerCoolingPadViewModel
             return;
         }
 
-        _curveTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        // Poll 0D:81 more often than the one-second smart-curve cadence so a
+        // physical-button handoff is detected sooner. _curveTickRunning still
+        // serializes ticks, so this only removes idle gaps between HID reads.
+        _curveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
         _curveTimer.Tick += async (_, _) => await CurveTickAsync(CancellationToken.None);
     }
 
@@ -317,15 +322,17 @@ public sealed partial class RazerCoolingPadViewModel
                 await ExitHyperBoostTakeoverAsync(cancellationToken);
                 return;
             }
-            if (!_curveActive || _performanceMonitor is null)
+            // The physical button changes the ramping 0D:81 target without
+            // touching either 0D:90 owner record. Watch it in every fixed or smart
+            // state and take over the next six-gear position as Razer does.
+            var buttonSwitched = await PollPhysicalButtonAsync(cancellationToken);
+            if (!_curveActive || _performanceMonitor is null) return;
+            if (buttonSwitched)
             {
-                if (!_curveActive)
-                {
-                    // The physical fan-speed button changes only the ramping 0D:81
-                    // target. Keep the fixed-preset controls synced while idle.
-                    await PollFixedPresetAsync(cancellationToken);
-                }
-                return;
+                // The takeover activated a new smart curve and advanced the
+                // generation. Continue this same tick so its 0D:01 target is not
+                // delayed until the next timer tick.
+                generation = _curveGeneration;
             }
 
             var source = _activeCurveSource;
@@ -457,6 +464,7 @@ public sealed partial class RazerCoolingPadViewModel
         ++_curveGeneration;
         _curveActive = false;
         _awaitingFixedTargetRpm = null;
+        _settledButtonTargetRpm = null;
         ResetFixedTargetObservation();
         _activeCustomCurve = [];
         _lastCurveRpm = null;
