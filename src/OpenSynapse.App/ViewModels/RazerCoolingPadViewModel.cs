@@ -16,6 +16,12 @@ namespace OpenSynapse.App.ViewModels;
 /// </summary>
 public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, IDisposable
 {
+    private static readonly DeviceDescriptor PadDescriptor = new(
+        ProfileKey, RazerCoolingPadService.DeviceName,
+        RazerCoolingPadProtocol.VendorId, RazerCoolingPadProtocol.ProductId,
+        DeviceAccessState.Available, DeviceCapabilityState.PendingValidation,
+        91, 1, 2, "cooling-pad", DeviceCategory.CoolingPad);
+
     private readonly Func<CancellationToken, Task<RazerCoolingPadService?>> _connect;
     private readonly IPerformanceMonitor? _performanceMonitor;
     private readonly Func<ProfileDocument>? _getProfile;
@@ -197,6 +203,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
             return;
         }
 
+        if (_service != service) _hasFixedMode = _hasInitialTarget = false;
         _service = service;
         SetConnected(true);
         SyncFanOwnership();
@@ -247,29 +254,17 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         if (_disposed || _service is null || _getProfile?.Invoke() is not { } document) return false;
 
         SyncFanOwnership();
-        var descriptor = new DeviceDescriptor(
-            $"1532:{_service.ProductId:X4}",
-            Name,
-            0x1532,
-            _service.ProductId,
-            DeviceAccessState.Available,
-            DeviceCapabilityState.PendingValidation,
-            91,
-            1,
-            2,
-            "cooling-pad",
-            DeviceCategory.CoolingPad);
         var service = _service;
-        var profile = ProfileResolver.Resolve(document, descriptor, powerSource);
-        LoadFixedPresetRpms(profile.CoolingPad);
+        var profile = ProfileResolver.Resolve(document, PadDescriptor, powerSource);
         var custom = string.Equals(
             profile.CoolingPad.FanMode, "Custom", StringComparison.OrdinalIgnoreCase);
         var applier = new CoolingPadProfileApplier(
             (_, _) => Task.FromResult<RazerCoolingPadService?>(service));
         var (result, confirmed) = await applier.ApplyWithFanTargetAsync(
-            new DeviceProfileApplyContext(document, descriptor, powerSource, profile),
+            new DeviceProfileApplyContext(document, PadDescriptor, powerSource, profile),
             cancellationToken, restoreFan);
         if (_disposed || service != _service) return false;
+        LoadFixedPresetRpms(service, profile.CoolingPad);
         if (result.Items.FirstOrDefault(item => item.Key == "coolingpad.lighting") is { } lighting)
         {
             if (service.LightingState is { } state) ApplyLightingState(state);

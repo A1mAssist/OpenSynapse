@@ -122,7 +122,7 @@ public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
             if (Enum.TryParse<RazerCoolingPadFixedMode>(profile.FanMode, true, out var fixedMode) &&
                 Enum.IsDefined(fixedMode))
             {
-                var presetRpm = FixedPresetTargetRpm(profile, fixedMode);
+                var presetRpm = FixedPresetTargetRpm(profile, fixedMode, service);
                 var presetUnits = RazerCoolingPadProtocol.UnitsFor(fixedMode, presetRpm);
                 if (!restoreFan && current is { } fixedState &&
                     fixedState.ModeId == (byte)fixedMode &&
@@ -167,25 +167,21 @@ public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
         return null;
     }
 
-    private static int FixedPresetTargetRpm(
-        CoolingPadProfileSettings profile,
-        RazerCoolingPadFixedMode mode)
+    internal static int FixedPresetTargetRpm(
+        CoolingPadProfileSettings? profile,
+        RazerCoolingPadFixedMode mode,
+        RazerCoolingPadService service)
     {
-        if (mode == RazerCoolingPadFixedMode.Off)
-        {
-            return 0;
-        }
-
         var saved = mode switch
         {
-            RazerCoolingPadFixedMode.Low => profile.FanLowRpm,
-            RazerCoolingPadFixedMode.Mid => profile.FanMidRpm,
-            RazerCoolingPadFixedMode.High => profile.FanHighRpm,
+            RazerCoolingPadFixedMode.Low => profile?.FanLowRpm,
+            RazerCoolingPadFixedMode.Mid => profile?.FanMidRpm,
+            RazerCoolingPadFixedMode.High => profile?.FanHighRpm,
             _ => null,
         };
         return saved is { } rpm
             ? RazerCoolingPadProtocol.NormalizeFixedPresetRpm(mode, rpm)
-            : RazerCoolingPadProtocol.RpmFor(mode);
+            : service.PresetRpmOrDefault(mode);
     }
 
     private static async Task ApplyLightingAsync(

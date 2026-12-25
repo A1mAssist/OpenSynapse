@@ -5,6 +5,12 @@ namespace OpenSynapse.Windows.Devices;
 
 public sealed partial class RazerCoolingPadService
 {
+    // Only 0D:90 confirms a preset. Keep it with the connection, not the editable sliders.
+    private readonly Dictionary<RazerCoolingPadFixedMode, int> _confirmedPresetRpms = [];
+
+    internal int PresetRpmOrDefault(RazerCoolingPadFixedMode mode) =>
+        _confirmedPresetRpms.GetValueOrDefault(mode, RazerCoolingPadProtocol.RpmFor(mode));
+
     /// <summary>Reads 0D:90; mode 0/1/2 are fixed, 3/4/5 are smart curves, 6 is off.</summary>
     public async Task<RazerCoolingPadCoolingMode> ReadCoolingModeAsync(
         CancellationToken cancellationToken = default)
@@ -15,7 +21,16 @@ public sealed partial class RazerCoolingPadService
                 RazerCoolingPadProtocol.CreateGetCoolingModeRequest(),
                 "read cooling mode",
                 cancellationToken).ConfigureAwait(false);
-            return RazerCoolingPadProtocol.ParseCoolingMode(response);
+            var state = RazerCoolingPadProtocol.ParseCoolingMode(response);
+            if (state.ModeId <= 2)
+            {
+                var mode = (RazerCoolingPadFixedMode)state.ModeId;
+                var range = RazerCoolingPadProtocol.FixedPresetRange(mode);
+                if (state.Rpm >= range.MinimumRpm && state.Rpm <= range.MaximumRpm)
+                    _confirmedPresetRpms[mode] = state.Rpm;
+            }
+
+            return state;
         }
         catch (Exception exception) when (IsExpected(exception))
         {
@@ -88,17 +103,7 @@ public sealed partial class RazerCoolingPadService
             {
                 try
                 {
-                    await QueryAsync(
-                        RazerCoolingPadProtocol.CreateSetCoolingModeRequest(
-                            restore.ModeId, restore.Source, restore.SpeedUnits),
-                        "restore cooling mode",
-                        CancellationToken.None).ConfigureAwait(false);
-                    var restored = await WaitForCoolingModeAsync(
-                        restore.ModeId,
-                        restore.SpeedUnits,
-                        restore.ModeId is <= 2 or 6,
-                        "restore cooling mode",
-                        CancellationToken.None).ConfigureAwait(false);
+                    var restored = await RestoreCoolingModeAsync(restore).ConfigureAwait(false);
                     _diagnostic?.Invoke(
                         $"cooling pad {label} verified restored mode {restored.ModeId}/{restored.SpeedUnits} after a failed update");
                 }
@@ -112,6 +117,17 @@ public sealed partial class RazerCoolingPadService
             throw new InvalidOperationException(
                 $"Cooling pad {label} update failed: {exception.Message}", exception);
         }
+    }
+
+    private async Task<RazerCoolingPadCoolingMode> RestoreCoolingModeAsync(RazerCoolingPadCoolingMode previous)
+    {
+        const string label = "restore cooling mode";
+        await QueryAsync(
+            RazerCoolingPadProtocol.CreateSetCoolingModeRequest(previous.ModeId, previous.Source, previous.SpeedUnits),
+            label, CancellationToken.None).ConfigureAwait(false);
+        return await WaitForCoolingModeAsync(
+            previous.ModeId, previous.SpeedUnits, previous.ModeId is <= 2 or 6,
+            label, CancellationToken.None).ConfigureAwait(false);
     }
 
     private async Task<RazerCoolingPadCoolingMode> WaitForCoolingModeAsync(

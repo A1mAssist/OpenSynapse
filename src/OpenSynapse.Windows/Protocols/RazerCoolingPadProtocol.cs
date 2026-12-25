@@ -130,7 +130,7 @@ public static partial class RazerCoolingPadProtocol
         {
             throw new ArgumentOutOfRangeException(nameof(source), source, "Cooling mode source must be 0 or 1.");
         }
-        if (!IsValidSpeed(units))
+        if (!IsValidSpeed(units) || (mode > 2 && units * RpmPerUnit > MaximumRpm))
         {
             throw new ArgumentOutOfRangeException(nameof(units), units, "Invalid cooling pad speed units.");
         }
