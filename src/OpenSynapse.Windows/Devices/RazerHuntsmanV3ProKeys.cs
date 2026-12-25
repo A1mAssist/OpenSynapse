@@ -149,6 +149,16 @@ public static class RazerHuntsmanV3ProKeys
     public static bool UsesFirmwareKeyIds(ushort productId) =>
         KnownFirmwareKeyIdProducts.Contains(RazerProductAliases.Canonical(productId));
 
+    public static bool TryGetMappingButtonIds(ushort productId, out IReadOnlyList<byte> buttonIds)
+    {
+        buttonIds = RazerProductAliases.Canonical(productId) switch
+        {
+            0x02EB => RazerKeypadKeyCatalog.TartarusV2ProMappingIds,
+            _ => [],
+        };
+        return buttonIds.Count > 0;
+    }
+
     public static bool TryGetFirmwareKeyId(byte hid, out byte firmwareKeyId) =>
         FirmwareKeyIdsByHid.TryGetValue(hid, out firmwareKeyId);
 

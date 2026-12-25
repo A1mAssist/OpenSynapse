@@ -42,31 +42,65 @@ public sealed partial class RazerHidDeviceService
         if (mode > 1) throw new ArgumentOutOfRangeException(nameof(mode));
     }
 
+    // A keymap is a second selector inside a profile. Keep a whole batch, including readback
+    // and recovery, on the same target even when the user changes the live keymap.
+    private readonly AsyncLocal<(string Device, byte Profile, byte Map)?> _keypadTarget = new();
+
+    internal async Task<byte> GetActiveKeypadKeymapAsync(
+        RazerHidDeviceConnection connection, byte profile, CancellationToken token)
+    {
+        if (connection.Definition.ProductId != 0x02EB) throw new NotSupportedException();
+        var reply = await ExecuteAsync(connection, RazerHidMappingProtocol.GetActiveKeymap(profile), token)
+            .ConfigureAwait(false);
+        var args = RazerHidStandardProtocol.Arguments(reply, 2);
+        if (args[0] != profile || args[1] is < 1 or > 8)
+            throw new InvalidDataException("The keypad returned an invalid active keymap.");
+        return args[1];
+    }
+
+    internal Task RunAnalogKeymapAsync(RazerHidDeviceConnection connection, byte profile, byte? expectedMap,
+        Func<byte?, Task> action, CancellationToken cancellationToken)
+    {
+        if (connection.Definition.ProductId != 0x02EB) return action(null);
+        return RunMappingModeSessionAsync(connection, _ =>
+        {
+            if (_keypadTarget.Value is not { } target || target.Device != connection.InstanceId ||
+                target.Profile != profile || expectedMap.HasValue && expectedMap != target.Map)
+                throw new InvalidOperationException("The keypad profile or keymap changed. Refresh before editing.");
+            return action(target.Map);
+        }, cancellationToken, forWrite: expectedMap.HasValue);
+    }
+
     private Task<T> WithKeypadKeymapAsync<T>(
         RazerHidDeviceConnection connection, Func<Task<T>> action, CancellationToken cancellationToken)
     {
-        if (connection.Definition.ProductId != 0x02EB) return action();
+        if (connection.Definition.ProductId != 0x02EB || _keypadTarget.Value?.Device == connection.InstanceId)
+            return action();
         return RunExclusiveAsync(connection, async token =>
         {
-            var profile = await ResolveMappingProfileIdAsync(connection, token).ConfigureAwait(false);
-            var activeReply = await ExecuteAsync(connection, RazerHidMappingProtocol.GetActiveKeymap(profile), token)
-                .ConfigureAwait(false);
-            var activeArgs = RazerHidStandardProtocol.Arguments(activeReply, 2);
-            var active = activeArgs[1];
-            if (activeArgs[0] != profile || active == 0)
-                throw new InvalidDataException("The keypad returned an invalid active keymap.");
+            var profile = await ResolveMappingProfileIdAsync(connection, token, allowFallback: false).ConfigureAwait(false);
+            var active = await GetActiveKeypadKeymapAsync(connection, profile, token).ConfigureAwait(false);
             var previous = RazerHidMappingProtocol.ParseObmKeymap(await ExecuteAsync(
                 connection, RazerHidMappingProtocol.GetObmKeymap(), token).ConfigureAwait(false));
+            if (previous is < 1 or > 8) throw new InvalidDataException("Invalid keypad target keymap.");
+            var outer = _keypadTarget.Value;
             try
             {
-                await ExecuteWithoutResultAsync(connection, RazerHidMappingProtocol.SetObmKeymap(active), token)
-                    .ConfigureAwait(false);
+                if (previous != active)
+                    await ExecuteWithoutResultAsync(connection, RazerHidMappingProtocol.SetObmKeymap(active), token)
+                        .ConfigureAwait(false);
+                _keypadTarget.Value = (connection.InstanceId, profile, active);
                 return await action().ConfigureAwait(false);
             }
             finally
             {
-                await ExecuteWithoutResultAsync(connection, RazerHidMappingProtocol.SetObmKeymap(previous),
-                    CancellationToken.None).ConfigureAwait(false);
+                _keypadTarget.Value = outer;
+                if (previous != active)
+                {
+                    using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                    await ExecuteWithoutResultAsync(connection, RazerHidMappingProtocol.SetObmKeymap(previous),
+                        cleanup.Token).ConfigureAwait(false);
+                }
             }
         }, cancellationToken);
     }

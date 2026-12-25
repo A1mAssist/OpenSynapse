@@ -4257,6 +4257,7 @@
   <data name="AnalogKeyChoice1.PlaceholderText" xml:space="preserve"><value>Touche 1</value></data>
   <data name="AnalogKeyChoice2.PlaceholderText" xml:space="preserve"><value>Touche 2</value></data>
   <data name="AnalogKeyPairHelp.Text" xml:space="preserve"><value>Deux touches par paire ; nombre maximal de paires : {0}. Chaque touche ne peut être utilisée qu’une fois.</value></data>
+  <data name="AnalogMultiSelect.Content" xml:space="preserve"><value>Sélection multiple</value></data>
   <data name="AnalogKeyPerKey.Text" xml:space="preserve"><value>Déclenchement par touche</value></data>
   <data name="AnalogKeyRapidTriggerDownMm.Header" xml:space="preserve"><value>RT appui (mm)</value></data>
   <data name="AnalogKeyRapidTriggerUpMm.Header" xml:space="preserve"><value>RT relâchement (mm)</value></data>

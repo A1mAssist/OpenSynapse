@@ -33,7 +33,7 @@ public sealed partial class RazerHidDeviceViewModel
         };
         var second = new AnalogKeyKeyViewModel(33, "D", 44) { ActuationMillimeters = 2.5 };
         viewModel._analogKeyKeys.AddRange([first, second]);
-        viewModel._confirmedAnalogKeys.UnionWith([first.KeyId, second.KeyId]);
+        first.HasTriggerReadback = second.HasTriggerReadback = true;
 
         first.IsSelected = true;
         viewModel.SynchronizeAnalogKeySelection();

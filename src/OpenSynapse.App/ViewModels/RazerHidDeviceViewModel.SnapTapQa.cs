@@ -20,18 +20,23 @@ public sealed partial class RazerHidDeviceViewModel
             var snapReads = 0;
             var writes = 0;
             var saves = 0;
-            byte profileId = 1;
-            byte[] payload = [1, 1, 0, 31, 33, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+            byte profileId = 2;
+            byte[] payload = [2, 1, 0, 31, 33, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
             var transport = new KeyboardAutoApplyQaTransport(request =>
             {
                 var response = request.ToArray();
                 response[1] = 2;
-                if (request[7] == 5 && request[8] == 0x84)
+                if (request[7] == 5 && request[8] == 0x88)
                 {
-                    response[9] = profileId;
+                    // Slot 1 contains the selected preset's GUID, not a separate editable preset.
+                    response[13] = RazerOnboardProfileProtocol.ProfileNameStructureLength;
+                    response[14] = request[9] == 1 ? profileId : request[9];
                 }
+                else if (request[7] == 5 && request[8] == 0x81)
+                    new byte[] { 4, 1, 2, 3, 4 }.CopyTo(response, 9);
                 else if (request[8] is 0xA1 or 0xA7)
                 {
+                    Require(request[9] == profileId, "Snap Tap read the wrong preset.");
                     Require(request[8] == (legacy ? 0xA1 : 0xA7), "Snap Tap used the wrong device protocol.");
                     snapReads++;
                     if (failSnapTap) throw new RazerDeviceTimeoutException("QA Snap Tap busy");
@@ -48,7 +53,8 @@ public sealed partial class RazerHidDeviceViewModel
                 else if (request[8] is 0x21 or 0x27)
                 {
                     Require(request[8] == (legacy ? 0x21 : 0x27), "Snap Tap write changed device protocol.");
-                    writes++;
+                    Require(request[9] == profileId || request[9] == 1, "Snap Tap wrote a different preset.");
+                    if (request[9] == profileId) writes++;
                     if (legacy)
                     {
                         payload = new byte[15];
@@ -97,7 +103,7 @@ public sealed partial class RazerHidDeviceViewModel
             failKeys = true;
             await vm.LoadAnalogKeyAsync();
             Require(vm.CanApplyAnalogSnapTap && snapReads == 3, "Per-key failure blocked Snap Tap.");
-            profileId = 2;
+            profileId = 3;
             await vm.LoadAnalogKeyAsync();
             Require(snapReads == 4, "Switching onboard profiles kept stale Snap Tap state.");
             failSnapTap = true;
@@ -126,7 +132,7 @@ public sealed partial class RazerHidDeviceViewModel
                 "Failed write readback was reported as success or did not restore the previous setting.");
             failSnapTap = false;
             await vm.LoadAnalogSnapTapAsync();
-            profileId = 3;
+            profileId = 4;
             vm.AnalogSnapTapEnabled = false;
             await vm.ApplyAnalogSnapTapAsync();
             Require(writes == 5 && saves == 1, "A stale draft reached another onboard profile.");

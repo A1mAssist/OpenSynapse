@@ -9506,6 +9506,7 @@
   <data name="AnalogKeyPairHelp.Text" xml:space="preserve">
     <value>Две клавиши на пару; максимум пар: {0}. Каждую клавишу можно использовать только один раз.</value>
   </data>
+  <data name="AnalogMultiSelect.Content" xml:space="preserve"><value>Множественный выбор</value></data>
   <data name="AnalogKeyPerKey.Text" xml:space="preserve">
     <value>Активация по клавишам</value>
   </data>

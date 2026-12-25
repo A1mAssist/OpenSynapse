@@ -6,11 +6,12 @@ namespace OpenSynapse.Windows.Devices;
 public sealed partial class RazerHidDeviceService
 {
     internal static bool IsAnalogMappingKey(ushort productId, byte buttonId) =>
-        RazerAnalogActuationCatalog.IsSupported(productId) && (productId == 0x0244
-            ? RazerKeypadInputCatalog.IsAnalogButton(buttonId)
-            : productId == 0x02EB ? RazerKeypadKeyCatalog.TartarusV2ProMappingIds.Contains(buttonId)
-            : RazerHuntsmanV3ProKeys.TryGetHidUsage(buttonId, out _) &&
-              !RazerKeyboardExtraKeyCatalog.ExtraButtonIds(productId).Contains(buttonId));
+        AnalogKeyboardLayouts.TryGet(productId, out var layout)
+            ? layout.Keys.Any(key => key.KeyId == buttonId)
+            : RazerAnalogActuationCatalog.IsFirstGeneration(productId) && (productId == 0x0244
+                ? RazerKeypadInputCatalog.IsAnalogButton(buttonId)
+                : RazerHuntsmanV3ProKeys.TryGetHidUsage(buttonId, out _) &&
+                  !RazerKeyboardExtraKeyCatalog.ExtraButtonIds(productId).Contains(buttonId));
 
     public async Task<IReadOnlyDictionary<byte, RazerAnalogActuation>> GetMappingActuationsAsync(
         RazerHidDeviceConnection connection, IReadOnlyList<byte> buttons,
@@ -26,14 +27,8 @@ public sealed partial class RazerHidDeviceService
         {
             var table = await GetAnalogKeyActuationPointsAsync(connection, 0, profile, batch, cancellationToken)
                 .ConfigureAwait(false);
-            if (table.DataType != 0 || table.ClassId != profile)
-                throw new InvalidDataException("Actuation readback returned a different profile.");
-            foreach (var button in batch)
-            {
-                var entries = table.Points.Where(point => point.KeyId == button).ToArray();
-                if (entries.Length != 1) throw new InvalidDataException("Actuation readback did not return the requested key once.");
-                values.Add(button, new(entries[0].ThresholdL, entries[0].ThresholdH));
-            }
+            foreach (var point in table.Points)
+                values.Add(point.KeyId, new(point.ThresholdL, point.ThresholdH));
         }
         return values;
     }
@@ -76,9 +71,6 @@ public sealed partial class RazerHidDeviceService
                 {
                     var actual = await GetAnalogKeyActuationPointsAsync(connection, 0, profile, [button], ct)
                         .ConfigureAwait(false);
-                    if (actual.DataType != 0 || actual.ClassId != profile || actual.Points.Count != 1 ||
-                        actual.Points[0].KeyId != button)
-                        throw new InvalidDataException("Actuation readback returned a different key or profile.");
                     return new(actual.Points[0].ThresholdL, actual.Points[0].ThresholdH);
                 }
                 await RazerAnalogActuationTransaction.ApplyAsync(await ReadAsync(token).ConfigureAwait(false), value,

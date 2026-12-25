@@ -107,11 +107,7 @@ public sealed class RazerDynamicKeystrokeRuntime : IAsyncDisposable
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(reportDepths);
-        if (!AnalogKeyboardLayouts.TryGet(ProductId, out var layout))
-        {
-            throw new InvalidOperationException("The 02D1 keyboard layout is unavailable.");
-        }
-        var validKeys = layout.Keys.Select(key => key.KeyId).ToHashSet();
+        var validKeys = RazerDynamicKeystrokeConfiguration.ValidKeyIds;
         foreach (var keyId in reportDepths.Keys)
         {
             if (!validKeys.Contains(keyId))

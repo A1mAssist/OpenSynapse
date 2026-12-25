@@ -62,6 +62,8 @@ public sealed partial class RazerMappingAssetService
     {
         if (RazerNagaSideButtons.TryGetMappingButtonIds(productId, out var nagaIds))
             return nagaIds.ToArray();
+        if (RazerHuntsmanV3ProKeys.TryGetMappingButtonIds(productId, out var firmwareIds))
+            return firmwareIds.ToArray();
 
         var visual = await GetAsync(productId, kind, editionId, cancellationToken).ConfigureAwait(false);
         return GetFallbackButtonIds(productId, kind, visual);
@@ -70,6 +72,8 @@ public sealed partial class RazerMappingAssetService
     internal static byte[] GetFallbackButtonIds(
         ushort productId, RazerMappingDeviceKind kind, RazerMappingVisual visual)
     {
+        if (RazerHuntsmanV3ProKeys.TryGetMappingButtonIds(productId, out var firmwareIds))
+            return firmwareIds.ToArray();
         var analogIds = AnalogKeyboardLayouts.TryGet(productId, out var analogLayout)
             ? analogLayout.Keys.Select(key => key.KeyId).Distinct().Order().ToArray() : null;
         var keyboardIds = visual.Keyboard is { } keyboard

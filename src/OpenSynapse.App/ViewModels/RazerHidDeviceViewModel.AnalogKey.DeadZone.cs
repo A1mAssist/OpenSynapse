@@ -1,7 +1,24 @@
+using Microsoft.UI.Xaml;
+
 namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class RazerHidDeviceViewModel
 {
+    public Visibility KeypadDeadZoneVisibility => VisibleWhen(IsAnalogKeypad);
+    public Visibility NumericDeadZoneVisibility => VisibleWhen(!IsAnalogKeypad);
+    public bool CanEditKeypadDeadZone => CanEditAnalogKey && _confirmedAnalogDeadZone.HasValue && _confirmedAnalogContinuous.HasValue;
+    public IReadOnlyList<string> KeypadDeadZoneOptions =>
+        AppStrings.Texts("AnalogDeadZoneResponsive", "AnalogDeadZoneMedium", "AnalogDeadZoneStable");
+    public int KeypadDeadZoneIndex
+    {
+        get => _analogKeyLayout is { } layout ? layout.BottomDeadZonePresets.IndexOf(_analogKeyBottomDeadZone ?? 0) : -1;
+        set
+        {
+            if (IsAnalogKeypad && _analogKeyLayout is { } layout && value >= 0 && value < layout.BottomDeadZonePresets.Length)
+                AnalogKeyBottomDeadZoneMillimeters = layout.BottomDeadZonePresets[value] / 10d;
+        }
+    }
+
     private async Task RefreshBottomDeadZoneAsync(
         byte profileId,
         CancellationToken cancellationToken)
@@ -19,6 +36,8 @@ public sealed partial class RazerHidDeviceViewModel
         {
             var deadZone = await _service.GetAnalogKeyBottomDeadZoneAsync(
                 Connection, profileId, cancellationToken);
+            if (deadZone.ClassId != profileId || IsAnalogKeypad && !_analogKeyLayout.BottomDeadZonePresets.Contains(deadZone.Value))
+                throw new InvalidDataException("Unexpected bottom dead zone or profile.");
             _analogDeadZoneUnreadable = false;
             SetAnalogDeadZone(deadZone.Value);
             _confirmedAnalogDeadZone = _analogKeyBottomDeadZone;
@@ -38,6 +57,12 @@ public sealed partial class RazerHidDeviceViewModel
         }
         catch (Exception)
         {
+            if (IsAnalogKeypad)
+            {
+                _confirmedAnalogDeadZone = _analogKeyBottomDeadZone = null;
+                _analogDeadZoneUnreadable = true;
+                NotifyAnalogDeadZone();
+            }
             // Keep the last value. A timeout is not the same as an unsupported read.
         }
     }

@@ -47,6 +47,16 @@ public sealed partial class RazerHidDeviceViewModel
         NotifyAnalogJoystickSelectionChanged();
     }
 
+    internal void FocusAnalogJoystickKey(byte keyId)
+    {
+        if (_analogKeyKeys.Any(key => key.KeyId == keyId)) SelectAnalogJoystickKey(keyId);
+        else if (_selectedAnalogJoystickKeyId.HasValue)
+        {
+            _selectedAnalogJoystickKeyId = null;
+            NotifyAnalogJoystickSelectionChanged();
+        }
+    }
+
     private void NotifyAnalogJoystickSelectionChanged()
     {
         OnPropertyChanged(nameof(SelectedAnalogJoystickKeyId));

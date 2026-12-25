@@ -1,12 +1,15 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using OpenSynapse.Core.Devices;
+using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.App.ViewModels;
 
 public sealed class AnalogKeyKeyViewModel : INotifyPropertyChanged
 {
     private bool _isSelected;
+    private bool _hasTriggerReadback;
+    private RazerAnalogRapidTrigger _rawTrigger;
     private double _actuationMillimeters = 2.0;
     private bool _rapidTriggerEnabled;
     private double _rapidTriggerDownSensitivityMillimeters = 0.3;
@@ -24,6 +27,19 @@ public sealed class AnalogKeyKeyViewModel : INotifyPropertyChanged
     public byte KeyId { get; }
     public string Label { get; }
     public double Width { get; }
+
+    internal static string KeyLabel(AnalogKeyboardKey key) => key.KeyId switch
+    {
+        44 or 58 or 60 => RazerMappingActionNames.Localize("Left " + key.Label),
+        57 or 62 or 64 => RazerMappingActionNames.Localize("Right " + key.Label),
+        _ => key.Label,
+    };
+
+    internal bool HasTriggerReadback
+    {
+        get => _hasTriggerReadback;
+        set => SetField(ref _hasTriggerReadback, value);
+    }
 
     public bool IsSelected
     {
@@ -55,7 +71,7 @@ public sealed class AnalogKeyKeyViewModel : INotifyPropertyChanged
         set => SetField(ref _rapidTriggerUpSensitivityMillimeters, Math.Clamp(value, 0.1, 4.0));
     }
 
-    public string AnalogKeyTooltipText => RapidTriggerEnabled
+    public string AnalogKeyTooltipText => !HasTriggerReadback ? AppStrings.Text("DiagnosticProtocolUnavailable") : RapidTriggerEnabled
         ? AppStrings.FormatText(
             "AnalogKeyTooltip",
             ActuationMillimeters,
@@ -65,12 +81,78 @@ public sealed class AnalogKeyKeyViewModel : INotifyPropertyChanged
             "AnalogKeyTooltipRapidTriggerOff",
             ActuationMillimeters);
 
+    internal void SetRapid(RazerAnalogRapidTrigger value)
+    {
+        _rawTrigger = value;
+        RapidTriggerEnabled = value.Enabled;
+        RapidTriggerDownSensitivityMillimeters = Sensitivity(value.DownSensitivity, value.UpSensitivity);
+        RapidTriggerUpSensitivityMillimeters = Sensitivity(value.UpSensitivity, value.DownSensitivity);
+
+        static double Sensitivity(ushort raw, ushort other) => raw == 0 && other == 0 ? 0.3 :
+            Math.Round(RazerAnalogKeyProtocol.ToMillimeters(raw == 0 ? other : raw), 1, MidpointRounding.AwayFromZero);
+    }
+
+    // A lost acknowledgement may follow a successful write. Restore only attempted batches,
+    // using firmware values rather than the rounded sensitivities shown by the editor.
+    internal static async Task WriteRapidBatchesAsync(ushort pid, IReadOnlyList<AnalogKeyKeyViewModel> keys,
+        IEnumerable<RazerAnalogRapidTrigger> edits, Func<RazerAnalogRapidTrigger[], CancellationToken, Task> write,
+        CancellationToken token, Func<Task>? saveActuation = null)
+    {
+        var original = keys.ToDictionary(key => key.KeyId, key => key._rawTrigger);
+        var attempted = new List<RazerAnalogRapidTrigger[]>();
+        try
+        {
+            foreach (var batch in edits.Chunk(RazerAnalogKeyProtocol.MaxRapidTriggerKeysFor(pid)))
+            {
+                token.ThrowIfCancellationRequested();
+                attempted.Add(batch.Select(entry => original[entry.KeyId]).ToArray());
+                await write(batch, token);
+            }
+            if (saveActuation is not null) await saveActuation();
+        }
+        catch (Exception failure)
+        {
+            using var restore = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            Exception? rollback = null;
+            foreach (var batch in attempted)
+            {
+                try { await write(batch, restore.Token); }
+                catch (Exception error) { rollback ??= error; }
+            }
+            if (rollback is not null)
+            {
+                foreach (var key in keys) key.HasTriggerReadback = false;
+                throw new IOException(AppStrings.FormatText("AnalogKeyApplyMismatch", keys.Count),
+                    new AggregateException(failure, rollback));
+            }
+            throw;
+        }
+    }
+
+    internal bool MatchesRapid(RazerAnalogRapidTrigger desired) => RapidTriggerEnabled == desired.Enabled &&
+        (!desired.Enabled || (Math.Abs(RapidTriggerDownSensitivityMillimeters - RazerAnalogKeyProtocol.ToMillimeters(desired.DownSensitivity)) <= 0.05 &&
+            Math.Abs(RapidTriggerUpSensitivityMillimeters - RazerAnalogKeyProtocol.ToMillimeters(desired.UpSensitivity)) <= 0.05));
+
+    // A mixed selection changes only the fields the user edited. Preserve other raw thresholds.
+    internal RazerAnalogRapidTrigger? EditRapid(bool? enabled, double? up, double? down)
+    {
+        if ((enabled is null || enabled == RapidTriggerEnabled) &&
+            (up is null || Math.Abs(up.Value - RapidTriggerUpSensitivityMillimeters) <= 0.05) &&
+            (down is null || Math.Abs(down.Value - RapidTriggerDownSensitivityMillimeters) <= 0.05)) return null;
+        var on = enabled ?? RapidTriggerEnabled;
+        return new(KeyId, on, Threshold(up, _rawTrigger.UpSensitivity, RapidTriggerUpSensitivityMillimeters),
+            Threshold(down, _rawTrigger.DownSensitivity, RapidTriggerDownSensitivityMillimeters));
+
+        ushort Threshold(double? edit, ushort raw, double display) => edit.HasValue || on && raw == 0
+            ? RazerAnalogKeyProtocol.ToThreshold(edit ?? display) : raw;
+    }
+
     private void SetField<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
     {
         if (EqualityComparer<T>.Default.Equals(field, value)) return;
         field = value;
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
-        if (propertyName is nameof(ActuationMillimeters)
+        if (propertyName is nameof(HasTriggerReadback) or nameof(ActuationMillimeters)
             or nameof(RapidTriggerEnabled)
             or nameof(RapidTriggerDownSensitivityMillimeters)
             or nameof(RapidTriggerUpSensitivityMillimeters))
@@ -129,6 +211,38 @@ public sealed class AnalogSnapTapPairViewModel : INotifyPropertyChanged
     {
         get => _mode;
         set => SetField(ref _mode, value);
+    }
+
+    public bool SupportsCompareLevel { get; init; } = true;
+    public bool SupportsModeSelection { get; init; } = true;
+
+    internal static string? ReadPairs(IReadOnlyList<AnalogSnapTapPairViewModel> rows, int limit, bool enabled,
+        out RazerAnalogSnapTapPair[] pairs)
+    {
+        pairs = new RazerAnalogSnapTapPair[rows.Count];
+        if (rows.Count > limit) return AppStrings.FormatText("AnalogKeyPairHelp", limit);
+        if (enabled && rows.Count == 0) return AppStrings.Text("SnapTapNeedPairBeforeEnable");
+        var used = new HashSet<byte>();
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var row = rows[i];
+            if (row.Key1 is not { } a || row.Key2 is not { } b) return AppStrings.Text("SnapTapNeedTwoKeys");
+            if (a.KeyId == b.KeyId) return AppStrings.Text("SnapTapDuplicateInPair");
+            if (!used.Add(a.KeyId) || !used.Add(b.KeyId)) return AppStrings.Text("SnapTapDuplicateAcrossPairs");
+            pairs[i] = new(a.KeyId, b.KeyId, row.Mode);
+        }
+        return null;
+    }
+    public IReadOnlyList<string> ModeOptions => SupportsCompareLevel || Mode == 4
+        ? AppStrings.Texts("AnalogSnapTapModeLastInput", "AnalogSnapTapModePrioLeft", "AnalogSnapTapModePrioRight",
+            "AnalogSnapTapModeNeutral", "AnalogSnapTapModeCompareLevel")
+        : AppStrings.Texts("AnalogSnapTapModeLastInput", "AnalogSnapTapModePrioLeft", "AnalogSnapTapModePrioRight",
+            "AnalogSnapTapModeNeutral");
+
+    public int SelectedModeIndex
+    {
+        get => Mode;
+        set { if (value is >= 0 and <= 3 || value == 4 && SupportsCompareLevel) Mode = (byte)value; }
     }
 
     private void SetField<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)

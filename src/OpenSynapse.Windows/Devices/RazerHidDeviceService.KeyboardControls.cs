@@ -18,22 +18,24 @@ public sealed partial class RazerHidDeviceService
             () => ExecuteWithoutResultAsync(connection, request, cancellationToken),
             cancellationToken);
 
-    private async Task ExecuteKeyboardProfileWriteAsync(
-        RazerHidDeviceConnection connection,
-        byte profileId,
-        bool mirrorActiveSlot,
-        Func<byte, CancellationToken, Task> write,
-        CancellationToken cancellationToken)
+    private async Task ExecuteKeyboardProfileWriteAsync(RazerHidDeviceConnection connection, byte profileId,
+        bool mirrorActiveSlot, string command, Func<byte, byte[]> build, CancellationToken token)
     {
-        await write(profileId, cancellationToken).ConfigureAwait(false);
-        // Pointer-based Huntsman boards apply the live working copy in slot 1;
-        // replay and save transactions keep their explicit single-slot writes.
-        if (!mirrorActiveSlot || profileId <= 1 ||
-            !UsesOnboardProfilePointer(connection.Definition.ProductId))
+        RequireReady(connection);
+        async Task WriteAsync(byte profile)
         {
-            return;
+            var request = new RazerHidRequest(command, build(profile));
+            await WithMappingModeAsync(connection, () =>
+            {
+                if (connection.Definition.ProductId == 0x02EB && _keypadTarget.Value?.Profile != profile)
+                    throw new InvalidOperationException("The keypad profile changed.");
+                return ExecuteWithoutResultAsync(connection, request, token);
+            }, token).ConfigureAwait(false);
         }
-        await write(1, cancellationToken).ConfigureAwait(false);
+        await WriteAsync(profileId).ConfigureAwait(false);
+        // Only pointer-based Huntsman boards have a live copy in slot 1.
+        if (mirrorActiveSlot && profileId > 1 && UsesOnboardProfilePointer(connection.Definition.ProductId))
+            await WriteAsync(1).ConfigureAwait(false);
     }
 
     public async Task<RazerKnobConfiguration> GetKnobConfigurationAsync(
@@ -159,78 +161,82 @@ public sealed partial class RazerHidDeviceService
             cancellationToken);
     }
 
-    public async Task<RazerAnalogKeyActuationTable> GetAnalogKeyActuationPointsAsync(
-        RazerHidDeviceConnection connection,
-        byte dataType,
-        byte classId,
-        IReadOnlyList<byte> keyIds,
-        CancellationToken cancellationToken = default)
+    private static void CheckAnalogKeys(RazerHidDeviceConnection connection, IEnumerable<byte>? keys = null)
     {
         RequireReady(connection);
+        var productId = connection.Definition.ProductId;
+        if (AnalogKeyboardLayouts.IsSnapTapOnly(productId) || productId == 0x02EB &&
+            keys?.Any(id => !RazerKeypadKeyCatalog.IsTartarusV2ProAnalogKey(id)) == true)
+            throw new NotSupportedException("The input is not an analog switch.");
+    }
+
+    private Task<byte[]> ReadAnalogKeysAsync(RazerHidDeviceConnection connection, byte profile,
+        RazerHidRequest request, CancellationToken token) => connection.Definition.ProductId != 0x02EB
+        ? ExecuteAsync(connection, request, token)
+        : WithMappingModeAsync(connection, () => _keypadTarget.Value?.Profile == profile
+            ? ExecuteAsync(connection, request, token)
+            : throw new InvalidOperationException("The keypad profile changed."), token, forWrite: false);
+
+    public async Task<RazerAnalogKeyActuationTable> GetAnalogKeyActuationPointsAsync(RazerHidDeviceConnection connection,
+        byte dataType, byte classId, IReadOnlyList<byte> keyIds, CancellationToken cancellationToken = default)
+    {
+        CheckAnalogKeys(connection, keyIds);
         var request = RazerAnalogKeyProtocol.CreateGetMultiAnalogKeyActuationPointRequest(
             MiddlewareTransactionId, dataType, classId, keyIds);
-        var response = await ExecuteAsync(connection,
+        var response = await ReadAnalogKeysAsync(connection, classId,
             new RazerHidRequest("razer_analog_get_actuation_points", request),
             cancellationToken).ConfigureAwait(false);
-        return RazerAnalogKeyProtocol.ParseMultiAnalogKeyActuationPoints(response);
+        var table = RazerAnalogKeyProtocol.ParseMultiAnalogKeyActuationPoints(response);
+        if (table.DataType != dataType || table.ClassId != classId || table.Points.Count != keyIds.Count ||
+            !table.Points.Select(point => point.KeyId).ToHashSet().SetEquals(keyIds))
+            throw new InvalidDataException("Unexpected actuation keys or profile.");
+        return table;
     }
 
-    public Task SetAnalogKeyActuationPointsAsync(
-        RazerHidDeviceConnection connection,
-        byte dataType,
-        byte classId,
-        IReadOnlyList<RazerAnalogActuationPoint> points,
-        CancellationToken cancellationToken = default,
+    public Task SetAnalogKeyActuationPointsAsync(RazerHidDeviceConnection connection, byte dataType, byte classId,
+        IReadOnlyList<RazerAnalogActuationPoint> points, CancellationToken cancellationToken = default,
         bool mirrorActiveSlot = false)
     {
-        RequireReady(connection);
-        return ExecuteKeyboardProfileWriteAsync(connection, classId, mirrorActiveSlot, (profile, token) =>
-        {
-            WriteDiagnostic(connection.Definition.ProductId,
-                $"analog actuation write: profile=0x{profile:X2} type=0x{dataType:X2} keys={points.Count}");
-            return ExecuteKeyboardWriteAsync(connection,
-                new RazerHidRequest("razer_analog_set_actuation_points",
-                    RazerAnalogKeyProtocol.CreateSetMultiAnalogKeyActuationPointRequest(
-                        MiddlewareTransactionId, dataType, profile, points)),
-                token);
-        }, cancellationToken);
+        CheckAnalogKeys(connection, points.Select(point => point.KeyId));
+        return ExecuteKeyboardProfileWriteAsync(connection, classId, mirrorActiveSlot, "razer_analog_set_actuation_points",
+            profile =>
+            {
+                WriteDiagnostic(connection.Definition.ProductId,
+                    $"analog actuation write: profile=0x{profile:X2} type=0x{dataType:X2} keys={points.Count}");
+                return RazerAnalogKeyProtocol.CreateSetMultiAnalogKeyActuationPointRequest(
+                    MiddlewareTransactionId, dataType, profile, points);
+            }, cancellationToken);
     }
 
-    public async Task<RazerAnalogKeyRapidTriggerTable> GetAnalogKeyRapidTriggersAsync(
-        RazerHidDeviceConnection connection,
-        byte dataType,
-        byte classId,
-        IReadOnlyList<byte> keyIds,
-        CancellationToken cancellationToken = default)
+    public async Task<RazerAnalogKeyRapidTriggerTable> GetAnalogKeyRapidTriggersAsync(RazerHidDeviceConnection connection,
+        byte dataType, byte classId, IReadOnlyList<byte> keyIds, CancellationToken cancellationToken = default)
     {
-        RequireReady(connection);
+        CheckAnalogKeys(connection, keyIds);
         var request = RazerAnalogKeyProtocol.CreateGetMultiAnalogKeyRapidTriggerRequest(
             MiddlewareTransactionId, dataType, classId, keyIds);
-        var response = await ExecuteAsync(connection,
+        var response = await ReadAnalogKeysAsync(connection, classId,
             new RazerHidRequest("razer_analog_get_rapid_triggers", request),
             cancellationToken).ConfigureAwait(false);
-        return RazerAnalogKeyProtocol.ParseMultiAnalogKeyRapidTriggers(response);
+        var table = RazerAnalogKeyProtocol.ParseMultiAnalogKeyRapidTriggers(response);
+        if (table.DataType != dataType || table.ClassId != classId || table.Entries.Count != keyIds.Count ||
+            !table.Entries.Select(entry => entry.KeyId).ToHashSet().SetEquals(keyIds))
+            throw new InvalidDataException("Unexpected Rapid Trigger keys or profile.");
+        return table;
     }
 
-    public Task SetAnalogKeyRapidTriggersAsync(
-        RazerHidDeviceConnection connection,
-        byte dataType,
-        byte classId,
-        IReadOnlyList<RazerAnalogRapidTrigger> settings,
-        CancellationToken cancellationToken = default,
+    public Task SetAnalogKeyRapidTriggersAsync(RazerHidDeviceConnection connection, byte dataType, byte classId,
+        IReadOnlyList<RazerAnalogRapidTrigger> settings, CancellationToken cancellationToken = default,
         bool mirrorActiveSlot = false)
     {
-        RequireReady(connection);
-        return ExecuteKeyboardProfileWriteAsync(connection, classId, mirrorActiveSlot, (profile, token) =>
-        {
-            WriteDiagnostic(connection.Definition.ProductId,
-                $"analog rapid-trigger write: profile=0x{profile:X2} type=0x{dataType:X2} keys={settings.Count}");
-            return ExecuteKeyboardWriteAsync(connection,
-                new RazerHidRequest("razer_analog_set_rapid_triggers",
-                    RazerAnalogKeyProtocol.CreateSetMultiAnalogKeyRapidTriggerRequest(
-                        MiddlewareTransactionId, dataType, profile, settings)),
-                token);
-        }, cancellationToken);
+        CheckAnalogKeys(connection, settings.Select(entry => entry.KeyId));
+        return ExecuteKeyboardProfileWriteAsync(connection, classId, mirrorActiveSlot, "razer_analog_set_rapid_triggers",
+            profile =>
+            {
+                WriteDiagnostic(connection.Definition.ProductId,
+                    $"analog rapid-trigger write: profile=0x{profile:X2} type=0x{dataType:X2} keys={settings.Count}");
+                return RazerAnalogKeyProtocol.CreateSetMultiAnalogKeyRapidTriggerRequest(
+                    MiddlewareTransactionId, dataType, profile, settings);
+            }, cancellationToken);
     }
 
     public async Task<RazerAnalogKeyContinuousRapidTrigger> GetAnalogKeyContinuousRapidTriggerAsync(
@@ -238,7 +244,7 @@ public sealed partial class RazerHidDeviceService
         byte classId,
         CancellationToken cancellationToken = default)
     {
-        RequireReady(connection);
+        CheckAnalogKeys(connection);
         var request = RazerAnalogKeyProtocol.CreateGetAnalogKeyContinuousRapidTriggerRequest(
             MiddlewareTransactionId, classId);
         var response = await ExecuteAsync(connection,
@@ -247,21 +253,13 @@ public sealed partial class RazerHidDeviceService
         return RazerAnalogKeyProtocol.ParseAnalogKeyContinuousRapidTrigger(response);
     }
 
-    public Task SetAnalogKeyContinuousRapidTriggerAsync(
-        RazerHidDeviceConnection connection,
-        byte classId,
-        bool enabled,
-        CancellationToken cancellationToken = default,
-        bool mirrorActiveSlot = false)
+    public Task SetAnalogKeyContinuousRapidTriggerAsync(RazerHidDeviceConnection connection, byte classId,
+        bool enabled, CancellationToken cancellationToken = default, bool mirrorActiveSlot = false)
     {
-        RequireReady(connection);
-        return ExecuteKeyboardProfileWriteAsync(connection, classId, mirrorActiveSlot,
-            (profile, token) => ExecuteKeyboardWriteAsync(connection,
-                new RazerHidRequest("razer_analog_set_continuous_rapid_trigger",
-                    RazerAnalogKeyProtocol.CreateSetAnalogKeyContinuousRapidTriggerRequest(
-                        MiddlewareTransactionId, profile, enabled)),
-                token),
-            cancellationToken);
+        CheckAnalogKeys(connection);
+        return ExecuteKeyboardProfileWriteAsync(connection, classId, mirrorActiveSlot, "razer_analog_set_continuous_rapid_trigger",
+            profile => RazerAnalogKeyProtocol.CreateSetAnalogKeyContinuousRapidTriggerRequest(
+                MiddlewareTransactionId, profile, enabled), cancellationToken);
     }
 
     public async Task<RazerAnalogKeyModTapTable> GetAnalogKeyModTapAssignmentsAsync(
@@ -279,22 +277,12 @@ public sealed partial class RazerHidDeviceService
         return RazerAnalogKeyProtocol.ParseMultiModTapKeyAssignments(response);
     }
 
-    public Task SetAnalogKeyModTapAssignmentsAsync(
-        RazerHidDeviceConnection connection,
-        byte classId,
-        IReadOnlyList<RazerAnalogModTapAssignment> assignments,
-        CancellationToken cancellationToken = default,
-        bool mirrorActiveSlot = false)
-    {
-        RequireReady(connection);
-        return ExecuteKeyboardProfileWriteAsync(connection, classId, mirrorActiveSlot,
-            (profile, token) => ExecuteKeyboardWriteAsync(connection,
-                new RazerHidRequest("razer_analog_set_mod_tap_assignments",
-                    RazerAnalogKeyProtocol.CreateSetMultiModTapKeyAssignmentRequest(
-                        MiddlewareTransactionId, profile, assignments)),
-                token),
-            cancellationToken);
-    }
+    public Task SetAnalogKeyModTapAssignmentsAsync(RazerHidDeviceConnection connection, byte classId,
+        IReadOnlyList<RazerAnalogModTapAssignment> assignments, CancellationToken cancellationToken = default,
+        bool mirrorActiveSlot = false) =>
+        ExecuteKeyboardProfileWriteAsync(connection, classId, mirrorActiveSlot, "razer_analog_set_mod_tap_assignments",
+            profile => RazerAnalogKeyProtocol.CreateSetMultiModTapKeyAssignmentRequest(
+                MiddlewareTransactionId, profile, assignments), cancellationToken);
 
     public async Task<RazerAnalogKeyAssignmentTable> GetAnalogKeyAssignmentsAsync(
         RazerHidDeviceConnection connection,
@@ -330,7 +318,7 @@ public sealed partial class RazerHidDeviceService
         byte classId,
         CancellationToken cancellationToken = default)
     {
-        RequireReady(connection);
+        CheckAnalogKeys(connection);
         var request = RazerAnalogKeyProtocol.CreateGetAnalogKeyBottomDeadZoneRequest(
             MiddlewareTransactionId, classId);
         var response = await ExecuteAsync(connection,
@@ -339,21 +327,16 @@ public sealed partial class RazerHidDeviceService
         return RazerAnalogKeyProtocol.ParseAnalogKeyBottomDeadZone(response);
     }
 
-    public Task SetAnalogKeyBottomDeadZoneAsync(
-        RazerHidDeviceConnection connection,
-        byte classId,
-        byte bottomDeadZone,
-        CancellationToken cancellationToken = default,
-        bool mirrorActiveSlot = false)
+    public Task SetAnalogKeyBottomDeadZoneAsync(RazerHidDeviceConnection connection, byte classId,
+        byte bottomDeadZone, CancellationToken cancellationToken = default, bool mirrorActiveSlot = false)
     {
-        RequireReady(connection);
-        return ExecuteKeyboardProfileWriteAsync(connection, classId, mirrorActiveSlot,
-            (profile, token) => ExecuteKeyboardWriteAsync(connection,
-                new RazerHidRequest("razer_analog_set_bottom_dead_zone",
-                    RazerAnalogKeyProtocol.CreateSetAnalogKeyBottomDeadZoneRequest(
-                        MiddlewareTransactionId, profile, bottomDeadZone)),
-                token),
-            cancellationToken);
+        CheckAnalogKeys(connection);
+        if (connection.Definition.ProductId == 0x02EB &&
+            (!AnalogKeyboardLayouts.TryGet(0x02EB, out var layout) || !layout.BottomDeadZonePresets.Contains(bottomDeadZone)))
+            throw new ArgumentOutOfRangeException(nameof(bottomDeadZone));
+        return ExecuteKeyboardProfileWriteAsync(connection, classId, mirrorActiveSlot, "razer_analog_set_bottom_dead_zone",
+            profile => RazerAnalogKeyProtocol.CreateSetAnalogKeyBottomDeadZoneRequest(
+                MiddlewareTransactionId, profile, bottomDeadZone), cancellationToken);
     }
 
     public async Task<byte> GetAnalogReportModeAsync(
@@ -395,24 +378,11 @@ public sealed partial class RazerHidDeviceService
         return RazerAnalogKeyProtocol.ParseKeyboardKillSwitch(response);
     }
 
-    public Task SetKeyboardKillSwitchAsync(
-        RazerHidDeviceConnection connection,
-        byte classId,
-        bool enabled,
-        byte keyId1,
-        byte keyId2,
-        CancellationToken cancellationToken = default,
-        bool mirrorActiveSlot = false)
-    {
-        RequireReady(connection);
-        return ExecuteKeyboardProfileWriteAsync(connection, classId, mirrorActiveSlot,
-            (profile, token) => ExecuteKeyboardWriteAsync(connection,
-                new RazerHidRequest("razer_keyboard_set_kill_switch",
-                    RazerAnalogKeyProtocol.CreateSetKeyboardKillSwitchRequest(
-                        MiddlewareTransactionId, profile, enabled, keyId1, keyId2)),
-                token),
-            cancellationToken);
-    }
+    public Task SetKeyboardKillSwitchAsync(RazerHidDeviceConnection connection, byte classId, bool enabled,
+        byte keyId1, byte keyId2, CancellationToken cancellationToken = default, bool mirrorActiveSlot = false) =>
+        ExecuteKeyboardProfileWriteAsync(connection, classId, mirrorActiveSlot, "razer_keyboard_set_kill_switch",
+            profile => RazerAnalogKeyProtocol.CreateSetKeyboardKillSwitchRequest(
+                MiddlewareTransactionId, profile, enabled, keyId1, keyId2), cancellationToken);
 
     /// <summary>
     /// Only the 02D1 bundle has been checked through the native get/set call sites.
@@ -496,28 +466,21 @@ public sealed partial class RazerHidDeviceService
         ISet<RazerHidBackendCapability> result,
         CancellationToken cancellationToken)
     {
-        if (definition.Category is not DeviceCategory.Keyboard)
+        if (definition.Category is not DeviceCategory.Keyboard || AnalogKeyboardLayouts.IsSnapTapOnly(definition.ProductId))
         {
             return;
         }
 
         // Known analog models keep their editor when the device is busy during discovery.
-        if (AnalogKeyboardLayouts.TryGet(definition.ProductId, out _))
+        if (!AnalogKeyboardLayouts.TryGet(definition.ProductId, out _))
         {
-            result.Add(RazerHidBackendCapability.AnalogKeyRead);
-            result.Add(RazerHidBackendCapability.AnalogKeyWrite);
-            return;
+            var request = RazerAnalogKeyProtocol.CreateGetMultiAnalogKeyActuationPointRequest(
+                MiddlewareTransactionId, dataType: 0x00, classId: 0x01, keyIds: [0x1F]);
+            if (!await ProbeMiddlewareAsync(definition.ProductId, devicePath, definition.DeviceWait,
+                    "keyboard.analogKey", request, _ => true, cancellationToken).ConfigureAwait(false)) return;
         }
-        // Report mode is an 8KHz-era command; discover other analog models through actuation.
-        var request = RazerAnalogKeyProtocol.CreateGetMultiAnalogKeyActuationPointRequest(
-            MiddlewareTransactionId, dataType: 0x00, classId: 0x01, keyIds: [0x1F]);
-        if (await ProbeMiddlewareAsync(definition.ProductId, devicePath, definition.DeviceWait,
-                "keyboard.analogKey", request, _ => true,
-                cancellationToken).ConfigureAwait(false))
-        {
-            result.Add(RazerHidBackendCapability.AnalogKeyRead);
-            result.Add(RazerHidBackendCapability.AnalogKeyWrite);
-        }
+        result.Add(RazerHidBackendCapability.AnalogKeyRead);
+        result.Add(RazerHidBackendCapability.AnalogKeyWrite);
     }
 
     internal async Task ProbeModTapAsync(

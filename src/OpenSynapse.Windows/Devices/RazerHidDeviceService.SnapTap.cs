@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
@@ -28,14 +29,15 @@ public sealed partial class RazerHidDeviceService
         {
             state = await ReadSnapTapAsync(connection, profileId, legacy, cancellationToken).ConfigureAwait(false);
         }
-        catch (NotSupportedException)
+        catch (NotSupportedException) when (connection.Definition.ProductId != 0x02EB &&
+            !AnalogKeyboardLayouts.IsSnapTapOnly(connection.Definition.ProductId))
         {
             // Negotiate with reads only; a failed write must never switch protocols.
             legacy = !legacy;
             state = await ReadSnapTapAsync(connection, profileId, legacy, cancellationToken).ConfigureAwait(false);
         }
-        if (state.ProfileId != profileId)
-            throw new InvalidDataException("Snap Tap returned a different onboard profile.");
+        AnalogKeyboardLayouts.TryGetSnapTap(connection.Definition.ProductId, out var layout);
+        RazerAnalogKeyProtocol.ValidateSnapTapReply(layout, profileId, state, legacy);
         _legacySnapTap[connection.InstanceId] = legacy;
         return state;
     }
@@ -65,31 +67,17 @@ public sealed partial class RazerHidDeviceService
         bool mirrorActiveSlot = false)
     {
         RequireReady(connection);
-        ArgumentNullException.ThrowIfNull(pairs);
-        if (pairs.Count > GetAnalogSnapTapPairLimit(connection))
-            throw new ArgumentOutOfRangeException(nameof(pairs), "The device cannot store this many Snap Tap pairs.");
-        if (enabled && pairs.Count == 0)
-            throw new ArgumentException("Snap Tap requires a pair before it can be enabled.", nameof(pairs));
-        var used = new HashSet<byte>();
-        foreach (var pair in pairs)
-        {
-            if (pair.KeyId1 == 0 || pair.KeyId2 == 0 || !used.Add(pair.KeyId1) || !used.Add(pair.KeyId2))
-                throw new ArgumentException("Snap Tap pairs require distinct, nonzero keys.", nameof(pairs));
-        }
-        if (UsesLegacySnapTap(connection))
+        var legacy = UsesLegacySnapTap(connection);
+        AnalogKeyboardLayouts.TryGetSnapTap(connection.Definition.ProductId, out var layout);
+        RazerAnalogKeyProtocol.ValidateSnapTap(layout, enabled, pairs, legacy);
+        if (legacy)
         {
             var pair = pairs.Count == 0 ? default : pairs[0];
-            if (pair.Mode != 0)
-                throw new NotSupportedException("This device supports only last-input-priority Snap Tap.");
             return SetKeyboardKillSwitchAsync(connection, profileId, enabled, pair.KeyId1, pair.KeyId2,
                 cancellationToken, mirrorActiveSlot);
         }
-        return ExecuteKeyboardProfileWriteAsync(connection, profileId, mirrorActiveSlot,
-            (profile, token) => ExecuteKeyboardWriteAsync(connection,
-                new RazerHidRequest("razer_keyboard_set_snap_tap",
-                    RazerAnalogKeyProtocol.CreateSetAnalogSnapTapRequest(
-                        MiddlewareTransactionId, profile, enabled, pairs)),
-                token),
-            cancellationToken);
+        return ExecuteKeyboardProfileWriteAsync(connection, profileId, mirrorActiveSlot, "razer_keyboard_set_snap_tap",
+            profile => RazerAnalogKeyProtocol.CreateSetAnalogSnapTapRequest(
+                MiddlewareTransactionId, profile, enabled, pairs), cancellationToken);
     }
 }
