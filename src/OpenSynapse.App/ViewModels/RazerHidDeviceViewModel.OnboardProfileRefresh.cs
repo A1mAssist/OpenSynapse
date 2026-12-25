@@ -8,11 +8,23 @@ public sealed partial class RazerHidDeviceViewModel
     private bool _activeProfileRefreshing;
     private bool _profileReadoutsPending;
 
+    private async Task<bool> LoadKeyboardProfileCardsAsync(bool syncWorkingCopy, CancellationToken token)
+    {
+        if (!IsKeyboard) return true;
+        await LoadGameModeAsync(token);
+        await LoadAnalogKeyAsync(token);
+        if (!Has(RazerHidBackendCapability.ModTapRead)) return true;
+        if (IsModTapBusy) return false;
+        await LoadModTapAsync(syncWorkingCopy, token);
+        token.ThrowIfCancellationRequested();
+        return _modTapKnown && _modTapProfileId == ActiveOnboardProfileId;
+    }
+
     internal async Task RefreshActiveOnboardProfileAsync(
         CancellationToken cancellationToken = default, bool force = false)
     {
         if (_disposed != 0 || !IsReady || RequiresRescan || _activeProfileRefreshing || IsOnboardProfileBusy ||
-            IsBasicBusy || IsAnalogKeyBusy || IsDpiBusy || IsDpiStagesBusy || _mapping?.IsBusy == true ||
+            IsBasicBusy || IsAnalogKeyBusy || IsModTapBusy || IsDpiBusy || IsDpiStagesBusy || _mapping?.IsBusy == true ||
             !CanUse(RazerHidBackendCapability.OnboardProfileRead) ||
             (!force && (OnboardMaxProfiles == 1 && !IsAnalogKeypad || DateTimeOffset.UtcNow < _nextActiveProfileRead)))
             return;
@@ -42,6 +54,7 @@ public sealed partial class RazerHidDeviceViewModel
                 }
 
                 profileChanged = active != ActiveOnboardProfileId;
+                var retryingReadouts = _profileReadoutsPending;
                 // Update the edit context first so queued edits for the previous slot are cancelled.
                 ActiveOnboardProfileId = active;
                 _activeOnboardProfileKnown = true;
@@ -61,12 +74,7 @@ public sealed partial class RazerHidDeviceViewModel
                     }
                     await LoadBasicStateAsync(token);
                     await LoadDpiStagesAsync(token);
-                    if (IsKeyboard)
-                    {
-                        await LoadGameModeAsync(token);
-                        await LoadAnalogKeyAsync(token);
-                        await LoadModTapAsync(token);
-                    }
+                    var cardsLoaded = await LoadKeyboardProfileCardsAsync(profileChanged || retryingReadouts, token);
                     // The mapping table follows the active onboard slot. Only a real
                     // profile switch may re-enter 0x03; a pending retry must not.
                     if (profileChanged && _mapping is { IsLoaded: true })
@@ -74,7 +82,7 @@ public sealed partial class RazerHidDeviceViewModel
                         await LoadMappingAsync(token);
                     }
                     token.ThrowIfCancellationRequested();
-                    _profileReadoutsPending = !_activeOnboardProfileKnown ||
+                    _profileReadoutsPending = !cardsLoaded || !_activeOnboardProfileKnown ||
                         !string.IsNullOrEmpty(ErrorText) || _mapping?.HasError == true;
                     if (_profileReadoutsPending) _nextActiveProfileRead = DateTimeOffset.UtcNow.AddSeconds(30);
                 }

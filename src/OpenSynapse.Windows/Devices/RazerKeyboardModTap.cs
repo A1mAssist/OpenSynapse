@@ -100,6 +100,110 @@ public static class RazerKeyboardModTap
         return result;
     }
 
+    internal static async Task<RazerAnalogKeyModTapTable> ReadAsync(
+        RazerHidDeviceService service, RazerHidDeviceConnection connection, byte slot,
+        IReadOnlyList<byte> keys, CancellationToken token)
+    {
+        var table = await service.GetAnalogKeyModTapAssignmentsAsync(connection, slot, keys, token)
+            .ConfigureAwait(false);
+        if (table.ClassId != slot || table.Entries.Count != keys.Count ||
+            !keys.ToHashSet().SetEquals(table.Entries.Select(entry => entry.KeyId)))
+            throw new InvalidDataException("Mod Tap returned a different slot or an incomplete key table.");
+        return table;
+    }
+
+    // A null target synchronizes a slot switch without changing any per-key setting.
+    internal static Task<(byte Slot, bool Enabled, Func<CancellationToken, Task>? Restore)> ApplyAsync(
+        RazerHidDeviceService service, RazerHidDeviceConnection connection, bool? enabled,
+        byte? expectedSlot, CancellationToken cancellationToken) =>
+        service.RunExclusiveAsync<(byte, bool, Func<CancellationToken, Task>?)>(connection, async token =>
+        {
+            var pid = connection.Definition.ProductId;
+            var slot = await service.ResolveActiveProfileIdAsync(connection, false, token).ConfigureAwait(false);
+            var layout = await service.GetKeyboardLayoutIdAsync(connection, token).ConfigureAwait(false);
+            var keys = GetKeyIds(pid, layout);
+            var active = await ReadAsync(service, connection, slot, keys, token).ConfigureAwait(false);
+            var current = IsEnabled(active);
+            token.ThrowIfCancellationRequested();
+            if (expectedSlot.HasValue && slot != expectedSlot)
+                return (slot, current, null);
+
+            var target = enabled.HasValue && enabled != current
+                ? CreateTargetAssignments(active, pid, layout, enabled.Value) : active.Entries;
+            var mirror = slot > 1 && RazerHidDeviceService.UsesOnboardProfilePointer(pid);
+            var originals = new List<RazerAnalogKeyModTapTable>(2);
+            if (mirror)
+            {
+                var live = await ReadAsync(service, connection, 1, keys, token).ConfigureAwait(false);
+                if (!AreEquivalent(live.Entries, target)) originals.Add(live);
+            }
+            if (!AreEquivalent(active.Entries, target)) originals.Add(active);
+            token.ThrowIfCancellationRequested();
+            if (originals.Count == 0) return (slot, current, null);
+
+            var attempted = 0;
+            try
+            {
+                await service.RunMappingModeSessionAsync(connection, async ct =>
+                {
+                    // The live copy goes first on pointer boards. Never mirror an edit to another slot.
+                    foreach (var original in originals)
+                    {
+                        await ConfirmSlotAsync(ct).ConfigureAwait(false);
+                        attempted++;
+                        await service.SetAnalogKeyModTapAssignmentsAsync(connection, original.ClassId, target, ct)
+                            .ConfigureAwait(false);
+                    }
+                    if (mirror) await VerifyAsync(1, target, ct).ConfigureAwait(false);
+                    await VerifyAsync(slot, target, ct).ConfigureAwait(false);
+                    await ConfirmSlotAsync(ct).ConfigureAwait(false);
+                    ct.ThrowIfCancellationRequested();
+                }, token, forWrite: true).ConfigureAwait(false);
+                return (slot, enabled ?? current, RestoreAsync);
+            }
+            catch (Exception failure) when (attempted != 0)
+            {
+                try { await RestoreAsync(CancellationToken.None).ConfigureAwait(false); }
+                catch (Exception rollback) { throw new AggregateException("Mod Tap apply and restore failed.", failure, rollback); }
+                throw;
+            }
+
+            async Task ConfirmSlotAsync(CancellationToken ct)
+            {
+                if (await service.ResolveActiveProfileIdAsync(connection, false, ct).ConfigureAwait(false) != slot)
+                    throw new InvalidDataException("The active Mod Tap slot changed during the write.");
+            }
+
+            async Task VerifyAsync(byte id, IReadOnlyList<RazerAnalogModTapAssignment> expected, CancellationToken ct)
+            {
+                var actual = await ReadAsync(service, connection, id, keys, ct).ConfigureAwait(false);
+                if (!AreEquivalent(actual.Entries, expected))
+                    throw new InvalidDataException($"Mod Tap slot {id} did not match the requested assignments.");
+            }
+
+            async Task RestoreAsync(CancellationToken ct)
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                timeout.CancelAfter(TimeSpan.FromSeconds(3));
+                await service.RunExclusiveAsync(connection, t => service.RunMappingModeSessionAsync(connection, async restore =>
+                {
+                    var errors = new List<Exception>();
+                    foreach (var original in originals.Take(attempted))
+                    {
+                        try
+                        {
+                            if (mirror && original.ClassId == 1) await ConfirmSlotAsync(restore).ConfigureAwait(false);
+                            await service.SetAnalogKeyModTapAssignmentsAsync(connection, original.ClassId,
+                                original.Entries, restore).ConfigureAwait(false);
+                            await VerifyAsync(original.ClassId, original.Entries, restore).ConfigureAwait(false);
+                        }
+                        catch (Exception error) { errors.Add(error); }
+                    }
+                    if (errors.Count != 0) throw new AggregateException("Mod Tap restore failed.", errors);
+                }, t, forWrite: true), timeout.Token).ConfigureAwait(false);
+            }
+        }, cancellationToken);
+
     public static bool AreEquivalent(
         IReadOnlyList<RazerAnalogModTapAssignment> left,
         IReadOnlyList<RazerAnalogModTapAssignment> right)

@@ -51,6 +51,14 @@ public sealed partial class RazerHidMappingViewModel
             : _catalog is RazerViperMappingActionCatalog
                 ? null
                 : _catalog.Decode(assignment.FunctionId, assignment.Data);
+        if (UsesHostWindowsChords &&
+            decoded?.Group == RazerHidMappingGroup.WindowsShortcut &&
+            assignment.FunctionId == RazerHidMappingFunctions.KeyCode &&
+            RazerHidMappingActions.DecodeKeyboardKey(
+                assignment.FunctionId, assignment.Data) is { } keyboardDecoded)
+        {
+            decoded = keyboardDecoded;
+        }
         var mapping = RazerHidMappingActions.ToProfileMapping(
             buttonId, mode, assignment.FunctionId, assignment.Data, decoded);
         mapping.AnalogActuationThreshold = assignment.Actuation?.Press;

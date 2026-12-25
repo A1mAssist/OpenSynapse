@@ -98,12 +98,8 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                  row.DpiClutchY > legacyMouse.MaximumDpi)))
                 throw new NotSupportedException(AppStrings.FormatText("LegacyMouseMappingDpiClutchLimit",
                     legacyMouse.Name, legacyMouse.MaximumDpi));
-            // Firmware 101 cycles apps instead of opening Task View, so a Win+Tab
-            // chord is saved as the software shortcut that actually sends Win+Tab.
-            foreach (var row in Rows.Where(row => defaults is null && row.IsWindowsTabChord))
-            {
-                row.UseSoftwareShortcut("cycle-apps");
-            }
+            if (defaults is null)
+                foreach (var row in Rows) row.NormalizeWindowsShortcut(UsesHostWindowsChords);
 
             var invalidMacro = Rows.FirstOrDefault(row => defaults is null &&
                 row.Group == RazerHidMappingGroup.Macro && row.HasMacroError);

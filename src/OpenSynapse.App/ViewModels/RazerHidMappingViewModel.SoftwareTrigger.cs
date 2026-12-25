@@ -32,9 +32,17 @@ public sealed partial class RazerHidMappingViewModel
             macro.Enabled && ProfileSwitchActionCatalog.IsProfileSwitch(macro.Id) &&
             RazerSoftwareMacroTriggerMatcher.FindTrigger(macro, input, hyperShiftLayer, buttonId) is not null);
 
-    private static bool IsBuiltInAction(RazerHidMappingRowViewModel row) =>
+    // Keypads use their own host/onboard mapping runtime. Only the firmware-key
+    // keyboards need a raw Win chord lifted into a host-played shortcut.
+    private bool UsesHostWindowsChords =>
+        _deviceKind == RazerMappingDeviceKind.Keyboard &&
+        !RazerKeypadInputCatalog.UsesHostMapping(_productId) &&
+        _productId != 0x02EB;
+
+    private bool IsBuiltInAction(RazerHidMappingRowViewModel row) =>
         row.Group is RazerHidMappingGroup.WindowsShortcut or RazerHidMappingGroup.SoftwareProfile or
-            RazerHidMappingGroup.SoftwareProfileNavigation;
+            RazerHidMappingGroup.SoftwareProfileNavigation ||
+        UsesHostWindowsChords && row.TryGetHostWindowsChord(out _, out _);
 
     /// <summary>
     /// A mouse preset made of a plain Ctrl/Alt chord is written to the firmware,
@@ -50,7 +58,7 @@ public sealed partial class RazerHidMappingViewModel
         row.Group == RazerHidMappingGroup.WindowsShortcut &&
         RazerHidMappingActions.FirmwareShortcut(row.OptionIndex) is not null;
 
-    private static MacroDefinition? BuiltInAction(RazerHidMappingRowViewModel row) => row.Group switch
+    private MacroDefinition? BuiltInAction(RazerHidMappingRowViewModel row) => row.Group switch
     {
         RazerHidMappingGroup.SoftwareProfile when row.HasSoftwareProfileTarget =>
             ProfileSwitchActionCatalog.CreateMacro(row.SoftwareProfile!),
@@ -59,11 +67,23 @@ public sealed partial class RazerHidMappingViewModel
         RazerHidMappingGroup.WindowsShortcut when row.OptionIndex >= 0 &&
             row.OptionIndex < SoftwareShortcutCatalog.Actions.Count =>
             SoftwareShortcutCatalog.Actions[row.OptionIndex].CreateMacro(),
+        _ when UsesHostWindowsChords &&
+            row.TryGetHostWindowsChord(out var modifierMask, out var hidUsage) &&
+            SoftwareChordShortcutCatalog.ActionFor(modifierMask, hidUsage) is { } chord =>
+            chord.CreateMacro(),
         _ => null,
     };
 
-    private static string BuiltInActionText(RazerHidMappingRowViewModel row) =>
-        row.Group switch
+    private string BuiltInActionText(RazerHidMappingRowViewModel row)
+    {
+        if (UsesHostWindowsChords &&
+            row.TryGetHostWindowsChord(out var modifierMask, out var hidUsage))
+        {
+            return RazerMappingActionNames.Localize(
+                SoftwareChordShortcutCatalog.Describe(modifierMask, hidUsage));
+        }
+
+        return row.Group switch
         {
             RazerHidMappingGroup.SoftwareProfile =>
                 AppStrings.FormatText("RazerMappingSoftwareProfileApplied", row.SoftwareProfile!),
@@ -71,6 +91,7 @@ public sealed partial class RazerHidMappingViewModel
                 RazerMappingActionNames.SoftwareProfileNavigationName(navigation),
             _ => RazerMappingActionNames.Localize(SoftwareShortcutCatalog.Actions[row.OptionIndex].Name),
         };
+    }
 
     private MacroDefinition? FindNativeMouseMacro(MacroInput input, bool hyperShiftLayer, byte buttonId) =>
         _systemMacros.FirstOrDefault(macro =>

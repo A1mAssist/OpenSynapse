@@ -362,27 +362,7 @@ public static partial class RazerHidMappingActions
                     return new(RazerHidMappingGroup.WindowsShortcut, shortcutIndex);
                 }
 
-                if (data[1] == 0)
-                {
-                    // [single modifier bit, 0] is the canonical bare-modifier form.
-                    if (ModifierHid(data[0]) is byte modifierKey)
-                    {
-                        return Map(RazerHidMappingGroup.KeyboardKey, Keys, modifierKey);
-                    }
-
-                    // Builds before 1.7.2 beta 41 wrote the usage into the modifier byte.
-                    // Keep those rows readable so one re-save repairs them.
-                    if (data[0] is >= 224 and <= 231)
-                    {
-                        return Map(RazerHidMappingGroup.KeyboardKey, Keys, data[0]);
-                    }
-                }
-
-                var modifier = ModifierIndex(data[0]);
-                var key = KeyIndex(data[1]);
-                return modifier >= 0 && key >= 0
-                    ? new(RazerHidMappingGroup.KeyboardKey, key, modifier)
-                    : null;
+                return DecodeKeyboardKey(functionId, data);
             case RazerHidMappingFunctions.Dpi when data.Count >= 5 && data[0] == 0x05:
                 return new(
                     RazerHidMappingGroup.DpiClutch,
@@ -498,6 +478,10 @@ public static partial class RazerHidMappingActions
         FunctionId = functionId,
         FunctionData = data.ToList(),
     };
+
+    public static int KeyOptionIndex(byte hidUsage) => KeyIndex(hidUsage);
+
+    public static int ModifierOptionIndex(byte modifierMask) => ModifierIndex(modifierMask);
 
     public static List<ButtonMappingProfile> MergeButtonMappings(
         IReadOnlyCollection<ButtonMappingProfile>? existing,

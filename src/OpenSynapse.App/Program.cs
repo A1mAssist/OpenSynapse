@@ -67,6 +67,11 @@ public static class Program
             Environment.Exit(ProbeDkmTable());
         }
 
+        if (args.Contains("--qa-keyboard-modtap", StringComparer.OrdinalIgnoreCase))
+        {
+            Environment.Exit(KeyboardModTapFixQa.Run());
+        }
+
         if (args.Contains("--qa-blade-nvidia-recovery", StringComparer.OrdinalIgnoreCase))
         {
             Environment.Exit(BladeNvidiaPowerCeilingRecoveryQa.Run());

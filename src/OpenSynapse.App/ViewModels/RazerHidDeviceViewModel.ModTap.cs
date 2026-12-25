@@ -46,21 +46,38 @@ public sealed partial class RazerHidDeviceViewModel
         private set => SetField(ref _modTapStatusText, value);
     }
 
-    public async Task LoadModTapAsync(CancellationToken cancellationToken = default)
+    public Task LoadModTapAsync(CancellationToken cancellationToken = default) =>
+        LoadModTapAsync(false, cancellationToken);
+
+    private async Task LoadModTapAsync(bool syncWorkingCopy, CancellationToken token)
     {
         if (!CanReadModTap) return;
 
         IsModTapBusy = true;
+        _modTapKnown = false;
+        _modTapProfileId = null;
         try
         {
-            await RefreshModTapCoreAsync(cancellationToken);
+            if (syncWorkingCopy && CanUse(RazerHidBackendCapability.ModTapWrite) &&
+                RazerHidDeviceService.UsesOnboardProfilePointer(Connection.Definition.ProductId))
+            {
+                var result = await RazerKeyboardModTap.ApplyAsync(_service, Connection, null, ActiveOnboardProfileId, token);
+                if (result.Slot == ActiveOnboardProfileId) ShowModTap(result.Slot, result.Enabled);
+                return;
+            }
+
+            var slot = await _service.ResolveActiveProfileIdAsync(Connection, false, token);
+            var layout = await _service.GetKeyboardLayoutIdAsync(Connection, token);
+            var keys = RazerKeyboardModTap.GetKeyIds(Connection.Definition.ProductId, layout);
+            var table = await RazerKeyboardModTap.ReadAsync(_service, Connection, slot, keys, token);
+            token.ThrowIfCancellationRequested();
+            ShowModTap(slot, RazerKeyboardModTap.IsEnabled(table));
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
         }
         catch (Exception exception)
         {
-            _modTapKnown = false;
             ModTapStatusText = AppStrings.Text("RazerModTapUnavailable");
             HandleOptionalFailure(exception, RazerHidBackendCapability.ModTapRead);
         }
@@ -75,28 +92,12 @@ public sealed partial class RazerHidDeviceViewModel
         error is IOException or Win32Exception or UnauthorizedAccessException or RazerEndpointContentionException ||
         unchecked((uint)error.HResult) is 0x8007048F or 0x8007045D; // DEVICE_NOT_CONNECTED, IO_DEVICE
 
-    private async Task RefreshModTapCoreAsync(CancellationToken cancellationToken)
+    private void ShowModTap(byte slot, bool enabled)
     {
-        var profileId = await _service.ResolveActiveProfileIdAsync(
-            Connection, allowFallback: false, cancellationToken: cancellationToken);
-        var layoutId = await _service.GetKeyboardLayoutIdAsync(Connection, cancellationToken);
-        var keyIds = RazerKeyboardModTap.GetKeyIds(
-            Connection.Definition.ProductId, layoutId);
-        var table = await _service.GetAnalogKeyModTapAssignmentsAsync(
-            Connection, profileId, keyIds, cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
-        if (table.ClassId != profileId)
-        {
-            throw new InvalidDataException(
-                "Mod Tap readback returned a different onboard profile.");
-        }
-
-        _modTapProfileId = profileId;
-        _confirmedModTapEnabled = RazerKeyboardModTap.IsEnabled(table);
+        _modTapProfileId = slot;
         _modTapKnown = true;
-        ModTapEnabled = _confirmedModTapEnabled;
-        ModTapStatusText = AppStrings.Text(
-            _confirmedModTapEnabled ? "RazerModTapStatusOn" : "RazerModTapStatusOff");
+        ModTapEnabled = _confirmedModTapEnabled = enabled;
+        ModTapStatusText = AppStrings.Text(enabled ? "RazerModTapStatusOn" : "RazerModTapStatusOff");
     }
 
     [ProfileSetting("keyboard.mod-tap", DeviceCategory.Keyboard, powerScoped: true)]
@@ -107,135 +108,29 @@ public sealed partial class RazerHidDeviceViewModel
             value => IsModTapBusy = value,
             async () =>
             {
+                if (_modTapProfileId is not { } editedSlot) return;
                 var desired = ModTapEnabled;
-                var editedSlot = _modTapProfileId;
-                var previousEnabled = _confirmedModTapEnabled;
-                var previousStatus = ModTapStatusText;
-                var previousProfile = ReadProfile(settings => settings.Keyboard.ModTapEnabled);
-                byte appliedProfile = 0;
-                byte? appliedLayoutId = null;
-                var wrote = false;
-                IReadOnlyList<RazerAnalogModTapAssignment>? restoreAssignments = null;
+                var previous = _confirmedModTapEnabled;
+                var profile = _getActiveProfile?.Invoke();
+                var saved = ReadProfile(settings => settings.Keyboard.ModTapEnabled, profile);
                 try
                 {
-                    await _service.RunExclusiveAsync(Connection, async token =>
-                    {
-                        var profileId = await _service.ResolveActiveProfileIdAsync(
-                            Connection, allowFallback: false, cancellationToken: token);
-                        if (editedSlot != profileId)
-                        {
-                            _modTapKnown = false;
-                            await RefreshModTapCoreAsync(token);
-                            throw new InvalidOperationException(
-                                AppStrings.Text("SettingAutoApplyCancelled"));
-                        }
-
-                        var layoutId = await _service.GetKeyboardLayoutIdAsync(Connection, token);
-                        appliedLayoutId = layoutId;
-                        var keyIds = RazerKeyboardModTap.GetKeyIds(
-                            Connection.Definition.ProductId, layoutId);
-                        var current = await _service.GetAnalogKeyModTapAssignmentsAsync(
-                            Connection, profileId, keyIds, token);
-                        if (current.ClassId != profileId)
-                        {
-                            throw new InvalidDataException(
-                                "Mod Tap readback returned a different onboard profile.");
-                        }
-
-                        var currentEnabled = RazerKeyboardModTap.IsEnabled(current);
-                        restoreAssignments = RazerKeyboardModTap.CreateTargetAssignments(
-                            current, Connection.Definition.ProductId, layoutId, currentEnabled);
-                        if (currentEnabled != desired)
-                        {
-                            var target = RazerKeyboardModTap.CreateTargetAssignments(
-                                current, Connection.Definition.ProductId, layoutId, desired);
-                            try
-                            {
-                                wrote = true;
-                                await _service.SetAnalogKeyModTapAssignmentsAsync(
-                                    Connection, profileId, target, token,
-                                    mirrorActiveSlot: true);
-                                var readback = await _service.GetAnalogKeyModTapAssignmentsAsync(
-                                    Connection, profileId, keyIds, token);
-                                if (readback.ClassId != profileId ||
-                                    RazerKeyboardModTap.IsEnabled(readback) != desired ||
-                                    !RazerKeyboardModTap.AreEquivalent(readback.Entries, target))
-                                {
-                                    throw new InvalidDataException(
-                                        "Mod Tap readback did not match the requested state.");
-                                }
-                            }
-                            catch (Exception failure)
-                            {
-                                try
-                                {
-                                    await _service.SetAnalogKeyModTapAssignmentsAsync(
-                                        Connection, profileId, restoreAssignments, CancellationToken.None,
-                                        mirrorActiveSlot: true);
-                                    var restored = await _service.GetAnalogKeyModTapAssignmentsAsync(
-                                        Connection, profileId, keyIds, CancellationToken.None);
-                                    if (restored.ClassId != profileId ||
-                                        RazerKeyboardModTap.IsEnabled(restored) != currentEnabled)
-                                    {
-                                        throw new InvalidDataException(
-                                            "Mod Tap restore readback did not match the previous state.");
-                                    }
-                                }
-                                catch (Exception rollback)
-                                {
-                                    _modTapKnown = false;
-                                    throw new AggregateException(
-                                        "Mod Tap apply and restore failed.", failure, rollback);
-                                }
-                                throw;
-                            }
-                        }
-                        appliedProfile = profileId;
-                    }, cancellationToken);
-
-                    _confirmedModTapEnabled = desired;
-                    ModTapEnabled = desired;
-                    ModTapStatusText = AppStrings.Text(
-                        desired ? "RazerModTapStatusOn" : "RazerModTapStatusOff");
+                    var result = await RazerKeyboardModTap.ApplyAsync(_service, Connection, desired, editedSlot, cancellationToken);
+                    ShowModTap(result.Slot, result.Enabled);
+                    if (result.Slot != editedSlot) return; // Drop a pending edit after a physical slot change.
                     await SaveProfileAsync(
                         settings => settings.Keyboard.ModTapEnabled = desired,
-                        settings => settings.Keyboard.ModTapEnabled = previousProfile,
-                        () =>
-                        {
-                            _modTapEnabled = previousEnabled;
-                            _confirmedModTapEnabled = previousEnabled;
-                            ModTapStatusText = previousStatus;
-                            OnPropertyChanged(nameof(ModTapEnabled));
-                        },
-                        wrote
-                            ? async token =>
-                            {
-                                await _service.SetAnalogKeyModTapAssignmentsAsync(
-                                    Connection, appliedProfile, restoreAssignments!, token,
-                                    mirrorActiveSlot: true)
-                                    .ConfigureAwait(false);
-                                var restored = await _service.GetAnalogKeyModTapAssignmentsAsync(
-                                    Connection, appliedProfile,
-                                    RazerKeyboardModTap.GetKeyIds(
-                                        Connection.Definition.ProductId, appliedLayoutId), token)
-                                    .ConfigureAwait(false);
-                                if (restored.ClassId != appliedProfile ||
-                                    RazerKeyboardModTap.IsEnabled(restored) != previousEnabled)
-                                {
-                                    throw new InvalidDataException(
-                                        "Mod Tap restore readback did not match the previous state.");
-                                }
-                            }
-                            : null,
-                        cancellationToken);
+                        settings => settings.Keyboard.ModTapEnabled = saved,
+                        () => ShowModTap(editedSlot, previous), result.Restore, cancellationToken, profile);
                 }
-                catch
+                catch (Exception error)
                 {
-                    if (_modTapProfileId == editedSlot)
+                    ModTapEnabled = _confirmedModTapEnabled = previous;
+                    if (error is AggregateException or RazerHidSettingProfileSaveException { RollbackFailed: true })
                     {
-                        _confirmedModTapEnabled = previousEnabled;
-                        ModTapEnabled = previousEnabled;
-                        ModTapStatusText = _modTapKnown ? previousStatus : AppStrings.Text("RazerModTapUnavailable");
+                        _modTapKnown = false;
+                        _modTapProfileId = null;
+                        ModTapStatusText = AppStrings.Text("RazerModTapUnavailable");
                     }
                     throw;
                 }

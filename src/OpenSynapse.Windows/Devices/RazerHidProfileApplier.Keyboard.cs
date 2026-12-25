@@ -191,7 +191,7 @@ public sealed partial class RazerHidProfileApplier
                 results, token).ConfigureAwait(false);
             if (context.Profile.Keyboard.ModTapEnabled is { } modTap)
             {
-                await ApplyModTapAsync(connection, modTap, results, token).ConfigureAwait(false);
+                await ApplyModTapAsync(connection, modTap, results, token, (byte)profileId).ConfigureAwait(false);
             }
             return true;
         }
@@ -262,7 +262,7 @@ public sealed partial class RazerHidProfileApplier
         RazerHidDeviceConnection connection,
         bool enabled,
         List<ProfileSettingApplyResult> results,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, byte? expectedSlot = null)
     {
         const string key = "keyboard.mod-tap";
         if (!Has(connection, RazerHidBackendCapability.ModTapWrite))
@@ -279,68 +279,11 @@ public sealed partial class RazerHidProfileApplier
 
         try
         {
-            var profileId = await _service.ResolveActiveProfileIdAsync(
-                connection, allowFallback: false, cancellationToken: cancellationToken)
+            var result = await RazerKeyboardModTap.ApplyAsync(_service, connection, enabled, expectedSlot, cancellationToken)
                 .ConfigureAwait(false);
-            var layoutId = await _service.GetKeyboardLayoutIdAsync(connection, cancellationToken)
-                .ConfigureAwait(false);
-            var keyIds = RazerKeyboardModTap.GetKeyIds(connection.Definition.ProductId, layoutId);
-            var current = await _service.GetAnalogKeyModTapAssignmentsAsync(
-                connection, profileId, keyIds, cancellationToken).ConfigureAwait(false);
-            if (current.ClassId != profileId)
-            {
-                throw new InvalidDataException(
-                    "Mod Tap readback returned a different onboard profile.");
-            }
-
-            var currentEnabled = RazerKeyboardModTap.IsEnabled(current);
-            if (currentEnabled == enabled)
-            {
-                results.Add(Applied(key) with { Changed = false });
-                return;
-            }
-
-            var target = RazerKeyboardModTap.CreateTargetAssignments(
-                current, connection.Definition.ProductId, layoutId, enabled);
-            var restore = RazerKeyboardModTap.CreateTargetAssignments(
-                current, connection.Definition.ProductId, layoutId, currentEnabled);
-            try
-            {
-                await _service.SetAnalogKeyModTapAssignmentsAsync(
-                    connection, profileId, target, cancellationToken).ConfigureAwait(false);
-                var readback = await _service.GetAnalogKeyModTapAssignmentsAsync(
-                    connection, profileId, keyIds, cancellationToken).ConfigureAwait(false);
-                if (readback.ClassId != profileId ||
-                    RazerKeyboardModTap.IsEnabled(readback) != enabled ||
-                    !RazerKeyboardModTap.AreEquivalent(readback.Entries, target))
-                {
-                    throw new InvalidDataException(
-                        "Mod Tap readback did not match the requested state.");
-                }
-                results.Add(Applied(key));
-            }
-            catch (Exception failure)
-            {
-                try
-                {
-                    await _service.SetAnalogKeyModTapAssignmentsAsync(
-                        connection, profileId, restore, CancellationToken.None).ConfigureAwait(false);
-                    var restored = await _service.GetAnalogKeyModTapAssignmentsAsync(
-                        connection, profileId, keyIds, CancellationToken.None).ConfigureAwait(false);
-                    if (restored.ClassId != profileId ||
-                        RazerKeyboardModTap.IsEnabled(restored) != currentEnabled)
-                    {
-                        throw new InvalidDataException(
-                            "Mod Tap restore readback did not match the previous state.");
-                    }
-                }
-                catch (Exception rollback)
-                {
-                    throw new AggregateException(
-                        "Mod Tap apply and restore failed.", failure, rollback);
-                }
-                throw;
-            }
+            if (expectedSlot.HasValue && result.Slot != expectedSlot)
+                throw new InvalidDataException("The onboard profile changed before Mod Tap could be applied.");
+            results.Add(Applied(key) with { Changed = result.Restore is not null });
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

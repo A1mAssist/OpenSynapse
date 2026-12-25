@@ -409,16 +409,16 @@ public sealed partial class RazerHidDeviceViewModel
                 try
                 {
                     await LoadBasicStateAsync(cancellationToken);
+                    _profileReadoutsPending = true;
+                    readoutsUnverified = !await LoadKeyboardProfileCardsAsync(true, cancellationToken);
+                    _profileReadoutsPending = readoutsUnverified;
                     await LoadMappingAsync(cancellationToken);
-                    // DPI stages live in the active onboard profile, not in a
-                    // single global slot; the old table must not survive the switch.
                     await LoadDpiStagesAsync(cancellationToken);
-                    // Smart dimming is also stored per onboard slot (00CC/7846).
                     await LoadSmartDimmingAsync(cancellationToken);
                 }
                 catch (Exception exception) when (IsExpectedOnboardProfileReadFailure(exception))
                 {
-                    readoutsUnverified = true;
+                    _profileReadoutsPending = readoutsUnverified = true;
                 }
                 SetOnboardProfileStatus(
                     AppStrings.Text(verified && !readoutsUnverified

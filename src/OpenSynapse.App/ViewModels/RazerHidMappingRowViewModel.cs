@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml;
 using OpenSynapse.Core.Macros;
@@ -865,13 +865,20 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
                 checked((int)MacroRepeatCount)),
         };
 
-    /// <summary>
-    /// Win+Tab as a keyboard chord writes firmware id 101, which cycles apps
-    /// rather than opening Task View; a raw chord keeps Win held instead.
-    /// </summary>
-    internal bool IsWindowsTabChord =>
-        Group == RazerHidMappingGroup.KeyboardKey &&
-        CreateAction() is { FunctionId: RazerHidMappingFunctions.Win8ShortcutsKey, Data: [101] };
+    internal bool UseSoftwareChord(byte modifierMask, byte hidUsage)
+    {
+        var option = RazerHidMappingActions.KeyOptionIndex(hidUsage);
+        var modifier = RazerHidMappingActions.ModifierOptionIndex(modifierMask);
+        if (option < 0 || modifier < 0)
+        {
+            return false;
+        }
+
+        GroupIndex = (int)RazerHidMappingGroup.KeyboardKey;
+        OptionIndex = option;
+        ModifierIndex = modifier;
+        return true;
+    }
 
     internal void UseSoftwareShortcut(string actionId)
     {
