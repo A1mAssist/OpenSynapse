@@ -10,6 +10,14 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 - **Razer Laptop Cooling Pad**: the Alpha switch is gone. When both buttons are available, the fan key cycles through Low → Medium → High → Quiet → Balanced → Performance, and the lighting key cycles through six effects, including Fire. HyperBoost locks only the fan key. When OpenSynapse pauses device input or exits, it returns the buttons it took over to the firmware.
 
+### Improved
+
+- **Blade shortcuts**: performance mode, touchpad, refresh rate, gaming mode and one-time full charge shortcuts now show the change in progress immediately. The same notification shows the confirmed result or tells you if the change failed. Touchpad feedback no longer waits for the indicator light.
+
+### Fixed
+
+- **System UI freeze after rapid OSD shortcuts**: the OSD no longer resets its window z-order or visibility on every notification or reacts to layout size changes by resizing the window again, breaking the DWM repaint feedback loop during rapid switching. Burst updates are also coalesced into bounded repaints.
+
 ## [1.8.2] - 2026-12-26
 
 ### Fixed

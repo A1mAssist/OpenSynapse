@@ -10760,6 +10760,10 @@
   <data name="SurfaceCalibrationAdjustmentUnconfirmed" xml:space="preserve"><value>Calibration adjustment is not yet available for this mouse. You can still read its state or disable calibration.</value></data>
   <data name="NavigationPaneResizer.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Ширина панели навигации</value></data>
   <data name="SettingAutoApplyApplying" xml:space="preserve"><value>Применение…</value></data>
+  <data name="ShortcutSwitchingTo" xml:space="preserve"><value>Переключение: {0}…</value></data>
+  <data name="ShortcutEnabling" xml:space="preserve"><value>Включение…</value></data>
+  <data name="ShortcutDisabling" xml:space="preserve"><value>Отключение…</value></data>
+  <data name="ShortcutApplyFailed" xml:space="preserve"><value>Не удалось завершить переключение.</value></data>
   <data name="SettingAutoApplyApplied" xml:space="preserve"><value>Применено и сохранено</value></data>
   <data name="SettingAutoApplyRetry" xml:space="preserve"><value>Повторить</value></data>
   <data name="SettingAutoApplyInvalid" xml:space="preserve"><value>Введите допустимое значение в указанном диапазоне.</value></data>

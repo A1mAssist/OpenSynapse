@@ -19,44 +19,30 @@ namespace OpenSynapse.App;
 
 public partial class App
 {
-    private void OnBladePerformanceModeChangedByUser(OpenSynapse.Core.Devices.BladePerformanceMode mode)
-    {
-        var modeText = mode switch
-        {
-            OpenSynapse.Core.Devices.BladePerformanceMode.Balanced => AppStrings.Text("Text_9753B259"),
-            OpenSynapse.Core.Devices.BladePerformanceMode.Gaming => AppStrings.Text("Text_GamingPerformanceMode"),
-            OpenSynapse.Core.Devices.BladePerformanceMode.Performance => AppStrings.Text("Text_C1DB7AE1"),
-            OpenSynapse.Core.Devices.BladePerformanceMode.Custom => AppStrings.Text("Text_598C5804"),
-            OpenSynapse.Core.Devices.BladePerformanceMode.Silent => AppStrings.Text("Text_60E54E25"),
-            OpenSynapse.Core.Devices.BladePerformanceMode.BatterySaver => AppStrings.Text("Text_EE43F0B1"),
-            OpenSynapse.Core.Devices.BladePerformanceMode.Hyperboost => "HyperBoost",
-            _ => mode.ToString(),
-        };
-        ShowModeNotification(
-            AppStrings.Text("Text_B5DCD004"),
-            AppStrings.FormatText("PerformanceModeNotification", modeText), "performance-mode");
-    }
+    private void OnBladePerformanceModeChangedByUser(BladePerformanceMode mode) =>
+        _performanceFeedback.Confirm(this, AppStrings.Text("Text_B5DCD004"),
+            AppStrings.FormatText("PerformanceModeNotification", PerformanceModeName(mode)));
 
-    private void OnBladeGamingModeChangedByUser(bool enabled) => ShowModeNotification(
+    private void OnBladeGamingModeChangedByUser(bool enabled) => _gamingFeedback.Confirm(this,
         AppStrings.Text("Text_F5627AEF"),
         enabled
             ? AppStrings.Text("Text_4D59EFD5")
-            : AppStrings.Text("Text_7D9D5842"), "gaming-mode");
+            : AppStrings.Text("Text_7D9D5842"));
 
     private void OnBladeGamingModeStateChanged(bool enabled) =>
         BladeGameModeRuntime.Apply(_bladeFnRuntime, enabled, _diagnosticLog);
 
-    private void OnBladeTouchpadChangedByUser(bool enabled) => ShowModeNotification(
+    private void OnBladeTouchpadChangedByUser(bool enabled) => _touchpadFeedback.Confirm(this,
         AppStrings.Text("Text_0A982CB6"),
-        enabled ? AppStrings.Text("Text_B56E2FE0") : AppStrings.Text("Text_F21C10DE"), "touchpad");
+        enabled ? AppStrings.Text("Text_B56E2FE0") : AppStrings.Text("Text_F21C10DE"));
 
-    private void OnBladeOneTimeFullChargeChangedByUser(bool enabled) => ShowModeNotification(
+    private void OnBladeOneTimeFullChargeChangedByUser(bool enabled) => _chargeFeedback.Confirm(this,
         AppStrings.Text("Text_5BE3EA9C"),
-        enabled ? AppStrings.Text("Text_0B549ED2") : AppStrings.Text("Text_E0468C2D"), "one-time-charge");
+        enabled ? AppStrings.Text("Text_0B549ED2") : AppStrings.Text("Text_E0468C2D"));
 
-    private void OnInternalDisplayRefreshRateChangedByUser(int hertz) => ShowModeNotification(
+    private void OnInternalDisplayRefreshRateChangedByUser(int hertz) => _refreshFeedback.Confirm(this,
         AppStrings.Text("Text_8A7CE3A6"),
-        AppStrings.FormatText("RefreshRateNotification", hertz), "refresh-rate");
+        AppStrings.FormatText("RefreshRateNotification", hertz));
 
     private void OnProfileSwitchNotificationRequested(string title, string body) =>
         ShowModeNotification(title, body, "profile-switch");
@@ -101,6 +87,32 @@ public partial class App
 
     internal void RefreshNotificationOsdSettings() =>
         _notificationOsd?.ApplySettings(_behaviorSettings);
+
+    /// <summary>
+    /// Creates the hidden OSD window after startup so the first shortcut does not
+    /// pay for XAML activation and window creation on the input path.
+    /// </summary>
+    internal void PrewarmNotificationOsd()
+    {
+        if (Volatile.Read(ref _closing) != 0) return;
+        var dispatcher = _window?.DispatcherQueue ?? _notificationOsd?.DispatcherQueue;
+        if (dispatcher is null) return;
+        if (!dispatcher.HasThreadAccess)
+        {
+            _ = dispatcher.TryEnqueue(PrewarmNotificationOsd);
+            return;
+        }
+
+        try
+        {
+            _notificationOsd ??= new NotificationOsdWindow();
+            _notificationOsd.ApplySettings(_behaviorSettings);
+        }
+        catch (Exception exception)
+        {
+            _diagnosticLog.TryWrite("notifications", $"OSD prewarm failed: {exception}");
+        }
+    }
 
     internal void PreviewNotificationOsd() => ShowNotification(
         AppStrings.Text("NotificationOsdPreviewTitle"),

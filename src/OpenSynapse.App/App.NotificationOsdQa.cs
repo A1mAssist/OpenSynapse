@@ -1,4 +1,5 @@
 #if DEBUG
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.UI.Xaml;
@@ -6,7 +7,9 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using OpenSynapse.App.Runtime;
+using OpenSynapse.App.ViewModels;
 using OpenSynapse.Core.Devices;
+using OpenSynapse.Core.Sensors;
 
 namespace OpenSynapse.App;
 
@@ -21,6 +24,10 @@ public partial class App
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENSSYNAPSE_UI_TEST_INSTANCE")))
             throw new InvalidOperationException("Notification QA requires an isolated instance.");
         var checks = new List<string>();
+        // OPENSSYNAPSE_NOTIFICATION_QA_FLOOD=<ticks> runs an auto-exiting stress pass.
+        var floodIterations = int.TryParse(
+            Environment.GetEnvironmentVariable("OPENSSYNAPSE_NOTIFICATION_QA_FLOOD"),
+            out var parsedFlood) ? parsedFlood : 0;
         var root = new StackPanel { Padding = new Thickness(24), Spacing = 14, Background = (Brush)Resources["CanvasBrush"] };
         root.Children.Add(new TextBlock { Text = "OSD · isolated QA", FontSize = 24 });
         var status = new TextBlock { Text = "STARTING", TextWrapping = TextWrapping.Wrap };
@@ -36,7 +43,9 @@ public partial class App
         void Report(string text)
         {
             status.Text = text;
-            File.WriteAllText(output, JsonSerializer.Serialize(new { status = text, checks }, new JsonSerializerOptions { WriteIndented = true }));
+            var osd = WinRT.Interop.WindowNative.GetWindowHandle(_notificationOsd).ToInt64();
+            File.WriteAllText(output, JsonSerializer.Serialize(new { status = text, checks, pid = Environment.ProcessId, osd },
+                new JsonSerializerOptions { WriteIndented = true }));
         }
         void AddButton(string title, string id, Action action)
         {
@@ -122,16 +131,25 @@ public partial class App
         _notificationQaWindow = new Window { Title = "OpenSynapse Notification QA", Content = root };
         _notificationQaWindow.AppWindow.Resize(new global::Windows.Graphics.SizeInt32(510, 700));
         _notificationQaWindow.Closed += (_, _) => CloseNotificationOsd();
-        root.Loaded += (_, _) =>
+        root.Loaded += async (_, _) =>
         {
             try
             {
                 var state = new OsdNotificationState();
-                state.Publish("mode", "mode", "old", 0, 2000);
-                state.Publish("mode", "mode", "latest", 1000, 2000);
-                state.RemoveExpired(2000);
+                Check(state.Publish("mode", "mode", "old", 0, 2000), "A new notification requests a paint");
+                Check(state.Publish("mode", "mode", "latest", 1000, 2000), "Changed text requests a paint");
+                Check(!state.RemoveExpired(2000), "An early timer tick removes nothing");
                 Check(state.Items.Count == 1 && state.Items[0].Body == "latest", "An old timer deadline cannot dismiss a newer mode");
                 Check(state.Remaining(2000) == TimeSpan.FromSeconds(1), "Replacement restarts the display duration");
+                var dedup = new OsdNotificationState();
+                Check(dedup.Publish("mode", "mode", "same", 1000, 2000), "A new notification requests a paint");
+                Check(!dedup.Publish("mode", "mode", "same", 1500, 2000), "Repeating the visible notification skips the paint");
+                Check(dedup.Remaining(1500) == TimeSpan.FromSeconds(2), "A repeated notification extends its deadline");
+                var stale = new OsdNotificationState();
+                stale.Publish("old", "title", "old", 0, 1000);
+                stale.Publish("top", "title", "top", 500, 2000);
+                Check(stale.Publish("top", "title", "top", 1500, 2000),
+                    "A repeated top notification still repaints when an older row expired");
                 state.Publish("battery", "battery", "10%", 2000, 4000);
                 state.RemoveExpired(3000);
                 Check(state.Items.Count == 1 && state.Items[0].Tag == "battery", "Battery notification keeps its independent deadline");
@@ -145,11 +163,168 @@ public partial class App
                 var style = QaOsdGetWindowLongPtr(handle, -20).ToInt64();
                 Check((style & 0x080800A0) == 0x080800A0, "OSD is non-activating, click-through, layered and hidden from switchers");
                 Report("READY");
+                if (floodIterations > 0)
+                {
+                    // The first OSD measures its contents. Leave the QA window's Loaded layout pass first.
+                    await Task.Yield();
+                    await CheckShortcutFeedbackAsync(Check);
+                    var floodStarted = Environment.TickCount64;
+                    var tick = 0;
+                    var timer = _notificationQaWindow.DispatcherQueue.CreateTimer();
+                    timer.Interval = TimeSpan.FromMilliseconds(5);
+                    timer.IsRepeating = true;
+                    timer.Tick += (_, _) =>
+                    {
+                        try
+                        {
+                            tick++;
+                            switch (tick % 6)
+                            {
+                                case 0: OnBladePerformanceModeChangedByUser(BladePerformanceMode.Balanced); break;
+                                case 1: OnBladeTouchpadChangedByUser(true); break;
+                                case 2: OnInternalDisplayRefreshRateChangedByUser(240); break;
+                                case 3: OnBladePerformanceModeChangedByUser(BladePerformanceMode.Silent); break;
+                                case 4: OnBladeTouchpadChangedByUser(false); break;
+                                default: OnInternalDisplayRefreshRateChangedByUser(60); break;
+                            }
+                            if (tick < floodIterations) return;
+                            timer.Stop();
+                            var osd = _notificationOsd!;
+                            var osdHandle = WinRT.Interop.WindowNative.GetWindowHandle(osd);
+                            Check(QaOsdIsWindowVisible(osdHandle),
+                                "Rapid OSD updates keep the panel visible");
+                            var center = new global::Windows.Graphics.PointInt32(
+                                osd.AppWindow.Position.X + osd.AppWindow.Size.Width / 2,
+                                osd.AppWindow.Position.Y + osd.AppWindow.Size.Height / 2);
+                            Check(QaOsdGetAncestor(QaOsdWindowFromPoint(center), 2) != osdHandle,
+                                "Rapid OSD updates stay click-through");
+                            Check(osd.DebugRenderCount < tick,
+                                "Rapid OSD updates are coalesced into fewer paints than requests");
+                            Check(osd.DebugTopmostCount == 1 && osd.DebugHideCount == 0,
+                                "Rapid updates do not toggle the topmost or visibility state");
+                            var work = Microsoft.UI.Windowing.DisplayArea.Primary.WorkArea;
+                            var scale = QaOsdGetDpiForWindow(osdHandle) / 96d;
+                            var margin = (int)Math.Round(16 * scale);
+                            Check(osd.AppWindow.Position.X + osd.AppWindow.Size.Width == work.X + work.Width - margin &&
+                                osd.AppWindow.Position.Y + osd.AppWindow.Size.Height == work.Y + work.Height - margin &&
+                                osd.AppWindow.Size.Height < work.Height,
+                                "Rapid OSD updates stay bottom-right aligned at content height");
+                            Report($"FLOOD DONE ticks={tick} elapsed={Environment.TickCount64 - floodStarted} " +
+                                $"render={osd.DebugRenderCount} hide={osd.DebugHideCount} " +
+                                $"move={osd.DebugMoveResizeCount} topmost={osd.DebugTopmostCount} " +
+                                $"size={osd.AppWindow.Size.Width}x{osd.AppWindow.Size.Height}");
+                            var exit = _notificationQaWindow.DispatcherQueue.CreateTimer();
+                            exit.Interval = TimeSpan.FromMilliseconds(3500);
+                            exit.IsRepeating = false;
+                            exit.Tick += (_, _) =>
+                            {
+                                try
+                                {
+                                    osd = _notificationOsd!;
+                                    Check(!QaOsdIsWindowVisible(WinRT.Interop.WindowNative.GetWindowHandle(osd)) &&
+                                        osd.DebugHideCount == 1,
+                                        "The stress run hides once after the final deadline");
+                                    Report($"FLOOD SETTLED render={osd.DebugRenderCount} " +
+                                        $"hide={osd.DebugHideCount} move={osd.DebugMoveResizeCount} " +
+                                        $"topmost={osd.DebugTopmostCount} visible=False");
+                                }
+                                catch (Exception settledError)
+                                {
+                                    Report("FLOOD FAILED · " + settledError);
+                                    Environment.Exit(1);
+                                }
+                                Environment.Exit(0);
+                            };
+                            exit.Start();
+                        }
+                        catch (Exception floodError)
+                        {
+                            timer.Stop();
+                            Report("FLOOD FAILED · " + floodError);
+                            Environment.Exit(1);
+                        }
+                    };
+                    timer.Start();
+                }
             }
-            catch (Exception error) { Report("FAILED · " + error); }
+            catch (Exception error)
+            {
+                Report("FAILED · " + error);
+                if (floodIterations > 0) Environment.Exit(1);
+            }
         };
         _notificationQaWindow.AppWindow.Show(false);
         return true;
+    }
+
+    private async Task CheckShortcutFeedbackAsync(Action<bool, string> check)
+    {
+        await using var model = new MainViewModel(
+            DispatchProxy.Create<IDeviceDiscovery, ProfileSwitchQaNoIo>(),
+            DispatchProxy.Create<IRazerDeviceTelemetryReader, ProfileSwitchQaNoIo>(),
+            DispatchProxy.Create<IPerformanceMonitor, ProfileSwitchQaNoIo>(), liteMode: true);
+        var rows = _notificationOsd!.CurrentNotifications;
+        check(BladeWorkspace.NextRefreshRate(60, [60, 120], new HashSet<int> { 240 }) == 120 &&
+            BladeWorkspace.NextRefreshRate(60, [], null) is null, "A changed panel cannot break the shortcut cycle");
+        var rate = _refreshFeedback.Begin(this, SwitchingTo("240 Hz"), default);
+        check(rows[0].Title == AppStrings.Text("Text_8423206D") && rows[0].Body.Contains("240 Hz"),
+            "The requested refresh rate is pending, not reported as applied");
+        await rate.RunAsync(async () =>
+        {
+            await Task.Yield();
+            OnInternalDisplayRefreshRateChangedByUser(120);
+        });
+        check(rows.Single().Body == AppStrings.FormatText("RefreshRateNotification", 120),
+            "The actual rate replaces the prediction in the same row");
+
+        model.Blade.State._bladeOneTimeFullChargeEnabled = false;
+        await _chargeFeedback.Begin(this, Toggling(false), default).RunAsync(() => model.Blade.ToggleOneTimeFullChargeAsync());
+        check(model.HasDeviceError && rows[0].Body == AppStrings.Text("ShortcutApplyFailed"),
+            "A caught device error replaces pending feedback with failure");
+
+        var old = RequestPerformanceShortcut(model.Blade, BladePerformanceMode.Silent, default);
+        var release = new TaskCompletionSource();
+        var executing = old.RunAsync(async () =>
+        {
+            await release.Task;
+            OnBladePerformanceModeChangedByUser(BladePerformanceMode.Silent);
+        });
+        var latest = RequestPerformanceShortcut(model.Blade, BladePerformanceMode.Balanced, default);
+        release.SetResult();
+        await executing;
+        check(!old.Failed && rows[0].Body == SwitchingTo(PerformanceModeName(BladePerformanceMode.Balanced)),
+            "An older confirmation cannot replace a queued global hotkey");
+        await latest.RunAsync(async () =>
+        {
+            await Task.Delay(900);
+            check(rows[0].Title == AppStrings.Text("Text_98C30F5D"), "A slow operation stays pending until confirmed");
+            OnBladePerformanceModeChangedByUser(BladePerformanceMode.Balanced);
+        });
+        check(rows[0].Title == AppStrings.Text("Text_B5DCD004"), "Only the executed hotkey confirms the mode");
+
+        var replaced = RequestPerformanceShortcut(model.Blade, BladePerformanceMode.Silent, default);
+        var pending = new TaskCompletionSource();
+        var waiting = replaced.RunAsync(() => pending.Task);
+        await model.Blade.ApplyActivePerformanceModeAsync(BladePerformanceMode.Balanced, default);
+        pending.SetResult();
+        await waiting;
+        check(!replaced.Failed && rows.All(row => row.Tag != "performance-mode"),
+            "A newer workspace edit supersedes a shortcut without reporting failure");
+
+        using var stop = new CancellationTokenSource();
+        var cancelled = _gamingFeedback.Begin(this, Toggling(true), stop.Token);
+        await cancelled.RunAsync(() => { stop.Cancel(); return Task.CompletedTask; });
+        check(!cancelled.Failed && rows.All(row => row.Tag != "gaming-mode"), "Cancellation removes only the pending row");
+        var before = rows.ToArray();
+        _behaviorSettings.ModeChangeNotificationsEnabled = false;
+        await _touchpadFeedback.Begin(this, Toggling(true), default).RunAsync(() =>
+        {
+            OnBladeTouchpadChangedByUser(false);
+            return Task.CompletedTask;
+        });
+        await _gamingFeedback.Begin(this, Toggling(false), default).RunAsync(() => Task.CompletedTask);
+        _behaviorSettings.ModeChangeNotificationsEnabled = true;
+        check(before.SequenceEqual(rows), "Disabled shortcuts stay silent for pending, confirmed and failed writes");
     }
 
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]

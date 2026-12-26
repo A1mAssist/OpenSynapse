@@ -5536,6 +5536,10 @@
   <data name="SurfaceCalibrationAdjustmentUnconfirmed" xml:space="preserve"><value>目前尚未提供這款滑鼠的校準調整。仍可讀取狀態或關閉校準。</value></data>
   <data name="NavigationPaneResizer.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>導覽列寬度</value></data>
   <data name="SettingAutoApplyApplying" xml:space="preserve"><value>正在套用…</value></data>
+  <data name="ShortcutSwitchingTo" xml:space="preserve"><value>正在切換至 {0}…</value></data>
+  <data name="ShortcutEnabling" xml:space="preserve"><value>正在啟用…</value></data>
+  <data name="ShortcutDisabling" xml:space="preserve"><value>正在停用…</value></data>
+  <data name="ShortcutApplyFailed" xml:space="preserve"><value>無法完成切換。</value></data>
   <data name="SettingAutoApplyApplied" xml:space="preserve"><value>已套用並儲存</value></data>
   <data name="SettingAutoApplyRetry" xml:space="preserve"><value>重試</value></data>
   <data name="SettingAutoApplyInvalid" xml:space="preserve"><value>請輸入範圍內的有效數值。</value></data>

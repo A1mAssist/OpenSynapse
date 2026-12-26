@@ -5120,6 +5120,10 @@
   <data name="SurfaceCalibrationAdjustmentUnconfirmed" xml:space="preserve"><value>Calibration adjustment is not yet available for this mouse. You can still read its state or disable calibration.</value></data>
   <data name="NavigationPaneResizer.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Navigation pane width</value></data>
   <data name="SettingAutoApplyApplying" xml:space="preserve"><value>Applying…</value></data>
+  <data name="ShortcutSwitchingTo" xml:space="preserve"><value>Switching to {0}…</value></data>
+  <data name="ShortcutEnabling" xml:space="preserve"><value>Enabling…</value></data>
+  <data name="ShortcutDisabling" xml:space="preserve"><value>Disabling…</value></data>
+  <data name="ShortcutApplyFailed" xml:space="preserve"><value>Couldn’t complete the change.</value></data>
   <data name="SettingAutoApplyApplied" xml:space="preserve"><value>Applied and saved</value></data>
   <data name="SettingAutoApplyRetry" xml:space="preserve"><value>Retry</value></data>
   <data name="SettingAutoApplyInvalid" xml:space="preserve"><value>Enter a valid value within the allowed range.</value></data>
