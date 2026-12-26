@@ -58,7 +58,7 @@ public sealed partial class RazerCoolingPadViewModel
 
             Task? reader = null;
             if (!_disposed && !_buttonsPaused && IsReady && _hasFirmwareMode && _performanceMonitor is not null &&
-                _hasLighting && _lightingEffects.Count > 0 && _cycleDispatcher is not null &&
+                HasLightingEffects && _cycleDispatcher is not null &&
                 !string.IsNullOrEmpty(key) && ButtonReaderCompletion is { } lookup)
                 reader = await lookup(service.ProductId, key, token).ConfigureAwait(false);
 

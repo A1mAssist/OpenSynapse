@@ -10,7 +10,7 @@ namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class RazerCoolingPadViewModel
 {
-    private IReadOnlyList<byte> _lightingEffects = [];
+    private byte[] _lightingEffects = [];
     private int _lightingBrightness = 100;
     private int _selectedLightingEffectIndex = -1;
     private int _selectedLightingDirectionIndex;
@@ -47,7 +47,7 @@ public sealed partial class RazerCoolingPadViewModel
         set
         {
             // WinUI clears a two-way selection to -1 while replacing ItemsSource.
-            if ((uint)value < _lightingEffects.Count && SetField(ref _selectedLightingEffectIndex, value))
+            if ((uint)value < _lightingEffects.Length && SetField(ref _selectedLightingEffectIndex, value))
             {
                 _selectedLightingDirectionIndex = SelectedLightingEffectId == 4 ? 1 : 0;
                 OnPropertyChanged(nameof(CanApplyLighting));
@@ -140,7 +140,8 @@ public sealed partial class RazerCoolingPadViewModel
             ? Visibility.Visible
             : Visibility.Collapsed;
 
-    public bool CanSelectLighting => IsConnected && !IsBusy && !_disposed && _hasLighting && _lightingEffects.Count > 0;
+    private bool HasLightingEffects => _hasLighting && _lightingEffects.Length > 0;
+    public bool CanSelectLighting => IsConnected && !IsBusy && !_disposed && HasLightingEffects;
     public bool CanApplyLighting => CanSelectLighting && _selectedLightingEffectIndex >= 0;
     internal object LightingAutoApplyContext => EditContext;
     public string LightingStatusText
@@ -150,9 +151,12 @@ public sealed partial class RazerCoolingPadViewModel
     }
 
     [ProfileSetting("coolingpad.lighting", DeviceCategory.CoolingPad)]
-    public async Task ApplyLightingAsync(CancellationToken cancellationToken = default)
+    public Task ApplyLightingAsync(CancellationToken cancellationToken = default) =>
+        ApplyLightingCoreAsync(cancellationToken, cycle: false);
+
+    private async Task ApplyLightingCoreAsync(CancellationToken cancellationToken, bool cycle)
     {
-        if (!CanApplyLighting || _service is null)
+        if (!(cycle ? CanSelectLighting : CanApplyLighting) || _service is not { } service)
         {
             return;
         }
@@ -160,11 +164,31 @@ public sealed partial class RazerCoolingPadViewModel
         IsBusy = true;
         var brightness = LightingBrightness;
         var effect = SelectedLightingEffectId;
+        var direction = SelectedLightingDirectionIndex;
         var context = LightingAutoApplyContext;
+        var reader = _buttonReader;
         RazerCoolingPadLightingState? previous = null;
         var written = false;
         try
         {
+            previous = await service.ReadLightingAsync(cancellationToken)
+                ?? throw new InvalidOperationException("Cooling pad lighting is unavailable.");
+            if (_disposed || !Equals(context, LightingAutoApplyContext) ||
+                cycle && (reader != _buttonReader || !HandlesButtons(service)))
+            {
+                ApplyLightingState(previous);
+                LightingStatusText = AppStrings.Text("SettingAutoApplyCancelled");
+                return;
+            }
+            if (cycle)
+            {
+                // Firmware can change the effect and brightness while we are paused.
+                var current = Array.IndexOf(_lightingEffects, previous.EffectId);
+                effect = _lightingEffects[(current + 1) % _lightingEffects.Length];
+                brightness = previous.BrightnessPercent;
+                direction = 1; // Default Wave to the right, as in the editor.
+            }
+
             byte[] colors;
             byte flags;
             byte rate;
@@ -186,19 +210,11 @@ public sealed partial class RazerCoolingPadViewModel
                 colors = effect is 1 or 2
                     ? [LightingColor.R, LightingColor.G, LightingColor.B]
                     : [];
-                flags = RazerCoolingPadProtocol.LightingFlagsFor(effect, SelectedLightingDirectionIndex);
+                flags = RazerCoolingPadProtocol.LightingFlagsFor(effect, direction);
                 rate = RazerCoolingPadProtocol.LightingRateFor(effect);
             }
 
-            previous = await _service.ReadLightingAsync(cancellationToken)
-                ?? throw new InvalidOperationException("Cooling pad lighting is unavailable.");
-            if (_disposed || !Equals(context, LightingAutoApplyContext))
-            {
-                ApplyLightingState(previous);
-                LightingStatusText = AppStrings.Text("SettingAutoApplyCancelled");
-                return;
-            }
-            var state = await _service.SetLightingAsync(
+            var state = await service.SetLightingAsync(
                 brightness,
                 effect,
                 flags,
@@ -339,17 +355,5 @@ public sealed partial class RazerCoolingPadViewModel
     };
 
     private void OnCoolingPadLightingCycleHint(string physicalDeviceKey) =>
-        DispatchButton(physicalDeviceKey, HandleNativeLightingCycleAsync);
-
-    /// <summary>
-    /// In DriverMode the lighting button no longer runs the firmware's quick
-    /// effect step. Report 05-46-02-03 is its press: advance OpenSynapse's
-    /// supported lighting effects and apply the next one immediately.
-    /// </summary>
-    private async Task HandleNativeLightingCycleAsync()
-    {
-        if (!CanSelectLighting) return;
-        SelectedLightingEffectIndex = (_selectedLightingEffectIndex + 1) % _lightingEffects.Count;
-        await ApplyLightingAsync(CancellationToken.None);
-    }
+        DispatchButton(physicalDeviceKey, () => ApplyLightingCoreAsync(CancellationToken.None, cycle: true));
 }
