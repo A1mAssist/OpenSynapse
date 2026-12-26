@@ -19,7 +19,8 @@ public sealed partial class LightingStudioViewModel
         Func<IReadOnlyCollection<string>, Task>? restoreAfterExternal = null,
         StudioIotOutputRouter? iotRouter = null,
         StudioASRockOutputRouter? asrockRouter = null,
-        Func<string, ushort, CancellationToken, Task<byte?>>? onboardProfileReader = null)
+        Func<string, ushort, CancellationToken, Task<byte?>>? onboardProfileReader = null,
+        StudioCoolingPadOutputRouter? coolingPadRouter = null)
     {
         _lighting = lighting;
         _devices = devices ?? throw new ArgumentNullException(nameof(devices));
@@ -30,6 +31,7 @@ public sealed partial class LightingStudioViewModel
         _chromaRouter = chromaRouter;
         _iotRouter = iotRouter;
         _asrockRouter = asrockRouter;
+        _coolingPadRouter = coolingPadRouter;
         _inputSampler = inputSampler;
         _readOnboardProfileAsync = onboardProfileReader;
         _world = new StudioWorldRenderer(
@@ -80,6 +82,12 @@ public sealed partial class LightingStudioViewModel
             _asrockRouter.RestoreTargetsAsync = restoreAfterExternal is null ? null : RestoreOwnedTargetsAsync;
             _asrockRouter.WriteFailed += OnOutputWriteFailed;
             _asrockRouter.RestoreFailed += OnHidRestoreFailed;
+        }
+        if (_coolingPadRouter is not null)
+        {
+            _coolingPadRouter.AttachWorld(_outputWorld);
+            _coolingPadRouter.WriteFailed += OnOutputWriteFailed;
+            _coolingPadRouter.RestoreFailed += OnHidRestoreFailed;
         }
         if (_lighting is not null) _lighting.RestoreFailed += OnHidRestoreFailed;
 

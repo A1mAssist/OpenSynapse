@@ -472,7 +472,7 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
     {
         if (_isBusy || (_lighting is null && _hidRouter is null && _argbRouter is null &&
             _headsetRouter is null && _chromaRouter is null &&
-            _iotRouter is null && _asrockRouter is null))
+            _iotRouter is null && _asrockRouter is null && _coolingPadRouter is null))
         {
             return;
         }
@@ -567,6 +567,7 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
 
             await ApplyArgbAsync(applied, startOutputPump);
             ApplyChroma(applied, ref startOutputPump);
+            await ApplyCoolingPadAsync(applied);
             await ApplyIotAsync(applied).ConfigureAwait(true);
             await ApplyAsRockAsync(applied).ConfigureAwait(true);
             if (await ApplyHeadsetAsync(applied) && !startOutputPump)
@@ -598,6 +599,7 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
             IsApplied = wasApplied || _appliedBlade is not null ||
                 _hidRouter?.OwnedInstanceIds.Count > 0 || _argbRouter?.OwnedInstanceIds.Count > 0 ||
                 _headsetRouter?.OwnedInstanceIds.Count > 0 || _chromaRouter?.OwnedInstanceIds.Count > 0 ||
+                _coolingPadRouter?.OwnedInstanceIds.Count > 0 ||
                 _iotRouter?.OwnedInstanceIds.Count > 0 || _asrockRouter?.OwnedInstanceIds.Count > 0;
             StatusText = AppStrings.FormatText("LightingStudioStatusApplyFailed", exception.Message);
             if (_profileEffect is not null) throw new InvalidOperationException(StatusText, exception);
@@ -802,6 +804,7 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
         if (IsApplied && _argbRouter is not null) RefreshArgbSnapshots(_argbRouter.GetTargets());
         if (IsApplied && _headsetRouter is not null) _headsetRouter.Update(BuildHeadsetLayers);
         if (IsApplied && _chromaRouter is not null) RefreshChromaSnapshots(_chromaRouter.GetTargets());
+        if (IsApplied && _coolingPadRouter is not null) RefreshCoolingPadSnapshots(_coolingPadRouter.GetTargets());
         _ = EnsureInputAsync();
         NotifyOutputScope();
         DocumentChanged?.Invoke(this, EventArgs.Empty);

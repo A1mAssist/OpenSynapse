@@ -195,6 +195,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         if (service is null)
         {
             _service = null;
+            SetStudioOwned(false);
             SetConnected(false);
             SetError(connectionError is null
                 ? string.Empty
@@ -204,6 +205,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
 
         if (_service != service)
         {
+            SetStudioOwned(false);
             StopHostCurve();
             _hasFixedMode = _hasFirmwareMode = _hasLighting = false;
             _fanProfileName = null;
@@ -297,7 +299,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
             (_, _) => Task.FromResult<RazerCoolingPadService?>(service));
         var (result, confirmed) = await applier.ApplyWithFanTargetAsync(
             new DeviceProfileApplyContext(document, PadDescriptor, powerSource, profile),
-            cancellationToken, replay);
+            cancellationToken, replay, suppressLighting: () => IsStudioOwned);
         if (_disposed || service != _service) return false;
         LoadFixedPresetRpms(service, profile.CoolingPad);
         if (result.Items.FirstOrDefault(item => item.Key == "coolingpad.lighting") is { } lighting)

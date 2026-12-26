@@ -16,6 +16,7 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ### Fixed
 
+- **Lighting Studio and Razer Laptop Cooling Pad**: the pad's light strip is now selectable in Lighting Studio as a single-colour device. Studio applies the current frame colour without changing the pad's brightness and restores the original effect when playback stops or the pad is deselected.
 - **System UI freeze after rapid OSD shortcuts**: the OSD no longer resets its window z-order or visibility on every notification or reacts to layout size changes by resizing the window again, breaking the DWM repaint feedback loop during rapid switching. Burst updates are also coalesced into bounded repaints.
 
 ## [1.8.2] - 2026-12-26

@@ -524,7 +524,7 @@ Accessory controls cover lighting, docks, stands, fan control and presence signa
 | Razer Handheld Dock Chroma | `1532:0F5C` | Lighting only |
 | Razer Head Cushion Chroma | `1532:0F36` | Lighting only |
 | Razer Key Light Chroma | `1532:030C` | Unsupported: rzIoT network endpoint is not implemented |
-| Razer Laptop Cooling Pad | `1532:0F43` | Device target RPM with readback, fixed low/mid/high gears with per-gear onboard speed (Low 500-2000, Medium 1500-2500, High 1900-3200 RPM) and automatic apply, quiet/balanced/performance and custom curves, and lighting (Wave: Left/Right only). The Alpha button-cycle switch selects the firmware's three-gear loop (off) or OpenSynapse's six-gear Razer-style loop (on). Manual refresh logs a raw fan sample when available |
+| Razer Laptop Cooling Pad | `1532:0F43` | Device target RPM with readback, fixed low/mid/high gears with per-gear onboard speed (Low 500-2000, Medium 1500-2500, High 1900-3200 RPM) and automatic apply, quiet/balanced/performance and custom curves, and lighting (Wave: Left/Right only), including Lighting Studio single-colour output. The Alpha button-cycle switch selects the firmware's three-gear loop (off) or OpenSynapse's six-gear Razer-style loop (on). Manual refresh logs a raw fan sample when available |
 | Razer Laptop Monitor Stand Chroma | `1532:0F5A` | Lighting only |
 | Razer Laptop Stand Chroma | `1532:0F0D` | — |
 | Razer Laptop Stand Chroma V2 | `1532:0F2B` | — |
