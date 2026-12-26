@@ -5562,6 +5562,10 @@
   <data name="SurfaceCalibrationAdjustmentUnconfirmed" xml:space="preserve"><value>当前尚未提供这款鼠标的校准调整。仍可读取状态或关闭校准。</value></data>
   <data name="NavigationPaneResizer.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>导航栏宽度</value></data>
   <data name="SettingAutoApplyApplying" xml:space="preserve"><value>正在应用…</value></data>
+  <data name="ShortcutSwitchingTo" xml:space="preserve"><value>正在切换至 {0}…</value></data>
+  <data name="ShortcutEnabling" xml:space="preserve"><value>正在启用…</value></data>
+  <data name="ShortcutDisabling" xml:space="preserve"><value>正在禁用…</value></data>
+  <data name="ShortcutApplyFailed" xml:space="preserve"><value>未能完成切换。</value></data>
   <data name="SettingAutoApplyApplied" xml:space="preserve"><value>已应用并保存</value></data>
   <data name="SettingAutoApplyRetry" xml:space="preserve"><value>重试</value></data>
   <data name="SettingAutoApplyInvalid" xml:space="preserve"><value>请输入范围内的有效数值。</value></data>

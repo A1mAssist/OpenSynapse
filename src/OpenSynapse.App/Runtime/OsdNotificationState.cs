@@ -14,7 +14,7 @@ internal sealed class OsdNotificationState
         RemoveExpired(now);
         var removedExpired = _items.Count != countBeforeCleanup;
         var previousTop = _items.Count > 0 ? _items[0] : null;
-        _items.RemoveAll(item => StringComparer.Ordinal.Equals(item.Tag, tag));
+        Remove(tag);
         _items.Insert(0, new(tag, title, body, now + durationMilliseconds));
         if (_items.Count > MaximumVisible) _items.RemoveAt(MaximumVisible);
         return removedExpired || previousTop is null ||
@@ -22,6 +22,8 @@ internal sealed class OsdNotificationState
             !StringComparer.Ordinal.Equals(previousTop.Title, title) ||
             !StringComparer.Ordinal.Equals(previousTop.Body, body);
     }
+
+    internal bool Remove(string tag) => _items.RemoveAll(item => StringComparer.Ordinal.Equals(item.Tag, tag)) != 0;
 
     internal bool RemoveExpired(long now)
     {

@@ -815,46 +815,39 @@ public sealed partial class BladeWorkspace
         SetMaxFan(actual);
     }
 
-    internal async Task CyclePerformanceModeAsync(CancellationToken cancellationToken = default)
+    internal long PerformanceModeEditVersion => Volatile.Read(ref _performanceModeEditVersion);
+
+    internal BladePerformanceMode? NextPerformanceMode()
     {
         var modes = _blade.PerformanceModes;
-        if (!CanWritePerformanceMode || _blade._confirmedBladePerformanceModeIndex < 0 ||
-            _blade._confirmedBladePerformanceModeIndex >= modes.Count)
-        {
-            await RunDeviceOperationAsync(AppStrings.Text("Text_98C30F5D"), () =>
-                throw new InvalidOperationException(AppStrings.Text("Text_2263C356")),
-                cancellationToken, null);
-            return;
-        }
+        if (!CanWritePerformanceMode || ConfirmedPerformanceMode is not { } previousMode) return null;
 
         var cycleModes = _bladePerformanceCycleModes;
-        // The shortcut cycle has no place to ask for the cooling-risk
-        // confirmation, so it skips HyperBoost unless the pad is connected, the
-        // user already accepted the pad-less warning, and the adapter can feed it.
-        if (!BladeModelCapabilities.IsHyperBoostAvailable(
-                _blade._bladeProductId) ||
-            !PowerSourceResolver.IsVerifiedFullPower(CurrentPowerSourceEvidence) ||
-            (HyperboostNeedsCoolingPadWarning && !_padlessHyperBoostAccepted))
+        // A shortcut, like the tray, cannot ask for the cooling-pad disclaimer.
+        if (!BladeModelCapabilities.IsHyperBoostAvailable(_blade._bladeProductId) ||
+            !CanApplyPerformanceModeFromTray(BladePerformanceMode.Hyperboost))
         {
             cycleModes = [.. cycleModes.Where(mode => mode != BladePerformanceMode.Hyperboost)];
-            if (cycleModes.Count == 0)
-            {
-                cycleModes = [BladePerformanceMode.Performance];
-            }
+            if (cycleModes.Count == 0) cycleModes = [BladePerformanceMode.Performance];
         }
 
         cycleModes = [.. cycleModes.Where(modes.Contains)];
-        if (cycleModes.Count == 0)
-        {
-            cycleModes = [modes[0]];
-        }
-
-        var previousMode = modes[_blade._confirmedBladePerformanceModeIndex];
+        if (cycleModes.Count == 0) cycleModes = [modes[0]];
         var visibleMode = PerformanceModeIndex >= 0 && PerformanceModeIndex < modes.Count
             ? modes[PerformanceModeIndex]
             : previousMode;
-        var nextMode = BladePerformanceModeCycle.GetNext(visibleMode, modes, cycleModes);
-        PerformanceModeIndex = modes.ToList().IndexOf(nextMode);
+        return BladePerformanceModeCycle.GetNext(visibleMode, modes, cycleModes);
+    }
+
+    internal async Task CyclePerformanceModeAsync(CancellationToken cancellationToken = default)
+    {
+        if (NextPerformanceMode() is not { } nextMode)
+        {
+            await RunDeviceOperationAsync(AppStrings.Text("Text_98C30F5D"), () =>
+                throw new InvalidOperationException(AppStrings.Text("Text_2263C356")), cancellationToken);
+            return;
+        }
+        PerformanceModeIndex = _blade.PerformanceModes.ToList().IndexOf(nextMode);
         // Paint the switch before the write: the EC answers in ~100 ms and the
         // shortcut must not feel like a blocking call.
         var version = BeginPerformanceModeUi(nextMode);
@@ -960,12 +953,8 @@ public sealed partial class BladeWorkspace
 
         await RunDeviceOperationAsync(AppStrings.Text("Text_EED40F9C"), async () =>
         {
-            var current = _blade._bladeGameModeState is byte state && state != 2
-                ? state
-                : throw new InvalidOperationException(AppStrings.Text("Text_06C879B7"));
-            var actual = await SetGameModeCoreAsync(
-                current == 0,
-                cancellationToken);
+            var current = ConfirmedGamingMode ?? throw new InvalidOperationException(AppStrings.Text("Text_06C879B7"));
+            var actual = await SetGameModeCoreAsync(!current, cancellationToken);
             SetGameMode(actual);
             GamingModeChangedByUser?.Invoke(actual.GameMode != 0);
         }, cancellationToken);

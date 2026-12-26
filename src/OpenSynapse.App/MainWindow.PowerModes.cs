@@ -13,7 +13,7 @@ public sealed partial class MainWindow
     private readonly BladePowerModeLink _powerModeLink = new();
     private DispatcherQueueTimer? _powerModeTimer;
     private WindowsGlobalHotkeys? _powerModeHotkeys;
-    private BladeModeHotkey? _pendingPowerModeHotkey;
+    private (BladePerformanceMode? Mode, App.BladeShortcutFeedback.Request Feedback)? _pendingPowerModeHotkey;
     private bool _powerModeRunning, _powerModeAgain, _powerModePreferBlade, _powerModeReversing, _powerModeSuspended, _powerModeStopped;
     private bool _powerModeWindowActive;
     private string _powerModeStatus = string.Empty;
@@ -45,7 +45,7 @@ public sealed partial class MainWindow
         else
         {
             _powerModeTimer.Stop();
-            _pendingPowerModeHotkey = null;
+            CancelPendingPowerModeHotkey();
             _powerModeLink.Reset();
         }
         RefreshGpuRecoveryHotkey();
@@ -73,16 +73,9 @@ public sealed partial class MainWindow
             _powerModeHotkeys = new(WinRT.Interop.WindowNative.GetWindowHandle(this));
             _powerModeHotkeys.Pressed += key =>
             {
-                var hotkey = (BladeModeHotkey)key;
-                _pendingPowerModeHotkey = hotkey;
-                if (Application.Current is App app && _viewModel.Blade.CanWritePerformanceMode)
-                {
-                    var target = hotkey.Mode ?? BladeShortcutFeedback.NextPerformanceMode(_viewModel);
-                    if (target is { } mode && (hotkey.Mode is null || _viewModel.Blade.CanApplyPerformanceModeFromTray(mode)))
-                    {
-                        app.NotifyPerformanceModeRequested(mode);
-                    }
-                }
+                var mode = ((BladeModeHotkey)key).Mode;
+                var feedback = ((App)Application.Current).RequestPerformanceShortcut(_viewModel.Blade, mode, _lifetime.Token);
+                _pendingPowerModeHotkey = (mode, feedback);
                 QueuePowerModeSync();
             };
         }
@@ -118,6 +111,12 @@ public sealed partial class MainWindow
         QueuePowerModeSync();
     }
 
+    private void CancelPendingPowerModeHotkey()
+    {
+        _pendingPowerModeHotkey?.Feedback.Cancel();
+        _pendingPowerModeHotkey = null;
+    }
+
     private async void QueuePowerModeSync()
     {
         if (_powerModeStopped) return;
@@ -131,19 +130,18 @@ public sealed partial class MainWindow
                 _powerModeAgain = false;
                 if (!_viewModel.Blade.CanWritePerformanceMode || _viewModel.Blade.ConfirmedPerformanceMode is null)
                 {
-                    _pendingPowerModeHotkey = null;
+                    CancelPendingPowerModeHotkey();
                     _powerModeLink.Reset();
                     return;
                 }
                 if (_pendingPowerModeHotkey is { } key)
                 {
                     _pendingPowerModeHotkey = null;
-                    if (key.Mode is { } target)
-                    {
-                        if (!await _viewModel.Blade.ApplyActivePerformanceModeAsync(target, _lifetime.Token))
-                            throw new InvalidOperationException(AppStrings.Text("BladePowerLinkBladeFailed"));
-                    }
-                    else await _viewModel.Blade.CyclePerformanceModeAsync(_lifetime.Token);
+                    await key.Feedback.RunAsync(() => key.Mode is { } target
+                        ? _viewModel.Blade.ApplyActivePerformanceModeAsync(target, _lifetime.Token)
+                        : _viewModel.Blade.CyclePerformanceModeAsync(_lifetime.Token));
+                    if (key.Mode.HasValue && key.Feedback.Failed)
+                        throw new InvalidOperationException(AppStrings.Text("BladePowerLinkBladeFailed"));
                 }
                 var settings = _behaviorSettings.BladePowerModes;
                 if (!settings.Enabled) { _powerModeLink.Reset(); continue; }
@@ -210,6 +208,7 @@ public sealed partial class MainWindow
     private void StopBladePowerModes()
     {
         _powerModeStopped = true;
+        CancelPendingPowerModeHotkey();
         _powerModeTimer?.Stop();
         Activated -= PowerModeWindowActivated;
         _viewModel.Blade.PerformanceModeChangedByUser -= BladePowerModeApplied;

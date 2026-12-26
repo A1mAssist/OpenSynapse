@@ -90,6 +90,7 @@ public sealed partial class BladeWorkspace
                 TouchpadEnabled = actual;
                 _blade._confirmedBladeTouchpadEnabled = actual;
                 TouchpadText = actual ? AppStrings.Text("Text_F55AD712") : AppStrings.Text("Text_7E3B0F3C");
+                TouchpadChangedByUser?.Invoke(actual);
                 await SyncObservedTouchpadIndicatorAsync(ActiveDescriptors, actual).WaitAsync(cancellationToken);
                 if (!_touchpadIndicatorConfirmed)
                 {
@@ -107,7 +108,6 @@ public sealed partial class BladeWorkspace
                             $"touchpad indicator did not acknowledge enabled={actual}");
                     }
                 }
-                TouchpadChangedByUser?.Invoke(actual);
             },
             cancellationToken,
             () =>
@@ -406,28 +406,28 @@ public sealed partial class BladeWorkspace
         await (InputProfileChanged?.Invoke() ?? Task.CompletedTask);
     }
 
+    internal static int? NextRefreshRate(int current, IReadOnlyList<int> rates, IReadOnlySet<int>? configured)
+    {
+        if (rates.Count == 0) return null;
+        // Match the shortcut editor after a panel change invalidates the entire saved cycle.
+        var included = configured is not null && rates.Any(configured.Contains) ? configured : rates.ToHashSet();
+        return BladePerformanceModeCycle.GetNext(current, rates, included);
+    }
+
     internal async Task CycleInternalDisplayRefreshRateAsync(CancellationToken cancellationToken = default)
     {
         await RunDeviceOperationAsync(AppStrings.Text("Text_8423206D"), async () =>
         {
             var display = _display();
-            if (!display.CanSetInternalDisplayRefreshRate ||
-                display.Controller is null ||
-                display.InternalDisplayRefreshRates.Count == 0)
+            if (!display.CanSetInternalDisplayRefreshRate || display.Controller is null ||
+                NextRefreshRate(display.ConfirmedRefreshRateHertz, display.InternalDisplayRefreshRates,
+                    _refreshRateCycle()) is not { } requested)
             {
                 throw new InvalidOperationException(AppStrings.Text("Text_36D4C146"));
             }
 
-            var configuredCycle = _refreshRateCycle();
-            var includedRates = configuredCycle is { Count: > 0 }
-                ? configuredCycle
-                : display.InternalDisplayRefreshRates.ToHashSet();
             var target = CurrentPowerOverrides?.Blade ?? GetActiveProfile().Global.Blade;
-            display.InternalDisplayRefreshRateHertz = BladePerformanceModeCycle.GetNext(
-                display.ConfirmedRefreshRateHertz,
-                display.InternalDisplayRefreshRates,
-                includedRates);
-            var requested = display.InternalDisplayRefreshRateHertz;
+            display.InternalDisplayRefreshRateHertz = requested;
             var snapshot = await Task.Run(
                 () => display.Controller.SetRefreshRate(requested), cancellationToken);
             display.ApplyInternalDisplaySnapshot(snapshot);
@@ -439,13 +439,15 @@ public sealed partial class BladeWorkspace
             _display().InternalDisplayRefreshRateHertz = _display().ConfirmedRefreshRateHertz);
     }
 
+    internal bool? ConfirmedOneTimeFullCharge => _blade._bladeOneTimeFullChargeEnabled;
+
     [NotProfileScoped]
     internal async Task ToggleOneTimeFullChargeAsync(
         CancellationToken cancellationToken = default)
     {
         await RunDeviceOperationAsync(AppStrings.Text("Text_6F8CB285"), async () =>
         {
-            var current = _blade._bladeOneTimeFullChargeEnabled ??
+            var current = ConfirmedOneTimeFullCharge ??
                 throw new InvalidOperationException(AppStrings.Text("Text_8F0D00AE"));
             var actual = await _deviceTelemetryReader.SetBladeOneTimeFullChargeAsync(
                 ActiveDescriptors,

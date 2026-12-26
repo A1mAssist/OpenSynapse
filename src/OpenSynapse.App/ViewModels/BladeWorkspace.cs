@@ -303,7 +303,7 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
             .Select((mode, index) => new BladePerformanceModeCardViewModel(
                 mode,
                 index,
-                AppStrings.Text(BladePerformanceModeTextKey(mode)),
+                AppStrings.Text(BladePerformanceModeTextKey(mode, _blade._bladeProductId)),
                 AppStrings.Text(BladePerformanceModeDescriptionKey(mode)),
                 BladePerformanceModeGlyph(mode),
                 index == PerformanceModeIndex))
@@ -353,10 +353,10 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
 
     public string FanSpeedHelpText => AppStrings.Text("BladeFanSpeedHelp");
     public string FanControlHelpText => AppStrings.Text("BladeFanControlHelp");
-    private string BladePerformanceModeTextKey(BladePerformanceMode mode) => mode switch
+    internal static string BladePerformanceModeTextKey(BladePerformanceMode mode, ushort productId) => mode switch
     {
         BladePerformanceMode.Balanced => "Text_9753B259",
-        BladePerformanceMode.Gaming when _blade._bladeProductId == BladeModelCapabilities.Blade18_2026ProductId =>
+        BladePerformanceMode.Gaming when productId == BladeModelCapabilities.Blade18_2026ProductId =>
             "BladePerformanceModeTurbo",
         BladePerformanceMode.Gaming => "Text_GamingPerformanceMode",
         BladePerformanceMode.Performance => "Text_C1DB7AE1",
@@ -435,8 +435,8 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
         _blade._bladeGameModeWriteSupported &&
         BladeModelCapabilities.AllowsControlWrites(_blade._bladeProductId) &&
         _blade._bladeGameModeState is byte state && state != 2;
-    public bool CanApplyGamingMode =>
-        CanSetGamingMode && GameModeEnabled != (_blade._bladeGameModeState != 0);
+    internal bool? ConfirmedGamingMode => CanSetGamingMode ? _blade._bladeGameModeState != 0 : null;
+    public bool CanApplyGamingMode => ConfirmedGamingMode is bool current && GameModeEnabled != current;
     public Visibility GamingModeVisibility =>
         CanSetGamingMode ? Visibility.Visible : Visibility.Collapsed;
     public string StartupAnimationText { get => _blade._bladeStartupAnimationText; private set => SetField(ref _blade._bladeStartupAnimationText, value); }
@@ -622,10 +622,10 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
         }
     }
     public bool CanSetOneTimeFullCharge =>
-        _blade._bladeOneTimeFullChargeEnabled is not null && _blade._confirmedBladeChargeLimitIndex >= 0 &&
+        ConfirmedOneTimeFullCharge is not null && _blade._confirmedBladeChargeLimitIndex >= 0 &&
         BladeChargeLimits[_blade._confirmedBladeChargeLimitIndex] < 100;
     public bool CanApplyOneTimeFullCharge =>
-        CanSetOneTimeFullCharge && OneTimeFullChargeEnabled != _blade._bladeOneTimeFullChargeEnabled;
+        CanSetOneTimeFullCharge && OneTimeFullChargeEnabled != ConfirmedOneTimeFullCharge;
     public string ChargeLimitText { get => _blade._bladeChargeLimitText; private set => SetField(ref _blade._bladeChargeLimitText, value); }
     public IReadOnlyList<string> ChargeLimitOptions => AppStrings.Texts("50%", "55%", "60%", "65%", "70%", "75%", "80%", "Text_0E45FC12");
     public int ChargeLimitIndex { get => _blade._bladeChargeLimitIndex; set => SetField(ref _blade._bladeChargeLimitIndex, value); }

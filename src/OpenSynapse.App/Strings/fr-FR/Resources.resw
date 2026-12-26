@@ -5086,6 +5086,10 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="SurfaceCalibrationAdjustmentUnconfirmed" xml:space="preserve"><value>Calibration adjustment is not yet available for this mouse. You can still read its state or disable calibration.</value></data>
   <data name="NavigationPaneResizer.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Largeur du volet de navigation</value></data>
   <data name="SettingAutoApplyApplying" xml:space="preserve"><value>Application…</value></data>
+  <data name="ShortcutSwitchingTo" xml:space="preserve"><value>Passage à {0}…</value></data>
+  <data name="ShortcutEnabling" xml:space="preserve"><value>Activation…</value></data>
+  <data name="ShortcutDisabling" xml:space="preserve"><value>Désactivation…</value></data>
+  <data name="ShortcutApplyFailed" xml:space="preserve"><value>La modification a échoué.</value></data>
   <data name="SettingAutoApplyApplied" xml:space="preserve"><value>Appliqué et enregistré</value></data>
   <data name="SettingAutoApplyRetry" xml:space="preserve"><value>Réessayer</value></data>
   <data name="SettingAutoApplyInvalid" xml:space="preserve"><value>Saisissez une valeur valide dans la plage autorisée.</value></data>

@@ -67,6 +67,7 @@ public partial class App
             throw new OperationCanceledException("Blade Fn session is no longer current.");
         }
 
+        var blade = viewModel.Blade;
         switch (action)
         {
             case BladeCommandMappingAction
@@ -74,58 +75,47 @@ public partial class App
                 CommandKind: BladeMappingOutputKind.GameMode,
                 Command: BladeMappingCommand.Toggle,
             }:
-                if (viewModel.Blade.CanSetGamingMode)
-                {
-                    OnBladeGamingModeChangedByUser(!viewModel.Blade.GameModeEnabled);
-                }
-                await viewModel.Blade.ToggleGamingModeAsync(cancellationToken).ConfigureAwait(true);
+                await _gamingFeedback.Begin(this, Toggling(blade.ConfirmedGamingMode), cancellationToken)
+                    .RunAsync(() => blade.ToggleGamingModeAsync(cancellationToken));
                 break;
             case BladeCommandMappingAction
             {
                 CommandKind: BladeMappingOutputKind.BladePerformance,
                 Command: BladeMappingCommand.NextPerformanceMode,
             }:
-                if (BladeShortcutFeedback.NextPerformanceMode(viewModel) is { } performanceMode)
-                {
-                    OnBladePerformanceModeChangedByUser(performanceMode);
-                }
-                await viewModel.Blade.CyclePerformanceModeAsync(cancellationToken).ConfigureAwait(true);
+                await RequestPerformanceShortcut(blade, null, cancellationToken)
+                    .RunAsync(() => blade.CyclePerformanceModeAsync(cancellationToken));
                 break;
             case BladeCommandMappingAction
             {
                 CommandKind: BladeMappingOutputKind.BladeTrackpad,
                 Command: BladeMappingCommand.Toggle,
             }:
-                if (viewModel.Blade.CanSetTouchpad)
-                {
-                    OnBladeTouchpadChangedByUser(!viewModel.Blade.TouchpadEnabled);
-                }
                 var fnRuntime = _bladeFnRuntime
                     ?? throw new OperationCanceledException("Blade Fn input is no longer current.");
-                await viewModel.Blade.ToggleTouchpadAsync(fnRuntime.SendTouchpadKey, cancellationToken)
-                    .ConfigureAwait(true);
+                await _touchpadFeedback.Begin(this, Toggling(blade.CanSetTouchpad ? blade.TouchpadEnabled : null), cancellationToken)
+                    .RunAsync(() => blade.ToggleTouchpadAsync(fnRuntime.SendTouchpadKey, cancellationToken));
                 break;
             case BladeCommandMappingAction
             {
                 CommandKind: BladeMappingOutputKind.BladeBattery,
                 Command: BladeMappingCommand.Toggle,
             }:
-                if (viewModel.Blade.CanSetOneTimeFullCharge)
-                {
-                    OnBladeOneTimeFullChargeChangedByUser(!viewModel.Blade.OneTimeFullChargeEnabled);
-                }
-                await viewModel.Blade.ToggleOneTimeFullChargeAsync(cancellationToken).ConfigureAwait(true);
+                await _chargeFeedback.Begin(this, Toggling(blade.ConfirmedOneTimeFullCharge), cancellationToken)
+                    .RunAsync(() => blade.ToggleOneTimeFullChargeAsync(cancellationToken));
                 break;
             case BladeCommandMappingAction
             {
                 CommandKind: BladeMappingOutputKind.ScreenRefresh,
                 Command: BladeMappingCommand.NextRefreshRate,
             }:
-                if (BladeShortcutFeedback.NextRefreshRate(viewModel) is { } refreshRate)
-                {
-                    OnInternalDisplayRefreshRateChangedByUser(refreshRate);
-                }
-                await viewModel.Blade.CycleInternalDisplayRefreshRateAsync(cancellationToken).ConfigureAwait(true);
+                var display = viewModel.Display;
+                var rate = display.CanSetInternalDisplayRefreshRate && display.Controller is not null
+                    ? BladeWorkspace.NextRefreshRate(display.ConfirmedRefreshRateHertz,
+                        display.InternalDisplayRefreshRates, viewModel.InternalDisplayRefreshRateCycleHertz)
+                    : null;
+                await _refreshFeedback.Begin(this, SwitchingTo(rate is null ? null : $"{rate} Hz"), cancellationToken)
+                    .RunAsync(() => blade.CycleInternalDisplayRefreshRateAsync(cancellationToken));
                 break;
             case BladeBacklightMappingAction
             {

@@ -1,4 +1,5 @@
 #if DEBUG
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.UI.Xaml;
@@ -6,7 +7,9 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using OpenSynapse.App.Runtime;
+using OpenSynapse.App.ViewModels;
 using OpenSynapse.Core.Devices;
+using OpenSynapse.Core.Sensors;
 
 namespace OpenSynapse.App;
 
@@ -40,7 +43,9 @@ public partial class App
         void Report(string text)
         {
             status.Text = text;
-            File.WriteAllText(output, JsonSerializer.Serialize(new { status = text, checks }, new JsonSerializerOptions { WriteIndented = true }));
+            var osd = WinRT.Interop.WindowNative.GetWindowHandle(_notificationOsd).ToInt64();
+            File.WriteAllText(output, JsonSerializer.Serialize(new { status = text, checks, pid = Environment.ProcessId, osd },
+                new JsonSerializerOptions { WriteIndented = true }));
         }
         void AddButton(string title, string id, Action action)
         {
@@ -126,7 +131,7 @@ public partial class App
         _notificationQaWindow = new Window { Title = "OpenSynapse Notification QA", Content = root };
         _notificationQaWindow.AppWindow.Resize(new global::Windows.Graphics.SizeInt32(510, 700));
         _notificationQaWindow.Closed += (_, _) => CloseNotificationOsd();
-        root.Loaded += (_, _) =>
+        root.Loaded += async (_, _) =>
         {
             try
             {
@@ -160,6 +165,9 @@ public partial class App
                 Report("READY");
                 if (floodIterations > 0)
                 {
+                    // The first OSD measures its contents. Leave the QA window's Loaded layout pass first.
+                    await Task.Yield();
+                    await CheckShortcutFeedbackAsync(Check);
                     var floodStarted = Environment.TickCount64;
                     var tick = 0;
                     var timer = _notificationQaWindow.DispatcherQueue.CreateTimer();
@@ -223,6 +231,7 @@ public partial class App
                                 catch (Exception settledError)
                                 {
                                     Report("FLOOD FAILED · " + settledError);
+                                    Environment.Exit(1);
                                 }
                                 Environment.Exit(0);
                             };
@@ -232,15 +241,90 @@ public partial class App
                         {
                             timer.Stop();
                             Report("FLOOD FAILED · " + floodError);
+                            Environment.Exit(1);
                         }
                     };
                     timer.Start();
                 }
             }
-            catch (Exception error) { Report("FAILED · " + error); }
+            catch (Exception error)
+            {
+                Report("FAILED · " + error);
+                if (floodIterations > 0) Environment.Exit(1);
+            }
         };
         _notificationQaWindow.AppWindow.Show(false);
         return true;
+    }
+
+    private async Task CheckShortcutFeedbackAsync(Action<bool, string> check)
+    {
+        await using var model = new MainViewModel(
+            DispatchProxy.Create<IDeviceDiscovery, ProfileSwitchQaNoIo>(),
+            DispatchProxy.Create<IRazerDeviceTelemetryReader, ProfileSwitchQaNoIo>(),
+            DispatchProxy.Create<IPerformanceMonitor, ProfileSwitchQaNoIo>(), liteMode: true);
+        var rows = _notificationOsd!.CurrentNotifications;
+        check(BladeWorkspace.NextRefreshRate(60, [60, 120], new HashSet<int> { 240 }) == 120 &&
+            BladeWorkspace.NextRefreshRate(60, [], null) is null, "A changed panel cannot break the shortcut cycle");
+        var rate = _refreshFeedback.Begin(this, SwitchingTo("240 Hz"), default);
+        check(rows[0].Title == AppStrings.Text("Text_8423206D") && rows[0].Body.Contains("240 Hz"),
+            "The requested refresh rate is pending, not reported as applied");
+        await rate.RunAsync(async () =>
+        {
+            await Task.Yield();
+            OnInternalDisplayRefreshRateChangedByUser(120);
+        });
+        check(rows.Single().Body == AppStrings.FormatText("RefreshRateNotification", 120),
+            "The actual rate replaces the prediction in the same row");
+
+        model.Blade.State._bladeOneTimeFullChargeEnabled = false;
+        await _chargeFeedback.Begin(this, Toggling(false), default).RunAsync(() => model.Blade.ToggleOneTimeFullChargeAsync());
+        check(model.HasDeviceError && rows[0].Body == AppStrings.Text("ShortcutApplyFailed"),
+            "A caught device error replaces pending feedback with failure");
+
+        var old = RequestPerformanceShortcut(model.Blade, BladePerformanceMode.Silent, default);
+        var release = new TaskCompletionSource();
+        var executing = old.RunAsync(async () =>
+        {
+            await release.Task;
+            OnBladePerformanceModeChangedByUser(BladePerformanceMode.Silent);
+        });
+        var latest = RequestPerformanceShortcut(model.Blade, BladePerformanceMode.Balanced, default);
+        release.SetResult();
+        await executing;
+        check(!old.Failed && rows[0].Body == SwitchingTo(PerformanceModeName(BladePerformanceMode.Balanced)),
+            "An older confirmation cannot replace a queued global hotkey");
+        await latest.RunAsync(async () =>
+        {
+            await Task.Delay(900);
+            check(rows[0].Title == AppStrings.Text("Text_98C30F5D"), "A slow operation stays pending until confirmed");
+            OnBladePerformanceModeChangedByUser(BladePerformanceMode.Balanced);
+        });
+        check(rows[0].Title == AppStrings.Text("Text_B5DCD004"), "Only the executed hotkey confirms the mode");
+
+        var replaced = RequestPerformanceShortcut(model.Blade, BladePerformanceMode.Silent, default);
+        var pending = new TaskCompletionSource();
+        var waiting = replaced.RunAsync(() => pending.Task);
+        await model.Blade.ApplyActivePerformanceModeAsync(BladePerformanceMode.Balanced, default);
+        pending.SetResult();
+        await waiting;
+        check(!replaced.Failed && rows.All(row => row.Tag != "performance-mode"),
+            "A newer workspace edit supersedes a shortcut without reporting failure");
+
+        using var stop = new CancellationTokenSource();
+        var cancelled = _gamingFeedback.Begin(this, Toggling(true), stop.Token);
+        await cancelled.RunAsync(() => { stop.Cancel(); return Task.CompletedTask; });
+        check(!cancelled.Failed && rows.All(row => row.Tag != "gaming-mode"), "Cancellation removes only the pending row");
+        var before = rows.ToArray();
+        _behaviorSettings.ModeChangeNotificationsEnabled = false;
+        await _touchpadFeedback.Begin(this, Toggling(true), default).RunAsync(() =>
+        {
+            OnBladeTouchpadChangedByUser(false);
+            return Task.CompletedTask;
+        });
+        await _gamingFeedback.Begin(this, Toggling(false), default).RunAsync(() => Task.CompletedTask);
+        _behaviorSettings.ModeChangeNotificationsEnabled = true;
+        check(before.SequenceEqual(rows), "Disabled shortcuts stay silent for pending, confirmed and failed writes");
     }
 
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]

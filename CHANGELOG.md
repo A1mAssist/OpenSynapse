@@ -8,7 +8,7 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ### Improved
 
-- **Shortcut OSD feedback**: performance mode, touchpad, refresh rate, gaming mode and one-time full charge shortcuts now show the requested state immediately on press instead of waiting for the hardware sync. The same notification updates with the confirmed result.
+- **Blade shortcuts**: performance mode, touchpad, refresh rate, gaming mode and one-time full charge shortcuts now show the change in progress immediately. The same notification shows the confirmed result or tells you if the change failed. Touchpad feedback no longer waits for the indicator light.
 
 ### Fixed
 

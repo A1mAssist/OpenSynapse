@@ -144,6 +144,13 @@ public sealed partial class NotificationOsdWindow : Window
         }
     }
 
+    internal void Dismiss(string tag)
+    {
+        if (_closed || !_state.Remove(tag)) return;
+        ScheduleExpiry();
+        RequestRender();
+    }
+
     private void ScheduleExpiry()
     {
         _expiryTimer.Stop();
