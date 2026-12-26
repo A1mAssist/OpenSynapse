@@ -6077,7 +6077,6 @@
   <data name="CoolingPadRefreshButton/Content" xml:space="preserve">
     <value>Обновить</value>
   </data>
-  <data name="CoolingPadSmartButtonCycleToggle.Header" xml:space="preserve"><value>Переключение умных режимов кнопкой (Alpha)</value></data>
   <data name="CoolingPadApplyButton/Content" xml:space="preserve">
     <value>Применить</value>
   </data>

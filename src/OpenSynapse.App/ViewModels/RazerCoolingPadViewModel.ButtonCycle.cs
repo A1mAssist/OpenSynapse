@@ -11,80 +11,8 @@ public sealed partial class RazerCoolingPadViewModel
     private const int SmartTargetToleranceRpm = 150;
     private int? _settledButtonTargetRpm;
     private long _buttonHintAt;
-    private bool _smartButtonCycleEnabled;
     private bool _physicalGearSelected;
     private readonly DispatcherQueue? _cycleDispatcher = DispatcherQueue.GetForCurrentThread();
-
-    public bool SmartButtonCycleEnabled
-    {
-        get => _smartButtonCycleEnabled;
-        set
-        {
-            if (value == _smartButtonCycleEnabled) return;
-            if (!CanApply)
-            {
-                OnPropertyChanged();
-                return;
-            }
-            _ = PersistSmartButtonCycleEnabledAsync(value);
-        }
-    }
-
-    private void LoadSmartButtonCycleEnabled(bool enabled)
-    {
-        if (!SetField(ref _smartButtonCycleEnabled, enabled, nameof(SmartButtonCycleEnabled))) return;
-        ResetFixedTargetObservation();
-        Interlocked.Exchange(ref _buttonHintAt, 0);
-    }
-
-    private async Task PersistSmartButtonCycleEnabledAsync(bool enabled)
-    {
-        IsBusy = true;
-        var context = EditContext;
-        var saved = false;
-        var document = _getProfile?.Invoke();
-        var power = _lastPowerSource switch
-        {
-            PowerSourceKind.FullPowerAdapter => document?.PluggedIn.CoolingPad,
-            PowerSourceKind.LowPowerAdapter => document?.LowPowerAdapter.CoolingPad,
-            PowerSourceKind.Battery => document?.OnBattery.CoolingPad,
-            _ => null,
-        };
-        bool? previous = null;
-        try
-        {
-            LoadSmartButtonCycleEnabled(enabled);
-            await _curveTask;
-            if (_disposed || !Equals(context, EditContext)) return;
-            if (power?.SmartButtonCycleEnabled is { } overridden && _saveProfile is not null)
-            {
-                previous = overridden;
-                power.SmartButtonCycleEnabled = enabled;
-                saved = await _saveProfile(CancellationToken.None);
-            }
-            else saved = await SaveProfileAsync(profile => profile.SmartButtonCycleEnabled = enabled, CancellationToken.None);
-            if (_disposed || !Equals(context, EditContext)) return;
-            if (saved && _service is { } service && service == _service)
-                await service.SetButtonReportingEnabledAsync(enabled, CancellationToken.None);
-            if (_disposed || !Equals(context, EditContext)) return;
-            if (saved && !enabled && _physicalGearSelected && _curveActive)
-            {
-                StopCurveAndSelectManual();
-                ClearDeviceTarget();
-            }
-            SetError(saved ? string.Empty : AppStrings.Text("RazerHidSettingProfileSaveFailed"));
-        }
-        catch (Exception error) when (IsExpected(error) || error is OperationCanceledException)
-        {
-            if (!_disposed && Equals(context, EditContext)) SetError(error.Message);
-        }
-        finally
-        {
-            if (!saved && power is not null && previous.HasValue) power.SmartButtonCycleEnabled = previous;
-            if (!saved && !_disposed) LoadSmartButtonCycleEnabled(!enabled);
-            IsBusy = false;
-        }
-    }
 
     private void OnCoolingPadCycleHint(string physicalDeviceKey)
     {
@@ -94,7 +22,7 @@ public sealed partial class RazerCoolingPadViewModel
         var now = Environment.TickCount64;
         var previous = Interlocked.Exchange(ref _buttonHintAt, now);
         if (now - previous < 200) return;
-        if (!_smartButtonCycleEnabled || _service?.ButtonReportingOwned != true) return;
+        if (_service?.ButtonReportingOwned != true) return;
         void Handle() => _ = HandleNativeButtonCycleAsync();
         if (_cycleDispatcher is not { } dispatcher) return;
         if (dispatcher.HasThreadAccess) Handle();
@@ -109,7 +37,7 @@ public sealed partial class RazerCoolingPadViewModel
     /// </summary>
     private async Task HandleNativeButtonCycleAsync()
     {
-        if (_disposed || !IsConnected || !_smartButtonCycleEnabled || IsBusy || FanLocked ||
+        if (_disposed || !IsConnected || IsBusy || FanLocked ||
             _fanAutoApplyCts is not null || _service is not { } service || !service.ButtonReportingOwned ||
             !_hasFirmwareMode || _performanceMonitor is null) return;
         var token = _curveCancellation?.Token ?? CancellationToken.None;
@@ -204,7 +132,7 @@ public sealed partial class RazerCoolingPadViewModel
 
         var current = _curveActive ? (int)_activeCurveMode + 3 : SelectedFixedModeIndex;
         var source = _curveActive ? _activeCurveSource : (RazerCoolingPadTemperatureSource)SelectedCurveSourceIndex;
-        var advance = _smartButtonCycleEnabled && _hasFirmwareMode && _performanceMonitor is not null &&
+        var advance = _hasFirmwareMode && _performanceMonitor is not null &&
             (_curveActive || _settledButtonTargetRpm is { } settled &&
              FixedPresetForReportedTarget(settled) == (RazerCoolingPadFixedMode)current && (int)observed == (current + 1) % 3);
         StopHostCurve();

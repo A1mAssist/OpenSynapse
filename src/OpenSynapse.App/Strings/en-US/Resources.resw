@@ -3122,7 +3122,6 @@
   <data name="CoolingPadCurrentLabel/Text" xml:space="preserve"><value>Device target</value></data>
   <data name="CoolingPadTargetLabel/Text" xml:space="preserve"><value>Target speed</value></data>
   <data name="CoolingPadRefreshButton/Content" xml:space="preserve"><value>Refresh</value></data>
-  <data name="CoolingPadSmartButtonCycleToggle.Header" xml:space="preserve"><value>Smart speed button cycling (Alpha)</value></data>
   <data name="CoolingPadApplyButton/Content" xml:space="preserve"><value>Apply</value></data>  <data name="CoolingPadFixedModeTitle/Text" xml:space="preserve"><value>Fixed presets</value></data>
   <data name="CoolingPadFixedModeDescription/Text" xml:space="preserve"><value>Low, Mid, High and Off are device presets; writes are verified by reading back.</value></data>
   <data name="CoolingPadFixedModeLabel/Header" xml:space="preserve"><value>Preset</value></data>

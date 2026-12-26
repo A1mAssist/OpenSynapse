@@ -318,7 +318,6 @@ public sealed partial class RazerCoolingPadViewModel
             var settings = _getProfile?.Invoke() is { } document
                 ? ProfileResolver.Resolve(document, PadDescriptor, _lastPowerSource).CoolingPad : null;
             LoadFixedPresetRpms(service, settings);
-            if (settings is not null) LoadSmartButtonCycleEnabled(settings.SmartButtonCycleEnabled == true);
 
             RazerCoolingPadCoolingMode? firmware = null;
             try
@@ -338,7 +337,7 @@ public sealed partial class RazerCoolingPadViewModel
                 ResetButtonCycle();
                 bool Matches(RazerCoolingPadCoolingMode mode) => mode.ModeId <= 2 && mode.Rpm == targetRpm &&
                     RazerCoolingPadProtocol.NormalizeFixedPresetRpm((RazerCoolingPadFixedMode)mode.ModeId, mode.Rpm) == mode.Rpm;
-                var resume = _fanProfileName is null && _smartButtonCycleEnabled && targetRpm is > 0 and <= RazerCoolingPadProtocol.MaximumRpm &&
+                var resume = _fanProfileName is null && targetRpm is > 0 and <= RazerCoolingPadProtocol.MaximumRpm &&
                     !string.Equals(settings?.FanMode, "Custom", StringComparison.OrdinalIgnoreCase);
                 if (firmware is { ModeId: 3 or 4 or 5 } smart && _performanceMonitor is not null &&
                     (resume || !Matches(state) && targetRpm is > 0 && FixedPresetForReportedTarget(targetRpm.Value) is null))

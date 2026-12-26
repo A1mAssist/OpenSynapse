@@ -555,10 +555,7 @@
                           </ItemsControl>
                         </StackPanel>
                       </StackPanel>
-                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                        <TextBlock Text="{Binding FanStatusText}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                        <ToggleSwitch Grid.Column="1" AutomationProperties.AutomationId="CoolingPadSmartButtonCycleToggle" local:Localized.Uid="CoolingPadSmartButtonCycleToggle" IsOn="{Binding SmartButtonCycleEnabled, Mode=TwoWay}" IsEnabled="{Binding CanApply}" OnContent="" OffContent="" MinWidth="44" VerticalAlignment="Center" />
-                      </Grid>
+                      <TextBlock Text="{Binding FanStatusText}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
                     </StackPanel>
                   </Border>
                   <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding LightingVisibility}">

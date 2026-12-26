@@ -280,7 +280,7 @@ public sealed partial class RazerCoolingPadViewModel
         OnPropertyChanged(nameof(ProtocolAvailableCount));
         OnPropertyChanged(nameof(CapabilityText));
         var effects = state.EffectIds
-            .Where(id => id is 1 or 2 or 3 or 4 or 7 or 8 or 11 or 12 or 13 or 19)
+            .Where(id => id is 1 or 2 or 3 or 4 or 7 or 9)
             .Distinct()
             .ToArray();
         var effectsChanged = !_lightingEffects.SequenceEqual(effects);
@@ -330,11 +330,43 @@ public sealed partial class RazerCoolingPadViewModel
         3 => AppStrings.Text("RazerLightingEffectSpectrum"),
         4 => AppStrings.Text("RazerLightingEffectWave"),
         7 => AppStrings.Text("Text_51212D25"),
-        8 => AppStrings.Text("RazerLightingEffectFire"),
+        9 => AppStrings.Text("RazerLightingEffectFire"),
         11 => AppStrings.Text("RazerLightingEffectAmbient"),
         12 => AppStrings.Text("RazerLightingEffectAudioMeter"),
         13 => AppStrings.Text("RazerLightingEffectWheel"),
         19 => AppStrings.Text("RazerLightingEffectTidal"),
         _ => $"Effect {effectId}",
     };
+
+    private void OnCoolingPadLightingCycleHint(string physicalDeviceKey)
+    {
+        if (!string.IsNullOrEmpty(physicalDeviceKey) &&
+            StringComparer.OrdinalIgnoreCase.Equals(_service?.PhysicalDeviceKey, physicalDeviceKey) &&
+            _service?.ButtonReportingOwned == true)
+        {
+            void Handle() => _ = HandleNativeLightingCycleAsync();
+            if (_cycleDispatcher is { } dispatcher)
+            {
+                if (dispatcher.HasThreadAccess) Handle();
+                else dispatcher.TryEnqueue(Handle);
+            }
+        }
+    }
+
+    /// <summary>
+    /// In DriverMode the lighting button no longer runs the firmware's quick
+    /// effect step. Report 05-46-02-03 is its press: advance OpenSynapse's
+    /// supported lighting effects and apply the next one immediately.
+    /// </summary>
+    private async Task HandleNativeLightingCycleAsync()
+    {
+        if (_disposed || !IsConnected || IsBusy || FanLocked ||
+            _fanAutoApplyCts is not null || _service is not { } service || !service.ButtonReportingOwned ||
+            !_hasLighting || _lightingEffects.Count == 0) return;
+        var context = EditContext;
+        var next = (_selectedLightingEffectIndex + 1) % _lightingEffects.Count;
+        SelectedLightingEffectIndex = next;
+        await ApplyLightingAsync(CancellationToken.None);
+        if (!_disposed && Equals(context, EditContext) && _service == service) SetError(string.Empty);
+    }
 }

@@ -492,7 +492,6 @@ public static partial class ProfileResolver
         FanLowRpm = First(power?.FanLowRpm, device?.FanLowRpm, global?.FanLowRpm),
         FanMidRpm = First(power?.FanMidRpm, device?.FanMidRpm, global?.FanMidRpm),
         FanHighRpm = First(power?.FanHighRpm, device?.FanHighRpm, global?.FanHighRpm),
-        SmartButtonCycleEnabled = power?.SmartButtonCycleEnabled ?? device?.SmartButtonCycleEnabled ?? global?.SmartButtonCycleEnabled,
         FanCurve = (power?.FanCurve ?? device?.FanCurve ?? global?.FanCurve)?.Clone(),
         LightingEnabled = power?.LightingEnabled ?? device?.LightingEnabled ?? global?.LightingEnabled ??
             lightingFallback?.CoolingPad.LightingEnabled,

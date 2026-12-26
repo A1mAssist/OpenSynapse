@@ -78,7 +78,6 @@ public static partial class RazerCoolingPadProtocol
     public static byte LightingFlagsFor(byte effectId) => effectId switch
     {
         2 => 0x01,
-        8 => 0x0A,
         _ => 0x00,
     };
 
@@ -107,8 +106,16 @@ public static partial class RazerCoolingPadProtocol
         _ => 0,
     };
 
-    /// <summary>Wave uses the bundle's fixed rate 40; the other quick effects use 0.</summary>
-    public static byte LightingRateFor(byte effectId) => effectId == 4 ? (byte)40 : (byte)0;
+    /// <summary>
+    /// 0F43 uses effect 9 for Fire (firmware readback: flags 0, rate 90).
+    /// Effect 8 is separate and is not exposed in the cooling-pad effect list.
+    /// </summary>
+    public static byte LightingRateFor(byte effectId) => effectId switch
+    {
+        4 => 40,
+        9 => 90,
+        _ => 0,
+    };
 
     /// <summary>Starlight flags are a tri-state: random, one color, or two colors.</summary>
     public static byte LightingFlagsForStarlight(bool random, bool dualColor) =>

@@ -16,28 +16,11 @@ public sealed partial class RazerCoolingPadService
     /// 0F43 button reporting is Razer's standard generic device mode 00:04.
     /// Driver mode (03) redirects the fan and lighting buttons to report 05
     /// instead of letting firmware act on them; Normal mode (00) restores the
-    /// firmware's own actions. Enter only while the Alpha six-gear option is
-    /// on, and restore the mode that was read before the takeover.
+    /// firmware's own actions. Enter on every cooling-pad connection and
+    /// restore Normal mode when OpenSynapse releases the pad.
     /// </summary>
-    public async Task<bool> SetButtonReportingEnabledAsync(bool enabled, CancellationToken cancellationToken)
+    public async Task<bool> EnableButtonReportingAsync(CancellationToken cancellationToken)
     {
-        if (!enabled)
-        {
-            if (!ButtonReportingOwned) return true;
-            try
-            {
-                await WriteButtonReportingModeAsync(RazerHidStandardProtocol.NormalDeviceMode, cancellationToken).ConfigureAwait(false);
-                ButtonReportingOwned = false;
-                _diagnostic?.Invoke("cooling pad button reporting restored to firmware Normal mode");
-                return true;
-            }
-            catch (Exception exception) when (IsExpected(exception) || exception is NotSupportedException)
-            {
-                _diagnostic?.Invoke($"cooling pad restore button reporting failed: {exception.Message}");
-                return false;
-            }
-        }
-
         if (ButtonReportingOwned) return true;
         try
         {
@@ -85,5 +68,22 @@ public sealed partial class RazerCoolingPadService
     }
 
     public Task RestoreButtonReportingAsync(CancellationToken cancellationToken) =>
-        SetButtonReportingEnabledAsync(false, cancellationToken);
+        RestoreButtonReportingCoreAsync(cancellationToken);
+
+    private async Task<bool> RestoreButtonReportingCoreAsync(CancellationToken cancellationToken)
+    {
+        if (!ButtonReportingOwned) return true;
+        try
+        {
+            await WriteButtonReportingModeAsync(RazerHidStandardProtocol.NormalDeviceMode, cancellationToken).ConfigureAwait(false);
+            ButtonReportingOwned = false;
+            _diagnostic?.Invoke("cooling pad button reporting restored to firmware Normal mode");
+            return true;
+        }
+        catch (Exception exception) when (IsExpected(exception) || exception is NotSupportedException)
+        {
+            _diagnostic?.Invoke($"cooling pad restore button reporting failed: {exception.Message}");
+            return false;
+        }
+    }
 }

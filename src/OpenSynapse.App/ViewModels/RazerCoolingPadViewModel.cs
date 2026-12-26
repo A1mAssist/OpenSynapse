@@ -213,7 +213,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
             await ReadCurrentAsync(cancellationToken);
             await ApplyPersistedProfileCoreAsync(_lastPowerSource, cancellationToken);
             if (_disposed || _service != service) return;
-            await service.SetButtonReportingEnabledAsync(_smartButtonCycleEnabled, cancellationToken);
+            await service.EnableButtonReportingAsync(cancellationToken);
             if (_disposed || _service != service) return;
             SetReady(true);
         }
@@ -269,7 +269,6 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
              _lastPowerSource != PowerSourceKind.Unknown && powerSource != _lastPowerSource);
         _lastPowerSource = powerSource;
         var profile = ProfileResolver.Resolve(document, PadDescriptor, powerSource);
-        LoadSmartButtonCycleEnabled(profile.CoolingPad.SmartButtonCycleEnabled == true);
         if (changed || restoreFan)
         {
             _physicalGearSelected = false;
@@ -355,6 +354,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         if (_disposed) return;
         _disposed = true;
         RazerPrivateKeyInput.CoolingPadCycleHint -= OnCoolingPadCycleHint;
+        RazerPrivateKeyInput.CoolingPadLightingCycleHint -= OnCoolingPadLightingCycleHint;
         CancelFanAutoApply();
         StopCurveTimer();
     }
@@ -445,6 +445,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         if (!connected)
         {
             RazerPrivateKeyInput.CoolingPadCycleHint -= OnCoolingPadCycleHint;
+            RazerPrivateKeyInput.CoolingPadLightingCycleHint -= OnCoolingPadLightingCycleHint;
             CancelFanAutoApply();
             _hasFixedMode = false;
             OnPropertyChanged(nameof(FixedModeVisibility));
@@ -458,6 +459,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         else
         {
             RazerPrivateKeyInput.CoolingPadCycleHint += OnCoolingPadCycleHint;
+            RazerPrivateKeyInput.CoolingPadLightingCycleHint += OnCoolingPadLightingCycleHint;
             // The ticker stays on while the pad answers: it detects the EC entering
             // HyperBoost, not just a user-started curve.
             EnsureCurveTimer();
