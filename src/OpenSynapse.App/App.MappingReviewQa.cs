@@ -24,6 +24,9 @@ public partial class App
             System.Globalization.NumberStyles.HexNumber, null, out var productId)) return false;
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENSSYNAPSE_UI_TEST_INSTANCE")))
             throw new InvalidOperationException("Mapping QA requires an isolated instance.");
+        if (productId == RazerAnalogHostOptions.ProductId &&
+            Environment.GetEnvironmentVariable("OPENSSYNAPSE_ANALOG_HOST_QA_RESULT") is { Length: > 0 } output)
+            return LaunchAnalogHostQa(output);
         if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_MACRO_BINDING_QA_RESULT") is { Length: > 0 } resultPath)
         {
             Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().TryEnqueue(async () =>
@@ -620,36 +623,6 @@ public partial class App
             !hostAssignment.Data.SequenceEqual(new byte[] { 2 }) ||
             native.Trigger is null || shortcut.Trigger is null || owner.Trigger is null)
             throw new InvalidOperationException("Supported firmware, host remap or shortcut save regressed: " + mapping.ErrorText);
-    }
-
-    private sealed class MappingReviewQaTransport(IReadOnlyList<byte> reportedIds, bool supportsHyperShift = true, bool analog = false) : IRazerMappingTransport
-    {
-        private readonly Dictionary<(byte, byte), RazerMappingAssignment> _assignments = [];
-        public List<(byte ButtonId, byte Mode)> WrittenButtons { get; } = [];
-        public int Writes => WrittenButtons.Count;
-        public int Reads { get; private set; }
-        public byte? Unreadable { get; set; }
-        public Func<byte, CancellationToken, Task>? BeforeWrite { get; set; }
-        public bool SupportsHyperShift => supportsHyperShift;
-        public Task<IReadOnlyList<byte>> GetButtonIdsAsync(CancellationToken cancellationToken = default)
-        {
-            Reads++;
-            return Task.FromResult(reportedIds);
-        }
-        public Task<RazerMappingAssignment> GetAssignmentAsync(byte buttonId, byte mode,
-            CancellationToken cancellationToken = default) => buttonId == Unreadable
-                ? throw new NotSupportedException("Simulated unavailable key.")
-                : Task.FromResult(_assignments.GetValueOrDefault((buttonId, mode)) ?? (analog &&
-                    RazerHuntsmanV3ProKeys.TryGetHidUsage(buttonId, out var hid)
-                        ? new(RazerHidMappingFunctions.KeyCode, [0, hid]) { Actuation = new RazerAnalogActuation(106, 99) }
-                        : new(RazerHidMappingFunctions.KeyCode, [0, 4])));
-        public async Task SetAssignmentAsync(byte buttonId, byte mode, byte functionId, IReadOnlyList<byte> data,
-            CancellationToken cancellationToken = default)
-        {
-            if (BeforeWrite is not null) await BeforeWrite(buttonId, cancellationToken);
-            WrittenButtons.Add((buttonId, mode));
-            _assignments[(buttonId, mode)] = new(functionId, data.ToArray());
-        }
     }
 }
 #endif

@@ -667,19 +667,16 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                                     connection, item.ButtonId, item.Mode, token).ConfigureAwait(false);
                             var actionChanged = current.FunctionId != item.FunctionId ||
                                 !current.Data.SequenceEqual(item.Data);
-                            var actuationChanged = item.Actuation is { } desired &&
-                                (!currentActuations.TryGetValue(item.ButtonId, out var actual) ||
-                                 actual != desired);
+                            RazerAnalogActuation? actual = RazerHidDeviceService.UsesAnalogKeyAssignments(connection)
+                                ? new(current.ThresholdL, current.ThresholdH)
+                                : currentActuations.TryGetValue(item.ButtonId, out var band) ? band : null;
+                            var actuationChanged = item.Actuation is { } desired && actual != desired;
 
                             if (transaction is not null && (actionChanged || actuationChanged))
                             {
-                                RazerAnalogActuation? backup = null;
-                                if (actuationChanged)
-                                    backup = connection.Definition.ProductId is 0x0266 or 0x0282
-                                        ? new(current.ThresholdL, current.ThresholdH)
-                                        : currentActuations.TryGetValue(item.ButtonId, out var band) ? band
-                                        : throw new InvalidDataException("The original actuation point could not be read.");
-                                transaction.Record(item.ButtonId, item.Mode, current, actionChanged, backup);
+                                if (actuationChanged && actual is null)
+                                    throw new InvalidDataException("The original actuation point could not be read.");
+                                transaction.Record(item.ButtonId, item.Mode, current, actionChanged, actuationChanged ? actual : null);
                             }
 
                             if (actionChanged)

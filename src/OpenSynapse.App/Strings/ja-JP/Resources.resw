@@ -5508,6 +5508,12 @@
   <data name="MappingActuationCurrent" xml:space="preserve"><value>現在：{0:0.0} mm</value></data>
   <data name="MappingActuationApply" xml:space="preserve"><value>このキーに適用</value></data>
   <data name="MappingActuationReadRequired" xml:space="preserve"><value>すべてのキーに適用する前に、すべてのアナログキーを読み取ってください。</value></data>
+  <data name="MappingDualStep" xml:space="preserve"><value>2 段階アクチュエーション</value></data>
+  <data name="MappingSecondPoint.Header" xml:space="preserve"><value>2 段階目の作動点 (mm)</value></data>
+  <data name="MappingSecondKey.Header" xml:space="preserve"><value>2 段階目のキー</value></data>
+  <data name="MappingAnalogHostHint" xml:space="preserve"><value>ラピッドトリガーと 2 段階入力には OpenSynapse の実行が必要です。一括適用では作動点とラピッドトリガーのみをコピーします。</value></data>
+  <data name="MappingAnalogInvalid" xml:space="preserve"><value>ラピッドトリガーの感度を確認してください。2 段階入力では 2 つ目のキーを選び、作動点を 1 段階目より深くしてください。</value></data>
+  <data name="MappingAnalogProfileChanged" xml:space="preserve"><value>キーを再読み込みし、ソフトウェアプロファイルとオンボードスロットを確認してから適用してください。</value></data>
   <data name="RazerHidBatteryCurveProfileHint.Text" xml:space="preserve"><value>この設定はデバイスから読み取らず、プロファイルに保存します。電池を交換したら、対応する種類を選択してください。</value></data>
   <data name="MacroElevatedInputReady" xml:space="preserve"><value>管理者ウィンドウのマクロ：利用可能</value></data>
   <data name="MacroElevatedInputUnavailable" xml:space="preserve"><value>管理者ウィンドウのマクロを利用できません。再接続しても失敗する場合は、OpenSynapse の全ユーザー向けインストールを修復してください。</value></data>

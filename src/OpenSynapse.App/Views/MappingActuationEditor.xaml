@@ -4,20 +4,45 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:OpenSynapse.App">
   <Grid DataContext="{Binding SelectedRow}">
-    <Expander IsExpanded="True" Visibility="{Binding ActuationVisibility}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+    <Expander IsExpanded="True" Visibility="{Binding ActuationVisibility, FallbackValue=Collapsed}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
               AutomationProperties.AutomationId="MappingActuationEditor" IsEnabled="{Binding CanEditActuation}">
       <Expander.Header><TextBlock local:Localized.Uid="MappingActuationTitle" FontFamily="{StaticResource AppFontSemiBoldFamily}" /></Expander.Header>
       <StackPanel Spacing="8" Padding="0,4,0,6">
-        <NumberBox local:Localized.Uid="AnalogKeyActuationMm" Value="{Binding ActuationMillimeters, Mode=TwoWay}"
-                   Minimum="{Binding ActuationMinimum}" Maximum="{Binding ActuationMaximum}" SmallChange="0.1"
+        <NumberBox x:Name="PrimaryPointBox" local:Localized.Uid="AnalogKeyActuationMm" Value="{Binding ActuationMillimeters, Mode=TwoWay}"
+                   Minimum="{Binding ActuationMinimum}" Maximum="{Binding ActuationMaximum}"
                    SpinButtonPlacementMode="Compact" AutomationProperties.AutomationId="MappingActuationMillimeters" />
-        <Slider Minimum="{Binding ActuationMinimum}" Maximum="{Binding ActuationMaximum}" StepFrequency="0.1"
+        <Slider x:Name="PrimaryPointSlider" Minimum="{Binding ActuationMinimum}" Maximum="{Binding ActuationMaximum}"
                 Value="{Binding ActuationMillimeters, Mode=TwoWay}" AutomationProperties.Name="{Binding ActuationLabel}" />
         <Grid ColumnDefinitions="*,Auto">
           <TextBlock Text="{Binding ActuationMinimum}" Foreground="{StaticResource MutedBrush}" />
           <TextBlock Grid.Column="1" Text="{Binding ActuationMaximum}" Foreground="{StaticResource MutedBrush}" />
         </Grid>
         <TextBlock Text="{Binding ActuationCurrentText}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+        <StackPanel Spacing="6" Visibility="{Binding AnalogHostVisibility}">
+          <ToggleSwitch x:Name="RapidTriggerSwitch" local:Localized.Uid="RazerGamepadRapidTrigger"
+                        IsOn="{Binding RapidTrigger, Mode=TwoWay}" OnContent="" OffContent=""
+                        AutomationProperties.AutomationId="MappingRapidTrigger" />
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="8" Visibility="{Binding RapidSensitivityVisibility}">
+            <NumberBox x:Name="RapidDownBox" local:Localized.Uid="AnalogKeyRapidTriggerDownMm"
+                       Value="{Binding RapidDownMm, Mode=TwoWay}" SpinButtonPlacementMode="Compact"
+                       AutomationProperties.AutomationId="MappingRapidDown" />
+            <NumberBox x:Name="RapidUpBox" Grid.Column="1" local:Localized.Uid="AnalogKeyRapidTriggerUpMm"
+                       Value="{Binding RapidUpMm, Mode=TwoWay}" SpinButtonPlacementMode="Compact"
+                       AutomationProperties.AutomationId="MappingRapidUp" />
+          </Grid>
+          <ToggleSwitch x:Name="DualStepSwitch" local:Localized.Uid="MappingDualStep"
+                        IsOn="{Binding DualStep, Mode=TwoWay}" OnContent="" OffContent=""
+                        IsEnabled="{Binding CanEnableDualStep}" AutomationProperties.AutomationId="MappingDualStep" />
+          <StackPanel Spacing="6" Visibility="{Binding SecondStepVisibility}">
+            <NumberBox x:Name="SecondPointBox" local:Localized.Uid="MappingSecondPoint" Minimum="{Binding SecondPointMinimum}"
+                       Value="{Binding SecondPointMm, Mode=TwoWay}" SpinButtonPlacementMode="Compact"
+                       AutomationProperties.AutomationId="MappingSecondPoint" />
+            <ComboBox local:Localized.Uid="MappingSecondKey" ItemsSource="{Binding SecondKeys}"
+                      SelectedIndex="{Binding SecondKeyIndex, Mode=TwoWay}" HorizontalAlignment="Stretch"
+                      AutomationProperties.AutomationId="MappingSecondKey" />
+          </StackPanel>
+          <TextBlock local:Localized.Uid="MappingAnalogHostHint" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+        </StackPanel>
         <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
           <Button local:Localized.Uid="MappingActuationApply" Click="ApplyActuationClick" HorizontalAlignment="Stretch"
                   Style="{StaticResource PrimaryButtonStyle}" />

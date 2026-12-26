@@ -450,6 +450,7 @@ public sealed partial class RazerHidDeviceService
             }
         }
         finally { _keypadGate.Release(); }
+        succeeded &= await AnalogHosts.PauseAsync().ConfigureAwait(false);
         var framesSucceeded = await PauseFrameSessionsAsync(cancellationToken).ConfigureAwait(false);
         return await PauseDynamicKeystrokeAsync(cancellationToken).ConfigureAwait(false) &&
             framesSucceeded && succeeded;
@@ -464,6 +465,7 @@ public sealed partial class RazerHidDeviceService
             lock (_keypadKeymapCacheGate) _keypadKeymapCache.Clear();
         }
         finally { _keypadGate.Release(); }
+        await AnalogHosts.ShutdownAsync().ConfigureAwait(false);
         await SyncKeypadMappingsAsync([], CancellationToken.None).ConfigureAwait(false);
     }
 }

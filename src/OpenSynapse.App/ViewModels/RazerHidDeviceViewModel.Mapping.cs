@@ -123,9 +123,22 @@ public sealed partial class RazerHidDeviceViewModel
                 !IsLegacyMappingMouse && _driverModeRestore is not null
                 ? token => _driverModeRestore(Connection.Definition.ProductId, token)
                 : null)
-        { DeviceInstanceId = Connection.InstanceId };
+        {
+            DeviceInstanceId = Connection.InstanceId,
+            AnalogHostProfile = IsAnalogHostKeyboard && _saveProfileAsync is not null ? CurrentAnalogKeyboard : null,
+        };
         return mapping;
     }
+
+    private bool IsAnalogHostKeyboard => Connection.Definition.ProductId == RazerAnalogHostOptions.ProductId;
+
+    private KeyboardProfileSettings? CurrentAnalogKeyboard() => _getActiveProfile?.Invoke() is { } profile
+        ? RazerHidMappingProfileSnapshot.EffectiveKeyboard(profile, Connection, _powerStateProvider?.Invoke() ?? default)
+        : null;
+
+    private KeyboardProfileSettings KeyboardMappingTarget(DeviceProfileSettings device) =>
+        IsAnalogHostKeyboard && CurrentAnalogKeyboard() is { } source &&
+        !ReferenceEquals(source, _getActiveProfile!().Global.Keyboard) ? source : device.Keyboard;
 
     private IReadOnlyDictionary<string, string>? MappingProtocolErrors
     {
@@ -206,7 +219,7 @@ public sealed partial class RazerHidDeviceViewModel
         }
         if (_getActiveProfile is null || _saveProfileAsync is null)
         {
-            if (RazerKeypadInputCatalog.UsesHostMapping(Connection.Definition.ProductId) ||
+            if (IsAnalogHostKeyboard || RazerKeypadInputCatalog.UsesHostMapping(Connection.Definition.ProductId) ||
                 UsesLegacyMouseSoftwareMapping)
                 throw new InvalidOperationException(AppStrings.Text("MacroSaveFailed"));
             return;
@@ -214,9 +227,10 @@ public sealed partial class RazerHidDeviceViewModel
 
         if (ResolveDeviceProfileSettings() is not { } settings)
         {
+            if (IsAnalogHostKeyboard && mappings.Any(row => row.AnalogHost.HasValue))
+                throw new InvalidOperationException(AppStrings.Text("MappingAnalogProfileChanged"));
             return;
         }
-        var mode = mappings.Count > 0 ? mappings[0].Mode ?? 0 : (byte)0;
         if (IsKeyboard)
         {
             if (RazerKeypadKeymapProfiles.SupportsKeymaps(Connection.Definition.ProductId) &&
@@ -251,33 +265,14 @@ public sealed partial class RazerHidDeviceViewModel
                 }
             }
 
-            var previous = settings.Keyboard.ButtonMappings;
-            var previousSlot = settings.Keyboard.MappingOnboardProfileId;
-            var slot = Has(RazerHidBackendCapability.OnboardProfileRead)
-                ? await _service.GetActiveOnboardProfileIdAsync(Connection, cancellationToken)
-                : (int?)null;
-            if (slot == 0) throw new IOException("The active keyboard profile could not be confirmed.");
-            settings.Keyboard.ButtonMappings = RazerHidMappingActions.MergeButtonMappings(
-                previousSlot is null || previousSlot == slot ? previous : null, mappings, mode,
-                Connection.Definition.ProductId);
-            settings.Keyboard.MappingOnboardProfileId = slot;
-            var saved = false;
-            try
-            {
-                saved = await _saveProfileAsync(cancellationToken).ConfigureAwait(true);
-                if (saved) return;
-            }
-            finally
-            {
-                if (!saved)
-                {
-                    settings.Keyboard.ButtonMappings = previous;
-                    settings.Keyboard.MappingOnboardProfileId = previousSlot;
-                }
-            }
+            await RazerHidMappingProfileSnapshot.SaveKeyboardAsync(_service, Connection, Has(RazerHidBackendCapability.OnboardProfileRead),
+                KeyboardMappingTarget(settings), IsAnalogHostKeyboard ? CurrentAnalogKeyboard : null,
+                Mapping, mappings, _saveProfileAsync, cancellationToken);
+            return;
         }
         else
         {
+            var mode = mappings.Count > 0 ? mappings[0].Mode ?? 0 : (byte)0;
             var previous = settings.Viper.ButtonMappings;
             settings.Viper.ButtonMappings = UsesLegacyMouseSoftwareMapping
                 ? mappings.Select(mapping => mapping.Clone()).ToList()

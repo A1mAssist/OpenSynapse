@@ -160,6 +160,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         }
 
         _readingMode = Mode;
+        _analogTarget = null;
         try
         {
             // Load the product layout before entering mapping mode: the manifest is
@@ -289,29 +290,9 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             }
             _joroSlot = IsJoroFn && _transport.SupportsMappingProfileSlots
                 ? await _transport.GetActiveMappingProfileIdAsync(cancellationToken).ConfigureAwait(true) : null;
+            var analogTarget = await ReadAnalogTargetAsync(mode, cancellationToken);
             var ids = await ReadButtonIdsAsync(mode, cancellationToken).ConfigureAwait(true);
-            IReadOnlyDictionary<byte, RazerMappingAssignment>? preloaded = null;
-            if (ids.Length > 1)
-            {
-                try
-                {
-                    // Multi-key firmware reads eight keys per request; the per-key path
-                    // below is the fallback for any key the batch leaves out.
-                    preloaded = await _transport.GetAssignmentsAsync(
-                            ids.Where(id => !IsFixedSideKey(_productId, id)).ToArray(), mode, cancellationToken)
-                        .ConfigureAwait(true);
-                }
-                catch (Exception exception) when (IsExpected(exception))
-                {
-                    _log?.Invoke($"mapping batch read failed: {exception.Message}");
-                }
-            }
-            IReadOnlyDictionary<byte, RazerAnalogActuation> actuations = new Dictionary<byte, RazerAnalogActuation>();
-            try { actuations = await _transport.GetActuationsAsync(ids, cancellationToken).ConfigureAwait(true); }
-            catch (Exception exception) when (IsExpected(exception))
-            {
-                _log?.Invoke($"mapping actuation read failed: {exception.Message}");
-            }
+            var assignments = await ReadLayerAssignmentsAsync(ids, mode, analogTarget?.Slot, cancellationToken);
             var rows = new List<RazerHidMappingRowViewModel>(ids.Length);
             var activeKeymapDefinition = SupportsKeymaps ? ActiveKeymapDefinition() : null;
             var activeKeymapId = activeKeymapDefinition?.Id ?? RazerKeypadMappingRuntime.DefaultKeymapId;
@@ -360,40 +341,9 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 byte? assignedSlot = null;
                 bool? assignmentIsOff = null;
                 RazerHidDecodedMapping? decoded = null;
-                RazerMappingAssignment? assignment = null;
-                Exception? readError = null;
+                var (assignment, readError) = assignments[id];
                 RazerKeypadGamepadBinding? rowGamepadBinding = null;
                 var fixedTklSideKey = IsFixedSideKey(_productId, id);
-                if (!fixedTklSideKey && preloaded?.TryGetValue(id, out var batched) == true)
-                {
-                    assignment = batched;
-                }
-                else
-                {
-                    for (var attempt = 0; attempt < (fixedTklSideKey ? 0 : 3); attempt++)
-                    {
-                        try
-                        {
-                            assignment = await _transport.GetAssignmentAsync(id, mode, cancellationToken)
-                                .ConfigureAwait(true);
-                            readError = null;
-                            break;
-                        }
-                        catch (Exception exception) when (IsExpected(exception))
-                        {
-                            readError = exception;
-                            if (!IsRetryableMappingRead(exception) || attempt == 2)
-                            {
-                                break;
-                            }
-
-                            await Task.Delay(
-                                    TimeSpan.FromMilliseconds(40 * (attempt + 1)),
-                                    cancellationToken)
-                                .ConfigureAwait(true);
-                        }
-                    }
-                }
 
                 if (reserved)
                 {
@@ -402,8 +352,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 }
                 else if (assignment is { } readAssignment)
                 {
-                    row.ConfigureActuation(_productId, readAssignment.Actuation ??
-                        (actuations.TryGetValue(id, out var band) ? band : (RazerAnalogActuation?)null), _canWrite);
+                    ConfigureRowActuation(row, readAssignment.Actuation, analogTarget);
                     assignedSlot = MacroSlotOf(readAssignment.FunctionId, readAssignment.Data);
                     assignmentIsOff = readAssignment.FunctionId == RazerHidMappingFunctions.Off;
                     decoded = _catalog is RazerViperMappingActionCatalog
@@ -613,6 +562,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 rows.Add(row);
             }
 
+            _analogTarget = analogTarget;
             ReplaceRows(rows, _requestedButton ?? selectedButtonId);
             _editedKeys.Clear();
             RefreshProfileCycle();

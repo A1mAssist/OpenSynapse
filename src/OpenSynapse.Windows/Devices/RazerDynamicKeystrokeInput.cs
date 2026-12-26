@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
+using OpenSynapse.Core.Devices;
 
 namespace OpenSynapse.Windows.Devices;
 
@@ -19,33 +20,49 @@ internal sealed class RazerDynamicKeystrokeInput(Stream stream, int reportLength
             throw new NotSupportedException(
                 "Dynamic keystroke input is enabled only for Huntsman V3 Pro Mini 8KHz (02D1).");
         }
+        return await OpenReportAsync(connection, RazerAnalogDepthReport.ReportId,
+            RazerAnalogDepthReport.ReportLength, log, cancellationToken).ConfigureAwait(false);
+    }
+
+    internal static Task<RazerDynamicKeystrokeInput> OpenAnalogV1Async(
+        RazerHidDeviceConnection connection, Action<string>? log, CancellationToken token) =>
+        connection.Definition.ProductId == RazerAnalogHostOptions.ProductId
+            ? OpenReportAsync(connection, RazerAnalogDepthReport.AnalogV1ReportId, 4, log, token)
+            : throw new NotSupportedException("This keyboard has no analog-v1 host input.");
+
+    private static async Task<RazerDynamicKeystrokeInput> OpenReportAsync(
+        RazerHidDeviceConnection connection, byte reportId, int minimumLength,
+        Action<string>? log, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connection.InstanceId);
         var interfaces = await WindowsHidDiscovery.FindVendorInterfacesAsync(
             0x1532, cancellationToken).ConfigureAwait(false);
         var matches = interfaces.Where(item =>
             item.VendorId == 0x1532 &&
-            item.ProductId == RazerDynamicKeystrokeRuntime.ProductId &&
-            item.InputReportByteLength >= RazerAnalogDepthReport.ReportLength &&
-            WindowsHidDiscovery.SupportsInputReport(item, RazerAnalogDepthReport.ReportId) &&
-            StringComparer.OrdinalIgnoreCase.Equals(item.PhysicalDeviceKey, connection.InstanceId))
+            item.ProductId == connection.Definition.ProductId &&
+            item.InputReportByteLength >= minimumLength &&
+            StringComparer.OrdinalIgnoreCase.Equals(item.PhysicalDeviceKey, connection.InstanceId) &&
+            WindowsHidDiscovery.SupportsInputReport(item, reportId))
             .ToArray();
         if (matches.Length != 1)
         {
             throw new IOException(
-                $"02D1 dynamic keystroke needs one analog report 0x0B collection; found {matches.Length}.");
+                $"{connection.Definition.ProductId:X4} needs one analog report 0x{reportId:X2} collection; found {matches.Length}.");
         }
+        cancellationToken.ThrowIfCancellationRequested();
         var device = matches[0];
         var handle = CreateFile(device.DevicePath, 0x80000000, 3, 0, 3, 0x40000000, 0);
         if (handle.IsInvalid)
         {
             var error = Marshal.GetLastWin32Error();
             handle.Dispose();
-            throw new Win32Exception(error, "Could not open 02D1 analog depth input.");
+            throw new Win32Exception(error, "Could not open analog depth input.");
         }
         try
         {
             log?.Invoke(
                 $"dynamic keystroke analog input: {device.DevicePath}; " +
-                $"report=0x{RazerAnalogDepthReport.ReportId:X2} length={device.InputReportByteLength}");
+                $"report=0x{reportId:X2} length={device.InputReportByteLength}");
             return new RazerDynamicKeystrokeInput(
                 new FileStream(handle, FileAccess.Read, device.InputReportByteLength, isAsync: true),
                 device.InputReportByteLength);
@@ -58,10 +75,16 @@ internal sealed class RazerDynamicKeystrokeInput(Stream stream, int reportLength
     }
 
     internal void Start(RazerDynamicKeystrokeRuntime runtime, Action<string>? log) =>
-        Completion = Task.Run(() => RunAsync(runtime, log, _stop.Token));
+        Start(RazerAnalogDepthReport.ReportId, runtime.ProcessDepthReportAsync,
+            () => runtime.ReleaseAllAsync(), log);
+
+    internal void Start(byte reportId, Func<ReadOnlyMemory<byte>, CancellationToken, Task> process,
+        Func<Task> release, Action<string>? log) =>
+        Completion = Task.Run(() => RunAsync(reportId, process, release, log, _stop.Token));
 
     private async Task RunAsync(
-        RazerDynamicKeystrokeRuntime runtime,
+        byte reportId, Func<ReadOnlyMemory<byte>, CancellationToken, Task> process,
+        Func<Task> release,
         Action<string>? log,
         CancellationToken cancellationToken)
     {
@@ -72,27 +95,31 @@ internal sealed class RazerDynamicKeystrokeInput(Stream stream, int reportLength
             while (true)
             {
                 var length = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
                 if (length == 0)
                 {
-                    throw new EndOfStreamException("02D1 analog depth input disconnected.");
+                    throw new EndOfStreamException("Analog depth input disconnected.");
                 }
-                // Some HID stacks deliver one extra trailing byte. The report
-                // parser validates the exact 47-byte payload, so the session
-                // fails closed instead of silently truncating records.
-                var reportLength = Math.Min(length, RazerAnalogDepthReport.ReportLength);
-                var report = buffer.AsMemory(0, reportLength);
-                await runtime.ProcessDepthReportAsync(report, cancellationToken).ConfigureAwait(false);
+                // The v1 collection also carries other vendor notifications.
+                if (reportId == RazerAnalogDepthReport.AnalogV1ReportId && buffer[0] != reportId) continue;
+                if (reportId == RazerAnalogDepthReport.ReportId)
+                    length = Math.Min(length, RazerAnalogDepthReport.ReportLength);
+                await process(buffer.AsMemory(0, length), cancellationToken).ConfigureAwait(false);
                 if (!received)
                 {
                     received = true;
-                    log?.Invoke("dynamic keystroke analog input: report 0x0B active");
+                    log?.Invoke($"dynamic keystroke analog input: report 0x{reportId:X2} active");
                 }
             }
         }
         finally
         {
-            try { await runtime.ReleaseAllAsync(CancellationToken.None).ConfigureAwait(false); }
-            catch (Exception exception) { log?.Invoke($"dynamic keystroke release failed: {exception.Message}"); }
+            try { await release().ConfigureAwait(false); }
+            catch (Exception exception)
+            {
+                log?.Invoke($"dynamic keystroke release failed: {exception.Message}");
+                if (reportId == RazerAnalogDepthReport.AnalogV1ReportId) throw;
+            }
         }
     }
 

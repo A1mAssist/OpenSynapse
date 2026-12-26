@@ -5487,6 +5487,12 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="MappingActuationCurrent" xml:space="preserve"><value>Actuel : {0:0.0} mm</value></data>
   <data name="MappingActuationApply" xml:space="preserve"><value>Appliquer à cette touche</value></data>
   <data name="MappingActuationReadRequired" xml:space="preserve"><value>Lisez toutes les touches analogiques avant de leur appliquer ce réglage.</value></data>
+  <data name="MappingDualStep" xml:space="preserve"><value>Activation à deux niveaux</value></data>
+  <data name="MappingSecondPoint.Header" xml:space="preserve"><value>Second point d’activation (mm)</value></data>
+  <data name="MappingSecondKey.Header" xml:space="preserve"><value>Seconde touche</value></data>
+  <data name="MappingAnalogHostHint" xml:space="preserve"><value>OpenSynapse doit rester ouvert pour ces deux fonctions. « Appliquer à toutes » ne copie que le point d’activation et le déclenchement rapide.</value></data>
+  <data name="MappingAnalogInvalid" xml:space="preserve"><value>Vérifiez la sensibilité du déclenchement rapide. Au second niveau, choisissez une touche et un point d’activation plus profond que le premier.</value></data>
+  <data name="MappingAnalogProfileChanged" xml:space="preserve"><value>Relisez les touches et vérifiez le profil logiciel et l’emplacement embarqué avant d’appliquer.</value></data>
   <data name="RazerHidBatteryCurveProfileHint.Text" xml:space="preserve"><value>Ce réglage est enregistré dans le profil sans lecture de l’appareil. Après avoir remplacé la pile, choisissez le type correspondant.</value></data>
   <data name="MacroElevatedInputReady" xml:space="preserve"><value>Macros dans les fenêtres administrateur : disponibles</value></data>
   <data name="MacroElevatedInputUnavailable" xml:space="preserve"><value>Les macros dans les fenêtres administrateur sont indisponibles. Reconnectez-vous ; si le problème persiste, réparez l’installation d’OpenSynapse pour tous les utilisateurs.</value></data>

@@ -333,6 +333,10 @@ public static class BladeRecoveryProtocol
     {
         ArgumentNullException.ThrowIfNull(marker);
         if (marker.LegacyKeypadIdentity != 0) return marker;
+        if (IsAnalogKeyboard(marker) && filterDevicePath == string.Empty &&
+            TryGetProductId(devicePath, BladeDevicePathPrefix, out var pid) &&
+            pid == OpenSynapse.Core.Devices.RazerAnalogHostOptions.ProductId)
+            return marker with { DevicePath = devicePath };
         if (!TryGetProductId(marker.DevicePath, BladeDevicePathPrefix, out var markerPid) ||
             !TryGetProductId(devicePath, BladeDevicePathPrefix, out var devicePid) ||
             markerPid != devicePid ||
@@ -350,6 +354,15 @@ public static class BladeRecoveryProtocol
         };
     }
 
+    // The 0266 streams depth directly over HID. There is no filter or hook to restore.
+    internal static bool IsAnalogKeyboard(BladeRecoveryMarker marker) =>
+        marker.Version == CurrentMarkerVersion && marker.RestoreDeviceMode &&
+        marker.FilterDevicePath == string.Empty && marker.Hooks.Length == 0 && marker.MouseHooks.Length == 0 &&
+        marker.LegacyKeypadIdentity == 0 && marker.LegacyMouseMappings.Length == 0 &&
+        marker.LegacyMouseOwnedMappings.Length == 0 && marker.LegacyMouseHardwareMappings.Length == 0 &&
+        TryGetProductId(marker.DevicePath, BladeDevicePathPrefix, out var pid) &&
+        pid == OpenSynapse.Core.Devices.RazerAnalogHostOptions.ProductId;
+
     private static void ValidateMarker(BladeRecoveryMarker marker)
     {
         ArgumentNullException.ThrowIfNull(marker);
@@ -361,6 +374,7 @@ public static class BladeRecoveryProtocol
         else if (marker.Hooks.Length != 0)
             throw new ArgumentException("Legacy recovery markers cannot carry hooks.", nameof(marker));
         ParseMouseHooks(marker.MouseHooks);
+        if (IsAnalogKeyboard(marker)) return;
         if (marker.Version >= HookMarkerVersion && marker.Hooks.Length == 0 && marker.LegacyMouseMappings.Length == 0 &&
             (marker.MouseHooks.Length == 0 || marker.RestoreDeviceMode))
             throw new ArgumentException("Empty keyboard hooks require a mouse-only recovery session.", nameof(marker));

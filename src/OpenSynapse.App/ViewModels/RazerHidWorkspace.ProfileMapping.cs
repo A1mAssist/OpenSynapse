@@ -149,6 +149,8 @@ public sealed partial class RazerHidWorkspace
             token.ThrowIfCancellationRequested();
             await saveProfile();
             mappings.Commit();
+            // Excluded keyboards won't pass through the hardware profile applier.
+            await _deviceService.AnalogHosts.SyncAsync(connections, CancellationToken.None);
         }
         catch (Exception error)
         {

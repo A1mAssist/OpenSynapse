@@ -116,22 +116,10 @@ public sealed partial class RazerHidDeviceService
         }
 
         // Profile ids are one-based; a zero answer means the read did not resolve a table.
-        if (profileId != 0)
-        {
-            return profileId;
-        }
-        if (connection.Definition.Category != DeviceCategory.Mouse)
-        {
-            if (!allowFallback)
-            {
-                throw new InvalidDataException("The device did not report an active onboard profile.");
-            }
-            return RazerHidMappingProtocol.ProfileId;
-        }
+        if (profileId != 0) return profileId;
         if (!allowFallback)
-        {
             throw new InvalidDataException("The device did not report an active onboard profile.");
-        }
+        if (connection.Definition.Category != DeviceCategory.Mouse) return RazerHidMappingProtocol.ProfileId;
         if (TryGetConfirmedOnboardProfileSlot(connection, out var lastKnown))
         {
             WriteDiagnostic(connection.Definition.ProductId,
@@ -357,11 +345,9 @@ public sealed partial class RazerHidDeviceService
         byte expected,
         CancellationToken cancellationToken)
     {
-        if (!SupportsMappingSlotPin(connection) ||
+        if (!SupportsMappingSlotPin(connection) || AnalogHosts.Active(connection) is not null ||
             RazerDeviceModeOwnership.IsDriverModeHeld(connection.Definition.ProductId))
-        {
             return;
-        }
 
         byte actual;
         try
@@ -377,10 +363,7 @@ public sealed partial class RazerHidDeviceService
                 $"mapping slot verify failed after save: {exception.Message}");
             actual = 0;
         }
-        if (actual == expected)
-        {
-            return;
-        }
+        if (actual == expected) return;
 
         await SetActiveOnboardProfileIdAsync(connection, expected, cancellationToken).ConfigureAwait(false);
         var verified = await ReadActiveOnboardProfileFromDeviceAsync(
@@ -578,7 +561,7 @@ public sealed partial class RazerHidDeviceService
         connection.Definition.Category == DeviceCategory.Keyboard;
 
     // 0266/0282 Huntsman analog read the key table with the actuation band through 0x92/0x12.
-    private static bool UsesAnalogKeyAssignments(RazerHidDeviceConnection connection) =>
+    internal static bool UsesAnalogKeyAssignments(RazerHidDeviceConnection connection) =>
         connection.Definition.ProductId is 0x0266 or 0x0282;
 
     // Huntsman V3 Pro firmware rejects 0x8D for modifiers and navigation keys.

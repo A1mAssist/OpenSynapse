@@ -5938,6 +5938,12 @@
   <data name="MappingActuationCurrent" xml:space="preserve"><value>目前：{0:0.0} mm</value></data>
   <data name="MappingActuationApply" xml:space="preserve"><value>套用至目前按鍵</value></data>
   <data name="MappingActuationReadRequired" xml:space="preserve"><value>請先成功讀取所有類比按鍵，再套用至全部按鍵。</value></data>
+  <data name="MappingDualStep" xml:space="preserve"><value>兩段觸發</value></data>
+  <data name="MappingSecondPoint.Header" xml:space="preserve"><value>第二段行程 (mm)</value></data>
+  <data name="MappingSecondKey.Header" xml:space="preserve"><value>第二段按鍵</value></data>
+  <data name="MappingAnalogHostHint" xml:space="preserve"><value>快速觸發和兩段觸發需要 OpenSynapse 執行。「套用至全部」只同步行程和快速觸發。</value></data>
+  <data name="MappingAnalogInvalid" xml:space="preserve"><value>請檢查快速觸發靈敏度。啟用兩段觸發時，請選擇第二段按鍵，行程須大於第一段。</value></data>
+  <data name="MappingAnalogProfileChanged" xml:space="preserve"><value>請重新讀取按鍵，確認軟體設定檔和板載插槽後再套用。</value></data>
   <data name="RazerHidBatteryCurveProfileHint.Text" xml:space="preserve"><value>儲存在設定檔中，不從裝置讀取；換電池後重新選擇。</value></data>
   <data name="MacroElevatedInputReady" xml:space="preserve"><value>系統管理員視窗巨集：可用</value></data>
   <data name="MacroElevatedInputUnavailable" xml:space="preserve"><value>系統管理員視窗巨集無法使用。請重新連線；若仍失敗，請修復 OpenSynapse 全機安裝。</value></data>

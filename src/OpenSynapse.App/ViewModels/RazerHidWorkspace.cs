@@ -131,6 +131,9 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
             isDeviceIoPaused: () => IsDeviceIoPaused);
         if (_deviceService is not null)
         {
+            _deviceService.AnalogHosts.ResolveProfile = connection => RazerHidMappingProfileSnapshot.EffectiveKeyboard(
+                GetDeviceProfileDefinition(connection), connection, _currentPowerSource());
+            _deviceService.AnalogHosts.OnInput = (input, down, shift) => MouseHostInputHandler?.Invoke(input, down, shift) == true;
             _deviceService.KeypadMappingProfileResolver = connection =>
             {
                 if (connection.UsesHostKeyboard) return RazerHostKeyboard.EffectiveMappings(GetDeviceProfileDefinition(connection), connection);
@@ -426,6 +429,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
                 _setDeviceOperationError(AppStrings.Text("MacroSaveFailed"));
             }
             await RestoreDeviceModesAsync(operational, cancellationToken);
+            await _deviceService.AnalogHosts.SyncAsync(operational, cancellationToken);
             await _deviceService.SyncKeypadMappingsAsync(operational, cancellationToken).ConfigureAwait(true);
             await RestoreAnalogJoystickModesAsync(operational, cancellationToken);
             await SyncPrivateKeyDriverModeAsync(cancellationToken);
@@ -1117,53 +1121,28 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         IReadOnlyList<RazerHidDeviceConnection> connections,
         CancellationToken cancellationToken)
     {
-        if (_deviceService is null)
-        {
-            return;
-        }
-
+        if (_deviceService is null) return;
         PruneDriverModeChecked(connections);
 
         foreach (var connection in connections)
         {
-            if (!connection.IsReady ||
-                RazerLegacyMouseMappingCatalog.Find(connection.Definition.ProductId) is not null ||
-                // The Pro session restores only its own mode lease; a rescan must not stop analog input.
-                connection.Definition.ProductId == RazerKeypadInputCatalog.ProductId ||
-                _driverModeChecked.ContainsKey(connection.InstanceId))
-            {
-                continue;
-            }
-
+            var pid = connection.Definition.ProductId;
             var category = connection.Definition.Category;
-            if (category == DeviceCategory.Mouse &&
-                !connection.Capabilities.Contains(RazerHidBackendCapability.DeviceModeWrite))
-            {
+            if (!connection.IsReady || _driverModeChecked.ContainsKey(connection.InstanceId) ||
+                RazerLegacyMouseMappingCatalog.Find(pid) is not null ||
+                // A rescan must not end an active analog input session.
+                pid == RazerKeypadInputCatalog.ProductId || _deviceService.AnalogHosts.Active(connection) is not null ||
+                category is not (DeviceCategory.Mouse or DeviceCategory.Keyboard or DeviceCategory.Gamepad) ||
+                category == DeviceCategory.Mouse && !connection.Capabilities.Contains(RazerHidBackendCapability.DeviceModeWrite))
                 continue;
-            }
-
-            if (category is not (DeviceCategory.Mouse or DeviceCategory.Keyboard or DeviceCategory.Gamepad))
-            {
-                continue;
-            }
 
             try
             {
                 if (category == DeviceCategory.Mouse)
-                {
-                    await _deviceService.EnsureDriverModeAsync(connection, cancellationToken)
-                        .ConfigureAwait(false);
-                }
+                    await _deviceService.EnsureDriverModeAsync(connection, cancellationToken).ConfigureAwait(false);
                 else
-                {
-                    await _deviceService.EnsureNormalModeAsync(connection, cancellationToken)
-                        .ConfigureAwait(false);
-                }
+                    await _deviceService.EnsureNormalModeAsync(connection, cancellationToken).ConfigureAwait(false);
                 _driverModeChecked.TryAdd(connection.InstanceId, 0);
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                throw;
             }
             catch (Exception exception) when (
                 exception is NotSupportedException or InvalidOperationException or

@@ -113,14 +113,14 @@ public sealed partial class RazerHidDeviceService
         RazerHidDeviceConnection connection,
         CancellationToken cancellationToken = default)
     {
+        // 0266 reports the driver slot, not the onboard slot, while streaming depth.
+        if (AnalogHosts.Active(connection)?.MappingOnboardProfileId is int slot)
+            return (byte)slot;
         // While a mapping write is in flight its slot is pinned before any
         // driver-mode switch; UI refreshes must not observe a firmware default there.
         if (SupportsMappingSlotPin(connection))
         {
-            if (TryGetPinnedMappingSlot(connection, out var pinned))
-            {
-                return pinned;
-            }
+            if (TryGetPinnedMappingSlot(connection, out var pinned)) return pinned;
             if (connection.Definition.Category == DeviceCategory.Mouse &&
                 RazerDeviceModeOwnership.IsDriverModeHeld(connection.Definition.ProductId) &&
                 TryGetConfirmedOnboardProfileSlot(connection, out var held))
@@ -187,10 +187,13 @@ public sealed partial class RazerHidDeviceService
         return RazerOnboardProfileProtocol.ParseProfileColor(response, request);
     }
 
-    public async Task SetActiveOnboardProfileIdAsync(
-        RazerHidDeviceConnection connection,
-        byte profileId,
-        CancellationToken cancellationToken = default)
+    public Task SetActiveOnboardProfileIdAsync(RazerHidDeviceConnection connection, byte profileId,
+        CancellationToken cancellationToken = default) => connection.Definition.ProductId == RazerAnalogHostOptions.ProductId
+        ? AnalogHosts.SwitchSlotAsync(connection, profileId, cancellationToken)
+        : SelectOnboardSlotAsync(connection, profileId, cancellationToken);
+
+    internal async Task SelectOnboardSlotAsync(RazerHidDeviceConnection connection, byte profileId,
+        CancellationToken cancellationToken)
     {
         await SetActiveOnboardProfileCoreAsync(connection, profileId, cancellationToken).ConfigureAwait(false);
         _observedOnboardProfiles[connection.InstanceId] = profileId;

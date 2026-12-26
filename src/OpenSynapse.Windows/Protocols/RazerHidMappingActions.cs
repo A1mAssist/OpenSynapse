@@ -499,6 +499,12 @@ public static partial class RazerHidMappingActions
                 (mapping.Mode ?? 0) == mode);
             copy.AnalogActuationThreshold ??= previous?.AnalogActuationThreshold;
             copy.AnalogReleaseThreshold ??= previous?.AnalogReleaseThreshold;
+            if (productId == OpenSynapse.Core.Devices.RazerAnalogHostOptions.ProductId && mode == 0)
+            {
+                // Firmware-only snapshots cannot see host settings. An explicit empty edit disables them.
+                copy.AnalogHost ??= previous?.AnalogHost;
+                if (copy.AnalogHost == default(OpenSynapse.Core.Devices.RazerAnalogHostOptions)) copy.AnalogHost = null;
+            }
             merged.Add(copy);
             if (OpenSynapse.Core.Devices.RazerAnalogActuationCatalog.IsSupported(productId) &&
                 !OpenSynapse.Core.Devices.RazerAnalogActuationCatalog.IsFirstGeneration(productId) &&

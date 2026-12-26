@@ -6902,6 +6902,12 @@
   <data name="MappingActuationCurrent" xml:space="preserve"><value>当前：{0:0.0} mm</value></data>
   <data name="MappingActuationApply" xml:space="preserve"><value>应用到当前按键</value></data>
   <data name="MappingActuationReadRequired" xml:space="preserve"><value>请先成功读取所有模拟按键，再应用到全部按键。</value></data>
+  <data name="MappingDualStep" xml:space="preserve"><value>两段触发</value></data>
+  <data name="MappingSecondPoint.Header" xml:space="preserve"><value>第二段行程 (mm)</value></data>
+  <data name="MappingSecondKey.Header" xml:space="preserve"><value>第二段按键</value></data>
+  <data name="MappingAnalogHostHint" xml:space="preserve"><value>快速触发和两段触发需要 OpenSynapse 运行。「应用到全部」只同步行程和快速触发。</value></data>
+  <data name="MappingAnalogInvalid" xml:space="preserve"><value>请检查快速触发灵敏度。启用两段触发时，请选择第二段按键，行程须大于第一段。</value></data>
+  <data name="MappingAnalogProfileChanged" xml:space="preserve"><value>请重新读取按键，确认软件配置和板载槽位后再应用。</value></data>
   <data name="RazerHidBatteryCurveProfileHint.Text" xml:space="preserve"><value>按配置保存，不从设备读取；换电池后重新选择。</value></data>
   <data name="MacroElevatedInputReady" xml:space="preserve"><value>管理员窗口宏：可用</value></data>
   <data name="MacroElevatedInputUnavailable" xml:space="preserve"><value>管理员窗口宏不可用。请重新连接；仍失败时，请修复 OpenSynapse 机器级安装。</value></data>

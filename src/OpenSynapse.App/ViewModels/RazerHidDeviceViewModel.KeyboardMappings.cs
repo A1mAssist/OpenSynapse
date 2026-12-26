@@ -103,15 +103,19 @@ public sealed partial class RazerHidDeviceViewModel
                 var settings = ResolveDeviceProfileSettings();
                 if (settings is null || _saveProfileAsync is null)
                     throw new IOException(AppStrings.Text("MacroSaveFailed"));
-                var previousMappings = settings.Keyboard.ButtonMappings;
-                var previousSlot = settings.Keyboard.MappingOnboardProfileId;
+                var owner = IsAnalogHostKeyboard ? CurrentAnalogKeyboard() : null;
+                var keyboard = KeyboardMappingTarget(settings);
+                var previousMappings = keyboard.ButtonMappings;
+                var previousSlot = keyboard.MappingOnboardProfileId;
                 await _service.SaveKeyboardMappingProfileAsync(Connection, target, mappings, async token =>
                 {
                     var saved = false;
                     try
                     {
-                        settings.Keyboard.ButtonMappings = mappings.Select(mapping => mapping.Clone()).ToList();
-                        settings.Keyboard.MappingOnboardProfileId = target;
+                        if (IsAnalogHostKeyboard && !ReferenceEquals(owner, CurrentAnalogKeyboard()))
+                            throw new InvalidOperationException(AppStrings.Text("MappingAnalogProfileChanged"));
+                        keyboard.ButtonMappings = mappings.Select(mapping => mapping.Clone()).ToList();
+                        keyboard.MappingOnboardProfileId = target;
                         saved = await _saveProfileAsync(token);
                         if (!saved) throw new IOException(AppStrings.Text("MacroSaveFailed"));
                     }
@@ -119,8 +123,8 @@ public sealed partial class RazerHidDeviceViewModel
                     {
                         if (!saved)
                         {
-                            settings.Keyboard.ButtonMappings = previousMappings;
-                            settings.Keyboard.MappingOnboardProfileId = previousSlot;
+                            keyboard.ButtonMappings = previousMappings;
+                            keyboard.MappingOnboardProfileId = previousSlot;
                         }
                     }
                 }, cancellationToken);

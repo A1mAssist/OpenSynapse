@@ -10,6 +10,7 @@ public sealed class ButtonMappingProfile
     public List<byte>? FunctionData { get; set; }
     public ushort? AnalogActuationThreshold { get; set; }
     public ushort? AnalogReleaseThreshold { get; set; }
+    public Devices.RazerAnalogHostOptions? AnalogHost { get; set; }
     public int? OptionIndex { get; set; }
     public int? ModifierIndex { get; set; }
     public double? TurboRate { get; set; }
@@ -69,6 +70,7 @@ public sealed class ButtonMappingProfile
             FunctionData = FunctionData?.ToList(),
             AnalogActuationThreshold = AnalogActuationThreshold,
             AnalogReleaseThreshold = AnalogReleaseThreshold,
+            AnalogHost = AnalogHost,
             OptionIndex = OptionIndex,
             ModifierIndex = ModifierIndex,
             TurboRate = TurboRate,

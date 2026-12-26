@@ -163,8 +163,11 @@ public sealed partial class RazerHidProfileApplier
         }
 
         if (applyMappings && profile.GamepadRemapEnabled == true)
-        {
             await ApplyJoystickModeAsync(connection, true, results, cancellationToken);
+        if (transaction is null && connection.Definition.ProductId == RazerAnalogHostOptions.ProductId && !results.Any(MappingFailed))
+        {
+            try { await _service.AnalogHosts.ApplyAsync(connection, profile, cancellationToken, restoring: !applyMappings); }
+            catch (Exception error) when (error is not OperationCanceledException) { results.Add(Failed("mapping.analog-host", error)); }
         }
     }
 
@@ -187,6 +190,7 @@ public sealed partial class RazerHidProfileApplier
             await transaction.ApplyAsync((byte)profileId, ct => ApplyKeyboardAsync(context, connection, results, true, ct, transaction), token);
             token.ThrowIfCancellationRequested();
             if (results.Any(MappingFailed)) return false;
+            await transaction.ApplyHostAsync(context.Profile.Keyboard, token);
             transaction.Commit();
             if (previous != profileId) results.Add(Applied("mapping.onboard-profile"));
             await ApplyDynamicKeystrokeAsync(
@@ -195,9 +199,7 @@ public sealed partial class RazerHidProfileApplier
                     context.Document, context.Device, context.Document.ActiveProfileName),
                 results, token).ConfigureAwait(false);
             if (context.Profile.Keyboard.ModTapEnabled is { } modTap)
-            {
                 await ApplyModTapAsync(connection, modTap, results, token, (byte)profileId).ConfigureAwait(false);
-            }
             return true;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }

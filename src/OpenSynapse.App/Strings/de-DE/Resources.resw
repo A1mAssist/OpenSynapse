@@ -5508,6 +5508,12 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="MappingActuationCurrent" xml:space="preserve"><value>Aktuell: {0:0.0} mm</value></data>
   <data name="MappingActuationApply" xml:space="preserve"><value>Auf diese Taste anwenden</value></data>
   <data name="MappingActuationReadRequired" xml:space="preserve"><value>Vor dem Anwenden auf alle Tasten müssen alle analogen Tasten erfolgreich gelesen werden.</value></data>
+  <data name="MappingDualStep" xml:space="preserve"><value>Zweistufige Auslösung</value></data>
+  <data name="MappingSecondPoint.Header" xml:space="preserve"><value>Zweiter Auslösepunkt (mm)</value></data>
+  <data name="MappingSecondKey.Header" xml:space="preserve"><value>Zweite Taste</value></data>
+  <data name="MappingAnalogHostHint" xml:space="preserve"><value>Für Rapid Trigger und zweistufige Auslösung muss OpenSynapse laufen. „Auf alle anwenden“ übernimmt nur Auslösepunkt und Rapid Trigger.</value></data>
+  <data name="MappingAnalogInvalid" xml:space="preserve"><value>Prüfe die Rapid-Trigger-Empfindlichkeit. Wähle für die zweite Stufe eine Taste und einen tieferen Auslösepunkt als für die erste.</value></data>
+  <data name="MappingAnalogProfileChanged" xml:space="preserve"><value>Lies die Tasten erneut aus und prüfe vor dem Anwenden das Softwareprofil und den integrierten Speicherplatz.</value></data>
   <data name="RazerHidBatteryCurveProfileHint.Text" xml:space="preserve"><value>Diese Einstellung wird im Profil gespeichert und nicht vom Gerät ausgelesen. Wähle nach einem Batteriewechsel den passenden Typ.</value></data>
   <data name="MacroElevatedInputReady" xml:space="preserve"><value>Makros in Administratorfenstern: verfügbar</value></data>
   <data name="MacroElevatedInputUnavailable" xml:space="preserve"><value>Makros in Administratorfenstern sind nicht verfügbar. Erneut verbinden; falls dies fehlschlägt, die systemweite OpenSynapse-Installation reparieren.</value></data>

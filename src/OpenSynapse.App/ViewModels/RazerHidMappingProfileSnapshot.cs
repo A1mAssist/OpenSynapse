@@ -8,6 +8,72 @@ namespace OpenSynapse.App.ViewModels;
 
 internal static class RazerHidMappingProfileSnapshot
 {
+    private static PowerProfileOverrides? PowerOverride(ProfileDefinition profile, PowerSourceKind power) => power switch
+    {
+        PowerSourceKind.FullPowerAdapter => profile.PluggedIn,
+        PowerSourceKind.LowPowerAdapter => profile.LowPowerAdapter,
+        PowerSourceKind.Battery => profile.OnBattery,
+        _ => null,
+    };
+
+    // Keep the live owner, not a resolved clone: the editor must detect a rule or power override change.
+    internal static KeyboardProfileSettings? EffectiveKeyboard(ProfileDefinition profile,
+        RazerHidDeviceConnection connection, PowerSourceKind power)
+    {
+        var key = ProfileResolver.GetDeviceKey(connection.ToDescriptor());
+        if (ProfileDeviceBindings.IsExcluded(profile, key)) return null;
+        var keyboard = PowerOverride(profile, power)?.Keyboard;
+        if (keyboard?.ButtonMappings is not null) return keyboard;
+        var device = profile.Devices.GetValueOrDefault(key)?.Keyboard;
+        return device?.ButtonMappings is not null ? device : profile.Global.Keyboard;
+    }
+
+    internal static async Task SaveKeyboardAsync(RazerHidDeviceService service, RazerHidDeviceConnection device,
+        bool readSlot, KeyboardProfileSettings target, Func<KeyboardProfileSettings?>? owner, RazerHidMappingViewModel editor,
+        IReadOnlyList<ButtonMappingProfile> updates, Func<CancellationToken, Task<bool>> save, CancellationToken token)
+    {
+        var source = owner?.Invoke() ?? target;
+        var previous = target.ButtonMappings;
+        var previousSlot = target.MappingOnboardProfileId;
+        var slot = readSlot ? await service.GetActiveOnboardProfileIdAsync(device, token) : (int?)null;
+        if (slot == 0) throw new IOException("The active keyboard profile could not be confirmed.");
+        var editorSlot = owner is not null && RazerHidDeviceService.SupportsKeyboardMappingSlots(device) ? slot : null;
+        var analogEdit = owner is not null && updates.Any(row => row.AnalogHost.HasValue);
+        if (analogEdit) editor.VerifyAnalogTarget(editorSlot);
+
+        var mappings = source.MappingOnboardProfileId is null || source.MappingOnboardProfileId == slot
+            ? source.ButtonMappings : null;
+        foreach (var mode in updates.Select(row => row.Mode ?? 0).Distinct())
+            mappings = RazerHidMappingActions.MergeButtonMappings(mappings, updates, mode, device.Definition.ProductId);
+        var next = new KeyboardProfileSettings { ButtonMappings = mappings, MappingOnboardProfileId = slot };
+        var saved = false;
+        try
+        {
+            if (owner is not null)
+            {
+                if (!ReferenceEquals(source, owner())) throw new InvalidOperationException(AppStrings.Text("MappingAnalogProfileChanged"));
+                await service.AnalogHosts.ApplyAsync(device, next, token);
+                if (!ReferenceEquals(source, owner())) throw new InvalidOperationException(AppStrings.Text("MappingAnalogProfileChanged"));
+                if (analogEdit) editor.VerifyAnalogTarget(editorSlot);
+            }
+            target.ButtonMappings = mappings;
+            target.MappingOnboardProfileId = slot;
+            saved = await save(token);
+            if (!saved) throw new IOException(AppStrings.Text("MacroSaveFailed"));
+            if (owner is not null && !analogEdit) editor.OnMappingSnapshotSaved(source, target, editorSlot);
+        }
+        finally
+        {
+            if (!saved)
+            {
+                target.ButtonMappings = previous;
+                target.MappingOnboardProfileId = previousSlot;
+                if (owner is not null)
+                    await service.AnalogHosts.ApplyAsync(device, owner(), CancellationToken.None, restoring: true);
+            }
+        }
+    }
+
     internal static async Task<bool> CaptureAsync(
         ProfileDocument document, string profileName, RazerHidDeviceConnection connection,
         PowerSourceKind power, IRazerMappingTransport transport,
@@ -63,13 +129,7 @@ internal static class RazerHidMappingProfileSnapshot
         }
         token.ThrowIfCancellationRequested();
         var profile = document.Profiles[profileName];
-        var powerSettings = power switch
-        {
-            PowerSourceKind.FullPowerAdapter => profile.PluggedIn,
-            PowerSourceKind.LowPowerAdapter => profile.LowPowerAdapter,
-            PowerSourceKind.Battery => profile.OnBattery,
-            _ => null,
-        };
+        var powerSettings = PowerOverride(profile, power);
         var hasDevice = profile.Devices.TryGetValue(key, out var settings);
         if (multipleKeyboards && activeKeyboardSlot.HasValue && powerSettings?.Keyboard.ButtonMappings is not null)
             throw new InvalidOperationException(

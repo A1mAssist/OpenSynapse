@@ -44,10 +44,17 @@ internal sealed partial class MacroRuntime
         }
     }
 
+    private static bool IsAnalogKey(MacroInput input) =>
+        input is { Kind: MacroInputKind.Keyboard, DeviceId: RazerAnalogHostOptions.ProductId };
+
+    private static bool IsDeviceInput(MacroInput input) => IsAnalogKey(input) || input.Kind is
+        MacroInputKind.RazerKey or MacroInputKind.DeviceButton or MacroInputKind.NagaSideButton or
+        MacroInputKind.MouseButton or MacroInputKind.MouseWheel;
+
     internal bool HandleDeviceInput(MacroInput input, bool isDown, bool hyperShiftLayer)
     {
         ArgumentNullException.ThrowIfNull(input);
-        if (input.Kind is not (MacroInputKind.RazerKey or MacroInputKind.DeviceButton or MacroInputKind.NagaSideButton or MacroInputKind.MouseButton or MacroInputKind.MouseWheel) ||
+        if (!IsDeviceInput(input) ||
             input.Kind == MacroInputKind.MouseButton && input.MouseButton is not (>= 1 and <= 5) ||
             string.IsNullOrWhiteSpace(input.InstanceId) ||
             !input.IsValid(allowPrimaryMouseButton: true, allowNagaSideButton: true, allowDeviceButton: true))
@@ -59,10 +66,16 @@ internal sealed partial class MacroRuntime
         // Ordinary wheel hooks use up-only events and still enter HandleInput directly.
         if (input.Kind == MacroInputKind.MouseWheel && !isDown) return false;
 
-        return HandleInput(new MacroInputEvent(input, isDown, Environment.TickCount64)
+        var value = new MacroInputEvent(input, isDown, Environment.TickCount64) { HyperShiftLayer = hyperShiftLayer };
+        if (IsAnalogKey(input))
         {
-            HyperShiftLayer = hyperShiftLayer,
-        });
+            if (input.IsModifierKey) { TrackPhysicalModifier(value); return false; }
+            var modifiers = WindowsMacroInputSink.GetModifierState();
+            lock (_gate)
+                foreach (var key in _physicalModifierKeys) modifiers |= ModifierFlag(key);
+            value = value with { Modifiers = modifiers };
+        }
+        return HandleInput(value);
     }
 
     private bool HandleInput(MacroInputEvent value)
@@ -263,10 +276,7 @@ internal sealed partial class MacroRuntime
 
         IReadOnlyList<MacroDefinition>? scopedMacros = null;
         IReadOnlyDictionary<string, MacroDefinition>? scopedMacroMap = null;
-        if (value.IsDown &&
-            !string.IsNullOrWhiteSpace(value.Input.InstanceId) &&
-            value.Input.Kind is (MacroInputKind.RazerKey or MacroInputKind.DeviceButton or MacroInputKind.NagaSideButton
-                or MacroInputKind.MouseButton or MacroInputKind.MouseWheel) &&
+        if (value.IsDown && !string.IsNullOrWhiteSpace(value.Input.InstanceId) && IsDeviceInput(value.Input) &&
             DeviceMacroResolver is { } deviceMacroResolver)
         {
             scopedMacros = deviceMacroResolver(value.Input);
@@ -449,7 +459,7 @@ internal sealed partial class MacroRuntime
                 var trigger = macro.AllTriggers.FirstOrDefault(candidate =>
                     candidate.HyperShiftLayer == (value.HyperShiftLayer ?? _hyperShiftHeld) &&
                     candidate.Matches(value.Input, value.Modifiers) &&
-                    MatchesMouseBindingOwner(macro, candidate, value));
+                    MatchesBindingOwner(macro, candidate, value));
                 if (trigger is null)
                 {
                     TraceSkipped(macro, "no matching trigger");
@@ -646,22 +656,11 @@ internal sealed partial class MacroRuntime
 
     private void TrackPhysicalModifier(MacroInputEvent value)
     {
-        if (value.Input.Kind != MacroInputKind.Keyboard ||
-            !value.Input.IsModifierKey)
-        {
-            return;
-        }
-
+        if (value.Input.Kind != MacroInputKind.Keyboard || !value.Input.IsModifierKey) return;
         lock (_gate)
         {
-            if (value.IsDown)
-            {
-                _physicalModifierKeys.Add(value.Input.VirtualKey);
-            }
-            else
-            {
-                _physicalModifierKeys.Remove(value.Input.VirtualKey);
-            }
+            if (value.IsDown) _physicalModifierKeys.Add(value.Input.VirtualKey);
+            else _physicalModifierKeys.Remove(value.Input.VirtualKey);
         }
     }
 
@@ -674,9 +673,11 @@ internal sealed partial class MacroRuntime
         _ => MacroModifierKeys.None,
     };
 
-    private static bool MatchesMouseBindingOwner(
+    private static bool MatchesBindingOwner(
         MacroDefinition macro, MacroTrigger trigger, MacroInputEvent value)
     {
+        if (value.HyperShiftLayer is not null && IsAnalogKey(value.Input))
+            return Devices.RazerAnalogHostRuntime.MatchesBinding(macro, trigger, value.Input);
         if (value.HyperShiftLayer is null || !trigger.HyperShiftLayer ||
             value.Input.Kind is not (MacroInputKind.MouseButton or MacroInputKind.MouseWheel)) return true;
         var binding = trigger.SoftwareBinding ??
@@ -705,12 +706,10 @@ internal sealed partial class MacroRuntime
                 input.KeyboardUsage != 0 ? input.KeyboardUsage : (input.VirtualKey << 16) | input.ScanCode,
                 input.Extended,
                 input.DeviceId, input.InstanceId?.Trim().ToUpperInvariant()),
-            MacroInputKind.RazerKey => new InputKey(
-                input.Kind,
-                input.RazerKeyCode,
-                false,
-                input.DeviceId,
-                input.InstanceId?.Trim().ToUpperInvariant()),
+            MacroInputKind.RazerKey => new InputKey(input.Kind, input.RazerKeyCode, false,
+                input.DeviceId, input.InstanceId?.Trim().ToUpperInvariant()),
+            MacroInputKind.Keyboard when IsAnalogKey(input) => new InputKey(input.Kind, input.VirtualKey,
+                input.Extended, input.DeviceId, input.InstanceId?.Trim().ToUpperInvariant()),
             _ => new InputKey(input.Kind, input.VirtualKey, input.Extended),
         };
 

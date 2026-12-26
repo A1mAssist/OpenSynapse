@@ -31,6 +31,7 @@ public sealed partial class RazerHidDeviceService
     private readonly LocalDiagnosticLog? _diagnosticLog;
     private readonly IDriverModeOwnershipStore? _keyboardModeStore;
     private readonly IMacroInputSink? _mappingInputFallback;
+    internal RazerAnalogHostSessions AnalogHosts { get; }
     private readonly Func<string, ReadOnlyMemory<byte>, CancellationToken, Task> _frameSender;
     private readonly ConcurrentDictionary<string, string> _endpointCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, (ushort ProductId, string Path, int? Edition)> _editions =
@@ -68,9 +69,7 @@ public sealed partial class RazerHidDeviceService
     public event Action<DeviceBatteryReading>? BatteryObserved;
 
     public RazerHidDeviceService(LocalDiagnosticLog? diagnosticLog = null)
-        : this(RazerHidDeviceCatalog.BuiltIn, new RazerFeatureTransport(diagnosticLog), diagnosticLog)
-    {
-    }
+        : this(RazerHidDeviceCatalog.BuiltIn, new RazerFeatureTransport(diagnosticLog), diagnosticLog) { }
 
     internal RazerHidDeviceService(
         RazerHidDeviceCatalog catalog,
@@ -85,6 +84,7 @@ public sealed partial class RazerHidDeviceService
         _diagnosticLog = diagnosticLog;
         _keyboardModeStore = keyboardModeStore;
         _mappingInputFallback = mappingInputFallback;
+        AnalogHosts = new(this, mappingInputFallback);
         _frameSender = frameSender ?? new RazerHidHidReportTransport().SendFeatureAsync;
         _executor = new RazerHidRequestExecutor(transport, _endpointCache, WriteDiagnostic);
     }
@@ -531,7 +531,7 @@ public sealed partial class RazerHidDeviceService
         CancellationToken cancellationToken = default)
     {
         RequireReady(connection);
-
+        if (AnalogHosts.Active(connection) is not null) return false;
         // A blind keyboard cannot report 00:84, so the normal read-first path can never
         // repair it. Only trust the persisted marker this app wrote before entering
         // driver mode; an unmarked device still belongs to its current owner.

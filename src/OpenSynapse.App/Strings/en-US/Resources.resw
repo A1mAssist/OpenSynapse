@@ -6461,6 +6461,12 @@
   <data name="MappingActuationCurrent" xml:space="preserve"><value>Current: {0:0.0} mm</value></data>
   <data name="MappingActuationApply" xml:space="preserve"><value>Apply to this key</value></data>
   <data name="MappingActuationReadRequired" xml:space="preserve"><value>Read all analog keys successfully before applying to every key.</value></data>
+  <data name="MappingDualStep" xml:space="preserve"><value>Dual-step actuation</value></data>
+  <data name="MappingSecondPoint.Header" xml:space="preserve"><value>Second actuation point (mm)</value></data>
+  <data name="MappingSecondKey.Header" xml:space="preserve"><value>Second key</value></data>
+  <data name="MappingAnalogHostHint" xml:space="preserve"><value>Rapid Trigger and dual-step actuation require OpenSynapse to be running. Apply to all only copies actuation and Rapid Trigger.</value></data>
+  <data name="MappingAnalogInvalid" xml:space="preserve"><value>Check Rapid Trigger sensitivity. For dual-step actuation, choose a second key and set its actuation point deeper than the first.</value></data>
+  <data name="MappingAnalogProfileChanged" xml:space="preserve"><value>Read the keys again and check the software profile and onboard slot before applying.</value></data>
   <data name="RazerHidBatteryCurveProfileHint.Text" xml:space="preserve"><value>This setting is saved in the profile without device readback. Choose the matching type after replacing the battery.</value></data>
   <data name="MacroElevatedInputReady" xml:space="preserve"><value>Macros in administrator windows: available</value></data>
   <data name="MacroElevatedInputUnavailable" xml:space="preserve"><value>Macros in administrator windows are unavailable. Reconnect; if it still fails, repair the machine-wide OpenSynapse installation.</value></data>

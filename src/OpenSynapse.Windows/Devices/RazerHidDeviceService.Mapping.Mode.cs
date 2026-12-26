@@ -441,7 +441,7 @@ public sealed partial class RazerHidDeviceService
             "mapping device mode restore failed after retries; keeping the keyboard recovery marker");
     }
 
-    private async Task<bool> SetMappingDeviceModeAsync(
+    internal async Task<bool> SetMappingDeviceModeAsync(
         RazerHidDeviceConnection connection,
         byte mode,
         CancellationToken cancellationToken,
@@ -476,7 +476,7 @@ public sealed partial class RazerHidDeviceService
         return after == mode;
     }
 
-    private async Task<bool> TryRestoreNormalModeAsync(
+    internal async Task<bool> TryRestoreNormalModeAsync(
         RazerHidDeviceConnection connection,
         bool verify,
         CancellationToken cancellationToken)
@@ -579,7 +579,7 @@ public sealed partial class RazerHidDeviceService
         }
     }
 
-    private async Task<byte> ReadMappingDeviceModeAsync(
+    internal async Task<byte> ReadMappingDeviceModeAsync(
         RazerHidDeviceConnection connection,
         CancellationToken cancellationToken) =>
         RazerHidStandardProtocol.ParseDeviceMode(await ExecuteAsync(connection,

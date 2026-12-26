@@ -154,6 +154,12 @@ public sealed partial class RazerHidDeviceService
                 }
             }, ct, forWrite: true), token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
+            if (connection.Definition.ProductId == RazerAnalogHostOptions.ProductId)
+                await transaction.ApplyHostAsync(new KeyboardProfileSettings
+                {
+                    MappingOnboardProfileId = profileId,
+                    ButtonMappings = mappings.ToList(),
+                }, token).ConfigureAwait(false);
             if (saveProfileAsync is not null)
                 await RunOnContextAsync(context, () => saveProfileAsync(token)).ConfigureAwait(false);
             transaction.Commit();

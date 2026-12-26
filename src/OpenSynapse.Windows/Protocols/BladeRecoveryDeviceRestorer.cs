@@ -14,7 +14,25 @@ public static class BladeRecoveryDeviceRestorer
     {
         ArgumentNullException.ThrowIfNull(transport);
         if (DeviceIdParser.TryParse(devicePath, out var vendor, out var product) &&
-            vendor == 0x1532 && product == RazerKeypadInputCatalog.ProductId)
+            vendor == 0x1532 && product == RazerAnalogHostOptions.ProductId)
+        {
+            var definition = RazerHidDeviceCatalog.BuiltIn.Find(vendor, product)!;
+            var set = RazerHidStandardProtocol.SetDeviceMode(definition, RazerHidStandardProtocol.NormalDeviceMode);
+            try
+            {
+                await transport.QueryPreparedForProductAsync(devicePath, product, set.Report,
+                    definition.DeviceWait, cancellationToken).ConfigureAwait(false);
+            }
+            catch (RazerDeviceTimeoutException) { /* Verify the mode even if the write timed out. */ }
+            var get = RazerHidStandardProtocol.GetDeviceMode(definition);
+            var reply = await transport.QueryPreparedForProductAsync(devicePath, product, get.Report,
+                definition.DeviceWait, cancellationToken).ConfigureAwait(false);
+            if (!RazerFeatureReport.IsSuccessfulResponse(get.Report, reply, 1) ||
+                RazerHidStandardProtocol.ParseDeviceMode(reply) != RazerHidStandardProtocol.NormalDeviceMode)
+                throw new IOException("The Huntsman keyboard did not return to normal mode.");
+            return;
+        }
+        if (vendor == 0x1532 && product == RazerKeypadInputCatalog.ProductId)
         {
             await RazerKeypadAnalogInput.SetModeAsync(transport, devicePath,
                 RazerHidStandardProtocol.NormalDeviceMode, cancellationToken).ConfigureAwait(false);

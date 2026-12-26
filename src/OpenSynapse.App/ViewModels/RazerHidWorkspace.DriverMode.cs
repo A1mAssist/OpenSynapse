@@ -243,7 +243,10 @@ public sealed partial class RazerHidWorkspace
             }
             await InvokeDeviceIoPauseAsyncHandlerAsync(false).ConfigureAwait(true);
             if (_deviceService is not null)
+            {
+                await _deviceService.AnalogHosts.SyncAsync(CurrentConnections, cancellationToken);
                 await _deviceService.RefreshHostKeyboardsAsync(CurrentConnections, ReportOperationError, cancellationToken);
+            }
             await ResumeCommandDialAfterDeviceIoAsync(cancellationToken).ConfigureAwait(true);
             await _mouseModeSyncGate.WaitAsync(cancellationToken).ConfigureAwait(true);
             try

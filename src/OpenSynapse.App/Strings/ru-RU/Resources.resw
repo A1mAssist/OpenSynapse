@@ -11162,6 +11162,12 @@
   <data name="MappingActuationCurrent" xml:space="preserve"><value>Сейчас: {0:0.0} мм</value></data>
   <data name="MappingActuationApply" xml:space="preserve"><value>Применить к этой клавише</value></data>
   <data name="MappingActuationReadRequired" xml:space="preserve"><value>Перед применением ко всем клавишам считайте все аналоговые клавиши.</value></data>
+  <data name="MappingDualStep" xml:space="preserve"><value>Двухступенчатое срабатывание</value></data>
+  <data name="MappingSecondPoint.Header" xml:space="preserve"><value>Второй порог (мм)</value></data>
+  <data name="MappingSecondKey.Header" xml:space="preserve"><value>Вторая клавиша</value></data>
+  <data name="MappingAnalogHostHint" xml:space="preserve"><value>Для быстрого и двухступенчатого срабатывания нужен запущенный OpenSynapse. Для всех клавиш копируются только порог и параметры быстрого срабатывания.</value></data>
+  <data name="MappingAnalogInvalid" xml:space="preserve"><value>Проверьте чувствительность быстрого срабатывания. Для второй ступени выберите клавишу и задайте порог глубже первого.</value></data>
+  <data name="MappingAnalogProfileChanged" xml:space="preserve"><value>Считайте клавиши заново и проверьте программный профиль и слот встроенной памяти перед применением.</value></data>
   <data name="RazerHidBatteryCurveProfileHint.Text" xml:space="preserve"><value>Этот параметр сохраняется в профиле без считывания с устройства. После замены батареи выберите соответствующий тип.</value></data>
   <data name="MacroElevatedInputReady" xml:space="preserve"><value>Макросы в окнах администратора: доступны</value></data>
   <data name="MacroElevatedInputUnavailable" xml:space="preserve"><value>Макросы в окнах администратора недоступны. Подключитесь заново; если это не поможет, восстановите установку OpenSynapse для всех пользователей.</value></data>

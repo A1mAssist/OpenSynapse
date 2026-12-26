@@ -23,7 +23,8 @@ public static class BladeRecoveryCoordinator
             },
             path => BladeRecoveryDeviceRestorer.RestoreNormalModeAsync(new RazerFeatureTransport(), path),
             values => BladeRecoveryDeviceRestorer.ReleaseSyntheticKeys(values,
-                marker.LegacyKeypadIdentity != 0 ? null : marker.FilterDevicePath)).ConfigureAwait(false);
+                marker.LegacyKeypadIdentity != 0 || BladeRecoveryProtocol.IsAnalogKeyboard(marker)
+                    ? null : marker.FilterDevicePath)).ConfigureAwait(false);
 
     internal static async Task RecoverAsync(
         BladeRecoveryMarker marker,
@@ -41,7 +42,8 @@ public static class BladeRecoveryCoordinator
             ? []
             : BladeRecoveryProtocol.ParseHooks(marker.Hooks);
         var errors = new List<Exception>();
-        try { restoreFilter(marker.FilterDevicePath, hooks); } catch (Exception exception) { errors.Add(exception); }
+        if (!BladeRecoveryProtocol.IsAnalogKeyboard(marker))
+            try { restoreFilter(marker.FilterDevicePath, hooks); } catch (Exception exception) { errors.Add(exception); }
         if (marker.RestoreDeviceMode)
         {
             try { await restoreNormalMode(marker.DevicePath).ConfigureAwait(false); } catch (Exception exception) { errors.Add(exception); }

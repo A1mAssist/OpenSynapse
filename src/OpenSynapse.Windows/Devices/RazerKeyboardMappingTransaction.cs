@@ -1,4 +1,5 @@
 using OpenSynapse.Core.Devices;
+using OpenSynapse.Core.Profiles;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
@@ -10,6 +11,8 @@ internal sealed class RazerKeyboardMappingTransaction(
 {
     private readonly List<(byte Slot, RazerHidButtonAssignment Backup, bool Action)> _undo = [];
     private bool _selectionAttempted;
+    private readonly KeyboardProfileSettings? _originalHost = service.AnalogHosts.Active(device);
+    private bool _hostChanged;
     private byte _slot = original;
 
     internal byte Original { get; } = original;
@@ -23,11 +26,25 @@ internal sealed class RazerKeyboardMappingTransaction(
                     throw new InvalidOperationException("The active keyboard profile changed during the switch.");
                 // Selection can reach the keyboard even when its acknowledgement is lost.
                 _selectionAttempted = true;
-                await service.SetActiveOnboardProfileIdAsync(device, destination, ct);
+                await SelectAsync(destination, ct);
                 _slot = destination;
             }
             await service.RunInKeyboardMappingSlotAsync(device, destination, write, ct);
         }, token);
+
+    private async Task SelectAsync(byte slot, CancellationToken token)
+    {
+        if (service.AnalogHosts.Active(device) is not null)
+            await ApplyHostAsync(null, token);
+        await service.SelectOnboardSlotAsync(device, slot, token);
+    }
+
+    internal Task ApplyHostAsync(KeyboardProfileSettings? keyboard, CancellationToken token)
+    {
+        if (device.Definition.ProductId != RazerAnalogHostOptions.ProductId) return Task.CompletedTask;
+        _hostChanged = true;
+        return service.AnalogHosts.ApplyAsync(device, keyboard, token);
+    }
 
     internal static void ValidateBackup(RazerHidDeviceConnection device, byte button, byte mode,
         RazerHidButtonAssignment current)
@@ -49,11 +66,12 @@ internal sealed class RazerKeyboardMappingTransaction(
     {
         _undo.Clear();
         _selectionAttempted = false;
+        _hostChanged = false;
     }
 
     public async ValueTask DisposeAsync()
     {
-        if (!_selectionAttempted && _undo.Count == 0) return;
+        if (!_selectionAttempted && _undo.Count == 0 && !_hostChanged) return;
         var failures = new List<Exception>();
         await service.RunExclusiveAsync(device, async token =>
         {
@@ -90,6 +108,11 @@ internal sealed class RazerKeyboardMappingTransaction(
             }
             try { await RestoreSelectionAsync(Original, token); }
             catch (Exception error) { failures.Add(error); }
+            if (_hostChanged)
+            {
+                try { await service.AnalogHosts.ApplyAsync(device, _originalHost, token, restoring: true); }
+                catch (Exception error) { failures.Add(error); }
+            }
         }, CancellationToken.None);
         Commit();
         if (failures.Count != 0)
@@ -99,7 +122,7 @@ internal sealed class RazerKeyboardMappingTransaction(
     private async Task RestoreSelectionAsync(byte slot, CancellationToken token)
     {
         if (await service.GetActiveOnboardProfileIdAsync(device, token) == slot) return;
-        await service.SetActiveOnboardProfileIdAsync(device, slot, token);
+        await SelectAsync(slot, token);
         if (await service.GetActiveOnboardProfileIdAsync(device, token) != slot)
             throw new IOException($"Could not restore keyboard profile {slot}.");
     }
