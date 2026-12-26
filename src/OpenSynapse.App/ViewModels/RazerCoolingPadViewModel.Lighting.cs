@@ -360,13 +360,8 @@ public sealed partial class RazerCoolingPadViewModel
     /// </summary>
     private async Task HandleNativeLightingCycleAsync()
     {
-        if (_disposed || !IsConnected || IsBusy || FanLocked ||
-            _fanAutoApplyCts is not null || _service is not { } service || !service.ButtonReportingOwned ||
-            !_hasLighting || _lightingEffects.Count == 0) return;
-        var context = EditContext;
-        var next = (_selectedLightingEffectIndex + 1) % _lightingEffects.Count;
-        SelectedLightingEffectIndex = next;
+        if (!CanSelectLighting || _service?.ButtonReportingOwned != true) return;
+        SelectedLightingEffectIndex = (_selectedLightingEffectIndex + 1) % _lightingEffects.Count;
         await ApplyLightingAsync(CancellationToken.None);
-        if (!_disposed && Equals(context, EditContext) && _service == service) SetError(string.Empty);
     }
 }
