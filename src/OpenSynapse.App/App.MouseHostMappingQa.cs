@@ -6,6 +6,7 @@ using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Macros;
 using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Input;
+using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.App;
 
@@ -22,7 +23,7 @@ public partial class App
             try
             {
                 await VerifyMouseHostMappingInputsAsync();
-                await File.WriteAllTextAsync(output, "PASS shared button fallback; Basilisk/Viper/Naga private-key identities; missing/denied/wrong-device input; concurrent reader reuse; request cancellation; report dispatch; disconnect/reconnect; stopped channel rejects takeover");
+                await File.WriteAllTextAsync(output, "PASS fixed/multi-slot reads; Viper firmware DPI/power; shared button fallback; Basilisk/Viper/Naga private-key identities; missing/denied/wrong-device input; concurrent reader reuse; request cancellation; report dispatch; disconnect/reconnect; stopped channel rejects takeover");
             }
             catch (Exception exception) { await File.WriteAllTextAsync(output, "FAIL " + exception); }
             finally { Exit(); }
@@ -36,6 +37,41 @@ public partial class App
         {
             if (!condition) throw new InvalidOperationException(message);
         }
+
+        var transport = new RazerHidDeviceViewModel.KeyboardAutoApplyQaTransport(reply =>
+        {
+            reply[1] = 0x02;
+            reply[9] = (reply[7], reply[8]) switch
+            {
+                (0x05, 0x84) => 3,
+                (0x03, 0x83) => 1,
+                _ => throw new InvalidOperationException("Unexpected mouse profile command."),
+            };
+            reply[89] = RazerFeatureReport.CalculateCrc(reply);
+            return reply;
+        });
+        var service = new RazerHidDeviceService(RazerHidDeviceCatalog.BuiltIn, transport);
+        static RazerHidDeviceConnection Mouse(ushort pid) => new(
+            RazerHidDeviceCatalog.BuiltIn.Find(0x1532, pid)!, $"qa-{pid:X4}", $"mouse-{pid:X4}",
+            RazerHidEndpointState.Resolved, new HashSet<RazerHidBackendCapability> { RazerHidBackendCapability.OnboardProfileRead },
+            new Dictionary<RazerHidLedZone, RazerHidLightingZoneCapabilities>(), null);
+        foreach (var pid in new ushort[] { 0x00B4, 0x00C8, 0x00E5, 0x00E6 })
+        {
+            var mouse = Mouse(pid);
+            Require(await service.GetActiveOnboardProfileIdAsync(mouse) == 1 &&
+                await service.ResolveActiveProfileIdAsync(mouse, allowFallback: false) == 1 && transport.Requests.Count == 0,
+                $"Fixed-slot mouse {pid:X4} queried or selected a different profile.");
+        }
+        Require(await service.GetActiveOnboardProfileIdAsync(Mouse(0xB00A)) == 3 &&
+            await service.GetActiveOnboardProfileIdAsync(Mouse(0x00BF)) == 1 && transport.Requests.Count == 2,
+            "Multi-slot or alternate profile dialect stopped reading hardware.");
+        var runtime = new RazerMousePrivateKeyRuntime(transport: transport,
+            findInterfaces: _ => throw new InvalidOperationException("Firmware DPI must not open a host channel."));
+        foreach (var pid in new ushort[] { 0x00E5, 0x00E6 })
+            Require(!RazerMouseHostMappingSession.IsEnabled(pid) &&
+                !RazerHidDeviceService.GetCapabilities(Mouse(pid).Definition).Contains(RazerHidBackendCapability.DeviceModeWrite) &&
+                !await runtime.HandleAsync(pid, 82, CancellationToken.None),
+                $"Viper {pid:X4} DPI/power button was taken away from firmware.");
 
         byte[] buttonIds = [1, 2, 3, 4, 5, 9, 10, 0x0F, 0x34, 0x35, 0x60, 0x6A];
         var visual = new RazerMappingVisual(new(new Uri("file:///mouse-qa.png"), 900, 1024,

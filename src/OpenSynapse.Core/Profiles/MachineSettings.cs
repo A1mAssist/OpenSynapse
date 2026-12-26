@@ -41,6 +41,8 @@ public sealed class MachineSettings
         new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, LeviathanV2XPreferences> LeviathanV2XAudio { get; set; } =
         new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, string> MouseSerialsByDeviceKey { get; set; } =
+        new(StringComparer.OrdinalIgnoreCase);
 
     internal void ApplySafeDefaults()
     {
@@ -82,6 +84,7 @@ public sealed class MachineSettings
             if (!string.IsNullOrWhiteSpace(instanceId) && !string.IsNullOrWhiteSpace(logon)) logons[instanceId] = logon;
         RazerHidKeyboardMappingLogons = logons;
         LeviathanV2XAudio = ProfileDictionary.Normalize(LeviathanV2XAudio);
+        MouseSerialsByDeviceKey = ProfileDictionary.Normalize(MouseSerialsByDeviceKey);
     }
 
     internal void ApplyLoadDefaults()

@@ -51,7 +51,7 @@ public sealed partial class RazerBleDeviceService : IDisposable
     public byte MappingProfileId
     {
         get => _mappingSessionProfile.Value ?? _requestedMappingProfile ?? 1;
-        set => _requestedMappingProfile = value;
+        set => (_requestedMappingProfile, _requestedProfileConnection) = (value, DpiConnection);
     }
 
     public static async Task<RazerBleDeviceService> OpenAsync(
@@ -656,7 +656,7 @@ public sealed partial class RazerBleDeviceService : IDisposable
             errors,
             cancellationToken, throwOnFailure: true).ConfigureAwait(false);
 
-        return new RazerBleProfileState(ids ?? [], active);
+        return ObserveDpiProfiles(new RazerBleProfileState(ids ?? [], active));
     }
 
     public async Task SetActiveProfileAsync(byte profileId, CancellationToken cancellationToken = default)

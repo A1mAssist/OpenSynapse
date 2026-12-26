@@ -41,7 +41,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                 stage.Y,
                 stage.Z,
                 CanWriteDpiStages,
-                DpiStep);
+                DpiStep, MaximumDpi, Connection.Definition.SupportsIndependentDpi);
             row.PropertyChanged += (_, args) =>
             {
                 if (args.PropertyName is not (nameof(row.X) or nameof(row.Y))) return;
@@ -238,6 +238,8 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         }
         if (exception is RazerHidSettingProfileSaveException settingSave)
         {
+            if (settingSave.RollbackFailed && capability is RazerHidBackendCapability.DpiWrite or RazerHidBackendCapability.DpiStagesWrite)
+                InvalidateDpiAfterRollback();
             ErrorText = AppStrings.Text(settingSave.RollbackFailed
                 ? "RazerHidSettingProfileSaveRollbackFailed"
                 : "RazerHidSettingProfileSaveFailed");
@@ -478,7 +480,6 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
 
     private void OnCapabilityChanged()
     {
-        foreach (var row in DpiStages) row.SetEditable(CanWriteDpiStages);
         OnPropertyChanged(nameof(StatusText));
         OnPropertyChanged(nameof(ProtocolAvailableCount));
         OnPropertyChanged(nameof(ProtocolTotalCount));
@@ -508,7 +509,6 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(CanEditInGamePolling));
         OnPropertyChanged(nameof(CanEditInGamePollingRates));
         OnPropertyChanged(nameof(DpiVisibility));
-        OnPropertyChanged(nameof(DpiReadVisibility));
         OnPropertyChanged(nameof(DpiWriteVisibility));
         OnPropertyChanged(nameof(CanEditDpi));
         OnPropertyChanged(nameof(CanWriteDpi));

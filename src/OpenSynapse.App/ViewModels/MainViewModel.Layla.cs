@@ -41,7 +41,7 @@ public sealed partial class MainViewModel
     }, token);
 
     [NotProfileScoped]
-    private async Task ApplyAllBleProfilesAsync(PowerSourceKind power, CancellationToken token)
+    private async Task ApplyAllBleProfilesAsync(PowerSourceKind power, MouseDpiReplayKind replay, CancellationToken token)
     {
         if (!await _laylaLifetime.RunAsync(async lifetime =>
         {
@@ -52,7 +52,7 @@ public sealed partial class MainViewModel
                 await pod.ApplyPersistedProfileAsync(power, lifetime);
             }
         }, token) || Volatile.Read(ref _disposed) != 0) return;
-        if (SelectedBle is { IsLayla: false } mouse) await mouse.ApplyPersistedProfileAsync(power, token);
+        if (SelectedBle is { IsLayla: false } mouse) await mouse.ApplyPersistedProfileAsync(power, replay, token);
     }
 
     private void OnLaylaMacrosChanged()

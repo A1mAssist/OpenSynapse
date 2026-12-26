@@ -17,6 +17,7 @@ public sealed partial class RazerBleDeviceViewModel
             {
                 OnPropertyChanged(nameof(IsFirmwareMaintained));
                 OnPropertyChanged(nameof(CanEdit));
+                NotifyDpiStageModeChanged();
             };
             return _firmwareInfo;
         }

@@ -4,7 +4,16 @@ namespace OpenSynapse.Windows.Protocols;
 
 public sealed record RazerHidDpiStage(byte Number, int X, int Y, int Z = 0);
 
-public sealed record RazerHidDpiStages(byte ActiveStage, IReadOnlyList<RazerHidDpiStage> Stages);
+public sealed record RazerHidDpiStages(byte ActiveStage, IReadOnlyList<RazerHidDpiStage> Stages)
+{
+    internal RazerHidDpiStage Active => Stages[ActiveStage - 1];
+
+    // Firmware can update the extra Z metadata independently of the user's settings.
+    internal bool Matches(RazerHidDpiStages other) =>
+        ActiveStage == other.ActiveStage && Stages.Count == other.Stages.Count &&
+        Stages.Zip(other.Stages).All(pair => (pair.First.Number, pair.First.X, pair.First.Y) ==
+            (pair.Second.Number, pair.Second.X, pair.Second.Y));
+}
 
 /// <summary>Profile key debounce timings as the middleware reports them.</summary>
 public sealed record RazerHidProfileDebounce(

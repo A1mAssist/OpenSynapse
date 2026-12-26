@@ -1,3 +1,5 @@
+using OpenSynapse.Core.Sensors;
+
 namespace OpenSynapse.Core.Profiles;
 
 public static partial class ProfileResolver
@@ -96,15 +98,54 @@ public static partial class ProfileResolver
         };
     }
 
-    private static MouseProfileSettings ResolveMouse(
+    public static bool HasDpi(MouseProfileSettings? settings) =>
+        settings is { DpiStages: not null } or { DpiX: not null, DpiY: not null };
+
+    public static MouseDpiReplayKind GetMouseDpiReplay(ProfileDocument document, PowerSourceKind? previous,
+        PowerSourceKind current, bool explicitApply, bool resuming)
+    {
+        if (explicitApply) return MouseDpiReplayKind.Explicit;
+        if (previous is null) return MouseDpiReplayKind.Startup;
+        if (current != previous && document.Profiles.TryGetValue(document.ActiveProfileName, out var profile))
+        {
+            // Leaving a power-specific override restores the base setting. Unrelated
+            // power events (including plugging in a cable) must not reset the mouse.
+            bool OverridesDpi(PowerSourceKind source) => HasDpi(source switch
+            {
+                PowerSourceKind.FullPowerAdapter => profile.PluggedIn?.Viper,
+                PowerSourceKind.LowPowerAdapter => profile.LowPowerAdapter?.Viper,
+                PowerSourceKind.Battery => profile.OnBattery?.Viper,
+                _ => null,
+            });
+            if (OverridesDpi(previous.Value) || OverridesDpi(current)) return MouseDpiReplayKind.Power;
+        }
+        return resuming ? MouseDpiReplayKind.Wake : MouseDpiReplayKind.Reconnect;
+    }
+
+    public static (int X, int Y)? GetDpiTarget(MouseProfileSettings settings)
+    {
+        if (settings.DpiStages is not { SynchronizeActiveDpi: true } table)
+            return settings is { DpiX: int x, DpiY: int y } ? (x, y) : null;
+
+        // Never fall back to an old fixed DPI if the synchronized stage is invalid.
+        var index = table.ActiveStage - 1;
+        return index >= 0 && index < table.Stages.Count &&
+            table.Stages[index] is { X: > 0, Y: > 0 } row && row.Number == table.ActiveStage
+            ? (row.X, row.Y) : null;
+    }
+
+    public static MouseProfileSettings ResolveMouse(
         MouseProfileSettings? global,
         MouseProfileSettings? device,
         MouseProfileSettings? power)
     {
+        // The table and its optional live override are one setting. A legacy table-only
+        // profile must not acquire an unrelated fixed DPI from a less specific scope.
+        var dpi = HasDpi(power) ? power : HasDpi(device) ? device : global;
         return new MouseProfileSettings
         {
-            DpiX = First(power?.DpiX, device?.DpiX, global?.DpiX),
-            DpiY = First(power?.DpiY, device?.DpiY, global?.DpiY),
+            DpiX = dpi?.DpiX,
+            DpiY = dpi?.DpiY,
             DynamicSensitivity = (power?.DynamicSensitivity ?? device?.DynamicSensitivity ?? global?.DynamicSensitivity)?.Clone(),
             PollingRateHertz = First(power?.PollingRateHertz, device?.PollingRateHertz, global?.PollingRateHertz),
             FullscreenPollingRateHertz = First(
@@ -181,7 +222,7 @@ public static partial class ProfileResolver
                 global?.HapticAccelerationLevel),
             HapticMaskTime = First(power?.HapticMaskTime, device?.HapticMaskTime, global?.HapticMaskTime),
             HapticLevel = First(power?.HapticLevel, device?.HapticLevel, global?.HapticLevel),
-            DpiStages = (power?.DpiStages ?? device?.DpiStages ?? global?.DpiStages)?.Clone(),
+            DpiStages = dpi?.DpiStages?.Clone(),
             ButtonAssignments = (power?.ButtonAssignments ??
                 device?.ButtonAssignments ??
                 global?.ButtonAssignments)?.Select(assignment => assignment.Clone()).ToList(),

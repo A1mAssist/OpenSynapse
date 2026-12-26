@@ -12,6 +12,7 @@ using OpenSynapse.Core.Storage;
 using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Input;
 using OpenSynapse.Windows.Protocols;
+using static OpenSynapse.Windows.Devices.RazerHidDeviceConnectionSiblings;
 
 namespace OpenSynapse.App.ViewModels;
 
@@ -245,6 +246,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
     internal IReadOnlyList<RazerHidDeviceConnection> CurrentConnections => _connectionSnapshot;
     internal RazerMouseDockLightingController? MouseDockLighting => _mouseDockLighting;
     internal RazerHidDeviceConnection? ResolveConnection(DeviceDescriptor descriptor) =>
+        descriptor.Category == DeviceCategory.Mouse ? ResolveMouseConnection(CurrentConnections, descriptor) :
         CurrentConnections.FirstOrDefault(connection =>
             connection.Definition.ProductId == descriptor.ProductId &&
             connection.Definition.Category == descriptor.Category &&
@@ -402,8 +404,11 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
                 .OrderBy(connection => DeviceUiCatalog.DeviceCategoryOrder(connection.Definition.Category))
                 .ThenBy(connection => connection.Definition.DisplayName, StringComparer.OrdinalIgnoreCase)
                 .ToArray();
-            connections = RazerHidDeviceConnectionSiblings.Collapse(connections);
-            _connectionSnapshot = connections;
+            await ReadMouseSerialsAsync(_deviceService, connections, cancellationToken);
+            _connectionSnapshot = connections = Reconcile(_connectionSnapshot, connections, _getMachineSettings(), out var changed);
+            await _softwareLightingOwner.PruneAsync(connections, cancellationToken);
+            if (changed && !await _saveMachineSettingsAsync(cancellationToken))
+                _setDeviceOperationError(AppStrings.FormatText("ProfileSaveError", "mouse identity"));
             _mouseDockLighting?.UpdateConnections();
             await SyncCommandDialConnectionsAsync(connections, cancellationToken)
                 .ConfigureAwait(true);
@@ -476,7 +481,6 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
             SyncMouseDockBatteries();
             await RestoreInitialLightingAsync(
                 operational, cancellationToken, powerSource: _currentPowerSource()).ConfigureAwait(true);
-            await _softwareLightingOwner.PruneAsync(connections, cancellationToken).ConfigureAwait(true);
         }
 
         await SyncKeyboardAudioMuteRuntimesAsync(_connectionSnapshot, cancellationToken)
@@ -561,7 +565,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         // Tab switches re-enter this method with the same row. Reuse the live view
         // model instead of disposing it and reading every hardware value again.
         if (!forceReload &&
-            SelectedDevice is { } selectedDevice &&
+            SelectedDevice is { Connection.IsDisconnected: false } selectedDevice &&
             StringComparer.OrdinalIgnoreCase.Equals(
                 selectedDevice.InstanceId, row.Connection.InstanceId) &&
             StringComparer.OrdinalIgnoreCase.Equals(
@@ -1228,16 +1232,6 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         Effect = profile.Effect,
         Parameters = new Dictionary<string, string>(profile.Parameters, StringComparer.OrdinalIgnoreCase),
     };
-
-    private static bool ConnectionMatches(RazerHidDeviceConnection previous, RazerHidDeviceConnection current) =>
-        previous.IsSameEndpoint(current) &&
-        previous.Definition.ProductId == current.Definition.ProductId &&
-        previous.EditionId == current.EditionId &&
-        previous.UsesHostKeyboard == current.UsesHostKeyboard &&
-        StringComparer.Ordinal.Equals(previous.DisplayName, current.DisplayName) &&
-        previous.EndpointState == current.EndpointState &&
-        previous.Capabilities.SetEquals(current.Capabilities) &&
-        StringComparer.Ordinal.Equals(previous.Error, current.Error);
 
     private static bool KrakenConnectionMatches(
         RazerHidSpecialLightingConnection previous,

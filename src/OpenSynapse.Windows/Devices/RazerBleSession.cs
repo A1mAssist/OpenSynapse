@@ -36,6 +36,9 @@ public sealed class RazerBleSession : IDisposable
         _instanceId = instanceId;
     }
 
+    internal long? ConnectionVersion => _transport.ConnectionVersion;
+    internal string? InstanceId => _instanceId;
+
     internal IDisposable? EnterOperation() => string.IsNullOrWhiteSpace(_instanceId) ? null :
         RazerPeripheralFirmwareMaintenance.EnterOperation(_productId, _instanceId);
 

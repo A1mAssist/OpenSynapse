@@ -13,8 +13,7 @@ namespace OpenSynapse.App.ViewModels;
 
 /// <summary>
 /// Battery, firmware, polling rate, DPI, lighting and button mapping for one protocol 30
-/// device. Every write is verified by the service with a read-back and a restore of the
-/// previous value when the write is rejected.
+/// device. A live DPI write without readback is distinguished from a verified value.
 /// </summary>
 public sealed partial class RazerBleDeviceViewModel : INotifyPropertyChanged, IAsyncDisposable
 {
@@ -42,8 +41,8 @@ public sealed partial class RazerBleDeviceViewModel : INotifyPropertyChanged, IA
     private int? _batteryPercent;
     private byte? _chargingStatus;
     private int _selectedPollingIndex = PollingRates.Count - 1;
-    private double _dpiX;
-    private double _dpiY;
+    private double _dpiX = double.NaN;
+    private double _dpiY = double.NaN;
     private Visibility _lightingVisibility = Visibility.Collapsed;
     private Visibility _mappingVisibility = Visibility.Collapsed;
     private Visibility _dpiStagesVisibility = Visibility.Collapsed;
@@ -191,21 +190,15 @@ public sealed partial class RazerBleDeviceViewModel : INotifyPropertyChanged, IA
         {
             if (SetField(ref _activeDpiStage, Math.Clamp(value, 1, Math.Max(1, DpiStages.Count))))
             {
-                OnPropertyChanged(nameof(ActiveDpiStageValue));
                 NotifyDpiStageModeChanged();
             }
         }
     }
 
-    public double ActiveDpiStageValue
-    {
-        get => _activeDpiStage;
-        set => ActiveDpiStage = (int)Math.Round(value);
-    }
-
     public string DpiStagesStatusText
     {
-        get => _dpiStagesStatusText;
+        get => _service is { DpiStagesWriteUnsupported: true } or { DpiWriteUnsupported: true }
+            ? AppStrings.Text("RazerHidDpiSwitchUnavailable") : _dpiStagesStatusText;
         private set => SetField(ref _dpiStagesStatusText, value);
     }
 

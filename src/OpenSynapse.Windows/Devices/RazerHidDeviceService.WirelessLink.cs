@@ -39,7 +39,11 @@ public sealed partial class RazerHidDeviceService
             var status = statuses.FirstOrDefault(item => item.ProductId == connection.Definition.ProductId);
             if (status.ProductId != connection.Definition.ProductId) return null;
             var connected = status.Status == RazerPairingProtocol.WirelessLinkConnected;
-            if (!connected) _disconnectedCalibrationLinks.TryAdd(key, 0);
+            if (!connected)
+            {
+                connection.ForgetDpi();
+                _disconnectedCalibrationLinks.TryAdd(key, 0);
+            }
             else if (_disconnectedCalibrationLinks.TryRemove(key, out _))
                 _calibrationLinkGenerations.AddOrUpdate(key, 1, static (_, value) => value + 1);
             _wirelessLinkProbeCache[key] = (!connected, DateTimeOffset.UtcNow + WirelessLinkProbeLifetime);
@@ -80,6 +84,7 @@ public sealed partial class RazerHidDeviceService
         {
             if (await IsWirelessLinkDownAsync(connection, cancellationToken).ConfigureAwait(false))
             {
+                connection.ForgetDpi();
                 _disconnectedCalibrationLinks.TryAdd(CalibrationLinkKey(connection), 0);
                 throw new RazerDeviceTimeoutException(WirelessLinkDownMessage, wirelessLinkDown: true);
             }

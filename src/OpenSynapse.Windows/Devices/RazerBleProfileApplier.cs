@@ -7,8 +7,8 @@ using OpenSynapse.Windows.Protocols;
 namespace OpenSynapse.Windows.Devices;
 
 /// <summary>
-/// Applies one profile to a protocol 30 BLE device. The BLE service verifies every
-/// write with a read-back, so an item that returns without throwing is accepted.
+/// Applies one profile to a protocol 30 BLE device. A live DPI write without
+/// readback is reported separately from a verified stage table.
 /// The service resolver owns the session lifetime; this applier never disposes it.
 /// </summary>
 public sealed partial class RazerBleProfileApplier : IDeviceProfileApplier
@@ -70,20 +70,22 @@ public sealed partial class RazerBleProfileApplier : IDeviceProfileApplier
             PowerSourceKind.Battery => context.Document.OnBattery,
             _ => null,
         };
-        var settings = ResolveMouse(
+        var settings = ProfileResolver.ResolveMouse(
             context.Document.Global.Viper,
             deviceSettings?.Viper,
             powerSettings?.Viper);
         var lighting = powerSettings?.Lighting ?? deviceSettings?.Lighting ?? context.Document.Global.Lighting;
         var results = new List<ProfileSettingApplyResult>();
-        await ApplyOnboardProfileAsync(service, settings, results, cancellationToken);
-        if (results.Any(item => item.Status == ProfileSettingApplyStatus.Failed))
-            return new(context.Device.Id, ProfileDeviceApplyStatus.Failed, results);
-        if (settings.ActiveOnboardProfileId is { } mappingProfileId)
+        var connection = service.DpiConnection;
+        if (!context.PreserveOnboardSelection && context.MouseDpiReplay is not (MouseDpiReplayKind.Reconnect or MouseDpiReplayKind.Wake))
         {
-            service.MappingProfileId = (byte)mappingProfileId;
+            await ApplyOnboardProfileAsync(service, settings, results, cancellationToken);
+            if (results.Any(item => item.Status == ProfileSettingApplyStatus.Failed))
+                return new(context.Device.Id, ProfileDeviceApplyStatus.Failed, results);
+            if (settings.ActiveOnboardProfileId is { } mappingProfileId)
+                service.MappingProfileId = (byte)mappingProfileId;
         }
-        await ApplyDpiAsync(service, settings, results, cancellationToken);
+        await ApplyDpiAsync(service, settings, context.MouseDpiReplay, connection, results, cancellationToken);
         await ApplyPollingAsync(service, settings, results, cancellationToken);
         await ApplyPowerAsync(service, settings, results, cancellationToken);
         await ApplyScrollAsync(service, settings, results, cancellationToken);

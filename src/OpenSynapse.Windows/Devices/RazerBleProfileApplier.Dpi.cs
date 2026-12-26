@@ -8,54 +8,49 @@ public sealed partial class RazerBleProfileApplier
     private static async Task ApplyDpiAsync(
         RazerBleDeviceService service,
         MouseProfileSettings settings,
+        MouseDpiReplayKind replay,
+        long? connection,
         List<ProfileSettingApplyResult> results,
         CancellationToken cancellationToken)
     {
-        if (settings.DpiStages is not { Stages.Count: > 0 } &&
-            (settings.DpiX is null || settings.DpiY is null)) return;
-        byte profileId;
-        try
+        var stages = settings.DpiStages;
+        var target = ProfileResolver.GetDpiTarget(settings);
+        if (stages is null && target is null) return;
+        var key = stages is not null ? "ble.dpi-stages" : "ble.dpi";
+        if (replay == MouseDpiReplayKind.Reconnect || connection is null || service.DpiConnection != connection)
         {
-            profileId = await service.ResolveDpiProfileIdAsync(cancellationToken);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-        catch (Exception exception)
-        {
-            results.Add(Failed(settings.DpiStages is { Stages.Count: > 0 } ? "ble.dpi-stages" : "ble.dpi", exception));
+            results.Add(new(key, ProfileSettingApplyStatus.Skipped) { Changed = false });
+            service.LogDpi($"source={replay} replay=skipped reason={(replay == MouseDpiReplayKind.Reconnect ? "reconnect" : "disconnected")}");
             return;
         }
-        if (settings.DpiStages is { Stages.Count: > 0 } stages)
+        try
         {
-            var desired = new RazerBleDpiStages(
-                stages.ActiveStage,
-                stages.Stages
-                    .Select(stage => new RazerBleDpiStage(stage.Number, stage.X, stage.Y, stage.Z))
-                    .ToArray());
-            await ApplySettingAsync(
-                results, "ble.dpi-stages",
-                token => service.ReadDpiStagesAsync(profileId, token),
-                (value, token) => service.SetDpiStagesAsync(value, profileId, token),
-                desired, DpiStagesEqual, cancellationToken);
-            if (!stages.SynchronizeActiveDpi) return;
+            if (stages is { SynchronizeActiveDpi: true } && target is null)
+                throw new InvalidDataException("The saved active DPI stage is invalid.");
+            var profileId = await service.ResolveDpiProfileIdAsync(cancellationToken);
+            if (settings.ActiveOnboardProfileId is { } expected && expected != profileId)
+            {
+                results.Add(new(key, ProfileSettingApplyStatus.Skipped) { Changed = false });
+                service.LogDpi($"source={replay} slot={profileId} replay=skipped reason=onboard-selection");
+                return;
+            }
+            var table = stages is not { Stages.Count: > 0 } ? null : new RazerBleDpiStages(stages.ActiveStage,
+                stages.Stages.Select(stage => new RazerBleDpiStage(stage.Number, stage.X, stage.Y, stage.Z)).ToArray());
+            var result = await service.ApplyDpiSettingsAsync(profileId, table, target, replay.ToString(), null,
+                cancellationToken, skipMatching: true, wake: replay == MouseDpiReplayKind.Wake,
+                targetMatches: () => service.DpiConnection == connection && service.DpiProfileId == profileId);
+            if (result.Skipped)
+            {
+                results.Add(new(key, ProfileSettingApplyStatus.Skipped) { Changed = false });
+                return;
+            }
+            if (table is not null) results.Add(Applied("ble.dpi-stages") with { Changed = result.WroteTable });
+            if (target.HasValue)
+                results.Add(new("ble.dpi", result.LiveVerified ? ProfileSettingApplyStatus.Applied :
+                    result.WroteLive ? ProfileSettingApplyStatus.AppliedUnverified : ProfileSettingApplyStatus.Skipped)
+                    { Changed = result.WroteLive });
         }
-
-        if (settings.DpiX is { } x && settings.DpiY is { } y)
-        {
-            (int X, int Y) desired = (x, y);
-            await ApplySettingAsync(
-                results, "ble.dpi",
-                async token =>
-                {
-                    var dpi = await service.ReadDpiAsync(profileId, token);
-                    return (dpi.X, dpi.Y);
-                },
-                async (value, token) => _ = await service.SetDpiAsync(value.X, value.Y, profileId, token),
-                desired, (left, right) => left == right, cancellationToken);
-        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception exception) { results.Add(Failed(key, exception)); }
     }
-
-    private static bool DpiStagesEqual(RazerBleDpiStages left, RazerBleDpiStages right) =>
-        left.ActiveStage == right.ActiveStage &&
-        left.Stages.Count == right.Stages.Count &&
-        left.Stages.Zip(right.Stages).All(pair => pair.First == pair.Second);
 }

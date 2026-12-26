@@ -215,23 +215,7 @@ public sealed partial class RazerHidDeviceService
             () => GetFirmwareAsync(connection, cancellationToken), value => firmware = value);
         if (excludedCapabilities?.Contains(RazerHidBackendCapability.SerialRead) != true)
         {
-            if (connection.Definition.Transactions.ContainsKey("razer_chroma_standard_get_serial"))
-            {
-                try
-                {
-                    serial = await GetSerialAsync(connection, cancellationToken).ConfigureAwait(false);
-                    if (!WindowsHidDiscovery.IsUsableSerial(serial))
-                    {
-                        serial = null;
-                    }
-                }
-                catch (Exception exception) when (exception is Win32Exception or IOException or COMException or
-                    InvalidOperationException or NotSupportedException or InvalidDataException or ArgumentException)
-                {
-                    WriteDiagnostic(connection.Definition.ProductId,
-                        $"optional serial read failed: {exception.GetType().Name}: {exception.Message}");
-                }
-            }
+            serial = connection.MouseSerial ?? await ReadOptionalSerialAsync(connection, cancellationToken).ConfigureAwait(false);
             // The Windows serial fallback bypasses the feature transport's pending-call guard.
             if (string.IsNullOrWhiteSpace(serial) &&
                 (!RazerHidDeviceCatalog.IsLeviathanV2X(connection.Definition.ProductId) ||
@@ -358,6 +342,23 @@ public sealed partial class RazerHidDeviceService
     public async Task<string> GetSerialAsync(RazerHidDeviceConnection connection, CancellationToken cancellationToken = default) =>
         RazerHidStandardProtocol.ParseSerial(await ExecuteAsync(connection,
             RazerHidStandardProtocol.GetSerial(connection.Definition), cancellationToken).ConfigureAwait(false));
+
+    internal async Task<string?> ReadOptionalSerialAsync(RazerHidDeviceConnection connection, CancellationToken token)
+    {
+        if (!connection.Definition.Transactions.ContainsKey("razer_chroma_standard_get_serial")) return null;
+        try
+        {
+            var serial = await GetSerialAsync(connection, token).ConfigureAwait(false);
+            return WindowsHidDiscovery.IsUsableSerial(serial) ? serial : null;
+        }
+        catch (Exception exception) when (exception is Win32Exception or IOException or COMException or
+            InvalidOperationException or NotSupportedException or InvalidDataException or ArgumentException or UnauthorizedAccessException)
+        {
+            WriteDiagnostic(connection.Definition.ProductId,
+                $"optional serial read failed: {exception.GetType().Name}: {exception.Message}");
+            return null;
+        }
+    }
 
     private async Task ResolveEditionsAsync(List<RazerHidDeviceConnection> connections, CancellationToken token)
     {

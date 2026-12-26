@@ -2510,6 +2510,7 @@
     <value>Этапы DPI</value>
   </data>
   <data name="RazerHidDpiStagesEnabled.Header" xml:space="preserve"><value>Включить этапы DPI</value></data>
+  <data name="RazerHidDpiSwitchUnavailable.Text" xml:space="preserve"><value>Для переключения этапов подключение должно поддерживать настройку активного этапа и текущего значения DPI.</value></data>
   <data name="RazerModTapTitle.Text" xml:space="preserve">
     <value>Mod Tap</value>
   </data>

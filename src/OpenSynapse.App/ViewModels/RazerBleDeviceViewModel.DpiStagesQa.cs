@@ -1,6 +1,4 @@
 #if DEBUG
-using System.Buffers.Binary;
-using Microsoft.UI.Xaml;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Protocols;
@@ -11,6 +9,7 @@ public sealed partial class RazerBleDeviceViewModel
 {
     internal static async Task VerifyDpiStageEditsAsync()
     {
+        await RazerBleDpiQa.VerifyAsync();
         await using var fixture = new DpiStagesQaFixture();
         await fixture.OpenAsync();
         Require(fixture.Transport.Writes == 0, "opening BLE must not write");
@@ -113,7 +112,7 @@ public sealed partial class RazerBleDeviceViewModel
 
     internal sealed class DpiStagesQaFixture : IAsyncDisposable
     {
-        internal readonly DpiStagesQaTransport Transport = new();
+        internal readonly RazerBleDpiQa.Transport Transport = new();
         internal ProfileDocument Document = ProfileDocument.CreateDefault();
         internal RazerBleDeviceViewModel Vm = null!;
         internal bool FailSave, FailRollback;
@@ -134,87 +133,6 @@ public sealed partial class RazerBleDeviceViewModel
         }
 
         public ValueTask DisposeAsync() => Vm.DisposeAsync();
-    }
-
-    internal sealed class DpiStagesQaTransport : IRazerBleTransport
-    {
-        internal RazerBleDpiStages Stages = new(1, [new(1, 400, 400, 71)]);
-        internal int X = 400, Y = 400, Writes;
-        internal string? FailNext;
-        internal Action? OnStageWrite;
-        internal readonly List<byte[]> Frames = [];
-
-        public Task<byte[]?> ExchangeAsync(ReadOnlyMemory<byte> request, TimeSpan timeout, CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var frame = request.ToArray();
-            Frames.Add(frame);
-            byte[] payload = [];
-            switch (frame[4], frame[5])
-            {
-                case (0x0B, 0x84):
-                    payload = new byte[2 + Stages.Stages.Count * 7];
-                    payload[0] = Stages.ActiveStage; payload[1] = (byte)Stages.Stages.Count;
-                    for (var index = 0; index < Stages.Stages.Count; index++)
-                    {
-                        var stage = Stages.Stages[index];
-                        var offset = 2 + index * 7;
-                        payload[offset] = stage.Index;
-                        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(offset + 1), (ushort)stage.X);
-                        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(offset + 3), (ushort)stage.Y);
-                        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(offset + 5), (ushort)stage.Z);
-                    }
-                    break;
-                case (0x0B, 0x04):
-                    Writes++;
-                    var onWrite = OnStageWrite;
-                    OnStageWrite = null;
-                    onWrite?.Invoke();
-                    if (Consume("stage-write")) throw new InvalidOperationException("QA stage write failure");
-                    if (!Consume("stage-readback"))
-                    {
-                        var stages = new List<RazerBleDpiStage>();
-                        for (var index = 0; index < frame[9]; index++)
-                        {
-                            var offset = 10 + index * 7;
-                            if (frame[offset] != index) throw new InvalidOperationException("QA expected zero-based SET records");
-                            stages.Add(new((byte)(index + 1),
-                                BinaryPrimitives.ReadUInt16LittleEndian(frame.AsSpan(offset + 1)),
-                                BinaryPrimitives.ReadUInt16LittleEndian(frame.AsSpan(offset + 3)),
-                                BinaryPrimitives.ReadUInt16LittleEndian(frame.AsSpan(offset + 5))));
-                        }
-                        Stages = new(frame[8], stages);
-                    }
-                    break;
-                case (0x0B, 0x81):
-                    payload = new byte[6];
-                    BinaryPrimitives.WriteUInt16LittleEndian(payload, (ushort)X);
-                    BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(2), (ushort)Y);
-                    break;
-                case (0x0B, 0x01):
-                    Writes++;
-                    if (Consume("live-write")) throw new InvalidOperationException("QA live DPI write failure");
-                    X = BinaryPrimitives.ReadUInt16LittleEndian(frame.AsSpan(8));
-                    Y = BinaryPrimitives.ReadUInt16LittleEndian(frame.AsSpan(10));
-                    if (Consume("live-readback")) X++;
-                    break;
-                default: throw new InvalidOperationException($"QA cannot access command {frame[4]:X2}:{frame[5]:X2}");
-            }
-            var response = new byte[20 + payload.Length];
-            response[0] = frame[0]; response[1] = (byte)payload.Length;
-            response[4] = frame[4]; response[5] = frame[5]; response[7] = 2;
-            payload.CopyTo(response, 20);
-            return Task.FromResult<byte[]?>(response);
-        }
-
-        private bool Consume(string failure)
-        {
-            if (FailNext != failure) return false;
-            FailNext = null;
-            return true;
-        }
-
-        public void Dispose() { }
     }
 }
 #endif

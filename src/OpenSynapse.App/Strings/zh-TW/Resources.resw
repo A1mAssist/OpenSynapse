@@ -2089,6 +2089,7 @@
   <data name="Text_EC17E7E7" xml:space="preserve"><value>未充電</value></data>
   <data name="RazerHidDpiStagesTitle.Text" xml:space="preserve"><value>DPI 檔位</value></data>
   <data name="RazerHidDpiStagesEnabled.Header" xml:space="preserve"><value>啟用 DPI 檔位</value></data>
+  <data name="RazerHidDpiSwitchUnavailable.Text" xml:space="preserve"><value>此連線不支援設定使用中的檔位或目前 DPI，無法切換檔位。</value></data>
   <data name="RazerModTapTitle.Text" xml:space="preserve"><value>修飾鍵輕按</value></data>
   <data name="RazerModTapDescription.Text" xml:space="preserve"><value>開啟後，輕按右 Alt、功能表、右 Ctrl 或右 Shift 輸出方向鍵，按住仍為原修飾鍵；關閉後需同時按住 Fn 才輸出方向鍵。</value></data>
   <data name="RazerModTapToggle.Header" xml:space="preserve"><value>啟用修飾鍵輕按</value></data>

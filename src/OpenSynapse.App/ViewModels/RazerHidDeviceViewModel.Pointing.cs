@@ -13,8 +13,8 @@ namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
 {
-    private static readonly TimeSpan DpiStageRefreshInterval = TimeSpan.FromSeconds(10);
-    private DateTimeOffset _lastDpiStageRefresh;
+    private long _nextDpiRefresh;
+    private bool _dpiRefreshing;
 
     [ProfileSetting("input.polling-rate", DeviceCategory.Unknown, powerScoped: true)]
     public Task ApplyPollingAsync(CancellationToken cancellationToken = default)
@@ -68,74 +68,101 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
     }
 
     [ProfileSetting("mouse.dpi", DeviceCategory.Mouse, powerScoped: true)]
-    public Task ApplyDpiAsync(CancellationToken cancellationToken = default)
+    public async Task ApplyDpiAsync(CancellationToken cancellationToken = default)
     {
+        if (!CanEditDpi) return;
         if (_confirmedMouseDpiStages is { Stages.Count: 1 } single && CanWriteDpiStages)
         {
-            // Keep disabled stages in sync so a profile replay cannot restore the old sensitivity.
             ReplaceDpiStages(new(1, [single.Stages[0] with { X = DpiX, Y = DpiY }]), confirm: false);
-            return ApplyDpiStagesAsync(cancellationToken);
+            await ApplyDpiStagesAsync(cancellationToken);
+            return;
         }
-        return RunWriteAsync(RazerHidBackendCapability.DpiWrite,
+
+        var (x, y) = (DpiX, Connection.Definition.SupportsIndependentDpi ? DpiY : DpiX);
+        var previous = _currentDpi;
+        var profile = _getActiveProfile?.Invoke();
+        var dpiKey = profile is null ? null : Connection.DpiFallbackKey(profile);
+        var slot = ActiveOnboardProfileId;
+        var generation = _service.GetCalibrationConnectionGeneration(Connection);
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _dpiLifetime.Token);
+        await RunWriteAsync(RazerHidBackendCapability.DpiWrite,
             () => IsDpiBusy, value => IsDpiBusy = value,
-            () => _service.RunExclusiveAsync(Connection, async operationToken =>
+            () => _service.RunExclusiveAsync(Connection, async token =>
             {
-                var profileId = await _service.ResolveActiveProfileIdAsync(
-                    Connection, allowFallback: false, cancellationToken: operationToken);
-                var requestedX = DpiX;
-                var requestedY = DpiY;
-                var previousX = _basicState?.DpiX ?? requestedX;
-                var previousY = _basicState?.DpiY ?? requestedY;
-                var previousProfile = ReadProfile(settings => (settings.Viper.DpiX, settings.Viper.DpiY));
-                var reported = await _service.SetDpiAsync(Connection, DpiX, DpiY, operationToken, profileId);
-                if (reported is not { } dpi)
+                var profileId = await ResolveDpiEditSlotAsync(slot, profile, token);
+                var saved = ReadProfile(settings => (settings.Viper.DpiX, settings.Viper.DpiY,
+                    Sync: settings.Viper.DpiStages?.SynchronizeActiveDpi), profile, dpiKey);
+                if (!SameDpiLink(generation)) throw new RazerReportMismatchException("DPI connection changed.");
+                var reported = await _service.SetDpiAsync(Connection, x, y, token, profileId);
+                token.ThrowIfCancellationRequested();
+                if (!SameDpiLink(generation) || !await IsOnboardEditCurrentAsync(profileId, token))
+                    throw new RazerReportMismatchException("DPI edit target changed.");
+                if (reported is { } actual && actual != (x, y))
                 {
-                    // The device could not be read back, so the state keeps the values it
-                    // had. Claiming the requested DPI would state something unknown.
-                    throw new InvalidOperationException(AppStrings.Text("SettingAutoApplyCancelled"));
+                    SetCurrentDpi(new(actual.X, actual.Y, DpiSource.Device));
+                    _operationStatusOverride = AppStrings.FormatText("RazerHidDpiMismatch", actual.X, actual.Y, x, y);
+                    return;
                 }
-                (DpiX, DpiY) = (dpi.X, dpi.Y);
-                UpdateBasic(state => state with { DpiX = dpi.X, DpiY = dpi.Y });
                 await SaveProfileAsync(
                     settings =>
                     {
-                        settings.Viper.DpiX = dpi.X;
-                        settings.Viper.DpiY = dpi.Y;
+                        settings.Viper.DpiX = x;
+                        settings.Viper.DpiY = y;
+                        if (settings.Viper.DpiStages is { } table) table.SynchronizeActiveDpi = false;
                     },
                     settings =>
                     {
-                        settings.Viper.DpiX = previousProfile.DpiX;
-                        settings.Viper.DpiY = previousProfile.DpiY;
+                        settings.Viper.DpiX = saved.DpiX;
+                        settings.Viper.DpiY = saved.DpiY;
+                        if (saved.Sync is { } sync && settings.Viper.DpiStages is { } table) table.SynchronizeActiveDpi = sync;
                     },
-                    () =>
+                    null,
+                    async _ =>
                     {
-                        (DpiX, DpiY) = (previousX, previousY);
-                        UpdateBasic(state => state with { DpiX = previousX, DpiY = previousY });
-                    },
-                    async token => _ = await _service.SetDpiAsync(Connection, previousX, previousY, token, profileId),
-                    operationToken);
-                if (dpi.X != requestedX || dpi.Y != requestedY)
-                {
-                    _operationStatusOverride = AppStrings.FormatText("RazerHidDpiMismatch", requestedX, requestedY, dpi.X, dpi.Y);
-                    OnPropertyChanged(nameof(OperationStatusText));
-                }
-            }, cancellationToken), cancellationToken);
+                        if (!SameDpiLink(generation) || !await IsOnboardEditCurrentAsync(profileId, _dpiLifetime.Token) ||
+                            !SameDpiLink(generation)) throw new IOException("DPI rollback target changed.");
+                        if (previous is not { } old) throw new IOException("Previous DPI unavailable.");
+                        var restored = await _service.SetDpiAsync(Connection, old.X, old.Y, _dpiLifetime.Token, profileId);
+                        if (restored is { } value && value != (old.X, old.Y))
+                            throw new RazerReportMismatchException("DPI rollback did not match.");
+                    }, token, profile, dpiKey);
+                if (SameDpiLink(generation)) SetCurrentDpi(new(x, y, reported is null ? DpiSource.Acknowledged : DpiSource.Device));
+            }, lifetime.Token), lifetime.Token);
+        if (!_operationSucceeded && !RequiresRescan && SameDpiLink(generation) && slot == ActiveOnboardProfileId)
+            SetCurrentDpi(previous);
+        LogDpiEdit(slot, (x, y), null, true, generation);
+    }
+
+    private async Task<byte> ResolveDpiEditSlotAsync(byte slot, ProfileDefinition? profile, CancellationToken token)
+    {
+        var actual = await _service.ResolveActiveProfileIdAsync(Connection, allowFallback: false, cancellationToken: token);
+        token.ThrowIfCancellationRequested();
+        if ((slot != 0 && actual != slot) || slot != ActiveOnboardProfileId || !ReferenceEquals(profile, _getActiveProfile?.Invoke()))
+            throw new RazerReportMismatchException("DPI edit target changed.");
+        return actual;
     }
 
     public async Task LoadDpiStagesAsync(CancellationToken cancellationToken = default)
     {
-        if (!Has(RazerHidBackendCapability.DpiStagesRead) || RequiresRescan || IsDpiStagesLoading) return;
+        if (!Has(RazerHidBackendCapability.DpiStagesRead) || _disposed != 0 || IsDpiStagesLoading ||
+            IsDpiStagesBusy || IsDpiBusy || _service.IsCalibrationLinkDown(Connection) || HasDpiDraft()) return;
         IsDpiStagesLoading = true;
         try
         {
-            ReplaceDpiStages(await _service.GetDpiStagesAsync(Connection, cancellationToken));
-            ErrorText = string.Empty;
+            var slot = ActiveOnboardProfileId;
+            var generation = _service.GetCalibrationConnectionGeneration(Connection);
+            var state = await _service.RunExclusiveAsync(Connection,
+                token => _service.GetDpiStagesAsync(Connection, token), cancellationToken);
+            if (!SameDpiLink(generation) || cancellationToken.IsCancellationRequested || slot != ActiveOnboardProfileId || HasDpiDraft()) return;
+            AcceptDpiStages(state);
+            _nextDpiRefresh = Environment.TickCount64 + 700;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
         }
         catch (Exception exception)
         {
+            LogDpiState(exception.Message);
             HandleOptionalFailure(exception, RazerHidBackendCapability.DpiStagesRead);
         }
         finally
@@ -144,168 +171,174 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         }
     }
 
-    /// <summary>
-    /// The mouse's DPI button cycles stages without telling the page, so the active
-    /// stage is re-read while the device page is open. Stage values and the live DPI
-    /// field are left alone so an edit in progress is never overwritten.
-    /// </summary>
-    public async Task RefreshDpiStageAsync(CancellationToken cancellationToken = default)
+    private bool HasDpiDraft()
     {
-        if (!Has(RazerHidBackendCapability.DpiStagesRead) || DpiStages.Count == 0 ||
-            !IsReady || RequiresRescan || IsDpiStagesBusy ||
-            DateTimeOffset.UtcNow - _lastDpiStageRefresh < DpiStageRefreshInterval)
-        {
-            return;
-        }
+        if (_currentDpi is { } dpi ? (DpiX, DpiY) != (dpi.X, dpi.Y) : DpiX != 0 || DpiY != 0) return true;
+        if (_confirmedMouseDpiStages is not { } confirmed) return false;
+        if (DpiStages.Count != confirmed.Stages.Count || ActiveDpiStage != confirmed.ActiveStage) return true;
+        for (var i = 0; i < DpiStages.Count; i++)
+            if ((DpiStages[i].X, DpiStages[i].Y) != (confirmed.Stages[i].X, confirmed.Stages[i].Y)) return true;
+        return false;
+    }
 
-        _lastDpiStageRefresh = DateTimeOffset.UtcNow;
+    // Poll only on the visible DPI page. A private key is a hint, never a substitute for reading the active number.
+    public async Task RefreshDpiStageAsync(CancellationToken cancellationToken = default,
+        bool force = false, Func<bool>? visible = null)
+    {
+        if (_dpiRefreshing || (!force && Environment.TickCount64 < _nextDpiRefresh) ||
+            !Has(RazerHidBackendCapability.DpiStagesRead) || !CanRefresh()) return;
+        var previous = _confirmedMouseDpiStages;
+        var slot = ActiveOnboardProfileId;
+        var profile = _getActiveProfile?.Invoke();
+        var generation = _service.GetCalibrationConnectionGeneration(Connection);
+        _dpiRefreshing = true;
+        _nextDpiRefresh = Environment.TickCount64 + 700;
         try
         {
-            var state = await _service.GetDpiStagesAsync(Connection, cancellationToken, log: false);
-            if (state.ActiveStage is < 1 || state.ActiveStage > state.Stages.Count ||
-                state.Stages.Count != DpiStages.Count ||
-                state.Stages.Where((stage, index) =>
-                    stage.X != DpiStages[index].X || stage.Y != DpiStages[index].Y).Any())
+            await _service.TryReadDpiAsync(Connection, async token =>
             {
-                return;
-            }
-            var previous = DpiStages.FirstOrDefault(row => row.Number == ActiveDpiStage);
-            var followsHardware = previous is not null && DpiX == previous.X && DpiY == previous.Y;
-            ActiveDpiStage = state.ActiveStage;
-            _confirmedMouseDpiStages = state;
-            if (followsHardware && state.Stages[state.ActiveStage - 1] is { } active &&
-                (active.X != DpiX || active.Y != DpiY))
-            {
-                DpiX = active.X;
-                DpiY = active.Y;
-                UpdateBasic(basic => basic with { DpiX = active.X, DpiY = active.Y });
-            }
+                if (!Current()) return;
+                var state = await _service.GetDpiStagesAsync(Connection, token, log: false);
+                if (!Current()) return;
+                if (state.ActiveStage == previous?.ActiveStage && state.Stages.SequenceEqual(previous.Stages))
+                {
+                    if (AcknowledgedDpi is { } ack && ack != (DpiX, DpiY))
+                    {
+                        SetCurrentDpi(new(ack.X, ack.Y, DpiSource.Acknowledged));
+                        LogDpiState();
+                    }
+                    return;
+                }
+                _freshDeviceDpi = false;
+                if (Has(RazerHidBackendCapability.DpiRead))
+                {
+                    try
+                    {
+                        var actual = await _service.GetDpiAsync(Connection, token, log: false);
+                        if (!Current()) return;
+                        SetCurrentDpi(new(actual.X, actual.Y, DpiSource.Device));
+                        _freshDeviceDpi = true;
+                    }
+                    catch (RazerCommandUnsupportedException) { Connection.ExcludeUnsupportedRead(RazerHidBackendCapability.DpiRead); }
+                    catch (Exception e) when (e is InvalidDataException or RazerDeviceTimeoutException { WirelessLinkDown: false }) { }
+                }
+                if (Current()) AcceptDpiStages(state);
+            }, cancellationToken);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception e) when (e is Win32Exception or IOException or InvalidOperationException or
+            NotSupportedException or InvalidDataException or ArgumentException or UnauthorizedAccessException)
         {
-            throw;
+            _nextDpiRefresh = Environment.TickCount64 + 10_000;
+            LogDpiState(e.Message);
+            if (e is RazerCommandUnsupportedException) HandleOptionalFailure(e, RazerHidBackendCapability.DpiStagesRead);
         }
-        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or
-            IOException or InvalidOperationException or NotSupportedException or InvalidDataException)
-        {
-            // A readout miss is expected on a sleeping wireless mouse and stays silent.
-        }
+        finally { _dpiRefreshing = false; }
+
+        bool CanRefresh() => DpiIdle && IsReady && !IsBasicBusy && _mapping?.IsBusy != true &&
+            !_service.IsCalibrationLinkDown(Connection) && !cancellationToken.IsCancellationRequested &&
+            !HasDpiDraft() && (visible?.Invoke() ?? true);
+        bool Current() => CanRefresh() && SameDpiLink(generation) && slot == ActiveOnboardProfileId &&
+            ReferenceEquals(previous, _confirmedMouseDpiStages) && ReferenceEquals(profile, _getActiveProfile?.Invoke());
     }
 
     /// <summary>Applies one stage immediately, the way the hardware DPI button does.</summary>
-    public async Task SwitchDpiStageAsync(byte stage, CancellationToken cancellationToken = default)
+    internal async Task SwitchDpiStageAsync(byte stage, CancellationToken cancellationToken = default)
     {
-        if (stage is < 1 || stage > DpiStages.Count)
-        {
-            return;
-        }
-        await ApplyDpiStagesAsync(stage, cancellationToken);
-        if (ActiveDpiStage == stage || _confirmedMouseDpiStages is null)
-        {
-            return;
-        }
-        // The write did not land. Rebuild the rows so the radio group matches the device.
-        ReplaceDpiStages(_confirmedMouseDpiStages);
+        if (!CanSwitchDpiStage || stage < 1 || stage > DpiStages.Count) return;
+        ActiveDpiStage = stage;
+        if (PrepareDpiStagesAutoApply(cancellationToken) is { } apply) await apply();
     }
 
     [ProfileSetting("mouse.dpi-stages", DeviceCategory.Mouse, powerScoped: true)]
-    public Task ApplyDpiStagesAsync(CancellationToken cancellationToken = default) =>
-        ApplyDpiStagesAsync(null, cancellationToken);
-
-    private Task ApplyDpiStagesAsync(byte? targetStage, CancellationToken cancellationToken) =>
-        RunWriteAsync(RazerHidBackendCapability.DpiStagesWrite,
+    public async Task ApplyDpiStagesAsync(CancellationToken cancellationToken = default)
+    {
+        if (!CanWriteDpiStages || !CanEditDpiStages || _confirmedMouseDpiStages is not { } previous) return;
+        var sync = CanWriteDpi;
+        if (!sync && (ActiveDpiStage != previous.ActiveStage || DpiStages.Count != previous.Stages.Count))
+        {
+            ReplaceDpiStages(previous);
+            return;
+        }
+        var profile = _getActiveProfile?.Invoke();
+        var dpiKey = profile is null ? null : Connection.DpiFallbackKey(profile);
+        var slot = ActiveOnboardProfileId;
+        var previousDpi = _currentDpi;
+        var generation = _service.GetCalibrationConnectionGeneration(Connection);
+        var state = new RazerHidDpiStages(ActiveDpiStage,
+            DpiStages.Select(stage => new RazerHidDpiStage(stage.Number, stage.X, stage.Y, stage.Z)).ToArray());
+        var remembered = state.Stages.Count > 1 ? state : _rememberedMouseDpiStages;
+        var active = state.Stages[state.ActiveStage - 1];
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _dpiLifetime.Token);
+        await RunWriteAsync(RazerHidBackendCapability.DpiStagesWrite,
             () => IsDpiStagesBusy, value => IsDpiStagesBusy = value,
             () => _service.RunExclusiveAsync(Connection, async token =>
             {
-                // Keep write, readback and recovery on the same onboard profile.
-                var profileId = await _service.ResolveActiveProfileIdAsync(
-                    Connection, allowFallback: false, cancellationToken: token);
-                var rows = DpiStages
-                    .Select(stage => new RazerHidDpiStage(stage.Number, stage.X, stage.Y, stage.Z))
-                    .ToArray();
-                var activeStage = targetStage ?? ActiveDpiStage;
-                if (activeStage < 1 || activeStage > rows.Length)
-                {
-                    throw new ArgumentOutOfRangeException(nameof(targetStage));
-                }
-                var previousState = _confirmedMouseDpiStages ?? new RazerHidDpiStages(ActiveDpiStage, rows);
-                var previousProfile = ReadProfile(settings => settings.Viper.DpiStages);
-                var previousDpiProfile = ReadProfile(settings => (settings.Viper.DpiX, settings.Viper.DpiY));
-                var previousDpi = (X: _basicState?.DpiX ?? DpiX, Y: _basicState?.DpiY ?? DpiY);
-                var state = new RazerHidDpiStages(activeStage, rows);
-                var remembered = rows.Length > 1 ? state : _rememberedMouseDpiStages;
-                var active = state.Stages[state.ActiveStage - 1];
-                var applied = new ViperDpiStagesProfile
-                {
-                    ActiveStage = state.ActiveStage,
-                    SynchronizeActiveDpi = true,
-                    Stages = ToDpiStageProfiles(state),
-                    RememberedActiveStage = remembered?.ActiveStage ?? 0,
-                    RememberedStages = ToDpiStageProfiles(remembered),
-                };
+                var profileId = await ResolveDpiEditSlotAsync(slot, profile, token);
+                var saved = ReadProfile(settings => (settings.Viper.DpiStages, settings.Viper.DpiX, settings.Viper.DpiY), profile, dpiKey);
                 try
                 {
-                    await WriteDpiStagesAndDpiAsync(state, active.X, active.Y, profileId, token);
+                    var dpi = await WriteDpiStagesAndDpiAsync(state, sync ? (active.X, active.Y) : null, profileId, generation, token);
+                    token.ThrowIfCancellationRequested();
+                    if (!SameDpiLink(generation) || !await IsOnboardEditCurrentAsync(profileId, token))
+                        throw new RazerReportMismatchException("DPI edit target changed.");
                     await SaveProfileAsync(
                         settings =>
                         {
-                            settings.Viper.DpiStages = applied;
-                            settings.Viper.DpiX = active.X;
-                            settings.Viper.DpiY = active.Y;
+                            if (!sync && settings.Viper.DpiStages is { SynchronizeActiveDpi: true })
+                                settings.Viper.DpiX = settings.Viper.DpiY = null;
+                            settings.Viper.DpiStages = new ViperDpiStagesProfile
+                            {
+                                ActiveStage = state.ActiveStage, SynchronizeActiveDpi = sync,
+                                Stages = ToDpiStageProfiles(state),
+                                RememberedActiveStage = remembered?.ActiveStage ?? 0,
+                                RememberedStages = ToDpiStageProfiles(remembered),
+                            };
+                            if (sync) (settings.Viper.DpiX, settings.Viper.DpiY) = (active.X, active.Y);
                         },
-                        RevertProfile, RevertUi,
-                        rollbackToken => WriteDpiStagesAndDpiAsync(
-                            previousState, previousDpi.X, previousDpi.Y, profileId, rollbackToken),
-                        token);
+                        settings => (settings.Viper.DpiStages, settings.Viper.DpiX, settings.Viper.DpiY) = saved,
+                        null, RestoreAsync, token, profile, dpiKey);
+                    if (!SameDpiLink(generation)) return;
                     ReplaceDpiStages(state);
                     _rememberedMouseDpiStages = remembered;
-                    (DpiX, DpiY) = (active.X, active.Y);
-                    UpdateBasic(basic => basic with { DpiX = active.X, DpiY = active.Y });
+                    if (dpi is not null) SetCurrentDpi(dpi);
+                    else if (_currentDpi?.Source == DpiSource.Stage) SetCurrentDpi(new(active.X, active.Y, DpiSource.Stage));
                 }
-                catch (RazerHidSettingProfileSaveException exception)
+                catch (Exception exception) when (exception is not RazerHidSettingProfileSaveException)
                 {
-                    if (exception.RollbackFailed)
-                    {
-                        _confirmedMouseDpiStages = null;
-                        RequiresRescan = true;
-                        OnCapabilityChanged();
-                    }
-                    throw; // SaveProfileAsync already restored the profile and attempted hardware rollback.
-                }
-                catch (Exception exception)
-                {
-                    if (ResolveDeviceProfileSettings() is { } settings) RevertProfile(settings);
-                    RevertUi();
-                    try
-                    {
-                        await WriteDpiStagesAndDpiAsync(
-                            previousState, previousDpi.X, previousDpi.Y, profileId, CancellationToken.None);
-                    }
+                    try { await RestoreAsync(CancellationToken.None); }
                     catch (Exception rollbackException)
                     {
-                        _confirmedMouseDpiStages = null;
-                        RequiresRescan = true;
-                        OnCapabilityChanged();
+                        InvalidateDpiAfterRollback();
                         throw new IOException("DPI stages could not be restored after a failed update.",
                             new AggregateException(exception, rollbackException));
                     }
                     throw;
                 }
 
-                void RevertProfile(DeviceProfileSettings settings)
+                async Task RestoreAsync(CancellationToken _)
                 {
-                    settings.Viper.DpiStages = previousProfile;
-                    settings.Viper.DpiX = previousDpiProfile.DpiX;
-                    settings.Viper.DpiY = previousDpiProfile.DpiY;
+                    if (!SameDpiLink(generation) || slot != ActiveOnboardProfileId) return;
+                    await WriteDpiStagesAndDpiAsync(previous,
+                        sync && previousDpi is { } old ? (old.X, old.Y) : null, profileId, generation, _dpiLifetime.Token);
                 }
+            }, lifetime.Token), lifetime.Token);
+        if (!_operationSucceeded && SameDpiLink(generation) && _confirmedMouseDpiStages == previous)
+        {
+            ReplaceDpiStages(previous);
+            SetCurrentDpi(previousDpi);
+        }
+        LogDpiEdit(slot, (active.X, active.Y), state, sync, generation);
+    }
 
-                void RevertUi()
-                {
-                    ReplaceDpiStages(previousState);
-                    (DpiX, DpiY) = previousDpi;
-                    UpdateBasic(basic => basic with { DpiX = previousDpi.X, DpiY = previousDpi.Y });
-                }
-            }, cancellationToken), cancellationToken);
+    private void InvalidateDpiAfterRollback()
+    {
+        Connection.ForgetDpi();
+        _confirmedMouseDpiStages = null;
+        SetCurrentDpi(null);
+        RequiresRescan = true;
+        OnCapabilityChanged();
+    }
 
     [ProfileSetting("mouse.idle-timeout", DeviceCategory.Mouse, powerScoped: true)]
     public Task ApplyIdleTimeoutAsync(CancellationToken cancellationToken = default) =>

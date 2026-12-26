@@ -250,7 +250,7 @@ public sealed partial class DevicesPage : UserControl
     private void RazerHidSwitchDpiStageClick(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { DataContext: RazerHidDpiStageRowViewModel row } &&
-            DpiDeviceContext<RazerHidDeviceViewModel>(sender) is { CanToggleDpiStages: true } device &&
+            DpiDeviceContext<RazerHidDeviceViewModel>(sender) is { CanSwitchDpiStage: true } device &&
             device.DpiStages.Contains(row))
         {
             device.ActiveDpiStage = row.Number;

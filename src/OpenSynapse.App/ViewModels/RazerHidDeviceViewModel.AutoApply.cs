@@ -12,11 +12,12 @@ public sealed partial class RazerHidDeviceViewModel
             PollingOptions.Contains(SelectedPollingRate), () => CanWritePolling,
             value => SelectedPollingRate = value, ApplyPollingAsync, token);
 
-    internal Func<Task<string?>>? PrepareDpiAutoApply(CancellationToken token) =>
-        PrepareMouseApply((DpiX, DpiY),
-            _basicState is { DpiX: { } x, DpiY: { } y } ? (x, y) : null,
-            DpiX >= 100 && DpiY >= 100 && DpiX <= MaximumDpi && DpiY <= MaximumDpi,
-            () => CanWriteDpi, value => (DpiX, DpiY) = value, ApplyDpiAsync, token);
+    internal Func<Task<string?>>? PrepareDpiAutoApply(CancellationToken token)
+    {
+        var draft = (DpiX, DpiY);
+        if (!CanEditDpi || _currentDpi is { } current && draft == (current.X, current.Y)) return null;
+        return CaptureMouseApply(() => CanWriteDpi, () => (DpiX, DpiY) = draft, ApplyDpiAsync, token);
+    }
 
     internal Func<Task<string?>>? PrepareIdleAutoApply(CancellationToken token) =>
         PrepareMouseApply(IdleTimeoutSeconds, _basicState?.IdleTimeoutSeconds,
@@ -72,14 +73,12 @@ public sealed partial class RazerHidDeviceViewModel
 
     internal Func<Task<string?>>? PrepareDpiStagesAutoApply(CancellationToken token)
     {
-        if (_confirmedMouseDpiStages is not { } confirmed || DpiStages.Count is < 1 or > 5 ||
-            ActiveDpiStage < 1 || ActiveDpiStage > DpiStages.Count ||
-            DpiStages.Any(row => row.X < 100 || row.Y < 100 || row.X > MaximumDpi || row.Y > MaximumDpi)) return null;
+        if (!CanWriteDpiStages || !CanEditDpiStages || _confirmedMouseDpiStages is not { } confirmed) return null;
         var draft = new RazerHidDpiStages(ActiveDpiStage,
             DpiStages.Select(row => new RazerHidDpiStage(row.Number, row.X, row.Y, row.Z)).ToArray());
         var remembered = _rememberedMouseDpiStages;
         if (draft.ActiveStage == confirmed.ActiveStage && draft.Stages.SequenceEqual(confirmed.Stages)) return null;
-        return CaptureMouseApply(() => CanWriteDpiStages,
+        return CaptureMouseApply(() => CanWriteDpiStages && (draft.ActiveStage == confirmed.ActiveStage || CanSwitchDpiStage),
             () =>
             {
                 _rememberedMouseDpiStages = remembered;
@@ -102,6 +101,7 @@ public sealed partial class RazerHidDeviceViewModel
         var profileName = _getAutoApplyProfileDocument?.Invoke().ActiveProfileName;
         var powerSource = _powerStateProvider?.Invoke();
         var onboardProfile = ActiveOnboardProfileId;
+        var generation = _service.GetCalibrationConnectionGeneration(connection);
         return async () =>
         {
             // Match profile replay's lock order and keep the save in the profile where editing began.
@@ -112,7 +112,8 @@ public sealed partial class RazerHidDeviceViewModel
 
         Task<string?> ApplyCapturedAsync() => _service.RunExclusiveAsync<string?>(connection, async cancellationToken =>
         {
-            if (_disposed != 0 || !ReferenceEquals(connection, Connection) ||
+            if (_disposed != 0 || connection.IsDisconnected || !ReferenceEquals(connection, Connection) ||
+                generation != _service.GetCalibrationConnectionGeneration(connection) ||
                 !canApply() || !ReferenceEquals(profile, _getActiveProfile?.Invoke()))
                 return AppStrings.Text("SettingAutoApplyCancelled");
             if (onboardProfile != ActiveOnboardProfileId || powerSource != _powerStateProvider?.Invoke() ||
