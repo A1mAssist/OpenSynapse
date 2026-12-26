@@ -296,7 +296,7 @@ public sealed partial class RazerCoolingPadViewModel
     {
         SyncFanOwnership();
         var customCurve = _activeCustomCurve.Count > 0;
-        if (_disposed || IsBusy || _service is null || (!IsReady && !customCurve && !_service.HyperBoostActive) ||
+        if (_disposed || IsBusy || _service is null ||
             _curveCancellation is null || _curveCancellation.IsCancellationRequested ||
             _curveTimer is not { IsEnabled: true })
         {
@@ -310,6 +310,12 @@ public sealed partial class RazerCoolingPadViewModel
         cancellationToken = linked.Token;
         try
         {
+            // Check only the hook's existing reader. Never enumerate HID devices
+            // or poll DeviceMode on the fan timer while its lifetime is unchanged.
+            if (!_buttonsPaused && ButtonReaderCompletion is not null)
+                await SyncButtonsAsync(refresh: false, cancellationToken);
+            if (_disposed || IsBusy || generation != _curveGeneration ||
+                !IsReady && !customCurve && !_service.HyperBoostActive) return;
             if (_hyperBoostActive)
             {
                 await RunHyperBoostTickAsync(generation, cancellationToken);

@@ -10,10 +10,9 @@ internal sealed partial class RazerPrivateKeyInput
     private static bool IsCoolingPadInput(WindowsHidDiscovery.HidInterfaceDescriptor device) =>
         device.InputReportByteLength >= 4 &&
         (device.UsagePage >= 0xFF00 || device.Usage is 0x0000 or 0x0080) &&
-        (device.DevicePath.Contains("&MI_00#", StringComparison.OrdinalIgnoreCase) ||
-         device.DevicePath.Contains("&MI_00&COL", StringComparison.OrdinalIgnoreCase) ||
-         device.DevicePath.Contains("&MI_01&COL", StringComparison.OrdinalIgnoreCase) &&
-         !device.DevicePath.Contains("&MI_01&COL01#", StringComparison.OrdinalIgnoreCase));
+        // A control or sibling collection being open doesn't prove we can
+        // receive buttons. Only this collection carries both verified reports.
+        device.DevicePath.Contains("&MI_01&COL05#", StringComparison.OrdinalIgnoreCase);
 
     private static bool HandleCoolingPadReport(
         WindowsHidDiscovery.HidInterfaceDescriptor device, ReadOnlySpan<byte> report)

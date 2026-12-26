@@ -15,7 +15,7 @@ namespace OpenSynapse.App.ViewModels;
 /// The cooling-pad card shows the device's confirmed target, separate from the
 /// editable preset speeds. Curves and profile replay also change that target.
 /// </summary>
-public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, IDisposable
+public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, IDisposable, IAsyncDisposable
 {
     private static readonly DeviceDescriptor PadDescriptor = new(
         ProfileKey, RazerCoolingPadService.DeviceName,
@@ -155,10 +155,19 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
                     await ConnectAndReadAsync(cancellationToken, exception.Message);
                 }
             }
+            await SyncButtonsAsync(refresh: true, cancellationToken);
             if (readFanSample && !_disposed && IsConnected && _service is { } service)
             {
                 await service.LogFanSampleAsync(cancellationToken);
             }
+        }
+        catch (OperationCanceledException) when (_service != _buttonService || !IsReady)
+        {
+            // Cancellation can arrive between rediscovery and the first read.
+            // Don't leave an old path armed without a usable input handler.
+            SetReady(false);
+            await SyncButtonsAsync(refresh: true, CancellationToken.None);
+            throw;
         }
         finally
         {
@@ -212,8 +221,6 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         {
             await ReadCurrentAsync(cancellationToken);
             await ApplyPersistedProfileCoreAsync(_lastPowerSource, cancellationToken);
-            if (_disposed || _service != service) return;
-            await service.EnableButtonReportingAsync(cancellationToken);
             if (_disposed || _service != service) return;
             SetReady(true);
         }
@@ -353,27 +360,20 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
     {
         if (_disposed) return;
         _disposed = true;
+        _buttonShutdown = SyncButtonsAsync(refresh: true, CancellationToken.None);
         RazerPrivateKeyInput.CoolingPadCycleHint -= OnCoolingPadCycleHint;
         RazerPrivateKeyInput.CoolingPadLightingCycleHint -= OnCoolingPadLightingCycleHint;
         CancelFanAutoApply();
-        StopCurveTimer();
+        try { StopCurveTimer(); }
+        catch (System.Runtime.InteropServices.COMException) { /* Dispatcher already closing. */ }
     }
 
     public async ValueTask DisposeAsync()
     {
-        if (_disposed) return;
-        var service = _service;
-        if (service is not null)
-        {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
-            // Restore before touching the UI timers: during application exit
-            // their DispatcherTimer.Stop can throw because the dispatcher is
-            // already closing, which must not skip restoring firmware buttons.
-            await service.RestoreButtonReportingAsync(timeout.Token).ConfigureAwait(false);
-            _service = null;
-        }
-        try { Dispose(); }
-        catch (System.Runtime.InteropServices.COMException) { }
+        // Unsubscribe and stop UI timers on the caller's dispatcher. The HID
+        // cleanup runs independently, even if shutdown was already requested.
+        Dispose();
+        await _buttonShutdown.ConfigureAwait(false);
     }
 
     private async Task ReadCurrentAsync(CancellationToken cancellationToken)

@@ -16,15 +16,19 @@ public sealed partial class RazerCoolingPadViewModel
 
     private void OnCoolingPadCycleHint(string physicalDeviceKey)
     {
-        if (string.IsNullOrEmpty(physicalDeviceKey) ||
-            !StringComparer.OrdinalIgnoreCase.Equals(_service?.PhysicalDeviceKey, physicalDeviceKey))
-            return;
-        var now = Environment.TickCount64;
-        var previous = Interlocked.Exchange(ref _buttonHintAt, now);
-        if (now - previous < 200) return;
-        if (_service?.ButtonReportingOwned != true) return;
-        void Handle() => _ = HandleNativeButtonCycleAsync();
-        if (_cycleDispatcher is not { } dispatcher) return;
+        DispatchButton(physicalDeviceKey, HandleNativeButtonCycleAsync);
+    }
+
+    private void DispatchButton(string physicalDeviceKey, Func<Task> action)
+    {
+        var service = _activeButtons;
+        var reader = _buttonReader;
+        if (service is null || !HandlesButtons(service) || _cycleDispatcher is not { } dispatcher ||
+            !StringComparer.OrdinalIgnoreCase.Equals(service.PhysicalDeviceKey, physicalDeviceKey)) return;
+        void Handle()
+        {
+            if (reader == _buttonReader && HandlesButtons(service)) _ = action();
+        }
         if (dispatcher.HasThreadAccess) Handle();
         else dispatcher.TryEnqueue(Handle);
     }
@@ -38,8 +42,11 @@ public sealed partial class RazerCoolingPadViewModel
     private async Task HandleNativeButtonCycleAsync()
     {
         if (_disposed || !IsConnected || IsBusy || FanLocked ||
-            _fanAutoApplyCts is not null || _service is not { } service || !service.ButtonReportingOwned ||
+            _fanAutoApplyCts is not null || _service is not { } service || !HandlesButtons(service) ||
             !_hasFirmwareMode || _performanceMonitor is null) return;
+        var now = Environment.TickCount64;
+        if (now - _buttonHintAt < 200) return;
+        _buttonHintAt = now;
         var token = _curveCancellation?.Token ?? CancellationToken.None;
         if (token.IsCancellationRequested) return;
         var context = EditContext;
@@ -49,7 +56,7 @@ public sealed partial class RazerCoolingPadViewModel
         try { rpm = await service.ReadTargetRpmAsync(token); }
         catch (Exception error) when (IsExpected(error) || error is OperationCanceledException) { return; }
         if (_disposed || IsBusy || FanLocked || _fanAutoApplyCts is not null || !Equals(context, EditContext) ||
-            _service != service || !service.ButtonReportingOwned || token.IsCancellationRequested) return;
+            !HandlesButtons(service) || token.IsCancellationRequested) return;
         if (!_curveActive && SelectedFixedModeIndex != current) return;
         StopHostCurve();
         _physicalGearSelected = true;

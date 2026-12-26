@@ -338,20 +338,8 @@ public sealed partial class RazerCoolingPadViewModel
         _ => $"Effect {effectId}",
     };
 
-    private void OnCoolingPadLightingCycleHint(string physicalDeviceKey)
-    {
-        if (!string.IsNullOrEmpty(physicalDeviceKey) &&
-            StringComparer.OrdinalIgnoreCase.Equals(_service?.PhysicalDeviceKey, physicalDeviceKey) &&
-            _service?.ButtonReportingOwned == true)
-        {
-            void Handle() => _ = HandleNativeLightingCycleAsync();
-            if (_cycleDispatcher is { } dispatcher)
-            {
-                if (dispatcher.HasThreadAccess) Handle();
-                else dispatcher.TryEnqueue(Handle);
-            }
-        }
-    }
+    private void OnCoolingPadLightingCycleHint(string physicalDeviceKey) =>
+        DispatchButton(physicalDeviceKey, HandleNativeLightingCycleAsync);
 
     /// <summary>
     /// In DriverMode the lighting button no longer runs the firmware's quick
@@ -360,7 +348,7 @@ public sealed partial class RazerCoolingPadViewModel
     /// </summary>
     private async Task HandleNativeLightingCycleAsync()
     {
-        if (!CanSelectLighting || _service?.ButtonReportingOwned != true) return;
+        if (!CanSelectLighting) return;
         SelectedLightingEffectIndex = (_selectedLightingEffectIndex + 1) % _lightingEffects.Count;
         await ApplyLightingAsync(CancellationToken.None);
     }
