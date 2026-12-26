@@ -105,7 +105,7 @@ public sealed partial class MainViewModel
         }
         Macros.Dispose();
         _hue?.Dispose();
-        CoolingPad.Dispose();
+        await CoolingPad.DisposeAsync().ConfigureAwait(true);
         Kiyo.Dispose();
 
         SelectedBlackShark = null;

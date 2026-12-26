@@ -2,6 +2,7 @@ using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Sensors;
 using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Protocols;
+using Microsoft.UI.Dispatching;
 
 namespace OpenSynapse.App.ViewModels;
 
@@ -12,6 +13,7 @@ public sealed partial class RazerCoolingPadViewModel
     private long _buttonHintAt;
     private bool _smartButtonCycleEnabled;
     private bool _physicalGearSelected;
+    private readonly DispatcherQueue? _cycleDispatcher = DispatcherQueue.GetForCurrentThread();
 
     public bool SmartButtonCycleEnabled
     {
@@ -62,6 +64,9 @@ public sealed partial class RazerCoolingPadViewModel
             }
             else saved = await SaveProfileAsync(profile => profile.SmartButtonCycleEnabled = enabled, CancellationToken.None);
             if (_disposed || !Equals(context, EditContext)) return;
+            if (saved && _service is { } service && service == _service)
+                await service.SetButtonReportingEnabledAsync(enabled, CancellationToken.None);
+            if (_disposed || !Equals(context, EditContext)) return;
             if (saved && !enabled && _physicalGearSelected && _curveActive)
             {
                 StopCurveAndSelectManual();
@@ -83,9 +88,45 @@ public sealed partial class RazerCoolingPadViewModel
 
     private void OnCoolingPadCycleHint(string physicalDeviceKey)
     {
-        if (!string.IsNullOrEmpty(physicalDeviceKey) &&
-            StringComparer.OrdinalIgnoreCase.Equals(_service?.PhysicalDeviceKey, physicalDeviceKey))
-            Interlocked.Exchange(ref _buttonHintAt, Environment.TickCount64);
+        if (string.IsNullOrEmpty(physicalDeviceKey) ||
+            !StringComparer.OrdinalIgnoreCase.Equals(_service?.PhysicalDeviceKey, physicalDeviceKey))
+            return;
+        var now = Environment.TickCount64;
+        var previous = Interlocked.Exchange(ref _buttonHintAt, now);
+        if (now - previous < 200) return;
+        if (!_smartButtonCycleEnabled || _service?.ButtonReportingOwned != true) return;
+        void Handle() => _ = HandleNativeButtonCycleAsync();
+        if (_cycleDispatcher is not { } dispatcher) return;
+        if (dispatcher.HasThreadAccess) Handle();
+        else dispatcher.TryEnqueue(Handle);
+    }
+
+    /// <summary>
+    /// DriverMode stops firmware from acting on the physical buttons and sends
+    /// report 05 instead. The verified fan-cycle report therefore has to drive
+    /// the next gear directly, without waiting for a 0D:81 change that will
+    /// never arrive.
+    /// </summary>
+    private async Task HandleNativeButtonCycleAsync()
+    {
+        if (_disposed || !IsConnected || !_smartButtonCycleEnabled || IsBusy || FanLocked ||
+            _fanAutoApplyCts is not null || _service is not { } service || !service.ButtonReportingOwned ||
+            !_hasFirmwareMode || _performanceMonitor is null) return;
+        var token = _curveCancellation?.Token ?? CancellationToken.None;
+        if (token.IsCancellationRequested) return;
+        var context = EditContext;
+        var current = _curveActive ? (int)_activeCurveMode + 3 : SelectedFixedModeIndex;
+        var source = _curveActive ? _activeCurveSource : (RazerCoolingPadTemperatureSource)SelectedCurveSourceIndex;
+        int rpm;
+        try { rpm = await service.ReadTargetRpmAsync(token); }
+        catch (Exception error) when (IsExpected(error) || error is OperationCanceledException) { return; }
+        if (_disposed || IsBusy || FanLocked || _fanAutoApplyCts is not null || !Equals(context, EditContext) ||
+            _service != service || !service.ButtonReportingOwned || token.IsCancellationRequested) return;
+        if (!_curveActive && SelectedFixedModeIndex != current) return;
+        StopHostCurve();
+        _physicalGearSelected = true;
+        UpdateDeviceTarget(rpm);
+        await AdvanceButtonCycleAsync((current + 1) % 6, rpm, source, context, token, nativeButtonEvent: true);
     }
 
     private void ResetButtonCycle()
@@ -174,7 +215,7 @@ public sealed partial class RazerCoolingPadViewModel
     }
 
     private async Task AdvanceButtonCycleAsync(int next, int observedRpm, RazerCoolingPadTemperatureSource source,
-        object context, CancellationToken token)
+        object context, CancellationToken token, bool nativeButtonEvent = false)
     {
         var service = _service!;
         bool Current() => !_disposed && !FanLocked && Equals(context, EditContext);
@@ -183,6 +224,7 @@ public sealed partial class RazerCoolingPadViewModel
         var rollback = false;
         try
         {
+            var previousTask = service.ReadFanStateAsync(token);
             int? target = null;
             if (next >= 3)
             {
@@ -197,15 +239,19 @@ public sealed partial class RazerCoolingPadViewModel
                 }
             }
 
-            previous = await service.ReadFanStateAsync(token);
-            if (!Current() || previous.Target != observedRpm || !previous.CanRestore) return;
+            previous = await previousTask;
+            if (!Current() || (!nativeButtonEvent && previous.Target != observedRpm) || !previous.CanRestore) return;
             if (next < 3)
             {
                 var mode = (RazerCoolingPadFixedMode)next;
                 await service.SetFixedModeFromButtonCycleAsync(mode, _savedGearRpms[next], previous, token);
                 rollback = true;
                 if (!Current()) return;
+                // In DriverMode firmware no longer changes the target or the
+                // indicator by itself. Reflect the accepted fixed-mode write
+                // immediately instead of waiting for the fan to ramp down.
                 SetError(string.Empty);
+                ShowFixedMode((byte)mode, _savedGearRpms[next]);
                 await RefreshTargetAfterModeChangeAsync(service, token, mode);
                 if (!Current()) return;
             }

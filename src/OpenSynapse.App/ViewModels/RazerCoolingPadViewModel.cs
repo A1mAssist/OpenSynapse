@@ -212,6 +212,9 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         {
             await ReadCurrentAsync(cancellationToken);
             await ApplyPersistedProfileCoreAsync(_lastPowerSource, cancellationToken);
+            if (_disposed || _service != service) return;
+            await service.SetButtonReportingEnabledAsync(_smartButtonCycleEnabled, cancellationToken);
+            if (_disposed || _service != service) return;
             SetReady(true);
         }
         catch (Exception exception) when (IsExpected(exception))
@@ -349,10 +352,28 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
 
     public void Dispose()
     {
+        if (_disposed) return;
         _disposed = true;
         RazerPrivateKeyInput.CoolingPadCycleHint -= OnCoolingPadCycleHint;
         CancelFanAutoApply();
         StopCurveTimer();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed) return;
+        var service = _service;
+        if (service is not null)
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+            // Restore before touching the UI timers: during application exit
+            // their DispatcherTimer.Stop can throw because the dispatcher is
+            // already closing, which must not skip restoring firmware buttons.
+            await service.RestoreButtonReportingAsync(timeout.Token).ConfigureAwait(false);
+            _service = null;
+        }
+        try { Dispose(); }
+        catch (System.Runtime.InteropServices.COMException) { }
     }
 
     private async Task ReadCurrentAsync(CancellationToken cancellationToken)
