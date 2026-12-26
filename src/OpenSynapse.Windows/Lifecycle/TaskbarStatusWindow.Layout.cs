@@ -14,6 +14,20 @@ public sealed partial class TaskbarStatusWindow
                 TaskbarOrientation.Vertical;
     }
 
+    private void FitContent(StatusSurface surface, int dpi, bool vertical, int height)
+    {
+        // Lose the strip's extra padding before shrinking the selected font and 18-DIP badge.
+        var sizeScale = _appearance.FontSize / 14;
+        if (!vertical) sizeScale = Math.Min(sizeScale, height / (MinimumHeightDip * (dpi / 96.0)));
+        if (surface.Vertical == vertical && surface.Dpi == dpi && Math.Abs(surface.SizeScale - sizeScale) <= 0.001)
+            return;
+
+        surface.Vertical = vertical;
+        surface.Dpi = dpi;
+        surface.SizeScale = sizeScale;
+        CreateFonts(surface);
+    }
+
     private bool TryGetLayout(
         StatusSurface surface,
         out int x,
@@ -34,18 +48,6 @@ public sealed partial class TaskbarStatusWindow
             taskbarRect.Width, taskbarRect.Height);
         if (orientation is null) return false;
         var vertical = orientation == TaskbarOrientation.Vertical;
-        if (surface.Vertical != vertical)
-        {
-            surface.Vertical = vertical;
-            CreateFonts(surface);
-        }
-
-        var taskbarDpi = (int)GetDpiForWindow(taskbar);
-        if (taskbarDpi > 0 && taskbarDpi != surface.Dpi)
-        {
-            surface.Dpi = taskbarDpi;
-            CreateFonts(surface);
-        }
 
         var monitor = MonitorFromWindow(taskbar, MonitorDefaultToNearest);
         var monitorInfo = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
@@ -60,14 +62,9 @@ public sealed partial class TaskbarStatusWindow
             return false;
         }
 
+        var taskbarDpi = (int)GetDpiForWindow(taskbar);
+        FitContent(surface, taskbarDpi > 0 ? taskbarDpi : surface.Dpi, vertical, client.Height);
         var dpiScale = surface.Dpi / 96.0;
-        var sizeScale = _appearance.FontSize / 14;
-        if (!vertical) sizeScale = Math.Min(sizeScale, client.Height / (TargetHeightDip * dpiScale));
-        if (Math.Abs(surface.SizeScale - sizeScale) > 0.001)
-        {
-            surface.SizeScale = sizeScale;
-            CreateFonts(surface);
-        }
         var scale = ContentScale(surface);
         var gap = Math.Max(1, (int)Math.Round(GapDip * dpiScale));
         var batteryCount = Math.Min(
@@ -109,8 +106,7 @@ public sealed partial class TaskbarStatusWindow
                 return false;
             }
 
-            var rowHeight = Math.Max(
-                1, (int)Math.Round(VerticalRowHeightDip * scale));
+            var rowHeight = VerticalRowHeight(scale);
             var (regionStart, regionEnd, fromStart) = region;
             var obstacles = GetTaskbarObstacles(
                 taskbar,
@@ -144,17 +140,7 @@ public sealed partial class TaskbarStatusWindow
             return false;
         }
 
-        var clientHeight = client.Height;
-        height = Math.Min(
-            (int)Math.Round(TargetHeightDip * scale),
-            (int)Math.Round(MaximumHeightDip * scale));
-        height = Math.Min(
-            clientHeight,
-            Math.Max((int)Math.Round(MinimumHeightDip * scale), height));
-        if (clientHeight < (int)Math.Round(8 * scale))
-        {
-            return false;
-        }
+        height = Math.Min(client.Height, (int)Math.Round(TargetHeightDip * scale));
 
         var maximumWidth = (int)Math.Round(MaximumWidthDip * scale);
         var minimumWidth = (int)Math.Round(BaseWidthDip * scale);
@@ -184,12 +170,14 @@ public sealed partial class TaskbarStatusWindow
             surface.VisibleBatteryCount = count;
             width = candidate;
             x = left;
-            y = Math.Max(0, (clientHeight - height) / 2);
+            y = (client.Height - height) / 2;
             return true;
         }
         surface.LayoutUnsafe = true;
         return false;
     }
+
+    private static int VerticalRowHeight(double scale) => Math.Max(1, (int)Math.Round(VerticalRowHeightDip * scale));
 
     internal static bool HasVisibleTaskbarArea(Rect taskbar, Rect monitor) =>
         Math.Min(taskbar.Right, monitor.Right) - Math.Max(taskbar.Left, monitor.Left) > 2 &&

@@ -15,7 +15,7 @@ internal static class TaskbarStatusNative
     public const int WsExTransparent = 0x00000020;
     public const int WsExNoActivate = 0x08000000;
     public const int WsExLayered = 0x00080000;
-    public const uint LwaColorKey = 0x00000001;
+    internal const uint UlwAlpha = 0x00000002;
 
     public const uint WmDestroy = 0x0002;
     public const uint WmPaint = 0x000F;
@@ -58,11 +58,9 @@ internal static class TaskbarStatusNative
     public const uint DtNoPrefix = 0x0800;
 
     public const int Transparent = 1;
-    public const uint Srccopy = 0x00CC0020;
     public const int FwNormal = 400;
     public const int FwSemibold = 600;
     public const uint AntialiasedQuality = 4;
-    public const uint NonAntialiasedQuality = 3;
     public const uint DefaultCharset = 1;
     public const uint DefaultPitch = 0;
     public const uint FrPrivate = 0x10;
@@ -105,6 +103,23 @@ internal static class TaskbarStatusNative
     {
         public int Cx;
         public int Cy;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct BitmapInfoHeader
+    {
+        public uint Size;
+        public int Width, Height;
+        public ushort Planes, BitCount;
+        public uint Compression, SizeImage;
+        public int XPelsPerMeter, YPelsPerMeter;
+        public uint ClrUsed, ClrImportant;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct BlendFunction
+    {
+        public byte Operation, Flags, ConstantAlpha, AlphaFormat;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -223,8 +238,9 @@ internal static class TaskbarStatusNative
 
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool SetLayeredWindowAttributes(
-        IntPtr windowHandle, uint colorKey, byte alpha, uint flags);
+    internal static extern bool UpdateLayeredWindow(
+        IntPtr window, IntPtr destination, IntPtr position, ref Size size,
+        IntPtr source, ref Point sourcePosition, uint colorKey, ref BlendFunction blend, uint flags);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -299,10 +315,6 @@ internal static class TaskbarStatusNative
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool ValidateRect(IntPtr windowHandle, IntPtr rect);
 
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool InvalidateRect(IntPtr windowHandle, IntPtr rect, bool erase);
-
     [DllImport("gdi32.dll")]
     public static extern IntPtr CreateSolidBrush(uint color);
 
@@ -310,8 +322,8 @@ internal static class TaskbarStatusNative
     public static extern IntPtr CreateCompatibleDC(IntPtr deviceContext);
 
     [DllImport("gdi32.dll")]
-    public static extern IntPtr CreateCompatibleBitmap(
-        IntPtr deviceContext, int width, int height);
+    internal static extern IntPtr CreateDIBSection(
+        IntPtr dc, ref BitmapInfoHeader header, uint usage, out IntPtr bits, IntPtr section, uint offset);
 
     [DllImport("gdi32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -319,9 +331,7 @@ internal static class TaskbarStatusNative
 
     [DllImport("gdi32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool BitBlt(
-        IntPtr destination, int x, int y, int width, int height,
-        IntPtr source, int sourceX, int sourceY, uint operation);
+    internal static extern bool GdiFlush();
 
     [DllImport("gdi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     public static extern int AddFontResourceExW(string fileName, uint flags, IntPtr reserved);
