@@ -16,7 +16,6 @@ public sealed partial class TaskbarStatusWindow : IDisposable
     private const int MaximumWidthDip = 240;
     private const int TargetHeightDip = 30;
     private const int MinimumHeightDip = 22;
-    private const int MaximumHeightDip = 36;
     private const int VerticalRowHeightDip = 24;
     private const int VerticalMinimumWidthDip = 28;
     private const int GapDip = 6;
@@ -56,6 +55,8 @@ public sealed partial class TaskbarStatusWindow : IDisposable
         public long NextAttachAttempt;
         public bool IsChild;
         public bool Vertical;
+        public bool NeedsRedraw;
+        public bool PaintFailed;
         public string? HiddenReason;
         public IntPtr BatteryFont;
         public IntPtr IconFont;
@@ -153,6 +154,7 @@ public sealed partial class TaskbarStatusWindow : IDisposable
         {
             foreach (var surface in _surfaces)
             {
+                surface.NeedsRedraw = true;
                 if (surface.Window != IntPtr.Zero)
                 {
                     SetWindowTextW(surface.Window, _automationText);
@@ -160,7 +162,6 @@ public sealed partial class TaskbarStatusWindow : IDisposable
             }
         }
         EnsureAttached();
-        if (contentChanged) InvalidateAll();
     }
 
     public void SetClickEnabled(bool enabled)
@@ -177,7 +178,6 @@ public sealed partial class TaskbarStatusWindow : IDisposable
             SetWindowLongW(surface.Window, GwlExStyle,
                 enabled ? style & ~WsExTransparent : style | WsExTransparent);
         }
-        InvalidateAll();
     }
 
     public void Hide()
@@ -346,13 +346,6 @@ public sealed partial class TaskbarStatusWindow : IDisposable
                 surface.IsChild = false;
             }
 
-            // Black is the transparent color key; the icon badge and text stay.
-            if (!SetLayeredWindowAttributes(status, 0, 255, LwaColorKey))
-            {
-                _log?.Invoke(
-                    $"taskbar-status: transparency failed ({Marshal.GetLastWin32Error()}).");
-            }
-
             surface.Window = status;
             surface.AttachFailures = 0;
             surface.NextAttachAttempt = 0;
@@ -366,7 +359,6 @@ public sealed partial class TaskbarStatusWindow : IDisposable
             _surfacesByWindow[status] = surface;
             SetWindowTextW(status, _automationText);
             RepositionAndShow(surface);
-            InvalidateRect(status, IntPtr.Zero, false);
         }
         finally
         {
@@ -481,15 +473,12 @@ public sealed partial class TaskbarStatusWindow : IDisposable
             }
 
             surface.LastRect = rect;
-            if (!surface.IsChild) RaiseOwnerAboveTaskbar(surface);
-            RecordSurfaceShown(surface);
-            return;
         }
-
-        if (!visible)
+        else if (!visible)
         {
             ShowWindow(surface.Window, SwShowNoActivate);
         }
+        if (changed || !visible || surface.NeedsRedraw) Draw(surface.Window);
         if (!surface.IsChild) RaiseOwnerAboveTaskbar(surface);
         RecordSurfaceShown(surface);
     }
@@ -549,17 +538,6 @@ public sealed partial class TaskbarStatusWindow : IDisposable
             above,
             0, 0, 0, 0,
             SwpNoMove | SwpNoSize | SwpNoActivate | SwpNoOwnerZOrder);
-    }
-
-    private void InvalidateAll()
-    {
-        foreach (var surface in _surfaces)
-        {
-            if (surface.Window != IntPtr.Zero)
-            {
-                InvalidateRect(surface.Window, IntPtr.Zero, false);
-            }
-        }
     }
 
     private void ResetLayouts()

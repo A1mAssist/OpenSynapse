@@ -20,16 +20,14 @@ public sealed partial class TaskbarStatusWindow
         foreach (var surface in _surfaces)
         {
             if (fontChanged) CreateFonts(surface);
-            surface.LastRect = default;
+            surface.NeedsRedraw = true;
         }
         EnsureAttached();
-        InvalidateAll();
     }
 
     private double ContentScale(StatusSurface surface) => surface.Dpi / 96.0 * surface.SizeScale;
 
-    // Black is the window's transparent color key; requested black must stay visible.
-    internal static uint ToColorRef(uint rgb) => rgb == 0 ? Rgb(1, 1, 1) :
+    internal static uint ToColorRef(uint rgb) =>
         Rgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
 
     private static IReadOnlyList<string> EnumerateFontFamilies()

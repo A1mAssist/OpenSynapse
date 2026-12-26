@@ -34,6 +34,7 @@ public sealed partial class TaskbarStatusWindow
 
     private void CreateFonts(StatusSurface surface)
     {
+        surface.NeedsRedraw = true;
         DeleteSurfaceFonts(surface);
         var scale = ContentScale(surface);
         var bundled = EnsureDisplayFonts();
@@ -46,7 +47,7 @@ public sealed partial class TaskbarStatusWindow
         var fontSize = surface.Vertical ? 13 : 14;
         surface.BatteryFont = CreateFontW(
             -(int)Math.Round(fontSize * scale), 0, 0, 0, displayWeight,
-            0, 0, 0, DefaultCharset, 0, 0, NonAntialiasedQuality, DefaultPitch,
+            0, 0, 0, DefaultCharset, 0, 0, AntialiasedQuality, DefaultPitch,
             displayFamily);
         if (!_displayFontLogged)
         {
@@ -62,7 +63,7 @@ public sealed partial class TaskbarStatusWindow
         {
             surface.BatteryFont = CreateFontW(
                 -(int)Math.Round(fontSize * scale), 0, 0, 0, FwSemibold,
-                0, 0, 0, DefaultCharset, 0, 0, NonAntialiasedQuality, DefaultPitch,
+                0, 0, 0, DefaultCharset, 0, 0, AntialiasedQuality, DefaultPitch,
                 "Segoe UI Variable Text");
         }
 
@@ -147,59 +148,94 @@ public sealed partial class TaskbarStatusWindow
     private void Draw(IntPtr window)
     {
         if (!_surfacesByWindow.TryGetValue(window, out var surface)) return;
-        var dc = GetDC(window);
+        surface.NeedsRedraw = true;
+        if (!GetClientRect(window, out var client) || client.Width <= 0 || client.Height <= 0) return;
+        var dc = CreateCompatibleDC(IntPtr.Zero);
         if (dc == IntPtr.Zero) return;
+        var header = new BitmapInfoHeader
+        {
+            Size = (uint)Marshal.SizeOf<BitmapInfoHeader>(), Width = client.Width,
+            Height = -client.Height, Planes = 1, BitCount = 32,
+        };
+        var bitmap = CreateDIBSection(dc, ref header, 0, out var bits, IntPtr.Zero, 0);
         try
         {
-            if (!GetClientRect(window, out var client) ||
-                client.Width <= 0 ||
-                client.Height <= 0)
-            {
-                return;
-            }
-
-            // GDI paints the background before the text. Without an off-screen
-            // buffer that intermediate state can reach the screen on every update.
-            var memory = CreateCompatibleDC(dc);
-            var bitmap = memory == IntPtr.Zero
-                ? IntPtr.Zero
-                : CreateCompatibleBitmap(dc, client.Width, client.Height);
-            if (memory == IntPtr.Zero || bitmap == IntPtr.Zero)
-            {
-                if (bitmap != IntPtr.Zero) DeleteObject(bitmap);
-                if (memory != IntPtr.Zero) DeleteDC(memory);
-                Draw(dc, client, surface);
-                return;
-            }
-
-            var previous = SelectObject(memory, bitmap);
+            if (bitmap == IntPtr.Zero) return;
+            var previous = SelectObject(dc, bitmap);
+            if (previous == IntPtr.Zero) return;
             try
             {
-                Draw(memory, client, surface);
-                BitBlt(
-                    dc, 0, 0, client.Width, client.Height,
-                    memory, 0, 0, Srccopy);
+                var pixels = RenderPixels(dc, bits, client, surface);
+                if (pixels is null) return;
+                Marshal.Copy(pixels, 0, bits, pixels.Length);
+                var size = new Size { Cx = client.Width, Cy = client.Height };
+                var origin = new Point();
+                var blend = new BlendFunction { ConstantAlpha = 255, AlphaFormat = 1 };
+                var painted = UpdateLayeredWindow(window, IntPtr.Zero, IntPtr.Zero, ref size,
+                    dc, ref origin, 0, ref blend, UlwAlpha);
+                if (!painted && !surface.PaintFailed)
+                    _log?.Invoke($"taskbar-status: alpha frame update failed ({Marshal.GetLastWin32Error()}).");
+                surface.PaintFailed = !painted;
+                surface.NeedsRedraw = !painted;
             }
-            finally
-            {
-                SelectObject(memory, previous);
-                DeleteObject(bitmap);
-                DeleteDC(memory);
-            }
+            finally { SelectObject(dc, previous); }
         }
         finally
         {
-            ReleaseDC(window, dc);
+            if (bitmap != IntPtr.Zero) DeleteObject(bitmap);
+            DeleteDC(dc);
         }
     }
 
-    private void Draw(IntPtr dc, Rect client, StatusSurface surface)
+    private int[]? RenderPixels(IntPtr dc, IntPtr bits, Rect client, StatusSurface surface)
+    {
+        var white = new int[client.Width * client.Height];
+        var pixels = new int[white.Length];
+        Draw(dc, client, surface, 0xFFFFFF);
+        if (!GdiFlush()) return null;
+        Marshal.Copy(bits, white, 0, white.Length);
+        Draw(dc, client, surface, 0);
+        if (!GdiFlush()) return null;
+        Marshal.Copy(bits, pixels, 0, pixels.Length);
+
+        var rowPixels = surface.Vertical ? client.Width * VerticalRowHeight(ContentScale(surface)) : pixels.Length;
+        for (var start = 0; start < pixels.Length; start += rowPixels)
+        {
+            var ink = PercentColor(surface, start / rowPixels);
+            var end = Math.Min(start + rowPixels, pixels.Length);
+            for (var i = start; i < end; i++)
+                pixels[i] = ComposePixel(white[i], pixels[i], ink);
+        }
+        return pixels;
+    }
+
+    internal static int ComposePixel(int onWhite, int onBlack, uint ink)
+    {
+        var light = onWhite & 0xFFFFFF;
+        var dark = onBlack & 0xFFFFFF;
+        if (light == dark) return dark | (255 << 24);
+        if (light == 0xFFFFFF && dark == 0) return 0;
+
+        // Only percentage glyphs blend with the taskbar. Average the uncovered background
+        // across ClearType's three channels, then premultiply the requested text color.
+        static int Channels(int rgb) => (rgb >> 16) + ((rgb >> 8) & 255) + (rgb & 255);
+        var alpha = 255 - Math.Max(0, (Channels(light) - Channels(dark) + 1) / 3);
+        int Channel(int shift) => (((int)(ink >> shift) & 255) * alpha + 127) / 255;
+        return (alpha << 24) | (Channel(16) << 16) | (Channel(8) << 8) | Channel(0);
+    }
+
+    // A vertical taskbar uses the charging color instead of an inline bolt.
+    private uint PercentColor(StatusSurface surface, int row) =>
+        surface.Vertical && row < _snapshot.Batteries.Count && _snapshot.Batteries[row].IsCharging == true
+            ? _appearance.ResolveChargingColor(_themeDark)
+            : _appearance.ResolveTextColor(_themeDark);
+
+    private void Draw(IntPtr dc, Rect client, StatusSurface surface, uint background)
     {
         var scale = ContentScale(surface);
         // Keep the strip background transparent even when click-to-open is enabled;
         // the badge and text still receive clicks, while the gaps show the taskbar.
-        var primary = ToColorRef(_appearance.ResolveTextColor(_themeDark));
-        var backgroundBrush = CreateSolidBrush(0);
+        var backgroundBrush = CreateSolidBrush(background);
         FillRect(dc, ref client, backgroundBrush);
         DeleteObject(backgroundBrush);
         SetBkMode(dc, Transparent);
@@ -209,11 +245,11 @@ public sealed partial class TaskbarStatusWindow
             : Math.Min(_snapshot.Batteries.Count, TaskbarStatusPolicy.MaximumBatteryCount);
         if (surface.Vertical)
         {
-            DrawVertical(dc, client, surface, scale, count, primary);
+            DrawVertical(dc, client, surface, scale, count);
         }
         else
         {
-            DrawHorizontal(dc, client, surface, scale, count, primary);
+            DrawHorizontal(dc, client, surface, scale, count);
         }
     }
 
@@ -222,10 +258,10 @@ public sealed partial class TaskbarStatusWindow
         Rect client,
         StatusSurface surface,
         double scale,
-        int count,
-        uint primary)
+        int count)
     {
         var x = PaddingDip * scale;
+        var primary = ToColorRef(PercentColor(surface, 0));
         var previousFont = SelectObject(dc, surface.BatteryFont);
         try
         {
@@ -275,10 +311,9 @@ public sealed partial class TaskbarStatusWindow
         Rect client,
         StatusSurface surface,
         double scale,
-        int count,
-        uint primary)
+        int count)
     {
-        var rowHeight = VerticalRowHeightDip * scale;
+        var rowHeight = VerticalRowHeight(scale);
         var padding = VerticalPaddingDip * scale;
         var previousFont = SelectObject(dc, surface.BatteryFont);
         try
@@ -289,17 +324,13 @@ public sealed partial class TaskbarStatusWindow
                 var top = index * rowHeight;
                 var bottom = top + rowHeight;
                 var percent = TaskbarStatusPolicy.FormatBattery(battery.Percent);
-                // A vertical taskbar is too narrow for the inline bolt; use the
-                // same green as the bolt so charging still reads at a glance.
-                SetTextColor(dc, battery.IsCharging == true
-                    ? ToColorRef(_appearance.ResolveChargingColor(_themeDark))
-                    : primary);
+                SetTextColor(dc, ToColorRef(PercentColor(surface, index)));
                 var textRect = new Rect
                 {
                     Left = (int)Math.Round(padding),
-                    Top = (int)Math.Round(top),
+                    Top = top,
                     Right = (int)Math.Round(client.Right - padding),
-                    Bottom = (int)Math.Round(bottom),
+                    Bottom = bottom,
                 };
                 DrawTextW(
                     dc, percent, percent.Length, ref textRect,
@@ -363,17 +394,13 @@ public sealed partial class TaskbarStatusWindow
 
     private void DrawBolt(IntPtr dc, double x, double top, double scale)
     {
-        var width = BoltWidthDip * scale;
-        var boltHeight = BoltHeightDip * scale;
-        var points = new[]
+        // Same 7 x 12 path as the settings preview.
+        Point Vertex(int dx, int dy) => new()
         {
-            new Point { X = (int)(x + width * 0.45), Y = (int)top },
-            new Point { X = (int)(x + width * 0.05), Y = (int)(top + boltHeight * 0.55) },
-            new Point { X = (int)(x + width * 0.40), Y = (int)(top + boltHeight * 0.55) },
-            new Point { X = (int)(x + width * 0.25), Y = (int)(top + boltHeight) },
-            new Point { X = (int)(x + width * 0.95), Y = (int)(top + boltHeight * 0.40) },
-            new Point { X = (int)(x + width * 0.60), Y = (int)(top + boltHeight * 0.40) },
+            X = (int)Math.Round(x + dx * scale),
+            Y = (int)Math.Round(top + dy * scale),
         };
+        Point[] points = [Vertex(4, 0), Vertex(0, 7), Vertex(3, 7), Vertex(2, 12), Vertex(7, 4), Vertex(4, 4)];
         var brush = CreateSolidBrush(ToColorRef(_appearance.ResolveChargingColor(_themeDark)));
         var previousBrush = SelectObject(dc, brush);
         var previousPen = SelectObject(dc, GetStockObject(NullPen));
@@ -408,7 +435,6 @@ public sealed partial class TaskbarStatusWindow
             case WmDpiChanged:
                 ResetLayouts();
                 EnsureAttached();
-                InvalidateAll();
                 return IntPtr.Zero;
             case WmSettingChange:
                 var setting = lParam == IntPtr.Zero
@@ -419,12 +445,12 @@ public sealed partial class TaskbarStatusWindow
                     _themeDark = ReadThemeDark();
                     ResetLayouts();
                     EnsureAttached();
-                    InvalidateAll();
                 }
                 return IntPtr.Zero;
             case WmThemeChanged:
                 _themeDark = ReadThemeDark();
-                InvalidateAll();
+                ResetLayouts();
+                EnsureAttached();
                 return IntPtr.Zero;
             default:
                 return DefWindowProcW(window, message, wParam, lParam);
@@ -467,16 +493,17 @@ public sealed partial class TaskbarStatusWindow
             case WmEraseBkgnd:
                 return new IntPtr(1);
             case WmPaint:
-                Draw(window);
                 ValidateRect(window, IntPtr.Zero);
                 return IntPtr.Zero;
             case WmPrintClient:
                 if (GetClientRect(window, out var printClient))
                 {
+                    // A supplied print DC has no taskbar behind it. Use the preview backdrop.
                     Draw(
                         new IntPtr(unchecked((long)wParam.ToUInt64())),
                         printClient,
-                        surface);
+                        surface,
+                        _themeDark ? 0x202020u : 0xF3F3F3u);
                 }
                 return IntPtr.Zero;
             case WmDpiChanged:
@@ -487,7 +514,6 @@ public sealed partial class TaskbarStatusWindow
                 CreateFonts(surface);
                 surface.LastRect = default;
                 RepositionAndShow(surface);
-                InvalidateRect(window, IntPtr.Zero, false);
                 return IntPtr.Zero;
             case WmDisplayChange:
             case WmSettingChange:
@@ -495,7 +521,6 @@ public sealed partial class TaskbarStatusWindow
                 _themeDark = ReadThemeDark();
                 surface.LastRect = default;
                 RepositionAndShow(surface);
-                InvalidateRect(window, IntPtr.Zero, false);
                 return IntPtr.Zero;
             default:
                 return DefWindowProcW(window, message, wParam, lParam);

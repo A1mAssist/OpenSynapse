@@ -45,6 +45,7 @@ public partial class App
         var exitCode = 1;
         try
         {
+            VerifyTaskbarAlpha();
             window.StartHiddenLaunch();
             await discovery.FirstScanCancelled.Task.WaitAsync(TimeSpan.FromSeconds(15));
             await discovery.RetryStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
@@ -79,6 +80,17 @@ public partial class App
             window.Close();
         }
         Environment.Exit(exitCode);
+    }
+
+    private static void VerifyTaskbarAlpha()
+    {
+        // Transparent gap, opaque black, half-covered black, and a white ClearType edge.
+        if (TaskbarStatusWindow.ToColorRef(0) != 0 ||
+            TaskbarStatusWindow.ComposePixel(0xFFFFFF, 0, 0) != 0 ||
+            (uint)TaskbarStatusWindow.ComposePixel(0, 0, 0) != 0xFF000000 ||
+            (uint)TaskbarStatusWindow.ComposePixel(0x7F7F7F, 0, 0) != 0x80000000 ||
+            (uint)TaskbarStatusWindow.ComposePixel(0xFFFFFF, 0x4080C0, 0xFFFFFF) != 0x80808080)
+            throw new InvalidOperationException("The taskbar strip lost transparency or text coverage.");
     }
 
     private static bool HasVisibleQaTaskbarStrip()
