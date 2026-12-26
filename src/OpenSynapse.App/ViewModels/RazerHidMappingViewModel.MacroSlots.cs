@@ -22,6 +22,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
 
     internal void RefreshOnboardProfiles(IReadOnlyList<RazerOnboardProfileOption> choices)
     {
+        if (IsJoroFn) OnPropertyChanged(nameof(HyperShiftSoftwareUnavailableText));
         foreach (var row in Rows)
         {
             row.SetOnboardProfileChoices(choices);
@@ -341,6 +342,11 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
 
     private void OnRowPropertyChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (IsJoroFn && !IsBusy && sender is RazerHidMappingRowViewModel edited &&
+            args.PropertyName is (nameof(RazerHidMappingRowViewModel.SelectedActionText) or
+                nameof(RazerHidMappingRowViewModel.SelectedMacroSlotIndex)) && _editedFnKeys.Add(edited.ButtonId))
+            OnPropertyChanged(nameof(CanApply));
+
         if (args.PropertyName is nameof(RazerHidMappingRowViewModel.GroupIndex) or
             nameof(RazerHidMappingRowViewModel.MacroSlots) or
             nameof(RazerHidMappingRowViewModel.OptionIndex) or

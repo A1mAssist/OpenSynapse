@@ -8616,6 +8616,10 @@
   <data name="RazerMappingLayerHyperShift" xml:space="preserve">
     <value>Гипершифт</value>
   </data>
+  <data name="JoroFnProfileHint" xml:space="preserve"><value>По умолчанию Fn + правый Alt переключает встроенные профили по кругу. Чтобы назначить другую клавишу, выберите её, нажмите кнопку справа и сохраните. Fn обрабатывает сама клавиатура, поэтому программные макросы и переключение программных профилей недоступны.</value></data>
+  <data name="JoroFnNeedsProfiles" xml:space="preserve"><value>Доступен только один встроенный профиль. Создайте второй в разделе «Встроенные профили».</value></data>
+  <data name="JoroFnProfileCycle" xml:space="preserve"><value>Переключать по Fn + {0}</value></data>
+  <data name="JoroFnProfileChanged" xml:space="preserve"><value>Встроенный профиль изменился. Перед редактированием заново считайте назначения клавиш.</value></data>
   <data name="RazerMappingHyperShiftSoftwareUnavailable" xml:space="preserve">
     <value>OpenSynapse не может наблюдать уровень HyperShift на этом устройстве (большинство устройств поддерживают его в прошивке). Программные макросы здесь недоступны; если устройство поддерживает HyperShift, используйте встроенный макрос на этом слое.</value>
   </data>

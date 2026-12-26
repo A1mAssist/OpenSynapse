@@ -68,6 +68,8 @@ public sealed partial class RazerMappingView : UserControl
     private async void ApplyClick(object sender, RoutedEventArgs e) =>
         await (Mapping?.ApplyAsync() ?? Task.CompletedTask);
 
+    private void ProfileCycleClick(object sender, RoutedEventArgs e) => Mapping?.SelectProfileCycle();
+
     private async void RestoreDefaultsClick(object sender, RoutedEventArgs e)
     {
         if (Mapping is not { CanRestoreDefaults: true } mapping) return;

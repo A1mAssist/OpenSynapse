@@ -15,6 +15,7 @@ public partial class App
 {
     private static async Task<string> VerifyMappingBindingsAsync(ushort productId)
     {
+        if (productId == 0x02CD) return await VerifyJoroProfileCycleAsync();
         if (productId != 0x0237)
         {
             await VerifySoftwareMacroBindingRegressionAsync();
@@ -24,6 +25,81 @@ public partial class App
         }
         await VerifyHostKeyboardMappingAsync();
         return "PASS 0237 profile-scoped mappings, both layers, rollback, shortcuts and profile switch";
+    }
+
+    private static async Task<string> VerifyJoroProfileCycleAsync()
+    {
+        const ushort pid = 0x02CD;
+        var hid = new Views.DevicesPage.KeyboardMappingPreviewTransport { Active = 2, Unreadable = 129 };
+        var connection = new RazerHidDeviceConnection(RazerHidDeviceCatalog.BuiltIn.Find(0x1532, pid)!,
+            "joro-qa", "joro-qa", RazerHidEndpointState.Resolved, new HashSet<RazerHidBackendCapability>
+            {
+                RazerHidBackendCapability.MappingRead, RazerHidBackendCapability.MappingWrite,
+                RazerHidBackendCapability.OnboardProfileRead, RazerHidBackendCapability.OnboardProfileWrite,
+            }, new Dictionary<RazerHidLedZone, RazerHidLightingZoneCapabilities>(), null);
+        var transport = new RazerHidMappingTransport(new RazerHidDeviceService(RazerHidDeviceCatalog.BuiltIn, hid), connection);
+        IReadOnlyList<ButtonMappingProfile> saved = [];
+        var failSave = false;
+        var choices = new List<RazerOnboardProfileOption> { new(2, "Game") };
+        var mapping = new RazerHidMappingViewModel(transport, true, productId: pid,
+            deviceKind: RazerMappingDeviceKind.Keyboard, actionCatalog: new RazerKeyboardMappingActionCatalog(pid),
+            onboardProfiles: () => choices, mappingProfileSaver: (rows, _) =>
+            {
+                if (failSave)
+                {
+                    hid.Active = 3;
+                    throw new IOException("save failed");
+                }
+                saved = rows;
+                return Task.CompletedTask;
+            }) { LayerIndex = 1 };
+        await mapping.ReadAsync();
+        if (mapping.HasError || mapping.Rows.Count != 82 || !mapping.HyperShiftSoftwareUnavailableText.Contains(
+                AppStrings.Text("JoroFnNeedsProfiles"))) throw new InvalidOperationException("Joro read: " + mapping.ErrorText);
+        choices.Add(new(3, "Normal"));
+        mapping.RefreshOnboardProfiles(choices);
+        var a = mapping.Rows.Single(row => row.ButtonId == 31);
+        if (a.GroupNames.Contains(AppStrings.Text("RazerMappingGroupProfileSpecific")) || a.CanUseSoftwareMacro ||
+            mapping.HyperShiftSoftwareUnavailableText.Contains(AppStrings.Text("JoroFnNeedsProfiles")))
+            throw new InvalidOperationException("Incorrect Fn profile actions.");
+        mapping.SelectedRow = a;
+        mapping.SelectProfileCycle();
+        if (!mapping.CanApply || hid.Writes != 0) throw new InvalidOperationException("Fn+A must remain a draft.");
+        await mapping.ApplyAsync();
+        if (mapping.HasError || hid.Writes != 1 || saved.Count != 82 ||
+            saved.Single(item => item.ButtonId == 31) is not { Mode: 1, FunctionId: 7, FunctionData: [4] } ||
+            await transport.GetAssignmentAsync(31, 0) is not { FunctionId: 2, Data: [0, 4] })
+            throw new InvalidOperationException($"Fn+A save: writes={hid.Writes}, saved={saved.Count} {mapping.ErrorText}");
+        await mapping.ReadAsync();
+        if (mapping.Rows.Single(row => row.ButtonId == 31).CreateAction() is not { FunctionId: 7, Data: [4] })
+            throw new InvalidOperationException("Fn+A did not survive reload.");
+        mapping.SelectedRow = null;
+        mapping.SelectProfileCycle();
+        failSave = true;
+        await mapping.ApplyAsync();
+        if (!mapping.HasError || hid.Writes != 3 || hid.Active != 2 ||
+            await transport.GetAssignmentAsync(62, 1) is not { FunctionId: 2 })
+            throw new InvalidOperationException("Failed right Alt save was not rolled back.");
+        failSave = false;
+        await mapping.ApplyAsync();
+        if (mapping.HasError || hid.Writes != 4 || await transport.GetAssignmentAsync(62, 1) is not { FunctionId: 7, Data: [4] })
+            throw new InvalidOperationException("Fn+right Alt retry: " + mapping.ErrorText);
+        a = mapping.Rows.Single(row => row.ButtonId == 31);
+        a.OptionIndex = 3;
+        await mapping.ApplyAsync();
+        if (mapping.HasError || hid.Writes != 5 || await transport.GetAssignmentAsync(31, 1) is not { FunctionId: 7, Data: [5] })
+            throw new InvalidOperationException("Manual Fn cycle direction edit failed.");
+        a.OptionIndex = 2;
+        hid.Active = 3;
+        await mapping.ApplyAsync();
+        if (mapping.ErrorText != AppStrings.Text("JoroFnProfileChanged") || hid.Writes != 5 ||
+            await transport.GetAssignmentAsync(31, 1) is not { FunctionId: 2 })
+            throw new InvalidOperationException("Stale edit crossed onboard slots.");
+        hid.Unreadable = 31;
+        await mapping.ReadAsync();
+        if (!mapping.HasError || mapping.Rows.Single(row => row.ButtonId == 31).IsAssignmentReadable)
+            throw new InvalidOperationException("A real read error was hidden.");
+        return "PASS Joro Fn+A, right Alt, native HID write/readback, rollback, slot guard and real key failure";
     }
 
     private static async Task VerifyHostKeyboardMappingAsync()

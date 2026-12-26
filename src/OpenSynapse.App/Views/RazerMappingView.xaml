@@ -283,8 +283,11 @@
       <StackPanel x:Name="MappingNotes" Grid.Row="1" Grid.ColumnSpan="2">
         <TextBlock Margin="0,8,0,0" local:Localized.Uid="RazerMappingTklInputCountHint" Visibility="{Binding TklInputCountHintVisibility}"
                    Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
-        <TextBlock Margin="0,8,0,0" Text="{Binding HyperShiftSoftwareUnavailableText}" Visibility="{Binding HyperShiftSoftwareUnavailableVisibility}"
-                   Foreground="{StaticResource MutedBrush}" FontSize="11" TextWrapping="Wrap" />
+        <Grid Margin="0,8,0,0" ColumnDefinitions="*,Auto" ColumnSpacing="12" Visibility="{Binding HyperShiftSoftwareUnavailableVisibility}">
+          <TextBlock Text="{Binding HyperShiftSoftwareUnavailableText}" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+          <Button Grid.Column="1" Content="{Binding ProfileCycleText}" Visibility="{Binding ProfileCycleVisibility}" IsEnabled="{Binding CanRestoreDefaults}"
+                  AutomationProperties.AutomationId="MappingFnCycle" Click="ProfileCycleClick" Style="{StaticResource SecondaryButtonStyle}" />
+        </Grid>
         <Border Margin="0,14,0,0" Visibility="{Binding MappingOwnerVisibility}"
                 Tag="MappingOwner" Padding="12,10" CornerRadius="6" Background="{StaticResource SurfaceBrush}"
                 BorderBrush="{StaticResource LineBrush}" BorderThickness="1">

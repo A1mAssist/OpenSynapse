@@ -155,7 +155,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
     private bool CanEditLayer => !IsBusy && _readStarting == 0 && _loaded &&
         (!UsesHostKeyboard || _softwareMappingAvailabilityError.Length == 0);
     public bool CanRestoreDefaults => CanEditLayer && _canWrite && Rows.Count > 0;
-    public bool CanApply => CanEditLayer && Rows.Any(row =>
+    public bool CanApply => CanEditLayer && EditedRows.Any(row =>
         row.CanApply &&
         (_canWrite ||
          row.Group == RazerHidMappingGroup.Macro && row.MacroTarget == MacroExecutionTarget.Software ||
@@ -198,6 +198,8 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             _layerIndex = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(HyperShiftSoftwareUnavailableVisibility));
+            OnPropertyChanged(nameof(HyperShiftSoftwareUnavailableText));
+            RefreshProfileCycle();
             // Keep the old rows visible until the read completes to avoid a layout jump.
             if (_hasReadAnyLayer)
             {
@@ -217,6 +219,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             if (_selectedRow == value) return;
             _selectedRow = value;
             OnPropertyChanged();
+            RefreshProfileCycle();
             OnPropertyChanged(nameof(SelectedButtonName));
             OnPropertyChanged(nameof(EditorVisibility));
         }

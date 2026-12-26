@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.App.ViewModels;
 
@@ -9,6 +10,48 @@ public sealed partial class RazerHidMappingViewModel
             ? Visibility.Visible
             : Visibility.Collapsed;
 
-    public string HyperShiftSoftwareUnavailableText =>
-        AppStrings.Text("RazerMappingHyperShiftSoftwareUnavailable");
+    private const byte JoroRightAlt = 62;
+    private bool IsJoroFn => _productId == 0x02CD && LayerIndex == 1;
+    private byte? _joroSlot;
+    private readonly HashSet<byte> _editedFnKeys = [];
+
+    // A decoded Fn layer includes firmware shortcuts, not 82 user edits.
+    private IEnumerable<RazerHidMappingRowViewModel> EditedRows => IsJoroFn
+        ? Rows.Where(row => _editedFnKeys.Contains(row.ButtonId)) : Rows;
+
+    private async Task VerifyFnSlotAsync(CancellationToken token)
+    {
+        if (_transport.SupportsMappingProfileSlots && (_joroSlot is not > 0 ||
+            await _transport.GetActiveMappingProfileIdAsync(token) != _joroSlot))
+            throw new InvalidOperationException(AppStrings.Text("JoroFnProfileChanged"));
+    }
+
+    public string HyperShiftSoftwareUnavailableText => !IsJoroFn
+        ? AppStrings.Text("RazerMappingHyperShiftSoftwareUnavailable")
+        : AppStrings.Text("JoroFnProfileHint") + (_onboardProfileProvider?.Invoke().Count == 1
+            ? Environment.NewLine + AppStrings.Text("JoroFnNeedsProfiles") : string.Empty);
+
+    private RazerHidMappingRowViewModel? CycleKey => SelectedRow ?? Rows.FirstOrDefault(row => row.ButtonId == JoroRightAlt);
+    public Visibility ProfileCycleVisibility => IsJoroFn && _canWrite && CycleKey is { IsAssignmentReadable: true }
+        ? Visibility.Visible : Visibility.Collapsed;
+    public string ProfileCycleText => IsJoroFn && CycleKey is { } row
+        ? AppStrings.FormatText("JoroFnProfileCycle", row.ButtonName) : string.Empty;
+
+    internal void SelectProfileCycle()
+    {
+        if (!CanRestoreDefaults || ProfileCycleVisibility != Visibility.Visible || CycleKey is not { } row ||
+            RazerMappingDefaults.Get(_productId, true, JoroRightAlt, Mode) is not { } native ||
+            RazerHidMappingActions.Decode(native.FunctionId, native.Data) is not { Group: RazerHidMappingGroup.Profile } cycle)
+            return;
+        SelectedRow = row;
+        row.ApplyDecodedMapping(cycle);
+        _editedFnKeys.Add(row.ButtonId);
+        OnPropertyChanged(nameof(CanApply));
+    }
+
+    private void RefreshProfileCycle()
+    {
+        OnPropertyChanged(nameof(ProfileCycleVisibility));
+        OnPropertyChanged(nameof(ProfileCycleText));
+    }
 }

@@ -3957,6 +3957,10 @@
   <data name="RazerMappingExpand" xml:space="preserve"><value>Ausklappen</value></data>
   <data name="RazerMappingLayerNormal" xml:space="preserve"><value>Normal</value></data>
   <data name="RazerMappingLayerHyperShift" xml:space="preserve"><value>HyperShift</value></data>
+  <data name="JoroFnProfileHint" xml:space="preserve"><value>Fn + rechte Alt-Taste wechselt standardmäßig zwischen Onboard-Profilen. Für eine andere Taste wähle sie aus, klicke rechts auf die Tastenkombination und speichere. Die Tastatur verarbeitet Fn selbst. Softwaremakros und Softwareprofilwechsel sind damit nicht möglich.</value></data>
+  <data name="JoroFnNeedsProfiles" xml:space="preserve"><value>Es gibt nur ein Onboard-Profil. Erstelle unter „Onboard-Profile“ ein zweites.</value></data>
+  <data name="JoroFnProfileCycle" xml:space="preserve"><value>Mit Fn + {0} wechseln</value></data>
+  <data name="JoroFnProfileChanged" xml:space="preserve"><value>Das Onboard-Profil hat sich geändert. Lies die Tastenbelegung vor dem Bearbeiten erneut aus.</value></data>
   <data name="RazerMappingHyperShiftSoftwareUnavailable" xml:space="preserve"><value>OpenSynapse kann die HyperShift-Ebene auf diesem Gerät nicht beobachten (die meisten Geräte verwalten sie in der Firmware). Softwaremakros sind hier nicht verfügbar; wenn das Gerät HyperShift unterstützt, verwenden Sie ein Onboard-Makro auf dieser Ebene.</value></data>
   <data name="RazerMappingKeyboardButton" xml:space="preserve"><value>Taste {0}</value></data>
   <data name="RazerMappingNagaSideButton" xml:space="preserve"><value>Seitentaste {0}</value></data>

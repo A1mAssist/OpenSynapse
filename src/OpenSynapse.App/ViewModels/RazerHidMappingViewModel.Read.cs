@@ -287,6 +287,8 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                     _log?.Invoke($"mapping keymap read failed: {exception.Message}");
                 }
             }
+            _joroSlot = IsJoroFn && _transport.SupportsMappingProfileSlots
+                ? await _transport.GetActiveMappingProfileIdAsync(cancellationToken).ConfigureAwait(true) : null;
             var ids = await ReadButtonIdsAsync(mode, cancellationToken).ConfigureAwait(true);
             IReadOnlyDictionary<byte, RazerMappingAssignment>? preloaded = null;
             if (ids.Length > 1)
@@ -612,6 +614,8 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             }
 
             ReplaceRows(rows, _requestedButton ?? selectedButtonId);
+            _editedFnKeys.Clear();
+            RefreshProfileCycle();
             if (Mode == mode) _requestedButton = null;
             StartVisualLoad();
             _loaded = rows.Count > unreadable;

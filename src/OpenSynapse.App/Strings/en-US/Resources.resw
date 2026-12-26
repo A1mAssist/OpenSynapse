@@ -3972,6 +3972,10 @@
   <data name="RazerMappingExpand" xml:space="preserve"><value>Expand</value></data>
   <data name="RazerMappingLayerNormal" xml:space="preserve"><value>Normal</value></data>
   <data name="RazerMappingLayerHyperShift" xml:space="preserve"><value>HyperShift</value></data>
+  <data name="JoroFnProfileHint" xml:space="preserve"><value>Fn + Right Alt cycles onboard profiles by default. To change it, select a key, use the shortcut on the right, then save. The keyboard handles Fn, so it cannot trigger software macros or switch software profiles.</value></data>
+  <data name="JoroFnNeedsProfiles" xml:space="preserve"><value>Only one onboard profile is available. Create a second one under Other → Onboard profiles.</value></data>
+  <data name="JoroFnProfileCycle" xml:space="preserve"><value>Cycle with Fn + {0}</value></data>
+  <data name="JoroFnProfileChanged" xml:space="preserve"><value>The onboard profile changed. Read the key mappings again before editing.</value></data>
   <data name="RazerMappingHyperShiftSoftwareUnavailable" xml:space="preserve"><value>OpenSynapse cannot observe the HyperShift layer on this device (most devices handle it in firmware). Software macros are unavailable here; if the device supports HyperShift, use an onboard macro on that layer.</value></data>
   <data name="RazerMappingKeyboardButton" xml:space="preserve"><value>Key {0}</value></data>
   <data name="RazerMappingNagaSideButton" xml:space="preserve"><value>Side button {0}</value></data>

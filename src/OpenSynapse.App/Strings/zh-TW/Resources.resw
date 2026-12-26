@@ -3791,8 +3791,8 @@
   <data name="ViperMappingDpiClutch" xml:space="preserve"><value>DPI 離合</value></data>
   <data name="ViperMappingProfileUp" xml:space="preserve"><value>設定上</value></data>
   <data name="ViperMappingProfileDown" xml:space="preserve"><value>設定下</value></data>
-  <data name="ViperMappingProfileCycleUp" xml:space="preserve"><value>設定迴圈上</value></data>
-  <data name="ViperMappingProfileCycleDown" xml:space="preserve"><value>設定迴圈下</value></data>
+  <data name="ViperMappingProfileCycleUp" xml:space="preserve"><value>正向循環切換設定檔</value></data>
+  <data name="ViperMappingProfileCycleDown" xml:space="preserve"><value>反向循環切換設定檔</value></data>
   <data name="ViperMappingProfileSpecific" xml:space="preserve"><value>指定設定</value></data>
   <data name="ViperMappingMediaEject" xml:space="preserve"><value>彈出</value></data>
   <data name="ViperMappingMediaCycleApps" xml:space="preserve"><value>切換應用程式</value></data>
@@ -4398,6 +4398,10 @@
   <data name="RazerMappingExpand" xml:space="preserve"><value>展開</value></data>
   <data name="RazerMappingLayerNormal" xml:space="preserve"><value>普通層</value></data>
   <data name="RazerMappingLayerHyperShift" xml:space="preserve"><value>HyperShift 層</value></data>
+  <data name="JoroFnProfileHint" xml:space="preserve"><value>預設以 Fn + 右 Alt 循環切換內建設定檔。若要換鍵，請選取按鍵，按一下右側的快捷操作，再按「儲存」。Fn 由鍵盤處理，無法觸發軟體巨集或切換軟體設定檔。</value></data>
+  <data name="JoroFnNeedsProfiles" xml:space="preserve"><value>目前只有一個內建設定檔，請先在「內建設定檔」新增第二個。</value></data>
+  <data name="JoroFnProfileCycle" xml:space="preserve"><value>Fn + {0} 循環切換</value></data>
+  <data name="JoroFnProfileChanged" xml:space="preserve"><value>內建設定檔已切換。請重新讀取按鍵對應後再編輯。</value></data>
   <data name="RazerMappingHyperShiftSoftwareUnavailable" xml:space="preserve"><value>OpenSynapse 無法觀測該裝置的 HyperShift 層（多數裝置由韌體處理）。軟體宏在這裡不可用；如果裝置支援 HyperShift，請在 HyperShift 層使用板載宏。</value></data>
   <data name="RazerMappingKeyboardButton" xml:space="preserve"><value>鍵位 {0}</value></data>
   <data name="RazerMappingNagaSideButton" xml:space="preserve"><value>側鍵 {0}</value></data>

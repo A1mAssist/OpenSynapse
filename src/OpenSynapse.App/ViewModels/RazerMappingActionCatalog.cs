@@ -45,6 +45,8 @@ public class RazerHidMappingActionCatalog : IRazerMappingActionCatalog
 {
     public static RazerHidMappingActionCatalog Instance { get; } = new();
 
+    public virtual bool SupportsGroup(RazerHidMappingGroup group) => true;
+
     public IReadOnlyList<string> OptionNames(
         RazerHidMappingGroup group,
         IReadOnlyList<RazerHidMacroOption>? macros = null)
@@ -91,6 +93,10 @@ public class RazerKeyboardMappingActionCatalog : RazerHidMappingActionCatalog
     public RazerKeyboardMappingActionCatalog(ushort productId = 0) => _productId = productId;
 
     public static new RazerKeyboardMappingActionCatalog Instance { get; } = new();
+
+    // Joro advertises previous/next and cycle, not a destination slot.
+    public override bool SupportsGroup(RazerHidMappingGroup group) =>
+        group != RazerHidMappingGroup.ProfileSpecific || RazerProductAliases.Canonical(_productId) != 0x02CD;
 
     public override string DescribeButton(byte buttonId) =>
         RazerKeyboardExtraKeyCatalog.DescribeResourceKey(_productId, buttonId) is { } key

@@ -28,6 +28,7 @@ public sealed partial class RazerHidMappingRowViewModel
 
     internal void ApplyDecodedMapping(RazerHidDecodedMapping decoded, int localMacroIndex = -1)
     {
+        if (decoded.Group == RazerHidMappingGroup.ProfileSpecific && !_catalog.SupportsGroup(decoded.Group)) return;
         if (decoded.Group == RazerHidMappingGroup.Macro &&
             (!CanUseOnboardMacro || localMacroIndex < 0))
         {

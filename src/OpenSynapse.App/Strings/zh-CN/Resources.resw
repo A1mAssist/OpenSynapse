@@ -3811,8 +3811,8 @@
   <data name="ViperMappingDpiClutch" xml:space="preserve"><value>DPI 离合</value></data>
   <data name="ViperMappingProfileUp" xml:space="preserve"><value>配置上</value></data>
   <data name="ViperMappingProfileDown" xml:space="preserve"><value>配置下</value></data>
-  <data name="ViperMappingProfileCycleUp" xml:space="preserve"><value>配置循环上</value></data>
-  <data name="ViperMappingProfileCycleDown" xml:space="preserve"><value>配置循环下</value></data>
+  <data name="ViperMappingProfileCycleUp" xml:space="preserve"><value>正向循环切换配置</value></data>
+  <data name="ViperMappingProfileCycleDown" xml:space="preserve"><value>反向循环切换配置</value></data>
   <data name="ViperMappingProfileSpecific" xml:space="preserve"><value>指定配置</value></data>
   <data name="ViperMappingMediaEject" xml:space="preserve"><value>弹出</value></data>
   <data name="ViperMappingMediaCycleApps" xml:space="preserve"><value>切换应用</value></data>
@@ -4413,6 +4413,10 @@
   <data name="RazerMappingExpand" xml:space="preserve"><value>展开</value></data>
   <data name="RazerMappingLayerNormal" xml:space="preserve"><value>普通层</value></data>
   <data name="RazerMappingLayerHyperShift" xml:space="preserve"><value>HyperShift 层</value></data>
+  <data name="JoroFnProfileHint" xml:space="preserve"><value>Fn + 右 Alt 默认循环切换板载配置。选键后点右侧按钮，再保存到当前板载配置。Fn 由键盘处理，不能触发软件宏或切换软件配置。</value></data>
+  <data name="JoroFnNeedsProfiles" xml:space="preserve"><value>当前只有一个板载配置，请先在“其他 → 板载配置”中新建第二个。</value></data>
+  <data name="JoroFnProfileCycle" xml:space="preserve"><value>Fn + {0} 循环切换</value></data>
+  <data name="JoroFnProfileChanged" xml:space="preserve"><value>板载配置已切换。请重新读取按键映射后再编辑。</value></data>
   <data name="RazerMappingHyperShiftSoftwareUnavailable" xml:space="preserve"><value>OpenSynapse 无法观测该设备的 HyperShift 层（多数设备由固件处理）。软件宏在这里不可用；如果设备支持 HyperShift，请在 HyperShift 层使用板载宏。</value></data>
   <data name="RazerMappingKeyboardButton" xml:space="preserve"><value>键位 {0}</value></data>
   <data name="RazerMappingNagaSideButton" xml:space="preserve"><value>侧键 {0}</value></data>

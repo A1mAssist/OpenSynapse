@@ -65,9 +65,11 @@ public sealed partial class DevicesPage
         return new ScrollViewer { Content = root, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     }
 
-    private sealed class KeyboardMappingPreviewTransport : IRazerFeatureTransport
+    internal sealed class KeyboardMappingPreviewTransport : IRazerFeatureTransport
     {
         internal byte Active = 1;
+        internal byte? Unreadable;
+        internal int Writes;
         private readonly Dictionary<(byte Profile, byte Button, byte Layer), byte[]> _keys = new();
         public Task<byte[]> QueryAsync(string path, byte transaction, byte size, byte commandClass, byte command,
             ReadOnlyMemory<byte> arguments, TimeSpan wait, CancellationToken token,
@@ -83,14 +85,17 @@ public sealed partial class DevicesPage
                 (5, 0x81) => new byte[] { 3, 1, 2, 3 },
                 (5, 0x84) => [Active],
                 (5, 0x04) => [],
-                (2, 0x8D) => [bytes[9], bytes[10], bytes[11], 2, 2,
-                    .. _keys.GetValueOrDefault((bytes[9], bytes[10], bytes[11]), [0, 4])],
+                (2, 0x8D) when bytes[10] != Unreadable => [bytes[9], bytes[10], bytes[11],
+                    .. _keys.GetValueOrDefault((bytes[9], bytes[10], bytes[11]), [2, 2, 0, 4])],
                 (2, 0x0D) => [],
                 _ => throw new NotSupportedException(),
             };
             if (bytes[7] == 5 && bytes[8] == 4) Active = bytes[9];
             if (bytes[7] == 2 && bytes[8] == 0x0D)
-                _keys[(bytes[9], bytes[10], bytes[11])] = bytes.AsSpan(14, bytes[13]).ToArray();
+            {
+                Writes++;
+                _keys[(bytes[9], bytes[10], bytes[11])] = bytes.AsSpan(12, 2 + bytes[13]).ToArray();
+            }
             bytes[1] = 2;
             Array.Clear(bytes, 9, 80);
             args.CopyTo(bytes, 9);

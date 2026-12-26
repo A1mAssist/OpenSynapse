@@ -128,7 +128,7 @@ public sealed partial class RazerHidMappingViewModel
             {
                 _log?.Invoke(
                     $"mapping button {row.ButtonId} profile snapshot failed: {exception.Message}");
-                if (requireComplete || UsesHostMappingTransaction)
+                if (requireComplete || UsesHostMappingTransaction || IsJoroFn && _editedFnKeys.Contains(row.ButtonId))
                 {
                     throw;
                 }

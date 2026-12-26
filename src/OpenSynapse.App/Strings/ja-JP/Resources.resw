@@ -3957,6 +3957,10 @@
   <data name="RazerMappingExpand" xml:space="preserve"><value>展開</value></data>
   <data name="RazerMappingLayerNormal" xml:space="preserve"><value>通常</value></data>
   <data name="RazerMappingLayerHyperShift" xml:space="preserve"><value>HyperShift</value></data>
+  <data name="JoroFnProfileHint" xml:space="preserve"><value>既定では Fn + 右 Alt でオンボードプロファイルを順番に切り替えます。変更するにはキーを選び、右のショートカットをクリックして保存します。Fn はキーボード側で処理されるため、ソフトウェアマクロの実行やソフトウェアプロファイルの切り替えには使えません。</value></data>
+  <data name="JoroFnNeedsProfiles" xml:space="preserve"><value>オンボードプロファイルが 1 つしかありません。「オンボード プロファイル」で 2 つ目を作成してください。</value></data>
+  <data name="JoroFnProfileCycle" xml:space="preserve"><value>Fn + {0} で順に切り替え</value></data>
+  <data name="JoroFnProfileChanged" xml:space="preserve"><value>オンボードプロファイルが変わりました。編集する前にキー割り当てを再度読み込んでください。</value></data>
   <data name="RazerMappingHyperShiftSoftwareUnavailable" xml:space="preserve"><value>OpenSynapse はこのデバイスの HyperShift レイヤーを監視できません（ほとんどのデバイスはファームウェアで処理します）。ここではソフトウェア マクロを利用できません。デバイスが HyperShift に対応している場合は、そのレイヤーのオンボード マクロを使用してください。</value></data>
   <data name="RazerMappingKeyboardButton" xml:space="preserve"><value>キー {0}</value></data>
   <data name="RazerMappingNagaSideButton" xml:space="preserve"><value>サイド ボタン {0}</value></data>

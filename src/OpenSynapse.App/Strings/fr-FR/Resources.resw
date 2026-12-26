@@ -3957,6 +3957,10 @@
   <data name="RazerMappingExpand" xml:space="preserve"><value>Développer</value></data>
   <data name="RazerMappingLayerNormal" xml:space="preserve"><value>Normal</value></data>
   <data name="RazerMappingLayerHyperShift" xml:space="preserve"><value>HyperShift</value></data>
+  <data name="JoroFnProfileHint" xml:space="preserve"><value>Fn + Alt droit fait défiler les profils embarqués par défaut. Pour changer de touche, sélectionnez-la, cliquez sur le raccourci à droite, puis enregistrez. Le clavier gère Fn : cette touche ne peut pas lancer de macro logicielle ni changer de profil logiciel.</value></data>
+  <data name="JoroFnNeedsProfiles" xml:space="preserve"><value>Un seul profil embarqué est disponible. Créez-en un deuxième dans Profils embarqués.</value></data>
+  <data name="JoroFnProfileCycle" xml:space="preserve"><value>Défiler avec Fn + {0}</value></data>
+  <data name="JoroFnProfileChanged" xml:space="preserve"><value>Le profil embarqué a changé. Relisez les affectations des touches avant de les modifier.</value></data>
   <data name="RazerMappingHyperShiftSoftwareUnavailable" xml:space="preserve"><value>OpenSynapse ne peut pas observer la couche HyperShift sur cet appareil (la plupart des appareils la gèrent dans le micrologiciel). Les macros logicielles y sont indisponibles ; si l’appareil prend en charge HyperShift, utilisez une macro embarquée sur cette couche.</value></data>
   <data name="RazerMappingKeyboardButton" xml:space="preserve"><value>Touche {0}</value></data>
   <data name="RazerMappingNagaSideButton" xml:space="preserve"><value>Bouton latéral {0}</value></data>

@@ -306,6 +306,7 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(MacroOnboardHintVisibility));
             OnPropertyChanged(nameof(DedicatedKeyHintVisibility));
             OnPropertyChanged(nameof(MacroCreateHintVisibility));
+            OnPropertyChanged(nameof(MacroUnsupportedVisibility));
             OnPropertyChanged(nameof(CanApply));
             OnPropertyChanged(nameof(CanSelectAction));
             OnPropertyChanged(nameof(SoftwareProfileHintVisibility));
@@ -704,7 +705,7 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
     public Visibility MacroSoftwareHintVisibility => SoftwareTriggerVisibility;
     public Visibility MacroOnboardHintVisibility => OnboardBehaviorVisibility;
     public Visibility MacroUnsupportedVisibility =>
-        _macroUnsupported ? Visibility.Visible : Visibility.Collapsed;
+        _macroUnsupported && Group != RazerHidMappingGroup.Profile ? Visibility.Visible : Visibility.Collapsed;
     public Visibility MacroErrorVisibility =>
         _groupIndex == (int)RazerHidMappingGroup.Macro && _macroErrorText.Length > 0
             ? Visibility.Visible

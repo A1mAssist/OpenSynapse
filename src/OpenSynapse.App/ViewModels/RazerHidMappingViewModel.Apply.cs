@@ -1,12 +1,4 @@
-using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Globalization;
-using System.Runtime.CompilerServices;
-using System.Security.Cryptography;
-using System.Text;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Media;
-using OpenSynapse.Core.Lighting;
 using OpenSynapse.Core.Macros;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Windows.Devices;
@@ -80,9 +72,10 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             // The macro library can change while the mapping page stays open;
             // resolve rows against the list that exists right now.
             await RefreshMacroContextAsync(cancellationToken).ConfigureAwait(true);
+            var edits = EditedRows;
             // A trigger removed or moved in the macro editor is not a request
             // to bind it again when an older mapping page saves another key.
-            if (defaults is null && Rows.Any(row => row.Group == RazerHidMappingGroup.Macro &&
+            if (defaults is null && edits.Any(row => row.Group == RazerHidMappingGroup.Macro &&
                 row.MacroTarget == MacroExecutionTarget.Software &&
                 ResolveSoftwareMacro(row) is { } macro && row.SoftwareMacroId == macro.Id &&
                 ResolveSoftwareTrigger(row.ButtonId) is { } input &&
@@ -99,9 +92,9 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 throw new NotSupportedException(AppStrings.FormatText("LegacyMouseMappingDpiClutchLimit",
                     legacyMouse.Name, legacyMouse.MaximumDpi));
             if (defaults is null)
-                foreach (var row in Rows) row.NormalizeWindowsShortcut(UsesHostWindowsChords);
+                foreach (var row in edits) row.NormalizeWindowsShortcut(UsesHostWindowsChords);
 
-            var invalidMacro = Rows.FirstOrDefault(row => defaults is null &&
+            var invalidMacro = edits.FirstOrDefault(row => defaults is null &&
                 row.Group == RazerHidMappingGroup.Macro && row.HasMacroError);
             if (invalidMacro is not null)
                 throw new InvalidOperationException(invalidMacro.MacroErrorText);
@@ -114,7 +107,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                     AppStrings.Text("RazerMappingGamepadCurveInvalid"));
 
             // Mouse write sessions can enter driver mode before invoking their callback.
-            var deviceScopedInput = defaults is null ? Rows.Where(row => row.CanApply &&
+            var deviceScopedInput = defaults is null ? edits.Where(row => row.CanApply &&
                     (row.Group == RazerHidMappingGroup.Macro && row.MacroTarget == MacroExecutionTarget.Software ||
                      IsBuiltInAction(row) && !UsesFirmwareShortcut(row) ||
                      PreviewHostRemap(row).Outcome == HostRemapOutcome.HostInject))
@@ -126,9 +119,10 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
 
             await _transport.RunInMappingModeAsync(async _ =>
             {
+            if (IsJoroFn) await VerifyFnSlotAsync(cancellationToken);
             var pending = defaults is not null
                 ? Rows.Where(row => defaults.ContainsKey(row.ButtonId)).ToArray()
-                : Rows.Where(row =>
+                : edits.Where(row =>
                 row.CanApply &&
                 (_canWrite ||
                  row.Group == RazerHidMappingGroup.Macro &&
@@ -191,7 +185,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 .ToArray();
             // A row the user configured but cannot write must say so; otherwise the
             // saved count silently comes up short and looks like a partial save.
-            skipped = Rows
+            skipped = edits
                 .Where(row => defaults is null && row.Group != RazerHidMappingGroup.Keep && !pending.Contains(row))
                 .Select(row => $"{row.ButtonName}: {SkipReason(row)}")
                 .ToList();
@@ -418,6 +412,12 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                         activeKeymapId, nextGamepadBindings, cancellationToken).ConfigureAwait(true);
                     UpdateKeymapGamepadBindings(activeKeymapId, nextGamepadBindings);
                 }
+                // Keep the edited slot pinned through the snapshot and any save rollback.
+                if (IsJoroFn && defaults is null && _mappingProfileSaver is not null && assignmentRows.Length > 0)
+                {
+                    await PersistMappingProfileAsync(cancellationToken).ConfigureAwait(true);
+                    saved = true;
+                }
             }
             catch
             {
@@ -476,7 +476,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 row.SoftwareMacroId = null;
             }
 
-            persistMappings = _mappingProfileSaver is not null &&
+            persistMappings = !saved && _mappingProfileSaver is not null &&
                 (assignmentRows.Length > 0 || shortcutAssignmentRows.Length > 0 ||
                  softwareAssignmentRows.Length > 0 ||
                  UsesHostMappingTransaction &&
@@ -521,6 +521,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             foreach (var row in Rows.Where(row => row.Group == RazerHidMappingGroup.Macro &&
                          row.MacroTarget == MacroExecutionTarget.Software))
                 row.MarkSoftwareModeLoaded();
+            if (skipped.Count == 0) _editedFnKeys.Clear();
             succeeded = true;
         }
         catch (OnboardMacroVerificationException exception)
