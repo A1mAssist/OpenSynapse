@@ -3107,7 +3107,6 @@
   <data name="CoolingPadCurrentLabel/Text" xml:space="preserve"><value>Vitesse cible de l’appareil</value></data>
   <data name="CoolingPadTargetLabel/Text" xml:space="preserve"><value>Vitesse cible</value></data>
   <data name="CoolingPadRefreshButton/Content" xml:space="preserve"><value>Actualiser</value></data>
-  <data name="CoolingPadSmartButtonCycleToggle.Header" xml:space="preserve"><value>Changement de mode par bouton pour les vitesses intelligentes (Alpha)</value></data>
   <data name="CoolingPadApplyButton/Content" xml:space="preserve"><value>Appliquer</value></data>  <data name="CoolingPadFixedModeTitle/Text" xml:space="preserve"><value>Préréglages fixes</value></data>
   <data name="CoolingPadFixedModeDescription/Text" xml:space="preserve"><value>Faible, Moyen, Élevé et Désactivé sont des préréglages de l’appareil ; les écritures sont vérifiées par relecture.</value></data>
   <data name="CoolingPadFixedModeLabel/Header" xml:space="preserve"><value>Préréglage</value></data>

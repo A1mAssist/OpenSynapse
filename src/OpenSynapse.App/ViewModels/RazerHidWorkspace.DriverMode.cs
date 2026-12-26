@@ -17,7 +17,7 @@ public sealed partial class RazerHidWorkspace
     private readonly ConcurrentDictionary<string, string> _mouseHostProfileIds = new(StringComparer.OrdinalIgnoreCase);
     internal Func<MacroInput, bool, bool, bool>? MouseHostInputHandler { get; set; }
     internal Func<ushort, string, CancellationToken, Task<Task?>>? MousePrivateReaderCompletion { get; set; }
-    internal Action<bool>? DeviceIoPauseChanged { get; set; }
+    internal Func<bool, Task<bool>>? DeviceIoPauseChanged { get; set; }
     internal Func<bool, Task<bool>>? DeviceIoPauseAsyncHandler { get; set; }
 
     internal bool IsMouseHostInputOwned(MacroInput input) =>
@@ -141,7 +141,7 @@ public sealed partial class RazerHidWorkspace
             _deviceService?.SetHostMappingsPaused(true);
             try
             {
-                DeviceIoPauseChanged?.Invoke(true);
+                if (DeviceIoPauseChanged is { } suspend) cleanupSucceeded &= await suspend(true).ConfigureAwait(true);
             }
             catch (Exception exception)
             {
@@ -235,7 +235,7 @@ public sealed partial class RazerHidWorkspace
             RearmSoftwareLighting();
             try
             {
-                DeviceIoPauseChanged?.Invoke(false);
+                if (DeviceIoPauseChanged is { } resume) await resume(false).ConfigureAwait(true);
             }
             catch (Exception exception)
             {

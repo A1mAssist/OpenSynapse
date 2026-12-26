@@ -21,7 +21,10 @@ public sealed record RazerCoolingPadConnection(
 public sealed partial class RazerCoolingPadService
 {
     public const string DeviceName = "Razer Laptop Cooling Pad";
-    public static readonly TimeSpan DefaultDeviceWait = TimeSpan.FromMilliseconds(500);
+    // 0F43 answers a feature query in roughly 1--25 ms. The old 500 ms
+    // blanket wait serialized six-button-cycle commands into multi-second UI
+    // latency; keep a 50 ms margin and let the transport retry slow replies.
+    public static readonly TimeSpan DefaultDeviceWait = TimeSpan.FromMilliseconds(50);
     private const int ReadbackPollIntervalMs = 75;
     private const int SpeedReadbackAttempts = 14;
     private static readonly TimeSpan SpeedReadbackBudget = TimeSpan.FromSeconds(8);

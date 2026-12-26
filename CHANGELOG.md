@@ -6,6 +6,10 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **Razer Laptop Cooling Pad**: the Alpha switch is gone. When both buttons are available, the fan key cycles through Low → Medium → High → Quiet → Balanced → Performance, and the lighting key cycles through six effects, including Fire. HyperBoost locks only the fan key. When OpenSynapse pauses device input or exits, it returns the buttons it took over to the firmware.
+
 ## [1.8.2] - 2026-12-26
 
 ### Fixed

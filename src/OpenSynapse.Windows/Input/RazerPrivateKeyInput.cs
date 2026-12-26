@@ -96,10 +96,7 @@ internal sealed partial class RazerPrivateKeyInput : IDisposable
         ushort productId, string instanceId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (_suspended?.Invoke() == true || Volatile.Read(ref _readersSuspended) != 0)
-        {
-            return null;
-        }
+        if (_suspended?.Invoke() == true || Volatile.Read(ref _readersSuspended) != 0) return null;
 
         Task? FindReader()
         {
@@ -110,7 +107,9 @@ internal sealed partial class RazerPrivateKeyInput : IDisposable
                     !reader.Completion.IsCompleted).Completion;
         }
 
-        if (FindReader() is { } running) return running;
+        // Polling the pad's reader must not start another vendor scan.
+        var running = FindReader();
+        if (running is not null || productId == RazerCoolingPad.ProductId) return running;
         await ReadAvailableAsync(cancellationToken).ConfigureAwait(false);
         return FindReader();
     }
