@@ -37,6 +37,9 @@ public partial class App
             AppStrings.FormatText("PerformanceModeNotification", modeText), "performance-mode");
     }
 
+    internal void NotifyPerformanceModeRequested(OpenSynapse.Core.Devices.BladePerformanceMode mode) =>
+        OnBladePerformanceModeChangedByUser(mode);
+
     private void OnBladeGamingModeChangedByUser(bool enabled) => ShowModeNotification(
         AppStrings.Text("Text_F5627AEF"),
         enabled
@@ -101,6 +104,32 @@ public partial class App
 
     internal void RefreshNotificationOsdSettings() =>
         _notificationOsd?.ApplySettings(_behaviorSettings);
+
+    /// <summary>
+    /// Creates the hidden OSD window after startup so the first shortcut does not
+    /// pay for XAML activation and window creation on the input path.
+    /// </summary>
+    internal void PrewarmNotificationOsd()
+    {
+        if (Volatile.Read(ref _closing) != 0) return;
+        var dispatcher = _window?.DispatcherQueue ?? _notificationOsd?.DispatcherQueue;
+        if (dispatcher is null) return;
+        if (!dispatcher.HasThreadAccess)
+        {
+            _ = dispatcher.TryEnqueue(PrewarmNotificationOsd);
+            return;
+        }
+
+        try
+        {
+            _notificationOsd ??= new NotificationOsdWindow();
+            _notificationOsd.ApplySettings(_behaviorSettings);
+        }
+        catch (Exception exception)
+        {
+            _diagnosticLog.TryWrite("notifications", $"OSD prewarm failed: {exception}");
+        }
+    }
 
     internal void PreviewNotificationOsd() => ShowNotification(
         AppStrings.Text("NotificationOsdPreviewTitle"),

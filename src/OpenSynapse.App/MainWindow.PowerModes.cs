@@ -73,7 +73,16 @@ public sealed partial class MainWindow
             _powerModeHotkeys = new(WinRT.Interop.WindowNative.GetWindowHandle(this));
             _powerModeHotkeys.Pressed += key =>
             {
-                _pendingPowerModeHotkey = (BladeModeHotkey)key;
+                var hotkey = (BladeModeHotkey)key;
+                _pendingPowerModeHotkey = hotkey;
+                if (Application.Current is App app && _viewModel.Blade.CanWritePerformanceMode)
+                {
+                    var target = hotkey.Mode ?? BladeShortcutFeedback.NextPerformanceMode(_viewModel);
+                    if (target is { } mode && (hotkey.Mode is null || _viewModel.Blade.CanApplyPerformanceModeFromTray(mode)))
+                    {
+                        app.NotifyPerformanceModeRequested(mode);
+                    }
+                }
                 QueuePowerModeSync();
             };
         }

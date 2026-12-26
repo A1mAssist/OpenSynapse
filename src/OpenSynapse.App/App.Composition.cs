@@ -232,6 +232,9 @@ public partial class App
         {
             window.RestorePerformanceOverlay();
         }
+        window.DispatcherQueue.TryEnqueue(
+            Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+            PrewarmNotificationOsd);
 
         _activationCancellation = new CancellationTokenSource();
         _ = ObserveActivationRequestsAsync(_activationCancellation.Token);

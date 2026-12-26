@@ -74,6 +74,10 @@ public partial class App
                 CommandKind: BladeMappingOutputKind.GameMode,
                 Command: BladeMappingCommand.Toggle,
             }:
+                if (viewModel.Blade.CanSetGamingMode)
+                {
+                    OnBladeGamingModeChangedByUser(!viewModel.Blade.GameModeEnabled);
+                }
                 await viewModel.Blade.ToggleGamingModeAsync(cancellationToken).ConfigureAwait(true);
                 break;
             case BladeCommandMappingAction
@@ -81,6 +85,10 @@ public partial class App
                 CommandKind: BladeMappingOutputKind.BladePerformance,
                 Command: BladeMappingCommand.NextPerformanceMode,
             }:
+                if (BladeShortcutFeedback.NextPerformanceMode(viewModel) is { } performanceMode)
+                {
+                    OnBladePerformanceModeChangedByUser(performanceMode);
+                }
                 await viewModel.Blade.CyclePerformanceModeAsync(cancellationToken).ConfigureAwait(true);
                 break;
             case BladeCommandMappingAction
@@ -88,6 +96,10 @@ public partial class App
                 CommandKind: BladeMappingOutputKind.BladeTrackpad,
                 Command: BladeMappingCommand.Toggle,
             }:
+                if (viewModel.Blade.CanSetTouchpad)
+                {
+                    OnBladeTouchpadChangedByUser(!viewModel.Blade.TouchpadEnabled);
+                }
                 var fnRuntime = _bladeFnRuntime
                     ?? throw new OperationCanceledException("Blade Fn input is no longer current.");
                 await viewModel.Blade.ToggleTouchpadAsync(fnRuntime.SendTouchpadKey, cancellationToken)
@@ -98,6 +110,10 @@ public partial class App
                 CommandKind: BladeMappingOutputKind.BladeBattery,
                 Command: BladeMappingCommand.Toggle,
             }:
+                if (viewModel.Blade.CanSetOneTimeFullCharge)
+                {
+                    OnBladeOneTimeFullChargeChangedByUser(!viewModel.Blade.OneTimeFullChargeEnabled);
+                }
                 await viewModel.Blade.ToggleOneTimeFullChargeAsync(cancellationToken).ConfigureAwait(true);
                 break;
             case BladeCommandMappingAction
@@ -105,6 +121,10 @@ public partial class App
                 CommandKind: BladeMappingOutputKind.ScreenRefresh,
                 Command: BladeMappingCommand.NextRefreshRate,
             }:
+                if (BladeShortcutFeedback.NextRefreshRate(viewModel) is { } refreshRate)
+                {
+                    OnInternalDisplayRefreshRateChangedByUser(refreshRate);
+                }
                 await viewModel.Blade.CycleInternalDisplayRefreshRateAsync(cancellationToken).ConfigureAwait(true);
                 break;
             case BladeBacklightMappingAction

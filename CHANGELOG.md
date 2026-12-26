@@ -6,6 +6,14 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ## [Unreleased]
 
+### Improved
+
+- **Shortcut OSD feedback**: performance mode, touchpad, refresh rate, gaming mode and one-time full charge shortcuts now show the requested state immediately on press instead of waiting for the hardware sync. The same notification updates with the confirmed result.
+
+### Fixed
+
+- **System UI freeze after rapid OSD shortcuts**: the OSD no longer resets its window z-order or visibility on every notification or reacts to layout size changes by resizing the window again, breaking the DWM repaint feedback loop during rapid switching. Burst updates are also coalesced into bounded repaints.
+
 ## [1.8.2] - 2026-12-26
 
 ### Fixed
