@@ -69,6 +69,9 @@ internal static class RazerBleDpiQa
         Require(vm.CanEditDpiStages && await vm.PrepareDpiStagesAutoApply(default)!() is null &&
             mouse.Writes == writes + 1 && mouse.Stages.Stages[0].X == 450 && !fixture.Saved.SynchronizeActiveDpi &&
             profile.DpiX is null && profile.DpiY is null, "editing an existing row needs only table write support");
+        vm.DpiStages[1].X = 850;
+        Require(await vm.PrepareDpiStagesAutoApply(default)!() is null && vm.DpiX == 850 &&
+            mouse.Stages.Stages[1].X == 850 && mouse.X == 1250, "an active table edit must refresh the derived value only");
         mouse.ConnectionVersion = null;
         var count = mouse.Frames.Count;
         await vm.RefreshDpiStagesIfDueAsync(default, force: true);
@@ -77,7 +80,7 @@ internal static class RazerBleDpiQa
         mouse.RejectLiveRead = mouse.RejectLiveWrite = false;
         mouse.FailNext = "live-read";
         await vm.RefreshDpiStagesIfDueAsync(default, force: true);
-        Require(vm.CanToggleDpiStages && vm.DpiX == 800, "new session retries capability and falls back on transient error");
+        Require(vm.CanToggleDpiStages && vm.DpiX == 850, "new session retries capability and falls back on transient error");
         await vm.RefreshDpiStagesIfDueAsync(default, force: true);
         Require(vm.DpiX == 1250 && vm.DpiY == 1300, "live read wins after recovery");
         mouse.OnStageWrite = () => mouse.ConnectionVersion = 2;

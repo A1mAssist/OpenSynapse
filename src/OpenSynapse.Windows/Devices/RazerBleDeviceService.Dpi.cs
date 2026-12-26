@@ -9,6 +9,7 @@ public sealed partial class RazerBleDeviceService
     private bool _singleDpiProfile;
     private bool _multipleDpiProfiles;
     private long? _dpiVersion;
+    private string? _lastDpiReplaySkip;
     private (byte Profile, RazerBleDpiStages Table, (int X, int Y) Value)? _sentDpi;
     private readonly SemaphoreSlim _dpiGate = new(1, 1);
 
@@ -23,6 +24,7 @@ public sealed partial class RazerBleDeviceService
         if (_dpiVersion != connection)
         {
             _dpiVersion = connection;
+            _lastDpiReplaySkip = null;
             _sentDpi = null;
             _activeDpiProfileId = null;
             _singleDpiProfile = DpiReadUnsupported = DpiWriteUnsupported = DpiStagesWriteUnsupported = false;
@@ -217,15 +219,17 @@ public sealed partial class RazerBleDeviceService
                 CheckTarget();
                 if (persist is not null) await persist(token);
                 if (writeLive && live is null) _sentDpi = (profileId, (stages ?? previous)!, dpi!.Value);
-                if (writeTable || writeLive)
-                    LogDpi($"source={source} slot={profileId} active={stages?.ActiveStage ?? previous?.ActiveStage} " +
-                        $"stages={stages?.Stages.Count} x={dpi?.X} y={dpi?.Y} tableWrite={writeTable} " +
-                        $"liveWrite={writeLive} liveVerified={live is not null}");
+                var table = stages ?? previous;
+                var row = table?.Stages[table.ActiveStage - 1];
+                var outcome = writeTable || writeLive
+                    ? $"tableWrite={writeTable} tableVerified={writeTable} liveWrite={writeLive} liveVerified={live is not null}"
+                    : dpi.HasValue && original != dpi ? "replay=skipped reason=no-live-readback" : "replay=skipped reason=unchanged";
+                LogDpi($"source={source} slot={profileId} active={table?.ActiveStage} stages={table?.Stages.Count} " +
+                    $"x={dpi?.X ?? row?.X} y={dpi?.Y ?? row?.Y} {outcome}");
                 return new(writeTable, writeLive, live is not null);
             }
             catch (Exception error)
             {
-                LogDpi($"source={source} slot={profileId} failed={error.Message}");
                 if (connection != DpiConnection || token.IsCancellationRequested || (!writeTable && !writeLive)) throw;
                 try
                 {
@@ -241,6 +245,12 @@ public sealed partial class RazerBleDeviceService
                 }
                 throw;
             }
+        }
+        catch (Exception error)
+        {
+            LogDpi($"source={source} slot={profileId} active={stages?.ActiveStage} stages={stages?.Stages.Count} " +
+                $"x={dpi?.X} y={dpi?.Y} failed={error.Message}");
+            throw;
         }
         finally { _dpiGate.Release(); }
 
@@ -288,8 +298,12 @@ public sealed partial class RazerBleDeviceService
         }
     }
 
-    internal void LogDpi(string message) =>
+    internal void LogDpi(string message)
+    {
+        if (_lastDpiReplaySkip == message) return;
+        _lastDpiReplaySkip = message.Contains("replay=skipped", StringComparison.Ordinal) ? message : null;
         _diagnostic?.Invoke($"[dpi] pid={_productId:X4} connection=ble instance={_session.InstanceId} {message}");
+    }
 
     private static void ValidateDpiProfile(byte profileId)
     {

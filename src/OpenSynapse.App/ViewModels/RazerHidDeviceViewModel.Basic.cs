@@ -51,6 +51,8 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                 SetCurrentDpi(new(x, y, DpiSource.Device));
             else if (AcknowledgedDpi is { } dpi && !HasDpiDraft())
                 SetCurrentDpi(new(dpi.X, dpi.Y, DpiSource.Acknowledged));
+            if (_currentDpi is not null && (_confirmedMouseDpiStages is not null || !Has(RazerHidBackendCapability.DpiStagesRead)))
+                LogDpiState();
             if (state.IdleTimeoutSeconds is { } idle) IdleTimeoutSeconds = idle;
             if (state.LowBatteryThresholdPercent is { } threshold) LowBatteryThresholdPercent = threshold;
             if (state.AutoSleepEnabled is { } autoSleep) AutoSleepEnabled = autoSleep;

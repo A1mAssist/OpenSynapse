@@ -200,6 +200,7 @@ public sealed partial class RazerBleDeviceViewModel
         catch (OperationCanceledException) { }
         catch (Exception exception) when (IsExpectedException(exception))
         {
+            _service.LogDpi($"source=load slot={_service.DpiProfileId} failed={exception.Message}");
             DpiStagesStatusText = exception.Message;
             _retryDpiRead = true;
             _nextDpiRefresh = Environment.TickCount64 + 3000;
@@ -233,6 +234,7 @@ public sealed partial class RazerBleDeviceViewModel
             catch (OperationCanceledException) { }
             catch (Exception error) when (IsExpectedException(error))
             {
+                service.LogDpi($"source=hardware slot={service.DpiProfileId} failed={error.Message}");
                 _nextDpiRefresh = Environment.TickCount64 + 10000;
             }
             finally
@@ -272,7 +274,7 @@ public sealed partial class RazerBleDeviceViewModel
         var sameTarget = SameDpiTarget && profileId == _confirmedMouseDpiProfileId;
         var sameTable = sameTarget && table is not null && _confirmedMouseDpiStages is { } previous &&
             previous.Stages.SequenceEqual(table.Stages);
-        var changed = !sameTable || table!.ActiveStage != _confirmedMouseDpiStages!.ActiveStage;
+        var changed = !sameTarget || table?.ActiveStage != _confirmedMouseDpiStages?.ActiveStage || table is not null && !sameTable;
         _nextDpiRefresh = Environment.TickCount64 + 800;
         if (poll && !changed && !_retryDpiRead) return;
         (int X, int Y)? live = null;
@@ -286,6 +288,7 @@ public sealed partial class RazerBleDeviceViewModel
             profile != document?.ActiveProfileName || poll && (IsBusy || HasDpiDraft() || visible?.Invoke() == false)) return;
         var sent = table is null ? null : service.SentDpi(profileId, table);
         var actual = live ?? sent ?? (!changed ? _confirmedMouseDpi : null);
+        var via = live.HasValue ? "read" : sent.HasValue ? "sent" : actual.HasValue ? "cached" : "stage";
         if (actual is null && table is not null)
         {
             var active = table.Stages[table.ActiveStage - 1];
@@ -300,7 +303,7 @@ public sealed partial class RazerBleDeviceViewModel
             {
                 if (changed || _confirmedMouseDpi != value)
                     service.LogDpi($"source={(poll ? "hardware" : "load")} slot={profileId} active={table?.ActiveStage} " +
-                        $"stages={table?.Stages.Count} x={value.X} y={value.Y} via={(live.HasValue ? "read" : sent.HasValue ? "sent" : "stage")}");
+                        $"stages={table?.Stages.Count} x={value.X} y={value.Y} via={via}");
                 ConfirmDpi(value, profileId, connection);
             }
             else if (!sameTarget) ConfirmDpi(null, profileId, connection);

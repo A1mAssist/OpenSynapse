@@ -1,4 +1,5 @@
 using OpenSynapse.Core.Devices;
+using OpenSynapse.Core.Diagnostics;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
@@ -115,10 +116,7 @@ public sealed partial class RazerHidDeviceService
         CancellationToken cancellationToken)
     {
         var request = RazerHidMouseProtocol.GetActiveProfile(connection.Definition);
-        if (request is null)
-        {
-            return null;
-        }
+        if (request is null) return null;
         if (SingleOnboardProfileProducts.Contains(connection.Definition.ProductId) && !UsesAltProfileClass(connection))
             return RazerHidMappingProtocol.ProfileId;
 
@@ -136,19 +134,28 @@ public sealed partial class RazerHidDeviceService
     }
 
     internal void LogDpi(RazerHidDeviceConnection mouse, string source, byte slot, byte? active, int? stages,
-        (int X, int Y)? dpi, string outcome) => WriteDiagnostic(mouse.Definition.ProductId,
-        $"[dpi] pid={mouse.Definition.ProductId:X4} connection={mouse.DpiTransport} instance={mouse.InstanceId} " +
-        $"source={source} slot={(slot == 0 ? "?" : slot.ToString())} active={active} stages={stages} x={dpi?.X} y={dpi?.Y} {outcome}");
+        (int X, int Y)? dpi, string outcome)
+    {
+        if (_diagnosticLog is null) return;
+        var pid = mouse.Definition.ProductId;
+        if (slot == 0 && SingleOnboardProfileProducts.Contains(pid)) slot = RazerHidMappingProtocol.ProfileId;
+        var detail = $"source={source} slot={(slot == 0 ? "?" : slot.ToString())} active={active} stages={stages} x={dpi?.X} y={dpi?.Y} {outcome}";
+        if (detail == mouse.LastDpiReplaySkip) return;
+        mouse.LastDpiReplaySkip = outcome.StartsWith("replay=skipped", StringComparison.Ordinal) ? detail : null;
+        WriteDiagnostic(pid, $"[dpi] pid={pid:X4} connection={mouse.DpiTransport} instance={mouse.InstanceId} {detail}");
+    }
 
     public async Task<(int X, int Y)> GetDpiAsync(RazerHidDeviceConnection connection,
         CancellationToken cancellationToken = default, byte? profileId = null, bool log = true)
     {
+        if (!connection.EffectiveCapabilities.Contains(RazerHidBackendCapability.DpiRead))
+            throw new NotSupportedException("The mouse has no independent DPI read command.");
         var generation = GetCalibrationConnectionGeneration(connection);
         var storage = await ResolveDpiStorageAsync(connection, cancellationToken, profileId).ConfigureAwait(false);
         var actual = await ReadDpiCoreAsync(connection, storage, cancellationToken).ConfigureAwait(false);
         await CheckDpiLinkAsync(connection, generation, cancellationToken);
         connection.ForgetDpi();
-        if (log) WriteDiagnostic(connection.Definition.ProductId, $"dpi read storage=0x{storage:X2} x={actual.X} y={actual.Y}");
+        if (log && LocalDiagnosticLog.TraceSuccessfulHidRequests) LogDpi(connection, "read", storage, null, null, actual, "via=device");
         return actual;
     }
 
@@ -168,11 +175,11 @@ public sealed partial class RazerHidDeviceService
         var generation = GetCalibrationConnectionGeneration(connection);
         if (!connection.Definition.SupportsIndependentDpi) y = x;
         var storage = await ResolveDpiStorageAsync(connection, cancellationToken, profileId).ConfigureAwait(false);
-        WriteDiagnostic(connection.Definition.ProductId, $"dpi write storage=0x{storage:X2} x={x} y={y}");
         await ExecuteWithoutResultAsync(connection, RazerHidMouseProtocol.SetDpi(connection.Definition, x, y, storage),
             cancellationToken, () => CheckDpiLinkAsync(connection, generation, cancellationToken)).ConfigureAwait(false);
         await CheckDpiLinkAsync(connection, generation, cancellationToken);
         connection.NoteDpiWrite(profileId ?? storage, x, y);
+        if (profileId is null) LogDpi(connection, "direct", storage, null, null, (x, y), "write=acknowledged");
         if (!connection.EffectiveCapabilities.Contains(RazerHidBackendCapability.DpiRead)) return null;
 
         try
@@ -182,13 +189,10 @@ public sealed partial class RazerHidDeviceService
             if (reported != (x, y)) connection.ForgetDpi();
             return reported;
         }
-        catch (RazerCommandUnsupportedException)
+        catch (Exception e) when (e is RazerCommandUnsupportedException or
+            RazerDeviceTimeoutException { WirelessLinkDown: false } or InvalidDataException)
         {
-            connection.ExcludeUnsupportedRead(RazerHidBackendCapability.DpiRead);
-            return null;
-        }
-        catch (Exception exception) when (exception is RazerDeviceTimeoutException { WirelessLinkDown: false } or InvalidDataException)
-        {
+            if (e is RazerCommandUnsupportedException) connection.ExcludeUnsupportedRead(RazerHidBackendCapability.DpiRead);
             return null;
         }
     }
@@ -199,8 +203,6 @@ public sealed partial class RazerHidDeviceService
         var generation = GetCalibrationConnectionGeneration(connection);
         var storage = await ResolveDpiStorageAsync(connection, cancellationToken, profileId,
             "razer_chroma_misc_set_dpi_stages").ConfigureAwait(false);
-        WriteDiagnostic(connection.Definition.ProductId,
-            $"dpi.stages write storage=0x{storage:X2} active={state.ActiveStage} stages={state.Stages.Count}");
         await ExecuteWithoutResultAsync(connection, RazerHidMouseProtocol.SetDpiStages(connection.Definition, state, storage),
             cancellationToken, () => CheckDpiLinkAsync(connection, generation, cancellationToken)).ConfigureAwait(false);
         await CheckDpiLinkAsync(connection, generation, cancellationToken);
@@ -228,7 +230,8 @@ public sealed partial class RazerHidDeviceService
         {
             var table = RazerHidMouseProtocol.ParseDpiStages(connection.Definition, response);
             connection.ObserveDpiStage(table);
-            if (log) WriteDiagnostic(connection.Definition.ProductId, $"dpi.stages read storage=0x{storage:X2} active={table.ActiveStage}");
+            if (log && LocalDiagnosticLog.TraceSuccessfulHidRequests)
+                LogDpi(connection, "read", storage, table.ActiveStage, table.Stages.Count, (table.Active.X, table.Active.Y), "via=stage");
             return table;
         }
         catch (InvalidDataException exception)

@@ -130,6 +130,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
             }, lifetime.Token), lifetime.Token);
         if (!_operationSucceeded && !RequiresRescan && SameDpiLink(generation) && slot == ActiveOnboardProfileId)
             SetCurrentDpi(previous);
+        LogDpiEdit(slot, (x, y), null, true, generation);
     }
 
     private async Task<byte> ResolveDpiEditSlotAsync(byte slot, ProfileDefinition? profile, CancellationToken token)
@@ -161,6 +162,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         }
         catch (Exception exception)
         {
+            LogDpiState(exception.Message);
             HandleOptionalFailure(exception, RazerHidBackendCapability.DpiStagesRead);
         }
         finally
@@ -201,7 +203,10 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                 if (state.ActiveStage == previous?.ActiveStage && state.Stages.SequenceEqual(previous.Stages))
                 {
                     if (AcknowledgedDpi is { } ack && ack != (DpiX, DpiY))
+                    {
                         SetCurrentDpi(new(ack.X, ack.Y, DpiSource.Acknowledged));
+                        LogDpiState();
+                    }
                     return;
                 }
                 _freshDeviceDpi = false;
@@ -225,6 +230,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
             NotSupportedException or InvalidDataException or ArgumentException or UnauthorizedAccessException)
         {
             _nextDpiRefresh = Environment.TickCount64 + 10_000;
+            LogDpiState(e.Message);
             if (e is RazerCommandUnsupportedException) HandleOptionalFailure(e, RazerHidBackendCapability.DpiStagesRead);
         }
         finally { _dpiRefreshing = false; }
@@ -279,6 +285,8 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                     await SaveProfileAsync(
                         settings =>
                         {
+                            if (!sync && settings.Viper.DpiStages is { SynchronizeActiveDpi: true })
+                                settings.Viper.DpiX = settings.Viper.DpiY = null;
                             settings.Viper.DpiStages = new ViperDpiStagesProfile
                             {
                                 ActiveStage = state.ActiveStage, SynchronizeActiveDpi = sync,
@@ -294,6 +302,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                     ReplaceDpiStages(state);
                     _rememberedMouseDpiStages = remembered;
                     if (dpi is not null) SetCurrentDpi(dpi);
+                    else if (_currentDpi?.Source == DpiSource.Stage) SetCurrentDpi(new(active.X, active.Y, DpiSource.Stage));
                 }
                 catch (Exception exception) when (exception is not RazerHidSettingProfileSaveException)
                 {
@@ -319,6 +328,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
             ReplaceDpiStages(previous);
             SetCurrentDpi(previousDpi);
         }
+        LogDpiEdit(slot, (active.X, active.Y), state, sync, generation);
     }
 
     private void InvalidateDpiAfterRollback()

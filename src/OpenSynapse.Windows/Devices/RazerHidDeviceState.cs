@@ -298,6 +298,7 @@ public sealed class RazerHidDeviceConnection
     internal string? DpiSiblingKey { get; set; }
     internal string DpiTransport => InstanceId.Contains("#linked-", StringComparison.OrdinalIgnoreCase) ? "linked-receiver" :
         RazerProductAliases.IsWirelessAlias(Definition.ProductId) || Definition.HasReceiverIndicator ? "receiver" : "hid";
+    internal string? LastDpiReplaySkip { get; set; }
     private sealed record DpiAck(byte Slot, int X, int Y);
     private volatile DpiAck? _dpiAck;
     private RazerHidDpiStage? _lastDpiStage;

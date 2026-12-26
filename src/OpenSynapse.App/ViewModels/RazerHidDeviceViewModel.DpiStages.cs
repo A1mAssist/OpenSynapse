@@ -13,6 +13,32 @@ public sealed partial class RazerHidDeviceViewModel
     private readonly record struct CurrentDpi(int X, int Y, DpiSource Source);
     private CurrentDpi? _currentDpi;
     private bool _freshDeviceDpi;
+    private (byte Slot, byte? Active, int? Count, CurrentDpi? Value, bool? DriverMode)? _lastDpiLog;
+
+    private void LogDpiState(string? error = null)
+    {
+        var table = _confirmedMouseDpiStages;
+        var state = (ActiveOnboardProfileId, table?.ActiveStage, table?.Stages.Count, _currentDpi, _basicState?.SoftwareMode);
+        if (error is null && _lastDpiLog == state) return;
+        _service.LogDpi(Connection, _lastDpiLog is null ? "connect" : "hardware", ActiveOnboardProfileId,
+            table?.ActiveStage, table?.Stages.Count, _currentDpi is { } dpi ? (dpi.X, dpi.Y) : null,
+            $"via={_currentDpi?.Source} driverMode={_basicState?.SoftwareMode}" + (error is null ? "" : $" failed={error}"));
+        if (error is null) _lastDpiLog = state;
+    }
+
+    private void LogDpiEdit(byte slot, (int X, int Y) target, RazerHidDpiStages? draft, bool sync, long generation)
+    {
+        var table = draft ?? _confirmedMouseDpiStages;
+        var outcome = !SameDpiLink(generation) ? "failed=connection-changed" :
+            !_operationSucceeded ? $"failed={(!string.IsNullOrEmpty(ErrorText) ? ErrorText : "cancelled")}" :
+            _currentDpi is { } value && sync && (value.X, value.Y) != target ? $"failed=mismatch actual={value.X}x{value.Y}" :
+            (draft is null ? "" : "table=verified ") +
+            (!sync ? "live=unchanged" : _currentDpi?.Source == DpiSource.Device ? "live=verified" : "live=acknowledged");
+        _service.LogDpi(Connection, draft is null ? "ui-dpi" : "ui-stage", slot, table?.ActiveStage,
+            table?.Stages.Count, target, $"{outcome} driverMode={_basicState?.SoftwareMode}");
+        if (_operationSucceeded)
+            _lastDpiLog = (slot, table?.ActiveStage, table?.Stages.Count, _currentDpi, _basicState?.SoftwareMode);
+    }
 
     public double DpiInputX => DpiX > 0 ? DpiX : double.NaN;
     public double DpiInputY => DpiY > 0 ? DpiY : double.NaN;
@@ -61,6 +87,7 @@ public sealed partial class RazerHidDeviceViewModel
             if (state.Stages.Count > 1) _rememberedMouseDpiStages = state;
         }
         else ReplaceDpiStages(state);
+        LogDpiState();
     }
 
     public bool CanAddDpiStage => CanToggleDpiStages && DpiStages.Count < 5;

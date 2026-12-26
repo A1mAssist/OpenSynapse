@@ -12,10 +12,11 @@ namespace OpenSynapse.App.Views;
 
 public sealed partial class DevicesPage
 {
-    internal static async Task<FrameworkElement> CreateDpiStagesQaAsync()
+    internal static async Task<FrameworkElement> CreateDpiStagesQaAsync(bool stagesOnly)
     {
-        var fixture = new DpiStagesQaFixture(0x00A6);
-        await fixture.OpenAsync();
+        var fixture = stagesOnly ? CreateStageOnlyFixture() : new DpiStagesQaFixture(0x00A6);
+        await fixture.OpenAsync(stagesOnly ? StageOnlyCapabilities() : null);
+        var hidTitle = $"HID · {fixture.Vm.Connection.Definition.DisplayName} · DPI";
         var page = new DevicesPage();
         var dpiCard = page.RazerHidDevicePanel.Children.OfType<Border>()
             .Single(border => ReferenceEquals(border.Child, page.HidDpiAutoApply));
@@ -62,7 +63,7 @@ public sealed partial class DevicesPage
             () => bleFixture.Vm.PrepareDpiStagesAutoApply(default));
         var showBle = false;
         var root = new StackPanel { Padding = new Thickness(24), Spacing = 16 };
-        var title = new TextBlock { Text = "HID · Razer Viper V2 Pro · DPI", FontSize = 24 };
+        var title = new TextBlock { Text = hidTitle, FontSize = 24 };
         root.Children.Add(title);
         root.Children.Add(dpiCard);
         root.Children.Add(card);
@@ -85,7 +86,9 @@ public sealed partial class DevicesPage
                 status.Text = $"STATE BLE stages={bleFixture.Vm.DpiStages.Count} active={bleFixture.Vm.ActiveDpiStage} dpi={bleFixture.Transport.X}x{bleFixture.Transport.Y} writes={bleFixture.Transport.Writes}";
                 return;
             }
-            Check(fixture.Vm.DpiStages.Count == fixture.Transport.Stages.Stages.Count, "UI/device stage count");
+            Check(fixture.Vm.DpiStages.Count == fixture.Transport.Stages.Stages.Count &&
+                fixture.Vm.ActiveDpiStage == fixture.Transport.Stages.ActiveStage, "UI/device stages");
+            if (stagesOnly) Check(fixture.Transport.LiveReads == 0, "unexpected legacy GET");
             var liveInputs = DpiQaDescendants(dpiGroup).OfType<NumberBox>().ToArray();
             Check(dpiCard.Visibility == Visibility.Visible && liveInputs.Length == 2 &&
                 liveInputs.All(input => input.Visibility == Visibility.Visible && input.IsEnabled == fixture.Vm.CanWriteDpi),
@@ -116,7 +119,7 @@ public sealed partial class DevicesPage
                 status.Text = "REOPENED BLE";
                 return;
             }
-            await fixture.ReloadAsync();
+            await fixture.ReloadAsync(stagesOnly ? StageOnlyCapabilities() : null);
             dpiCard.DataContext = fixture.Vm;
             card.DataContext = fixture.Vm;
             status.Text = "REOPENED";
@@ -160,7 +163,7 @@ public sealed partial class DevicesPage
             showBle = !showBle;
             dpiCard.Visibility = card.Visibility = showBle ? Visibility.Collapsed : Visibility.Visible;
             bleCard.Visibility = showBle ? Visibility.Visible : Visibility.Collapsed;
-            title.Text = showBle ? "BLE · Protocol 30 · DPI" : "HID · Razer Viper V2 Pro · DPI";
+            title.Text = showBle ? "BLE · Protocol 30 · DPI" : hidTitle;
             status.Text = showBle ? "READY BLE" : "READY HID";
         });
         Localized.RefreshTree(root);
@@ -198,13 +201,23 @@ public sealed partial class DevicesPage
         await RazerBleDeviceViewModel.VerifyDpiStageEditsAsync();
     }
 
-    private static async Task VerifyStageOnlyReadAsync()
+    private static HashSet<RazerHidBackendCapability> StageOnlyCapabilities() =>
+        [RazerHidBackendCapability.DpiWrite, RazerHidBackendCapability.DpiStagesRead, RazerHidBackendCapability.DpiStagesWrite];
+
+    private static DpiStagesQaFixture CreateStageOnlyFixture()
     {
         var fixture = new DpiStagesQaFixture(0x00E6);
         var hid = fixture.Transport;
         hid.Stages = new(3, [new(1, 400, 400), new(2, 800, 800), new(3, 1250, 1250), new(4, 3200, 3200), new(5, 6400, 6400)]);
-        var capabilities = new HashSet<RazerHidBackendCapability> { RazerHidBackendCapability.DpiWrite,
-            RazerHidBackendCapability.DpiStagesRead, RazerHidBackendCapability.DpiStagesWrite };
+        hid.X = hid.Y = hid.Stages.Active.X;
+        return fixture;
+    }
+
+    private static async Task VerifyStageOnlyReadAsync()
+    {
+        var fixture = CreateStageOnlyFixture();
+        var hid = fixture.Transport;
+        var capabilities = StageOnlyCapabilities();
         await fixture.OpenAsync(capabilities);
         var vm = fixture.Vm;
         Check(vm.DpiX == 1250 && vm.DpiY == 1250 && vm.ActiveDpiStage == 3 && vm.CanToggleDpiStages &&

@@ -156,12 +156,19 @@ public sealed partial class RazerBleDeviceViewModel
                 var result = await service.ApplyDpiSettingsAsync(profileId, draft, dpi,
                     draft is null ? "ui-dpi" : "ui-stage", SaveAsync, token, targetMatches: TargetMatches);
                 if (!TargetMatches()) throw new OperationCanceledException();
+                var previous = _confirmedMouseDpiStages;
                 if (draft is not null)
                 {
                     ApplyDpiStages(draft);
                     _rememberedMouseDpiStages = memory;
                 }
                 if (dpi is { } value) ConfirmDpi(value, profileId, connection);
+                else if (draft is not null && service.DpiReadUnsupported && previous is not null &&
+                    previous.Stages[previous.ActiveStage - 1] is { } prior && _confirmedMouseDpi == (prior.X, prior.Y))
+                {
+                    var row = draft.Stages[draft.ActiveStage - 1];
+                    ConfirmDpi((row.X, row.Y), profileId, connection);
+                }
                 DpiStagesStatusText = OperationStatusText = AppStrings.Text(!result.WroteLive || result.LiveVerified
                     ? "BlackSharkSaved" : "RazerHidSmartTrackingReadbackUnavailable");
                 return true;
