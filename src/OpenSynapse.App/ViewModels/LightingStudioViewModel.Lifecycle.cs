@@ -37,6 +37,11 @@ public sealed partial class LightingStudioViewModel
             _asrockRouter.WriteFailed -= OnOutputWriteFailed;
             _asrockRouter.RestoreFailed -= OnHidRestoreFailed;
         }
+        if (_coolingPadRouter is not null)
+        {
+            _coolingPadRouter.WriteFailed -= OnOutputWriteFailed;
+            _coolingPadRouter.RestoreFailed -= OnHidRestoreFailed;
+        }
         if (_lighting is not null) _lighting.RestoreFailed -= OnHidRestoreFailed;
         StopOnboardProfileWatch();
         if (_onboardProfileTimer is { } onboardTimer)
@@ -61,6 +66,7 @@ public sealed partial class LightingStudioViewModel
         if (_argbRouter is not null) _ = _argbRouter.DisposeAsync().AsTask();
         if (_headsetRouter is not null) _ = _headsetRouter.DisposeAsync().AsTask();
         if (_chromaRouter is not null) _ = _chromaRouter.DisposeAsync().AsTask();
+        if (_coolingPadRouter is not null) _ = _coolingPadRouter.DisposeAsync().AsTask();
         if (_iotRouter is not null) _ = _iotRouter.DisposeAsync().AsTask();
         if (_asrockRouter is not null) _ = _asrockRouter.DisposeAsync().AsTask();
         _layerCache.Clear();

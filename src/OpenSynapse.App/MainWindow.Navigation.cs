@@ -208,7 +208,8 @@ public sealed partial class MainWindow
                 .Select(row => $"{row.Connection.DevicePath}:{row.Connection.ProductId}")) +
         "#" + string.Join("|", _viewModel.Accessories.KeyboardDevices.Select(row => row.Connection.DevicePath)) +
         "#" + _viewModel.Accessories.SelectedHeadsetAudioConnection?.DevicePath +
-        ":" + _viewModel.Accessories.SelectedHeadsetAudioConnection?.HasControlInterface;
+        ":" + _viewModel.Accessories.SelectedHeadsetAudioConnection?.HasControlInterface +
+        "#" + _viewModel.CoolingPad.StudioSignature;
 
 #if DEBUG
     /// <summary>Lets background UI QA open a page without synthesizing pointer input.</summary>

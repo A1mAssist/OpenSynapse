@@ -382,7 +382,7 @@ public sealed partial class MainWindow
         }
 
         AddHeadsetStudioDevice(options);
-
+        AddCoolingPadStudioDevice(options);
         foreach (var option in _viewModel.Accessories.RazerIot.GetStudioDeviceOptions())
         {
             options.Add(new StudioDeviceOption(

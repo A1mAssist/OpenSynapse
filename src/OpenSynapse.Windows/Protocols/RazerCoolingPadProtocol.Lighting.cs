@@ -19,7 +19,7 @@ public sealed record RazerCoolingPadLightingState(
 
 public static partial class RazerCoolingPadProtocol
 {
-    private const byte ChromaClass = 0x0F;
+    internal const byte ChromaClass = 0x0F;
     private const byte ChromaProfile = 0x00;
     private const byte GetRegionIdsCommand = 0x80;
     private const byte GetEffectIdsCommand = 0x81;

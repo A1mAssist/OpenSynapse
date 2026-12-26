@@ -23,26 +23,6 @@ public sealed partial class LightingStudioViewModel
     /// <summary>Latest failure per device and operation, observable without hiding the global status.</summary>
     public ObservableCollection<StudioOutputFailure> OutputFailures { get; } = new();
 
-    /// <summary>
-    /// Sleep, a wireless idle timeout or a display power change lets the firmware
-    /// forget the frame it was showing. The routers would then keep skipping an
-    /// unchanged frame as "already applied" and the devices stay dark until the
-    /// user re-applies the project. Dropping their dedup and latch state makes the
-    /// next pump tick re-arm the effect and rewrite the current frame.
-    /// </summary>
-    internal Task InvalidateOutputStateAsync()
-    {
-        // Flags only: this runs on the UI thread while the pump may hold a router
-        // gate and be waiting on the UI thread.
-        _hidRouter?.InvalidateOutputState();
-        _argbRouter?.InvalidateOutputState();
-        _headsetRouter?.InvalidateOutputState();
-        _chromaRouter?.InvalidateOutputState();
-        _iotRouter?.InvalidateOutputState();
-        _asrockRouter?.InvalidateOutputState();
-        return Task.CompletedTask;
-    }
-
     public bool CanApply => !_isBusy && !_onboardSlotWritePending && GetOutputChoices().Any(device => device.IsOnline && device.IsSelected);
 
     private StudioLayerRender[] BuildLayers()
@@ -409,7 +389,8 @@ public sealed partial class LightingStudioViewModel
     private void StartOutputPump()
     {
         if (_hidRouter is null && _argbRouter is null && _headsetRouter is null &&
-            _chromaRouter is null && _iotRouter is null && _asrockRouter is null) return;
+            _chromaRouter is null && _coolingPadRouter is null &&
+            _iotRouter is null && _asrockRouter is null) return;
         // Re-applying must not reset the effect clock or spawn a second pump.
         if (_outputTask is { IsCompleted: false }) return;
         _outputCancellation?.Cancel();
@@ -440,6 +421,9 @@ public sealed partial class LightingStudioViewModel
                 ("chroma", chromaInterval, _chromaRouter is null
                     ? null
                     : (elapsed, ct) => _chromaRouter.ApplyAsync(elapsed, ct)),
+                ("coolingpad", chromaInterval, _coolingPadRouter is null
+                    ? null
+                    : (elapsed, ct) => _coolingPadRouter.ApplyAsync(elapsed, ct)),
                 ("iot", frameInterval, _iotRouter is null
                     ? null
                     : (elapsed, ct) => _iotRouter.ApplyAsync(elapsed, ct)),
@@ -562,7 +546,7 @@ public sealed partial class LightingStudioViewModel
         if (_isBusy) return;
         if (_lighting is null && _hidRouter is null && _argbRouter is null &&
             _headsetRouter is null && _chromaRouter is null &&
-            _iotRouter is null && _asrockRouter is null)
+            _iotRouter is null && _asrockRouter is null && _coolingPadRouter is null)
         {
             return;
         }
@@ -591,6 +575,7 @@ public sealed partial class LightingStudioViewModel
             if (_headsetRouter is not null) await StopPartAsync(() =>
                 _headsetRouter.StopAsync(applyFallback: _restoreAfterExternal is null));
             if (_chromaRouter is not null) await StopPartAsync(() => _chromaRouter.StopAsync());
+            if (_coolingPadRouter is not null) await StopPartAsync(() => _coolingPadRouter.StopAsync());
             if (_iotRouter is not null) await StopPartAsync(() => _iotRouter.StopAsync());
             if (_asrockRouter is not null) await StopPartAsync(() => _asrockRouter.StopAsync());
             // Set the neutral status first; a restore-failure event that follows must win.

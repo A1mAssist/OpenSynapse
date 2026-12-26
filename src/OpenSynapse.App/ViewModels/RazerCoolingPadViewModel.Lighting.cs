@@ -19,7 +19,7 @@ public sealed partial class RazerCoolingPadViewModel
     private int _starlightColorModeIndex = 1;
     private int _starlightSpeedIndex = 1;
     private string _lightingStatusText = string.Empty;
-    private bool _hasLighting;
+    private volatile bool _hasLighting;
 
     public Visibility LightingVisibility =>
         _hasLighting ? Visibility.Visible : Visibility.Collapsed;
@@ -141,7 +141,7 @@ public sealed partial class RazerCoolingPadViewModel
             : Visibility.Collapsed;
 
     private bool HasLightingEffects => _hasLighting && _lightingEffects.Length > 0;
-    public bool CanSelectLighting => IsConnected && !IsBusy && !_disposed && HasLightingEffects;
+    public bool CanSelectLighting => IsConnected && !IsBusy && !_disposed && HasLightingEffects && !IsStudioOwned;
     public bool CanApplyLighting => CanSelectLighting && _selectedLightingEffectIndex >= 0;
     internal object LightingAutoApplyContext => EditContext;
     public string LightingStatusText

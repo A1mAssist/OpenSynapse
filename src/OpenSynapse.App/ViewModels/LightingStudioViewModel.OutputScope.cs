@@ -158,6 +158,7 @@ public sealed partial class LightingStudioViewModel
         if (_argbRouter is not null) await ChangeAsync("ARGB", () => _argbRouter.SetTargetsAsync(ids));
         if (_headsetRouter is not null) await ChangeAsync("Headset", () => _headsetRouter.SetTargetsAsync(ids));
         if (_chromaRouter is not null) await ChangeAsync("Chroma", () => _chromaRouter.SetTargetsAsync(ids));
+        if (_coolingPadRouter is not null) await ChangeAsync("Cooling pad", () => _coolingPadRouter.SetTargetsAsync(ids));
         if (_iotRouter is not null) await ChangeAsync("IoT", () => _iotRouter.SetTargetsAsync(ids));
         if (_asrockRouter is not null) await ChangeAsync("ASRock", () => _asrockRouter.SetTargetsAsync(ids));
     }
@@ -178,6 +179,7 @@ public sealed partial class LightingStudioViewModel
             .Concat(_argbRouter?.OwnedInstanceIds ?? [])
             .Concat(_headsetRouter?.OwnedInstanceIds ?? [])
             .Concat(_chromaRouter?.OwnedInstanceIds ?? [])
+            .Concat(_coolingPadRouter?.OwnedInstanceIds ?? [])
             .Concat(_iotRouter?.OwnedInstanceIds ?? [])
             .Concat(_asrockRouter?.OwnedInstanceIds ?? []);
         if (_bladeRestoreId is null && !owned.Any(id => !_activeScope.Includes(id))) return;

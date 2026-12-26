@@ -38,7 +38,8 @@ public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
     internal async Task<(ProfileDeviceApplyResult Result, int? TargetRpm)> ApplyWithFanTargetAsync(
         DeviceProfileApplyContext context,
         CancellationToken cancellationToken,
-        Replay replay = Replay.ProfileChange)
+        Replay replay = Replay.ProfileChange,
+        Func<bool>? suppressLighting = null)
     {
         ArgumentNullException.ThrowIfNull(context);
         if (context.Device.Category != DeviceCategory.CoolingPad)
@@ -62,7 +63,8 @@ public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
         var results = new List<ProfileSettingApplyResult>();
         var targetRpm = replay == Replay.PhysicalButton ? null :
             await ApplyFanAsync(context.Profile.CoolingPad, service, results, cancellationToken, replay);
-        if (replay != Replay.HyperBoostExit) await ApplyLightingAsync(context.Profile.CoolingPad, service, results, cancellationToken);
+        if (replay != Replay.HyperBoostExit && suppressLighting?.Invoke() != true)
+            await ApplyLightingAsync(context.Profile.CoolingPad, service, results, cancellationToken);
         return (new ProfileDeviceApplyResult(context.Device.Id, Status(results), results), targetRpm);
     }
 

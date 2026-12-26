@@ -192,9 +192,10 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         }
 
         if (_disposed) return;
+        if (_service != service) _service?.RetireLighting();
         if (service is null)
         {
-            _service = null;
+            Volatile.Write(ref _service, null);
             SetConnected(false);
             SetError(connectionError is null
                 ? string.Empty
@@ -214,13 +215,14 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
             ResetCurveDraft();
             OnPropertyChanged(nameof(LightingVisibility));
         }
-        _service = service;
+        Volatile.Write(ref _service, service);
         SetConnected(true);
         SyncFanOwnership();
         try
         {
+            var studioWasOwner = IsStudioOwned;
             await ReadCurrentAsync(cancellationToken);
-            await ApplyPersistedProfileCoreAsync(_lastPowerSource, cancellationToken);
+            await ApplyPersistedProfileCoreAsync(_lastPowerSource, cancellationToken, preserveLighting: studioWasOwner);
             if (_disposed || _service != service) return;
             SetReady(true);
         }
@@ -264,7 +266,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
     }
 
     private async Task<bool> ApplyPersistedProfileCoreAsync(PowerSourceKind powerSource, CancellationToken cancellationToken,
-        bool restoreFan = false)
+        bool restoreFan = false, bool preserveLighting = false)
     {
         if (_disposed || _service is null || _getProfile?.Invoke() is not { } document) return false;
 
@@ -297,7 +299,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
             (_, _) => Task.FromResult<RazerCoolingPadService?>(service));
         var (result, confirmed) = await applier.ApplyWithFanTargetAsync(
             new DeviceProfileApplyContext(document, PadDescriptor, powerSource, profile),
-            cancellationToken, replay);
+            cancellationToken, replay, suppressLighting: () => preserveLighting || IsStudioOwned);
         if (_disposed || service != _service) return false;
         LoadFixedPresetRpms(service, profile.CoolingPad);
         if (result.Items.FirstOrDefault(item => item.Key == "coolingpad.lighting") is { } lighting)
@@ -386,6 +388,9 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
             Environment.TickCount64 - _lastCurveConfirmedAt < CurveRecheckIntervalMs ? _lastCurveRpm : null;
         UpdateDeviceTarget(accepted ?? rpm);
         await LoadLightingCoreAsync(cancellationToken);
+        // Stop can happen offline with the editor hidden and no output pump left to retry.
+        if (_hasLighting && _studioRouter is { IsDisposed: false } router && router.NeedsRestore(StudioInstanceId) && router.Owns(service))
+            await router.RefreshAsync(cancellationToken);
         await LoadFixedModeCoreAsync(rpm, cancellationToken);
     }
 

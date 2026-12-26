@@ -98,6 +98,7 @@ public sealed partial class LightingStudioViewModel
             if (_argbRouter is not null) RefreshArgbSnapshots(_argbRouter.GetTargets());
             if (_headsetRouter is not null) _headsetRouter.Update(BuildHeadsetLayers);
             if (_chromaRouter is not null) RefreshChromaSnapshots(_chromaRouter.GetTargets());
+            if (_coolingPadRouter is not null) RefreshCoolingPadSnapshots(_coolingPadRouter.GetTargets());
             if (_iotRouter is not null) RefreshIotSnapshots(_iotRouter.GetTargets());
             if (_asrockRouter is not null) RefreshAsRockSnapshots(_asrockRouter.GetTargets());
             if (_activeScene is not null)
@@ -114,7 +115,7 @@ public sealed partial class LightingStudioViewModel
         if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENSSYNAPSE_STUDIO_SCOPE_QA_OUT")))
         {
             foreach (var device in Devices)
-                if (GridVisual(device) is { } visual) AddVisual(visual);
+                if (FallbackVisual(device) is { } visual) AddVisual(visual);
             return;
         }
 #endif
@@ -143,7 +144,7 @@ public sealed partial class LightingStudioViewModel
             // one cell is the only promise the canvas can keep.
             if (device.IsSingleZone)
             {
-                if (GridVisual(device) is { } single) AddVisual(single);
+                if (FallbackVisual(device) is { } single) AddVisual(single);
                 continue;
             }
 
@@ -152,7 +153,7 @@ public sealed partial class LightingStudioViewModel
             if ((_visualLoader.LoadOfflineVisual(
                     device.EffectiveProductId,
                     instanceId,
-                    device.Name, device.EditionId) ?? GridVisual(device)) is { } placeholder)
+                    device.Name, device.EditionId) ?? FallbackVisual(device)) is { } placeholder)
             {
                 AddVisual(placeholder);
             }
@@ -163,7 +164,7 @@ public sealed partial class LightingStudioViewModel
                     : await _visualLoader.LoadAsync(
                         device.EffectiveProductId, instanceId, device.Name, cancellation.Token, device.EditionId);
                 if (cancellation.IsCancellationRequested) return;
-                if ((visual ?? GridVisual(device)) is { } fallback) AddVisual(fallback);
+                if ((visual ?? FallbackVisual(device)) is { } fallback) AddVisual(fallback);
             }
             catch (OperationCanceledException)
             {
@@ -270,9 +271,17 @@ public sealed partial class LightingStudioViewModel
         };
     }
 
-    private static StudioDeviceVisual? GridVisual(StudioDeviceOption option)
+    private StudioDeviceVisual? FallbackVisual(StudioDeviceOption option)
     {
         if (option.EffectiveProductId == 0 || option.Rows <= 0 || option.Columns <= 0) return null;
+        if (option.IsSingleZone && option.EffectiveInstanceId == RazerCoolingPadViewModel.StudioInstanceId)
+        {
+            var strip = DeviceVisuals.FirstOrDefault(v => v.InstanceId == option.EffectiveInstanceId && v.UsesSvg)
+                ?? StudioDeviceVisualBuilder.BuildCoolingPadStrip(_visualLoader.LoadOfflineVisual(
+                    option.EffectiveProductId, RazerCoolingPadViewModel.StudioInstanceId, option.Name, option.EditionId));
+            if (strip is not null) return strip;
+        }
+
         var leds = new List<StudioLedMap>(option.Rows * option.Columns);
         for (var row = 0; row < option.Rows; row++)
         {
@@ -337,7 +346,7 @@ public sealed partial class LightingStudioViewModel
 
         if (option.IsSingleZone)
         {
-            SetDeviceVisual(GridVisual(option));
+            SetDeviceVisual(FallbackVisual(option));
             StatusText = AppStrings.Text("LightingStudioStatusHint");
             return;
         }
@@ -349,7 +358,7 @@ public sealed partial class LightingStudioViewModel
                 option.EffectiveProductId,
                 option.EffectiveInstanceId ?? string.Empty,
                 option.Name, option.EditionId);
-        var placeholder = offline ?? GridVisual(option);
+        var placeholder = offline ?? FallbackVisual(option);
         if (placeholder is not null)
         {
             // The manifest request can take seconds; the packaged layout (or editable grid)

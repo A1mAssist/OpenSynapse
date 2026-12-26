@@ -10,6 +10,12 @@ public sealed partial class RazerCoolingPadService
     private RazerCoolingPadLightingState? _lightingState;
     internal RazerCoolingPadLightingState? LightingState => _lightingState;
 
+    // A rediscovered HID path can already refer to a different pad. Revoke queued
+    // strip requests, including compensation, without revoking fan or button cleanup.
+    private readonly CancellationTokenSource _lightingLifetime = new();
+    internal bool LightingRetired => _lightingLifetime.IsCancellationRequested;
+    internal void RetireLighting() => _lightingLifetime.Cancel();
+
     public async Task<RazerCoolingPadLightingState?> ReadLightingAsync(
         CancellationToken cancellationToken = default)
     {
@@ -104,6 +110,7 @@ public sealed partial class RazerCoolingPadService
         }
         catch (Exception exception) when (IsExpected(exception) || exception is TimeoutException or OperationCanceledException)
         {
+            if (LightingRetired) throw;
             try
             {
                 await QueryAsync(

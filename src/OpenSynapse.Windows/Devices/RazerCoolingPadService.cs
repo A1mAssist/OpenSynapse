@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using OpenSynapse.Core.Devices;
+using OpenSynapse.Core.Diagnostics;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
@@ -298,20 +299,31 @@ public sealed partial class RazerCoolingPadService
         // Also revoke writes waiting for the shared HID endpoint, including rollback.
         var fanWrite = request[7] == 0x0D && request[8] is 0x01 or 0x10;
         var userWrites = _userFanWrites.Token;
-        using var linked = fanWrite && !hyperBoost
-            ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, userWrites) : null;
+        var lighting = request[7] == RazerCoolingPadProtocol.ChromaClass;
+        using var linked = lighting || (fanWrite && !hyperBoost)
+            ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lighting ? _lightingLifetime.Token : userWrites)
+            : null;
         if (fanWrite && hyperBoost != userWrites.IsCancellationRequested)
             throw new InvalidOperationException("Cooling pad fan ownership changed.");
-        _diagnostic?.Invoke(
-            $"cooling pad {label}: size={request[6]}, class=0x{request[7]:X2}, command=0x{request[8]:X2}");
+        if (!lighting || LocalDiagnosticLog.TraceSuccessfulHidRequests)
+            _diagnostic?.Invoke(
+                $"cooling pad {label}: size={request[6]}, class=0x{request[7]:X2}, command=0x{request[8]:X2}");
         try
         {
-            return await _transport.QueryPreparedAsync(DevicePath, request, _deviceWait,
-                linked?.Token ?? cancellationToken).ConfigureAwait(false);
+            var token = linked?.Token ?? cancellationToken;
+            token.ThrowIfCancellationRequested();
+            var reply = await _transport.QueryPreparedAsync(DevicePath, request, _deviceWait, token).ConfigureAwait(false);
+            if (lighting) _lightingLifetime.Token.ThrowIfCancellationRequested();
+            return reply;
         }
-        catch (OperationCanceledException) when (linked is not null && userWrites.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (fanWrite && !hyperBoost && userWrites.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
             throw new InvalidOperationException("HyperBoost took control of the cooling pad fan.");
+        }
+        catch (Exception error) when (lighting && !LightingRetired && IsExpected(error))
+        {
+            _diagnostic?.Invoke($"cooling pad {label} failed: class=0x{request[7]:X2}, command=0x{request[8]:X2}: {error.Message}");
+            throw;
         }
     }
 

@@ -64,7 +64,7 @@ public sealed partial class LightingStudioViewModel
             }
 
             var visual = DeviceVisuals.FirstOrDefault(item =>
-                StudioLedSelection.SameInstance(item.InstanceId, instanceId)) ?? GridVisual(option);
+                StudioLedSelection.SameInstance(item.InstanceId, instanceId)) ?? FallbackVisual(option);
             if (visual is null) continue;
 
             var layout = visual.Layout;

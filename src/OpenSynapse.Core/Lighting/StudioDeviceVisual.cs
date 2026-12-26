@@ -128,6 +128,30 @@ public static class StudioDeviceVisualBuilder
         return leds;
     }
 
+    /// <summary>Keep the strip artwork, but expose only the one colour the output can drive.</summary>
+    public static StudioDeviceVisual? BuildCoolingPadStrip(StudioDeviceVisual? visual)
+    {
+        if (visual is not { UsesSvg: true }) return null;
+        var segments = visual.Paths.Where(path => path.Role == StudioSvgRole.Led).ToArray();
+        // Joining relative moves would shift each segment by the previous segment's endpoint.
+        if (segments.Any(path => !path.Data.TrimStart().StartsWith('M'))) return null;
+        var data = string.Join(" ", segments.Select(path => path.Data));
+        if (!SvgPathData.TryGetBounds(data, out var x1, out var y1, out var x2, out var y2) ||
+            x2 <= x1 || y2 <= y1) return null;
+
+        // The pad hides its oversized artboard via CSS and relies on SVG's default black base fill.
+        var body = visual.Paths
+            .Where(p => p.Id != "bg" && p.Role is StudioSvgRole.Product or StudioSvgRole.Lettering)
+            .Select(p => p is { Id: "Base_Fill", Fill: null } ? p with { Fill = "#000000" } : p);
+        var strip = new StudioVisualPath("strip", data, "#242424", null, 1, StudioSvgRole.Led);
+        return visual with
+        {
+            Paths = [.. body, strip],
+            Leds = [new StudioVisualLed(0, 0, strip.Id, null) { CenterX = (x1 + x2) / 2, CenterY = (y1 + y2) / 2 }],
+            Layout = StudioLedLayout.Create(1, 1, 1, 1, [new StudioLedMap(0, 0, 0, 0)]),
+        };
+    }
+
     /// <summary>Builds a rectangular LED grid without an SVG payload.</summary>
     public static StudioDeviceVisual BuildGrid(
         ushort productId,
