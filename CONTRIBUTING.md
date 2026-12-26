@@ -104,6 +104,11 @@ by the same `vpk pack` invocation for size and SHA-256, keep the feed filenames
 untouched, then launch the exact packaged executable from its deployed
 `current` directory. See the release checklist in `README.md`.
 
+When Gitee's attachment quota requires space, remove attachments from the
+oldest stable Gitee release first, after confirming the same release retains
+all assets on GitHub. Keep its Gitee release entry, notes and Git tag; never
+remove GitHub assets or tags for mirror rotation.
+
 ### Local beta installers
 
 Create packages only when the user explicitly requests packaging. Code fixes,

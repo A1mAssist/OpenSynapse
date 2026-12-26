@@ -6,6 +6,8 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ## [Unreleased]
 
+## [1.8.2] - 2026-12-26
+
 ### Fixed
 
 - **Blade performance**: switching to HyperBoost on Blade 16 (2023) could leave the GPU at 145 W (225 W total) until the NVIDIA platform controller was restarted. OpenSynapse now refreshes that controller after the EC accepts HyperBoost so Dynamic Boost re-reads the GPU ceiling.

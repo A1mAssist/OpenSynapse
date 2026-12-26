@@ -16,18 +16,18 @@
 
 OpenSynapse 会先识别已经连接的设备，再按具体 USB 设备和 HID 端点显示能够确认的控制项。当前可识别 389 个设备 ID，覆盖鼠标、键盘、笔记本、耳机、音箱、麦克风、鼠标垫、显示器、配件和网络灯光。
 
-> 当前版本 `v1.8.1` · Windows 11 x64
+> 当前版本 `v1.8.2` · Windows 11 x64
 
 **[代码签名政策（Code signing policy）](CODE_SIGNING_POLICY.md)** — 代码签名由 [SignPath.io](https://signpath.io) 免费提供，证书由 [SignPath Foundation](https://signpath.org) 签发。本机数据与联网请求说明见[隐私政策](PRIVACY.md)。
 
 完整版本记录见 [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)，英文版见 [CHANGELOG.md](CHANGELOG.md)。
 
-### 1.8.1 主要更新
+### 1.8.2 主要更新
 
-- 打开设备控制页不再等待氛围灯效完成屏幕采集初始化。切换显卡模式或插拔显示器后，采集会自动重建。
-- 支持通过 Intel XTU 或 AMD SMU 读取实时 CPU 数据，部分 Intel 灵刃还可选用 XTU 调节功耗墙。
-- 灯光工作室可按键盘板载槽位分别编辑灯效，未绑定的槽位保留键盘自身灯光。
-- Chroma 联动帧率与灯光开关放在同一行，可选八档预设，也可输入 10 至 60 之间的任意整数。
+- 支持的猎魂光蛛磁轴键盘可调节快速触发和 Snap Tap；读回与预览实时更新，按键和触发共用编辑界面。
+- 对不支持板载改键的部分键盘提供按设备独立的软件改键配置；支持板载改键的设备继续使用硬件路径。
+- 改善灵刃 HyperBoost 恢复、键盘睡眠唤醒灯光、长时间运行的宏和灯光工作室工程恢复。
+- 压风散热器各固定挡位可独立设置转速并立即应用，同时改善智能曲线确认和灯效方向。
 
 ## 支持范围
 
@@ -80,7 +80,7 @@ OpenSynapse 会先识别已经连接的设备，再按具体 USB 设备和 HID �
 
 进阶用途：`OpenSynapse-<version>-win-AutoUpdate-PerUser.exe` 是当前用户安装包。**普通安装不要下载，请用 MSI 或 Portable。** 它只安装到当前用户目录，不安装机器级服务，切换“仅核显”仍会逐次请求 UAC；只有明确需要当前用户安装时才用它。MSI 同样支持应用内更新，更新由安装时注册的 OpenSynapse 服务执行，不再请求 UAC。
 
-`<version>` 是发布版本号，例如 `1.8.1`。
+`<version>` 是发布版本号，例如 `1.8.2`。
 
 MSI 服务以 `LocalSystem` 运行，使用 `Program Files` 内受保护的应用程序，接受固定的状态查询、GPU 启用／禁用／重启、CPU 功耗／Curve Optimizer、GPU 时钟操作、固定宏代理启动请求及校验后的更新执行。控制管道允许配置的安装用户 SID、本机 Administrators 和 SYSTEM，并拒绝网络登录；各控制项仍受型号、驱动和协议准入限制。注册失败时仍可能需要既有 UAC 后备路径。
 
@@ -88,7 +88,7 @@ MSI 服务以 `LocalSystem` 运行，使用 `Program Files` 内受保护的应�
 
 扫描设备前请先退出 Razer Synapse，避免两个程序争用同一个 HID 端点。OpenSynapse 会报告访问失败，不会自行结束雷云进程。
 
-1.8.1 **未签名**，Windows 可能提示发布者未知。详见[代码签名政策](CODE_SIGNING_POLICY.md)。
+1.8.2 **未签名**，Windows 可能提示发布者未知。详见[代码签名政策](CODE_SIGNING_POLICY.md)。
 
 ### 卸载
 
