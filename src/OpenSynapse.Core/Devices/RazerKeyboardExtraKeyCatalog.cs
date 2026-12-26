@@ -29,6 +29,7 @@ public static class RazerKeyboardExtraKeyCatalog
     private static readonly byte[] MediaWithVolumeOnly = [MuteOrDialClick, PlayPause];
     private static readonly byte[] PlayPauseOnly = [PlayPause];
     private static readonly byte[] MacroRow = [M1, 161, 162, 163, M5];
+    private static readonly byte[] FourMacroKeys = MacroRow[..4];
     private static readonly byte[] MacroRowAndMedia = [.. MacroRow, .. Media];
     private static readonly byte[] MacroRowMediaSides = [.. MacroRow, .. Media, Side1, 208, Side3];
     // 02CF's bundle mapping list (main.js) defines six extra rows: the two side keys
@@ -78,6 +79,18 @@ public static class RazerKeyboardExtraKeyCatalog
     public static IReadOnlyList<byte> ExtraButtonIds(ushort productId) =>
         ExtraKeys.TryGetValue(RazerProductAliases.Canonical(productId), out var ids) ? ids : [];
 
+    // These are OBM firmware ids, not BLE or mouse button ids. Only the keyboard
+    // key-table transport may supplement a short list with the product's M keys.
+    public static IReadOnlyList<byte> KeyTableMacroIds(ushort productId) => productId switch
+    {
+        0x02C4 or 0x02C2 => MacroRow,
+        0x02CC or 0x02C9 => FourMacroKeys, // Not the 02D4 TKL: it shares DKM labels, not the keys.
+        _ => [],
+    };
+
+    public static bool IsExtraButton(ushort productId, byte id) =>
+        ExtraButtonIds(productId).Contains(id) || KeyTableMacroIds(productId).Contains(id);
+
     // Chroma's selection shapes sometimes cover all three media keys as one lighting zone.
     public static IReadOnlyList<byte> MediaButtonsForShape(ushort productId, string shapeId) =>
         (productId, shapeId) switch
@@ -107,13 +120,13 @@ public static class RazerKeyboardExtraKeyCatalog
     /// </summary>
     public static string? DescribeResourceKey(ushort productId, byte id)
     {
-        productId = RazerProductAliases.Canonical(productId);
-        if (TryGetDialProtocolId(productId, id, out _))
+        var canonical = RazerProductAliases.Canonical(productId);
+        if (TryGetDialProtocolId(canonical, id, out _))
         {
             return id == DialLeft ? "RazerMappingDialLeft" : "RazerMappingDialRight";
         }
 
-        if (!ExtraKeys.TryGetValue(productId, out var ids) || Array.IndexOf(ids, id) < 0)
+        if (!IsExtraButton(productId, id))
         {
             return null;
         }
@@ -121,7 +134,7 @@ public static class RazerKeyboardExtraKeyCatalog
         return id switch
         {
             >= M1 and <= M5 => $"RazerMappingKeyM{id - M1 + 1}",
-            MuteOrDialClick => productId is 0x028D
+            MuteOrDialClick => canonical is 0x028D
                 ? "RazerMappingDialClick"
                 : "RazerMappingMute",
             Previous => "RazerMappingMediaPrev",

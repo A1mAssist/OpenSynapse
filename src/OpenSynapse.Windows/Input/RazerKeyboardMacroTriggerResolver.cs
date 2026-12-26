@@ -25,7 +25,7 @@ public static class RazerKeyboardMacroTriggerResolver
         // rows fall through to the HID table and never become software triggers.
         // Keep this ahead of the Huntsman conversion: its table starts at 1, so a
         // media id such as 200 would otherwise be rejected before it is translated.
-        if (RazerKeyboardExtraKeyCatalog.ExtraButtonIds(productId).Contains(hidUsage))
+        if (RazerKeyboardExtraKeyCatalog.IsExtraButton(productId, hidUsage))
         {
             if (ExtraKeyPrivateCode(hidUsage) is { } privateCode &&
                 RazerPrivateKeyCatalog.IsPrivate(productId, privateCode))

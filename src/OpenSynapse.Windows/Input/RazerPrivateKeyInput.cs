@@ -49,7 +49,7 @@ internal sealed partial class RazerPrivateKeyInput : IDisposable
     private readonly Func<bool>? _suspended;
     private readonly Dictionary<string, Dictionary<byte, (Stream Owner, MacroInput Input)>> _pressed =
         new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, (WindowsHidDiscovery.HidInterfaceDescriptor Device, Stream Stream, Task Completion)> _readers =
+    private readonly Dictionary<string, (WindowsHidDiscovery.HidInterfaceDescriptor Device, Stream Stream, Task Completion, bool KeyInput)> _readers =
         new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, long> _openFailureLoggedAt =
         new(StringComparer.OrdinalIgnoreCase);
@@ -64,6 +64,7 @@ internal sealed partial class RazerPrivateKeyInput : IDisposable
     private bool _disposed;
     internal TimeSpan ScanInterval { get; set; } = TimeSpan.FromSeconds(5);
     internal TimeSpan SuspendPollInterval { get; set; } = TimeSpan.FromMilliseconds(500);
+    internal Func<WindowsHidDiscovery.HidInterfaceDescriptor, byte, bool> SupportsInputReport { get; init; } = WindowsHidDiscovery.SupportsInputReport;
     internal int ActiveReaderCount
     {
         get
@@ -104,7 +105,7 @@ internal sealed partial class RazerPrivateKeyInput : IDisposable
         {
             lock (_gate)
                 return _disposed ? null : _readers.Values.FirstOrDefault(reader =>
-                    reader.Device.ProductId == productId &&
+                    reader.KeyInput && reader.Device.ProductId == productId &&
                     StringComparer.OrdinalIgnoreCase.Equals(reader.Device.PhysicalDeviceKey, instanceId) &&
                     !reader.Completion.IsCompleted).Completion;
         }
@@ -260,14 +261,7 @@ internal sealed partial class RazerPrivateKeyInput : IDisposable
         foreach (var device in candidates)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (_disposed)
-            {
-                break;
-            }
-            if (Volatile.Read(ref _readersSuspended) != 0)
-            {
-                break;
-            }
+            if (_disposed || Volatile.Read(ref _readersSuspended) != 0) break;
 
             lock (_gate)
             {
@@ -281,6 +275,10 @@ internal sealed partial class RazerPrivateKeyInput : IDisposable
 
             try
             {
+                // Keep receiver notifications, but never count a status-only reader as an M-key source.
+                var keyInput = RazerKeyboardExtraKeyCatalog.KeyTableMacroIds(device.ProductId).Count == 0 ||
+                    SupportsInputReport(device, RazerKeyReportId) || SupportsInputReport(device, SlaveKeyReportId);
+                if (!keyInput && device.Usage is not (0x0000 or 0x0080)) continue;
                 var stream = _openStream(device);
                 CancellationToken suspensionToken;
                 lock (_gate)
@@ -302,7 +300,7 @@ internal sealed partial class RazerPrivateKeyInput : IDisposable
                         stream.Dispose();
                         break;
                     }
-                    _readers[device.DevicePath] = (device, stream, completion);
+                    _readers[device.DevicePath] = (device, stream, completion, keyInput);
                 }
 
                 if (_loggedReaders.Add(device.DevicePath))
@@ -541,13 +539,10 @@ internal sealed partial class RazerPrivateKeyInput : IDisposable
         // Windows owns the keyboard alias; its input stays on Raw Input.
         // Opening it for GenericRead fails on every scan even for a mouse PID.
         !device.DevicePath.EndsWith(@"\kbd", StringComparison.OrdinalIgnoreCase) &&
-        // The vendor key collection is Usage 0x0000/0x0080 under the
-        // generic-desktop page (0x0001). Checking UsagePage skipped every
-        // Razer mouse whose private keys live there. Mice also send the
-        // 16-byte report 4 through their keyboard-protocol collection
-        // (Usage 0x0006); do not open that stream for real keyboards.
+        // Some mice expose report 4 on their keyboard alias; never open a real typing stream.
         (device.ProductId == RazerCoolingPad.ProductId ? IsCoolingPadInput(device) :
          device.Usage is 0x0000 or 0x0080 ||
+         device.UsagePage >= 0xFF00 && RazerKeyboardExtraKeyCatalog.KeyTableMacroIds(device.ProductId).Count > 0 ||
          device.UsagePage == 0x0001 &&
          device.Usage == 0x0006 &&
          device.InputReportByteLength == 16 &&

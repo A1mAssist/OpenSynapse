@@ -614,7 +614,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             }
 
             ReplaceRows(rows, _requestedButton ?? selectedButtonId);
-            _editedFnKeys.Clear();
+            _editedKeys.Clear();
             RefreshProfileCycle();
             if (Mode == mode) _requestedButton = null;
             StartVisualLoad();

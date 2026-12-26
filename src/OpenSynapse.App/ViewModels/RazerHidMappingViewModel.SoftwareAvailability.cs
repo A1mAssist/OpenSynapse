@@ -53,6 +53,14 @@ public sealed partial class RazerHidMappingViewModel
 
     private async Task EnsureSoftwareMappingReadyAsync(MacroInput input, CancellationToken cancellationToken)
     {
+        // Check the actual keyboard before turning off its native assignment for a software macro.
+        if (HasDedicatedMacroKeys && input.Kind == MacroInputKind.RazerKey)
+        {
+            if (_softwareMappingPreflightAsync is null)
+                throw new InvalidOperationException(AppStrings.Text("RazerMappingMacroSoftwareUnavailable"));
+            await _softwareMappingPreflightAsync(cancellationToken).ConfigureAwait(true);
+            return;
+        }
         if (!UsesHostKeyboard && input.Kind != MacroInputKind.NagaSideButton && !UsesLegacyMouseSoftwareMapping) return;
         await RefreshSoftwareMappingAvailabilityAsync(cancellationToken).ConfigureAwait(true);
         if (_softwareMappingAvailabilityError.Length > 0)

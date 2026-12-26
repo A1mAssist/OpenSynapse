@@ -504,6 +504,9 @@ public sealed partial class RazerKeyboardService
     private RazerKeyboardMappingProtocol? _mappingProtocol;
     private IReadOnlyList<byte>? _mappingButtonIds;
     private IReadOnlyList<byte>? _mappingFallbackButtonIds;
+    internal IReadOnlyList<byte> MacroKeys => RazerKeyboardExtraKeyCatalog.KeyTableMacroIds(_requestedProductId);
+    private bool UsesKeyTable(byte id) => _mappingProtocol == RazerKeyboardMappingProtocol.KeyTable8F ||
+        _mappingProtocol is not null && MacroKeys.Contains(id);
 
     /// <summary>
     /// Product-bundle key ids for multi-key keyboards whose firmware does not
@@ -528,19 +531,15 @@ public sealed partial class RazerKeyboardService
     }
 
     /// <summary>
-    /// Probes the middleware key/button-assignment families in order. All are read-only
-    /// GETs; the first non-empty list wins, and no product-id list decides admission here.
-    /// The 0x02 family is the shared mouse/keyboard mapping path. Some firmware exposes
-    /// the protocol-30 0x08 family instead, which uses the existing frame decoder.
+    /// Probe the key table before the shared mouse/button and protocol-30 families.
+    /// Discovery uses GETs only, including the per-key fallback for dedicated M keys.
     /// </summary>
     public async Task<IReadOnlyList<byte>> GetMappingButtonIdsAsync(
         CancellationToken cancellationToken = default)
     {
-        if (_mappingButtonIds is not null)
-        {
-            return _mappingButtonIds;
-        }
+        if (_mappingButtonIds is not null) return _mappingButtonIds;
 
+        var macroIds = MacroKeys;
         var transientFailure = false;
         foreach (var protocol in new[]
         {
@@ -556,22 +555,13 @@ public sealed partial class RazerKeyboardService
                 var response = protocol switch
                 {
                     RazerKeyboardMappingProtocol.KeyTable8F =>
-                        await QueryPreparedAsync(
-                            RazerHidMappingProtocol.GetKeyAssignmentList(
-                                profileId,
-                                RazerHidMappingProtocol.NormalMode).Report,
-                            "mapping 02:8F",
-                            cancellationToken).ConfigureAwait(false),
-                    RazerKeyboardMappingProtocol.Middleware02 =>
-                        await QueryPreparedAsync(
-                            RazerHidMappingProtocol.GetButtonList().Report,
-                            "mapping 02:84",
-                            cancellationToken).ConfigureAwait(false),
-                    _ => await QueryPreparedAsync(
-                        RazerButtonAssignmentProtocol.CreateGetButtonListRequest(
-                            NextTransactionId(), 0x02),
-                        "mapping 08:80",
-                        cancellationToken).ConfigureAwait(false),
+                        await QueryPreparedAsync(RazerHidMappingProtocol.GetKeyAssignmentList(
+                            profileId, RazerHidMappingProtocol.NormalMode).Report,
+                            "mapping 02:8F", cancellationToken).ConfigureAwait(false),
+                    RazerKeyboardMappingProtocol.Middleware02 => await QueryPreparedAsync(
+                        RazerHidMappingProtocol.GetButtonList().Report, "mapping 02:84", cancellationToken).ConfigureAwait(false),
+                    _ => await QueryPreparedAsync(RazerButtonAssignmentProtocol.CreateGetButtonListRequest(
+                        NextTransactionId(), 0x02), "mapping 08:80", cancellationToken).ConfigureAwait(false),
                 };
                 if (protocol == RazerKeyboardMappingProtocol.KeyTable8F)
                 {
@@ -590,20 +580,11 @@ public sealed partial class RazerKeyboardService
                 if (ids.Any(id => id != 0))
                 {
                     if (!RazerHidMappingProtocol.IsValidKeyIdList(ids))
-                    {
-                        _diagnostic?.Invoke(
-                            $"keyboard mapping {protocol} returned an invalid key list: " +
-                            $"count={ids.Count}, unique={ids.Distinct().Count()}, " +
+                        throw new InvalidDataException($"Invalid key list: count={ids.Count}, unique={ids.Distinct().Count()}, " +
                             $"zeros={ids.Count(id => id == 0)}");
-                        // 0x8F is not a key list on every firmware. Fall through to the
-                        // 0x84 button table instead of leaving the page without a
-                        // protocol, which made every later read throw.
-                        continue;
-                    }
 
                     _mappingProtocol = protocol;
-                    _mappingButtonIds = ids;
-                    return ids;
+                    return _mappingButtonIds = macroIds.Count > 0 ? ids.Union(macroIds).ToArray() : ids;
                 }
             }
             catch (Exception exception) when (IsExpected(exception))
@@ -613,22 +594,31 @@ public sealed partial class RazerKeyboardService
                     UnauthorizedAccessException;
                 _diagnostic?.Invoke($"keyboard mapping probe {protocol} failed: {exception.Message}");
             }
+
+            // Confirm 8D for M keys, then keep looking for the ordinary keys' original protocol.
+            if (protocol != RazerKeyboardMappingProtocol.KeyTable8F || macroIds.Count == 0) continue;
+            try
+            {
+                var profile = await ResolveProfileIdAsync(cancellationToken).ConfigureAwait(false);
+                await ReadKeyTableAssignmentAsync(profile, macroIds[0], 0, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (IsExpected(exception))
+            {
+                macroIds = [];
+                transientFailure |= exception is not NotSupportedException;
+                _diagnostic?.Invoke($"keyboard M1 mapping probe failed: {exception.Message}");
+            }
         }
 
-        // The analogV3 keyboards answer per-key 02:9E/02:0D but do not expose
-        // the 02:8F/02:84 list on every firmware. Their bundle still owns the
-        // mapping list; only use it after every firmware probe failed.
-        if (UsesMultiKeyTable && _mappingFallbackButtonIds is { Count: > 0 } fallback)
+        // analogV3 can answer 02:9E/0D without exposing a key list.
+        var fallback = UsesMultiKeyTable ? _mappingFallbackButtonIds : macroIds;
+        if (fallback is { Count: > 0 })
         {
             _mappingProtocol = RazerKeyboardMappingProtocol.KeyTable8F;
-            _mappingButtonIds = fallback;
-            return fallback;
+            return _mappingButtonIds = fallback;
         }
 
-        if (!transientFailure)
-        {
-            _mappingButtonIds = [];
-        }
+        if (!transientFailure) _mappingButtonIds = [];
         return _mappingButtonIds ?? [];
     }
 
@@ -642,7 +632,7 @@ public sealed partial class RazerKeyboardService
             _ = await GetMappingButtonIdsAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        if (_mappingProtocol == RazerKeyboardMappingProtocol.KeyTable8F)
+        if (UsesKeyTable(buttonId))
         {
             var profile = await ResolveProfileIdAsync(cancellationToken).ConfigureAwait(false);
             return await ReadKeyTableAssignmentAsync(profile, buttonId, mode, cancellationToken).ConfigureAwait(false);
@@ -692,7 +682,7 @@ public sealed partial class RazerKeyboardService
 
         var normalized = RazerHidMappingActions.NormalizeKeyData(
             functionId, data.ToArray(), _productId);
-        if (_mappingProtocol == RazerKeyboardMappingProtocol.KeyTable8F)
+        if (UsesKeyTable(buttonId))
         {
             var profile = await ResolveProfileIdAsync(cancellationToken).ConfigureAwait(false);
             var request = RazerHidMappingProtocol.SetKeyAssignment(profile, buttonId, mode, functionId, normalized);

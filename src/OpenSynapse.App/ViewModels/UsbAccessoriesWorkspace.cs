@@ -590,6 +590,10 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
             {
                 Detail =
                 {
+                    Onboard = { LocalMacroProvider = () => _macros.Items.Select(macro => macro.Definition).ToArray() },
+                    SoftwareMacroBinder = _macros.TryApplyMacroBindingAsync,
+                    SoftwareMacroClearer = _macros.TryClearMacroTriggerAsync,
+                    PrivateKeyReader = _macros.GetPrivateKeyReaderCompletionAsync,
                     ProfileNameOverride = () => KeyboardRuleProfileName?.Invoke(connection),
                     IsExternalLightingActive = () => IsExternalLightingActive?.Invoke() == true,
                 },
@@ -659,10 +663,6 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
 
         _selectedKeyboardDevice = row;
         SelectedKeyboard = row.Detail;
-        SelectedKeyboard.Onboard.LocalMacroProvider =
-            () => _macros.Items.Select(macro => macro.Definition).ToArray();
-        SelectedKeyboard.SoftwareMacroBinder = _macros.TryApplyMacroBindingAsync;
-        SelectedKeyboard.SoftwareMacroClearer = _macros.TryClearMacroTriggerAsync;
         await row.EnsureLoadedAsync(cancellationToken);
     }
 

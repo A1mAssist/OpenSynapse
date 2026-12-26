@@ -308,6 +308,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
                 RefreshDeviceOverviewVisibility();
             },
             performanceMonitor, () => CurrentPowerSource, gamepadSessionFactory, razerTransport);
+        RazerHid.FindMacroKeyboard = binding => Accessories.KeyboardDevices
+            .SingleOrDefault(row => row.Detail.OwnsMacroKey(binding))?.Detail;
         Accessories.PropertyChanged += (_, _) => OnPropertyChanged(nameof(Accessories));
         Diagnostics = new DiagnosticsWorkspace(
             RazerHid,

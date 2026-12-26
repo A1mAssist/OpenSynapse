@@ -367,6 +367,8 @@ public sealed class RazerViperMappingTransport(
 /// </summary>
 public sealed class RazerKeyboardMappingTransport(RazerKeyboardService service) : IRazerMappingTransport
 {
+    internal bool HasDedicatedMacroKeys => service.MacroKeys.Count > 0;
+
     public Task<IReadOnlyDictionary<byte, RazerAnalogActuation>> GetActuationsAsync(
         IReadOnlyList<byte> buttons, CancellationToken cancellationToken = default) =>
         service.GetMappingActuationsAsync(buttons, cancellationToken);

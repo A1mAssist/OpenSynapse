@@ -13,11 +13,12 @@ public sealed partial class RazerHidMappingViewModel
     private const byte JoroRightAlt = 62;
     private bool IsJoroFn => _productId == 0x02CD && LayerIndex == 1;
     private byte? _joroSlot;
-    private readonly HashSet<byte> _editedFnKeys = [];
+    private readonly HashSet<byte> _editedKeys = [];
 
-    // A decoded Fn layer includes firmware shortcuts, not 82 user edits.
-    private IEnumerable<RazerHidMappingRowViewModel> EditedRows => IsJoroFn
-        ? Rows.Where(row => _editedFnKeys.Contains(row.ButtonId)) : Rows;
+    // Reading the other keys (including disabled M keys) must not turn them into pending writes.
+    private bool HasDedicatedMacroKeys => _transport is RazerKeyboardMappingTransport { HasDedicatedMacroKeys: true };
+    private IEnumerable<RazerHidMappingRowViewModel> EditedRows => IsJoroFn || HasDedicatedMacroKeys
+        ? Rows.Where(row => _editedKeys.Contains(row.ButtonId)) : Rows;
 
     private async Task VerifyFnSlotAsync(CancellationToken token)
     {
@@ -45,7 +46,7 @@ public sealed partial class RazerHidMappingViewModel
             return;
         SelectedRow = row;
         row.ApplyDecodedMapping(cycle);
-        _editedFnKeys.Add(row.ButtonId);
+        _editedKeys.Add(row.ButtonId);
         OnPropertyChanged(nameof(CanApply));
     }
 

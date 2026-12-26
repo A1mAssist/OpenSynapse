@@ -44,7 +44,7 @@ public sealed partial class RazerHidMappingViewModel
         return mappings;
     }
 
-    private ButtonMappingProfile ToProfileMapping(byte buttonId, byte mode, RazerMappingAssignment assignment)
+    internal ButtonMappingProfile ToProfileMapping(byte buttonId, byte mode, RazerMappingAssignment assignment)
     {
         var decoded = UsesHostMappingTransaction
             ? RazerHidMappingActions.Decode(assignment.FunctionId, assignment.Data)
@@ -102,10 +102,11 @@ public sealed partial class RazerHidMappingViewModel
 
     private async Task PersistMappingProfileAsync(CancellationToken cancellationToken, bool requireComplete = false)
     {
+        var rows = HasDedicatedMacroKeys && !requireComplete ? EditedRows : Rows;
         var mappings = new List<ButtonMappingProfile>(Rows.Count);
-        var actuations = await ReadOptionalActuationsAsync(Rows.Select(row => row.ButtonId).ToArray(), cancellationToken)
+        var actuations = await ReadOptionalActuationsAsync(rows.Select(row => row.ButtonId).ToArray(), cancellationToken)
             .ConfigureAwait(true);
-        foreach (var row in Rows)
+        foreach (var row in rows)
         {
             if (IsFixedSideKey(_productId, row.ButtonId) || IsReservedKeyboardKey(row.ButtonId, Mode)) continue;
             try
@@ -128,7 +129,7 @@ public sealed partial class RazerHidMappingViewModel
             {
                 _log?.Invoke(
                     $"mapping button {row.ButtonId} profile snapshot failed: {exception.Message}");
-                if (requireComplete || UsesHostMappingTransaction || IsJoroFn && _editedFnKeys.Contains(row.ButtonId))
+                if (requireComplete || UsesHostMappingTransaction || HasDedicatedMacroKeys || IsJoroFn && _editedKeys.Contains(row.ButtonId))
                 {
                     throw;
                 }

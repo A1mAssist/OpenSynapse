@@ -113,7 +113,8 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                      PreviewHostRemap(row).Outcome == HostRemapOutcome.HostInject))
                 .Select(row => ResolveSoftwareTrigger(row.ButtonId))
                 .FirstOrDefault(input => input is not null &&
-                    (UsesHostKeyboard || UsesLegacyMouseSoftwareMapping || input.Kind == MacroInputKind.NagaSideButton)) : null;
+                    (UsesHostKeyboard || UsesLegacyMouseSoftwareMapping || input.Kind == MacroInputKind.NagaSideButton ||
+                     HasDedicatedMacroKeys && input.Kind == MacroInputKind.RazerKey)) : null;
             if (deviceScopedInput is not null)
                 await EnsureSoftwareMappingReadyAsync(deviceScopedInput, cancellationToken).ConfigureAwait(true);
 
@@ -521,7 +522,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             foreach (var row in Rows.Where(row => row.Group == RazerHidMappingGroup.Macro &&
                          row.MacroTarget == MacroExecutionTarget.Software))
                 row.MarkSoftwareModeLoaded();
-            if (skipped.Count == 0) _editedFnKeys.Clear();
+            if (skipped.Count == 0) _editedKeys.Clear();
             succeeded = true;
         }
         catch (OnboardMacroVerificationException exception)
