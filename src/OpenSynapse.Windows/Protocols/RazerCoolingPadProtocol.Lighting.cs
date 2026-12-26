@@ -78,6 +78,7 @@ public static partial class RazerCoolingPadProtocol
     public static byte LightingFlagsFor(byte effectId) => effectId switch
     {
         2 => 0x01,
+        8 => 0x0A, // Legacy encoding, not the Fire animation.
         _ => 0x00,
     };
 
