@@ -98,6 +98,7 @@ public sealed partial class LightingStudioViewModel
             if (_argbRouter is not null) RefreshArgbSnapshots(_argbRouter.GetTargets());
             if (_headsetRouter is not null) _headsetRouter.Update(BuildHeadsetLayers);
             if (_chromaRouter is not null) RefreshChromaSnapshots(_chromaRouter.GetTargets());
+            if (_coolingPadRouter is not null) RefreshCoolingPadSnapshots(_coolingPadRouter.GetTargets());
             if (_iotRouter is not null) RefreshIotSnapshots(_iotRouter.GetTargets());
             if (_asrockRouter is not null) RefreshAsRockSnapshots(_asrockRouter.GetTargets());
             if (_activeScene is not null)

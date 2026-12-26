@@ -153,7 +153,8 @@ public sealed partial class MainWindow
             _viewModel.RestoreStudioLightingAsync,
             CreateStudioIotRouter(sampler),
             CreateStudioAsRockRouter(sampler),
-            ReadStudioOnboardProfileAsync);
+            ReadStudioOnboardProfileAsync,
+            CreateStudioCoolingPadRouter(sampler));
         if (page.ViewModel is { } studio)
         {
             studio.SetOnboardProfileNameReader(ReadStudioOnboardProfileNamesAsync);

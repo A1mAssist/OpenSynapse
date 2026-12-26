@@ -131,7 +131,8 @@ public sealed partial class LightingStudioPage : UserControl
         Func<IReadOnlyCollection<string>, Task>? restoreAfterExternal = null,
         StudioIotOutputRouter? iotRouter = null,
         StudioASRockOutputRouter? asrockRouter = null,
-        Func<string, ushort, CancellationToken, Task<byte?>>? onboardProfileReader = null)
+        Func<string, ushort, CancellationToken, Task<byte?>>? onboardProfileReader = null,
+        StudioCoolingPadOutputRouter? coolingPadRouter = null)
     {
         StopStudioTiming();
         _viewModel?.Dispose();
@@ -141,7 +142,7 @@ public sealed partial class LightingStudioPage : UserControl
         _viewModel = new LightingStudioViewModel(
             lighting, devices, matrixDevices, hidRouter, inputSampler, argbRouter,
             headsetRouter, chromaRouter, restoreAfterExternal, iotRouter, asrockRouter,
-            onboardProfileReader) { EditorReady = false };
+            onboardProfileReader, coolingPadRouter) { EditorReady = false };
         SetPreviewSuspended(Host?.IsMainWindowVisible == false);
         RefreshDevicesWithTiming("initialize");
         _ = RefreshDevicesFromHostAsync();
