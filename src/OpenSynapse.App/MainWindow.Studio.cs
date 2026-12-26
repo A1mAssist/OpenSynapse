@@ -423,8 +423,7 @@ public sealed partial class MainWindow
 
     private StudioHidOutputRouter? CreateStudioHidRouter(StudioInputSampler sampler)
     {
-        var service = _viewModel.RazerHid.DeviceService;
-        if (service is null) return null;
+        if (_viewModel.RazerHid.DeviceService is not { } service) return null;
         var router = new StudioHidOutputRouter(
             service,
             () => _viewModel.RazerHid.CurrentConnections
@@ -439,6 +438,7 @@ public sealed partial class MainWindow
             inputProvider: (rows, columns) => sampler.Sample(rows, columns),
             brightnessProvider: _viewModel.RazerHid.GetSavedLightingBrightness);
         router.BeforeTakeOverAsync = _viewModel.RazerHid.PrepareStudioLightingAsync;
+        router.UseBaselineAsync = _viewModel.RazerHid.UseStudioBaselineAsync;
         router.IsOutputSuspended = id =>
             _viewModel.Refresh.IsMouseLightingSuspended(id) ||
             _viewModel.Accessories.IsKeyboardWirelessIdle(id);

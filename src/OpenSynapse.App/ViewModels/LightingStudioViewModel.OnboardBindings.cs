@@ -305,10 +305,22 @@ public sealed partial class LightingStudioViewModel
         }
     }
 
-    private string OnboardOutputStatus => AppStrings.Text(
-        _onboardDetachedDevices.Any(id => !_onboardSlotSnapshots.ContainsKey(id)) ? "LightingStudioWaitingSlot" :
-        Devices.Where(IsOnboardKeyboard).Any(d => Identity(d).NeedsConfirmation(PlaybackProject)) ? "LightingStudioRebind" :
-        "LightingStudioAppliedOnboardDefault");
+    private string OnboardOutputStatus
+    {
+        get
+        {
+            foreach (var device in Devices.Where(IsOnboardKeyboard))
+            {
+                var keyboard = Identity(device);
+                if (!_appliedScope.Includes(keyboard.InstanceId) || !_onboardDetachedDevices.Contains(keyboard.InstanceId)) continue;
+                if (!_onboardSlotSnapshots.TryGetValue(keyboard.InstanceId, out var slot))
+                    return AppStrings.Text("LightingStudioWaitingSlot");
+                if (keyboard.NeedsConfirmation(PlaybackProject) || keyboard.Resolve(PlaybackProject, slot) is not null)
+                    return AppStrings.Text("LightingStudioRebind");
+            }
+            return AppStrings.Text("LightingStudioAppliedOnboardDefault");
+        }
+    }
 
     internal async Task PollOnboardProfilesAsync(CancellationToken cancellationToken = default)
     {
@@ -358,7 +370,8 @@ public sealed partial class LightingStudioViewModel
         StudioProfile? bound = null;
         var changed = false;
         var switched = false;
-        var leader = keyboards.FirstOrDefault(d => scope.Includes(d.EffectiveInstanceId!));
+        var leader = keyboards.FirstOrDefault(d => ScopeIncludes(scope, d) &&
+            (Identity(d).HasBindings(project) || d.EffectiveInstanceId == _pendingOnboardApplyDeviceId));
         _commitPendingBinding = false;
         foreach (var (device, active) in readings)
         {
@@ -380,7 +393,9 @@ public sealed partial class LightingStudioViewModel
             if (!scope.Includes(id)) continue;
             if (applying && device == target)
             {
-                if (!BindOnboardProfile(keyboard, slot))
+                // A conflicting binding excludes this keyboard, not the other requested outputs.
+                if (!BindOnboardProfile(keyboard, slot) && !Devices.Any(d => d != device &&
+                    d.IsOutputAvailable && d.HasMatrix && !d.HasNoPixelOutput && ScopeIncludes(scope, d)))
                 {
                     UpdateOnboardActiveSlotText();
                     return null;
@@ -417,9 +432,19 @@ public sealed partial class LightingStudioViewModel
             }
         }
         var selected = applying || _replay is null ? SelectedProfile : _replaySelected;
+        if (applying) _onboardDetachedDevices.Clear();
         changed |= SynchronizeDetachedOnboardOutput(project, selected);
+        if (applying || changed)
+        {
+            foreach (var (device, slot) in readings)
+            {
+                var keyboard = Identity(device);
+                _documents.Log?.Invoke($"Onboard sync: pid={keyboard.ProductId:X4}, slot={slot}, applying={applying}, " +
+                    $"bindings={keyboard.HasBindings(project)}, unconfirmed={keyboard.NeedsConfirmation(project)}, " +
+                    $"selected={scope.Includes(keyboard.InstanceId)}, detached={_onboardDetachedDevices.Contains(keyboard.InstanceId)}");
+            }
+        }
         if (!changed || applying) return polling ? null : scope;
-        _documents.Log?.Invoke($"Onboard sync: matched={bound is not null}, detached={_onboardDetachedDevices.Count}.");
         return (bound?.OutputScope ?? scope).Clone();
     }
 
@@ -455,9 +480,10 @@ public sealed partial class LightingStudioViewModel
         {
             var keyboard = Identity(device);
             var id = keyboard.InstanceId;
-            var known = _onboardSlotSnapshots.TryGetValue(id, out var slot);
-            var detached = known ? keyboard.Resolve(project, slot) is not { } bound || bound != selected :
-                keyboard.HasBindings(project) || keyboard.NeedsConfirmation(project);
+            // A project with no slot assignments is global. Preserve explicit releases after deletion.
+            if (!keyboard.HasBindings(project) && !keyboard.NeedsConfirmation(project)) continue;
+            var detached = !_onboardSlotSnapshots.TryGetValue(id, out var slot) ||
+                keyboard.Resolve(project, slot) is not { } bound || bound != selected;
             changed |= detached ? _onboardDetachedDevices.Add(id) : _onboardDetachedDevices.Remove(id);
         }
         return changed;

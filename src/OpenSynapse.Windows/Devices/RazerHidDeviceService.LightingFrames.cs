@@ -18,14 +18,16 @@ public sealed partial class RazerHidDeviceService
         internal ushort ProductId { get; set; }
     }
 
+    internal bool IsFrameSuspended(string instanceId) => LightingHardwareControlDisabled || HostMappingsPaused ||
+        LightingPowerSuspended?.Invoke(instanceId) == true;
+
     public async Task SetCustomFrameAsync(
         RazerHidDeviceConnection connection,
         IReadOnlyList<RazerHidColor> frame,
         CancellationToken cancellationToken = default,
         bool prepareEffect = true)
     {
-        if (LightingHardwareControlDisabled || HostMappingsPaused ||
-            LightingPowerSuspended?.Invoke(connection.InstanceId) == true)
+        if (IsFrameSuspended(connection.InstanceId))
         {
             return;
         }

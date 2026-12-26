@@ -9,23 +9,18 @@ public sealed partial class RazerHidDeviceViewModel
     internal async Task<bool> RestoreConfiguredLightingAfterExternalAsync(CancellationToken cancellationToken)
     {
         if (_lightingProfileResolver is null || !IsReady || RequiresRescan) return false;
-        if (!LightingEnabled)
-        {
-            var capabilities = SelectedZoneCapabilities;
-            if (!(capabilities?.CanWriteState == true && !_unsupportedLedStateWrites.Contains(SelectedLightingZone)) &&
-                !(Has(RazerHidBackendCapability.LightingEffectWrite) &&
-                  capabilities?.LightingEffects.Contains(RazerHidLightingEffect.Off) == true &&
-                  !_unsupportedLighting.Contains((SelectedLightingZone, RazerHidLightingEffect.Off))))
-                return false;
-            await DisableLightingAsync(cancellationToken).ConfigureAwait(true);
-            return true;
-        }
+        if (!LightingEnabled) return await DisableLightingAsync(cancellationToken);
 
         // The editor may be showing another power profile; restore the active one.
         var profile = _lightingProfileResolver(
             _powerStateProvider?.Invoke() ?? PowerSourceKind.Unknown, SelectedLightingZone);
-        if (profile is null)
-            return false;
+        if (profile is null) return false;
+        var ledOff = profile.Parameters.TryGetValue("enabled", out var rawEnabled) &&
+            bool.TryParse(rawEnabled, out var enabled) && !enabled;
+        var dark = TryGetByte(profile, "brightness", out var brightness) && brightness == 0;
+        if (ledOff || (dark && (!SupportsHardwareBrightness || string.IsNullOrWhiteSpace(profile.Effect))))
+            return await DisableLightingAsync(cancellationToken);
+
         var dockAutomated = IsMouseDock && _mouseDockLighting is not null &&
             RazerMouseDockLightingController.IsAutomatedProfile(profile);
         var software = false;

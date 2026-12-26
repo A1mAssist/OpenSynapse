@@ -554,7 +554,7 @@ public sealed partial class RazerHidDeviceService
             $"interface path={RazerFeatureTransport.DescribeDevicePath(item.DevicePath)}, input={item.InputReportByteLength}, output={item.OutputReportByteLength}, feature={item.FeatureReportByteLength}, usage=0x{item.UsagePage:X4}:0x{item.Usage:X4}, access={item.Access}, stage={item.FailureStage ?? "-"}, win32={item.AccessErrorCode?.ToString() ?? "-"}, restart={item.RequiresRestart}");
     }
 
-    private void WriteDiagnostic(ushort productId, string message) =>
+    internal void WriteDiagnostic(ushort productId, string message) =>
         _diagnosticLog?.TryWrite($"razer-hid-{productId:X4}", message);
 
     /// <summary>
