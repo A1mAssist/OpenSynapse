@@ -33,6 +33,7 @@ public sealed partial class DevicesPage
         KeyboardTriggers.DataContextChanged += (_, _) => QueueTriggerRefresh();
         HidTriggers.DataContextChanged += (_, _) => QueueTriggerRefresh();
         HidDpiStagesAutoApply.DataContextChanged += (_, _) => QueueTriggerRefresh();
+        BleDpiAutoApply.DataContextChanged += (_, _) => QueueTriggerRefresh();
     }
 
     private void ObserveDpiKey(MacroInput input, bool down)
@@ -72,7 +73,7 @@ public sealed partial class DevicesPage
         if (_devicePolling || !CanPollDevice()) return;
         bool DpiVisible(FrameworkElement editor, object? model) =>
             CanRefreshTriggers(editor, model) && ViewModel.Refresh.IsDisplayAvailable && !ViewModel.Refresh.IsDeviceIoPaused;
-        var interval = DpiVisible(HidDpiStagesAutoApply, SelectedRazerHidDevice)
+        var interval = DpiVisible(HidDpiStagesAutoApply, SelectedRazerHidDevice) || DpiVisible(BleDpiAutoApply, ViewModel.SelectedBle)
             ? TimeSpan.FromMilliseconds(850) : TimeSpan.FromSeconds(2);
         if (_devicePollTimer.Interval != interval) _devicePollTimer.Interval = interval;
         _devicePolling = true;
@@ -93,6 +94,8 @@ public sealed partial class DevicesPage
                     await hid.RefreshDpiStageAsync(timeout.Token, triggersOnly, () => DpiVisible(HidDpiStagesAutoApply, hid));
                 else await hid.RefreshLiveAnalogKeysAsync(() => CanRefreshTriggers(HidTriggers, hid), timeout.Token);
             }
+            else if (ViewModel.SelectedBle is { IsLayla: false } ble && DpiVisible(BleDpiAutoApply, ble))
+                await ble.RefreshDpiStagesIfDueAsync(timeout.Token, force: triggersOnly, visible: () => DpiVisible(BleDpiAutoApply, ble));
             else if (triggersOnly) return;
             else if (HeadsetAudioPanel.Visibility == Visibility.Visible)
                 await HeadsetAudioPanel.PollEqualizerAsync(CanPollDevice, timeout.Token);

@@ -55,6 +55,7 @@ public sealed partial class RazerHidDeviceViewModel
         {
             if (_activeOnboardProfileId != 0 && value != _activeOnboardProfileId && DpiVisibility == Visibility.Visible)
             {
+                if (Connection.GetAcknowledgedDpi(value) is null) Connection.ForgetDpi();
                 _confirmedMouseDpiStages = _rememberedMouseDpiStages = null;
                 _freshDeviceDpi = false;
                 DpiStages.Clear();

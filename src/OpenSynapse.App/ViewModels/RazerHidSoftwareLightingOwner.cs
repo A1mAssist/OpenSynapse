@@ -27,7 +27,7 @@ internal sealed class RazerHidSoftwareLightingOwner : IAsyncDisposable
     internal async Task<bool> RetainIfRunningAsync(
         RazerHidDeviceViewModel device, IReadOnlyList<RazerHidDeviceConnection> connections)
     {
-        if (!device.HasRunningSoftwareLighting ||
+        if (device.Connection.IsDisconnected || !device.HasRunningSoftwareLighting ||
             !connections.Any(connection => connection.IsReady &&
                 connection.IsSameEndpoint(device.Connection)))
         {
@@ -74,7 +74,7 @@ internal sealed class RazerHidSoftwareLightingOwner : IAsyncDisposable
                 continue;
             }
 
-            var selectedMatches = selected is { } current &&
+            var selectedMatches = selected is { Connection.IsDisconnected: false } current &&
                 StringComparer.OrdinalIgnoreCase.Equals(current.InstanceId, connection.InstanceId) &&
                 StringComparer.OrdinalIgnoreCase.Equals(current.Connection.DevicePath, connection.DevicePath);
             // A software frame pump owns these LEDs until the user stops it or the
@@ -179,7 +179,7 @@ internal sealed class RazerHidSoftwareLightingOwner : IAsyncDisposable
         foreach (var (instanceId, device) in _devices.ToArray())
         {
             if (instanceIds is not null && !instanceIds.Contains(instanceId)) continue;
-            if (livePaths.TryGetValue(instanceId, out var devicePath) &&
+            if (!device.Connection.IsDisconnected && livePaths.TryGetValue(instanceId, out var devicePath) &&
                 StringComparer.OrdinalIgnoreCase.Equals(devicePath, device.Connection.DevicePath))
             {
                 continue;

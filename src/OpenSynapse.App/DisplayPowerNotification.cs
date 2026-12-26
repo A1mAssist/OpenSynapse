@@ -269,7 +269,7 @@ internal sealed partial class DisplayPowerNotification
                 // BLE and accessory profiles are only replayed by a profile apply, and
                 // the mouse reloads its stored DPI on wake. A plain rescan would leave
                 // those settings at the firmware defaults.
-                _viewModel.Refresh.RequestProfileApply();
+                _viewModel.Refresh.RequestProfileApply(resuming: true);
             });
             // A private-key read can stay pending across the suspend and never
             // deliver another report, so the mouse keeps its firmware keys and the

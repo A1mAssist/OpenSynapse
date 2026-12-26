@@ -87,7 +87,12 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         }
 
         var connection = _resolveConnection(context.Device);
-        if (connection is null || !connection.IsReady ||
+        if (connection is null || !connection.IsReady || connection.IsDisconnected ||
+            context.Device.Category == DeviceCategory.Mouse &&
+            (connection.Definition.ProductId != context.Device.ProductId ||
+             !StringComparer.OrdinalIgnoreCase.Equals(connection.ToDescriptor().Id, context.Device.Id) ||
+             context.Device.InstanceId is { Length: > 0 } instance &&
+             !StringComparer.OrdinalIgnoreCase.Equals(connection.InstanceId, instance)) ||
             RazerPeripheralFirmwareMaintenance.IsMaintained(connection.Definition.ProductId, connection.InstanceId))
         {
             _keyboardMappingReplays.TryRemove(context.Device.Id, out _);
@@ -95,11 +100,8 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
             // A wireless mouse that is asleep keeps its receiver enumerated. That is
             // an idle device, not a failed profile: telemetry already treats it the
             // same way, and the diagnostics card owns the unresolved-channel warning.
-            return new ProfileDeviceApplyResult(
-                context.Device.Id,
-                ProfileDeviceApplyStatus.Skipped,
-                [new ProfileSettingApplyResult("device", ProfileSettingApplyStatus.Skipped,
-                    ConnectionNotReadyMessage)]);
+            return new(context.Device.Id, ProfileDeviceApplyStatus.Skipped,
+                [new("device", ProfileSettingApplyStatus.Skipped, ConnectionNotReadyMessage)]);
         }
 
         using var maintenance = RazerPeripheralFirmwareMaintenance.TryEnterOperation(
@@ -185,14 +187,22 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         CancellationToken cancellationToken)
     {
         var results = new List<ProfileSettingApplyResult>();
-        if (context.PreserveOnboardSelection)
+        var preserveSlot = context.Device.Category == DeviceCategory.Mouse &&
+            context.MouseDpiReplay is MouseDpiReplayKind.Reconnect or MouseDpiReplayKind.Wake;
+        if (connection.IsDisconnected || context.Device.Category == DeviceCategory.Mouse &&
+            !ReferenceEquals(connection, _resolveConnection(context.Device)))
+            return new(context.Device.Id, ProfileDeviceApplyStatus.Skipped,
+                [new("device", ProfileSettingApplyStatus.Skipped, ConnectionNotReadyMessage)]);
+        if (preserveSlot || context.PreserveOnboardSelection &&
+            !(context.Device.Category == DeviceCategory.Mouse && context.MouseDpiReplay == MouseDpiReplayKind.Explicit))
         {
-            if (Has(connection, RazerHidBackendCapability.OnboardProfileRead) &&
-                !_service.HasManualOnboardSelection(connection.InstanceId))
+            var readable = Has(connection, RazerHidBackendCapability.OnboardProfileRead);
+            byte? observed = readable ? null : RazerHidMappingProtocol.ProfileId;
+            if (readable && !_service.HasManualOnboardSelection(connection.InstanceId))
             {
                 try
                 {
-                    await _service.GetActiveOnboardProfileIdAsync(connection, cancellationToken);
+                    observed = await _service.GetActiveOnboardProfileIdAsync(connection, cancellationToken);
                 }
                 catch (Exception exception) when (exception is RazerDeviceTimeoutException or
                     RazerCommandRejectedException or RazerReportMismatchException or
@@ -201,18 +211,16 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                     // An optional status read must not block devices without this command.
                 }
             }
-            if (_service.HasManualOnboardSelection(connection.InstanceId))
+            if (_service.HasManualOnboardSelection(connection.InstanceId) ||
+                preserveSlot && context.Profile.Viper.ActiveOnboardProfileId is { } slot && observed != slot)
                 return new(context.Device.Id, ProfileDeviceApplyStatus.Skipped,
                     [new("mouse.onboard-profile", ProfileSettingApplyStatus.Skipped,
                         "The device's manually selected onboard profile is kept until a software profile is applied.")]);
         }
-        else
-        {
-            _service.ClearManualOnboardSelection(connection.InstanceId);
-        }
+        else _service.ClearManualOnboardSelection(connection.InstanceId);
 
         // Select the destination before any DPI, mapping or lighting writes reach its active slot.
-        if (context.Device.Category == DeviceCategory.Mouse &&
+        if (context.Device.Category == DeviceCategory.Mouse && !preserveSlot &&
             !await ApplyOnboardProfileAsync(context.Profile.Viper, connection, results, cancellationToken))
             return new(context.Device.Id,
                 results.Any(item => item.Status == ProfileSettingApplyStatus.Failed)
@@ -259,7 +267,7 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         }
 
         await ApplyLightingAsync(context, connection, results, cancellationToken);
-        if (!context.PreserveOnboardSelection)
+        if (!context.PreserveOnboardSelection && !preserveSlot)
             _service.ClearManualOnboardSelection(connection.InstanceId);
 
         var status = results.Any(item => item.Status == ProfileSettingApplyStatus.Failed)
@@ -271,62 +279,16 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         return new ProfileDeviceApplyResult(context.Device.Id, status, results);
     }
 
-    private async Task ApplyMouseAsync(
-        DeviceProfileApplyContext context,
-        RazerHidDeviceConnection connection,
-        List<ProfileSettingApplyResult> results,
-        CancellationToken cancellationToken)
+    private async Task ApplyMouseAsync(DeviceProfileApplyContext context, RazerHidDeviceConnection connection,
+        List<ProfileSettingApplyResult> results, CancellationToken cancellationToken)
     {
         var profile = context.Profile.Viper;
-        byte? dpiProfileId = null;
-        async Task<byte> DpiProfileAsync(CancellationToken token)
-        {
-            if (dpiProfileId is byte selected) return selected;
-            var resolved = await _service.ResolveActiveProfileIdAsync(
-                connection, allowFallback: false, cancellationToken: token);
-            dpiProfileId = resolved;
-            return resolved;
-        }
-        if (profile.DpiStages is { } stages)
-        {
-            var desired = new RazerHidDpiStages(
-                stages.ActiveStage,
-                stages.Stages.Select(stage => new RazerHidDpiStage(
-                    stage.Number, stage.X, stage.Y, stage.Z)).ToArray());
-            await ApplySettingAsync(
-                results, "mouse.dpi-stages", connection,
-                RazerHidBackendCapability.DpiStagesRead,
-                RazerHidBackendCapability.DpiStagesWrite,
-                async token => await _service.GetDpiStagesAsync(
-                    connection, token, profileId: connection.Definition.GetFixedArgumentOrNull(
-                        "razer_chroma_misc_get_dpi_stages", 0) ?? await DpiProfileAsync(token)),
-                async (value, token) => await _service.SetDpiStagesAsync(
-                    connection, value, token, connection.Definition.GetFixedArgumentOrNull(
-                        "razer_chroma_misc_set_dpi_stages", 0) ?? await DpiProfileAsync(token)),
-                desired, SameDpiStages, cancellationToken);
-        }
-        if ((profile.DpiStages is null || profile.DpiStages.SynchronizeActiveDpi) &&
-            profile.DpiX is { } x && profile.DpiY is { } y)
-        {
-            // Razer's taskRunner applies a profile DPI with setDpiLevel and does not verify
-            // it through the legacy current-DPI query. Newer middleware firmware rejects
-            // that query outright (Viper V4 Pro 00E5/00E6), and the stage table may lag a
-            // direct DPI write, so the write is reported as applied but unverified.
-            await ApplySettingAsync(
-                results, "mouse.dpi", connection,
-                RazerHidBackendCapability.DpiRead,
-                RazerHidBackendCapability.DpiWrite,
-                async token => await _service.GetDpiAsync(connection, token, await DpiProfileAsync(token)),
-                async (value, token) => _ = await _service.SetDpiAsync(
-                    connection, value.X, value.Y, token, await DpiProfileAsync(token)),
-                (X: x, Y: y), (left, right) => left == right, cancellationToken,
-                hasRead: false);
-        }
+        await ApplyDpiAsync(context, connection, results, cancellationToken);
+        if (connection.IsDisconnected || !ReferenceEquals(connection, _resolveConnection(context.Device)))
+            throw new IOException(ConnectionNotReadyMessage);
 
         if (profile.DynamicSensitivity is { } dynamicSensitivity)
-        {
             await ApplyDynamicSensitivityAsync(dynamicSensitivity, connection, results, cancellationToken);
-        }
 
         if (profile.PollingRateHertz is { } polling)
         {
@@ -599,23 +561,13 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         return results[^1].Status is ProfileSettingApplyStatus.Applied or ProfileSettingApplyStatus.AppliedUnverified;
     }
 
-    /// <summary>
-    /// A persisted active id is advisory: after a profile is deleted it may no longer
-    /// exist. Treat an unavailable list as unknown so older devices keep working.
-    /// </summary>
+    // A deleted slot may be absent. An unavailable list on older devices means unknown.
     private async Task<IReadOnlyList<byte>?> TryReadOnboardProfileIdsAsync(
         RazerHidDeviceConnection connection,
         CancellationToken cancellationToken)
     {
-        if (!Has(connection, RazerHidBackendCapability.OnboardProfileRead))
-        {
-            return null;
-        }
-
-        try
-        {
-            return await _service.GetOnboardProfileIdsAsync(connection, cancellationToken);
-        }
+        if (!Has(connection, RazerHidBackendCapability.OnboardProfileRead)) return null;
+        try { return await _service.GetOnboardProfileIdsAsync(connection, cancellationToken); }
         catch (Exception exception) when (
             exception is RazerDeviceTimeoutException or RazerCommandRejectedException or
                 RazerReportMismatchException or NotSupportedException or
@@ -917,18 +869,10 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         }
     }
 
-    private static async Task ApplySettingAsync<T>(
-        List<ProfileSettingApplyResult> results,
-        string key,
-        RazerHidDeviceConnection connection,
-        RazerHidBackendCapability readCapability,
-        RazerHidBackendCapability writeCapability,
-        Func<CancellationToken, Task<T>> readAsync,
-        Func<T, CancellationToken, Task> writeAsync,
-        T desired,
-        Func<T, T, bool> equals,
-        CancellationToken cancellationToken,
-        bool hasRead = true,
+    private static async Task ApplySettingAsync<T>(List<ProfileSettingApplyResult> results, string key,
+        RazerHidDeviceConnection connection, RazerHidBackendCapability readCapability, RazerHidBackendCapability writeCapability,
+        Func<CancellationToken, Task<T>> readAsync, Func<T, CancellationToken, Task> writeAsync,
+        T desired, Func<T, T, bool> equals, CancellationToken cancellationToken,
         bool writeConfirms = false)
     {
         if (!Has(connection, writeCapability))
@@ -937,7 +881,7 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
             return;
         }
 
-        var canRead = hasRead && Has(connection, readCapability);
+        var canRead = Has(connection, readCapability);
         if (canRead)
         {
             try
@@ -948,24 +892,15 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                     return;
                 }
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                throw;
-            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
             catch
             {
                 // The setting may still be writable when its read is unavailable.
             }
         }
 
-        try
-        {
-            await writeAsync(desired, cancellationToken);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
+        try { await writeAsync(desired, cancellationToken); }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception exception)
         {
             // A rejected or failed write is a real failure and must not be masked.
@@ -975,11 +910,7 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
 
         if (!canRead || writeConfirms)
         {
-            results.Add(new ProfileSettingApplyResult(
-                key,
-                writeConfirms
-                    ? ProfileSettingApplyStatus.Applied
-                    : ProfileSettingApplyStatus.AppliedUnverified));
+            results.Add(writeConfirms ? Applied(key) : new(key, ProfileSettingApplyStatus.AppliedUnverified));
             return;
         }
 
@@ -990,33 +921,17 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                 ? Applied(key)
                 : Mismatch(key, "read-back did not match the requested value"));
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception exception) when (exception is RazerCommandRejectedException or NotSupportedException)
         {
-            // The write landed, but this firmware refuses the read-back query. Report the
-            // setting as written but unverified instead of failing the whole profile.
-            results.Add(new ProfileSettingApplyResult(
-                key, ProfileSettingApplyStatus.AppliedUnverified));
+            // The write landed, but this firmware refuses the read-back query.
+            results.Add(new(key, ProfileSettingApplyStatus.AppliedUnverified));
         }
-        catch (Exception exception)
-        {
-            results.Add(Failed(key, exception));
-        }
+        catch (Exception exception) { results.Add(Failed(key, exception)); }
     }
 
     private static bool Has(RazerHidDeviceConnection connection, RazerHidBackendCapability capability) =>
         connection.Capabilities.Contains(capability);
-
-    private static bool SameDpiStages(RazerHidDpiStages left, RazerHidDpiStages right) =>
-        left.ActiveStage == right.ActiveStage &&
-        left.Stages.Count == right.Stages.Count &&
-        left.Stages.Zip(right.Stages).All(pair =>
-            pair.First.Number == pair.Second.Number &&
-            pair.First.X == pair.Second.X &&
-            pair.First.Y == pair.Second.Y);
 
     private static bool TryParseScrollMode(string? value, out byte mode)
     {

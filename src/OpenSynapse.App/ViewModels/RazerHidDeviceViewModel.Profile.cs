@@ -5,7 +5,7 @@ namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class RazerHidDeviceViewModel
 {
-    private DeviceProfileSettings? ResolveDeviceProfileSettings(ProfileDefinition? profile = null)
+    private DeviceProfileSettings? ResolveDeviceProfileSettings(ProfileDefinition? profile = null, string? dpiKey = null)
     {
         var active = profile ?? _getActiveProfile?.Invoke();
         if (active is null)
@@ -14,10 +14,11 @@ public sealed partial class RazerHidDeviceViewModel
         }
 
         var key = ProfileResolver.GetDeviceKey(Connection.ToDescriptor());
-        if (ProfileDeviceBindings.IsExcluded(active, key))
+        if (ProfileDeviceBindings.IsExcluded(active, key) || dpiKey is not null && ProfileDeviceBindings.IsExcluded(active, dpiKey))
         {
             return null;
         }
+        key = dpiKey ?? key;
         if (!active.Devices.TryGetValue(key, out var settings))
         {
             settings = new DeviceProfileSettings();
@@ -27,7 +28,7 @@ public sealed partial class RazerHidDeviceViewModel
         return settings;
     }
 
-    private T ReadProfile<T>(Func<DeviceProfileSettings, T> read, ProfileDefinition? profile = null)
+    private T ReadProfile<T>(Func<DeviceProfileSettings, T> read, ProfileDefinition? profile = null, string? dpiKey = null)
     {
         var active = profile ?? _getActiveProfile?.Invoke();
         if (active is null)
@@ -35,7 +36,7 @@ public sealed partial class RazerHidDeviceViewModel
             return default!;
         }
 
-        var key = ProfileResolver.GetDeviceKey(Connection.ToDescriptor());
+        var key = dpiKey ?? ProfileResolver.GetDeviceKey(Connection.ToDescriptor());
         return active.Devices.TryGetValue(key, out var settings) ? read(settings) : default!;
     }
 
@@ -58,14 +59,14 @@ public sealed partial class RazerHidDeviceViewModel
         Action? revertUi,
         Func<CancellationToken, Task>? revertHardware,
         CancellationToken cancellationToken,
-        ProfileDefinition? profile = null)
+        ProfileDefinition? profile = null, string? dpiKey = null)
     {
         if (_getActiveProfile is null || _saveProfileAsync is null)
         {
             return;
         }
 
-        if (ResolveDeviceProfileSettings(profile) is not { } settings)
+        if (ResolveDeviceProfileSettings(profile, dpiKey) is not { } settings)
         {
             return;
         }

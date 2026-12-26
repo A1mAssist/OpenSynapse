@@ -292,6 +292,29 @@ public sealed class RazerHidDeviceConnection
     public string? Error { get; }
     public bool IsReady => EndpointState == RazerHidEndpointState.Resolved;
 
+    internal volatile bool IsDisconnected;
+    internal string? MouseSerial { get; set; }
+    internal string? PairedDpiKey { get; set; }
+    internal string? DpiSiblingKey { get; set; }
+    internal string DpiTransport => InstanceId.Contains("#linked-", StringComparison.OrdinalIgnoreCase) ? "linked-receiver" :
+        RazerProductAliases.IsWirelessAlias(Definition.ProductId) || Definition.HasReceiverIndicator ? "receiver" : "hid";
+    private sealed record DpiAck(byte Slot, int X, int Y);
+    private volatile DpiAck? _dpiAck;
+    private RazerHidDpiStage? _lastDpiStage;
+
+    internal (int X, int Y)? GetAcknowledgedDpi(byte profileId) =>
+        !IsDisconnected && _dpiAck is { } ack && ack.Slot == profileId ? (ack.X, ack.Y) : null;
+
+    internal void NoteDpiWrite(byte slot, int x, int y) => _dpiAck = new(slot, x, y);
+    internal void ForgetDpi() => _dpiAck = null;
+
+    internal void ObserveDpiStage(RazerHidDpiStages table)
+    {
+        var stage = table.Active;
+        if (_lastDpiStage is { } old && (old.Number, old.X, old.Y) != (stage.Number, stage.X, stage.Y)) ForgetDpi();
+        _lastDpiStage = stage;
+    }
+
     /// <summary>
     /// Whether the native RazerHid page will render a card for this connection.
     /// A resolved accessory such as the 00F1 dock can answer discovery without

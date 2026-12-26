@@ -18,6 +18,8 @@ public interface IDeviceProfileApplier
         CancellationToken cancellationToken);
 }
 
+public enum MouseDpiReplayKind { Explicit, Startup, Rule, Power, Reconnect, Wake }
+
 public sealed record DeviceProfileApplyContext(
     ProfileDocument Document,
     DeviceDescriptor Device,
@@ -29,6 +31,7 @@ public sealed record DeviceProfileApplyContext(
     /// <summary>A per-application rule owns lighting and must write despite a suspended effect.</summary>
     public bool ForceLighting { get; init; }
     public bool IsAutomatic { get; init; }
+    public MouseDpiReplayKind MouseDpiReplay { get; init; }
 }
 
 public enum ProfileSettingApplyStatus
@@ -108,14 +111,17 @@ public sealed class DeviceProfileApplyCoordinator
         CancellationToken cancellationToken = default,
         bool preserveOnboardSelection = false,
         bool forceLighting = false,
-        bool isAutomatic = false)
+        bool isAutomatic = false,
+        MouseDpiReplayKind mouseDpiReplay = MouseDpiReplayKind.Explicit)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(devices);
 
         var uniqueDevices = devices
             .Where(device => !string.IsNullOrWhiteSpace(device.Id))
-            .DistinctBy(device => device.Id)
+            // A receiver can expose more than one mouse on its HID path.
+            .DistinctBy(device => (device.Id, Mouse: device.Category == DeviceCategory.Mouse
+                ? (device.ProductId, device.InstanceId) : default))
             .ToArray();
         var activeProfile = document.Profiles.TryGetValue(document.ActiveProfileName, out var configured)
             ? configured : null;
@@ -135,7 +141,7 @@ public sealed class DeviceProfileApplyCoordinator
             try
             {
                 results[index] = await ApplyDeviceAsync(document, device, powerSource,
-                    cancellationToken, preserveOnboardSelection, forceLighting, isAutomatic);
+                    cancellationToken, preserveOnboardSelection, forceLighting, isAutomatic, mouseDpiReplay);
             }
             finally
             {
@@ -159,7 +165,8 @@ public sealed class DeviceProfileApplyCoordinator
         CancellationToken cancellationToken,
         bool preserveOnboardSelection,
         bool forceLighting,
-        bool isAutomatic)
+        bool isAutomatic,
+        MouseDpiReplayKind mouseDpiReplay)
     {
         var applier = _appliers.FirstOrDefault(candidate =>
             candidate.Categories.Contains(device.Category) && candidate.Accepts(device));
@@ -177,6 +184,7 @@ public sealed class DeviceProfileApplyCoordinator
                     PreserveOnboardSelection = preserveOnboardSelection,
                     ForceLighting = forceLighting,
                     IsAutomatic = isAutomatic,
+                    MouseDpiReplay = mouseDpiReplay,
                 },
                 cancellationToken);
             return result with { DeviceId = device.Id };

@@ -26,10 +26,14 @@ public sealed partial class RazerBleDeviceViewModel
     public Task ApplyPersistedProfileAsync(
         PowerSourceKind powerSource,
         CancellationToken cancellationToken = default) =>
-        IsLayla ? ApplyPersistedProfileCoreAsync(powerSource, cancellationToken) :
-            _lifetime.RunAsync(token => ApplyPersistedProfileCoreAsync(powerSource, token), cancellationToken);
+        ApplyPersistedProfileAsync(powerSource, MouseDpiReplayKind.Explicit, cancellationToken);
 
-    private async Task ApplyPersistedProfileCoreAsync(PowerSourceKind powerSource, CancellationToken cancellationToken)
+    internal Task ApplyPersistedProfileAsync(PowerSourceKind powerSource, MouseDpiReplayKind replay,
+        CancellationToken cancellationToken) => IsLayla ? ApplyPersistedProfileCoreAsync(powerSource, replay, cancellationToken) :
+        _lifetime.RunAsync(token => ApplyPersistedProfileCoreAsync(powerSource, replay, token), cancellationToken);
+
+    private async Task ApplyPersistedProfileCoreAsync(PowerSourceKind powerSource, MouseDpiReplayKind replay,
+        CancellationToken cancellationToken)
     {
         if (IsLayla)
         {
@@ -54,7 +58,7 @@ public sealed partial class RazerBleDeviceViewModel
             ProfileDeviceKey,
             _device.Name,
             0x1532,
-            0,
+            _device.ProductId,
             DeviceAccessState.Available,
             DeviceCapabilityState.PendingValidation,
             91,
@@ -65,14 +69,23 @@ public sealed partial class RazerBleDeviceViewModel
         var applier = new RazerBleProfileApplier(
             id => string.Equals(id, ProfileDeviceKey, StringComparison.OrdinalIgnoreCase) ? _device : null,
             (_, _) => Task.FromResult<RazerBleDeviceService?>(_service));
-        await applier.ApplyAsync(
+        var applied = await applier.ApplyAsync(
             new DeviceProfileApplyContext(
                 document,
                 descriptor,
                 powerSource,
-                ProfileResolver.Resolve(document, descriptor, powerSource)),
+                ProfileResolver.Resolve(document, descriptor, powerSource)) { MouseDpiReplay = replay },
             cancellationToken);
         await LoadHapticStageAsync(cancellationToken);
+        var dpi = applied.Items.FirstOrDefault(item => item.Key is "ble.dpi" or "ble.dpi-stages");
+        if (dpi is not null || _confirmedMouseDpi is not null || _confirmedMouseDpiStages is not null)
+        {
+            if (_service.DpiConnection is not null && (replay != MouseDpiReplayKind.Reconnect || !HasDpiDraft()))
+                await LoadDpiStagesAsync(cancellationToken);
+            if (dpi?.Status == ProfileSettingApplyStatus.Failed) ErrorText = dpi.Error ?? string.Empty;
+            else if (applied.Items.Any(item => item.Key == "ble.dpi" && item.Status == ProfileSettingApplyStatus.AppliedUnverified))
+                OperationStatusText = AppStrings.Text("RazerHidSmartTrackingReadbackUnavailable");
+        }
     }
 
     private Task<bool> RunWriteAsync<T>(
@@ -259,12 +272,14 @@ public sealed partial class RazerBleDeviceViewModel
     }
 
     private static void ApplyDpiStagesToProfile(MouseProfileSettings mouse, RazerBleDpiStages state,
-        RazerBleDpiStages? remembered)
+        RazerBleDpiStages? remembered, bool synchronize)
     {
+        // Mirrored XY from a formerly synchronized table is not an independent override.
+        if (!synchronize && mouse.DpiStages is { SynchronizeActiveDpi: true }) mouse.DpiX = mouse.DpiY = null;
         mouse.DpiStages = new ViperDpiStagesProfile
         {
             ActiveStage = state.ActiveStage,
-            SynchronizeActiveDpi = true,
+            SynchronizeActiveDpi = synchronize,
             Stages = state.Stages
                 .Select(stage => new ViperDpiStageProfile
                 {
@@ -278,9 +293,9 @@ public sealed partial class RazerBleDeviceViewModel
             RememberedStages = remembered?.Stages.Select(stage => new ViperDpiStageProfile
                 { Number = stage.Index, X = stage.X, Y = stage.Y, Z = stage.Z }).ToList() ?? [],
         };
-        var active = state.Stages.ElementAtOrDefault(state.ActiveStage - 1);
-        if (active is not null)
+        if (synchronize)
         {
+            var active = state.Stages[state.ActiveStage - 1];
             mouse.DpiX = active.X;
             mouse.DpiY = active.Y;
         }

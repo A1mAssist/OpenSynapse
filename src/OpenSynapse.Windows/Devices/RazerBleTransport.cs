@@ -34,6 +34,9 @@ public sealed record RazerBleDevice(string Id, string Name, ushort ProductId = 0
 /// <summary>One GATT round trip: write a protocol 30 frame and return the next notification.</summary>
 public interface IRazerBleTransport : IDisposable
 {
+    // A maintained GATT session may reconnect without the selected device being replaced.
+    long? ConnectionVersion => 0;
+
     Task<byte[]?> ExchangeAsync(
         ReadOnlyMemory<byte> frame,
         TimeSpan timeout,
@@ -324,6 +327,28 @@ public sealed class WindowsRazerBleTransport : IRazerBleTransport
     private readonly bool _layla;
     private readonly SemaphoreSlim _exchange = new(1, 1);
     private readonly Channel<byte[]> _incoming = Channel.CreateUnbounded<byte[]>();
+    private long _connectionVersion;
+
+    public long? ConnectionVersion
+    {
+        get
+        {
+            try
+            {
+                return _service.Session.SessionStatus == GattSessionStatus.Active
+                    ? Volatile.Read(ref _connectionVersion) : null;
+            }
+            catch (Exception error) when (error is System.Runtime.InteropServices.COMException or ObjectDisposedException)
+            {
+                return null;
+            }
+        }
+    }
+
+    private void OnSessionStatusChanged(GattSession sender, GattSessionStatusChangedEventArgs args)
+    {
+        if (args.Status == GattSessionStatus.Closed) Interlocked.Increment(ref _connectionVersion);
+    }
 
     private WindowsRazerBleTransport(
         BluetoothLEDevice? bluetooth,
@@ -343,6 +368,7 @@ public sealed class WindowsRazerBleTransport : IRazerBleTransport
             ? GattWriteOption.WriteWithoutResponse
             : GattWriteOption.WriteWithResponse;
         _notify.ValueChanged += OnValueChanged;
+        _service.Session.SessionStatusChanged += OnSessionStatusChanged;
     }
 
     public static async Task<WindowsRazerBleTransport> ConnectAsync(
@@ -484,6 +510,7 @@ public sealed class WindowsRazerBleTransport : IRazerBleTransport
 
     public void Dispose()
     {
+        _service.Session.SessionStatusChanged -= OnSessionStatusChanged;
         _notify.ValueChanged -= OnValueChanged;
         _incoming.Writer.TryComplete();
         _service.Dispose();

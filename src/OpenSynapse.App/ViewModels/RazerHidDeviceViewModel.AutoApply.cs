@@ -101,6 +101,7 @@ public sealed partial class RazerHidDeviceViewModel
         var profileName = _getAutoApplyProfileDocument?.Invoke().ActiveProfileName;
         var powerSource = _powerStateProvider?.Invoke();
         var onboardProfile = ActiveOnboardProfileId;
+        var generation = _service.GetCalibrationConnectionGeneration(connection);
         return async () =>
         {
             // Match profile replay's lock order and keep the save in the profile where editing began.
@@ -111,7 +112,8 @@ public sealed partial class RazerHidDeviceViewModel
 
         Task<string?> ApplyCapturedAsync() => _service.RunExclusiveAsync<string?>(connection, async cancellationToken =>
         {
-            if (_disposed != 0 || !ReferenceEquals(connection, Connection) ||
+            if (_disposed != 0 || connection.IsDisconnected || !ReferenceEquals(connection, Connection) ||
+                generation != _service.GetCalibrationConnectionGeneration(connection) ||
                 !canApply() || !ReferenceEquals(profile, _getActiveProfile?.Invoke()))
                 return AppStrings.Text("SettingAutoApplyCancelled");
             if (onboardProfile != ActiveOnboardProfileId || powerSource != _powerStateProvider?.Invoke() ||

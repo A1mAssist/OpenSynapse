@@ -238,6 +238,8 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         }
         if (exception is RazerHidSettingProfileSaveException settingSave)
         {
+            if (settingSave.RollbackFailed && capability is RazerHidBackendCapability.DpiWrite or RazerHidBackendCapability.DpiStagesWrite)
+                InvalidateDpiAfterRollback();
             ErrorText = AppStrings.Text(settingSave.RollbackFailed
                 ? "RazerHidSettingProfileSaveRollbackFailed"
                 : "RazerHidSettingProfileSaveFailed");
@@ -507,7 +509,6 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(CanEditInGamePolling));
         OnPropertyChanged(nameof(CanEditInGamePollingRates));
         OnPropertyChanged(nameof(DpiVisibility));
-        OnPropertyChanged(nameof(DpiReadVisibility));
         OnPropertyChanged(nameof(DpiWriteVisibility));
         OnPropertyChanged(nameof(CanEditDpi));
         OnPropertyChanged(nameof(CanWriteDpi));

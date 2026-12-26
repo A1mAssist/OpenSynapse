@@ -53,7 +53,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
     private readonly Func<int> _accessoryErrorCount;
     private readonly Action _resetBlackShark;
     private readonly Action<string> _notifyPropertyChanged;
-    private readonly Func<PowerSourceKind, CancellationToken, Task>? _applyBleProfile;
+    private readonly Func<PowerSourceKind, MouseDpiReplayKind, CancellationToken, Task>? _applyBleProfile;
     private readonly Func<PowerSourceKind, CancellationToken, Task>? _applyAccessoryProfiles;
     private readonly bool _liteMode;
     private readonly VerifiedProfileApplier _profileApplier = new();
@@ -138,7 +138,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         Func<int> accessoryErrorCount,
         Action resetBlackShark,
         Action<string> notifyPropertyChanged,
-        Func<PowerSourceKind, CancellationToken, Task>? applyBleProfile = null,
+        Func<PowerSourceKind, MouseDpiReplayKind, CancellationToken, Task>? applyBleProfile = null,
         Func<PowerSourceKind, CancellationToken, Task>? applyAccessoryProfiles = null,
         DeviceApplicationSwitchCoordinator? applicationSwitch = null,
         Func<DeviceApplicationRuleDocument>? rulesDocument = null,
@@ -426,10 +426,14 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetLastInputInfo(ref LastInputInfo info);
 
-    internal void RequestProfileApply()
+    internal void RequestProfileApply(bool resuming = false)
     {
-        _razerHid.DeviceService?.ClearManualOnboardSelections();
-        _profiles.ApplicationQueued();
+        if (resuming) _resumeProfileRequested = true;
+        else
+        {
+            _razerHid.DeviceService?.ClearManualOnboardSelections();
+            _profiles.ApplicationQueued();
+        }
         Interlocked.Exchange(ref _displayProfileApplyRequested, 1);
         RequestDeviceRefresh();
     }
@@ -777,16 +781,13 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
                 }
             }
             _profiles.ApplicationStarted();
-            var profileApply = await ApplyLoadedProfileAsync(
-                telemetry,
-                powerState,
-                cancellationToken,
-                ruleTargets);
+            BeginMouseProfileReplay(powerState);
+            var profileApply = await ApplyLoadedProfileAsync(telemetry, powerState, cancellationToken, ruleTargets);
             await ApplyDeviceApplicationRulesCoreAsync(_activeApplicationProvider.ExecutablePath, cancellationToken, profileOutputErrors);
             await _razerHid.RefreshSelectedStateAsync(cancellationToken);
-            if (applyDisplayProfile)
+            if (applyDisplayProfile || _mouseDpiReplay != MouseDpiReplayKind.Reconnect)
             {
-                await ApplyBleProfileAsync(powerState, cancellationToken, profileOutputErrors);
+                await ApplyBleProfileAsync(powerState, _mouseDpiReplay, cancellationToken, profileOutputErrors);
                 await ApplyAccessoryProfilesAsync(powerState, cancellationToken, profileOutputErrors);
             }
             if (!_liteMode)

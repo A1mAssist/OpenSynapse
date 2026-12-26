@@ -20,6 +20,7 @@ public partial class App
                 try
                 {
                     await DevicesPage.VerifyDpiRegressionAsync();
+                    await CheckDpiProfileReplayQaAsync();
                     await File.WriteAllTextAsync(result, "PASS DPI stages");
                 }
                 catch (Exception error) { await File.WriteAllTextAsync(result, "FAIL " + error); }

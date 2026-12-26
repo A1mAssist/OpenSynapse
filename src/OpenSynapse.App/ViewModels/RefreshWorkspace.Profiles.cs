@@ -16,6 +16,17 @@ public sealed partial class RefreshWorkspace
     private HashSet<DeviceBindingKey>? _lastRuleDevices;
     private readonly DeviceApplicationRuleLogState _ruleLogState = new();
     private bool _studioRebindRequested;
+    private bool _resumeProfileRequested;
+    private PowerSourceKind? _lastProfilePower;
+    private MouseDpiReplayKind _mouseDpiReplay;
+
+    private void BeginMouseProfileReplay(PowerSourceKind power)
+    {
+        _mouseDpiReplay = ProfileResolver.GetMouseDpiReplay(Profile, _lastProfilePower, power,
+            _profiles.IsApplicationPending, _resumeProfileRequested);
+        _lastProfilePower = power;
+        _resumeProfileRequested = false;
+    }
 
     internal void RequestStudioRebind()
     {
@@ -243,7 +254,7 @@ public sealed partial class RefreshWorkspace
                 var selected = DeviceProfileSelection.For(Profile, change.ProfileName);
                 var result = await _razerHidProfileApplier.ApplyAsync(
                     selected, [device.Descriptor], _currentPowerSource(), token,
-                    forceLighting: forceLighting, isAutomatic: true);
+                    forceLighting: forceLighting, isAutomatic: true, mouseDpiReplay: MouseDpiReplayKind.Rule);
                 switchErrors.AddRange(result.Errors);
                 if (!result.Succeeded) hadFailure = true;
                 // A skipped device with a reason (an asleep wireless mouse) did not
@@ -469,18 +480,21 @@ public sealed partial class RefreshWorkspace
     {
         if (_razerHidProfileApplier is null || source is not RazerHidDeviceRowViewModel row ||
             !Profile.Profiles.ContainsKey(profileName)) return false;
+        var connection = row.Connection;
         await _deviceOperationGate.WaitAsync(token);
         try
         {
-            var descriptor = row.Connection.ToDescriptor();
-            await CaptureDeviceMappingProfileAsync(new DeviceBindingKey(
-                descriptor.VendorId, descriptor.ProductId, row.Connection.InstanceId), token);
+            if (connection.IsDisconnected || !ReferenceEquals(connection, row.Connection)) return false;
+            var descriptor = connection.ToDescriptor();
+            var binding = new DeviceBindingKey(descriptor.VendorId, descriptor.ProductId, connection.InstanceId);
+            await CaptureDeviceMappingProfileAsync(binding, token);
+            if (connection.IsDisconnected) return false;
             var selected = DeviceProfileSelection.For(Profile, profileName);
             var result = await _razerHidProfileApplier.ApplyAsync(selected, [descriptor], _currentPowerSource(), token);
-            if (result.Devices.Any(deviceResult =>
-                    RazerHidProfileApplier.ShouldRefreshMappings(deviceResult)))
-                _razerHid.InvalidateMappings(row.Connection.InstanceId);
-            _applicationSwitch.MarkManualOverride(new DeviceBindingKey(descriptor.VendorId, descriptor.ProductId, row.Connection.InstanceId));
+            if (connection.IsDisconnected) return false;
+            if (result.Devices.Any(RazerHidProfileApplier.ShouldRefreshMappings))
+                _razerHid.InvalidateMappings(connection.InstanceId);
+            _applicationSwitch.MarkManualOverride(binding);
             return result.Succeeded;
         }
         finally { _deviceOperationGate.Release(); }
@@ -516,14 +530,8 @@ public sealed partial class RefreshWorkspace
         CancellationToken cancellationToken,
         IReadOnlySet<string>? excludedInstanceIds = null)
     {
-        var devices = _liteMode
-            ? ActiveDescriptors
-                .Where(device => !DeviceProtocolFamilies.IsBlade(device.ProtocolFamily))
-                .Where(device => excludedInstanceIds?.Contains(device.Id) != true)
-                .ToArray()
-            : ActiveDescriptors
-                .Where(device => excludedInstanceIds?.Contains(device.Id) != true)
-                .ToArray();
+        var devices = ActiveDescriptors.Where(device => (!_liteMode || !DeviceProtocolFamilies.IsBlade(device.ProtocolFamily)) &&
+            excludedInstanceIds?.Contains(device.Id) != true).ToArray();
         var powerEvidence = PowerSourceResolver.ResolveEvidence(
             _powerSourceProvider.IsPluggedIn,
             telemetry.BladeAdapterPower);
@@ -540,10 +548,7 @@ public sealed partial class RefreshWorkspace
             adapterPowerVerified: PowerSourceResolver.IsVerifiedFullPower(powerEvidence),
             displayController: _liteMode ? null : _display.Controller,
             applyBladeTuningAsync: _liteMode ? null : _blade.ApplyProfileTuningAsync);
-        if (_razerHidProfileApplier is null)
-        {
-            return result;
-        }
+        if (_razerHidProfileApplier is null) return result;
 
         // USB enumeration omits receiver children and the instance keys used when saving settings.
         var razerHidDevices = _razerHid.CurrentConnections
@@ -555,18 +560,11 @@ public sealed partial class RefreshWorkspace
                     activeProfile, ProfileResolver.GetDeviceKey(connection.ToDescriptor())))
             .Select(connection => connection.ToDescriptor())
             .ToArray();
-        if (razerHidDevices.Length == 0)
-        {
-            return result;
-        }
+        if (razerHidDevices.Length == 0) return result;
 
         var razerHid = await _razerHidProfileApplier.ApplyAsync(
-            Profile,
-            razerHidDevices,
-            powerState,
-            cancellationToken,
-            preserveOnboardSelection: true,
-            isAutomatic: !_profiles.IsApplicationPending);
+            Profile, razerHidDevices, powerState, cancellationToken,
+            preserveOnboardSelection: true, isAutomatic: !_profiles.IsApplicationPending, mouseDpiReplay: _mouseDpiReplay);
         foreach (var device in razerHidDevices.Where(device => razerHid.Devices.Any(result =>
             result.DeviceId == device.Id && RazerHidProfileApplier.ShouldRefreshMappings(result))))
             _razerHid.InvalidateMappings(device.InstanceId);
@@ -583,16 +581,14 @@ public sealed partial class RefreshWorkspace
     }
 
     [NotProfileScoped]
-    private async Task ApplyBleProfileAsync(PowerSourceKind powerState, CancellationToken cancellationToken, List<string> errors)
+    private async Task ApplyBleProfileAsync(PowerSourceKind powerState, MouseDpiReplayKind replay,
+        CancellationToken cancellationToken, List<string> errors)
     {
-        if (_applyBleProfile is null)
-        {
-            return;
-        }
+        if (_applyBleProfile is null) return;
 
         try
         {
-            await _applyBleProfile(powerState, cancellationToken);
+            await _applyBleProfile(powerState, replay, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

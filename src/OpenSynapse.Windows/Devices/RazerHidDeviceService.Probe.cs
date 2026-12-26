@@ -393,8 +393,8 @@ public sealed partial class RazerHidDeviceService
                 var connection = new RazerHidDeviceConnection(definition, devicePath, null,
                     RazerHidEndpointState.Resolved, result.ToFrozenSet(),
                     FrozenDictionary<RazerHidLedZone, RazerHidLightingZoneCapabilities>.Empty, null);
-                var storage = await ResolveDpiStageStorageAsync(
-                    connection, "razer_chroma_misc_get_dpi_stages", token).ConfigureAwait(false);
+                var storage = await ResolveDpiStorageAsync(connection, token,
+                    stageBuilder: "razer_chroma_misc_get_dpi_stages").ConfigureAwait(false);
                 return RazerHidMouseProtocol.GetDpiStages(definition, storage).Report;
             }, response =>
             {

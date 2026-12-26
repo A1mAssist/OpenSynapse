@@ -899,8 +899,8 @@
                     <StackPanel Spacing="14">
                       <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Localized.Uid="RazerHidDpiStagesTitle" Text="DPI" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /></StackPanel>
                       <StackPanel x:Name="BleDpiAutoApply" Spacing="8"><Grid ColumnDefinitions="*,*" ColumnSpacing="12">
-                        <NumberBox Value="{Binding DpiX, Mode=TwoWay}" Minimum="1" Maximum="65535" SmallChange="100" SpinButtonPlacementMode="Compact" IsEnabled="{Binding CanEdit}" Header="X" />
-                        <NumberBox Grid.Column="1" Value="{Binding DpiY, Mode=TwoWay}" Minimum="1" Maximum="65535" SmallChange="100" SpinButtonPlacementMode="Compact" IsEnabled="{Binding CanEdit}" Header="Y" />
+                        <NumberBox Value="{Binding DpiX, Mode=TwoWay}" Minimum="1" Maximum="65535" SmallChange="100" SpinButtonPlacementMode="Compact" IsEnabled="{Binding CanWriteDpi}" Header="X" />
+                        <NumberBox Grid.Column="1" Value="{Binding DpiY, Mode=TwoWay}" Minimum="1" Maximum="65535" SmallChange="100" SpinButtonPlacementMode="Compact" IsEnabled="{Binding CanWriteDpi}" Header="Y" />
 
                       </Grid></StackPanel>
                     </StackPanel>
@@ -935,7 +935,7 @@
                           <DataTemplate><RadioButton Content="{Binding Index}" GroupName="RazerBleDpiStagePick" IsChecked="{Binding IsActive, Mode=OneWay}" AutomationProperties.AutomationId="{Binding SelectAutomationId}" AutomationProperties.Name="{Binding Label}" ToolTipService.ToolTip="{Binding Label}" Click="BleSwitchDpiStageClick" MinWidth="44" /></DataTemplate>
                         </ItemsControl.ItemTemplate>
                       </ItemsControl>
-                      <ContentControl IsEnabled="{Binding CanEdit}" Padding="0">
+                      <ContentControl IsEnabled="{Binding CanEditDpiStages}" Padding="0">
                       <ItemsControl ItemsSource="{Binding DpiStages}">
                         <ItemsControl.ItemTemplate>
                           <DataTemplate x:DataType="viewModels:RazerBleDpiStageRowViewModel">
@@ -1131,7 +1131,7 @@
                         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
                           <StackPanel Spacing="4" VerticalAlignment="Center">
                             <TextBlock Text="DPI" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" />
-                            <TextBlock Text="{Binding DpiText}" Visibility="{Binding DpiReadVisibility}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding DpiText}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
                           </StackPanel>
                           <NumberBox Grid.Column="1" Header="X" Width="170" Value="{Binding DpiInputX, Mode=OneWay}"
                                      ValueChanged="RazerHidDpiXChanged" Minimum="100" Maximum="{Binding MaximumDpi}"

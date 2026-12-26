@@ -24,9 +24,9 @@ public sealed partial class RazerBleDeviceViewModel
 
     internal Func<Task<string?>>? PrepareDpiAutoApply(CancellationToken token)
     {
-        if (!ValidMouseNumber(DpiX, 1, 65535) || !ValidMouseNumber(DpiY, 1, 65535)) return null;
+        if (!CanWriteDpi || !ValidMouseNumber(DpiX, 1, 65535) || !ValidMouseNumber(DpiY, 1, 65535)) return null;
         var value = ((int)Math.Round(DpiX), (int)Math.Round(DpiY));
-        return _confirmedMouseDpi is null || _confirmedMouseDpiProfileId != _service?.DpiProfileId || value == _confirmedMouseDpi
+        return value == _confirmedMouseDpi
             ? null : CaptureMouseApply(() => ApplyDpiAsync(value, token), dpi: true);
     }
 
@@ -36,10 +36,7 @@ public sealed partial class RazerBleDeviceViewModel
 
     internal Func<Task<string?>>? PrepareDpiStagesAutoApply(CancellationToken token)
     {
-        if (_confirmedMouseDpiStages is not { } confirmed || _dpiStagesOnboardProfileId != _service?.DpiProfileId ||
-            DpiStages.Count is < 1 or > 5 ||
-            ActiveDpiStage < 1 || ActiveDpiStage > DpiStages.Count ||
-            DpiStages.Any(row => !ValidMouseNumber(row.X, 1, 65535) || !ValidMouseNumber(row.Y, 1, 65535))) return null;
+        if (!CanEditDpiStages || !ValidStageDraft || _confirmedMouseDpiStages is not { } confirmed) return null;
         var value = CaptureMouseDpiStages();
         var remembered = _rememberedMouseDpiStages;
         return value.ActiveStage == confirmed.ActiveStage && value.Stages.SequenceEqual(confirmed.Stages)
@@ -88,6 +85,7 @@ public sealed partial class RazerBleDeviceViewModel
         var profile = _getProfile?.Invoke();
         var profileName = profile?.ActiveProfileName;
         var onboardProfile = dpi ? service.DpiProfileId : service.MappingProfileId;
+        var connection = dpi ? service.DpiConnection : null;
         return async () =>
         {
             if (ProfileOperationGate is not null) await ProfileOperationGate.WaitAsync();
@@ -95,7 +93,7 @@ public sealed partial class RazerBleDeviceViewModel
             {
                 if (!CanEdit || !ReferenceEquals(service, _service) || !ReferenceEquals(profile, _getProfile?.Invoke()))
                     return AppStrings.Text("SettingAutoApplyCancelled");
-                if (profileName != _getProfile?.Invoke().ActiveProfileName ||
+                if ((dpi && connection != service.DpiConnection) || profileName != _getProfile?.Invoke().ActiveProfileName ||
                     onboardProfile != (dpi ? service.DpiProfileId : service.MappingProfileId))
                     return AppStrings.Text("SettingAutoApplyCancelled");
                 return await apply() ? null : string.IsNullOrEmpty(ErrorText)

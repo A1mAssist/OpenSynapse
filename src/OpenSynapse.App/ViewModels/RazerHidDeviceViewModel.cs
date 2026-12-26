@@ -416,7 +416,6 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         Connection.Capabilities.Contains(RazerHidBackendCapability.DpiRead) ||
         Connection.Capabilities.Contains(RazerHidBackendCapability.DpiWrite) ||
         Connection.Capabilities.Contains(RazerHidBackendCapability.DpiStagesRead));
-    public Visibility DpiReadVisibility => DpiVisibility;
     public Visibility DpiWriteVisibility => VisibleWhen(Connection.Capabilities.Contains(RazerHidBackendCapability.DpiWrite));
     public int DpiX
     {
@@ -495,7 +494,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
     }
     public bool CanWriteDpiStages => CanUse(RazerHidBackendCapability.DpiStagesRead) &&
         CanUse(RazerHidBackendCapability.DpiStagesWrite) && DpiIdle && _confirmedMouseDpiStages is not null;
-    public bool CanEditDpiStages => CanUse(RazerHidBackendCapability.DpiStagesRead) &&
+    private bool CanEditDpiStages => CanUse(RazerHidBackendCapability.DpiStagesRead) &&
         CanUse(RazerHidBackendCapability.DpiStagesWrite) &&
         DpiStages.Count is >= 1 and <= 5 &&
         ActiveDpiStage >= 1 && ActiveDpiStage <= DpiStages.Count &&
