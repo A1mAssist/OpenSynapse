@@ -255,7 +255,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
             () => IsLightingBusy, value => IsLightingBusy = value,
             () => _service.TriggerReactiveAsync(Connection, cancellationToken), cancellationToken);
 
-    private async Task DisableLightingAsync(CancellationToken cancellationToken)
+    private async Task<bool> DisableLightingAsync(CancellationToken cancellationToken)
     {
         if (IsMouseDock)
         {
@@ -265,7 +265,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         await StopSoftwareLightingAsync(cancellationToken).ConfigureAwait(true);
         if (LightingHardwareControlPolicy.IsDisabled)
         {
-            return;
+            return false;
         }
         var zone = SelectedLightingZone;
         var capabilities = SelectedZoneCapabilities;
@@ -280,7 +280,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
             LedEnabled = false;
             _ledStateKnown = true;
             OnPropertyChanged(nameof(LedStateText));
-            return;
+            return true;
         }
 
         if (Has(RazerHidBackendCapability.LightingEffectWrite) &&
@@ -298,7 +298,9 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                     null,
                     zone),
                 cancellationToken);
+            return true;
         }
+        return false;
     }
 
     internal bool AwaitingChromaImport =>

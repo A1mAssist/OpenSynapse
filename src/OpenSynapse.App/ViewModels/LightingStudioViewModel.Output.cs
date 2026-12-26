@@ -664,6 +664,7 @@ public sealed partial class LightingStudioViewModel
                 }
             }
 
+            _documents.Log?.Invoke($"{(restore ? "Restore" : "Write")} failed for {deviceName}: {error}");
             OutputFailures.Add(failure);
         }
 

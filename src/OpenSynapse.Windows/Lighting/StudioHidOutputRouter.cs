@@ -299,11 +299,8 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
                         await queue.StopAsync().ConfigureAwait(false);
                         output.Queue = null;
                     }
-                    output.Frame = null;
+                    output.ResetFrameState();
                     output.LastWriteTimestamp = 0;
-                    output.CustomEffectPrepared = false;
-                    output.CustomEffectPreparedAt = 0;
-                    output.TakeOverPrepared = false;
                 }
             }
             await RestoreOutputsAsync(false, true, cancellationToken).ConfigureAwait(false);
@@ -324,8 +321,7 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
             foreach (var target in targets)
             {
                 if (IsOutputSuspended?.Invoke(target.InstanceId) == true) continue;
-                var isMatrix = target.Definition.MatrixDimensions is not null &&
-                    target.Capabilities.Contains(RazerHidBackendCapability.MatrixFrameWrite);
+                var isMatrix = IsMatrixTarget(target);
                 // A device that cannot accept a frame gets one representative cell.
                 var dimensions = isMatrix
                     ? target.Definition.MatrixDimensions!
@@ -461,7 +457,7 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
                 var currentOutput = output;
                 writes.Add(output.Queue!.Publish(async token =>
                 {
-                    if (Volatile.Read(ref _stopped) != 0 || !IsTarget(target) ||
+                    if (Volatile.Read(ref _stopped) != 0 || !IsTarget(target) || _service.IsFrameSuspended(target.InstanceId) ||
                         IsOutputSuspended?.Invoke(target.InstanceId) == true) return false;
                     if (!_connections().Any(current => current.IsReady && current.IsSameEndpoint(target))) return false;
                     var now = Environment.TickCount64;
@@ -498,19 +494,21 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
                         {
                             await SetStaticZoneColorAsync(target, frame[0], token).ConfigureAwait(false);
                         }
+                        if (_service.IsFrameSuspended(target.InstanceId) || IsOutputSuspended?.Invoke(target.InstanceId) == true)
+                        {
+                            currentOutput.ResetFrameState();
+                            return false;
+                        }
+                        if (currentOutput.LastWriteTimestamp == 0)
+                            _service.WriteDiagnostic(target.Definition.ProductId,
+                                $"Studio first frame submitted: pixels={frame.Length}, scale={brightness}/255, black={frame.All(c => c == default)}");
                         currentOutput.Frame = frame;
                         currentOutput.LastWriteTimestamp = Environment.TickCount64;
                         return true;
                     }
                     catch
                     {
-                        currentOutput.Frame = null;
-                        // Preparation may have failed before the device accepted the
-                        // custom effect. Run it again on the next attempt instead of
-                        // leaving a shutdown-off or software-owned device latched dark.
-                        currentOutput.TakeOverPrepared = false;
-                        currentOutput.CustomEffectPrepared = false;
-                        currentOutput.CustomEffectPreparedAt = 0;
+                        currentOutput.ResetFrameState();
                         throw;
                     }
                 }, cancellationToken));
@@ -529,8 +527,7 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
     /// itself; the others must be re-armed once the firmware can have dropped it.
     /// </summary>
     private bool NeedsEffectReArm(DeviceOutput output, RazerHidDeviceConnection target, long now) =>
-        target.Definition.MatrixDimensions is not null &&
-        target.Capabilities.Contains(RazerHidBackendCapability.MatrixFrameWrite) &&
+        IsMatrixTarget(target) &&
         !RazerHidLightingProtocol.RequiresCustomFrameLatch(target.Definition) &&
         (!output.CustomEffectPrepared ||
          target.Definition.ProductId != LeviathanV2XProtocol.ProductId &&
@@ -541,8 +538,7 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
     /// Call <see cref="Update"/> before the next apply to start a new session.
     /// </summary>
     /// <param name="applyFallback">
-    /// When false, no Spectrum exit effect is written for a device without a readable
-    /// baseline; the caller is responsible for restoring configured lighting.
+    /// When false, leave fallback to the caller unless its card explicitly requests the baseline.
     /// </param>
     public async Task StopAsync(CancellationToken cancellationToken = default, bool applyFallback = true)
     {
@@ -573,10 +569,7 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
                 await queue.StopAsync().ConfigureAwait(false);
                 output.Queue = null;
             }
-            output.Frame = null;
-            output.TakeOverPrepared = false;
-            output.CustomEffectPrepared = false;
-            output.CustomEffectPreparedAt = 0;
+            output.ResetFrameState();
             if (!output.Touched || output.Connection is null)
             {
                 _outputs.TryRemove(key, out _);
@@ -604,14 +597,18 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
             {
                 try
                 {
-                    await restore([key]).ConfigureAwait(false);
-                    _outputs.TryRemove(key, out _);
+                    if (UseBaselineAsync is not { } useBaseline || !await useBaseline(current).ConfigureAwait(false))
+                    {
+                        await restore([key]).ConfigureAwait(false);
+                        _outputs.TryRemove(key, out _);
+                        continue;
+                    }
                 }
                 catch (Exception exception) when (RazerHidLightingBaseline.IsDeviceFailure(exception))
                 {
                     ReportRestoreFailure(current, [exception], failures);
+                    continue;
                 }
-                continue;
             }
 
             if (output.Baseline is { } baseline)
@@ -629,17 +626,9 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
                 continue;
             }
 
-            if (!applyFallback)
-            {
-                // The caller re-applies its configured lighting after the router stops.
-                // Do not write the documented Spectrum exit effect over that restore.
-                // No restore was performed; keep ownership until the caller can retry.
-                continue;
-            }
+            if (!applyFallback && RestoreTargetsAsync is null) continue;
 
-            // No readable original effect. The extracted manifests document Spectrum
-            // as quickEffectOnExit, so use the official exit state instead of leaving
-            // the last Studio frame on the device.
+            // Without a card effect or baseline, leave custom mode using quickEffectOnExit.
             bool exitApplied;
             try
             {
@@ -656,8 +645,9 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
             if (exitApplied)
             {
                 _outputs.TryRemove(key, out _);
-                RestoreFailed?.Invoke(current.Definition.DisplayName, new NotSupportedException(
-                    "The device exposes no readable original effect; the documented Studio exit effect (Spectrum) was applied."));
+                if (RestoreTargetsAsync is null)
+                    RestoreFailed?.Invoke(current.Definition.DisplayName, new NotSupportedException(
+                        "The device exposes no readable original effect; the documented Studio exit effect (Spectrum) was applied."));
                 continue;
             }
 
@@ -757,6 +747,13 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
         internal long CustomEffectPreparedAt { get; set; }
         internal bool ClockStarted { get; set; }
         internal DeviceLightingFrameQueue? Queue { get; set; }
-    }
 
+        // A failed or interrupted write needs both takeover and the custom selector again.
+        internal void ResetFrameState()
+        {
+            Frame = null;
+            TakeOverPrepared = CustomEffectPrepared = false;
+            CustomEffectPreparedAt = 0;
+        }
+    }
 }

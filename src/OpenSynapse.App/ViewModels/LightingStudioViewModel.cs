@@ -576,9 +576,9 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
                 startOutputPump = true;
             }
 
-            IsApplied = applied.Count > 0 ||
-                (_profileLighting is null && Devices.Any(device => device.IsOutputAvailable &&
-                    ScopeIncludes(logicalScope, device) && _onboardDetachedDevices.Contains(device.EffectiveInstanceId!)));
+            var detached = _profileLighting is null && Devices.Any(device => device.IsOutputAvailable &&
+                ScopeIncludes(logicalScope, device) && _onboardDetachedDevices.Contains(device.EffectiveInstanceId!));
+            IsApplied = applied.Count > 0 || detached;
             if (applied.Count == 0 && startOutputPump) await StopOutputPumpAsync();
             _appliedNames.Clear();
             if (applied.Count > 0)
@@ -587,7 +587,8 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
             if (resumeScope is null && _profileLighting is null && applied.Count > 0)
                 await SaveAppliedProjectAsync();
             if (applied.Count > 0)
-                StatusText = AppStrings.FormatText("LightingStudioStatusApplied", string.Join(", ", applied));
+                StatusText = AppStrings.FormatText("LightingStudioStatusApplied", string.Join(", ", applied)) +
+                    (detached ? " · " + OnboardOutputStatus : string.Empty);
             else if (IsApplied)
                 StatusText = OnboardOutputStatus;
             else
@@ -664,7 +665,11 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
         ArgumentNullException.ThrowIfNull(project);
         DetachProfile(_project.SelectedProfile);
         _project = project;
-        if (!IsApplied) _onboardSlotSnapshots.Clear();
+        if (!IsApplied)
+        {
+            _onboardSlotSnapshots.Clear();
+            _onboardDetachedDevices.Clear();
+        }
         ResetScene();
         ClearPendingOnboardApply();
         _previewKeys.Clear();

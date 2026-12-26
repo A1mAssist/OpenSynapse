@@ -1,4 +1,3 @@
-using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Core.Sensors;
 using OpenSynapse.Windows.Protocols;
@@ -10,23 +9,32 @@ public sealed partial class RazerKeyboardViewModel
     internal async Task RestoreLightingAfterExternalAsync(
         PowerSourceKind powerSource, CancellationToken cancellationToken)
     {
-        if (IsExcludedFromActiveProfile()) return;
-        var document = _getProfile?.Invoke() ??
+        var document = CurrentKeyboardProfile() ??
             throw new InvalidOperationException("The keyboard lighting profile is unavailable.");
-        var descriptor = new DeviceDescriptor(
-            ProfileDeviceKey, _connection.Name, 0x1532, _connection.ProductId,
-            DeviceAccessState.Available, DeviceCapabilityState.PendingValidation,
-            0, 0, 0, "keyboard", DeviceCategory.Keyboard);
+        if (IsExcludedFrom(document)) return;
         var settings = ProfileResolver.ResolveWithDeviceKey(
-            document, descriptor, powerSource, ProfileDeviceKey).Chroma;
-        if (!Enum.TryParse<RazerChromaEffect>(settings.Effect, true, out var effect) ||
-            !Effects.Contains(effect) || effect == RazerChromaEffect.CustomFrame ||
-            !TryBuildColors(effect, settings, out var colors))
-            throw new InvalidOperationException("The keyboard has no restorable saved lighting effect.");
+            document, CreateProfileDescriptor(), powerSource, ProfileDeviceKey).Chroma;
+        // Legacy keyboards have no brightness command; a saved zero must still stay dark.
+        if (_connection.UsesLegacyChroma && settings.BrightnessPercent is 0)
+        {
+            await OpenChromaService().SetEffectAsync(RazerChromaEffect.Off, [], cancellationToken);
+            return;
+        }
+        RazerChromaEffect effect;
+        byte[] colors;
+        if (string.IsNullOrWhiteSpace(settings.Effect))
+        {
+            // The Studio-only HID endpoint cannot capture a baseline. Prefer the keyboard card's last known effect, including Off.
+            effect = _hasAppliedEffect ? Effects[_appliedEffectIndex] : RazerChromaEffect.Spectrum;
+            colors = EffectColors(effect, _appliedPrimaryColor, _appliedSecondaryColor);
+        }
+        else if (!Enum.TryParse(settings.Effect, true, out effect) || !Effects.Contains(effect) ||
+                 !TryBuildColors(effect, settings, out colors))
+            throw new InvalidOperationException("The saved keyboard lighting effect is invalid or unsupported.");
 
         var service = OpenChromaService();
         // Studio overwrote the hardware, so the card's last-applied cache cannot skip this write.
-        if (settings.BrightnessPercent is int brightness)
+        if (!_connection.UsesLegacyChroma && settings.BrightnessPercent is int brightness)
             await service.SetBrightnessAsync((byte)Math.Clamp(brightness, 0, 100), cancellationToken);
         await service.SetEffectAsync(effect, colors, cancellationToken);
     }

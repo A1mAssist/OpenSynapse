@@ -4,10 +4,14 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using OpenSynapse.App.ViewModels;
 using OpenSynapse.App.Views;
+using OpenSynapse.Core.Diagnostics;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Lighting;
+using OpenSynapse.Core.Profiles;
+using OpenSynapse.Core.Sensors;
 using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Lighting;
+using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.App;
 
@@ -325,6 +329,22 @@ public partial class App
                     "Preset playback does not replace the two editable profiles");
                 await scene.StopAsync();
             }
+            using (var mixed = Create())
+            {
+                slot = 1;
+                await mixed.ApplyAllAsync();
+                mixed.DuplicateProfile();
+                await mixed.ApplyAllAsync();
+                Check(mixed.AppliedOutputIncludes("qa-blade") && !mixed.AppliedOutputIncludes("qa-keys") &&
+                    mixed.StatusText.Contains(AppStrings.Text("LightingStudioRebind")),
+                    "Conflicting slot keeps its binding and does not cancel other outputs");
+                mixed.SelectProfile(mixed.Profiles[0]);
+                await mixed.ApplyAllAsync();
+                mixed.RemoveProfile();
+                await mixed.PollOnboardProfilesAsync();
+                Check(!mixed.AppliedOutputIncludes("qa-keys"), "Deleting the last binding keeps the released slot on firmware lighting");
+                await mixed.StopAsync();
+            }
             devices.Clear();
             var connection = StudioKeyboardCatalog.CreateConnection(new("qa-keys", 0x02D0, "Keyboard", 91, false))!;
             var firstRow = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -359,6 +379,7 @@ public partial class App
                 Check(rgb is [0, > 0, 0], $"First keyboard frame is slot 1 green, not black or slot 2 red: {string.Join(',', rgb)}");
                 await empty.StopAsync();
             }
+            await CheckStudioPeripheralsAsync(output, Check);
             await File.WriteAllTextAsync(output, JsonSerializer.Serialize(new { status = "passed", checks }));
         }
         catch (Exception error)
@@ -366,6 +387,94 @@ public partial class App
             await File.WriteAllTextAsync(output, JsonSerializer.Serialize(new { status = "failed", checks, error = error.ToString() }));
         }
         finally { Exit(); }
+    }
+
+    private static async Task CheckStudioPeripheralsAsync(string output, Action<bool, string> check)
+    {
+        var files = StudioDocumentSession.Files;
+        var project = StudioProject.CreateDefault();
+        project.SelectedProfile!.Items[0].Params.Primary = new StudioRgb(22, 44, 66);
+        files.Save(StudioProjectCodec.Serialize(project), false);
+        files.Save(StudioProjectCodec.SerializePlayback(project, new(), null), true);
+        var keys = new RazerKeyboardConnection("qa-wireless", 0x02CC, "Keyboard", 91, true, 0x02C9);
+        var keyboard = StudioKeyboardCatalog.CreateConnection(keys)!;
+        var definition = RazerHidDeviceCatalog.BuiltIn.Find(0x1532, 0x00CD)!;
+        var mouse = new RazerHidDeviceConnection(definition, "qa-mouse", "qa-mouse", RazerHidEndpointState.Resolved,
+            RazerHidDeviceService.GetCapabilities(definition), RazerHidDeviceService.GetLightingZoneCapabilities(definition), null);
+        var keyboardFrame = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var mouseFrame = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var exited = false;
+        var transport = new RazerHidDeviceViewModel.KeyboardAutoApplyQaTransport(report =>
+        {
+            if (report[7] == 0x0F && report[8] == 3)
+                (report[13] == 12 ? mouseFrame : keyboardFrame).TrySetResult(report[14..17]);
+            if (report[7] == 0x0F && report[8] == 2 && report[11] == 3) exited = true;
+            report[1] = 2;
+            return report;
+        });
+        var service = new RazerHidDeviceService(RazerHidDeviceCatalog.BuiltIn, transport);
+        var profile = ProfileDocument.CreateDefault();
+        await using var workspace = new RazerHidWorkspace(null, null, () => PowerSourceKind.FullPowerAdapter,
+            () => profile, () => profile.Profiles[profile.ActiveProfileName], _ => Task.FromResult(true), new LocalDiagnosticLog(output + ".log"),
+            () => false, () => [], null, null, () => new MachineSettings(), _ => Task.FromResult(true),
+            _ => Task.CompletedTask, () => { }, _ => { }, null);
+        var router = new StudioHidOutputRouter(service, () => [mouse, keyboard]) { UseBaselineAsync = workspace.UseStudioBaselineAsync };
+        byte slot = 1;
+        var restored = new List<string>();
+        using var vm = new LightingStudioViewModel(null, () => [], () =>
+            [new("Mouse", null, mouse.InstanceId, 0x00CD, 1, 13, Category: "mouse"),
+             new("Keyboard", null, keyboard.InstanceId, 0x02CC, 7, 22, Category: "keyboard")], router,
+            restoreAfterExternal: ids => { restored.AddRange(ids); return Task.CompletedTask; },
+            onboardProfileReader: (_, _, _) => Task.FromResult<byte?>(slot));
+        vm.RefreshDevices();
+        await vm.LoadDocumentAsync(true);
+        await vm.LoadAsync();
+        await vm.ApplyAsync();
+        var keyRgb = await keyboardFrame.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        var mouseRgb = await mouseFrame.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        check(keyRgb is [22, 44, 66] && mouseRgb is [22, 44, 66], "Global playback sends non-black frames to 02C9 and 00CD");
+        slot = 3;
+        await vm.PollOnboardProfilesAsync();
+        check(vm.AppliedOutputIncludes(keyboard.InstanceId) && vm.AppliedOutputIncludes(mouse.InstanceId) &&
+            vm.SelectedOnboardProfileSlot == 0, "An unrelated hardware slot change keeps both global outputs");
+        await vm.StopAsync();
+        check(exited && restored.SequenceEqual([keyboard.InstanceId]) && router.OwnedInstanceIds.Count == 0,
+            "Mouse without a saved effect leaves custom mode and the keyboard goes to its own card");
+        var keyboardEffect = (byte)RazerChromaEffect.CustomFrame;
+        var card = new RazerKeyboardViewModel(keys, new RazerHidDeviceViewModel.KeyboardAutoApplyQaTransport(report =>
+        {
+            if (report[8] == 2) keyboardEffect = report[11];
+            report[11] = keyboardEffect;
+            report[1] = 2;
+            return report;
+        }), () => profile, _ => Task.FromResult(true));
+        await card.RestoreLightingAfterExternalAsync(PowerSourceKind.FullPowerAdapter, CancellationToken.None);
+        check(keyboardEffect == (byte)RazerChromaEffect.Spectrum, "Keyboard without a saved effect exits custom mode");
+        profile.Devices[card.ProfileDeviceKey] = new() { Chroma = new() { Effect = "Off" } };
+        await card.RestoreLightingAfterExternalAsync(PowerSourceKind.FullPowerAdapter, CancellationToken.None);
+        check(keyboardEffect == 0, "A saved Off effect takes precedence over the exit effect");
+        var saved = new ChromaProfileSettings { Effect = "Spectrum", BrightnessPercent = 65 };
+        profile.Devices[card.ProfileDeviceKey] = new() { Chroma = saved };
+        await card.RestoreLightingAfterExternalAsync(PowerSourceKind.FullPowerAdapter, CancellationToken.None);
+        check(keyboardEffect == (byte)RazerChromaEffect.Spectrum, "Legacy keyboard restores without a brightness command");
+        saved.BrightnessPercent = 0;
+        await card.RestoreLightingAfterExternalAsync(PowerSourceKind.FullPowerAdapter, CancellationToken.None);
+        check(keyboardEffect == 0, "Legacy keyboard stays dark at zero brightness");
+
+        var dark = new LightingProfile();
+        profile.Devices[ProfileResolver.GetDeviceKey(mouse.ToDescriptor())] = new() { Lighting = dark };
+        await using var mouseCard = new RazerHidDeviceViewModel(service, mouse, lightingProfileResolver: (_, _) => dark);
+        RazerHidLightingEffect? written = null;
+        service.LightingEffectApplied += (_, settings) => written = settings.Effect;
+        foreach (var (parameter, value) in new[] { ("brightness", "0"), ("enabled", "false") })
+        {
+            dark.Parameters.Clear();
+            dark.Parameters[parameter] = value;
+            written = null;
+            check(!await workspace.UseStudioBaselineAsync(mouse) &&
+                await mouseCard.RestoreConfiguredLightingAfterExternalAsync(CancellationToken.None) &&
+                written == RazerHidLightingEffect.Off, $"Mouse stays dark for {parameter}={value}");
+        }
     }
 
     private sealed class StudioScopeQaController : IBladeLightingController

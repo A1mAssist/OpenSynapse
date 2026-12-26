@@ -10,6 +10,9 @@ public sealed partial class StudioHidOutputRouter
     /// <summary>Optional card restore, called under the gate for live owned targets only.</summary>
     public Func<IReadOnlyCollection<string>, Task>? RestoreTargetsAsync { get; set; }
 
+    // A card without a configured effect has nothing to replay. A rejected write is still a failure.
+    internal Func<RazerHidDeviceConnection, Task<bool>>? UseBaselineAsync { get; set; }
+
     /// <summary>
     /// Selects HID InstanceIds. Null means All; an empty collection selects nothing.
     /// Waits for in-flight writes and restores only departing targets. Failures stay
